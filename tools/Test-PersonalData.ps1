@@ -39,9 +39,15 @@ if ($Staged) {
 
 $problems = New-Object 'System.Collections.Generic.List[string]'
 foreach ($it in $items) {
-    $name = $it[0]; $lineNo = 0
+    $name = $it[0]; $lineNo = 0; $inArmor = $false
     foreach ($line in ($it[1] -split "`r?`n")) {
         $lineNo++
+        # The body of an OpenPGP armor block (a public key or signature) is base64 of binary
+        # data: a pattern found there is chance, and an encoded name could not be seen anyway.
+        # Only the pure base64 lines and the checksum are skipped; armor headers are checked.
+        if ($line -cmatch '^-----BEGIN PGP (PUBLIC KEY|SIGNATURE) BLOCK-----$') { $inArmor = $true; continue }
+        if ($line -cmatch '^-----END PGP (PUBLIC KEY|SIGNATURE) BLOCK-----$') { $inArmor = $false; continue }
+        if ($inArmor -and ($line -cmatch '^[A-Za-z0-9+/]{1,76}={0,2}$' -or $line -cmatch '^=[A-Za-z0-9+/]{4}$')) { continue }
         foreach ($p in $private) { if ($line -match "(?i)$p") { $problems.Add("${name}:${lineNo}: matches a private identifier") } }
         foreach ($g in $generic) {
             foreach ($m in [regex]::Matches($line, $g.Re)) {

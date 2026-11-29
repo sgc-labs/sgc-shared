@@ -18,6 +18,9 @@
 !/tools/Tor-Step2-LockDown.ps1
 !/tools/Backup-BridgeKeys.ps1
 !/tools/Tor-RestartPermission.ps1
+!/tools/Tor-UpgradeTor.ps1
+!/tools/NetMeterPgp.cs
+!/tools/tor-browser-developers.asc
 !/tools/Install-NetMeter.ps1
 !/tools/Make-Release.ps1
 !/tools/Audit-App.ps1
@@ -27,6 +30,7 @@
 /tests/*
 !/tests/Test-NetMeter.ps1
 !/tests/Test-AdminTools.ps1
+!/tests/PgpTestSigner.cs
 
 !/.githooks/
 /.githooks/*
