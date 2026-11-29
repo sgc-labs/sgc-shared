@@ -21,6 +21,7 @@
 !/tools/
 /tools/*
 !/tools/MidwayAdmin.ps1
+!/tools/MidwayBridge.ps1
 !/tools/Tor-Step1-EnableMetrics.ps1
 !/tools/Tor-Step2-LockDown.ps1
 !/tools/Backup-BridgeKeys.ps1
