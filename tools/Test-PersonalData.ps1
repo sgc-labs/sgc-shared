@@ -24,17 +24,41 @@ $generic = @(
 )
 $allowedIp = '^(192\.0\.2\.|198\.51\.100\.|203\.0\.113\.|0\.|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|1\.1\.1\.1$|8\.8\.8\.8$|8\.8\.4\.4$)'
 
+# Images (.ico, .png) are binary: their pixels can match a pattern by chance, but their metadata
+# (an author or a path an image editor wrote in) is text. So only their readable runs of 5 or
+# more printable characters are checked, each on its own line.
+function Get-BinaryText([byte[]]$Bytes) {
+    $sb = New-Object System.Text.StringBuilder; $run = New-Object System.Text.StringBuilder
+    foreach ($b in $Bytes) {
+        if ($b -ge 0x20 -and $b -le 0x7E) { [void]$run.Append([char]$b); continue }
+        if ($run.Length -ge 5) { [void]$sb.Append($run.ToString()).Append("`n") }
+        [void]$run.Clear()
+    }
+    if ($run.Length -ge 5) { [void]$sb.Append($run.ToString()) }
+    $sb.ToString()
+}
+$binary = '(?i)\.(ico|png)$'
+
 # what to scan: name + text
 $items = @()
 if ($Staged) {
     $names = @(& git diff --cached --name-only --diff-filter=ACMR)
     foreach ($n in $names) {
         if (-not $n) { continue }
-        $text = (& git show ":$n" 2>$null) -join "`n"           # the staged version, not the working copy
+        if ($n -match $binary) {
+            # the staged bytes exactly (PowerShell would decode git's output as text)
+            $tmp = [IO.Path]::GetTempFileName()
+            try { cmd.exe /c "git cat-file blob `":$n`" > `"$tmp`"" | Out-Null; $text = Get-BinaryText ([IO.File]::ReadAllBytes($tmp)) } finally { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
+        } else {
+            $text = (& git show ":$n" 2>$null) -join "`n"           # the staged version, not the working copy
+        }
         $items += , @($n, $text)
     }
 } else {
-    foreach ($p in $Path) { $items += , @($p, [IO.File]::ReadAllText($p)) }
+    foreach ($p in $Path) {
+        $text = if ($p -match $binary) { Get-BinaryText ([IO.File]::ReadAllBytes($p)) } else { [IO.File]::ReadAllText($p) }
+        $items += , @($p, $text)
+    }
 }
 
 $problems = New-Object 'System.Collections.Generic.List[string]'

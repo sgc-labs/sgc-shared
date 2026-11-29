@@ -10,6 +10,7 @@
 !/NetMeter.ps1
 !/NetMeter.vbs
 !/README.txt
+!/NetMeter.ico
 
 !/tools/
 /tools/*
@@ -23,6 +24,8 @@
 !/tools/NetMeterPgp.cs
 !/tools/tor-browser-developers.asc
 !/tools/Install-NetMeter.ps1
+!/tools/Uninstall-NetMeter.ps1
+!/tools/Make-Icon.ps1
 !/tools/Make-Release.ps1
 !/tools/Audit-App.ps1
 !/tools/Test-PersonalData.ps1
