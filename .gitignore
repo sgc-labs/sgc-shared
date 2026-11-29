@@ -12,6 +12,11 @@
 !/README.txt
 !/NetMeter.ico
 
+!/assets/
+/assets/*
+!/assets/logo/
+!/assets/logo/**
+
 !/tools/
 /tools/*
 !/tools/NetMeterAdmin.ps1
