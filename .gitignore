@@ -7,10 +7,11 @@
 !/.gitattributes
 !/.github/
 !/.github/**
-!/NetMeter.ps1
-!/NetMeter.vbs
+!/Midway.ps1
+!/Midway.vbs
 !/README.txt
-!/NetMeter.ico
+!/README.md
+!/Midway.ico
 
 !/assets/
 /assets/*
@@ -19,17 +20,17 @@
 
 !/tools/
 /tools/*
-!/tools/NetMeterAdmin.ps1
+!/tools/MidwayAdmin.ps1
 !/tools/Tor-Step1-EnableMetrics.ps1
 !/tools/Tor-Step2-LockDown.ps1
 !/tools/Backup-BridgeKeys.ps1
 !/tools/Tor-RestartPermission.ps1
 !/tools/Tor-UpgradeTor.ps1
 !/tools/Repair-FolderProtection.ps1
-!/tools/NetMeterPgp.cs
+!/tools/MidwayPgp.cs
 !/tools/tor-browser-developers.asc
-!/tools/Install-NetMeter.ps1
-!/tools/Uninstall-NetMeter.ps1
+!/tools/Install-Midway.ps1
+!/tools/Uninstall-Midway.ps1
 !/tools/Make-Icon.ps1
 !/tools/Make-Release.ps1
 !/tools/Audit-App.ps1
@@ -37,7 +38,7 @@
 
 !/tests/
 /tests/*
-!/tests/Test-NetMeter.ps1
+!/tests/Test-Midway.ps1
 !/tests/Test-AdminTools.ps1
 !/tests/PgpTestSigner.cs
 

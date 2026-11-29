@@ -11,7 +11,7 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 
-public static class NetMeterPgp {
+public static class MidwayPgp {
     sealed class Packet { public int Tag; public byte[] Body; }
 
     sealed class Key {

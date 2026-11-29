@@ -13,11 +13,11 @@ After building, run an iterative quality loop (max 4 passes):
      and getting zero errors.
    - If the project has no tests or no leak-check script, write them first
      (under `tests/` and `tools/`) and say so.
-   - Tests: `tests\Test-NetMeter.ps1` (exit code = failures).
+   - Tests: `tests\Test-Midway.ps1` (exit code = failures).
    - CPU/memory/leak check: `tools\Audit-App.ps1`, which writes `.audit\metrics.json`
-     and `.audit\ui-snapshot.png`. For NetMeter:
-     `tools\Audit-App.ps1 -ExePath powershell.exe -ArgumentList '-NoProfile -ExecutionPolicy Bypass -File NetMeter.ps1' -WindowTitle NetMeter -WarmupSec 8 -SoakSec 120`
-     Stop any running NetMeter first so only one instance is measured.
+     and `.audit\ui-snapshot.png`. For Midway:
+     `tools\Audit-App.ps1 -ExePath powershell.exe -ArgumentList '-NoProfile -ExecutionPolicy Bypass -File Midway.ps1' -WindowTitle Midway -WarmupSec 8 -SoakSec 120`
+     Stop any running Midway first so only one instance is measured.
 2. Dispatch `strict-reviewer` in a fresh subagent context (no fork). Give it only
    the target files, the check and profiler results, and how to reach the running
    app: its URL, or for a desktop app its process ID and window title.

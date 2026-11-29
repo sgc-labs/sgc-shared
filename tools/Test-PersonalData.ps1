@@ -3,7 +3,7 @@
 # and usable on any files (-Path).
 #
 # Checks: the owner's private identifiers, one regex per line, from
-# %APPDATA%\NetMeter\private-patterns.txt (kept outside the project on purpose); any e-mail
+# %APPDATA%\Midway\private-patterns.txt (kept outside the project on purpose); any e-mail
 # address; any C:\Users\<name> path; any public IPv4 address. Allowed: RFC 5737 documentation
 # addresses, 0.x.x.x (never a real address; tor's version numbers look like one), loopback, and the public resolvers the tests use to check outbound counting.
 # Exit code 1 (and the commit is stopped) on any hit.
@@ -11,7 +11,9 @@
 param([switch]$Staged, [string[]]$Path = @())
 $ErrorActionPreference = 'Stop'
 
-$patFile = Join-Path $env:APPDATA 'NetMeter\private-patterns.txt'
+$patFile = Join-Path $env:APPDATA 'Midway\private-patterns.txt'
+# before the app has moved its settings folder from the old name (#66), the list is still there
+if (-not (Test-Path $patFile)) { $old = Join-Path $env:APPDATA 'NetMeter\private-patterns.txt'; if (Test-Path $old) { $patFile = $old } }
 if (-not (Test-Path $patFile)) {
     Write-Host "Personal-data check: $patFile is missing, so the commit is stopped." -ForegroundColor Red
     exit 1
