@@ -17,6 +17,8 @@
 /assets/*
 !/assets/logo/
 !/assets/logo/**
+!/assets/logo-malp/
+!/assets/logo-malp/**
 
 !/tools/
 /tools/*
