@@ -41,6 +41,7 @@
 /tests/*
 !/tests/Test-Midway.ps1
 !/tests/Test-AdminTools.ps1
+!/tests/Test-Startup.ps1
 !/tests/PgpTestSigner.cs
 
 !/.githooks/
