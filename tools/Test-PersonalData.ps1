@@ -5,7 +5,9 @@
 # Checks: the owner's private identifiers, one regex per line, from
 # %APPDATA%\Midway\private-patterns.txt (kept outside the project on purpose); any e-mail
 # address; any C:\Users\<name> path; any public IPv4 address. Allowed: RFC 5737 documentation
-# addresses, 0.x.x.x (never a real address; tor's version numbers look like one), loopback, and the public resolvers the tests use to check outbound counting.
+# addresses, 0.x.x.x (never a real address; tor's version numbers look like one), loopback, private,
+# link-local, carrier-grade NAT (100.64/10) and multicast or reserved (224 and up), none of which is anyone's
+# internet address, and the public resolvers the tests use to check outbound counting.
 # Exit code 1 (and the commit is stopped) on any hit.
 
 param([switch]$Staged, [string[]]$Path = @())
@@ -24,7 +26,7 @@ $generic = @(
     @{ Name = 'user profile path'; Re = '(?i)C:\\Users\\(?!<you>|Public\b)[^\\\s"''<>]+' },
     @{ Name = 'public IPv4';       Re = '\b(?:\d{1,3}\.){3}\d{1,3}\b' }
 )
-$allowedIp = '^(192\.0\.2\.|198\.51\.100\.|203\.0\.113\.|0\.|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|1\.1\.1\.1$|8\.8\.8\.8$|8\.8\.4\.4$)'
+$allowedIp = '^(192\.0\.2\.|198\.51\.100\.|203\.0\.113\.|0\.|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|(22[4-9]|2[3-5]\d)\.|1\.1\.1\.1$|8\.8\.8\.8$|8\.8\.4\.4$)'
 
 # Images (.ico, .png) are binary: their pixels can match a pattern by chance, but their metadata
 # (an author or a path an image editor wrote in) is text. So only their readable runs of 5 or
