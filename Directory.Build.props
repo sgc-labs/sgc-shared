@@ -12,6 +12,7 @@
     <InvariantGlobalization>false</InvariantGlobalization>
     <Company>Midway</Company>
     <Product>Midway</Product>
+    <Copyright>Copyright (c) 2026 Midway contributors</Copyright>
     <Version>0.9.0</Version>
     <NeutralLanguage>en-AU</NeutralLanguage>
   </PropertyGroup>
