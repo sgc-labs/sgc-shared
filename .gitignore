@@ -31,6 +31,7 @@
 !/tools/Repair-FolderProtection.ps1
 !/tools/Tor-BridgeLine.ps1
 !/tools/Tor-SetupBridge.ps1
+!/tools/Tor-StatsAccess.ps1
 !/tools/MidwayPgp.cs
 !/tools/tor-browser-developers.asc
 !/tools/Install-Midway.ps1
