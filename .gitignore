@@ -33,6 +33,8 @@
 !/tools/Tor-SetupBridge.ps1
 !/tools/Tor-StatsAccess.ps1
 !/tools/Tor-RepairBridge.ps1
+!/tools/Tor-ControlPort.ps1
+!/tools/Tor-Reload.ps1
 !/tools/MidwayPgp.cs
 !/tools/tor-browser-developers.asc
 !/tools/Install-Midway.ps1
