@@ -16,7 +16,7 @@ $ErrorActionPreference = 'Stop'
 $patFile = Join-Path $env:APPDATA 'Midway\private-patterns.txt'
 # before the app has moved its settings folder from the old name (#66), the list is still there
 if (-not (Test-Path $patFile)) {
-    Write-Host "Personal-data check: $patFile is missing, so the commit is stopped." -ForegroundColor Red
+    Write-Host "Personal-data check: $patFile is missing, so the check fails (the commit or the release build is stopped)." -ForegroundColor Red
     exit 1
 }
 $private = @(Get-Content $patFile | Where-Object { $_ -and $_ -notmatch '^\s*#' } | ForEach-Object { $_.Trim() })
