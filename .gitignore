@@ -55,6 +55,8 @@
 !/tests/PgpTestSigner.cs
 !/tests/Midway.Core.Tests/
 !/tests/Midway.Core.Tests/**
+!/tests/Midway.Tor.Tests/
+!/tests/Midway.Tor.Tests/**
 
 # the .exe (issue #40): the solution and its projects; build output never
 !/Midway.sln
