@@ -15,7 +15,6 @@ $ErrorActionPreference = 'Stop'
 
 $patFile = Join-Path $env:APPDATA 'Midway\private-patterns.txt'
 # before the app has moved its settings folder from the old name (#66), the list is still there
-if (-not (Test-Path $patFile)) { $old = Join-Path $env:APPDATA 'NetMeter\private-patterns.txt'; if (Test-Path $old) { $patFile = $old } }
 if (-not (Test-Path $patFile)) {
     Write-Host "Personal-data check: $patFile is missing, so the commit is stopped." -ForegroundColor Red
     exit 1
