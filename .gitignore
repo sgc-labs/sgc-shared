@@ -53,6 +53,18 @@
 !/tests/Test-Startup.ps1
 !/tests/Test-BridgeSetup.ps1
 !/tests/PgpTestSigner.cs
+!/tests/Midway.Core.Tests/
+!/tests/Midway.Core.Tests/**
+
+# the .exe (issue #40): the solution and its projects; build output never
+!/Midway.sln
+!/global.json
+!/Directory.Build.props
+!/src/
+!/src/**
+bin/
+obj/
+*.user
 
 !/.githooks/
 /.githooks/*
