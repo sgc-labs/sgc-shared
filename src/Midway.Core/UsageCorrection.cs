@@ -37,8 +37,17 @@ namespace Midway.Core;
 /// <param name="CountService">Whether the allowance counted the service's own bytes when it was made.</param>
 public sealed record UsageCorrection(DateTime PeriodStart, DateTime SetAt, double ProviderBytes, double CountedBytes, string NetworkKey, bool CountService)
 {
-    /// <summary>The key of the network it was made for, trimmed; '' for all networks.</summary>
-    public string NetworkKey { get; init; } = NetworkKey?.Trim() ?? string.Empty;
+    private readonly string _networkKey = NetworkKey?.Trim() ?? string.Empty;
+
+    /// <summary>
+    /// The key of the network it was made for, trimmed; '' for all networks. Trimmed when set
+    /// with <c>with</c> as well, so <see cref="AppliesTo(DateTime, string?, bool)"/> always matches.
+    /// </summary>
+    public string NetworkKey
+    {
+        get => _networkKey;
+        init => _networkKey = value?.Trim() ?? string.Empty;
+    }
 
     /// <summary>What is added to the meter's count: the provider's figure less what had been counted (may be below zero).</summary>
     public double Offset => ProviderBytes - CountedBytes;
@@ -46,7 +55,8 @@ public sealed record UsageCorrection(DateTime PeriodStart, DateTime SetAt, doubl
     /// <summary>
     /// Makes the correction from the figure the person typed in (GB, decimal as the provider
     /// counts): the period is the one <paramref name="now"/> falls in, and the count is the
-    /// allowance's own for that period so far.
+    /// allowance's own for that period so far. It is made to the whole second and the whole byte,
+    /// as <see cref="ToJson"/> keeps it, so one saved and read back equals the one made.
     /// </summary>
     /// <param name="days">The days the allowance counts: the history's for all networks, or one network's (<see cref="NetworkUsage.Days"/>).</param>
     /// <param name="providerGB">The provider's figure, in GB.</param>
@@ -60,7 +70,11 @@ public sealed record UsageCorrection(DateTime PeriodStart, DateTime SetAt, doubl
         ArgumentNullException.ThrowIfNull(days);
         if (!double.IsFinite(providerGB) || providerGB < 0) { throw new ArgumentOutOfRangeException(nameof(providerGB), providerGB, "The provider's figure is a number of GB, 0 or more."); }
         (DateTime start, _) = Allowance.Period(now, resetDay);
-        return new UsageCorrection(start, now, providerGB * 1e9, Allowance.Counted(days, start, now, countService), networkKey ?? string.Empty, countService);
+        DateTime setAt = now.AddTicks(-(now.Ticks % TimeSpan.TicksPerSecond));
+        // whole bytes rounded as ToJson's "0" format rounds them
+        double provider = Math.Round(providerGB * 1e9, MidpointRounding.AwayFromZero);
+        double counted = Math.Round(Allowance.Counted(days, start, now, countService), MidpointRounding.AwayFromZero);
+        return new UsageCorrection(start, setAt, provider, counted, networkKey ?? string.Empty, countService);
     }
 
     /// <summary>True when it was made in the period that starts on <paramref name="periodStart"/>, whatever was counted.</summary>

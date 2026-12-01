@@ -193,4 +193,27 @@ public sealed class UsageCorrectionTests : IDisposable
     [InlineData("{\"periodStart\":\"2026-11-01\",\"setAt\":\"2026-11-05T14:20:07\",\"providerBytes\":5,\"countedBytes\":8,\"networkKey\":\"\",\"countService\":\"true\"}")]
     [InlineData("{\"periodStart\":\"2026-11-29\",\"setAt\":\"2026-12-05T14:20:07\",\"providerBytes\":5,\"countedBytes\":8,\"networkKey\":\"\",\"countService\":true}")]   // no period starts on the 29th
     public void DamagedCorrectionsReadAsNone(string? text) => Assert.Null(UsageCorrection.FromJson(text));
+
+    [Fact]
+    public void TheNetworkKeyIsTrimmedWhenChangedWithWith()
+    {
+        UsageCorrection c = UsageCorrection.Create(Days(), 12, 1, true, new DateTime(2026, 11, 5, 14, 20, 0), "Phone hotspot");
+        UsageCorrection moved = c with { NetworkKey = "  Office 	" };
+        Assert.Equal("Office", moved.NetworkKey);
+        Assert.True(moved.AppliesTo(new DateTime(2026, 11, 1), "office", true));
+        Assert.Equal("", (c with { NetworkKey = null! }).NetworkKey);
+    }
+
+    [Fact]
+    public void OneMadeNowIsReadBackExactlyAsMade()
+    {
+        var at = new DateTime(2026, 11, 5, 14, 20, 7, 654).AddTicks(3210);
+        Dictionary<string, double[]> days = Days();
+        days["2026-11-05"][0] += 0.6;                                      // a part of a byte
+        UsageCorrection c = UsageCorrection.Create(days, 12.3456789012345, 1, true, at, "Phone hotspot");
+        Assert.Equal(new DateTime(2026, 11, 5, 14, 20, 7), c.SetAt);        // to the whole second
+        Assert.Equal(12345678901, c.ProviderBytes);                         // to the whole byte
+        Assert.Equal(8e9 + 1, c.CountedBytes);
+        Assert.Equal(c, UsageCorrection.FromJson(c.ToJson()));
+    }
 }

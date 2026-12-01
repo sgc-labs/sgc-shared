@@ -156,9 +156,11 @@ public sealed partial class NetworkUsage
     /// applies only when it was made for this network, in this period, with the service counted
     /// the same way (<see cref="UsageCorrection.AppliesTo(DateTime, string?, bool)"/>).
     /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="key"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="key"/> is empty or blank, which would mean all networks.</exception>
     public AllowanceStatus? Status(string key, double limitGB, int resetDay, bool countService, DateTime now, UsageCorrection? correction = null)
     {
-        ArgumentNullException.ThrowIfNull(key);
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
         AllowanceStatus? s = Allowance.Status(Days(key), limitGB, resetDay, countService, now, correction, key);
         return s is null ? null : s with { Network = NameOf(key) };
     }
@@ -167,10 +169,12 @@ public sealed partial class NetworkUsage
     /// Makes a correction (issue #103) for the allowance on the network kept under
     /// <paramref name="key"/>: from that network's count, and tied to it.
     /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="key"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="key"/> is empty or blank, which would mean all networks.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The figure is below zero or not a number.</exception>
     public UsageCorrection Correction(string key, double providerGB, int resetDay, bool countService, DateTime now)
     {
-        ArgumentNullException.ThrowIfNull(key);
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
         return UsageCorrection.Create(Days(key), providerGB, resetDay, countService, now, key);
     }
 

@@ -239,4 +239,17 @@ public sealed class NetworkUsageTests : IDisposable
         Assert.Throws<InvalidDataException>(() => u.Import(text));
         Assert.Single(u.Networks);
     }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("  ")]
+    public void ABlankNetworkKeyIsRefusedNotTakenForAllNetworks(string? key)
+    {
+        var u = new NetworkUsage();
+        u.Add(Hotspot, 10e9, 0, 0, 0, new DateTime(2026, 11, 3));
+        var now = new DateTime(2026, 11, 10);
+        Assert.ThrowsAny<ArgumentException>(() => u.Status(key!, 20, 1, true, now));
+        Assert.ThrowsAny<ArgumentException>(() => u.Correction(key!, 15, 1, true, now));
+    }
 }
