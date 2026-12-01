@@ -1,6 +1,8 @@
 # Builds and tests Midway on GitHub's Windows machines (issue #40). WPF builds only on Windows.
 # Every action is pinned to a full commit, not a tag, so a moved tag cannot change what runs;
 # Dependabot proposes updates. No secrets are used, and the token can only read.
+# Later checks still run when an earlier one fails, so one run reports every problem; the
+# test results are kept as an artifact (Test results) for two weeks.
 name: Build
 
 on:
@@ -11,6 +13,17 @@ on:
 
 permissions:
   contents: read
+
+# a newer push to a pull request replaces its run still going; every commit on main is
+# built to the end
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  DOTNET_NOLOGO: '1'
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: '1'
 
 jobs:
   build:
@@ -27,24 +40,45 @@ jobs:
         with:
           global-json-file: global.json
 
+      - name: Restore packages
+        run: dotnet restore Midway.sln
+
+      # Directory.Build.props already makes warnings errors; -warnaserror also covers any
+      # project that turns it off, and the warnings MSBuild and NuGet raise themselves
       - name: Build (warnings are errors)
-        run: dotnet build Midway.sln -c Release
-        env:
-          DOTNET_CLI_TELEMETRY_OPTOUT: '1'
-          DOTNET_NOLOGO: '1'
+        run: dotnet build Midway.sln -c Release --no-restore -warnaserror
 
       - name: Test the .NET code
-        run: dotnet test Midway.sln -c Release --no-build
-        env:
-          DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+        run: dotnet test Midway.sln -c Release --no-build --logger trx --results-directory TestResults
 
-      - name: Test the PowerShell app
+      # Windows PowerShell 5.1, the one Midway.ps1 runs in; the script's exit code is its
+      # number of failures, and its summary line must say 0 failed
+      - name: Test the PowerShell app (Windows PowerShell 5.1)
+        if: ${{ !cancelled() }}
         shell: powershell
-        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests\Test-Midway.ps1
+        run: |
+          New-Item -ItemType Directory -Force TestResults | Out-Null
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests\Test-Midway.ps1 | Tee-Object -FilePath TestResults\Test-Midway.log
+          $code = $LASTEXITCODE
+          # Tee-Object writes UTF-16 in 5.1; the kept copy is UTF-8, easier to open
+          (Get-Content TestResults\Test-Midway.log) | Set-Content -Encoding UTF8 TestResults\Test-Midway.log
+          $summary = Select-String -Path TestResults\Test-Midway.log -Pattern '^\d+ passed, (\d+) failed' | Select-Object -Last 1
+          if ($code -ne 0) { Write-Host "::error::Test-Midway.ps1 exited with $code (the number of failures)"; exit 1 }
+          if (-not $summary -or $summary.Matches[0].Groups[1].Value -ne '0') { Write-Host '::error::Test-Midway.ps1 did not finish with 0 failed'; exit 1 }
 
       - name: Personal-data check (generic rules; the private list stays on the owner's PC)
+        if: ${{ !cancelled() }}
         shell: powershell
         run: |
           $files = @(git ls-files | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf })
           & .\tools\Test-PersonalData.ps1 -GenericOnly -Path $files
           exit $LASTEXITCODE
+
+      - name: Keep the test results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Test results
+          path: TestResults
+          if-no-files-found: warn
+          retention-days: 14
