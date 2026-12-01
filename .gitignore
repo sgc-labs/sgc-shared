@@ -51,6 +51,8 @@
 !/tools/Audit-App.ps1
 !/tools/Test-PersonalData.ps1
 !/tools/Get-GoLicences.ps1
+!/tools/AboutCpu/
+!/tools/AboutCpu/**
 
 !/tests/
 /tests/*
