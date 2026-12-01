@@ -23,7 +23,10 @@ public enum ProblemPlace
     /// <summary>No problem was found in what was measured.</summary>
     None,
 
-    /// <summary>This PC's network adapter: not connected, or (with the link kind unknown) its link to the router.</summary>
+    /// <summary>
+    /// This PC's network adapter: not connected, or its link to the first router out (the default
+    /// gateway) when that link is not Wi-Fi or a cable: mobile broadband, another kind, or a kind not known.
+    /// </summary>
     Adapter,
 
     /// <summary>The Wi-Fi between this PC and the router.</summary>
@@ -32,10 +35,17 @@ public enum ProblemPlace
     /// <summary>The cable between this PC and the router.</summary>
     Cable,
 
-    /// <summary>The home router itself.</summary>
+    /// <summary>
+    /// The first router out (the default gateway) itself: the home router on Wi-Fi, a cable or a link
+    /// kind not known, or the far end of another kind of link. Never mobile broadband, whose first
+    /// router is the mobile network's (<see cref="Provider"/>).
+    /// </summary>
     Router,
 
-    /// <summary>The line from the router to the provider, or the provider's first router.</summary>
+    /// <summary>
+    /// The line from the router to the provider, or the provider's first router; on mobile broadband,
+    /// the mobile network itself, from its first router on.
+    /// </summary>
     Provider,
 
     /// <summary>The wider internet, past the provider.</summary>
@@ -194,6 +204,12 @@ public static class ConnectionCheck
 
     private const string ProviderNote = "contact your provider and give them this check (Copy for your provider)";
 
+    // the first router out of another kind of link (not Wi-Fi, a cable or mobile broadband), which need not be a home router
+    private const string OtherEnd = "the far end of this PC's link";
+
+    // a mobile link that has no way out: there is no home router to restart, only the link, the signal, the PC and its modem
+    private const string MobileAgain = "disconnect mobile broadband and connect it again; if that does not help, move this PC or its modem to where the signal is stronger, or restart them.";
+
     // below this chance that the later legs lost so few replies were the path itself losing them, a leg's loss is its own
     private const double SetAsideChance = 0.05;
 
@@ -231,10 +247,16 @@ public static class ConnectionCheck
         }
         if (string.IsNullOrEmpty(input.Router))
         {
-            // a mobile link has no home router to restart: its way out is the mobile network's
-            if (input.Link == LinkKind.Mobile)
+            // point-to-point links (PPP, tunnels, perhaps some mobile broadband adapters) can work with no
+            // router address at all, and are then wrongly told they have no way out: issue #139
+            switch (input.Link)
             {
-                return new(ProblemPlace.Router, "poor", "This PC is connected, but the mobile network gave it no way to the internet (no router address).", "disconnect mobile broadband and connect it again; if that does not help, move this PC or its modem to where the signal is stronger, or restart them.");
+                // a mobile link has no home router to restart: its way out is the mobile network's
+                case LinkKind.Mobile:
+                    return new(ProblemPlace.Provider, "poor", "This PC is connected, but the mobile network gave it no way to the internet (no router address).", MobileAgain);
+                // nor need another kind of link have one: its way out is the far end of that link
+                case LinkKind.Other:
+                    return new(ProblemPlace.Router, "poor", "This PC is connected, but " + OtherEnd + " gave it no way to the internet (no router address).", "disconnect and connect again.");
             }
             // Wired includes TAP VPNs and Hyper-V's vEthernet (see above), so they are told about a cable too
             string again = input.Link switch
@@ -268,7 +290,7 @@ public static class ConnectionCheck
         if (target is not null) { legs.Add(new(LegKind.Target, hopKnown ? ProblemPlace.Internet : ProblemPlace.Provider, target)); }
         if (legs.Count == 0)
         {
-            if (input.Dns == DnsResult.Failed) { return new(ProblemPlace.NameLookup, "poor", "Website names are not being found (DNS).", "restart the router; if it keeps happening, " + ProviderNote + "."); }
+            if (input.Dns == DnsResult.Failed) { return new(ProblemPlace.NameLookup, "poor", "Website names are not being found (DNS).", DnsNext(input.Link)); }
             if (!found) { return new(ProblemPlace.None, string.Empty, "Nothing could be measured.", "check again in a minute."); }
             if (!anyMeasured) { return new(ProblemPlace.None, string.Empty, "Website names are found, but nothing was timed.", "check again in a minute."); }
             string unanswered = foundPast
@@ -344,7 +366,7 @@ public static class ConnectionCheck
         }
         if (input.Dns == DnsResult.Failed)
         {
-            return new(ProblemPlace.NameLookup, "poor", "Your connection answers, but website names are not being found (DNS)." + notes, "restart the router; if it keeps happening, " + ProviderNote + ".");
+            return new(ProblemPlace.NameLookup, "poor", "Your connection answers, but website names are not being found (DNS)." + notes, DnsNext(input.Link));
         }
         // only fair from here: a leg with real trouble comes before one that only lost one reply
         Leg? start = counted.FirstOrDefault(l => PathTrouble(l.Run) != Trouble.None) ?? counted.FirstOrDefault(l => l.Run.Level != "good");
@@ -362,7 +384,9 @@ public static class ConnectionCheck
         string text = "Your connection is good: " + Answered(input, counted) + "." + notes;
         if (hop is null && target is null)
         {
-            text += " The internet side was not measured: your provider's routers do not answer.";
+            text += input.Link == LinkKind.Mobile
+                ? " The internet side was not measured: the mobile network's routers past the first one do not answer."
+                : " The internet side was not measured: your provider's routers do not answer.";
             return new(ProblemPlace.None, "good", text, "to measure it, choose a public server in " + TargetSetting + " (it then sees the pings).");
         }
         return new(ProblemPlace.None, "good", text, string.Empty);
@@ -378,8 +402,8 @@ public static class ConnectionCheck
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(verdict);
         var lines = new List<string> { verdict.Next.Length == 0 ? verdict.Text : verdict.Text + " Next: " + verdict.Next };
-        lines.Add(LegLine("The router", input.Router, input.RouterRun));
-        lines.Add(LegLine("Your provider's first router", input.Hop, input.HopRun));
+        lines.Add(LegLine(Upper(Gateway(input.Link, "the router")), input.Router, input.RouterRun));
+        lines.Add(LegLine(input.Link == LinkKind.Mobile ? "The mobile network's next router" : "Your provider's first router", input.Hop, input.HopRun));
         if (!string.IsNullOrEmpty(input.Target) || input.TargetRun is not null) { lines.Add(LegLine("The address you chose", input.Target, input.TargetRun)); }
         if (input.Dns != DnsResult.NotTried) { lines.Add("Website names (DNS): " + (input.Dns == DnsResult.Resolved ? "found" : "not found")); }
         lines.Add("This PC's connection: " + Connection(input));
@@ -415,26 +439,35 @@ public static class ConnectionCheck
     {
         if (leg.Run.Silent)
         {
-            string past = routerAnswers ? "Your router answers, but nothing past it does" : "Nothing past your router answers";
+            LinkKind link = input.Link;
+            bool home = link is not (LinkKind.Mobile or LinkKind.Other);
+            string gateway = Gateway(link, "your router");
+            string past = routerAnswers ? Upper(gateway) + " answers, but nothing past it does" : "Nothing past " + gateway + " answers";
+            string line = link == LinkKind.Mobile ? "the mobile network's way to the internet" : "the line to your provider";
             string target = Address(input.Target, "the address you chose");
-            const string further = "nothing to fix at home. Check again later, or choose another address in " + TargetSetting + ".";
+            string further = NothingToFix(link) + ". Check again later, or choose another address in " + TargetSetting + ".";
             switch (leg.Kind)
             {
                 case LegKind.Router:
-                    return new(ProblemPlace.Router, "poor", "Your router is not answering." + notes, "restart the router: turn it off, wait 30 seconds and turn it on again.");
+                    return link switch
+                    {
+                        LinkKind.Mobile => new(ProblemPlace.Provider, "poor", "The mobile network's first router is not answering." + notes, MobileAgain),
+                        LinkKind.Other => new(ProblemPlace.Router, "poor", Upper(OtherEnd) + " is not answering." + notes, "disconnect and connect again."),
+                        _ => new(ProblemPlace.Router, "poor", "Your router is not answering." + notes, "restart the router: turn it off, wait 30 seconds and turn it on again."),
+                    };
                 case LegKind.Hop:
-                    return new(ProblemPlace.Provider, "poor", past + ": the line to your provider is down." + notes, "check the router's internet light and restart the router and modem; if it stays down, " + ProviderNote + ".");
+                    return new(ProblemPlace.Provider, "poor", past + ": " + line + " is down." + notes, (home ? "check the router's internet light and restart the router and modem" : Reconnect(link)) + "; if it stays down, " + Contact(link) + ".");
                 default:
                     if (hopKnown)
                     {
-                        string who = routerAnswers ? "Your router and your provider answer" : "Your provider answers";
+                        string who = link == LinkKind.Mobile ? "The mobile network answers" : routerAnswers ? Upper(gateway) + " and your provider answer" : "Your provider answers";
                         return new(ProblemPlace.Internet, "poor", who + ", but " + target + " does not: the problem is further out on the internet." + notes, further);
                     }
                     if (foundPast)
                     {
-                        return new(ProblemPlace.Internet, "poor", "Website names are found, so the line to your provider works, but " + target + " does not answer: the problem is further out on the internet." + notes, further);
+                        return new(ProblemPlace.Internet, "poor", "Website names are found, so " + line + " works, but " + target + " does not answer: the problem is further out on the internet." + notes, further);
                     }
-                    return new(ProblemPlace.Provider, "poor", past + ": the line to your provider, or the internet past it, is down." + notes, "restart the router and modem; if it stays down, " + ProviderNote + ".");
+                    return new(ProblemPlace.Provider, "poor", past + ": " + line + ", or the internet past it, is down." + notes, (home ? "restart the router and modem" : Reconnect(link)) + "; if it stays down, " + Contact(link) + ".");
             }
         }
         return new(leg.Place, "poor", Subject(input, leg, hopKnown) + " " + Aspect(leg.Run, true) + "." + notes, NextFor(input, leg));
@@ -446,23 +479,63 @@ public static class ConnectionCheck
         {
             ProblemPlace.WiFi => "Your Wi-Fi to the router",
             ProblemPlace.Cable => "Your cable to the router",
-            _ when input.Link == LinkKind.Mobile => "Your mobile broadband connection",
-            _ => "The link between this PC and the router",
+            _ => input.Link switch
+            {
+                LinkKind.Mobile => "Your mobile broadband connection",
+                LinkKind.Other => "This PC's link to its far end",
+                _ => "The link between this PC and the router",
+            },
         },
-        LegKind.Hop => NetworkAddress.HopKind(input.Hop) == "private"
-            ? "The link from your router to the next router (a second router, or your provider's modem)"
-            : "The line from your router to your provider",
+        // a mobile network's own routers often have private addresses, so a private one is no second home router there
+        LegKind.Hop => input.Link switch
+        {
+            LinkKind.Mobile => "The mobile network past its first router",
+            LinkKind.Other => NetworkAddress.HopKind(input.Hop) == "private"
+                ? "The line from " + OtherEnd + " to the next router"
+                : "The line from " + OtherEnd + " to your provider",
+            _ => NetworkAddress.HopKind(input.Hop) == "private"
+                ? "The link from your router to the next router (a second router, or your provider's modem)"
+                : "The line from your router to your provider",
+        },
         _ => hopKnown
-            ? "The internet past your provider (to " + Address(input.Target, "the address you chose") + ")"
-            : "The connection past your router (to " + Address(input.Target, "the address you chose") + ")",
+            ? "The internet past " + (input.Link == LinkKind.Mobile ? "the mobile network" : "your provider") + " (to " + Address(input.Target, "the address you chose") + ")"
+            : "The connection past " + Gateway(input.Link, "your router") + " (to " + Address(input.Target, "the address you chose") + ")",
     };
 
     // the device itself, for a leg set aside (only the router or the provider's router can be: the target has nothing after it)
     private static string Device(CheckInput input, Leg leg) => leg.Kind == LegKind.Router
-        ? "The router"
-        : NetworkAddress.HopKind(input.Hop) == "private" ? "The next router (a second router, or your provider's modem)" : "Your provider's first router";
+        ? Upper(Gateway(input.Link, "the router"))
+        : input.Link switch
+        {
+            LinkKind.Mobile => "The mobile network's next router",
+            LinkKind.Other => NetworkAddress.HopKind(input.Hop) == "private" ? "The next router" : "Your provider's first router",
+            _ => NetworkAddress.HopKind(input.Hop) == "private" ? "The next router (a second router, or your provider's modem)" : "Your provider's first router",
+        };
+
+    // the first router out of this PC (its default gateway) as the texts name it: 'home' (the home router) on Wi-Fi, a
+    // cable or a link kind not known; the mobile network's first router on mobile broadband; the far end of another kind
+    private static string Gateway(LinkKind link, string home) => link switch
+    {
+        LinkKind.Mobile => "the mobile network's first router",
+        LinkKind.Other => OtherEnd,
+        _ => home,
+    };
+
+    // the first step for a mobile or other link whose line further out is down or lossy: there is no home router to restart
+    private static string Reconnect(LinkKind link) => link == LinkKind.Mobile ? "disconnect mobile broadband and connect it again" : "disconnect and connect again";
+
+    // who to give the check to: on mobile broadband, the mobile carrier (the button keeps its one name)
+    private static string Contact(LinkKind link) => link == LinkKind.Mobile ? "contact your mobile carrier and give them this check (Copy for your provider)" : ProviderNote;
+
+    // the step when names are not found: the home router often answers them, a mobile or other link gets its DNS from the far end
+    private static string DnsNext(LinkKind link) => (link is LinkKind.Mobile or LinkKind.Other ? Reconnect(link) : "restart the router") + "; if it keeps happening, " + Contact(link) + ".";
+
+    // nothing on this side of the problem to fix: away from home on a mobile or other link, 'at home' would not fit
+    private static string NothingToFix(LinkKind link) => link is LinkKind.Mobile or LinkKind.Other ? "nothing to fix on your side" : "nothing to fix at home";
 
     private static string Lower(string text) => char.ToLowerInvariant(text[0]) + text[1..];
+
+    private static string Upper(string text) => char.ToUpperInvariant(text[0]) + text[1..];
 
     // what is wrong with a run at the fair (or poor) limits of the tooltip; a run that answered nothing only loses
     private static Trouble Troubles(ProbeRun run, bool poor)
@@ -549,7 +622,8 @@ public static class ConnectionCheck
     // where replies further out come from, after 'replies from'
     private static string From(CheckInput input, Leg leg) => leg.Kind switch
     {
-        LegKind.Router => "the router",
+        LegKind.Router => Gateway(input.Link, "the router"),
+        LegKind.Hop when input.Link == LinkKind.Mobile => "the mobile network's next router",
         LegKind.Hop => NetworkAddress.HopKind(input.Hop) == "private" ? "the next router" : "your provider",
         _ => Address(input.Target, "the address you chose"),
     };
@@ -586,12 +660,14 @@ public static class ConnectionCheck
             LinkKind.Other => "disconnect and connect again.",
             _ => "if this PC uses Wi-Fi, move closer to the router; if it uses a cable, try another one.",
         },
+        // a mobile or other link has no home router or modem to restart, only the link itself
+        ProblemPlace.Provider when input.Link is LinkKind.Mobile or LinkKind.Other => Reconnect(input.Link) + "; if it keeps happening, " + Contact(input.Link) + ".",
         ProblemPlace.Provider => leg.Kind == LegKind.Hop && NetworkAddress.HopKind(input.Hop) == "private"
             ? "restart both routers; if it keeps happening, " + ProviderNote + "."
             : "restart the router and modem; if it keeps happening, " + ProviderNote + ".",
         _ => leg.Run.Level == "poor"
-            ? "nothing to fix at home. Check again later, or choose another address in " + TargetSetting + "."
-            : "nothing to fix at home; it is often busier in the evening.",
+            ? NothingToFix(input.Link) + ". Check again later, or choose another address in " + TargetSetting + "."
+            : NothingToFix(input.Link) + "; it is often busier in the evening.",
     };
 
     private static bool IsSlowBand(string? band) => !string.IsNullOrEmpty(band) && band.StartsWith("2.4", StringComparison.Ordinal);
@@ -600,8 +676,8 @@ public static class ConnectionCheck
     {
         List<string> parts = legs.Select(l => l.Kind switch
         {
-            LegKind.Router => "the router",
-            LegKind.Hop => "your provider",
+            LegKind.Router => Gateway(input.Link, "the router"),
+            LegKind.Hop => input.Link == LinkKind.Mobile ? "the mobile network's next router" : "your provider",
             _ => Address(input.Target, "the address you chose"),
         }).ToList();
         string who = parts.Count == 1 ? parts[0] : string.Join(", ", parts.Take(parts.Count - 1)) + " and " + parts[^1];
