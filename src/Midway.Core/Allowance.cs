@@ -7,9 +7,10 @@ namespace Midway.Core;
 /// <summary>
 /// Where a monthly data allowance stands: bytes used and allowed, the percentage, and its period.
 /// <paramref name="Correction"/> is the provider's figure the count was matched to (issue #103), when
-/// one applies to this period; <see cref="Used"/> already includes it.
+/// one applies to this period; <see cref="Used"/> already includes it. <paramref name="Network"/> is the
+/// name of the one network the allowance counts (issue #105), or null when it counts them all.
 /// </summary>
-public sealed record AllowanceStatus(double Used, double Limit, long Percent, DateTime Start, DateTime End, UsageCorrection? Correction = null)
+public sealed record AllowanceStatus(double Used, double Limit, long Percent, DateTime Start, DateTime End, UsageCorrection? Correction = null, string? Network = null)
 {
     /// <summary>
     /// Issue #103: the tooltip's line saying the figure was corrected, so the number is never
@@ -19,13 +20,15 @@ public sealed record AllowanceStatus(double Used, double Limit, long Percent, Da
 
     /// <summary>
     /// The line both apps show: 'Data allowance: 12.34 GB of 50 GB used (24%), starts again 1 Dec'.
-    /// An app that leaves some traffic out says so after it.
+    /// An app that leaves some traffic out says so after it. An allowance for one network names it
+    /// (issue #105): 'Data allowance on Phone hotspot: ...'.
     /// </summary>
     public string Text(double limitGB)
     {
         CultureInfo au = CultureInfo.GetCultureInfo("en-AU");
-        return string.Format(CultureInfo.CurrentCulture, "Data allowance: {0} of {1} GB used ({2}%), starts again {3}",
-            Formats.FormatTotal(Used), Formats.FormatAmount(limitGB), Percent, End.ToString("d MMM", au));
+        string on = string.IsNullOrEmpty(Network) ? string.Empty : " on " + Network;
+        return string.Format(CultureInfo.CurrentCulture, "Data allowance{0}: {1} of {2} GB used ({3}%), starts again {4}",
+            on, Formats.FormatTotal(Used), Formats.FormatAmount(limitGB), Percent, End.ToString("d MMM", au));
     }
 
     /// <summary>
