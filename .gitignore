@@ -47,6 +47,8 @@
 !/tools/tor-browser-developers.asc
 !/tools/Install-Midway.ps1
 !/tools/Uninstall-Midway.ps1
+!/tools/MidwaySnowflake.ps1
+!/tools/Snowflake-Setup.ps1
 !/tools/Make-Icon.ps1
 !/tools/Make-Release.ps1
 !/tools/Audit-App.ps1
@@ -61,6 +63,7 @@
 !/tests/Test-AdminTools.ps1
 !/tests/Test-Startup.ps1
 !/tests/Test-BridgeSetup.ps1
+!/tests/Test-SnowflakeSetup.ps1
 !/tests/PgpTestSigner.cs
 !/tests/Midway.Core.Tests/
 !/tests/Midway.Core.Tests/**
