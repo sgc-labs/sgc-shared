@@ -53,6 +53,11 @@ public sealed class AllowanceTests : IDisposable
         Assert.Null(Allowance.Status(days, double.NaN, t0.Day, true, t0));
         Assert.Null(Allowance.Status(days, double.PositiveInfinity, t0.Day, true, t0));
         Assert.Null(Allowance.Status(days, -5, t0.Day, true, t0));
+
+        // #121: a tiny allowance gives its real, huge percentage, not one wrapped below zero
+        days["2026-11-20"] = [5e9, 0, 0, 0, 0, 0];
+        Assert.Equal(536_870_912_000L, Allowance.Status(days, 1.0 / (1 << 30), t0.Day, true, t0)!.Percent);   // 5 GB of about 0.93 bytes, exactly
+        Assert.Equal(long.MaxValue, Allowance.Status(days, double.Epsilon, t0.Day, true, t0)!.Percent);
     }
 
     // an amount the person set is cut to two decimals (four below 1 GB), never rounded up past the usage it is compared with

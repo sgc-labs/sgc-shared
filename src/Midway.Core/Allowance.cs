@@ -5,7 +5,7 @@ using System.Globalization;
 namespace Midway.Core;
 
 /// <summary>Where a monthly data allowance stands: bytes used and allowed, the percentage, and its period.</summary>
-public sealed record AllowanceStatus(double Used, double Limit, int Percent, DateTime Start, DateTime End)
+public sealed record AllowanceStatus(double Used, double Limit, long Percent, DateTime Start, DateTime End)
 {
     /// <summary>
     /// The line both apps show: 'Data allowance: 12.34 GB of 50 GB used (24%), starts again 1 Dec'.
@@ -77,7 +77,9 @@ public static class Allowance
             used += day;
         }
         double limit = limitGB * 1e9;
-        return new AllowanceStatus(used, limit, (int)Math.Floor(100.0 * used / limit), start, end);
+        double ratio = Math.Floor(100.0 * used / limit);
+        long percent = ratio < 9e18 ? (long)ratio : long.MaxValue;   // a tiny allowance gives a huge percentage, never a wrapped one
+        return new AllowanceStatus(used, limit, percent, start, end);
     }
 
     /// <summary>
