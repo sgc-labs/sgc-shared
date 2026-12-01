@@ -14,11 +14,12 @@ on:
 permissions:
   contents: read
 
-# a newer push to a pull request replaces its run still going; every commit on main is
-# built to the end
+# a newer push to a pull request cancels its older run. Every other run (main, by hand) has a
+# group of its own, because GitHub keeps only one waiting run per group and cancels the one
+# before it, whatever cancel-in-progress says; so every commit on main is built to the end.
 concurrency:
-  group: build-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.event_name == 'pull_request' && format('build-pr-{0}', github.ref) || format('build-run-{0}', github.run_id) }}
+  cancel-in-progress: true
 
 env:
   DOTNET_CLI_TELEMETRY_OPTOUT: '1'
@@ -43,27 +44,31 @@ jobs:
       - name: Restore packages
         run: dotnet restore Midway.sln
 
-      # Directory.Build.props already makes warnings errors; -warnaserror also covers any
-      # project that turns it off, and the warnings MSBuild and NuGet raise themselves
+      # Directory.Build.props already makes warnings errors (the restore step relies on that);
+      # -warnaserror also covers any project that turns it off, MSBuild's own warnings and the
+      # restore warnings the build repeats from project.assets.json
       - name: Build (warnings are errors)
         run: dotnet build Midway.sln -c Release --no-restore -warnaserror
 
       - name: Test the .NET code
         run: dotnet test Midway.sln -c Release --no-build --logger trx --results-directory TestResults
 
-      # Windows PowerShell 5.1, the one Midway.ps1 runs in; the script's exit code is its
-      # number of failures, and its summary line must say 0 failed
+      # Windows PowerShell 5.1, the one Midway.ps1 runs in. The script's exit code is its
+      # number of failures, or 1 if it stopped early, and its summary line must say 0 failed.
+      # cmd joins the error output to the rest, so the kept log has the error that stopped it
+      # (in 5.1 PowerShell's own 2>&1 would turn each line into an error and stop this step).
+      # tests\Test-Midway.ps1 runs this step's body against stand-in scripts.
       - name: Test the PowerShell app (Windows PowerShell 5.1)
         if: ${{ !cancelled() }}
         shell: powershell
         run: |
           New-Item -ItemType Directory -Force TestResults | Out-Null
-          powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests\Test-Midway.ps1 | Tee-Object -FilePath TestResults\Test-Midway.log
+          cmd /c "powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests\Test-Midway.ps1 2>&1" | Tee-Object -FilePath TestResults\Test-Midway.log
           $code = $LASTEXITCODE
           # Tee-Object writes UTF-16 in 5.1; the kept copy is UTF-8, easier to open
           (Get-Content TestResults\Test-Midway.log) | Set-Content -Encoding UTF8 TestResults\Test-Midway.log
           $summary = Select-String -Path TestResults\Test-Midway.log -Pattern '^\d+ passed, (\d+) failed' | Select-Object -Last 1
-          if ($code -ne 0) { Write-Host "::error::Test-Midway.ps1 exited with $code (the number of failures)"; exit 1 }
+          if ($code -ne 0) { Write-Host "::error::Test-Midway.ps1 exited with $code (its number of failures, or 1 if it stopped early)"; exit 1 }
           if (-not $summary -or $summary.Matches[0].Groups[1].Value -ne '0') { Write-Host '::error::Test-Midway.ps1 did not finish with 0 failed'; exit 1 }
 
       - name: Personal-data check (generic rules; the private list stays on the owner's PC)
