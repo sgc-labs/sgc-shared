@@ -5,10 +5,31 @@
 # test results are kept as an artifact (Test results) for two weeks.
 name: Build
 
+# Windows minutes come out of the organisation's free allowance (issue #147), so a push or pull
+# request that changes only files nothing builds and no test checks one by one starts no run;
+# one that changes any other file as well still builds. Two checks scan every tracked file (the
+# personal-data step below and Test-Midway's old-name check): a push of only these paths skips
+# them, and the next run that does start still catches anything, as they scan the whole tree. Tests read README.txt, README.md, THIRD-PARTY-NOTICES.md,
+# LICENSE, assets\logo\mark.svg, assets\logo\src\*.txt and every .ps1 under assets (the
+# copyright check), so none of those is listed. Run it by hand (workflow_dispatch) at any time.
 on:
   push:
     branches: [main]
+    paths-ignore: &unbuilt
+      - '.claude/**'
+      - '.github/RELEASE_CHECKLIST.md'
+      - 'assets/**/*.md'
+      - 'assets/**/*.png'
+      - 'assets/**/*.html'
+      - 'assets/**/*.ico'
+      - 'assets/logo/lockup*.svg'
+      - 'assets/logo/mark-*.svg'
+      - 'assets/logo-malp/**/*.svg'
+      - 'assets/logo-malp/src/**'
+      - 'assets/logo-pj/**/*.svg'
+      - 'assets/logo-pj/src/**'
   pull_request:
+    paths-ignore: *unbuilt
   workflow_dispatch:
 
 permissions:
