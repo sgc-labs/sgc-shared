@@ -60,6 +60,8 @@
 !/tests/Midway.Core.Tests/**
 !/tests/Midway.Tor.Tests/
 !/tests/Midway.Tor.Tests/**
+!/tests/Midway.App.Tests/
+!/tests/Midway.App.Tests/**
 
 # the .exe (issue #40): the solution and its projects; build output never
 !/Midway.sln
