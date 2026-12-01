@@ -48,6 +48,33 @@ public sealed class AllowanceTests : IDisposable
 
         days["2026-11-20"] = [1e9, 0, 5e9, 5e9, 0, 0];
         Assert.Equal(0, Allowance.Status(days, 50, t0.Day, false, t0)!.Used);   // a day never counts below zero
+
+        // a hand-edited limit it cannot use is off, never an error
+        Assert.Null(Allowance.Status(days, double.NaN, t0.Day, true, t0));
+        Assert.Null(Allowance.Status(days, double.PositiveInfinity, t0.Day, true, t0));
+        Assert.Null(Allowance.Status(days, -5, t0.Day, true, t0));
+    }
+
+    // an amount the person set is shown as set, never rounded up past the usage it is compared with
+    [Theory]
+    [InlineData(12.5, "12.5")]
+    [InlineData(10.6, "10.6")]
+    [InlineData(50, "50")]
+    [InlineData(2.3, "2.3")]
+    [InlineData(2.555, "2.55")]
+    [InlineData(0.5, "0.5")]
+    [InlineData(0.00001, "0.00001")]
+    [InlineData(1000, "1,000")]
+    public void AmountsAsSet(double v, string text) => Assert.Equal(text, Formats.FormatAmount(v));
+
+    [Fact]
+    public void TheMonthlyLineAndItsPaceShowTheAmountAsSet()
+    {
+        var t0 = new DateTime(2026, 11, 20, 12, 0, 0);
+        var days = new Dictionary<string, double[]> { ["2026-11-20"] = [1e9, 0, 0, 0, 0, 0] };
+        AllowanceStatus s = Allowance.Status(days, 12.5, 15, true, t0)!;
+        Assert.Contains(" of 12.5 GB used ", s.Text(12.5), StringComparison.Ordinal);
+        Assert.Contains(" of 12.5 GB ", s.Pace(t0), StringComparison.Ordinal);
     }
 
     [Theory]

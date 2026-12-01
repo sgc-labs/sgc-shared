@@ -15,7 +15,7 @@ public sealed record AllowanceStatus(double Used, double Limit, int Percent, Dat
     {
         CultureInfo au = CultureInfo.GetCultureInfo("en-AU");
         return string.Format(CultureInfo.CurrentCulture, "Data allowance: {0} of {1} GB used ({2}%), starts again {3}",
-            Formats.FormatTotal(Used), Formats.FormatScale(limitGB), Percent, End.ToString("d MMM", au));
+            Formats.FormatTotal(Used), Formats.FormatAmount(limitGB), Percent, End.ToString("d MMM", au));
     }
 
     /// <summary>
@@ -35,7 +35,7 @@ public sealed record AllowanceStatus(double Used, double Limit, int Percent, Dat
         double elapsed = (now - Start).TotalDays;
         if (elapsed < 2) { return "A" + left[1..]; }
         double pace = Used / elapsed * (End - Start).TotalDays;
-        return "On pace for about " + Gb(pace) + " of " + Gb(Limit) + " GB  ·  " + left;
+        return "On pace for about " + Gb(pace) + " of " + Formats.FormatAmount(Limit / 1e9) + " GB  ·  " + left;
     }
 }
 
@@ -59,14 +59,14 @@ public static class Allowance
     }
 
     /// <summary>
-    /// The allowance's state from the history's days; null when no allowance is set (0 or less).
+    /// The allowance's state from the history's days; null when no allowance is set (0 or less, NaN or infinite).
     /// Each day counts the PC's bytes both ways; with <paramref name="countService"/> false the
     /// service's own bytes (slots 2 and 3) are taken off, never below zero for a day.
     /// </summary>
     public static AllowanceStatus? Status(IReadOnlyDictionary<string, double[]> days, double limitGB, int resetDay, bool countService, DateTime now)
     {
         ArgumentNullException.ThrowIfNull(days);
-        if (!(limitGB > 0)) { return null; }
+        if (!(limitGB > 0) || double.IsInfinity(limitGB)) { return null; }   // NaN is not above 0
         (DateTime start, DateTime end) = Period(now, resetDay);
         double used = 0;
         for (DateTime d = start; d <= now.Date; d = d.AddDays(1))

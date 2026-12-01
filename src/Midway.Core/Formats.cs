@@ -77,6 +77,21 @@ public static class Formats
         return ((decimal)v).ToString("0.#####", CultureInfo.CurrentCulture);   // 15 digits first, as the .NET Framework did
     }
 
+    /// <summary>
+    /// Ports Format-Amount: an amount the person set, in GB, never rounded up, so a notice never names
+    /// a figure above the usage it is compared with (12.5 stays 12.5, not 13). Two decimals from 1 GB,
+    /// four below it (a tenth of a MB, as FormatTotal shows megabytes), and anything smaller as typed.
+    /// </summary>
+    public static string FormatAmount(double v)
+    {
+        if (!double.IsFinite(v) || Math.Abs(v) >= 1e15) { return v.ToString("#,0.##", CultureInfo.CurrentCulture); }
+        decimal d = (decimal)v;                       // 15 digits, as the .NET Framework did: a typed 2.3 is 2.3
+        decimal p = Math.Abs(v) >= 1 ? 100m : 10000m;
+        decimal t = decimal.Truncate(d * p) / p;
+        if (t == 0 && v != 0) { return d.ToString("0.##########", CultureInfo.CurrentCulture); }
+        return t.ToString("#,0.####", CultureInfo.CurrentCulture);
+    }
+
     /// <summary>Ports Get-NiceMax: a round ceiling (1, 2 or 5 times a power of ten) a little above the peak; 1 for none.</summary>
     public static double NiceMax(double peak)
     {
