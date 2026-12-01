@@ -79,6 +79,15 @@ bin/
 obj/
 *.user
 
+# the Snowflake host (issue #125): its source, build script and pinned hash. The built
+# exe and the build's caches (.build\) are never tracked.
+!/snowflake/
+/snowflake/*
+!/snowflake/host/
+!/snowflake/host/**
+!/snowflake/build.ps1
+!/snowflake/SHA256SUMS
+
 !/.githooks/
 /.githooks/*
 !/.githooks/pre-commit
