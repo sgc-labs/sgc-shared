@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Midway contributors
+// Copyright (C) 2026 SGC Labs contributors
 using System.IO;
 
 namespace Midway.App.Tests;
