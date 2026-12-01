@@ -13,8 +13,9 @@ public sealed record FootprintSample(double Seconds, long PrivateBytes, double C
 
 /// <summary>
 /// The published footprint (issue #117): idle private memory (commit size) in bytes and processor
-/// use as a percentage of the whole PC, as Task Manager's CPU column shows it, measured on a release
-/// build.
+/// use as a percentage of the whole PC (processor time over the time measured, shared by the logical
+/// processors), measured on a release build. This is not Task Manager's CPU column: on Windows 11 that
+/// shows processor utility, which scales with clock speed, so it can read differently.
 /// </summary>
 public sealed record Footprint(long MemoryBytes, double CpuPercent)
 {
