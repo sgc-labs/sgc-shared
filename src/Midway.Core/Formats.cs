@@ -78,9 +78,10 @@ public static class Formats
     }
 
     /// <summary>
-    /// Ports Format-Amount: an amount the person set, in GB, never rounded up, so a notice never names
-    /// a figure above the usage it is compared with (12.5 stays 12.5, not 13). Two decimals from 1 GB,
-    /// four below it (a tenth of a MB, as FormatTotal shows megabytes), and anything smaller as typed.
+    /// Ports Format-Amount: an amount the person set, in GB, cut, never rounded up, so a notice never names
+    /// a figure above the usage it is compared with (12.5 stays 12.5, not 13). Cut to two decimals from 1 GB
+    /// (a typed 12.555 shows as 12.55) and four below it (a tenth of a MB, as FormatTotal shows megabytes);
+    /// an amount that would be cut to 0 shows with up to ten decimals (0.00001 stays 0.00001).
     /// </summary>
     public static string FormatAmount(double v)
     {

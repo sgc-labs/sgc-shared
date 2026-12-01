@@ -55,20 +55,22 @@ public sealed class AllowanceTests : IDisposable
         Assert.Null(Allowance.Status(days, -5, t0.Day, true, t0));
     }
 
-    // an amount the person set is shown as set, never rounded up past the usage it is compared with
+    // an amount the person set is cut to two decimals (four below 1 GB), never rounded up past the usage it is compared with
     [Theory]
     [InlineData(12.5, "12.5")]
     [InlineData(10.6, "10.6")]
     [InlineData(50, "50")]
     [InlineData(2.3, "2.3")]
     [InlineData(2.555, "2.55")]
+    [InlineData(12.999, "12.99")]
     [InlineData(0.5, "0.5")]
+    [InlineData(0.12345, "0.1234")]
     [InlineData(0.00001, "0.00001")]
     [InlineData(1000, "1,000")]
-    public void AmountsAsSet(double v, string text) => Assert.Equal(text, Formats.FormatAmount(v));
+    public void AmountsAreCutNeverRoundedUp(double v, string text) => Assert.Equal(text, Formats.FormatAmount(v));
 
     [Fact]
-    public void TheMonthlyLineAndItsPaceShowTheAmountAsSet()
+    public void TheMonthlyLineAndItsPaceShowTheAmountCut()
     {
         var t0 = new DateTime(2026, 11, 20, 12, 0, 0);
         var days = new Dictionary<string, double[]> { ["2026-11-20"] = [1e9, 0, 0, 0, 0, 0] };
