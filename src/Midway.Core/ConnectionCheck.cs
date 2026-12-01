@@ -4,19 +4,6 @@ using System.Globalization;
 
 namespace Midway.Core;
 
-/// <summary>How this PC reaches the router.</summary>
-public enum LinkKind
-{
-    /// <summary>Not known.</summary>
-    Unknown,
-
-    /// <summary>Wi-Fi.</summary>
-    WiFi,
-
-    /// <summary>A network cable.</summary>
-    Cable,
-}
-
 /// <summary>Whether a website's name was looked up during the check.</summary>
 public enum DnsResult
 {
@@ -130,7 +117,7 @@ public sealed record CheckInput
     /// <summary>The adapter that reaches the internet is connected.</summary>
     public bool AdapterUp { get; init; }
 
-    /// <summary>Wi-Fi or cable.</summary>
+    /// <summary>How this PC reaches the router: Wi-Fi, a cable (Wired), or another kind or not known.</summary>
     public LinkKind Link { get; init; }
 
     /// <summary>The Wi-Fi band, such as '5 GHz'; null or empty for a cable or when not known.</summary>
@@ -233,14 +220,14 @@ public static class ConnectionCheck
             string next = input.Link switch
             {
                 LinkKind.WiFi => "turn Wi-Fi on and join your network.",
-                LinkKind.Cable => "check the network cable is plugged in at both ends.",
+                LinkKind.Wired => "check the network cable is plugged in at both ends.",
                 _ => "turn Wi-Fi on, or plug in the network cable.",
             };
             return new(ProblemPlace.Adapter, "poor", "This PC is not connected to a network.", next);
         }
         if (string.IsNullOrEmpty(input.Router))
         {
-            string again = input.Link == LinkKind.Cable ? "unplug the cable and plug it in again" : "turn Wi-Fi off and on again";
+            string again = input.Link == LinkKind.Wired ? "unplug the cable and plug it in again" : "turn Wi-Fi off and on again";
             return new(ProblemPlace.Router, "poor", "This PC is connected, but the router gave it no way to the internet (no router address).", again + "; if that does not help, restart the router.");
         }
 
@@ -403,7 +390,7 @@ public static class ConnectionCheck
     private static ProblemPlace LocalPlace(LinkKind link) => link switch
     {
         LinkKind.WiFi => ProblemPlace.WiFi,
-        LinkKind.Cable => ProblemPlace.Cable,
+        LinkKind.Wired => ProblemPlace.Cable,
         _ => ProblemPlace.Adapter,
     };
 
@@ -616,7 +603,7 @@ public static class ConnectionCheck
             input.Link switch
             {
                 LinkKind.WiFi => string.IsNullOrEmpty(input.WiFiBand) ? "Wi-Fi" : "Wi-Fi (" + input.WiFiBand + ")",
-                LinkKind.Cable => "cable",
+                LinkKind.Wired => "cable",
                 _ => "connected",
             },
         };

@@ -68,8 +68,8 @@ public sealed class ConnectionCheckTests : IDisposable
 
     [Theory]
     [InlineData(LinkKind.WiFi, "turn Wi-Fi on and join your network.")]
-    [InlineData(LinkKind.Cable, "check the network cable is plugged in at both ends.")]
-    [InlineData(LinkKind.Unknown, "turn Wi-Fi on, or plug in the network cable.")]
+    [InlineData(LinkKind.Wired, "check the network cable is plugged in at both ends.")]
+    [InlineData(LinkKind.None, "turn Wi-Fi on, or plug in the network cable.")]
     public void AnAdapterThatIsDown(LinkKind link, string next)
     {
         CheckVerdict v = ConnectionCheck.Judge(new CheckInput { AdapterUp = false, Link = link, RouterRun = Good });
@@ -83,7 +83,7 @@ public sealed class ConnectionCheckTests : IDisposable
         Assert.Equal(ProblemPlace.Router, w.Place);
         Assert.Equal("This PC is connected, but the router gave it no way to the internet (no router address).", w.Text);
         Assert.Equal("turn Wi-Fi off and on again; if that does not help, restart the router.", w.Next);
-        CheckVerdict c = ConnectionCheck.Judge(Home(LinkKind.Cable) with { Router = "" });
+        CheckVerdict c = ConnectionCheck.Judge(Home(LinkKind.Wired) with { Router = "" });
         Assert.Equal("unplug the cable and plug it in again; if that does not help, restart the router.", c.Next);
     }
 
@@ -131,14 +131,14 @@ public sealed class ConnectionCheckTests : IDisposable
     [Fact]
     public void ACableThatIsUneven()
     {
-        CheckVerdict v = ConnectionCheck.Judge(Home(LinkKind.Cable, router: Uneven, hop: Uneven));
+        CheckVerdict v = ConnectionCheck.Judge(Home(LinkKind.Wired, router: Uneven, hop: Uneven));
         Assert.Equal(new CheckVerdict(ProblemPlace.Cable, "poor", "Your cable to the router is uneven (replies vary by 115 ms on average).", "try another cable, or another socket on the router."), v);
     }
 
     [Fact]
     public void AnUnknownLinkThatIsSlow()
     {
-        CheckVerdict v = ConnectionCheck.Judge(Home(LinkKind.Unknown, router: Slow, hop: Slow));
+        CheckVerdict v = ConnectionCheck.Judge(Home(LinkKind.None, router: Slow, hop: Slow));
         Assert.Equal(new CheckVerdict(ProblemPlace.Adapter, "poor", "The link between this PC and the router is slow (replies take 200 ms).", "if this PC uses Wi-Fi, move closer to the router; if it uses a cable, try another one."), v);
     }
 
@@ -273,7 +273,7 @@ public sealed class ConnectionCheckTests : IDisposable
     [Fact]
     public void TheReportLeavesOutWhatWasNotDone()
     {
-        CheckInput cable = Home(LinkKind.Cable, router: Good, dns: DnsResult.Failed);
+        CheckInput cable = Home(LinkKind.Wired, router: Good, dns: DnsResult.Failed);
         IReadOnlyList<string> r = ConnectionCheck.Report(cable, ConnectionCheck.Judge(cable));
         Assert.Equal("Your provider's first router: not measured", r[2]);
         Assert.Equal("Website names (DNS): not found", r[3]);
@@ -282,7 +282,7 @@ public sealed class ConnectionCheckTests : IDisposable
         var good = new CheckVerdict(ProblemPlace.None, "good", "Fine.", "");
         Assert.Equal("Fine.", ConnectionCheck.Report(Home(router: Good), good)[0]);
         Assert.Equal("This PC's connection: Wi-Fi, router 192.168.1.1", ConnectionCheck.Report(Home(), good)[^1]);
-        Assert.Equal("This PC's connection: connected, no router address", ConnectionCheck.Report(Home(LinkKind.Unknown) with { Router = null }, good)[^1]);
+        Assert.Equal("This PC's connection: connected, no router address", ConnectionCheck.Report(Home(LinkKind.None) with { Router = null }, good)[^1]);
         Assert.Equal("This PC's connection: not connected", ConnectionCheck.Report(new CheckInput(), good)[^1]);
         Assert.Equal("The router: not measured", ConnectionCheck.Report(new CheckInput(), good)[1]);
     }
@@ -620,7 +620,7 @@ public sealed class ConnectionCheckTests : IDisposable
         Assert.Equal(new CheckVerdict(ProblemPlace.Provider, "poor", down + " Nearer in, your Wi-Fi to the router is dropping replies (2 of 20 lost); that is a separate, smaller problem.", downNext + " Then check again. If the problem nearer in remains, " + WiFiNext), v);
         CheckVerdict one = ConnectionCheck.Judge(Home(router: Lost(1), hop: Silent, target: Silent));   // one lost reply nearer in: only the line
         Assert.Equal(new CheckVerdict(ProblemPlace.Provider, "poor", down, downNext), one);
-        CheckVerdict slow = ConnectionCheck.Judge(Home(LinkKind.Cable, router: Slow, hop: Silent));
+        CheckVerdict slow = ConnectionCheck.Judge(Home(LinkKind.Wired, router: Slow, hop: Silent));
         Assert.Equal(new CheckVerdict(ProblemPlace.Provider, "poor", down + " Nearer in, your cable to the router is slow (replies take 200 ms); that is a separate, smaller problem.", downNext + " Then check again. If the problem nearer in remains, try another cable, or another socket on the router."), slow);
         // with a public DNS server finding names, the line works: an address that does not answer is out on the internet
         CheckVerdict named = ConnectionCheck.Judge(Home(router: Lost(2), target: Silent, dns: DnsResult.Resolved) with { DnsServer = "8.8.8.8" });
