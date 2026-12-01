@@ -117,7 +117,7 @@ public sealed record CheckInput
     /// <summary>The adapter that reaches the internet is connected.</summary>
     public bool AdapterUp { get; init; }
 
-    /// <summary>How this PC reaches the router: Wi-Fi, a cable (Wired), or another kind or not known.</summary>
+    /// <summary>How this PC reaches the router: Wi-Fi, a cable (Wired), mobile broadband, or another kind or not known.</summary>
     public LinkKind Link { get; init; }
 
     /// <summary>The Wi-Fi band, such as '5 GHz'; null or empty for a cable or when not known.</summary>
@@ -217,17 +217,32 @@ public static class ConnectionCheck
         ArgumentNullException.ThrowIfNull(input);
         if (!input.AdapterUp)
         {
+            // Wired also covers the virtual adapters Windows reports as Ethernet, such as TAP-based VPNs
+            // and Hyper-V's vEthernet (LinkKind.Wired), so the advice may name a cable for them
             string next = input.Link switch
             {
                 LinkKind.WiFi => "turn Wi-Fi on and join your network.",
                 LinkKind.Wired => "check the network cable is plugged in at both ends.",
+                LinkKind.Mobile => "check flight mode is off, mobile broadband is turned on and there is a signal.",
+                LinkKind.Other => "connect to your network again.",
                 _ => "turn Wi-Fi on, or plug in the network cable.",
             };
             return new(ProblemPlace.Adapter, "poor", "This PC is not connected to a network.", next);
         }
         if (string.IsNullOrEmpty(input.Router))
         {
-            string again = input.Link == LinkKind.Wired ? "unplug the cable and plug it in again" : "turn Wi-Fi off and on again";
+            // a mobile link has no home router to restart: its way out is the mobile network's
+            if (input.Link == LinkKind.Mobile)
+            {
+                return new(ProblemPlace.Router, "poor", "This PC is connected, but the mobile network gave it no way to the internet (no router address).", "disconnect mobile broadband and connect it again; if that does not help, move this PC or its modem to where the signal is stronger, or restart them.");
+            }
+            // Wired includes TAP VPNs and Hyper-V's vEthernet (see above), so they are told about a cable too
+            string again = input.Link switch
+            {
+                LinkKind.WiFi => "turn Wi-Fi off and on again",
+                LinkKind.Wired => "unplug the cable and plug it in again",
+                _ => "disconnect and connect again",
+            };
             return new(ProblemPlace.Router, "poor", "This PC is connected, but the router gave it no way to the internet (no router address).", again + "; if that does not help, restart the router.");
         }
 
@@ -387,6 +402,8 @@ public static class ConnectionCheck
 
     private static ProbeRun? Measured(ProbeRun? run) => run is { Sent: > 0 } ? run : null;
 
+    // Wired includes TAP VPNs and Hyper-V's vEthernet (LinkKind.Wired), so trouble on them is put on the cable;
+    // mobile broadband and other kinds have no place of their own, and their wording follows input.Link
     private static ProblemPlace LocalPlace(LinkKind link) => link switch
     {
         LinkKind.WiFi => ProblemPlace.WiFi,
@@ -429,6 +446,7 @@ public static class ConnectionCheck
         {
             ProblemPlace.WiFi => "Your Wi-Fi to the router",
             ProblemPlace.Cable => "Your cable to the router",
+            _ when input.Link == LinkKind.Mobile => "Your mobile broadband connection",
             _ => "The link between this PC and the router",
         },
         LegKind.Hop => NetworkAddress.HopKind(input.Hop) == "private"
@@ -562,7 +580,12 @@ public static class ConnectionCheck
             ? "move closer to the router, join its 5 GHz network if it has one, or try a cable."
             : "move closer to the router or try a cable.",
         ProblemPlace.Cable => "try another cable, or another socket on the router.",
-        ProblemPlace.Adapter => "if this PC uses Wi-Fi, move closer to the router; if it uses a cable, try another one.",
+        ProblemPlace.Adapter => input.Link switch
+        {
+            LinkKind.Mobile => "check the signal: move this PC or its modem to where it is stronger, or disconnect mobile broadband and connect it again.",
+            LinkKind.Other => "disconnect and connect again.",
+            _ => "if this PC uses Wi-Fi, move closer to the router; if it uses a cable, try another one.",
+        },
         ProblemPlace.Provider => leg.Kind == LegKind.Hop && NetworkAddress.HopKind(input.Hop) == "private"
             ? "restart both routers; if it keeps happening, " + ProviderNote + "."
             : "restart the router and modem; if it keeps happening, " + ProviderNote + ".",
@@ -604,6 +627,8 @@ public static class ConnectionCheck
             {
                 LinkKind.WiFi => string.IsNullOrEmpty(input.WiFiBand) ? "Wi-Fi" : "Wi-Fi (" + input.WiFiBand + ")",
                 LinkKind.Wired => "cable",
+                LinkKind.Mobile => "mobile broadband",
+                LinkKind.Other => "another kind of connection (not Wi-Fi or a cable)",
                 _ => "connected",
             },
         };

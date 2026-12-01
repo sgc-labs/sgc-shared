@@ -70,6 +70,8 @@ public sealed class ConnectionCheckTests : IDisposable
     [InlineData(LinkKind.WiFi, "turn Wi-Fi on and join your network.")]
     [InlineData(LinkKind.Wired, "check the network cable is plugged in at both ends.")]
     [InlineData(LinkKind.None, "turn Wi-Fi on, or plug in the network cable.")]
+    [InlineData(LinkKind.Mobile, "check flight mode is off, mobile broadband is turned on and there is a signal.")]
+    [InlineData(LinkKind.Other, "connect to your network again.")]
     public void AnAdapterThatIsDown(LinkKind link, string next)
     {
         CheckVerdict v = ConnectionCheck.Judge(new CheckInput { AdapterUp = false, Link = link, RouterRun = Good });
@@ -85,6 +87,23 @@ public sealed class ConnectionCheckTests : IDisposable
         Assert.Equal("turn Wi-Fi off and on again; if that does not help, restart the router.", w.Next);
         CheckVerdict c = ConnectionCheck.Judge(Home(LinkKind.Wired) with { Router = "" });
         Assert.Equal("unplug the cable and plug it in again; if that does not help, restart the router.", c.Next);
+    }
+
+    [Theory]
+    [InlineData(LinkKind.None)]
+    [InlineData(LinkKind.Other)]
+    public void NoRouterAddressOnAnotherLink(LinkKind link)
+    {
+        CheckVerdict v = ConnectionCheck.Judge(Home(link) with { Router = null });
+        Assert.Equal(new CheckVerdict(ProblemPlace.Router, "poor", "This PC is connected, but the router gave it no way to the internet (no router address).", "disconnect and connect again; if that does not help, restart the router."), v);
+    }
+
+    [Fact]
+    public void NoRouterAddressOnMobileBroadband()
+    {
+        CheckVerdict v = ConnectionCheck.Judge(Home(LinkKind.Mobile) with { Router = null });
+        Assert.Equal(new CheckVerdict(ProblemPlace.Router, "poor", "This PC is connected, but the mobile network gave it no way to the internet (no router address).", "disconnect mobile broadband and connect it again; if that does not help, move this PC or its modem to where the signal is stronger, or restart them."), v);
+        Assert.Equal("This PC's connection: mobile broadband, no router address", ConnectionCheck.Report(Home(LinkKind.Mobile) with { Router = null }, v)[^1]);
     }
 
     [Fact]
@@ -140,6 +159,21 @@ public sealed class ConnectionCheckTests : IDisposable
     {
         CheckVerdict v = ConnectionCheck.Judge(Home(LinkKind.None, router: Slow, hop: Slow));
         Assert.Equal(new CheckVerdict(ProblemPlace.Adapter, "poor", "The link between this PC and the router is slow (replies take 200 ms).", "if this PC uses Wi-Fi, move closer to the router; if it uses a cable, try another one."), v);
+    }
+
+    [Fact]
+    public void AMobileLinkThatIsSlow()
+    {
+        CheckVerdict v = ConnectionCheck.Judge(Home(LinkKind.Mobile, router: Slow, hop: Slow));
+        Assert.Equal(new CheckVerdict(ProblemPlace.Adapter, "poor", "Your mobile broadband connection is slow (replies take 200 ms).", "check the signal: move this PC or its modem to where it is stronger, or disconnect mobile broadband and connect it again."), v);
+    }
+
+    [Fact]
+    public void AnOtherLinkThatIsSlow()
+    {
+        CheckVerdict v = ConnectionCheck.Judge(Home(LinkKind.Other, router: Slow, hop: Slow));
+        Assert.Equal(new CheckVerdict(ProblemPlace.Adapter, "poor", "The link between this PC and the router is slow (replies take 200 ms).", "disconnect and connect again."), v);
+        Assert.Equal("This PC's connection: another kind of connection (not Wi-Fi or a cable), router 192.168.1.1", ConnectionCheck.Report(Home(LinkKind.Other), v)[^1]);
     }
 
     [Fact]
