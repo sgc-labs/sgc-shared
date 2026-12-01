@@ -59,20 +59,27 @@ public enum ProblemPlace
 }
 
 /// <summary>
-/// One leg of a check: the probes sent, each the time in ms its answer took, or below 0 for none,
-/// in the order they were sent (issue #117).
+/// One leg of a check: the probes sent, each the time in ms its answer took, or below 0 (or not a
+/// finite number) for none, in the order they were sent (issue #117).
 /// </summary>
 public sealed class ProbeRun
 {
+    /// <summary>
+    /// With at least this many sent, one lost reply alone rates no worse than fair: with 20 probes it
+    /// is already 5%, which the tooltip calls poor, and a sound line can lose one.
+    /// </summary>
+    public const int OneLostFrom = 10;
+
     /// <summary>Counts the probes and works out the median, slowest and jitter of those answered.</summary>
     public ProbeRun(IEnumerable<double> times)
     {
         ArgumentNullException.ThrowIfNull(times);
         Times = times.ToList();
-        List<double> ok = Times.Where(t => t >= 0).ToList();
+        List<double> ok = Times.Where(t => double.IsFinite(t) && t >= 0).ToList();
         Sent = Times.Count;
         Lost = Sent - ok.Count;
         LossPercent = Sent == 0 ? 0 : 100.0 * Lost / Sent;
+        RatedLoss = Lost == 1 && Sent >= OneLostFrom ? Math.Min(LossPercent, 1.0) : LossPercent;
         if (ok.Count == 0) { Median = -1; Slowest = -1; Jitter = -1; return; }
         List<double> sorted = ok.Order().ToList();
         Median = sorted.Count % 2 == 1 ? sorted[sorted.Count / 2] : (sorted[sorted.Count / 2 - 1] + sorted[sorted.Count / 2]) / 2;
@@ -82,7 +89,7 @@ public sealed class ProbeRun
         Jitter = ok.Count > 1 ? j / (ok.Count - 1) : 0.0;
     }
 
-    /// <summary>Each probe's time in ms, below 0 for no answer.</summary>
+    /// <summary>Each probe's time in ms, below 0 (or not a finite number) for no answer.</summary>
     public IReadOnlyList<double> Times { get; }
 
     /// <summary>Probes sent.</summary>
@@ -93,6 +100,9 @@ public sealed class ProbeRun
 
     /// <summary>Lost as a percentage of sent; 0 with none sent.</summary>
     public double LossPercent { get; }
+
+    /// <summary>The loss the level is rated on: <see cref="LossPercent"/>, except that one lost reply of <see cref="OneLostFrom"/> or more sent counts as 1% (fair).</summary>
+    public double RatedLoss { get; }
 
     /// <summary>The median answer in ms; -1 when nothing answered.</summary>
     public double Median { get; }
@@ -106,8 +116,8 @@ public sealed class ProbeRun
     /// <summary>Probes were sent and none was answered.</summary>
     public bool Silent => Sent > 0 && Lost == Sent;
 
-    /// <summary>'good', 'fair' or 'poor', by the tooltip's rules (<see cref="Quality.Summary"/>).</summary>
-    public string Level => Quality.Summary(new LegStats(Sent, Median, Jitter, LossPercent), null);
+    /// <summary>'good', 'fair' or 'poor', by the tooltip's rules (<see cref="Quality.Summary"/>) on <see cref="RatedLoss"/>.</summary>
+    public string Level => Quality.Summary(new LegStats(Sent, Median, Jitter, RatedLoss), null);
 }
 
 /// <summary>
@@ -138,7 +148,10 @@ public sealed record CheckInput
     /// <summary>The provider's first router (found with a probe whose TTL runs out there); null or empty when not found.</summary>
     public string? Hop { get; init; }
 
-    /// <summary>The probes to the provider's first router.</summary>
+    /// <summary>
+    /// The probes to the provider's first router: pings, or where it ignores pings, probes whose TTL
+    /// runs out there (as the meter does), so a silent run means it answered neither.
+    /// </summary>
     public ProbeRun? HopRun { get; init; }
 
     /// <summary>The public address the person chose; null or empty with none.</summary>
@@ -149,6 +162,13 @@ public sealed record CheckInput
 
     /// <summary>The name lookup: one that reached a DNS server, not this PC's own cache.</summary>
     public DnsResult Dns { get; init; }
+
+    /// <summary>
+    /// The DNS server the lookup asked; null or empty when not known. A name found shows the path
+    /// past the router works only when this is a public IPv4 address: the router's own DNS can
+    /// answer from its cache with the line down.
+    /// </summary>
+    public string? DnsServer { get; init; }
 }
 
 /// <summary>
@@ -158,10 +178,13 @@ public sealed record CheckInput
 public sealed record CheckVerdict(ProblemPlace Place, string Level, string Text, string Next);
 
 /// <summary>
-/// "Check connection" (issue #117): says where a problem starts, from the nearest leg that is poor.
-/// Loss on one leg is seen on every leg after it, so the first leg that goes wrong is where it
-/// begins. A leg that answers nothing while a leg after it answers only ignores the probes (some
-/// routers do), and is left out. Levels follow the tooltip's rules (<see cref="Quality.Summary"/>).
+/// "Check connection" (issue #117): says where a problem starts. Loss or delay on the path shows on
+/// every leg after it, so the problem begins at the nearest leg that is fair or poor and stays so
+/// further out; a leg whose trouble the legs after it do not share is only that device putting
+/// pings to itself last (provider routers often do), and is set aside. A leg that answers nothing
+/// while a leg after it answers, or a public DNS server finds a name, only ignores the probes and
+/// is left out. Levels follow the tooltip's rules (<see cref="Quality.Summary"/>), except that one
+/// lost reply alone rates fair (<see cref="ProbeRun.RatedLoss"/>).
 /// </summary>
 public static class ConnectionCheck
 {
@@ -169,6 +192,10 @@ public static class ConnectionCheck
     public const string TargetSetting = "Settings > Connection quality > Measure the internet side against";
 
     private const string ProviderNote = "contact your provider and give them this check (Copy for your provider)";
+
+    private enum LegKind { Router, Hop, Target }
+
+    private sealed record Leg(LegKind Kind, ProblemPlace Place, ProbeRun Run);
 
     /// <summary>The verdict for what was measured.</summary>
     public static CheckVerdict Judge(CheckInput input)
@@ -193,32 +220,66 @@ public static class ConnectionCheck
         ProbeRun? router = Measured(input.RouterRun);
         ProbeRun? hop = Measured(input.HopRun);
         ProbeRun? target = Measured(input.TargetRun);
-        // a leg that answers nothing while a later one answers (or a name is found) only ignores the probes
-        bool named = input.Dns == DnsResult.Resolved;
-        if (hop is { Silent: true } && (target is { Silent: false } || named)) { hop = null; }
-        if (router is { Silent: true } && (hop is { Silent: false } || target is { Silent: false } || named)) { router = null; }
+        bool anyMeasured = router is not null || hop is not null || target is not null;
+        bool found = input.Dns == DnsResult.Resolved;
+        // only a public DNS server shows the path past the router works; the router's own answers from its cache
+        bool foundPast = found && NetworkAddress.IsPublicIPv4(input.DnsServer);
+        bool foundAtRouter = foundPast || (found && string.Equals(input.DnsServer, input.Router, StringComparison.OrdinalIgnoreCase));
+        // no ping answered at all while a public DNS server answers: pings are blocked (a firewall or VPN), not the line
+        if (foundPast && (router is null || router.Silent) && (hop is null || hop.Silent) && (target is null || target.Silent)) { router = null; hop = null; target = null; }
+        // a leg that answers nothing while a later one answers only ignores the probes
+        if (hop is { Silent: true } && (target is { Silent: false } || foundPast)) { hop = null; }
+        if (router is { Silent: true } && (hop is { Silent: false } || target is { Silent: false } || foundAtRouter)) { router = null; }
+        bool routerAnswers = router is { Silent: false } || foundAtRouter;
+        bool hopKnown = hop is not null;
 
-        var legs = new List<(ProblemPlace Place, ProbeRun Run)>();
-        if (router is not null) { legs.Add((LocalPlace(input.Link), router)); }
-        if (hop is not null) { legs.Add((ProblemPlace.Provider, hop)); }
-        if (target is not null) { legs.Add((ProblemPlace.Internet, target)); }
-        if (legs.Count == 0 && input.Dns == DnsResult.NotTried) { return new(ProblemPlace.None, string.Empty, "Nothing could be measured.", "check again in a minute."); }
-
-        foreach ((ProblemPlace place, ProbeRun run) in legs)
+        var legs = new List<Leg>();
+        if (router is not null) { legs.Add(new(LegKind.Router, LocalPlace(input.Link), router)); }
+        if (hop is not null) { legs.Add(new(LegKind.Hop, ProblemPlace.Provider, hop)); }
+        if (target is not null) { legs.Add(new(LegKind.Target, hopKnown ? ProblemPlace.Internet : ProblemPlace.Provider, target)); }
+        if (legs.Count == 0)
         {
-            if (run.Level == "poor") { return Poor(input, place, run, hop is null); }
+            if (input.Dns == DnsResult.Failed) { return new(ProblemPlace.NameLookup, "poor", "Website names are not being found (DNS).", "restart the router; if it keeps happening, " + ProviderNote + "."); }
+            if (!found) { return new(ProblemPlace.None, string.Empty, "Nothing could be measured.", "check again in a minute."); }
+            if (!anyMeasured) { return new(ProblemPlace.None, string.Empty, "Website names are found, but nothing was timed.", "check again in a minute."); }
+            string unanswered = foundPast
+                ? "Website names are found, so the connection works, but no ping was answered, so its quality could not be measured."
+                : "Website names are found, but no ping was answered, so the connection could not be measured.";
+            return new(ProblemPlace.None, string.Empty, unanswered, "if this PC uses a firewall or VPN, check that it lets pings through.");
+        }
+
+        // trouble that the legs after it do not share belongs to that device, not the path
+        var counted = new List<Leg>();
+        var asides = new List<Leg>();
+        for (int i = 0; i < legs.Count; i++)
+        {
+            bool aside = legs[i].Run.Level != "good" && !legs[i].Run.Silent && legs.Skip(i + 1).Any(l => l.Run.Level == "good");
+            (aside ? asides : counted).Add(legs[i]);
+        }
+        string notes = string.Concat(asides.Select(a => " " + Device(input, a) + " " + Aspect(a.Run, a.Run.Level == "poor") + ", but replies from further out are fine, so it only puts pings to itself last, which is normal."));
+
+        Leg? start = counted.FirstOrDefault(l => l.Run.Level != "good");
+        if (start is not null)
+        {
+            if (start.Run.Level == "poor") { return Poor(input, start, hopKnown, routerAnswers, foundPast, notes); }
+            Leg? worse = counted.Skip(counted.IndexOf(start) + 1).FirstOrDefault(l => l.Run.Level == "poor");
+            if (worse is { Run.Silent: true }) { return Poor(input, worse, hopKnown, routerAnswers, foundPast, notes); }   // a line that is down outweighs a fair leg nearer in
+            if (worse is not null)
+            {
+                string begins = Subject(input, start, hopKnown) + " " + Aspect(start.Run, false) + ". Further out it is worse: " + Lower(Subject(input, worse, hopKnown)) + " " + Aspect(worse.Run, true) + ".";
+                return new(start.Place, "poor", begins + notes, NextFor(input, start) + " Then check again.");
+            }
         }
         if (input.Dns == DnsResult.Failed)
         {
-            string text0 = legs.Count > 0 ? "Your connection answers, but website names are not being found (DNS)." : "Website names are not being found (DNS).";
-            return new(ProblemPlace.NameLookup, "poor", text0,"restart the router; if it keeps happening, " + ProviderNote + ".");
+            return new(ProblemPlace.NameLookup, "poor", "Your connection answers, but website names are not being found (DNS)." + notes, "restart the router; if it keeps happening, " + ProviderNote + ".");
         }
-        foreach ((ProblemPlace place, ProbeRun run) in legs)
+        if (start is not null)
         {
-            if (run.Level == "fair") { return new(place, "fair", Subject(input, place) + " " + Aspect(run, false) + ".", NextFor(input, place, run)); }
+            return new(start.Place, "fair", Subject(input, start, hopKnown) + " " + Aspect(start.Run, false) + "." + notes, NextFor(input, start));
         }
 
-        string text = "Your connection is good: " + Answered(input, router, hop, target) + ".";
+        string text = "Your connection is good: " + Answered(input, counted) + "." + notes;
         if (hop is null && target is null)
         {
             text += " The internet side was not measured: your provider's routers do not answer.";
@@ -253,8 +314,9 @@ public static class ConnectionCheck
     {
         if (bitsPerSecond <= 0) { return string.Empty; }
         CultureInfo c = CultureInfo.CurrentCulture;
-        if (bitsPerSecond >= 1_000_000_000) { return FrameworkNumber.Format(bitsPerSecond / 1e9, "0.#", c) + " Gbit/s"; }
-        if (bitsPerSecond >= 1_000_000) { return FrameworkNumber.Format(bitsPerSecond / 1e6, "N0", c) + " Mbit/s"; }
+        // the unit is chosen after rounding, so 999,999,999 is '1 Gbit/s', not '1,000 Mbit/s'
+        if (Math.Round(bitsPerSecond / 1e6, MidpointRounding.AwayFromZero) >= 1000) { return FrameworkNumber.Format(bitsPerSecond / 1e9, "0.#", c) + " Gbit/s"; }
+        if (Math.Round(bitsPerSecond / 1e3, MidpointRounding.AwayFromZero) >= 1000) { return FrameworkNumber.Format(bitsPerSecond / 1e6, "N0", c) + " Mbit/s"; }
         return FrameworkNumber.Format(bitsPerSecond / 1e3, "N0", c) + " kbit/s";
     }
 
@@ -267,71 +329,92 @@ public static class ConnectionCheck
         _ => ProblemPlace.Adapter,
     };
 
-    private static CheckVerdict Poor(CheckInput input, ProblemPlace place, ProbeRun run, bool hopUnknown)
+    private static CheckVerdict Poor(CheckInput input, Leg leg, bool hopKnown, bool routerAnswers, bool foundPast, string notes)
     {
-        if (run.Silent)
+        if (leg.Run.Silent)
         {
-            switch (place)
+            string past = routerAnswers ? "Your router answers, but nothing past it does" : "Nothing past your router answers";
+            string target = Address(input.Target, "the address you chose");
+            const string further = "nothing to fix at home. Check again later, or choose another address in " + TargetSetting + ".";
+            switch (leg.Kind)
             {
-                case ProblemPlace.WiFi or ProblemPlace.Cable or ProblemPlace.Adapter:
-                    return new(ProblemPlace.Router, "poor", "Your router is not answering.", "restart the router: turn it off, wait 30 seconds and turn it on again.");
-                case ProblemPlace.Provider:
-                    return new(ProblemPlace.Provider, "poor", "Your router answers, but nothing past it does: the line to your provider is down.", "check the router's internet light and restart the router and modem; if it stays down, " + ProviderNote + ".");
+                case LegKind.Router:
+                    return new(ProblemPlace.Router, "poor", "Your router is not answering." + notes, "restart the router: turn it off, wait 30 seconds and turn it on again.");
+                case LegKind.Hop:
+                    return new(ProblemPlace.Provider, "poor", past + ": the line to your provider is down." + notes, "check the router's internet light and restart the router and modem; if it stays down, " + ProviderNote + ".");
                 default:
-                    if (hopUnknown)
+                    if (hopKnown)
                     {
-                        return new(ProblemPlace.Provider, "poor", "Your router answers, but nothing past it does: the line to your provider, or the internet past it, is down.", "restart the router and modem; if it stays down, " + ProviderNote + ".");
+                        string who = routerAnswers ? "Your router and your provider answer" : "Your provider answers";
+                        return new(ProblemPlace.Internet, "poor", who + ", but " + target + " does not: the problem is further out on the internet." + notes, further);
                     }
-                    return new(ProblemPlace.Internet, "poor", "Your router and your provider answer, but " + Address(input.Target, "the address you chose") + " does not: the problem is further out on the internet.", "nothing to fix at home. Check again later, or choose another address in " + TargetSetting + ".");
+                    if (foundPast)
+                    {
+                        return new(ProblemPlace.Internet, "poor", "Website names are found, so the line to your provider works, but " + target + " does not answer: the problem is further out on the internet." + notes, further);
+                    }
+                    return new(ProblemPlace.Provider, "poor", past + ": the line to your provider, or the internet past it, is down." + notes, "restart the router and modem; if it stays down, " + ProviderNote + ".");
             }
         }
-        return new(place, "poor", Subject(input, place) + " " + Aspect(run, true) + ".", NextFor(input, place, run));
+        return new(leg.Place, "poor", Subject(input, leg, hopKnown) + " " + Aspect(leg.Run, true) + "." + notes, NextFor(input, leg));
     }
 
-    private static string Subject(CheckInput input, ProblemPlace place) => place switch
+    private static string Subject(CheckInput input, Leg leg, bool hopKnown) => leg.Kind switch
     {
-        ProblemPlace.WiFi => "Your Wi-Fi to the router",
-        ProblemPlace.Cable => "Your cable to the router",
-        ProblemPlace.Adapter => "The link between this PC and the router",
-        ProblemPlace.Provider => NetworkAddress.HopKind(input.Hop) == "private"
+        LegKind.Router => leg.Place switch
+        {
+            ProblemPlace.WiFi => "Your Wi-Fi to the router",
+            ProblemPlace.Cable => "Your cable to the router",
+            _ => "The link between this PC and the router",
+        },
+        LegKind.Hop => NetworkAddress.HopKind(input.Hop) == "private"
             ? "The link from your router to the next router (a second router, or your provider's modem)"
             : "The line from your router to your provider",
-        _ => "The internet past your provider (to " + Address(input.Target, "the address you chose") + ")",
+        _ => hopKnown
+            ? "The internet past your provider (to " + Address(input.Target, "the address you chose") + ")"
+            : "The connection past your router (to " + Address(input.Target, "the address you chose") + ")",
     };
+
+    // the device itself, for a leg set aside (only the router or the provider's router can be: the target has nothing after it)
+    private static string Device(CheckInput input, Leg leg) => leg.Kind == LegKind.Router
+        ? "The router"
+        : NetworkAddress.HopKind(input.Hop) == "private" ? "The next router (a second router, or your provider's modem)" : "Your provider's first router";
+
+    private static string Lower(string text) => char.ToLowerInvariant(text[0]) + text[1..];
 
     // what is wrong, in the order the tooltip's limits are checked: loss, then jitter, then delay
     private static string Aspect(ProbeRun run, bool poor)
     {
         CultureInfo c = CultureInfo.CurrentCulture;
-        if (run.LossPercent >= (poor ? 5 : 1)) { return string.Format(c, "is dropping replies ({0} of {1} lost)", run.Lost, run.Sent); }
+        if (run.RatedLoss >= (poor ? 5 : 1)) { return string.Format(c, "is dropping replies ({0} of {1} lost)", run.Lost, run.Sent); }
         if (run.Jitter >= (poor ? 50 : 20)) { return "is uneven (replies vary by " + Quality.FormatMs(run.Jitter) + " on average)"; }
         return (poor ? "is slow" : "is a little slow") + " (replies take " + Quality.FormatMs(run.Median) + ")";
     }
 
-    private static string NextFor(CheckInput input, ProblemPlace place, ProbeRun run) => place switch
+    private static string NextFor(CheckInput input, Leg leg) => leg.Place switch
     {
         ProblemPlace.WiFi => IsSlowBand(input.WiFiBand)
             ? "move closer to the router, join its 5 GHz network if it has one, or try a cable."
             : "move closer to the router or try a cable.",
         ProblemPlace.Cable => "try another cable, or another socket on the router.",
         ProblemPlace.Adapter => "if this PC uses Wi-Fi, move closer to the router; if it uses a cable, try another one.",
-        ProblemPlace.Provider => NetworkAddress.HopKind(input.Hop) == "private"
+        ProblemPlace.Provider => leg.Kind == LegKind.Hop && NetworkAddress.HopKind(input.Hop) == "private"
             ? "restart both routers; if it keeps happening, " + ProviderNote + "."
             : "restart the router and modem; if it keeps happening, " + ProviderNote + ".",
-        _ => run.Level == "poor"
+        _ => leg.Run.Level == "poor"
             ? "nothing to fix at home. Check again later, or choose another address in " + TargetSetting + "."
             : "nothing to fix at home; it is often busier in the evening.",
     };
 
     private static bool IsSlowBand(string? band) => !string.IsNullOrEmpty(band) && band.StartsWith("2.4", StringComparison.Ordinal);
 
-    private static string Answered(CheckInput input, ProbeRun? router, ProbeRun? hop, ProbeRun? target)
+    private static string Answered(CheckInput input, List<Leg> legs)
     {
-        var parts = new List<string>();
-        if (router is not null) { parts.Add("the router"); }
-        if (hop is not null) { parts.Add("your provider"); }
-        if (target is not null) { parts.Add(Address(input.Target, "the address you chose")); }
-        if (parts.Count == 0) { return "website names are found"; }
+        List<string> parts = legs.Select(l => l.Kind switch
+        {
+            LegKind.Router => "the router",
+            LegKind.Hop => "your provider",
+            _ => Address(input.Target, "the address you chose"),
+        }).ToList();
         string who = parts.Count == 1 ? parts[0] : string.Join(", ", parts.Take(parts.Count - 1)) + " and " + parts[^1];
         return who + " answered quickly, with no replies lost";
     }

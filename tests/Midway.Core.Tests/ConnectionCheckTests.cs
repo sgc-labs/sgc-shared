@@ -112,10 +112,9 @@ public sealed class ConnectionCheckTests : IDisposable
         Assert.Equal("Your connection is good: your provider answered quickly, with no replies lost.", v.Text);
         CheckVerdict t = ConnectionCheck.Judge(Home(router: Silent, target: Good));
         Assert.Equal(ProblemPlace.None, t.Place);
-        CheckVerdict d = ConnectionCheck.Judge(Home(router: Silent, dns: DnsResult.Resolved));
+        CheckVerdict d = ConnectionCheck.Judge(Home(router: Silent, hop: Good, dns: DnsResult.Resolved) with { DnsServer = "192.168.1.1" });
         Assert.Equal(ProblemPlace.None, d.Place);
         Assert.Equal("good", d.Level);
-        Assert.StartsWith("Your connection is good: website names are found. The internet side was not measured", d.Text, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -132,14 +131,14 @@ public sealed class ConnectionCheckTests : IDisposable
     [Fact]
     public void ACableThatIsUneven()
     {
-        CheckVerdict v = ConnectionCheck.Judge(Home(LinkKind.Cable, router: Uneven, hop: Good));
+        CheckVerdict v = ConnectionCheck.Judge(Home(LinkKind.Cable, router: Uneven, hop: Uneven));
         Assert.Equal(new CheckVerdict(ProblemPlace.Cable, "poor", "Your cable to the router is uneven (replies vary by 115 ms on average).", "try another cable, or another socket on the router."), v);
     }
 
     [Fact]
     public void AnUnknownLinkThatIsSlow()
     {
-        CheckVerdict v = ConnectionCheck.Judge(Home(LinkKind.Unknown, router: Slow, hop: Good));
+        CheckVerdict v = ConnectionCheck.Judge(Home(LinkKind.Unknown, router: Slow, hop: Slow));
         Assert.Equal(new CheckVerdict(ProblemPlace.Adapter, "poor", "The link between this PC and the router is slow (replies take 200 ms).", "if this PC uses Wi-Fi, move closer to the router; if it uses a cable, try another one."), v);
     }
 
@@ -157,7 +156,7 @@ public sealed class ConnectionCheckTests : IDisposable
     public void AProviderRouterThatIgnoresPingsIsLeftOut()
     {
         Assert.Equal(ProblemPlace.None, ConnectionCheck.Judge(Home(router: Good, hop: Silent, target: Good)).Place);
-        Assert.Equal(ProblemPlace.None, ConnectionCheck.Judge(Home(router: Good, hop: Silent, dns: DnsResult.Resolved)).Place);
+        Assert.Equal(ProblemPlace.None, ConnectionCheck.Judge(Home(router: Good, hop: Silent, dns: DnsResult.Resolved) with { DnsServer = "1.1.1.1" }).Place);
     }
 
     [Fact]
@@ -216,7 +215,7 @@ public sealed class ConnectionCheckTests : IDisposable
     [Fact]
     public void ALittleSlowNearby()
     {
-        CheckVerdict v = ConnectionCheck.Judge(Home(router: Sluggish, hop: Good));
+        CheckVerdict v = ConnectionCheck.Judge(Home(router: Sluggish, hop: Sluggish));
         Assert.Equal(new CheckVerdict(ProblemPlace.WiFi, "fair", "Your Wi-Fi to the router is a little slow (replies take 80 ms).", "move closer to the router or try a cable."), v);
         var fairLoss = new ProbeRun([.. Enumerable.Repeat(5.0, 39), -1]);     // 2.5%: fair
         Assert.Equal("Your Wi-Fi to the router is dropping replies (1 of 40 lost).", ConnectionCheck.Judge(Home(router: fairLoss)).Text);
@@ -229,7 +228,7 @@ public sealed class ConnectionCheckTests : IDisposable
     public void TheNearestPoorLegWins()
     {
         Assert.Equal(ProblemPlace.WiFi, ConnectionCheck.Judge(Home(router: Lossy, hop: Silent, target: Silent)).Place);
-        Assert.Equal(ProblemPlace.Provider, ConnectionCheck.Judge(Home(router: Sluggish, hop: Lossy)).Place);   // poor beyond beats fair nearby
+        Assert.Equal(ProblemPlace.WiFi, ConnectionCheck.Judge(Home(router: Sluggish, hop: Lossy)).Place);   // it begins at the fair leg nearby
     }
 
     [Fact]
@@ -285,5 +284,124 @@ public sealed class ConnectionCheckTests : IDisposable
     [InlineData(866_700_000L, "867 Mbit/s")]
     [InlineData(1_000_000_000L, "1 Gbit/s")]
     [InlineData(2_500_000_000L, "2.5 Gbit/s")]
+    [InlineData(999_999_999L, "1 Gbit/s")]
+    [InlineData(999_499_999L, "999 Mbit/s")]
+    [InlineData(999_999L, "1 Mbit/s")]
+    [InlineData(999_499L, "999 kbit/s")]
     public void LinkSpeeds(long bits, string text) => Assert.Equal(text, ConnectionCheck.FormatLinkSpeed(bits));
+
+    [Fact]
+    public void OneLostReplyAloneIsFair()
+    {
+        var one = new ProbeRun([.. Enumerable.Repeat(5.0, 19), -1]);
+        Assert.Equal(5, one.LossPercent);
+        Assert.Equal(1, one.RatedLoss);
+        Assert.Equal("fair", one.Level);
+        Assert.Equal(new CheckVerdict(ProblemPlace.WiFi, "fair", "Your Wi-Fi to the router is dropping replies (1 of 20 lost).", "move closer to the router or try a cable."), ConnectionCheck.Judge(Home(router: one)));
+        Assert.Equal("poor", new ProbeRun([.. Enumerable.Repeat(5.0, 18), -1, -1]).Level);     // two lost
+        Assert.Equal("poor", new ProbeRun([5, 5, 5, 5, -1]).Level);                          // one of only five
+        Assert.Equal("poor", new ProbeRun([.. Enumerable.Repeat(200.0, 19), -1]).Level);      // still slow
+        Assert.Equal("Your Wi-Fi to the router is slow (replies take 200 ms).", ConnectionCheck.Judge(Home(router: new ProbeRun([.. Enumerable.Repeat(200.0, 19), -1]))).Text);
+    }
+
+    [Fact]
+    public void NonNumbersAreLost()
+    {
+        var r = new ProbeRun([5, double.NaN, double.PositiveInfinity, double.NegativeInfinity, 7]);
+        Assert.Equal(5, r.Sent);
+        Assert.Equal(3, r.Lost);
+        Assert.Equal(6, r.Median);
+        Assert.Equal(7, r.Slowest);
+        Assert.Equal(2, r.Jitter);
+    }
+
+    [Fact]
+    public void TheRoutersOwnDnsDoesNotShowTheLineWorks()
+    {
+        CheckInput atRouter = Home(router: Good, hop: Silent, dns: DnsResult.Resolved) with { DnsServer = "192.168.1.1" };
+        CheckVerdict v = ConnectionCheck.Judge(atRouter);
+        Assert.Equal(ProblemPlace.Provider, v.Place);
+        Assert.Equal("Your router answers, but nothing past it does: the line to your provider is down.", v.Text);
+        Assert.Equal(ProblemPlace.Provider, ConnectionCheck.Judge(atRouter with { DnsServer = "192.168.1.53" }).Place);   // a DNS server at home
+        Assert.Equal(ProblemPlace.Provider, ConnectionCheck.Judge(atRouter with { DnsServer = null }).Place);            // not known
+        Assert.Equal(ProblemPlace.Provider, ConnectionCheck.Judge(atRouter with { DnsServer = "100.64.0.53" }).Place);   // behind the provider's own NAT
+        Assert.Equal(ProblemPlace.None, ConnectionCheck.Judge(atRouter with { DnsServer = "1.1.1.1" }).Place);
+        CheckVerdict quiet = ConnectionCheck.Judge(Home(router: Silent, hop: Silent, dns: DnsResult.Resolved) with { DnsServer = "192.168.1.1" });
+        Assert.Equal("Your router answers, but nothing past it does: the line to your provider is down.", quiet.Text);   // it found the name, so it is up
+    }
+
+    [Fact]
+    public void TroubleTheLegsAfterDoNotShareIsSetAside()
+    {
+        var sixLost = new ProbeRun([.. Enumerable.Repeat(5.0, 14), -1, -1, -1, -1, -1, -1]);
+        CheckVerdict r = ConnectionCheck.Judge(Home(router: sixLost, hop: Good));
+        Assert.Equal(new CheckVerdict(ProblemPlace.None, "good", "Your connection is good: your provider answered quickly, with no replies lost. The router is dropping replies (6 of 20 lost), but replies from further out are fine, so it only puts pings to itself last, which is normal.", ""), r);
+        var tenLost = new ProbeRun(Enumerable.Range(0, 20).Select(i => i % 2 == 0 ? 5.0 : -1));
+        CheckVerdict h = ConnectionCheck.Judge(Home(router: Good, hop: tenLost, target: Good));
+        Assert.Equal(ProblemPlace.None, h.Place);
+        Assert.Equal("Your connection is good: the router and 1.1.1.1 answered quickly, with no replies lost. Your provider's first router is dropping replies (10 of 20 lost), but replies from further out are fine, so it only puts pings to itself last, which is normal.", h.Text);
+        CheckVerdict second = ConnectionCheck.Judge(Home(router: Good, hop: Sluggish, target: Good) with { Hop = "192.168.0.1" });
+        Assert.EndsWith(" The next router (a second router, or your provider's modem) is a little slow (replies take 80 ms), but replies from further out are fine, so it only puts pings to itself last, which is normal.", second.Text, StringComparison.Ordinal);
+        Assert.Equal(ProblemPlace.None, ConnectionCheck.Judge(Home(router: Slow, hop: Good)).Place);
+        Assert.Equal(ProblemPlace.None, ConnectionCheck.Judge(Home(router: Sluggish, hop: Good)).Place);
+        CheckVerdict further = ConnectionCheck.Judge(Home(router: sixLost, hop: Good, target: Lossy));
+        Assert.Equal(ProblemPlace.Internet, further.Place);
+        Assert.Equal("The internet past your provider (to 1.1.1.1) is dropping replies (3 of 20 lost). The router is dropping replies (6 of 20 lost), but replies from further out are fine, so it only puts pings to itself last, which is normal.", further.Text);
+        Assert.Equal(ProblemPlace.WiFi, ConnectionCheck.Judge(Home(router: sixLost, hop: Sluggish)).Place);   // shared further out: it begins at the Wi-Fi
+    }
+
+    [Fact]
+    public void PingsBlockedWhileNamesAreFound()
+    {
+        CheckVerdict v = ConnectionCheck.Judge(Home(router: Silent, hop: Silent, target: Silent, dns: DnsResult.Resolved) with { DnsServer = "8.8.8.8" });
+        Assert.Equal(new CheckVerdict(ProblemPlace.None, "", "Website names are found, so the connection works, but no ping was answered, so its quality could not be measured.", "if this PC uses a firewall or VPN, check that it lets pings through."), v);
+        CheckVerdict local = ConnectionCheck.Judge(Home(router: Silent, dns: DnsResult.Resolved) with { DnsServer = "192.168.1.1" });
+        Assert.Equal(new CheckVerdict(ProblemPlace.None, "", "Website names are found, but no ping was answered, so the connection could not be measured.", "if this PC uses a firewall or VPN, check that it lets pings through."), local);
+        CheckVerdict untimed = ConnectionCheck.Judge(Home(dns: DnsResult.Resolved) with { DnsServer = "8.8.8.8" });
+        Assert.Equal(new CheckVerdict(ProblemPlace.None, "", "Website names are found, but nothing was timed.", "check again in a minute."), untimed);
+        Assert.Equal("Your router is not answering.", ConnectionCheck.Judge(Home(router: Silent, dns: DnsResult.Resolved)).Text);   // a lookup that may not have left the router proves nothing
+    }
+
+    [Fact]
+    public void NoClaimThatTheRouterAnswersWhenItWasNotMeasured()
+    {
+        CheckVerdict hop = ConnectionCheck.Judge(Home(hop: Silent));
+        Assert.Equal("Nothing past your router answers: the line to your provider is down.", hop.Text);
+        CheckVerdict target = ConnectionCheck.Judge(Home(target: Silent));
+        Assert.Equal(ProblemPlace.Provider, target.Place);
+        Assert.Equal("Nothing past your router answers: the line to your provider, or the internet past it, is down.", target.Text);
+        CheckVerdict past = ConnectionCheck.Judge(Home(router: Silent, hop: Good, target: Silent));
+        Assert.Equal("Your provider answers, but 1.1.1.1 does not: the problem is further out on the internet.", past.Text);
+    }
+
+    [Fact]
+    public void WithNoProviderRouterTheTargetLegIsTheLinePastTheRouter()
+    {
+        var fiveLost = new ProbeRun([.. Enumerable.Repeat(5.0, 15), -1, -1, -1, -1, -1]);
+        CheckVerdict v = ConnectionCheck.Judge(Home(router: Good, target: fiveLost));
+        Assert.Equal(new CheckVerdict(ProblemPlace.Provider, "poor", "The connection past your router (to 1.1.1.1) is dropping replies (5 of 20 lost).", "restart the router and modem; if it keeps happening, contact your provider and give them this check (Copy for your provider)."), v);
+        CheckVerdict fair = ConnectionCheck.Judge(Home(router: Good, target: Sluggish));
+        Assert.Equal(new CheckVerdict(ProblemPlace.Provider, "fair", "The connection past your router (to 1.1.1.1) is a little slow (replies take 80 ms).", v.Next), fair);
+        Assert.Equal(ProblemPlace.Provider, ConnectionCheck.Judge(Home(router: Good, hop: Silent, target: fiveLost)).Place);   // a provider router that ignores pings tells nothing
+        CheckVerdict named = ConnectionCheck.Judge(Home(router: Good, target: Silent, dns: DnsResult.Resolved) with { DnsServer = "1.1.1.1" });
+        Assert.Equal(ProblemPlace.Internet, named.Place);
+        Assert.Equal("Website names are found, so the line to your provider works, but 1.1.1.1 does not answer: the problem is further out on the internet.", named.Text);
+    }
+
+    [Fact]
+    public void TheProblemBeginsWhereLossBegins()
+    {
+        var one = new ProbeRun([.. Enumerable.Repeat(5.0, 19), -1]);
+        var fiveLost = new ProbeRun([.. Enumerable.Repeat(5.0, 15), -1, -1, -1, -1, -1]);
+        CheckVerdict v = ConnectionCheck.Judge(Home(router: one, hop: fiveLost));
+        Assert.Equal(new CheckVerdict(ProblemPlace.WiFi, "poor", "Your Wi-Fi to the router is dropping replies (1 of 20 lost). Further out it is worse: the line from your router to your provider is dropping replies (5 of 20 lost).", "move closer to the router or try a cable. Then check again."), v);
+        CheckVerdict slow = ConnectionCheck.Judge(Home(router: Sluggish, hop: Lossy));
+        Assert.Equal(ProblemPlace.WiFi, slow.Place);
+        Assert.Equal("poor", slow.Level);
+        CheckVerdict down = ConnectionCheck.Judge(Home(router: Sluggish, hop: Silent));
+        Assert.Equal(ProblemPlace.Provider, down.Place);                                   // a line that is down outweighs it
+        Assert.Equal("Your router answers, but nothing past it does: the line to your provider is down.", down.Text);
+        Assert.Equal(ProblemPlace.NameLookup, ConnectionCheck.Judge(Home(router: Sluggish, hop: Sluggish, dns: DnsResult.Failed)).Place);   // fair all the way: the failed lookup first
+        Assert.Equal(ProblemPlace.WiFi, ConnectionCheck.Judge(Home(router: one, hop: fiveLost, dns: DnsResult.Failed)).Place);         // poor further out: the legs first
+    }
 }

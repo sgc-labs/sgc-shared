@@ -16,8 +16,12 @@ public sealed record TimedReading(DateTime Local, double Value);
 /// <summary>Connection drops in a period: how many, minutes in all, the longest, and how many were of the internet and of the local network.</summary>
 public sealed record DropStats(int Count, double Minutes, double LongestMinutes, int Internet, int LocalNetwork);
 
-/// <summary>One minute of internet probes, as History keeps them: latency sum (ms), answered, sent, and the slowest answer (ms).</summary>
-public sealed record ProbeMinute(double SumMs, int Answered, int Sent, double WorstMs);
+/// <summary>
+/// A minute or a day of internet probes, as History keeps them: latency sum (ms), answered, sent,
+/// and the slowest answer (ms), -1 where History does not keep it: its day slots keep no slowest
+/// answer, and its minute slots last only 24 hours.
+/// </summary>
+public sealed record ProbeSlot(double SumMs, int Answered, int Sent, double WorstMs = -1);
 
 /// <summary>A period's internet latency and loss: probes sent and answered, average and slowest ms (-1 none), loss %, and 'good', 'fair', 'poor' or ''.</summary>
 public sealed record LatencyStats(int Sent, int Answered, double Average, double Worst, double Loss, string Level);
@@ -63,7 +67,10 @@ public static class Statistics
     /// <summary>Whether a local time falls in the busy hours.</summary>
     public static bool IsBusyHour(DateTime local) => local.Hour >= BusyFrom && local.Hour < BusyTo;
 
-    /// <summary>The figures for the busy hours and for the other hours; either is null with no readings.</summary>
+    /// <summary>
+    /// The figures for the busy hours and for the other hours; either is null with no readings. It
+    /// needs readings by the hour, which History keeps only for the last 24 hours (its minute slots).
+    /// </summary>
     public static (PeriodStats? Busy, PeriodStats? Other) BusyHours(IEnumerable<TimedReading> readings)
     {
         ArgumentNullException.ThrowIfNull(readings);
@@ -91,11 +98,14 @@ public static class Statistics
         return string.Format(CultureInfo.CurrentCulture, "Busy hours ({0} to {1} pm): average {2}; other hours: average {3}", BusyFrom - 12, BusyTo - 12, format(busy.Average), format(other.Average));
     }
 
-    /// <summary>The outages that overlap [<paramref name="fromUtc"/>, <paramref name="toUtc"/>), each counted only for its part inside.</summary>
+    /// <summary>
+    /// The outages that overlap [<paramref name="fromUtc"/>, <paramref name="toUtc"/>), each counted
+    /// only for its part inside: one that ends as the period starts belongs to the period before.
+    /// </summary>
     public static DropStats Drops(IReadOnlyList<Outage> outages, DateTime fromUtc, DateTime toUtc)
     {
         ArgumentNullException.ThrowIfNull(outages);
-        List<Outage> inside = outages.Where(o => o.EndTicks >= fromUtc.Ticks && o.StartTicks < toUtc.Ticks).ToList();
+        List<Outage> inside = outages.Where(o => o.EndTicks > fromUtc.Ticks && o.StartTicks < toUtc.Ticks).ToList();
         if (inside.Count == 0) { return new DropStats(0, 0, 0, 0, 0); }
         List<double> mins = inside.Select(o => (Math.Min(o.EndTicks, toUtc.Ticks) - Math.Max(o.StartTicks, fromUtc.Ticks)) / 6e8).ToList();
         int net = inside.Count(o => o.Kind == "internet");
@@ -117,31 +127,36 @@ public static class Statistics
     }
 
     /// <summary>
-    /// The latency and loss of some minutes of probes. History keeps no jitter, so the level is the
-    /// tooltip's (<see cref="Quality.Summary"/>) on the median of the minutes' averages and the loss.
+    /// The latency and loss of some minutes or days of probes. History keeps no jitter, so the level
+    /// is the tooltip's (<see cref="Quality.Summary"/>) on the median of the slots' averages and the
+    /// loss. The slowest is -1 when no slot kept one.
     /// </summary>
-    public static LatencyStats Latency(IEnumerable<ProbeMinute> minutes)
+    public static LatencyStats Latency(IEnumerable<ProbeSlot> slots)
     {
-        ArgumentNullException.ThrowIfNull(minutes);
-        List<ProbeMinute> m = minutes.Where(x => x.Sent > 0).ToList();
+        ArgumentNullException.ThrowIfNull(slots);
+        List<ProbeSlot> m = slots.Where(x => x.Sent > 0).ToList();
         int sent = m.Sum(x => x.Sent), answered = m.Sum(x => x.Answered);
         if (sent == 0) { return new LatencyStats(0, 0, -1, -1, 0, string.Empty); }
         double loss = 100.0 * (sent - answered) / sent;
         if (answered == 0) { return new LatencyStats(sent, 0, -1, -1, loss, Quality.Summary(new LegStats(sent, -1, -1, loss), null)); }
         List<double> avg = m.Where(x => x.Answered > 0).Select(x => x.SumMs / x.Answered).Order().ToList();
         double median = avg.Count % 2 == 1 ? avg[avg.Count / 2] : (avg[avg.Count / 2 - 1] + avg[avg.Count / 2]) / 2;
-        double worst = m.Where(x => x.Answered > 0).Max(x => x.WorstMs);
+        double worst = m.Where(x => x.Answered > 0 && x.WorstMs >= 0).Select(x => x.WorstMs).DefaultIfEmpty(-1).Max();
         string level = Quality.Summary(new LegStats(sent, median, 0, loss), null);
         return new LatencyStats(sent, answered, m.Sum(x => x.SumMs) / answered, worst, loss, level);
     }
 
-    /// <summary>The latency line, worded as History's day line (Get-RespDayText), with the level; '' when nothing was measured.</summary>
+    /// <summary>
+    /// The latency line, worded as History's day line (Get-RespDayText), with the level; '' when
+    /// nothing was measured. The slowest is left out when it was not kept.
+    /// </summary>
     public static string LatencyText(LatencyStats stats)
     {
         ArgumentNullException.ThrowIfNull(stats);
         if (stats.Sent == 0) { return string.Empty; }
         if (stats.Answered == 0) { return "Internet: no answer to any probe (100% loss)"; }
         CultureInfo c = CultureInfo.CurrentCulture;
-        return "Internet: latency " + FrameworkNumber.Format(stats.Average, "N0", c) + " ms on average (slowest " + Quality.FormatMs(stats.Worst) + "), loss " + FrameworkNumber.Format(stats.Loss, "N1", c) + "%: " + stats.Level;
+        string slowest = stats.Worst < 0 ? string.Empty : " (slowest " + Quality.FormatMs(stats.Worst) + ")";
+        return "Internet: latency " + FrameworkNumber.Format(stats.Average, "N0", c) + " ms on average" + slowest + ", loss " + FrameworkNumber.Format(stats.Loss, "N1", c) + "%: " + stats.Level;
     }
 }

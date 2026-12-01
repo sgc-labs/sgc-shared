@@ -4,12 +4,17 @@ using System.Globalization;
 
 namespace Midway.Core;
 
-/// <summary>One reading of the app's own process while idle: seconds since the first, private memory in bytes, and processor time used so far in seconds.</summary>
+/// <summary>
+/// One reading of the app's own process while idle: seconds since the first, private memory in
+/// bytes (Process.PrivateMemorySize64, which Task Manager's Details tab shows as Commit size), and
+/// processor time used so far in seconds.
+/// </summary>
 public sealed record FootprintSample(double Seconds, long PrivateBytes, double CpuSeconds);
 
 /// <summary>
-/// The published footprint (issue #117): idle memory in bytes and processor use as a percentage of
-/// the whole PC (as Task Manager counts it), measured on a release build.
+/// The published footprint (issue #117): idle private memory (commit size) in bytes and processor
+/// use as a percentage of the whole PC, as Task Manager's CPU column shows it, measured on a release
+/// build.
 /// </summary>
 public sealed record Footprint(long MemoryBytes, double CpuPercent)
 {
@@ -36,12 +41,15 @@ public sealed record Footprint(long MemoryBytes, double CpuPercent)
         return new Footprint(median, cpu);
     }
 
-    /// <summary>The README's line. Memory is in Task Manager's MB (2^20 bytes).</summary>
+    /// <summary>
+    /// The README's line. Memory is in Task Manager's MB (2^20 bytes), and named as its Commit size,
+    /// not its Memory column (the private working set, which is smaller).
+    /// </summary>
     public string ReadmeText()
     {
         CultureInfo c = CultureInfo.CurrentCulture;
         string cpu = CpuPercent < 0.1 ? "under 0.1%" : FrameworkNumber.Format(CpuPercent, "N1", c) + "%";
-        return "Idle, a release build uses about " + FrameworkNumber.Format(MemoryBytes / 1048576.0, "N0", c) + " MB of memory and " + cpu + " of the processor, as Task Manager counts them.";
+        return "Idle, a release build uses about " + FrameworkNumber.Format(MemoryBytes / 1048576.0, "N0", c) + " MB of memory (Commit size in Task Manager's Details tab) and " + cpu + " of the processor.";
     }
 
     /// <summary>Whether this is clearly heavier than <paramref name="previous"/>: memory up by more than 20%, or processor use by more than half a percentage point.</summary>
@@ -49,32 +57,5 @@ public sealed record Footprint(long MemoryBytes, double CpuPercent)
     {
         ArgumentNullException.ThrowIfNull(previous);
         return MemoryBytes > previous.MemoryBytes * (1 + MemoryRise) || CpuPercent > previous.CpuPercent + CpuRise;
-    }
-}
-
-/// <summary>A manual test step before a release: a short id and the step in words.</summary>
-public sealed record ReleaseCheck(string Id, string Step);
-
-/// <summary>The verified quality bar (issue #117): the manual steps every release must pass.</summary>
-public static class ReleaseChecks
-{
-    /// <summary>Every step, in the order they are done.</summary>
-    public static IReadOnlyList<ReleaseCheck> All { get; } =
-    [
-        new("sleep", "Put the PC to sleep and wake it: the widget is back where it was, counting."),
-        new("monitors", "Add a monitor, then remove the one the widget is on: the widget stays on a screen that is there."),
-        new("dpi", "Change the display scale while it runs: the widget redraws sharp, at the right size."),
-        new("explorer", "Restart Windows Explorer: the tray icon comes back."),
-        new("remote", "Connect by Remote Desktop, then back at the PC: the widget shows and counts in both."),
-        new("touch", "On a touch screen, press and hold the widget: the menu opens."),
-        new("footprint", "Measure idle memory and processor use on the release build, and update the README if it changed."),
-    ];
-
-    /// <summary>The steps not yet passed, in order; empty when the release may go out.</summary>
-    public static IReadOnlyList<ReleaseCheck> Outstanding(IEnumerable<string> passed)
-    {
-        ArgumentNullException.ThrowIfNull(passed);
-        var done = new HashSet<string>(passed, StringComparer.Ordinal);
-        return All.Where(c => !done.Contains(c.Id)).ToList();
     }
 }

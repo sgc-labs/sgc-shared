@@ -123,4 +123,27 @@ public sealed class StatisticsTests : IDisposable
         Assert.Equal(300, slow.Worst);
         Assert.Equal("poor", slow.Level);
     }
+
+    [Fact]
+    public void DaySlotsKeepNoSlowest()
+    {
+        LatencyStats days = Statistics.Latency([new ProbeSlot(28_800, 1440, 1440), new ProbeSlot(43_200, 1430, 1440)]);
+        Assert.Equal(-1, days.Worst);
+        Assert.Equal("Internet: latency 25 ms on average, loss 0.3%: good", Statistics.LatencyText(days));
+        LatencyStats mixed = Statistics.Latency([new ProbeSlot(100, 10, 10), new ProbeSlot(300, 10, 10, 40)]);
+        Assert.Equal(40, mixed.Worst);                              // the slowest of the slots that kept one
+    }
+
+    [Fact]
+    public void AnOutageEndingAsThePeriodStartsBelongsToTheOneBefore()
+    {
+        var from = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        DateTime to = from.AddDays(1);
+        Outage before = new(from.AddMinutes(-5).Ticks, from.Ticks, "internet");
+        Assert.Equal(new DropStats(0, 0, 0, 0, 0), Statistics.Drops([before], from, to));
+        Assert.Equal(1, Statistics.Drops([before], from.AddDays(-1), from).Count);     // counted once, in the period before
+        Assert.Equal(1, Statistics.Drops([before with { EndTicks = from.Ticks + 1 }], from, to).Count);
+        Outage after = new(to.Ticks, to.AddMinutes(5).Ticks, "internet");
+        Assert.Equal(0, Statistics.Drops([after], from, to).Count);
+    }
 }
