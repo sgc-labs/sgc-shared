@@ -1,0 +1,69 @@
+using System.Globalization;
+
+namespace Midway.Core;
+
+/// <summary>
+/// The text helpers both apps share. Ports the PowerShell functions Convert-Rate, Format-Rate,
+/// Format-RateFine, Format-Total, Format-Minutes and Format-Count from Midway.ps1. Numbers are
+/// written in the current culture, as PowerShell's -f operator does. Where the PowerShell reads
+/// the unit from its settings table, these take it as an argument.
+/// </summary>
+public static class Formats
+{
+    /// <summary>
+    /// Ports Convert-Rate: bytes a second in the chosen unit. 'MB/s' and 'KB/s' are matched without
+    /// regard to case (PowerShell's -eq); anything else is megabits a second.
+    /// </summary>
+    public static double ConvertRate(double bytesPerSec, string? unit)
+    {
+        if (string.Equals(unit, "MB/s", StringComparison.OrdinalIgnoreCase)) { return bytesPerSec / 1e6; }
+        if (string.Equals(unit, "KB/s", StringComparison.OrdinalIgnoreCase)) { return bytesPerSec / 1e3; }
+        return bytesPerSec * 8 / 1e6;
+    }
+
+    /// <summary>Ports Format-Rate: no decimals from 100 up, one below.</summary>
+    public static string FormatRate(double bytesPerSec, string? unit)
+    {
+        double v = ConvertRate(bytesPerSec, unit);
+        return v >= 100 ? N(v, "N0") : N(v, "N1");
+    }
+
+    /// <summary>
+    /// Ports Format-RateFine: a small rate that Format-Rate would show as 0.0 gets three decimals,
+    /// and '&lt;0.001' below that.
+    /// </summary>
+    public static string FormatRateFine(double bytesPerSec, string? unit)
+    {
+        double v = ConvertRate(bytesPerSec, unit);
+        if (v >= 0.1 || v <= 0) { return FormatRate(bytesPerSec, unit); }
+        if (v < 0.001) { return "<0.001"; }
+        return N(v, "N3");
+    }
+
+    /// <summary>Ports Format-Total: bytes as GB, MB or KB (decimal units).</summary>
+    public static string FormatTotal(double bytes)
+    {
+        if (bytes >= 1e9) { return N(bytes / 1e9, "N2") + " GB"; }
+        if (bytes >= 1e6) { return N(bytes / 1e6, "N1") + " MB"; }
+        return N(bytes / 1e3, "N0") + " KB";
+    }
+
+    /// <summary>Ports Format-Minutes: whole hours as 'n h', anything else as minutes, rounded up.</summary>
+    public static string FormatMinutes(long seconds)
+    {
+        CultureInfo culture = CultureInfo.CurrentCulture;
+        if (seconds >= 3600 && seconds % 3600 == 0) { return string.Format(culture, "{0} h", seconds / 3600); }
+        // a whole number, so the long prints as PowerShell prints the double (and -0 prints as 0)
+        return string.Format(culture, "{0} min", (long)Math.Ceiling(seconds / 60.0));
+    }
+
+    /// <summary>Ports Format-Count: '? clients' when not known (below zero), '1 client', 'n clients'.</summary>
+    public static string FormatCount(int n, string one, string many)
+    {
+        if (n < 0) { return "? " + many; }
+        if (n == 1) { return "1 " + one; }
+        return string.Format(CultureInfo.CurrentCulture, "{0} {1}", n, many);
+    }
+
+    private static string N(double value, string format) => FrameworkNumber.Format(value, format, CultureInfo.CurrentCulture);
+}
