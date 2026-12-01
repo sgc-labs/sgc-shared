@@ -4,9 +4,19 @@ using System.Globalization;
 
 namespace Midway.Core;
 
-/// <summary>Where a monthly data allowance stands: bytes used and allowed, the percentage, and its period.</summary>
-public sealed record AllowanceStatus(double Used, double Limit, long Percent, DateTime Start, DateTime End)
+/// <summary>
+/// Where a monthly data allowance stands: bytes used and allowed, the percentage, and its period.
+/// <paramref name="Correction"/> is the provider's figure the count was matched to (issue #103), when
+/// one applies to this period; <see cref="Used"/> already includes it.
+/// </summary>
+public sealed record AllowanceStatus(double Used, double Limit, long Percent, DateTime Start, DateTime End, UsageCorrection? Correction = null)
 {
+    /// <summary>
+    /// Issue #103: the tooltip's line saying the figure was corrected, so the number is never
+    /// mysterious; '' when it was not.
+    /// </summary>
+    public string CorrectionText => Correction?.Text(Used) ?? string.Empty;
+
     /// <summary>
     /// The line both apps show: 'Data allowance: 12.34 GB of 50 GB used (24%), starts again 1 Dec'.
     /// An app that leaves some traffic out says so after it.
@@ -61,25 +71,41 @@ public static class Allowance
     /// <summary>
     /// The allowance's state from the history's days; null when no allowance is set (0 or less, NaN or infinite).
     /// Each day counts the PC's bytes both ways; with <paramref name="countService"/> false the
-    /// service's own bytes (slots 2 and 3) are taken off, never below zero for a day.
+    /// service's own bytes (slots 2 and 3) are taken off, never below zero for a day. A
+    /// <paramref name="correction"/> (issue #103) is applied only when it was made in this period;
+    /// one from an earlier period is ignored, so it clears at the reset day by itself.
     /// </summary>
-    public static AllowanceStatus? Status(IReadOnlyDictionary<string, double[]> days, double limitGB, int resetDay, bool countService, DateTime now)
+    public static AllowanceStatus? Status(IReadOnlyDictionary<string, double[]> days, double limitGB, int resetDay, bool countService, DateTime now, UsageCorrection? correction = null)
     {
         ArgumentNullException.ThrowIfNull(days);
         if (!(limitGB > 0) || double.IsInfinity(limitGB)) { return null; }   // NaN is not above 0
         (DateTime start, DateTime end) = Period(now, resetDay);
+        double used = Counted(days, start, now, countService);
+        if (correction is not null && correction.AppliesTo(start)) { used = correction.Apply(used); }
+        else { correction = null; }
+        double limit = limitGB * 1e9;
+        double ratio = Math.Floor(100.0 * used / limit);
+        long percent = ratio < 9e18 ? (long)ratio : long.MaxValue;   // a tiny allowance gives a huge percentage, never a wrapped one
+        return new AllowanceStatus(used, limit, percent, start, end, correction);
+    }
+
+    /// <summary>
+    /// The bytes the allowance counts from the day of <paramref name="start"/> to the day of
+    /// <paramref name="now"/>, both included: each day both ways, less the service's own bytes when
+    /// <paramref name="countService"/> is false (never below zero for a day).
+    /// </summary>
+    public static double Counted(IReadOnlyDictionary<string, double[]> days, DateTime start, DateTime now, bool countService)
+    {
+        ArgumentNullException.ThrowIfNull(days);
         double used = 0;
-        for (DateTime d = start; d <= now.Date; d = d.AddDays(1))
+        for (DateTime d = start.Date; d <= now.Date; d = d.AddDays(1))
         {
             if (!days.TryGetValue(d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), out double[]? v) || v.Length < 4) { continue; }
             double day = v[0] + v[1];
             if (!countService) { day = Math.Max(0.0, day - v[2] - v[3]); }
             used += day;
         }
-        double limit = limitGB * 1e9;
-        double ratio = Math.Floor(100.0 * used / limit);
-        long percent = ratio < 9e18 ? (long)ratio : long.MaxValue;   // a tiny allowance gives a huge percentage, never a wrapped one
-        return new AllowanceStatus(used, limit, percent, start, end);
+        return used;
     }
 
     /// <summary>
