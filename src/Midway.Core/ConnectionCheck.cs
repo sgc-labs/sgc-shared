@@ -183,17 +183,22 @@ public sealed record CheckVerdict(ProblemPlace Place, string Level, string Text,
 /// "Check connection" (issue #117): says where a problem starts. Loss, jitter or delay on the path
 /// shows on every leg after it, so a poor leg's problem begins at the nearest leg with the same
 /// trouble (loss with loss, jitter with jitter, delay with delay; one lost reply alone is not
-/// loss), or at the poor leg itself; a nearer leg with another trouble is named as a separate,
+/// loss), or at the poor leg itself; any nearer leg with another trouble is named as a separate,
 /// smaller problem. A poor leg further out is named too ("Further out it is worse"), with its own
 /// next step unless it is out on the internet, when it adds trouble of its own: another trouble,
-/// loss clearly more than the legs nearer in (the path would hardly lose so many at their rate),
-/// or jitter or delay at least the fair limit more than theirs; otherwise its figure is put down to
-/// the leg nearer in, and a leg further out that answers nothing is named as down. A leg whose trouble a later good leg clearly does not share (for loss, the later
-/// legs would hardly lose nothing if the path lost replies at that rate) is only that device
-/// putting pings to itself last (provider routers often do), and is set aside. A leg that answers
-/// nothing while a leg after it answers, or a public DNS server finds a name, only ignores the
-/// probes and is left out. Levels follow the tooltip's rules (<see cref="Quality.Summary"/>),
-/// except that one lost reply alone rates fair (<see cref="ProbeRun.RatedLoss"/>).
+/// loss clearly more than the legs nearer in (the path would hardly lose so many at their rate,
+/// where again one lost reply alone is not loss), or jitter or delay at least the fair limit more
+/// than theirs; the trouble that began nearer in is said first, then loss of its own. Otherwise
+/// its figure is put down to the leg nearer in. A line that is down further out (to the provider,
+/// or past the router with no provider router found) leads, as no poor leg nearer in can explain
+/// every reply lost: that leg follows as the smaller problem, its step after the line's; an
+/// address on the internet that does not answer is named after the poor leg. A leg whose trouble
+/// a later good leg clearly does not share (for loss, the later legs would hardly lose nothing if
+/// the path lost replies at that rate) is only that device putting pings to itself last (provider
+/// routers often do), and is set aside. A leg that answers nothing while a leg after it answers,
+/// or a public DNS server finds a name, only ignores the probes and is left out. Levels follow the
+/// tooltip's rules (<see cref="Quality.Summary"/>), except that one lost reply alone rates fair
+/// (<see cref="ProbeRun.RatedLoss"/>).
 /// </summary>
 public static class ConnectionCheck
 {
@@ -281,6 +286,17 @@ public static class ConnectionCheck
 
         Leg? poor = counted.FirstOrDefault(l => l.Run.Level == "poor");
         if (poor is { Run.Silent: true }) { return Poor(input, poor, hopKnown, routerAnswers, foundPast, notes); }   // a line that is down outweighs a fair leg nearer in
+        // a line that is down further out leads too: a poor leg nearer in cannot explain every reply lost, so it follows
+        // as the smaller problem, with its step after the line's (an address out on the internet that does not answer
+        // is not the line, and is only named after the poor leg below)
+        Leg? down = counted.FirstOrDefault(l => l.Run.Silent);
+        if (poor is not null && down is not null && Poor(input, down, hopKnown, routerAnswers, foundPast, string.Empty) is { Place: not ProblemPlace.Internet } line)
+        {
+            List<Leg> before = counted.Take(counted.IndexOf(down)).Where(l => l.Run.Level == "poor").ToList();
+            string lead = line.Text + string.Concat(before.Select(l => " " + Smaller(input, l, hopKnown)));
+            string next = line.Next + string.Concat(before.Select(l => NextFor(input, l)).Distinct().Select(s => " Then check again. If the problem nearer in remains, " + s));
+            return new(line.Place, "poor", lead + notes, next);
+        }
         if (poor is not null)
         {
             int at = counted.IndexOf(poor);
@@ -302,12 +318,14 @@ public static class ConnectionCheck
                     if (l == poor) { said += " That makes replies from " + From(input, l) + " " + Too(l.Run, same) + "."; }
                     continue;
                 }
-                string part = l.Run.Silent ? Down(input, l, hopKnown, foundPast) : Lower(Subject(input, l, hopKnown)) + " " + Aspect(l.Run, true, l == poor && (own & same) != Trouble.None ? own & same : own);   // the trouble that began nearer in first
+                // a leg here that answers nothing is an address out on the internet: a line that is down led above
+                string part = l.Run.Silent ? Address(input.Target, "the address you chose") + " does not answer" : Lower(Subject(input, l, hopKnown)) + " " + Further(l.Run, own, l == poor ? own & same : Trouble.None);
                 said += (further.Count == 0 ? " Further out it is worse: " : " Beyond that, ") + part + ".";
                 further.Add(l);
-                if (l.Run.Silent) { break; }   // nothing past a line that is down answered
+                if (l.Run.Silent) { break; }   // nothing past a leg that answers nothing answered
             }
-            if (begin == poor) { said += string.Concat(nearer.Select(l => " " + Smaller(input, l, hopKnown))); }
+            // every fair leg nearer in than where it begins, which does not share its trouble (the poor leg is never among them)
+            said += string.Concat(nearer.TakeWhile(l => l != begin).Select(l => " " + Smaller(input, l, hopKnown)));
             string next = NextFor(input, begin);
             var steps = new List<string> { next };
             // each further leg's own step too, unless it is out on the internet (nothing to do at home) or already given
@@ -468,12 +486,13 @@ public static class ConnectionCheck
 
     // what a poor leg adds of its own to the legs nearer in, which it measures through: loss clearly more than theirs
     // (the path would hardly lose so many were it losing replies at the worst of their rates), or jitter or delay at
-    // least the tooltip's fair limit more than theirs, so that leg alone would rate at least fair
+    // least the tooltip's fair limit more than theirs, so that leg alone would rate at least fair. As on the path, one
+    // lost reply alone nearer in is not loss, so it never hides loss further out
     private static Trouble Own(Leg leg, IEnumerable<Leg> nearer)
     {
         List<ProbeRun> runs = nearer.Select(l => l.Run).Where(r => !r.Silent).ToList();
         Trouble t = Troubles(leg.Run, true);
-        double rate = runs.Count == 0 ? 0 : runs.Max(r => r.LossPercent) / 100;
+        double rate = runs.Where(r => !OneLost(r)).Select(r => r.LossPercent / 100).DefaultIfEmpty(0).Max();
         if (t.HasFlag(Trouble.Loss) && ChanceOfAtLeast(leg.Run.Lost, leg.Run.Sent, rate) >= SetAsideChance) { t &= ~Trouble.Loss; }
         if (t.HasFlag(Trouble.Jitter) && runs.Count > 0 && leg.Run.Jitter - runs.Max(r => r.Jitter) < FairJitter) { t &= ~Trouble.Jitter; }
         if (t.HasFlag(Trouble.Delay) && runs.Count > 0 && leg.Run.Median - runs.Max(r => r.Median) < FairDelay) { t &= ~Trouble.Delay; }
@@ -501,23 +520,26 @@ public static class ConnectionCheck
         return Math.Min(sum, 1);
     }
 
-    // a fair leg nearer in than where the problem begins, which does not share its trouble
+    // a poor leg further out, after its subject: the trouble that began nearer in first ('shared', of its own trouble),
+    // then loss of its own that the nearer leg does not share, the more serious; otherwise its own trouble
+    private static string Further(ProbeRun run, Trouble own, Trouble shared)
+    {
+        if (shared == Trouble.None) { return Aspect(run, true, own); }
+        string said = Aspect(run, true, shared);
+        return (own & ~shared).HasFlag(Trouble.Loss) ? said + " and " + Aspect(run, true, Trouble.Loss) : said;
+    }
+
+    // a fair leg nearer in than where the problem begins, which does not share its trouble, or a poor leg nearer in than
+    // a line that is down
     private static string Smaller(CheckInput input, Leg leg, bool hopKnown)
     {
-        Trouble own = PathTrouble(leg.Run);
         string who = "Nearer in, " + Lower(Subject(input, leg, hopKnown));
+        if (leg.Run.Level == "poor") { return who + " " + Aspect(leg.Run, true) + "; that is a separate, smaller problem."; }
+        Trouble own = PathTrouble(leg.Run);
         return own == Trouble.None
             ? string.Format(CultureInfo.CurrentCulture, "{0} lost one reply of {1}, which a sound connection can do.", who, leg.Run.Sent)
             : who + " " + Aspect(leg.Run, false, own) + "; that is a separate, smaller problem.";
     }
-
-    // a leg further out that answers nothing, as the end of a sentence
-    private static string Down(CheckInput input, Leg leg, bool hopKnown, bool foundPast) => leg.Kind switch
-    {
-        LegKind.Hop => "the line to your provider is down",
-        _ when hopKnown || foundPast => Address(input.Target, "the address you chose") + " does not answer",
-        _ => "the line to your provider, or the internet past it, is down",
-    };
 
     // where replies further out come from, after 'replies from'
     private static string From(CheckInput input, Leg leg) => leg.Kind switch
