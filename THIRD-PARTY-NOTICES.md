@@ -12,9 +12,12 @@ it runs on the Windows PowerShell and .NET Framework that come with Windows, and
 from the Tor Project when it sets up a relay rather than bundling it.
 
 The parts below are for the single-file .exe versions of Midway and MALP, for Puddle Jumper, and
-for the Snowflake proxy that Midway and Puddle Jumper will run. The versions given are the ones
-checked so far. Before each .exe release this file is checked again against what the build
-actually contains, and the versions become the ones shipped.
+for the Snowflake proxy that Midway and Puddle Jumper will run. The proxy comes first: it will
+ship in Midway's PowerShell release as `snowflake\midway-snowflake.exe`, with its own notices
+beside it in `snowflake\THIRD-PARTY-NOTICES.txt`, before any .exe version is released. The versions
+given are the ones checked so far. Before each release that ships one of these parts, this file
+is checked again against what the build actually contains, and the versions become the ones
+shipped.
 
 ## Which app ships what
 
@@ -354,15 +357,21 @@ SOFTWARE.
 
 ### Snowflake proxy and its Go modules
 
-The Tor Project's Snowflake proxy, built for Windows from its own source with nothing changed:
-version v2.15.4 (commit 1c64498), built with Go 1.27.4. Midway and Puddle Jumper run it as a
-program of its own, `snowflake-proxy.exe`. Neither app is made by, endorsed by or affiliated
-with the Tor Project.
+Midway and Puddle Jumper will run the Tor Project's Snowflake proxy as `midway-snowflake.exe`
+(issue #125): a small Go program of Midway's own that uses the Tor Project's proxy library
+(`proxy/lib`, version v2.15.4) unchanged, in place of the Tor Project's own `proxy/main.go`.
+Neither app is made by, endorsed by or affiliated with the Tor Project.
 
-The list below is the one Go wrote into `snowflake-proxy.exe` itself, so it names exactly what is
-inside the program, not everything the source mentions. It is made by `tools\Get-GoLicences.ps1`
-from the module cache the program was built with, and each licence was recognised from that
-module's own licence file. To make it again after a new build:
+`midway-snowflake.exe` is not built yet. Until it is, the list below comes from a build of the
+Tor Project's own proxy program, `snowflake-proxy.exe`: version v2.15.4 (commit 1c64498), built
+for Windows from its source with nothing changed, with Go 1.27.4. The list for
+`midway-snowflake.exe` may differ, so it is made again from that program once it is built, and
+that is the list that ships.
+
+The list is the one Go wrote into the program itself, so it names exactly the modules inside it,
+not everything the source mentions. It is made by `tools\Get-GoLicences.ps1` from the module cache
+and the Go folder the program was built with, and each licence was recognised from its own
+licence file. The list below was made with:
 
 ```
 powershell -NoProfile -ExecutionPolicy Bypass -File tools\Get-GoLicences.ps1 -Binary <snowflake-proxy.exe> `
@@ -370,20 +379,26 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\Get-GoLicences.ps1 -Bi
     -NoticesPath THIRD-PARTY-NOTICES.md -OutFile THIRD-PARTY-NOTICES.md
 ```
 
+For `midway-snowflake.exe`, whose main module is Midway's own code, `-MainSource` gives way to
+`-OwnMain`. With `-Format Text -OutFile snowflake\THIRD-PARTY-NOTICES.txt` in place of the last
+line, the same command makes the plain-text notices that ship beside it.
+
 Notes on the list:
-- Go itself, the `golang.org/x` modules and `google.golang.org/protobuf` also come with Google's
-  patent grant (a PATENTS file). It asks for nothing to be passed on, so it is not copied here.
-- `github.com/pion/mdns/v2` names a year but no holder, and `github.com/pion/rtp` still has the
-  template's placeholders in its licence file. Both are given as written; both are part of the
-  Pion project, whose other modules name "The Pion community".
-- `github.com/realclientip/realclientip-go` is under the BSD Zero Clause licence, which asks for
-  nothing to be passed on. It is listed anyway.
+- Go itself and some modules also come with Google's patent grant (a PATENTS file). It asks for
+  nothing to be passed on, so it is not copied here.
+- Where a licence file names a year but no holder, or still has its template's placeholders, the
+  list says so and gives the line as written.
+- A licence that asks for nothing to be passed on, such as the BSD Zero Clause licence, is listed
+  anyway.
+- A licence file in a folder below a module's top folder covers the code in that folder. When its
+  text differs from the module's own and that code is inside the program, it has a row of its own;
+  any left out because their code is not inside the program are named after the table.
 - An e-mail address inside a licence is written with an HTML code for its "@", so the page shows it
   as written.
 
 <!-- go-licences:begin (made by tools\Get-GoLicences.ps1; do not edit by hand) -->
 
-Read from the build information inside `snowflake-proxy.exe` (go1.27.4): 40 components, 38 of them Go modules. Each licence was recognised from its own licence file. A text used by more than one module is printed once.
+Read from the build information inside `snowflake-proxy.exe` (go1.27.4): 38 Go modules and Go itself, and the main module, in 41 rows. Each licence was recognised from its own licence file. A text used by more than one row is printed once.
 
 | Component | Version | Licence | Copyright, as its licence or NOTICE file gives it | Text |
 |---|---|---|---|---|
@@ -413,20 +428,23 @@ Read from the build information inside `snowflake-proxy.exe` (go1.27.4): 40 comp
 | `github.com/pion/turn/v5` | v5.0.12 | MIT | Copyright (c) 2026 The Pion community &lt;https://pion.ly&gt; | [G10](#g10) |
 | `github.com/pion/webrtc/v4` | v4.2.18 | MIT | Copyright (c) 2026 The Pion community &lt;https://pion.ly&gt; | [G10](#g10) |
 | `github.com/prometheus/client_golang` | v1.24.1 | Apache-2.0, with a NOTICE | Copyright 2012-2015 The Prometheus Authors<br>Copyright 2013-2015 Blake Mizerany, Björn Rabenstein<br>Copyright 2010 The Go Authors | [G15](#g15) |
+| `github.com/prometheus/client_golang/internal/github.com/golang/gddo` | v1.24.1 | BSD-3-Clause | Copyright (c) 2013 The Go Authors. All rights reserved. | [G16](#g16) |
 | `github.com/prometheus/client_model` | v0.6.2 | Apache-2.0, with a NOTICE | Copyright 2012-2015 The Prometheus Authors | [G15](#g15) |
 | `github.com/prometheus/common` | v0.70.1 | Apache-2.0, with a NOTICE | Copyright 2015 The Prometheus Authors | [G15](#g15) |
-| `github.com/realclientip/realclientip-go` | v1.0.0 | 0BSD | none named in the licence file | [G16](#g16) |
-| `github.com/theodorsm/covert-dtls` | v1.5.1 | MIT | Copyright (c) 2024 Theodor S. Midtlien | [G17](#g17) |
-| `github.com/txthinking/runnergroup` | v0.0.0-20250224021307-5864ffeb65ae | MIT | Copyright (c) 2020-present Cloud &lt;cloud&#64;txthinking.com&gt; https://www.txthinking.com | [G18](#g18) |
-| `github.com/txthinking/socks5` | v0.0.0-20260601051520-339b044ab0eb | MIT | Copyright (c) 2015-present Cloud &lt;cloud&#64;txthinking.com&gt; https://www.txthinking.com | [G19](#g19) |
-| `github.com/wlynxg/anet` | v0.0.5 | BSD-3-Clause | Copyright (c) 2023, wlynxg | [G20](#g20) |
-| `gitlab.torproject.org/tpo/anti-censorship/geoip` | v0.0.0-20210928150955-7ce4b3d98d01 | BSD-3-Clause | Copyright (c) 2021, The Tor Project, Inc | [G21](#g21) |
-| `gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/ptutil` | v0.0.0-20250815012447-418f76dcf315 | BSD-3-Clause | Copyright (c) 2016, Serene Han, Arlo Breault<br>Copyright (c) 2019-2024, The Tor Project, Inc | [G22](#g22) |
+| `github.com/realclientip/realclientip-go` | v1.0.0 | 0BSD | none named in the licence file | [G17](#g17) |
+| `github.com/theodorsm/covert-dtls` | v1.5.1 | MIT | Copyright (c) 2024 Theodor S. Midtlien | [G18](#g18) |
+| `github.com/txthinking/runnergroup` | v0.0.0-20250224021307-5864ffeb65ae | MIT | Copyright (c) 2020-present Cloud &lt;cloud&#64;txthinking.com&gt; https://www.txthinking.com | [G19](#g19) |
+| `github.com/txthinking/socks5` | v0.0.0-20260601051520-339b044ab0eb | MIT | Copyright (c) 2015-present Cloud &lt;cloud&#64;txthinking.com&gt; https://www.txthinking.com | [G20](#g20) |
+| `github.com/wlynxg/anet` | v0.0.5 | BSD-3-Clause | Copyright (c) 2023, wlynxg | [G21](#g21) |
+| `gitlab.torproject.org/tpo/anti-censorship/geoip` | v0.0.0-20210928150955-7ce4b3d98d01 | BSD-3-Clause | Copyright (c) 2021, The Tor Project, Inc | [G22](#g22) |
+| `gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/ptutil` | v0.0.0-20250815012447-418f76dcf315 | BSD-3-Clause | Copyright (c) 2016, Serene Han, Arlo Breault<br>Copyright (c) 2019-2024, The Tor Project, Inc | [G23](#g23) |
 | `golang.org/x/crypto` | v0.59.0 | BSD-3-Clause | Copyright 2009 The Go Authors. | [G2](#g2) |
 | `golang.org/x/net` | v0.62.0 | BSD-3-Clause | Copyright 2009 The Go Authors. | [G2](#g2) |
 | `golang.org/x/sys` | v0.50.0 | BSD-3-Clause | Copyright 2009 The Go Authors. | [G2](#g2) |
 | `golang.org/x/time` | v0.15.0 | BSD-3-Clause | Copyright 2009 The Go Authors. | [G2](#g2) |
-| `google.golang.org/protobuf` | v1.36.11 | BSD-3-Clause | Copyright (c) 2018 The Go Authors. All rights reserved. | [G23](#g23) |
+| `google.golang.org/protobuf` | v1.36.11 | BSD-3-Clause | Copyright (c) 2018 The Go Authors. All rights reserved. | [G24](#g24) |
+
+Licence files in folders whose code is not inside this program were left out: `github.com/pion/webrtc/v4/test-wasm`.
 
 #### NOTICE of `github.com/prometheus/client_golang` v1.24.1
 
@@ -1077,6 +1095,40 @@ Apache-2.0, the text used by: `github.com/prometheus/client_golang`, `github.com
 
 #### G16
 
+BSD-3-Clause, the text used by: `github.com/prometheus/client_golang/internal/github.com/golang/gddo`.
+
+<pre>
+Copyright (c) 2013 The Go Authors. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+   * Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+   * Redistributions in binary form must reproduce the above
+copyright notice, this list of conditions and the following disclaimer
+in the documentation and/or other materials provided with the
+distribution.
+   * Neither the name of Google Inc. nor the names of its
+contributors may be used to endorse or promote products derived from
+this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+</pre>
+
+#### G17
+
 0BSD, the text used by: `github.com/realclientip/realclientip-go`.
 
 <pre>
@@ -1094,7 +1146,7 @@ OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
 PERFORMANCE OF THIS SOFTWARE.
 </pre>
 
-#### G17
+#### G18
 
 MIT, the text used by: `github.com/theodorsm/covert-dtls`.
 
@@ -1122,7 +1174,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 </pre>
 
-#### G18
+#### G19
 
 MIT, the text used by: `github.com/txthinking/runnergroup`.
 
@@ -1150,7 +1202,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 </pre>
 
-#### G19
+#### G20
 
 MIT, the text used by: `github.com/txthinking/socks5`.
 
@@ -1178,7 +1230,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 </pre>
 
-#### G20
+#### G21
 
 BSD-3-Clause, the text used by: `github.com/wlynxg/anet`.
 
@@ -1213,7 +1265,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 </pre>
 
-#### G21
+#### G22
 
 BSD-3-Clause, the text used by: `gitlab.torproject.org/tpo/anti-censorship/geoip`.
 
@@ -1250,7 +1302,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ================================================================================
 </pre>
 
-#### G22
+#### G23
 
 BSD-3-Clause, the text used by: `gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/ptutil`.
 
@@ -1289,7 +1341,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ================================================================================
 </pre>
 
-#### G23
+#### G24
 
 BSD-3-Clause, the text used by: `google.golang.org/protobuf`.
 
@@ -1346,4 +1398,5 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 - TraceEvent's package may bring native support files from Microsoft under other terms: take only
   what traffic per app needs, and check their terms.
 - WPF-UI: confirm that the restored package, not just its source, has no Segoe font file.
-- A plain-text copy of this file beside each .exe, in the release zip.
+- A plain-text copy of this file beside each .exe, in the release zip. The Go part can already be
+  made as plain text with `tools\Get-GoLicences.ps1 -Format Text`.
