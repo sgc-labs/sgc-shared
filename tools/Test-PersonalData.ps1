@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Midway contributors
 # Refuses personal details in what is about to be shared. Used by the Git pre-commit hook
 # (-Staged: scans exactly what is being committed, from the index, not the working files)
 # and usable on any files (-Path).

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Midway contributors
 using System.Text;
 using System.Text.Json;
 using Midway.Core;
