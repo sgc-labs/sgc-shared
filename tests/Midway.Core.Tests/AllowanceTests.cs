@@ -63,4 +63,17 @@ public sealed class AllowanceTests : IDisposable
     [InlineData(40, 50)]
     [InlineData(1.5, 2)]
     public void NiceCeilings(double peak, double max) => Assert.Equal(max, Formats.NiceMax(peak), 9);
+
+    // issue #101: the pace and what is left a day
+    [Fact]
+    public void ThePaceAndWhatIsLeftADay()
+    {
+        DateTime start = new(2026, 11, 1), end = new(2026, 12, 1);
+        static AllowanceStatus S(double used) => new(used, 500e9, (int)(used / 5e9), new DateTime(2026, 11, 1), new DateTime(2026, 12, 1));
+        Assert.Equal("On pace for about 300 of 500 GB  ·  about 20 GB a day left", S(100e9).Pace(new DateTime(2026, 11, 11)));
+        Assert.Equal("About 17 GB a day left", S(10e9).Pace(new DateTime(2026, 11, 2)));
+        Assert.Equal("About 20 GB over the allowance", S(520e9).Pace(new DateTime(2026, 11, 25)));
+        Assert.EndsWith("about 10 GB a day left", S(490e9).Pace(new DateTime(2026, 11, 30, 12, 0, 0)), StringComparison.Ordinal);
+        Assert.Equal((start, end), (S(1).Start, S(1).End));
+    }
 }

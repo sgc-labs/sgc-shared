@@ -17,6 +17,26 @@ public sealed record AllowanceStatus(double Used, double Limit, int Percent, Dat
         return string.Format(CultureInfo.CurrentCulture, "Data allowance: {0} of {1} GB used ({2}%), starts again {3}",
             Formats.FormatTotal(Used), Formats.FormatScale(limitGB), Percent, End.ToString("d MMM", au));
     }
+
+    /// <summary>
+    /// Ports Get-AllowancePace (issue #101): where the period is heading, from day 3 (before that it is
+    /// noise), and what is left a day; over the limit, by how much.
+    /// </summary>
+    public string Pace(DateTime now)
+    {
+        static string Gb(double bytes)
+        {
+            double g = bytes / 1e9;
+            return FrameworkNumber.Format(g, g >= 10 ? "N0" : g >= 1 ? "N1" : "N2", CultureInfo.CurrentCulture);
+        }
+        if (Used >= Limit) { return "About " + Gb(Used - Limit) + " GB over the allowance"; }
+        double daysLeft = Math.Max(1.0, Math.Ceiling((End - now).TotalDays));
+        string left = "about " + Gb((Limit - Used) / daysLeft) + " GB a day left";
+        double elapsed = (now - Start).TotalDays;
+        if (elapsed < 2) { return "A" + left[1..]; }
+        double pace = Used / elapsed * (End - Start).TotalDays;
+        return "On pace for about " + Gb(pace) + " of " + Gb(Limit) + " GB  ·  " + left;
+    }
 }
 
 /// <summary>
