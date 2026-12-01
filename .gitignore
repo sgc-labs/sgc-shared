@@ -49,6 +49,7 @@
 !/tools/Uninstall-Midway.ps1
 !/tools/MidwaySnowflake.ps1
 !/tools/Snowflake-Setup.ps1
+!/tools/Snowflake-Settings.ps1
 !/tools/Make-Icon.ps1
 !/tools/Make-Release.ps1
 !/tools/Audit-App.ps1
