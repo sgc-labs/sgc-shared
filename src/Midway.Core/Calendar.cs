@@ -11,9 +11,12 @@ namespace Midway.Core;
 /// <param name="HasData">True when the history has a row for the day; a day before the history starts, or still to come, has none.</param>
 /// <param name="In">Bytes the PC downloaded (history day slot 0).</param>
 /// <param name="Out">Bytes the PC uploaded (history day slot 1).</param>
-/// <param name="Outages">Outages that touched the day (one across midnight counts on both days); -1 when the day is older than the outage log keeps.</param>
+/// <param name="Outages">Outages that touched the day (one across midnight counts on both days); -1 when the outage log may no longer hold all of the day's.</param>
 /// <param name="OutageSeconds">How long those outages lasted within the day.</param>
-/// <param name="Quality">The day's worst connection quality: 'poor' with an outage, else 'good', 'fair' or 'poor' from the day's probes; '' when not measured.</param>
+/// <param name="Quality">
+/// The day's overall connection quality: 'poor' with an outage, else 'good', 'fair' or 'poor' from the
+/// day's mean latency and total loss (so one bad hour in a good day may not show); '' when not measured.
+/// </param>
 /// <param name="Band">The day's shade, 0 (nothing used) to <see cref="CalendarMonth.BandCount"/> (near the month's busiest day).</param>
 public sealed record CalendarDay(DateOnly Date, bool HasData, double In, double Out, int Outages, double OutageSeconds, string Quality, int Band)
 {
@@ -34,7 +37,11 @@ public sealed class CalendarMonth
     /// <summary>The shades above zero: a day's use is placed in quarters of the month's busiest day.</summary>
     public const int BandCount = 4;
 
-    /// <summary>How long the outage log keeps outages (Add-Outage in Midway.ps1).</summary>
+    /// <summary>
+    /// How long the outage log keeps outages (Add-Outage in Midway.ps1 drops those that ended more than
+    /// this many days before the last one was added). So only the days after today less this many are
+    /// whole in the log; the day this many days back may have lost its earlier outages.
+    /// </summary>
     public const int OutageDaysKept = 30;
 
     private CalendarMonth(int year, int month, CultureInfo culture, IReadOnlyList<CalendarDay> days, double peak)
@@ -102,8 +109,9 @@ public sealed class CalendarMonth
 
     /// <summary>
     /// Builds a month from the history's days ('yyyy-MM-dd' to its figures, as <see cref="HistoryStore.Days"/>)
-    /// and the outage log. Outages are split at local midnight; days more than
-    /// <see cref="OutageDaysKept"/> days before <paramref name="today"/> show the outages as not known.
+    /// and the outage log. Outages are split at local midnight; days <see cref="OutageDaysKept"/> or
+    /// more days before <paramref name="today"/> show the outages as not known. An outage still going
+    /// is passed in the list with its end set to now, so today shows it.
     /// </summary>
     /// <param name="days">The history's days.</param>
     /// <param name="outages">The outage log, in UTC ticks.</param>
@@ -130,7 +138,7 @@ public sealed class CalendarMonth
             double dIn = has ? Math.Max(0, d![0]) : 0, dOut = has ? Math.Max(0, d![1]) : 0;
             int n = -1;
             double secs = 0;
-            if (date >= kept)
+            if (date > kept)
             {
                 long start = LocalMidnightUtc(date, zone), end = LocalMidnightUtc(date.AddDays(1), zone);
                 n = 0;
@@ -180,8 +188,14 @@ public sealed class CalendarMonth
     public string Tooltip(CalendarDay day, bool hoursAvailable)
     {
         ArgumentNullException.ThrowIfNull(day);
+        string text = Summary(day);
+        return hoursAvailable ? text + " Next: click the day for its hours." : text;
+    }
+
+    private string Summary(CalendarDay day)
+    {
         string head = day.Date.ToString("ddd d MMM", Culture) + ": ";
-        if (!day.HasData && day.Outages <= 0) { return head + "nothing recorded"; }
+        if (!day.HasData && day.Outages <= 0) { return head + "nothing recorded."; }
         var parts = new List<string>
         {
             day.HasData
@@ -191,8 +205,7 @@ public sealed class CalendarMonth
         if (day.Outages == 0) { parts.Add("no outages"); }
         else if (day.Outages > 0) { parts.Add(OutageText(day)); }
         if (day.Quality.Length > 0) { parts.Add("connection " + day.Quality); }
-        string text = head + string.Join(", ", parts) + ".";
-        return hoursAvailable ? text + " Next: click the day for its hours." : text;
+        return head + string.Join(", ", parts) + ".";
     }
 
     /// <summary>The day's name for a screen reader: '3 November, 4.20 gigabytes, 1 outage'.</summary>

@@ -11,7 +11,11 @@ public enum LinkKind
     /// <summary>No adapter, or one that is not up.</summary>
     None,
 
-    /// <summary>A network cable (Ethernet).</summary>
+    /// <summary>
+    /// A network cable (Ethernet). Windows also reports some virtual adapters as Ethernet, such as
+    /// TAP-based VPNs (OpenVPN's TAP-Windows) and Hyper-V's vEthernet; they show here too, with the
+    /// nominal speed the driver gives.
+    /// </summary>
     Wired,
 
     /// <summary>Wi-Fi.</summary>
@@ -20,7 +24,7 @@ public enum LinkKind
     /// <summary>Mobile broadband (a SIM).</summary>
     Mobile,
 
-    /// <summary>Anything else, such as a VPN or a tunnel; its speed means little.</summary>
+    /// <summary>Any other adapter type, such as a tunnel or PPP; its speed means little, so none is shown.</summary>
     Other,
 }
 
@@ -68,7 +72,7 @@ public sealed record LinkInfo(LinkKind Kind, double? ReceiveMbps, double? Transm
     /// <summary>From this signal quality (about -65 dBm) Wi-Fi is strong.</summary>
     public const int StrongFrom = 70;
 
-    /// <summary>No connection to describe.</summary>
+    /// <summary>No connection to describe (no adapter, not up, or Wi-Fi not connected to a network).</summary>
     public static LinkInfo None { get; } = new(LinkKind.None, null, null, null);
 
     /// <summary>True for Wi-Fi with a signal below <see cref="WeakBelow"/>.</summary>
@@ -77,7 +81,8 @@ public sealed record LinkInfo(LinkKind Kind, double? ReceiveMbps, double? Transm
     /// <summary>
     /// Builds the detail from what Windows reports: the adapter's type, whether it is up, its speed in
     /// bits a second (NetworkInterface.Speed; 0 or less when not known) and, for Wi-Fi, the WLAN
-    /// reading (null when it could not be read). The WLAN rates win over the adapter's speed.
+    /// reading (null when it could not be read). The WLAN rates win over the adapter's speed. Wi-Fi
+    /// that the WLAN API says is not connected is <see cref="None"/>.
     /// </summary>
     public static LinkInfo FromReadings(NetworkInterfaceType type, bool up, long speedBitsPerSecond, WlanReading? wlan)
     {
@@ -86,13 +91,17 @@ public sealed record LinkInfo(LinkKind Kind, double? ReceiveMbps, double? Transm
         double? nic = speedBitsPerSecond > 0 ? speedBitsPerSecond / 1e6 : null;
         if (kind == LinkKind.Other) { return new LinkInfo(kind, null, null, null); }
         if (kind != LinkKind.WiFi) { return new LinkInfo(kind, nic, nic, null); }
-        if (wlan is null || !wlan.Connected) { return new LinkInfo(kind, nic, nic, null); }
+        if (wlan is null) { return new LinkInfo(kind, nic, nic, null); }
+        if (!wlan.Connected) { return None; }
         double? rx = wlan.ReceiveKbps > 0 ? wlan.ReceiveKbps / 1e3 : nic;
         double? tx = wlan.TransmitKbps > 0 ? wlan.TransmitKbps / 1e3 : nic;
         return new LinkInfo(kind, rx, tx, Math.Clamp(wlan.SignalQuality, 0, 100), BandOf(wlan.CenterFrequencyKHz));
     }
 
-    /// <summary>The kind of an adapter type: Ethernet types are wired, Wireless80211 is Wi-Fi, Wwanpp is mobile.</summary>
+    /// <summary>
+    /// The kind of an adapter type: Ethernet types are wired (virtual adapters that report Ethernet
+    /// among them), Wireless80211 is Wi-Fi, Wwanpp is mobile.
+    /// </summary>
     public static LinkKind KindOf(NetworkInterfaceType type) => type switch
     {
         NetworkInterfaceType.Ethernet or NetworkInterfaceType.Ethernet3Megabit or NetworkInterfaceType.FastEthernetT
@@ -128,7 +137,8 @@ public sealed record LinkInfo(LinkKind Kind, double? ReceiveMbps, double? Transm
     public static string FormatSpeed(double mbps)
     {
         CultureInfo c = CultureInfo.CurrentCulture;
-        if (mbps >= 1000) { return FrameworkNumber.Format(mbps / 1000, "0.#", c) + " Gbps"; }
+        // compare what will be printed, so 999.6 is '1 Gbps', not '1,000 Mbps'
+        if (Math.Round(mbps, MidpointRounding.AwayFromZero) >= 1000) { return FrameworkNumber.Format(mbps / 1000, "0.#", c) + " Gbps"; }
         if (mbps >= 10) { return FrameworkNumber.Format(mbps, "N0", c) + " Mbps"; }
         return FrameworkNumber.Format(mbps, "0.#", c) + " Mbps";
     }
@@ -157,11 +167,12 @@ public sealed record LinkInfo(LinkKind Kind, double? ReceiveMbps, double? Transm
 
     /// <summary>
     /// The tooltip's advice when this PC to the router is poor on weak Wi-Fi; '' otherwise.
-    /// <paramref name="router"/> is that leg's last minute.
+    /// <paramref name="router"/> is that leg's last minute; nothing answering at all is poor too.
     /// </summary>
     public string WeakSignalHint(LegStats? router)
     {
-        if (!WeakSignal || router is null || Quality.Summary(null, router) != "poor") { return string.Empty; }
+        // the router leg judged on its own: Summary counts 100% loss as poor only on its first argument
+        if (!WeakSignal || router is null || Quality.Summary(router, null) != "poor") { return string.Empty; }
         return "This PC to the router is poor and the Wi-Fi signal is weak. Next: move the PC closer to the router, or use a cable";
     }
 
@@ -183,27 +194,47 @@ public interface ILinkReader
     /// <summary>
     /// The detail for the adapter with this id (NetworkInterface.Id, a GUID in braces); <see cref="LinkInfo.None"/>
     /// when there is no such adapter or it is not up. Never throws: what cannot be read is left out.
+    /// It lists the adapters and, for Wi-Fi, opens the WLAN API on each call, which can take a while:
+    /// call it off the UI thread.
     /// </summary>
     LinkInfo Read(string? adapterId);
 }
 
 /// <summary>
-/// Watches the Wi-Fi band for the quiet notice folded into issue #108 from #117: the PC dropping from 5
-/// or 6 GHz to 2.4 GHz. Readings with no band (not Wi-Fi, not read) are passed over, so a short gap
-/// does not count as a drop or reset one.
+/// Watches the Wi-Fi band for the quiet notice folded into issue #108 from #117: the PC silently
+/// dropping from 5 or 6 GHz to 2.4 GHz while it stays on Wi-Fi. Leaving Wi-Fi (a cable, mobile, no
+/// connection) or a gap in the readings longer than <see cref="MostGap"/> (the PC asleep) forgets the
+/// band, so coming back on 2.4 GHz is not a drop. A Wi-Fi reading whose band could not be read is
+/// passed over. Give it a reading every minute or so.
 /// </summary>
 public sealed class BandWatch
 {
-    /// <summary>The last band known; <see cref="WifiBand.Unknown"/> before any.</summary>
+    /// <summary>A longer gap between readings than this forgets the band: the PC may have slept and woken elsewhere.</summary>
+    public static readonly TimeSpan MostGap = TimeSpan.FromMinutes(10);
+
+    private DateTime _lastAt;
+
+    /// <summary>The last band known; <see cref="WifiBand.Unknown"/> before any, and after leaving Wi-Fi.</summary>
     public WifiBand Last { get; private set; }
 
-    /// <summary>Takes a reading; the notice when it is a drop from 5 or 6 GHz to 2.4 GHz, else ''.</summary>
-    public string Next(WifiBand band)
+    /// <summary>
+    /// Takes a reading made at <paramref name="utcNow"/>; the notice when it is a drop from 5 or 6 GHz
+    /// to 2.4 GHz, else ''.
+    /// </summary>
+    public string Next(LinkInfo link, DateTime utcNow)
     {
-        if (band == WifiBand.Unknown) { return string.Empty; }
+        ArgumentNullException.ThrowIfNull(link);
+        if (Last != WifiBand.Unknown && (utcNow - _lastAt > MostGap || utcNow < _lastAt)) { Last = WifiBand.Unknown; }
+        if (link.Kind != LinkKind.WiFi)
+        {
+            Last = WifiBand.Unknown;
+            return string.Empty;
+        }
+        if (link.Band == WifiBand.Unknown) { return string.Empty; }
         WifiBand before = Last;
-        Last = band;
-        return Notice(before, band);
+        Last = link.Band;
+        _lastAt = utcNow;
+        return Notice(before, link.Band);
     }
 
     /// <summary>The notice for a change of band: only a drop from 5 or 6 GHz to 2.4 GHz has one.</summary>

@@ -60,21 +60,23 @@ internal static class Wlan
     /// <summary>Offsets in WLAN_BSS_ENTRY: dot11Bssid and ulChCenterFrequency (kHz).</summary>
     internal const int EntryBssidAt = 40, EntryFrequencyAt = 92;
 
+    /// <summary>What WlanQueryInterface gives for the current connection when there is none (ERROR_INVALID_STATE).</summary>
+    internal const int ErrorInvalidState = 5023;
+
     private const int WlanInterfaceStateConnected = 1;
     private const int OpcodeCurrentConnection = 7;
     private const int MostListBytes = 4 << 20;
 
-    /// <summary>The reading for a Wi-Fi adapter; null when the WLAN API cannot say.</summary>
+    /// <summary>The reading for a Wi-Fi adapter: not connected when the WLAN API says so; null when it cannot say.</summary>
     public static WlanReading? Query(Guid adapter)
     {
         IntPtr handle = IntPtr.Zero;
         try
         {
             if (NativeMethods.WlanOpenHandle(2, IntPtr.Zero, out _, out handle) != 0) { return null; }   // 2: Vista and later
-            if (NativeMethods.WlanQueryInterface(handle, ref adapter, OpcodeCurrentConnection, IntPtr.Zero, out int size, out IntPtr data, IntPtr.Zero) != 0 || data == IntPtr.Zero)
-            {
-                return null;     // ERROR_INVALID_STATE when not connected, ERROR_NOT_FOUND for an adapter that is not Wi-Fi
-            }
+            int error = NativeMethods.WlanQueryInterface(handle, ref adapter, OpcodeCurrentConnection, IntPtr.Zero, out int size, out IntPtr data, IntPtr.Zero);
+            if (error == ErrorInvalidState) { return Disconnected; }
+            if (error != 0 || data == IntPtr.Zero) { return null; }   // ERROR_NOT_FOUND for an adapter that is not Wi-Fi
             byte[] connection;
             try
             {
@@ -104,12 +106,14 @@ internal static class Wlan
         }
     }
 
+    private static readonly WlanReading Disconnected = new(false, 0, 0, 0, 0);
+
     /// <summary>Reads WLAN_CONNECTION_ATTRIBUTES: connected or not, signal quality and the rates (kbps).</summary>
     internal static WlanReading ParseConnection(ReadOnlySpan<byte> b)
     {
         if (b.Length < ConnectionSize) { throw new ArgumentException("too short for WLAN_CONNECTION_ATTRIBUTES", nameof(b)); }
         bool connected = BinaryPrimitives.ReadInt32LittleEndian(b[StateAt..]) == WlanInterfaceStateConnected;
-        if (!connected) { return new WlanReading(false, 0, 0, 0, 0); }
+        if (!connected) { return Disconnected; }
         return new WlanReading(true,
             (int)Math.Min(100u, BinaryPrimitives.ReadUInt32LittleEndian(b[SignalAt..])),
             BinaryPrimitives.ReadUInt32LittleEndian(b[RxRateAt..]),

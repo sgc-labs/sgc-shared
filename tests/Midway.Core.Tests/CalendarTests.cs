@@ -112,11 +112,26 @@ public sealed class CalendarTests : IDisposable
         Assert.Equal(0, m.Days[12].Outages);
         Assert.Equal("", m.Days[12].Quality);
 
-        // the log keeps 30 days: before then, outages are not known
+        // the log drops outages that ended 30 days before the last was added: only the 29 days before
+        // today are whole, as part of the day 30 days back may be gone
         CalendarMonth oct = Build([], outages, month: 10);
         Assert.Equal(-1, oct.Days[19].Outages);                          // 20 Oct is 41 days back
         Assert.Equal(-1, oct.Days[30 - 1].Outages);                      // 30 Oct is 31 days back
-        Assert.Equal(0, oct.Days[30].Outages);                           // 31 Oct is 30 days back
+        Assert.Equal(-1, oct.Days[30].Outages);                          // 31 Oct is 30 days back
+        Assert.Equal(0, m.Days[0].Outages);                              // 1 Nov is 29 days back
+        Assert.Equal("Sat 31 Oct: nothing recorded.", oct.Tooltip(oct.Days[30], false));
+        CalendarMonth oct31 = Build(new Dictionary<string, double[]> { ["2026-10-31"] = [1e9, 0, 0, 0, 0, 0, 0] }, [new(Local(10, 31, 20, 0), Local(10, 31, 20, 5), "internet")], month: 10);
+        Assert.Equal("Sat 31 Oct: 1.00 GB used (1.00 GB down, 0 KB up).", oct31.Tooltip(oct31.Days[30], false));   // neither 'no outages' nor a count that may be short
+    }
+
+    [Fact]
+    public void AnOutageStillGoingShowsOnToday()
+    {
+        // passed with its end set to now, as the build's doc says
+        long now = Local(11, 30, 10, 20);
+        CalendarMonth m = Build([], [new Outage(Local(11, 30, 10, 0), now, "internet")]);
+        Assert.Equal(1, m.Days[29].Outages);
+        Assert.Equal(1200, m.Days[29].OutageSeconds, 6);
     }
 
     [Fact]
@@ -141,6 +156,36 @@ public sealed class CalendarTests : IDisposable
         CalendarMonth m = CalendarMonth.Build(new Dictionary<string, double[]>(), [new Outage(start, start + TimeSpan.TicksPerMinute, "internet")], 2026, 11, Today, null, zone);
         Assert.Equal(1, m.Days[0].Outages);
         Assert.Equal(0, m.Days[1].Outages);
+    }
+
+    [Fact]
+    public void AMidnightThatHappensTwiceStartsTheDayAtTheFirst()
+    {
+        // summer time ends at 01:00 on 15 Nov: clocks go back to 00:00, so 00:00 to 01:00 happens twice
+        var rule = TimeZoneInfo.AdjustmentRule.CreateAdjustmentRule(
+            DateTime.MinValue.Date, DateTime.MaxValue.Date, TimeSpan.FromHours(1),
+            TimeZoneInfo.TransitionTime.CreateFixedDateRule(new DateTime(1, 1, 1, 0, 0, 0), 3, 1),
+            TimeZoneInfo.TransitionTime.CreateFixedDateRule(new DateTime(1, 1, 1, 1, 0, 0), 11, 15));
+        TimeZoneInfo zone = TimeZoneInfo.CreateCustomTimeZone("Test repeat", TimeSpan.FromHours(-3), "Test repeat", "Test", "Test summer", [rule]);
+        Assert.True(zone.IsAmbiguousTime(new DateTime(2026, 11, 15, 0, 30, 0)));
+        // the first midnight is 02:00 UTC (summer, -2), the second 03:00 UTC (standard, -3); the day ends 03:00 UTC on 16 Nov
+        long firstMidnight = new DateTime(2026, 11, 15, 2, 0, 0, DateTimeKind.Utc).Ticks;
+        var outages = new List<Outage>
+        {
+            new(firstMidnight - 10 * TimeSpan.TicksPerMinute, firstMidnight - 5 * TimeSpan.TicksPerMinute, "internet"),    // 23:50 on 14 Nov
+            new(firstMidnight + 30 * TimeSpan.TicksPerMinute, firstMidnight + 35 * TimeSpan.TicksPerMinute, "internet"),   // the first 00:30 on 15 Nov
+        };
+        CalendarMonth m = CalendarMonth.Build(new Dictionary<string, double[]>(), outages, 2026, 11, Today, null, zone);
+        Assert.Equal(1, m.Days[13].Outages);
+        Assert.Equal(1, m.Days[14].Outages);
+        Assert.Equal(0, m.Days[15].Outages);
+
+        // the day runs 25 hours: an outage across all of it counts each of them
+        long longStart = firstMidnight - TimeSpan.TicksPerHour, longEnd = new DateTime(2026, 11, 16, 4, 0, 0, DateTimeKind.Utc).Ticks;
+        CalendarMonth whole = CalendarMonth.Build(new Dictionary<string, double[]>(), [new Outage(longStart, longEnd, "internet")], 2026, 11, Today, null, zone);
+        Assert.Equal(25 * 3600, whole.Days[14].OutageSeconds, 6);
+        Assert.Equal(3600, whole.Days[13].OutageSeconds, 6);
+        Assert.Equal(3600, whole.Days[15].OutageSeconds, 6);
     }
 
     [Fact]
@@ -177,9 +222,12 @@ public sealed class CalendarTests : IDisposable
         Assert.Equal("Tue 3 Nov: 4.20 GB used (3.80 GB down, 400.0 MB up), 1 outage (6 min), connection poor. Next: click the day for its hours.", m.Tooltip(m.Days[2], true));
         Assert.Equal("Wed 4 Nov: 1.10 GB used (1.00 GB down, 100.0 MB up), no outages, connection good.", m.Tooltip(m.Days[3], false));
         Assert.Equal("Thu 5 Nov: no use recorded, 2 outages (14 min in all), connection poor.", m.Tooltip(m.Days[4], false));
-        Assert.Equal("Sun 1 Nov: nothing recorded", m.Tooltip(m.Days[0], true));
+        Assert.Equal("Sun 1 Nov: nothing recorded.", m.Tooltip(m.Days[0], false));
+        Assert.Equal("Sun 1 Nov: nothing recorded. Next: click the day for its hours.", m.Tooltip(m.Days[0], true));
         CalendarMonth sep = Build(new Dictionary<string, double[]> { ["2026-09-01"] = [1e9, 0, 0, 0, 0, 0, 0] }, month: 9);
-        Assert.Equal("Tue 1 Sept: 1.00 GB used (1.00 GB down, 0 KB up).", sep.Tooltip(sep.Days[0], false));   // outages not kept that far back; en-AU writes Sept
+        // outages not kept that far back; the month's short name is the culture's own ('Sept' in en-AU under ICU, 'Sep' elsewhere)
+        string september = new DateTime(2026, 9, 1).ToString("MMM", CultureInfo.GetCultureInfo("en-AU"));
+        Assert.Equal("Tue 1 " + september + ": 1.00 GB used (1.00 GB down, 0 KB up).", sep.Tooltip(sep.Days[0], false));
 
         Assert.Equal("3 November, 4.20 gigabytes, 1 outage, connection poor", m.SpokenName(m.Days[2]));
         Assert.Equal("4 November, 1.10 gigabytes", m.SpokenName(m.Days[3]));

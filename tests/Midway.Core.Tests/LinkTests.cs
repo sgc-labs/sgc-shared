@@ -39,6 +39,7 @@ public sealed class LinkTests : IDisposable
         Assert.Equal("", LinkInfo.None.Text());
         Assert.Equal("Mobile broadband, link speed 150 Mbps", LinkInfo.FromReadings(NetworkInterfaceType.Wwanpp, true, 150_000_000, null).Text());
         Assert.Equal("Another kind of connection (not Wi-Fi or a cable)", LinkInfo.FromReadings(NetworkInterfaceType.Tunnel, true, 100_000_000_000, null).Text());
+        Assert.Equal("Another kind of connection (not Wi-Fi or a cable)", LinkInfo.FromReadings(NetworkInterfaceType.Ppp, true, 56_000, null).Text());
     }
 
     [Fact]
@@ -57,7 +58,8 @@ public sealed class LinkTests : IDisposable
 
         // the WLAN API could not say: the adapter's own speed, no signal
         Assert.Equal("Wi-Fi, link speed 144 Mbps", LinkInfo.FromReadings(NetworkInterfaceType.Wireless80211, true, 144_000_000, null).Text());
-        Assert.Equal("Wi-Fi, link speed 144 Mbps", LinkInfo.FromReadings(NetworkInterfaceType.Wireless80211, true, 144_000_000, new WlanReading(false, 0, 0, 0, 0)).Text());
+        // the WLAN API says it is not connected to a network: nothing to describe
+        Assert.Same(LinkInfo.None, LinkInfo.FromReadings(NetworkInterfaceType.Wireless80211, true, 144_000_000, new WlanReading(false, 0, 0, 0, 0)));
         Assert.Equal("Wi-Fi", LinkInfo.FromReadings(NetworkInterfaceType.Wireless80211, true, 0, null).Text());
         // rates of 0 fall back to the adapter's speed; the access point not in the scan list leaves the band out
         Assert.Equal("Wi-Fi, signal 50% (fair), link speed 300 Mbps", LinkInfo.FromReadings(NetworkInterfaceType.Wireless80211, true, 300_000_000, new WlanReading(true, 50, 0, 0, 0)).Text());
@@ -72,6 +74,10 @@ public sealed class LinkTests : IDisposable
         Assert.Equal("54 Mbps", LinkInfo.FormatSpeed(54));
         Assert.Equal("867 Mbps", LinkInfo.FormatSpeed(866.7));
         Assert.Equal("1 Gbps", LinkInfo.FormatSpeed(1000));
+        Assert.Equal("1 Gbps", LinkInfo.FormatSpeed(999.5));                // rounds up to 1,000 Mbps: written as 1 Gbps
+        Assert.Equal("1 Gbps", LinkInfo.FormatSpeed(999.99));
+        Assert.Equal("999 Mbps", LinkInfo.FormatSpeed(999.49));
+        Assert.Equal("10 Mbps", LinkInfo.FormatSpeed(9.96));
         Assert.Equal("1.2 Gbps", LinkInfo.FormatSpeed(1201));
         Assert.Equal("2.5 Gbps", LinkInfo.FormatSpeed(2500));
         Assert.Equal("weak", LinkInfo.SignalWord(39));
@@ -99,25 +105,69 @@ public sealed class LinkTests : IDisposable
         LinkInfo weak = new(LinkKind.WiFi, 54, 54, 30, WifiBand.Band24);
         Assert.Equal("This PC to the router is poor and the Wi-Fi signal is weak. Next: move the PC closer to the router, or use a cable", weak.WeakSignalHint(poor));
         Assert.Equal("", weak.WeakSignalHint(good));
+        // the worst case: the router did not answer at all
+        Assert.Equal("This PC to the router is poor and the Wi-Fi signal is weak. Next: move the PC closer to the router, or use a cable", weak.WeakSignalHint(new LegStats(20, -1, -1, 100)));
+        Assert.Equal("", new LinkInfo(LinkKind.WiFi, 54, 54, 80, WifiBand.Band24).WeakSignalHint(new LegStats(20, -1, -1, 100)));   // a strong signal is not the cause
         Assert.Equal("", weak.WeakSignalHint(null));
         Assert.Equal("", (weak with { SignalPercent = 80 }).WeakSignalHint(poor));
         Assert.Equal("", (weak with { SignalPercent = null }).WeakSignalHint(poor));
         Assert.Equal("", new LinkInfo(LinkKind.Wired, 1000, 1000, null).WeakSignalHint(poor));
     }
 
+    private static readonly DateTime T0 = new(2026, 12, 2, 9, 0, 0, DateTimeKind.Utc);
+
+    private static LinkInfo OnWiFi(WifiBand band) => new(LinkKind.WiFi, 300, 300, 60, band);
+
+    private static DateTime Minute(int n) => T0.AddMinutes(n);
+
     [Fact]
     public void ADropTo24GHzIsNoticedOnce()
     {
         var watch = new BandWatch();
-        Assert.Equal("", watch.Next(WifiBand.Band5));
-        Assert.Equal("", watch.Next(WifiBand.Unknown));                  // a gap is passed over
-        Assert.Equal("Wi-Fi moved from 5 GHz to 2.4 GHz, which is usually slower and busier. Next: move the PC closer to the router", watch.Next(WifiBand.Band24));
-        Assert.Equal("", watch.Next(WifiBand.Band24));                   // once
+        Assert.Equal("", watch.Next(OnWiFi(WifiBand.Band5), Minute(0)));
+        Assert.Equal("", watch.Next(OnWiFi(WifiBand.Unknown), Minute(1)));          // the band not read: passed over
+        Assert.Equal(WifiBand.Band5, watch.Last);
+        Assert.Equal("Wi-Fi moved from 5 GHz to 2.4 GHz, which is usually slower and busier. Next: move the PC closer to the router", watch.Next(OnWiFi(WifiBand.Band24), Minute(2)));
+        Assert.Equal("", watch.Next(OnWiFi(WifiBand.Band24), Minute(3)));           // once
         Assert.Equal(WifiBand.Band24, watch.Last);
-        Assert.Equal("", watch.Next(WifiBand.Band6));                    // up is not a notice
-        Assert.StartsWith("Wi-Fi moved from 6 GHz to 2.4 GHz", watch.Next(WifiBand.Band24), StringComparison.Ordinal);
-        Assert.Equal("", new BandWatch().Next(WifiBand.Band24));         // on 2.4 GHz from the start
+        Assert.Equal("", watch.Next(OnWiFi(WifiBand.Band6), Minute(4)));            // up is not a notice
+        Assert.StartsWith("Wi-Fi moved from 6 GHz to 2.4 GHz", watch.Next(OnWiFi(WifiBand.Band24), Minute(5)), StringComparison.Ordinal);
+        Assert.Equal("", new BandWatch().Next(OnWiFi(WifiBand.Band24), Minute(0)));  // on 2.4 GHz from the start
         Assert.Equal("", BandWatch.Notice(WifiBand.Band6, WifiBand.Band5));
+    }
+
+    [Fact]
+    public void LeavingWiFiOrALongGapIsNotADrop()
+    {
+        // 5 GHz, then a cable for hours, then Wi-Fi on 2.4 GHz: not a silent drop
+        var watch = new BandWatch();
+        Assert.Equal("", watch.Next(OnWiFi(WifiBand.Band5), Minute(0)));
+        Assert.Equal("", watch.Next(new LinkInfo(LinkKind.Wired, 1000, 1000, null), Minute(1)));
+        Assert.Equal(WifiBand.Unknown, watch.Last);
+        Assert.Equal("", watch.Next(OnWiFi(WifiBand.Band24), Minute(2)));
+
+        // Wi-Fi not connected (LinkInfo.None) in between
+        watch = new BandWatch();
+        watch.Next(OnWiFi(WifiBand.Band5), Minute(0));
+        Assert.Equal("", watch.Next(LinkInfo.None, Minute(1)));
+        Assert.Equal("", watch.Next(OnWiFi(WifiBand.Band24), Minute(2)));
+
+        // asleep at home on 5 GHz, awake on 2.4 GHz elsewhere: no reading in between
+        watch = new BandWatch();
+        watch.Next(OnWiFi(WifiBand.Band5), Minute(0));
+        Assert.Equal("", watch.Next(OnWiFi(WifiBand.Band24), Minute(0) + BandWatch.MostGap + TimeSpan.FromSeconds(1)));
+
+        // a gap up to the limit still counts, so does one spent on unread bands
+        watch = new BandWatch();
+        watch.Next(OnWiFi(WifiBand.Band5), Minute(0));
+        watch.Next(OnWiFi(WifiBand.Unknown), Minute(5));
+        Assert.StartsWith("Wi-Fi moved", watch.Next(OnWiFi(WifiBand.Band24), Minute(0) + BandWatch.MostGap), StringComparison.Ordinal);
+
+        // the clock set back: the band is forgotten rather than trusted
+        watch = new BandWatch();
+        watch.Next(OnWiFi(WifiBand.Band5), Minute(30));
+        Assert.Equal("", watch.Next(OnWiFi(WifiBand.Band24), Minute(0)));
+        Assert.Throws<ArgumentNullException>(() => watch.Next(null!, Minute(0)));
     }
 
     [Fact]
