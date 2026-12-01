@@ -79,4 +79,16 @@ public static class Allowance
         double limit = limitGB * 1e9;
         return new AllowanceStatus(used, limit, (int)Math.Floor(100.0 * used / limit), start, end);
     }
+
+    /// <summary>
+    /// Ports Get-DayUse (issue #102): a day's bytes both ways, counted as the allowance counts them;
+    /// the daily alert compares it with the amount set.
+    /// </summary>
+    public static double DayUse(IReadOnlyDictionary<string, double[]> days, bool countService, DateTime day)
+    {
+        ArgumentNullException.ThrowIfNull(days);
+        if (!days.TryGetValue(day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), out double[]? v) || v.Length < 4) { return 0; }
+        double d = v[0] + v[1];
+        return countService ? d : Math.Max(0.0, d - v[2] - v[3]);
+    }
 }

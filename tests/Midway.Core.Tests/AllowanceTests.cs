@@ -76,4 +76,14 @@ public sealed class AllowanceTests : IDisposable
         Assert.EndsWith("about 10 GB a day left", S(490e9).Pace(new DateTime(2026, 11, 30, 12, 0, 0)), StringComparison.Ordinal);
         Assert.Equal((start, end), (S(1).Start, S(1).End));
     }
+
+    // issue #102: a day's use, as the allowance counts it
+    [Fact]
+    public void ADaysUse()
+    {
+        var days = new Dictionary<string, double[]> { ["2026-11-20"] = [9e9, 2e9, 3e9, 1e9, 0, 0] };
+        Assert.Equal(11e9, Allowance.DayUse(days, true, new DateTime(2026, 11, 20, 15, 0, 0)));
+        Assert.Equal(7e9, Allowance.DayUse(days, false, new DateTime(2026, 11, 20)));
+        Assert.Equal(0, Allowance.DayUse(days, true, new DateTime(2026, 11, 21)));
+    }
 }
