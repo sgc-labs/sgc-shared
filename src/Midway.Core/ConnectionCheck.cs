@@ -184,7 +184,11 @@ public sealed record CheckVerdict(ProblemPlace Place, string Level, string Text,
 /// shows on every leg after it, so a poor leg's problem begins at the nearest leg with the same
 /// trouble (loss with loss, jitter with jitter, delay with delay; one lost reply alone is not
 /// loss), or at the poor leg itself; a nearer leg with another trouble is named as a separate,
-/// smaller problem. A leg whose trouble a later good leg clearly does not share (for loss, the later
+/// smaller problem. A poor leg further out is named too ("Further out it is worse"), with its own
+/// next step unless it is out on the internet, when it adds trouble of its own: another trouble,
+/// loss clearly more than the legs nearer in (the path would hardly lose so many at their rate),
+/// or jitter or delay at least the fair limit more than theirs; otherwise its figure is put down to
+/// the leg nearer in, and a leg further out that answers nothing is named as down. A leg whose trouble a later good leg clearly does not share (for loss, the later
 /// legs would hardly lose nothing if the path lost replies at that rate) is only that device
 /// putting pings to itself last (provider routers often do), and is set aside. A leg that answers
 /// nothing while a leg after it answers, or a public DNS server finds a name, only ignores the
@@ -200,6 +204,12 @@ public static class ConnectionCheck
 
     // below this chance that the later legs lost so few replies were the path itself losing them, a leg's loss is its own
     private const double SetAsideChance = 0.05;
+
+    // the tooltip's fair limits for jitter and delay (Quality.Summary), and its poor ones
+    private const double FairJitter = 20;
+    private const double FairDelay = 50;
+    private const double PoorJitter = 50;
+    private const double PoorDelay = 150;
 
     private enum LegKind { Router, Hop, Target }
 
@@ -278,28 +288,38 @@ public static class ConnectionCheck
             List<Leg> nearer = counted.Take(at).Where(l => l.Run.Level != "good").ToList();   // only fair: the first poor leg is this one
             // the problem begins at the nearest leg with the same trouble; one with another trouble is a separate, smaller one
             Leg begin = nearer.FirstOrDefault(l => (PathTrouble(l.Run) & trouble) != Trouble.None) ?? poor;
-            Leg? down = counted.Skip(at + 1).FirstOrDefault(l => l.Run.Silent);
-            string said;
-            if (begin == poor)
+            Trouble same = PathTrouble(begin.Run) & trouble;
+            string said = Subject(input, begin, hopKnown) + " " + (begin == poor ? Aspect(poor.Run, true) : Aspect(begin.Run, false, same)) + ".";
+            // legs further out that are poor with trouble of their own (or down), each named, nearest first
+            var further = new List<Leg>();
+            foreach (Leg l in counted.Skip(counted.IndexOf(begin) + 1))
             {
-                said = Subject(input, poor, hopKnown) + " " + Aspect(poor.Run, true) + ".";
-                if (down is not null) { said += " Further out it is worse: " + Down(input, down, hopKnown, foundPast) + "."; }
-                said += string.Concat(nearer.Select(l => " " + Smaller(input, l, hopKnown)));
+                if (l.Run.Level != "poor") { continue; }
+                Trouble own = l.Run.Silent ? Trouble.Loss : Own(l, counted.TakeWhile(n => n != l));
+                if (own == Trouble.None)
+                {
+                    // the poor leg's figure comes from the trouble that begins nearer in, not from its own part of the path
+                    if (l == poor) { said += " That makes replies from " + From(input, l) + " " + Too(l.Run, same) + "."; }
+                    continue;
+                }
+                string part = l.Run.Silent ? Down(input, l, hopKnown, foundPast) : Lower(Subject(input, l, hopKnown)) + " " + Aspect(l.Run, true, l == poor && (own & same) != Trouble.None ? own & same : own);   // the trouble that began nearer in first
+                said += (further.Count == 0 ? " Further out it is worse: " : " Beyond that, ") + part + ".";
+                further.Add(l);
+                if (l.Run.Silent) { break; }   // nothing past a line that is down answered
             }
-            else
-            {
-                Trouble same = PathTrouble(begin.Run) & trouble;
-                said = Subject(input, begin, hopKnown) + " " + Aspect(begin.Run, false, same) + ". Further out it is worse: " + Lower(Subject(input, poor, hopKnown)) + " " + Aspect(poor.Run, true, same) + ".";
-                if (down is not null) { said += " Beyond that, " + Down(input, down, hopKnown, foundPast) + "."; }
-            }
-            Leg? further = down ?? (begin == poor ? null : poor);
+            if (begin == poor) { said += string.Concat(nearer.Select(l => " " + Smaller(input, l, hopKnown))); }
             string next = NextFor(input, begin);
-            // the further leg's own step too, unless it is out on the internet (nothing to do at home) or the same
-            if (further is not null && Poor(input, further, hopKnown, routerAnswers, foundPast, string.Empty) is { Place: not ProblemPlace.Internet } f && f.Next != next)
+            var steps = new List<string> { next };
+            // each further leg's own step too, unless it is out on the internet (nothing to do at home) or already given
+            foreach (Leg l in further)
             {
-                next += " Then check again. If the problem further out remains, " + f.Next;
+                if (Poor(input, l, hopKnown, routerAnswers, foundPast, string.Empty) is { Place: not ProblemPlace.Internet } f && !steps.Contains(f.Next))
+                {
+                    steps.Add(f.Next);
+                    next += " Then check again. If the problem further out remains, " + f.Next;
+                }
             }
-            else if (begin != poor) { next += " Then check again."; }
+            if (steps.Count == 1 && further.Any(l => !l.Run.Silent)) { next += " Then check again."; }
             return new(begin.Place, "poor", said + notes, next);
         }
         if (input.Dns == DnsResult.Failed)
@@ -427,8 +447,8 @@ public static class ConnectionCheck
         if (run.Silent) { return Trouble.Loss; }
         Trouble t = Trouble.None;
         if (run.RatedLoss >= (poor ? 5 : 1)) { t |= Trouble.Loss; }
-        if (run.Jitter >= (poor ? 50 : 20)) { t |= Trouble.Jitter; }
-        if (run.Median >= (poor ? 150 : 50)) { t |= Trouble.Delay; }
+        if (run.Jitter >= (poor ? PoorJitter : FairJitter)) { t |= Trouble.Jitter; }
+        if (run.Median >= (poor ? PoorDelay : FairDelay)) { t |= Trouble.Delay; }
         return t;
     }
 
@@ -444,6 +464,28 @@ public static class ConnectionCheck
         if (leg.Run.Level == "good" || leg.Run.Silent || laterGood.Count == 0) { return false; }
         if ((Troubles(leg.Run, false) & Trouble.Loss) == Trouble.None) { return true; }
         return ChanceOfAtMost(laterGood.Sum(l => l.Run.Lost), laterGood.Sum(l => l.Run.Sent), leg.Run.LossPercent / 100) < SetAsideChance;
+    }
+
+    // what a poor leg adds of its own to the legs nearer in, which it measures through: loss clearly more than theirs
+    // (the path would hardly lose so many were it losing replies at the worst of their rates), or jitter or delay at
+    // least the tooltip's fair limit more than theirs, so that leg alone would rate at least fair
+    private static Trouble Own(Leg leg, IEnumerable<Leg> nearer)
+    {
+        List<ProbeRun> runs = nearer.Select(l => l.Run).Where(r => !r.Silent).ToList();
+        Trouble t = Troubles(leg.Run, true);
+        double rate = runs.Count == 0 ? 0 : runs.Max(r => r.LossPercent) / 100;
+        if (t.HasFlag(Trouble.Loss) && ChanceOfAtLeast(leg.Run.Lost, leg.Run.Sent, rate) >= SetAsideChance) { t &= ~Trouble.Loss; }
+        if (t.HasFlag(Trouble.Jitter) && runs.Count > 0 && leg.Run.Jitter - runs.Max(r => r.Jitter) < FairJitter) { t &= ~Trouble.Jitter; }
+        if (t.HasFlag(Trouble.Delay) && runs.Count > 0 && leg.Run.Median - runs.Max(r => r.Median) < FairDelay) { t &= ~Trouble.Delay; }
+        return t;
+    }
+
+    // the chance of at least this many lost of so many sent, each lost with chance p
+    private static double ChanceOfAtLeast(int lost, int sent, double p)
+    {
+        if (lost <= 0 || p >= 1) { return 1; }
+        if (p <= 0) { return 0; }
+        return Math.Max(0, 1 - ChanceOfAtMost(lost - 1, sent, p));
     }
 
     // the chance of at most this many lost of so many sent, each lost with chance p (0 < p < 1)
@@ -476,6 +518,23 @@ public static class ConnectionCheck
         _ when hopKnown || foundPast => Address(input.Target, "the address you chose") + " does not answer",
         _ => "the line to your provider, or the internet past it, is down",
     };
+
+    // where replies further out come from, after 'replies from'
+    private static string From(CheckInput input, Leg leg) => leg.Kind switch
+    {
+        LegKind.Router => "the router",
+        LegKind.Hop => NetworkAddress.HopKind(input.Hop) == "private" ? "the next router" : "your provider",
+        _ => Address(input.Target, "the address you chose"),
+    };
+
+    // replies further out that have the same trouble only because of a leg nearer in (the first of 'which' that applies)
+    private static string Too(ProbeRun run, Trouble which)
+    {
+        CultureInfo c = CultureInfo.CurrentCulture;
+        if (which.HasFlag(Trouble.Loss)) { return string.Format(c, "go missing too ({0} of {1} lost)", run.Lost, run.Sent); }
+        if (which.HasFlag(Trouble.Jitter)) { return "uneven too (they vary by " + Quality.FormatMs(run.Jitter) + " on average)"; }
+        return "slow too (they take " + Quality.FormatMs(run.Median) + ")";
+    }
 
     // what is wrong, in the order the tooltip's limits are checked: loss, then jitter, then delay (of those in 'which', when any applies)
     private static string Aspect(ProbeRun run, bool poor, Trouble which = Trouble.Loss | Trouble.Jitter | Trouble.Delay)

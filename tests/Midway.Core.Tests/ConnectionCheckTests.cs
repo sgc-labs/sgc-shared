@@ -443,10 +443,94 @@ public sealed class ConnectionCheckTests : IDisposable
         Assert.Contains("Further out it is worse: the line from your router to your provider is uneven", both.Text, StringComparison.Ordinal);
         CheckVerdict beyond = ConnectionCheck.Judge(Home(router: Sluggish, hop: Slow, target: Silent));
         Assert.Equal("Your Wi-Fi to the router is a little slow (replies take 80 ms). Further out it is worse: the line from your router to your provider is slow (replies take 200 ms). Beyond that, 1.1.1.1 does not answer.", beyond.Text);
-        Assert.Equal("move closer to the router or try a cable. Then check again.", beyond.Next);   // nothing to do at home about the internet past it
+        Assert.Equal("move closer to the router or try a cable." + farNext, beyond.Next);   // the provider's step, but none for the internet past it
         CheckVerdict internet = ConnectionCheck.Judge(Home(router: Good, hop: Sluggish, target: Slow));
         Assert.Equal(ProblemPlace.Provider, internet.Place);
         Assert.Equal("restart the router and modem; if it keeps happening, contact your provider and give them this check (Copy for your provider). Then check again.", internet.Next);
+    }
+
+    private static ProbeRun Lost(int n, double ms = 5) => new([.. Enumerable.Repeat(ms, 20 - n), .. Enumerable.Repeat(-1.0, n)]);
+
+    private static ProbeRun Swinging(double high) => new(Enumerable.Range(0, 20).Select(i => i % 2 == 0 ? 5.0 : high));   // jitter high - 5
+
+    private const string WiFiNext = "move closer to the router or try a cable.";
+
+    private const string ThenProvider = " Then check again. If the problem further out remains, restart the router and modem; if it keeps happening, contact your provider and give them this check (Copy for your provider).";
+
+    [Fact]
+    public void APoorLegFurtherOutWithMoreLossOfItsOwnIsNamedWithItsStep()
+    {
+        const string providerLoses = " Further out it is worse: the line from your router to your provider is dropping replies (6 of 20 lost).";
+        // a path losing 10% would lose 6 or more of 20 about one time in 90: the provider loses replies of its own
+        CheckVerdict v = ConnectionCheck.Judge(Home(router: Lost(2), hop: Lost(6)));
+        Assert.Equal(new CheckVerdict(ProblemPlace.WiFi, "poor", "Your Wi-Fi to the router is dropping replies (2 of 20 lost)." + providerLoses, WiFiNext + ThenProvider), v);
+        CheckVerdict twice = ConnectionCheck.Judge(Home(router: Lost(6), hop: Lost(12)));   // 12 or more at 30%: about one time in 200
+        Assert.Equal(new CheckVerdict(ProblemPlace.WiFi, "poor", "Your Wi-Fi to the router is dropping replies (6 of 20 lost). Further out it is worse: the line from your router to your provider is dropping replies (12 of 20 lost).", WiFiNext + ThenProvider), twice);
+        CheckVerdict jitter = ConnectionCheck.Judge(Home(router: Swinging(70), hop: Lost(6)));   // another trouble further out
+        Assert.Equal(new CheckVerdict(ProblemPlace.WiFi, "poor", "Your Wi-Fi to the router is uneven (replies vary by 65 ms on average)." + providerLoses, WiFiNext + ThenProvider), jitter);
+        CheckVerdict slow = ConnectionCheck.Judge(Home(router: Slow, hop: Lost(10)));
+        Assert.Equal(new CheckVerdict(ProblemPlace.WiFi, "poor", "Your Wi-Fi to the router is slow (replies take 200 ms). Further out it is worse: the line from your router to your provider is dropping replies (10 of 20 lost).", WiFiNext + ThenProvider), slow);
+        CheckVerdict band = ConnectionCheck.Judge(Home(router: Lost(2), hop: Lost(6)) with { WiFiBand = "2.4 GHz" });
+        Assert.Equal("move closer to the router, join its 5 GHz network if it has one, or try a cable." + ThenProvider, band.Next);
+        CheckVerdict second = ConnectionCheck.Judge(Home(router: Lost(2), hop: Lost(6)) with { Hop = "192.168.0.1" });
+        Assert.Equal("Your Wi-Fi to the router is dropping replies (2 of 20 lost). Further out it is worse: the link from your router to the next router (a second router, or your provider's modem) is dropping replies (6 of 20 lost).", second.Text);
+        Assert.Equal(WiFiNext + " Then check again. If the problem further out remains, restart both routers; if it keeps happening, contact your provider and give them this check (Copy for your provider).", second.Next);
+    }
+
+    [Fact]
+    public void LossFurtherOutThatTheWiFiAccountsForIsNotPutOnTheProvider()
+    {
+        Assert.Equal(new CheckVerdict(ProblemPlace.WiFi, "poor", "Your Wi-Fi to the router is dropping replies (6 of 20 lost).", WiFiNext), ConnectionCheck.Judge(Home(router: Lost(6), hop: Lost(6))));
+        Assert.Equal(new CheckVerdict(ProblemPlace.WiFi, "poor", "Your Wi-Fi to the router is dropping replies (6 of 20 lost).", WiFiNext), ConnectionCheck.Judge(Home(router: Lost(6), hop: Lost(8))));   // 8 or more at 30%: about one time in 4
+        Assert.Equal(new CheckVerdict(ProblemPlace.WiFi, "poor", "Your Wi-Fi to the router is dropping replies (2 of 20 lost).", WiFiNext), ConnectionCheck.Judge(Home(router: Lost(2), hop: Lost(3))));     // 3 or more at 10%: about one time in 3
+    }
+
+    [Fact]
+    public void BeyondTheProvidersOwnLossTheInternetIsNamedToo()
+    {
+        const string text = "Your Wi-Fi to the router is dropping replies (2 of 20 lost). Further out it is worse: the line from your router to your provider is dropping replies (6 of 20 lost).";
+        CheckVerdict down = ConnectionCheck.Judge(Home(router: Lost(2), hop: Lost(6), target: Silent));
+        Assert.Equal(new CheckVerdict(ProblemPlace.WiFi, "poor", text + " Beyond that, 1.1.1.1 does not answer.", WiFiNext + ThenProvider), down);   // no step for the internet past it
+        CheckVerdict lossy = ConnectionCheck.Judge(Home(router: Lost(2), hop: Lost(6), target: Lost(12)));
+        Assert.Equal(new CheckVerdict(ProblemPlace.WiFi, "poor", text + " Beyond that, the internet past your provider (to 1.1.1.1) is dropping replies (12 of 20 lost).", WiFiNext + ThenProvider), lossy);
+        CheckVerdict shared = ConnectionCheck.Judge(Home(router: Lost(6), hop: Lost(6), target: Silent));   // the provider loses no more than the Wi-Fi
+        Assert.Equal(new CheckVerdict(ProblemPlace.WiFi, "poor", "Your Wi-Fi to the router is dropping replies (6 of 20 lost). Further out it is worse: 1.1.1.1 does not answer.", WiFiNext), shared);
+    }
+
+    [Fact]
+    public void APoorInternetPastAGoodProviderIsNamed()
+    {
+        CheckVerdict v = ConnectionCheck.Judge(Home(router: Lost(2), hop: Good, target: Lost(6)));
+        Assert.Equal(new CheckVerdict(ProblemPlace.WiFi, "poor", "Your Wi-Fi to the router is dropping replies (2 of 20 lost). Further out it is worse: the internet past your provider (to 1.1.1.1) is dropping replies (6 of 20 lost).", WiFiNext + " Then check again."), v);
+        CheckVerdict noHop = ConnectionCheck.Judge(Home(router: Lost(2), target: Lost(6)));   // with no provider router found, that leg is the line past the router
+        Assert.Equal(new CheckVerdict(ProblemPlace.WiFi, "poor", "Your Wi-Fi to the router is dropping replies (2 of 20 lost). Further out it is worse: the connection past your router (to 1.1.1.1) is dropping replies (6 of 20 lost).", WiFiNext + ThenProvider), noHop);
+        CheckVerdict fromHop = ConnectionCheck.Judge(Home(router: Good, hop: Lossy, target: Lost(12)));
+        Assert.Equal(new CheckVerdict(ProblemPlace.Provider, "poor", "The line from your router to your provider is dropping replies (3 of 20 lost). Further out it is worse: the internet past your provider (to 1.1.1.1) is dropping replies (12 of 20 lost).", "restart the router and modem; if it keeps happening, contact your provider and give them this check (Copy for your provider). Then check again."), fromHop);
+    }
+
+    [Fact]
+    public void DelayOrJitterFurtherOutIsTheProvidersOnlyWhenItAddsAtLeastTheFairLimit()
+    {
+        CheckVerdict slower = ConnectionCheck.Judge(Home(router: Slow, hop: Same(400)));   // 200 ms more
+        Assert.Equal(new CheckVerdict(ProblemPlace.WiFi, "poor", "Your Wi-Fi to the router is slow (replies take 200 ms). Further out it is worse: the line from your router to your provider is slow (replies take 400 ms).", WiFiNext + ThenProvider), slower);
+        Assert.Equal(new CheckVerdict(ProblemPlace.WiFi, "poor", "Your Wi-Fi to the router is slow (replies take 200 ms).", WiFiNext), ConnectionCheck.Judge(Home(router: Slow, hop: Same(230))));   // 30 ms more
+        CheckVerdict uneven = ConnectionCheck.Judge(Home(router: Swinging(70), hop: Swinging(120)));   // 50 ms more
+        Assert.Equal(new CheckVerdict(ProblemPlace.WiFi, "poor", "Your Wi-Fi to the router is uneven (replies vary by 65 ms on average). Further out it is worse: the line from your router to your provider is uneven (replies vary by 115 ms on average).", WiFiNext + ThenProvider), uneven);
+        Assert.Equal(new CheckVerdict(ProblemPlace.WiFi, "poor", "Your Wi-Fi to the router is uneven (replies vary by 65 ms on average).", WiFiNext), ConnectionCheck.Judge(Home(router: Swinging(70), hop: Swinging(80))));   // 10 ms more
+    }
+
+    [Fact]
+    public void APoorFigureFurtherOutThatAFairLegNearerInAccountsForIsPutDownToIt()
+    {
+        CheckVerdict slow = ConnectionCheck.Judge(Home(router: Same(140), hop: Same(160)));   // the provider adds 20 ms
+        Assert.Equal(new CheckVerdict(ProblemPlace.WiFi, "poor", "Your Wi-Fi to the router is a little slow (replies take 140 ms). That makes replies from your provider slow too (they take 160 ms).", WiFiNext), slow);
+        CheckVerdict uneven = ConnectionCheck.Judge(Home(router: Swinging(50), hop: Swinging(60)));   // 45 ms, then 55 ms
+        Assert.Equal(new CheckVerdict(ProblemPlace.WiFi, "poor", "Your Wi-Fi to the router is uneven (replies vary by 45 ms on average). That makes replies from your provider uneven too (they vary by 55 ms on average).", WiFiNext), uneven);
+        CheckVerdict second = ConnectionCheck.Judge(Home(router: Same(140), hop: Same(160)) with { Hop = "192.168.0.1" });
+        Assert.Equal("Your Wi-Fi to the router is a little slow (replies take 140 ms). That makes replies from the next router slow too (they take 160 ms).", second.Text);
+        CheckVerdict down = ConnectionCheck.Judge(Home(router: Same(140), hop: Same(160), target: Silent));
+        Assert.Equal("Your Wi-Fi to the router is a little slow (replies take 140 ms). That makes replies from your provider slow too (they take 160 ms). Further out it is worse: 1.1.1.1 does not answer.", down.Text);
+        Assert.Equal(WiFiNext, down.Next);
     }
 
     [Fact]
