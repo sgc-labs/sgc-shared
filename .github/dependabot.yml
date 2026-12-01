@@ -1,6 +1,17 @@
 version: 2
 updates:
+  # the pinned actions in .github/workflows
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "weekly"
+  # the .NET projects' packages (issue #40), grouped so related updates arrive together
+  - package-ecosystem: "nuget"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      test-tools:
+        patterns: ["xunit*", "Microsoft.NET.Test.Sdk", "coverlet*"]
+      app-libraries:
+        patterns: ["WPF-UI", "H.NotifyIcon*", "Microsoft.Diagnostics.Tracing.TraceEvent", "Velopack*"]

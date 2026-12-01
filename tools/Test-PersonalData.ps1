@@ -10,16 +10,20 @@
 # internet address, and the well-known public resolvers (Cloudflare, Google, Quad9) the app offers and the tests use.
 # Exit code 1 (and the commit is stopped) on any hit.
 
-param([switch]$Staged, [string[]]$Path = @())
+# -GenericOnly: the generic rules alone, for GitHub's build machines, which never hold the
+# owner's private list (it stays on the owner's PC); the commit hook and releases use both.
+param([switch]$Staged, [string[]]$Path = @(), [switch]$GenericOnly)
 $ErrorActionPreference = 'Stop'
 
 $patFile = Join-Path $env:APPDATA 'Midway\private-patterns.txt'
 # before the app has moved its settings folder from the old name (#66), the list is still there
-if (-not (Test-Path $patFile)) {
+if ($GenericOnly) { $patFile = $null }
+elseif (-not (Test-Path $patFile)) {
     Write-Host "Personal-data check: $patFile is missing, so the check fails (the commit or the release build is stopped)." -ForegroundColor Red
     exit 1
 }
-$private = @(Get-Content $patFile | Where-Object { $_ -and $_ -notmatch '^\s*#' } | ForEach-Object { $_.Trim() })
+$patLines = if ($patFile) { Get-Content $patFile } else { @() }
+$private = @($patLines | Where-Object { $_ -and $_ -notmatch '^\s*#' } | ForEach-Object { $_.Trim() })
 $generic = @(
     @{ Name = 'e-mail address';    Re = '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}' },
     @{ Name = 'user profile path'; Re = '(?i)C:\\Users\\(?!<you>|Public\b)[^\\\s"''<>]+' },

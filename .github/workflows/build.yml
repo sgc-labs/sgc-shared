@@ -1,0 +1,50 @@
+# Builds and tests Midway on GitHub's Windows machines (issue #40). WPF builds only on Windows.
+# Every action is pinned to a full commit, not a tag, so a moved tag cannot change what runs;
+# Dependabot proposes updates. No secrets are used, and the token can only read.
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up .NET (the SDK pinned in global.json)
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Build (warnings are errors)
+        run: dotnet build Midway.sln -c Release
+        env:
+          DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+          DOTNET_NOLOGO: '1'
+
+      - name: Test the .NET code
+        run: dotnet test Midway.sln -c Release --no-build
+        env:
+          DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+
+      - name: Test the PowerShell app
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests\Test-Midway.ps1
+
+      - name: Personal-data check (generic rules; the private list stays on the owner's PC)
+        shell: powershell
+        run: |
+          $files = @(git ls-files | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf })
+          & .\tools\Test-PersonalData.ps1 -GenericOnly -Path $files
+          exit $LASTEXITCODE
