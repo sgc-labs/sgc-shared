@@ -9,12 +9,22 @@ namespace Midway.Core;
 /// </summary>
 /// <param name="Start">The first day of the period.</param>
 /// <param name="End">The day after its last (the next period's first day).</param>
-/// <param name="Bytes">Bytes both ways over the period (to today, for the current one).</param>
-/// <param name="HasData">True when any day of it was recorded; false before the history began.</param>
+/// <param name="Bytes">Bytes both ways over the period (to today, for the current one), with the correction when <paramref name="Corrected"/>.</param>
+/// <param name="HasData">True when any day of it was recorded, or a correction gives it a figure; false before the history began.</param>
 /// <param name="Partial">True for the period still running.</param>
 /// <param name="Label">The axis label: 'Nov', or '15 Nov' when periods start on another day than the 1st.</param>
 /// <param name="Tip">What hovering the bar says: 'November 2026: 123.45 GB', and the share of the allowance when one is set.</param>
-public sealed record MonthBar(DateTime Start, DateTime End, double Bytes, bool HasData, bool Partial, string Label, string Tip);
+/// <param name="FirstDay">
+/// The first day recorded, when the history began after the period did (so the bar covers only
+/// part of it, and its tip says 'from 28 Oct'); null when the period was recorded from its start,
+/// or nothing of it was.
+/// </param>
+/// <param name="Corrected">True for the current period when the allowance's correction (issue #103) is in its figure.</param>
+public sealed record MonthBar(DateTime Start, DateTime End, double Bytes, bool HasData, bool Partial, string Label, string Tip, DateTime? FirstDay = null, bool Corrected = false)
+{
+    /// <summary>True unless the history began part way through the period (<see cref="FirstDay"/>).</summary>
+    public bool Complete => FirstDay is null;
+}
 
 /// <summary>
 /// Issue #106: the data for the 12-month chart in History: the last 12 periods as bars, oldest
@@ -26,8 +36,20 @@ public sealed record MonthBar(DateTime Start, DateTime End, double Bytes, bool H
 /// one they are calendar months. With the reset day on the 1st the two are the same. Bytes are
 /// counted as the allowance counts them (both ways; the service's own bytes left out unless
 /// counted), from whichever days are passed in, so a chart for one network (issue #105) takes
-/// that network's days. A correction (issue #103) is not shown: it is a figure for the period as a
-/// whole, not for its days, and the chart shows what was measured. The scale is in GB.
+/// that network's days. The scale is in GB.
+/// </para>
+/// <para>
+/// The period the history began in is usually recorded only from part way through; its bar says
+/// so ('October 2026 (from 28 Oct): ...', <see cref="MonthBar.FirstDay"/>) rather than pass for a
+/// light month.
+/// </para>
+/// <para>
+/// A correction (issue #103) is in the current bar when it applies to the allowance
+/// (<see cref="UsageCorrection.AppliesTo(DateTime, string?, bool)"/>), and its tip says so: the
+/// bar is read against the allowance line, and the allowance's own figure is the corrected one,
+/// so the two must agree. It is the provider's figure for the period as a whole, so that bar is
+/// never marked as recorded from part way. Earlier periods had no correction and show what was
+/// measured.
 /// </para>
 /// </summary>
 /// <param name="Bars">Twelve bars, oldest first.</param>
@@ -52,15 +74,23 @@ public sealed record MonthChart(IReadOnlyList<MonthBar> Bars, double ScaleGB, st
 
     /// <summary>
     /// Builds the chart from the history's days (local 'yyyy-MM-dd' to the day slots). An allowance
-    /// of 0 or less is none; the reset day is then ignored.
+    /// of 0 or less is none; the reset day and any correction are then ignored.
     /// </summary>
-    public static MonthChart Build(IReadOnlyDictionary<string, double[]> days, bool countService, DateTime now, double limitGB, int resetDay)
+    /// <param name="days">The days counted: the history's, or one network's.</param>
+    /// <param name="countService">Whether the service's own bytes are counted.</param>
+    /// <param name="now">The local time now.</param>
+    /// <param name="limitGB">The allowance in GB; 0 or less for none.</param>
+    /// <param name="resetDay">The allowance's reset day.</param>
+    /// <param name="correction">The allowance's correction, if one was made; put in the current bar only when it applies.</param>
+    /// <param name="networkKey">The key of the network <paramref name="days"/> are for; null or '' for all networks.</param>
+    public static MonthChart Build(IReadOnlyDictionary<string, double[]> days, bool countService, DateTime now, double limitGB, int resetDay, UsageCorrection? correction = null, string? networkKey = null)
     {
         ArgumentNullException.ThrowIfNull(days);
         bool limited = limitGB > 0;
         int day = limited ? Math.Clamp(resetDay, 1, 28) : 1;
         CultureInfo au = CultureInfo.GetCultureInfo("en-AU");
         (DateTime current, _) = Allowance.Period(now, day);
+        DateTime? began = FirstRecorded(days);
         var bars = new List<MonthBar>(Count);
         for (int i = Count - 1; i >= 0; i--)
         {
@@ -73,10 +103,13 @@ public sealed record MonthChart(IReadOnlyList<MonthBar> Bars, double ScaleGB, st
             {
                 has = days.TryGetValue(d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), out double[]? v) && v.Length >= 4;
             }
+            bool corrected = partial && limited && correction is not null && correction.AppliesTo(start, networkKey, countService);
+            if (corrected) { bytes = correction!.Apply(bytes); }
+            DateTime? first = !corrected && began is DateTime b && b > start.Date && b <= last.Date ? b : null;
             string label = day == 1 ? start.ToString("MMM", au) : start.ToString("d MMM", au);
             string name = day == 1 ? start.ToString("MMMM yyyy", au) : start.ToString("d MMM", au) + " to " + end.AddDays(-1).ToString("d MMM yyyy", au);
-            string tip = name + (partial ? " so far: " : ": ");
-            if (!has) { tip += "nothing recorded"; }
+            string tip = name + (first is DateTime f ? " (from " + f.ToString("d MMM", au) + ")" : string.Empty) + (partial ? " so far: " : ": ");
+            if (!has && !corrected) { tip += "nothing recorded"; }
             else
             {
                 tip += Formats.FormatTotal(bytes);
@@ -84,8 +117,9 @@ public sealed record MonthChart(IReadOnlyList<MonthBar> Bars, double ScaleGB, st
                 {
                     tip += string.Format(CultureInfo.CurrentCulture, " ({0}% of the {1} GB allowance)", (int)Math.Floor(100.0 * bytes / (limitGB * 1e9)), Formats.FormatScale(limitGB));
                 }
+                if (corrected) { tip += ", corrected to your provider's count on " + correction!.SetAt.ToString("d MMM", au); }
             }
-            bars.Add(new MonthBar(start, end, bytes, has, partial, label, tip));
+            bars.Add(new MonthBar(start, end, bytes, has || corrected, partial, label, tip, first, corrected));
         }
         double peak = bars.Max(b => b.Bytes) / 1e9;
         double scale = Formats.NiceMax(Math.Max(peak, limited ? limitGB : 0));
@@ -99,5 +133,17 @@ public sealed record MonthChart(IReadOnlyList<MonthBar> Bars, double ScaleGB, st
         }
         if (limited) { summary += "; allowance " + Formats.FormatScale(limitGB) + " GB"; }
         return new MonthChart(bars, scale, Formats.FormatScale(scale) + " GB", limited ? limitGB : null, summary);
+    }
+
+    /// <summary>The first day the history holds a record for (as the bars count one: 4 slots or more), or null for none.</summary>
+    private static DateTime? FirstRecorded(IReadOnlyDictionary<string, double[]> days)
+    {
+        DateTime? first = null;
+        foreach (KeyValuePair<string, double[]> kv in days)
+        {
+            if (kv.Value is not { Length: >= 4 } || !DateTime.TryParseExact(kv.Key, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime d)) { continue; }
+            if (first is null || d < first) { first = d; }
+        }
+        return first;
     }
 }

@@ -102,7 +102,70 @@ public sealed class QualityExportTests : IDisposable
     public void NothingInAnOutageCellCanBeReadAsAFormula()
     {
         string row = QualityExport.OutagesCsv([new(Utc(11, 20, 4, 5), Utc(11, 20, 4, 6), "=cmd|' /C calc'!A0,x")], Zone).Split("\r\n")[1];
-        Assert.EndsWith(",1,cmd  calcx", row, StringComparison.Ordinal);
+        Assert.EndsWith(",1,cmd C calcAx", row, StringComparison.Ordinal);       // letters of either case and spaces only
+    }
+
+    [Fact]
+    public void CapitalsInAKindAreKeptAsThePowerShellKeepsThem()
+    {
+        string row = QualityExport.OutagesCsv([new(Utc(11, 20, 4, 5), Utc(11, 20, 4, 6), "Internet")], Zone).Split("\r\n")[1];
+        Assert.EndsWith(",1,Internet", row, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ADayKeyThatIsNotARealDateDoesNotStopTheExport()
+    {
+        var days = new Dictionary<string, double[]>
+        {
+            ["2026-11-20"] = [1, 2, 0, 0, 0, 0, 0, 100, 10, 10],
+            ["2026-02-30"] = [3, 4, 0, 0, 0, 0, 0, 100, 10, 10],                  // the form of a day, but no such day: written, as Export-HistoryCsv writes it
+            ["2026-11-19\n"] = [5, 6, 0, 0, 0, 0],                                // a line end after it
+            ["٢٠٢٦-١١-١٨"] = [7, 8, 0, 0, 0, 0],   // other digits
+        };
+        Assert.Equal(
+            "date,pc_download_bytes,pc_upload_bytes,average_latency_ms,loss_percent,outage_minutes\r\n" +
+            "2026-02-30,3,4,10,0,\r\n" +
+            "2026-11-20,1,2,10,0,32\r\n",
+            QualityExport.DailyCsv(days, Outages(), false, NowUtc, Zone));
+    }
+
+    [Fact]
+    public void MalpsFileNeedsOnlyTheSlotsItWrites()
+    {
+        var days = new Dictionary<string, double[]>
+        {
+            ["2026-11-19"] = [5e9, 1e9, 0, 0],                                    // four slots, as a network's days are
+            ["2026-11-20"] = [1, 2],
+            ["2026-11-18"] = [9],                                                 // too short for either
+        };
+        Assert.Equal(
+            "date,pc_download_bytes,pc_upload_bytes,average_latency_ms,loss_percent,outage_minutes\r\n" +
+            "2026-11-19,5000000000,1000000000,,,\r\n" +
+            "2026-11-20,1,2,,,\r\n",
+            QualityExport.DailyCsv(days, Outages(), false, NowUtc, Zone));
+        Assert.Equal(QualityExport.MidwayDailyHeader + "\r\n", QualityExport.DailyCsv(days, Outages(), true, NowUtc, Zone));   // Midway's needs the relay's six
+    }
+
+    [Fact]
+    public void TheLast30DaysAreOneWindowOfLocalDaysForOutagesAndQualityAlike()
+    {
+        // now is 3 pm on 20 Nov local; the window starts at local midnight on 22 Oct (14:00 UTC on 21 Oct)
+        Assert.Equal(new DateTime(2026, 10, 21, 14, 0, 0, DateTimeKind.Utc), QualityExport.WindowStartUtc(NowUtc, Zone));
+        var days = new Dictionary<string, double[]>
+        {
+            ["2026-10-21"] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 100],                    // outside: not measured in the window
+            ["2026-10-22"] = [0, 0, 0, 0, 0, 0, 0, 1000, 100, 100],
+        };
+        List<Outage> outages =
+        [
+            new(Utc(10, 21, 8, 0), Utc(10, 21, 8, 10), "internet"),               // 6 pm on 21 Oct local: inside 720 hours, outside the 30 days
+            new(Utc(10, 21, 13, 50), Utc(10, 21, 14, 10), "local network"),        // over the window's start: its 10 minutes inside count
+        ];
+        Assert.Equal("Connection quality over the last 30 days, measured from this PC: 1 outage, 10 min in all; " +
+                     "1 at the router (it did not answer); it lasted 20 min, from 23:50 on Wed 21 Oct. " +
+                     "Internet latency averaged 10 ms with 0.0% loss on the 1 day measured.",
+            QualityExport.ProviderSummary(days, outages, NowUtc, Zone));
+        Assert.Equal(["Wed 21 Oct 23:50 to Thu 22 Oct 00:10 (20 min): the router did not answer"], QualityExport.OutageLines(outages, NowUtc, Zone));
     }
 
     [Theory]

@@ -72,19 +72,26 @@ public static class Allowance
     }
 
     /// <summary>
-    /// The allowance's state from the history's days; null when no allowance is set (0 or less, NaN or infinite).
-    /// Each day counts the PC's bytes both ways; with <paramref name="countService"/> false the
-    /// service's own bytes (slots 2 and 3) are taken off, never below zero for a day. A
-    /// <paramref name="correction"/> (issue #103) is applied only when it was made in this period;
-    /// one from an earlier period is ignored, so it clears at the reset day by itself.
+    /// The allowance's state from the history's days, counting all networks; null when no
+    /// allowance is set (0 or less, NaN or infinite). Each day counts the PC's bytes both ways; with
+    /// <paramref name="countService"/> false the service's own bytes (slots 2 and 3) are taken off,
+    /// never below zero for a day. A <paramref name="correction"/> (issue #103) is applied only
+    /// when it was made in this period, for all networks and with the service counted the same way
+    /// (<see cref="UsageCorrection.AppliesTo(DateTime, string?, bool)"/>); any other is ignored, so
+    /// it clears at the reset day, or when what is counted changes, by itself. One network's
+    /// allowance is <see cref="NetworkUsage.Status"/>.
     /// </summary>
-    public static AllowanceStatus? Status(IReadOnlyDictionary<string, double[]> days, double limitGB, int resetDay, bool countService, DateTime now, UsageCorrection? correction = null)
+    public static AllowanceStatus? Status(IReadOnlyDictionary<string, double[]> days, double limitGB, int resetDay, bool countService, DateTime now, UsageCorrection? correction = null) =>
+        Status(days, limitGB, resetDay, countService, now, correction, string.Empty);
+
+    /// <summary>As the public <see cref="Status(IReadOnlyDictionary{string, double[]}, double, int, bool, DateTime, UsageCorrection?)"/>, for the days of the network kept under <paramref name="networkKey"/> ('' for all).</summary>
+    internal static AllowanceStatus? Status(IReadOnlyDictionary<string, double[]> days, double limitGB, int resetDay, bool countService, DateTime now, UsageCorrection? correction, string networkKey)
     {
         ArgumentNullException.ThrowIfNull(days);
         if (!(limitGB > 0) || double.IsInfinity(limitGB)) { return null; }   // NaN is not above 0
         (DateTime start, DateTime end) = Period(now, resetDay);
         double used = Counted(days, start, now, countService);
-        if (correction is not null && correction.AppliesTo(start)) { used = correction.Apply(used); }
+        if (correction is not null && correction.AppliesTo(start, networkKey, countService)) { used = correction.Apply(used); }
         else { correction = null; }
         double limit = limitGB * 1e9;
         double ratio = Math.Floor(100.0 * used / limit);

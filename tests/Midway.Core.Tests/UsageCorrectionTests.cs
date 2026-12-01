@@ -109,12 +109,68 @@ public sealed class UsageCorrectionTests : IDisposable
     [Fact]
     public void ItIsKeptAsJsonAndReadBack()
     {
-        var c = new UsageCorrection(new DateTime(2026, 11, 1), new DateTime(2026, 11, 5, 14, 20, 7), 12.5e9, 8e9);
+        var c = new UsageCorrection(new DateTime(2026, 11, 1), new DateTime(2026, 11, 5, 14, 20, 7), 12.5e9, 8e9, "", true);
         string json = c.ToJson();
-        Assert.Equal("{\"periodStart\":\"2026-11-01\",\"setAt\":\"2026-11-05T14:20:07\",\"providerBytes\":12500000000,\"countedBytes\":8000000000}", json);
+        Assert.Equal("{\"periodStart\":\"2026-11-01\",\"setAt\":\"2026-11-05T14:20:07\",\"providerBytes\":12500000000,\"countedBytes\":8000000000,\"networkKey\":\"\",\"countService\":true}", json);
         Assert.Equal(c, UsageCorrection.FromJson(json));
         CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");      // a comma for the decimal point changes nothing
         Assert.Equal(json, c.ToJson());
+        // a network's name may hold anything: it is escaped, and read back the same
+        var n = new UsageCorrection(new DateTime(2026, 11, 15), new DateTime(2026, 12, 14, 23, 59, 59), 1e9, 0, " Café \"5G\" \\ ", false);
+        Assert.Equal("Café \"5G\" \\", n.NetworkKey);
+        Assert.Contains(",\"countService\":false}", n.ToJson(), StringComparison.Ordinal);
+        Assert.Equal(n, UsageCorrection.FromJson(n.ToJson()));
+    }
+
+    [Fact]
+    public void ItAppliesOnlyToWhatItWasMeasuredAgainst()
+    {
+        var at = new DateTime(2026, 11, 5, 14, 20, 0);
+        UsageCorrection c = UsageCorrection.Create(Days(), 12, 1, true, at);
+        Assert.Equal("", c.NetworkKey);
+        Assert.True(c.CountService);
+        Assert.True(c.AppliesTo(new DateTime(2026, 11, 1), null, true));
+        Assert.True(c.AppliesTo(new DateTime(2026, 11, 1), " ", true));
+        Assert.False(c.AppliesTo(new DateTime(2026, 11, 1), "Phone hotspot", true));
+        Assert.False(c.AppliesTo(new DateTime(2026, 11, 1), "", false));
+        // the service setting changed after it was made: the count it remembers is for the other rule, so it is dropped
+        AllowanceStatus s = Allowance.Status(Days(), 50, 1, false, new DateTime(2026, 11, 6), c)!;
+        Assert.Equal(6e9, s.Used);
+        Assert.Null(s.Correction);
+        Assert.Equal("", s.CorrectionText);
+        UsageCorrection one = UsageCorrection.Create(Days(), 12, 1, true, at, "Phone hotspot");
+        Assert.True(one.AppliesTo(new DateTime(2026, 11, 1), "PHONE HOTSPOT", true));     // networks match without regard to case
+        Assert.Null(Allowance.Status(Days(), 50, 1, true, new DateTime(2026, 11, 6), one)!.Correction);   // a network's correction is not for all networks
+    }
+
+    [Fact]
+    public void ACorrectionInAPeriodWithNoRecordsIsTheProvidersFigure()
+    {
+        var empty = new Dictionary<string, double[]>();
+        var at = new DateTime(2026, 11, 5, 14, 20, 0);
+        UsageCorrection c = UsageCorrection.Create(empty, 7, 1, true, at);
+        Assert.Equal(0, c.CountedBytes);
+        Assert.Equal(7e9, c.Offset);
+        AllowanceStatus s = Allowance.Status(empty, 50, 1, true, new DateTime(2026, 11, 6), c)!;
+        Assert.Equal(7e9, s.Used);
+        Assert.Equal(14, s.Percent);
+        Assert.Equal("Corrected to your provider's 7.00 GB on 5 Nov 14:20, plus 0 KB counted since", s.CorrectionText);
+        empty["2026-11-06"] = [1e9, 0, 0, 0];
+        Assert.Equal(8e9, Allowance.Status(empty, 50, 1, true, new DateTime(2026, 11, 6), c)!.Used);
+    }
+
+    [Theory]
+    [InlineData("2026-10-31T23:59:59")]                                  // before its period began
+    [InlineData("2026-12-01T00:00:00")]                                  // its period had ended
+    [InlineData("2027-11-05T14:20:07")]                                  // a year on
+    public void ACorrectionMadeOutsideItsOwnPeriodReadsAsNone(string setAt) =>
+        Assert.Null(UsageCorrection.FromJson("{\"periodStart\":\"2026-11-01\",\"setAt\":\"" + setAt + "\",\"providerBytes\":5,\"countedBytes\":8,\"networkKey\":\"\",\"countService\":true}"));
+
+    [Fact]
+    public void TheEdgesOfItsPeriodAreInsideIt()
+    {
+        Assert.NotNull(UsageCorrection.FromJson("{\"periodStart\":\"2026-11-01\",\"setAt\":\"2026-11-01T00:00:00\",\"providerBytes\":5,\"countedBytes\":8,\"networkKey\":\"\",\"countService\":true}"));
+        Assert.NotNull(UsageCorrection.FromJson("{\"periodStart\":\"2026-11-15\",\"setAt\":\"2026-12-14T23:59:59\",\"providerBytes\":5,\"countedBytes\":8,\"networkKey\":\"\",\"countService\":true}"));
     }
 
     [Theory]
@@ -130,5 +186,11 @@ public sealed class UsageCorrectionTests : IDisposable
     [InlineData("{\"periodStart\":\"2026-11-01\",\"setAt\":\"5 Nov\",\"providerBytes\":5,\"countedBytes\":8}")]
     [InlineData("{\"periodStart\":\"2026-11-01\",\"setAt\":\"2026-11-05T14:20:07\",\"providerBytes\":5}")]
     [InlineData("{\"periodStart\":\"2026-11-01\",\"setAt\":\"2026-11-05T14:20:07\",\"providerBytes\":5,\"countedBytes\":-8}")]
+    [InlineData("{\"periodStart\":\"2026-11-01\",\"setAt\":\"2026-11-05T14:20:07\",\"providerBytes\":5,\"countedBytes\":8}")]                                           // which network and rule unknown
+    [InlineData("{\"periodStart\":\"2026-11-01\",\"setAt\":\"2026-11-05T14:20:07\",\"providerBytes\":5,\"countedBytes\":8,\"countService\":true}")]
+    [InlineData("{\"periodStart\":\"2026-11-01\",\"setAt\":\"2026-11-05T14:20:07\",\"providerBytes\":5,\"countedBytes\":8,\"networkKey\":\"\"}")]
+    [InlineData("{\"periodStart\":\"2026-11-01\",\"setAt\":\"2026-11-05T14:20:07\",\"providerBytes\":5,\"countedBytes\":8,\"networkKey\":null,\"countService\":true}")]
+    [InlineData("{\"periodStart\":\"2026-11-01\",\"setAt\":\"2026-11-05T14:20:07\",\"providerBytes\":5,\"countedBytes\":8,\"networkKey\":\"\",\"countService\":\"true\"}")]
+    [InlineData("{\"periodStart\":\"2026-11-29\",\"setAt\":\"2026-12-05T14:20:07\",\"providerBytes\":5,\"countedBytes\":8,\"networkKey\":\"\",\"countService\":true}")]   // no period starts on the 29th
     public void DamagedCorrectionsReadAsNone(string? text) => Assert.Null(UsageCorrection.FromJson(text));
 }

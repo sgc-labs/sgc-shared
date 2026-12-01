@@ -17,8 +17,22 @@ namespace Midway.Core;
 /// is the name the person sees in Windows and picks in Settings; the gateway is used only when the
 /// profile has no name. With neither, the network is not known and no network allowance counts it.
 /// </para>
+/// <para>
+/// What the app must pass: for a network Windows has not identified, a null
+/// <see cref="ProfileName"/>, so the gateway is used. Windows still gives such a connection a
+/// profile name ('Unidentified network', in the display language), which is the same for every
+/// unidentified network and would merge them all into one; the app tells it apart by the
+/// profile's category and connectivity (no identified network behind the profile), never by
+/// comparing the localised string.
+/// </para>
+/// <para>
+/// By design, two networks with the same profile name are one network here: two phone hotspots
+/// both called 'iPhone', or a home and an office network both called 'Network', count together.
+/// That is the name the person can see and choose; a person who needs them apart renames one in
+/// Windows (or on the phone) and its bytes count separately from then on.
+/// </para>
 /// </summary>
-/// <param name="ProfileName">The connection profile's name ('Phone hotspot', 'Network 2'); null or blank when Windows gives none.</param>
+/// <param name="ProfileName">The connection profile's name ('Phone hotspot', 'Network 2'); null or blank when Windows gives none, and null for a network Windows has not identified.</param>
 /// <param name="Gateway">The default gateway's hardware address (any of 'aa:bb:cc:dd:ee:ff', 'AA-BB-...', 'aabbccddeeff'), or null.</param>
 public sealed partial record NetworkIdentity(string? ProfileName, string? Gateway)
 {
@@ -83,6 +97,11 @@ public sealed record KnownNetwork(string Key, string Name, string LastDay);
 /// one it was read on; the allowance's period, limit and service rule are the same as for all
 /// networks, only the bytes differ.
 /// </para>
+/// <para>
+/// Not thread-safe, as <see cref="HistoryStore"/> is not: the app reads and changes it from one
+/// thread (the UI thread). <see cref="Days"/> hands out a copy, so what a caller does with it never
+/// changes what is kept.
+/// </para>
 /// </summary>
 public sealed partial class NetworkUsage
 {
@@ -110,9 +129,19 @@ public sealed partial class NetworkUsage
         d[0] += download; d[1] += upload; d[2] += serviceIn; d[3] += serviceOut;
     }
 
-    /// <summary>One network's days, in the history's day form (slots 0 to 3); empty for a network never seen.</summary>
-    public IReadOnlyDictionary<string, double[]> Days(string? key) =>
-        key is not null && _networks.TryGetValue(key.Trim(), out Entry? e) ? e.Days : new Dictionary<string, double[]>();
+    /// <summary>
+    /// A copy of one network's days, in the history's day form (slots 0 to 3); empty for a network
+    /// never seen. Changing it, or its arrays, changes nothing kept.
+    /// </summary>
+    public IReadOnlyDictionary<string, double[]> Days(string? key)
+    {
+        var copy = new Dictionary<string, double[]>(StringComparer.Ordinal);
+        if (key is not null && _networks.TryGetValue(key.Trim(), out Entry? e))
+        {
+            foreach (KeyValuePair<string, double[]> d in e.Days) { copy[d.Key] = (double[])d.Value.Clone(); }
+        }
+        return copy.AsReadOnly();
+    }
 
     /// <summary>The name kept for a network, or the key itself for one never seen.</summary>
     public string NameOf(string key)
@@ -123,13 +152,26 @@ public sealed partial class NetworkUsage
 
     /// <summary>
     /// The allowance counted on one network only, as <see cref="Allowance.Status"/> counts all of
-    /// them, and named in its text; null when no allowance is set.
+    /// them, and named in its text; null when no allowance is set. A <paramref name="correction"/>
+    /// applies only when it was made for this network, in this period, with the service counted
+    /// the same way (<see cref="UsageCorrection.AppliesTo(DateTime, string?, bool)"/>).
     /// </summary>
     public AllowanceStatus? Status(string key, double limitGB, int resetDay, bool countService, DateTime now, UsageCorrection? correction = null)
     {
         ArgumentNullException.ThrowIfNull(key);
-        AllowanceStatus? s = Allowance.Status(Days(key), limitGB, resetDay, countService, now, correction);
+        AllowanceStatus? s = Allowance.Status(Days(key), limitGB, resetDay, countService, now, correction, key);
         return s is null ? null : s with { Network = NameOf(key) };
+    }
+
+    /// <summary>
+    /// Makes a correction (issue #103) for the allowance on the network kept under
+    /// <paramref name="key"/>: from that network's count, and tied to it.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The figure is below zero or not a number.</exception>
+    public UsageCorrection Correction(string key, double providerGB, int resetDay, bool countService, DateTime now)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        return UsageCorrection.Create(Days(key), providerGB, resetDay, countService, now, key);
     }
 
     /// <summary>Drops days older than 400, as the history does, and networks left with none.</summary>
@@ -176,9 +218,12 @@ public sealed partial class NetworkUsage
     }
 
     /// <summary>
-    /// Reads what <see cref="ToJson"/> wrote. Entries that are not right (a day that is not a date,
-    /// fewer than 4 numbers, a figure below zero) are skipped; text that is not such a file throws
-    /// and changes nothing.
+    /// Reads what <see cref="ToJson"/> wrote. Entries that are not right (a day that is not a real
+    /// date written 'yyyy-MM-dd', fewer than 4 numbers, a figure below zero) are skipped; text that
+    /// is not such a file throws and changes nothing. Keys that are one network (the same without
+    /// regard to case or surrounding spaces, as <see cref="NetworkIdentity.Matches"/> compares),
+    /// which <see cref="ToJson"/> never writes, are merged: their bytes are added day by day and
+    /// the first one's name is kept, so neither silently replaces the other.
     /// </summary>
     /// <exception cref="InvalidDataException">The text is not a version 1 network usage file.</exception>
     public void Import(string text)
@@ -202,14 +247,19 @@ public sealed partial class NetworkUsage
                     {
                         foreach (JsonProperty d in days.EnumerateObject())
                         {
-                            if (!DayKey().IsMatch(d.Name) || d.Value.ValueKind != JsonValueKind.Array || d.Value.GetArrayLength() < 4) { continue; }
+                            if (!IsDay(d.Name) || d.Value.ValueKind != JsonValueKind.Array || d.Value.GetArrayLength() < 4) { continue; }
                             var b = new double[4];
                             bool ok = true;
                             for (int i = 0; i < 4 && ok; i++) { ok = d.Value[i].ValueKind == JsonValueKind.Number && d.Value[i].TryGetDouble(out b[i]) && double.IsFinite(b[i]) && b[i] >= 0; }
-                            if (ok) { e.Days[d.Name] = b; }
+                            if (ok) { AddDay(e, d.Name, b); }
                         }
                     }
-                    if (e.Days.Count > 0) { networks[key] = e; }
+                    if (e.Days.Count == 0) { continue; }
+                    if (networks.TryGetValue(key, out Entry? first))
+                    {
+                        foreach (KeyValuePair<string, double[]> d in e.Days) { AddDay(first, d.Key, d.Value); }
+                    }
+                    else { networks[key] = e; }
                 }
             }
         }
@@ -221,7 +271,18 @@ public sealed partial class NetworkUsage
         foreach (KeyValuePair<string, Entry> kv in networks) { _networks[kv.Key] = kv.Value; }
     }
 
-    [GeneratedRegex(@"^\d{4}-\d{2}-\d{2}$")]
+    /// <summary>True for a real day written 'yyyy-MM-dd' in ASCII digits, with nothing before or after.</summary>
+    internal static bool IsDay(string key) =>
+        DayKey().IsMatch(key) && DateTime.TryParseExact(key, "yyyy-MM-dd", Inv, DateTimeStyles.None, out _);
+
+    /// <summary>Adds a day's bytes to a network's, so a day seen twice is counted once with both figures.</summary>
+    private static void AddDay(Entry e, string day, double[] bytes)
+    {
+        if (!e.Days.TryGetValue(day, out double[]? d)) { e.Days[day] = bytes; return; }
+        for (int i = 0; i < 4; i++) { d[i] += bytes[i]; }
+    }
+
+    [GeneratedRegex(@"\A[0-9]{4}-[0-9]{2}-[0-9]{2}\z")]
     private static partial Regex DayKey();
 
     private sealed class Entry(string name)

@@ -84,12 +84,70 @@ public sealed class NetworkUsageTests : IDisposable
         var u = new NetworkUsage();
         u.Add(Hotspot, 10e9, 0, 4e9, 0, new DateTime(2026, 11, 3));
         Assert.Equal(6e9, u.Status(Hotspot.Key, 20, 1, false, new DateTime(2026, 11, 10))!.Used);
-        UsageCorrection c = UsageCorrection.Create(u.Days(Hotspot.Key), 15, 1, true, new DateTime(2026, 11, 10));
+        UsageCorrection c = UsageCorrection.Create(u.Days(Hotspot.Key), 15, 1, true, new DateTime(2026, 11, 10), Hotspot.Key);
         u.Add(Hotspot, 1e9, 0, 0, 0, new DateTime(2026, 11, 11));
         AllowanceStatus s = u.Status(Hotspot.Key, 20, 1, true, new DateTime(2026, 11, 11), c)!;
         Assert.Equal(16e9, s.Used);
         Assert.Equal("Phone hotspot", s.Network);
         Assert.Same(c, s.Correction);
+    }
+
+    [Fact]
+    public void ACorrectionCountsOnlyOnTheNetworkAndRuleItWasMadeFor()
+    {
+        var u = new NetworkUsage();
+        u.Add(Hotspot, 10e9, 0, 4e9, 0, new DateTime(2026, 11, 3));
+        u.Add(Home, 100e9, 0, 0, 0, new DateTime(2026, 11, 3));
+        var now = new DateTime(2026, 11, 10);
+        // made for all networks: not for the hotspot's own allowance
+        UsageCorrection all = UsageCorrection.Create(new Dictionary<string, double[]> { ["2026-11-03"] = [110e9, 0, 4e9, 0] }, 120, 1, true, now);
+        AllowanceStatus s = u.Status(Hotspot.Key, 20, 1, true, now, all)!;
+        Assert.Equal(10e9, s.Used);
+        Assert.Null(s.Correction);
+        // made for the hotspot: for it, not for Home, and not once the service is left out
+        UsageCorrection mine = u.Correction("phone hotspot", 15, 1, true, now);
+        Assert.Equal("phone hotspot", mine.NetworkKey);
+        Assert.Equal(10e9, mine.CountedBytes);
+        Assert.Equal(15e9, u.Status(Hotspot.Key, 20, 1, true, now, mine)!.Used);
+        Assert.Null(u.Status(Home.Key, 200, 1, true, now, mine)!.Correction);
+        Assert.Null(u.Status(Hotspot.Key, 20, 1, false, now, mine)!.Correction);
+        Assert.Equal(6e9, u.Status(Hotspot.Key, 20, 1, false, now, mine)!.Used);
+        Assert.Null(Allowance.Status(u.Days(Hotspot.Key), 20, 1, true, now, mine)!.Correction);   // as all networks: not it
+    }
+
+    [Fact]
+    public void DaysHandsOutACopy()
+    {
+        var u = new NetworkUsage();
+        u.Add(Hotspot, 1e9, 0, 0, 0, new DateTime(2026, 11, 3));
+        IReadOnlyDictionary<string, double[]> days = u.Days(Hotspot.Key);
+        days["2026-11-03"][0] = 99e9;
+        Assert.IsNotType<Dictionary<string, double[]>>(days);                     // cannot be cast back and changed
+        Assert.Equal(1e9, u.Days(Hotspot.Key)["2026-11-03"][0]);
+        Assert.Equal(1e9, u.Status(Hotspot.Key, 20, 1, true, new DateTime(2026, 11, 3))!.Used);
+    }
+
+    [Fact]
+    public void KeysThatAreOneNetworkAreMergedNotReplaced()
+    {
+        var u = new NetworkUsage();
+        u.Import("{\"v\":1,\"networks\":{" +
+                 "\"Cafe\":{\"name\":\"Cafe\",\"days\":{\"2026-11-01\":[1,2,3,4]}}," +
+                 "\"CAFE\":{\"name\":\"CAFE\",\"days\":{\"2026-11-01\":[10,20,30,40],\"2026-11-02\":[5,0,0,0]}}," +
+                 "\" cafe \":{\"name\":\"cafe\",\"days\":{\"2026-11-02\":[1,0,0,0]}}}}");
+        Assert.Single(u.Networks);
+        Assert.Equal("Cafe", u.NameOf("cafe"));                                  // the first one's name
+        Assert.Equal([11, 22, 33, 44], u.Days("cafe")["2026-11-01"]);
+        Assert.Equal([6, 0, 0, 0], u.Days("cafe")["2026-11-02"]);
+    }
+
+    [Fact]
+    public void OnlyRealDaysInAsciiDigitsAreRead()
+    {
+        var u = new NetworkUsage();
+        u.Import("{\"v\":1,\"networks\":{\"A\":{\"name\":\"A\",\"days\":{" +
+                 "\"2026-11-01\":[1,0,0,0],\"2026-02-30\":[1,0,0,0],\"2026-11-02\\n\":[1,0,0,0],\"\\u0662\\u0660\\u0662\\u0666-\\u0661\\u0661-\\u0660\\u0663\":[1,0,0,0]}}}}");
+        Assert.Equal(["2026-11-01"], u.Days("A").Keys);
     }
 
     [Fact]

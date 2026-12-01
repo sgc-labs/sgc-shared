@@ -352,6 +352,18 @@ public sealed class HistoryStoreTests : IDisposable
     }
 
     [Fact]
+    public void ADayKeyIsAsciiDigitsWithNothingAfter()
+    {
+        HistoryStore h = NewStore();
+        // a line end after the date, and other scripts' digits, are not days; a date of the right form is kept as it is, as the PowerShell keeps it
+        h.Import("{\"v\":2,\"days\":{\"2026-11-02\\n\":[1,2,3,4,5,6,7],\"\\u0662\\u0660\\u0662\\u0666-\\u0661\\u0661-\\u0660\\u0662\":[1,2,3,4,5,6,7]," +
+                 "\"2026-02-30\":[1,2,3,4,5,6,7],\"2026-11-03\":[1,2,3,4,5,6,7]}}");
+        Assert.Equal(["2026-02-30", "2026-11-03"], h.Days.Keys.Order(StringComparer.Ordinal));
+        // and the export takes it without throwing, its outage minutes empty
+        Assert.StartsWith("2026-02-30,1,2,,,\r\n", QualityExport.DailyCsv(h.Days, [], false, DateTime.UtcNow).Split("\r\n", 2)[1], StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void OldTempFilesFromASaveCutOffAreRemoved()
     {
         Directory.CreateDirectory(_dir);

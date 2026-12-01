@@ -72,7 +72,11 @@ public static partial class QualityExport
 
     /// <summary>
     /// The daily CSV: every recorded day in order, with its bytes, (in Midway) the relay's figures,
-    /// then average latency (ms), loss (%) and outage minutes.
+    /// then average latency (ms), loss (%) and outage minutes. A day needs only the slots its
+    /// file uses: 0 and 1 in MALP's, 0 to 5 in Midway's (the quality slots are optional in both).
+    /// Days are the keys written 'yyyy-MM-dd' in ASCII digits, as Export-HistoryCsv takes them; one
+    /// of that form that is not a real date ('2026-02-30') is written as it is, as the PowerShell
+    /// does, with its outage minutes empty, since no day of the calendar holds them.
     /// </summary>
     /// <param name="days">The history's days.</param>
     /// <param name="outages">The outages kept (30 days).</param>
@@ -87,10 +91,11 @@ public static partial class QualityExport
         long kept = nowUtc.AddDays(-30).Ticks;
         var sb = new StringBuilder();
         sb.Append(relayColumns ? MidwayDailyHeader : MalpDailyHeader).Append("\r\n");
+        int needed = relayColumns ? 6 : 2;
         foreach (string k in days.Keys.Where(k => DayKey().IsMatch(k)).Order(StringComparer.Ordinal))
         {
             double[] d = days[k];
-            if (d.Length < 6) { continue; }
+            if (d is null || d.Length < needed) { continue; }
             sb.Append(k).Append(',').Append(F(d[0], "0")).Append(',').Append(F(d[1], "0"));
             if (relayColumns)
             {
@@ -99,8 +104,8 @@ public static partial class QualityExport
             double? lat = AverageLatency(d), loss = LossPercent(d);
             sb.Append(',').Append(lat is double l ? F(l, "0.#") : string.Empty);
             sb.Append(',').Append(loss is double p ? F(p, "0.##") : string.Empty);
-            DateTime date = DateTime.ParseExact(k, "yyyy-MM-dd", Inv);
-            bool known = d.Length >= 10 && d[9] > 0 && DayStartUtc(date, z).Ticks >= kept;
+            bool real = DateTime.TryParseExact(k, "yyyy-MM-dd", Inv, DateTimeStyles.None, out DateTime date);
+            bool known = real && d.Length >= 10 && d[9] > 0 && DayStartUtc(date, z).Ticks >= kept;
             sb.Append(',').Append(known ? F(OutagesOn(outages, date, z).Seconds / 60, "0.#") : string.Empty);
             sb.Append("\r\n");
         }
@@ -137,17 +142,17 @@ public static partial class QualityExport
     }
 
     /// <summary>
-    /// Copy as text's list of the outages of the last 30 days, oldest first, one a line:
-    /// 'Tue 3 Nov 14:05 to 14:27 (22 min): the router answered, the internet did not'.
+    /// Copy as text's list of the outages of the last 30 days (<see cref="WindowStartUtc"/>), oldest
+    /// first, one a line: 'Tue 3 Nov 14:05 to 14:27 (22 min): the router answered, the internet did not'.
     /// </summary>
     public static IReadOnlyList<string> OutageLines(IReadOnlyList<Outage> outages, DateTime nowUtc, TimeZoneInfo? zone = null)
     {
         ArgumentNullException.ThrowIfNull(outages);
         TimeZoneInfo z = zone ?? TimeZoneInfo.Local;
         CultureInfo au = CultureInfo.GetCultureInfo("en-AU");
-        long cut = nowUtc.AddDays(-30).Ticks;
+        long cut = WindowStartUtc(nowUtc, z).Ticks;
         var lines = new List<string>();
-        foreach (Outage o in outages.Where(o => o.EndTicks >= cut).OrderBy(o => o.StartTicks))
+        foreach (Outage o in outages.Where(o => InWindow(o, cut)).OrderBy(o => o.StartTicks))
         {
             DateTime s = Local(new DateTime(o.StartTicks, DateTimeKind.Utc), z), e = Local(new DateTime(o.EndTicks, DateTimeKind.Utc), z);
             string end = e.Date == s.Date ? e.ToString("HH:mm", au) : e.ToString("ddd d MMM HH:mm", au);
@@ -160,7 +165,9 @@ public static partial class QualityExport
     /// Copy as text's paragraph for a provider's support line: the outages of the last 30 days
     /// (how many, how long, where, the longest) and the internet latency and loss over the days
     /// measured, with the worst day. 'Connection quality was not measured in the last 30 days.'
-    /// when there is nothing to say.
+    /// when there is nothing to say. 'The last 30 days' is one window for all of it: today and the
+    /// 29 local days before (<see cref="WindowStartUtc"/>); an outage that began before the window
+    /// counts only its minutes inside it.
     /// </summary>
     public static string ProviderSummary(IReadOnlyDictionary<string, double[]> days, IReadOnlyList<Outage> outages, DateTime nowUtc, TimeZoneInfo? zone = null)
     {
@@ -169,7 +176,7 @@ public static partial class QualityExport
         TimeZoneInfo z = zone ?? TimeZoneInfo.Local;
         CultureInfo c = CultureInfo.CurrentCulture, au = CultureInfo.GetCultureInfo("en-AU");
         DateTime today = Local(nowUtc, z).Date;
-        long cut = nowUtc.AddDays(-30).Ticks;
+        long cut = WindowStartUtc(nowUtc, z).Ticks;
 
         double sum = 0, answered = 0, sent = 0;
         int measured = 0;
@@ -182,7 +189,7 @@ public static partial class QualityExport
             double lat = AverageLatency(v) ?? double.PositiveInfinity;
             if (worst is null || loss > worst.Value.Loss || (loss == worst.Value.Loss && lat > worst.Value.Latency)) { worst = (d, loss, lat); }
         }
-        List<Outage> inside = outages.Where(o => o.EndTicks >= cut).ToList();
+        List<Outage> inside = outages.Where(o => InWindow(o, cut)).ToList();
         if (measured == 0 && inside.Count == 0) { return "Connection quality was not measured in the last 30 days."; }
 
         var sb = new StringBuilder("Connection quality over the last 30 days, measured from this PC: ");
@@ -232,6 +239,20 @@ public static partial class QualityExport
         _ => kind ?? string.Empty,
     };
 
+    /// <summary>
+    /// Where 'the last 30 days' of Copy as text begins: the start of the local day 29 days before
+    /// today, so the window is 30 local calendar days, today included. It lies inside the 30 days
+    /// (720 hours) the outages are kept, but for at most the hour a clock going back adds.
+    /// </summary>
+    public static DateTime WindowStartUtc(DateTime nowUtc, TimeZoneInfo? zone = null)
+    {
+        TimeZoneInfo z = zone ?? TimeZoneInfo.Local;
+        return DayStartUtc(Local(nowUtc, z).Date.AddDays(-29), z);
+    }
+
+    /// <summary>True for an outage inside the window from <paramref name="cut"/>: one overlapping it, or one of no length starting in it.</summary>
+    private static bool InWindow(Outage o, long cut) => o.EndTicks > cut || o.StartTicks >= cut;
+
     private static DateTime Local(DateTime utc, TimeZoneInfo zone) => TimeZoneInfo.ConvertTimeFromUtc(utc, zone);
 
     /// <summary>The UTC moment a local day starts; where midnight does not exist (a clock change at midnight), the first moment after it that does.</summary>
@@ -244,10 +265,15 @@ public static partial class QualityExport
 
     private static string F(double value, string format) => FrameworkNumber.Format(value, format, Inv);
 
-    [GeneratedRegex(@"^\d{4}-\d{2}-\d{2}$")]
+    /// <summary>A day key: 'yyyy-MM-dd' in ASCII digits, nothing before or after (not even a line end).</summary>
+    [GeneratedRegex(@"\A[0-9]{4}-[0-9]{2}-[0-9]{2}\z")]
     private static partial Regex DayKey();
 
-    /// <summary>What may not go into a CSV cell: anything but letters and spaces (the stored kinds are only those).</summary>
-    [GeneratedRegex("[^a-z ]")]
+    /// <summary>
+    /// What may not go into a CSV cell: anything but ASCII letters, either case, and spaces (the
+    /// stored kinds are only those): what Midway.ps1 keeps when it saves the outages with
+    /// -replace '[^a-z ]', since PowerShell's -replace ignores case.
+    /// </summary>
+    [GeneratedRegex("[^A-Za-z ]")]
     private static partial Regex KindCsv();
 }

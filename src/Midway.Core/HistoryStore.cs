@@ -464,7 +464,12 @@ public sealed partial class HistoryStore
         return "Internet: latency " + FrameworkNumber.Format(day[7] / day[8], "N0", c) + " ms on average, loss " + FrameworkNumber.Format(loss, "N1", c) + "%";
     }
 
-    [GeneratedRegex(@"^\d{4}-\d{2}-\d{2}$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    /// <summary>
+    /// A day key: 'yyyy-MM-dd' in ASCII digits with nothing before or after. Stricter than the
+    /// PowerShell's '^\d{4}-\d{2}-\d{2}$', which also takes other scripts' digits and a line end
+    /// after the date; no file the apps write holds either, and the exports cannot write them.
+    /// </summary>
+    [GeneratedRegex(@"\A[0-9]{4}-[0-9]{2}-[0-9]{2}\z", RegexOptions.CultureInvariant)]
     private static partial Regex DayKey();
 
     private static string F(double value, string format) => FrameworkNumber.Format(value, format, Inv);
