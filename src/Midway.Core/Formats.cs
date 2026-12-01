@@ -67,5 +67,25 @@ public static class Formats
         return string.Format(CultureInfo.CurrentCulture, "{0} {1}", n, many);
     }
 
+    /// <summary>Ports Format-Scale: a graph's ceiling, with fewer decimals the larger it is; tiny ones keep up to five.</summary>
+    public static string FormatScale(double v)
+    {
+        if (v >= 10) { return N(v, "N0"); }
+        if (v >= 1) { return N(v, "N1"); }
+        if (v >= 0.1) { return N(v, "N2"); }
+        if (!double.IsFinite(v) || Math.Abs(v) >= 7.9e28) { return v.ToString("0.#####", CultureInfo.CurrentCulture); }
+        return ((decimal)v).ToString("0.#####", CultureInfo.CurrentCulture);   // 15 digits first, as the .NET Framework did
+    }
+
+    /// <summary>Ports Get-NiceMax: a round ceiling (1, 2 or 5 times a power of ten) a little above the peak; 1 for none.</summary>
+    public static double NiceMax(double peak)
+    {
+        if (peak <= 0) { return 1.0; }
+        double p = peak * 1.15;
+        double b = Math.Pow(10, Math.Floor(Math.Log10(p)));
+        double m = p / b;
+        return m <= 1 ? b : m <= 2 ? 2 * b : m <= 5 ? 5 * b : 10 * b;
+    }
+
     private static string N(double value, string format) => FrameworkNumber.Format(value, format, CultureInfo.CurrentCulture);
 }

@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Midway contributors
+using System.Globalization;
+
+namespace Midway.Core;
+
+/// <summary>Where a monthly data allowance stands: bytes used and allowed, the percentage, and its period.</summary>
+public sealed record AllowanceStatus(double Used, double Limit, int Percent, DateTime Start, DateTime End)
+{
+    /// <summary>
+    /// The line both apps show: 'Data allowance: 12.34 GB of 50 GB used (24%), starts again 1 Dec'.
+    /// An app that leaves some traffic out says so after it.
+    /// </summary>
+    public string Text(double limitGB)
+    {
+        CultureInfo au = CultureInfo.GetCultureInfo("en-AU");
+        return string.Format(CultureInfo.CurrentCulture, "Data allowance: {0} of {1} GB used ({2}%), starts again {3}",
+            Formats.FormatTotal(Used), Formats.FormatScale(limitGB), Percent, End.ToString("d MMM", au));
+    }
+}
+
+/// <summary>
+/// Ports Get-AllowancePeriod and Get-AllowanceStatus from Midway.ps1 (issue #49): a monthly data
+/// allowance counted from the usage history. Shared by both apps: the history's service slots
+/// (2 and 3) are what an app may leave out.
+/// </summary>
+public static class Allowance
+{
+    /// <summary>
+    /// The period that <paramref name="now"/> falls in: from the reset day (1 to 28; outside that it
+    /// is clamped) to the same day a month later. The reset day itself starts a new period.
+    /// </summary>
+    public static (DateTime Start, DateTime End) Period(DateTime now, int resetDay)
+    {
+        int day = Math.Clamp(resetDay, 1, 28);
+        var start = new DateTime(now.Year, now.Month, day, 0, 0, 0, now.Kind);
+        if (now.Date < start) { start = start.AddMonths(-1); }
+        return (start, start.AddMonths(1));
+    }
+
+    /// <summary>
+    /// The allowance's state from the history's days; null when no allowance is set (0 or less).
+    /// Each day counts the PC's bytes both ways; with <paramref name="countService"/> false the
+    /// service's own bytes (slots 2 and 3) are taken off, never below zero for a day.
+    /// </summary>
+    public static AllowanceStatus? Status(IReadOnlyDictionary<string, double[]> days, double limitGB, int resetDay, bool countService, DateTime now)
+    {
+        ArgumentNullException.ThrowIfNull(days);
+        if (!(limitGB > 0)) { return null; }
+        (DateTime start, DateTime end) = Period(now, resetDay);
+        double used = 0;
+        for (DateTime d = start; d <= now.Date; d = d.AddDays(1))
+        {
+            if (!days.TryGetValue(d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), out double[]? v) || v.Length < 4) { continue; }
+            double day = v[0] + v[1];
+            if (!countService) { day = Math.Max(0.0, day - v[2] - v[3]); }
+            used += day;
+        }
+        double limit = limitGB * 1e9;
+        return new AllowanceStatus(used, limit, (int)Math.Floor(100.0 * used / limit), start, end);
+    }
+}
