@@ -3,4 +3,8 @@
   <PropertyGroup>
   </PropertyGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Midway.Core.Tests" />
+  </ItemGroup>
+
 </Project>
