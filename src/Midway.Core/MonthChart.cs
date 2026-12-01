@@ -74,19 +74,20 @@ public sealed record MonthChart(IReadOnlyList<MonthBar> Bars, double ScaleGB, st
 
     /// <summary>
     /// Builds the chart from the history's days (local 'yyyy-MM-dd' to the day slots). An allowance
-    /// of 0 or less is none; the reset day and any correction are then ignored.
+    /// of 0 or less (or NaN or infinite) is none; the reset day and any correction are then ignored.
+    /// The allowance is named as set (<see cref="Formats.FormatAmount"/>), never rounded up.
     /// </summary>
     /// <param name="days">The days counted: the history's, or one network's.</param>
     /// <param name="countService">Whether the service's own bytes are counted.</param>
     /// <param name="now">The local time now.</param>
-    /// <param name="limitGB">The allowance in GB; 0 or less for none.</param>
+    /// <param name="limitGB">The allowance in GB; 0 or less, NaN or infinite for none.</param>
     /// <param name="resetDay">The allowance's reset day.</param>
     /// <param name="correction">The allowance's correction, if one was made; put in the current bar only when it applies.</param>
     /// <param name="networkKey">The key of the network <paramref name="days"/> are for; null or '' for all networks.</param>
     public static MonthChart Build(IReadOnlyDictionary<string, double[]> days, bool countService, DateTime now, double limitGB, int resetDay, UsageCorrection? correction = null, string? networkKey = null)
     {
         ArgumentNullException.ThrowIfNull(days);
-        bool limited = limitGB > 0;
+        bool limited = limitGB > 0 && !double.IsInfinity(limitGB);   // NaN is not above 0; as Allowance.Status
         int day = limited ? Math.Clamp(resetDay, 1, 28) : 1;
         CultureInfo au = CultureInfo.GetCultureInfo("en-AU");
         (DateTime current, _) = Allowance.Period(now, day);
@@ -115,7 +116,7 @@ public sealed record MonthChart(IReadOnlyList<MonthBar> Bars, double ScaleGB, st
                 tip += Formats.FormatTotal(bytes);
                 if (limited)
                 {
-                    tip += string.Format(CultureInfo.CurrentCulture, " ({0}% of the {1} GB allowance)", (int)Math.Floor(100.0 * bytes / (limitGB * 1e9)), Formats.FormatScale(limitGB));
+                    tip += string.Format(CultureInfo.CurrentCulture, " ({0}% of the {1} GB allowance)", (int)Math.Floor(100.0 * bytes / (limitGB * 1e9)), Formats.FormatAmount(limitGB));
                 }
                 if (corrected) { tip += ", corrected to your provider's count on " + correction!.SetAt.ToString("d MMM", au); }
             }
@@ -131,7 +132,7 @@ public sealed record MonthChart(IReadOnlyList<MonthBar> Bars, double ScaleGB, st
             string when = day == 1 ? busiest.Start.ToString("MMMM yyyy", au) : "the period from " + busiest.Start.ToString("d MMM yyyy", au);
             summary = "Chart, last 12 months: busiest " + when + ", " + Formats.FormatTotal(busiest.Bytes);
         }
-        if (limited) { summary += "; allowance " + Formats.FormatScale(limitGB) + " GB"; }
+        if (limited) { summary += "; allowance " + Formats.FormatAmount(limitGB) + " GB"; }
         return new MonthChart(bars, scale, Formats.FormatScale(scale) + " GB", limited ? limitGB : null, summary);
     }
 
