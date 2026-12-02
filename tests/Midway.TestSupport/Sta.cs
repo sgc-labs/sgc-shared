@@ -3,11 +3,19 @@
 using System.Runtime.ExceptionServices;
 using System.Windows.Threading;
 
-namespace Midway.App.Tests;
+namespace Midway.TestSupport;
 
 /// <summary>WPF objects need a single-threaded apartment; xUnit's threads are not. Runs a test body on one.</summary>
-internal static class Sta
+public static class Sta
 {
+    /// <summary>
+    /// Makes continuations of <c>await</c> come back to this thread's dispatcher, as they do in the running app. Without it a
+    /// test that awaits resumes on a pool thread and touches a window from the wrong thread (the test host then crashes).
+    /// Call it at the start of a test body run by <see cref="Run"/>.
+    /// </summary>
+    public static void UseDispatcherContext() =>
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
+
     public static void Run(Action body)
     {
         ExceptionDispatchInfo? failure = null;

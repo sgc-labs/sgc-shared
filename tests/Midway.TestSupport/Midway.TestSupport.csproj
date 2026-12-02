@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Helpers the test projects share (issue #177): single-threaded-apartment runner and dispatcher pump for WPF tests. Not a test project. -->
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <UseWPF>true</UseWPF>
+  </PropertyGroup>
+
+</Project>

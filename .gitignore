@@ -74,6 +74,8 @@
 !/tests/Midway.Core.Tests/**
 !/tests/Midway.Tor.Tests/
 !/tests/Midway.Tor.Tests/**
+!/tests/Midway.TestSupport/
+!/tests/Midway.TestSupport/**
 !/tests/Midway.App.Tests/
 !/tests/Midway.App.Tests/**
 
