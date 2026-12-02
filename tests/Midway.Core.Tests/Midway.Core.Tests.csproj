@@ -27,6 +27,8 @@
     <ProjectReference Include="..\..\src\Midway.Core\Midway.Core.csproj" />
     <!-- the tool that writes assets\geoip: its checks are tested here -->
     <ProjectReference Include="..\..\tools\GeoIpExtract\GeoIpExtract.csproj" />
+    <!-- made-up OpenPGP keys and signatures (the PowerShell tests use the same file), for the tool's verify tests -->
+    <ProjectReference Include="..\Midway.PgpTestSigner\Midway.PgpTestSigner.csproj" />
   </ItemGroup>
 
 </Project>
