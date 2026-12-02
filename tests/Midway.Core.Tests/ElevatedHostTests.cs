@@ -1,0 +1,123 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 SGC Labs contributors
+using System.IO.Pipes;
+using System.Text.Json;
+
+namespace Midway.Core.Tests;
+
+/// <summary>The helper's loop, against an app's end of a real pipe (docs/elevated-helper.md): one request, progress, one result, an exit code.</summary>
+public sealed class ElevatedHostTests
+{
+    private static readonly TimeSpan Wait = TimeSpan.FromSeconds(10);
+
+    private sealed class Op(string name, List<string> log, bool fail = false) : IElevatedOperation
+    {
+        public string Name => name;
+
+        public IReadOnlyList<ElevatedStep> Plan(IReadOnlyDictionary<string, JsonElement> args) =>
+        [
+            new ElevatedStep("First step", _ => { log.Add("do 1"); return Task.CompletedTask; }, _ => { log.Add("undo 1"); return Task.CompletedTask; }),
+            new ElevatedStep("Second step", _ => { log.Add("do 2"); return fail ? throw new InvalidOperationException("no") : Task.CompletedTask; }),
+        ];
+    }
+
+    private static string RequestLine(string op) => ElevatedMessage.ToLine(new ElevatedRequest(op, new Dictionary<string, JsonElement>(), Guid.NewGuid().ToString("D")));
+
+    [Fact]
+    public async Task ARequestForTheStartedOperationRunsAndEndsWithDone()
+    {
+        List<string> log = [];
+        string name = ElevatedPipe.NewName();
+        await using NamedPipeServerStream server = ElevatedPipe.CreateServer(name);
+        using CancellationTokenSource limit = new(Wait);
+        Task<int> helper = ElevatedHost.RunAsync(name, new Dictionary<string, IElevatedOperation> { ["fake-op"] = new Op("fake-op", log) }, "fake-op", limit.Token);
+        await server.WaitForConnectionAsync(limit.Token);
+        await ElevatedPipe.WriteLineAsync(server, RequestLine("fake-op"), limit.Token);
+        string? p1 = await ElevatedPipe.ReadLineAsync(server, limit.Token);
+        string? p2 = await ElevatedPipe.ReadLineAsync(server, limit.Token);
+        string? done = await ElevatedPipe.ReadLineAsync(server, limit.Token);
+        Assert.Equal(ElevatedHost.Worked, await helper);
+        Assert.True(ElevatedMessage.TryReadProgress(p1, out ElevatedProgress? a));
+        Assert.Equal((1, 2, "First step"), (a!.Step, a.Of, a.Say));
+        Assert.True(ElevatedMessage.TryReadProgress(p2, out ElevatedProgress? b));
+        Assert.Equal("Second step", b!.Say);
+        Assert.True(ElevatedMessage.TryReadResult(done, out ElevatedResult? r));
+        Assert.True(r!.Done);
+        Assert.Equal(["do 1", "do 2"], log);
+    }
+
+    [Fact]
+    public async Task AFailingOperationIsUndoneAndSaidAndExitsFailed()
+    {
+        List<string> log = [];
+        string name = ElevatedPipe.NewName();
+        await using NamedPipeServerStream server = ElevatedPipe.CreateServer(name);
+        using CancellationTokenSource limit = new(Wait);
+        Task<int> helper = ElevatedHost.RunAsync(name, new Dictionary<string, IElevatedOperation> { ["fake-op"] = new Op("fake-op", log, fail: true) }, "fake-op", limit.Token);
+        await server.WaitForConnectionAsync(limit.Token);
+        await ElevatedPipe.WriteLineAsync(server, RequestLine("fake-op"), limit.Token);
+        _ = await ElevatedPipe.ReadLineAsync(server, limit.Token);
+        _ = await ElevatedPipe.ReadLineAsync(server, limit.Token);
+        Assert.True(ElevatedMessage.TryReadResult(await ElevatedPipe.ReadLineAsync(server, limit.Token), out ElevatedResult? r));
+        Assert.Equal(ElevatedHost.Failed, await helper);
+        Assert.False(r!.Done);
+        Assert.True(r.Undone);
+        Assert.Equal(["do 1", "do 2", "undo 1"], log);
+    }
+
+    [Theory]
+    [InlineData("other-op")]        // not the operation it was started for, though it is on the allowlist
+    [InlineData("not-listed")]      // not on the allowlist at all
+    public async Task ARequestForAnyOtherOperationIsRefusedAndNothingIsDone(string op)
+    {
+        List<string> log = [];
+        string name = ElevatedPipe.NewName();
+        await using NamedPipeServerStream server = ElevatedPipe.CreateServer(name);
+        using CancellationTokenSource limit = new(Wait);
+        Dictionary<string, IElevatedOperation> ops = new() { ["fake-op"] = new Op("fake-op", log), ["other-op"] = new Op("other-op", log) };
+        Task<int> helper = ElevatedHost.RunAsync(name, ops, "fake-op", limit.Token);
+        await server.WaitForConnectionAsync(limit.Token);
+        await ElevatedPipe.WriteLineAsync(server, RequestLine(op), limit.Token);
+        Assert.True(ElevatedMessage.TryReadResult(await ElevatedPipe.ReadLineAsync(server, limit.Token), out ElevatedResult? r));
+        Assert.Equal(ElevatedHost.Refused, await helper);
+        Assert.False(r!.Done);
+        Assert.Equal(ElevatedRunner.NotUnderstood, r.Reason);
+        Assert.Empty(log);
+    }
+
+    [Fact]
+    public async Task AnythingThatIsNotARequestIsRefused()
+    {
+        List<string> log = [];
+        string name = ElevatedPipe.NewName();
+        await using NamedPipeServerStream server = ElevatedPipe.CreateServer(name);
+        using CancellationTokenSource limit = new(Wait);
+        Task<int> helper = ElevatedHost.RunAsync(name, new Dictionary<string, IElevatedOperation> { ["fake-op"] = new Op("fake-op", log) }, "fake-op", limit.Token);
+        await server.WaitForConnectionAsync(limit.Token);
+        await ElevatedPipe.WriteLineAsync(server, "{\"op\":\"fake-op\",\"run\":\"cmd /c format c:\"}", limit.Token);
+        Assert.Equal(ElevatedHost.Refused, await helper);
+        Assert.Empty(log);
+    }
+
+    [Fact]
+    public async Task AnAppThatClosesBeforeSendingMakesTheHelperStopQuietly()
+    {
+        List<string> log = [];
+        string name = ElevatedPipe.NewName();
+        NamedPipeServerStream server = ElevatedPipe.CreateServer(name);
+        using CancellationTokenSource limit = new(Wait);
+        Task<int> helper = ElevatedHost.RunAsync(name, new Dictionary<string, IElevatedOperation> { ["fake-op"] = new Op("fake-op", log) }, "fake-op", limit.Token);
+        await server.WaitForConnectionAsync(limit.Token);
+        await server.DisposeAsync();   // closed before sending a request
+        Assert.Equal(ElevatedHost.Refused, await helper);
+        Assert.Empty(log);
+    }
+
+    [Fact]
+    public async Task WithNobodyListeningTheHelperGivesUpWithoutAnException()
+    {
+        using CancellationTokenSource limit = new(TimeSpan.FromMilliseconds(300));
+        int exit = await ElevatedHost.RunAsync(ElevatedPipe.NewName(), new Dictionary<string, IElevatedOperation>(), "fake-op", limit.Token);
+        Assert.Equal(ElevatedHost.Refused, exit);
+    }
+}
