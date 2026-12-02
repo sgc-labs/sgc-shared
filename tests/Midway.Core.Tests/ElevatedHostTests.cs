@@ -30,7 +30,7 @@ public sealed class ElevatedHostTests
         string name = ElevatedPipe.NewName();
         await using NamedPipeServerStream server = ElevatedPipe.CreateServer(name);
         using CancellationTokenSource limit = new(Wait);
-        Task<int> helper = ElevatedHost.RunAsync(name, new Dictionary<string, IElevatedOperation> { ["fake-op"] = new Op("fake-op", log) }, "fake-op", limit.Token);
+        Task<int> helper = ElevatedHost.RunAsync(name, new Dictionary<string, IElevatedOperation> { ["fake-op"] = new Op("fake-op", log) }, "fake-op", new AnyPeerRule(), limit.Token);
         await server.WaitForConnectionAsync(limit.Token);
         await ElevatedPipe.WriteLineAsync(server, RequestLine("fake-op"), limit.Token);
         string? p1 = await ElevatedPipe.ReadLineAsync(server, limit.Token);
@@ -53,7 +53,7 @@ public sealed class ElevatedHostTests
         string name = ElevatedPipe.NewName();
         await using NamedPipeServerStream server = ElevatedPipe.CreateServer(name);
         using CancellationTokenSource limit = new(Wait);
-        Task<int> helper = ElevatedHost.RunAsync(name, new Dictionary<string, IElevatedOperation> { ["fake-op"] = new Op("fake-op", log, fail: true) }, "fake-op", limit.Token);
+        Task<int> helper = ElevatedHost.RunAsync(name, new Dictionary<string, IElevatedOperation> { ["fake-op"] = new Op("fake-op", log, fail: true) }, "fake-op", new AnyPeerRule(), limit.Token);
         await server.WaitForConnectionAsync(limit.Token);
         await ElevatedPipe.WriteLineAsync(server, RequestLine("fake-op"), limit.Token);
         _ = await ElevatedPipe.ReadLineAsync(server, limit.Token);
@@ -75,7 +75,7 @@ public sealed class ElevatedHostTests
         await using NamedPipeServerStream server = ElevatedPipe.CreateServer(name);
         using CancellationTokenSource limit = new(Wait);
         Dictionary<string, IElevatedOperation> ops = new() { ["fake-op"] = new Op("fake-op", log), ["other-op"] = new Op("other-op", log) };
-        Task<int> helper = ElevatedHost.RunAsync(name, ops, "fake-op", limit.Token);
+        Task<int> helper = ElevatedHost.RunAsync(name, ops, "fake-op", new AnyPeerRule(), limit.Token);
         await server.WaitForConnectionAsync(limit.Token);
         await ElevatedPipe.WriteLineAsync(server, RequestLine(op), limit.Token);
         Assert.True(ElevatedMessage.TryReadResult(await ElevatedPipe.ReadLineAsync(server, limit.Token), out ElevatedResult? r));
@@ -92,7 +92,7 @@ public sealed class ElevatedHostTests
         string name = ElevatedPipe.NewName();
         await using NamedPipeServerStream server = ElevatedPipe.CreateServer(name);
         using CancellationTokenSource limit = new(Wait);
-        Task<int> helper = ElevatedHost.RunAsync(name, new Dictionary<string, IElevatedOperation> { ["fake-op"] = new Op("fake-op", log) }, "fake-op", limit.Token);
+        Task<int> helper = ElevatedHost.RunAsync(name, new Dictionary<string, IElevatedOperation> { ["fake-op"] = new Op("fake-op", log) }, "fake-op", new AnyPeerRule(), limit.Token);
         await server.WaitForConnectionAsync(limit.Token);
         await ElevatedPipe.WriteLineAsync(server, "{\"op\":\"fake-op\",\"run\":\"cmd /c format c:\"}", limit.Token);
         Assert.Equal(ElevatedHost.Refused, await helper);
@@ -106,7 +106,7 @@ public sealed class ElevatedHostTests
         string name = ElevatedPipe.NewName();
         NamedPipeServerStream server = ElevatedPipe.CreateServer(name);
         using CancellationTokenSource limit = new(Wait);
-        Task<int> helper = ElevatedHost.RunAsync(name, new Dictionary<string, IElevatedOperation> { ["fake-op"] = new Op("fake-op", log) }, "fake-op", limit.Token);
+        Task<int> helper = ElevatedHost.RunAsync(name, new Dictionary<string, IElevatedOperation> { ["fake-op"] = new Op("fake-op", log) }, "fake-op", new AnyPeerRule(), limit.Token);
         await server.WaitForConnectionAsync(limit.Token);
         await server.DisposeAsync();   // closed before sending a request
         Assert.Equal(ElevatedHost.Refused, await helper);
@@ -117,7 +117,7 @@ public sealed class ElevatedHostTests
     public async Task WithNobodyListeningTheHelperGivesUpWithoutAnException()
     {
         using CancellationTokenSource limit = new(TimeSpan.FromMilliseconds(300));
-        int exit = await ElevatedHost.RunAsync(ElevatedPipe.NewName(), new Dictionary<string, IElevatedOperation>(), "fake-op", limit.Token);
+        int exit = await ElevatedHost.RunAsync(ElevatedPipe.NewName(), new Dictionary<string, IElevatedOperation>(), "fake-op", new AnyPeerRule(), limit.Token);
         Assert.Equal(ElevatedHost.Refused, exit);
     }
 

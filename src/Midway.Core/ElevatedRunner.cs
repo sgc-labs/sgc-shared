@@ -51,27 +51,35 @@ public static class ElevatedRunner
         IReadOnlyList<ElevatedStep> steps;
         try { steps = operation.Plan(request.Args); }
         catch (ArgumentException) { return new ElevatedResult(false, NotUnderstood, Undone: true); }   // nothing was done
-        catch (Exception e) when (e is InvalidOperationException or IOException or UnauthorizedAccessException) { return new ElevatedResult(false, CouldNotGoAhead, Undone: true); }   // a plan that could not be made: nothing was done
-        if (steps.Count is < 1 or > 100) { throw new InvalidOperationException("An operation has 1 to 100 steps."); }
-        foreach (ElevatedStep s in steps) { _ = ElevatedMessage.ToLine(new ElevatedProgress(1, steps.Count, s.Say)); }   // a sentence the app would refuse is a bug here, found before anything is done
+        catch (OperationCanceledException) { throw; }
+        catch (Exception) { return new ElevatedResult(false, CouldNotGoAhead, Undone: true); }   // a plan that could not be made, for whatever reason: nothing was done, and no unhandled exception ends the helper
+        if (steps.Count is < 1 or > 100) { return new ElevatedResult(false, CouldNotGoAhead, Undone: true); }   // a bug in the operation, found before anything is done
+        foreach (ElevatedStep s in steps)
+        {
+            if (!ElevatedMessage.IsSentence(s.Say)) { return new ElevatedResult(false, CouldNotGoAhead, Undone: true); }   // a sentence the app would refuse is a bug here, found before anything is done
+        }
 
         int doneCount = 0;
-        bool stopped = false;
+        bool stopped = false, committed = false;
         try
         {
             for (int i = 0; i < steps.Count; i++)
             {
-                cancel.ThrowIfCancellationRequested();
+                // Once a step that cannot be put back has begun, the run is carried through to its end whatever the app does: a closed pipe or
+                // a stop must not leave a removal half done. (Before that, either one puts every change back.)
+                if (!committed) { cancel.ThrowIfCancellationRequested(); }
                 try { await report(new ElevatedProgress(i + 1, steps.Count, steps[i].Say)).ConfigureAwait(false); }
+                catch (Exception) when (committed) { /* the app is gone or slow: carry on without it */ }
                 catch (IOException) { throw new OperationCanceledException("The app closed the pipe."); }   // only the pipe's own failure means "stopped": a step's own IOException is a failure
+                committed |= steps[i].Irreversible;   // from the moment the step is begun: it was announced, if the app was there to hear it, and nothing has been taken away yet
                 doneCount = i + 1;   // counted from here: a step that fails part-way is undone too
-                await steps[i].Do(cancel).ConfigureAwait(false);
+                await steps[i].Do(committed ? CancellationToken.None : cancel).ConfigureAwait(false);
             }
             return new ElevatedResult(true, null, false);
         }
         catch (Exception e)
         {
-            stopped = e is OperationCanceledException;   // told to stop, or the pipe closed under a report
+            stopped = !committed && e is OperationCanceledException;   // told to stop, or the pipe closed under a report
         }
         bool onlyChecked = doneCount > 0 && steps.Take(doneCount).All(s => s.Checks);
         bool irreversible = steps.Take(doneCount).Any(s => s.Irreversible);

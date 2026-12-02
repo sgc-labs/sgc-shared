@@ -22,15 +22,23 @@ public static class ElevatedHost
 
     private static readonly TimeSpan ConnectWithin = TimeSpan.FromSeconds(10);
 
+    /// <summary>How long the app has to send its request once connected, and to take each message the helper sends: an app that does neither must not keep an elevated process waiting.</summary>
+    public static readonly TimeSpan TalkWithin = TimeSpan.FromSeconds(30);
+
     /// <summary>Runs the helper's one operation over the pipe.</summary>
     /// <param name="pipeName">The pipe the app made (from <see cref="ElevatedPipe.NewName"/>).</param>
     /// <param name="operations">The operations this helper does, by name: its allowlist.</param>
     /// <param name="expectedOp">The operation it was started for (on its command line); a request for any other is refused.</param>
+    /// <param name="rule">Who may have made the pipe, and the one account a request may name.</param>
     /// <param name="cancel">Cancelled when the helper is told to stop.</param>
-    public static async Task<int> RunAsync(string pipeName, IReadOnlyDictionary<string, IElevatedOperation> operations, string expectedOp, CancellationToken cancel)
+    public static Task<int> RunAsync(string pipeName, IReadOnlyDictionary<string, IElevatedOperation> operations, string expectedOp, IElevatedPeerRule rule, CancellationToken cancel) =>
+        RunAsync(pipeName, operations, expectedOp, rule, TalkWithin, cancel);
+
+    internal static async Task<int> RunAsync(string pipeName, IReadOnlyDictionary<string, IElevatedOperation> operations, string expectedOp, IElevatedPeerRule rule, TimeSpan talkWithin, CancellationToken cancel)
     {
         ArgumentNullException.ThrowIfNull(operations);
         ArgumentNullException.ThrowIfNull(expectedOp);
+        ArgumentNullException.ThrowIfNull(rule);
         await using NamedPipeClientStream pipe = ElevatedPipe.CreateClient(pipeName);
         try
         {
@@ -42,25 +50,40 @@ public static class ElevatedHost
         {
             return Refused;   // nobody is listening: there is no one to tell
         }
+        if (rule.Problem(pipe) is not null) { return Refused; }   // not the app: nothing is read from it and nothing is said to it
+        ElevatedResult? result = null;
         try
         {
-            string? line = await ElevatedPipe.ReadLineAsync(pipe, cancel).ConfigureAwait(false);
-            HashSet<string> allowed = [.. operations.Keys];
-            if (!ElevatedMessage.TryReadRequest(line, allowed, out ElevatedRequest? request, out _) || request!.Op != expectedOp)
+            string? line;
+            using (CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(cancel))
             {
-                await Say(pipe, new ElevatedResult(false, ElevatedRunner.NotUnderstood, Undone: true), cancel).ConfigureAwait(false);
+                limit.CancelAfter(talkWithin);
+                line = await ElevatedPipe.ReadLineAsync(pipe, limit.Token).ConfigureAwait(false);
+            }
+            HashSet<string> allowed = [.. operations.Keys];
+            if (!ElevatedMessage.TryReadRequest(line, allowed, out ElevatedRequest? request, out _) || request!.Op != expectedOp || !NamesOnlyTheApp(request, rule))
+            {
+                await Say(pipe, new ElevatedResult(false, ElevatedRunner.NotUnderstood, Undone: true), talkWithin, cancel).ConfigureAwait(false);
                 return Refused;
             }
-            ElevatedResult result = await ElevatedRunner.RunAsync(operations[request.Op], request,
-                progress => ElevatedPipe.WriteLineAsync(pipe, ElevatedMessage.ToLine(progress), cancel), cancel).ConfigureAwait(false);
-            await Say(pipe, result, cancel).ConfigureAwait(false);
-            return result.Done ? Worked : Failed;
+            result = await ElevatedRunner.RunAsync(operations[request.Op], request, progress => Say(pipe, ElevatedMessage.ToLine(progress), talkWithin, cancel), cancel).ConfigureAwait(false);
+            await Say(pipe, result, talkWithin, cancel).ConfigureAwait(false);
         }
-        catch (Exception e) when (e is IOException or InvalidDataException or OperationCanceledException)
+        catch (Exception e) when (e is IOException or InvalidDataException or OperationCanceledException or ObjectDisposedException)
         {
-            return Refused;   // the pipe closed or sent too much: stop
+            // The pipe closed, sent too much, or was not read: stop. A run that had a result keeps it (its changes are made, and the app is gone).
+            return result is null ? Refused : result.Done ? Worked : Failed;
         }
+        return result.Done ? Worked : Failed;
     }
+
+    /// <summary>
+    /// A request that names an account (<c>userSid</c>) names the one the app runs as and nothing else: the account is not taken on trust
+    /// from the pipe, so a request cannot give the permissions it sets up to anyone but the person who started the helper.
+    /// </summary>
+    private static bool NamesOnlyTheApp(ElevatedRequest request, IElevatedPeerRule rule) =>
+        !request.Args.TryGetValue("userSid", out System.Text.Json.JsonElement named)
+        || (named.ValueKind == System.Text.Json.JsonValueKind.String && string.Equals(named.GetString(), rule.UserSid, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// The helper's command line: exactly <c>--pipe &lt;name&gt; --op &lt;operation&gt;</c>, in that order, nothing else (everything else
@@ -76,6 +99,14 @@ public static class ElevatedHost
         (pipeName, operation) = (args[1], args[3]);
         return true;
     }
-    private static Task Say(Stream pipe, ElevatedResult result, CancellationToken cancel) =>
-        ElevatedPipe.WriteLineAsync(pipe, ElevatedMessage.ToLine(result), cancel);
+    private static Task Say(Stream pipe, ElevatedResult result, TimeSpan within, CancellationToken cancel) => Say(pipe, ElevatedMessage.ToLine(result), within, cancel);
+
+    /// <summary>Writes one line within <see cref="TalkWithin"/>: an app that stops reading is the same as one that closed the pipe.</summary>
+    private static async Task Say(Stream pipe, string line, TimeSpan within, CancellationToken cancel)
+    {
+        using CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+        limit.CancelAfter(within);
+        try { await ElevatedPipe.WriteLineAsync(pipe, line, limit.Token).ConfigureAwait(false); }
+        catch (OperationCanceledException) when (!cancel.IsCancellationRequested) { throw new IOException("The app did not read what the helper sent."); }
+    }
 }
