@@ -201,6 +201,62 @@ public sealed class ConnectionCheckTests : IDisposable
     }
 
     [Fact]
+    public void AnOtherLinkWithNamesFoundByAPublicDnsServer()
+    {
+        CheckVerdict v = ConnectionCheck.Judge(Home(LinkKind.Other, router: Good, target: Silent, dns: DnsResult.Resolved) with { DnsServer = "1.1.1.1" });
+        Assert.Equal(new CheckVerdict(ProblemPlace.Internet, "poor", "Website names are found, so the line to your provider works, but 1.1.1.1 does not answer: the problem is further out on the internet.", "nothing to fix on your side. Check again later, or choose another address in Settings > Connection quality > Measure the internet side against."), v);
+    }
+
+    [Fact]
+    public void AnOtherLinkThatMakesRepliesFurtherOutSlowToo()
+    {
+        CheckVerdict v = ConnectionCheck.Judge(Home(LinkKind.Other, router: Same(140), hop: Same(160)));
+        Assert.Equal(new CheckVerdict(ProblemPlace.Adapter, "poor", "This PC's link to its far end is a little slow (replies take 140 ms). That makes replies from your provider slow too (they take 160 ms).", "disconnect and connect again."), v);
+    }
+
+    [Fact]
+    public void ARouterSetAsideOnAMobileOrOtherLink()
+    {
+        var tenLost = new ProbeRun(Enumerable.Range(0, 20).Select(i => i % 2 == 0 ? 5.0 : -1));
+        const string normal = ", but replies from further out are fine, so it only puts pings to itself last, which is normal.";
+        Assert.Equal("Your connection is good: the mobile network's first router and 1.1.1.1 answered quickly, with no replies lost. The mobile network's next router is dropping replies (10 of 20 lost)" + normal, ConnectionCheck.Judge(Home(LinkKind.Mobile, router: Good, hop: tenLost, target: Good)).Text);
+        Assert.Equal("Your connection is good: the far end of this PC's link and 1.1.1.1 answered quickly, with no replies lost. Your provider's first router is dropping replies (10 of 20 lost)" + normal, ConnectionCheck.Judge(Home(LinkKind.Other, router: Good, hop: tenLost, target: Good)).Text);
+        Assert.Equal("Your connection is good: the mobile network's first router and 1.1.1.1 answered quickly, with no replies lost. The mobile network's next router is a little slow (replies take 80 ms)" + normal, ConnectionCheck.Judge(Home(LinkKind.Mobile, router: Good, hop: Sluggish, target: Good) with { Hop = "10.0.0.1" }).Text);
+        Assert.Equal("Your connection is good: the far end of this PC's link and 1.1.1.1 answered quickly, with no replies lost. The next router is a little slow (replies take 80 ms)" + normal, ConnectionCheck.Judge(Home(LinkKind.Other, router: Good, hop: Sluggish, target: Good) with { Hop = "192.168.0.1" }).Text);
+    }
+
+    [Fact]
+    public void AFairInternetLegOnAMobileOrOtherLink()
+    {
+        Assert.Equal(new CheckVerdict(ProblemPlace.Internet, "fair", "The internet past your provider (to 1.1.1.1) is a little slow (replies take 80 ms).", "nothing to fix on your side; it is often busier in the evening."), ConnectionCheck.Judge(Home(LinkKind.Other, router: Good, hop: Good, target: Sluggish)));
+    }
+
+    [Fact]
+    public void StepsThatBothReconnectAreOneSentence()
+    {
+        // issue #140: the nearer and the further step both say to reconnect; it is said once, with the rest of the further step
+        CheckVerdict other = ConnectionCheck.Judge(Home(LinkKind.Other, router: Sluggish, hop: Lossy));
+        Assert.Equal(OtherSteps, other.Next);
+        CheckVerdict otherPoor = ConnectionCheck.Judge(Home(LinkKind.Other, router: Same(80), hop: Slow));
+        Assert.Equal(OtherSteps + " Then check again.", otherPoor.Next);
+        CheckVerdict mobile = ConnectionCheck.Judge(Home(LinkKind.Mobile, router: Sluggish, hop: Slow));
+        Assert.Equal("check the signal: move this PC or its modem to where it is stronger, or disconnect mobile broadband and connect it again; if it keeps happening, contact your mobile carrier and give them this check (Copy for your provider). Then check again.", mobile.Next);
+        // a line that is down leads and a poor leg nearer in follows: the same reconnect is not repeated after it
+        Assert.Equal("disconnect and connect again; if it stays down, contact your provider and give them this check (Copy for your provider).", ConnectionCheck.Judge(Home(LinkKind.Other, router: Lossy, hop: Silent)).Next);
+        Assert.Equal("check the signal: move this PC or its modem to where it is stronger, or disconnect mobile broadband and connect it again; if it stays down, contact your mobile carrier and give them this check (Copy for your provider).", ConnectionCheck.Judge(Home(LinkKind.Mobile, router: Lossy, hop: Silent)).Next);
+        foreach (LinkKind link in new[] { LinkKind.Other, LinkKind.Mobile })
+        {
+            foreach (CheckInput input in new[] { Home(link, router: Lossy, hop: Silent), Home(link, router: Lossy, target: Silent), Home(link, router: Sluggish, hop: Lossy), Home(link, router: Same(80), hop: Slow), Home(link, router: Slow, hop: Slow, target: Silent) })
+            {
+                string next = ConnectionCheck.Judge(input).Next;
+                Assert.True(next.Split("connect", StringSplitOptions.None).Length <= 3, "the reconnect step is said once: " + next);   // "disconnect ... connect" is one mention
+            }
+        }
+        // steps that really differ stay separate: a Wi-Fi leg then the router and modem
+        Assert.Contains(" Then check again. If the problem nearer in remains, move closer to the router or try a cable.", ConnectionCheck.Judge(Home(router: Lossy, hop: Silent)).Next, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void TheReportNamesAMobileOrOtherLinksRouters()
     {
         IReadOnlyList<string> m = ConnectionCheck.Report(Home(LinkKind.Mobile, router: Good, hop: Good), ConnectionCheck.Judge(Home(LinkKind.Mobile, router: Good, hop: Good)));

@@ -318,8 +318,9 @@ public static class ConnectionCheck
         {
             List<Leg> before = counted.Take(counted.IndexOf(down)).Where(l => l.Run.Level == "poor").ToList();
             string lead = line.Text + string.Concat(before.Select(l => " " + Smaller(input, l, hopKnown)));
-            string next = line.Next + string.Concat(before.Select(l => NextFor(input, l)).Distinct().Select(s => " Then check again. If the problem nearer in remains, " + s));
-            return new(line.Place, "poor", lead + notes, next);
+            var lineSteps = new List<string> { line.Next };
+            foreach (string step in before.Select(l => NextFor(input, l))) { AddStep(input.Link, lineSteps, step); }
+            return new(line.Place, "poor", lead + notes, JoinSteps(lineSteps, "nearer in"));
         }
         if (poor is not null)
         {
@@ -350,17 +351,14 @@ public static class ConnectionCheck
             }
             // every fair leg nearer in than where it begins, which does not share its trouble (the poor leg is never among them)
             said += string.Concat(nearer.TakeWhile(l => l != begin).Select(l => " " + Smaller(input, l, hopKnown)));
-            string next = NextFor(input, begin);
-            var steps = new List<string> { next };
-            // each further leg's own step too, unless it is out on the internet (nothing to do at home) or already given
+            var steps = new List<string> { NextFor(input, begin) };
+            // each further leg's own step too, unless it is out on the internet (nothing to do at home), already given,
+            // or another way of reconnecting (merged into the step that already says so, issue #140)
             foreach (Leg l in further)
             {
-                if (Poor(input, l, hopKnown, routerAnswers, foundPast, string.Empty) is { Place: not ProblemPlace.Internet } f && !steps.Contains(f.Next))
-                {
-                    steps.Add(f.Next);
-                    next += " Then check again. If the problem further out remains, " + f.Next;
-                }
+                if (Poor(input, l, hopKnown, routerAnswers, foundPast, string.Empty) is { Place: not ProblemPlace.Internet } f) { AddStep(input.Link, steps, f.Next); }
             }
+            string next = JoinSteps(steps, "further out");
             if (steps.Count == 1 && further.Any(l => !l.Run.Silent)) { next += " Then check again."; }
             return new(begin.Place, "poor", said + notes, next);
         }
@@ -646,6 +644,30 @@ public static class ConnectionCheck
         if (t.HasFlag(Trouble.Loss)) { return string.Format(c, "is dropping replies ({0} of {1} lost)", run.Lost, run.Sent); }
         if (t.HasFlag(Trouble.Jitter)) { return "is uneven (replies vary by " + Quality.FormatMs(run.Jitter) + " on average)"; }
         return (poor ? "is slow" : "is a little slow") + " (replies take " + Quality.FormatMs(run.Median) + ")";
+    }
+
+    private static string JoinSteps(List<string> steps, string where) =>
+        steps[0] + string.Concat(steps.Skip(1).Select(t => " Then check again. If the problem " + where + " remains, " + t));
+
+    // adds a step unless it is already there; two steps that both end in "disconnect and connect again" (the nearer one plain,
+    // the other with "; if it keeps happening, ...") become one sentence, so the reconnect is not said twice (issue #140)
+    private static void AddStep(LinkKind link, List<string> steps, string step)
+    {
+        string r = Reconnect(link);
+        int ib = step.IndexOf(r, StringComparison.Ordinal);
+        for (int i = 0; i < steps.Count; i++)
+        {
+            if (steps[i] == step) { return; }
+            int ia = steps[i].IndexOf(r, StringComparison.Ordinal);
+            if (ia < 0 || ib < 0) { continue; }
+            string pa = steps[i][..ia], ta = steps[i][(ia + r.Length)..], pb = step[..ib], tb = step[(ib + r.Length)..];
+            bool tailsFit = ta == tb || ta == "." || tb == ".";
+            bool prefixesFit = pa.Length == 0 || pb.Length == 0 || pa == pb;
+            if (!tailsFit || !prefixesFit) { continue; }
+            steps[i] = (pa.Length >= pb.Length ? pa : pb) + r + (ta == "." ? tb : ta);
+            return;
+        }
+        steps.Add(step);
     }
 
     private static string NextFor(CheckInput input, Leg leg) => leg.Place switch
