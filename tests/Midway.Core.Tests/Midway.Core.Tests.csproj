@@ -13,6 +13,8 @@
 
   <ItemGroup>
     <None Include="TestData\*.txt" CopyToOutputDirectory="PreserveNewest" LinkBase="TestData" />
+    <!-- the confs the Go host itself tests against: the C# writer must produce exactly these -->
+    <None Include="..\..\snowflake\host\testdata\midway-written*.conf" CopyToOutputDirectory="PreserveNewest" LinkBase="TestData\host" />
   </ItemGroup>
 
   <ItemGroup>
