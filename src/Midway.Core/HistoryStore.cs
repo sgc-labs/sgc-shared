@@ -25,11 +25,32 @@ namespace Midway.Core;
 /// same for peers (counting only readings where the figure was known); 10 latency sum (ms),
 /// 11 probes answered, 12 probes sent, 13 worst latency.
 /// </para>
+/// <para>
+/// Issue #138, hours: for each UTC hour that had internet probes, kept for <see cref="HourDays"/>
+/// days (the minutes last only 24 hours, so the Statistics beyond a day read these): 0 latency sum
+/// (ms), 1 probes answered, 2 probes sent, 3 slowest reply (ms), 4 the sum of the differences (ms)
+/// between one answered probe and the one before it, 5 how many such differences (the hour's jitter
+/// is slot 4 over slot 5, as the tooltip's is). They are in the file as "hours", written only when
+/// there are some, so a file without them is written as before; a program that does not know
+/// "hours" (the PowerShell app until it is updated) reads the rest of the file as ever.
+/// </para>
 /// </summary>
 public sealed partial class HistoryStore
 {
     /// <summary>Ports $script:HistMinSlots: the figures kept for each minute.</summary>
     public const int MinuteSlots = 14;
+
+    /// <summary>The figures kept for each hour of probes (issue #138).</summary>
+    public const int HourSlots = 6;
+
+    /// <summary>How many days of hours are kept (issue #138): 90, about a quarter of a year.</summary>
+    public const int HourDays = 90;
+
+    /// <summary>
+    /// Two answered probes further apart than this (a PC that slept, a gap in the meter) are not a
+    /// pair for the jitter: the difference would be the time between them, not the line's.
+    /// </summary>
+    public static readonly TimeSpan JitterGap = TimeSpan.FromMinutes(10);
 
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
     private static readonly DateTime Epoch = new(1970, 1, 1);
@@ -38,6 +59,8 @@ public sealed partial class HistoryStore
     private readonly Action<string, Exception>? _logError;
     private readonly HistoryWriteState _state = new();
     private long _generation;
+    private long _lastAnsweredTicks;    // the answered probe before, for the jitter; not kept in the file
+    private double _lastAnsweredMs;
     private Task? _saveJob;
 
     /// <param name="path">Full path of history.json.</param>
@@ -60,6 +83,9 @@ public sealed partial class HistoryStore
     /// <summary>Ports $script:HistMinutes: unix minute (UTC) to its 14 figures.</summary>
     public SortedDictionary<long, double[]> Minutes { get; private set; } = [];
 
+    /// <summary>Issue #138: unix hour (UTC) to its 6 figures of internet probes (<see cref="HourSlots"/>).</summary>
+    public SortedDictionary<long, double[]> Hours { get; private set; } = [];
+
     /// <summary>Ports $script:HistLastClient: unix seconds a client was last connected; 0 when never recorded.</summary>
     public long LastClient { get; set; }
 
@@ -77,6 +103,9 @@ public sealed partial class HistoryStore
 
     /// <summary>Ports Get-UnixMinute: whole minutes since 1970 for a UTC time.</summary>
     public static long UnixMinute(DateTime utc) => (long)Math.Floor((utc - Epoch).TotalMinutes);
+
+    /// <summary>Whole hours since 1970 for a UTC time (issue #138).</summary>
+    public static long UnixHour(DateTime utc) => (long)Math.Floor((utc - Epoch).TotalHours);
 
     /// <summary>
     /// Ports Add-History: adds one reading to its minute and its day. Clients and peers are -1
@@ -116,10 +145,44 @@ public sealed partial class HistoryStore
         double[] d = DayOfLength(utc.ToLocalTime().ToString("yyyy-MM-dd", Inv), 10);
         d[9]++;
         if (ms >= 0) { d[7] += ms; d[8]++; }
+        AddToHour(utc, ms);
         Dirty = true;
     }
 
-    /// <summary>Ports Limit-History: drops minutes older than 24 hours and days older than 400.</summary>
+    private void AddToHour(DateTime utc, double ms)
+    {
+        long h = UnixHour(utc);
+        if (!Hours.TryGetValue(h, out double[]? b)) { b = new double[HourSlots]; Hours[h] = b; }
+        b[2]++;
+        if (ms < 0) { return; }
+        b[0] += ms; b[1]++;
+        if (ms > b[3]) { b[3] = ms; }
+        long t = utc.Ticks;
+        if (_lastAnsweredTicks > 0 && t >= _lastAnsweredTicks && t - _lastAnsweredTicks <= JitterGap.Ticks)
+        {
+            b[4] += Math.Abs(ms - _lastAnsweredMs); b[5]++;
+        }
+        _lastAnsweredTicks = t; _lastAnsweredMs = ms;
+    }
+
+    /// <summary>
+    /// Issue #138: the hours of probes from the one holding <paramref name="fromUtc"/> to the one
+    /// holding <paramref name="toUtc"/>, oldest first; an hour without probes is left out.
+    /// </summary>
+    public IReadOnlyList<HourReading> ProbeHours(DateTime fromUtc, DateTime toUtc)
+    {
+        long from = UnixHour(fromUtc), to = UnixHour(toUtc);
+        var list = new List<HourReading>();
+        foreach (KeyValuePair<long, double[]> kv in Hours)
+        {
+            if (kv.Key < from || kv.Key > to || kv.Value[2] <= 0) { continue; }
+            double[] b = kv.Value;
+            list.Add(new HourReading(Epoch.AddHours(kv.Key), b[0], (int)b[1], (int)b[2], b[1] > 0 ? b[3] : -1, b[5] > 0 ? b[4] / b[5] : -1));
+        }
+        return list;
+    }
+
+    /// <summary>Ports Limit-History: drops minutes older than 24 hours, days older than 400 and (issue #138) hours of probes older than 90 days.</summary>
     public void Limit(DateTime? now = null)
     {
         DateTime n = now ?? _now();
@@ -127,6 +190,8 @@ public sealed partial class HistoryStore
         foreach (long k in Minutes.Keys.Where(k => k < oldest).ToArray()) { Minutes.Remove(k); }
         string cut = n.AddDays(-400).ToString("yyyy-MM-dd", Inv);
         foreach (string k in Days.Keys.Where(k => string.CompareOrdinal(k, cut) < 0).ToArray()) { Days.Remove(k); }
+        long oldestHour = UnixHour(n.ToUniversalTime()) - HourDays * 24;
+        foreach (long k in Hours.Keys.Where(k => k < oldestHour).ToArray()) { Hours.Remove(k); }
     }
 
     /// <summary>
@@ -234,7 +299,23 @@ public sealed partial class HistoryStore
             if (b.Length >= 14 && b[12] > 0) { sb.Append(',').Append(F(b[10], "0.#")).Append(',').Append(F(b[11], "0")).Append(',').Append(F(b[12], "0")).Append(',').Append(F(b[13], "0.#")); }
             sb.Append(']');
         }
-        return sb.Append("}}").ToString();
+        sb.Append('}');
+        if (Hours.Values.Any(b => b[2] > 0))
+        {
+            sb.Append(",\"hours\":{");
+            first = true;
+            foreach (KeyValuePair<long, double[]> kv in Hours)
+            {
+                if (kv.Value[2] <= 0) { continue; }     // nothing was sent that hour: nothing to keep
+                if (!first) { sb.Append(','); }
+                first = false;
+                double[] b = kv.Value;
+                sb.Append('"').Append(kv.Key.ToString(Inv)).Append("\":[").Append(F(b[0], "0.#")).Append(',').Append(F(b[1], "0")).Append(',').Append(F(b[2], "0"))
+                  .Append(',').Append(F(b[3], "0.#")).Append(',').Append(F(b[4], "0.#")).Append(',').Append(F(b[5], "0")).Append(']');
+            }
+            sb.Append('}');
+        }
+        return sb.Append('}').ToString();
     }
 
     /// <summary>
@@ -287,7 +368,24 @@ public sealed partial class HistoryStore
                 mins[k] = b;
             }
         }
-        Days = days; Minutes = mins; LastClient = last;
+        var hours = new SortedDictionary<long, double[]>();
+        if (root.TryGetValue("hours", out JsonElement jh) && jh.ValueKind == JsonValueKind.Object)
+        {
+            foreach (JsonProperty p in jh.EnumerateObject())
+            {
+                if (!long.TryParse(p.Name, NumberStyles.Integer, Inv, out long k) || k < 0) { continue; }
+                if (p.Value.ValueKind != JsonValueKind.Array) { continue; }
+                JsonElement a = p.Value;
+                int count = a.GetArrayLength();
+                if (count < 4) { continue; }
+                var b = new double[HourSlots];
+                for (int i = 0; i < Math.Min(count, HourSlots); i++) { b[i] = PsJson.ToPsDouble(a[i]); }
+                if (b.Any(x => !double.IsFinite(x) || x < 0)) { continue; }     // a damaged hour is dropped, not made into a figure
+                hours[k] = b;
+            }
+        }
+        Days = days; Minutes = mins; Hours = hours; LastClient = last;
+        _lastAnsweredTicks = 0;
     }
 
     /// <summary>
@@ -334,7 +432,7 @@ public sealed partial class HistoryStore
         }
         catch (Exception ex)
         {
-            Days = new(StringComparer.OrdinalIgnoreCase); Minutes = []; LastClient = 0;   // the PowerShell kept LastClient
+            Days = new(StringComparer.OrdinalIgnoreCase); Minutes = []; Hours = []; LastClient = 0;   // the PowerShell kept LastClient
             _logError?.Invoke("loading history (damaged; a copy was kept)", ex);
         }
     }
@@ -523,6 +621,23 @@ public sealed partial class HistoryStore
             }
         }
     }
+}
+
+/// <summary>
+/// One hour of internet probes (issue #138): its start (UTC), latency sum (ms), probes answered
+/// and sent, the slowest reply (ms; -1 when none answered) and the jitter (ms; -1 when fewer than
+/// two answered probes lay close enough to pair).
+/// </summary>
+public sealed record HourReading(DateTime StartUtc, double SumMs, int Answered, int Sent, double WorstMs, double JitterMs)
+{
+    /// <summary>The average latency in ms; -1 when none answered.</summary>
+    public double AverageMs => Answered > 0 ? SumMs / Answered : -1;
+
+    /// <summary>The loss in %; 0 when none was sent.</summary>
+    public double LossPercent => Sent > 0 ? 100.0 * (Sent - Answered) / Sent : 0;
+
+    /// <summary>The hour as the Statistics sheet's slot of probes (<see cref="Statistics.Latency"/>).</summary>
+    public ProbeSlot ToSlot() => new(SumMs, Answered, Sent, WorstMs);
 }
 
 /// <summary>
