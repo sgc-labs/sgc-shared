@@ -17,6 +17,7 @@ public partial class ProgressWindow : Window
     public ProgressWindow()
     {
         InitializeComponent();
+        ScrollAccess.FitToScreen(this);
         AClose.Click += (_, _) => Close();
         Show(_model);
     }
@@ -37,8 +38,10 @@ public partial class ProgressWindow : Window
 
     private void Show(ElevatedProgressModel model)
     {
-        ASay.Text = model.Say;
-        ABar.Value = model.Fraction;
+        bool wasFinished = AClose.Visibility == Visibility.Visible;
         AClose.Visibility = model.Finished ? Visibility.Visible : Visibility.Collapsed;
+        ABar.Value = model.Fraction;
+        LiveRegion.Say(ASay, model.Say);   // a screen reader is told each new sentence; the window has nothing the keyboard could be on until it ends
+        if (model.Finished && !wasFinished) { _ = AClose.Focus(); }   // the run ended: Enter or Esc closes it
     }
 }
