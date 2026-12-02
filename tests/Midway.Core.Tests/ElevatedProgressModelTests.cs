@@ -15,6 +15,17 @@ public sealed class ElevatedProgressModelTests
     }
 
     [Fact]
+    public void ALineSayingWhatIsHappeningHasNoFullStopAndAResultHasOne()
+    {
+        // one rule for this window (#181, item 27): what is happening now is a short line with no full stop; what the run came to is a sentence with one
+        Assert.False(new ElevatedProgressModel().Say.EndsWith('.'));
+        Assert.EndsWith(".", ElevatedProgressModel.DoneSentence, StringComparison.Ordinal);
+        ElevatedProgressModel m = new();
+        m.End(new ElevatedResult(false, null, false));
+        Assert.EndsWith(".", m.Say, StringComparison.Ordinal);   // no reason given: the launcher's own sentence
+    }
+
+    [Fact]
     public void TheBarCountsFinishedStepsSoAnAnnouncedStepIsNotYetCounted()
     {
         ElevatedProgressModel m = new();
@@ -41,7 +52,7 @@ public sealed class ElevatedProgressModelTests
         ElevatedProgressModel ok = new();
         ok.Step(new ElevatedProgress(1, 2, "First"));
         ok.End(new ElevatedResult(true, null, false));
-        Assert.Equal(("Done", 1.0, true), (ok.Say, ok.Fraction, ok.Finished));
+        Assert.Equal(("Done.", 1.0, true), (ok.Say, ok.Fraction, ok.Finished));   // a result is a sentence: it ends with a full stop
 
         ElevatedProgressModel bad = new();
         bad.Step(new ElevatedProgress(2, 4, "Second"));

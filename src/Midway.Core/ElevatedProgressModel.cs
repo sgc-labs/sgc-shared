@@ -8,7 +8,10 @@ namespace Midway.Core;
 /// </summary>
 public sealed class ElevatedProgressModel
 {
-    /// <summary>The sentence to show: the current step, or the final one.</summary>
+    /// <summary>What the window says when the helper has done everything. One rule for all the words in this window: a line that says what is happening now has no full stop; what a run came to is a sentence and has one.</summary>
+    public const string DoneSentence = "Done.";
+
+    /// <summary>The sentence to show: the current step (no full stop), or the final one (with).</summary>
     public string Say { get; private set; } = "Waiting for Windows' approval";
 
     /// <summary>How far along, from 0 to 1.</summary>
@@ -33,7 +36,7 @@ public sealed class ElevatedProgressModel
         Finished = true;
         if (result.Done)
         {
-            Say = "Done";
+            Say = DoneSentence;
             Fraction = 1;
         }
         else

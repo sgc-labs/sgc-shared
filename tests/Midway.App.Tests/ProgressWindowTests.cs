@@ -31,12 +31,24 @@ public sealed class ProgressWindowTests
     });
 
     [Fact]
+    public void TheWindowIsTitledWithTheAppsNameWhenItIsGivenOne() => Sta.Run(() =>
+    {
+        var w = new ProgressWindow("Puddle Jumper");
+        Assert.Equal("Puddle Jumper", w.Title);   // not just "Working": whose window is it
+        w.Close();
+        var plain = new ProgressWindow();
+        Assert.Equal("Working", plain.Title);
+        plain.Close();
+        Assert.Throws<ArgumentException>(() => new ProgressWindow(" "));
+    });
+
+    [Fact]
     public void WhenDoneTheBarIsFullAndCloseAppears() => Sta.Run(() =>
     {
         var w = new ProgressWindow();
         w.Step(new ElevatedProgress(1, 2, "First"));
         w.End(new ElevatedResult(true, null, false));
-        Assert.Equal("Done", w.ASay.Text);
+        Assert.Equal("Done.", w.ASay.Text);
         Assert.Equal(1, w.ABar.Value);
         Assert.Equal(Visibility.Visible, w.AClose.Visibility);
         w.Close();
