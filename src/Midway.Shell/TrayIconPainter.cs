@@ -2,7 +2,6 @@
 // Copyright (C) 2026 SGC Labs contributors
 using System.IO;
 using System.Runtime.InteropServices;
-using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Midway.Core;
@@ -10,17 +9,25 @@ using Midway.Core;
 namespace Midway.Shell;
 
 /// <summary>
-/// A tray app's own icon with a small health mark at the bottom right, drawn here so an app has one
-/// icon file and four states. The dot has a white ring so it can be told from the icon on a dark or a light taskbar,
-/// and its colour is never the only signal: the tooltip says the same in words.
+/// A tray app's own mark with a small health badge at the bottom right. The mark is the app's hand-drawn pixel map for the size
+/// Windows shows (16, 20, 24 or 32 pixels at 100%, 125%, 150% and 200% scaling), written pixel for pixel so no edge is blurred by
+/// Windows shrinking a larger picture; the badge is drawn smoothly on top, on a white disc (the system's window colour in high
+/// contrast) so it can be told from the mark on a dark or a light taskbar. The badge's colour is never the only signal: each level
+/// has its own shape, and the tooltip says the same in words.
 /// </summary>
 public static class TrayIconPainter
 {
-    private const int Size = 32;
+    /// <summary>The badge's centre on a 16 pixel grid (both ways); the mark's maps leave this corner empty.</summary>
+    internal const double BadgeCentre = 12.0;
 
-    private const string IconResource = "PuddleJumper.icon-32.png";   // embedded: no pack: address, so it loads with or without an Application
+    /// <summary>The white disc's radius on the same grid: clear of every mark pixel in the maps at every size they are drawn.</summary>
+    internal const double DiscRadius = 4.4;
 
-    /// <summary>The colour of the dot for a level.</summary>
+    private const double ShapeRadius = 3.1;
+    private const double RingWidth = 1.15;
+    private const int Samples = 8;
+
+    /// <summary>The colour of the badge's mark for a level.</summary>
     public static Color DotColour(SummaryLevel level) => level switch
     {
         SummaryLevel.Good => Color.FromRgb(0x2E, 0x9E, 0x5B),
@@ -30,76 +37,77 @@ public static class TrayIconPainter
     };
 
     /// <summary>
-    /// The mark inside the white disc. Each level has its own shape as well as its own colour, so the states can be told
-    /// apart without seeing colour: a filled circle for working, a ring for paused, a triangle for a warning, a diamond for a problem.
+    /// The icon for a level and a look, as a frozen picture of <see cref="TrayLook.Size"/> pixels square. Each level has its own
+    /// shape as well as its own colour, so the states can be told apart without seeing colour: a filled circle for working, a
+    /// ring for paused, a triangle for a warning, a diamond for a problem.
     /// </summary>
-    private static void DrawMark(DrawingContext dc, SummaryLevel level, Point c)
+    public static BitmapSource Render(TrayMarkSet marks, SummaryLevel level, TrayLook look)
     {
-        // In high contrast the mark is the system text colour on the system window colour: the shape alone carries the state.
-        SolidColorBrush fill = new(SystemParameters.HighContrast ? SystemColors.WindowTextColor : DotColour(level));
-        const double r = 6.5;
-        switch (level)
-        {
-            case SummaryLevel.Good:
-                dc.DrawEllipse(fill, null, c, r, r);
-                break;
-            case SummaryLevel.Paused:
-                dc.DrawEllipse(SystemParameters.HighContrast ? SystemColors.WindowBrush : Brushes.White, new Pen(fill, 2.2), c, r - 1.1, r - 1.1);
-                break;
-            case SummaryLevel.Warning:
-                dc.DrawGeometry(fill, null, Polygon(new Point(c.X, c.Y - r), new Point(c.X + r, c.Y + r * 0.8), new Point(c.X - r, c.Y + r * 0.8)));
-                break;
-            default:
-                dc.DrawGeometry(fill, null, Polygon(new Point(c.X, c.Y - r), new Point(c.X + r, c.Y), new Point(c.X, c.Y + r), new Point(c.X - r, c.Y)));
-                break;
-        }
-    }
+        ArgumentNullException.ThrowIfNull(marks);
+        int size = look.Size;
+        if (size is < 8 or > 256) { throw new ArgumentOutOfRangeException(nameof(look), "The icon is between 8 and 256 pixels."); }
+        TrayMarkLook set = look.HighContrast ? marks.HighContrast : look.LightTaskbar ? marks.Light : marks.Dark;
+        float[] px = new float[size * size * 4];   // premultiplied red, green, blue, alpha, each 0 to 1
 
-    private static StreamGeometry Polygon(params Point[] points)
-    {
-        StreamGeometry g = new();
-        using (StreamGeometryContext ctx = g.Open())
+        TrayPixelMap map = set.MapFor(size);
+        for (int y = 0; y < size; y++)
         {
-            ctx.BeginFigure(points[0], isFilled: true, isClosed: true);
-            ctx.PolyLineTo(points.Skip(1).ToArray(), isStroked: true, isSmoothJoin: false);
+            int sy = (int)((y + 0.5) * map.Size / size);
+            for (int x = 0; x < size; x++)
+            {
+                char c = map.At((int)((x + 0.5) * map.Size / size), sy);
+                if (c == '.') { continue; }
+                Over(px, (y * size + x) * 4, look.HighContrast ? look.Text : set.ColourOf(c), 1f);
+            }
         }
-        g.Freeze();
-        return g;
-    }
 
-    /// <summary>The icon (a PNG stream, 32 by 32) with the mark for a level, as a frozen 32 by 32 picture.</summary>
-    public static BitmapSource Render(Stream basePng, SummaryLevel level)
-    {
-        ArgumentNullException.ThrowIfNull(basePng);
-        BitmapImage icon = new();
-        icon.BeginInit();
-        icon.StreamSource = basePng;
-        icon.CacheOption = BitmapCacheOption.OnLoad;
-        icon.EndInit();
-        icon.Freeze();
-
-        DrawingVisual visual = new();
-        using (DrawingContext dc = visual.RenderOpen())
+        Color disc = look.HighContrast ? look.Window : Colors.White;
+        Color ink = look.HighContrast ? look.Text : DotColour(level);
+        double scale = 16.0 / size;
+        for (int y = 0; y < size; y++)
         {
-            dc.DrawImage(icon, new Rect(0, 0, Size, Size));
-            Point centre = new(Size - 9, Size - 9);
-            dc.DrawEllipse(SystemParameters.HighContrast ? SystemColors.WindowBrush : Brushes.White, null, centre, 9, 9);
-            DrawMark(dc, level, centre);
+            for (int x = 0; x < size; x++)
+            {
+                int hitsDisc = 0;
+                int hitsShape = 0;
+                for (int j = 0; j < Samples; j++)
+                {
+                    for (int i = 0; i < Samples; i++)
+                    {
+                        double gx = (x + ((i + 0.5) / Samples)) * scale - BadgeCentre;
+                        double gy = (y + ((j + 0.5) / Samples)) * scale - BadgeCentre;
+                        if ((gx * gx) + (gy * gy) <= DiscRadius * DiscRadius) { hitsDisc++; }
+                        if (InShape(level, gx, gy)) { hitsShape++; }
+                    }
+                }
+                int at = (y * size + x) * 4;
+                if (hitsDisc > 0) { Over(px, at, disc, hitsDisc / (float)(Samples * Samples)); }
+                if (hitsShape > 0) { Over(px, at, ink, hitsShape / (float)(Samples * Samples)); }
+            }
         }
-        RenderTargetBitmap target = new(Size, Size, 96, 96, PixelFormats.Pbgra32);
-        target.Render(visual);
-        target.Freeze();
-        return target;
+
+        byte[] bytes = new byte[px.Length];
+        for (int i = 0; i < px.Length; i += 4)
+        {
+            // WPF's Pbgra32 is blue, green, red, alpha; the red, green and blue are already multiplied by the alpha
+            bytes[i] = ToByte(px[i + 2]);
+            bytes[i + 1] = ToByte(px[i + 1]);
+            bytes[i + 2] = ToByte(px[i]);
+            bytes[i + 3] = ToByte(px[i + 3]);
+        }
+        BitmapSource picture = BitmapSource.Create(size, size, 96, 96, PixelFormats.Pbgra32, null, bytes, size * 4);
+        picture.Freeze();
+        return picture;
     }
 
     /// <summary>
-    /// The same picture as a Windows icon. The tray library cannot take a bitmap drawn in memory (it crashed the app
-    /// at start), nor one with no file address, so the icon is handed over whole. It owns its handle; make four, once.
+    /// The same picture as a Windows icon. The tray library cannot take a bitmap drawn in memory (it crashed the app at start),
+    /// nor one with no file address, so the icon is handed over whole. It owns its handle; make a few, once.
     /// </summary>
-    public static System.Drawing.Icon RenderIcon(Stream basePng, SummaryLevel level)
+    public static System.Drawing.Icon RenderIcon(TrayMarkSet marks, SummaryLevel level, TrayLook look)
     {
         PngBitmapEncoder encoder = new();
-        encoder.Frames.Add(BitmapFrame.Create(Render(basePng, level)));
+        encoder.Frames.Add(BitmapFrame.Create(Render(marks, level, look)));
         using MemoryStream stream = new();
         encoder.Save(stream);
         stream.Position = 0;
@@ -115,6 +123,41 @@ public static class TrayIconPainter
             _ = NativeMethods.DestroyIcon(handle);
         }
     }
+
+    /// <summary>Whether a point (in 16 pixel grid units from the badge's centre) is inside the mark of a level.</summary>
+    private static bool InShape(SummaryLevel level, double x, double y)
+    {
+        const double r = ShapeRadius;
+        double d2 = (x * x) + (y * y);
+        switch (level)
+        {
+            case SummaryLevel.Good:
+                return d2 <= r * r;
+            case SummaryLevel.Paused:
+                double inner = r - RingWidth;
+                return d2 <= r * r && d2 >= inner * inner;
+            case SummaryLevel.Warning:
+                // a triangle with its apex up: the apex at -r, the base at 0.8 r, the sides straight between
+                if (y < -r || y > 0.8 * r) { return false; }
+                double half = r * ((y + r) / (1.8 * r));
+                return Math.Abs(x) <= half;
+            default:
+                return Math.Abs(x) + Math.Abs(y) <= r;
+        }
+    }
+
+    /// <summary>Lays a colour over a pixel, <paramref name="cover"/> of it (0 to 1), on top of what is there.</summary>
+    private static void Over(float[] px, int at, Color colour, float cover)
+    {
+        float a = colour.A / 255f * cover;
+        float keep = 1 - a;
+        px[at] = (colour.R / 255f * a) + (px[at] * keep);
+        px[at + 1] = (colour.G / 255f * a) + (px[at + 1] * keep);
+        px[at + 2] = (colour.B / 255f * a) + (px[at + 2] * keep);
+        px[at + 3] = a + (px[at + 3] * keep);
+    }
+
+    private static byte ToByte(float v) => (byte)Math.Clamp((int)Math.Round(v * 255f), 0, 255);
 
     private static class NativeMethods
     {
