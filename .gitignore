@@ -5,6 +5,7 @@
 /*
 !/.gitignore
 !/.gitattributes
+!/.editorconfig
 !/docs/
 !/docs/**
 !/.github/

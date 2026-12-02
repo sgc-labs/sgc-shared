@@ -1,0 +1,24 @@
+# EditorConfig: line endings and whitespace only. Code-style severities are not set here (the build treats warnings as errors).
+root = true
+
+[*]
+charset = utf-8
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+# Windows-side files are CRLF (.gitattributes pins the PowerShell, text and markdown ones)
+[*.{cs,xaml,csproj,props,sln,slnx,ps1,vbs,md,txt,json}]
+end_of_line = crlf
+indent_style = space
+indent_size = 4
+
+# The Snowflake host builds byte for byte the same everywhere: Go sources are LF and use tabs
+[snowflake/host/**]
+end_of_line = lf
+
+[*.go]
+indent_style = tab
+
+[*.{yml,yaml}]
+end_of_line = lf
+indent_size = 2
