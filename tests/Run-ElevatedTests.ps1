@@ -11,12 +11,22 @@ param([switch]$Elevated, [string]$DotnetPath = '')
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $result = Join-Path $PSScriptRoot 'elevated-results.txt'
+# where the SDK is: a user-level install first (the one on the PATH may be only the runtime, with no SDK), then the PATH and Program Files
+function Find-Dotnet {
+    $places = @((Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Microsoft\dotnet\dotnet.exe'), (Join-Path $env:ProgramFiles 'dotnet\dotnet.exe'))
+    $c = Get-Command dotnet -ErrorAction SilentlyContinue
+    if ($c -and $c.Source) { $places += $c.Source }
+    foreach ($p in $places) {
+        if (Test-Path -LiteralPath $p) { return $p }
+    }
+    return ''
+}
 if (-not $Elevated) {
     if (Test-Path -LiteralPath $result) { Remove-Item -LiteralPath $result -Force }
     # Windows PowerShell by its fixed place: $PSHOME is PowerShell 7's folder when this is run from PowerShell 7, which has no powershell.exe
     $winPs = Join-Path ([Environment]::GetFolderPath('System')) 'WindowsPowerShell\v1.0\powershell.exe'
     # the SDK is found here, as the person, and handed over: the elevated copy may be another account with another profile
-    $sdk = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Microsoft\dotnet\dotnet.exe'
+    $sdk = Find-Dotnet
     Start-Process -FilePath $winPs -Verb RunAs -Wait -WorkingDirectory $repo -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $PSCommandPath + '"'), '-Elevated', '-DotnetPath', ('"' + $sdk + '"'))
     if (Test-Path -LiteralPath $result) { Get-Content -LiteralPath $result } else { 'No results were written: the administrator prompt was declined or the elevated run could not start.' }
     return
@@ -24,16 +34,17 @@ if (-not $Elevated) {
 try {
     Set-Content -LiteralPath $result -Value ("Started elevated at $([DateTime]::Now.ToString('s')) as " + [Security.Principal.WindowsIdentity]::GetCurrent().Name)
     Set-Location -LiteralPath $repo
-    $dotnet = if ($DotnetPath) { $DotnetPath } else { Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Microsoft\dotnet\dotnet.exe' }
-    if (-not (Test-Path -LiteralPath $dotnet)) {
-        $dir = Split-Path -Parent $dotnet
-        $seen = if (Test-Path -LiteralPath $dir) { (Get-ChildItem -LiteralPath $dir -Name -ErrorAction SilentlyContinue) -join ', ' } else { '(the folder is not there either)' }
-        $parent = Split-Path -Parent $dir
-        $parentSeen = if (Test-Path -LiteralPath $parent) { (Get-ChildItem -LiteralPath $parent -Name -ErrorAction SilentlyContinue | Select-Object -First 12) -join ', ' } else { '(not there)' }
-        throw ("dotnet was not found at $dotnet. Running as $([Security.Principal.WindowsIdentity]::GetCurrent().Name); LOCALAPPDATA is $env:LOCALAPPDATA; in its folder: $seen; in the folder above: $parentSeen")
+    $dotnet = if ($DotnetPath -and (Test-Path -LiteralPath $DotnetPath)) { $DotnetPath } else { Find-Dotnet }
+    if (-not $dotnet) { $dotnet = $DotnetPath }
+    if (-not $dotnet -or -not (Test-Path -LiteralPath $dotnet)) {
+        $why = try { Get-Item -LiteralPath $DotnetPath -ErrorAction Stop | Out-Null; 'Get-Item worked' } catch { $_.Exception.Message }
+        $acl = try { (Get-Acl -LiteralPath (Split-Path -Parent $DotnetPath) -ErrorAction Stop).AccessToString } catch { $_.Exception.Message }
+        throw ("dotnet was not found at $DotnetPath. Running as $([Security.Principal.WindowsIdentity]::GetCurrent().Name); Get-Item said: $why; the folder's permissions: $acl")
     }
     $raw = Join-Path $PSScriptRoot 'elevated-raw.txt'
-    & $dotnet test (Join-Path $repo 'tests\Midway.Core.Tests') --nologo 2>&1 | Tee-Object -FilePath $raw | Out-Null
+    # plain .NET for the file, not Tee-Object: that cmdlet's module can fail to load in an elevated session
+    $out = @(& $dotnet test (Join-Path $repo 'tests\Midway.Core.Tests') --nologo 2>&1 | ForEach-Object { "$_" })
+    [IO.File]::WriteAllLines($raw, [string[]]$out)
     $lines = @(Get-Content -LiteralPath $raw | Where-Object { $_ -match '^\s*(Passed|Failed)!\s|^\s*Failed\s|Skipped|error|warn' })
     Set-Content -LiteralPath $result -Value (@("Run at $([DateTime]::Now.ToString('s')) elevated") + $lines)
 }
