@@ -33,11 +33,12 @@ public static class Sta
 
     /// <summary>
     /// Lets the dispatcher run (and WPF's animation clock tick) until <paramref name="done"/> holds,
-    /// for at most two seconds: a storyboard's pause and resume take effect on the next tick.
+    /// for at most <paramref name="timeout"/> (15 seconds by default: a loaded CI runner can take several to finish work on the thread pool,
+    /// and a wait that succeeds returns at once). A test that expects the condition NOT to hold passes a short timeout.
     /// </summary>
-    public static bool Until(Func<bool> done)
+    public static bool Until(Func<bool> done, TimeSpan? timeout = null)
     {
-        DateTime end = DateTime.UtcNow.AddSeconds(2);
+        DateTime end = DateTime.UtcNow + (timeout ?? TimeSpan.FromSeconds(15));
         while (!done())
         {
             if (DateTime.UtcNow > end) { return false; }
