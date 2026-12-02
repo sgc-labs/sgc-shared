@@ -129,7 +129,7 @@ public static partial class ElevatedMessage
         if (line.Any(char.IsControl)) { why = "has a control character (a message is one line)"; return false; }
         try
         {
-            using JsonDocument doc = JsonDocument.Parse(line, new JsonDocumentOptions { MaxDepth = 8 });
+            using JsonDocument doc = JsonDocument.Parse(line, new JsonDocumentOptions { MaxDepth = 8, AllowDuplicateProperties = false });
             if (doc.RootElement.ValueKind != JsonValueKind.Object) { why = "not an object"; return false; }
             root = doc.RootElement.Clone();
             return true;
@@ -164,6 +164,9 @@ public static partial class ElevatedMessage
         value = 0;
         return root.TryGetProperty(name, out JsonElement e) && e.ValueKind == JsonValueKind.Number && e.TryGetInt32(out value);
     }
+
+    /// <summary>True when the text is one the app accepts as a plain sentence.</summary>
+    internal static bool IsSentence(string text) => Sentence(text);
 
     /// <summary>A plain sentence: some text, not long, no control characters, and no backslash (so no path).</summary>
     private static bool Sentence(string text) =>

@@ -166,16 +166,98 @@ public sealed class ElevatedRunnerTests
     }
 
     [Fact]
-    public async Task ASentenceTheAppWouldRefuseIsFoundBeforeAnythingIsDone()
+    public async Task ASentenceTheAppWouldRefuseIsFoundBeforeAnythingIsDoneAndSaidAsACleanRefusal()
     {
         List<string> log = [];
-        await Assert.ThrowsAsync<ArgumentException>(() => Run(new Fake(_ => [Step("Fine", log), Step("See C:\\Windows\\System32", log)])));
+        (ElevatedResult r, List<ElevatedProgress> p) = await Run(new Fake(_ => [Step("Fine", log), Step("See C:\\Windows\\System32", log)]));
+        Assert.Equal(ElevatedRunner.CouldNotGoAhead, r.Reason);
+        Assert.True(r.Undone);
+        Assert.Empty(log);
+        Assert.Empty(p);
+    }
+
+    [Fact]
+    public async Task AnOperationWithNoStepsOrTooManyIsRefusedWithNothingDone()
+    {
+        List<string> log = [];
+        (ElevatedResult none, _) = await Run(new Fake(_ => []));
+        Assert.Equal(ElevatedRunner.CouldNotGoAhead, none.Reason);
+        (ElevatedResult many, _) = await Run(new Fake(_ => [.. Enumerable.Range(0, 101).Select(i => Step("Step", log))]));
+        Assert.Equal(ElevatedRunner.CouldNotGoAhead, many.Reason);
         Assert.Empty(log);
     }
 
     [Fact]
-    public async Task AnOperationWithNoStepsIsABug()
+    public async Task APlanThatThrowsAnythingAtAllIsARefusalAndNeverAnUnhandledError()
     {
-        await Assert.ThrowsAsync<InvalidOperationException>(() => Run(new Fake(_ => [])));
+        foreach (Exception e in new Exception[] { new DivideByZeroException(), new FormatException("x"), new UnsafePathException("a link"), new System.ComponentModel.Win32Exception(5), new KeyNotFoundException() })
+        {
+            (ElevatedResult r, _) = await Run(new Fake(_ => throw e));
+            Assert.Equal(ElevatedRunner.CouldNotGoAhead, r.Reason);
+            Assert.True(r.Undone);
+        }
+    }
+
+    [Fact]
+    public async Task AClosedPipeAfterAnIrreversibleStepHasBegunDoesNotStopTheRunItIsCarriedThrough()
+    {
+        List<string> log = [];
+        ElevatedStep removing = new("Removing", _ => { log.Add("do Removing"); return Task.CompletedTask; }, Irreversible: true);
+        ElevatedStep removingMore = new("Removing more", _ => { log.Add("do Removing more"); return Task.CompletedTask; }, Irreversible: true);
+        int sent = 0;
+        (ElevatedResult r, _) = await Run(new Fake(_ => [Step("Checking", log), removing, removingMore, Step("Tidying", log, hasUndo: false)]),
+            report: _ => ++sent >= 3 ? throw new IOException("pipe closed") : Task.CompletedTask);   // the app closes just after the first irreversible step was announced
+        Assert.True(r.Done);
+        Assert.Equal(["do Checking", "do Removing", "do Removing more", "do Tidying"], log);
+    }
+
+    [Fact]
+    public async Task AClosedPipeOfAnyKindAfterAnIrreversibleStepHasBegunIsCarriedThroughToo()
+    {
+        foreach (Exception closed in new Exception[] { new IOException("broken pipe"), new ObjectDisposedException("pipe"), new OperationCanceledException("did not read") })
+        {
+            List<string> log = [];
+            ElevatedStep removing = new("Removing", _ => { log.Add("do Removing"); return Task.CompletedTask; }, Irreversible: true);
+            int sent = 0;
+            (ElevatedResult r, _) = await Run(new Fake(_ => [removing, Step("Tidying", log, hasUndo: false)]), report: _ => ++sent >= 2 ? throw closed : Task.CompletedTask);
+            Assert.True(r.Done);
+            Assert.Equal(["do Removing", "do Tidying"], log);
+        }
+    }
+
+    [Fact]
+    public async Task AStopAfterAnIrreversibleStepHasBegunDoesNotStopItEither()
+    {
+        List<string> log = [];
+        using CancellationTokenSource cancel = new();
+        List<bool> canBeCancelled = [];
+        ElevatedStep removing = new("Removing", ct => { canBeCancelled.Add(ct.CanBeCanceled); log.Add("do Removing"); cancel.Cancel(); return Task.CompletedTask; }, Irreversible: true);
+        (ElevatedResult r, _) = await Run(new Fake(_ => [removing, new ElevatedStep("Tidying", ct => { canBeCancelled.Add(ct.CanBeCanceled); log.Add("do Tidying"); return Task.CompletedTask; })]), cancel: cancel.Token);
+        Assert.True(r.Done);
+        Assert.Equal(["do Removing", "do Tidying"], log);
+        Assert.All(canBeCancelled, c => Assert.False(c));   // the steps are not handed a token that could cut them short
+    }
+
+    [Fact]
+    public async Task AStepThatFailsAfterAnIrreversibleOneIsNeverSaidToBeAStopEvenWhenItThrowsACancel()
+    {
+        List<string> log = [];
+        ElevatedStep removing = new("Removing", _ => { log.Add("do Removing"); return Task.CompletedTask; }, Irreversible: true);
+        ElevatedStep timedOut = new("Waiting", _ => throw new OperationCanceledException("its own time limit"));
+        (ElevatedResult r, _) = await Run(new Fake(_ => [removing, timedOut]));
+        Assert.Equal(ElevatedRunner.CouldNotFinish, r.Reason);
+        Assert.False(r.Undone);
+    }
+
+    [Fact]
+    public async Task AClosedPipeBeforeAnyIrreversibleStepStillPutsEverythingBack()
+    {
+        List<string> log = [];
+        ElevatedStep removing = new("Removing", _ => { log.Add("do Removing"); return Task.CompletedTask; }, Irreversible: true);
+        int sent = 0;
+        (ElevatedResult r, _) = await Run(new Fake(_ => [Step("One", log), Step("Two", log), removing]),
+            report: _ => ++sent == 3 ? throw new IOException("pipe closed") : Task.CompletedTask);   // closed as the irreversible step is announced: nothing has been taken away yet
+        Assert.Equal(["do One", "do Two", "undo Two", "undo One"], log);   // it never began, so it was never done
+        Assert.Equal(ElevatedRunner.Stopped, r.Reason);
     }
 }

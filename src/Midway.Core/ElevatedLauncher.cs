@@ -21,11 +21,7 @@ public sealed class RunAsHelperStarter : IHelperStarter
     /// <inheritdoc />
     public Task<bool> StartAsync(string exePath, string pipeName, string operation, CancellationToken cancel)
     {
-        ProcessStartInfo start = new(exePath) { UseShellExecute = true, Verb = "runas", WindowStyle = ProcessWindowStyle.Hidden };
-        start.ArgumentList.Add("--pipe");
-        start.ArgumentList.Add(pipeName);
-        start.ArgumentList.Add("--op");
-        start.ArgumentList.Add(operation);
+        ProcessStartInfo start = StartInfo(exePath, pipeName, operation);
         try
         {
             using Process? process = Process.Start(start);
@@ -35,6 +31,23 @@ public sealed class RunAsHelperStarter : IHelperStarter
         {
             return Task.FromResult(false);
         }
+    }
+
+    /// <summary>
+    /// How the helper is started: the "runas" verb (Windows' approval prompt), the helper's file by full path, no window, and its own folder
+    /// (administrator-only) as the current folder, never whatever folder the app happens to be in. Its command line is exactly the pipe's
+    /// name and the operation's name.
+    /// </summary>
+    internal static ProcessStartInfo StartInfo(string exePath, string pipeName, string operation)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(exePath);
+        if (!Path.IsPathFullyQualified(exePath)) { throw new ArgumentException("The helper is started by its full path.", nameof(exePath)); }
+        ProcessStartInfo start = new(exePath) { UseShellExecute = true, Verb = "runas", WindowStyle = ProcessWindowStyle.Hidden, WorkingDirectory = Path.GetDirectoryName(exePath) ?? string.Empty };
+        start.ArgumentList.Add("--pipe");
+        start.ArgumentList.Add(pipeName);
+        start.ArgumentList.Add("--op");
+        start.ArgumentList.Add(operation);
+        return start;
     }
 }
 
@@ -58,7 +71,13 @@ public static class ElevatedLauncher
     /// <summary>Said when the helper did not connect or answer.</summary>
     public const string NoAnswer = "The helper did not answer, so nothing was changed.";
 
+    /// <summary>Said when something other than the helper connected to the pipe.</summary>
+    public const string NotTheHelper = "Something other than the helper answered, so nothing was changed.";
+
     private static readonly TimeSpan ConnectWithin = TimeSpan.FromSeconds(30);
+
+    /// <summary>The longest the helper may be silent between two messages. A step can take minutes (stopping a service waits for it), but not ten.</summary>
+    public static readonly TimeSpan SilentWithin = TimeSpan.FromMinutes(10);
 
     /// <summary>Runs one operation in the helper.</summary>
     /// <param name="helperExe">The helper's full path (in the admin-only install folder).</param>
@@ -68,8 +87,10 @@ public static class ElevatedLauncher
     /// <param name="progress">Called for each progress message, on a pool thread.</param>
     /// <param name="cancel">Cancelled when the app is closing.</param>
     /// <param name="checkFolder">Returns a reason when the helper's folder is not protected, or null; defaults to <see cref="AdminOnly.CheckChain"/>.</param>
+    /// <param name="silentWithin">The longest the helper may say nothing; defaults to <see cref="SilentWithin"/>.</param>
+    /// <param name="peers">Who connected to the pipe; defaults to Windows' own answer. Only the program at <paramref name="helperExe"/> is sent a request.</param>
     public static async Task<ElevatedOutcome> RunAsync(string helperExe, string operation, IReadOnlyDictionary<string, JsonElement> args,
-        IHelperStarter starter, Action<ElevatedProgress> progress, CancellationToken cancel, Func<string, string?>? checkFolder = null)
+        IHelperStarter starter, Action<ElevatedProgress> progress, CancellationToken cancel, Func<string, string?>? checkFolder = null, IPipePeers? peers = null, TimeSpan? silentWithin = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(helperExe);
         ArgumentNullException.ThrowIfNull(starter);
@@ -83,11 +104,21 @@ public static class ElevatedLauncher
             using CancellationTokenSource connect = CancellationTokenSource.CreateLinkedTokenSource(cancel);
             connect.CancelAfter(ConnectWithin);
             await pipe.WaitForConnectionAsync(connect.Token).ConfigureAwait(false);
+            // Another program of this person's could have opened the pipe before the helper did: a request goes only to the helper's own program.
+            // A program Windows will not describe to this one can only be one with more rights than the app (the elevated helper is one), which no
+            // program of the person's can pass itself off as, so it is let through; one that can be described and is not the helper is refused.
+            string? who = (peers ?? new WindowsPipePeers()).ClientOf(pipe)?.ImagePath;
+            if (who is not null && !string.Equals(Path.GetFullPath(who), Path.GetFullPath(helperExe), StringComparison.OrdinalIgnoreCase)) { return Failed(NotTheHelper); }
             string request = ElevatedMessage.ToLine(new ElevatedRequest(operation, args, Guid.NewGuid().ToString("D")));
             await ElevatedPipe.WriteLineAsync(pipe, request, cancel).ConfigureAwait(false);
             while (true)
             {
-                string? line = await ElevatedPipe.ReadLineAsync(pipe, cancel).ConfigureAwait(false);
+                string? line;
+                using (CancellationTokenSource silent = CancellationTokenSource.CreateLinkedTokenSource(cancel))
+                {
+                    silent.CancelAfter(silentWithin ?? SilentWithin);
+                    line = await ElevatedPipe.ReadLineAsync(pipe, silent.Token).ConfigureAwait(false);
+                }
                 if (line is null) { return Failed(NoAnswer); }
                 if (ElevatedMessage.TryReadProgress(line, out ElevatedProgress? p)) { progress(p!); continue; }
                 if (ElevatedMessage.TryReadResult(line, out ElevatedResult? result)) { return new ElevatedOutcome(result!, Declined: false); }

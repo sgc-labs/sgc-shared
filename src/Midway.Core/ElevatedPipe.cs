@@ -33,11 +33,14 @@ public static class ElevatedPipe
         return NamedPipeServerStreamAcl.Create(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.FirstPipeInstance, 4096, 4096, security);
     }
 
-    /// <summary>The helper's end: connects to this PC's pipe of that name.</summary>
+    /// <summary>
+    /// The helper's end: connects to this PC's pipe of that name. It connects anonymously: whoever made the pipe is not told who is
+    /// connected and cannot act with the helper's administrator rights (a pipe's server may otherwise impersonate its client).
+    /// </summary>
     public static NamedPipeClientStream CreateClient(string name)
     {
         RequireName(name);
-        return new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous);
+        return new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous, System.Security.Principal.TokenImpersonationLevel.Anonymous);
     }
 
     /// <summary>Writes one line (a message from <see cref="ElevatedMessage"/>) and a newline.</summary>
