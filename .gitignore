@@ -76,6 +76,9 @@
 !/tools/AboutCpu/**
 !/tools/GeoIpExtract/
 !/tools/GeoIpExtract/**
+# MidwayPgp.cs built as a library, so GeoIpExtract verifies a Tor release with the same OpenPGP check (#185)
+!/tools/MidwayPgpCheck/
+!/tools/MidwayPgpCheck/**
 # the tool that packs Puddle Jumper's per-machine installer (docs/packaging-puddle-jumper.md): its source and the text the installer shows
 !/tools/PjPack/
 !/tools/PjPack/**
@@ -90,6 +93,8 @@
 !/tests/Test-BridgeSetup.ps1
 !/tests/Test-SnowflakeSetup.ps1
 !/tests/PgpTestSigner.cs
+!/tests/Midway.PgpTestSigner/
+!/tests/Midway.PgpTestSigner/**
 !/tests/Midway.Core.Tests/
 !/tests/Midway.Core.Tests/**
 !/tests/Midway.Tor.Tests/
