@@ -307,6 +307,22 @@ public static partial class SafeFs
         return got == bytes.Length ? bytes : bytes[..got];
     }
 
+    /// <summary>The first bytes of a file (at most <paramref name="count"/>, fewer when the file is shorter) through its handle, however big the file is; it must have been opened with <see cref="SafeAccess.Read"/> or <see cref="SafeAccess.ReadWrite"/>.</summary>
+    public static byte[] ReadHead(SafeNode file, int count)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(count);
+        SafeFileHandle handle = LiveFile(file);
+        byte[] bytes = new byte[(int)Math.Min(count, RandomAccess.GetLength(handle))];
+        int got = 0;
+        while (got < bytes.Length)
+        {
+            int read = RandomAccess.Read(handle, bytes.AsSpan(got), got);
+            if (read <= 0) { break; }
+            got += read;
+        }
+        return got == bytes.Length ? bytes : bytes[..got];
+    }
+
     /// <summary>Replaces a file's whole content through its handle and flushes it to disk; it must have been opened with <see cref="SafeAccess.ReadWrite"/>.</summary>
     public static void ReplaceAll(SafeNode file, ReadOnlySpan<byte> data)
     {
