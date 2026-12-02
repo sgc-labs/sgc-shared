@@ -16,7 +16,11 @@
             <TextBlock x:Name="ASay" TextWrapping="Wrap" shell:TextScale.FontSize="16" AutomationProperties.LiveSetting="Polite" />
         </ScrollViewer>
         <ProgressBar x:Name="ABar" Grid.Row="1" Margin="0,16,0,0" Height="8" Minimum="0" Maximum="1" AutomationProperties.Name="Progress" />
-        <Button x:Name="AClose" Grid.Row="2" HorizontalAlignment="Right" MinWidth="96" Padding="14,6" Margin="0,18,0,0" Content="Close" Visibility="Collapsed"
-                IsDefault="True" IsCancel="True" AutomationProperties.HelpText="Closes this window." />
+        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
+            <!-- A refusal the person can fix has one button for the fix (Enter presses it); Close is still there, and Esc presses it. -->
+            <Button x:Name="AFix" MinWidth="96" Padding="14,6" Margin="0,0,10,0" Content="Fix it" Visibility="Collapsed" AutomationProperties.HelpText="Fixes what the message says." />
+            <Button x:Name="AClose" MinWidth="96" Padding="14,6" Content="Close" Visibility="Collapsed"
+                    IsDefault="True" IsCancel="True" AutomationProperties.HelpText="Closes this window." />
+        </StackPanel>
     </Grid>
 </Window>

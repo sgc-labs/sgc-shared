@@ -101,7 +101,62 @@ public sealed class ElevatedLauncherTests
         InProcessStarter starter = new(Ops([]));
         ElevatedOutcome o = await ElevatedLauncher.RunAsync(exe, "fake-op", NoArgs, starter, _ => { }, CancellationToken.None);   // the default check: AdminOnly.CheckChain
         Assert.Equal(ElevatedLauncher.NotProtected, o.Result.Reason);
+        Assert.Null(o.Fix);   // no fix was asked for, so no button
         Assert.Null(starter.ExePath);
+    }
+
+    [Fact]
+    public async Task AFolderOthersCanChangeGetsTheDownloadButtonWhenNoInstalledCopyWasFound()
+    {
+        InProcessStarter starter = new(Ops([]));
+        ElevatedFix download = new(ElevatedFixKind.GetInstaller, "https://example.test/releases");
+        string? asked = null;
+        ElevatedOutcome o = await ElevatedLauncher.RunAsync("helper.exe", "fake-op", NoArgs, starter, _ => { }, CancellationToken.None, checkFolder: _ => "can be changed by Users", findFix: p => { asked = p; return download; });
+        Assert.Equal("helper.exe", asked);   // the fix is looked for from the refused helper
+        Assert.Equal(ElevatedLauncher.NotProtected, o.Result.Reason);
+        Assert.Same(download, o.Fix);
+        Assert.False(o.Result.Done);
+        Assert.True(o.Result.Undone);
+        Assert.Null(starter.ExePath);
+    }
+
+    [Fact]
+    public async Task AFolderOthersCanChangeGetsTheOpenButtonAndItsOwnSentenceWhenTheAppIsInstalled()
+    {
+        InProcessStarter starter = new(Ops([]));
+        ElevatedFix open = new(ElevatedFixKind.OpenInstalledCopy, @"C:\Program Files\PuddleJumper\Puddle Jumper.exe");
+        ElevatedOutcome o = await ElevatedLauncher.RunAsync("helper.exe", "fake-op", NoArgs, starter, _ => { }, CancellationToken.None, checkFolder: _ => "can be changed by Users", findFix: _ => open);
+        Assert.Equal(ElevatedLauncher.NotProtectedButInstalled, o.Result.Reason);
+        Assert.Same(open, o.Fix);
+        Assert.Null(starter.ExePath);
+    }
+
+    [Fact]
+    public async Task NoFixIsLookedForWhenTheFolderIsProtectedOrTheRefusalIsSomethingElse()
+    {
+        int looked = 0;
+        ElevatedOutcome standard = await ElevatedLauncher.RunAsync("helper.exe", "fake-op", NoArgs, new InProcessStarter(Ops([])), _ => { }, CancellationToken.None, checkFolder: _ => null, canApproveItself: () => false, findFix: _ => { looked++; return null; });
+        Assert.Equal(ElevatedLauncher.NeedsAdministrator, standard.Result.Reason);   // a standard account is told so, with no button
+        Assert.Null(standard.Fix);
+        Assert.Equal(0, looked);
+    }
+
+    [Fact]
+    public void EachFixSaysWhatItDoesInPlainWordsForTheButtonAndTheScreenReader()
+    {
+        ElevatedFix open = new(ElevatedFixKind.OpenInstalledCopy, "x"), get = new(ElevatedFixKind.GetInstaller, "y");
+        Assert.Equal("Open the installed copy", open.ButtonText);
+        Assert.Equal("Open the download page", get.ButtonText);
+        foreach (ElevatedFix f in new[] { open, get })
+        {
+            foreach (string s in new[] { f.ButtonText, f.HelpText })
+            {
+                Assert.DoesNotContain("helper", s, StringComparison.OrdinalIgnoreCase);
+                Assert.DoesNotContain("protected", s, StringComparison.OrdinalIgnoreCase);
+            }
+        }
+        Assert.Contains("Closes this copy", open.HelpText, StringComparison.Ordinal);   // true: the app ends once the installed copy has started (AppShell.HandOver)
+        Assert.NotEqual(open.HelpText, get.HelpText);
     }
 
     [Fact]
@@ -274,16 +329,18 @@ public sealed class ElevatedLauncherTests
     [Fact]
     public void EveryLauncherSentenceIsPlainHasANextStepAndFitsTheMessageRules()
     {
-        string[] sentences = [ElevatedLauncher.NotProtected, ElevatedLauncher.NeedsAdministrator, ElevatedLauncher.NoAnswer, ElevatedLauncher.NotTheHelper, ElevatedLauncher.LostTouch,
+        string[] sentences = [ElevatedLauncher.NotProtected, ElevatedLauncher.NotProtectedButInstalled, ElevatedLauncher.NeedsAdministrator, ElevatedLauncher.NoAnswer, ElevatedLauncher.NotTheHelper, ElevatedLauncher.LostTouch,
             ElevatedRunner.PutBack, ElevatedRunner.NotAllPutBack, ElevatedRunner.Stopped, ElevatedRunner.StoppedNotAllPutBack, ElevatedRunner.CouldNotGoAhead, ElevatedRunner.CouldNotFinish, ElevatedRunner.NotUnderstood];
         foreach (string s in sentences)
         {
             Assert.True(ElevatedMessage.IsSentence(s), s);   // one plain sentence the app would accept: short, no control characters, no path
             Assert.DoesNotContain("service", s, StringComparison.OrdinalIgnoreCase);   // never "start the Windows service"
             Assert.DoesNotContain("pipe", s, StringComparison.OrdinalIgnoreCase);
-            Assert.DoesNotContain("The helper", s, StringComparison.Ordinal);          // the person has never heard of one
+            Assert.DoesNotContain("helper", s, StringComparison.OrdinalIgnoreCase);    // the person has never heard of one
+            Assert.DoesNotContain("protected", s, StringComparison.OrdinalIgnoreCase); // nor of a protected folder (#186)
         }
-        Assert.Contains("Install it with its installer", ElevatedLauncher.NotProtected, StringComparison.Ordinal);
+        Assert.Contains("installed with its installer", ElevatedLauncher.NotProtected, StringComparison.Ordinal);
+        Assert.Contains("open that copy instead", ElevatedLauncher.NotProtectedButInstalled, StringComparison.Ordinal);
         Assert.Contains("Sign in to an administrator account", ElevatedLauncher.NeedsAdministrator, StringComparison.Ordinal);
         foreach (string s in new[] { ElevatedLauncher.NoAnswer, ElevatedLauncher.NotTheHelper, ElevatedRunner.PutBack, ElevatedRunner.CouldNotGoAhead }) { Assert.Contains("Try again", s, StringComparison.Ordinal); }
         Assert.DoesNotContain("Run it again", ElevatedRunner.CouldNotFinish, StringComparison.Ordinal);   // it named no button
