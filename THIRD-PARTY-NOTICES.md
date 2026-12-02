@@ -24,6 +24,7 @@ shipped.
 | Part | Licence | Midway | MALP | Puddle Jumper |
 |---|---|---|---|---|
 | [.NET runtime and WPF](#net-runtime-and-wpf) | MIT | yes | yes | yes |
+| [System.Management, System.CodeDom](#systemmanagement-and-systemcodedom) (speed limits) | MIT | yes | yes | yes |
 | [H.NotifyIcon.Wpf](#hnotifyiconwpf) (tray icon) | MIT | yes | yes | yes |
 | [WPF-UI](#wpf-ui) (Settings window) | MIT | yes | yes | yes |
 | [Velopack](#velopack) (installer and updates) | MIT | yes | yes | yes |
@@ -67,6 +68,13 @@ SOFTWARE.
 
 The runtime contains other people's work too. Its own notices file (THIRD-PARTY-NOTICES.TXT in
 the dotnet/runtime repository) is to be passed on with each .exe release.
+
+### System.Management and System.CodeDom
+
+- **Version:** 10.0.0 (both), from NuGet; they are packed into each .exe. Used to read and change this PC's own
+  speed limits (Windows QoS policies) through Windows' management interface.
+- **Copyright:** Copyright (c) .NET Foundation and Contributors (the packages say © Microsoft Corporation)
+- **Licence:** MIT, the same text as the .NET runtime above (both are built from dotnet/runtime).
 
 ### H.NotifyIcon.Wpf
 
