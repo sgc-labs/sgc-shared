@@ -147,13 +147,50 @@ internal static class Looks
         return Focused(window);
     }
 
-    /// <summary>Types one character as the keyboard would: <c>(char)13</c> is Enter and <c>(char)27</c> is Esc. It goes to what has the keyboard.</summary>
+    /// <summary>
+    /// Types one character as the keyboard would: <c>(char)13</c> is Enter and <c>(char)27</c> is Esc. It goes to what has the keyboard, or to what
+    /// would have it in a window Windows has not made the active one, so it gives the same answer on every PC at every moment.
+    /// </summary>
+    /// <remarks>
+    /// Why not <c>InputManager.ProcessInput</c>: WPF drops text typed into a window that is not Windows' active window (the keyboard has no active
+    /// source then), and on a desktop in use the active window is never certain, so the same test passed or failed by what else was on screen.
+    /// Enter and Esc also reach a window from Windows as control text, which a text box leaves alone, where a plain text composition made a
+    /// number box swallow the Enter. The events are raised on the element as WPF raises them, and what WPF then does with a key nothing handled
+    /// (offers it to the window's access keys, which is how a default and a cancel button work) is done here through its public
+    /// <see cref="AccessKeyManager"/>.
+    /// </remarks>
     internal static void Type(Window window, char key)
     {
-        IInputElement target = Keyboard.FocusedElement ?? Focused(window) ?? window;
-        TextComposition composition = new(InputManager.Current, target, key.ToString());
-        TextCompositionEventArgs args = new(Keyboard.PrimaryDevice, composition) { RoutedEvent = TextCompositionManager.TextInputEvent };
-        _ = InputManager.Current.ProcessInput(args);
+        DependencyObject target = KeyboardOwner(window);
+        PresentationSource source = PresentationSource.FromDependencyObject(target) ?? PresentationSource.FromVisual(window)!;
+        string text = key.ToString();
+        if (Raise(target, UIElement.PreviewTextInputEvent, text) || Raise(target, UIElement.TextInputEvent, text)) { return; }
+        _ = AccessKeyManager.ProcessKey(source, text, isMultiple: false);
+    }
+
+    /// <summary>The element a typed key goes to: what has the keyboard when that is in this window, else what would have it.</summary>
+    private static DependencyObject KeyboardOwner(Window window) =>
+        Keyboard.FocusedElement is DependencyObject real && PresentationSource.FromDependencyObject(real) == PresentationSource.FromVisual(window)
+            ? real
+            : Focused(window) as DependencyObject ?? window;
+
+    /// <summary>A key as Windows hands it over: a control character (Enter, Esc) is control text and has no ordinary text.</summary>
+    private sealed class KeyText : TextComposition
+    {
+        internal KeyText(IInputElement source, string text)
+            : base(InputManager.Current, source, char.IsControl(text[0]) ? string.Empty : text)
+        {
+            if (char.IsControl(text[0])) { ControlText = text; }
+        }
+    }
+
+    /// <summary>Raises a text event on <paramref name="target"/> and says whether something handled it.</summary>
+    private static bool Raise(DependencyObject target, RoutedEvent routed, string text)
+    {
+        TextCompositionEventArgs args = new(Keyboard.PrimaryDevice, new KeyText((IInputElement)target, text)) { RoutedEvent = routed, Source = target };
+        if (target is UIElement element) { element.RaiseEvent(args); }
+        else if (target is ContentElement content) { content.RaiseEvent(args); }
+        return args.Handled;
     }
 
     internal const char Enter = (char)13;
@@ -161,38 +198,28 @@ internal static class Looks
     internal const char Esc = (char)27;
 
     /// <summary>
-    /// Shows the window as the app does (a dialog), waits for Windows to make it the active window, types <paramref name="key"/> into it, and says
-    /// whether that ended it. True: the key ended it. False: it did nothing. Null: Windows would not activate the window within three seconds (a
-    /// busy desktop), so no key can be typed and nothing is shown either way. It never waits for a person.
+    /// Shows the window as the app does (a dialog), types <paramref name="key"/> into it once it is drawn, and says whether that ended it: true when
+    /// the key ended it, false when it did nothing (the window is closed then, so a test never waits for a person). It does not wait for Windows to
+    /// make the window the active one, so it is the same on a busy desktop as on an empty one.
     /// </summary>
-    internal static bool? DialogEndedByKey(Window window, char key)
+    internal static bool DialogEndedByKey(Window window, char key)
     {
         window.WindowStartupLocation = WindowStartupLocation.Manual;
         window.Left = -30000;
         window.Top = -30000;
         window.ShowActivated = false;
-        bool? ended = null;
-        bool typed = false;
-        window.Activated += (_, _) =>
+        bool ended = false;
+        window.ContentRendered += (_, _) =>
         {
-            if (typed) { return; }
-            typed = true;
             _ = window.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ContextIdle, () =>
             {
                 Type(window, key);
+                _ = Midway.TestSupport.Sta.Until(() => !window.IsVisible, TimeSpan.FromSeconds(2));   // a save that finishes on a later turn of the dispatcher
                 ended = !window.IsVisible;
                 if (window.IsVisible) { window.Close(); }
             });
         };
-        System.Windows.Threading.DispatcherTimer giveUp = new() { Interval = TimeSpan.FromSeconds(3) };
-        giveUp.Tick += (_, _) =>
-        {
-            giveUp.Stop();
-            if (window.IsVisible) { window.Close(); }
-        };
-        giveUp.Start();
         _ = window.ShowDialog();
-        giveUp.Stop();
         return ended;
     }
 }
