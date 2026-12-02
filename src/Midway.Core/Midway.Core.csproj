@@ -8,4 +8,9 @@
     <InternalsVisibleTo Include="Midway.Core.Tests" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The pin of the country lists that come with the app (docs/geoip-lists.md): embedded only when the repository has the manifest. GeoIpManifest reads it. -->
+    <EmbeddedResource Include="..\..\assets\geoip\SHA256SUMS" LogicalName="Midway.geoip.SHA256SUMS" Condition="Exists('..\..\assets\geoip\SHA256SUMS')" />
+  </ItemGroup>
+
 </Project>

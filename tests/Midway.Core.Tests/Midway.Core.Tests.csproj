@@ -15,6 +15,8 @@
     <None Include="TestData\*.txt" CopyToOutputDirectory="PreserveNewest" LinkBase="TestData" />
     <!-- the confs the Go host itself tests against: the C# writer must produce exactly these -->
     <None Include="..\..\snowflake\host\testdata\midway-written*.conf" CopyToOutputDirectory="PreserveNewest" LinkBase="TestData\host" />
+    <!-- a manifest of the form assets\geoip\SHA256SUMS has, embedded under the name the app's own is, so GeoIpManifest.FromResource has something to read -->
+    <EmbeddedResource Include="TestData\geoip-manifest-sample.txt" LogicalName="Midway.geoip.SHA256SUMS" />
   </ItemGroup>
 
   <ItemGroup>
@@ -23,6 +25,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Midway.Core\Midway.Core.csproj" />
+    <!-- the tool that writes assets\geoip: its checks are tested here -->
+    <ProjectReference Include="..\..\tools\GeoIpExtract\GeoIpExtract.csproj" />
   </ItemGroup>
 
 </Project>

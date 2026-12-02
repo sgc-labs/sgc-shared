@@ -30,6 +30,13 @@
 !/assets/logo-malp/**
 !/assets/logo-pj/
 !/assets/logo-pj/**
+# Tor's country lists that ship with Puddle Jumper (docs/geoip-lists.md): exactly these four files, written together by tools\GeoIpExtract
+!/assets/geoip/
+/assets/geoip/*
+!/assets/geoip/geoip
+!/assets/geoip/geoip6
+!/assets/geoip/SHA256SUMS
+!/assets/geoip/NOTICE.txt
 
 !/tools/
 /tools/*
@@ -63,6 +70,8 @@
 !/tools/Get-GoLicences.ps1
 !/tools/AboutCpu/
 !/tools/AboutCpu/**
+!/tools/GeoIpExtract/
+!/tools/GeoIpExtract/**
 
 !/tests/
 /tests/*
