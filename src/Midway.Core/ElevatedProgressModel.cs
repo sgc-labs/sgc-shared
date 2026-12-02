@@ -20,6 +20,9 @@ public sealed class ElevatedProgressModel
     /// <summary>True once the run has ended, one way or the other.</summary>
     public bool Finished { get; private set; }
 
+    /// <summary>True once the run ended with everything done.</summary>
+    public bool Succeeded { get; private set; }
+
     /// <summary>A step was announced.</summary>
     public void Step(ElevatedProgress progress)
     {
@@ -34,6 +37,7 @@ public sealed class ElevatedProgressModel
     {
         ArgumentNullException.ThrowIfNull(result);
         Finished = true;
+        Succeeded = result.Done;
         if (result.Done)
         {
             Say = DoneSentence;

@@ -12,7 +12,14 @@ namespace Midway.Shell;
 /// </summary>
 public partial class ProgressWindow : Window
 {
+    /// <summary>The window's title once the run has done everything: what a screen reader says about the window then (issue #194).</summary>
+    public const string DoneTitle = "Done";
+
+    /// <summary>The window's title once the run ended without finishing.</summary>
+    public const string FailedTitle = "It did not finish";
+
     private readonly ElevatedProgressModel _model = new();
+    private string _appName = "";
 
     /// <summary>Creates the window, waiting for approval.</summary>
     public ProgressWindow()
@@ -29,6 +36,7 @@ public partial class ProgressWindow : Window
         : this()
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(appName);
+        _appName = appName;
         Title = appName;
     }
 
@@ -71,6 +79,7 @@ public partial class ProgressWindow : Window
     private void Show(ElevatedProgressModel model)
     {
         bool wasFinished = AClose.Visibility == Visibility.Visible;
+        if (model.Finished) { Title = (_appName.Length > 0 ? _appName + ": " : "") + (model.Succeeded ? DoneTitle : FailedTitle); }   // the title follows the sentence: a finished window is not "Working"
         AClose.Visibility = model.Finished ? Visibility.Visible : Visibility.Collapsed;
         AFix.Visibility = model.Finished && _fix is not null ? Visibility.Visible : Visibility.Collapsed;
         ABar.Value = model.Fraction;

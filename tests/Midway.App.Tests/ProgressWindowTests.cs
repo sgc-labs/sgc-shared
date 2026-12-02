@@ -65,4 +65,31 @@ public sealed class ProgressWindowTests
         Assert.Equal(Visibility.Visible, w.AClose.Visibility);
         w.Close();
     });
+
+    [Fact]
+    public void TheTitleFollowsTheRunSoAFinishedWindowIsNotCalledWorking() => Sta.Run(() =>
+    {
+        var done = new ProgressWindow();
+        Assert.Equal("Working", done.Title);
+        done.Step(new ElevatedProgress(1, 2, "First"));
+        Assert.Equal("Working", done.Title);   // still running
+        done.End(new ElevatedResult(true, null, false));
+        Assert.Equal(ProgressWindow.DoneTitle, done.Title);
+        done.Close();
+
+        var failed = new ProgressWindow();
+        failed.End(new ElevatedResult(false, ElevatedRunner.PutBack, true));
+        Assert.Equal(ProgressWindow.FailedTitle, failed.Title);
+        failed.Close();
+
+        var named = new ProgressWindow("Puddle Jumper");
+        Assert.Equal("Puddle Jumper", named.Title);
+        named.End(new ElevatedResult(true, null, false));
+        Assert.Equal("Puddle Jumper: Done", named.Title);   // still says whose window it is
+        named.Close();
+        var namedFailed = new ProgressWindow("Puddle Jumper");
+        namedFailed.End(new ElevatedResult(false, "No.", false));
+        Assert.Equal("Puddle Jumper: It did not finish", namedFailed.Title);
+        namedFailed.Close();
+    });
 }
