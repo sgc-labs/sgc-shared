@@ -14,4 +14,4 @@ updates:
       test-tools:
         patterns: ["xunit*", "Microsoft.NET.Test.Sdk", "coverlet*"]
       app-libraries:
-        patterns: ["WPF-UI", "H.NotifyIcon*", "Microsoft.Diagnostics.Tracing.TraceEvent", "Velopack*"]
+        patterns: ["WPF-UI", "H.NotifyIcon*", "Microsoft.Diagnostics.Tracing.TraceEvent", "Velopack*", "vpk"]

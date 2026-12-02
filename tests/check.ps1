@@ -13,12 +13,17 @@
 #    .publish-check\ (git ignores it), checks the layout, runs the published app for 6 seconds and the
 #    published helper with a made-up DOTNET_ROOT, then deletes the folder. It needs snowflake\midway-snowflake.exe
 #    (snowflake\build.ps1 makes it); PublishLayoutTests runs the same publish with stand-ins in every test run.
+# 5b. -Pack does what -Publish does, then packs the result into Puddle Jumper's per-machine installer with the pinned vpk tool
+#    (tools\PjPack, docs\packaging-puddle-jumper.md) into .pack-check\ (git ignores it) and reads the MSI's tables and the
+#    package: where it installs, what it runs, what it changes. It installs nothing. It needs the vpk tool restored from
+#    .config\dotnet-tools.json (`dotnet tool restore`; the package is in this PC's NuGet cache) and snowflake\midway-snowflake.exe.
 # Prints one line per step and exits with the number of failures. Changes nothing but build output.
 param(
 [switch]$Ps,
 [switch]$NoSmoke,
 [switch]$Push,
-[switch]$Publish
+[switch]$Publish,
+[switch]$Pack
 )
 $ErrorActionPreference = 'Continue'   # git and gh write progress to stderr; every step here checks its own result
 $repo = Split-Path -Parent $PSScriptRoot
@@ -101,6 +106,34 @@ if ($Publish) {
         }
     }
     if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }
+}
+
+# 3c. pack the installer and look at it (never installs it)
+if ($Pack) {
+    $tmp = Join-Path $repo '.pack-check'
+    $staging = Join-Path $repo 'dist\PuddleJumper\pack-staging'
+    if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Recurse -Force }
+    $restore = @(& $dotnet tool restore 2>&1 | ForEach-Object { [string]$_ })
+    $restored = ($LASTEXITCODE -eq 0)
+    Say $restored ('vpk tool: ' + $(if ($restored) { 'restored from .config\dotnet-tools.json' } else { ($restore | Select-Object -Last 1) }))
+    if ($restored) {
+        $pub = @(& $dotnet publish (Join-Path $repo 'src\PuddleJumper.App') -c Release -p:ReleasePublish=true -p:UseArtifactsOutput=true "-p:ArtifactsPath=$tmp\artifacts" -o "$tmp\publish" --nologo --disable-build-servers -v:minimal 2>&1 | ForEach-Object { [string]$_ })
+        $built = ($LASTEXITCODE -eq 0)
+        Say $built ('publish for the installer: ' + $(if ($built) { 'made' } else { ($pub | Where-Object { $_ -match ' error ' } | Select-Object -First 1) }))
+        if ($built) {
+            $run = @(& $dotnet run -c Release --project (Join-Path $repo 'tools\PjPack') -- pack --publish "$tmp\publish" --out "$tmp\releases" 2>&1 | ForEach-Object { [string]$_ })
+            $packed = ($LASTEXITCODE -eq 0)
+            $msi = Join-Path $tmp 'releases\PuddleJumper-win.msi'
+            Say $packed ('pack and inspect: ' + $(if ($packed) { ($run | Where-Object { $_ -match 'The release is as the design needs' } | Select-Object -First 1) } else { (($run | Where-Object { $_ -match '^(Problem|Not packed|vpk ended)' }) -join ' | ') }))
+            if ($packed -and (Test-Path -LiteralPath $msi)) {
+                $mb = [math]::Round((Get-Item -LiteralPath $msi).Length / 1MB, 1)
+                Say $true "installer: PuddleJumper-win.msi, $mb MB (Setup.exe is deleted, never published)"
+                Say (-not (Test-Path -LiteralPath (Join-Path $tmp 'releases\PuddleJumper-win-Setup.exe'))) 'Setup.exe is not left in the release folder'
+            }
+        }
+    }
+    if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }
+    if (Test-Path -LiteralPath $staging) { Remove-Item -LiteralPath $staging -Recurse -Force -ErrorAction SilentlyContinue }
 }
 
 # 4. push and verify

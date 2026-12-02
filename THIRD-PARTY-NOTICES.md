@@ -139,6 +139,11 @@ SOFTWARE.
 - **Version:** 1.2.161
 - **Copyright:** Copyright © 2021 Caelan Sayler; Copyright © 2024 Velopack Ltd.
 - **Licence:** MIT
+- **In Puddle Jumper:** the library is inside `PuddleJumper.App.exe`, used only for its startup code (it makes no update
+  check and no download), and the installer carries Velopack's own programs from the same release: `Update.exe`, the
+  Start menu stub (`Puddle Jumper.exe`) and the library the MSI uses. The installer is made with the `vpk` tool
+  (1.2.161, MIT, never shipped). Midway and MALP list it in the table above for when they have an installer; neither
+  has one yet.
 
 <pre>
 Copyright © 2021 Caelan Sayler
@@ -1238,8 +1243,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 - The runtime's licence as shipped. A self-contained build takes the runtime from Microsoft's
   runtime packs: confirm they are under MIT (the .NET SDK's own folder carries Microsoft's ".NET
   Library" terms, not MIT), and pass on the runtime's THIRD-PARTY-NOTICES.TXT.
-- Velopack's Update.exe is written in Rust and contains Rust crates under their own licences.
-  Their notices are to be added (for example with cargo-about), or taken from Velopack.
+- Velopack's Update.exe, its stub and the library the MSI uses are written in Rust and contain Rust crates under their
+  own licences, and they ship in Puddle Jumper's installer. The vpk package's own notices file lists only the tools it
+  builds with (signtool, zstd, type2-runtime, mksquashfs and a fork of WiX under MS-RL: none of them goes to a person)
+  and no crates, so the crates' notices are still to be added (for example with cargo-about), or taken from Velopack.
 - TraceEvent's package may bring native support files from Microsoft under other terms: take only
   what traffic per app needs, and check their terms.
 - A plain-text copy of this file beside each .exe, in the release zip. The Go part can already be

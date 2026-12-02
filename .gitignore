@@ -21,6 +21,10 @@
 !/LICENSE
 !/THIRD-PARTY-NOTICES.md
 !/CLAUDE.md
+# the local dotnet tool the installer is packed with (vpk, one pinned version)
+!/.config/
+/.config/*
+!/.config/dotnet-tools.json
 
 !/assets/
 /assets/*
@@ -72,6 +76,9 @@
 !/tools/AboutCpu/**
 !/tools/GeoIpExtract/
 !/tools/GeoIpExtract/**
+# the tool that packs Puddle Jumper's per-machine installer (docs/packaging-puddle-jumper.md): its source and the text the installer shows
+!/tools/PjPack/
+!/tools/PjPack/**
 
 !/tests/
 /tests/*
