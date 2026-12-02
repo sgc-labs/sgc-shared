@@ -22,6 +22,9 @@ public interface IPipePeers
 
     /// <summary>The program that connected to the pipe (the helper), seen from the app's end; null when it cannot be told. The account is empty when Windows would not say.</summary>
     ElevatedPeer? ClientOf(NamedPipeServerStream server);
+
+    /// <summary>The process id of the program that connected to the pipe, seen from the app's end; null when Windows will not say (and by default).</summary>
+    int? ClientProcessId(NamedPipeServerStream server) => null;
 }
 
 /// <summary>What the helper requires of the program that made its pipe, and of the account a request names (docs/elevated-helper.md).</summary>
@@ -35,14 +38,15 @@ public interface IElevatedPeerRule
 }
 
 /// <summary>
-/// The rule in the real helper: the pipe was made by a program of this very install (a program file in the helper's own
-/// administrator-only folder) running as the account the helper runs as. Anything else is refused before a request is read,
-/// so a program of the person's that is not the app cannot ask the helper for anything.
+/// The rule in the real helper: the pipe was made by the app itself (the one program file, named by <c>appExeName</c>, in the helper's own
+/// administrator-only folder) running as the account the helper runs as. Anything else is refused before a request is read, so a program of
+/// the person's that is not the app, and any other program that happens to be in the same folder, cannot ask the helper for anything.
 /// </summary>
 /// <param name="appFolder">The helper's own folder (already checked to be administrator-only).</param>
+/// <param name="appExeName">The app's file name (for example <c>PuddleJumper.App.exe</c>): the only program in <paramref name="appFolder"/> that is the app.</param>
 /// <param name="userSid">The account the helper runs as.</param>
 /// <param name="peers">Who is at the other end of a pipe.</param>
-public sealed partial class AppPeerRule(string appFolder, string userSid, IPipePeers peers) : IElevatedPeerRule
+public sealed partial class AppPeerRule(string appFolder, string appExeName, string userSid, IPipePeers peers) : IElevatedPeerRule
 {
     /// <inheritdoc />
     public string UserSid => userSid;
@@ -55,17 +59,39 @@ public sealed partial class AppPeerRule(string appFolder, string userSid, IPipeP
         if (!string.Equals(app.UserSid, userSid, StringComparison.OrdinalIgnoreCase)) { return "the pipe was not made by the account that started the helper"; }
         string? folder = Path.GetDirectoryName(app.ImagePath);
         if (folder is null || !string.Equals(Path.TrimEndingDirectorySeparator(folder), Path.TrimEndingDirectorySeparator(appFolder), StringComparison.OrdinalIgnoreCase)
-            || !app.ImagePath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+            || !string.Equals(Path.GetFileName(app.ImagePath), appExeName, StringComparison.OrdinalIgnoreCase))
         {
-            return "the pipe was not made by a program of this install";
+            return "the pipe was not made by the app of this install";
         }
         return null;
     }
 
-    /// <summary>The account is a real person's: a local or Microsoft or domain account (S-1-5-21 and four numbers) that Windows knows by name.</summary>
-    public static bool IsRealUser(string? sid)
+    /// <summary>True when the name is a plain file name ending in .exe (no folder, no stream, no wildcard).</summary>
+    public static bool IsPlainExeName(string? name) =>
+        name is { Length: > 4 and <= 100 } && name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+        && name.AsSpan().IndexOfAny(NotInAFileName) < 0 && !name.Any(char.IsControl) && name.Trim() == name;
+
+    private static readonly System.Buffers.SearchValues<char> NotInAFileName = System.Buffers.SearchValues.Create("\\/:*?\"<>|");
+
+    /// <summary>How long Windows has to say whether an account is known by name before the helper gives up on it: a domain controller can be slow or away.</summary>
+    internal static readonly TimeSpan LookupWithin = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// The account is a real person's: a local or Microsoft or domain account (S-1-5-21 and four numbers) that Windows knows by name. The lookup
+    /// can ask a domain controller, which may not answer, so it is given five seconds and then counts as not known.
+    /// </summary>
+    public static bool IsRealUser(string? sid) => IsRealUser(sid, Translates, LookupWithin);
+
+    internal static bool IsRealUser(string? sid, Func<string, bool> translates, TimeSpan within)
     {
         if (sid is null || !UserSidShape().IsMatch(sid)) { return false; }
+        Task<bool> lookup = Task.Run(() => translates(sid));
+        try { return lookup.Wait(within) && lookup.Result; }
+        catch (AggregateException) { return false; }   // the lookup itself failed: not known
+    }
+
+    private static bool Translates(string sid)
+    {
         try { return new SecurityIdentifier(sid).Translate(typeof(NTAccount)) is not null; }
         catch (Exception e) when (e is IdentityNotMappedException or SystemException) { return false; }   // a SID Windows has no account for
     }
@@ -94,11 +120,18 @@ public sealed class WindowsPipePeers : IPipePeers
         return NativeMethods.GetNamedPipeClientProcessId(server.SafePipeHandle, out uint pid) ? Describe(pid, needUser: false) : null;
     }
 
+    /// <inheritdoc />
+    public int? ClientProcessId(NamedPipeServerStream server)
+    {
+        ArgumentNullException.ThrowIfNull(server);
+        return NativeMethods.GetNamedPipeClientProcessId(server.SafePipeHandle, out uint pid) && pid <= int.MaxValue ? (int)pid : null;
+    }
+
     private static ElevatedPeer? Describe(uint pid, bool needUser)
     {
         using SafeProcessHandle process = NativeMethods.OpenProcess(QueryLimitedInformation, false, pid);
         if (process.IsInvalid) { return null; }
-        char[] path = new char[1024];
+        char[] path = new char[MostPath];
         uint size = (uint)path.Length;
         if (!NativeMethods.QueryFullProcessImageNameW(process, 0, path, ref size) || size == 0 || size > MostPath) { return null; }
         string sid = string.Empty;

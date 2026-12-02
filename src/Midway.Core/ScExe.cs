@@ -42,7 +42,7 @@ public sealed class ScExe : IScRunner
         foreach (string a in args) { start.ArgumentList.Add(a); }
         try
         {
-            using Process process = await Task.Run(() => Process.Start(start), CancellationToken.None).ConfigureAwait(false) ?? throw new InvalidOperationException("sc.exe did not start.");
+            using Process process = await Task.Run(() => StartWithoutPrivileges(start), CancellationToken.None).ConfigureAwait(false) ?? throw new InvalidOperationException("sc.exe did not start.");
             using CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(cancel);
             limit.CancelAfter(Wait);
             try
@@ -63,6 +63,18 @@ public sealed class ScExe : IScRunner
         catch (Exception e) when (e is Win32Exception or InvalidOperationException)
         {
             return new ScResult(-1, e.Message);
+        }
+    }
+
+    /// <summary>
+    /// Starts a program with the backup, restore and take-ownership privileges switched off for the moment it is made (a child gets the process's token
+    /// as it is then), and back on after. Every program the elevated helper starts goes through this.
+    /// </summary>
+    internal static Process? StartWithoutPrivileges(ProcessStartInfo start)
+    {
+        using (SafeFs.WithoutPrivileges())
+        {
+            return Process.Start(start);
         }
     }
 }

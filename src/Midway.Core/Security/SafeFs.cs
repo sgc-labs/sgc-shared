@@ -38,21 +38,66 @@ public static partial class SafeFs
     /// <exception cref="UnauthorizedAccessException">The process is not elevated.</exception>
     public static void EnablePrivileges()
     {
+        lock (PrivilegeLock)
+        {
+            SetPrivileges(enable: true);
+            _privilegesOn = true;
+        }
+    }
+
+    private static readonly string[] PrivilegeNames = ["SeBackupPrivilege", "SeRestorePrivilege", "SeTakeOwnershipPrivilege"];
+    private static readonly object PrivilegeLock = new();
+    private static bool _privilegesOn;
+
+    /// <summary>
+    /// Switches the three privileges <see cref="EnablePrivileges"/> turned on off again until the returned scope is disposed, and then back on. A
+    /// program started inside the scope gets the process's token as it is at that moment, so sc.exe and netsh.exe do not start with backup and restore
+    /// rights switched on (rights that also skip permission checks for anything they open). Does nothing when they were never switched on.
+    /// </summary>
+    public static IDisposable WithoutPrivileges()
+    {
+        lock (PrivilegeLock)
+        {
+            if (!_privilegesOn) { return new PrivilegeScope(restore: false); }
+            SetPrivileges(enable: false);
+            _privilegesOn = false;
+            return new PrivilegeScope(restore: true);
+        }
+    }
+
+    private sealed class PrivilegeScope(bool restore) : IDisposable
+    {
+        private bool _done;
+
+        public void Dispose()
+        {
+            if (_done || !restore) { return; }
+            _done = true;
+            lock (PrivilegeLock)
+            {
+                SetPrivileges(enable: true);
+                _privilegesOn = true;
+            }
+        }
+    }
+
+    private static void SetPrivileges(bool enable)
+    {
         if (!NativeMethods.OpenProcessToken(NativeMethods.GetCurrentProcess(), 0x28, out IntPtr token))   // ADJUST_PRIVILEGES | QUERY
         {
             throw new Win32Exception(Marshal.GetLastWin32Error());
         }
         try
         {
-            foreach (string name in new[] { "SeBackupPrivilege", "SeRestorePrivilege", "SeTakeOwnershipPrivilege" })
+            foreach (string name in PrivilegeNames)
             {
                 if (!NativeMethods.LookupPrivilegeValueW(null, name, out long luid)) { throw new Win32Exception(Marshal.GetLastWin32Error()); }
-                NativeMethods.TokenPrivileges privileges = new() { Count = 1, LuidLow = (uint)(luid & 0xffffffff), LuidHigh = (int)(luid >> 32), Attributes = 2 };   // SE_PRIVILEGE_ENABLED
+                NativeMethods.TokenPrivileges privileges = new() { Count = 1, LuidLow = (uint)(luid & 0xffffffff), LuidHigh = (int)(luid >> 32), Attributes = enable ? 2u : 0u };   // SE_PRIVILEGE_ENABLED, or off
                 bool adjusted = NativeMethods.AdjustTokenPrivileges(token, false, ref privileges, 0, IntPtr.Zero, IntPtr.Zero);
                 int error = Marshal.GetLastWin32Error();
                 if (!adjusted || error != 0)   // 1300: the token does not hold it
                 {
-                    throw new UnauthorizedAccessException($"Cannot enable {name}: this needs administrator rights (is the process elevated?).");
+                    throw new UnauthorizedAccessException($"Cannot {(enable ? "enable" : "disable")} {name}: this needs administrator rights (is the process elevated?).");
                 }
             }
         }
@@ -103,8 +148,13 @@ public static partial class SafeFs
     /// <summary>A child opened by name relative to its parent's handle, never following a link.</summary>
     /// <exception cref="ArgumentException">The name is not a single plain name.</exception>
     /// <exception cref="UnsafePathException">It is a link, a hard-linked file, or the wrong kind.</exception>
-    public static SafeNode OpenChild(SafeNode parent, string name, bool directory, SafeAccess access = SafeAccess.None) =>
-        Child(parent, name, directory, (uint)access | Meta | (directory ? ListDirectory : 0u), FileOpen, null);
+    /// <param name="parent">The folder it is in.</param>
+    /// <param name="name">The name.</param>
+    /// <param name="directory">A folder, or a file.</param>
+    /// <param name="access">What to open it for.</param>
+    /// <param name="exclusive">True to share it with no one (fails while anyone else has it open, and keeps anyone else out while it is open).</param>
+    public static SafeNode OpenChild(SafeNode parent, string name, bool directory, SafeAccess access = SafeAccess.None, bool exclusive = false) =>
+        Child(parent, name, directory, (uint)access | Meta | (directory ? ListDirectory : 0u), FileOpen, null, exclusive);
 
     /// <summary>
     /// A new child, with its permissions set at creation (no moment when it exists with inherited ones).
@@ -114,8 +164,9 @@ public static partial class SafeFs
     /// <param name="name">The name.</param>
     /// <param name="directory">A folder, or a file.</param>
     /// <param name="securityDescriptor">The permissions (from <see cref="FromSddl"/>), or null to inherit them.</param>
-    public static SafeNode CreateChild(SafeNode parent, string name, bool directory, byte[]? securityDescriptor) =>
-        Child(parent, name, directory, Meta | (directory ? ListDirectory : (WriteData | ReadData)), FileCreate, securityDescriptor);
+    /// <param name="exclusive">True to share it with no one while it is open.</param>
+    public static SafeNode CreateChild(SafeNode parent, string name, bool directory, byte[]? securityDescriptor, bool exclusive = false) =>
+        Child(parent, name, directory, Meta | (directory ? ListDirectory : (WriteData | ReadData)), FileCreate, securityDescriptor, exclusive);
 
     /// <summary>The names in a folder, each with its folder and link flags. Nothing is followed.</summary>
     public static IReadOnlyList<SafeEntry> ListChildren(SafeNode directory)
@@ -158,27 +209,64 @@ public static partial class SafeFs
     /// A link inside is deleted as a link and what it points to is never touched; read-only files go too.
     /// The folder must have been opened with <see cref="SafeAccess.Delete"/>.
     /// </summary>
-    /// <exception cref="IOException">The tree is more than 64 folders deep (a deeper one would overflow the stack of an elevated process).</exception>
-    public static void DeleteTree(SafeNode directory, bool includeSelf) => DeleteTree(directory, includeSelf, 0);
-
-    private static void DeleteTree(SafeNode directory, bool includeSelf, int depth)
+    /// <remarks>
+    /// Done with an explicit stack of open folders, never by calling itself, so a tree of any depth cannot overflow the stack of an elevated process,
+    /// and a proxy that nests folders deeper than the old limit cannot make a removal fail for ever. A path cannot pass 32,767 characters, so no tree
+    /// is deeper than about 16,000 folders; one reported deeper than <see cref="MostDeleteDepth"/> is refused as not a real folder tree.
+    /// </remarks>
+    /// <exception cref="IOException">The tree is more than 20,000 folders deep.</exception>
+    public static void DeleteTree(SafeNode directory, bool includeSelf)
     {
-        if (depth > MaxDepth) { throw new IOException($"A folder is more than {MaxDepth} levels deep; refused."); }
-        foreach (SafeEntry entry in ListChildren(directory))
+        // Each open folder is on the stack with the names inside it and how many have been dealt with; a folder is marked deleted when it has no names left.
+        Stack<(SafeNode Node, IReadOnlyList<SafeEntry> Entries, int Next, bool Owned)> stack = new();
+        stack.Push((directory, ListChildren(directory), 0, false));
+        try
         {
-            if (entry.IsDirectory && !entry.IsLink)
+            while (stack.Count > 0)
             {
-                using SafeNode child = Child(directory, entry.Name, true, Meta | ListDirectory | DeleteAccess, FileOpen, null);
-                DeleteTree(child, true, depth + 1);
-            }
-            else
-            {
-                using SafeFileHandle handle = OpenRaw(directory, entry.Name);
-                MarkDeleted(handle, entry.Name);
+                (SafeNode node, IReadOnlyList<SafeEntry> entries, int next, bool owned) = stack.Pop();
+                if (next < entries.Count)
+                {
+                    stack.Push((node, entries, next + 1, owned));
+                    SafeEntry entry = entries[next];
+                    if (entry.IsDirectory && !entry.IsLink)
+                    {
+                        if (stack.Count > MostDeleteDepth) { throw new IOException($"A folder is more than {MostDeleteDepth} levels deep; refused."); }
+                        SafeNode child = Child(node, entry.Name, true, Meta | ListDirectory | DeleteAccess, FileOpen, null);
+                        try { stack.Push((child, ListChildren(child), 0, true)); }   // owned: closed when it has been dealt with
+                        catch
+                        {
+                            child.Dispose();
+                            throw;
+                        }
+                    }
+                    else
+                    {
+                        using SafeFileHandle handle = OpenRaw(node, entry.Name);
+                        MarkDeleted(handle, entry.Name);
+                    }
+                    continue;
+                }
+                if (owned)
+                {
+                    try { MarkDeleted(Live(node), "the folder"); }
+                    finally { node.Dispose(); }   // closing it is what removes it
+                }
+                else if (includeSelf) { MarkDeleted(Live(node), "the folder"); }
             }
         }
-        if (includeSelf) { MarkDeleted(Live(directory), "the folder"); }
+        finally
+        {
+            while (stack.Count > 0)
+            {
+                (SafeNode node, _, _, bool owned) = stack.Pop();
+                if (owned) { node.Dispose(); }
+            }
+        }
     }
+
+    /// <summary>The most folders <see cref="DeleteTree"/> will hold open at once.</summary>
+    internal const int MostDeleteDepth = 20000;
 
     /// <summary>One name in a folder deleted as it is: a link is deleted as a link, a folder must be empty.</summary>
     public static void DeleteChild(SafeNode parent, string name)
@@ -326,9 +414,11 @@ public static partial class SafeFs
     /// <summary>Replaces a file's whole content through its handle and flushes it to disk; it must have been opened with <see cref="SafeAccess.ReadWrite"/>.</summary>
     public static void ReplaceAll(SafeNode file, ReadOnlySpan<byte> data)
     {
+        // The new content is written over the old and the file is cut to its length after, never emptied first: a kill, a power loss or a full disk
+        // between the two steps leaves a file with the new start (and perhaps the old end), not an empty or short one.
         SafeFileHandle handle = LiveFile(file);
-        RandomAccess.SetLength(handle, 0);
         RandomAccess.Write(handle, data, 0);
+        RandomAccess.SetLength(handle, data.Length);
         RandomAccess.FlushToDisk(handle);
     }
 
@@ -408,10 +498,10 @@ public static partial class SafeFs
         }
     }
 
-    private static SafeNode Child(SafeNode parent, string name, bool wantDirectory, uint access, uint disposition, byte[]? descriptor)
+    private static SafeNode Child(SafeNode parent, string name, bool wantDirectory, uint access, uint disposition, byte[]? descriptor, bool exclusive = false)
     {
         uint options = OptionReparsePoint | OptionBackupIntent | OptionSynchronous | (wantDirectory ? OptionDirectory : OptionNonDirectory);
-        SafeFileHandle handle = NtOpenRelative(parent, name, access, disposition, options, descriptor, disposition == FileCreate ? "create" : "open");
+        SafeFileHandle handle = NtOpenRelative(parent, name, access, disposition, options, descriptor, disposition == FileCreate ? "create" : "open", exclusive ? 0u : ShareAll);
         return Accept(handle, name, wantDirectory);
     }
 
@@ -419,7 +509,7 @@ public static partial class SafeFs
     private static SafeFileHandle OpenRaw(SafeNode parent, string name) =>
         NtOpenRelative(parent, name, DeleteAccess | Meta, FileOpen, OptionReparsePoint | OptionBackupIntent | OptionSynchronous, null, "open to delete");
 
-    private static SafeFileHandle NtOpenRelative(SafeNode parent, string name, uint access, uint disposition, uint options, byte[]? descriptor, string verb)
+    private static SafeFileHandle NtOpenRelative(SafeNode parent, string name, uint access, uint disposition, uint options, byte[]? descriptor, string verb, uint share = ShareAll)
     {
         RequirePlainName(name);
         SafeFileHandle parentHandle = Live(parent);
@@ -445,7 +535,7 @@ public static partial class SafeFs
                 pin = GCHandle.Alloc(descriptor, GCHandleType.Pinned);
                 attributes.SecurityDescriptor = pin.AddrOfPinnedObject();
             }
-            int status = NativeMethods.NtCreateFile(out SafeFileHandle handle, access, ref attributes, out _, IntPtr.Zero, 0, ShareAll, disposition, options, IntPtr.Zero, 0);
+            int status = NativeMethods.NtCreateFile(out SafeFileHandle handle, access, ref attributes, out _, IntPtr.Zero, 0, share, disposition, options, IntPtr.Zero, 0);
             if (status != 0)
             {
                 int error = NativeMethods.RtlNtStatusToDosError(status);

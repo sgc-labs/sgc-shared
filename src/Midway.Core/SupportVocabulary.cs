@@ -191,6 +191,9 @@ public enum SupportRefusal
     /// <summary>Windows' own records were not as the helper needs.</summary>
     RecordsOdd,
 
+    /// <summary>Another helper held the one-at-a-time lock, so this one changed nothing.</summary>
+    Busy,
+
     /// <summary>Something nobody foresaw.</summary>
     Unexpected,
 }

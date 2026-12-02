@@ -31,6 +31,24 @@ public sealed class ElevatedEntryTests
 
         public List<string> Folders { get; } = [];
 
+        /// <summary>Another helper holds the one-at-a-time lock.</summary>
+        public bool Busy { get; set; }
+
+        public int LocksTaken { get; private set; }
+
+        public int LocksReleased { get; private set; }
+
+        public IDisposable? TakeLock(string folder)
+        {
+            LocksTaken++;
+            return Busy ? null : new Released(this);
+        }
+
+        private sealed class Released(Env env) : IDisposable
+        {
+            public void Dispose() => env.LocksReleased++;
+        }
+
         public string? CheckFolder(string path) => Problem;
 
         public void SetCurrentFolder(string folder) => Folders.Add(folder);
@@ -42,6 +60,13 @@ public sealed class ElevatedEntryTests
 
         public IReadOnlyList<ElevatedStep> Plan(IReadOnlyDictionary<string, JsonElement> args) =>
             [new ElevatedStep("Doing it", _ => { log.Add("do"); return Task.CompletedTask; }, _ => { log.Add("undo"); return Task.CompletedTask; })];
+    }
+
+    private sealed class Gated(Task gate) : IElevatedOperation
+    {
+        public string Name => "fake-op";
+
+        public IReadOnlyList<ElevatedStep> Plan(IReadOnlyDictionary<string, JsonElement> args) => [new ElevatedStep("Doing it", _ => gate)];
     }
 
     private static Func<string, IReadOnlyDictionary<string, IElevatedOperation>> Allowlist(List<string> log, List<string>? asked = null) => folder =>
@@ -60,9 +85,9 @@ public sealed class ElevatedEntryTests
     {
         List<string> asked = [];
         Env env = new();
-        Assert.Equal(ElevatedHost.Refused, await ElevatedEntry.RunAsync(["--pipe", "x", "--op", "fake-op"], Allowlist([], asked), env));
-        Assert.Equal(ElevatedHost.Refused, await ElevatedEntry.RunAsync([], Allowlist([], asked), env));
-        Assert.Equal(ElevatedHost.Refused, await ElevatedEntry.RunAsync([.. Args(ElevatedPipe.NewName()), "--extra"], Allowlist([], asked), env));
+        Assert.Equal(ElevatedHost.Refused, await ElevatedEntry.RunAsync(["--pipe", "x", "--op", "fake-op"], Allowlist([], asked), "Fake.App.exe", env));
+        Assert.Equal(ElevatedHost.Refused, await ElevatedEntry.RunAsync([], Allowlist([], asked), "Fake.App.exe", env));
+        Assert.Equal(ElevatedHost.Refused, await ElevatedEntry.RunAsync([.. Args(ElevatedPipe.NewName()), "--extra"], Allowlist([], asked), "Fake.App.exe", env));
         Assert.Empty(asked);   // the allowlist was never even built
         Assert.Empty(env.Folders);
     }
@@ -93,7 +118,7 @@ public sealed class ElevatedEntryTests
         string pipe = ElevatedPipe.NewName();
         await using NamedPipeServerStream server = ElevatedPipe.CreateServer(pipe);
         using CancellationTokenSource limit = new(Wait);
-        Task<int> helper = ElevatedEntry.RunAsync(Args(pipe), Allowlist(log, asked), env, limit.Token);
+        Task<int> helper = ElevatedEntry.RunAsync(Args(pipe), Allowlist(log, asked), "Fake.App.exe", env, limit.Token);
         Assert.Equal(ElevatedHost.Refused, await helper);
         Assert.False(server.IsConnected);   // it never connected to the pipe
         Assert.Empty(asked);
@@ -107,7 +132,7 @@ public sealed class ElevatedEntryTests
         foreach (Exception e in new Exception[] { new InvalidOperationException("odd records"), new DivideByZeroException(), new System.ComponentModel.Win32Exception(5), new OperationCanceledException() })
         {
             Env env = new();
-            int exit = await ElevatedEntry.RunAsync(Args(ElevatedPipe.NewName()), _ => throw e, env);
+            int exit = await ElevatedEntry.RunAsync(Args(ElevatedPipe.NewName()), _ => throw e, "Fake.App.exe", env);
             Assert.Equal(ElevatedHost.Refused, exit);
         }
     }
@@ -121,7 +146,7 @@ public sealed class ElevatedEntryTests
         string pipe = ElevatedPipe.NewName();
         await using NamedPipeServerStream server = ElevatedPipe.CreateServer(pipe);
         using CancellationTokenSource limit = new(Wait);
-        Task<int> helper = ElevatedEntry.RunAsync(Args(pipe), Allowlist(log, asked), env, limit.Token);
+        Task<int> helper = ElevatedEntry.RunAsync(Args(pipe), Allowlist(log, asked), "Fake.App.exe", env, limit.Token);
         await server.WaitForConnectionAsync(limit.Token);
         await ElevatedPipe.WriteLineAsync(server, RequestLine(("userSid", Me)), limit.Token);
         Assert.True(ElevatedMessage.TryReadProgress(await ElevatedPipe.ReadLineAsync(server, limit.Token), out _));
@@ -134,6 +159,55 @@ public sealed class ElevatedEntryTests
     }
 
     [Fact]
+    public async Task AHelperThatFindsAnotherHelperAtWorkTellsItsAppSoAndChangesNothing()
+    {
+        List<string> log = [];
+        Env env = new() { Busy = true };
+        string pipe = ElevatedPipe.NewName();
+        await using NamedPipeServerStream server = ElevatedPipe.CreateServer(pipe);
+        using CancellationTokenSource limit = new(Wait);
+        Task<int> helper = ElevatedEntry.RunAsync(Args(pipe), Allowlist(log), "Fake.App.exe", env, limit.Token);
+        await server.WaitForConnectionAsync(limit.Token);
+        await ElevatedPipe.WriteLineAsync(server, RequestLine(("userSid", Me)), limit.Token);
+        Assert.True(ElevatedMessage.TryReadResult(await ElevatedPipe.ReadLineAsync(server, limit.Token), out ElevatedResult? result));
+        Assert.False(result!.Done);
+        Assert.True(result.Undone);   // nothing was begun, so nothing needs putting back
+        Assert.Equal(ElevatedWhy.Busy, result.Why);
+        Assert.Equal(ElevatedReasons.Say(ElevatedWhy.Busy), result.Reason);
+        Assert.Equal(ElevatedHost.Refused, await helper);
+        Assert.Empty(log);   // the operation was never run
+        Assert.Equal(1, env.LocksTaken);
+    }
+
+    [Fact]
+    public async Task AHelperHoldsTheLockWhileItWorksAndLetsGoWhenItEnds()
+    {
+        TaskCompletionSource gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        Env env = new();
+        string pipe = ElevatedPipe.NewName();
+        await using NamedPipeServerStream server = ElevatedPipe.CreateServer(pipe);
+        using CancellationTokenSource limit = new(Wait);
+        Task<int> helper = ElevatedEntry.RunAsync(Args(pipe), _ => new Dictionary<string, IElevatedOperation> { ["fake-op"] = new Gated(gate.Task) }, "Fake.App.exe", env, limit.Token);
+        await server.WaitForConnectionAsync(limit.Token);
+        await ElevatedPipe.WriteLineAsync(server, RequestLine(("userSid", Me)), limit.Token);
+        Assert.True(ElevatedMessage.TryReadProgress(await ElevatedPipe.ReadLineAsync(server, limit.Token), out _));
+        Assert.Equal((1, 0), (env.LocksTaken, env.LocksReleased));   // still at work: the lock is held
+        gate.SetResult();
+        Assert.True(ElevatedMessage.TryReadResult(await ElevatedPipe.ReadLineAsync(server, limit.Token), out ElevatedResult? result));
+        Assert.True(result!.Done);
+        Assert.Equal(ElevatedHost.Worked, await helper);
+        Assert.Equal((1, 1), (env.LocksTaken, env.LocksReleased));
+    }
+
+    [Fact]
+    public async Task AHelperThatFailsItsOwnChecksNeverTakesTheLock()
+    {
+        Env env = new() { IsAdministrator = false };
+        Assert.Equal(ElevatedHost.Refused, await ElevatedEntry.RunAsync(Args(ElevatedPipe.NewName()), Allowlist([]), "Fake.App.exe", env));
+        Assert.Equal(0, env.LocksTaken);
+    }
+
+    [Fact]
     public async Task AHelperWhosePipeWasNotMadeByTheAppSaysNothingAndDoesNothing()
     {
         List<string> log = [];
@@ -141,7 +215,7 @@ public sealed class ElevatedEntryTests
         string pipe = ElevatedPipe.NewName();
         await using NamedPipeServerStream server = ElevatedPipe.CreateServer(pipe);
         using CancellationTokenSource limit = new(Wait);
-        Task<int> helper = ElevatedEntry.RunAsync(Args(pipe), Allowlist(log), env, limit.Token);
+        Task<int> helper = ElevatedEntry.RunAsync(Args(pipe), Allowlist(log), "Fake.App.exe", env, limit.Token);
         await server.WaitForConnectionAsync(limit.Token);
         try { await ElevatedPipe.WriteLineAsync(server, RequestLine(), limit.Token); }
         catch (IOException) { /* the helper had already gone, which is the point */ }
@@ -157,7 +231,7 @@ public sealed class ElevatedEntryTests
         string pipe = ElevatedPipe.NewName();
         await using NamedPipeServerStream server = ElevatedPipe.CreateServer(pipe);
         using CancellationTokenSource limit = new(Wait);
-        Task<int> helper = ElevatedEntry.RunAsync(Args(pipe, "other-op"), Allowlist(log), env, limit.Token);
+        Task<int> helper = ElevatedEntry.RunAsync(Args(pipe, "other-op"), Allowlist(log), "Fake.App.exe", env, limit.Token);
         await server.WaitForConnectionAsync(limit.Token);
         await ElevatedPipe.WriteLineAsync(server, RequestLine(), limit.Token);   // fake-op is on the allowlist, but the helper was started for other-op
         Assert.Equal(ElevatedHost.Refused, await helper);

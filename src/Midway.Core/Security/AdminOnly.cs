@@ -69,6 +69,88 @@ public static class AdminOnly
     }
 
     /// <summary>
+    /// For a folder that something will be made inside: the folder and every folder above it must pass the looser rule for a parent (others may
+    /// add items, as every user may in ProgramData, but not delete or rename what is inside, change permissions or take ownership), and its owner
+    /// must be Administrators, SYSTEM or TrustedInstaller. Unlike <see cref="CheckChain"/>, the folder itself is not held to the strict rule: a stock
+    /// ProgramData lets every user add folders and fails that one. Returns the first reason, or null.
+    /// </summary>
+    public static string? CheckParentChain(string folder)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(folder);
+        if (!Path.IsPathFullyQualified(folder)) { return $"{folder} is not a full path"; }
+        for (string? one = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder)); one is not null; one = Path.GetDirectoryName(one))
+        {
+            string? reason = CheckPath(one, parent: true);
+            if (reason is not null) { return reason; }
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// What is checked before a program is run as administrator from its folder: the program and every folder above it (<see cref="CheckChain"/>),
+    /// and then everything inside the program's own folder (<see cref="CheckTree"/>), because a library or a settings file that others can change
+    /// beside the program is loaded as administrator too. Returns the first reason, or null.
+    /// </summary>
+    public static string? CheckInstall(string programPath)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(programPath);
+        string? reason = CheckChain(programPath);
+        if (reason is not null) { return reason; }
+        string? folder = Path.GetDirectoryName(Path.GetFullPath(programPath));
+        return folder is null ? $"{programPath} is not in a folder" : CheckTree(folder);
+    }
+
+    /// <summary>The most entries <see cref="CheckTree"/> will look at, and how deep it goes: a folder with more than that is refused, not skipped.</summary>
+    internal const int TreeMostEntries = 20000, TreeMostDepth = 32;
+
+    /// <summary>
+    /// A folder and everything inside it (files and folders, each opened by handle relative to its folder, never following a link) must pass
+    /// <see cref="Check"/>'s rule: owned by Administrators, SYSTEM or TrustedInstaller and changeable by no one else. A file that was moved in keeps
+    /// the permissions it had, so each file is looked at, not just the folder. A link, a file with another name, a node that cannot be read, a
+    /// tree deeper than 32 folders or with more than 20,000 entries is refused. Returns the first reason, or null. Read-only.
+    /// </summary>
+    public static string? CheckTree(string folder)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(folder);
+        if (!Path.IsPathFullyQualified(folder)) { return $"{folder} is not a full path"; }
+        string full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
+        string? notLocal = SafeFs.NotLocalReason(full);
+        if (notLocal is not null) { return notLocal; }
+        try
+        {
+            using SafeNode root = SafeFs.OpenRoot(full, directory: true);
+            int seen = 0;
+            return Walk(root, full, 0, ref seen);
+        }
+        catch (UnsafePathException e)
+        {
+            return e.Message;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return $"{folder} cannot be checked: {e.Message}";
+        }
+
+        static string? Walk(SafeNode node, string what, int depth, ref int seen)
+        {
+            string? reason = CheckDescriptor(what, SafeFs.GetSecurity(node));
+            if (reason is not null) { return reason; }
+            if (!node.IsDirectory) { return null; }
+            if (depth >= TreeMostDepth) { return $"{what} is more than {TreeMostDepth} folders deep"; }
+            foreach (SafeEntry entry in SafeFs.ListChildren(node))
+            {
+                string path = Path.Combine(what, entry.Name);
+                if (entry.IsLink) { return $"{path} is a link"; }
+                if (++seen > TreeMostEntries) { return $"{what} holds more than {TreeMostEntries} items"; }
+                using SafeNode child = SafeFs.OpenChild(node, entry.Name, entry.IsDirectory);
+                reason = Walk(child, path, depth + 1, ref seen);
+                if (reason is not null) { return reason; }
+            }
+            return null;
+        }
+    }
+
+    /// <summary>
     /// Makes a folder with Administrators and SYSTEM permissions set at creation (no moment when it exists with
     /// inherited ones) and owned by Administrators. The parent must exist and not be a link. Fails if the folder is
     /// already there: a folder another account made first must never be used (issue #121). The parents are not

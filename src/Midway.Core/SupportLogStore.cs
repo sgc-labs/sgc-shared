@@ -116,15 +116,15 @@ public sealed class SupportLogStore : ISupportStore
     }
 
     /// <summary>The child if it is there (never a link); otherwise made, with its permissions set at creation.</summary>
-    private static SafeNode OpenOrCreate(SafeNode parent, string name, bool directory, string sddl, SafeAccess access)
+    internal static SafeNode OpenOrCreate(SafeNode parent, string name, bool directory, string? sddl, SafeAccess access, bool exclusive = false)
     {
         try
         {
-            return SafeFs.OpenChild(parent, name, directory, access);
+            return SafeFs.OpenChild(parent, name, directory, access, exclusive);
         }
         catch (Exception e) when (e is not UnsafePathException && e is IOException { InnerException: System.ComponentModel.Win32Exception { NativeErrorCode: ErrorFileNotFound or ErrorPathNotFound } })
         {
-            return SafeFs.CreateChild(parent, name, directory, SafeFs.FromSddl(sddl));
+            return SafeFs.CreateChild(parent, name, directory, sddl is null ? null : SafeFs.FromSddl(sddl), exclusive);
         }
     }
 }

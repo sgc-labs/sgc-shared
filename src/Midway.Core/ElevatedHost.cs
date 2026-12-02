@@ -33,10 +33,11 @@ public static class ElevatedHost
     /// <param name="rule">Who may have made the pipe, and the one account a request may name.</param>
     /// <param name="cancel">Cancelled when the helper is told to stop.</param>
     /// <param name="log">The support log: what the helper did and why it did nothing, in the log's closed vocabulary (see <see cref="ISupportLog"/>); none when left out.</param>
-    public static Task<int> RunAsync(string pipeName, IReadOnlyDictionary<string, IElevatedOperation> operations, string expectedOp, IElevatedPeerRule rule, CancellationToken cancel, ISupportLog? log = null) =>
-        RunAsync(pipeName, operations, expectedOp, rule, TalkWithin, cancel, log);
+    /// <param name="busy">True when another helper holds the one-at-a-time lock (<see cref="HelperLock"/>): the request is read and answered with the reason <see cref="ElevatedWhy.Busy"/>, and nothing is done.</param>
+    public static Task<int> RunAsync(string pipeName, IReadOnlyDictionary<string, IElevatedOperation> operations, string expectedOp, IElevatedPeerRule rule, CancellationToken cancel, ISupportLog? log = null, bool busy = false) =>
+        RunAsync(pipeName, operations, expectedOp, rule, TalkWithin, cancel, log, busy);
 
-    internal static async Task<int> RunAsync(string pipeName, IReadOnlyDictionary<string, IElevatedOperation> operations, string expectedOp, IElevatedPeerRule rule, TimeSpan talkWithin, CancellationToken cancel, ISupportLog? log = null)
+    internal static async Task<int> RunAsync(string pipeName, IReadOnlyDictionary<string, IElevatedOperation> operations, string expectedOp, IElevatedPeerRule rule, TimeSpan talkWithin, CancellationToken cancel, ISupportLog? log = null, bool busy = false)
     {
         ArgumentNullException.ThrowIfNull(operations);
         ArgumentNullException.ThrowIfNull(expectedOp);
@@ -77,6 +78,13 @@ public static class ElevatedHost
                 log.Refused(line is null ? SupportRefusal.NoRequest : SupportRefusal.RequestNotUnderstood);
                 await Say(pipe, new ElevatedResult(false, ElevatedRunner.NotUnderstood, Undone: true), talkWithin, cancel).ConfigureAwait(false);
                 return Refused;
+            }
+            if (busy)
+            {
+                refusedAlready = true;
+                log.Refused(SupportRefusal.Busy);
+                await Say(pipe, new ElevatedResult(false, ElevatedReasons.Say(ElevatedWhy.Busy), Undone: true, ElevatedWhy.Busy), talkWithin, cancel).ConfigureAwait(false);
+                return Refused;   // nothing was begun: another helper is at work on the same proxy
             }
             started = true;
             result = await ElevatedRunner.RunAsync(operations[request.Op], request, progress => Say(pipe, ElevatedMessage.ToLine(progress), talkWithin, cancel), cancel, log).ConfigureAwait(false);

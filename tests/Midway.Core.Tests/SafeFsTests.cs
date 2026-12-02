@@ -417,15 +417,66 @@ public sealed class SafeFsTests
     }
 
     [Fact]
-    public void ATreeDeeperThanTheLimitIsRefusedNotWalkedUntilTheStackRunsOut()
+    public void ATreeDeeperThanTheOldLimitIsDeletedWithoutRecursionButASecurityWalkStillRefusesIt()
     {
+        // A compromised proxy may write its own data folder: a tree nested past the old limit of 64 must not make a removal fail for ever.
         using TestFolder folder = new();
         string deep = folder.Path;
-        for (int i = 0; i < 70; i++) { deep = Path.Combine(deep, "d"); }
+        for (int i = 0; i < 300; i++) { deep = Path.Combine(deep, "d"); }
         Directory.CreateDirectory(@"\\?\" + deep);
+        File.WriteAllText(@"\\?\" + Path.Combine(deep, "leaf.txt"), "x");
         using SafeNode root = SafeFs.OpenRoot(folder.Path, directory: true, SafeAccess.Delete | SafeAccess.SetSecurity);
-        Assert.Contains("levels deep", Assert.Throws<IOException>(() => SafeFs.DeleteTree(root, includeSelf: false)).Message, StringComparison.Ordinal);
         Assert.Contains("levels deep", Assert.Throws<IOException>(() => SafeFs.SetSecurityTree(root, folder.Path, (_, d) => OwnerSddl(d ? "OICI" : string.Empty))).Message, StringComparison.Ordinal);
+        SafeFs.DeleteTree(root, includeSelf: false);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(folder.Path));   // all 300 folders and the file in the last one are gone
+    }
+
+    [Fact]
+    public async Task ReplacingAFilesContentNeverEmptiesItFirst()
+    {
+        // A kill, a power loss or a full disk part-way through a rewrite must not leave the file empty or short: its length never drops below the shorter of the two.
+        using TestFolder folder = new();
+        byte[] old = new byte[48 * 1024 * 1024], fresh = new byte[48 * 1024 * 1024];
+        Array.Fill(old, (byte)'o');
+        Array.Fill(fresh, (byte)'n');
+        string path = folder.Combine("big.bin");
+        File.WriteAllBytes(path, old);
+        long lowest = long.MaxValue;
+        using (SafeNode parent = SafeFs.OpenRoot(folder.Path, directory: true))
+        using (SafeNode file = SafeFs.OpenChild(parent, "big.bin", directory: false, SafeAccess.ReadWrite))
+        {
+            using CancellationTokenSource stop = new();
+            using ManualResetEventSlim watching = new();
+            Task watcher = Task.Run(() =>
+            {
+                FileInfo info = new(path);
+                while (!stop.IsCancellationRequested)
+                {
+                    info.Refresh();
+                    lowest = Math.Min(lowest, info.Length);
+                    watching.Set();
+                }
+            });
+            Assert.True(watching.Wait(TimeSpan.FromSeconds(10)));   // writing starts only once the length is being watched
+            SafeFs.ReplaceAll(file, fresh);
+            stop.Cancel();
+            await watcher;
+        }
+        Assert.Equal(fresh.Length, lowest);
+        Assert.Equal(fresh, File.ReadAllBytes(path));
+    }
+
+    [Fact]
+    public void ReplacingWithShorterContentCutsTheFileToTheNewLength()
+    {
+        using TestFolder folder = new();
+        File.WriteAllText(folder.Combine("f.txt"), "a much longer old content");
+        using (SafeNode parent = SafeFs.OpenRoot(folder.Path, directory: true))
+        using (SafeNode file = SafeFs.OpenChild(parent, "f.txt", directory: false, SafeAccess.ReadWrite))
+        {
+            SafeFs.ReplaceAll(file, "new"u8);
+        }
+        Assert.Equal("new", File.ReadAllText(folder.Combine("f.txt")));
     }
 
     [NotElevatedFact]
