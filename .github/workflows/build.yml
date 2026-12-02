@@ -10,8 +10,10 @@ name: Build
 # one that changes any other file as well still builds. Two checks scan every tracked file (the
 # personal-data step below and Test-Midway's old-name check): a push of only these paths skips
 # them, and the next run that does start still catches anything, as they scan the whole tree. Tests read README.txt, README.md, THIRD-PARTY-NOTICES.md,
-# LICENSE, assets\logo\mark.svg, assets\logo\src\*.txt and every .ps1 under assets (the
-# copyright check), so none of those is listed. Run it by hand (workflow_dispatch) at any time.
+# LICENSE, assets\logo-midway\mark.svg, assets\logo-midway\src\*.txt and every .ps1 under assets (the
+# copyright check), so none of those is listed. Midway.ico is not listed either: Midway.App
+# builds it in (assets\logo-midway\Midway.ico), so a change to it starts a run; the other apps'
+# .ico files are not built into anything. Run it by hand (workflow_dispatch) at any time.
 on:
   push:
     branches: [main]
@@ -21,9 +23,10 @@ on:
       - 'assets/**/*.md'
       - 'assets/**/*.png'
       - 'assets/**/*.html'
-      - 'assets/**/*.ico'
-      - 'assets/logo/lockup*.svg'
-      - 'assets/logo/mark-*.svg'
+      - 'assets/logo-malp/*.ico'
+      - 'assets/logo-pj/*.ico'
+      - 'assets/logo-midway/lockup*.svg'
+      - 'assets/logo-midway/mark-*.svg'
       - 'assets/logo-malp/**/*.svg'
       - 'assets/logo-malp/src/**'
       - 'assets/logo-pj/**/*.svg'

@@ -18,15 +18,14 @@
 !/Midway.vbs
 !/README.txt
 !/README.md
-!/Midway.ico
 !/LICENSE
 !/THIRD-PARTY-NOTICES.md
 !/CLAUDE.md
 
 !/assets/
 /assets/*
-!/assets/logo/
-!/assets/logo/**
+!/assets/logo-midway/
+!/assets/logo-midway/**
 !/assets/logo-malp/
 !/assets/logo-malp/**
 !/assets/logo-pj/
