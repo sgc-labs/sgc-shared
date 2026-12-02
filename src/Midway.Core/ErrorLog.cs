@@ -34,6 +34,7 @@ public sealed class ErrorLog
     private readonly Func<DateTime> _now;
     private readonly Dictionary<string, DateTime> _loggedAt = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _gate = new();
+    private readonly Func<bool>? _keep;
     private string _lastError = "";
 
     /// <param name="appDir">The app folder errors.log goes in (<see cref="DefaultAppDir"/> for the app);
@@ -41,11 +42,14 @@ public sealed class ErrorLog
     /// empty or relative one, failures are still kept in <see cref="LastError"/> but no file is
     /// written, so the log never lands in whatever folder the process happens to start in.</param>
     /// <param name="now">The local time; the system clock when left out.</param>
-    public ErrorLog(string appDir, Func<DateTime>? now = null)
+    /// <param name="keep">Asked before each line is written (issue #163): while it answers false nothing goes to the file, and the failure is
+    /// kept in <see cref="LastError"/> only. Left out, the log is always kept.</param>
+    public ErrorLog(string appDir, Func<DateTime>? now = null, Func<bool>? keep = null)
     {
         ArgumentNullException.ThrowIfNull(appDir);
         AppDir = appDir;
         _now = now ?? (() => DateTime.Now);
+        _keep = keep;
     }
 
     /// <summary>
@@ -98,6 +102,7 @@ public sealed class ErrorLog
                 string msg = where + ": " + message;
                 _lastError = now.ToString("HH:mm:ss", CultureInfo.CurrentCulture) + " " + msg;
                 if (!Path.IsPathFullyQualified(AppDir)) { return; }       // never a file in the current folder
+                if (_keep is not null && !_keep()) { return; }            // the privacy switch is off (#163): memory only
                 if (_loggedAt.TryGetValue(where, out DateTime at) && now - at < Interval) { return; }
                 _loggedAt[where] = now;
                 Directory.CreateDirectory(AppDir);
