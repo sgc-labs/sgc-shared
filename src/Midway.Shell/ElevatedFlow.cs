@@ -15,11 +15,12 @@ public static class ElevatedFlow
     /// <param name="owner">The window it belongs to, or null.</param>
     /// <param name="run">Does the run, calling the callback for each progress message (from any thread).</param>
     /// <param name="cancel">Cancelled when the app is closing.</param>
+    /// <param name="appName">The app's name, which is the window's title (so the person knows whose window it is); the plain "Working" when omitted.</param>
     /// <returns>What the run came to.</returns>
-    public static async Task<ElevatedOutcome> RunAsync(Window? owner, Func<Action<ElevatedProgress>, CancellationToken, Task<ElevatedOutcome>> run, CancellationToken cancel)
+    public static async Task<ElevatedOutcome> RunAsync(Window? owner, Func<Action<ElevatedProgress>, CancellationToken, Task<ElevatedOutcome>> run, CancellationToken cancel, string? appName = null)
     {
         ArgumentNullException.ThrowIfNull(run);
-        ProgressWindow window = new();
+        ProgressWindow window = string.IsNullOrWhiteSpace(appName) ? new() : new(appName);
         if (owner is { IsVisible: true }) { window.Owner = owner; }
         window.Show();
         try

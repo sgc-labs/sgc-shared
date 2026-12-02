@@ -22,6 +22,15 @@ public partial class ProgressWindow : Window
         Show(_model);
     }
 
+    /// <summary>Creates the window titled with the app's name, so the person knows whose window it is (the plain "Working" is for an app that gives none).</summary>
+    /// <param name="appName">The app's name.</param>
+    public ProgressWindow(string appName)
+        : this()
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(appName);
+        Title = appName;
+    }
+
     /// <summary>A step was announced (call on the window's thread).</summary>
     public void Step(ElevatedProgress progress)
     {
