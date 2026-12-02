@@ -1,0 +1,122 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 SGC Labs contributors
+using System.Windows;
+using System.Windows.Controls;
+
+namespace Midway.Shell;
+
+/// <summary>
+/// A footer row (issue #191): the first child at the start, the rest (the buttons) at the end, all on one line while they fit. When
+/// they do not (a long translation, bigger text, a narrow window) the first child keeps its line and the buttons go on the lines
+/// below it, still at the end, wrapping among themselves. Nothing is ever cut off, whatever the labels say. A collapsed child takes no room.
+/// </summary>
+public sealed class EdgeRow : Panel
+{
+    /// <summary>The space between the children, across and down.</summary>
+    public static readonly DependencyProperty GapProperty =
+        DependencyProperty.Register(nameof(Gap), typeof(double), typeof(EdgeRow),
+            new FrameworkPropertyMetadata(10.0, FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsArrange), v => v is double d && d >= 0);
+
+    /// <summary>The space between the children, across and down.</summary>
+    public double Gap
+    {
+        get => (double)GetValue(GapProperty);
+        set => SetValue(GapProperty, value);
+    }
+
+    private bool _stacked;
+    private List<List<UIElement>> _lines = [];
+
+    private IEnumerable<UIElement> Shown => InternalChildren.Cast<UIElement>().Where(c => c.Visibility != Visibility.Collapsed);
+
+    /// <inheritdoc />
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        UIElement[] shown = [.. Shown];
+        foreach (UIElement child in InternalChildren) { child.Measure(new Size(double.PositiveInfinity, availableSize.Height)); }
+        if (shown.Length == 0) { _stacked = false; _lines = []; return new Size(0, 0); }
+
+        UIElement first = shown[0];
+        UIElement[] rest = shown[1..];
+        double gap = Gap;
+        double across = first.DesiredSize.Width + rest.Sum(c => gap + c.DesiredSize.Width);
+        _stacked = !double.IsInfinity(availableSize.Width) && across > availableSize.Width + 0.01 && rest.Length > 0;
+        if (!_stacked)
+        {
+            _lines = [[.. shown]];
+            return new Size(across, shown.Max(c => c.DesiredSize.Height));
+        }
+
+        // the first child gets the whole line, so what it says wraps at the window's edge, not where the buttons would have been
+        first.Measure(new Size(availableSize.Width, availableSize.Height));
+        _lines = [[first]];
+        double width = first.DesiredSize.Width;
+        double height = first.DesiredSize.Height;
+        List<UIElement> line = [];
+        double used = 0;
+        foreach (UIElement child in rest)
+        {
+            child.Measure(new Size(availableSize.Width, availableSize.Height));
+            double need = child.DesiredSize.Width + (line.Count > 0 ? gap : 0);
+            if (line.Count > 0 && used + need > availableSize.Width + 0.01)
+            {
+                _lines.Add(line);
+                height += gap + line.Max(c => c.DesiredSize.Height);
+                width = Math.Max(width, used);
+                line = [];
+                used = 0;
+                need = child.DesiredSize.Width;
+            }
+            line.Add(child);
+            used += need;
+        }
+        _lines.Add(line);
+        height += gap + line.Max(c => c.DesiredSize.Height);
+        width = Math.Max(width, used);
+        return new Size(Math.Min(width, availableSize.Width), height);
+    }
+
+    /// <inheritdoc />
+    protected override Size ArrangeOverride(Size finalSize)
+    {
+        foreach (UIElement child in InternalChildren.Cast<UIElement>().Where(c => c.Visibility == Visibility.Collapsed)) { child.Arrange(new Rect(0, 0, 0, 0)); }
+        if (_lines.Count == 0) { return finalSize; }
+        double gap = Gap;
+        if (!_stacked)
+        {
+            List<UIElement> all = _lines[0];
+            double rowHeight = all.Max(c => c.DesiredSize.Height);
+            all[0].Arrange(new Rect(0, rowHeight - all[0].DesiredSize.Height, all[0].DesiredSize.Width, all[0].DesiredSize.Height));
+            double right = finalSize.Width;
+            for (int i = all.Count - 1; i >= 1; i--)   // the last child is flush with the end
+            {
+                UIElement child = all[i];
+                right -= child.DesiredSize.Width;
+                child.Arrange(new Rect(right, rowHeight - child.DesiredSize.Height, child.DesiredSize.Width, child.DesiredSize.Height));
+                right -= gap;
+            }
+            return finalSize;
+        }
+
+        double y = 0;
+        UIElement first = _lines[0][0];
+        first.Arrange(new Rect(0, y, finalSize.Width, first.DesiredSize.Height));
+        y += first.DesiredSize.Height;
+        foreach (List<UIElement> line in _lines.Skip(1))
+        {
+            double lineHeight = line.Max(c => c.DesiredSize.Height);
+            double right = finalSize.Width;
+            y += gap;
+            for (int i = line.Count - 1; i >= 0; i--)
+            {
+                UIElement child = line[i];
+                double width = Math.Min(child.DesiredSize.Width, finalSize.Width);
+                right -= width;
+                child.Arrange(new Rect(right, y + (lineHeight - child.DesiredSize.Height), width, child.DesiredSize.Height));
+                right -= gap;
+            }
+            y += lineHeight;
+        }
+        return finalSize;
+    }
+}

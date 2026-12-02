@@ -1,0 +1,465 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 SGC Labs contributors
+using System.ComponentModel;
+using System.Globalization;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Security;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Media;
+using Microsoft.Win32;
+using Microsoft.Win32.SafeHandles;
+
+namespace Midway.Shell;
+
+/// <summary>
+/// Follows Windows' Settings &gt; Accessibility &gt; Text size (issue #191). WPF does not: a person who raises it finds the app's text
+/// unchanged. Windows keeps the choice per user as a percentage (100 to 225) in
+/// <c>HKCU\Software\Microsoft\Accessibility\TextScaleFactor</c>; it is only ever read here, never written. A window says which of its
+/// sizes are for text (<see cref="FontSizeProperty"/>, <see cref="LineHeightProperty"/>, <see cref="WidthProperty"/>, <see cref="ZoomProperty"/>)
+/// and they follow the setting at once, while the app runs; <see cref="GrowsProperty"/> lets a window itself grow to hold the bigger text,
+/// never past the screen.
+/// </summary>
+public static class TextScale
+{
+    /// <summary>The smallest setting Windows offers, in percent: the text as designed.</summary>
+    public const int MinPercent = 100;
+
+    /// <summary>The largest setting Windows offers, in percent.</summary>
+    public const int MaxPercent = 225;
+
+    /// <summary>The key Windows keeps the setting in, under the current user.</summary>
+    internal const string KeyPath = @"Software\Microsoft\Accessibility";
+
+    /// <summary>The value Windows keeps the setting in: a DWORD, 100 to 225.</summary>
+    internal const string ValueName = "TextScaleFactor";
+
+    /// <summary>How much of the extra size a window gives to its own width and height, as against its text: half, so the window stays a window.</summary>
+    private const double GrowShare = 0.5;
+
+    /// <summary>The most of the screen's working area a window takes when it grows.</summary>
+    private const double ScreenShare = 0.92;
+
+    /// <summary>Set to a size in points to make an element's text that size at 100%, and bigger when Windows' Text size is.</summary>
+    public static readonly DependencyProperty FontSizeProperty =
+        DependencyProperty.RegisterAttached("FontSize", typeof(double), typeof(TextScale), new PropertyMetadata(0.0, OnFontSizeChanged));
+
+    /// <summary>Set to a line height to make an element's lines that tall at 100%, and taller when Windows' Text size is bigger.</summary>
+    public static readonly DependencyProperty LineHeightProperty =
+        DependencyProperty.RegisterAttached("LineHeight", typeof(double), typeof(TextScale), new PropertyMetadata(0.0, OnLineHeightChanged));
+
+    /// <summary>Set to a width for an element that is as wide as some text (a box for a number): wider when Windows' Text size is bigger.</summary>
+    public static readonly DependencyProperty WidthProperty =
+        DependencyProperty.RegisterAttached("Width", typeof(double), typeof(TextScale), new PropertyMetadata(0.0, OnWidthChanged));
+
+    /// <summary>Set to true on a shape or picture that sits beside text and should stay in proportion to it (the state mark by the headline).</summary>
+    public static readonly DependencyProperty ZoomProperty =
+        DependencyProperty.RegisterAttached("Zoom", typeof(bool), typeof(TextScale), new PropertyMetadata(false, OnZoomChanged));
+
+    /// <summary>Set to true on a window to make it grow with the text size, never past the screen, and shrink back.</summary>
+    public static readonly DependencyProperty GrowsProperty =
+        DependencyProperty.RegisterAttached("Grows", typeof(bool), typeof(TextScale), new PropertyMetadata(false, OnGrowsChanged));
+
+    private static readonly List<WeakReference<Source>> s_sources = [];
+    private static readonly Lock s_lock = new();
+    private static int s_percent = -1;
+
+    [ThreadStatic]
+    private static int? s_forced;
+
+    /// <summary>What reads the setting (the registry; the tests swap it). Returns percent.</summary>
+    internal static Func<int> Reader { get; set; } = ReadSetting;
+
+    /// <summary>The setting now, in percent, 100 to 225. 100 when Windows has none (the person never changed it).</summary>
+    public static int Percent
+    {
+        get
+        {
+            if (s_forced is { } forced) { return forced; }
+            lock (s_lock)
+            {
+                if (s_percent < 0) { s_percent = Clamp(Reader()); }
+                return s_percent;
+            }
+        }
+    }
+
+    /// <summary>The setting now as a factor: 1.0 to 2.25.</summary>
+    public static double Factor => Percent / 100.0;
+
+    /// <summary>How much bigger a window is made for a text factor: half of what the text grew by.</summary>
+    /// <param name="factor">1.0 to 2.25.</param>
+    public static double GrowthFor(double factor) => 1 + ((Math.Clamp(factor, 1.0, MaxPercent / 100.0) - 1) * GrowShare);
+
+    /// <summary>A setting held to what Windows offers.</summary>
+    /// <param name="percent">Any number.</param>
+    public static int Clamp(int percent) => Math.Clamp(percent, MinPercent, MaxPercent);
+
+    /// <summary>The setting as Windows keeps it: a number in the registry. Anything else (nothing, text, a number out of range) is held to 100 to 225, or 100.</summary>
+    /// <param name="stored">What the registry holds, or null.</param>
+    public static int Parse(object? stored) => stored is int number ? Clamp(number) : MinPercent;
+
+    /// <summary>The setting in the registry (under the current user, read only), or 100 if it cannot be read.</summary>
+    public static int ReadSetting() => ReadSetting(KeyPath);
+
+    /// <summary>The setting under another key (for the tests, which never touch the real one).</summary>
+    /// <param name="keyPath">The key under the current user.</param>
+    internal static int ReadSetting(string keyPath)
+    {
+        try
+        {
+            using RegistryKey? key = Registry.CurrentUser.OpenSubKey(keyPath);
+            return Parse(key?.GetValue(ValueName));
+        }
+        catch (Exception e) when (e is SecurityException or UnauthorizedAccessException or IOException or ArgumentException)
+        {
+            return MinPercent;
+        }
+    }
+
+    /// <summary>
+    /// Reads the setting again and, if it changed, tells every window that follows it. Called when Windows says its settings changed
+    /// and when its registry key does; cheap, and safe from any thread.
+    /// </summary>
+    public static void Refresh()
+    {
+        int now = Clamp(Reader());
+        Source[] listening;
+        lock (s_lock)
+        {
+            if (now == s_percent) { return; }
+            s_percent = now;
+            s_sources.RemoveAll(w => !w.TryGetTarget(out _));
+            listening = [.. s_sources.Select(w => w.TryGetTarget(out Source? s) ? s : null).OfType<Source>()];
+        }
+        foreach (Source source in listening) { source.Post(); }
+    }
+
+    /// <summary>Starts listening for Windows changing the setting while the app runs (once; there is nothing to stop).</summary>
+    public static void Watch() => Watcher.Start();
+
+    /// <summary>Makes the element's text <paramref name="points"/> at 100%.</summary>
+    /// <param name="element">The element.</param>
+    /// <param name="points">The size at 100%.</param>
+    public static void SetFontSize(DependencyObject element, double points)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        element.SetValue(FontSizeProperty, points);
+    }
+
+    /// <summary>The size an element's text has at 100%, or 0 if it does not follow.</summary>
+    /// <param name="element">The element.</param>
+    public static double GetFontSize(DependencyObject element)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        return (double)element.GetValue(FontSizeProperty);
+    }
+
+    /// <summary>Makes the element's lines <paramref name="height"/> tall at 100%.</summary>
+    /// <param name="element">The element.</param>
+    /// <param name="height">The line height at 100%.</param>
+    public static void SetLineHeight(DependencyObject element, double height)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        element.SetValue(LineHeightProperty, height);
+    }
+
+    /// <summary>The line height at 100%, or 0.</summary>
+    /// <param name="element">The element.</param>
+    public static double GetLineHeight(DependencyObject element)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        return (double)element.GetValue(LineHeightProperty);
+    }
+
+    /// <summary>Makes the element <paramref name="width"/> wide at 100%.</summary>
+    /// <param name="element">The element.</param>
+    /// <param name="width">The width at 100%.</param>
+    public static void SetWidth(DependencyObject element, double width)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        element.SetValue(WidthProperty, width);
+    }
+
+    /// <summary>The width at 100%, or 0.</summary>
+    /// <param name="element">The element.</param>
+    public static double GetWidth(DependencyObject element)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        return (double)element.GetValue(WidthProperty);
+    }
+
+    /// <summary>Makes the element stay in proportion to the text (or not).</summary>
+    /// <param name="element">The element.</param>
+    /// <param name="value">True to follow the text size.</param>
+    public static void SetZoom(DependencyObject element, bool value)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        element.SetValue(ZoomProperty, value);
+    }
+
+    /// <summary>Whether the element stays in proportion to the text.</summary>
+    /// <param name="element">The element.</param>
+    public static bool GetZoom(DependencyObject element)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        return (bool)element.GetValue(ZoomProperty);
+    }
+
+    /// <summary>Makes the window grow with the text size (or not).</summary>
+    /// <param name="element">The window.</param>
+    /// <param name="value">True to grow.</param>
+    public static void SetGrows(DependencyObject element, bool value)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        element.SetValue(GrowsProperty, value);
+    }
+
+    /// <summary>Whether the window grows with the text size.</summary>
+    /// <param name="element">The window.</param>
+    public static bool GetGrows(DependencyObject element)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        return (bool)element.GetValue(GrowsProperty);
+    }
+
+    /// <summary>For the tests: answers as if Windows' Text size were <paramref name="percent"/>, on this thread, until the result is disposed.</summary>
+    /// <param name="percent">100 to 225.</param>
+    internal static IDisposable Force(int percent)
+    {
+        int? before = s_forced;
+        s_forced = Clamp(percent);
+        Source.Instance.Changed();
+        return new Undo(() =>
+        {
+            s_forced = before;
+            Source.Instance.Changed();
+        });
+    }
+
+    private static void Bind(DependencyObject element, DependencyProperty property, double design)
+    {
+        if (design <= 0)
+        {
+            BindingOperations.ClearBinding(element, property);
+            return;
+        }
+        _ = BindingOperations.SetBinding(element, property, new Binding(nameof(Source.Value))
+        {
+            Source = Source.Instance,
+            Mode = BindingMode.OneWay,
+            Converter = Times.Instance,
+            ConverterParameter = design,
+        });
+    }
+
+    private static void OnFontSizeChanged(DependencyObject element, DependencyPropertyChangedEventArgs e) =>
+        Bind(element, System.Windows.Documents.TextElement.FontSizeProperty, (double)e.NewValue);
+
+    private static void OnLineHeightChanged(DependencyObject element, DependencyPropertyChangedEventArgs e) =>
+        Bind(element, TextBlock.LineHeightProperty, (double)e.NewValue);
+
+    private static void OnWidthChanged(DependencyObject element, DependencyPropertyChangedEventArgs e) =>
+        Bind(element, FrameworkElement.WidthProperty, (double)e.NewValue);
+
+    private static void OnZoomChanged(DependencyObject element, DependencyPropertyChangedEventArgs e)
+    {
+        if (element is not FrameworkElement shape) { return; }
+        if ((bool)e.NewValue)
+        {
+            ScaleTransform zoom = new();
+            foreach (DependencyProperty axis in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty })
+            {
+                _ = BindingOperations.SetBinding(zoom, axis, new Binding(nameof(Source.Value)) { Source = Source.Instance, Mode = BindingMode.OneWay });
+            }
+            shape.LayoutTransform = zoom;
+        }
+        else
+        {
+            shape.LayoutTransform = Transform.Identity;
+        }
+    }
+
+    private static void OnGrowsChanged(DependencyObject element, DependencyPropertyChangedEventArgs e)
+    {
+        if (element is Window window && (bool)e.NewValue) { _ = new Grower(window); }
+    }
+
+    private static void Register(Source source)
+    {
+        lock (s_lock) { s_sources.Add(new WeakReference<Source>(source)); }
+        Watcher.Start();
+    }
+
+    /// <summary>The one object every following element binds to, one per UI thread (it passes the change on to that thread).</summary>
+    private sealed class Source : INotifyPropertyChanged
+    {
+        [ThreadStatic]
+        private static Source? s_instance;
+
+        private readonly System.Windows.Threading.Dispatcher _dispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher;
+
+        private Source() => Register(this);
+
+        internal static Source Instance => s_instance ??= new Source();
+
+        public event PropertyChangedEventHandler? PropertyChanged;
+
+#pragma warning disable CA1822 // a binding reads an instance property
+        /// <summary>The factor, 1.0 to 2.25.</summary>
+        public double Value => Factor;
+#pragma warning restore CA1822
+
+        internal void Changed() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Value)));
+
+        /// <summary>Says it changed, on this source's own thread, from any thread.</summary>
+        internal void Post()
+        {
+            if (_dispatcher.HasShutdownStarted) { return; }
+            _ = _dispatcher.InvokeAsync(Changed);
+        }
+    }
+
+    private sealed class Times : IValueConverter
+    {
+        internal static readonly Times Instance = new();
+
+        public object Convert(object value, Type targetType, object parameter, CultureInfo culture) =>
+            Math.Round((double)value * (double)parameter, 2);
+
+        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
+    }
+
+    private sealed class Undo(Action undo) : IDisposable
+    {
+        public void Dispose() => undo();
+    }
+
+    /// <summary>Makes a window as big as its text needs, and follows the text size while it is open.</summary>
+    private sealed class Grower
+    {
+        private readonly Window _window;
+        private double _applied = 1.0;
+
+        internal Grower(Window window)
+        {
+            _window = window;
+            if (window.IsInitialized) { Start(); }
+            else { window.Initialized += (_, _) => Start(); }   // after every attribute of the window is read: its width may come after this one
+        }
+
+        private void Start()
+        {
+            Apply();
+            // the window holds this through Closed, so the (weak) listener lives as long as the window does
+            PropertyChangedEventManager.AddHandler(Source.Instance, OnChanged, nameof(Source.Value));
+            _window.Closed += OnClosed;
+        }
+
+        private void OnClosed(object? sender, EventArgs e)
+        {
+            _window.Closed -= OnClosed;
+            PropertyChangedEventManager.RemoveHandler(Source.Instance, OnChanged, nameof(Source.Value));
+        }
+
+        private void OnChanged(object? sender, PropertyChangedEventArgs e) => Apply();
+
+        private void Apply()
+        {
+            double growth = GrowthFor(Factor);
+            double ratio = growth / _applied;
+            _applied = growth;
+            Rect area = SystemParameters.WorkArea;
+            double most = Math.Max(0, ScreenShare * area.Height);
+            double widest = Math.Max(0, ScreenShare * area.Width);
+            if (Math.Abs(ratio - 1.0) < 0.0001) { return; }
+            _window.MinHeight = Math.Min(_window.MinHeight * ratio, most);   // first, so the height below is held to the new minimum
+            if (!double.IsNaN(_window.Width)) { _window.Width = Math.Clamp(_window.Width * ratio, _window.MinWidth, Math.Max(_window.MinWidth, widest)); }
+            if (!double.IsNaN(_window.Height)) { _window.Height = Math.Clamp(_window.Height * ratio, _window.MinHeight, Math.Max(_window.MinHeight, most)); }
+        }
+    }
+
+    /// <summary>Hears Windows change the setting: its registry key, and its general "settings changed" message.</summary>
+    internal sealed class Watcher : IDisposable
+    {
+        private const uint NotifyLastSet = 0x4;
+        private const uint NotifyName = 0x1;
+
+        private static Watcher? s_instance;
+
+        private readonly string _keyPath;
+        private readonly Action _changed;
+        private readonly TimeSpan _retry;
+        private readonly ManualResetEvent _stop = new(false);
+        private readonly Thread _thread;
+
+        /// <summary>Watches <paramref name="keyPath"/> under the current user; the key may not exist yet (it is made when the person first changes anything in Accessibility).</summary>
+        /// <param name="keyPath">The key.</param>
+        /// <param name="changed">Called on a worker thread when something under it was set, and about every <paramref name="retry"/> while the key does not exist.</param>
+        /// <param name="retry">How often to look for a key that is not there yet.</param>
+        internal Watcher(string keyPath, Action changed, TimeSpan retry)
+        {
+            (_keyPath, _changed, _retry) = (keyPath, changed, retry);
+            _thread = new Thread(Run) { IsBackground = true, Name = "Text size watcher" };
+            _thread.Start();
+        }
+
+        internal static void Start()
+        {
+            lock (s_lock)
+            {
+                if (s_instance is not null) { return; }
+                s_instance = new Watcher(KeyPath, Refresh, TimeSpan.FromSeconds(5));
+                SystemEvents.UserPreferenceChanged += (_, _) => Refresh();
+            }
+        }
+
+        /// <summary>Stops watching and waits for the worker to end.</summary>
+        public void Dispose()
+        {
+            _ = _stop.Set();
+            _ = _thread.Join(TimeSpan.FromSeconds(5));
+            _stop.Dispose();
+        }
+
+        private void Run()
+        {
+            using ManualResetEvent changed = new(false);
+            while (!_stop.WaitOne(0))
+            {
+                try
+                {
+                    using RegistryKey? key = Registry.CurrentUser.OpenSubKey(_keyPath);
+                    if (key is null)
+                    {
+                        _changed();   // not there yet: look at the setting anyway, then try the key again
+                        if (_stop.WaitOne(_retry)) { return; }
+                        continue;
+                    }
+                    _ = changed.Reset();
+                    if (NativeMethods.RegNotifyChangeKeyValue(key.Handle, false, NotifyLastSet | NotifyName, changed.SafeWaitHandle, true) != 0)
+                    {
+                        if (_stop.WaitOne(_retry)) { return; }
+                        continue;
+                    }
+                    _changed();   // after the request is in, so a change between the last look and now is not missed
+                    if (WaitHandle.WaitAny([changed, _stop]) == 1) { return; }
+                    _changed();
+                }
+                catch (Exception e) when (e is SecurityException or UnauthorizedAccessException or IOException or ObjectDisposedException)
+                {
+                    if (_stop.WaitOne(_retry)) { return; }
+                }
+            }
+        }
+
+        private static class NativeMethods
+        {
+            [DllImport("advapi32.dll", ExactSpelling = true)]
+            [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+            internal static extern int RegNotifyChangeKeyValue(SafeRegistryHandle key, [MarshalAs(UnmanagedType.Bool)] bool watchSubtree, uint filter, SafeWaitHandle eventHandle, [MarshalAs(UnmanagedType.Bool)] bool asynchronous);
+        }
+    }
+}

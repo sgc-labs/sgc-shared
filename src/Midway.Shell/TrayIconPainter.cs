@@ -25,6 +25,7 @@ public static class TrayIconPainter
 
     private const double ShapeRadius = 3.1;
     private const double RingWidth = 1.15;
+    private const double HighContrastRingWidth = 1.6;   // in high contrast the ring must read as one solid line of the text colour, not a thin grey blur at 16 pixels
     private const int Samples = 8;
 
     /// <summary>The colour of the badge's mark for a level.</summary>
@@ -64,6 +65,7 @@ public static class TrayIconPainter
         Color disc = look.HighContrast ? look.Window : Colors.White;
         Color ink = look.HighContrast ? look.Text : DotColour(level);
         double scale = 16.0 / size;
+        double ring = look.HighContrast ? HighContrastRingWidth : RingWidth;
         for (int y = 0; y < size; y++)
         {
             for (int x = 0; x < size; x++)
@@ -77,7 +79,7 @@ public static class TrayIconPainter
                         double gx = (x + ((i + 0.5) / Samples)) * scale - BadgeCentre;
                         double gy = (y + ((j + 0.5) / Samples)) * scale - BadgeCentre;
                         if ((gx * gx) + (gy * gy) <= DiscRadius * DiscRadius) { hitsDisc++; }
-                        if (InShape(level, gx, gy)) { hitsShape++; }
+                        if (InShape(level, gx, gy, ring)) { hitsShape++; }
                     }
                 }
                 int at = (y * size + x) * 4;
@@ -125,7 +127,7 @@ public static class TrayIconPainter
     }
 
     /// <summary>Whether a point (in 16 pixel grid units from the badge's centre) is inside the mark of a level.</summary>
-    private static bool InShape(SummaryLevel level, double x, double y)
+    private static bool InShape(SummaryLevel level, double x, double y, double ringWidth)
     {
         const double r = ShapeRadius;
         double d2 = (x * x) + (y * y);
@@ -134,7 +136,7 @@ public static class TrayIconPainter
             case SummaryLevel.Good:
                 return d2 <= r * r;
             case SummaryLevel.Paused:
-                double inner = r - RingWidth;
+                double inner = r - ringWidth;
                 return d2 <= r * r && d2 >= inner * inner;
             case SummaryLevel.Warning:
                 // a triangle with its apex up: the apex at -r, the base at 0.8 r, the sides straight between
