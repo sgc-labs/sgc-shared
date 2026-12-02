@@ -1,0 +1,27 @@
+# Review checklist
+
+Written to first, checked by the reviewer second. Each line is something a strict review has flagged more than once.
+
+## Words (anything the person reads)
+- [ ] Every sentence is true to the code or the host it describes. Where a sentence states a fact about the proxy host, it is in `docs/proxy-host-facts.md`.
+- [ ] For beginners: a button for every fix. Never "start the Windows service", never open a file or run a command. No jargon (broker, bridge, NAT, relay, data folder).
+- [ ] Plain Australian English. A problem that clears by itself says so; a problem the person cannot fix is not shown as one they can.
+- [ ] Colour is never the only signal: the sentence, a shape and a screen-reader name say the same.
+
+## Code
+- [ ] No `async void` without a catch that cannot end the app (and `OperationCanceledException` handled for exit).
+- [ ] File, process and network work runs off the UI thread; results come back on it.
+- [ ] Every timer, handler and handle is stopped or disposed on exit; nothing runs after `Dispose`.
+- [ ] A time limit covers the whole operation, not just the first part (headers and body, process and its pipes).
+- [ ] A button cannot be pressed twice; what a press came to is shown at once and stays long enough to read; keyboard focus is kept.
+- [ ] No path from an environment variable. No link followed. No elevated work from a folder others can change.
+- [ ] A new dependency: licence is in `THIRD-PARTY-NOTICES.md` at the version used.
+
+## Tests
+- [ ] Each test fails if the behaviour it names is removed (no `NotNull`-only asserts, no early `return` that makes it vacuous).
+- [ ] No test can touch a real service, a real tor, or a folder outside its own scratch folder under the profile (not AppData: a packaged host redirects it).
+- [ ] An app change is smoke-run: start the real exe, confirm it stays up, close it.
+- [ ] `dotnet test Midway.sln` passes; `tests\Test-Midway.ps1` too when PowerShell files changed.
+
+## Commit
+- [ ] Conventional Commit, signed, issue number in the subject; the issue says "done when" and is closed by the commit or has a comment saying what is left.

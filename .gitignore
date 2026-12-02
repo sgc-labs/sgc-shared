@@ -5,6 +5,8 @@
 /*
 !/.gitignore
 !/.gitattributes
+!/docs/
+!/docs/**
 !/.github/
 !/.github/**
 !/Midway.ps1
