@@ -1,0 +1,461 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 SGC Labs contributors
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
+
+namespace Midway.Core;
+
+/// <summary>
+/// MidwaySafeFs from tools\MidwayAdmin.ps1: file and folder work for code that runs elevated or as a
+/// service, on paths another account can change (security invariant 2). A link (junction, symbolic
+/// link or mount point) is never followed: a root is opened by path once, and refused if it is a
+/// link or if a link is anywhere above it; everything inside is opened by name relative to its
+/// folder's handle, so swapping a name for a link after a check changes nothing. A file with more
+/// than one name is refused. Permissions are read and written through the handle (Windows does not
+/// spread them to anything else), and a folder can be locked before anything inside it is opened.
+/// </summary>
+public static partial class SafeFs
+{
+    private const uint ReadControl = 0x00020000, FileReadAttributes = 0x0080, Synchronize = 0x00100000;
+    private const uint Meta = ReadControl | FileReadAttributes | Synchronize;
+    private const uint ListDirectory = 0x0001, ReadData = 0x0001, WriteData = 0x0002 | 0x0004 | 0x0100;   // WRITE_DATA, APPEND_DATA, WRITE_ATTRIBUTES
+    private const uint ShareRead = 1, ShareWrite = 2, ShareAll = 7;
+    private const uint OpenExisting = 3, BackupSemantics = 0x02000000, OpenReparsePointFlag = 0x00200000;
+    private const uint FileOpen = 1, FileCreate = 2;
+    private const uint OptionDirectory = 0x1, OptionNonDirectory = 0x40, OptionSynchronous = 0x20, OptionBackupIntent = 0x4000, OptionReparsePoint = 0x00200000;
+    private const uint ObjCaseInsensitive = 0x40;
+    private const uint SecurityInformation = 1 | 2 | 4;   // OWNER | GROUP | DACL
+    private const uint DeleteAccess = (uint)SafeAccess.Delete;
+    private const int ListBufferBytes = 65536;
+    private const int MaxNameLength = 255;
+    private const int MaxDepth = 64;
+
+    /// <summary>
+    /// Turns on the Backup, Restore and TakeOwnership privileges for this process, so permissions can be
+    /// read and set on things the account has no entry for. Elevated processes hold them (switched off).
+    /// </summary>
+    /// <exception cref="UnauthorizedAccessException">The process is not elevated.</exception>
+    public static void EnablePrivileges()
+    {
+        if (!NativeMethods.OpenProcessToken(NativeMethods.GetCurrentProcess(), 0x28, out IntPtr token))   // ADJUST_PRIVILEGES | QUERY
+        {
+            throw new Win32Exception(Marshal.GetLastWin32Error());
+        }
+        try
+        {
+            foreach (string name in new[] { "SeBackupPrivilege", "SeRestorePrivilege", "SeTakeOwnershipPrivilege" })
+            {
+                if (!NativeMethods.LookupPrivilegeValueW(null, name, out long luid)) { throw new Win32Exception(Marshal.GetLastWin32Error()); }
+                NativeMethods.TokenPrivileges privileges = new() { Count = 1, LuidLow = (uint)(luid & 0xffffffff), LuidHigh = (int)(luid >> 32), Attributes = 2 };   // SE_PRIVILEGE_ENABLED
+                bool adjusted = NativeMethods.AdjustTokenPrivileges(token, false, ref privileges, 0, IntPtr.Zero, IntPtr.Zero);
+                int error = Marshal.GetLastWin32Error();
+                if (!adjusted || error != 0)   // 1300: the token does not hold it
+                {
+                    throw new UnauthorizedAccessException($"Cannot enable {name}: this needs administrator rights (is the process elevated?).");
+                }
+            }
+        }
+        finally
+        {
+            _ = NativeMethods.CloseHandle(token);
+        }
+    }
+
+    /// <summary>
+    /// A root by path: not a link itself, and its real path (resolved through the handle) must be the path
+    /// asked for, so a link anywhere above it is found. Local drives only; a path with 8.3 short names is
+    /// refused (spell it in full).
+    /// </summary>
+    /// <param name="path">The full path.</param>
+    /// <param name="directory">True for a folder, false for a file.</param>
+    /// <param name="access">What to open it for.</param>
+    /// <param name="denyDelete">Keep anyone else from deleting or renaming it while it is open; they may still read and write.</param>
+    /// <exception cref="UnsafePathException">A link, a hard-linked file, the wrong kind, or a path off the local drives.</exception>
+    /// <exception cref="IOException">It cannot be opened (missing, or access denied).</exception>
+    public static SafeNode OpenRoot(string path, bool directory, SafeAccess access = SafeAccess.None, bool denyDelete = false)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        // Never resolved against the current folder: an elevated process inherits it from whoever started it.
+        if (!Path.IsPathFullyQualified(path)) { throw new ArgumentException($"Not a full path: {path}", nameof(path)); }
+        string full = Path.GetFullPath(path);
+        string? notLocal = NotLocalReason(full);
+        if (notLocal is not null) { throw new UnsafePathException(notLocal); }
+        string open = Path.GetPathRoot(full) == full ? full : full.TrimEnd('\\');   // "C:" alone would mean the current folder of C:
+        uint share = denyDelete ? ShareRead | ShareWrite : ShareAll;
+        SafeFileHandle handle = NativeMethods.CreateFileW(open, (uint)access | Meta | (directory ? ListDirectory : 0u), share, IntPtr.Zero, OpenExisting, BackupSemantics | OpenReparsePointFlag, IntPtr.Zero);
+        if (handle.IsInvalid)
+        {
+            int error = Marshal.GetLastWin32Error();
+            handle.Dispose();
+            throw new IOException($"Cannot open {open} (error {error}).", new Win32Exception(error));
+        }
+        SafeNode node = Accept(handle, open, directory);
+        string? real = FinalPath(node.Handle);
+        if (real is null || !string.Equals(real.TrimEnd('\\'), open.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
+        {
+            node.Dispose();
+            throw new UnsafePathException($"{open} leads to {real ?? "somewhere else"} (a link above it, a short 8.3 name or a substituted drive); refused.");
+        }
+        return node;
+    }
+
+    /// <summary>A child opened by name relative to its parent's handle, never following a link.</summary>
+    /// <exception cref="ArgumentException">The name is not a single plain name.</exception>
+    /// <exception cref="UnsafePathException">It is a link, a hard-linked file, or the wrong kind.</exception>
+    public static SafeNode OpenChild(SafeNode parent, string name, bool directory, SafeAccess access = SafeAccess.None) =>
+        Child(parent, name, directory, (uint)access | Meta | (directory ? ListDirectory : 0u), FileOpen, null);
+
+    /// <summary>
+    /// A new child, with its permissions set at creation (no moment when it exists with inherited ones).
+    /// Fails if the name exists. Files are opened for reading and writing.
+    /// </summary>
+    /// <param name="parent">The folder to create it in.</param>
+    /// <param name="name">The name.</param>
+    /// <param name="directory">A folder, or a file.</param>
+    /// <param name="securityDescriptor">The permissions (from <see cref="FromSddl"/>), or null to inherit them.</param>
+    public static SafeNode CreateChild(SafeNode parent, string name, bool directory, byte[]? securityDescriptor) =>
+        Child(parent, name, directory, Meta | (directory ? ListDirectory : (WriteData | ReadData)), FileCreate, securityDescriptor);
+
+    /// <summary>The names in a folder, each with its folder and link flags. Nothing is followed.</summary>
+    public static IReadOnlyList<SafeEntry> ListChildren(SafeNode directory)
+    {
+        SafeFileHandle handle = Live(directory);
+        if (!directory.IsDirectory) { throw new ArgumentException("Not a folder.", nameof(directory)); }
+        List<SafeEntry> result = [];
+        IntPtr buffer = Marshal.AllocHGlobal(ListBufferBytes);
+        try
+        {
+            int infoClass = 11;   // FileIdBothDirectoryRestartInfo, then FileIdBothDirectoryInfo
+            while (NativeMethods.GetFileInformationByHandleEx(handle, infoClass, buffer, ListBufferBytes))
+            {
+                infoClass = 10;
+                int offset = 0;
+                while (true)
+                {
+                    IntPtr entry = buffer + offset;
+                    int next = Marshal.ReadInt32(entry, 0);
+                    uint attributes = (uint)Marshal.ReadInt32(entry, 56);
+                    int nameBytes = Marshal.ReadInt32(entry, 60);
+                    string name = Marshal.PtrToStringUni(entry + 104, nameBytes / 2) ?? string.Empty;
+                    if (name != "." && name != "..") { result.Add(new SafeEntry(name, (attributes & 0x10) != 0, (attributes & 0x400) != 0)); }
+                    if (next == 0) { break; }
+                    offset += next;
+                }
+            }
+            int error = Marshal.GetLastWin32Error();
+            if (error != 18) { throw new IOException($"Cannot list a folder (error {error}).", new Win32Exception(error)); }   // 18: no more files
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(buffer);
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// A folder's contents, and with <paramref name="includeSelf"/> the folder, deleted through handles (issue #121).
+    /// A link inside is deleted as a link and what it points to is never touched; read-only files go too.
+    /// The folder must have been opened with <see cref="SafeAccess.Delete"/>.
+    /// </summary>
+    /// <exception cref="IOException">The tree is more than 64 folders deep (a deeper one would overflow the stack of an elevated process).</exception>
+    public static void DeleteTree(SafeNode directory, bool includeSelf) => DeleteTree(directory, includeSelf, 0);
+
+    private static void DeleteTree(SafeNode directory, bool includeSelf, int depth)
+    {
+        if (depth > MaxDepth) { throw new IOException($"A folder is more than {MaxDepth} levels deep; refused."); }
+        foreach (SafeEntry entry in ListChildren(directory))
+        {
+            if (entry.IsDirectory && !entry.IsLink)
+            {
+                using SafeNode child = Child(directory, entry.Name, true, Meta | ListDirectory | DeleteAccess, FileOpen, null);
+                DeleteTree(child, true, depth + 1);
+            }
+            else
+            {
+                using SafeFileHandle handle = OpenRaw(directory, entry.Name);
+                MarkDeleted(handle, entry.Name);
+            }
+        }
+        if (includeSelf) { MarkDeleted(Live(directory), "the folder"); }
+    }
+
+    /// <summary>One name in a folder deleted as it is: a link is deleted as a link, a folder must be empty.</summary>
+    public static void DeleteChild(SafeNode parent, string name)
+    {
+        using SafeFileHandle handle = OpenRaw(parent, name);
+        MarkDeleted(handle, name);
+    }
+
+    /// <summary>The owner, group and permissions as a self-relative security descriptor.</summary>
+    public static byte[] GetSecurity(SafeNode node)
+    {
+        SafeFileHandle handle = Live(node);
+        _ = NativeMethods.GetKernelObjectSecurity(handle, SecurityInformation, null, 0, out uint needed);
+        if (needed == 0) { throw new IOException($"Cannot read permissions (error {Marshal.GetLastWin32Error()})."); }
+        byte[] descriptor = new byte[needed];
+        if (!NativeMethods.GetKernelObjectSecurity(handle, SecurityInformation, descriptor, needed, out _))
+        {
+            throw new IOException($"Cannot read permissions (error {Marshal.GetLastWin32Error()}).");
+        }
+        return descriptor;
+    }
+
+    /// <summary>Sets the owner, group and permissions. The node must have been opened with <see cref="SafeAccess.SetSecurity"/>.</summary>
+    public static void SetSecurity(SafeNode node, byte[] descriptor)
+    {
+        ArgumentNullException.ThrowIfNull(descriptor);
+        if (descriptor.Length < 4) { throw new ArgumentException("Not a security descriptor.", nameof(descriptor)); }
+        // Windows keeps a DACL's "auto-inherited" flag (0x0400) only when the write asks for it (0x0100):
+        // without this an undo is not byte-exact (measured 29 Nov 2026).
+        byte[] copy = (byte[])descriptor.Clone();
+        ushort control = BitConverter.ToUInt16(copy, 2);
+        if ((control & 0x0400) != 0)
+        {
+            control |= 0x0100;
+            copy[2] = (byte)(control & 0xff);
+            copy[3] = (byte)(control >> 8);
+        }
+        if (!NativeMethods.SetKernelObjectSecurity(Live(node), SecurityInformation, copy))
+        {
+            throw new IOException($"Cannot set permissions (error {Marshal.GetLastWin32Error()}).");
+        }
+    }
+
+    /// <summary>
+    /// Sets permissions on a node and everything inside it (Set-SafeTreeCore): parent first, so a folder is
+    /// locked before anything inside it is opened, and each object through its own handle. A link inside is
+    /// refused. The root must have been opened with <see cref="SafeAccess.SetSecurity"/>.
+    /// </summary>
+    /// <param name="root">The node to start from.</param>
+    /// <param name="rootName">The root's path, for messages only.</param>
+    /// <param name="sddlFor">The SDDL for (path relative to the root, "" for the root; is a folder).</param>
+    /// <exception cref="IOException">The tree is more than 64 folders deep.</exception>
+    public static void SetSecurityTree(SafeNode root, string rootName, Func<string, bool, string> sddlFor)
+    {
+        ArgumentNullException.ThrowIfNull(sddlFor);
+        Walk(root, string.Empty, 0);
+
+        void Walk(SafeNode node, string relative, int depth)
+        {
+            if (depth > MaxDepth) { throw new IOException($"A folder is more than {MaxDepth} levels deep; refused."); }
+            SetSecurity(node, FromSddl(sddlFor(relative, node.IsDirectory)));
+            if (!node.IsDirectory) { return; }
+            foreach (SafeEntry entry in ListChildren(node))
+            {
+                string childRelative = relative.Length == 0 ? entry.Name : relative + "\\" + entry.Name;
+                if (entry.IsLink) { throw new UnsafePathException($"{Path.Join(rootName, childRelative)} is a link; refused."); }
+                using SafeNode child = Child(node, entry.Name, entry.IsDirectory, (uint)SafeAccess.SetSecurity | Meta | (entry.IsDirectory ? ListDirectory : 0u), FileOpen, null);
+                Walk(child, childRelative, depth + 1);
+            }
+        }
+    }
+
+    /// <summary>A binary security descriptor from SDDL text.</summary>
+    public static byte[] FromSddl(string sddl)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(sddl);
+        if (!NativeMethods.ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl, 1, out IntPtr descriptor, out uint length))
+        {
+            throw new ArgumentException($"Bad SDDL {sddl}", nameof(sddl), new Win32Exception(Marshal.GetLastWin32Error()));
+        }
+        try
+        {
+            byte[] bytes = new byte[length];
+            Marshal.Copy(descriptor, bytes, 0, (int)length);
+            return bytes;
+        }
+        finally
+        {
+            _ = NativeMethods.LocalFree(descriptor);
+        }
+    }
+
+    /// <summary>SDDL text for a binary security descriptor (owner, group and permissions).</summary>
+    public static string ToSddl(byte[] descriptor)
+    {
+        ArgumentNullException.ThrowIfNull(descriptor);
+        if (!NativeMethods.ConvertSecurityDescriptorToStringSecurityDescriptorW(descriptor, 1, SecurityInformation, out IntPtr text, out _))
+        {
+            throw new ArgumentException("Cannot convert the permissions.", nameof(descriptor), new Win32Exception(Marshal.GetLastWin32Error()));
+        }
+        try
+        {
+            return Marshal.PtrToStringUni(text) ?? string.Empty;
+        }
+        finally
+        {
+            _ = NativeMethods.LocalFree(text);
+        }
+    }
+
+    /// <summary>A file's whole content through its handle; it must have been opened with <see cref="SafeAccess.Read"/> or <see cref="SafeAccess.ReadWrite"/>.</summary>
+    /// <exception cref="IOException">The file is over <paramref name="maxBytes"/>.</exception>
+    public static byte[] ReadAll(SafeNode file, int maxBytes)
+    {
+        SafeFileHandle handle = LiveFile(file);
+        long length = RandomAccess.GetLength(handle);
+        if (length > maxBytes) { throw new IOException($"File over {maxBytes} bytes; refused."); }
+        byte[] bytes = new byte[length];
+        int got = 0;
+        while (got < bytes.Length)
+        {
+            int read = RandomAccess.Read(handle, bytes.AsSpan(got), got);
+            if (read <= 0) { break; }
+            got += read;
+        }
+        return got == bytes.Length ? bytes : bytes[..got];
+    }
+
+    /// <summary>Replaces a file's whole content through its handle and flushes it to disk; it must have been opened with <see cref="SafeAccess.ReadWrite"/>.</summary>
+    public static void ReplaceAll(SafeNode file, ReadOnlySpan<byte> data)
+    {
+        SafeFileHandle handle = LiveFile(file);
+        RandomAccess.SetLength(handle, 0);
+        RandomAccess.Write(handle, data, 0);
+        RandomAccess.FlushToDisk(handle);
+    }
+
+    /// <summary>
+    /// A reason when the full path is a network name (\\server\share or \\?\...) or on a mapped network drive,
+    /// otherwise null. Looked at before anything opens the path, so the network is never touched for it.
+    /// </summary>
+    internal static string? NotLocalReason(string fullPath)
+    {
+        if (fullPath.StartsWith(@"\\", StringComparison.Ordinal)) { return $"{fullPath} is not on a local drive; refused."; }
+        string? root = Path.GetPathRoot(fullPath);
+        if (root is { Length: >= 2 } && char.IsAsciiLetter(root[0]) && root[1] == ':' && new DriveInfo(root).DriveType == DriveType.Network)
+        {
+            return $"{fullPath} is on a network drive, not a local one; refused.";
+        }
+        return null;
+    }
+
+    private static SafeFileHandle Live(SafeNode node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        ObjectDisposedException.ThrowIf(node.Handle.IsClosed, node);
+        return node.Handle;
+    }
+
+    private static SafeFileHandle LiveFile(SafeNode node)
+    {
+        SafeFileHandle handle = Live(node);
+        if (node.IsDirectory) { throw new ArgumentException("Not a file.", nameof(node)); }
+        return handle;
+    }
+
+    /// <summary>Takes a freshly opened handle: refuses a link, the wrong kind, and a file with other names.</summary>
+    private static SafeNode Accept(SafeFileHandle handle, string what, bool wantDirectory)
+    {
+        if (!NativeMethods.GetFileInformationByHandle(handle, out NativeMethods.ByHandleFileInformation info))
+        {
+            int error = Marshal.GetLastWin32Error();
+            handle.Dispose();
+            throw new IOException($"Cannot read {what} (error {error}).", new Win32Exception(error));
+        }
+        bool isDirectory = (info.Attributes & 0x10) != 0;
+        string? refusal = null;
+        if ((info.Attributes & 0x400) != 0) { refusal = $"{what} is a link (junction or symbolic link); refused."; }
+        else if (isDirectory != wantDirectory) { refusal = wantDirectory ? $"{what} is not a folder." : $"{what} is a folder, not a file."; }
+        else if (!isDirectory && info.Links > 1) { refusal = $"{what} is hard-linked elsewhere ({info.Links} names); refused."; }
+        if (refusal is not null)
+        {
+            handle.Dispose();
+            throw new UnsafePathException(refusal);
+        }
+        string id = info.Volume.ToString("x8", System.Globalization.CultureInfo.InvariantCulture) + ":"
+            + info.IndexHigh.ToString("x8", System.Globalization.CultureInfo.InvariantCulture) + info.IndexLow.ToString("x8", System.Globalization.CultureInfo.InvariantCulture);
+        return new SafeNode(handle, isDirectory, info.Links, id);
+    }
+
+    private static string? FinalPath(SafeFileHandle handle)
+    {
+        char[] buffer = new char[512];
+        uint length = NativeMethods.GetFinalPathNameByHandleW(handle, buffer, (uint)buffer.Length, 0);
+        if (length >= buffer.Length)
+        {
+            buffer = new char[length + 1];
+            length = NativeMethods.GetFinalPathNameByHandleW(handle, buffer, (uint)buffer.Length, 0);
+        }
+        if (length == 0 || length >= buffer.Length) { return null; }
+        string real = new(buffer, 0, (int)length);
+        return real.StartsWith(@"\\?\", StringComparison.Ordinal) ? real[4..] : real;
+    }
+
+    private static void RequirePlainName(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        if (name.Length == 0 || name.Length > MaxNameLength || name == "." || name == ".." || name.AsSpan().IndexOfAny('\\', '/', ':') >= 0)
+        {
+            throw new ArgumentException($"Bad name: {name}", nameof(name));
+        }
+    }
+
+    private static SafeNode Child(SafeNode parent, string name, bool wantDirectory, uint access, uint disposition, byte[]? descriptor)
+    {
+        uint options = OptionReparsePoint | OptionBackupIntent | OptionSynchronous | (wantDirectory ? OptionDirectory : OptionNonDirectory);
+        SafeFileHandle handle = NtOpenRelative(parent, name, access, disposition, options, descriptor, disposition == FileCreate ? "create" : "open");
+        return Accept(handle, name, wantDirectory);
+    }
+
+    /// <summary>A child opened as it is (a link itself, never its target), for deleting it.</summary>
+    private static SafeFileHandle OpenRaw(SafeNode parent, string name) =>
+        NtOpenRelative(parent, name, DeleteAccess | Meta, FileOpen, OptionReparsePoint | OptionBackupIntent | OptionSynchronous, null, "open to delete");
+
+    private static SafeFileHandle NtOpenRelative(SafeNode parent, string name, uint access, uint disposition, uint options, byte[]? descriptor, string verb)
+    {
+        RequirePlainName(name);
+        SafeFileHandle parentHandle = Live(parent);
+        bool added = false;
+        IntPtr nameBuffer = Marshal.StringToHGlobalUni(name);
+        IntPtr unicodeString = IntPtr.Zero;
+        GCHandle pin = default;
+        try
+        {
+            parentHandle.DangerousAddRef(ref added);
+            NativeMethods.UnicodeString text = new() { Length = (ushort)(name.Length * 2), MaximumLength = (ushort)((name.Length * 2) + 2), Buffer = nameBuffer };
+            unicodeString = Marshal.AllocHGlobal(Marshal.SizeOf<NativeMethods.UnicodeString>());
+            Marshal.StructureToPtr(text, unicodeString, false);
+            NativeMethods.ObjectAttributes attributes = new()
+            {
+                Length = Marshal.SizeOf<NativeMethods.ObjectAttributes>(),
+                Root = parentHandle.DangerousGetHandle(),
+                Name = unicodeString,
+                Attributes = ObjCaseInsensitive,
+            };
+            if (descriptor is not null)
+            {
+                pin = GCHandle.Alloc(descriptor, GCHandleType.Pinned);
+                attributes.SecurityDescriptor = pin.AddrOfPinnedObject();
+            }
+            int status = NativeMethods.NtCreateFile(out SafeFileHandle handle, access, ref attributes, out _, IntPtr.Zero, 0, ShareAll, disposition, options, IntPtr.Zero, 0);
+            if (status != 0)
+            {
+                int error = NativeMethods.RtlNtStatusToDosError(status);
+                handle.Dispose();
+                throw new IOException($"Cannot {verb} {name} (error {error}).", new Win32Exception(error));
+            }
+            return handle;
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(nameBuffer);
+            if (unicodeString != IntPtr.Zero) { Marshal.FreeHGlobal(unicodeString); }
+            if (pin.IsAllocated) { pin.Free(); }
+            if (added) { parentHandle.DangerousRelease(); }
+        }
+    }
+
+    private static void MarkDeleted(SafeFileHandle handle, string what)
+    {
+        NativeMethods.FileBasicInfo basic = new() { Attributes = 0x80 };   // NORMAL: clears read-only; zero times are left as they are
+        _ = NativeMethods.SetBasicInfo(handle, 0, ref basic, (uint)Marshal.SizeOf<NativeMethods.FileBasicInfo>());
+        byte delete = 1;
+        if (!NativeMethods.SetDisposition(handle, 4, ref delete, 1))
+        {
+            int error = Marshal.GetLastWin32Error();
+            throw new IOException($"Cannot delete {what} (error {error}).", new Win32Exception(error));
+        }
+    }
+}

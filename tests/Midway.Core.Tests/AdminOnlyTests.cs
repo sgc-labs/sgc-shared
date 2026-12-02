@@ -1,0 +1,295 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 SGC Labs contributors
+namespace Midway.Core.Tests;
+
+/// <summary>Test-AdminOnly and New-AdminDirectory: the rule on descriptors, then on real folders.</summary>
+public sealed class AdminOnlyTests
+{
+    private const string Owner = "O:BAG:SYD:";
+    private const string AdminAndSystem = "(A;;FA;;;BA)(A;;FA;;;SY)";
+
+    private static string? Check(string sddl, bool parent = false) =>
+        AdminOnly.CheckDescriptor("the folder", SafeFs.FromSddl(sddl), parent);
+
+    [Fact]
+    public void AdministratorsAndSystemOnlyIsAdminOnly()
+    {
+        Assert.Null(Check(AdminOnly.FolderSddl));
+    }
+
+    [Fact]
+    public void TrustedInstallerMayOwnItAndUsersMayReadIt()
+    {
+        string sddl = $"O:{AdminOnly.TrustedInstallerSid}G:SYD:P{AdminAndSystem}(A;;0x1200a9;;;BU)(A;;0x1200a9;;;AC)";
+        Assert.Null(Check(sddl));
+    }
+
+    [Fact]
+    public void AnOwnerWhoIsNotTrustedIsRefusedEvenWithNoOtherEntries()
+    {
+        string? reason = Check($"O:BUG:SYD:P{AdminAndSystem}");
+        Assert.NotNull(reason);
+        Assert.Contains("is owned by", reason, StringComparison.Ordinal);
+        Assert.Contains("S-1-5-32-545", reason, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("0x2")]         // write data / add file
+    [InlineData("0x4")]         // append data / add subfolder
+    [InlineData("0x10")]        // write extended attributes
+    [InlineData("0x100")]       // write attributes
+    [InlineData("0x10000")]     // delete
+    [InlineData("0x40")]        // delete subfolders and files
+    [InlineData("0x40000")]     // change permissions
+    [InlineData("0x80000")]     // take ownership
+    [InlineData("GA")]          // generic all
+    [InlineData("GW")]          // generic write
+    [InlineData("0x1301bf")]    // modify
+    public void UsersWhoCanChangeItAreNamed(string rights)
+    {
+        string? reason = Check($"{Owner}P{AdminAndSystem}(A;;{rights};;;BU)");
+        Assert.NotNull(reason);
+        Assert.Contains("can be changed by", reason, StringComparison.Ordinal);
+        Assert.Contains("S-1-5-32-545", reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ReadAndExecuteOnlyIsFine()
+    {
+        Assert.Null(Check($"{Owner}P{AdminAndSystem}(A;OICI;0x1200a9;;;BU)(A;;0x1200a9;;;WD)"));
+    }
+
+    [Fact]
+    public void EveryoneWithModifyIsRefused()
+    {
+        string? reason = Check($"{Owner}P{AdminAndSystem}(A;;0x1301bf;;;WD)");
+        Assert.NotNull(reason);
+        Assert.Contains("S-1-1-0", reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ADenyEntryIsNotAGrant()
+    {
+        Assert.Null(Check($"{Owner}P{AdminAndSystem}(D;;FA;;;BU)"));
+    }
+
+    [Fact]
+    public void CreatorOwnersInheritOnlyEntryIsATemplateNotAGrant()
+    {
+        Assert.Null(Check($"{Owner}P{AdminAndSystem}(A;OICIIO;FA;;;CO)"));
+    }
+
+    [Fact]
+    public void CreatorOwnerWithAnEntryThatAppliesIsRefused()
+    {
+        Assert.NotNull(Check($"{Owner}P{AdminAndSystem}(A;OICI;FA;;;CO)"));
+    }
+
+    [Fact]
+    public void AnInheritOnlyGrantToUsersStillCountsBecauseNewItemsWouldGetIt()
+    {
+        string? reason = Check($"{Owner}P{AdminAndSystem}(A;OICIIO;0x1301bf;;;BU)");
+        Assert.NotNull(reason);
+        Assert.Contains("S-1-5-32-545", reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void NoPermissionsListMeansEveryoneCanChangeIt()
+    {
+        string? reason = Check("O:BAG:SYD:NO_ACCESS_CONTROL");
+        Assert.NotNull(reason);
+        Assert.Contains("no permissions list", reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AParentMayLetUsersAddFoldersAsTheRootOfADriveDoes()
+    {
+        // C:\ itself: authenticated users may add folders; the "modify" entry is for what is inside, not the root.
+        string sddl = $"O:SYG:SYD:PAI{AdminAndSystem}(A;;0x1200a9;;;BU)(A;;0x4;;;AU)(A;OICIIO;0x1301bf;;;AU)(A;;0x2;;;AU)";
+        Assert.Null(Check(sddl, parent: true));
+    }
+
+    [Theory]
+    [InlineData("0x40")]        // delete subfolders and files: could replace what is inside
+    [InlineData("0x10000")]     // delete: could rename the parent away
+    [InlineData("0x40000")]     // change permissions
+    [InlineData("0x80000")]     // take ownership
+    [InlineData("GA")]
+    [InlineData("0x1301bf")]    // modify
+    public void AParentUsersCanDeleteFromOrReclaimIsRefused(string rights)
+    {
+        string? reason = Check($"{Owner}P{AdminAndSystem}(A;;{rights};;;BU)", parent: true);
+        Assert.NotNull(reason);
+        Assert.Contains("S-1-5-32-545", reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AParentsInheritOnlyEntriesDoNotApplyToIt()
+    {
+        Assert.Null(Check($"{Owner}P{AdminAndSystem}(A;OICIIO;0x1301bf;;;BU)", parent: true));
+    }
+
+    [Fact]
+    public void AParentOwnedByUsersIsRefused()
+    {
+        Assert.NotNull(Check($"O:BUG:SYD:P{AdminAndSystem}", parent: true));
+    }
+
+    [Fact]
+    public void WindowsOwnFoldersAreAdminOnlyAllTheWayUp()
+    {
+        Assert.Null(AdminOnly.Check(Environment.SystemDirectory));
+        Assert.Null(AdminOnly.Check(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles)));
+        Assert.Null(AdminOnly.CheckChain(Environment.SystemDirectory));
+        Assert.Null(AdminOnly.CheckChain(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles)));
+    }
+
+    [Fact]
+    public void AFolderInTheUsersProfileIsNot()
+    {
+        using TestFolder folder = new();
+        string? reason = AdminOnly.Check(folder.Path);
+        Assert.NotNull(reason);
+        Assert.Contains(folder.Path, reason, StringComparison.Ordinal);
+        AssertRefusedForItsPermissions(reason);
+    }
+
+    [Fact]
+    public void AFileInTheUsersProfileIsCheckedToo()
+    {
+        using TestFolder folder = new();
+        AssertRefusedForItsPermissions(AdminOnly.Check(folder.MakeFile("a.txt")));
+    }
+
+    [Fact]
+    public void AFileWithAnotherNameIsRefused()
+    {
+        using TestFolder folder = new();
+        string original = folder.MakeFile("a.txt");
+        Host.MakeHardLink(folder.Combine("b.txt"), original);
+        Assert.Contains("hard-linked", AdminOnly.Check(original), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("folder")]
+    [InlineData(@"C:folder")]
+    [InlineData(@"\folder")]
+    public void APathThatIsNotAFullPathIsRefusedNotResolvedAgainstTheCurrentFolder(string path)
+    {
+        Assert.Contains("not a full path", AdminOnly.Check(path), StringComparison.Ordinal);
+        Assert.Contains("not a full path", AdminOnly.CheckChain(path), StringComparison.Ordinal);
+        Assert.Throws<ArgumentException>(() => AdminOnly.CreateFolder(path));
+    }
+
+    private static void AssertRefusedForItsPermissions(string? reason)
+    {
+        Assert.NotNull(reason);
+        Assert.True(reason.Contains("is owned by", StringComparison.Ordinal) || reason.Contains("can be changed by", StringComparison.Ordinal), reason);
+    }
+
+    [Fact]
+    public void AMissingPathGivesAReasonNotACrash()
+    {
+        using TestFolder folder = new();
+        string? reason = AdminOnly.Check(folder.Combine("missing"));
+        Assert.NotNull(reason);
+        Assert.Contains("cannot be checked", reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AJunctionIsALinkAndIsRefused()
+    {
+        using TestFolder folder = new();
+        Host.MakeJunction(folder.Combine("link"), Environment.SystemDirectory);
+        string? reason = AdminOnly.Check(folder.Combine("link"));
+        Assert.NotNull(reason);
+        Assert.Contains("is a link", reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void APathUnderAJunctionToSystem32IsNotTakenForSystem32()
+    {
+        using TestFolder folder = new();
+        Host.MakeJunction(folder.Combine("link"), Environment.SystemDirectory);
+        string? reason = AdminOnly.CheckChain(Path.Combine(folder.Combine("link"), "drivers"));
+        Assert.NotNull(reason);
+        Assert.Contains("a link above it", reason, StringComparison.Ordinal);
+    }
+
+    [SymlinkFact]
+    public void ASymbolicLinkIsRefused()
+    {
+        using TestFolder folder = new();
+        File.CreateSymbolicLink(folder.Combine("link"), folder.MakeFile("target"));
+        Directory.CreateSymbolicLink(folder.Combine("dirlink"), Environment.SystemDirectory);
+        Assert.Contains("is a link", AdminOnly.Check(folder.Combine("link")), StringComparison.Ordinal);
+        Assert.Contains("is a link", AdminOnly.Check(folder.Combine("dirlink")), StringComparison.Ordinal);
+        Assert.Contains("a link above it", AdminOnly.CheckChain(Path.Combine(folder.Combine("dirlink"), "drivers")), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ACheckOfAPathOffTheLocalDrivesIsRefusedWithoutTouchingTheNetwork()
+    {
+        string? reason = AdminOnly.Check(@"\\server\share\folder");
+        Assert.NotNull(reason);
+        Assert.Contains("not on a local drive", reason, StringComparison.Ordinal);
+    }
+
+    [NotElevatedFact]
+    public void MakingAFolderNeedsAnElevatedProcess()
+    {
+        using TestFolder folder = new();
+        Assert.Throws<UnauthorizedAccessException>(() => AdminOnly.CreateFolder(folder.Combine("made")));
+        Assert.False(Directory.Exists(folder.Combine("made")));
+    }
+
+    [ElevatedFact]
+    public void AMadeFolderIsAdminOnlyAndOwnedByAdministrators()
+    {
+        using TestFolder folder = new();
+        string made = folder.Combine("made");
+        AdminOnly.CreateFolder(made);
+        Assert.True(Directory.Exists(made));
+        Assert.Null(AdminOnly.Check(made));
+        using SafeNode node = SafeFs.OpenRoot(made, directory: true);
+        Assert.Equal(AdminOnly.FolderSddl, SafeFs.ToSddl(SafeFs.GetSecurity(node)));
+    }
+
+    [ElevatedFact]
+    public void AFolderThatIsAlreadyThereIsNeverUsed()
+    {
+        using TestFolder folder = new();
+        string there = folder.MakeDirectory("there");
+        Assert.ThrowsAny<IOException>(() => AdminOnly.CreateFolder(there));
+        Assert.NotNull(AdminOnly.Check(there));   // still the user's own, untouched
+    }
+
+    [ElevatedFact]
+    public void BelowAnUntrustedParentTheChainIsNotAdminOnly()
+    {
+        using TestFolder folder = new();
+        string made = folder.Combine("made");
+        AdminOnly.CreateFolder(made);
+        Assert.Null(AdminOnly.Check(made));
+        string? reason = AdminOnly.CheckChain(made);   // the user's profile folder above it is theirs
+        AssertRefusedForItsPermissions(reason);
+        Assert.DoesNotContain(made, reason, StringComparison.Ordinal);   // it is a parent that fails, not the made folder
+    }
+
+    [ElevatedFact]
+    public void AFolderIsNotMadeThroughAJunctionParent()
+    {
+        using TestFolder folder = new();
+        string outside = folder.MakeDirectory("outside");
+        Host.MakeJunction(folder.Combine("link"), outside);
+        Assert.Throws<UnsafePathException>(() => AdminOnly.CreateFolder(Path.Combine(folder.Combine("link"), "made")));
+        Assert.Empty(Directory.GetFileSystemEntries(outside));
+    }
+
+    [Fact]
+    public void ARootOrAnEmptyNameIsNotAFolderThatCanBeMade()
+    {
+        Assert.Throws<ArgumentException>(() => AdminOnly.CreateFolder(@"C:\"));
+        Assert.Throws<ArgumentException>(() => AdminOnly.CreateFolder(""));
+    }
+}
