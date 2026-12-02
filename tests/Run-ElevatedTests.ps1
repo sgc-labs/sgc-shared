@@ -6,14 +6,15 @@
 # leave the PC as they found it: scratch folders, a randomly named event log source, service, speed limit and folder removed afterwards.
 # The proxy test skips itself if a proxy of ours is already set up on this PC, and never touches tor.
 # If the elevated run fails before the tests, the reason is written to the same file (the elevated window closes by itself).
+# It tests what is already built (--no-build), so build first (dotnet build tests\Midway.Core.Tests) and the administrator account needs no packages.
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tests\Run-ElevatedTests.ps1
 param([switch]$Elevated, [string]$DotnetPath = '')
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $result = Join-Path $PSScriptRoot 'elevated-results.txt'
-# where the SDK is: a user-level install first (the one on the PATH may be only the runtime, with no SDK), then the PATH and Program Files
+# where the SDK is: a copy in probes\dotnet-sdk (not committed) first, then a user-level install (the one on the PATH may be only the runtime, with no SDK), then the PATH and Program Files
 function Find-Dotnet {
-    $places = @((Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Microsoft\dotnet\dotnet.exe'), (Join-Path $env:ProgramFiles 'dotnet\dotnet.exe'))
+    $places = @((Join-Path (Split-Path -Parent $PSScriptRoot) 'probes\dotnet-sdk\dotnet.exe'), (Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Microsoft\dotnet\dotnet.exe'), (Join-Path $env:ProgramFiles 'dotnet\dotnet.exe'))
     $c = Get-Command dotnet -ErrorAction SilentlyContinue
     if ($c -and $c.Source) { $places += $c.Source }
     foreach ($p in $places) {
@@ -43,7 +44,7 @@ try {
     }
     $raw = Join-Path $PSScriptRoot 'elevated-raw.txt'
     # plain .NET for the file, not Tee-Object: that cmdlet's module can fail to load in an elevated session
-    $out = @(& $dotnet test (Join-Path $repo 'tests\Midway.Core.Tests') --nologo 2>&1 | ForEach-Object { "$_" })
+    $out = @(& $dotnet test (Join-Path $repo 'tests\Midway.Core.Tests') --nologo --no-build 2>&1 | ForEach-Object { "$_" })
     [IO.File]::WriteAllLines($raw, [string[]]$out)
     $lines = @(Get-Content -LiteralPath $raw | Where-Object { $_ -match '^\s*(Passed|Failed)!\s|^\s*Failed\s|Skipped|error|warn' })
     Set-Content -LiteralPath $result -Value (@("Run at $([DateTime]::Now.ToString('s')) elevated") + $lines)
