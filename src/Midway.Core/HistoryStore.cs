@@ -77,6 +77,15 @@ public sealed partial class HistoryStore
     /// <summary>Full path of history.json.</summary>
     public string Path { get; }
 
+    /// <summary>
+    /// Asked before anything is written to disk (issue #163): while it answers false the history is kept in memory only, so
+    /// <see cref="Save"/> writes nothing and a damaged file is not copied aside. What is already on disk is still read by
+    /// <see cref="Load"/>: it is what the person chose to keep. Null means always keep, as before.
+    /// </summary>
+    public Func<bool>? Keep { get; set; }
+
+    private bool Keeping => Keep?.Invoke() ?? true;
+
     /// <summary>Ports $script:HistDays: local day 'yyyy-MM-dd' to its figures (7 of them, or 10 with probes).</summary>
     public Dictionary<string, double[]> Days { get; private set; } = new(StringComparer.OrdinalIgnoreCase);
 
@@ -203,6 +212,7 @@ public sealed partial class HistoryStore
     public void Save(bool background = false)
     {
         if (LoadFailed) { return; }     // never overwrite a file we could not read
+        if (!Keeping) { return; }       // the privacy switch is off (#163): memory only
         try
         {
             CompleteSave(5000);         // a save still running normally finishes first; if not, the numbering keeps the newest
@@ -422,7 +432,7 @@ public sealed partial class HistoryStore
         // the main file is damaged: keep a dated copy, then try the backup from the save before
         try
         {
-            if (File.Exists(main)) { File.Copy(main, main + ".damaged-" + _now().ToString("yyyyMMdd-HHmmss", CultureInfo.CurrentCulture), overwrite: true); }
+            if (Keeping && File.Exists(main)) { File.Copy(main, main + ".damaged-" + _now().ToString("yyyyMMdd-HHmmss", CultureInfo.CurrentCulture), overwrite: true); }
         }
         catch (Exception) { /* the copy is a courtesy; loading goes on without it */ }
         try
