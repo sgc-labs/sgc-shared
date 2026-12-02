@@ -126,7 +126,8 @@ public static class AdminOnly
         ArgumentException.ThrowIfNullOrEmpty(path);
         if (!Path.IsPathFullyQualified(path)) { return $"{path} is not a full path"; }
         // Before anything touches the path: a network name would be looked up on the network.
-        if (Path.GetFullPath(path).StartsWith(@"\\", StringComparison.Ordinal)) { return $"{path} is not on a local drive; refused."; }
+        string? notLocal = SafeFs.NotLocalReason(Path.GetFullPath(path));
+        if (notLocal is not null) { return notLocal; }
         try
         {
             FileAttributes attributes = File.GetAttributes(path);
@@ -148,6 +149,9 @@ public static class AdminOnly
     private static string Describe(SecurityIdentifier? sid)
     {
         if (sid is null) { return "no one"; }
+        // Accounts of this PC or a domain (S-1-5-21-...) are named by number only: looking one up can ask a
+        // domain controller, and an elevated check must not wait on the network. Windows' own are named.
+        if (sid.Value.StartsWith("S-1-5-21-", StringComparison.Ordinal)) { return sid.Value; }
         try
         {
             return $"{sid.Translate(typeof(NTAccount)).Value} ({sid.Value})";

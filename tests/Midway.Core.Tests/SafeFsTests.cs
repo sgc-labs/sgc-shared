@@ -69,6 +69,26 @@ public sealed class SafeFsTests
     }
 
     [Fact]
+    public void AShortNameIsTheSameFolderNotADifferentOne()
+    {
+        // .NET spells a short (8.3) name out in full before the path is opened, so it reaches the same folder
+        // and the real-path comparison still has to match: nothing is let through that a link would redirect.
+        using TestFolder folder = new();
+        string shortPath = Host.ShortPath(folder.Path);
+        using SafeNode viaLong = SafeFs.OpenRoot(folder.Path, directory: true);
+        using SafeNode viaShort = SafeFs.OpenRoot(shortPath, directory: true);
+        Assert.Equal(viaLong.FileId, viaShort.FileId);
+    }
+
+    [Fact]
+    public void OnlyNetworkNamesAreNotLocal()
+    {
+        Assert.Null(SafeFs.NotLocalReason(Environment.SystemDirectory));
+        Assert.Contains("not on a local drive", SafeFs.NotLocalReason(@"\\server\share\x"), StringComparison.Ordinal);
+        Assert.Contains("not on a local drive", SafeFs.NotLocalReason(@"\\?\C:\Windows"), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void APathOffTheLocalDrivesIsRefused()
     {
         Assert.Throws<UnsafePathException>(() => SafeFs.OpenRoot(@"\\server\share\x", directory: true));

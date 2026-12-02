@@ -16,6 +16,23 @@ namespace Midway.Core.Tests;
 /// </summary>
 internal sealed class TestFolder : IDisposable
 {
+    static TestFolder()
+    {
+        // A run that was killed leaves its folder behind; a day is far longer than any run, so nothing live is touched.
+        string profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        foreach (string stale in Directory.EnumerateDirectories(profile, "Midway-Core-Tests-*"))
+        {
+            try
+            {
+                if (DateTime.UtcNow - Directory.GetLastWriteTimeUtc(stale) > TimeSpan.FromDays(1)) { Remove(new DirectoryInfo(stale)); }
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // Not ours to remove (left by an elevated run): the next run, or the owner, can.
+            }
+        }
+    }
+
     public TestFolder()
     {
         Path = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Midway-Core-Tests-" + Guid.NewGuid().ToString("N"));
@@ -122,6 +139,15 @@ internal static class Host
         }
     }
 
+    /// <summary>The 8.3 short form of an existing path, or the same path when the volume makes no short names.</summary>
+    public static string ShortPath(string path)
+    {
+        char[] buffer = new char[1024];
+        uint length = NativeMethods.GetShortPathNameW(path, buffer, (uint)buffer.Length);
+        if (length == 0 || length >= buffer.Length) { throw new Win32Exception(Marshal.GetLastWin32Error()); }
+        return new string(buffer, 0, (int)length);
+    }
+
     /// <summary>A second name for an existing file.</summary>
     public static void MakeHardLink(string newName, string existing)
     {
@@ -138,6 +164,10 @@ internal static class Host
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [return: MarshalAs(UnmanagedType.Bool)]
         internal static extern bool DeviceIoControl(SafeFileHandle handle, uint code, byte[] input, uint inputLength, IntPtr output, uint outputLength, out uint returned, IntPtr overlapped);
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        internal static extern uint GetShortPathNameW(string path, [Out] char[] buffer, uint length);
 
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]

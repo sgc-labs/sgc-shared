@@ -79,7 +79,8 @@ public static partial class SafeFs
         // Never resolved against the current folder: an elevated process inherits it from whoever started it.
         if (!Path.IsPathFullyQualified(path)) { throw new ArgumentException($"Not a full path: {path}", nameof(path)); }
         string full = Path.GetFullPath(path);
-        if (full.StartsWith(@"\\", StringComparison.Ordinal)) { throw new UnsafePathException($"{path} is not on a local drive; refused."); }
+        string? notLocal = NotLocalReason(full);
+        if (notLocal is not null) { throw new UnsafePathException(notLocal); }
         string open = Path.GetPathRoot(full) == full ? full : full.TrimEnd('\\');   // "C:" alone would mean the current folder of C:
         uint share = denyDelete ? ShareRead | ShareWrite : ShareAll;
         SafeFileHandle handle = NativeMethods.CreateFileW(open, (uint)access | Meta | (directory ? ListDirectory : 0u), share, IntPtr.Zero, OpenExisting, BackupSemantics | OpenReparsePointFlag, IntPtr.Zero);
@@ -313,6 +314,21 @@ public static partial class SafeFs
         RandomAccess.SetLength(handle, 0);
         RandomAccess.Write(handle, data, 0);
         RandomAccess.FlushToDisk(handle);
+    }
+
+    /// <summary>
+    /// A reason when the full path is a network name (\\server\share or \\?\...) or on a mapped network drive,
+    /// otherwise null. Looked at before anything opens the path, so the network is never touched for it.
+    /// </summary>
+    internal static string? NotLocalReason(string fullPath)
+    {
+        if (fullPath.StartsWith(@"\\", StringComparison.Ordinal)) { return $"{fullPath} is not on a local drive; refused."; }
+        string? root = Path.GetPathRoot(fullPath);
+        if (root is { Length: >= 2 } && char.IsAsciiLetter(root[0]) && root[1] == ':' && new DriveInfo(root).DriveType == DriveType.Network)
+        {
+            return $"{fullPath} is on a network drive, not a local one; refused.";
+        }
+        return null;
     }
 
     private static SafeFileHandle Live(SafeNode node)
