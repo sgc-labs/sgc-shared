@@ -119,3 +119,4 @@ obj/
 !/.claude/commands/
 /.claude/commands/*
 !/.claude/commands/quality-loop.md
+!/tests/Run-InContainer.ps1

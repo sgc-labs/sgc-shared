@@ -1,0 +1,18 @@
+# Runs the Midway.Core tests, including the administrator-only ones, inside a throwaway Windows container (Docker in
+# Windows-container mode, Hyper-V isolation), so the real registry and folder code runs somewhere that is not this PC.
+# Needs: Docker Desktop switched to Windows containers, and mcr.microsoft.com/windows/servercore:ltsc2022 pulled.
+# Usage: pwsh tests\Run-InContainer.ps1 [-Filter SnowflakeWindows]   (build the tests first: tests\check.ps1 does)
+param([string]$Filter = 'SnowflakeWindows')
+$ErrorActionPreference = 'Stop'
+$repo = Split-Path -Parent $PSScriptRoot
+$sdk = Join-Path $env:LOCALAPPDATA 'Microsoft\dotnet'
+$stage = 'C:\ctest'   # Docker's daemon cannot see folders under AppData, so the SDK and packages are copied here once
+if (-not (Test-Path "$stage\dotnet\dotnet.exe")) { robocopy $sdk "$stage\dotnet" /E /NFL /NDL /NJH /NJS /NP | Out-Null }
+if (-not (Test-Path "$stage\packages")) { robocopy (Join-Path $env:USERPROFILE '.nuget\packages') "$stage\packages" /E /NFL /NDL /NJH /NJS /NP | Out-Null }
+$dll = 'tests\Midway.Core.Tests\bin\Debug\net10.0-windows\Midway.Core.Tests.dll'
+$filterArg = if ($Filter) { "/TestCaseFilter:FullyQualifiedName~$Filter" } else { '' }
+docker run --rm --isolation=hyperv `
+    -v "${repo}:${repo}" -v "${stage}\dotnet:C:\dotnet" -v "${stage}\packages:$env:USERPROFILE\.nuget\packages" `
+    -e DOTNET_ROOT=C:\dotnet -e DOTNET_CLI_HOME=C:\tmp -e DOTNET_NOLOGO=1 -w $repo `
+    mcr.microsoft.com/windows/servercore:ltsc2022 `
+    C:\dotnet\dotnet.exe vstest $dll $filterArg
