@@ -2,7 +2,9 @@
 # Copyright (C) 2026 SGC Labs contributors
 # check.ps1 - the routine before a push, in one go (issue #177), for Windows PowerShell 5.1:
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tests\check.ps1 [-Ps] [-NoSmoke] [-Push]
-# 1. builds and tests Midway.sln with the user-level .NET SDK (the dotnet on PATH has none);
+# 1. builds and tests Midway.sln with the user-level .NET SDK (the dotnet on PATH has none); that
+#    includes AssetOwnershipTests (#175): a project names only its own app's assets folder, and
+#    every assets\logo-<app> path written anywhere in the repository exists;
 # 2. -Ps also runs tests\Test-Midway.ps1 (needed when a PowerShell file changed);
 # 3. smoke-runs each WPF app that has an exe: it must stay up for 6 seconds, then it is stopped
 #    (-NoSmoke skips this; a second copy of Puddle Jumper must exit by itself);
