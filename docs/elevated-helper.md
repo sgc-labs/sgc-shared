@@ -21,8 +21,16 @@ An app runs as the person, never elevated. Anything that needs administrator rig
 - If the app closes the pipe, the helper finishes the step it is in, undoes what it can and exits; it never leaves a half-made change.
 - The approval prompt cancelled by the person is not an error: the app says "Nothing was changed."
 
-## Operations (first set, from the issues that need them)
-`snowflake-setup`, `snowflake-remove`, `snowflake-settings` (people at once, data cap and day, speed limit, pause on battery, on or off), then Midway's own (`relay-restart`, `key-backup`, `torrc-edit`). Each is a C# class with its checks and its undo list, tested with a fake service manager.
+## Operations written (3 Dec 2026, in `Midway.Core`, listed in `SnowflakeOperations.Allowlist`)
+Each is a C# class with its checks first and its undo list, tested against `tests\Midway.Core.Tests\Support\FakePc.cs` (a service manager, event log, folder and proxy in memory). Arguments are exactly these keys, nothing else; anything else is refused before a thing is changed.
+- `snowflake-setup`: `userSid` (a local or domain account, `S-1-5-21` and four numbers), `capacity` (0 to 200), `capGB` (0 to 999999), `capDay` (1 to 28), `pauseOnBattery` (true or false). Steps: check the PC (no service, folder or event log source of this name; the folder above is admin-only; the program is the pinned one), make the service, the event log source, the folder with its permissions set at creation, let the person start/stop/pause/continue, start it and wait until its own status page answers.
+- `snowflake-remove`: no arguments. Checks first (folder admin-only all the way up, marker names this service and `kind=snowflake`, the service runs exactly this folder's program, the event log source carries Midway's mark); then removes the service, the source and the folder. Its steps cannot be undone, so a failure says not everything could be put back.
+- `snowflake-settings`: any of `capacity`, `capGB`, `capDay`, `pauseOnBattery`, `enabled`. Rewrites the settings file, asks the running proxy to read it, and counts it done only when the proxy's status page shows the new file's SHA-256 (and the cap) without the service's process changing; `enabled=false` stops it and stops it starting with Windows, `enabled=true` the reverse. Not ported: the speed limit.
+- Then Midway's own (`relay-restart`, `key-backup`, `torrc-edit`).
+- Not ported from the PowerShell yet: the GeoIP files, the speed limit (so `snowflake-remove` does not take away a speed limit the PowerShell setup made; the policy store is not read), refusing to set up where a Tor bridge runs, avoiding ports tor relays or other proxies are set to use (only listening ports and tor's usual ones are avoided), and the one-proxy-per-PC rule beyond the fixed service name and folder.
+- `userSid` is trusted from the request, as the PowerShell did: only software already running as the person can send it (the pipe's permissions), and it could also approve the administrator prompt. Deriving it from the pipe client is a possible hardening.
+- The parent folder (`ProgramDataMidway`) a failed setup made is left (empty, admin-only). A closed pipe stops a removal after its irreversible steps began; the next removal finishes what is left.
+- The status-page check differs from the PowerShell's: it needs a loopback-only listener on the port and the proxy's own page answering, but does not look up which process owns the port.
 
 ## Open questions
 - Does progress go through a `Midway.Shell` window class every app reuses (preferred), or does each app draw its own?

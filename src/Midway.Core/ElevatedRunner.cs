@@ -8,7 +8,9 @@ namespace Midway.Core;
 /// <param name="Say">One plain sentence for the progress window (no path, name or error code).</param>
 /// <param name="Do">Does the step.</param>
 /// <param name="Undo">Puts the step back; null when it changes nothing that needs undoing. Also run for a step that failed part-way.</param>
-public sealed record ElevatedStep(string Say, Func<CancellationToken, Task> Do, Func<CancellationToken, Task>? Undo = null);
+/// <param name="Irreversible">True when the step removes something that cannot be put back: if the run fails after it started, the result says it could not be finished and to run it again.</param>
+/// <param name="Checks">True for a step that only looks (changes nothing): if it fails, the result says so and that nothing was changed.</param>
+public sealed record ElevatedStep(string Say, Func<CancellationToken, Task> Do, Func<CancellationToken, Task>? Undo = null, bool Irreversible = false, bool Checks = false);
 
 /// <summary>An operation the elevated helper does (an entry on its allowlist): its name and, for a request, its steps.</summary>
 public interface IElevatedOperation
@@ -32,7 +34,9 @@ public static class ElevatedRunner
         PutBack = "Something went wrong, so the changes were put back.",
         NotAllPutBack = "Something went wrong, and not every change could be put back.",
         Stopped = "It was stopped, so the changes were put back.",
-        StoppedNotAllPutBack = "It was stopped, and not every change could be put back.";
+        StoppedNotAllPutBack = "It was stopped, and not every change could be put back.",
+        CouldNotGoAhead = "It could not go ahead, so nothing was changed.",
+        CouldNotFinish = "It could not be finished. Run it again to finish it.";
 
     /// <summary>Does the operation for a request.</summary>
     /// <param name="operation">The operation (already looked up on the allowlist by the request's name).</param>
@@ -47,6 +51,7 @@ public static class ElevatedRunner
         IReadOnlyList<ElevatedStep> steps;
         try { steps = operation.Plan(request.Args); }
         catch (ArgumentException) { return new ElevatedResult(false, NotUnderstood, Undone: true); }   // nothing was done
+        catch (Exception e) when (e is InvalidOperationException or IOException or UnauthorizedAccessException) { return new ElevatedResult(false, CouldNotGoAhead, Undone: true); }   // a plan that could not be made: nothing was done
         if (steps.Count is < 1 or > 100) { throw new InvalidOperationException("An operation has 1 to 100 steps."); }
         foreach (ElevatedStep s in steps) { _ = ElevatedMessage.ToLine(new ElevatedProgress(1, steps.Count, s.Say)); }   // a sentence the app would refuse is a bug here, found before anything is done
 
@@ -57,7 +62,8 @@ public static class ElevatedRunner
             for (int i = 0; i < steps.Count; i++)
             {
                 cancel.ThrowIfCancellationRequested();
-                await report(new ElevatedProgress(i + 1, steps.Count, steps[i].Say)).ConfigureAwait(false);
+                try { await report(new ElevatedProgress(i + 1, steps.Count, steps[i].Say)).ConfigureAwait(false); }
+                catch (IOException) { throw new OperationCanceledException("The app closed the pipe."); }   // only the pipe's own failure means "stopped": a step's own IOException is a failure
                 doneCount = i + 1;   // counted from here: a step that fails part-way is undone too
                 await steps[i].Do(cancel).ConfigureAwait(false);
             }
@@ -65,16 +71,20 @@ public static class ElevatedRunner
         }
         catch (Exception e)
         {
-            stopped = e is OperationCanceledException or IOException;   // told to stop, or the pipe closed under a report
+            stopped = e is OperationCanceledException;   // told to stop, or the pipe closed under a report
         }
-        bool allBack = true;
+        bool onlyChecked = doneCount > 0 && steps.Take(doneCount).All(s => s.Checks);
+        bool irreversible = steps.Take(doneCount).Any(s => s.Irreversible);
+        bool allBack = !irreversible;
         for (int i = doneCount - 1; i >= 0; i--)
         {
             if (steps[i].Undo is not { } undo) { continue; }
             try { await undo(CancellationToken.None).ConfigureAwait(false); }
             catch (Exception) { allBack = false; }   // keep undoing the rest; say that not everything went back
         }
-        string reason = stopped ? (allBack ? Stopped : StoppedNotAllPutBack) : (allBack ? PutBack : NotAllPutBack);
+        string reason = stopped ? (allBack ? Stopped : StoppedNotAllPutBack)
+            : onlyChecked ? CouldNotGoAhead
+            : allBack ? PutBack : irreversible ? CouldNotFinish : NotAllPutBack;
         return new ElevatedResult(false, reason, allBack);
     }
 }

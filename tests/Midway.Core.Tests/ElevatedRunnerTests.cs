@@ -118,6 +118,54 @@ public sealed class ElevatedRunnerTests
     }
 
     [Fact]
+    public async Task AStepsOwnIoFailureIsAFailureNotAStop()
+    {
+        List<string> log = [];
+        ElevatedStep failing = new("Writing", _ => throw new IOException("disk full"), _ => { log.Add("undo Writing"); return Task.CompletedTask; });
+        (ElevatedResult r, _) = await Run(new Fake(_ => [Step("One", log), failing]));
+        Assert.Equal(ElevatedRunner.PutBack, r.Reason);   // not "It was stopped"
+        Assert.Equal(["do One", "undo Writing", "undo One"], log);
+    }
+
+    [Fact]
+    public async Task AFailureAfterAnIrreversibleStepSaysItCouldNotBeFinishedAndToRunItAgain()
+    {
+        List<string> log = [];
+        ElevatedStep removing = new("Removing", _ => { log.Add("do Removing"); return Task.CompletedTask; }, Irreversible: true);
+        (ElevatedResult r, _) = await Run(new Fake(_ => [Step("One", log), removing, Step("Two", log, failDo: true)]));
+        Assert.False(r.Undone);
+        Assert.Equal(ElevatedRunner.CouldNotFinish, r.Reason);
+        Assert.Equal(["do One", "do Removing", "do Two", "undo Two", "undo One"], log);   // what can be put back still is
+    }
+
+    [Fact]
+    public async Task AFailedCheckSaysNothingWasChangedNotThatChangesWerePutBack()
+    {
+        List<string> log = [];
+        ElevatedStep check = new("Checking", _ => throw new InvalidOperationException("already there"), Checks: true);
+        (ElevatedResult r, _) = await Run(new Fake(_ => [check, Step("One", log)]));
+        Assert.Equal(ElevatedRunner.CouldNotGoAhead, r.Reason);
+        Assert.True(r.Undone);
+        Assert.Empty(log);
+    }
+
+    [Fact]
+    public async Task AFailureAfterTheChecksIsStillPutBack()
+    {
+        List<string> log = [];
+        ElevatedStep check = new("Checking", _ => Task.CompletedTask, Checks: true);
+        (ElevatedResult r, _) = await Run(new Fake(_ => [check, Step("One", log, failDo: true)]));
+        Assert.Equal(ElevatedRunner.PutBack, r.Reason);
+    }
+
+    [Fact]
+    public async Task APlanThatCannotBeMadeIsRefusedWithNothingDone()
+    {
+        (ElevatedResult r, _) = await Run(new Fake(_ => throw new InvalidOperationException("odd records")));
+        Assert.Equal(ElevatedRunner.CouldNotGoAhead, r.Reason);
+    }
+
+    [Fact]
     public async Task ASentenceTheAppWouldRefuseIsFoundBeforeAnythingIsDone()
     {
         List<string> log = [];
