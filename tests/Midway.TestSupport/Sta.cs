@@ -16,7 +16,40 @@ public static class Sta
     public static void UseDispatcherContext() =>
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
 
+    /// <summary>
+    /// Work to do once, before the first body runs, wherever the first test happens to be: a test project sets it from its module
+    /// initializer (which cannot run the work itself, because another thread cannot enter the project's code until the initializer returns).
+    /// Later tests wait for it. If it fails, every test fails with its reason.
+    /// </summary>
+    public static Action? Prepare { get; set; }
+
+    private static readonly object PrepareGate = new();
+    private static bool _prepared;
+    private static ExceptionDispatchInfo? _prepareFailure;
+
+    private static void EnsurePrepared()
+    {
+        lock (PrepareGate)
+        {
+            if (!_prepared)
+            {
+                _prepared = true;
+                try { Prepare?.Invoke(); }
+                catch (Exception e) { _prepareFailure = ExceptionDispatchInfo.Capture(e); }
+            }
+            _prepareFailure?.Throw();
+        }
+    }
+
+    /// <summary>Runs <paramref name="body"/> on a new single-threaded apartment, after the one-time <see cref="Prepare"/> work.</summary>
     public static void Run(Action body)
+    {
+        EnsurePrepared();
+        RunOnNewThread(body);
+    }
+
+    /// <summary>What <see cref="Run"/> does without the one-time work, for that work's own use.</summary>
+    public static void RunOnNewThread(Action body)
     {
         ExceptionDispatchInfo? failure = null;
         var t = new Thread(() =>
