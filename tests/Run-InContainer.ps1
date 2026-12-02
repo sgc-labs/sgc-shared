@@ -13,6 +13,6 @@ $dll = 'tests\Midway.Core.Tests\bin\Debug\net10.0-windows\Midway.Core.Tests.dll'
 $filterArg = if ($Filter) { "/TestCaseFilter:FullyQualifiedName~$Filter" } else { '' }
 docker run --rm --isolation=hyperv `
     -v "${repo}:${repo}" -v "${stage}\dotnet:C:\dotnet" -v "${stage}\packages:$env:USERPROFILE\.nuget\packages" `
-    -e DOTNET_ROOT=C:\dotnet -e DOTNET_CLI_HOME=C:\tmp -e DOTNET_NOLOGO=1 -w $repo `
+    -e DOTNET_ROOT=C:\dotnet -e DOTNET_CLI_HOME=C:\tmp -e DOTNET_NOLOGO=1 -e DOTNET_SYSTEM_GLOBALIZATION_USENLS=1 -w $repo `
     mcr.microsoft.com/windows/servercore:ltsc2022 `
     C:\dotnet\dotnet.exe vstest $dll $filterArg

@@ -22,7 +22,7 @@ public sealed class CalendarTests : IDisposable
     private static long Local(int month, int day, int hour, int minute = 0) => new DateTime(2026, month, day, hour, minute, 0, DateTimeKind.Utc).AddHours(-10).Ticks;
 
     private static CalendarMonth Build(Dictionary<string, double[]> days, List<Outage>? outages = null, int month = 11, CultureInfo? culture = null) =>
-        CalendarMonth.Build(days, outages ?? [], 2026, month, Today, culture, Brisbane);
+        CalendarMonth.Build(days, outages ?? [], 2026, month, Today, culture ?? CultureInfo.GetCultureInfo("en-AU"), Brisbane);   // never the PC's own setting
 
     [Fact]
     public void WeeksStartOnMondayForEnAu()
@@ -49,7 +49,7 @@ public sealed class CalendarTests : IDisposable
         Assert.Equal("Sun", us.DayNames[0]);
         Assert.Equal(5, us.Weeks.Count);
         Assert.Equal(1, us.Weeks[0][0]!.Date.Day);
-        CalendarMonth feb = CalendarMonth.Build(new Dictionary<string, double[]>(), [], 2027, 2, Today, null, Brisbane);
+        CalendarMonth feb = CalendarMonth.Build(new Dictionary<string, double[]>(), [], 2027, 2, Today, CultureInfo.GetCultureInfo("en-AU"), Brisbane);
         Assert.Equal(4, feb.Weeks.Count);                                // 1 Feb 2027 is a Monday, and 28 days
         Assert.Throws<ArgumentOutOfRangeException>(() => CalendarMonth.Build(new Dictionary<string, double[]>(), [], 2026, 13, Today));
     }
