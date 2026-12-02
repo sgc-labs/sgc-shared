@@ -169,9 +169,9 @@ public static partial class ElevatedMessage
     private static bool Sentence(string text) =>
         text.Length is > 0 and <= MostSayCharacters && !text.Any(char.IsControl) && !text.Contains('\\', StringComparison.Ordinal);
 
-    [GeneratedRegex("^[a-z][a-z0-9-]{0,39}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^[a-z][a-z0-9-]{0,39}\\z", RegexOptions.CultureInvariant)]
     private static partial Regex OpName();
 
-    [GeneratedRegex("^[A-Za-z][A-Za-z0-9]{0,39}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^[A-Za-z][A-Za-z0-9]{0,39}\\z", RegexOptions.CultureInvariant)]
     private static partial Regex ArgName();
 }
