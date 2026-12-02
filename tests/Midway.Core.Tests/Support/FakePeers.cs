@@ -6,8 +6,10 @@ using System.Security.Principal;
 namespace Midway.Core.Tests;
 
 /// <summary>Says who is at the other end of a pipe, as a test needs it.</summary>
-internal sealed class FakePeers(ElevatedPeer? server = null, ElevatedPeer? client = null) : IPipePeers
+internal sealed class FakePeers(ElevatedPeer? server = null, ElevatedPeer? client = null, int? clientPid = null) : IPipePeers
 {
+    public int? ClientProcessId(NamedPipeServerStream pipe) => clientPid;
+
     public ElevatedPeer? ServerOf(NamedPipeClientStream pipe) => server;
 
     public ElevatedPeer? ClientOf(NamedPipeServerStream pipe) => client;

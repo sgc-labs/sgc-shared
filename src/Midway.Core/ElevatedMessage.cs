@@ -21,7 +21,8 @@ public sealed record ElevatedProgress(int Step, int Of, string Say);
 /// <param name="Done">True when every step worked.</param>
 /// <param name="Reason">When not done, one plain sentence on why.</param>
 /// <param name="Undone">When not done, whether every step already taken was put back.</param>
-public sealed record ElevatedResult(bool Done, string? Reason, bool Undone);
+/// <param name="Why">When a check refused to go ahead, the reason from the closed list (<see cref="ElevatedReasons"/>); the <paramref name="Reason"/> is then the app's own sentence for it.</param>
+public sealed record ElevatedResult(bool Done, string? Reason, bool Undone, ElevatedWhy Why = ElevatedWhy.None);
 
 /// <summary>
 /// The messages between an app and the elevated helper: JSON, one object per line, UTF-8, at most 64 KB. Reading is strict
@@ -55,11 +56,14 @@ public static partial class ElevatedMessage
     {
         ArgumentNullException.ThrowIfNull(result);
         if (!result.Done && (result.Reason is null || !Sentence(result.Reason))) { throw new ArgumentException("A failed result needs a plain sentence as its reason."); }
+        if (result.Done && result.Why != ElevatedWhy.None) { throw new ArgumentException("A result that worked has no reason for refusing."); }
+        if (result.Why != ElevatedWhy.None && ElevatedReasons.NameOf(result.Why).Length == 0) { throw new ArgumentException("Not a reason on the list."); }
         Dictionary<string, object?> fields = new() { ["done"] = result.Done };
         if (!result.Done)
         {
             fields["reason"] = result.Reason;
             fields["undone"] = result.Undone;
+            if (result.Why != ElevatedWhy.None) { fields["why"] = ElevatedReasons.NameOf(result.Why); }
         }
         return Line(fields);
     }
@@ -108,9 +112,16 @@ public static partial class ElevatedMessage
             result = new ElevatedResult(true, null, false);
             return true;
         }
-        if (!OnlyKeys(root, ["done", "reason", "undone"], out _) || !Text(root, "reason", out string? reason) || !Sentence(reason!)) { return false; }
+        if (!OnlyKeys(root, ["done", "reason", "undone", "why"], out _) || !Text(root, "reason", out string? reason) || !Sentence(reason!)) { return false; }
         if (!root.TryGetProperty("undone", out JsonElement undone) || undone.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) { return false; }
-        result = new ElevatedResult(false, reason, undone.GetBoolean());
+        ElevatedWhy why = ElevatedWhy.None;
+        if (root.TryGetProperty("why", out _))
+        {
+            // Only a name on the closed list is accepted, and the app then says its own sentence for it, never the helper's.
+            if (!Text(root, "why", out string? name) || !ElevatedReasons.TryParse(name, out why)) { return false; }
+            reason = ElevatedReasons.Say(why);
+        }
+        result = new ElevatedResult(false, reason, undone.GetBoolean(), why);
         return true;
     }
 
@@ -131,12 +142,47 @@ public static partial class ElevatedMessage
         {
             using JsonDocument doc = JsonDocument.Parse(line, new JsonDocumentOptions { MaxDepth = 8, AllowDuplicateProperties = false });
             if (doc.RootElement.ValueKind != JsonValueKind.Object) { why = "not an object"; return false; }
+            if (!AllTextReadable(doc.RootElement)) { why = "has text that is not valid"; return false; }
             root = doc.RootElement.Clone();
             return true;
         }
-        catch (JsonException)
+        catch (Exception e) when (e is JsonException or InvalidOperationException or ArgumentException)
         {
+            // InvalidOperationException: a property name that is a lone surrogate parses, but reading it (as the check for a key given twice does) throws.
             why = "not JSON";
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// True when every name and every piece of text in the message can be read as text. A lone surrogate written as an escape parses as JSON but
+    /// throws when it is read, which would end a reader that promises a yes or no, so the message is refused here, once, before anything reads it.
+    /// </summary>
+    private static bool AllTextReadable(JsonElement element)
+    {
+        try
+        {
+            switch (element.ValueKind)
+            {
+                case JsonValueKind.String:
+                    _ = element.GetString();
+                    return true;
+                case JsonValueKind.Object:
+                    foreach (JsonProperty p in element.EnumerateObject())
+                    {
+                        _ = p.Name;
+                        if (!AllTextReadable(p.Value)) { return false; }
+                    }
+                    return true;
+                case JsonValueKind.Array:
+                    foreach (JsonElement item in element.EnumerateArray()) { if (!AllTextReadable(item)) { return false; } }
+                    return true;
+                default:
+                    return true;
+            }
+        }
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException)
+        {
             return false;
         }
     }

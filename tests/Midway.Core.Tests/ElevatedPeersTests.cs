@@ -14,7 +14,7 @@ public sealed class ElevatedPeersTests
 
     private static string Me => WindowsIdentity.GetCurrent().User!.Value;
 
-    private static AppPeerRule Rule(ElevatedPeer? server, string? user = null) => new(AppFolder, user ?? Me, new FakePeers(server: server));
+    private static AppPeerRule Rule(ElevatedPeer? server, string? user = null) => new(AppFolder, "PuddleJumper.App.exe", user ?? Me, new FakePeers(server: server));
 
     private static async Task<(NamedPipeServerStream Server, NamedPipeClientStream Client)> ConnectedPair()
     {
@@ -83,7 +83,7 @@ public sealed class ElevatedPeersTests
     {
         using NamedPipeClientStream any = ElevatedPipe.CreateClient(ElevatedPipe.NewName());
         Assert.Null(Rule(new ElevatedPeer(Me, AppFolder + @"\PuddleJumper.App.exe")).Problem(any));
-        Assert.Null(Rule(new ElevatedPeer(Me.ToLowerInvariant(), AppFolder.ToUpperInvariant() + @"\App.EXE")).Problem(any));   // case does not matter on Windows
+        Assert.Null(Rule(new ElevatedPeer(Me.ToLowerInvariant(), AppFolder.ToUpperInvariant() + @"\PUDDLEJUMPER.APP.EXE")).Problem(any));   // case does not matter on Windows
     }
 
     [Theory]
@@ -93,6 +93,7 @@ public sealed class ElevatedPeersTests
     [InlineData("sub-folder")]                             // a folder inside the install's is not the install's folder
     [InlineData("sibling-prefix")]                         // Fake2 is not Fake
     [InlineData("not-an-exe")]                             // a script or a library cannot be the app
+    [InlineData("another-exe-in-the-folder")]              // any other program of the install (an updater, a second helper) is not the app
     [InlineData("no-folder")]
     public void APipeMadeByAnythingButTheAppIsRefused(string kind)
     {
@@ -100,12 +101,13 @@ public sealed class ElevatedPeersTests
         ElevatedPeer? peer = kind switch
         {
             "nobody" => null,
-            "other-account" => new ElevatedPeer("S-1-5-21-1111111111-2222222222-3333333333-1002", AppFolder + @"\App.exe"),
-            "other-folder" => new ElevatedPeer(Me, @"C:\Temp\Others\App.exe"),
-            "sub-folder" => new ElevatedPeer(Me, AppFolder + @"\sub\App.exe"),
-            "sibling-prefix" => new ElevatedPeer(Me, @"C:\Program Files\Fake2\App.exe"),
-            "not-an-exe" => new ElevatedPeer(Me, AppFolder + @"\App.dll"),
-            _ => new ElevatedPeer(Me, "App.exe"),
+            "other-account" => new ElevatedPeer("S-1-5-21-1111111111-2222222222-3333333333-1002", AppFolder + @"\PuddleJumper.App.exe"),
+            "other-folder" => new ElevatedPeer(Me, @"C:\Temp\Others\PuddleJumper.App.exe"),
+            "sub-folder" => new ElevatedPeer(Me, AppFolder + @"\sub\PuddleJumper.App.exe"),
+            "sibling-prefix" => new ElevatedPeer(Me, @"C:\Program Files\Fake2\PuddleJumper.App.exe"),
+            "another-exe-in-the-folder" => new ElevatedPeer(Me, AppFolder + @"\Update.exe"),
+            "not-an-exe" => new ElevatedPeer(Me, AppFolder + @"\PuddleJumper.App.dll"),
+            _ => new ElevatedPeer(Me, "PuddleJumper.App.exe"),
         };
         Assert.NotNull(Rule(peer).Problem(any));
     }
@@ -114,6 +116,20 @@ public sealed class ElevatedPeersTests
     public void TheRuleNamesTheAccountARequestMayUse()
     {
         Assert.Equal(Me, Rule(null).UserSid);
+    }
+
+    [Fact]
+    public void AnAccountLookupThatDoesNotAnswerInTimeCountsAsNotKnownInsteadOfHoldingTheHelper()
+    {
+        const string sid = "S-1-5-21-1111111111-2222222222-3333333333-1002";
+        using ManualResetEventSlim neverAnswers = new();
+        System.Diagnostics.Stopwatch took = System.Diagnostics.Stopwatch.StartNew();
+        Assert.False(AppPeerRule.IsRealUser(sid, _ => { neverAnswers.Wait(TimeSpan.FromSeconds(20)); return true; }, TimeSpan.FromMilliseconds(300)));
+        Assert.True(took.Elapsed < TimeSpan.FromSeconds(10), $"the helper waited {took.Elapsed} for a lookup that was given 300 ms");
+        neverAnswers.Set();
+        Assert.True(AppPeerRule.IsRealUser(sid, _ => true, TimeSpan.FromSeconds(5)));
+        Assert.False(AppPeerRule.IsRealUser(sid, _ => false, TimeSpan.FromSeconds(5)));
+        Assert.False(AppPeerRule.IsRealUser(sid, _ => throw new InvalidOperationException("the domain would not say"), TimeSpan.FromSeconds(5)));
     }
 
     [Fact]

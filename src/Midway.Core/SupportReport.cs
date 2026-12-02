@@ -158,6 +158,7 @@ public static partial class SupportReport
         SupportRefusal.RequestNotUnderstood => "The request was not one the helper does, so nothing was changed.",
         SupportRefusal.NotARealAccount => "The helper was started from an account that is not a person's account on this PC.",
         SupportRefusal.RecordsOdd => "Windows' own records were not as the helper needs.",
+        SupportRefusal.Busy => "Another run of the helper was changing the proxy, so this one did nothing.",
         _ => "Something unexpected stopped the helper before it began.",
     };
 

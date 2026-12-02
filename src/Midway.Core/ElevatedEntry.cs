@@ -33,6 +33,28 @@ public interface IElevatedEnvironment
     /// only when the folder and every folder above it can be changed by administrators and SYSTEM alone, and never throws.
     /// </summary>
     ISupportLog OpenSupportLog(string folder) => NoSupportLog.Instance;
+
+    /// <summary>
+    /// Takes the one-helper-at-a-time lock (<see cref="HelperLock"/>) for this folder: the lock to hold until the helper ends, or null when another
+    /// helper holds it. Nothing is locked by default. The real one throws when the lock cannot be made or opened for any other reason.
+    /// </summary>
+    IDisposable? TakeLock(string folder) => NoLock.Instance;
+}
+
+/// <summary>A lock that holds nothing (for an environment that has no files to lock).</summary>
+public sealed class NoLock : IDisposable
+{
+    /// <summary>The one instance.</summary>
+    public static readonly NoLock Instance = new();
+
+    private NoLock()
+    {
+    }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+    }
 }
 
 /// <summary>The real process.</summary>
@@ -42,7 +64,7 @@ public sealed class WindowsElevatedEnvironment : IElevatedEnvironment
     public string? SelfPath => Environment.ProcessPath;
 
     /// <inheritdoc />
-    public string? CheckFolder(string path) => AdminOnly.CheckChain(path);
+    public string? CheckFolder(string path) => AdminOnly.CheckInstall(path);   // the program, every folder above it, and everything inside its own folder
 
     /// <inheritdoc />
     public bool IsAdministrator
@@ -75,6 +97,9 @@ public sealed class WindowsElevatedEnvironment : IElevatedEnvironment
 
     /// <inheritdoc />
     public ISupportLog OpenSupportLog(string folder) => SupportLogStore.OpenForWrite(folder) is { } store ? new SupportLogFile(store) : NoSupportLog.Instance;
+
+    /// <inheritdoc />
+    public IDisposable? TakeLock(string folder) => HelperLock.TryTake(folder);
 }
 
 /// <summary>
@@ -88,12 +113,14 @@ public static class ElevatedEntry
     /// <summary>Runs the helper for its command line.</summary>
     /// <param name="args">The helper's command line: <c>--pipe &lt;name&gt; --op &lt;operation&gt;</c>.</param>
     /// <param name="allowlist">The operations this helper does, from the folder it runs from. It throws <see cref="InvalidOperationException"/> when Windows' records are odd, and then nothing is done.</param>
+    /// <param name="appExeName">The file name of the one program that may ask this helper for anything: its app (for example <c>PuddleJumper.App.exe</c>), which must be in the helper's own folder. No other program there is trusted.</param>
     /// <param name="environment">The process the helper runs in; defaults to the real one.</param>
     /// <param name="cancel">Cancelled when the helper is told to stop.</param>
-    public static async Task<int> RunAsync(string[] args, Func<string, IReadOnlyDictionary<string, IElevatedOperation>> allowlist, IElevatedEnvironment? environment = null, CancellationToken cancel = default)
+    public static async Task<int> RunAsync(string[] args, Func<string, IReadOnlyDictionary<string, IElevatedOperation>> allowlist, string appExeName, IElevatedEnvironment? environment = null, CancellationToken cancel = default)
     {
         ArgumentNullException.ThrowIfNull(args);
         ArgumentNullException.ThrowIfNull(allowlist);
+        if (!AppPeerRule.IsPlainExeName(appExeName)) { throw new ArgumentException("The app is named by a plain .exe file name.", nameof(appExeName)); }
         IElevatedEnvironment env = environment ?? new WindowsElevatedEnvironment();
         ISupportLog log = NoSupportLog.Instance;
         try
@@ -120,7 +147,10 @@ public static class ElevatedEntry
                 log.Refused(SupportRefusal.RecordsOdd);   // Windows' records are odd
                 return ElevatedHost.Refused;
             }
-            return await ElevatedHost.RunAsync(pipe, operations, operation, new AppPeerRule(folder, user, env.Peers), cancel, log).ConfigureAwait(false);
+            // One helper at a time: held until this one ends. When another holds it, this one still answers its app (once it has checked who that is
+            // and read a request that is its own), so the person is told in a sentence, and it changes nothing.
+            using IDisposable? held = env.TakeLock(folder);
+            return await ElevatedHost.RunAsync(pipe, operations, operation, new AppPeerRule(folder, appExeName, user, env.Peers), cancel, log, busy: held is null).ConfigureAwait(false);
         }
         catch (Exception)
         {

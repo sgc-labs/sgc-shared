@@ -32,12 +32,12 @@ public static class ElevatedRunner
 {
     /// <summary>What the person is told, by outcome.</summary>
     public const string NotUnderstood = "That request was not understood, so nothing was changed.",
-        PutBack = "Something went wrong, so the changes were put back.",
-        NotAllPutBack = "Something went wrong, and not every change could be put back.",
+        PutBack = "Something went wrong, so the changes were put back. Try again.",
+        NotAllPutBack = "Something went wrong, and not every change could be put back. Try again; if it happens again, save a support report from About.",
         Stopped = "It was stopped, so the changes were put back.",
-        StoppedNotAllPutBack = "It was stopped, and not every change could be put back.",
-        CouldNotGoAhead = "It could not go ahead, so nothing was changed.",
-        CouldNotFinish = "It could not be finished. Run it again to finish it.";
+        StoppedNotAllPutBack = "It was stopped, and not every change could be put back. Try again; if it happens again, save a support report from About.",
+        CouldNotGoAhead = "It could not go ahead, so nothing was changed. Try again; if it happens again, save a support report from About.",
+        CouldNotFinish = "It could not be finished. Press the same button again to finish it.";
 
     /// <summary>Does the operation for a request.</summary>
     /// <param name="operation">The operation (already looked up on the allowlist by the request's name).</param>
@@ -65,6 +65,7 @@ public static class ElevatedRunner
 
         int doneCount = 0;
         bool stopped = false, committed = false;
+        ElevatedWhy refusedFor = ElevatedWhy.None;   // only ever a name on the closed list, never text from an exception
         try
         {
             for (int i = 0; i < steps.Count; i++)
@@ -93,6 +94,7 @@ public static class ElevatedRunner
         catch (Exception e)
         {
             stopped = !committed && e is OperationCanceledException;   // told to stop, or the pipe closed under a report
+            if (e is ElevatedRefusal refusal) { refusedFor = refusal.Why; }
         }
         bool onlyChecked = doneCount > 0 && steps.Take(doneCount).All(s => s.Checks);
         bool irreversible = steps.Take(doneCount).Any(s => s.Irreversible);
@@ -112,6 +114,11 @@ public static class ElevatedRunner
                 allBack = false;   // keep undoing the rest; say that not everything went back
                 log.UndoEnded(i + 1, steps.Count, name, SupportVocabulary.ErrorOf(e), Stopwatch.GetElapsedTime(began));
             }
+        }
+        if (onlyChecked && !stopped && ElevatedReasons.Say(refusedFor).Length != 0)
+        {
+            // A check refused, for a reason on the list: nothing was changed, and the person is told why.
+            return new ElevatedResult(false, ElevatedReasons.Say(refusedFor), allBack, refusedFor);
         }
         string reason = stopped ? (allBack ? Stopped : StoppedNotAllPutBack)
             : onlyChecked ? CouldNotGoAhead

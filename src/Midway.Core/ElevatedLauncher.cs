@@ -13,24 +13,53 @@ public interface IHelperStarter
     /// <summary>Starts the helper at <paramref name="exePath"/> for an operation on a pipe. Returns once it is started (not finished).</summary>
     /// <returns>False when the person said no to Windows' approval prompt.</returns>
     Task<bool> StartAsync(string exePath, string pipeName, string operation, CancellationToken cancel);
+
+    /// <summary>
+    /// The process id of the helper that <see cref="StartAsync"/> started, when Windows gave it (null otherwise, and by default). With it the app
+    /// knows exactly which process may connect to the pipe, whatever else Windows will or will not say about it.
+    /// </summary>
+    int? StartedProcessId => null;
 }
 
 /// <summary>Starts the helper with Windows' administrator prompt (runas), by full path, with only a pipe name and an operation name on its command line.</summary>
-public sealed class RunAsHelperStarter : IHelperStarter
+public sealed class RunAsHelperStarter : IHelperStarter, IDisposable
 {
+    private Process? _process;
+
+    /// <inheritdoc />
+    public int? StartedProcessId { get; private set; }
+
     /// <inheritdoc />
     public Task<bool> StartAsync(string exePath, string pipeName, string operation, CancellationToken cancel)
     {
         ProcessStartInfo start = StartInfo(exePath, pipeName, operation);
-        try
+        // Off the calling thread: Windows' approval prompt (a secure desktop) holds the call until the person answers, and an app's window must not freeze meanwhile.
+        return Task.Run(() =>
         {
-            using Process? process = Process.Start(start);
-            return Task.FromResult(process is not null);
-        }
-        catch (Win32Exception e) when (e.NativeErrorCode == 1223)   // ERROR_CANCELLED: the person said no
-        {
-            return Task.FromResult(false);
-        }
+            try
+            {
+                _process = Process.Start(start);   // kept open until the run is over, so the id cannot be given to another program meanwhile
+                StartedProcessId = ProcessIdOf(_process);
+                return _process is not null;
+            }
+            catch (Win32Exception e) when (e.NativeErrorCode == 1223)   // ERROR_CANCELLED: the person said no
+            {
+                return false;
+            }
+        }, CancellationToken.None);
+    }
+
+    private static int? ProcessIdOf(Process? process)
+    {
+        try { return process?.Id; }
+        catch (Exception e) when (e is InvalidOperationException or Win32Exception or NotSupportedException) { return null; }   // Windows gave no readable handle: the program's file is checked instead
+    }
+
+    /// <summary>Lets go of the process (the helper itself is not touched).</summary>
+    public void Dispose()
+    {
+        _process?.Dispose();
+        _process = null;
     }
 
     /// <summary>
@@ -65,14 +94,20 @@ public static class ElevatedLauncher
     /// <summary>Said when the person declines the approval prompt.</summary>
     public const string NothingChanged = "Nothing was changed.";
 
-    /// <summary>Said when the helper is not in a folder only administrators can change.</summary>
-    public const string NotProtected = "The helper is not in a protected folder, so it was not started.";
+    /// <summary>Said when the app is not in a folder only administrators can change (a copy run from Downloads, a zip or a build folder).</summary>
+    public const string NotProtected = "This copy of the app is not installed in a protected place, so it will not make changes to your PC from here. Install it with its installer, then try again. Nothing was changed.";
 
-    /// <summary>Said when the helper did not connect or answer.</summary>
-    public const string NoAnswer = "The helper did not answer, so nothing was changed.";
+    /// <summary>Said when the account the app runs as cannot give administrator approval itself (a standard account).</summary>
+    public const string NeedsAdministrator = "This Windows account is not an administrator, so it cannot approve this. Sign in to an administrator account and try again. Nothing was changed.";
 
-    /// <summary>Said when something other than the helper connected to the pipe.</summary>
-    public const string NotTheHelper = "Something other than the helper answered, so nothing was changed.";
+    /// <summary>Said when the part of the app that makes changes did not connect or answer.</summary>
+    public const string NoAnswer = "Windows' permission step did not finish, so nothing was changed. Try again.";
+
+    /// <summary>Said when something other than the app's own helper connected to the pipe.</summary>
+    public const string NotTheHelper = "Something other than the app's own helper answered, so nothing was changed. Try again.";
+
+    /// <summary>Said when the helper stopped answering after it had begun: what it changed before then is not known.</summary>
+    public const string LostTouch = "The change stopped part-way and the app could not tell how far it got. Look at the proxy's state in the app, then try again.";
 
     private static readonly TimeSpan ConnectWithin = TimeSpan.FromSeconds(30);
 
@@ -83,32 +118,50 @@ public static class ElevatedLauncher
     /// <param name="helperExe">The helper's full path (in the admin-only install folder).</param>
     /// <param name="operation">The operation's name.</param>
     /// <param name="args">Its arguments.</param>
-    /// <param name="starter">How to start the helper (<see cref="RunAsHelperStarter"/> in the app).</param>
+    /// <param name="starter">How to start the helper (<see cref="RunAsHelperStarter"/> in the app). One that is <see cref="IDisposable"/> is disposed when the run is over.</param>
     /// <param name="progress">Called for each progress message, on a pool thread.</param>
     /// <param name="cancel">Cancelled when the app is closing.</param>
-    /// <param name="checkFolder">Returns a reason when the helper's folder is not protected, or null; defaults to <see cref="AdminOnly.CheckChain"/>.</param>
+    /// <param name="checkFolder">Returns a reason when the helper's folder is not protected, or null; defaults to <see cref="AdminOnly.CheckInstall"/> (the helper, every folder above it and everything in its own folder).</param>
     /// <param name="silentWithin">The longest the helper may say nothing; defaults to <see cref="SilentWithin"/>.</param>
-    /// <param name="peers">Who connected to the pipe; defaults to Windows' own answer. Only the program at <paramref name="helperExe"/> is sent a request.</param>
+    /// <param name="peers">Who connected to the pipe; defaults to Windows' own answer. Only the program the app started is sent a request.</param>
+    /// <param name="canApproveItself">False when the app's account cannot give administrator approval itself (a standard account); defaults to <see cref="WindowsElevation.CanApproveItself()"/>.</param>
     public static async Task<ElevatedOutcome> RunAsync(string helperExe, string operation, IReadOnlyDictionary<string, JsonElement> args,
-        IHelperStarter starter, Action<ElevatedProgress> progress, CancellationToken cancel, Func<string, string?>? checkFolder = null, IPipePeers? peers = null, TimeSpan? silentWithin = null)
+        IHelperStarter starter, Action<ElevatedProgress> progress, CancellationToken cancel, Func<string, string?>? checkFolder = null, IPipePeers? peers = null, TimeSpan? silentWithin = null,
+        Func<bool>? canApproveItself = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(helperExe);
         ArgumentNullException.ThrowIfNull(starter);
         ArgumentNullException.ThrowIfNull(progress);
-        if ((checkFolder ?? AdminOnly.CheckChain)(helperExe) is not null) { return Failed(NotProtected); }
+        try
+        {
+            // Reading permissions through a tree of files and the account's token is disk work: off the window's thread (the caller is on it).
+            Func<string, string?> check = checkFolder ?? AdminOnly.CheckInstall;
+            Func<bool> approves = canApproveItself ?? WindowsElevation.CanApproveItself;
+            (bool protectedFolder, bool mayApprove) = await Task.Run(() => (check(helperExe) is null, approves()), CancellationToken.None).ConfigureAwait(false);
+            if (!protectedFolder) { return Failed(NotProtected); }
+            if (!mayApprove) { return Failed(NeedsAdministrator); }
+            return await RunStartedAsync(helperExe, operation, args, starter, progress, peers ?? new WindowsPipePeers(), silentWithin ?? SilentWithin, cancel).ConfigureAwait(false);
+        }
+        finally
+        {
+            (starter as IDisposable)?.Dispose();
+        }
+    }
+
+    private static async Task<ElevatedOutcome> RunStartedAsync(string helperExe, string operation, IReadOnlyDictionary<string, JsonElement> args,
+        IHelperStarter starter, Action<ElevatedProgress> progress, IPipePeers peers, TimeSpan silentWithin, CancellationToken cancel)
+    {
         string name = ElevatedPipe.NewName();
         await using NamedPipeServerStream pipe = ElevatedPipe.CreateServer(name);
         if (!await starter.StartAsync(helperExe, name, operation, cancel).ConfigureAwait(false)) { return new ElevatedOutcome(new ElevatedResult(false, NothingChanged, Undone: true), Declined: true); }
+        bool began = false;   // once a step has been announced the helper may have changed things, so "nothing was changed" is no longer known
         try
         {
             using CancellationTokenSource connect = CancellationTokenSource.CreateLinkedTokenSource(cancel);
             connect.CancelAfter(ConnectWithin);
             await pipe.WaitForConnectionAsync(connect.Token).ConfigureAwait(false);
-            // Another program of this person's could have opened the pipe before the helper did: a request goes only to the helper's own program.
-            // A program Windows will not describe to this one can only be one with more rights than the app (the elevated helper is one), which no
-            // program of the person's can pass itself off as, so it is let through; one that can be described and is not the helper is refused.
-            string? who = (peers ?? new WindowsPipePeers()).ClientOf(pipe)?.ImagePath;
-            if (who is not null && !string.Equals(Path.GetFullPath(who), Path.GetFullPath(helperExe), StringComparison.OrdinalIgnoreCase)) { return Failed(NotTheHelper); }
+            // Another program of this person's could have opened the pipe before the helper did: a request goes only to the helper itself.
+            if (!IsTheHelper(pipe, peers, helperExe, starter.StartedProcessId)) { return Failed(NotTheHelper); }
             string request = ElevatedMessage.ToLine(new ElevatedRequest(operation, args, Guid.NewGuid().ToString("D")));
             await ElevatedPipe.WriteLineAsync(pipe, request, cancel).ConfigureAwait(false);
             while (true)
@@ -116,21 +169,42 @@ public static class ElevatedLauncher
                 string? line;
                 using (CancellationTokenSource silent = CancellationTokenSource.CreateLinkedTokenSource(cancel))
                 {
-                    silent.CancelAfter(silentWithin ?? SilentWithin);
+                    silent.CancelAfter(silentWithin);
                     line = await ElevatedPipe.ReadLineAsync(pipe, silent.Token).ConfigureAwait(false);
                 }
-                if (line is null) { return Failed(NoAnswer); }
-                if (ElevatedMessage.TryReadProgress(line, out ElevatedProgress? p)) { progress(p!); continue; }
+                if (line is null) { return Lost(began); }
+                if (ElevatedMessage.TryReadProgress(line, out ElevatedProgress? p)) { began = true; progress(p!); continue; }
                 if (ElevatedMessage.TryReadResult(line, out ElevatedResult? result)) { return new ElevatedOutcome(result!, Declined: false); }
-                return Failed(NoAnswer);   // a line that is neither: the other end is not the helper
+                return Lost(began);   // a line that is neither: the other end is not the helper
             }
         }
         catch (Exception e) when (e is OperationCanceledException or IOException or InvalidDataException)
         {
             cancel.ThrowIfCancellationRequested();   // the app closing is the caller's to see
-            return Failed(NoAnswer);
+            return Lost(began);
         }
     }
+
+    /// <summary>
+    /// True when the program at the other end of the pipe is the helper this app just started. When Windows gave the started process's id, the
+    /// connected program must have that id, whatever else Windows will say about it (and its file, if Windows describes it, must be the helper's).
+    /// Without an id the connected program must be described and be the helper's file: a program Windows will not describe is not let through, since
+    /// a program of the person's can arrange to be one (it can deny the right to look at itself).
+    /// </summary>
+    internal static bool IsTheHelper(NamedPipeServerStream pipe, IPipePeers peers, string helperExe, int? startedId)
+    {
+        ElevatedPeer? described = peers.ClientOf(pipe);
+        bool fileMatches = described is not null && string.Equals(Path.GetFullPath(described.ImagePath), Path.GetFullPath(helperExe), StringComparison.OrdinalIgnoreCase);
+        if (startedId is { } id)
+        {
+            return peers.ClientProcessId(pipe) == id && (described is null || fileMatches);
+        }
+        return fileMatches;
+    }
+
+    /// <summary>The helper went quiet or sent something that is not its own: nothing is claimed about what it changed once it had begun.</summary>
+    private static ElevatedOutcome Lost(bool began) =>
+        began ? new ElevatedOutcome(new ElevatedResult(false, LostTouch, Undone: false), Declined: false) : Failed(NoAnswer);
 
     private static ElevatedOutcome Failed(string sentence) => new(new ElevatedResult(false, sentence, Undone: true), Declined: false);
 }
