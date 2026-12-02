@@ -9,7 +9,7 @@ namespace Midway.Core.Tests;
 /// <summary>The whole of an elevated helper's Main, shared by every app's helper: what it refuses before it opens the pipe, and what it does after (docs/elevated-helper.md).</summary>
 public sealed class ElevatedEntryTests
 {
-    private static readonly TimeSpan Wait = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan Wait = TimeSpan.FromSeconds(45);   // a wait that succeeds returns at once; this is only how long a loaded build machine may take before it counts as stuck
     private const string Folder = @"C:\Program Files\Fake";
     private static readonly string Self = Folder + @"\Fake.Elevated.exe";
 

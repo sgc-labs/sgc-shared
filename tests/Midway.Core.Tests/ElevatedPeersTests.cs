@@ -9,7 +9,7 @@ namespace Midway.Core.Tests;
 /// <summary>Who is at the other end of the elevated helper's pipe, and what the helper requires of them (docs/elevated-helper.md).</summary>
 public sealed class ElevatedPeersTests
 {
-    private static readonly TimeSpan Wait = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan Wait = TimeSpan.FromSeconds(45);   // a wait that succeeds returns at once; this is only how long a loaded build machine may take before it counts as stuck
     private const string AppFolder = @"C:\Program Files\Fake";
 
     private static string Me => WindowsIdentity.GetCurrent().User!.Value;

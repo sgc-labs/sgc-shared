@@ -8,7 +8,7 @@ namespace Midway.Core.Tests;
 /// <summary>The helper's loop, against an app's end of a real pipe (docs/elevated-helper.md): one request, progress, one result, an exit code.</summary>
 public sealed class ElevatedHostTests
 {
-    private static readonly TimeSpan Wait = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan Wait = TimeSpan.FromSeconds(45);   // a wait that succeeds returns at once; this is only how long a loaded build machine may take before it counts as stuck
 
     private sealed class Op(string name, List<string> log, bool fail = false) : IElevatedOperation
     {

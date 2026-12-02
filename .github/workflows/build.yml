@@ -75,7 +75,8 @@ jobs:
         run: dotnet build Midway.sln -c Release --no-restore -warnaserror
 
       - name: Test the .NET code
-        run: dotnet test Midway.sln -c Release --no-build --logger trx --results-directory TestResults
+        # one project at a time (-m:1): the app tests publish the whole app, and beside them the pipe tests starved on the two-core runner
+        run: dotnet test Midway.sln -c Release --no-build -m:1 --logger trx --results-directory TestResults
 
       # Windows PowerShell 5.1, the one Midway.ps1 runs in. The script's exit code is its
       # number of failures, or 1 if it stopped early, and its summary line must say 0 failed.
