@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 SGC Labs contributors
+using System.Diagnostics;
 using System.IO.Pipes;
 
 namespace Midway.Core;
@@ -31,14 +32,16 @@ public static class ElevatedHost
     /// <param name="expectedOp">The operation it was started for (on its command line); a request for any other is refused.</param>
     /// <param name="rule">Who may have made the pipe, and the one account a request may name.</param>
     /// <param name="cancel">Cancelled when the helper is told to stop.</param>
-    public static Task<int> RunAsync(string pipeName, IReadOnlyDictionary<string, IElevatedOperation> operations, string expectedOp, IElevatedPeerRule rule, CancellationToken cancel) =>
-        RunAsync(pipeName, operations, expectedOp, rule, TalkWithin, cancel);
+    /// <param name="log">The support log: what the helper did and why it did nothing, in the log's closed vocabulary (see <see cref="ISupportLog"/>); none when left out.</param>
+    public static Task<int> RunAsync(string pipeName, IReadOnlyDictionary<string, IElevatedOperation> operations, string expectedOp, IElevatedPeerRule rule, CancellationToken cancel, ISupportLog? log = null) =>
+        RunAsync(pipeName, operations, expectedOp, rule, TalkWithin, cancel, log);
 
-    internal static async Task<int> RunAsync(string pipeName, IReadOnlyDictionary<string, IElevatedOperation> operations, string expectedOp, IElevatedPeerRule rule, TimeSpan talkWithin, CancellationToken cancel)
+    internal static async Task<int> RunAsync(string pipeName, IReadOnlyDictionary<string, IElevatedOperation> operations, string expectedOp, IElevatedPeerRule rule, TimeSpan talkWithin, CancellationToken cancel, ISupportLog? log = null)
     {
         ArgumentNullException.ThrowIfNull(operations);
         ArgumentNullException.ThrowIfNull(expectedOp);
         ArgumentNullException.ThrowIfNull(rule);
+        log ??= NoSupportLog.Instance;
         await using NamedPipeClientStream pipe = ElevatedPipe.CreateClient(pipeName);
         try
         {
@@ -48,10 +51,17 @@ public static class ElevatedHost
         }
         catch (Exception e) when (e is OperationCanceledException or TimeoutException or IOException)
         {
+            log.Refused(SupportRefusal.NoOneListening);
             return Refused;   // nobody is listening: there is no one to tell
         }
-        if (rule.Problem(pipe) is not null) { return Refused; }   // not the app: nothing is read from it and nothing is said to it
+        if (rule.Problem(pipe) is not null)
+        {
+            log.Refused(SupportRefusal.NotTheApp);
+            return Refused;   // not the app: nothing is read from it and nothing is said to it
+        }
         ElevatedResult? result = null;
+        bool started = false, refusedAlready = false;
+        Stopwatch took = Stopwatch.StartNew();
         try
         {
             string? line;
@@ -63,15 +73,24 @@ public static class ElevatedHost
             HashSet<string> allowed = [.. operations.Keys];
             if (!ElevatedMessage.TryReadRequest(line, allowed, out ElevatedRequest? request, out _) || request!.Op != expectedOp || !NamesOnlyTheApp(request, rule))
             {
+                refusedAlready = true;
+                log.Refused(line is null ? SupportRefusal.NoRequest : SupportRefusal.RequestNotUnderstood);
                 await Say(pipe, new ElevatedResult(false, ElevatedRunner.NotUnderstood, Undone: true), talkWithin, cancel).ConfigureAwait(false);
                 return Refused;
             }
-            result = await ElevatedRunner.RunAsync(operations[request.Op], request, progress => Say(pipe, ElevatedMessage.ToLine(progress), talkWithin, cancel), cancel).ConfigureAwait(false);
+            started = true;
+            result = await ElevatedRunner.RunAsync(operations[request.Op], request, progress => Say(pipe, ElevatedMessage.ToLine(progress), talkWithin, cancel), cancel, log).ConfigureAwait(false);
+            log.RunEnded(SupportVocabulary.OutcomeOf(result), result.Done ? Worked : Failed, took.Elapsed);   // before the app is told: a pipe that closes now must not lose it
             await Say(pipe, result, talkWithin, cancel).ConfigureAwait(false);
         }
         catch (Exception e) when (e is IOException or InvalidDataException or OperationCanceledException or ObjectDisposedException)
         {
             // The pipe closed, sent too much, or was not read: stop. A run that had a result keeps it (its changes are made, and the app is gone).
+            if (result is null)
+            {
+                if (started) { log.RunEnded(SupportOutcome.Other, Refused, took.Elapsed); }
+                else if (!refusedAlready) { log.Refused(SupportRefusal.NoRequest); }
+            }
             return result is null ? Refused : result.Done ? Worked : Failed;
         }
         return result.Done ? Worked : Failed;

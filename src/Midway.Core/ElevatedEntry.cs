@@ -27,6 +27,12 @@ public interface IElevatedEnvironment
 
     /// <summary>Makes this folder the process's current folder, so nothing is looked for in the one the app started it from.</summary>
     void SetCurrentFolder(string folder);
+
+    /// <summary>
+    /// The helper's support log (<see cref="ISupportLog"/>), kept in this folder (its own, already checked): none by default. The real one keeps it
+    /// only when the folder and every folder above it can be changed by administrators and SYSTEM alone, and never throws.
+    /// </summary>
+    ISupportLog OpenSupportLog(string folder) => NoSupportLog.Instance;
 }
 
 /// <summary>The real process.</summary>
@@ -66,6 +72,9 @@ public sealed class WindowsElevatedEnvironment : IElevatedEnvironment
 
     /// <inheritdoc />
     public void SetCurrentFolder(string folder) => Directory.SetCurrentDirectory(folder);
+
+    /// <inheritdoc />
+    public ISupportLog OpenSupportLog(string folder) => SupportLogStore.OpenForWrite(folder) is { } store ? new SupportLogFile(store) : NoSupportLog.Instance;
 }
 
 /// <summary>
@@ -86,22 +95,41 @@ public static class ElevatedEntry
         ArgumentNullException.ThrowIfNull(args);
         ArgumentNullException.ThrowIfNull(allowlist);
         IElevatedEnvironment env = environment ?? new WindowsElevatedEnvironment();
+        ISupportLog log = NoSupportLog.Instance;
         try
         {
+            // Until these pass nothing is written anywhere: a helper started by anything but its app, from a folder others can change, or without
+            // administrator rights leaves no trace (it could not be trusted with a log, and it says nothing either).
             if (!ElevatedHost.TryParseArgs(args, out string pipe, out string operation)) { return ElevatedHost.Refused; }
             string? self = env.SelfPath;
             if (self is null || !Path.IsPathFullyQualified(self) || env.CheckFolder(self) is not null) { return ElevatedHost.Refused; }   // never run from a folder others can change
             if (!env.IsAdministrator) { return ElevatedHost.Refused; }   // only ever with administrator rights
-            string? user = env.UserSid;
-            if (user is null || !env.IsRealUser(user)) { return ElevatedHost.Refused; }   // acts for a person's account, not for a service or an account Windows does not know
             string folder = Path.GetDirectoryName(self)!;
+            log = env.OpenSupportLog(folder);
+            string? user = env.UserSid;
+            if (user is null || !env.IsRealUser(user))   // acts for a person's account, not for a service or an account Windows does not know
+            {
+                log.Refused(SupportRefusal.NotARealAccount);
+                return ElevatedHost.Refused;
+            }
             env.SetCurrentFolder(folder);
-            IReadOnlyDictionary<string, IElevatedOperation> operations = allowlist(folder);
-            return await ElevatedHost.RunAsync(pipe, operations, operation, new AppPeerRule(folder, user, env.Peers), cancel).ConfigureAwait(false);
+            IReadOnlyDictionary<string, IElevatedOperation> operations;
+            try { operations = allowlist(folder); }
+            catch (InvalidOperationException)
+            {
+                log.Refused(SupportRefusal.RecordsOdd);   // Windows' records are odd
+                return ElevatedHost.Refused;
+            }
+            return await ElevatedHost.RunAsync(pipe, operations, operation, new AppPeerRule(folder, user, env.Peers), cancel, log).ConfigureAwait(false);
         }
         catch (Exception)
         {
-            return ElevatedHost.Refused;   // Windows' records are odd, or something nobody foresaw: do nothing more, and show nothing
+            log.Refused(SupportRefusal.Unexpected);
+            return ElevatedHost.Refused;   // something nobody foresaw: do nothing more, and show nothing
+        }
+        finally
+        {
+            (log as IDisposable)?.Dispose();
         }
     }
 }
