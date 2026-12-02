@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 SGC Labs contributors
+using System.Diagnostics;
 using System.Text.Json;
 
 namespace Midway.Core;
@@ -43,11 +44,14 @@ public static class ElevatedRunner
     /// <param name="request">The request.</param>
     /// <param name="report">Sends a progress message to the app; an exception from it (the pipe closed) stops the run.</param>
     /// <param name="cancel">Cancelled when the helper is told to stop.</param>
-    public static async Task<ElevatedResult> RunAsync(IElevatedOperation operation, ElevatedRequest request, Func<ElevatedProgress, Task> report, CancellationToken cancel)
+    /// <param name="log">The support log (<see cref="ISupportLog"/>): told which operation, each step by name and how it went, and each step put back. Nothing it is told can hold free text.</param>
+    public static async Task<ElevatedResult> RunAsync(IElevatedOperation operation, ElevatedRequest request, Func<ElevatedProgress, Task> report, CancellationToken cancel, ISupportLog? log = null)
     {
         ArgumentNullException.ThrowIfNull(operation);
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(report);
+        log ??= NoSupportLog.Instance;
+        log.RunStarted(SupportVocabulary.OpOf(operation.Name));
         IReadOnlyList<ElevatedStep> steps;
         try { steps = operation.Plan(request.Args); }
         catch (ArgumentException) { return new ElevatedResult(false, NotUnderstood, Undone: true); }   // nothing was done
@@ -73,7 +77,16 @@ public static class ElevatedRunner
                 catch (IOException) { throw new OperationCanceledException("The app closed the pipe."); }   // only the pipe's own failure means "stopped": a step's own IOException is a failure
                 committed |= steps[i].Irreversible;   // from the moment the step is begun: it was announced, if the app was there to hear it, and nothing has been taken away yet
                 doneCount = i + 1;   // counted from here: a step that fails part-way is undone too
-                await steps[i].Do(committed ? CancellationToken.None : cancel).ConfigureAwait(false);
+                SupportStep name = SupportVocabulary.StepOf(steps[i].Say);
+                log.StepBegan(i + 1, steps.Count, name);
+                long began = Stopwatch.GetTimestamp();
+                try { await steps[i].Do(committed ? CancellationToken.None : cancel).ConfigureAwait(false); }
+                catch (Exception e)
+                {
+                    log.StepEnded(i + 1, steps.Count, name, SupportVocabulary.ErrorOf(e), Stopwatch.GetElapsedTime(began));   // the kind of exception only, never its message
+                    throw;
+                }
+                log.StepEnded(i + 1, steps.Count, name, SupportError.None, Stopwatch.GetElapsedTime(began));
             }
             return new ElevatedResult(true, null, false);
         }
@@ -87,8 +100,18 @@ public static class ElevatedRunner
         for (int i = doneCount - 1; i >= 0; i--)
         {
             if (steps[i].Undo is not { } undo) { continue; }
-            try { await undo(CancellationToken.None).ConfigureAwait(false); }
-            catch (Exception) { allBack = false; }   // keep undoing the rest; say that not everything went back
+            SupportStep name = SupportVocabulary.StepOf(steps[i].Say);
+            long began = Stopwatch.GetTimestamp();
+            try
+            {
+                await undo(CancellationToken.None).ConfigureAwait(false);
+                log.UndoEnded(i + 1, steps.Count, name, SupportError.None, Stopwatch.GetElapsedTime(began));
+            }
+            catch (Exception e)
+            {
+                allBack = false;   // keep undoing the rest; say that not everything went back
+                log.UndoEnded(i + 1, steps.Count, name, SupportVocabulary.ErrorOf(e), Stopwatch.GetElapsedTime(began));
+            }
         }
         string reason = stopped ? (allBack ? Stopped : StoppedNotAllPutBack)
             : onlyChecked ? CouldNotGoAhead

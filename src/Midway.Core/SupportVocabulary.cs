@@ -1,0 +1,296 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 SGC Labs contributors
+using System.Collections.Frozen;
+
+namespace Midway.Core;
+
+// The words the elevated helper's support log (issue #180) may hold. Every one is a member of a closed enum of this file, so a log line
+// is built from values that cannot carry a path, a name, an address or a port: there is no string anywhere in the log's interface.
+
+/// <summary>Which operation a run was (the allowlist's names, and nothing else).</summary>
+public enum SupportOp
+{
+    /// <summary>An operation this list does not know (a request that was not on the allowlist is never run, so this is only a new operation not yet named here).</summary>
+    Other = 0,
+
+    /// <summary>Setting up a Snowflake proxy.</summary>
+    SnowflakeSetup,
+
+    /// <summary>Removing a Snowflake proxy.</summary>
+    SnowflakeRemove,
+
+    /// <summary>Changing a Snowflake proxy's settings.</summary>
+    SnowflakeSettings,
+
+    /// <summary>Adding or updating a Snowflake proxy's country lists.</summary>
+    SnowflakeGeoIp,
+}
+
+/// <summary>Which step of an operation (the steps' own fixed sentences, by name).</summary>
+public enum SupportStep
+{
+    /// <summary>A step this list does not know.</summary>
+    Unnamed = 0,
+
+    /// <summary>"Checking your computer".</summary>
+    CheckPc,
+
+    /// <summary>"Looking for the list of which country each visitor is in".</summary>
+    FindLists,
+
+    /// <summary>"Setting up the proxy".</summary>
+    MakeService,
+
+    /// <summary>"Setting up its record of what happens".</summary>
+    MakeEventSource,
+
+    /// <summary>"Putting the proxy in its own folder".</summary>
+    MakeFolder,
+
+    /// <summary>"Limiting how fast it can send".</summary>
+    MakeSpeedLimit,
+
+    /// <summary>"Letting you start and pause it".</summary>
+    GrantUser,
+
+    /// <summary>"Starting the proxy".</summary>
+    StartProxy,
+
+    /// <summary>"Checking that this proxy is yours to remove".</summary>
+    CheckRemovable,
+
+    /// <summary>"Stopping and removing the proxy's service".</summary>
+    RemoveService,
+
+    /// <summary>"Removing its record of what happens".</summary>
+    RemoveEventSource,
+
+    /// <summary>"Removing its speed limit".</summary>
+    RemoveSpeedLimit,
+
+    /// <summary>"Removing the proxy's folder".</summary>
+    RemoveFolder,
+
+    /// <summary>"Checking this is your proxy".</summary>
+    CheckProxy,
+
+    /// <summary>"Waiting for the proxy to be ready".</summary>
+    WaitReady,
+
+    /// <summary>"Saving your settings".</summary>
+    SaveSettings,
+
+    /// <summary>"Setting how fast it can send".</summary>
+    SetSpeedLimit,
+
+    /// <summary>"Setting whether it starts with Windows".</summary>
+    SetStartType,
+
+    /// <summary>"Making the proxy use them".</summary>
+    ApplySettings,
+
+    /// <summary>"Looking for a newer list of countries".</summary>
+    FindNewerLists,
+
+    /// <summary>"Stopping the proxy for a moment, if it is running".</summary>
+    StopProxy,
+
+    /// <summary>"Saving the list of countries".</summary>
+    SaveLists,
+
+    /// <summary>"Telling the proxy to use it".</summary>
+    UseLists,
+
+    /// <summary>"Starting the proxy again, if it was running".</summary>
+    RestartProxy,
+}
+
+/// <summary>What kind of failure a step had: the kind of exception, never its message (which can hold a path, a name or an address).</summary>
+public enum SupportError
+{
+    /// <summary>No failure.</summary>
+    None = 0,
+
+    /// <summary>Stopped on purpose (the app closed the pipe, or the helper was told to stop).</summary>
+    Cancelled,
+
+    /// <summary>Something took too long.</summary>
+    TimedOut,
+
+    /// <summary>Windows refused access.</summary>
+    AccessDenied,
+
+    /// <summary>Something that should have been there was not.</summary>
+    NotFound,
+
+    /// <summary>Reading or writing a file, folder or pipe failed.</summary>
+    InputOutput,
+
+    /// <summary>A folder or file was not one that may be acted on (others can change it, or it is a link).</summary>
+    Unsafe,
+
+    /// <summary>A value was out of range or not understood.</summary>
+    BadValue,
+
+    /// <summary>The PC was not in a state the step could work from.</summary>
+    WrongState,
+
+    /// <summary>Anything else.</summary>
+    Other,
+}
+
+/// <summary>How a run ended (the sentence the helper gave the app, by name).</summary>
+public enum SupportOutcome
+{
+    /// <summary>Every step worked.</summary>
+    Worked = 0,
+
+    /// <summary>The request was not understood; nothing was changed.</summary>
+    NotUnderstood,
+
+    /// <summary>A check failed before anything was changed.</summary>
+    CouldNotGoAhead,
+
+    /// <summary>A step failed and every change was put back.</summary>
+    PutBack,
+
+    /// <summary>A step failed and not every change could be put back.</summary>
+    NotAllPutBack,
+
+    /// <summary>The run was stopped and every change was put back.</summary>
+    Stopped,
+
+    /// <summary>The run was stopped and not every change could be put back.</summary>
+    StoppedNotAllPutBack,
+
+    /// <summary>A removal failed part-way and must be run again.</summary>
+    CouldNotFinish,
+
+    /// <summary>Not worked, for a reason this list does not know.</summary>
+    Other,
+}
+
+/// <summary>Why the helper did nothing at all (it never ran an operation).</summary>
+public enum SupportRefusal
+{
+    /// <summary>The app was not at the other end of the pipe in time.</summary>
+    NoOneListening = 0,
+
+    /// <summary>The pipe was not made by the app's program, or not by the account the helper runs as.</summary>
+    NotTheApp,
+
+    /// <summary>No request came in time, or the pipe closed before one did.</summary>
+    NoRequest,
+
+    /// <summary>The request was not on the allowlist, was not the one started for, was not well formed, or named another account.</summary>
+    RequestNotUnderstood,
+
+    /// <summary>The account the helper runs as is not a real person's account on this PC.</summary>
+    NotARealAccount,
+
+    /// <summary>Windows' own records were not as the helper needs.</summary>
+    RecordsOdd,
+
+    /// <summary>Something nobody foresaw.</summary>
+    Unexpected,
+}
+
+/// <summary>
+/// The fixed sentences and names behind the enums, and how the helper's own values map onto them. Free text goes in one end (an operation's
+/// name, a step's sentence, an exception) and only a member of an enum comes out; what is not on the list becomes the enum's unknown member.
+/// </summary>
+public static class SupportVocabulary
+{
+    private static readonly FrozenDictionary<string, SupportOp> Ops = new Dictionary<string, SupportOp>(StringComparer.Ordinal)
+    {
+        [SnowflakeSetup.OperationName] = SupportOp.SnowflakeSetup,
+        [SnowflakeRemove.OperationName] = SupportOp.SnowflakeRemove,
+        [SnowflakeSettingsChange.OperationName] = SupportOp.SnowflakeSettings,
+        [SnowflakeGeoIpUpdate.OperationName] = SupportOp.SnowflakeGeoIp,
+    }.ToFrozenDictionary(StringComparer.Ordinal);
+
+    private static readonly FrozenDictionary<string, SupportStep> Steps = new Dictionary<string, SupportStep>(StringComparer.Ordinal)
+    {
+        ["Checking your computer"] = SupportStep.CheckPc,
+        ["Looking for the list of which country each visitor is in"] = SupportStep.FindLists,
+        ["Setting up the proxy"] = SupportStep.MakeService,
+        ["Setting up its record of what happens"] = SupportStep.MakeEventSource,
+        ["Putting the proxy in its own folder"] = SupportStep.MakeFolder,
+        ["Limiting how fast it can send"] = SupportStep.MakeSpeedLimit,
+        ["Letting you start and pause it"] = SupportStep.GrantUser,
+        ["Starting the proxy"] = SupportStep.StartProxy,
+        ["Checking that this proxy is yours to remove"] = SupportStep.CheckRemovable,
+        ["Stopping and removing the proxy's service"] = SupportStep.RemoveService,
+        ["Removing its record of what happens"] = SupportStep.RemoveEventSource,
+        ["Removing its speed limit"] = SupportStep.RemoveSpeedLimit,
+        ["Removing the proxy's folder"] = SupportStep.RemoveFolder,
+        ["Checking this is your proxy"] = SupportStep.CheckProxy,
+        ["Waiting for the proxy to be ready"] = SupportStep.WaitReady,
+        ["Saving your settings"] = SupportStep.SaveSettings,
+        ["Setting how fast it can send"] = SupportStep.SetSpeedLimit,
+        ["Setting whether it starts with Windows"] = SupportStep.SetStartType,
+        ["Making the proxy use them"] = SupportStep.ApplySettings,
+        ["Looking for a newer list of countries"] = SupportStep.FindNewerLists,
+        ["Stopping the proxy for a moment, if it is running"] = SupportStep.StopProxy,
+        ["Saving the list of countries"] = SupportStep.SaveLists,
+        ["Telling the proxy to use it"] = SupportStep.UseLists,
+        ["Starting the proxy again, if it was running"] = SupportStep.RestartProxy,
+    }.ToFrozenDictionary(StringComparer.Ordinal);
+
+    private static readonly FrozenDictionary<string, SupportOutcome> Outcomes = new Dictionary<string, SupportOutcome>(StringComparer.Ordinal)
+    {
+        [ElevatedRunner.NotUnderstood] = SupportOutcome.NotUnderstood,
+        [ElevatedRunner.CouldNotGoAhead] = SupportOutcome.CouldNotGoAhead,
+        [ElevatedRunner.PutBack] = SupportOutcome.PutBack,
+        [ElevatedRunner.NotAllPutBack] = SupportOutcome.NotAllPutBack,
+        [ElevatedRunner.Stopped] = SupportOutcome.Stopped,
+        [ElevatedRunner.StoppedNotAllPutBack] = SupportOutcome.StoppedNotAllPutBack,
+        [ElevatedRunner.CouldNotFinish] = SupportOutcome.CouldNotFinish,
+    }.ToFrozenDictionary(StringComparer.Ordinal);
+
+    /// <summary>Every sentence a step may have and still be named in the log (for the tests that keep this list whole).</summary>
+    internal static IReadOnlyCollection<string> KnownStepSentences => Steps.Keys;
+
+    /// <summary>Every operation name that is named in the log.</summary>
+    internal static IReadOnlyCollection<string> KnownOperationNames => Ops.Keys;
+
+    /// <summary>The operation of this name, or <see cref="SupportOp.Other"/>.</summary>
+    public static SupportOp OpOf(string? name) => name is not null && Ops.TryGetValue(name, out SupportOp op) ? op : SupportOp.Other;
+
+    /// <summary>The step with exactly this sentence, or <see cref="SupportStep.Unnamed"/>.</summary>
+    public static SupportStep StepOf(string? say) => say is not null && Steps.TryGetValue(say, out SupportStep step) ? step : SupportStep.Unnamed;
+
+    /// <summary>How a result ended: <see cref="SupportOutcome.Worked"/> when done, otherwise the outcome whose sentence the reason is, or <see cref="SupportOutcome.Other"/>.</summary>
+    public static SupportOutcome OutcomeOf(ElevatedResult result)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        if (result.Done) { return SupportOutcome.Worked; }
+        return result.Reason is not null && Outcomes.TryGetValue(result.Reason, out SupportOutcome outcome) ? outcome : SupportOutcome.Other;
+    }
+
+    /// <summary>The kind of failure an exception is, by its type alone: its message and data are never looked at.</summary>
+    public static SupportError ErrorOf(Exception? exception) => exception switch
+    {
+        null => SupportError.None,
+        OperationCanceledException => SupportError.Cancelled,
+        TimeoutException => SupportError.TimedOut,
+        UnauthorizedAccessException => SupportError.AccessDenied,
+        FileNotFoundException or DirectoryNotFoundException => SupportError.NotFound,
+        UnsafePathException => SupportError.Unsafe,
+        IOException => SupportError.InputOutput,
+        ArgumentException or FormatException or InvalidDataException or OverflowException => SupportError.BadValue,
+        InvalidOperationException or ObjectDisposedException or NotSupportedException => SupportError.WrongState,
+        _ => SupportError.Other,
+    };
+
+    /// <summary>What the person reads for a step, which is the sentence the progress window showed; empty for <see cref="SupportStep.Unnamed"/>.</summary>
+    public static string SentenceOf(SupportStep step)
+    {
+        foreach (KeyValuePair<string, SupportStep> pair in Steps)
+        {
+            if (pair.Value == step) { return pair.Key; }
+        }
+        return string.Empty;
+    }
+}
+
