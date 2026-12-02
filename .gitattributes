@@ -12,3 +12,8 @@ snowflake/host/testdata/* -text
 snowflake/SHA256SUMS text eol=lf
 *.ico binary
 *.png binary
+# Tor's country lists are shipped byte for byte (the app checks each against its SHA-256): no line-end conversion, no diff
+assets/geoip/geoip binary
+assets/geoip/geoip6 binary
+assets/geoip/SHA256SUMS text eol=lf
+assets/geoip/NOTICE.txt text eol=lf
