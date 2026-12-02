@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 SGC Labs contributors
 # check.ps1 - the routine before a push, in one go (issue #177), for Windows PowerShell 5.1:
-#   powershell -NoProfile -ExecutionPolicy Bypass -File tools\check.ps1 [-Ps] [-NoSmoke] [-Push]
+#   powershell -NoProfile -ExecutionPolicy Bypass -File tests\check.ps1 [-Ps] [-NoSmoke] [-Push]
 # 1. builds and tests Midway.sln with the user-level .NET SDK (the dotnet on PATH has none);
 # 2. -Ps also runs tests\Test-Midway.ps1 (needed when a PowerShell file changed);
 # 3. smoke-runs each WPF app that has an exe: it must stay up for 6 seconds, then it is stopped
@@ -33,7 +33,7 @@ if ($lines -match 'Test Run Aborted|test host process crashed') { Say $false 'a 
 
 # 2. PowerShell tests
 if ($Ps) {
-    $o = & (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'tests\Test-Midway.ps1') 2>&1
+    $o = & (Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe') -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'tests\Test-Midway.ps1') 2>&1
     $last = ($o | ForEach-Object { [string]$_ } | Where-Object { $_ -match '\d+ passed, \d+ failed' } | Select-Object -Last 1)
     Say ($LASTEXITCODE -eq 0) "Test-Midway.ps1: $last"
 }
