@@ -29,6 +29,7 @@ shipped.
 | [Velopack](#velopack) (installer and updates) | MIT | yes | yes | yes |
 | [TraceEvent](#traceevent) (traffic per app) | MIT | no | only if traffic per app is built | no |
 | [Snowflake proxy, Go and 38 Go modules](#snowflake-proxy-and-its-go-modules) | BSD-3-Clause, BSD-2-Clause, MIT, Apache-2.0, 0BSD | yes | no | yes |
+| [Tor's country lists](#tors-country-lists) (`geoip`, `geoip6`) | CC BY-SA 4.0 | no | no | yes |
 
 ## In all three apps
 
@@ -199,6 +200,12 @@ SOFTWARE.
 </pre>
 
 ## In Midway and Puddle Jumper
+
+### Tor's country lists
+
+**Tor's country lists (`geoip`, `geoip6`)**, from the Tor Expert Bundle 16.0.3, converted by the Tor Project from the IPFire Location database, made 13 Nov 2026. IPFire Project, https://location.ipfire.org/. Licence: Creative Commons Attribution-ShareAlike 4.0 International, https://creativecommons.org/licenses/by-sa/4.0/. The files are shipped unchanged, with their headers.
+
+These are data files, not code. Puddle Jumper copies them, unchanged, into the proxy's folder, where the proxy reads them to count the people it helps by country. They are not part of the program's own code and were not changed or added to.
 
 ### Snowflake proxy and its Go modules
 
