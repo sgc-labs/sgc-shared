@@ -1,0 +1,37 @@
+<Project>
+
+  <!-- How a program is published for an installer (issues #179, #177). One command makes it:
+         dotnet publish src\PuddleJumper.App -c Release -p:ReleasePublish=true
+       ReleasePublish is the one switch. Without it nothing here applies, so a plain build, a test run and a debug session are as they were.
+       Every app and every elevated helper imports this file, so they are published the same way:
+
+       - Self-contained and win-x64: .NET is inside the program. A helper that runs as administrator must not look for .NET anywhere the
+         person's environment can point (DOTNET_ROOT, the PATH, a per-user install); this is issue #179. An app is self-contained too, so
+         nobody has to install .NET first.
+       - One file for the managed code and the runtime, compressed. The few native files WPF needs stay beside the program on purpose, not
+         unpacked into a per-user folder when it starts (IncludeNativeLibrariesForSelfExtract=false): a helper that ran with administrator
+         rights must never load code from a folder the person can write to, and the environment can move that folder (DOTNET_BUNDLE_EXTRACT_BASE_DIR).
+       - Not trimmed: WPF does not support trimming, and the helper's real work (the Windows service, registry and folder code) can only
+         be exercised with administrator rights, which the build and the routine tests do not have. A trimmed helper that failed on the first real
+         setup would be found by the person, so it is not trimmed until a tested run proves it (docs\packaging-puddle-jumper.md).
+       - Not ReadyToRun: that needs a compiler package (crossgen2) that is not part of the SDK; the cost is a slower first start.
+       - No symbols (Directory.Build.props sets DebugType=none for a ReleasePublish) and only the English resources in what is installed.
+
+       The folder it all goes in, and what else is placed there, is src\PuddleJumper.Publish.targets. -->
+  <PropertyGroup Condition="'$(ReleasePublish)' == 'true'">
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <EnableCompressionInSingleFile Condition="'$(EnableCompressionInSingleFile)' == ''">true</EnableCompressionInSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>false</IncludeNativeLibrariesForSelfExtract>
+    <IncludeAllContentForSelfExtract>false</IncludeAllContentForSelfExtract>
+    <PublishTrimmed>false</PublishTrimmed>
+    <PublishReadyToRun>false</PublishReadyToRun>
+    <CopyOutputSymbolsToPublishDirectory>false</CopyOutputSymbolsToPublishDirectory>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <!-- if anyone ever publishes framework-dependent, an apphost looks for .NET beside itself only (never in DOTNET_ROOT or on the PATH) -->
+    <AppHostDotNetSearch>AppLocal</AppHostDotNetSearch>
+  </PropertyGroup>
+
+</Project>
