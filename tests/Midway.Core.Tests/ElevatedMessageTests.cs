@@ -66,8 +66,8 @@ public sealed class ElevatedMessageTests
     public void ANewlineInsideAStringIsEscapedSoTheLineStaysOneLine()
     {
         ElevatedProgress p = new(1, 2, "First\nSecond");
-        Assert.DoesNotContain('\n', ElevatedMessage.ToLine(p));
-        Assert.False(ElevatedMessage.TryReadProgress(ElevatedMessage.ToLine(p), out _));   // and the reader refuses a sentence with a control character in it
+        Assert.Throws<ArgumentException>(() => ElevatedMessage.ToLine(p));   // the writer refuses what the reader would
+        Assert.False(ElevatedMessage.TryReadProgress("{\"step\":1,\"of\":2,\"say\":\"First\\nSecond\"}", out _));   // and the reader refuses a sentence with a control character in it
     }
 
     [Fact]
@@ -91,7 +91,9 @@ public sealed class ElevatedMessageTests
         {
             Assert.False(ElevatedMessage.TryReadProgress(bad, out _), bad);
         }
-        Assert.False(ElevatedMessage.TryReadProgress(ElevatedMessage.ToLine(new ElevatedProgress(1, 2, new string('x', 201))), out _));
+        Assert.Throws<ArgumentException>(() => ElevatedMessage.ToLine(new ElevatedProgress(1, 2, new string('x', 201))));
+        Assert.Throws<ArgumentException>(() => ElevatedMessage.ToLine(new ElevatedProgress(3, 2, "x")));
+        Assert.Throws<ArgumentException>(() => ElevatedMessage.ToLine(new ElevatedResult(false, null, true)));
     }
 
     [Fact]

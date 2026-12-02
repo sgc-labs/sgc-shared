@@ -46,6 +46,7 @@ public static partial class ElevatedMessage
     public static string ToLine(ElevatedProgress progress)
     {
         ArgumentNullException.ThrowIfNull(progress);
+        if (progress.Of is < 1 or > MostSteps || progress.Step < 1 || progress.Step > progress.Of || !Sentence(progress.Say)) { throw new ArgumentException("Not a progress message the app would accept."); }
         return Line(new Dictionary<string, object?> { ["step"] = progress.Step, ["of"] = progress.Of, ["say"] = progress.Say });
     }
 
@@ -53,6 +54,7 @@ public static partial class ElevatedMessage
     public static string ToLine(ElevatedResult result)
     {
         ArgumentNullException.ThrowIfNull(result);
+        if (!result.Done && (result.Reason is null || !Sentence(result.Reason))) { throw new ArgumentException("A failed result needs a plain sentence as its reason."); }
         Dictionary<string, object?> fields = new() { ["done"] = result.Done };
         if (!result.Done)
         {
