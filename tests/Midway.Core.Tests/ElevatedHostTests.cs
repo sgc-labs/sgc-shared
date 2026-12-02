@@ -120,4 +120,28 @@ public sealed class ElevatedHostTests
         int exit = await ElevatedHost.RunAsync(ElevatedPipe.NewName(), new Dictionary<string, IElevatedOperation>(), "fake-op", limit.Token);
         Assert.Equal(ElevatedHost.Refused, exit);
     }
+
+    [Fact]
+    public void TheCommandLineIsExactlyAPipeNameAndAnOperationAndNothingElse()
+    {
+        string pipe = ElevatedPipe.NewName();
+        Assert.True(ElevatedHost.TryParseArgs(["--pipe", pipe, "--op", "snowflake-settings"], out string p, out string op));
+        Assert.Equal((pipe, "snowflake-settings"), (p, op));
+        foreach (string[] bad in new[]
+        {
+            Array.Empty<string>(),
+            new[] { "--pipe", pipe },
+            new[] { "--op", "x", "--pipe", pipe },                                  // wrong order
+            new[] { "--pipe", pipe, "--op", "snowflake-settings", "--extra" },     // anything more
+            new[] { "--pipe", "midway", "--op", "snowflake-settings" },             // not a pipe name
+            new[] { "--pipe", pipe, "--op", "Snowflake-Settings" },                 // not an operation name
+            new[] { "--pipe", pipe, "--op", "a b" },
+            new[] { "--pipe", pipe, "--op", "" },
+            new[] { "--pipe", pipe, "--op", new string('a', 41) },
+            new[] { "-pipe", pipe, "--op", "x" },
+        })
+        {
+            Assert.False(ElevatedHost.TryParseArgs(bad, out _, out _), string.Join(' ', bad));
+        }
+    }
 }

@@ -62,6 +62,20 @@ public static class ElevatedHost
         }
     }
 
+    /// <summary>
+    /// The helper's command line: exactly <c>--pipe &lt;name&gt; --op &lt;operation&gt;</c>, in that order, nothing else (everything else
+    /// goes over the pipe). The name must be a pipe name <see cref="ElevatedPipe.NewName"/> makes; the operation a lowercase name.
+    /// </summary>
+    public static bool TryParseArgs(string[] args, out string pipeName, out string operation)
+    {
+        pipeName = operation = string.Empty;
+        ArgumentNullException.ThrowIfNull(args);
+        if (args.Length != 4 || args[0] != "--pipe" || args[2] != "--op") { return false; }
+        if (args[1].Length != 32 || !Guid.TryParseExact(args[1], "N", out _)) { return false; }
+        if (args[3].Length is 0 or > 40 || !char.IsAsciiLetterLower(args[3][0]) || !args[3].All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-')) { return false; }
+        (pipeName, operation) = (args[1], args[3]);
+        return true;
+    }
     private static Task Say(Stream pipe, ElevatedResult result, CancellationToken cancel) =>
         ElevatedPipe.WriteLineAsync(pipe, ElevatedMessage.ToLine(result), cancel);
 }
