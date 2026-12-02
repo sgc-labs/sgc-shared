@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Midway.Core\Midway.Core.csproj" />
+    <ProjectReference Include="..\Midway.Shell\Midway.Shell.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- the app's own icon: assets\logo-<name>\png\icon-32.png -->
+    <EmbeddedResource Include="..\..\assets\logo-name\png\icon-32.png" LogicalName="AppName.icon-32.png" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Midway.App.Tests" />
+    <PackageReference Include="H.NotifyIcon.Wpf" Version="2.4.1" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <UseWPF>true</UseWPF>
+  </PropertyGroup>
+
+</Project>

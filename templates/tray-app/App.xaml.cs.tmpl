@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 SGC Labs contributors
+using System.Windows;
+using Midway.Shell;
+
+namespace AppName.App;
+
+/// <summary>
+/// AppName lives in the tray: closing the window hides it, a click on the tray icon shows it, and Close in the tray
+/// menu ends the app. One copy at a time: starting a second shows the first one's window.
+/// </summary>
+public partial class App : Application, IDisposable
+{
+    private SingleInstance? _single;
+    private MainWindow? _window;
+    // the tray icon: build a TrayHost like PuddleJumper.App's (H.NotifyIcon, painted with Midway.Shell's TrayIconPainter) and keep it in a field here
+    private bool _exiting;
+
+    /// <inheritdoc />
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+        _single = SingleInstance.TryAcquire("SGCLabs.AppName", () => Dispatcher.BeginInvoke(ShowWindow));
+        if (_single is null)
+        {
+            Shutdown();   // another copy is running: its tray icon is the one
+            return;
+        }
+        SessionEnding += (_, _) => _exiting = true;   // Windows is logging off or shutting down: never hold it up
+        _window = new MainWindow();
+        _window.Closing += (_, closing) =>
+        {
+            if (_exiting) { return; }
+            closing.Cancel = true;
+            _window.Hide();
+        };
+        _window.Show();
+    }
+
+    /// <inheritdoc />
+    protected override void OnExit(ExitEventArgs e)
+    {
+        Dispose();
+        base.OnExit(e);
+    }
+
+    /// <summary>Lets go of the one-copy lock.</summary>
+    public void Dispose()
+    {
+        _single?.Dispose();
+        _single = null;
+        GC.SuppressFinalize(this);
+    }
+
+    private void ShowWindow()
+    {
+        if (_window is null) { return; }
+        _window.Show();
+        if (_window.WindowState == WindowState.Minimized) { _window.WindowState = WindowState.Normal; }
+        _ = _window.Activate();
+    }
+}
