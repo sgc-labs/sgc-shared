@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 SGC Labs contributors
+# check.ps1 - the routine before a push, in one go (issue #177), for Windows PowerShell 5.1:
+#   powershell -NoProfile -ExecutionPolicy Bypass -File tools\check.ps1 [-Ps] [-NoSmoke] [-Push]
+# 1. builds and tests Midway.sln with the user-level .NET SDK (the dotnet on PATH has none);
+# 2. -Ps also runs tests\Test-Midway.ps1 (needed when a PowerShell file changed);
+# 3. smoke-runs each WPF app that has an exe: it must stay up for 6 seconds, then it is stopped
+#    (-NoSmoke skips this; a second copy of Puddle Jumper must exit by itself);
+# 4. -Push pushes main, then checks that every pushed commit is Verified on GitHub.
+# Prints one line per step and exits with the number of failures. Changes nothing but build output.
+param(
+[switch]$Ps,
+[switch]$NoSmoke,
+[switch]$Push
+)
+$ErrorActionPreference = 'Stop'
+$repo = Split-Path -Parent $PSScriptRoot
+Set-Location -LiteralPath $repo
+$dotnet = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Microsoft\dotnet\dotnet.exe'
+if (-not (Test-Path -LiteralPath $dotnet)) { throw "No user-level .NET SDK at $dotnet." }
+$fail = 0
+function Say([bool]$ok, [string]$text) { if (-not $ok) { $script:fail++ }; ('{0}  {1}' -f $(if ($ok) { 'PASS' } else { 'FAIL' }), $text) }
+
+# 1. build and test
+$out = & $dotnet test (Join-Path $repo 'Midway.sln') --nologo 2>&1
+$lines = @($out | ForEach-Object { [string]$_ })
+$summary = @($lines | Where-Object { $_ -match '^\s*(Passed|Failed)!\s' })
+foreach ($l in $summary) { Say ($l -match 'Passed!' -and $l -match 'Failed:\s+0,') ($l.Trim() -replace '\s+', ' ') }
+$errors = @($lines | Where-Object { $_ -match ' error [A-Z]+\d+' })
+if ($errors.Count) { Say $false "build: $($errors.Count) error line(s); first: $($errors[0].Trim())" }
+if (-not $summary.Count -and -not $errors.Count) { Say $false 'no test results found (the run was aborted?)' }
+if ($lines -match 'Test Run Aborted|test host process crashed') { Say $false 'a test run was aborted' }
+
+# 2. PowerShell tests
+if ($Ps) {
+    $o = & (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'tests\Test-Midway.ps1') 2>&1
+    $last = ($o | ForEach-Object { [string]$_ } | Where-Object { $_ -match '\d+ passed, \d+ failed' } | Select-Object -Last 1)
+    Say ($LASTEXITCODE -eq 0) "Test-Midway.ps1: $last"
+}
+
+# 3. smoke runs
+if (-not $NoSmoke) {
+    foreach ($app in 'PuddleJumper.App') {
+        $exe = Join-Path $repo "src\$app\bin\Debug\net10.0-windows\$app.exe"
+        if (-not (Test-Path -LiteralPath $exe)) { Say $false "smoke $app`: no exe at $exe (build first)"; continue }
+        $p = Start-Process -FilePath $exe -PassThru
+        Start-Sleep -Seconds 6
+        $up = -not $p.HasExited
+        Say $up "smoke $app`: still running after 6 s$(if (-not $up) { ' (exit code 0x{0:X})' -f $p.ExitCode })"
+        if ($up -and $app -eq 'PuddleJumper.App') {
+            $second = Start-Process -FilePath $exe -PassThru
+            $null = $second.WaitForExit(5000)
+            Say $second.HasExited "smoke $app`: a second copy exits by itself"
+            if (-not $second.HasExited) { try { $second.Kill() } catch { } }
+        }
+        if ($up) { try { $p.Kill() } catch { } }
+    }
+}
+
+# 4. push and verify
+if ($Push) {
+    if ($fail) { Say $false 'not pushed: something above failed' }
+    else {
+        $before = (& git rev-parse origin/main).Trim()
+        & git push origin main 2>&1 | Out-Null
+        $shas = @(& git rev-list "$before..HEAD")
+        $bad = @()
+        foreach ($s in $shas) { if ((& gh api "repos/sgc-labs/Midway/commits/$s" --jq '.commit.verification.verified') -ne 'true') { $bad += $s.Substring(0, 7) } }
+        Say (-not $bad.Count) "pushed $($shas.Count) commit(s); not Verified: $($bad -join ', ')"
+    }
+}
+exit $fail
