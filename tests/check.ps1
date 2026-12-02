@@ -13,7 +13,7 @@ param(
 [switch]$NoSmoke,
 [switch]$Push
 )
-$ErrorActionPreference = 'Stop'
+$ErrorActionPreference = 'Continue'   # git and gh write progress to stderr; every step here checks its own result
 $repo = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $repo
 $dotnet = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Microsoft\dotnet\dotnet.exe'
