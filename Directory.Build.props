@@ -30,4 +30,11 @@
     <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
     <PathMap Condition="!Exists('$(MSBuildThisFileDirectory).git')">$(MSBuildThisFileDirectory)=/_/</PathMap>
   </PropertyGroup>
+  <!-- A publish for an installer (-p:ReleasePublish=true, src\Release.Publish.props) ships no symbols: with the .pdb files gone, nothing
+       installed names the folder it was built in either. This file is where it is set so that the libraries (Midway.Core, Midway.Shell)
+       the app references leave none in the publish folder; a normal build keeps its PDBs. -->
+  <PropertyGroup Condition="'$(ReleasePublish)' == 'true'">
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+  </PropertyGroup>
 </Project>

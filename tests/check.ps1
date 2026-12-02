@@ -8,12 +8,17 @@
 # 2. -Ps also runs tests\Test-Midway.ps1 (needed when a PowerShell file changed);
 # 3. smoke-runs each WPF app that has an exe: it must stay up for 6 seconds, then it is stopped
 #    (-NoSmoke skips this; a second copy of Puddle Jumper must exit by itself);
-# 4. -Push pushes main, then checks that every pushed commit is Verified on GitHub.
+# 4. -Push pushes main, then checks that every pushed commit is Verified on GitHub;
+# 5. -Publish publishes Puddle Jumper as an installer will take it (docs\packaging-puddle-jumper.md) into
+#    .publish-check\ (git ignores it), checks the layout, runs the published app for 6 seconds and the
+#    published helper with a made-up DOTNET_ROOT, then deletes the folder. It needs snowflake\midway-snowflake.exe
+#    (snowflake\build.ps1 makes it); PublishLayoutTests runs the same publish with stand-ins in every test run.
 # Prints one line per step and exits with the number of failures. Changes nothing but build output.
 param(
 [switch]$Ps,
 [switch]$NoSmoke,
-[switch]$Push
+[switch]$Push,
+[switch]$Publish
 )
 $ErrorActionPreference = 'Continue'   # git and gh write progress to stderr; every step here checks its own result
 $repo = Split-Path -Parent $PSScriptRoot
@@ -57,6 +62,45 @@ if (-not $NoSmoke) {
         }
         if ($up) { try { $p.Kill() } catch { } }
     }
+}
+
+# 3b. publish for an installer and run what was published
+if ($Publish) {
+    $tmp = Join-Path $repo '.publish-check'
+    if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Recurse -Force }
+    $pub = @(& $dotnet publish (Join-Path $repo 'src\PuddleJumper.App') -c Release -p:ReleasePublish=true -p:UseArtifactsOutput=true "-p:ArtifactsPath=$tmp\artifacts" -o "$tmp\out" --nologo --disable-build-servers -v:minimal 2>&1 | ForEach-Object { [string]$_ })
+    $built = ($LASTEXITCODE -eq 0)
+    Say $built ('publish: ' + $(if ($built) { 'made' } else { ($pub | Where-Object { $_ -match ' error ' } | Select-Object -First 1) }))
+    if ($built) {
+        $out = Join-Path $tmp 'out'
+        $want = 'PuddleJumper.App.exe', 'PuddleJumper.Elevated.exe', 'LICENSE', 'THIRD-PARTY-NOTICES.md', 'snowflake\midway-snowflake.exe', 'snowflake\THIRD-PARTY-NOTICES.txt', 'snowflake\LICENSE-snowflake.txt'
+        $missing = @($want | Where-Object { -not (Test-Path -LiteralPath (Join-Path $out $_)) })
+        Say (-not $missing.Count) "publish layout: $(if ($missing.Count) { 'missing ' + ($missing -join ', ') } else { 'the app, its helper, the proxy program and the licences are there' })"
+        $size = [math]::Round(((Get-ChildItem -LiteralPath $out -Recurse -File | Measure-Object Length -Sum).Sum) / 1MB)
+        Say $true "publish size: $size MB on disk"
+        $exe = Join-Path $out 'PuddleJumper.App.exe'
+        if (Test-Path -LiteralPath $exe) {
+            $p = Start-Process -FilePath $exe -ArgumentList '--tray' -PassThru
+            Start-Sleep -Seconds 6
+            $up = -not $p.HasExited
+            Say $up "smoke published PuddleJumper.App --tray: still running after 6 s$(if (-not $up) { ' (exit code 0x{0:X})' -f $p.ExitCode })"
+            if ($up) { try { $p.Kill() } catch { } }
+        }
+        $helper = Join-Path $out 'PuddleJumper.Elevated.exe'
+        if (Test-Path -LiteralPath $helper) {
+            # no .NET where the environment says: the helper must still run its own code, which refuses outside an install (exit code 2)
+            $saved = $env:DOTNET_ROOT
+            $env:DOTNET_ROOT = Join-Path $tmp 'no-dotnet-here'
+            try {
+                $h = Start-Process -FilePath $helper -ArgumentList '--pipe', 'check', '--op', 'snowflake-setup' -PassThru -WindowStyle Hidden
+                $done = $h.WaitForExit(30000)
+                if (-not $done) { try { $h.Kill() } catch { } }
+                Say ($done -and $h.ExitCode -eq 2) "published helper with a made-up DOTNET_ROOT: $(if ($done) { 'exit code ' + $h.ExitCode + ' (2 is right: it refused)' } else { 'did not end' })"
+            }
+            finally { $env:DOTNET_ROOT = $saved }
+        }
+    }
+    if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }
 }
 
 # 4. push and verify
