@@ -69,6 +69,7 @@
 /tests/*
 !/tests/Test-Midway.ps1
 !/tests/check.ps1
+!/tests/Run-ElevatedTests.ps1
 !/tests/Test-AdminTools.ps1
 !/tests/Test-Startup.ps1
 !/tests/Test-BridgeSetup.ps1
