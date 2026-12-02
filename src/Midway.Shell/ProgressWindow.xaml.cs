@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 SGC Labs contributors
 using System.Windows;
+using System.Windows.Automation;
 using Midway.Core;
 
 namespace Midway.Shell;
@@ -38,19 +39,42 @@ public partial class ProgressWindow : Window
         Show(_model);
     }
 
-    /// <summary>The run ended (call on the window's thread): the bar fills on done, the reason shows on failure, and Close appears.</summary>
-    public void End(ElevatedResult result)
+    /// <summary>
+    /// The run ended (call on the window's thread): the bar fills on done, the reason shows on failure, and Close appears. When the refusal has a
+    /// fix, its button appears too and takes the keyboard; pressing it closes this window and calls <paramref name="onFix"/>.
+    /// </summary>
+    /// <param name="result">What the run came to.</param>
+    /// <param name="fix">The button that fixes a refusal, or null.</param>
+    /// <param name="onFix">What to do when the button is pressed; without it no button is shown.</param>
+    public void End(ElevatedResult result, ElevatedFix? fix = null, Action<ElevatedFix>? onFix = null)
     {
         _model.End(result);
+        if (!result.Done && fix is not null && onFix is not null)
+        {
+            _fix = fix;
+            AFix.Content = fix.ButtonText;
+            AutomationProperties.SetName(AFix, fix.ButtonText);
+            AutomationProperties.SetHelpText(AFix, fix.HelpText);
+            AFix.IsDefault = true;
+            AClose.IsDefault = false;
+            AFix.Click += (_, _) =>
+            {
+                Close();
+                onFix(fix);
+            };
+        }
         Show(_model);
     }
+
+    private ElevatedFix? _fix;
 
     private void Show(ElevatedProgressModel model)
     {
         bool wasFinished = AClose.Visibility == Visibility.Visible;
         AClose.Visibility = model.Finished ? Visibility.Visible : Visibility.Collapsed;
+        AFix.Visibility = model.Finished && _fix is not null ? Visibility.Visible : Visibility.Collapsed;
         ABar.Value = model.Fraction;
         LiveRegion.Say(ASay, model.Say);   // a screen reader is told each new sentence; the window has nothing the keyboard could be on until it ends
-        if (model.Finished && !wasFinished) { _ = AClose.Focus(); }   // the run ended: Enter or Esc closes it
+        if (model.Finished && !wasFinished) { _ = (_fix is null ? AClose : AFix).Focus(); }   // the run ended: Enter presses the fix when there is one, otherwise Close; Esc closes
     }
 }

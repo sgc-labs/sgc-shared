@@ -83,7 +83,8 @@ public sealed class RunAsHelperStarter : IHelperStarter, IDisposable
 /// <summary>How a run of the elevated helper ended, from the app's side.</summary>
 /// <param name="Result">The result to show: what happened in one plain sentence when it did not work.</param>
 /// <param name="Declined">True when the person said no to Windows' approval prompt (not an error: nothing was changed).</param>
-public sealed record ElevatedOutcome(ElevatedResult Result, bool Declined);
+/// <param name="Fix">A button that fixes what was refused, when there is one (otherwise null).</param>
+public sealed record ElevatedOutcome(ElevatedResult Result, bool Declined, ElevatedFix? Fix = null);
 
 /// <summary>
 /// The app's side of the elevated helper (docs/elevated-helper.md): check the helper's folder is protected, make the pipe, start
@@ -94,8 +95,11 @@ public static class ElevatedLauncher
     /// <summary>Said when the person declines the approval prompt.</summary>
     public const string NothingChanged = "Nothing was changed.";
 
-    /// <summary>Said when the app is not in a folder only administrators can change (a copy run from Downloads, a zip or a build folder).</summary>
-    public const string NotProtected = "This copy of the app is not installed in a protected place, so it will not make changes to your PC from here. Install it with its installer, then try again. Nothing was changed.";
+    /// <summary>Said when the app is not in a folder only administrators can change (a copy run from Downloads, a zip or a build folder) and no installed copy was found: it needs its installer (the button, when there is one, opens the download page).</summary>
+    public const string NotProtected = "This copy of the app is running from a folder that is not safe for making changes to your PC, such as Downloads. It needs to be installed with its installer first. Nothing was changed.";
+
+    /// <summary>Said in the same case when the app is also installed on this PC: the button opens that copy.</summary>
+    public const string NotProtectedButInstalled = "This copy of the app is running from a folder that is not safe for making changes to your PC, such as Downloads. The app is also installed on this PC, so open that copy instead. Nothing was changed.";
 
     /// <summary>Said when the account the app runs as cannot give administrator approval itself (a standard account).</summary>
     public const string NeedsAdministrator = "This Windows account is not an administrator, so it cannot approve this. Sign in to an administrator account and try again. Nothing was changed.";
@@ -104,7 +108,7 @@ public static class ElevatedLauncher
     public const string NoAnswer = "Windows' permission step did not finish, so nothing was changed. Try again.";
 
     /// <summary>Said when something other than the app's own helper connected to the pipe.</summary>
-    public const string NotTheHelper = "Something other than the app's own helper answered, so nothing was changed. Try again.";
+    public const string NotTheHelper = "A program that is not part of this app answered Windows' permission step, so nothing was changed. Try again.";
 
     /// <summary>Said when the helper stopped answering after it had begun: what it changed before then is not known.</summary>
     public const string LostTouch = "The change stopped part-way and the app could not tell how far it got. Look at the proxy's state in the app, then try again.";
@@ -125,9 +129,10 @@ public static class ElevatedLauncher
     /// <param name="silentWithin">The longest the helper may say nothing; defaults to <see cref="SilentWithin"/>.</param>
     /// <param name="peers">Who connected to the pipe; defaults to Windows' own answer. Only the program the app started is sent a request.</param>
     /// <param name="canApproveItself">False when the app's account cannot give administrator approval itself (a standard account); defaults to <see cref="WindowsElevation.CanApproveItself()"/>.</param>
+    /// <param name="findFix">Given the refused helper's path, the button to offer with the refusal for a folder that is not protected (or null for none); by default none. Runs off the caller's thread.</param>
     public static async Task<ElevatedOutcome> RunAsync(string helperExe, string operation, IReadOnlyDictionary<string, JsonElement> args,
         IHelperStarter starter, Action<ElevatedProgress> progress, CancellationToken cancel, Func<string, string?>? checkFolder = null, IPipePeers? peers = null, TimeSpan? silentWithin = null,
-        Func<bool>? canApproveItself = null)
+        Func<bool>? canApproveItself = null, Func<string, ElevatedFix?>? findFix = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(helperExe);
         ArgumentNullException.ThrowIfNull(starter);
@@ -137,8 +142,12 @@ public static class ElevatedLauncher
             // Reading permissions through a tree of files and the account's token is disk work: off the window's thread (the caller is on it).
             Func<string, string?> check = checkFolder ?? AdminOnly.CheckInstall;
             Func<bool> approves = canApproveItself ?? WindowsElevation.CanApproveItself;
-            (bool protectedFolder, bool mayApprove) = await Task.Run(() => (check(helperExe) is null, approves()), CancellationToken.None).ConfigureAwait(false);
-            if (!protectedFolder) { return Failed(NotProtected); }
+            (bool protectedFolder, bool mayApprove, ElevatedFix? fix) = await Task.Run(() =>
+            {
+                bool isProtected = check(helperExe) is null;
+                return (isProtected, approves(), isProtected ? null : findFix?.Invoke(helperExe));
+            }, CancellationToken.None).ConfigureAwait(false);
+            if (!protectedFolder) { return Failed(fix?.Kind == ElevatedFixKind.OpenInstalledCopy ? NotProtectedButInstalled : NotProtected) with { Fix = fix }; }
             if (!mayApprove) { return Failed(NeedsAdministrator); }
             return await RunStartedAsync(helperExe, operation, args, starter, progress, peers ?? new WindowsPipePeers(), silentWithin ?? SilentWithin, cancel).ConfigureAwait(false);
         }

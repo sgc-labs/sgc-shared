@@ -63,7 +63,7 @@ public static class ElevatedReasons
         (ElevatedWhy.ProxyExists, "proxy-exists", "A proxy is already set up on this PC, so nothing was changed."),
         (ElevatedWhy.FolderInTheWay, "folder-in-the-way", "Part of an earlier set-up is still on this PC, so it could not go ahead. Nothing was changed."),
         (ElevatedWhy.NameInUse, "name-in-use", "Something else on this PC already uses the name the proxy needs, so nothing was changed."),
-        (ElevatedWhy.FolderNotSafe, "folder-not-safe", "The folder for the proxy's files is not protected well enough, so nothing was changed."),
+        (ElevatedWhy.FolderNotSafe, "folder-not-safe", "The folder the proxy keeps its files in can be changed by other people or programs on this PC, so nothing was changed. Ask whoever looks after this PC to check it."),
         (ElevatedWhy.ProgramNotAsBuilt, "program-not-as-built", "The proxy's program that comes with this app is missing or has been changed, so nothing was changed. Reinstall the app and try again."),
         (ElevatedWhy.TorBridgeNotConfirmed, "tor-bridge-not-confirmed", "A Tor bridge is on this PC and the notice about it was not accepted, so nothing was changed. Try again and read the notice."),
         (ElevatedWhy.OtherProxy, "other-proxy", "Another Snowflake proxy is already on this PC, so nothing was changed."),

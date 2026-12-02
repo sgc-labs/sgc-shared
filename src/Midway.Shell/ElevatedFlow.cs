@@ -16,8 +16,9 @@ public static class ElevatedFlow
     /// <param name="run">Does the run, calling the callback for each progress message (from any thread).</param>
     /// <param name="cancel">Cancelled when the app is closing.</param>
     /// <param name="appName">The app's name, which is the window's title (so the person knows whose window it is); the plain "Working" when omitted.</param>
+    /// <param name="onFix">What the button for a refusal's fix does (the window closes first); without it a refusal shows no button.</param>
     /// <returns>What the run came to.</returns>
-    public static async Task<ElevatedOutcome> RunAsync(Window? owner, Func<Action<ElevatedProgress>, CancellationToken, Task<ElevatedOutcome>> run, CancellationToken cancel, string? appName = null)
+    public static async Task<ElevatedOutcome> RunAsync(Window? owner, Func<Action<ElevatedProgress>, CancellationToken, Task<ElevatedOutcome>> run, CancellationToken cancel, string? appName = null, Action<ElevatedFix>? onFix = null)
     {
         ArgumentNullException.ThrowIfNull(run);
         ProgressWindow window = string.IsNullOrWhiteSpace(appName) ? new() : new(appName);
@@ -27,7 +28,7 @@ public static class ElevatedFlow
         {
             ElevatedOutcome outcome = await run(p => window.Dispatcher.Invoke(() => window.Step(p)), cancel);
             if (outcome.Declined) { window.Close(); }
-            else { window.End(outcome.Result); }
+            else { window.End(outcome.Result, outcome.Fix, onFix); }
             return outcome;
         }
         catch (OperationCanceledException)
