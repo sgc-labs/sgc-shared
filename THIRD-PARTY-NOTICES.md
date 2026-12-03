@@ -29,7 +29,7 @@ shipped.
 | [Velopack](#velopack) (installer and updates) | MIT | yes | yes | yes |
 | [Rust crates inside Velopack's programs](#rust-crates-inside-velopacks-programs) (installer) | MIT, ISC, BSD-3-Clause, Zlib, Unicode-3.0, Apache-2.0 and others | no | no | yes |
 | [TraceEvent](#traceevent) (traffic per app) | MIT | no | only if traffic per app is built | no |
-| [Snowflake proxy, Go and 40 Go modules](#snowflake-proxy-and-its-go-modules) | BSD-3-Clause, BSD-2-Clause, MIT, Apache-2.0, 0BSD | yes | no | yes |
+| [Snowflake proxy, Go and 39 Go modules](#snowflake-proxy-and-its-go-modules) | BSD-3-Clause, BSD-2-Clause, MIT, Apache-2.0, 0BSD | yes | no | yes |
 | [Tor's country lists](#tors-country-lists) (`geoip`, `geoip6`) | CC BY-SA 4.0 | no | no | yes |
 
 ## In all three apps
@@ -1383,7 +1383,7 @@ Notes on the list:
 
 <!-- go-licences:begin (made by tools\Get-GoLicences.ps1; do not edit by hand) -->
 
-Read from the build information inside `midway-snowflake.exe` (go1.27.4): 40 Go modules and Go itself, in 42 rows. Each licence was recognised from its own licence file. A text used by more than one row is printed once. The main module, `midway-snowflake` (devel), is this project's own code under this project's licence, so it is not listed.
+Read from the build information inside `midway-snowflake.exe` (go1.27.4): 39 Go modules and Go itself, in 41 rows. Each licence was recognised from its own licence file. A text used by more than one row is printed once. The main module, `midway-snowflake` (devel), is this project's own code under this project's licence, so it is not listed.
 
 | Component | Version | Licence | Copyright, as its licence or NOTICE file gives it | Text |
 |---|---|---|---|---|
@@ -1421,14 +1421,13 @@ Read from the build information inside `midway-snowflake.exe` (go1.27.4): 40 Go 
 | `github.com/txthinking/runnergroup` | v0.0.0-20250224021307-5864ffeb65ae | MIT | Copyright (c) 2020-present Cloud &lt;cloud&#64;txthinking.com&gt; https://www.txthinking.com | [G18](#g18) |
 | `github.com/txthinking/socks5` | v0.0.0-20260601051520-339b044ab0eb | MIT | Copyright (c) 2015-present Cloud &lt;cloud&#64;txthinking.com&gt; https://www.txthinking.com | [G19](#g19) |
 | `github.com/wlynxg/anet` | v0.0.5 | BSD-3-Clause | Copyright (c) 2023, wlynxg | [G20](#g20) |
-| `gitlab.torproject.org/tpo/anti-censorship/geoip` | v0.0.0-20210928150955-7ce4b3d98d01 | BSD-3-Clause | Copyright (c) 2021, The Tor Project, Inc | [G21](#g21) |
-| `gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/ptutil` | v0.0.0-20250815012447-418f76dcf315 | BSD-3-Clause | Copyright (c) 2016, Serene Han, Arlo Breault<br>Copyright (c) 2019-2024, The Tor Project, Inc | [G22](#g22) |
-| `gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/snowflake/v2` | v2.15.4 | BSD-3-Clause | Copyright (c) 2016, Serene Han, Arlo Breault<br>Copyright (c) 2019-2020, The Tor Project, Inc | [G23](#g23) |
+| `gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/ptutil` | v0.0.0-20250815012447-418f76dcf315 | BSD-3-Clause | Copyright (c) 2016, Serene Han, Arlo Breault<br>Copyright (c) 2019-2024, The Tor Project, Inc | [G21](#g21) |
+| `gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/snowflake/v2` | v2.15.4 | BSD-3-Clause | Copyright (c) 2016, Serene Han, Arlo Breault<br>Copyright (c) 2019-2020, The Tor Project, Inc | [G22](#g22) |
 | `golang.org/x/crypto` | v0.59.0 | BSD-3-Clause | Copyright 2009 The Go Authors. | [G1](#g1) |
 | `golang.org/x/net` | v0.62.0 | BSD-3-Clause | Copyright 2009 The Go Authors. | [G1](#g1) |
 | `golang.org/x/sys` | v0.50.0 | BSD-3-Clause | Copyright 2009 The Go Authors. | [G1](#g1) |
 | `golang.org/x/time` | v0.15.0 | BSD-3-Clause | Copyright 2009 The Go Authors. | [G1](#g1) |
-| `google.golang.org/protobuf` | v1.36.12 | BSD-3-Clause | Copyright (c) 2018 The Go Authors. All rights reserved. | [G24](#g24) |
+| `google.golang.org/protobuf` | v1.36.12 | BSD-3-Clause | Copyright (c) 2018 The Go Authors. All rights reserved. | [G23](#g23) |
 
 Licence files in folders whose code is not inside this program were left out: `github.com/pion/webrtc/v4/test-wasm`.
 
@@ -2214,43 +2213,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #### G21
 
-BSD-3-Clause, the text used by: `gitlab.torproject.org/tpo/anti-censorship/geoip`.
-
-<pre>
-              This file contains the license for "geoip"
-
-================================================================================
-Copyright (c) 2021, The Tor Project, Inc
-
-Redistribution and use in source and binary forms, with or without modification,
-are permitted provided that the following conditions are met:
-
-  * Redistributions of source code must retain the above copyright notice, this
-list of conditions and the following disclaimer.
-
-  * Redistributions in binary form must reproduce the above copyright notice,
-this list of conditions and the following disclaimer in the documentation and/or
-other materials provided with the distribution.
-
-  * Neither the names of the copyright owners nor the names of its
-contributors may be used to endorse or promote products derived from this
-software without specific prior written permission.
-
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
-ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
-WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
-DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR
-ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
-(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
-LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
-ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
-(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
-SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-================================================================================
-</pre>
-
-#### G22
-
 BSD-3-Clause, the text used by: `gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/ptutil`.
 
 <pre>
@@ -2288,7 +2250,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ================================================================================
 </pre>
 
-#### G23
+#### G22
 
 BSD-3-Clause, the text used by: `gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/snowflake/v2`.
 
@@ -2327,7 +2289,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ================================================================================
 </pre>
 
-#### G24
+#### G23
 
 BSD-3-Clause, the text used by: `google.golang.org/protobuf`.
 
