@@ -20,6 +20,8 @@
 !/README.md
 !/LICENSE
 !/THIRD-PARTY-NOTICES.md
+!/SECURITY.md
+!/CONTRIBUTING.md
 !/CLAUDE.md
 # the local dotnet tool the installer is packed with (vpk, one pinned version)
 !/.config/
