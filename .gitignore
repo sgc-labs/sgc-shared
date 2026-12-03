@@ -73,6 +73,7 @@
 !/tools/Make-Release.ps1
 !/tools/Audit-App.ps1
 !/tools/Test-PersonalData.ps1
+!/tools/Split-Repos.ps1
 !/tools/Get-GoLicences.ps1
 !/tools/AboutCpu/
 !/tools/AboutCpu/**
