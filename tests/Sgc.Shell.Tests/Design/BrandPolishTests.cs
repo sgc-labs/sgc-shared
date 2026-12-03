@@ -127,6 +127,33 @@ public sealed class BrandPolishTests
         }
     });
 
+    [Fact]
+    public void AFigureCutWithAnEllipsisIsShownWholeInATooltipAndTheKeyboardCanReachItAndAWholeFigureIsNeither() => Sta.Run(() =>
+    {
+        using (TextScale.Force(225))
+        {
+            const string figure = "123,456,789,012";
+            (Border host, StatTile stat, FigureFit fit, _) = Tile(figure, 90);
+            host.UpdateLayout();
+            Assert.True(fit.IsCut, "the figure is cut in a tile this narrow");
+            Assert.Equal(figure, stat.ToolTip);   // not "123,45…" alone: the whole figure, for hover and for keyboard focus
+            Assert.True(stat.Focusable && stat.IsTabStop, "the keyboard can reach the tile while its figure is cut");
+            Assert.True(ToolTipService.GetShowsToolTipOnKeyboardFocus(stat) == true);
+            // the figure is changed to one that fits: no tooltip, not a tab stop
+            stat.Content = "5";
+            Assert.True(Sta.Until(() => !stat.Focusable, TimeSpan.FromSeconds(5)));
+            Assert.Null(stat.ToolTip);
+            Assert.False(stat.IsTabStop);
+            // and to a cut one again
+            stat.Content = figure;
+            Assert.True(Sta.Until(() => stat.Focusable, TimeSpan.FromSeconds(5)));
+            Assert.Equal(figure, stat.ToolTip);
+            (_, StatTile roomy, _, _) = Tile("1,234", 400);
+            Assert.Null(roomy.ToolTip);
+            Assert.False(roomy.Focusable);
+        }
+    });
+
     private static readonly int[] TextSizes = [100, 150, 225];
 
     [Fact]
@@ -159,7 +186,7 @@ public sealed class BrandPolishTests
             StackPanel row = new() { Orientation = Orientation.Horizontal };
             foreach ((string header, string figure) in new[] { ("Today", "5"), ("Helping now", "1,234"), ("All time", "123,456,789") })
             {
-                StatTile stat = new() { Header = header, Content = figure, Detail = "connections", Width = 220, Margin = new Thickness(0, 0, 8, 0) };
+                StatTile stat = new() { Header = header, Content = figure, Detail = "connections", Width = 150, Margin = new Thickness(0, 0, 8, 0) };
                 stat.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Stat");
                 _ = row.Children.Add(stat);
             }
@@ -180,9 +207,13 @@ public sealed class BrandPolishTests
             }
             Assert.All(row.Children.OfType<StatTile>(), t =>
             {
+                // the text itself, where it is drawn (a Decorator's own box can never be wider than the room it was given, so that proves nothing): inside the tile's padding
                 FigureFit fit = Find<FigureFit>(t)!;
-                Rect drawn = fit.TransformToAncestor(host).TransformBounds(new Rect(fit.RenderSize));
-                Assert.True(drawn.Right <= t.TransformToAncestor(host).TransformBounds(new Rect(t.RenderSize)).Right, "a figure runs out of its tile");
+                TextBlock text = (TextBlock)fit.Child;
+                Rect drawn = text.TransformToAncestor(host).TransformBounds(new Rect(text.RenderSize));
+                Rect tile = t.TransformToAncestor(host).TransformBounds(new Rect(t.RenderSize));
+                Assert.True(drawn.Right <= tile.Right - 18 + 0.5, $"a figure runs out of its tile: it ends at {drawn.Right}, the tile's room at {tile.Right - 18}");
+                if (t.Content is not "5") { Assert.True(fit.Scale < 1.0, $"\"{t.Content}\" needs to be drawn smaller in a tile this narrow at 225%"); }   // the tiles are narrow enough for the test to mean something
             });
         }
     });

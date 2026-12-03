@@ -245,6 +245,9 @@ public sealed class FigureFit : Decorator
     /// <summary>How much of its size the child is drawn at now: 1 while it fits.</summary>
     internal double Scale => _scale.ScaleX;
 
+    /// <summary>Whether the child is wider than the room even at its smallest size, so that it is cut short (with its own ellipsis) as of the last layout.</summary>
+    internal bool IsCut { get; private set; }
+
     /// <inheritdoc />
     protected override Size MeasureOverride(Size constraint)
     {
@@ -254,6 +257,7 @@ public sealed class FigureFit : Decorator
         double scale = 1;
         if (!double.IsInfinity(constraint.Width) && natural > constraint.Width + 0.01 && natural > 0) { scale = Math.Max(MinScale, constraint.Width / natural); }
         _scale.ScaleX = _scale.ScaleY = scale;   // drawn at this size; the layout below is in the child's own
+        IsCut = !double.IsInfinity(constraint.Width) && natural * scale > constraint.Width + 0.01;
         child.Measure(new Size(double.IsInfinity(constraint.Width) ? double.PositiveInfinity : constraint.Width / scale, double.PositiveInfinity));   // below the minimum the child is cut (its own ellipsis)
         return new Size(Math.Min(child.DesiredSize.Width * scale, double.IsInfinity(constraint.Width) ? double.PositiveInfinity : constraint.Width), child.DesiredSize.Height * scale);
     }
@@ -282,6 +286,44 @@ public sealed class StatTile : HeaderedContentControl
     {
         get => (string)GetValue(DetailProperty);
         set => SetValue(DetailProperty, value);
+    }
+
+    private FigureFit? _fit;
+
+    /// <summary>Creates the tile.</summary>
+    public StatTile()
+    {
+        Loaded += (_, _) => ShowWholeFigure();
+        SizeChanged += (_, _) => ShowWholeFigure();
+        ToolTipService.SetShowsToolTipOnKeyboardFocus(this, true);
+    }
+
+    /// <inheritdoc />
+    public override void OnApplyTemplate()
+    {
+        base.OnApplyTemplate();
+        _fit = GetTemplateChild("AFit") as FigureFit;
+        ShowWholeFigure();
+    }
+
+    /// <inheritdoc />
+    protected override void OnContentChanged(object oldContent, object newContent)
+    {
+        base.OnContentChanged(oldContent, newContent);
+        _ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, ShowWholeFigure);   // after the new figure has been laid out: whether it is cut is known only then
+    }
+
+    /// <summary>
+    /// A figure that does not fit even at its smallest size is cut short with an ellipsis ("123,45…" could be read as a smaller number), so while it is cut the tile shows
+    /// the whole figure in a tooltip, for the pointer and for the keyboard (the tile is a tab stop exactly then, as a scroll area is only while there is more to scroll to).
+    /// While the figure is whole it is neither.
+    /// </summary>
+    private void ShowWholeFigure()
+    {
+        bool cut = _fit is { IsCut: true };
+        ToolTip = cut ? Content?.ToString() : null;
+        Focusable = cut;
+        IsTabStop = cut;
     }
 
     /// <inheritdoc />
