@@ -310,6 +310,40 @@ public sealed class SafeFsTests
     }
 
     [Fact]
+    public void RenamingAHardLinkedFileIsRefusedAndNothingMoves()
+    {
+        using TestFolder folder = new();
+        string original = folder.MakeFile("a.txt", "shared");
+        Host.MakeHardLink(folder.Combine("other.txt"), original);   // a second name for the same file
+        using SafeNode parent = SafeFs.OpenRoot(folder.Path, directory: true);
+        Assert.Throws<UnsafePathException>(() => SafeFs.RenameChild(parent, "a.txt", "b.txt", replace: true));
+        Assert.True(File.Exists(folder.Combine("a.txt")));
+        Assert.True(File.Exists(folder.Combine("other.txt")));
+        Assert.False(File.Exists(folder.Combine("b.txt")));
+    }
+
+    [Fact]
+    public void ALinkAtTheNewNameIsNeverFollowedAndAHardLinkedFileThereIsReplacedWithoutTouchingItsOtherName()
+    {
+        using TestFolder folder = new();
+        folder.MakeFile("a.txt", "moving");
+        string target = folder.MakeDirectory("target");
+        folder.MakeFile(@"target\keep.txt", "kept");
+        Host.MakeJunction(folder.Combine("link"), target);   // a folder link where the new name would go
+        using SafeNode parent = SafeFs.OpenRoot(folder.Path, directory: true);
+        Assert.ThrowsAny<IOException>(() => SafeFs.RenameChild(parent, "a.txt", "link", replace: true));
+        Assert.Equal("moving", File.ReadAllText(folder.Combine("a.txt")));
+        Assert.Equal("kept", File.ReadAllText(folder.Combine("target", "keep.txt")));   // nothing was put inside the target
+        Assert.False(File.Exists(folder.Combine("target", "a.txt")));
+
+        string original = folder.MakeFile("b.txt", "old content");
+        Host.MakeHardLink(folder.Combine("b-other.txt"), original);
+        SafeFs.RenameChild(parent, "a.txt", "b.txt", replace: true);   // the name is replaced; the file that had two names keeps its other one as it was
+        Assert.Equal("moving", File.ReadAllText(folder.Combine("b.txt")));
+        Assert.Equal("old content", File.ReadAllText(folder.Combine("b-other.txt")));
+    }
+
+    [Fact]
     public void DeletingAChildLinkDeletesTheLinkNotTheTarget()
     {
         using TestFolder folder = new();
