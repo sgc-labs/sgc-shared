@@ -400,10 +400,11 @@ public static class TextScale
 
         private void Start()
         {
-            Apply();
             // the window holds this through Closed, so the (weak) listener lives as long as the window does
             PropertyChangedEventManager.AddHandler(Source.Instance, OnChanged, nameof(Source.Value));
             _window.Closed += OnClosed;
+            // the one place that knows which screen the window is on (ScreenFollower, where the rule is written): it asks for this now and again whenever the screen, its DPI or its usable area changes
+            ScreenFollower.Of(_window).Grow(Apply);
         }
 
         private void OnClosed(object? sender, EventArgs e)
@@ -412,13 +413,12 @@ public static class TextScale
             PropertyChangedEventManager.RemoveHandler(Source.Instance, OnChanged, nameof(Source.Value));
         }
 
-        private void OnChanged(object? sender, PropertyChangedEventArgs e) => Apply();
+        private void OnChanged(object? sender, PropertyChangedEventArgs e) => ScreenFollower.Of(_window).Refit(force: true);
 
-        private void Apply()
+        /// <summary>The Size of the rule: the window's size for the text size now and the usable <paramref name="area"/> of its screen, from the size it was designed at.</summary>
+        private void Apply(Rect area)
         {
             double growth = GrowthFor(Factor);
-            if (Math.Abs(growth - _applied) < 0.0001) { return; }
-            Rect area = ScrollAccess.WorkAreaOf(_window);
             double most = Math.Max(0, ScreenShare * area.Height);
             double widest = Math.Max(0, ScreenShare * area.Width);
             // each size is worked out from the size the window was designed at, not from the last answer, which a clamp to a small screen may have cut;

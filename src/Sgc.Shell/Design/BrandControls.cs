@@ -7,6 +7,7 @@ using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 using Sgc.Core;
 
@@ -217,6 +218,58 @@ public sealed class StatusHero : Control
     }
 }
 
+/// <summary>
+/// Holds one line of text (a figure) and draws it smaller when it is wider than the room it has, but never smaller than <see cref="MinScale"/> of its size: a figure that
+/// shrinks without limit is unreadable. Below that it is not made smaller or wrapped (a figure on two lines reads as two numbers) but cut short with an ellipsis, so the
+/// control that holds it must carry the whole figure for a screen reader (<see cref="StatTile"/> does). A figure that fits is drawn at full size, and it is never made bigger.
+/// </summary>
+public sealed class FigureFit : Decorator
+{
+    /// <summary>The smallest share of its size the child is drawn at, from 0.1 to 1.</summary>
+    public static readonly DependencyProperty MinScaleProperty =
+        DependencyProperty.Register(nameof(MinScale), typeof(double), typeof(FigureFit),
+            new FrameworkPropertyMetadata(0.5, FrameworkPropertyMetadataOptions.AffectsMeasure), value => value is double d && d is >= 0.1 and <= 1.0);
+
+    private readonly ScaleTransform _scale = new(1, 1);
+
+    /// <summary>Creates the control.</summary>
+    public FigureFit() => RenderTransform = _scale;
+
+    /// <summary>The smallest share of its size the child is drawn at (0.5 by default: half).</summary>
+    public double MinScale
+    {
+        get => (double)GetValue(MinScaleProperty);
+        set => SetValue(MinScaleProperty, value);
+    }
+
+    /// <summary>How much of its size the child is drawn at now: 1 while it fits.</summary>
+    internal double Scale => _scale.ScaleX;
+
+    /// <inheritdoc />
+    protected override Size MeasureOverride(Size constraint)
+    {
+        if (Child is not { } child) { return default; }
+        child.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        double natural = child.DesiredSize.Width;
+        double scale = 1;
+        if (!double.IsInfinity(constraint.Width) && natural > constraint.Width + 0.01 && natural > 0) { scale = Math.Max(MinScale, constraint.Width / natural); }
+        _scale.ScaleX = _scale.ScaleY = scale;   // drawn at this size; the layout below is in the child's own
+        child.Measure(new Size(double.IsInfinity(constraint.Width) ? double.PositiveInfinity : constraint.Width / scale, double.PositiveInfinity));   // below the minimum the child is cut (its own ellipsis)
+        return new Size(Math.Min(child.DesiredSize.Width * scale, double.IsInfinity(constraint.Width) ? double.PositiveInfinity : constraint.Width), child.DesiredSize.Height * scale);
+    }
+
+    /// <inheritdoc />
+    protected override Size ArrangeOverride(Size arrangeSize)
+    {
+        if (Child is { } child)
+        {
+            double scale = _scale.ScaleX;
+            child.Arrange(new Rect(0, 0, arrangeSize.Width / scale, arrangeSize.Height / scale));
+        }
+        return arrangeSize;
+    }
+}
+
 /// <summary>A number with its label and, under them, one small detail (a total of data): one of the row of figures on a main window. Style: <c>Brand.Stat</c>.</summary>
 public sealed class StatTile : HeaderedContentControl
 {
@@ -334,6 +387,9 @@ public sealed class DisclosureHeader : ToggleButton
         // Expanded or collapsed, not on or off: the toggle pattern is left out, so a screen reader has one way to say it.
         public override object? GetPattern(PatternInterface patternInterface) =>
             patternInterface == PatternInterface.ExpandCollapse ? this : patternInterface == PatternInterface.Toggle ? null : base.GetPattern(patternInterface);
+
+        // The words are the name: the text inside the header, listed under it, would be said a third time (after the expander's group and the header itself).
+        protected override List<AutomationPeer>? GetChildrenCore() => null;
 
         public ExpandCollapseState ExpandCollapseState => owner.IsChecked == true ? ExpandCollapseState.Expanded : ExpandCollapseState.Collapsed;
 

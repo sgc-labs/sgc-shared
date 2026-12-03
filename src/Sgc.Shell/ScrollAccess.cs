@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Interop;
 
 namespace Sgc.Shell;
@@ -25,21 +26,23 @@ public static class ScrollAccess
         ArgumentNullException.ThrowIfNull(viewer);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         AutomationProperties.SetName(viewer, name);
-        Update(viewer);
-        viewer.ScrollChanged += (_, _) => Update(viewer);
-        viewer.SizeChanged += (_, _) => Update(viewer);
+        // the scroll bar is managed only for a viewer that was given Auto; one whose XAML says Hidden (it scrolls with keys and wheel and wants no bar) or Visible is left as it is
+        bool managesBar = viewer.VerticalScrollBarVisibility == ScrollBarVisibility.Auto;
+        Update(viewer, managesBar);
+        viewer.ScrollChanged += (_, _) => Update(viewer, managesBar);
+        viewer.SizeChanged += (_, _) => Update(viewer, managesBar);
     }
 
     /// <summary>
-    /// Keeps a window from being taller than the screen's usable area (a window that is, has its lower part, and its buttons, off the screen), and
-    /// from running off the bottom of it when it grows after it opens (a "Learn more" is opened, a progress window ends): see <see cref="KeepInView(Window)"/>.
+    /// Keeps a window within the usable area of the screen it is on (a window that is taller or wider has its lower part, and its buttons, off the screen): never taller or
+    /// wider, and moved up or left, when it grows after it opens (a "Learn more" is opened, a progress window ends) or is put on another screen, just far enough that all
+    /// of it is in. The rule is written once, in <see cref="ScreenFollower"/>.
     /// </summary>
     /// <param name="window">The window.</param>
     public static void FitToScreen(Window window)
     {
         ArgumentNullException.ThrowIfNull(window);
-        window.MaxHeight = Math.Max(window.MinHeight, SystemParameters.WorkArea.Height);
-        window.SizeChanged += (_, e) => { if (e.HeightChanged || e.WidthChanged) { KeepInView(window); } };
+        ScreenFollower.Of(window).Limit();
     }
 
     /// <summary>
@@ -79,9 +82,22 @@ public static class ScrollAccess
         if (handle == IntPtr.Zero) { return null; }
         MonitorInfo info = new() { Size = Marshal.SizeOf<MonitorInfo>() };
         if (!NativeMethods.GetMonitorInfo(NativeMethods.MonitorFromWindow(handle, 2), ref info)) { return null; }   // 2: the nearest screen
-        System.Windows.Media.Matrix toUnits = source.CompositionTarget.TransformFromDevice;
-        Point topLeft = toUnits.Transform(new Point(info.Work.Left, info.Work.Top));
-        Point bottomRight = toUnits.Transform(new Point(info.Work.Right, info.Work.Bottom));
+        return WorkInUnits(info.Work.Left, info.Work.Top, info.Work.Right, info.Work.Bottom, source.CompositionTarget.TransformFromDevice);
+    }
+
+    /// <summary>
+    /// A screen's usable area, given in device pixels, in a window's own units (device-independent pixels at the DPI the window is on now): at 125% a
+    /// 1366 by 728 area is 1093 by 582. Its position is scaled too, so a screen to the right of another begins where the window's own Left says it does.
+    /// </summary>
+    /// <param name="left">The left edge in pixels.</param>
+    /// <param name="top">The top edge.</param>
+    /// <param name="right">The right edge.</param>
+    /// <param name="bottom">The bottom edge.</param>
+    /// <param name="fromDevice">The window's transform from device pixels to its units.</param>
+    internal static Rect WorkInUnits(int left, int top, int right, int bottom, System.Windows.Media.Matrix fromDevice)
+    {
+        Point topLeft = fromDevice.Transform(new Point(left, top));
+        Point bottomRight = fromDevice.Transform(new Point(right, bottom));
         return new Rect(topLeft, bottomRight);
     }
 
@@ -112,7 +128,6 @@ public static class ScrollAccess
         double left = window.Left;
         double width = window.ActualWidth;
         if (double.IsNaN(top) || double.IsNaN(height) || top < workArea.Top || top >= workArea.Bottom) { return; }
-        if (window.MaxHeight > workArea.Height) { window.MaxHeight = Math.Max(window.MinHeight, workArea.Height); }   // the screen it is on, which may be smaller than the main one
         if (top + height > workArea.Bottom + 0.5) { window.Top = Math.Max(workArea.Top, workArea.Bottom - height); }
         // and the same sideways, for a window that grows wider; one that is not on the screen at its left edge is deliberately elsewhere
         if (double.IsNaN(left) || double.IsNaN(width) || left < workArea.Left || left >= workArea.Right) { return; }
@@ -156,16 +171,23 @@ public static class ScrollAccess
     /// </summary>
     internal const double ScrollTolerance = 1.0;
 
-    private static void Update(ScrollViewer viewer)
+    /// <summary>
+    /// Layout does its sums in floating point, so an overhang of exactly one unit can come out as 1.0000000000000002; this much more is still "exactly one". Far smaller than anything
+    /// a person could see (a thousandth of a unit), far larger than the rounding of a sum.
+    /// </summary>
+    internal const double ScrollEpsilon = 0.001;
+
+    /// <summary>Whether <paramref name="overhang"/> units of content out of view is something to scroll to: more than <see cref="ScrollTolerance"/>, which itself is not.</summary>
+    /// <param name="overhang">The viewer's ScrollableHeight.</param>
+    internal static bool NeedsScrolling(double overhang) => overhang > ScrollTolerance + ScrollEpsilon;
+
+    private static void Update(ScrollViewer viewer, bool managesBar)
     {
-        bool scrolls = viewer.ScrollableHeight > ScrollTolerance;
+        bool scrolls = NeedsScrolling(viewer.ScrollableHeight);
         viewer.Focusable = scrolls;
         viewer.IsTabStop = scrolls;
         // the scroll bar follows the same rule: WPF's own "Auto" draws one for a fraction of a pixel (the wheel still works when it is hidden)
-        if (viewer.VerticalScrollBarVisibility is ScrollBarVisibility.Auto or ScrollBarVisibility.Hidden)
-        {
-            viewer.VerticalScrollBarVisibility = scrolls ? ScrollBarVisibility.Auto : ScrollBarVisibility.Hidden;
-        }
+        if (managesBar) { viewer.VerticalScrollBarVisibility = scrolls ? ScrollBarVisibility.Auto : ScrollBarVisibility.Hidden; }
     }
 
     /// <summary>
@@ -203,6 +225,12 @@ public static class ScrollAccess
     {
         Expander expander = (Expander)sender;
         // after the content has been measured, or there is nothing yet to scroll to
-        _ = expander.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () => expander.BringIntoView());
+        _ = expander.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () =>
+        {
+            expander.BringIntoView();
+            // The keyboard stays on the header, the control that was pressed (Enter or Space closes it again, and a screen reader goes on from it into what opened), and the header is
+            // kept in view: an opened text taller than the window is shown from its top, where the header is, never from its foot with the control that opened it above the fold.
+            if (Keyboard.FocusedElement is FrameworkElement { IsKeyboardFocused: true } focused && expander.IsAncestorOf(focused)) { focused.BringIntoView(); }
+        });
     }
 }

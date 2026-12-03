@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 SGC Labs contributors
+using System.IO;
 using System.Windows;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using Sgc.Core;
 using Sgc.Shell.Design;
 using Sgc.TestSupport;
@@ -75,25 +78,112 @@ public sealed class BrandPolishTests
         Assert.NotSame(header.FocusVisualStyle, quiet.FocusVisualStyle);
     });
 
-    // ---- a figure too big for its tile is drawn smaller ----
+    // ---- a figure too big for its tile is drawn smaller, to half, then cut with an ellipsis ----
+
+    private static (Border Host, StatTile Stat, FigureFit Fit, TextBlock Text) Tile(string figure, double tile, BrandMode mode = BrandMode.Light)
+    {
+        StatTile stat = new() { Header = "Today", Content = figure, Detail = "connections" };
+        stat.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Stat");
+        Border host = Host(mode, tile + 36 + 2, stat);   // the tile's own padding and edge are 36 and 2 wide
+        FigureFit fit = Find<FigureFit>(stat) ?? throw new InvalidOperationException(Dump(stat));
+        return (host, stat, fit, (TextBlock)fit.Child);
+    }
 
     [Theory]
     [InlineData("5", 100, false)]                    // a small figure is never made bigger or smaller
-    [InlineData("1,234,567", 100, true)]             // a big one in a narrow tile at big text is made to fit
+    [InlineData("1,234", 100, true)]                 // a big one in a narrow tile at big text is made to fit
     public void AFigureThatIsTooBigForItsTileIsDrawnSmallerAndNeverCutOff(string figure, double tile, bool shrinks) => Sta.Run(() =>
     {
         using (TextScale.Force(225))
         {
-            StatTile stat = new() { Header = "Today", Content = figure, Detail = "connections" };
-            stat.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Stat");
-            Border host = Host(BrandMode.Light, tile + 36 + 2, stat);   // the tile's own padding and edge are 36 and 2 wide
-            Viewbox box = Find<Viewbox>(stat) ?? throw new InvalidOperationException(Dump(stat));
-            FrameworkElement text = (FrameworkElement)box.Child;
+            (Border host, _, FigureFit fit, TextBlock text) = Tile(figure, tile);
             Rect drawn = text.TransformToAncestor(host).TransformBounds(new Rect(text.RenderSize));
             Assert.True(drawn.Right <= host.ActualWidth + 0.5, $"the figure ends at {drawn.Right}, past the tile's {host.ActualWidth}");
             double shown = drawn.Width / text.ActualWidth;
-            if (shrinks) { Assert.True(shown < 0.95, $"the figure was not made smaller ({shown})"); }
+            if (shrinks) { Assert.True(shown < 0.95 && shown >= fit.MinScale - 0.001, $"the figure was drawn at {shown}"); }
             else { Assert.Equal(1.0, shown, 0.01); }
+            Assert.Equal(shown, fit.Scale, 0.01);
+        }
+    });
+
+    [Fact]
+    public void AFigureTooBigEvenAtHalfItsSizeIsNeverDrawnSmallerThanHalfAndIsCutWithAnEllipsisNotWrapped() => Sta.Run(() =>
+    {
+        using (TextScale.Force(225))
+        {
+            const string figure = "123,456,789,012";
+            (Border host, StatTile stat, FigureFit fit, TextBlock text) = Tile(figure, 90);
+            Assert.Equal(0.5, fit.Scale, 0.001);   // the floor, not smaller
+            Rect drawn = text.TransformToAncestor(host).TransformBounds(new Rect(text.RenderSize));
+            Assert.True(drawn.Right <= host.ActualWidth + 0.5, $"the figure ends at {drawn.Right}, past the tile's {host.ActualWidth}");
+            // one line (the height is one line's), cut short, not wrapped
+            Assert.Equal(TextWrapping.NoWrap, text.TextWrapping);
+            Assert.Equal(TextTrimming.CharacterEllipsis, text.TextTrimming);
+            (Border _, StatTile _, FigureFit _, TextBlock one) = Tile("1", 90);
+            Assert.Equal(one.ActualHeight, text.ActualHeight, 0.5);
+            Assert.True(text.ActualWidth * fit.Scale <= 90 + 0.5);
+            // and the whole figure is in what a screen reader says, though the eye sees it cut
+            Assert.Contains(figure, UIElementAutomationPeer.CreatePeerForElement(stat).GetName());
+        }
+    });
+
+    private static readonly int[] TextSizes = [100, 150, 225];
+
+    [Fact]
+    public void AFigureThatFitsIsNotScaledAtAnyTextSizeAndTheFloorIsHonouredWhenSetHigher() => Sta.Run(() =>
+    {
+        foreach (int percent in TextSizes)
+        {
+            using (TextScale.Force(percent))
+            {
+                (_, _, FigureFit fit, _) = Tile("7", 300);
+                Assert.Equal(1.0, fit.Scale);
+            }
+        }
+        using (TextScale.Force(225))
+        {
+            (_, _, FigureFit fit, _) = Tile("123,456,789,012", 90);
+            fit.MinScale = 0.8;
+            fit.UpdateLayout();
+            Assert.Equal(0.8, fit.Scale, 0.001);
+        }
+    });
+
+    [Theory]
+    [InlineData(BrandMode.Dark)]
+    [InlineData(BrandMode.HighContrast)]
+    public void ARowOfFiguresAt225PercentStaysInsideItsTilesInDarkAndHighContrast(BrandMode mode) => Sta.Run(() =>
+    {
+        using (TextScale.Force(225))
+        {
+            StackPanel row = new() { Orientation = Orientation.Horizontal };
+            foreach ((string header, string figure) in new[] { ("Today", "5"), ("Helping now", "1,234"), ("All time", "123,456,789") })
+            {
+                StatTile stat = new() { Header = header, Content = figure, Detail = "connections", Width = 220, Margin = new Thickness(0, 0, 8, 0) };
+                stat.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Stat");
+                _ = row.Children.Add(stat);
+            }
+            Border host = new() { Child = row, Padding = new Thickness(12) };
+            BrandTheme.Use(host, mode);
+            host.Background = (Brush)host.FindResource("Brand.Window");
+            host.Measure(new Size(760, 400));
+            host.Arrange(new Rect(0, 0, 760, 400));
+            host.UpdateLayout();
+            if (Environment.GetEnvironmentVariable("SGC_LOOKS_DIR") is { Length: > 0 } dir)   // set it to look at the picture: nothing is written otherwise
+            {
+                RenderTargetBitmap picture = new(760, 400, 96, 96, PixelFormats.Pbgra32);
+                picture.Render(host);
+                PngBitmapEncoder png = new();
+                png.Frames.Add(BitmapFrame.Create(picture));
+                using FileStream file = File.Create(Path.Combine(dir, $"stat-tiles-225-{mode}.png"));
+                png.Save(file);
+            }
+            Assert.All(row.Children.OfType<StatTile>(), t =>
+            {
+                FigureFit fit = Find<FigureFit>(t)!;
+                Rect drawn = fit.TransformToAncestor(host).TransformBounds(new Rect(fit.RenderSize));
+                Assert.True(drawn.Right <= t.TransformToAncestor(host).TransformBounds(new Rect(t.RenderSize)).Right, "a figure runs out of its tile");
+            });
         }
     });
 
@@ -120,6 +210,36 @@ public sealed class BrandPolishTests
         internal ScrollViewer Viewer { get; }
 
         internal Expander Expander { get; }
+    }
+
+    [Fact]
+    public void ADisclosureOpenedFromTheKeyboardKeepsTheFocusOnItsHeaderAndTheHeaderInViewEvenWhenWhatOpenedIsTallerThanTheWindow() => Sta.Run(() =>
+    {
+        Scrolling s = new(reveal: true);
+        s.Expander.Content = new Border { Height = 900, Width = 100 };   // taller than the view: the window can show only a part of it
+        ((Border)((StackPanel)s.Viewer.Content).Children[0]).Height = 165;   // and the header is at the foot of the view, half out of it
+        s.Window.UpdateLayout();
+        DisclosureHeader header = FindHeader(s.Expander) ?? throw new InvalidOperationException("no header");
+        Assert.True(header.Focus());
+        Assert.True(header.IsKeyboardFocused);
+        header.IsChecked = true;   // Enter or Space on the header
+        Assert.True(Sta.Until(() => s.Viewer.VerticalOffset > 10), "the window did not scroll to what opened");
+        s.Window.UpdateLayout();
+        Assert.True(header.IsKeyboardFocused, "the focus moved away from the control the person pressed");
+        Rect where = header.TransformToAncestor(s.Viewer).TransformBounds(new Rect(header.RenderSize));
+        Assert.True(where.Top >= -0.5 && where.Bottom <= s.Viewer.ViewportHeight + 0.5, $"the header is at {where.Top} to {where.Bottom} in a view {s.Viewer.ViewportHeight} tall");
+        s.Window.Close();
+    });
+
+    private static DisclosureHeader? FindHeader(DependencyObject root)
+    {
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            DependencyObject child = VisualTreeHelper.GetChild(root, i);
+            if (child is DisclosureHeader found) { return found; }
+            if (FindHeader(child) is { } deeper) { return deeper; }
+        }
+        return null;
     }
 
     [Fact]
