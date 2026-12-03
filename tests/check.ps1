@@ -35,8 +35,8 @@ $repo = Split-Path -Parent $PSScriptRoot
 # all of it on a desktop of its own (tests\Run-Hidden.ps1, #280): the windows the tests and the smoke runs open do not flash on the screen or take the keyboard.
 # What it says comes at the end. -Visible runs it in view.
 if (-not $Visible) {
-    $ps = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'
-    & $ps -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Run-Hidden.ps1') $ps -NoProfile -ExecutionPolicy Bypass -File $PSCommandPath -Visible @($PSBoundParameters.Keys | Where-Object { $PSBoundParameters[$_] } | ForEach-Object { "-$_" })
+    $powershell = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'
+    & $powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Run-Hidden.ps1') $powershell -NoProfile -ExecutionPolicy Bypass -File $PSCommandPath -Visible @($PSBoundParameters.Keys | Where-Object { $PSBoundParameters[$_] } | ForEach-Object { "-$_" })
     exit $LASTEXITCODE
 }
 $env:SGC_VISIBLE_TESTS = '1'   # the tests stay on the desktop this script is on, in view or not
