@@ -9,7 +9,7 @@
 # Tor Project's servers. It never runs on a PC that already has a proxy service of any name, or in a container: it is then
 # skipped, and the results say so ("Skipped" and the reason; look for it before trusting a run to have covered the lifecycle).
 # If the elevated run fails before the tests, the reason is written to the same file (the elevated window closes by itself).
-# It tests what is already built (--no-build), so build first (dotnet build tests\Midway.Core.Tests) and the administrator account needs no packages.
+# It tests what is already built (--no-build), so build first (dotnet build Midway.sln) and the administrator account needs no packages. It runs the tests of the shared library (tests\Midway.Core.Tests) and of Puddle Jumper's code (tests\PuddleJumper.Core.Tests, which holds the lifecycle test).
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tests\Run-ElevatedTests.ps1
 param([switch]$Elevated, [string]$DotnetPath = '')
 $ErrorActionPreference = 'Stop'
@@ -47,7 +47,10 @@ try {
     }
     $raw = Join-Path $PSScriptRoot 'elevated-raw.txt'
     # plain .NET for the file, not Tee-Object: that cmdlet's module can fail to load in an elevated session
-    $out = @(& $dotnet test (Join-Path $repo 'tests\Midway.Core.Tests') --nologo --no-build 2>&1 | ForEach-Object { "$_" })
+    $out = @()
+    foreach ($project in 'Midway.Core.Tests', 'PuddleJumper.Core.Tests') {
+        $out += @(& $dotnet test (Join-Path $repo "tests\$project") --nologo --no-build 2>&1 | ForEach-Object { "$_" })
+    }
     [IO.File]::WriteAllLines($raw, [string[]]$out)
     $lines = @(Get-Content -LiteralPath $raw | Where-Object { $_ -match '^\s*(Passed|Failed)!\s|^\s*Failed\s|Skipped|error|warn' })
     Set-Content -LiteralPath $result -Value (@("Run at $([DateTime]::Now.ToString('s')) elevated") + $lines)

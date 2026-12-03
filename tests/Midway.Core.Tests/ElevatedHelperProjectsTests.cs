@@ -33,7 +33,11 @@ public sealed partial class ElevatedHelperProjectsTests
             Assert.Single(imports);
             Assert.EndsWith(@"Midway.Elevated.props", imports[0], StringComparison.Ordinal);
             Assert.Empty(project.Descendants("PropertyGroup").Elements());   // no output type, no manifest, no framework of its own
-            Assert.Empty(project.Descendants("ItemGroup").Elements());      // and no references of its own: whatever the helper does lives in Midway.Core
+            // and no references of its own beyond its own app's core (the proxy's operations live in PuddleJumper.Core, the shared runner in Midway.Core, which the props reference)
+            string name = Path.GetFileName(folder);
+            string[] references = [.. project.Descendants("ItemGroup").Elements().Select(e => e.Name.LocalName + " " + (string?)e.Attribute("Include"))];
+            string family = name[..name.IndexOf('.', StringComparison.Ordinal)];
+            Assert.Equal(family == "Midway" ? [] : [$@"ProjectReference ..\{family}.Core\{family}.Core.csproj"], references);
             Assert.All(Directory.EnumerateFiles(folder, "*.cs"), f => Assert.Equal("Program.cs", Path.GetFileName(f)));   // no code of its own beside Program.cs
             Assert.Empty(Directory.EnumerateFiles(folder, "*.xaml"));
             if (Path.GetFileName(folder) != "Midway.Elevated") { Assert.Empty(Directory.EnumerateFiles(folder, "*.manifest")); }   // the one manifest is Midway.Elevated's, shared

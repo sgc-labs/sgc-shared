@@ -99,6 +99,8 @@
 !/tests/Midway.PgpTestSigner/**
 !/tests/Midway.Core.Tests/
 !/tests/Midway.Core.Tests/**
+!/tests/PuddleJumper.Core.Tests/
+!/tests/PuddleJumper.Core.Tests/**
 !/tests/Midway.Tor.Tests/
 !/tests/Midway.Tor.Tests/**
 !/tests/Midway.TestSupport/

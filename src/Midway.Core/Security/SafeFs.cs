@@ -422,6 +422,10 @@ public static partial class SafeFs
         RandomAccess.FlushToDisk(handle);
     }
 
+    /// <summary>True when the exception says what was asked for is not there (SafeFs reports "not there" as Win32 error 2 or 3).</summary>
+    public static bool IsNotThere(Exception e) =>
+        e is FileNotFoundException or DirectoryNotFoundException or IOException { InnerException: System.ComponentModel.Win32Exception { NativeErrorCode: 2 or 3 } };
+
     /// <summary>
     /// A reason when the full path is a network name (\\server\share or \\?\...) or on a mapped network drive,
     /// otherwise null. Looked at before anything opens the path, so the network is never touched for it.

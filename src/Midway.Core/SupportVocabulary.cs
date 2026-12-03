@@ -207,12 +207,27 @@ public enum SupportRefusal
 /// </summary>
 public static class SupportVocabulary
 {
+    /// <summary>The name the helper knows setting up a proxy by (<c>SnowflakeSetup.OperationName</c> is this).</summary>
+    public const string SetupOperationName = "snowflake-setup";
+
+    /// <summary>The name the helper knows removing a proxy by (<c>SnowflakeRemove.OperationName</c> is this).</summary>
+    public const string RemoveOperationName = "snowflake-remove";
+
+    /// <summary>The name the helper knows changing a proxy's settings by (<c>SnowflakeSettingsChange.OperationName</c> is this).</summary>
+    public const string SettingsOperationName = "snowflake-settings";
+
+    /// <summary>The name the helper knows adding or updating a proxy's country lists by (<c>SnowflakeGeoIpUpdate.OperationName</c> is this).</summary>
+    public const string GeoIpOperationName = "snowflake-geoip";
+
+    /// <summary>The sentence of the step that deletes the logs kept so far (<c>SnowflakeSettingsChange.DeleteLogsStep</c> is this).</summary>
+    public const string DeleteLogsStepSentence = "Deleting the logs kept so far";
+
     private static readonly FrozenDictionary<string, SupportOp> Ops = new Dictionary<string, SupportOp>(StringComparer.Ordinal)
     {
-        [SnowflakeSetup.OperationName] = SupportOp.SnowflakeSetup,
-        [SnowflakeRemove.OperationName] = SupportOp.SnowflakeRemove,
-        [SnowflakeSettingsChange.OperationName] = SupportOp.SnowflakeSettings,
-        [SnowflakeGeoIpUpdate.OperationName] = SupportOp.SnowflakeGeoIp,
+        [SetupOperationName] = SupportOp.SnowflakeSetup,
+        [RemoveOperationName] = SupportOp.SnowflakeRemove,
+        [SettingsOperationName] = SupportOp.SnowflakeSettings,
+        [GeoIpOperationName] = SupportOp.SnowflakeGeoIp,
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     private static readonly FrozenDictionary<string, SupportStep> Steps = new Dictionary<string, SupportStep>(StringComparer.Ordinal)
@@ -241,7 +256,7 @@ public static class SupportVocabulary
         ["Saving the list of countries"] = SupportStep.SaveLists,
         ["Telling the proxy to use it"] = SupportStep.UseLists,
         ["Starting the proxy again, if it was running"] = SupportStep.RestartProxy,
-        [SnowflakeSettingsChange.DeleteLogsStep] = SupportStep.DeleteLogs,
+        [DeleteLogsStepSentence] = SupportStep.DeleteLogs,
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     private static readonly FrozenDictionary<string, SupportOutcome> Outcomes = new Dictionary<string, SupportOutcome>(StringComparer.Ordinal)

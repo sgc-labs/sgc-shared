@@ -79,8 +79,8 @@ public sealed class RunAsHelperStarter(bool keepSupportLog = true) : IHelperStar
         start.ArgumentList.Add(operation);
         if (!keepSupportLog)
         {
-            start.ArgumentList.Add(SnowflakeLogChoice.SupportLogOption);
-            start.ArgumentList.Add(SnowflakeLogChoice.SupportLogOff);
+            start.ArgumentList.Add(SupportLogOption.Name);
+            start.ArgumentList.Add(SupportLogOption.Off);
         }
         return start;
     }

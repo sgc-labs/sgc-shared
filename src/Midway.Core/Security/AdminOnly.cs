@@ -181,7 +181,7 @@ public static class AdminOnly
     /// <param name="what">The path, for the reason.</param>
     /// <param name="descriptor">A binary security descriptor, with its owner and permissions.</param>
     /// <param name="parent">True to apply the looser rule for a parent folder (see <see cref="CheckChain"/>).</param>
-    internal static string? CheckDescriptor(string what, byte[] descriptor, bool parent = false)
+    public static string? CheckDescriptor(string what, byte[] descriptor, bool parent = false)
     {
         RawSecurityDescriptor security = new(descriptor, 0);
         if (security.Owner is null || !IsTrusted(security.Owner.Value)) { return $"{what} is owned by {Describe(security.Owner)}"; }

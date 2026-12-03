@@ -112,7 +112,7 @@ public sealed class SupportLogStore : ISupportStore
             using SafeNode folder = SafeFs.OpenChild(root, FolderName, directory: true);
             SafeFs.DeleteChild(folder, FileName);
         }
-        catch (Exception e) when (KeptLogFiles.IsNotThere(e))
+        catch (Exception e) when (SafeFs.IsNotThere(e))
         {
             // no log was kept
         }

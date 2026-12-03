@@ -70,7 +70,7 @@ public sealed class ScExe : IScRunner
     /// Starts a program with the backup, restore and take-ownership privileges switched off for the moment it is made (a child gets the process's token
     /// as it is then), and back on after. Every program the elevated helper starts goes through this.
     /// </summary>
-    internal static Process? StartWithoutPrivileges(ProcessStartInfo start)
+    public static Process? StartWithoutPrivileges(ProcessStartInfo start)
     {
         using (SafeFs.WithoutPrivileges())
         {

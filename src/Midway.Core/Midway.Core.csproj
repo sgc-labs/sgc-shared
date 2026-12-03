@@ -4,13 +4,9 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="System.Management" Version="10.0.0" />
     <InternalsVisibleTo Include="Midway.Core.Tests" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <!-- The pin of the country lists that come with the app (docs/geoip-lists.md): embedded only when the repository has the manifest. GeoIpManifest reads it. -->
-    <EmbeddedResource Include="..\..\assets\geoip\SHA256SUMS" LogicalName="Midway.geoip.SHA256SUMS" Condition="Exists('..\..\assets\geoip\SHA256SUMS')" />
+    <!-- PuddleJumper.Core.Tests drives the shared helper runner, host and support log with the proxy's real operations (issue #208): tests only, no reference to any app -->
+    <InternalsVisibleTo Include="PuddleJumper.Core.Tests" />
   </ItemGroup>
 
 </Project>

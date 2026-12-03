@@ -121,7 +121,7 @@ public static class ElevatedHost
 
     /// <summary>
     /// The helper's command line (issue #202): <c>--pipe &lt;name&gt; --op &lt;operation&gt;</c> and, only when the app says the helper may not write its
-    /// support log, <c>--support-log off</c> after them (<see cref="SnowflakeLogChoice.SupportLogOption"/>). It is an option and never a path: no other
+    /// support log, <c>--support-log off</c> after them (<see cref="SupportLogOption.Name"/>). It is an option and never a path: no other
     /// word follows <c>--support-log</c>, and no other argument is accepted.
     /// </summary>
     /// <param name="keepSupportLog">False when the command line says <c>--support-log off</c>; true otherwise.</param>
@@ -132,7 +132,7 @@ public static class ElevatedHost
         ArgumentNullException.ThrowIfNull(args);
         if (args.Length == 6)
         {
-            if (args[4] != SnowflakeLogChoice.SupportLogOption || args[5] != SnowflakeLogChoice.SupportLogOff) { return false; }
+            if (args[4] != SupportLogOption.Name || args[5] != SupportLogOption.Off) { return false; }
             keepSupportLog = false;
         }
         else if (args.Length != 4) { return false; }
