@@ -144,4 +144,29 @@ public sealed class ElevatedHostTests
             Assert.False(ElevatedHost.TryParseArgs(bad, out _, out _), string.Join(' ', bad));
         }
     }
+
+    [Fact]
+    public void TheOnlyOptionIsTheTwoWordsSupportLogOffAfterThePipeAndTheOperation()
+    {
+        string pipe = ElevatedPipe.NewName();
+        Assert.True(ElevatedHost.TryParseArgs(["--pipe", pipe, "--op", "snowflake-settings"], out string p, out string op, out bool keep));
+        Assert.True(keep);   // a log is kept unless the app says not
+        Assert.True(ElevatedHost.TryParseArgs(["--pipe", pipe, "--op", "snowflake-settings", "--support-log", "off"], out p, out op, out keep));
+        Assert.Equal((pipe, "snowflake-settings", false), (p, op, keep));
+        foreach (string[] bad in new[]
+        {
+            new[] { "--pipe", pipe, "--op", "x", "--support-log" },                                        // no value
+            new[] { "--pipe", pipe, "--op", "x", "--support-log", "on" },                                  // only "off" is a value: keeping is the default
+            new[] { "--pipe", pipe, "--op", "x", "--support-log", "OFF" },
+            new[] { "--pipe", pipe, "--op", "x", "--support-log", @"C:\Windows\support.log" },              // never a path
+            new[] { "--pipe", pipe, "--op", "x", "--support-log", "off", "--extra" },
+            new[] { "--pipe", pipe, "--op", "x", "--log", "off" },
+            new[] { "--support-log", "off", "--pipe", pipe, "--op", "x" },                                  // after the pipe and the operation, nowhere else
+            new[] { "--pipe", pipe, "--support-log", "off", "--op", "x" },
+        })
+        {
+            Assert.False(ElevatedHost.TryParseArgs(bad, out _, out _, out _), string.Join(' ', bad));
+        }
+        Assert.False(ElevatedHost.TryParseArgs(["--pipe", pipe, "--op", "x", "--support-log", "off"], out _, out _));   // the older call takes only what it always did
+    }
 }

@@ -395,4 +395,15 @@ public sealed class ElevatedLauncherTests
         Assert.Equal(System.Diagnostics.ProcessWindowStyle.Hidden, start.WindowStyle);
         Assert.Throws<ArgumentException>(() => RunAsHelperStarter.StartInfo("helper.exe", pipe, "snowflake-setup"));   // never found through the current folder or PATH
     }
+
+    [Fact]
+    public void ALogFreeRunAddsExactlyTheTwoWordsThatTurnTheHelpersSupportLogOff()
+    {
+        string pipe = ElevatedPipe.NewName();
+        System.Diagnostics.ProcessStartInfo start = RunAsHelperStarter.StartInfo(@"C:\Program Files\Fake\helper.exe", pipe, "snowflake-remove", keepSupportLog: false);
+        Assert.Equal(["--pipe", pipe, "--op", "snowflake-remove", "--support-log", "off"], start.ArgumentList);
+        Assert.True(ElevatedHost.TryParseArgs([.. start.ArgumentList], out _, out _, out bool keep));   // and the helper takes what the app sends
+        Assert.False(keep);
+        Assert.Equal(4, RunAsHelperStarter.StartInfo(@"C:\Program Files\Fake\helper.exe", pipe, "snowflake-remove", keepSupportLog: true).ArgumentList.Count);
+    }
 }

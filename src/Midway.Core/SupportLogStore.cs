@@ -94,6 +94,30 @@ public sealed class SupportLogStore : ISupportStore
         }
     }
 
+    /// <summary>
+    /// Deletes the log (issue #202), through the folder's handle and never by a link: a link where the folder or the file should be is refused, and
+    /// nothing is deleted when the helper's folder is not one only administrators can change. Not being there is fine; the folder is left for the next
+    /// log. Throws <see cref="IOException"/> (or <see cref="UnsafePathException"/>) when it cannot be deleted, for example while a helper has it open.
+    /// </summary>
+    /// <param name="helperFolder">The helper's own folder (a full path).</param>
+    /// <param name="check">As for <see cref="OpenForWrite"/>.</param>
+    public static void Delete(string helperFolder, Func<string, string?>? check = null)
+    {
+        check ??= AdminOnly.CheckChain;
+        if (string.IsNullOrEmpty(helperFolder) || !Path.IsPathFullyQualified(helperFolder)) { throw new ArgumentException("Not a full path.", nameof(helperFolder)); }
+        if (check(helperFolder) is { } reason) { throw new UnsafePathException($"Refusing {helperFolder}: {reason}"); }
+        try
+        {
+            using SafeNode root = SafeFs.OpenRoot(helperFolder, directory: true);
+            using SafeNode folder = SafeFs.OpenChild(root, FolderName, directory: true);
+            SafeFs.DeleteChild(folder, FileName);
+        }
+        catch (Exception e) when (KeptLogFiles.IsNotThere(e))
+        {
+            // no log was kept
+        }
+    }
+
     /// <inheritdoc />
     public byte[]? Read()
     {

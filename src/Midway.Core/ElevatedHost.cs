@@ -116,11 +116,27 @@ public static class ElevatedHost
     /// The helper's command line: exactly <c>--pipe &lt;name&gt; --op &lt;operation&gt;</c>, in that order, nothing else (everything else
     /// goes over the pipe). The name must be a pipe name <see cref="ElevatedPipe.NewName"/> makes; the operation a lowercase name.
     /// </summary>
-    public static bool TryParseArgs(string[] args, out string pipeName, out string operation)
+    public static bool TryParseArgs(string[] args, out string pipeName, out string operation) =>
+        TryParseArgs(args, out pipeName, out operation, out bool keepSupportLog) && keepSupportLog;
+
+    /// <summary>
+    /// The helper's command line (issue #202): <c>--pipe &lt;name&gt; --op &lt;operation&gt;</c> and, only when the app says the helper may not write its
+    /// support log, <c>--support-log off</c> after them (<see cref="SnowflakeLogChoice.SupportLogOption"/>). It is an option and never a path: no other
+    /// word follows <c>--support-log</c>, and no other argument is accepted.
+    /// </summary>
+    /// <param name="keepSupportLog">False when the command line says <c>--support-log off</c>; true otherwise.</param>
+    public static bool TryParseArgs(string[] args, out string pipeName, out string operation, out bool keepSupportLog)
     {
+        keepSupportLog = true;
         pipeName = operation = string.Empty;
         ArgumentNullException.ThrowIfNull(args);
-        if (args.Length != 4 || args[0] != "--pipe" || args[2] != "--op") { return false; }
+        if (args.Length == 6)
+        {
+            if (args[4] != SnowflakeLogChoice.SupportLogOption || args[5] != SnowflakeLogChoice.SupportLogOff) { return false; }
+            keepSupportLog = false;
+        }
+        else if (args.Length != 4) { return false; }
+        if (args[0] != "--pipe" || args[2] != "--op") { return false; }
         if (args[1].Length != 32 || !Guid.TryParseExact(args[1], "N", out _)) { return false; }
         if (args[3].Length is 0 or > 40 || !char.IsAsciiLetterLower(args[3][0]) || !args[3].All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-')) { return false; }
         (pipeName, operation) = (args[1], args[3]);
