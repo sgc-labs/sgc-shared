@@ -307,3 +307,58 @@ public sealed class DisclosureHeader : ToggleButton
             RaisePropertyChangedEvent(ExpandCollapsePatternIdentifiers.ExpandCollapseStateProperty, was, now);
     }
 }
+
+/// <summary>
+/// The small round "i" that shows or hides the note beside a setting (issue #230). It is a toggle to the keyboard, and to a screen reader it is something that
+/// expands and collapses, so it reads "collapsed" and "expanded" and not "off" and "on". Open or closed is also shown by its shape (an "i" when closed, a cross
+/// when open), never by colour alone. Style: <c>Brand.Style.InfoGlyph</c>.
+/// </summary>
+public sealed class InfoGlyphButton : ToggleButton
+{
+    /// <inheritdoc />
+    protected override AutomationPeer OnCreateAutomationPeer() => new InfoGlyphPeer(this);
+
+    /// <inheritdoc />
+    protected override void OnChecked(RoutedEventArgs e)
+    {
+        base.OnChecked(e);
+        Changed(ExpandCollapseState.Collapsed, ExpandCollapseState.Expanded);
+    }
+
+    /// <inheritdoc />
+    protected override void OnUnchecked(RoutedEventArgs e)
+    {
+        base.OnUnchecked(e);
+        Changed(ExpandCollapseState.Expanded, ExpandCollapseState.Collapsed);
+    }
+
+    private void Changed(ExpandCollapseState was, ExpandCollapseState now) =>
+        UIElementAutomationPeer.FromElement(this)?.RaisePropertyChangedEvent(ExpandCollapsePatternIdentifiers.ExpandCollapseStateProperty, was, now);
+
+    private sealed class InfoGlyphPeer(InfoGlyphButton owner) : ToggleButtonAutomationPeer(owner), IExpandCollapseProvider
+    {
+        protected override string GetClassNameCore() => nameof(InfoGlyphButton);
+
+        // It expands and collapses a note; it is not an "on" and "off" switch, so a screen reader is not offered the toggle pattern.
+        public override object? GetPattern(PatternInterface patternInterface) => patternInterface switch
+        {
+            PatternInterface.ExpandCollapse => this,
+            PatternInterface.Toggle => null,
+            _ => base.GetPattern(patternInterface),
+        };
+
+        public ExpandCollapseState ExpandCollapseState => owner.IsChecked == true ? ExpandCollapseState.Expanded : ExpandCollapseState.Collapsed;
+
+        public void Expand()
+        {
+            if (!IsEnabled()) { throw new ElementNotEnabledException(); }
+            owner.IsChecked = true;
+        }
+
+        public void Collapse()
+        {
+            if (!IsEnabled()) { throw new ElementNotEnabledException(); }
+            owner.IsChecked = false;
+        }
+    }
+}
