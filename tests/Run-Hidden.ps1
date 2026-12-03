@@ -9,7 +9,10 @@ $ErrorActionPreference = 'Stop'
 if ($args.Count -lt 1) { throw 'Give the program to run, then its arguments.' }
 $exe = [string]$args[0]
 if (-not (Test-Path -LiteralPath $exe)) { throw "No program at $exe." }
-$rest = @($args | Select-Object -Skip 1 | ForEach-Object { $a = [string]$_; if ($a -match '[\s"]') { '"' + $a.Replace('"', '\"') + '"' } else { $a } })
+# Windows PowerShell splits an argument like -m:1 into -m: and 1, so it is put together again
+$list = New-Object Collections.Generic.List[string]
+foreach ($a in @($args | Select-Object -Skip 1)) { if ($list.Count -and $list[$list.Count - 1] -match '^-[A-Za-z]+:$') { $list[$list.Count - 1] += [string]$a } else { $list.Add([string]$a) } }
+$rest = @($list | ForEach-Object { $a = [string]$_; if ($a -match '[\s"]') { '"' + $a.Replace('"', '\"') + '"' } else { $a } })
 $command = (@('"' + $exe + '"') + $rest) -join ' '
 Add-Type -TypeDefinition @"
 using System; using System.ComponentModel; using System.Runtime.InteropServices;
