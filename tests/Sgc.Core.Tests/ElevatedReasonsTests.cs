@@ -209,7 +209,7 @@ public sealed class ElevatedReasonsTests
         foreach (string sentence in new[] { ElevatedRunner.PutBack, ElevatedRunner.NotAllPutBack, ElevatedRunner.StoppedNotAllPutBack, ElevatedRunner.CouldNotGoAhead, ElevatedRunner.CouldNotFinish })
         {
             Assert.True(ElevatedMessage.IsSentence(sentence), sentence);
-            Assert.Matches("(?i)(try again|press the same button|save a support report)", sentence);   // each tells the person what to do next
+            Assert.Matches("(?i)(try again|press the same button|save a record for troubleshooting)", sentence);   // each tells the person what to do next
             foreach (string jargon in new[] { "exception", "service", "elevat" }) { Assert.DoesNotContain(jargon, sentence, StringComparison.OrdinalIgnoreCase); }
         }
     }

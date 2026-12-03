@@ -7,7 +7,7 @@ using System.Text.RegularExpressions;
 namespace Sgc.Core;
 
 /// <summary>
-/// The support report (issue #180): the helper's log, read back and written as sentences, for the person to save and send to whoever is helping.
+/// The record for troubleshooting (issues #180, #252): the helper's log, read back and written as sentences, for the person to save and give to whoever is helping.
 /// It is made from the log's closed vocabulary alone (each line is parsed, and what is written is the words the vocabulary has for the values it
 /// read), and the only two pieces of text that come from outside it, the app's name and version, are checked against a plain pattern first. So
 /// it holds no path, account name, account number, computer name, address or port, whatever the file it was made from held.
@@ -32,7 +32,7 @@ public static partial class SupportReport
         string version = appVersion is not null && VersionPattern().IsMatch(appVersion) ? appVersion : "unknown";
         StringBuilder text = new();
         void Line(string s = "") => text.Append(s).Append("\r\n");
-        Line($"Support report for {app}, version {version}");
+        Line($"Record for troubleshooting from {app}, version {version}");
         Line("Made " + Time(nowUtc));
         Line();
         Line("This lists what the helper that makes changes on this PC did, in order, and how long each part took. It is made only from a fixed list of words: it holds no names of files, folders, accounts or computers, and no addresses or ports.");
