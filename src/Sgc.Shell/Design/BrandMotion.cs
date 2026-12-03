@@ -10,7 +10,9 @@ namespace Sgc.Shell.Design;
 /// <summary>
 /// The family's one continuous motion: a slow breath (a halo easing between two sizes and strengths over about five seconds), used only to say
 /// "working". It stands still when Windows' animation effects are off, over Remote Desktop and without hardware drawing
-/// (<see cref="MotionPreference.PrefersStill"/>), follows that setting while the window is open, and stops while the element is not shown.
+/// (<see cref="MotionPreference.PrefersStill"/>), follows that setting while the window is open, and stops while the element is not shown or its
+/// window is minimised (a minimised window still counts as shown to WPF). It draws <see cref="FramesPerSecond"/> frames a second: the breath is slow,
+/// so more would only be spent for nothing.
 /// </summary>
 public static class BrandMotion
 {
@@ -22,6 +24,9 @@ public static class BrandMotion
 
     /// <summary>The halo's strength at its faintest (1 is full).</summary>
     public const double Faint = 0.55;
+
+    /// <summary>How many frames a second the breath is drawn at (WPF's default is 60).</summary>
+    public const int FramesPerSecond = 20;
 
     /// <summary>Set to true on an element to make it breathe.</summary>
     public static readonly DependencyProperty BreatheProperty =
@@ -46,6 +51,16 @@ public static class BrandMotion
 
     private static readonly DependencyProperty ListenerProperty =
         DependencyProperty.RegisterAttached("Listener", typeof(PropertyChangedEventHandler), typeof(BrandMotion));
+
+    private static readonly DependencyProperty AppliedProperty =
+        DependencyProperty.RegisterAttached("Applied", typeof(DoubleAnimation[]), typeof(BrandMotion));
+
+    /// <summary>For the tests: the animations the element is running now (none when it is still).</summary>
+    /// <param name="element">The element.</param>
+    internal static DoubleAnimation[] Applied(DependencyObject element) => element.GetValue(AppliedProperty) as DoubleAnimation[] ?? [];
+
+    private static readonly DependencyProperty WatchedWindowProperty =
+        DependencyProperty.RegisterAttached("WatchedWindow", typeof(Tuple<Window, EventHandler>), typeof(BrandMotion));
 
     private static void OnChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -82,6 +97,12 @@ public static class BrandMotion
     private static void Listen(FrameworkElement element)
     {
         if (element.GetValue(ListenerProperty) is not null) { return; }
+        if (Window.GetWindow(element) is { } window)
+        {
+            EventHandler minimised = (_, _) => Update(element);
+            window.StateChanged += minimised;
+            element.SetValue(WatchedWindowProperty, Tuple.Create(window, minimised));
+        }
         WeakReference<FrameworkElement> weak = new(element);
         PropertyChangedEventHandler handler = (_, args) =>
         {
@@ -99,12 +120,18 @@ public static class BrandMotion
         if (element.GetValue(ListenerProperty) is not PropertyChangedEventHandler handler) { return; }
         SystemParameters.StaticPropertyChanged -= handler;
         element.ClearValue(ListenerProperty);
+        if (element.GetValue(WatchedWindowProperty) is Tuple<Window, EventHandler> watched)
+        {
+            watched.Item1.StateChanged -= watched.Item2;
+            element.ClearValue(WatchedWindowProperty);
+        }
     }
 
     /// <summary>Starts or stops the breath to match what the element and Windows ask for.</summary>
     private static void Update(FrameworkElement element)
     {
-        bool breathe = GetBreathe(element) && element.IsVisible && !MotionPreference.PrefersStill();
+        bool minimised = Window.GetWindow(element)?.WindowState == WindowState.Minimized;
+        bool breathe = GetBreathe(element) && element.IsVisible && !minimised && !MotionPreference.PrefersStill();
         if (element.RenderTransform is not ScaleTransform scale || scale.IsFrozen)
         {
             scale = new ScaleTransform(1, 1);
@@ -116,13 +143,26 @@ public static class BrandMotion
             scale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
             scale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
             element.BeginAnimation(UIElement.OpacityProperty, null);   // back to the steady, full-strength drawing
+            element.ClearValue(AppliedProperty);
             return;
         }
-        Duration half = new(TimeSpan.FromSeconds(HalfBreath));
-        SineEase ease = new() { EasingMode = EasingMode.EaseInOut };
-        DoubleAnimation Cycle(double from, double to) => new(from, to, half) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = ease };
-        scale.BeginAnimation(ScaleTransform.ScaleXProperty, Cycle(1.0, Swell));
-        scale.BeginAnimation(ScaleTransform.ScaleYProperty, Cycle(1.0, Swell));
-        element.BeginAnimation(UIElement.OpacityProperty, Cycle(1.0, Faint));
+        DoubleAnimation[] animations = [Cycle(1.0, Swell), Cycle(1.0, Swell), Cycle(1.0, Faint)];
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty, animations[0]);
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty, animations[1]);
+        element.BeginAnimation(UIElement.OpacityProperty, animations[2]);
+        element.SetValue(AppliedProperty, animations);
+    }
+
+    /// <summary>One slow cycle from <paramref name="from"/> to <paramref name="to"/> and back, forever, drawn at <see cref="FramesPerSecond"/>.</summary>
+    internal static DoubleAnimation Cycle(double from, double to)
+    {
+        DoubleAnimation animation = new(from, to, new Duration(TimeSpan.FromSeconds(HalfBreath)))
+        {
+            AutoReverse = true,
+            RepeatBehavior = RepeatBehavior.Forever,
+            EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut },
+        };
+        Timeline.SetDesiredFrameRate(animation, FramesPerSecond);
+        return animation;
     }
 }

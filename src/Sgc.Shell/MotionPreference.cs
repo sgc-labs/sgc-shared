@@ -14,7 +14,24 @@ public static class MotionPreference
     /// move (every frame would be sent over the wire, or drawn in software, for nothing anyone asked for).
     /// </summary>
     public static bool PrefersStill() =>
-        !SystemParameters.ClientAreaAnimation || SystemParameters.IsRemoteSession || (RenderCapability.Tier >> 16) == 0;
+        s_forced ?? (!SystemParameters.ClientAreaAnimation || SystemParameters.IsRemoteSession || (RenderCapability.Tier >> 16) == 0);
+
+    [ThreadStatic]
+    private static bool? s_forced;
+
+    /// <summary>For the tests: answers as if Windows asked for stillness (or for motion), on this thread, until the result is disposed, so a test gives the same answer on every PC.</summary>
+    /// <param name="still">True for stillness.</param>
+    internal static IDisposable Force(bool still)
+    {
+        bool? before = s_forced;
+        s_forced = still;
+        return new Undo(() => s_forced = before);
+    }
+
+    private sealed class Undo(Action undo) : IDisposable
+    {
+        public void Dispose() => undo();
+    }
 
     /// <summary>True for the <see cref="SystemParameters"/> properties that <see cref="PrefersStill"/> reads.</summary>
     public static bool IsMotionSetting(PropertyChangedEventArgs e)
