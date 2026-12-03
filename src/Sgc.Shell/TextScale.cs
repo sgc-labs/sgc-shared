@@ -58,6 +58,13 @@ public static class TextScale
     public static readonly DependencyProperty ZoomProperty =
         DependencyProperty.RegisterAttached("Zoom", typeof(bool), typeof(TextScale), new PropertyMetadata(false, OnZoomChanged));
 
+    /// <summary>
+    /// Set beside <see cref="ZoomProperty"/> to the most an element zooms (1.5: at most one and a half times its size, however big the text): for a picture that
+    /// would otherwise fill the window at the biggest text size and push the words off it. 0, the default, is no limit.
+    /// </summary>
+    public static readonly DependencyProperty ZoomLimitProperty =
+        DependencyProperty.RegisterAttached("ZoomLimit", typeof(double), typeof(TextScale), new PropertyMetadata(0.0, OnZoomLimitChanged));
+
     /// <summary>Set to true on a window to make it grow with the text size, never past the screen, and shrink back.</summary>
     public static readonly DependencyProperty GrowsProperty =
         DependencyProperty.RegisterAttached("Grows", typeof(bool), typeof(TextScale), new PropertyMetadata(false, OnGrowsChanged));
@@ -208,6 +215,23 @@ public static class TextScale
         return (bool)element.GetValue(ZoomProperty);
     }
 
+    /// <summary>Sets the most an element zooms.</summary>
+    /// <param name="element">The element.</param>
+    /// <param name="value">The most it zooms (1.5 is one and a half times); 0 for no limit.</param>
+    public static void SetZoomLimit(DependencyObject element, double value)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        element.SetValue(ZoomLimitProperty, value);
+    }
+
+    /// <summary>The most an element zooms, or 0 for no limit.</summary>
+    /// <param name="element">The element.</param>
+    public static double GetZoomLimit(DependencyObject element)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        return (double)element.GetValue(ZoomLimitProperty);
+    }
+
     /// <summary>Makes the window grow with the text size (or not).</summary>
     /// <param name="element">The window.</param>
     /// <param name="value">True to grow.</param>
@@ -264,15 +288,23 @@ public static class TextScale
     private static void OnWidthChanged(DependencyObject element, DependencyPropertyChangedEventArgs e) =>
         Bind(element, FrameworkElement.WidthProperty, (double)e.NewValue);
 
-    private static void OnZoomChanged(DependencyObject element, DependencyPropertyChangedEventArgs e)
+    private static void OnZoomChanged(DependencyObject element, DependencyPropertyChangedEventArgs e) => Zoom(element, (bool)e.NewValue);
+
+    private static void OnZoomLimitChanged(DependencyObject element, DependencyPropertyChangedEventArgs e)
+    {
+        if (GetZoom(element)) { Zoom(element, true); }   // the limit came after the zoom: bind again with it
+    }
+
+    private static void Zoom(DependencyObject element, bool on)
     {
         if (element is not FrameworkElement shape) { return; }
-        if ((bool)e.NewValue)
+        if (on)
         {
             ScaleTransform zoom = new();
+            Capped cap = new(shape);
             foreach (DependencyProperty axis in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty })
             {
-                _ = BindingOperations.SetBinding(zoom, axis, new Binding(nameof(Source.Value)) { Source = Source.Instance, Mode = BindingMode.OneWay });
+                _ = BindingOperations.SetBinding(zoom, axis, new Binding(nameof(Source.Value)) { Source = Source.Instance, Mode = BindingMode.OneWay, Converter = cap });
             }
             shape.LayoutTransform = zoom;
         }
@@ -280,6 +312,19 @@ public static class TextScale
         {
             shape.LayoutTransform = Transform.Identity;
         }
+    }
+
+    /// <summary>The factor, but no more than the element's <see cref="ZoomLimitProperty"/> when it has one.</summary>
+    private sealed class Capped(FrameworkElement shape) : IValueConverter
+    {
+        public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+        {
+            double factor = (double)value;
+            double limit = GetZoomLimit(shape);
+            return limit >= 1 ? Math.Min(factor, limit) : factor;
+        }
+
+        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
     }
 
     private static void OnGrowsChanged(DependencyObject element, DependencyPropertyChangedEventArgs e)

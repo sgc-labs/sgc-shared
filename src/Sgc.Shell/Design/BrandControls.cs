@@ -157,7 +157,9 @@ public sealed class StatusHero : Control
         protected override string GetClassNameCore() => nameof(StatusHero);
 
         protected override string GetNameCore() =>
-            owner.Line.Length == 0 ? owner.Headline : owner.Headline + ". " + owner.Line;
+            owner.Line.Length == 0 ? owner.Headline : owner.Headline + (EndsASentence(owner.Headline) ? " " : ". ") + owner.Line;   // not "Checking…. It will be a moment."
+
+        private static bool EndsASentence(string text) => text.EndsWith('.') || text.EndsWith('…') || text.EndsWith('!') || text.EndsWith('?');
 
         protected override string GetItemStatusCore() => owner.Status.Length == 0 ? LevelName(owner.Level) : owner.Status;
 
