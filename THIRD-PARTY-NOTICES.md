@@ -29,7 +29,7 @@ shipped.
 | [Velopack](#velopack) (installer and updates) | MIT | yes | yes | yes |
 | [Rust crates inside Velopack's programs](#rust-crates-inside-velopacks-programs) (installer) | MIT, ISC, BSD-3-Clause, Zlib, Unicode-3.0, Apache-2.0 and others | no | no | yes |
 | [TraceEvent](#traceevent) (traffic per app) | MIT | no | only if traffic per app is built | no |
-| [Snowflake proxy, Go and 38 Go modules](#snowflake-proxy-and-its-go-modules) | BSD-3-Clause, BSD-2-Clause, MIT, Apache-2.0, 0BSD | yes | no | yes |
+| [Snowflake proxy, Go and 39 Go modules](#snowflake-proxy-and-its-go-modules) | BSD-3-Clause, BSD-2-Clause, MIT, Apache-2.0, 0BSD | yes | no | yes |
 | [Tor's country lists](#tors-country-lists) (`geoip`, `geoip6`) | CC BY-SA 4.0 | no | no | yes |
 
 ## In all three apps
@@ -1386,7 +1386,7 @@ Notes on the list:
 
 <!-- go-licences:begin (made by tools\Get-GoLicences.ps1; do not edit by hand) -->
 
-Read from the build information inside `snowflake-proxy.exe` (go1.27.4): 38 Go modules and Go itself, and the main module, in 41 rows. Each licence was recognised from its own licence file. A text used by more than one row is printed once.
+Read from the build information inside `snowflake-proxy.exe` (go1.27.4): 39 Go modules and Go itself, and the main module, in 42 rows. Each licence was recognised from its own licence file. A text used by more than one row is printed once.
 
 | Component | Version | Licence | Copyright, as its licence or NOTICE file gives it | Text |
 |---|---|---|---|---|
@@ -1400,7 +1400,7 @@ Read from the build information inside `snowflake-proxy.exe` (go1.27.4): 38 Go m
 | `github.com/munnerz/goautoneg` | v0.0.0-20191010083416-a7dc8b61c822 | BSD-3-Clause | Copyright (c) 2011, Open Knowledge Foundation Ltd. | [G8](#g8) |
 | `github.com/patrickmn/go-cache` | v2.1.0+incompatible | MIT | Copyright (c) 2012-2017 Patrick Mylund Nielsen and the go-cache contributors | [G9](#g9) |
 | `github.com/pion/datachannel` | v1.6.2 | MIT | Copyright (c) 2026 The Pion community &lt;https://pion.ly&gt; | [G10](#g10) |
-| `github.com/pion/dtls/v3` | v3.1.5 | MIT | Copyright (c) 2026 The Pion community &lt;https://pion.ly&gt; | [G10](#g10) |
+| `github.com/pion/dtls/v3` | v3.1.14 | MIT | Copyright (c) 2026 The Pion community &lt;https://pion.ly&gt; | [G10](#g10) |
 | `github.com/pion/ice/v4` | v4.4.1 | MIT | Copyright (c) 2026 The Pion community &lt;https://pion.ly&gt; | [G10](#g10) |
 | `github.com/pion/interceptor` | v0.1.47 | MIT | Copyright (c) 2026 The Pion community &lt;https://pion.ly&gt; | [G10](#g10) |
 | `github.com/pion/logging` | v0.2.4 | MIT | Copyright (c) 2023 The Pion community &lt;https://pion.ly&gt; | [G11](#g11) |
@@ -1413,6 +1413,7 @@ Read from the build information inside `snowflake-proxy.exe` (go1.27.4): 38 Go m
 | `github.com/pion/srtp/v3` | v3.0.13 | MIT | Copyright (c) 2026 The Pion community &lt;https://pion.ly&gt; | [G10](#g10) |
 | `github.com/pion/stun/v3` | v3.1.6 | MIT | Copyright (c) 2026 The Pion community &lt;https://pion.ly&gt; | [G10](#g10) |
 | `github.com/pion/transport/v4` | v4.1.0 | MIT | Copyright (c) 2026 The Pion community &lt;https://pion.ly&gt; | [G10](#g10) |
+| `github.com/pion/transport/v5` | v5.0.0 | MIT | Copyright (c) 2026 The Pion community &lt;https://pion.ly&gt; | [G10](#g10) |
 | `github.com/pion/turn/v5` | v5.0.12 | MIT | Copyright (c) 2026 The Pion community &lt;https://pion.ly&gt; | [G10](#g10) |
 | `github.com/pion/webrtc/v4` | v4.2.18 | MIT | Copyright (c) 2026 The Pion community &lt;https://pion.ly&gt; | [G10](#g10) |
 | `github.com/prometheus/client_golang` | v1.24.1 | Apache-2.0, with a NOTICE | Copyright 2012-2015 The Prometheus Authors<br>Copyright 2013-2015 Blake Mizerany, Björn Rabenstein<br>Copyright 2010 The Go Authors | [G15](#g15) |
@@ -1771,7 +1772,7 @@ THE SOFTWARE.
 
 #### G10
 
-MIT, the text used by: `github.com/pion/datachannel`, `github.com/pion/dtls/v3`, `github.com/pion/ice/v4`, `github.com/pion/interceptor`, `github.com/pion/rtcp`, `github.com/pion/sctp`, `github.com/pion/sdp/v3`, `github.com/pion/srtp/v3`, `github.com/pion/stun/v3`, `github.com/pion/transport/v4`, `github.com/pion/turn/v5`, `github.com/pion/webrtc/v4`.
+MIT, the text used by: `github.com/pion/datachannel`, `github.com/pion/dtls/v3`, `github.com/pion/ice/v4`, `github.com/pion/interceptor`, `github.com/pion/rtcp`, `github.com/pion/sctp`, `github.com/pion/sdp/v3`, `github.com/pion/srtp/v3`, `github.com/pion/stun/v3`, `github.com/pion/transport/v4`, `github.com/pion/transport/v5`, `github.com/pion/turn/v5`, `github.com/pion/webrtc/v4`.
 
 <pre>
 MIT License
