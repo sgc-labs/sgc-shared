@@ -52,6 +52,67 @@ public sealed class BrandControlTests
         Assert.Equal("Paused", UIElementAutomationPeer.CreatePeerForElement(hero).GetName());
     });
 
+    [Theory]
+    [InlineData("Checking…", "It will be a moment.", "Checking… It will be a moment.")]   // not "Checking…. It will be a moment."
+    [InlineData("Paused.", "Continue when you are ready.", "Paused. Continue when you are ready.")]
+    [InlineData("Paused", "Continue when you are ready.", "Paused. Continue when you are ready.")]
+    public void TheHeroNameDoesNotDoublePunctuation(string headline, string line, string name) => Sta.Run(() =>
+    {
+        StatusHero hero = new() { Level = SummaryLevel.Paused, Headline = headline, Line = line };
+        Assert.Equal(name, UIElementAutomationPeer.CreatePeerForElement(hero).GetName());
+    });
+
+    [Fact]
+    public void TheHeroAnnouncesAChangeOnceNotOncePerPropertyAndNothingWhenNothingChanged() => Sta.Run(() =>
+    {
+        Sta.UseDispatcherContext();
+        StatusHero hero = new() { Level = SummaryLevel.Paused, Headline = "Paused", Line = "Continue when you are ready." };
+        _ = UIElementAutomationPeer.CreatePeerForElement(hero);   // a screen reader has asked about it
+        List<UIElement> heard = [];
+        using IDisposable watch = LiveRegion.Watch(heard);
+        hero.Level = SummaryLevel.Good;                           // a new state sets the three one after the other
+        hero.Line = string.Empty;
+        hero.Headline = "Ready to share";
+        Assert.True(Sta.Until(() => heard.Count > 0));
+        Assert.Same(hero, Assert.Single(heard));                  // one announcement, once they are all in
+        Assert.False(Sta.Until(() => heard.Count > 1, TimeSpan.FromMilliseconds(300)));
+        hero.Headline = "Ready to share";                         // the same again: not a change, and nothing is said
+        Assert.False(Sta.Until(() => heard.Count > 1, TimeSpan.FromMilliseconds(300)));
+        hero.Headline = "Paused";
+        Assert.True(Sta.Until(() => heard.Count == 2));
+    });
+
+    [Fact]
+    public void TheEmblemGrowsWithTheTextButNeverPastOneAndAHalfTimes() => Sta.Run(() =>
+    {
+        StatusHero hero = new() { Level = SummaryLevel.Good, Headline = "Ready to share" };
+        hero.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Hero");
+        Border host = Host(hero);
+        FrameworkElement emblem = (FrameworkElement)hero.Template.FindName("AEmblem", hero);
+        double Height()
+        {
+            host.UpdateLayout();
+            return emblem.TransformToAncestor(host).TransformBounds(new Rect(emblem.RenderSize)).Height;
+        }
+        Assert.Equal(104, Height(), 0.5);
+        using (TextScale.Force(125)) { Assert.Equal(130, Height(), 0.5); }            // follows the text up to its limit
+        using (TextScale.Force(150)) { Assert.Equal(156, Height(), 0.5); }
+        using (TextScale.Force(225)) { Assert.Equal(156, Height(), 0.5); }            // and no further: at the biggest text it would push the words off the window
+    });
+
+    [Fact]
+    public void AZoomWithNoLimitFollowsTheTextAllTheWayAndALimitCanComeAfterIt() => Sta.Run(() =>
+    {
+        Border shape = new() { Width = 10, Height = 10 };
+        TextScale.SetZoom(shape, true);
+        using (TextScale.Force(225)) { Assert.Equal(2.25, ((ScaleTransform)shape.LayoutTransform).ScaleX, 0.001); }
+        TextScale.SetZoomLimit(shape, 1.5);                                            // set after the zoom: it binds again with the limit
+        using (TextScale.Force(225)) { Assert.Equal(1.5, ((ScaleTransform)shape.LayoutTransform).ScaleX, 0.001); }
+        using (TextScale.Force(125)) { Assert.Equal(1.25, ((ScaleTransform)shape.LayoutTransform).ScaleY, 0.001); }
+        TextScale.SetZoomLimit(shape, 0);
+        using (TextScale.Force(225)) { Assert.Equal(2.25, ((ScaleTransform)shape.LayoutTransform).ScaleX, 0.001); }
+    });
+
     [Fact]
     public void TheHaloBreathesOnlyWhileTheStateIsGood() => Sta.Run(() =>
     {

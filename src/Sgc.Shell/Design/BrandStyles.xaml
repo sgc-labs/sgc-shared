@@ -340,7 +340,8 @@
             <Setter.Value>
                 <ControlTemplate TargetType="d:StatusHero">
                     <StackPanel HorizontalAlignment="Center">
-                        <Grid x:Name="AEmblem" Width="104" Height="104" HorizontalAlignment="Center" shell:TextScale.Zoom="True">
+                        <!-- it grows with the text, but never past one and a half times: at the biggest text size it would fill the window and push the words off it -->
+                        <Grid x:Name="AEmblem" Width="104" Height="104" HorizontalAlignment="Center" shell:TextScale.ZoomLimit="1.5" shell:TextScale.Zoom="True">
                             <Ellipse x:Name="AHalo" Fill="{DynamicResource Brand.PausedTint}" d:BrandMotion.Breathe="{TemplateBinding Breathes}">
                                 <Ellipse.OpacityMask>
                                     <RadialGradientBrush>

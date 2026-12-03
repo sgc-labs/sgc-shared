@@ -126,7 +126,7 @@ public sealed class StatusHero : Control
         _ = hero.Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
         {
             hero._announcing = false;
-            UIElementAutomationPeer.FromElement(hero)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+            LiveRegion.Announce(hero);   // one place says it (and a test can watch it)
         });
     }
 
@@ -139,7 +139,9 @@ public sealed class StatusHero : Control
         protected override string GetClassNameCore() => nameof(StatusHero);
 
         protected override string GetNameCore() =>
-            owner.Line.Length == 0 ? owner.Headline : owner.Headline + ". " + owner.Line;
+            owner.Line.Length == 0 ? owner.Headline : owner.Headline + (EndsASentence(owner.Headline) ? " " : ". ") + owner.Line;   // not "Checking…. It will be a moment."
+
+        private static bool EndsASentence(string text) => text.EndsWith('.') || text.EndsWith('…') || text.EndsWith('!') || text.EndsWith('?');
 
         protected override string GetItemStatusCore() => LevelName(owner.Level);
 
