@@ -9,8 +9,10 @@ namespace Sgc.Shell.Tests.Design;
 
 /// <summary>
 /// The look follows Windows in a window that is already open (a virtual machine showed an open window staying light when Windows went dark, while a
-/// window opened afterwards was dark). These tests use a real <see cref="Application"/> that holds <c>Brand.xaml</c> as the apps do, and a window that is
-/// open before Windows changes. There is one Application per process, so this is the only test that makes one.
+/// window opened afterwards was dark). The window holds <c>Brand.xaml</c> loaded from its file, as the application does in <c>App.xaml</c>, and is open
+/// before Windows changes. (A test cannot make an <see cref="Application"/>: there is one to a process and it cannot be ended again, and the other
+/// tests build windows with none. The window-level dictionary has the same shape, a file inside a file, and showed the same failure when the tokens were
+/// swapped inside it; the same experiment with a real Application did too.)
 /// </summary>
 public sealed class BrandLiveTests
 {
@@ -18,16 +20,14 @@ public sealed class BrandLiveTests
     public void AnOpenWindowFollowsWindowsFromLightToDarkToHighContrastAndBack() => Sta.Run(() =>
     {
         Func<BrandMode> was = BrandTheme.Reader;
-        Application? app = null;
         Window? w = null;
         try
         {
             BrandMode now = BrandMode.Light;
             BrandTheme.Reader = () => now;
-            app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-            app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Sgc.Shell;component/Design/Brand.xaml", UriKind.Absolute) });
-            BrandTheme.Follow(app.Resources);   // as App.OnStartup does, before the first window
             w = new Window { Width = 200, Height = 120 };
+            w.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Sgc.Shell;component/Design/Brand.xaml", UriKind.Absolute) });
+            BrandTheme.Follow(w.Resources);   // as App.OnStartup does, before the first window
             w.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Window");   // the style every window of the apps names
             Looks.ShowOutOfSight(w);   // open now, and still open when Windows changes
             Window open = w;
@@ -52,13 +52,12 @@ public sealed class BrandLiveTests
             WindowsGoes(BrandMode.HighContrast, SystemColors.WindowColor);   // high contrast still switches live: Windows' own colours
             WindowsGoes(BrandMode.Light, light);
             WindowsGoes(BrandMode.Dark, Color.FromRgb(0x14, 0x17, 0x1B));   // and again, not only the first time
-            Assert.Equal(1, app.Resources.MergedDictionaries.Count(d => d.Source?.OriginalString.EndsWith("Dark.xaml", StringComparison.Ordinal) == true));   // swapped, not piled up
+            Assert.Equal(1, w.Resources.MergedDictionaries.Count(d => d.Source?.OriginalString.EndsWith("Dark.xaml", StringComparison.Ordinal) == true));   // swapped, not piled up
         }
         finally
         {
             BrandTheme.Reader = was;
             w?.Close();
-            app?.Shutdown();
         }
     });
 }
