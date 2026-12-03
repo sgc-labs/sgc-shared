@@ -75,7 +75,9 @@ public static class ScrollAccess
         return OnScreenWorkArea(window) ?? SystemParameters.WorkArea;
     }
 
-    private static Rect? OnScreenWorkArea(Window window)
+    /// <summary>The usable area of the screen the window's handle is on, from Windows, or null while it has none (for the tests, which check this real answer against the screen).</summary>
+    /// <param name="window">The window.</param>
+    internal static Rect? OnScreenWorkArea(Window window)
     {
         if (PresentationSource.FromVisual(window) is not { } source) { return null; }
         IntPtr handle = new WindowInteropHelper(window).Handle;

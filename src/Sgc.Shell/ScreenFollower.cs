@@ -22,12 +22,17 @@ namespace Sgc.Shell;
 /// <item><description><b>Limit.</b> MaxHeight and MaxWidth are the area's height and width, both ways (a bigger screen raises them again), never below the window's own minimums, and
 /// never above a maximum the window was designed with. The window is never taller or wider than the screen it is on, whatever size was asked for.</description></item>
 /// <item><description><b>Place.</b> A window that is visible and partly outside the area is moved up or left, just far enough that all of it is in. One that is not on the area at
-/// its top left (deliberately out of sight) is left alone, and nothing is moved while the person is dragging or sizing the window, but when they let go.</description></item>
+/// its top left (deliberately out of sight) is left alone.</description></item>
 /// </list>
 /// <para>
 /// Where Size and Limit disagree, Limit wins (the window is the smaller of the two); Place never changes a size. The area may have changed when the window has a handle,
-/// when it moves to another screen, when its DPI changes, when the display settings or the taskbar change, when the text size changes, when it grows after it opens,
-/// when the person lets go of a drag, and when it is loaded.
+/// when it moves to another screen, when its DPI changes (and again when Windows' own DPI message is done), when the display settings or the taskbar change, when the text
+/// size changes, when it grows after it opens, when the person lets go of a drag, when it is shown again after being minimised, and when it is loaded.
+/// </para>
+/// <para>
+/// While the person drags or sizes the window, and while it is minimised, nothing is resized or moved (a window changing size under the hand that holds it is the worst
+/// of both); what changed meanwhile is applied when they let go or it is shown again. The Size runs only when the text size or the area changed: letting go after a
+/// resize of their own runs the Limit and the Place only, so a size they chose (up to the whole screen) is never taken back to the 92% held for the text size.
 /// </para>
 /// </remarks>
 internal sealed class ScreenFollower
@@ -49,6 +54,7 @@ internal sealed class ScreenFollower
     private Rect? _last;
     private bool _busy;
     private bool _moving;
+    private bool _pending;   // a change that needs the Size arrived while the window could not be fitted (the person holds it, or it is minimised): it is applied when it can be
     private bool _listening;
     private HwndSource? _source;
 
@@ -61,7 +67,8 @@ internal sealed class ScreenFollower
         window.SourceInitialized += OnSourceInitialized;
         window.Loaded += (_, _) => Settle();
         window.LocationChanged += (_, _) => Refit(force: false);   // another screen: another area (a move within one screen changes nothing)
-        window.DpiChanged += (_, _) => Refit(force: true);
+        window.DpiChanged += (_, _) => { Refit(force: true); Later(force: true); };   // and once more when Windows' own message is done: WPF sets its suggested rectangle in that message, and the size we set must be the last
+        window.StateChanged += (_, _) => { if (_window.WindowState != WindowState.Minimized) { Refit(force: _pending); } };   // shown again: what could not be done while it was away
         window.SizeChanged += (_, e) => { if (e.HeightChanged || e.WidthChanged) { Settle(); } };
         window.Closed += OnClosed;
         if (new WindowInteropHelper(window).Handle != IntPtr.Zero) { OnSourceInitialized(window, EventArgs.Empty); }
@@ -102,16 +109,34 @@ internal sealed class ScreenFollower
     internal void Refit(bool force)
     {
         if (_busy) { return; }   // our own change of size or place raises the events that lead here
+        if (Away())
+        {
+            _pending |= force;   // a move to another screen is found again, by its area, when the person lets go
+            return;
+        }
         Rect area = ScrollAccess.WorkAreaOf(_window);
         if (!force && _last == area) { return; }
+        Fit(area, size: true);
+    }
+
+    /// <summary>
+    /// Whether the window cannot be fitted now: the person is dragging or sizing it (nothing is resized or moved under their hand), or it is minimised (it sits at
+    /// a place that is on no screen, and the screen it is "on" is Windows' guess).
+    /// </summary>
+    private bool Away() => _moving || _window.WindowState == WindowState.Minimized;
+
+    /// <summary>The rule for <paramref name="area"/>; the Size only when <paramref name="size"/> (the text size or the area changed), so a size the person chose is not taken back.</summary>
+    private void Fit(Rect area, bool size)
+    {
         _last = area;
+        _pending = false;
         _busy = true;
         try
         {
             if (_limits) { Limit(area, raiseOnly: true); }   // a bigger screen first: the size asked for below must not be cut by the old, smaller limit (the window would take the cut size as its own)
-            _size?.Invoke(area);
+            if (size) { _size?.Invoke(area); }
             if (_limits) { Limit(area, raiseOnly: false); }
-            if (_limits && !_moving && _window.IsVisible) { ScrollAccess.KeepInView(_window, area); }
+            if (_limits && _window.IsVisible) { ScrollAccess.KeepInView(_window, area); }
         }
         finally { _busy = false; }
     }
@@ -119,13 +144,13 @@ internal sealed class ScreenFollower
     /// <summary>The Limit and the Place, for a window whose size changed on its own (content that grew): the Size is the text's business, not the content's.</summary>
     private void Settle()
     {
-        if (_busy || !_limits) { return; }
+        if (_busy || !_limits || Away()) { return; }
         Rect area = ScrollAccess.WorkAreaOf(_window);
         _busy = true;
         try
         {
             Limit(area, raiseOnly: false);
-            if (!_moving && _window.IsVisible) { ScrollAccess.KeepInView(_window, area); }
+            if (_window.IsVisible) { ScrollAccess.KeepInView(_window, area); }
         }
         finally { _busy = false; }
     }
@@ -173,14 +198,19 @@ internal sealed class ScreenFollower
         return IntPtr.Zero;
     }
 
-    /// <summary>The person let go of the window after dragging or sizing it: it is put in view now, not while they hold it.</summary>
+    /// <summary>
+    /// The person let go of the window after dragging or sizing it: it is held to its screen and put in view now, not while they hold it. The Size is worked out again only if
+    /// something that decides it changed meanwhile (the screen it is now on has another usable area, or the text size or DPI changed), never to take back a size they chose.
+    /// </summary>
     internal void LetGo()
     {
         _moving = false;
-        Refit(force: true);
+        if (_window.WindowState == WindowState.Minimized || _busy) { return; }
+        Rect area = ScrollAccess.WorkAreaOf(_window);
+        Fit(area, size: _pending || _last != area);
     }
 
-    /// <summary>For the tests: the person is dragging the window (nothing is moved under their hand) or not.</summary>
+    /// <summary>For the tests: the person is dragging the window (nothing is resized or moved under their hand) or not.</summary>
     /// <param name="moving">True while dragging.</param>
     internal void Drag(bool moving) => _moving = moving;
 
