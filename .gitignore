@@ -73,6 +73,9 @@
 !/tools/Audit-App.ps1
 !/tools/Test-PersonalData.ps1
 !/tools/Split-Repos.ps1
+# the front pages and issue forms the split gives each new repository (#210)
+!/tools/split-pages/
+!/tools/split-pages/**
 !/tools/Get-GoLicences.ps1
 !/tools/AboutCpu/
 !/tools/AboutCpu/**
