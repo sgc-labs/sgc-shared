@@ -386,6 +386,9 @@ public static class TextScale
     private sealed class Grower
     {
         private readonly Window _window;
+        private readonly Designed _minHeight = new();
+        private readonly Designed _width = new();
+        private readonly Designed _height = new();
         private double _applied = 1.0;
 
         internal Grower(Window window)
@@ -414,15 +417,46 @@ public static class TextScale
         private void Apply()
         {
             double growth = GrowthFor(Factor);
-            double ratio = growth / _applied;
-            _applied = growth;
-            Rect area = SystemParameters.WorkArea;
+            if (Math.Abs(growth - _applied) < 0.0001) { return; }
+            Rect area = ScrollAccess.WorkAreaOf(_window);
             double most = Math.Max(0, ScreenShare * area.Height);
             double widest = Math.Max(0, ScreenShare * area.Width);
-            if (Math.Abs(ratio - 1.0) < 0.0001) { return; }
-            _window.MinHeight = Math.Min(_window.MinHeight * ratio, most);   // first, so the height below is held to the new minimum
-            if (!double.IsNaN(_window.Width)) { _window.Width = Math.Clamp(_window.Width * ratio, _window.MinWidth, Math.Max(_window.MinWidth, widest)); }
-            if (!double.IsNaN(_window.Height)) { _window.Height = Math.Clamp(_window.Height * ratio, _window.MinHeight, Math.Max(_window.MinHeight, most)); }
+            // each size is worked out from the size the window was designed at, not from the last answer, which a clamp to a small screen may have cut;
+            // all three are worked out before any is set (a minimum above the height makes the window raise its height by itself)
+            double minHeight = _minHeight.At(_window.MinHeight, _applied, growth, v => Math.Min(v, most));
+            double width = _width.At(_window.Width, _applied, growth, v => Math.Clamp(v, _window.MinWidth, Math.Max(_window.MinWidth, widest)));
+            double height = _height.At(_window.Height, _applied, growth, v => Math.Clamp(v, minHeight, Math.Max(minHeight, most)));
+            if (!double.IsNaN(_window.Width)) { _window.Width = width; }
+            if (growth > _applied)
+            {
+                if (!double.IsNaN(_window.Height)) { _window.Height = height; }
+                _window.MinHeight = minHeight;
+            }
+            else
+            {
+                _window.MinHeight = minHeight;
+                if (!double.IsNaN(_window.Height)) { _window.Height = height; }
+            }
+            _applied = growth;
+        }
+
+        /// <summary>
+        /// One size of the window and what it was designed at: the size it has at 100%. A change by anyone else (the person resizing the window, the
+        /// window's own code) is taken as the new size at the growth it was made at.
+        /// </summary>
+        private sealed class Designed
+        {
+            private double _design = double.NaN;
+            private double _set = double.NaN;
+
+            internal double At(double current, double applied, double growth, Func<double, double> hold)
+            {
+                if (double.IsNaN(current) || double.IsInfinity(current)) { return current; }   // not a size the window has (it is as big as its content)
+                if (double.IsNaN(_set) || Math.Abs(current - _set) > 1.0) { _design = current / applied; }   // WPF rounds a window to whole device pixels, so what it holds can differ from what was set by a fraction
+                double next = growth > 1.0 ? hold(_design * growth) : _design;   // at 100% the window is the size it was designed at, as it is when it starts there
+                _set = next;
+                return next;
+            }
         }
     }
 
