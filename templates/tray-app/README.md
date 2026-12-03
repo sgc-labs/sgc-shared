@@ -7,7 +7,7 @@ A starting point for a new Midway-family tray app (Midway's and MALP's `.exe`). 
 3. Add the project to `Midway.sln` (`dotnet sln add`), reference it from `tests\Midway.App.Tests` the way `PuddleJumper.App` is, and add the app to `tests\check.ps1`'s smoke list.
 4. Write the sentences in `docs\` first and check them against `docs/review-checklist.md`: for beginners, a button for every fix, no jargon, true to the code.
 5. Add the app's libraries to `THIRD-PARTY-NOTICES.md` at the version used.
-6. Replace the `Describe` method in `MainWindow.xaml.cs` with the app's own state-to-sentence logic (put it in `Midway.Core`, with tests, as `SnowflakeSummary` is).
+6. Replace the `Describe` method in `MainWindow.xaml.cs` with the app's own state-to-sentence logic (put it in the app's own core project, with tests, as `SnowflakeSummary` is in `PuddleJumper.Core`; the shared `Midway.Core` holds no one app's code, and a test fails if it does, issue #208).
 
 What you get: one copy at a time (a second copy wakes the first), a tray icon with a health mark whose shape and colour follow the state, closing the window hides it to the tray, Close in the tray menu ends the app, log-off is never held up.
 
