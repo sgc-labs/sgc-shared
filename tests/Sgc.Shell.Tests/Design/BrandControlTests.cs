@@ -73,6 +73,16 @@ public sealed class BrandControlTests
     });
 
     [Fact]
+    public void ANameTheAppGivesATileIsWhatIsRead() => Sta.Run(() =>
+    {
+        // the number and its unit are one phrase to a person ("5 connections"), though the tile draws the number large and the unit small
+        StatTile tile = new() { Header = "Today", Content = "5", Detail = "connections · 350 KB" };
+        Assert.Equal("5, Today, connections · 350 KB", UIElementAutomationPeer.CreatePeerForElement(tile).GetName());
+        System.Windows.Automation.AutomationProperties.SetName(tile, "5 connections, Today, 350 KB");
+        Assert.Equal("5 connections, Today, 350 KB", UIElementAutomationPeer.CreatePeerForElement(tile).GetName());
+    });
+
+    [Fact]
     public void TheHeaderHoldsTheAppsMarkNameAndLinks() => Sta.Run(() =>
     {
         Button settings = new() { Content = "Settings" };
