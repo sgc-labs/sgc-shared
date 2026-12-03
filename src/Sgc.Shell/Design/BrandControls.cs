@@ -1,0 +1,180 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 SGC Labs contributors
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Controls;
+using Sgc.Core;
+
+namespace Sgc.Shell.Design;
+
+/// <summary>
+/// The dark band at the top of a window: the app's mark and name on the brand surface, with the app's own links (Settings, About) at the other end,
+/// and the gate's blue-to-orange hairline under it. The mark is the app's (<see cref="Mark"/>), never the library's: the shared library holds no
+/// app's logo. Style: <c>Brand.Header</c>. In high contrast it is the window's own colours with a line under it.
+/// </summary>
+public sealed class BrandHeader : Control
+{
+    /// <summary>The app's mark (a <see cref="MarkView"/> with its own accessible name).</summary>
+    public static readonly DependencyProperty MarkProperty =
+        DependencyProperty.Register(nameof(Mark), typeof(object), typeof(BrandHeader));
+
+    /// <summary>The app's name, set beside the mark.</summary>
+    public static readonly DependencyProperty TitleProperty =
+        DependencyProperty.Register(nameof(Title), typeof(string), typeof(BrandHeader), new PropertyMetadata(string.Empty));
+
+    /// <summary>What sits at the end of the band: the app's quiet header buttons.</summary>
+    public static readonly DependencyProperty ActionsProperty =
+        DependencyProperty.Register(nameof(Actions), typeof(object), typeof(BrandHeader));
+
+    /// <summary>The app's mark.</summary>
+    public object? Mark
+    {
+        get => GetValue(MarkProperty);
+        set => SetValue(MarkProperty, value);
+    }
+
+    /// <summary>The app's name.</summary>
+    public string Title
+    {
+        get => (string)GetValue(TitleProperty);
+        set => SetValue(TitleProperty, value);
+    }
+
+    /// <summary>The buttons at the end of the band.</summary>
+    public object? Actions
+    {
+        get => GetValue(ActionsProperty);
+        set => SetValue(ActionsProperty, value);
+    }
+}
+
+/// <summary>
+/// The one large, calm statement a window makes (issue #223): a state emblem (a shape as well as a colour: circle, ring, triangle or diamond, as in the
+/// tray), a headline and at most one short line. A screen reader is told the headline, the line and the level, and again when they change.
+/// Style: <c>Brand.Hero</c>. While <see cref="SummaryLevel.Good"/> the emblem's halo breathes slowly, unless Windows' animation settings are off.
+/// </summary>
+public sealed class StatusHero : Control
+{
+    /// <summary>How much attention the state asks for.</summary>
+    public static readonly DependencyProperty LevelProperty =
+        DependencyProperty.Register(nameof(Level), typeof(SummaryLevel), typeof(StatusHero), new PropertyMetadata(SummaryLevel.Paused, OnChanged));
+
+    /// <summary>The state in a few words.</summary>
+    public static readonly DependencyProperty HeadlineProperty =
+        DependencyProperty.Register(nameof(Headline), typeof(string), typeof(StatusHero), new PropertyMetadata(string.Empty, OnChanged));
+
+    /// <summary>One short line under the headline; empty for none.</summary>
+    public static readonly DependencyProperty LineProperty =
+        DependencyProperty.Register(nameof(Line), typeof(string), typeof(StatusHero), new PropertyMetadata(string.Empty, OnChanged));
+
+    /// <summary>Set when the halo should breathe (the state is good and the person has not asked for stillness).</summary>
+    public static readonly DependencyProperty BreathesProperty =
+        DependencyProperty.Register(nameof(Breathes), typeof(bool), typeof(StatusHero), new PropertyMetadata(false));
+
+    static StatusHero() => AutomationProperties.LiveSettingProperty.OverrideMetadata(typeof(StatusHero), new FrameworkPropertyMetadata(AutomationLiveSetting.Polite));
+
+    /// <summary>How much attention the state asks for.</summary>
+    public SummaryLevel Level
+    {
+        get => (SummaryLevel)GetValue(LevelProperty);
+        set => SetValue(LevelProperty, value);
+    }
+
+    /// <summary>The state in a few words.</summary>
+    public string Headline
+    {
+        get => (string)GetValue(HeadlineProperty);
+        set => SetValue(HeadlineProperty, value);
+    }
+
+    /// <summary>One short line under the headline; empty for none.</summary>
+    public string Line
+    {
+        get => (string)GetValue(LineProperty);
+        set => SetValue(LineProperty, value);
+    }
+
+    /// <summary>Whether the halo breathes.</summary>
+    public bool Breathes
+    {
+        get => (bool)GetValue(BreathesProperty);
+        set => SetValue(BreathesProperty, value);
+    }
+
+    /// <summary>The level in words, which is what a screen reader hears as the control's status (the shape is a picture it cannot see).</summary>
+    /// <param name="level">The level.</param>
+    public static string LevelName(SummaryLevel level) => level switch
+    {
+        SummaryLevel.Good => "Working",
+        SummaryLevel.Paused => "Not helping right now",
+        SummaryLevel.Warning => "Working, with a warning",
+        _ => "Not working",
+    };
+
+    /// <inheritdoc />
+    protected override AutomationPeer OnCreateAutomationPeer() => new StatusHeroPeer(this);
+
+    private static void OnChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        StatusHero hero = (StatusHero)d;
+        if (e.Property == LevelProperty) { hero.Breathes = hero.Level == SummaryLevel.Good; }
+        if (UIElementAutomationPeer.FromElement(hero) is { } peer)
+        {
+            peer.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+        }
+    }
+
+    private sealed class StatusHeroPeer(StatusHero owner) : FrameworkElementAutomationPeer(owner)
+    {
+        protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Text;
+
+        protected override string GetClassNameCore() => nameof(StatusHero);
+
+        protected override string GetNameCore() =>
+            owner.Line.Length == 0 ? owner.Headline : owner.Headline + ". " + owner.Line;
+
+        protected override string GetItemStatusCore() => LevelName(owner.Level);
+
+        protected override bool IsContentElementCore() => true;
+
+        protected override bool IsControlElementCore() => true;
+
+        protected override List<AutomationPeer>? GetChildrenCore() => null;   // the words are the name; the emblem is a picture
+    }
+}
+
+/// <summary>A number with its label and, under them, one small detail (a total of data): one of the row of figures on a main window. Style: <c>Brand.Stat</c>.</summary>
+public sealed class StatTile : HeaderedContentControl
+{
+    /// <summary>The small line under the label.</summary>
+    public static readonly DependencyProperty DetailProperty =
+        DependencyProperty.Register(nameof(Detail), typeof(string), typeof(StatTile), new PropertyMetadata(string.Empty));
+
+    /// <summary>The small line under the label; empty for none.</summary>
+    public string Detail
+    {
+        get => (string)GetValue(DetailProperty);
+        set => SetValue(DetailProperty, value);
+    }
+
+    /// <inheritdoc />
+    protected override AutomationPeer OnCreateAutomationPeer() => new StatTilePeer(this);
+
+    private sealed class StatTilePeer(StatTile owner) : FrameworkElementAutomationPeer(owner)
+    {
+        protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Text;
+
+        protected override string GetClassNameCore() => nameof(StatTile);
+
+        // "3, Helping now, 350 KB": the figure first, then what it counts
+        protected override string GetNameCore() =>
+            string.Join(", ", new[] { owner.Content?.ToString(), owner.Header?.ToString(), owner.Detail }.Where(s => !string.IsNullOrEmpty(s)));
+
+        protected override bool IsContentElementCore() => true;
+
+        protected override bool IsControlElementCore() => true;
+
+        protected override List<AutomationPeer>? GetChildrenCore() => null;
+    }
+}
