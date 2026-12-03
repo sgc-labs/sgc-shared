@@ -27,6 +27,7 @@
     <SolidColorBrush x:Key="Brand.AccentPressed" Color="#3C86DB" />
     <SolidColorBrush x:Key="Brand.OnAccent" Color="#0A1220" />
     <SolidColorBrush x:Key="Brand.Focus" Color="#79B6FF" />
+    <SolidColorBrush x:Key="Brand.FocusOnHeader" Color="#79B6FF" />
     <SolidColorBrush x:Key="Brand.Ring" Color="Transparent" />
 
     <!-- lines -->

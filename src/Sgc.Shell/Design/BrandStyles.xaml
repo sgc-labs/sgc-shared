@@ -98,6 +98,17 @@
         </Setter>
     </Style>
 
+    <!-- the same ring on the dark band: the band is dark in every set, and the light set's ring (a dark blue) has only 2.9 to 1 on it -->
+    <Style x:Key="Brand.Style.FocusVisual.OnHeader">
+        <Setter Property="Control.Template">
+            <Setter.Value>
+                <ControlTemplate>
+                    <Rectangle Margin="-4" RadiusX="12" RadiusY="12" Stroke="{DynamicResource Brand.FocusOnHeader}" StrokeThickness="2" SnapsToDevicePixels="True" IsHitTestVisible="False" />
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- ===== buttons: primary (the one thing to do), secondary, quiet; a header link and a quiet danger for removals ===== -->
     <ControlTemplate x:Key="Brand.Style.ButtonTemplate" TargetType="Button">
         <Grid>
@@ -175,7 +186,7 @@
     <Style x:Key="Brand.Style.Button.Quiet" TargetType="Button" BasedOn="{StaticResource Brand.Style.Button.Base}">
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="Foreground" Value="{DynamicResource Brand.AccentText}" />
-        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Brand.Ring}" />   <!-- clear in light and dark; Windows' text colour in high contrast, so a button with no fill still has an edge -->
         <Setter Property="Padding" Value="14,8" />
         <Setter Property="MinWidth" Value="0" />
         <Style.Triggers>
@@ -204,7 +215,8 @@
     <Style x:Key="Brand.Style.Button.Header" TargetType="Button" BasedOn="{StaticResource Brand.Style.Button.Base}">
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="Foreground" Value="{DynamicResource Brand.HeaderMuted}" />
-        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Brand.Ring}" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource Brand.Style.FocusVisual.OnHeader}" />
         <Setter Property="FontWeight" Value="Normal" />
         <Setter Property="Padding" Value="12,6" />
         <Setter Property="MinWidth" Value="0" />
@@ -406,7 +418,10 @@
                             CornerRadius="{StaticResource Brand.Radius.Card}" Padding="18,14,18,16">
                         <StackPanel>
                             <TextBlock Text="{TemplateBinding Header}" Style="{StaticResource Brand.Style.Text.Caption}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                            <TextBlock Text="{TemplateBinding Content}" Style="{StaticResource Brand.Style.Text.Numeric}" Margin="0,2,0,0" />
+                            <!-- a figure too big for the tile (four digits at 225 percent text in a narrow window) is drawn smaller, never cut off or wrapped -->
+                            <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left" Margin="0,2,0,0">
+                                <TextBlock Text="{TemplateBinding Content}" Style="{StaticResource Brand.Style.Text.Numeric}" />
+                            </Viewbox>
                             <TextBlock x:Name="ADetail" Text="{TemplateBinding Detail}" Style="{StaticResource Brand.Style.Text.Caption}" Margin="0,2,0,0" />
                         </StackPanel>
                     </Border>
@@ -572,6 +587,7 @@
 
     <Style x:Key="Brand.Style.Disclosure" TargetType="Expander">
         <Setter Property="IsExpanded" Value="False" />
+        <Setter Property="shell:ScrollAccess.RevealWhenOpened" Value="True" />
         <Setter Property="IsTabStop" Value="False" />
         <Setter Property="Template">
             <Setter.Value>
@@ -639,12 +655,15 @@
                             Margin="4,1" Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
                         <Grid>
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="24" />
+                                <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" MinWidth="160" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock x:Name="ATick" Text="&#xE73E;" FontFamily="{StaticResource Brand.Font.Icon}" FontSize="13" VerticalAlignment="Center"
-                                       Foreground="{DynamicResource Brand.AccentText}" Visibility="Collapsed" />
+                            <!-- the tick and the column it sits in grow with the text, so the tick is in proportion to the item at 225 percent -->
+                            <Border shell:TextScale.Width="24">
+                                <TextBlock x:Name="ATick" Text="&#xE73E;" FontFamily="{StaticResource Brand.Font.Icon}" shell:TextScale.FontSize="13" VerticalAlignment="Center"
+                                           Foreground="{DynamicResource Brand.AccentText}" Visibility="Collapsed" />
+                            </Border>
                             <ContentPresenter Grid.Column="1" ContentSource="Header" RecognizesAccessKey="True" VerticalAlignment="Center" />
                             <TextBlock Grid.Column="2" Text="{TemplateBinding InputGestureText}" Margin="24,0,0,0" Foreground="{DynamicResource Brand.TextSecondary}" VerticalAlignment="Center" />
                         </Grid>

@@ -48,6 +48,7 @@ public static class BrandContrast
         new("BorderControl", "Well", Shape, "edge of a control in a sunken area"),
         new("Focus", "Window", Shape, "keyboard focus ring on the window"),
         new("Focus", "Card", Shape, "keyboard focus ring on a card"),
+        new("FocusOnHeader", "Header", Shape, "keyboard focus ring on the dark band (Settings and About)"),
         new("Good", "Window", Shape, "working shape on the window"),
         new("Good", "Card", Shape, "working shape on a card"),
         new("Paused", "Window", Shape, "not helping shape on the window"),
