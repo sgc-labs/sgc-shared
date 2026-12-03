@@ -259,6 +259,51 @@ public sealed class ElevatedUninstallTests
         await deadline.Delay(TimeSpan.FromMilliseconds(1), CancellationToken.None);
     }
 
+    private sealed class Ender(List<string> log, Exception? throws = null) : IInstalledAppEnder
+    {
+        public int EndRunning(string appPath, TimeSpan limit)
+        {
+            log.Add("end " + appPath + " " + limit.TotalSeconds);
+            return throws is null ? 1 : throw throws;
+        }
+    }
+
+    [Fact]
+    public async Task TheAppLeftOpenIsEndedLastAndOnlyThePathBesideTheHelperIsNamedWhetherTheRemovalWorkedFailedRanOutOfTimeOrFoundAnotherHelperAtWork()
+    {
+        foreach (string kind in new[] { "worked", "failed", "busy", "out-of-time" })
+        {
+            List<string> log = [];
+            TaskCompletionSource never = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            Func<IElevatedOperation> make = kind switch
+            {
+                "failed" => () => new Op(log, _ => throw new IOException("in use")),
+                "out-of-time" => () => new Op(log, _ => never.Task),
+                _ => () => new Op(log),
+            };
+            ElevatedUninstallJob job = new(_ => make(), () => false, whole: kind == "out-of-time" ? TimeSpan.FromMilliseconds(200) : null, appEnder: new Ender(log));
+            Assert.Equal(ElevatedHost.Worked, await RunAsync(Uninstall, new Env { Busy = kind == "busy" }, job));
+            Assert.Equal(Folder + @"\Fake.App.exe 8", log[^1][4..]);   // after everything else, on the app's file name in the helper's own folder, with a bound
+            Assert.Single(log, l => l.StartsWith("end ", StringComparison.Ordinal));
+        }
+    }
+
+    [Fact]
+    public async Task AnEnderThatThrowsNeverFailsTheRemovalAndARefusedHelperNeverEndsAnything()
+    {
+        List<string> log = [];
+        ElevatedUninstallJob throwing = new(_ => new Op([]), () => false, appEnder: new Ender(log, new InvalidOperationException("no process list")));
+        Assert.Equal(ElevatedHost.Worked, await RunAsync(Uninstall, new Env(), throwing));
+        Assert.Single(log);
+
+        List<string> refused = [];
+        ElevatedUninstallJob job = new(_ => new Op([]), () => false, appEnder: new Ender(refused));
+        Assert.Equal(ElevatedHost.Refused, await RunAsync(Uninstall, new Env { IsAdministrator = false, UserSid = Me }, job));
+        Assert.Equal(ElevatedHost.Refused, await RunAsync(Uninstall, new Env { Problem = "folder others can change" }, job));
+        Assert.Equal(ElevatedHost.Refused, await RunAsync(["--pipe", ElevatedPipe.NewName(), "--op", "fake-remove"], new Env(), job));
+        Assert.Empty(refused);
+    }
+
     [Fact]
     public async Task AnOperationWhoseStopWaitsPastTheDeadlineFailsAtThatPointAndTheHelperStillEndsWithZero()
     {

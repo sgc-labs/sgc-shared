@@ -141,7 +141,7 @@ public static partial class ElevatedEntry
         ArgumentNullException.ThrowIfNull(allowlist);
         if (!AppPeerRule.IsPlainExeName(appExeName)) { throw new ArgumentException("The app is named by a plain .exe file name.", nameof(appExeName)); }
         IElevatedEnvironment env = environment ?? new WindowsElevatedEnvironment();
-        if (uninstall is not null && args.Length == 1 && args[0] == ElevatedUninstallJob.Argument) { return await RunForUninstallAsync(uninstall, env, cancel).ConfigureAwait(false); }
+        if (uninstall is not null && args.Length == 1 && args[0] == ElevatedUninstallJob.Argument) { return await RunForUninstallAsync(uninstall, appExeName, env, cancel).ConfigureAwait(false); }
         ISupportLog log = NoSupportLog.Instance;
         try
         {
