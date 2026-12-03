@@ -1,0 +1,124 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 SGC Labs contributors
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Controls;
+using System.Windows.Media;
+using Sgc.Core;
+using Sgc.Shell.Design;
+using Sgc.TestSupport;
+
+namespace Sgc.Shell.Tests.Design;
+
+/// <summary>The design system's controls (issue #223): what a screen reader is told, and the one motion the family has.</summary>
+public sealed class BrandControlTests
+{
+    private static Border Host(params UIElement[] children)
+    {
+        Border host = new();
+        BrandTheme.Use(host, BrandMode.Light);
+        StackPanel panel = new();
+        foreach (UIElement c in children) { _ = panel.Children.Add(c); }
+        host.Child = panel;
+        host.Measure(new Size(600, 600));
+        host.Arrange(new Rect(0, 0, 600, 600));
+        host.UpdateLayout();
+        return host;
+    }
+
+    [Theory]
+    [InlineData(SummaryLevel.Good, "Working")]
+    [InlineData(SummaryLevel.Paused, "Not helping right now")]
+    [InlineData(SummaryLevel.Warning, "Working, with a warning")]
+    [InlineData(SummaryLevel.Problem, "Not working")]
+    public void TheHeroTellsAScreenReaderTheHeadlineTheLineAndTheLevel(SummaryLevel level, string status) => Sta.Run(() =>
+    {
+        StatusHero hero = new() { Level = level, Headline = "Helping 3 people", Line = "Waiting for someone to connect." };
+        hero.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Hero");
+        _ = Host(hero);
+        AutomationPeer peer = UIElementAutomationPeer.CreatePeerForElement(hero);
+        Assert.Equal("Helping 3 people. Waiting for someone to connect.", peer.GetName());
+        Assert.Equal(status, peer.GetItemStatus());
+        Assert.Equal(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting(hero));
+        Assert.Equal(AutomationControlType.Text, peer.GetAutomationControlType());
+        Assert.True(peer.IsControlElement());
+    });
+
+    [Fact]
+    public void TheHeroNamesOnlyTheHeadlineWhenThereIsNoLine() => Sta.Run(() =>
+    {
+        StatusHero hero = new() { Level = SummaryLevel.Paused, Headline = "Paused" };
+        Assert.Equal("Paused", UIElementAutomationPeer.CreatePeerForElement(hero).GetName());
+    });
+
+    [Fact]
+    public void TheHaloBreathesOnlyWhileTheStateIsGood() => Sta.Run(() =>
+    {
+        StatusHero hero = new() { Level = SummaryLevel.Paused };
+        Assert.False(hero.Breathes);
+        hero.Level = SummaryLevel.Good;
+        Assert.True(hero.Breathes);
+        hero.Level = SummaryLevel.Problem;
+        Assert.False(hero.Breathes);
+    });
+
+    [Fact]
+    public void ATileIsReadFigureFirstThenWhatItCounts() => Sta.Run(() =>
+    {
+        StatTile tile = new() { Header = "Today", Content = "5 connections", Detail = "350 KB" };
+        Assert.Equal("5 connections, Today, 350 KB", UIElementAutomationPeer.CreatePeerForElement(tile).GetName());
+        tile.Detail = string.Empty;
+        Assert.Equal("5 connections, Today", UIElementAutomationPeer.CreatePeerForElement(tile).GetName());
+    });
+
+    [Fact]
+    public void TheHeaderHoldsTheAppsMarkNameAndLinks() => Sta.Run(() =>
+    {
+        Button settings = new() { Content = "Settings" };
+        BrandHeader header = new() { Title = "Puddle Jumper", Mark = new Border { Width = 24, Height = 24 }, Actions = settings };
+        header.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Header");
+        _ = Host(header);
+        header.ApplyTemplate();
+        Assert.Equal("Puddle Jumper", header.Title);
+        Assert.True(header.ActualHeight >= 48);
+        Assert.Same(settings, header.Actions);
+    });
+
+    [Fact]
+    public void ABreathingElementAnimatesWhileWindowsAllowsMotionAndStopsWhenAsked() => Sta.Run(() =>
+    {
+        Border halo = new() { Width = 40, Height = 40 };
+        BrandMotion.SetBreathe(halo, true);
+        Window window = new() { Content = halo, Width = 200, Height = 200, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -5000, Top = -5000 };
+        try
+        {
+            window.Show();
+            window.UpdateLayout();
+            ScaleTransform scale = Assert.IsType<ScaleTransform>(halo.RenderTransform);
+            Assert.Equal(!MotionPreference.PrefersStill(), scale.HasAnimatedProperties);   // still when Windows says to be still (RDP, animations off), else it moves
+            BrandMotion.SetBreathe(halo, false);
+            Assert.False(scale.HasAnimatedProperties);
+            Assert.Equal(1.0, halo.Opacity);
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    [Fact]
+    public void TheTitleBarColoursOnlyAWindowThatIsShownAndNeverThrows() => Sta.Run(() =>
+    {
+        Window window = new() { Width = 100, Height = 100, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -5000, Top = -5000 };
+        try
+        {
+            window.Show();
+            foreach (BrandMode mode in Enum.GetValues<BrandMode>()) { BrandTitleBar.Apply(window, mode); BrandTitleBar.Apply(window, mode, hideTitle: true); }
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+}
