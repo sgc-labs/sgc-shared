@@ -40,10 +40,10 @@ public sealed class SupportReportTests
             "\r\n" +
             "1 entry, newest last.\r\n" +
             "\r\n" +
-            "Entry 1: Setting up the proxy, 2 Dec 2026 10:15 UTC\r\n" +
+            "Entry 1: Setting up sharing, 2 Dec 2026 10:15 UTC\r\n" +
             "  Step 1 of 3 (Checking your computer): worked, 12 ms\r\n" +
-            "  Step 2 of 3 (Setting up the proxy): did not work, Windows refused access, 1.5 s\r\n" +
-            "  Putting step 2 of 3 (Setting up the proxy) back: done, 3 ms\r\n" +
+            "  Step 2 of 3 (Setting up sharing): did not work, Windows refused access, 1.5 s\r\n" +
+            "  Putting step 2 of 3 (Setting up sharing) back: done, 3 ms\r\n" +
             "  Ended: something went wrong, so the changes were put back (exit code 1), 2.8 s in all\r\n",
             report);
     }
@@ -59,7 +59,7 @@ public sealed class SupportReportTests
         });
         string report = SupportReport.Build(bytes, "Puddle Jumper", "0.9.0", Now)!;
         Assert.Contains("2 entries, newest last.", report, StringComparison.Ordinal);
-        Assert.True(report.IndexOf("Entry 1: the helper did nothing", StringComparison.Ordinal) < report.IndexOf("Entry 2: Removing the proxy", StringComparison.Ordinal));
+        Assert.True(report.IndexOf("Entry 1: the helper did nothing", StringComparison.Ordinal) < report.IndexOf("Entry 2: Removing sharing", StringComparison.Ordinal));
         Assert.Contains("Something other than the app was at the other end, so the helper did not go on.", report, StringComparison.Ordinal);
         Assert.Contains("Ended: it worked (exit code 0), 40 ms in all", report, StringComparison.Ordinal);
     }
@@ -75,7 +75,7 @@ public sealed class SupportReportTests
             log.StepBegan(2, 6, SupportStep.WaitReady);
         });
         string report = SupportReport.Build(bytes, "Puddle Jumper", "0.9.0", Now)!;
-        Assert.Contains("Step 2 of 6 (Waiting for the proxy to be ready): was under way when the record stops", report, StringComparison.Ordinal);
+        Assert.Contains("Step 2 of 6 (Waiting for Puddle Jumper to be ready): was under way when the record stops", report, StringComparison.Ordinal);
         Assert.Contains("No ending was recorded: it may still be running, or something stopped it.", report, StringComparison.Ordinal);
     }
 
