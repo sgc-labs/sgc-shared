@@ -1,5 +1,11 @@
 <Project>
-  <!-- Shared by every project in Midway.sln (issue #40): strict, reproducible builds. -->
+  <!-- Shared by every project of the solution (issue #40): strict, reproducible builds. -->
+  <!-- Where the shared library is (docs/repo-split-plan.md): lib\sgc-shared in a repository that has it as a git submodule, else the checkout itself (the one
+       repository that holds everything, and the library's own). The projects name the library's projects, props and manifests relative to this. -->
+  <PropertyGroup>
+    <SgcRoot>$(MSBuildThisFileDirectory)</SgcRoot>
+    <SgcRoot Condition="Exists('$(MSBuildThisFileDirectory)lib\sgc-shared\src\Sgc.Core\Sgc.Core.csproj')">$(MSBuildThisFileDirectory)lib\sgc-shared\</SgcRoot>
+  </PropertyGroup>
   <PropertyGroup>
     <TargetFramework>net10.0-windows</TargetFramework>
     <LangVersion>latest</LangVersion>
@@ -12,6 +18,8 @@
     <InvariantGlobalization>false</InvariantGlobalization>
     <Company>SGC Labs</Company>
     <Product>Midway</Product>
+    <!-- Puddle Jumper's helper says so too (src\Sgc.Elevated.props reads Product); in Puddle Jumper's own repository this file says Puddle Jumper for everything -->
+    <Product Condition="'$(MSBuildProjectName)' == 'PuddleJumper.Elevated'">Puddle Jumper</Product>
     <Copyright>Copyright (C) 2026 SGC Labs contributors</Copyright>
     <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>
     <Version>0.9.0</Version>

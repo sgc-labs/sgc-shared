@@ -68,7 +68,7 @@ public static class OwnBuildOutput
         List<string> files = [];
         foreach (string project in projects)
         {
-            files.AddRange(Directory.GetFiles(Path.Combine(Repo.Root, "src", project, "bin", Configuration), "*", SearchOption.AllDirectories));
+            files.AddRange(Directory.GetFiles(Path.Combine(Repo.Src(project), "bin", Configuration), "*", SearchOption.AllDirectories));
         }
         files.AddRange(own.Where(o => o.Map is not null).Select(o => o.Map!));
         return files;
@@ -81,7 +81,7 @@ public static class OwnBuildOutput
         List<(string Pdb, string Dll, string? Map)> own = [];
         foreach (string name in projects)
         {
-            string project = Path.Combine(Repo.Root, "src", name);
+            string project = Repo.Src(name);
             string dir = Path.Combine(project, "bin", Configuration, "net10.0-windows");
             string dll = Path.Combine(dir, name + ".dll");
             string pdb = Path.Combine(dir, name + ".pdb");

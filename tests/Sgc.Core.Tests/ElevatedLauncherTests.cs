@@ -348,12 +348,12 @@ public sealed class ElevatedLauncherTests
     }
 
     [Fact]
-    public void TheSupportReportTheSentencesPointToIsAButtonInPuddleJumpersAboutWindow()
+    public void TheSentencesNameTheSupportReportInAbout()
     {
-        // "save a support report from About" must stay true for the only app that uses the helper today.
-        string about = File.ReadAllText(Path.Combine(RepoRoot.Path, "src", "PuddleJumper.App", "AboutWindow.xaml"));
-        Assert.Contains("Content=\"Save a support report\"", about, StringComparison.Ordinal);
+        // "save a support report from About" must stay true for the apps that use the helper: each app's tests check its About window has that button
+        // (Puddle Jumper's PjAboutSupportReportTests)
         Assert.Contains("support report from About", ElevatedRunner.NotAllPutBack, StringComparison.Ordinal);
+        Assert.Contains("support report from About", ElevatedRunner.StoppedNotAllPutBack, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -47,10 +47,11 @@ public static partial class ProgramManifest
     /// <summary>One text, so the programs' manifests cannot drift apart: the project names the shared file, and keeps no copy of its own.</summary>
     public static void AssertUsesTheSharedManifestFile(string project)
     {
-        string src = Path.Combine(Repo.Root, "src");
-        Assert.True(File.Exists(Path.Combine(src, "app.manifest")));
-        XDocument csproj = XDocument.Load(Path.Combine(src, project, project + ".csproj"));
-        Assert.Equal(@"..\app.manifest", csproj.Descendants("ApplicationManifest").Single().Value);
-        Assert.False(File.Exists(Path.Combine(src, project, "app.manifest")), project + " keeps its own copy of the manifest");
+        // the shared file is the library's (src\app.manifest): this checkout's own src folder when it is the library or holds everything, else the submodule's
+        Assert.True(File.Exists(Repo.LibraryFile("src/app.manifest")));
+        string folder = Repo.Src(project);
+        XDocument csproj = XDocument.Load(Path.Combine(folder, project + ".csproj"));
+        Assert.Equal(@"$(SgcRoot)src\app.manifest", csproj.Descendants("ApplicationManifest").Single().Value);   // Directory.Build.props says where the library is
+        Assert.False(File.Exists(Path.Combine(folder, "app.manifest")), project + " keeps its own copy of the manifest");
     }
 }

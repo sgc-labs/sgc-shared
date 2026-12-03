@@ -20,7 +20,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Sgc.TestSupport\Sgc.TestSupport.csproj" />
+    <ProjectReference Include="$(SgcRoot)tests\Sgc.TestSupport\Sgc.TestSupport.csproj" />
     <ProjectReference Include="..\..\src\Sgc.Shell\Sgc.Shell.csproj" />
   </ItemGroup>
 

@@ -7,7 +7,7 @@ namespace Sgc.Core.Tests;
 
 /// <summary>
 /// The one privacy switch (issue #163): "Keep history and logs". With it off a run writes no history, outage or log file; the delete
-/// offer lists and removes only Midway's own files; the widget (Midway.ps1) and the library name the same files. Every test works in a
+/// offer lists and removes only Midway's own files; the widget (Midway.ps1) and the library name the same files (that is checked by Midway's tests, MidwayPrivacyTests). Every test works in a
 /// folder of its own under the temp folder, never in %APPDATA%.
 /// </summary>
 public sealed class PrivacySwitchTests : IDisposable
@@ -192,38 +192,5 @@ public sealed class PrivacySwitchTests : IDisposable
         log.Write("a place", "a failure");
         h.Save();
         Assert.Equal(["errors.log", "history.json", "settings.json"], Directory.EnumerateFileSystemEntries(_dir).Select(Path.GetFileName).Order(StringComparer.Ordinal));
-    }
-
-    [Fact]
-    public void TheWidgetAndTheLibraryNameTheSameFiles()
-    {
-        string ps = File.ReadAllText(Path.Combine(RepoRoot.Path, "Midway.ps1"));
-        string cs = File.ReadAllText(Path.Combine(RepoRoot.Path, "src", "Sgc.Core", "PrivacySwitch.cs"));
-        string psPattern = Regex.Match(ps, @"\$script:KeptFilesPattern = '([^']+)'").Groups[1].Value;
-        string csPattern = Regex.Match(cs, "@\"(\\^\\(history[^\"]+)\"").Groups[1].Value;
-        Assert.NotEmpty(psPattern);
-        Assert.Equal(csPattern, psPattern);
-        Regex re = new(psPattern, RegexOptions.IgnoreCase);                   // PowerShell's -match ignores case
-        Assert.All(Own, n => Assert.Matches(re, n));
-        Assert.All(NotOwn, n => Assert.DoesNotMatch(re, n));
-        Assert.Contains("KeepHistoryAndLogs = $true", ps);
-        Assert.Equal("KeepHistoryAndLogs", PrivacySwitch.SettingName);
-    }
-
-    [Fact]
-    public void TheExeAndTheReadmeSayWhatTheCodeDoes()
-    {
-        string app = File.ReadAllText(Path.Combine(RepoRoot.Path, "src", "Midway.App", "App.xaml.cs"));
-        Assert.Contains("PrivacySwitch.IsKeeping", app);                      // the .exe's errors.log follows the switch
-        string readme = File.ReadAllText(Path.Combine(RepoRoot.Path, "README.txt"));
-        Assert.Contains("Settings > Privacy", readme);
-        Assert.Contains("Keep history and logs", readme);
-        Assert.Contains("KeepHistoryAndLogs", readme);
-        Assert.Contains("tor's own logs", readme);
-        string pj = File.ReadAllText(Path.Combine(RepoRoot.Path, "src", "PuddleJumper.App", "README.md"));
-        Assert.Contains("support.log", pj);
-        Assert.Contains("snowflake.log", pj);
-        Assert.Contains("Keep logs to help fix problems", pj);                // said plainly: Puddle Jumper has its own switch (#202)
-        Assert.DoesNotContain("There is no switch here yet", pj);             // and no longer says it has none
     }
 }

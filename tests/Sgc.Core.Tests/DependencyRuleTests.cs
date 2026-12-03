@@ -8,7 +8,9 @@ namespace Sgc.Core.Tests;
 /// The dependency rule that lets each app and the shared library become a repository of its own (issue #208, docs/repo-split-plan.md): every app
 /// depends on the shared library; the shared library depends on no app; no app depends on another app. Read from the projects' own files, so a
 /// reference added in a hurry fails here, before anything is moved. The tests follow the same rule: a test project references its own app (the helpers
-/// and the core of that app are its own), the shared library and the test support, and never more than one app.
+/// and the core of that app are its own), the shared library and the test support, and never more than one app. It runs in the one repository that holds
+/// everything and in the shared library's own repository (where no app is, so only the library's side is checked); the apps' repositories have no copy of
+/// it because the library's tests are not theirs.
 /// </summary>
 public sealed class DependencyRuleTests
 {
@@ -53,7 +55,8 @@ public sealed class DependencyRuleTests
         string folder = Path.GetDirectoryName(full)!;
         foreach (XElement import in document.Descendants("Import"))
         {
-            string project = ((string?)import.Attribute("Project") ?? string.Empty).Replace("$(MSBuildThisFileDirectory)", string.Empty, StringComparison.Ordinal).Replace('\\', '/');
+            string project = ((string?)import.Attribute("Project") ?? string.Empty).Replace("$(MSBuildThisFileDirectory)", string.Empty, StringComparison.Ordinal)
+                .Replace("$(SgcRoot)", RepoRoot.Library + Path.DirectorySeparatorChar, StringComparison.Ordinal).Replace('\\', '/');
             if (project.Length == 0 || project.Contains("$(", StringComparison.Ordinal)) { continue; }   // an SDK or a property's value: not one of ours
             foreach (string inner in References(Path.Combine(folder, project), seen, depth + 1)) { yield return inner; }
         }
@@ -98,23 +101,36 @@ public sealed class DependencyRuleTests
         Assert.Empty(Violations(references));
     }
 
+    private static readonly string[] KnownSrc = ["Sgc.Core", "Sgc.Shell", "Midway.App", "Midway.Tor", "Midway.Elevated", "MALP.App", "PuddleJumper.Core", "PuddleJumper.App", "PuddleJumper.Elevated"];
+
+    private static readonly string[] KnownTests = ["Sgc.Core.Tests", "Sgc.Shell.Tests", "Midway.App.Tests", "Midway.Tor.Tests", "MALP.App.Tests", "PuddleJumper.App.Tests", "PuddleJumper.Core.Tests", "Sgc.TestSupport"];
+
+    /// <summary>Whether this checkout has the project's folder: all of them in the repository that holds everything, only the library's in the library's own.</summary>
+    private static bool Has(string kind, string project) => Directory.Exists(Path.Combine(RepoRoot.Path, kind, project));
+
     [Fact]
     public void TheRuleReadsTheRealProjectsIncludingWhatTheHelpersImport()
     {
         Dictionary<string, string[]> references = ReadSrc(RepoRoot.Path);
-        foreach (string expected in new[] { "Sgc.Core", "Sgc.Shell", "Midway.App", "Midway.Tor", "Midway.Elevated", "MALP.App", "PuddleJumper.Core", "PuddleJumper.App", "PuddleJumper.Elevated" })
+        foreach (string expected in KnownSrc.Where(p => Shared.Contains(p) || Has("src", p)))
         {
             Assert.True(references.ContainsKey(expected), $"{expected} was not found under src: the rule would not look at it");
         }
         Assert.Empty(references["Sgc.Core"]);   // the shared library stands alone
-        Assert.Contains("Sgc.Core", references["PuddleJumper.Core"]);
-        Assert.Contains("PuddleJumper.Core", references["PuddleJumper.App"]);
-        Assert.DoesNotContain("PuddleJumper.Core", references["Midway.App"]);
-        Assert.Contains("Sgc.Core", references["PuddleJumper.Elevated"]);   // from Midway.Elevated.props, which the helper imports
-        Assert.Contains("PuddleJumper.Core", references["PuddleJumper.Elevated"]);
-        Assert.Contains("Sgc.Core", references["Midway.Elevated"]);
         Assert.Equal(Shared.Length, Shared.Count(references.ContainsKey));
-        Assert.All(Apps, app => Assert.True(references.ContainsKey(app), app));
+        if (Has("src", "PuddleJumper.App"))
+        {
+            Assert.Contains("Sgc.Core", references["PuddleJumper.Core"]);
+            Assert.Contains("PuddleJumper.Core", references["PuddleJumper.App"]);
+            Assert.Contains("Sgc.Core", references["PuddleJumper.Elevated"]);   // from Sgc.Elevated.props, which the helper imports
+            Assert.Contains("PuddleJumper.Core", references["PuddleJumper.Elevated"]);
+        }
+        if (Has("src", "Midway.App"))
+        {
+            Assert.DoesNotContain("PuddleJumper.Core", references["Midway.App"]);
+            Assert.Contains("Sgc.Core", references["Midway.Elevated"]);
+        }
+        Assert.All(Apps.Where(a => Has("src", a)), app => Assert.True(references.ContainsKey(app), app));
     }
 
     /// <summary>What is wrong with a test project's references (project name to the projects it refers to), or nothing: it may use its own app's projects, the shared library, the test support and its own app's tools, and at most one app.</summary>
@@ -142,15 +158,13 @@ public sealed class DependencyRuleTests
     public void TheTestProjectsReferenceTheirOwnAppTheLibraryAndTheTestSupportOnly()
     {
         Dictionary<string, string[]> references = ReadProjects(RepoRoot.Path, "tests");
-        foreach (string expected in new[] { "Sgc.Core.Tests", "Sgc.Shell.Tests", "Midway.App.Tests", "Midway.Tor.Tests", "MALP.App.Tests", "PuddleJumper.App.Tests", "PuddleJumper.Core.Tests", "Sgc.TestSupport" })
+        foreach (string expected in KnownTests.Where(p => p.StartsWith("Sgc.", StringComparison.Ordinal) || Has("tests", p)))
         {
             Assert.True(references.ContainsKey(expected), $"{expected} was not found under tests: the rule would not look at it");
         }
         Assert.Empty(TestViolations(references));
         // each app's tests build on that app, and the library's on none
-        Assert.Contains("Midway.App", references["Midway.App.Tests"]);
-        Assert.Contains("PuddleJumper.App", references["PuddleJumper.App.Tests"]);
-        Assert.Contains("MALP.App", references["MALP.App.Tests"]);
+        foreach (string app in Apps.Where(a => Has("tests", a + ".Tests"))) { Assert.Contains(app, references[app + ".Tests"]); }
         foreach (string library in new[] { "Sgc.Core.Tests", "Sgc.Shell.Tests", "Sgc.TestSupport" }) { Assert.DoesNotContain(references[library], IsApp); }
     }
 

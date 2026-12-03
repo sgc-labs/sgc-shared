@@ -2,12 +2,14 @@
 # Copyright (C) 2026 SGC Labs contributors
 # check.ps1 - the routine before a push, in one go (issue #177), for Windows PowerShell 5.1:
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tests\check.ps1 [-Ps] [-NoSmoke] [-Push]
-# 1. builds and tests Midway.sln with the user-level .NET SDK (the dotnet on PATH has none); that
+# The same script is in every repository (the one that holds everything, and after the split Midway, Puddle Jumper, MALP and the shared library, #208): it
+# runs the solution that is in the repository root, and each step that belongs to an app that is not in this repository says so and is skipped.
+# 1. builds and tests the solution (Midway.sln, PuddleJumper.sln, MALP.sln or Sgc.sln) with the user-level .NET SDK (the dotnet on PATH has none); that
 #    includes the apps' AssetOwnershipTests (#175): a project names only its own app's assets folder, and
 #    every assets\logo-<app> path of that app written anywhere in the repository exists. The solution holds one test
 #    project per app (Midway.App.Tests, PuddleJumper.App.Tests, MALP.App.Tests), the shared library's (Sgc.Core.Tests,
 #    Sgc.Shell.Tests) and the proxy's and Tor's cores' (PuddleJumper.Core.Tests, Midway.Tor.Tests); one line is printed for each;
-# 2. -Ps also runs tests\Test-Midway.ps1 (needed when a PowerShell file changed);
+# 2. -Ps also runs tests\Test-Midway.ps1 (needed when a PowerShell file changed; only Midway's repository has it);
 # 3. smoke-runs each WPF app that has an exe: it must stay up for 6 seconds, then it is stopped
 #    (-NoSmoke skips this; a second copy of Puddle Jumper must exit by itself);
 # 4. -Push pushes main, then checks that every pushed commit is Verified on GitHub;
@@ -37,7 +39,9 @@ function Say([bool]$ok, [string]$text) { if (-not $ok) { $script:fail++ }; ('{0}
 
 # 1. build and test
 # -m:1: one test project at a time, as on GitHub: the window tests of the three apps and the library's, side by side, would starve each other's waits
-$out = & $dotnet test (Join-Path $repo 'Midway.sln') --nologo -m:1 2>&1
+$sln = @(Get-ChildItem -LiteralPath $repo -Filter '*.sln' -File)
+if ($sln.Count -ne 1) { throw "Expected one solution (*.sln) in $repo, found $($sln.Count)." }
+$out = & $dotnet test $sln[0].FullName --nologo -m:1 2>&1
 $lines = @($out | ForEach-Object { [string]$_ })
 $summary = @($lines | Where-Object { $_ -match '^\s*(Passed|Failed)!\s' })
 foreach ($l in $summary) { Say ($l -match 'Passed!' -and $l -match 'Failed:\s+0,') ($l.Trim() -replace '\s+', ' ') }
@@ -47,7 +51,8 @@ if (-not $summary.Count -and -not $errors.Count) { Say $false 'no test results f
 if ($lines -match 'Test Run Aborted|test host process crashed') { Say $false 'a test run was aborted' }
 
 # 2. PowerShell tests
-if ($Ps) {
+if ($Ps -and -not (Test-Path -LiteralPath (Join-Path $repo 'tests\Test-Midway.ps1'))) { Say $false 'Test-Midway.ps1: not in this repository (the Midway repository has it)' }
+elseif ($Ps) {
     $o = & (Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe') -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'tests\Test-Midway.ps1') 2>&1
     $last = ($o | ForEach-Object { [string]$_ } | Where-Object { $_ -match '\d+ passed, \d+ failed' } | Select-Object -Last 1)
     Say ($LASTEXITCODE -eq 0) "Test-Midway.ps1: $last"
@@ -56,6 +61,7 @@ if ($Ps) {
 # 3. smoke runs
 if (-not $NoSmoke) {
     foreach ($app in 'PuddleJumper.App') {
+        if (-not (Test-Path -LiteralPath (Join-Path $repo "src\$app"))) { continue }   # another repository's app
         $exe = Join-Path $repo "src\$app\bin\Debug\net10.0-windows\$app.exe"
         if (-not (Test-Path -LiteralPath $exe)) { Say $false "smoke $app`: no exe at $exe (build first)"; continue }
         $p = Start-Process -FilePath $exe -PassThru
@@ -73,6 +79,7 @@ if (-not $NoSmoke) {
 }
 
 # 3b. publish for an installer and run what was published
+if (($Publish -or $Pack) -and -not (Test-Path -LiteralPath (Join-Path $repo 'src\PuddleJumper.App'))) { Say $false 'publish and pack: Puddle Jumper is not in this repository'; $Publish = $false; $Pack = $false }
 if ($Publish) {
     $tmp = Join-Path $repo '.publish-check'
     if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Recurse -Force }
@@ -143,11 +150,12 @@ if ($Pack) {
 if ($Push) {
     if ($fail) { Say $false 'not pushed: something above failed' }
     else {
+        $slug = ((& git remote get-url origin) -replace '^.*github\.com[:/]', '' -replace '\.git$', '').Trim()   # this repository's own: sgc-labs/Midway, sgc-labs/PuddleJumper, ...
         $before = (& git rev-parse origin/main).Trim()
         & git push origin main 2>&1 | Out-Null
         $shas = @(& git rev-list "$before..HEAD")
         $bad = @()
-        foreach ($s in $shas) { if ((& gh api "repos/sgc-labs/Midway/commits/$s" --jq '.commit.verification.verified') -ne 'true') { $bad += $s.Substring(0, 7) } }
+        foreach ($s in $shas) { if ((& gh api "repos/$slug/commits/$s" --jq '.commit.verification.verified') -ne 'true') { $bad += $s.Substring(0, 7) } }
         Say (-not $bad.Count) "pushed $($shas.Count) commit(s); not Verified: $($bad -join ', ')"
     }
 }
