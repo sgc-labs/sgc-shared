@@ -594,8 +594,9 @@
     <Style x:Key="Brand.Style.InfoGlyph" TargetType="ToggleButton">
         <Setter Property="FocusVisualStyle" Value="{StaticResource Brand.Style.FocusVisual}" />
         <Setter Property="Foreground" Value="{DynamicResource Brand.TextSecondary}" />
-        <Setter Property="Width" Value="32" />
-        <Setter Property="Height" Value="32" />
+        <!-- 32 at 100 percent text size and in proportion to the text above it (its inside is zoomed by the same factor, so it is never cut off by its own edge) -->
+        <Setter Property="shell:TextScale.Width" Value="32" />
+        <Setter Property="Height" Value="{Binding Width, RelativeSource={RelativeSource Self}}" />
         <Setter Property="VerticalAlignment" Value="Center" />
         <Setter Property="Template">
             <Setter.Value>
