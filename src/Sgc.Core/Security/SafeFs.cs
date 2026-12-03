@@ -275,6 +275,47 @@ public static partial class SafeFs
         MarkDeleted(handle, name);
     }
 
+    /// <summary>
+    /// Renames a file in a folder to another name in the same folder, in one step on the disk (nothing is ever seen half-moved), both
+    /// by name relative to the folder's handle. The file must not be a link or have other names. A file already at the new name is
+    /// replaced only with <paramref name="replace"/>, and is itself never followed if it is a link.
+    /// </summary>
+    /// <param name="parent">The folder both names are in.</param>
+    /// <param name="from">The file's name.</param>
+    /// <param name="to">The new name.</param>
+    /// <param name="replace">True to replace a file that has the new name.</param>
+    /// <exception cref="IOException">The file is missing, in use (a running program cannot be renamed), or the new name is taken and <paramref name="replace"/> is false.</exception>
+    public static void RenameChild(SafeNode parent, string from, string to, bool replace)
+    {
+        RequirePlainName(to);
+        SafeFileHandle folder = Live(parent);
+        using SafeNode file = Child(parent, from, false, DeleteAccess | Meta, FileOpen, null);
+        // Windows does not take a folder handle for a rename: the new name is the folder's own real path (read from its handle) and the name.
+        string target = (FinalPath(folder) ?? throw new IOException("The folder's path cannot be read.")).TrimEnd('\\') + "\\" + to;
+        byte[] name = System.Text.Encoding.Unicode.GetBytes(@"\\?\" + target);
+        int size = 20 + name.Length + 2;   // the flag, the folder (none), the length of the name, then the name and its end
+        IntPtr buffer = Marshal.AllocHGlobal(size);
+        try
+        {
+            for (int i = 0; i < size; i++) { Marshal.WriteByte(buffer, i, 0); }
+            Marshal.WriteByte(buffer, 0, replace ? (byte)1 : (byte)0);
+            Marshal.WriteInt32(buffer, 16, name.Length);
+            Marshal.Copy(name, 0, buffer + 20, name.Length);
+            if (!NativeMethods.SetRenameInfo(file.Handle, 3, buffer, (uint)size))   // FileRenameInfo
+            {
+                int error = Marshal.GetLastWin32Error();
+                throw new IOException($"Cannot rename {from} (error {error}).", new Win32Exception(error));
+            }
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(buffer);
+        }
+        // What is at the new name now is the file that was moved, not something else a path could have led to.
+        using SafeNode moved = OpenChild(parent, to, directory: false);
+        if (moved.FileId != file.FileId) { throw new UnsafePathException($"{to} is not where {from} was moved to; refused."); }
+    }
+
     /// <summary>The owner, group and permissions as a self-relative security descriptor.</summary>
     public static byte[] GetSecurity(SafeNode node)
     {

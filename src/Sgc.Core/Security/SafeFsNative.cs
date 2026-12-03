@@ -84,6 +84,11 @@ public static partial class SafeFs
         [return: MarshalAs(UnmanagedType.Bool)]
         internal static extern bool SetDisposition(SafeFileHandle handle, int infoClass, ref byte deleteFile, uint length);
 
+        [DllImport("kernel32.dll", EntryPoint = "SetFileInformationByHandle", ExactSpelling = true, SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool SetRenameInfo(SafeFileHandle handle, int infoClass, IntPtr info, uint length);
+
         [DllImport("ntdll.dll", ExactSpelling = true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         internal static extern int NtCreateFile(out SafeFileHandle handle, uint access, ref ObjectAttributes attributes, out IoStatusBlock status, IntPtr allocation, uint fileAttributes, uint share, uint disposition, uint options, IntPtr ea, uint eaLength);

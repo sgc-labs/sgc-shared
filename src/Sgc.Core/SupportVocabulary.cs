@@ -24,6 +24,9 @@ public enum SupportOp
 
     /// <summary>Adding or updating a Snowflake proxy's country lists.</summary>
     SnowflakeGeoIp,
+
+    /// <summary>Updating the sharing program that is already set up.</summary>
+    SnowflakeUpdate,
 }
 
 /// <summary>Which step of an operation (the steps' own fixed sentences, by name).</summary>
@@ -106,6 +109,15 @@ public enum SupportStep
 
     /// <summary>"Deleting the logs kept so far" (the person asked for them to go, issue #202).</summary>
     DeleteLogs,
+
+    /// <summary>"Looking at the sharing program".</summary>
+    CheckProgram,
+
+    /// <summary>"Replacing the sharing program".</summary>
+    SwapProgram,
+
+    /// <summary>"Removing the old sharing program".</summary>
+    RemoveOldProgram,
 }
 
 /// <summary>What kind of failure a step had: the kind of exception, never its message (which can hold a path, a name or an address).</summary>
@@ -219,6 +231,9 @@ public static class SupportVocabulary
     /// <summary>The name the helper knows adding or updating a proxy's country lists by (<c>SnowflakeGeoIpUpdate.OperationName</c> is this).</summary>
     public const string GeoIpOperationName = "snowflake-geoip";
 
+    /// <summary>The name the helper knows replacing a proxy's program by (<c>SnowflakeUpdate.OperationName</c> is this).</summary>
+    public const string UpdateOperationName = "snowflake-update";
+
     /// <summary>The sentence of the step that deletes the logs kept so far (<c>SnowflakeSettingsChange.DeleteLogsStep</c> is this).</summary>
     public const string DeleteLogsStepSentence = "Deleting the logs kept so far";
 
@@ -228,6 +243,7 @@ public static class SupportVocabulary
         [RemoveOperationName] = SupportOp.SnowflakeRemove,
         [SettingsOperationName] = SupportOp.SnowflakeSettings,
         [GeoIpOperationName] = SupportOp.SnowflakeGeoIp,
+        [UpdateOperationName] = SupportOp.SnowflakeUpdate,
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     private static readonly FrozenDictionary<string, SupportStep> Steps = new Dictionary<string, SupportStep>(StringComparer.Ordinal)
@@ -257,6 +273,9 @@ public static class SupportVocabulary
         ["Telling Puddle Jumper to use it"] = SupportStep.UseLists,
         ["Starting sharing again, if it was running"] = SupportStep.RestartProxy,
         [DeleteLogsStepSentence] = SupportStep.DeleteLogs,
+        ["Looking at the sharing program"] = SupportStep.CheckProgram,
+        ["Replacing the sharing program"] = SupportStep.SwapProgram,
+        ["Removing the old sharing program"] = SupportStep.RemoveOldProgram,
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     private static readonly FrozenDictionary<string, SupportOutcome> Outcomes = new Dictionary<string, SupportOutcome>(StringComparer.Ordinal)

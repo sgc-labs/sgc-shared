@@ -118,6 +118,7 @@ public static partial class SupportReport
         SupportOp.SnowflakeRemove => "Removing sharing",
         SupportOp.SnowflakeSettings => "Changing Puddle Jumper's settings",
         SupportOp.SnowflakeGeoIp => "Adding or updating the list of countries",
+        SupportOp.SnowflakeUpdate => "Updating the sharing program",
         _ => "Something else",
     };
 

@@ -49,6 +49,9 @@ public enum ElevatedWhy
 
     /// <summary>Another run of the helper is changing the proxy right now.</summary>
     Busy,
+
+    /// <summary>The settings saved for the proxy are not ones the sharing program that comes with this app can use.</summary>
+    SettingsNotUsable,
 }
 
 /// <summary>
@@ -73,6 +76,7 @@ public static class ElevatedReasons
         (ElevatedWhy.NoProxy, "no-proxy", "Puddle Jumper is not set up on this PC, so nothing was changed."),
         (ElevatedWhy.ListsMissing, "lists-missing", "The list of countries that comes with this app is missing or cannot be used, so nothing was changed. Reinstall the app and try again."),
         (ElevatedWhy.Busy, "busy", "Another change to Puddle Jumper is being made right now, so nothing was changed. Wait for it to finish, then try again."),
+        (ElevatedWhy.SettingsNotUsable, "settings-not-usable", "Puddle Jumper's saved settings are not ones the newer sharing program can use, so nothing was changed. Remove sharing and set it up again to get the newer program."),
     ];
 
     /// <summary>Every reason that has a sentence (all but <see cref="ElevatedWhy.None"/>).</summary>

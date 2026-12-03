@@ -277,6 +277,39 @@ public sealed class SafeFsTests
     }
 
     [Fact]
+    public void RenamingAChildMovesItToTheNewNameAndReplacesOneThereOnlyWhenAsked()
+    {
+        using TestFolder folder = new();
+        folder.MakeFile("a.txt", "first");
+        folder.MakeFile("b.txt", "second");
+        using SafeNode parent = SafeFs.OpenRoot(folder.Path, directory: true);
+        Assert.Throws<IOException>(() => SafeFs.RenameChild(parent, "a.txt", "b.txt", replace: false));   // never over a file by accident
+        Assert.Equal("first", File.ReadAllText(folder.Combine("a.txt")));
+        Assert.Equal("second", File.ReadAllText(folder.Combine("b.txt")));
+        SafeFs.RenameChild(parent, "a.txt", "b.txt", replace: true);
+        Assert.False(File.Exists(folder.Combine("a.txt")));
+        Assert.Equal("first", File.ReadAllText(folder.Combine("b.txt")));
+        SafeFs.RenameChild(parent, "b.txt", "c.txt", replace: false);
+        Assert.Equal("first", File.ReadAllText(folder.Combine("c.txt")));
+        Assert.False(File.Exists(folder.Combine("b.txt")));
+    }
+
+    [Fact]
+    public void RenamingAMissingChildOrToABadNameFailsAndAALinkIsRefused()
+    {
+        using TestFolder folder = new();
+        folder.MakeFile("a.txt");
+        string target = folder.MakeDirectory("target");
+        Host.MakeJunction(folder.Combine("link"), target);
+        using SafeNode parent = SafeFs.OpenRoot(folder.Path, directory: true);
+        Assert.Throws<IOException>(() => SafeFs.RenameChild(parent, "nothing.txt", "b.txt", replace: true));
+        Assert.Throws<ArgumentException>(() => SafeFs.RenameChild(parent, "a.txt", @"sub\b.txt", replace: true));
+        Assert.ThrowsAny<IOException>(() => SafeFs.RenameChild(parent, "link", "b", replace: true));
+        Assert.True(File.Exists(folder.Combine("a.txt")));
+        Assert.True(Directory.Exists(target));
+    }
+
+    [Fact]
     public void DeletingAChildLinkDeletesTheLinkNotTheTarget()
     {
         using TestFolder folder = new();
