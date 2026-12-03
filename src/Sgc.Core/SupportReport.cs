@@ -114,9 +114,9 @@ public static partial class SupportReport
     /// <summary>What the person reads for an operation.</summary>
     internal static string Say(SupportOp op) => op switch
     {
-        SupportOp.SnowflakeSetup => "Setting up the proxy",
-        SupportOp.SnowflakeRemove => "Removing the proxy",
-        SupportOp.SnowflakeSettings => "Changing the proxy's settings",
+        SupportOp.SnowflakeSetup => "Setting up sharing",
+        SupportOp.SnowflakeRemove => "Removing sharing",
+        SupportOp.SnowflakeSettings => "Changing Puddle Jumper's settings",
         SupportOp.SnowflakeGeoIp => "Adding or updating the list of countries",
         _ => "Something else",
     };
@@ -158,7 +158,7 @@ public static partial class SupportReport
         SupportRefusal.RequestNotUnderstood => "The request was not one the helper does, so nothing was changed.",
         SupportRefusal.NotARealAccount => "The helper was started from an account that is not a person's account on this PC.",
         SupportRefusal.RecordsOdd => "Windows' own records were not as the helper needs.",
-        SupportRefusal.Busy => "Another run of the helper was changing the proxy, so this one did nothing.",
+        SupportRefusal.Busy => "Another run of the helper was changing Puddle Jumper, so this one did nothing.",
         _ => "Something unexpected stopped the helper before it began.",
     };
 

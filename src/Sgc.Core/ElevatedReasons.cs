@@ -60,19 +60,19 @@ public static class ElevatedReasons
 {
     private static readonly (ElevatedWhy Why, string Name, string Sentence)[] Table =
     [
-        (ElevatedWhy.ProxyExists, "proxy-exists", "A proxy is already set up on this PC, so nothing was changed."),
+        (ElevatedWhy.ProxyExists, "proxy-exists", "Puddle Jumper is already set up on this PC, so nothing was changed."),
         (ElevatedWhy.FolderInTheWay, "folder-in-the-way", "Part of an earlier set-up is still on this PC, so it could not go ahead. Nothing was changed."),
-        (ElevatedWhy.NameInUse, "name-in-use", "Something else on this PC already uses the name the proxy needs, so nothing was changed."),
-        (ElevatedWhy.FolderNotSafe, "folder-not-safe", "The folder the proxy keeps its files in can be changed by other people or programs on this PC, so nothing was changed. Ask whoever looks after this PC to check it."),
-        (ElevatedWhy.ProgramNotAsBuilt, "program-not-as-built", "The proxy's program that comes with this app is missing or has been changed, so nothing was changed. Reinstall the app and try again."),
+        (ElevatedWhy.NameInUse, "name-in-use", "Something else on this PC already uses the name Puddle Jumper needs, so nothing was changed."),
+        (ElevatedWhy.FolderNotSafe, "folder-not-safe", "The folder Puddle Jumper keeps its files in can be changed by other people or programs on this PC, so nothing was changed. Ask whoever looks after this PC to check it."),
+        (ElevatedWhy.ProgramNotAsBuilt, "program-not-as-built", "The sharing program that comes with this app is missing or has been changed, so nothing was changed. Reinstall the app and try again."),
         (ElevatedWhy.TorBridgeNotConfirmed, "tor-bridge-not-confirmed", "A Tor bridge is on this PC and the notice about it was not accepted, so nothing was changed. Try again and read the notice."),
-        (ElevatedWhy.OtherProxy, "other-proxy", "Another Snowflake proxy is already on this PC, so nothing was changed."),
-        (ElevatedWhy.SpeedLimitInTheWay, "speed-limit-in-the-way", "A speed limit with this proxy's name is already in Windows, so nothing was changed."),
-        (ElevatedWhy.NotThisProxy, "not-this-proxy", "This does not look like the proxy this app sets up, so it was left alone and nothing was changed."),
-        (ElevatedWhy.ProxyBusy, "proxy-busy", "The proxy is starting or stopping, so nothing was changed. Wait a minute, then try again."),
-        (ElevatedWhy.NoProxy, "no-proxy", "No proxy is set up on this PC, so nothing was changed."),
+        (ElevatedWhy.OtherProxy, "other-proxy", "Another program on this PC is already sharing its internet connection in the same way, so nothing was changed."),
+        (ElevatedWhy.SpeedLimitInTheWay, "speed-limit-in-the-way", "A speed limit with the name Puddle Jumper needs is already in Windows, so nothing was changed."),
+        (ElevatedWhy.NotThisProxy, "not-this-proxy", "This does not look like the Puddle Jumper this app sets up, so it was left alone and nothing was changed."),
+        (ElevatedWhy.ProxyBusy, "proxy-busy", "Puddle Jumper is starting or stopping, so nothing was changed. Wait a minute, then try again."),
+        (ElevatedWhy.NoProxy, "no-proxy", "Puddle Jumper is not set up on this PC, so nothing was changed."),
         (ElevatedWhy.ListsMissing, "lists-missing", "The list of countries that comes with this app is missing or cannot be used, so nothing was changed. Reinstall the app and try again."),
-        (ElevatedWhy.Busy, "busy", "Another change to the proxy is being made right now, so nothing was changed. Wait for it to finish, then try again."),
+        (ElevatedWhy.Busy, "busy", "Another change to Puddle Jumper is being made right now, so nothing was changed. Wait for it to finish, then try again."),
     ];
 
     /// <summary>Every reason that has a sentence (all but <see cref="ElevatedWhy.None"/>).</summary>
