@@ -3,8 +3,10 @@
 # check.ps1 - the routine before a push, in one go (issue #177), for Windows PowerShell 5.1:
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tests\check.ps1 [-Ps] [-NoSmoke] [-Push]
 # 1. builds and tests Midway.sln with the user-level .NET SDK (the dotnet on PATH has none); that
-#    includes AssetOwnershipTests (#175): a project names only its own app's assets folder, and
-#    every assets\logo-<app> path written anywhere in the repository exists;
+#    includes the apps' AssetOwnershipTests (#175): a project names only its own app's assets folder, and
+#    every assets\logo-<app> path of that app written anywhere in the repository exists. The solution holds one test
+#    project per app (Midway.App.Tests, PuddleJumper.App.Tests, MALP.App.Tests), the shared library's (Sgc.Core.Tests,
+#    Sgc.Shell.Tests) and the proxy's and Tor's cores' (PuddleJumper.Core.Tests, Midway.Tor.Tests); one line is printed for each;
 # 2. -Ps also runs tests\Test-Midway.ps1 (needed when a PowerShell file changed);
 # 3. smoke-runs each WPF app that has an exe: it must stay up for 6 seconds, then it is stopped
 #    (-NoSmoke skips this; a second copy of Puddle Jumper must exit by itself);
@@ -34,7 +36,8 @@ $fail = 0
 function Say([bool]$ok, [string]$text) { if (-not $ok) { $script:fail++ }; ('{0}  {1}' -f $(if ($ok) { 'PASS' } else { 'FAIL' }), $text) }
 
 # 1. build and test
-$out = & $dotnet test (Join-Path $repo 'Midway.sln') --nologo 2>&1
+# -m:1: one test project at a time, as on GitHub: the window tests of the three apps and the library's, side by side, would starve each other's waits
+$out = & $dotnet test (Join-Path $repo 'Midway.sln') --nologo -m:1 2>&1
 $lines = @($out | ForEach-Object { [string]$_ })
 $summary = @($lines | Where-Object { $_ -match '^\s*(Passed|Failed)!\s' })
 foreach ($l in $summary) { Say ($l -match 'Passed!' -and $l -match 'Failed:\s+0,') ($l.Trim() -replace '\s+', ' ') }

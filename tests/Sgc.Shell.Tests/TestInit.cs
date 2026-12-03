@@ -1,0 +1,25 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 SGC Labs contributors
+using System.Runtime.CompilerServices;
+using Sgc.Shell;
+
+namespace Sgc.Shell.Tests;
+
+/// <summary>Before any test: the tests never depend on this PC's Windows settings.</summary>
+internal static class TestInit
+{
+    /// <summary>
+    /// Windows' Text size is what the person set on the PC the tests run on, so a test that draws a window would draw it at 150% there and
+    /// expect 100%. Every test starts at 100%; a test of the setting says otherwise (<c>TextScale.Force</c>, or the serial "TextScale" collection).
+    /// </summary>
+    [ModuleInitializer]
+    internal static void Init()
+    {
+        TextScale.Reader = () => 100;
+        Sta.Prepare = XamlWarmUp.Run;   // runs before the first test body (not here: this thread holds the module's start-up lock), with the Text size already fixed
+    }
+}
+
+/// <summary>Tests that change the one process-wide Text size reader run alone, never beside a test that draws a window.</summary>
+[CollectionDefinition("TextScale", DisableParallelization = true)]
+public sealed class TextScaleSerial;

@@ -23,9 +23,10 @@
        Other Debug builds keep real paths, so the debugger still finds the files.
        SourceLink maps the folder only in a git checkout. A build from a copy with no .git (such as
        a source zip) gets the same /_/ from PathMap instead.
-       tests\Midway.App.Tests\BuildOutputTests.cs fails a mapped build that names a user folder,
-       or whose own PDBs, .dlls or SourceLink maps do not write /_/. Midway.App.Tests records
-       ContinuousIntegrationBuild, so the test knows whether its build was mapped. -->
+       Each app's own BuildOutputTests (tests\<App>.App.Tests), and tests\Sgc.Shell.Tests for the shared library,
+       fail a mapped build that names a user folder, or whose own PDBs, .dlls or SourceLink maps do not write
+       /_/ (the checks are tests\Sgc.TestSupport\OwnBuildOutput.cs). Sgc.TestSupport records
+       ContinuousIntegrationBuild, so the tests know whether their build was mapped. -->
   <PropertyGroup Condition="'$(Configuration)' == 'Release' or '$(GITHUB_ACTIONS)' == 'true'">
     <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
     <PathMap Condition="!Exists('$(MSBuildThisFileDirectory).git')">$(MSBuildThisFileDirectory)=/_/</PathMap>

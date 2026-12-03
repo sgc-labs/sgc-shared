@@ -4,7 +4,7 @@ A starting point for a new Midway-family tray app (Midway's and MALP's `.exe`). 
 
 1. Rename every `AppName` in the files (drop the `.tmpl` ending) to the app's name; the namespace is the project name.
 2. Put the app's own icon at `assets\logo-<name>\png\icon-32.png` and point the csproj's `EmbeddedResource` at it. Each app has its own logos and assets; nothing is shared but code.
-3. Add the project to `Midway.sln` (`dotnet sln add`), reference it from `tests\Midway.App.Tests` the way `PuddleJumper.App` is, and add the app to `tests\check.ps1`'s smoke list.
+3. Add the project to `Midway.sln` (`dotnet sln add`), give it a test project of its own, `tests\<Name>.App.Tests`, the way `tests\MALP.App.Tests` is (it references its own app, `Sgc.TestSupport` and no other app; `DependencyRuleTests` fails otherwise), and add the app to `tests\check.ps1`'s smoke list.
 4. Write the sentences in `docs\` first and check them against `docs/review-checklist.md`: for beginners, a button for every fix, no jargon, true to the code.
 5. Add the app's libraries to `THIRD-PARTY-NOTICES.md` at the version used.
 6. Replace the `Describe` method in `MainWindow.xaml.cs` with the app's own state-to-sentence logic (put it in the app's own core project, with tests, as `SnowflakeSummary` is in `PuddleJumper.Core`; the shared `Sgc.Core` holds no one app's code, and a test fails if it does, issue #208).

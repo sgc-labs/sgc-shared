@@ -7,7 +7,8 @@ namespace Sgc.Core.Tests;
 /// <summary>
 /// The dependency rule that lets each app and the shared library become a repository of its own (issue #208, docs/repo-split-plan.md): every app
 /// depends on the shared library; the shared library depends on no app; no app depends on another app. Read from the projects' own files, so a
-/// reference added in a hurry fails here, before anything is moved.
+/// reference added in a hurry fails here, before anything is moved. The tests follow the same rule: a test project references its own app (the helpers
+/// and the core of that app are its own), the shared library and the test support, and never more than one app.
 /// </summary>
 public sealed class DependencyRuleTests
 {
@@ -17,11 +18,20 @@ public sealed class DependencyRuleTests
     /// <summary>What every app may use and which may use no app: the library and the WPF pieces the apps share.</summary>
     private static readonly string[] Shared = ["Sgc.Core", "Sgc.Shell"];
 
+    /// <summary>The test support every test project may use (the shared library's, and the made-up OpenPGP keys the signature tests share).</summary>
+    private static readonly string[] TestSupport = ["Sgc.TestSupport", "Midway.PgpTestSigner"];
+
+    /// <summary>The tools that belong to one app, so only that app's tests may build on them.</summary>
+    private static readonly Dictionary<string, string> ToolOwners = new(StringComparer.Ordinal) { ["PjPack"] = "puddlejumper", ["GeoIpExtract"] = "puddlejumper" };
+
     /// <summary>The projects under <c>src</c> (by name) and the projects each refers to, read from its .csproj and from the .props and .targets files it imports.</summary>
-    internal static Dictionary<string, string[]> ReadSrc(string root)
+    internal static Dictionary<string, string[]> ReadSrc(string root) => ReadProjects(root, "src");
+
+    /// <summary>The projects under a folder of the checkout (by name) and the projects each refers to.</summary>
+    internal static Dictionary<string, string[]> ReadProjects(string root, string folder)
     {
         Dictionary<string, string[]> found = new(StringComparer.Ordinal);
-        foreach (string project in Directory.EnumerateFiles(Path.Combine(root, "src"), "*.csproj", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
+        foreach (string project in Directory.EnumerateFiles(Path.Combine(root, folder), "*.csproj", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
         {
             found[Path.GetFileNameWithoutExtension(project)] = [.. References(project, [], 0).Distinct().Order(StringComparer.Ordinal)];
         }
@@ -107,16 +117,65 @@ public sealed class DependencyRuleTests
         Assert.All(Apps, app => Assert.True(references.ContainsKey(app), app));
     }
 
-    [Fact]
-    public void TheTestsOfTheLibrariesReferenceNoApp()
+    /// <summary>What is wrong with a test project's references (project name to the projects it refers to), or nothing: it may use its own app's projects, the shared library, the test support and its own app's tools, and at most one app.</summary>
+    internal static List<string> TestViolations(IReadOnlyDictionary<string, string[]> references)
     {
-        foreach (string folder in new[] { "Sgc.Core.Tests", "PuddleJumper.Core.Tests" })
+        List<string> problems = [];
+        foreach ((string project, string[] uses) in references.OrderBy(p => p.Key, StringComparer.Ordinal))
         {
-            string project = Path.Combine(RepoRoot.Path, "tests", folder, folder + ".csproj");
-            string[] used = [.. References(project, [], 0)];
-            Assert.NotEmpty(used);
-            Assert.All(used, project => Assert.False(IsApp(project), $"{folder} references the app {project}"));
+            if (TestSupport.Contains(project, StringComparer.Ordinal)) { continue; }
+            string family = Family(project);   // Midway.App.Tests is Midway's, Sgc.Shell.Tests the library's
+            string[] others = [.. uses.Where(u => u != project)];
+            string[] apps = [.. others.Where(IsApp)];
+            if (apps.Length > 1) { problems.Add($"{project} references {apps.Length} apps ({string.Join(", ", apps)}): a test project references one app at most"); }
+            foreach (string used in others)
+            {
+                if (IsShared(used) || TestSupport.Contains(used, StringComparer.Ordinal)) { continue; }
+                string usedFamily = ToolOwners.TryGetValue(used, out string? owner) ? owner : Family(used);
+                if (usedFamily != family) { problems.Add($"{project} references {used}, which belongs to {(usedFamily == "sgc" ? "the shared library" : "another app")}: a test project references its own app, the shared library and the test support only"); }
+            }
         }
+        return [.. problems.Distinct()];
+    }
+
+    [Fact]
+    public void TheTestProjectsReferenceTheirOwnAppTheLibraryAndTheTestSupportOnly()
+    {
+        Dictionary<string, string[]> references = ReadProjects(RepoRoot.Path, "tests");
+        foreach (string expected in new[] { "Sgc.Core.Tests", "Sgc.Shell.Tests", "Midway.App.Tests", "Midway.Tor.Tests", "MALP.App.Tests", "PuddleJumper.App.Tests", "PuddleJumper.Core.Tests", "Sgc.TestSupport" })
+        {
+            Assert.True(references.ContainsKey(expected), $"{expected} was not found under tests: the rule would not look at it");
+        }
+        Assert.Empty(TestViolations(references));
+        // each app's tests build on that app, and the library's on none
+        Assert.Contains("Midway.App", references["Midway.App.Tests"]);
+        Assert.Contains("PuddleJumper.App", references["PuddleJumper.App.Tests"]);
+        Assert.Contains("MALP.App", references["MALP.App.Tests"]);
+        foreach (string library in new[] { "Sgc.Core.Tests", "Sgc.Shell.Tests", "Sgc.TestSupport" }) { Assert.DoesNotContain(references[library], IsApp); }
+    }
+
+    [Fact]
+    public void ATestProjectBrokenInAnyOfTheWaysTheRuleNamesIsReported()
+    {
+        // two apps in one test project
+        Assert.Contains(TestViolations(new Dictionary<string, string[]> { ["Midway.App.Tests"] = ["Midway.App", "PuddleJumper.App"] }), p => p.Contains("2 apps", StringComparison.Ordinal));
+        // another app, or another app's helper, core or tool
+        foreach (string used in new[] { "PuddleJumper.App", "MALP.App", "PuddleJumper.Core", "PuddleJumper.Elevated", "PjPack", "GeoIpExtract" })
+        {
+            Assert.Single(TestViolations(new Dictionary<string, string[]> { ["Midway.App.Tests"] = [used] }), p => p.Contains("belongs to another app", StringComparison.Ordinal));
+        }
+        // the library's tests use no app and no app's tool
+        foreach (string used in new[] { "Midway.App", "Midway.Tor", "PuddleJumper.Core", "PjPack" })
+        {
+            Assert.Single(TestViolations(new Dictionary<string, string[]> { ["Sgc.Shell.Tests"] = [used] }));
+        }
+        // an app's tests on the library, the support, their own app's helper and tools are all fine
+        Assert.Empty(TestViolations(new Dictionary<string, string[]>
+        {
+            ["PuddleJumper.App.Tests"] = ["Sgc.TestSupport", "PuddleJumper.App", "Sgc.Shell", "PuddleJumper.Elevated", "PjPack"],
+            ["PuddleJumper.Core.Tests"] = ["PuddleJumper.Core", "GeoIpExtract", "Midway.PgpTestSigner"],
+            ["Sgc.Core.Tests"] = ["Sgc.Core"],
+        }));
     }
 
     [Fact]

@@ -4,7 +4,7 @@ using System.Windows;
 using Sgc.Core;
 using Sgc.Shell;
 
-namespace Midway.App.Tests;
+namespace Sgc.Shell.Tests;
 
 /// <summary>The progress window an app shows while its elevated helper works (issue #165). Built, never shown.</summary>
 public sealed class ProgressWindowTests

@@ -3,7 +3,7 @@
 using Sgc.Core;
 using Sgc.Shell;
 
-namespace Midway.App.Tests;
+namespace Sgc.Shell.Tests;
 
 /// <summary>What an app does around one run of its elevated helper: a progress window up, the helper's progress passed to it, the run's outcome handed back.</summary>
 public sealed class ElevatedFlowTests

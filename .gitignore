@@ -107,6 +107,12 @@
 !/tests/Sgc.TestSupport/**
 !/tests/Midway.App.Tests/
 !/tests/Midway.App.Tests/**
+!/tests/PuddleJumper.App.Tests/
+!/tests/PuddleJumper.App.Tests/**
+!/tests/MALP.App.Tests/
+!/tests/MALP.App.Tests/**
+!/tests/Sgc.Shell.Tests/
+!/tests/Sgc.Shell.Tests/**
 
 # the .exe (issue #40): the solution and its projects; build output never
 !/Midway.sln

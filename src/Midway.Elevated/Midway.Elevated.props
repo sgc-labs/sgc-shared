@@ -19,8 +19,9 @@
   <!-- What Windows shows for the helper (issue #188): the approval prompt's program name, Task Manager's name and Explorer's Properties read
        these file properties, and without them they would show the project's name ("PuddleJumper.Elevated"). The helper is named for the app
        it belongs to, by its project's name, and the app's own project sets the same Product (Directory.Build.props holds Company and Version,
-       so every program of a build says the same company and version). A test checks each helper against its app:
-       tests\Midway.App.Tests\PublishLayoutTests.cs (HelpersFilePropertiesNameTheAppTheyBelongTo, ThePublishedHelperSaysWhoItIsInItsFileProperties). -->
+       so every program of a build says the same company and version). Each app's own tests check its helper
+       against its app: tests\PuddleJumper.App.Tests\PublishLayoutTests.cs (HelpersFilePropertiesNameTheAppTheyBelongTo, ThePublishedHelperSaysWhoItIsInItsFileProperties)
+       and tests\Midway.App.Tests\PublishSettingsTests.cs (TheHelpersFilePropertiesNameTheAppItBelongsTo). -->
   <PropertyGroup>
     <Product Condition="'$(MSBuildProjectName)' == 'PuddleJumper.Elevated'">Puddle Jumper</Product>
     <AssemblyTitle>$(Product) setup helper</AssemblyTitle>

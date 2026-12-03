@@ -83,13 +83,14 @@ public sealed partial class ElevatedHelperProjectsTests
     }
 
     [Fact]
-    public void TheSolutionBuildsEveryHelperAndTheAppTestsBuildThemBeforeCheckingTheirOutput()
+    public void TheSolutionBuildsEveryHelperAndItsAppsTestsBuildItBeforeCheckingItsOutput()
     {
         string sln = File.ReadAllText(Path.Combine(RepoRoot.Path, "Midway.sln"));
-        string tests = File.ReadAllText(Path.Combine(RepoRoot.Path, "tests", "Midway.App.Tests", "Midway.App.Tests.csproj"));
         foreach (string folder in HelperFolders())
         {
             string name = Path.GetFileName(folder);
+            string app = name.Replace(".Elevated", ".App", StringComparison.Ordinal);   // the helper of Midway.App is Midway.Elevated, of PuddleJumper.App is PuddleJumper.Elevated
+            string tests = File.ReadAllText(Path.Combine(RepoRoot.Path, "tests", app + ".Tests", app + ".Tests.csproj"));
             Assert.Contains($"src\\{name}\\{name}.csproj", sln, StringComparison.Ordinal);
             Assert.Contains($"src\\{name}\\{name}.csproj", tests, StringComparison.Ordinal);
         }

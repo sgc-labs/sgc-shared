@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 SGC Labs contributors
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+
+namespace Sgc.Shell.Tests;
+
+/// <summary>The edge row, the panel the apps' bottom rows are made of (issue #191): one line while everything fits, the rest on the lines below when it does not.</summary>
+public sealed class EdgeRowTests
+{
+    private static Border Piece(double width, double height = 20) => new() { Width = width, Height = height, HorizontalAlignment = HorizontalAlignment.Left };
+
+    private static Rect Place(UIElement e) => new(VisualTreeHelper.GetOffset(e).X, VisualTreeHelper.GetOffset(e).Y, ((FrameworkElement)e).Width, ((FrameworkElement)e).Height);
+
+    private static EdgeRow Row(double width, params UIElement[] children)
+    {
+        EdgeRow row = new() { Gap = 10 };
+        foreach (UIElement c in children) { _ = row.Children.Add(c); }
+        row.Measure(new Size(width, double.PositiveInfinity));
+        row.Arrange(new Rect(0, 0, width, row.DesiredSize.Height));
+        return row;
+    }
+
+    [Fact]
+    public void TheEdgeRowKeepsOneLineWhileEverythingFitsWithTheFirstAtTheStartAndTheRestAtTheEnd() => Sta.Run(() =>
+    {
+        Border a = Piece(100), b = Piece(80), c = Piece(60);
+        EdgeRow row = Row(400, a, b, c);
+        Assert.Equal(20, row.DesiredSize.Height);
+        Assert.Equal(new Rect(0, 0, 100, 20), Place(a));
+        Assert.Equal(new Rect(400 - 60, 0, 60, 20), Place(c));
+        Assert.Equal(new Rect(400 - 60 - 10 - 80, 0, 80, 20), Place(b));
+    });
+
+    [Fact]
+    public void TheEdgeRowPutsTheRestOnTheLinesBelowWhenTheyDoNotFitAndWrapsThemAtTheEnd() => Sta.Run(() =>
+    {
+        Border a = Piece(150), b = Piece(150), c = Piece(150);
+        EdgeRow row = Row(300, a, b, c);   // 150 + 10 + 150 + 10 + 150 does not fit in 300, nor do the two buttons side by side with the first
+        Assert.Equal(new Rect(0, 0, 150, 20), Place(a));
+        Assert.Equal(new Rect(150, 30, 150, 20), Place(b));   // 150 + 10 + 150 = 310 does not fit: one each, at the end
+        Assert.Equal(new Rect(150, 60, 150, 20), Place(c));
+        Assert.Equal(80, row.DesiredSize.Height);
+        Border d = Piece(100), e = Piece(100), f = Piece(100);
+        _ = Row(300, d, e, f);   // two buttons of 100 fit beside each other below the first, which does not fit beside them
+        Assert.Equal(new Rect(0, 0, 100, 20), Place(d));
+        Assert.Equal(new Rect(300 - 100 - 10 - 100, 30, 100, 20), Place(e));
+        Assert.Equal(new Rect(300 - 100, 30, 100, 20), Place(f));
+    });
+
+    [Fact]
+    public void ACollapsedChildTakesNoRoomAndNoGap() => Sta.Run(() =>
+    {
+        Border a = Piece(100), hidden = Piece(300), c = Piece(60);
+        hidden.Visibility = Visibility.Collapsed;
+        EdgeRow row = Row(200, a, hidden, c);   // 100 + 10 + 60 fits; with the hidden one it would not
+        Assert.Equal(20, row.DesiredSize.Height);
+        Assert.Equal(new Rect(200 - 60, 0, 60, 20), Place(c));
+    });
+
+    [Fact]
+    public void AnEdgeRowWithNothingToShowIsNothing() => Sta.Run(() =>
+    {
+        EdgeRow row = Row(200, new Border { Visibility = Visibility.Collapsed });
+        Assert.Equal(new Size(0, 0), row.DesiredSize);
+    });
+}

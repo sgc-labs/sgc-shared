@@ -6,18 +6,18 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
-namespace Midway.App.Tests;
+namespace Sgc.TestSupport;
 
 /// <summary>
 /// What the accessibility, scaling and high contrast tests share: the real Windows 11 (Fluent) theme the apps run in, which a test has no
 /// Application to supply; windows shown out of sight; pictures of a window at a display scale; and pixels read back from them.
 /// </summary>
-internal static class Looks
+public static class Looks
 {
-    internal enum Theme { Light, Dark }
+    public enum Theme { Light, Dark }
 
     /// <summary>The colour of the base layer of the Fluent theme, which Windows' backdrop shows behind a window of that theme.</summary>
-    internal static Color Backdrop(Theme theme) => theme == Theme.Light ? Color.FromRgb(0xF3, 0xF3, 0xF3) : Color.FromRgb(0x20, 0x20, 0x20);
+    public static Color Backdrop(Theme theme) => theme == Theme.Light ? Color.FromRgb(0xF3, 0xF3, 0xF3) : Color.FromRgb(0x20, 0x20, 0x20);
 
     /// <summary>Makes the <c>pack:</c> addresses WPF's own theme files are named by work without an Application (touching the type does it).</summary>
     private static void PackAddresses() => _ = Application.Current;
@@ -29,7 +29,7 @@ internal static class Looks
     }
 
     /// <summary>Gives the window the theme the app gives it (<c>ThemeMode="System"</c> on the Application): the Fluent control styles and its light or dark colours.</summary>
-    internal static void UseFluent(Window window, Theme theme)
+    public static void UseFluent(Window window, Theme theme)
     {
 #pragma warning disable WPF0001 // the theme switch the apps themselves use (ThemeMode on the Application), here on one window
         window.ThemeMode = theme == Theme.Light ? ThemeMode.Light : ThemeMode.Dark;
@@ -37,7 +37,7 @@ internal static class Looks
     }
 
     /// <summary>Shows the window where nobody can see it and without taking the keyboard, with its layout done.</summary>
-    internal static void ShowOutOfSight(Window window)
+    public static void ShowOutOfSight(Window window)
     {
         window.WindowStartupLocation = WindowStartupLocation.Manual;
         window.Left = -30000;
@@ -51,7 +51,7 @@ internal static class Looks
     /// <param name="window">The window, shown.</param>
     /// <param name="scale">1 for 100%, 1.5 for 150%.</param>
     /// <param name="backdrop">What is behind it: the Fluent window paints nothing of its own (Windows draws its Mica backdrop behind it), so this stands in.</param>
-    internal static BitmapSource Picture(Window window, double scale, Color backdrop)
+    public static BitmapSource Picture(Window window, double scale, Color backdrop)
     {
         Size size = window.RenderSize;
         int w = (int)Math.Ceiling(size.Width * scale);
@@ -66,11 +66,11 @@ internal static class Looks
     }
 
     /// <summary>The pixels of a picture, as a way to ask about colours.</summary>
-    internal sealed class Pixels
+    public sealed class Pixels
     {
         private readonly byte[] _bytes;
 
-        internal Pixels(BitmapSource source)
+        public Pixels(BitmapSource source)
         {
             Width = source.PixelWidth;
             Height = source.PixelHeight;
@@ -78,18 +78,18 @@ internal static class Looks
             source.CopyPixels(_bytes, Width * 4, 0);
         }
 
-        internal int Width { get; }
+        public int Width { get; }
 
-        internal int Height { get; }
+        public int Height { get; }
 
-        internal Color At(int x, int y)
+        public Color At(int x, int y)
         {
             int i = ((y * Width) + x) * 4;
             return Color.FromRgb(_bytes[i + 2], _bytes[i + 1], _bytes[i]);   // premultiplied, but the window is opaque
         }
 
         /// <summary>How many pixels in the box (device pixels) are not the colour <paramref name="back"/>.</summary>
-        internal int NotBackground(Color back, int x0, int y0, int x1, int y1)
+        public int NotBackground(Color back, int x0, int y0, int x1, int y1)
         {
             int count = 0;
             for (int y = Math.Max(0, y0); y < Math.Min(Height, y1); y++)
@@ -103,11 +103,11 @@ internal static class Looks
         }
 
         /// <summary>How many pixels of the whole picture are exactly <paramref name="colour"/>.</summary>
-        internal int Count(Color colour) => (Width * Height) - NotBackground(colour, 0, 0, Width, Height);
+        public int Count(Color colour) => (Width * Height) - NotBackground(colour, 0, 0, Width, Height);
     }
 
     /// <summary>The elements of a window's logical tree in document order.</summary>
-    internal static IEnumerable<DependencyObject> Walk(DependencyObject root)
+    public static IEnumerable<DependencyObject> Walk(DependencyObject root)
     {
         yield return root;
         foreach (object child in LogicalTreeHelper.GetChildren(root))
@@ -120,7 +120,7 @@ internal static class Looks
     }
 
     /// <summary>The WCAG contrast ratio of two colours, from 1 to 21.</summary>
-    internal static double Ratio(Color a, Color b)
+    public static double Ratio(Color a, Color b)
     {
         double la = Luminance(a), lb = Luminance(b);
         return (Math.Max(la, lb) + 0.05) / (Math.Min(la, lb) + 0.05);
@@ -137,10 +137,10 @@ internal static class Looks
     }
 
     /// <summary>The element that has the keyboard, or that would when its window is active.</summary>
-    internal static IInputElement? Focused(Window window) => FocusManager.GetFocusedElement(window);
+    public static IInputElement? Focused(Window window) => FocusManager.GetFocusedElement(window);
 
     /// <summary>Moves the focus one Tab on from where it is, and returns what has it.</summary>
-    internal static IInputElement? Tab(Window window)
+    public static IInputElement? Tab(Window window)
     {
         UIElement from = Focused(window) as UIElement ?? window;
         _ = from.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
@@ -159,7 +159,7 @@ internal static class Looks
     /// (offers it to the window's access keys, which is how a default and a cancel button work) is done here through its public
     /// <see cref="AccessKeyManager"/>.
     /// </remarks>
-    internal static void Type(Window window, char key)
+    public static void Type(Window window, char key)
     {
         DependencyObject target = KeyboardOwner(window);
         PresentationSource source = PresentationSource.FromDependencyObject(target) ?? PresentationSource.FromVisual(window)!;
@@ -177,7 +177,7 @@ internal static class Looks
     /// <summary>A key as Windows hands it over: a control character (Enter, Esc) is control text and has no ordinary text.</summary>
     private sealed class KeyText : TextComposition
     {
-        internal KeyText(IInputElement source, string text)
+        public KeyText(IInputElement source, string text)
             : base(InputManager.Current, source, char.IsControl(text[0]) ? string.Empty : text)
         {
             if (char.IsControl(text[0])) { ControlText = text; }
@@ -193,16 +193,16 @@ internal static class Looks
         return args.Handled;
     }
 
-    internal const char Enter = (char)13;
+    public const char Enter = (char)13;
 
-    internal const char Esc = (char)27;
+    public const char Esc = (char)27;
 
     /// <summary>
     /// Shows the window as the app does (a dialog), types <paramref name="key"/> into it once it is drawn, and says whether that ended it: true when
     /// the key ended it, false when it did nothing (the window is closed then, so a test never waits for a person). It does not wait for Windows to
     /// make the window the active one, so it is the same on a busy desktop as on an empty one.
     /// </summary>
-    internal static bool DialogEndedByKey(Window window, char key)
+    public static bool DialogEndedByKey(Window window, char key)
     {
         window.WindowStartupLocation = WindowStartupLocation.Manual;
         window.Left = -30000;

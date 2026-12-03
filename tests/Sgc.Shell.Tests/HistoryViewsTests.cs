@@ -12,7 +12,7 @@ using System.Windows.Media.Imaging;
 using Sgc.Core;
 using Sgc.Shell;
 
-namespace Midway.App.Tests;
+namespace Sgc.Shell.Tests;
 
 /// <summary>History's 12-month chart (issue #106) and calendar (issue #120): the colours, what a screen reader is given, the keyboard, and the pixels.</summary>
 public sealed class HistoryViewsTests

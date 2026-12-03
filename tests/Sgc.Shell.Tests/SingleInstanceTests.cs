@@ -2,7 +2,7 @@
 // Copyright (C) 2026 SGC Labs contributors
 using Sgc.Shell;
 
-namespace Midway.App.Tests;
+namespace Sgc.Shell.Tests;
 
 /// <summary>One copy at a time, and a second copy waking the first one's window (issue #177).</summary>
 public sealed class SingleInstanceTests

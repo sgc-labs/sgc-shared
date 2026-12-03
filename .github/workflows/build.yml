@@ -74,9 +74,30 @@ jobs:
       - name: Build (warnings are errors)
         run: dotnet build Midway.sln -c Release --no-restore -warnaserror
 
-      - name: Test the .NET code
-        # one project at a time (-m:1): the app tests publish the whole app, and beside them the pipe tests starved on the two-core runner
-        run: dotnet test Midway.sln -c Release --no-build -m:1 --logger trx --results-directory TestResults
+      # One step for each test project, all in this one job (a second job would pay for a second Windows start-up), each at a time (-m:1):
+      # the Puddle Jumper tests publish the whole app, and beside them the pipe tests starved on the two-core runner. A step that fails does not
+      # stop the next, so one run reports every project that fails; the lists of projects are the solution's (Midway.sln), and each app's
+      # repository will keep its own project's step and the library's.
+      - name: Test Sgc.Core.Tests (the shared library)
+        run: dotnet test tests\Sgc.Core.Tests\Sgc.Core.Tests.csproj -c Release --no-build -m:1 --logger trx --results-directory TestResults
+      - name: Test Sgc.Shell.Tests (the shared WPF pieces, and the checks the apps run on what they built)
+        if: ${{ !cancelled() }}
+        run: dotnet test tests\Sgc.Shell.Tests\Sgc.Shell.Tests.csproj -c Release --no-build -m:1 --logger trx --results-directory TestResults
+      - name: Test PuddleJumper.Core.Tests (Puddle Jumper's proxy code)
+        if: ${{ !cancelled() }}
+        run: dotnet test tests\PuddleJumper.Core.Tests\PuddleJumper.Core.Tests.csproj -c Release --no-build -m:1 --logger trx --results-directory TestResults
+      - name: Test PuddleJumper.App.Tests (Puddle Jumper's program)
+        if: ${{ !cancelled() }}
+        run: dotnet test tests\PuddleJumper.App.Tests\PuddleJumper.App.Tests.csproj -c Release --no-build -m:1 --logger trx --results-directory TestResults
+      - name: Test Midway.Tor.Tests (Midway's Tor code)
+        if: ${{ !cancelled() }}
+        run: dotnet test tests\Midway.Tor.Tests\Midway.Tor.Tests.csproj -c Release --no-build -m:1 --logger trx --results-directory TestResults
+      - name: Test Midway.App.Tests (Midway's program)
+        if: ${{ !cancelled() }}
+        run: dotnet test tests\Midway.App.Tests\Midway.App.Tests.csproj -c Release --no-build -m:1 --logger trx --results-directory TestResults
+      - name: Test MALP.App.Tests (MALP's program)
+        if: ${{ !cancelled() }}
+        run: dotnet test tests\MALP.App.Tests\MALP.App.Tests.csproj -c Release --no-build -m:1 --logger trx --results-directory TestResults
 
       # Windows PowerShell 5.1, the one Midway.ps1 runs in. The script's exit code is its
       # number of failures, or 1 if it stopped early, and its summary line must say 0 failed.

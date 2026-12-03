@@ -1,9 +1,21 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Helpers the test projects share (issue #177): single-threaded-apartment runner and dispatcher pump for WPF tests. Not a test project. -->
+  <!-- Helpers the test projects share (issue #177): single-threaded-apartment runner and dispatcher pump for WPF tests, how a window is shown and looked at (Looks),
+       the checkout's files (Repo), and the checks every app's and the shared library's own tests run on what they built (BuildOutputCheck, OwnBuildOutput,
+       BuiltOutput, ProgramManifest, ElevatedHelperChecks, AssetOwnershipRules, Dotnet). Not a test project. It belongs to the shared library when the repositories split (#208). -->
   <PropertyGroup>
     <IsPackable>false</IsPackable>
     <UseWPF>true</UseWPF>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- the checks assert, and MappedBuildFact is a Fact: the same xunit the test projects use -->
+    <PackageReference Include="xunit" Version="2.9.3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- whether Directory.Build.props mapped this build to /_/ (MappedBuild); every project of a build is mapped alike -->
+    <AssemblyMetadata Include="ContinuousIntegrationBuild" Value="$(ContinuousIntegrationBuild)" />
+  </ItemGroup>
 
 </Project>

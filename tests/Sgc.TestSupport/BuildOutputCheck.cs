@@ -8,7 +8,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
-namespace Midway.App.Tests;
+namespace Sgc.TestSupport;
 
 /// <summary>
 /// Finds the folder a build was made in where it names a user folder (issue #146): in a PDB's document
@@ -17,7 +17,7 @@ namespace Midway.App.Tests;
 /// and an embedded PDB is compressed, so a search of the bytes alone misses those two. It also finds
 /// where a project's own PDB, .dll or SourceLink map does not write /_/ for the build folder.
 /// </summary>
-internal static class BuildOutputCheck
+public static class BuildOutputCheck
 {
     /// <summary>The kind of custom debug information that holds the SourceLink map.</summary>
     private static readonly Guid SourceLinkKind = new("CC110556-A091-4D38-9FEC-25AB9A351A6A");
@@ -26,12 +26,12 @@ internal static class BuildOutputCheck
     private const string Sep = @"(?:\\\\|\\|/)";
 
     /// <summary>A Users folder on any drive, with \, / or JSON's \\ either side of "Users".</summary>
-    internal static readonly Regex UserFolder = new("(?i)(?<![a-z])[a-z]:" + Sep + "users" + Sep, RegexOptions.CultureInvariant);
+    public static readonly Regex UserFolder = new("(?i)(?<![a-z])[a-z]:" + Sep + "users" + Sep, RegexOptions.CultureInvariant);
 
     // this PC's own profile folder too, in case it is not under a Users folder
     private static readonly Regex? Profile = ProfilePattern(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
 
-    internal static Regex? ProfilePattern(string profile)
+    public static Regex? ProfilePattern(string profile)
     {
         string[] parts = profile.Split(['\\', '/'], StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length < 2) { return null; }
@@ -39,7 +39,7 @@ internal static class BuildOutputCheck
     }
 
     /// <summary>True when the text names a user folder.</summary>
-    internal static bool NamesUserFolder(string text) =>
+    public static bool NamesUserFolder(string text) =>
         UserFolder.IsMatch(text) || (Profile?.IsMatch(text) ?? false);
 
     /// <summary>Every place in the file that names a user folder; none when it is clean.</summary>
@@ -83,7 +83,7 @@ internal static class BuildOutputCheck
     }
 
     /// <summary>What a mapped build writes in place of the folder it was built in.</summary>
-    internal const string Mapped = "/_/";
+    public const string Mapped = "/_/";
 
     /// <summary>
     /// Every path in a project's own .pdb, .dll or .sourcelink.json that does not start with /_/: each

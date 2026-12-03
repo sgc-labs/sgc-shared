@@ -11,6 +11,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Midway.App.Tests" />
+    <InternalsVisibleTo Include="PuddleJumper.App.Tests" />
+    <InternalsVisibleTo Include="Sgc.Shell.Tests" />
   </ItemGroup>
 
 </Project>
