@@ -144,11 +144,23 @@ public sealed class StatusHero : Control
         _ = hero.Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
         {
             hero._announcing = false;
-            if (hero.IsVisible) { LiveRegion.Announce(hero); }
+            if (!hero.IsVisible) { return; }
+            // Only a change of what it says, not of a number in it: "Helping 3 people" becoming "Helping 4 people" with each reading would be
+            // spoken every few seconds. The name still holds the current figure for a person who goes to read it.
+            string key = hero.AnnouncementKey();
+            if (key == hero._announced) { return; }
+            hero._announced = key;
+            LiveRegion.Announce(hero);
         });
     }
 
     private bool _announcing;
+    private string? _announced;
+
+    /// <summary>The level, the headline and the line with every number in them made the same, so a change of count alone is not a change.</summary>
+    private string AnnouncementKey() => Level + "|" + Digits.Replace(Headline, "#") + "|" + Digits.Replace(Line, "#");
+
+    private static readonly System.Text.RegularExpressions.Regex Digits = new("[0-9]+", System.Text.RegularExpressions.RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
 
     private sealed class StatusHeroPeer(StatusHero owner) : FrameworkElementAutomationPeer(owner)
     {
@@ -156,6 +168,7 @@ public sealed class StatusHero : Control
 
         protected override string GetClassNameCore() => nameof(StatusHero);
 
+        // a headline that already ends in a stop ("Checking…") is not given a second one
         protected override string GetNameCore() =>
             owner.Line.Length == 0 ? owner.Headline : owner.Headline + (EndsASentence(owner.Headline) ? " " : ". ") + owner.Line;   // not "Checking…. It will be a moment."
 

@@ -86,6 +86,31 @@ public sealed class BrandControlTests
     });
 
     [Fact]
+    public void AChangeOfCountAloneIsNotAnnouncedButAChangeOfWhatItSaysIs() => Sta.Run(() =>
+    {
+        Sta.UseDispatcherContext();
+        StatusHero hero = new() { Level = SummaryLevel.Good, Headline = "Helping 3 people", Line = "Sharing now." };
+        hero.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Hero");
+        Window window = new() { Content = hero, Width = 300, Height = 300 };
+        BrandTheme.Use(window, BrandMode.Light);
+        Looks.ShowOutOfSight(window);
+        _ = UIElementAutomationPeer.CreatePeerForElement(hero);
+        List<UIElement> heard = [];
+        using IDisposable watch = LiveRegion.Watch(heard);
+        hero.Headline = "Helping 4 people";                       // the reading changed, as it does every few seconds
+        Assert.True(Sta.Until(() => heard.Count == 1));           // the first state it is shown in is said once
+        hero.Headline = "Helping 12 people";
+        hero.Headline = "Helping 5 people";
+        Assert.False(Sta.Until(() => heard.Count > 1, TimeSpan.FromMilliseconds(400)), "a new number alone was announced");
+        Assert.Equal("Helping 5 people. Sharing now.", UIElementAutomationPeer.CreatePeerForElement(hero).GetName());   // the name still holds the current figure
+        hero.Line = "Waiting for someone to connect.";            // other words
+        Assert.True(Sta.Until(() => heard.Count == 2));
+        hero.Level = SummaryLevel.Warning;                        // another state
+        Assert.True(Sta.Until(() => heard.Count == 3));
+        window.Close();
+    });
+
+    [Fact]
     public void TheEmblemGrowsWithTheTextButNeverPastOneAndAHalfTimes() => Sta.Run(() =>
     {
         StatusHero hero = new() { Level = SummaryLevel.Good, Headline = "Ready to share" };
