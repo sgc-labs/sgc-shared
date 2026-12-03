@@ -269,9 +269,9 @@ public sealed class ElevatedUninstallTests
     }
 
     [Fact]
-    public async Task TheAppLeftOpenIsEndedLastAndOnlyThePathBesideTheHelperIsNamedWhetherTheRemovalWorkedFailedRanOutOfTimeOrFoundAnotherHelperAtWork()
+    public async Task TheAppLeftOpenIsEndedFirstBeforeTheRemovalAndOnlyThePathBesideTheHelperIsNamedWhetherTheRemovalWorksFailsOrRunsOutOfTime()
     {
-        foreach (string kind in new[] { "worked", "failed", "busy", "out-of-time" })
+        foreach (string kind in new[] { "worked", "failed", "out-of-time" })
         {
             List<string> log = [];
             TaskCompletionSource never = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -282,10 +282,21 @@ public sealed class ElevatedUninstallTests
                 _ => () => new Op(log),
             };
             ElevatedUninstallJob job = new(_ => make(), () => false, whole: kind == "out-of-time" ? TimeSpan.FromMilliseconds(200) : null, appEnder: new Ender(log));
-            Assert.Equal(ElevatedHost.Worked, await RunAsync(Uninstall, new Env { Busy = kind == "busy" }, job));
-            Assert.Equal(Folder + @"\Fake.App.exe 8", log[^1][4..]);   // after everything else, on the app's file name in the helper's own folder, with a bound
+            Assert.Equal(ElevatedHost.Worked, await RunAsync(Uninstall, new Env(), job));
+            Assert.Equal(Folder + @"\Fake.App.exe 8", log[0][4..]);   // before the removal does anything, on the app's file name in the helper's own folder, with a bound
+            Assert.StartsWith("end ", log[0], StringComparison.Ordinal);
             Assert.Single(log, l => l.StartsWith("end ", StringComparison.Ordinal));
+            Assert.Contains("do", log);   // the removal still ran
         }
+    }
+
+    [Fact]
+    public async Task AnotherHelperAtWorkMeansTheAppIsNotEndedAndNothingIsChanged()
+    {
+        List<string> log = [];
+        ElevatedUninstallJob job = new(_ => new Op(log), () => false, appEnder: new Ender(log));
+        Assert.Equal(ElevatedHost.Worked, await RunAsync(Uninstall, new Env { Busy = true }, job));
+        Assert.Empty(log);   // the other helper's run is not interrupted: its app is left to it
     }
 
     [Fact]

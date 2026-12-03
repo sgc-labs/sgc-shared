@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 SGC Labs contributors
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 
 namespace Sgc.Core.Tests;
 
@@ -139,6 +140,7 @@ public sealed class InstalledAppEnderTests
         // a copy of a harmless built-in program under a name of its own, started with no window, in a folder of this test's own
         string folder = Path.Combine(Path.GetTempPath(), "SgcEnderTest-" + Guid.NewGuid().ToString("N"));
         _ = Directory.CreateDirectory(folder);
+        folder = LongPath(folder);   // where TEMP is in its short 8.3 spelling Windows still reports the long one for a running program
         try
         {
             string source = Path.Combine(Environment.SystemDirectory, "ping.exe");
@@ -168,5 +170,16 @@ public sealed class InstalledAppEnderTests
         {
             try { Directory.Delete(folder, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
+    }
+
+    [DllImport("kernel32.dll", EntryPoint = "GetLongPathNameW", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern int GetLongPathName(string shortPath, [Out] char[] longPath, int size);
+
+    /// <summary>The folder spelled in full (no 8.3 short names), as Windows reports the program that runs in it.</summary>
+    private static string LongPath(string path)
+    {
+        char[] text = new char[1024];
+        int length = GetLongPathName(path, text, text.Length);
+        return length > 0 && length < text.Length ? new string(text, 0, length) : path;
     }
 }
