@@ -261,16 +261,43 @@ public sealed class ProgressWindowTests
         int Last(int attribute) => set.Last(s => s.Window == handle && s.Attribute == attribute).Value;
         Assert.Equal(BrandTitleBar.Surface, Last(BrandTitleBar.AttributeCaptionColor));
         Assert.Equal(BrandTitleBar.Text, Last(BrandTitleBar.AttributeTextColor));          // no band of its own: the title bar says whose window it is
+        int following = BrandTheme.FollowerCount;
         using (Contrast.Force(true))
         {
+            // through Windows' real subscription (the one shared by everything that follows the look), as Windows' own message would
             System.Reflection.FieldInfo field = typeof(SystemParameters).GetField(nameof(SystemParameters.StaticPropertyChanged), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
-            Delegate mine = Assert.Single(((Delegate)field.GetValue(null)!).GetInvocationList(), d => ReferenceEquals(d.Target, w));
+            Delegate mine = Assert.Single(((Delegate)field.GetValue(null)!).GetInvocationList(), d => d.Method.DeclaringType == typeof(BrandTheme));
             _ = mine.DynamicInvoke(null, new System.ComponentModel.PropertyChangedEventArgs(nameof(SystemParameters.HighContrast)));
             Assert.True(Sta.Until(() => Last(BrandTitleBar.AttributeCaptionColor) == BrandTitleBar.Default, TimeSpan.FromSeconds(5)), "the title bar was not given back to Windows");
             Assert.Equal(BrandTitleBar.Default, Last(BrandTitleBar.AttributeTextColor));
         }
         w.Close();
-        Assert.DoesNotContain(((Delegate)typeof(SystemParameters).GetField(nameof(SystemParameters.StaticPropertyChanged), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null)!)?.GetInvocationList() ?? [], d => ReferenceEquals(d.Target, w));   // and it stops listening when it closes
+        Assert.Equal(following - 1, BrandTheme.FollowerCount);   // and it lets go when it closes
+    });
+
+    [Fact]
+    public void AWindowThatWearsALookOfItsOwnFollowsWindowsToDarkAndBackWhileItIsOpen() => Sta.Run(() =>
+    {
+        Func<BrandMode> was = BrandTheme.Reader;
+        try
+        {
+            BrandMode now = BrandMode.Light;
+            BrandTheme.Reader = () => now;
+            var w = new ProgressWindow("Puddle Jumper");
+            Looks.ShowOutOfSight(w);
+            System.Windows.Media.Color Page() => Assert.IsType<System.Windows.Media.SolidColorBrush>(w.Background).Color;
+            System.Windows.Media.Color light = Page();
+            foreach (BrandMode mode in new[] { BrandMode.Dark, BrandMode.HighContrast, BrandMode.Light })
+            {
+                now = mode;
+                BrandTheme.WindowsChanged();
+                System.Windows.Media.Color expected = Assert.IsType<System.Windows.Media.SolidColorBrush>(BrandTheme.Tokens(mode)["Brand.Window"]).Color;
+                Assert.True(Sta.Until(() => Page() == expected, TimeSpan.FromSeconds(10)), $"{mode}: the body is {Page()}, not {expected}");
+            }
+            Assert.Equal(light, Page());
+            w.Close();
+        }
+        finally { BrandTheme.Reader = was; }
     });
 
     // ---- a reason longer than the window's word budget sits behind a closed "Learn more" ----

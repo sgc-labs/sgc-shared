@@ -22,13 +22,16 @@ public partial class ProgressWindow : Window
     public const string FailedTitle = "It did not finish";
 
     private readonly ElevatedProgressModel _model = new();
+    private readonly bool _ownLook;
+    private IDisposable? _following;
     private string _appName = "";
 
     /// <summary>Creates the window, waiting for approval.</summary>
     public ProgressWindow()
     {
         BrandMode mode = Contrast.IsHigh ? BrandMode.HighContrast : BrandTheme.Current;
-        if (Application.Current?.TryFindResource("Brand.Style.Window") is null) { BrandTheme.Use(this, mode); }   // an app without the look (or a test) gets one of its own
+        _ownLook = Application.Current?.TryFindResource("Brand.Style.Window") is null;
+        if (_ownLook) { BrandTheme.Use(this, mode); }   // an app without the look (or a test) gets one of its own
         InitializeComponent();
         BrandTitleBar.Apply(this, mode);   // the title bar in the band's colour (Windows 11), with its title: the window has no band of its own
         ScrollAccess.FitToScreen(this);
@@ -139,20 +142,17 @@ public partial class ProgressWindow : Window
     protected override void OnSourceInitialized(EventArgs e)
     {
         base.OnSourceInitialized(e);
-        // High contrast switched on or off while the window is open: its title bar is Windows' own, or the brand's, at once
-        SystemParameters.StaticPropertyChanged += OnSystemParameterChanged;
+        // Windows' theme or high contrast switched while the window is open (it is open for the length of Windows' permission prompt and the helper's steps): the title bar is
+        // Windows' own or the brand's at once, and a window that wears a look of its own (the app has none) gets the colours Windows asks for now. An app that holds the look
+        // has its body followed by the app.
+        _following = BrandTheme.FollowWhile(_ownLook ? Resources : null, _ => BrandTitleBar.Apply(this, Contrast.IsHigh ? BrandMode.HighContrast : BrandTheme.Current));
     }
 
     /// <inheritdoc />
     protected override void OnClosed(EventArgs e)
     {
-        SystemParameters.StaticPropertyChanged -= OnSystemParameterChanged;
+        _following?.Dispose();
+        _following = null;
         base.OnClosed(e);
-    }
-
-    private void OnSystemParameterChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
-    {
-        if (!Contrast.IsHighContrastSetting(e)) { return; }
-        _ = Dispatcher.InvokeAsync(() => BrandTitleBar.Apply(this, Contrast.IsHigh ? BrandMode.HighContrast : BrandTheme.Current));
     }
 }

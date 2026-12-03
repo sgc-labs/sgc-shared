@@ -32,14 +32,13 @@ public static class BrandTheme
     private static BrandMode? s_forced;
 
     private static readonly Lock s_lock = new();
-    private static readonly List<Action> s_followers = [];
-    private static bool s_listening;
+    private static readonly List<Follower> s_followers = [];
 
     /// <summary>What reads Windows' choice (the registry and the high contrast switch; the tests swap it).</summary>
     internal static Func<BrandMode> Reader { get; set; } = ReadWindows;
 
     /// <summary>The set Windows is asking for now.</summary>
-    public static BrandMode Current => s_forced ?? Reader();
+    public static BrandMode Current => s_forced ?? (Contrast.IsHigh ? BrandMode.HighContrast : Reader());   // high contrast is Windows' switch, or the one a test has forced on this thread
 
     /// <summary>The file name of the tokens of a set.</summary>
     /// <param name="mode">The set.</param>
@@ -72,40 +71,105 @@ public static class BrandTheme
 
     /// <summary>
     /// Follows Windows for the life of the app: puts the right tokens in <paramref name="resources"/> now (they hold <c>Brand.xaml</c>, which starts with
-    /// the light ones) and again each time Windows' theme or high contrast changes. Call it once, on the UI thread, when the app starts.
+    /// the light ones) and again each time Windows' theme or high contrast changes. Call it once, on the UI thread, when the app starts. A window that wants
+    /// the same for a shorter time calls <see cref="Follow(Window)"/>; code that must let go calls <see cref="FollowWhile"/>.
+    /// </summary>
+    /// <param name="resources">The application's resources.</param>
+    public static void Follow(ResourceDictionary resources) => _ = FollowWhile(resources);
+
+    /// <summary>
+    /// Follows Windows for as long as <paramref name="window"/> is open: its own resources (which hold the look, as <see cref="Use"/> puts it there) get the right
+    /// tokens now and again each time Windows changes. It lets go of Windows' settings when the window closes, so a window that follows never outlives itself.
+    /// </summary>
+    /// <param name="window">The window.</param>
+    public static void Follow(Window window)
+    {
+        ArgumentNullException.ThrowIfNull(window);
+        IDisposable following = FollowWhile(window.Resources);
+        window.Closed += (_, _) => following.Dispose();
+    }
+
+    /// <summary>
+    /// Follows Windows until the returned object is disposed: <paramref name="resources"/> (when there are any) get the tokens for Windows' set now and each time Windows'
+    /// theme or high contrast changes, then <paramref name="changed"/> (when there is one) is told the set, on the thread this was called on. When nothing follows any more,
+    /// Windows' settings are let go of.
     /// </summary>
     /// <remarks>
     /// The tokens are put at the top level of <paramref name="resources"/>, over the light ones inside <c>Brand.xaml</c>. A dictionary inside a
     /// dictionary that was loaded from a file can be swapped, and a window made afterwards then wears the new set, but a window that is already open is
     /// not told (seen in a virtual machine: the open window stayed light when Windows went dark). A swap at the top level is told to every open window.
     /// </remarks>
-    /// <param name="resources">The application's resources (or a window's).</param>
-    public static void Follow(ResourceDictionary resources)
+    /// <param name="resources">The resources that hold the look (the application's, or a window's), or null for none.</param>
+    /// <param name="changed">What to do after each change, or null.</param>
+    public static IDisposable FollowWhile(ResourceDictionary? resources, Action<BrandMode>? changed = null)
     {
-        ArgumentNullException.ThrowIfNull(resources);
         System.Windows.Threading.Dispatcher dispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher;
         BrandMode first = Current;
-        if (!resources.MergedDictionaries.Any(IsTokenSet)) { resources.MergedDictionaries.Add(Tokens(first)); }
-        Swap(resources, first);
-        Action again = () => { if (!dispatcher.HasShutdownStarted) { _ = dispatcher.InvokeAsync(() => Swap(resources, Current)); } };
+        if (resources is not null)
+        {
+            if (!resources.MergedDictionaries.Any(IsTokenSet)) { resources.MergedDictionaries.Add(Tokens(first)); }
+            _ = Swap(resources, first);
+        }
+        Follower follower = new(resources, dispatcher, changed);
         lock (s_lock)
         {
-            s_followers.Add(again);
-            if (!s_listening)
+            s_followers.Add(follower);
+            if (s_followers.Count == 1)
             {
-                s_listening = true;
-                SystemEvents.UserPreferenceChanged += (_, _) => WindowsChanged();
-                SystemParameters.StaticPropertyChanged += (_, e) => { if (Contrast.IsHighContrastSetting(e)) { WindowsChanged(); } };
+                SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
+                SystemParameters.StaticPropertyChanged += OnSystemParameterChanged;
             }
         }
+        return follower;
+    }
+
+    /// <summary>How many things follow Windows now (for the tests, which check that nothing is left behind).</summary>
+    internal static int FollowerCount
+    {
+        get { lock (s_lock) { return s_followers.Count; } }
+    }
+
+    private static void OnUserPreferenceChanged(object? sender, UserPreferenceChangedEventArgs e) => WindowsChanged();
+
+    private static void OnSystemParameterChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (Contrast.IsHighContrastSetting(e)) { WindowsChanged(); }
     }
 
     /// <summary>Tells every app that follows Windows that its theme or high contrast changed (what Windows' own messages do; the tests call it after changing <see cref="Reader"/>).</summary>
     internal static void WindowsChanged()
     {
-        Action[] followers;
+        Follower[] followers;
         lock (s_lock) { followers = [.. s_followers]; }
-        foreach (Action again in followers) { again(); }
+        foreach (Follower follower in followers) { follower.Again(); }
+    }
+
+    private sealed class Follower(ResourceDictionary? resources, System.Windows.Threading.Dispatcher dispatcher, Action<BrandMode>? changed) : IDisposable
+    {
+        private bool _gone;
+
+        internal void Again()
+        {
+            if (_gone || dispatcher.HasShutdownStarted) { return; }
+            _ = dispatcher.InvokeAsync(() =>
+            {
+                if (_gone) { return; }
+                BrandMode now = Current;
+                if (resources is not null) { _ = Swap(resources, now); }
+                changed?.Invoke(now);
+            });
+        }
+
+        public void Dispose()
+        {
+            _gone = true;
+            lock (s_lock)
+            {
+                if (!s_followers.Remove(this) || s_followers.Count > 0) { return; }
+                SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
+                SystemParameters.StaticPropertyChanged -= OnSystemParameterChanged;
+            }
+        }
     }
 
     /// <summary>
