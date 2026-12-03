@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
+using System.Windows.Threading;
 using Sgc.Core;
 
 namespace Sgc.Shell.Design;
@@ -119,11 +120,17 @@ public sealed class StatusHero : Control
     {
         StatusHero hero = (StatusHero)d;
         if (e.Property == LevelProperty) { hero.Breathes = hero.Level == SummaryLevel.Good; }
-        if (UIElementAutomationPeer.FromElement(hero) is { } peer)
+        if (hero._announcing || UIElementAutomationPeer.FromElement(hero) is null) { return; }
+        // A new state sets the level, the line and the headline one after the other: one announcement once they are all in, not three.
+        hero._announcing = true;
+        _ = hero.Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
         {
-            peer.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
-        }
+            hero._announcing = false;
+            UIElementAutomationPeer.FromElement(hero)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+        });
     }
+
+    private bool _announcing;
 
     private sealed class StatusHeroPeer(StatusHero owner) : FrameworkElementAutomationPeer(owner)
     {
@@ -167,9 +174,12 @@ public sealed class StatTile : HeaderedContentControl
 
         protected override string GetClassNameCore() => nameof(StatTile);
 
-        // "3, Helping now, 350 KB": the figure first, then what it counts
+        // "3, Helping now, 350 KB": the figure first, then what it counts. An app that knows better how its figure reads (the number and its unit are one phrase:
+        // "5 connections, Today, 350 KB") says so with AutomationProperties.Name, which wins.
         protected override string GetNameCore() =>
-            string.Join(", ", new[] { owner.Content?.ToString(), owner.Header?.ToString(), owner.Detail }.Where(s => !string.IsNullOrEmpty(s)));
+            AutomationProperties.GetName(owner) is { Length: > 0 } given
+                ? given
+                : string.Join(", ", new[] { owner.Content?.ToString(), owner.Header?.ToString(), owner.Detail }.Where(s => !string.IsNullOrEmpty(s)));
 
         protected override bool IsContentElementCore() => true;
 

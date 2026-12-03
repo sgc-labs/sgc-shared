@@ -275,14 +275,18 @@
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
-                        <DockPanel Margin="28,16,16,16" LastChildFill="True">
-                            <ContentPresenter DockPanel.Dock="Right" Content="{TemplateBinding Actions}" VerticalAlignment="Center" />
-                            <ContentPresenter x:Name="AMark" DockPanel.Dock="Left" Content="{TemplateBinding Mark}" Width="36" Height="36" Margin="0,0,14,0" VerticalAlignment="Center"
-                                              shell:TextScale.Zoom="True" />
-                            <TextBlock Text="{TemplateBinding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                                       FontFamily="{StaticResource Brand.Font.Display}" FontWeight="SemiBold" shell:TextScale.FontSize="19"
-                                       Foreground="{DynamicResource Brand.HeaderText}" AutomationProperties.HeadingLevel="Level1" />
-                        </DockPanel>
+                        <!-- the mark and name at the start, the app's links at the end on the same line while they fit; when bigger text or longer words leave
+                             no room the links go on the line below, still at the end, and wrap: nothing runs off the window -->
+                        <shell:EdgeRow Margin="28,16,16,16" Gap="6">
+                            <DockPanel LastChildFill="True">
+                                <ContentPresenter x:Name="AMark" DockPanel.Dock="Left" Content="{TemplateBinding Mark}" Width="36" Height="36" Margin="0,0,14,0" VerticalAlignment="Center"
+                                                  shell:TextScale.Zoom="True" />
+                                <TextBlock Text="{TemplateBinding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                           FontFamily="{StaticResource Brand.Font.Display}" FontWeight="SemiBold" shell:TextScale.FontSize="19"
+                                           Foreground="{DynamicResource Brand.HeaderText}" AutomationProperties.HeadingLevel="Level1" />
+                            </DockPanel>
+                            <ContentPresenter Content="{TemplateBinding Actions}" VerticalAlignment="Center" />
+                        </shell:EdgeRow>
                         <Border Grid.Row="1" Height="3" Background="{DynamicResource Brand.Hairline}" />
                     </Grid>
                 </ControlTemplate>
