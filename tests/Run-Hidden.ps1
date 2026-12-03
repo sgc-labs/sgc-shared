@@ -6,12 +6,16 @@
 # For tests that open windows. Not for a test that needs a person's own desktop (PJ_REAL_DESKTOP), nor for looking at a window.
 # Nothing here is elevated and nothing is changed. Windows PowerShell 5.1 or later.
 $ErrorActionPreference = 'Stop'
-if ($args.Count -lt 1) { throw 'Give the program to run, then its arguments.' }
-$exe = [string]$args[0]
+# Windows PowerShell splits -m:1 into -m: and 1 in $args, so the arguments are read from this process's own command line: those after this file's name
+$line = [Environment]::GetCommandLineArgs()
+$at = -1
+for ($i = 1; $i -lt $line.Count; $i++) { if ((Split-Path -Leaf $line[$i]) -eq 'Run-Hidden.ps1') { $at = $i; break } }
+if ($at -lt 0) { throw 'Start it as in its first lines: powershell.exe ... -File tests\Run-Hidden.ps1 program arguments' }
+$list = @($line | Select-Object -Skip ($at + 1))
+if ($list.Count -lt 1) { throw 'Give the program to run, then its arguments.' }
+$exe = $list[0]
 if (-not (Test-Path -LiteralPath $exe)) { throw "No program at $exe." }
-# Windows PowerShell splits an argument like -m:1 into -m: and 1, so it is put together again
-$list = New-Object Collections.Generic.List[string]
-foreach ($a in @($args | Select-Object -Skip 1)) { if ($list.Count -and $list[$list.Count - 1] -match '^-[A-Za-z]+:$') { $list[$list.Count - 1] += [string]$a } else { $list.Add([string]$a) } }
+$list = @($list | Select-Object -Skip 1)
 $rest = @($list | ForEach-Object { $a = [string]$_; if ($a -match '[\s"]') { '"' + $a.Replace('"', '\"') + '"' } else { $a } })
 $command = (@('"' + $exe + '"') + $rest) -join ' '
 Add-Type -TypeDefinition @"

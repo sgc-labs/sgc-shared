@@ -32,6 +32,14 @@ param(
 )
 $ErrorActionPreference = 'Continue'   # git and gh write progress to stderr; every step here checks its own result
 $repo = Split-Path -Parent $PSScriptRoot
+# all of it on a desktop of its own (tests\Run-Hidden.ps1, #280): the windows the tests and the smoke runs open do not flash on the screen or take the keyboard.
+# What it says comes at the end. -Visible runs it in view.
+if (-not $Visible) {
+    $ps = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'
+    & $ps -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Run-Hidden.ps1') $ps -NoProfile -ExecutionPolicy Bypass -File $PSCommandPath -Visible @($PSBoundParameters.Keys | Where-Object { $PSBoundParameters[$_] } | ForEach-Object { "-$_" })
+    exit $LASTEXITCODE
+}
+$env:SGC_VISIBLE_TESTS = '1'   # the tests stay on the desktop this script is on, in view or not
 Set-Location -LiteralPath $repo
 $dotnet = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Microsoft\dotnet\dotnet.exe'
 if (-not (Test-Path -LiteralPath $dotnet)) { throw "No user-level .NET SDK at $dotnet." }
@@ -42,9 +50,7 @@ function Say([bool]$ok, [string]$text) { if (-not $ok) { $script:fail++ }; ('{0}
 # -m:1: one test project at a time, as on GitHub: the window tests of the three apps and the library's, side by side, would starve each other's waits
 $sln = @(Get-ChildItem -LiteralPath $repo -Filter '*.sln' -File)
 if ($sln.Count -ne 1) { throw "Expected one solution (*.sln) in $repo, found $($sln.Count)." }
-# on a desktop of its own (tests\Run-Hidden.ps1, #280), so the windows the tests open do not flash on the screen or take the keyboard; -Visible runs them in view
-$out = if ($Visible) { & $dotnet test $sln[0].FullName --nologo -m:1 2>&1 }
-       else { & (Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe') -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Run-Hidden.ps1') $dotnet test $sln[0].FullName --nologo -m:1 2>&1 }
+$out = & $dotnet test $sln[0].FullName --nologo -m:1 2>&1
 $lines = @($out | ForEach-Object { [string]$_ })
 $summary = @($lines | Where-Object { $_ -match '^\s*(Passed|Failed)!\s' })
 foreach ($l in $summary) { Say ($l -match 'Passed!' -and $l -match 'Failed:\s+0,') ($l.Trim() -replace '\s+', ' ') }

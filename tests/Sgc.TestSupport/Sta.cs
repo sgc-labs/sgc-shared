@@ -52,15 +52,18 @@ public static class Sta
     public static void RunOnNewThread(Action body)
     {
         ExceptionDispatchInfo? failure = null;
-        var t = new Thread(() =>
+        var context = ExecutionContext.Capture();
+        HiddenDesktop.RunThread(() =>
         {
-            try { body(); }
+            try
+            {
+                // only now: an apartment makes a window of its own, and a thread that has one cannot change desktops
+                Thread.CurrentThread.SetApartmentState(ApartmentState.STA);
+                if (context is null) { body(); } else { ExecutionContext.Run(context, _ => body(), null); }
+            }
             catch (Exception e) { failure = ExceptionDispatchInfo.Capture(e); }
             finally { Dispatcher.CurrentDispatcher.InvokeShutdown(); }
         });
-        t.SetApartmentState(ApartmentState.STA);
-        t.Start();
-        t.Join();
         failure?.Throw();
     }
 
