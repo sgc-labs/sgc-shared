@@ -162,6 +162,50 @@ public sealed class ScrollAccessGrowthTests
         host.Close();
     });
 
+    [Theory]
+    [InlineData(0.0, false)]
+    [InlineData(1.0, false)]                      // exactly one unit: not something to scroll to
+    [InlineData(1.0000000000000002, false)]       // the same, as a sum of floating point numbers can come out
+    [InlineData(1.0005, false)]
+    [InlineData(1.01, true)]                      // anything a person could see is
+    [InlineData(2.0, true)]
+    public void TheBoundaryOfTheToleranceIsExactlyOneUnitWithRoomForRounding(double overhang, bool scrolls) =>
+        Assert.Equal(scrolls, ScrollAccess.NeedsScrolling(overhang));
+
+    [Fact]
+    public void AnOverhangOfOneUnitAndAFloatingPointCrumbIsNotShownAsABarOrAStop() => Sta.Run(() =>
+    {
+        double content = Math.BitIncrement(301.0);   // one unit more than the 300 shown, and the next number after it
+        ScrollViewer viewer = Viewer(content, 300, out Window host);
+        Assert.True(viewer.ScrollableHeight > ScrollAccess.ScrollTolerance, $"{viewer.ScrollableHeight:R}: the test is only worth something if the sum really comes out above 1");
+        Assert.False(viewer.IsTabStop);
+        Assert.Equal(Visibility.Collapsed, viewer.ComputedVerticalScrollBarVisibility);
+        ((Border)viewer.Content).Height = 301.01;
+        host.UpdateLayout();
+        Assert.True(viewer.IsTabStop);
+        Assert.Equal(Visibility.Visible, viewer.ComputedVerticalScrollBarVisibility);
+        host.Close();
+    });
+
+    [Theory]
+    [InlineData(ScrollBarVisibility.Hidden)]
+    [InlineData(ScrollBarVisibility.Visible)]
+    public void AViewerThatWasGivenNoBarOrAlwaysOneKeepsWhatItWasGivenWhileItsStopStillFollowsWhatThereIsToScrollTo(ScrollBarVisibility given) => Sta.Run(() =>
+    {
+        ScrollViewer viewer = new() { Content = new Border { Height = 500 }, VerticalScrollBarVisibility = given, Height = 300, Width = 200 };
+        ScrollAccess.KeyboardReachable(viewer, "Text, scrolling text");
+        Window host = new() { Content = viewer, Width = 300, Height = 400, WindowStartupLocation = WindowStartupLocation.Manual, Left = -10000, Top = -10000, ShowActivated = false };
+        host.Show();
+        host.UpdateLayout();
+        Assert.Equal(given, viewer.VerticalScrollBarVisibility);
+        Assert.True(viewer.IsTabStop);   // there is something to scroll to, so the keyboard reaches it, bar or not
+        ((Border)viewer.Content).Height = 100;
+        host.UpdateLayout();
+        Assert.Equal(given, viewer.VerticalScrollBarVisibility);
+        Assert.False(viewer.IsTabStop);
+        host.Close();
+    });
+
     [Fact]
     public void TheScrollAreaBecomesAStopAndShowsItsBarWhenTheContentGrowsAndNotWhenItShrinksBack() => Sta.Run(() =>
     {

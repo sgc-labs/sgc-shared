@@ -22,15 +22,15 @@ public static class ElevatedFlow
     {
         ArgumentNullException.ThrowIfNull(run);
         ProgressWindow? window = null;
+        bool asked = false;   // set the moment before the helper is asked to do anything: before that, nothing can have been changed
+        ElevatedOutcome outcome;
         try
         {
             window = MakeWindow(appName);
             if (owner is { IsVisible: true }) { window.Owner = owner; }
             window.Show();
-            ElevatedOutcome outcome = await run(p => window.Dispatcher.Invoke(() => window.Step(p)), cancel);
-            if (outcome.Declined) { window.Close(); }
-            else { window.End(outcome.Result, outcome.Fix, onFix); }
-            return outcome;
+            asked = true;
+            outcome = await run(p => window.Dispatcher.Invoke(() => window.Step(p)), cancel);
         }
         catch (OperationCanceledException)
         {
@@ -39,12 +39,36 @@ public static class ElevatedFlow
         }
         catch (Exception)
         {
-            // never an unhandled exception from a button. A window that could not be made or shown (a resource that failed to load) means the run never started, so nothing was changed
-            if (window is { IsVisible: true }) { window.End(new ElevatedResult(false, ElevatedRunner.CouldNotGoAhead, Undone: true)); }
+            // Never an unhandled exception from a button, and never a claim that is not known to be true. A window that could not be made or shown (a resource that failed to
+            // load) means the helper was never asked, so nothing was changed. Once it was asked, a run that threw (the pipe broke, say) may have changed things: only "try again" is true.
+            ElevatedResult result = asked ? new ElevatedResult(false, DidNotFinish, Undone: false) : new ElevatedResult(false, ElevatedRunner.CouldNotGoAhead, Undone: true);
+            ElevatedOutcome failed = new(result, Declined: false);
+            if (window is { IsVisible: true }) { Finish(window, failed, onFix); }
             else { window?.Close(); }
-            return new ElevatedOutcome(new ElevatedResult(false, ElevatedRunner.CouldNotGoAhead, Undone: true), Declined: false);
+            return failed;
+        }
+        // The run is over and its outcome is known: a window that then fails to show it changes nothing about what the run came to, so that outcome is what is handed back.
+        if (outcome.Declined) { window.Close(); }
+        else { Finish(window, outcome, onFix); }
+        return outcome;
+    }
+
+    /// <summary>What a run that threw after the helper was asked says: not what was or was not changed, because that is not known.</summary>
+    public const string DidNotFinish = "It did not finish. Try again; if it happens again, save a support report from About.";
+
+    private static void Finish(ProgressWindow window, ElevatedOutcome outcome, Action<ElevatedFix>? onFix)
+    {
+        try { ShowEnd(window, outcome, onFix); }
+        catch (Exception)
+        {
+            // the window could not say how it ended: it is closed rather than left saying "working"
+            try { window.Close(); }
+            catch (InvalidOperationException) { /* already closing */ }
         }
     }
+
+    /// <summary>Shows how a run ended on the progress window; a test swaps it for one that fails.</summary>
+    internal static Action<ProgressWindow, ElevatedOutcome, Action<ElevatedFix>?> ShowEnd { get; set; } = (window, outcome, onFix) => window.End(outcome.Result, outcome.Fix, onFix);
 
     /// <summary>Makes the progress window; a test swaps it for one that fails.</summary>
     internal static Func<string?, ProgressWindow> MakeWindow { get; set; } = name => string.IsNullOrWhiteSpace(name) ? new() : new(name);

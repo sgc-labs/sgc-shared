@@ -80,6 +80,31 @@ public sealed class DisclosureTests
         r.Window.Close();
     });
 
+    private static IEnumerable<AutomationPeer> Tree(AutomationPeer peer)
+    {
+        foreach (AutomationPeer child in peer.GetChildren() ?? [])
+        {
+            yield return child;
+            foreach (AutomationPeer inner in Tree(child)) { yield return inner; }
+        }
+    }
+
+    [Fact]
+    public void TheHeaderSaysItsNameOnceAndHasNoTextUnderItThatSaysItAgain() => Sta.Run(() =>
+    {
+        Rig r = new();
+        AutomationPeer header = UIElementAutomationPeer.CreatePeerForElement(r.Header);
+        Assert.Equal("Learn more about this", header.GetName());
+        Assert.Null(header.GetChildren());   // its words are its name: the text inside it was a third mention
+        List<AutomationPeer> tree = [.. Tree(UIElementAutomationPeer.CreatePeerForElement(r.Window))];
+        Assert.DoesNotContain(tree, p => p.GetAutomationControlType() == AutomationControlType.Text && p.GetName() == "Learn more");   // the header's own text
+        Assert.Single(tree, p => p.IsControlElement() && p.GetAutomationControlType() == AutomationControlType.Button && p.GetName() == "Learn more about this");   // one button of that name
+        Assert.Single(tree, p => p.GetClassName() == nameof(DisclosureHeader));
+        // the expander itself is the group the header sits in (WPF makes its peer, and a style cannot replace it): issue #247 keeps that half
+        Assert.Contains(tree, p => p.GetAutomationControlType() == AutomationControlType.Group);
+        r.Window.Close();
+    });
+
     [Fact]
     public void WithoutAGivenNameTheHeaderIsNamedByItsWords() => Sta.Run(() =>
     {
