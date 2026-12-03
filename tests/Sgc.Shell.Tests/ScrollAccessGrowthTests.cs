@@ -1,0 +1,180 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 SGC Labs contributors
+using System.Windows;
+using System.Windows.Controls;
+using Sgc.TestSupport;
+
+namespace Sgc.Shell.Tests;
+
+/// <summary>What <see cref="ScrollAccess"/> does for a window: keeps it on the screen as it grows, and makes its scroll area a tab stop only when there is something to scroll to.</summary>
+public sealed class ScrollAccessGrowthTests
+{
+    /// <summary>A screen's usable area far from any real screen, so a window moved to keep inside it is never seen by anyone.</summary>
+    private static readonly Rect Area = new(-10000, -10000, 800, 500);
+
+    /// <summary>A window like About: a scroll area above a button, as tall as its content up to the screen.</summary>
+    private sealed class Probe
+    {
+        internal readonly Window Window;
+        internal readonly Border Filler = new() { Height = 60, Width = 100 };
+        internal readonly Button Footer = new() { Content = "Close", Height = 30 };
+        internal readonly ScrollViewer Scroll;
+
+        internal Probe(SizeToContent size, double left, double top)
+        {
+            Scroll = new ScrollViewer { Content = Filler, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+            Grid grid = new();
+            grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            Grid.SetRow(Footer, 1);
+            grid.Children.Add(Scroll);
+            grid.Children.Add(Footer);
+            Window = new Window
+            {
+                Content = grid,
+                SizeToContent = size,
+                ResizeMode = ResizeMode.NoResize,
+                WindowStartupLocation = WindowStartupLocation.Manual,
+                ShowActivated = false,
+                Left = left,
+                Top = top,
+                MinHeight = 100,
+                Width = size == SizeToContent.Height ? 300 : double.NaN,
+            };
+            ScrollAccess.FitToScreen(Window);
+        }
+
+        /// <summary>True when the whole window, and the button at its foot, is inside <see cref="Area"/>.</summary>
+        internal void AssertOnScreen(string when)
+        {
+            Assert.True(Window.Top >= Area.Top - 0.5, $"{when}: top {Window.Top} is above {Area.Top}");
+            Assert.True(Window.Top + Window.ActualHeight <= Area.Bottom + 0.5, $"{when}: bottom {Window.Top + Window.ActualHeight} is below {Area.Bottom}");
+            Assert.True(Window.Left >= Area.Left - 0.5, $"{when}: left {Window.Left} is left of {Area.Left}");
+            Assert.True(Window.Left + Window.ActualWidth <= Area.Right + 0.5, $"{when}: right {Window.Left + Window.ActualWidth} is right of {Area.Right}");
+            Rect foot = Footer.TransformToAncestor(Window).TransformBounds(new Rect(Footer.RenderSize));
+            Assert.True(foot.Bottom <= Window.RenderSize.Height + 0.5 && Footer.IsVisible, $"{when}: the button is cut off");
+        }
+    }
+
+    [Fact]
+    public void AWindowThatGrowsAfterItIsPlacedIsMovedUpSoItsButtonIsStillOnTheScreen() => Sta.Run(() =>
+    {
+        using IDisposable area = ScrollAccess.UseWorkArea(_ => Area);
+        Probe p = new(SizeToContent.Height, Area.Left + 100, Area.Top + 200);   // 200 below the top, as About is placed in the middle of its owner
+        p.Window.Show();
+        p.Window.UpdateLayout();
+        double placed = p.Window.Top;
+        p.AssertOnScreen("small");
+        Assert.Equal(Area.Top + 200, placed, 0.5);   // inside already: not moved
+
+        p.Filler.Height = 3000;   // the small print is opened at a big text size
+        Assert.True(Sta.Until(() => p.Window.ActualHeight > 400), "the window grew");
+        p.Window.UpdateLayout();
+        Assert.Equal(Area.Height, p.Window.ActualHeight, 1);   // as tall as the screen allows, no taller
+        p.AssertOnScreen("grown");
+        Assert.True(p.Window.Top < placed, "it was moved up");
+
+        p.Filler.Height = 60;   // and closed again
+        Assert.True(Sta.Until(() => p.Window.ActualHeight < 300), "the window shrank");
+        p.AssertOnScreen("shrunk");
+        p.Window.Close();
+    });
+
+    [Fact]
+    public void AWindowThatGrowsWiderIsMovedLeftSoItsRightEdgeIsStillOnTheScreen() => Sta.Run(() =>
+    {
+        using IDisposable area = ScrollAccess.UseWorkArea(_ => Area);
+        Probe p = new(SizeToContent.WidthAndHeight, Area.Right - 300, Area.Top);
+        p.Window.Show();
+        p.Window.UpdateLayout();
+        p.AssertOnScreen("small");
+        p.Filler.Width = 600;
+        Assert.True(Sta.Until(() => p.Window.ActualWidth > 500), "the window grew");
+        p.Window.UpdateLayout();
+        p.AssertOnScreen("wider");
+        p.Window.Close();
+    });
+
+    [Fact]
+    public void AWindowThatIsPlacedPartlyOffTheScreenIsPulledInWhenItFirstDraws() => Sta.Run(() =>
+    {
+        using IDisposable area = ScrollAccess.UseWorkArea(_ => Area);
+        Probe p = new(SizeToContent.Height, Area.Left + 100, Area.Bottom - 50);   // only its top 50 units are inside
+        p.Window.Show();
+        Assert.True(Sta.Until(() => p.Window.IsLoaded));
+        p.Window.UpdateLayout();
+        p.AssertOnScreen("placed low");
+        p.Window.Close();
+    });
+
+    [Fact]
+    public void AWindowThatGrowsSidewaysIsHeldToTheScreenItIsOn() => Sta.Run(() =>
+    {
+        using IDisposable area = ScrollAccess.UseWorkArea(_ => new Rect(Area.Left, Area.Top, 800, 300));   // a small second screen, 800 by 300
+        Probe p = new(SizeToContent.Height, Area.Left + 100, Area.Top);
+        p.Window.MaxHeight = double.PositiveInfinity;   // as a window that was made for a bigger screen (FitToScreen set the main one's)
+        p.Window.Show();
+        p.Filler.Height = 3000;
+        Assert.True(Sta.Until(() => p.Window.ActualHeight > 250), "the window grew");
+        p.Window.UpdateLayout();
+        Assert.True(p.Window.MaxHeight <= 300, $"the most it may be is {p.Window.MaxHeight}, on a screen 300 tall");
+        Assert.True(p.Window.ActualHeight <= 300.5, $"the window is {p.Window.ActualHeight} tall");
+        p.Window.Close();
+    });
+
+    [Fact]
+    public void TheScreenAWindowIsOnIsFoundFromItsHandleAndTheMainScreenIsUsedBeforeItHasOne() => Sta.Run(() =>
+    {
+        Window unshown = new();
+        Assert.Equal(SystemParameters.WorkArea, ScrollAccess.WorkAreaOf(unshown));
+        Window shown = new() { Width = 100, Height = 100, WindowStartupLocation = WindowStartupLocation.Manual, Left = -10000, Top = -10000, ShowActivated = false };
+        shown.Show();
+        Rect there = ScrollAccess.WorkAreaOf(shown);   // the real screen the window is on: a window far off every screen is on the nearest
+        Assert.True(there.Width > 300 && there.Height > 200, $"{there.Width} x {there.Height}");
+        shown.Close();
+    });
+
+    // ---- the scroll area ----
+
+    private static ScrollViewer Viewer(double contentHeight, double viewportHeight, out Window host)
+    {
+        ScrollViewer viewer = new() { Content = new Border { Height = contentHeight }, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Height = viewportHeight, Width = 200 };
+        ScrollAccess.KeyboardReachable(viewer, "Text, scrolling text");
+        host = new Window { Content = viewer, Width = 300, Height = viewportHeight + 100, WindowStartupLocation = WindowStartupLocation.Manual, Left = -10000, Top = -10000, ShowActivated = false };
+        host.Show();
+        host.UpdateLayout();
+        return viewer;
+    }
+
+    [Theory]
+    [InlineData(0.0, false)]
+    [InlineData(0.25, false)]   // the main window at 100%: 99.75% of its content in view
+    [InlineData(0.9, false)]
+    [InlineData(1.5, true)]
+    [InlineData(40.0, true)]
+    public void ARoundingErrorIsNotSomethingToScrollTo(double hidden, bool scrolls) => Sta.Run(() =>
+    {
+        ScrollViewer viewer = Viewer(300 + hidden, 300, out Window host);
+        Assert.Equal(hidden, viewer.ScrollableHeight, 0.01);   // the figures are what the test says they are
+        Assert.Equal(scrolls, viewer.IsTabStop);
+        Assert.Equal(scrolls, viewer.Focusable);
+        Assert.Equal(scrolls ? Visibility.Visible : Visibility.Collapsed, viewer.ComputedVerticalScrollBarVisibility);
+        host.Close();
+    });
+
+    [Fact]
+    public void TheScrollAreaBecomesAStopAndShowsItsBarWhenTheContentGrowsAndNotWhenItShrinksBack() => Sta.Run(() =>
+    {
+        ScrollViewer viewer = Viewer(300, 300, out Window host);
+        Assert.False(viewer.IsTabStop);
+        ((Border)viewer.Content).Height = 420;   // an opened disclosure
+        host.UpdateLayout();
+        Assert.True(viewer.IsTabStop && viewer.Focusable);
+        Assert.Equal(Visibility.Visible, viewer.ComputedVerticalScrollBarVisibility);
+        ((Border)viewer.Content).Height = 300.4;
+        host.UpdateLayout();
+        Assert.False(viewer.IsTabStop);
+        Assert.Equal(Visibility.Collapsed, viewer.ComputedVerticalScrollBarVisibility);
+        host.Close();
+    });
+}

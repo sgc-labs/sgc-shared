@@ -39,7 +39,7 @@ public static class ScrollAccess
     {
         ArgumentNullException.ThrowIfNull(window);
         window.MaxHeight = Math.Max(window.MinHeight, SystemParameters.WorkArea.Height);
-        window.SizeChanged += (_, e) => { if (e.HeightChanged) { KeepInView(window); } };
+        window.SizeChanged += (_, e) => { if (e.HeightChanged || e.WidthChanged) { KeepInView(window); } };
     }
 
     /// <summary>
@@ -57,15 +57,32 @@ public static class ScrollAccess
             if (s_workAreaOf(window) is { } given) { KeepInView(window, given); }
             return;
         }
-        if (PresentationSource.FromVisual(window) is not { } source) { return; }
+        if (OnScreenWorkArea(window) is { } area) { KeepInView(window, area); }
+    }
+
+    /// <summary>
+    /// The usable area of the screen a window is on, in the window's own units, or the main screen's while the window has none yet (it is not shown). For the
+    /// code that sizes a window to the screen it is on, not to the main one.
+    /// </summary>
+    /// <param name="window">The window.</param>
+    internal static Rect WorkAreaOf(Window window)
+    {
+        ArgumentNullException.ThrowIfNull(window);
+        if (s_workAreaOf is not null) { return s_workAreaOf(window) ?? SystemParameters.WorkArea; }
+        return OnScreenWorkArea(window) ?? SystemParameters.WorkArea;
+    }
+
+    private static Rect? OnScreenWorkArea(Window window)
+    {
+        if (PresentationSource.FromVisual(window) is not { } source) { return null; }
         IntPtr handle = new WindowInteropHelper(window).Handle;
-        if (handle == IntPtr.Zero) { return; }
+        if (handle == IntPtr.Zero) { return null; }
         MonitorInfo info = new() { Size = Marshal.SizeOf<MonitorInfo>() };
-        if (!NativeMethods.GetMonitorInfo(NativeMethods.MonitorFromWindow(handle, 2), ref info)) { return; }   // 2: the nearest screen
+        if (!NativeMethods.GetMonitorInfo(NativeMethods.MonitorFromWindow(handle, 2), ref info)) { return null; }   // 2: the nearest screen
         System.Windows.Media.Matrix toUnits = source.CompositionTarget.TransformFromDevice;
         Point topLeft = toUnits.Transform(new Point(info.Work.Left, info.Work.Top));
         Point bottomRight = toUnits.Transform(new Point(info.Work.Right, info.Work.Bottom));
-        KeepInView(window, new Rect(topLeft, bottomRight));
+        return new Rect(topLeft, bottomRight);
     }
 
     /// <summary>For the tests: where the usable area of the screen is, so that a window can be tested at the bottom of a screen that is not there.</summary>
@@ -92,9 +109,14 @@ public static class ScrollAccess
     {
         double top = window.Top;
         double height = window.ActualHeight;
+        double left = window.Left;
+        double width = window.ActualWidth;
         if (double.IsNaN(top) || double.IsNaN(height) || top < workArea.Top || top >= workArea.Bottom) { return; }
-        if (top + height <= workArea.Bottom + 0.5) { return; }
-        window.Top = Math.Max(workArea.Top, workArea.Bottom - height);
+        if (window.MaxHeight > workArea.Height) { window.MaxHeight = Math.Max(window.MinHeight, workArea.Height); }   // the screen it is on, which may be smaller than the main one
+        if (top + height > workArea.Bottom + 0.5) { window.Top = Math.Max(workArea.Top, workArea.Bottom - height); }
+        // and the same sideways, for a window that grows wider; one that is not on the screen at its left edge is deliberately elsewhere
+        if (double.IsNaN(left) || double.IsNaN(width) || left < workArea.Left || left >= workArea.Right) { return; }
+        if (left + width > workArea.Right + 0.5) { window.Left = Math.Max(workArea.Left, workArea.Right - width); }
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -127,10 +149,60 @@ public static class ScrollAccess
         internal static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
     }
 
+    /// <summary>
+    /// How much of a scroll viewer's content may be out of view before it counts as something to scroll to, in device-independent units. Layout rounds
+    /// to whole pixels, so a viewer that holds everything can still report a fraction of a pixel to scroll (the main window showed a scroll bar for
+    /// about 1 px at 100%); a tab stop and a scroll bar for that would be noise. A whole unit hides at most a line's descender, never a word.
+    /// </summary>
+    internal const double ScrollTolerance = 1.0;
+
     private static void Update(ScrollViewer viewer)
     {
-        bool scrolls = viewer.ScrollableHeight > 0;
+        bool scrolls = viewer.ScrollableHeight > ScrollTolerance;
         viewer.Focusable = scrolls;
         viewer.IsTabStop = scrolls;
+        // the scroll bar follows the same rule: WPF's own "Auto" draws one for a fraction of a pixel (the wheel still works when it is hidden)
+        if (viewer.VerticalScrollBarVisibility is ScrollBarVisibility.Auto or ScrollBarVisibility.Hidden)
+        {
+            viewer.VerticalScrollBarVisibility = scrolls ? ScrollBarVisibility.Auto : ScrollBarVisibility.Hidden;
+        }
+    }
+
+    /// <summary>
+    /// Set to true on an expander to bring it into view when it is opened: a disclosure near the foot of a scrolling window opens below the fold, where
+    /// the person who pressed it (and a screen reader's focus) finds nothing new. The header stays in view with the first of what it holds.
+    /// </summary>
+    public static readonly DependencyProperty RevealWhenOpenedProperty =
+        DependencyProperty.RegisterAttached("RevealWhenOpened", typeof(bool), typeof(ScrollAccess), new PropertyMetadata(false, OnRevealChanged));
+
+    /// <summary>Whether the expander brings itself into view when opened.</summary>
+    /// <param name="element">The expander.</param>
+    public static bool GetRevealWhenOpened(DependencyObject element)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        return (bool)element.GetValue(RevealWhenOpenedProperty);
+    }
+
+    /// <summary>Makes the expander bring itself into view when it is opened (or not).</summary>
+    /// <param name="element">The expander.</param>
+    /// <param name="value">True to reveal.</param>
+    public static void SetRevealWhenOpened(DependencyObject element, bool value)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        element.SetValue(RevealWhenOpenedProperty, value);
+    }
+
+    private static void OnRevealChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not Expander expander) { return; }
+        expander.Expanded -= Reveal;
+        if ((bool)e.NewValue) { expander.Expanded += Reveal; }
+    }
+
+    private static void Reveal(object sender, RoutedEventArgs e)
+    {
+        Expander expander = (Expander)sender;
+        // after the content has been measured, or there is nothing yet to scroll to
+        _ = expander.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () => expander.BringIntoView());
     }
 }
