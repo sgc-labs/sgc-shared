@@ -1,15 +1,19 @@
 version: 2
+# monthly, grouped: each pull request is a Windows build, and the private repository has few minutes a month (#147); security updates still come at once
 updates:
   # the pinned actions in .github/workflows
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
-      interval: "weekly"
+      interval: "monthly"
+    groups:
+      actions:
+        patterns: ["*"]
   # the .NET projects' packages (issue #40), grouped so related updates arrive together
   - package-ecosystem: "nuget"
     directory: "/"
     schedule:
-      interval: "weekly"
+      interval: "monthly"
     groups:
       test-tools:
         patterns: ["xunit*", "Microsoft.NET.Test.Sdk", "coverlet*"]
@@ -25,7 +29,10 @@ updates:
   - package-ecosystem: "gomod"
     directory: "/snowflake/host"
     schedule:
-      interval: "weekly"
+      interval: "monthly"
+    groups:
+      go-modules:
+        patterns: ["*"]
     ignore:
       # newer webrtc and ice do not compile with the proxy library, which hands webrtc a pion transport v4 network: they come with the library's own update (#217); security updates are still proposed
       - dependency-name: "github.com/pion/webrtc/v4"
