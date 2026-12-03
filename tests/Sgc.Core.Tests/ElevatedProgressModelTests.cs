@@ -15,6 +15,33 @@ public sealed class ElevatedProgressModelTests
     }
 
     [Fact]
+    public void AReasonOfElevenWordsOrFewerIsOnShowWholeAndALongerOneIsAShortLineWithTheWholeBehindIt()
+    {
+        ElevatedProgressModel shortOne = new();
+        shortOne.End(new ElevatedResult(false, ElevatedRunner.PutBack, true));
+        Assert.Equal((ElevatedRunner.PutBack, null), (shortOne.OnShow, shortOne.Detail));
+        Assert.Equal(11, ElevatedProgressModel.Words(ElevatedRunner.PutBack));
+        string twelve = "One two three four five six seven eight nine ten eleven twelve.";
+        ElevatedProgressModel longOne = new();
+        longOne.End(new ElevatedResult(false, twelve, true));
+        Assert.Equal((ElevatedProgressModel.NothingChangedLine, twelve), (longOne.OnShow, longOne.Detail));
+        Assert.Equal(twelve, longOne.Say);                      // the reason itself is still what the model says
+        ElevatedProgressModel part = new();
+        part.End(new ElevatedResult(false, twelve, false));      // not every step was put back: the short line never says nothing changed
+        Assert.Equal(ElevatedProgressModel.PartDoneLine, part.OnShow);
+    }
+
+    [Fact]
+    public void AStepIsOnShowAsItIsAndAnEndedRunIsNotAStep()
+    {
+        ElevatedProgressModel m = new();
+        m.Step(new ElevatedProgress(1, 2, "Looking for the list of countries"));
+        Assert.Equal(("Looking for the list of countries", null), (m.OnShow, m.Detail));
+        m.End(new ElevatedResult(true, null, false));
+        Assert.Equal((ElevatedProgressModel.DoneSentence, null), (m.OnShow, m.Detail));
+    }
+
+    [Fact]
     public void ALineSayingWhatIsHappeningHasNoFullStopAndAResultHasOne()
     {
         // one rule for this window (#181, item 27): what is happening now is a short line with no full stop; what the run came to is a sentence with one

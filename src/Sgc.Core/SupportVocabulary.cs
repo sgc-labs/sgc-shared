@@ -38,7 +38,7 @@ public enum SupportStep
     /// <summary>"Checking your computer".</summary>
     CheckPc,
 
-    /// <summary>"Looking for the list of which country each visitor is in".</summary>
+    /// <summary>"Looking for the list of countries".</summary>
     FindLists,
 
     /// <summary>"Setting up the proxy".</summary>
@@ -95,7 +95,7 @@ public enum SupportStep
     /// <summary>"Looking for a newer list of countries".</summary>
     FindNewerLists,
 
-    /// <summary>"Stopping the proxy for a moment, if it is running".</summary>
+    /// <summary>"Stopping sharing for a moment, if needed".</summary>
     StopProxy,
 
     /// <summary>"Saving the list of countries".</summary>
@@ -249,7 +249,7 @@ public static class SupportVocabulary
     private static readonly FrozenDictionary<string, SupportStep> Steps = new Dictionary<string, SupportStep>(StringComparer.Ordinal)
     {
         ["Checking your computer"] = SupportStep.CheckPc,
-        ["Looking for the list of which country each visitor is in"] = SupportStep.FindLists,
+        ["Looking for the list of countries"] = SupportStep.FindLists,
         ["Setting up sharing"] = SupportStep.MakeService,
         ["Setting up its record of what happens"] = SupportStep.MakeEventSource,
         ["Putting its files in their own folder"] = SupportStep.MakeFolder,
@@ -268,7 +268,7 @@ public static class SupportVocabulary
         ["Setting whether it starts with Windows"] = SupportStep.SetStartType,
         ["Making Puddle Jumper use them"] = SupportStep.ApplySettings,
         ["Looking for a newer list of countries"] = SupportStep.FindNewerLists,
-        ["Stopping sharing for a moment, if it is running"] = SupportStep.StopProxy,
+        ["Stopping sharing for a moment, if needed"] = SupportStep.StopProxy,
         ["Saving the list of countries"] = SupportStep.SaveLists,
         ["Telling Puddle Jumper to use it"] = SupportStep.UseLists,
         ["Starting sharing again, if it was running"] = SupportStep.RestartProxy,

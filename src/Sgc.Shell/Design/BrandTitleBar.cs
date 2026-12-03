@@ -30,9 +30,41 @@ public static class BrandTitleBar
     internal const int Edge = 0x37302B;
 
     /// <summary>Whether this Windows can colour a title bar.</summary>
-    public static bool IsSupported => Environment.OSVersion.Version.Build >= FirstBuildWithCaptionColours;
+    public static bool IsSupported => s_supported ?? Environment.OSVersion.Version.Build >= FirstBuildWithCaptionColours;
 
-    /// <summary>Colours the window's title bar now (or as soon as it has a handle), and again each time <see cref="BrandTheme"/> says the mode changed.</summary>
+    /// <summary>For the tests: whether this Windows is taken to colour a title bar, whatever the build, and who is told each attribute set (on this thread).</summary>
+    [ThreadStatic]
+    private static bool? s_supported;
+
+    [ThreadStatic]
+    private static List<(IntPtr Window, int Attribute, int Value, int Result)>? s_set;
+
+    /// <summary>Records every title bar attribute set on this thread, and takes the title bar as colourable on any build, until the returned object is disposed.</summary>
+    internal static IDisposable Watch(List<(IntPtr Window, int Attribute, int Value, int Result)> into)
+    {
+        ArgumentNullException.ThrowIfNull(into);
+        (bool? supported, List<(IntPtr, int, int, int)>? set) = (s_supported, s_set);
+        (s_supported, s_set) = (true, into);
+        return new Undo(() => (s_supported, s_set) = (supported, set));
+    }
+
+    internal const int AttributeUseImmersiveDarkMode = UseImmersiveDarkMode;
+
+    internal const int AttributeBorderColor = BorderColor;
+
+    internal const int AttributeCaptionColor = CaptionColor;
+
+    internal const int AttributeTextColor = TextColor;
+
+    /// <summary>The colour Windows is told to use for "its own" (high contrast).</summary>
+    internal const int Default = ColorDefault;
+
+    private sealed class Undo(Action undo) : IDisposable
+    {
+        public void Dispose() => undo();
+    }
+
+    /// <summary>Colours the window's title bar now (or as soon as it has a handle). It does this once: a window that stays open while high contrast is switched on or off calls it again (About and the progress window do).</summary>
     /// <param name="window">The window.</param>
     /// <param name="mode">The set the window wears: high contrast gets Windows' own title bar.</param>
     /// <param name="hideTitle">True when the window's own <see cref="BrandHeader"/> already says the name, so the title bar's text is drawn in the bar's colour (the window keeps its Title for the taskbar and screen readers).</param>
@@ -54,7 +86,13 @@ public static class BrandTitleBar
         else { window.SourceInitialized += (_, _) => Set(); }
     }
 
-    private static int Dwm(IntPtr window, int attribute, int value) => NativeMethods.DwmSetWindowAttribute(window, attribute, ref value, sizeof(int));
+    private static int Dwm(IntPtr window, int attribute, int value)
+    {
+        int asked = value;
+        int result = NativeMethods.DwmSetWindowAttribute(window, attribute, ref value, sizeof(int));
+        s_set?.Add((window, attribute, asked, result));
+        return result;
+    }
 
     private static class NativeMethods
     {

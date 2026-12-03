@@ -174,17 +174,120 @@ public sealed class ProgressWindowTests
         w.End(new ElevatedResult(true, null, false));
         System.Windows.Automation.Peers.AutomationPeer done = System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(w.AHero);
         Assert.Equal("Done", done.GetName());
-        Assert.Equal("Working", done.GetItemStatus());
+        Assert.Equal("Finished", done.GetItemStatus());         // what ended: not "Working", which says the opposite of a window that has stopped
         w.Close();
         var failed = new ProgressWindow();
         Looks.ShowOutOfSight(failed);
         failed.End(new ElevatedResult(false, "It did not work.", true));
         System.Windows.Automation.Peers.AutomationPeer notDone = System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(failed.AHero);
         Assert.Equal("It did not finish", notDone.GetName());
-        Assert.Equal("Not working", notDone.GetItemStatus());   // the diamond is a picture: the level is said in words
+        Assert.Equal("Not finished", notDone.GetItemStatus());   // the diamond is a picture: the state is said in words, and not as "Not working", which a person takes for the app being broken
         Assert.Equal(System.Windows.Automation.AutomationLiveSetting.Polite, System.Windows.Automation.AutomationProperties.GetLiveSetting(failed.AHero));
         Assert.Equal(System.Windows.Automation.AutomationLiveSetting.Polite, System.Windows.Automation.AutomationProperties.GetLiveSetting(failed.ASay));
         failed.Close();
+    });
+
+    // ---- the end of a run is always told to a screen reader (the sentence is hidden on success, and what is hidden is not in what a screen reader sees) ----
+
+    [Fact]
+    public void TheEndOfASuccessfulRunIsAnnouncedOnceByTheStatementAfterItIsOnShow() => Sta.Run(() =>
+    {
+        var w = new ProgressWindow("Puddle Jumper");
+        Looks.ShowOutOfSight(w);
+        w.Step(new ElevatedProgress(1, 2, "Setting the speed limit"));
+        List<UIElement> heard = [];
+        UIElement onShow = new System.Windows.Controls.Border();   // marks the moment the statement appears among what is heard
+        w.AHero.IsVisibleChanged += (_, _) => heard.Add(onShow);
+        using (LiveRegion.Watch(heard))
+        {
+            w.End(new ElevatedResult(true, null, false));
+        }
+        Assert.Equal(1, heard.Count(e => ReferenceEquals(e, w.AHero)));          // told once, not never and not twice
+        Assert.True(heard.IndexOf(onShow) >= 0 && heard.IndexOf(onShow) < heard.IndexOf(w.AHero), "announced before it was on show: an element that is not shown is not in what a screen reader sees");
+        Assert.True(w.AHero.IsVisible);
+        Assert.Equal("Done", System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(w.AHero).GetName());   // and what it says is "Done"
+        Assert.False(w.AHero.Breathes);                                             // nothing goes on any more: the gate's halo is still
+        w.Close();
+    });
+
+    [Fact]
+    public void TheEndOfAFailedRunIsAnnouncedWithItsReasonAfterIt() => Sta.Run(() =>
+    {
+        var w = new ProgressWindow("Puddle Jumper");
+        Looks.ShowOutOfSight(w);
+        List<UIElement> heard = [];
+        using (LiveRegion.Watch(heard))
+        {
+            w.End(new ElevatedResult(false, ElevatedRunner.PutBack, true));
+        }
+        Assert.Equal(1, heard.Count(e => ReferenceEquals(e, w.AHero)));
+        Assert.Equal(1, heard.Count(e => ReferenceEquals(e, w.ASay)));
+        Assert.True(heard.IndexOf(w.AHero) < heard.IndexOf(w.ASay), "what it is, then why");
+        Assert.True(w.ASay.IsVisible);
+        Assert.Equal(ElevatedRunner.PutBack, System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(w.ASay).GetName());
+        w.Close();
+    });
+
+    [Fact]
+    public void EachStepIsAnnouncedOnceAndNothingIsHeardTwiceWhenTheEndIsReportedAgain() => Sta.Run(() =>
+    {
+        var w = new ProgressWindow();
+        Looks.ShowOutOfSight(w);
+        List<UIElement> heard = [];
+        using (LiveRegion.Watch(heard))
+        {
+            w.Step(new ElevatedProgress(1, 3, "First"));
+            w.Step(new ElevatedProgress(1, 3, "First"));      // the same again: nothing new to say
+            w.Step(new ElevatedProgress(2, 3, "Second"));
+            w.End(new ElevatedResult(true, null, false));
+            w.End(new ElevatedResult(true, null, false));     // a second end changes nothing and says nothing
+        }
+        Assert.Equal(1, heard.Count(e => ReferenceEquals(e, w.AHero)));
+        Assert.Equal(3, heard.Count(e => ReferenceEquals(e, w.ASay)));   // First, Second, Done.
+        w.Close();
+    });
+
+    // ---- a reason longer than the window's word budget sits behind a closed "Learn more" ----
+
+    [Fact]
+    public void AShortReasonIsShownWholeAndAnythingLongerSitsBehindAClosedLearnMore() => Sta.Run(() =>
+    {
+        var shortOne = new ProgressWindow();
+        Looks.ShowOutOfSight(shortOne);
+        shortOne.End(new ElevatedResult(false, ElevatedRunner.PutBack, true));
+        Assert.Equal(ElevatedRunner.PutBack, shortOne.ASay.Text);
+        Assert.False(shortOne.AMore.IsVisible);
+        shortOne.Close();
+
+        string whole = ElevatedLauncher.NotProtected;                 // 33 words
+        var longOne = new ProgressWindow();
+        Looks.ShowOutOfSight(longOne);
+        longOne.End(new ElevatedResult(false, whole, true));
+        Assert.Equal(ElevatedProgressModel.NothingChangedLine, longOne.ASay.Text);   // what matters most, true of every such reason
+        Assert.True(longOne.AMore.IsVisible);
+        Assert.False(longOne.AMore.IsExpanded);
+        Assert.False(longOne.AWhy.IsVisible);                           // closed: not on show
+        Assert.Equal(whole, longOne.AWhy.Text);                         // and all of it is behind it
+        longOne.AMore.IsExpanded = true;
+        longOne.UpdateLayout();
+        Assert.True(longOne.AWhy.IsVisible);
+        longOne.Close();
+
+        var partly = new ProgressWindow();
+        partly.End(new ElevatedResult(false, ElevatedRunner.NotAllPutBack, false));
+        Assert.Equal(ElevatedProgressModel.PartDoneLine, partly.ASay.Text);   // not every change was put back: the line says so, it never says "nothing was changed"
+        Assert.Equal(ElevatedRunner.NotAllPutBack, partly.AWhy.Text);
+        partly.Close();
+    });
+
+    [Fact]
+    public void AScreenReaderIsToldTheWholeReasonWhateverIsOnShow() => Sta.Run(() =>
+    {
+        var w = new ProgressWindow();
+        Looks.ShowOutOfSight(w);
+        w.End(new ElevatedResult(false, ElevatedLauncher.NotProtected, true));
+        Assert.Equal(ElevatedLauncher.NotProtected, System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(w.ASay).GetName());
+        w.Close();
     });
 
     [Theory]

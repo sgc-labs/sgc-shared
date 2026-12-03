@@ -6,7 +6,7 @@
         Title="Working" Width="440" SizeToContent="Height" MinHeight="150" ResizeMode="NoResize" WindowStartupLocation="CenterOwner"
         Style="{DynamicResource Brand.Style.Window}" ShowInTaskbar="False">
     <!-- The family's progress window (issue 230, docs\design\puddle-jumper-design.md section 11.4). Working: the step in one sentence and a hairline bar, no
-         button (nothing the keyboard could do). Done or not finished: the state's emblem and one statement, the reason under it, and the footer with Close
+         button (nothing the keyboard could do). Done or not finished: the state's emblem and one statement, the reason under it (a long one as one short line, with the whole reason behind a closed Learn more), and the footer with Close
          (and Fix it when the helper offers one). It grows with what it says (a long reason on a small screen scrolls rather than being cut off). Close is
          the only way out once the run ends: Enter and Esc both press it and it takes the keyboard. Every style is a dynamic resource: an app that holds the
          family's look has it already, and for one that does not the window is given it in code. -->
@@ -20,6 +20,11 @@
                 <!-- the end of the run: a shape as well as a colour (circle: done, diamond: it did not finish), told to a screen reader as it appears -->
                 <d:StatusHero x:Name="AHero" Style="{DynamicResource Brand.Style.Hero}" Margin="0,0,0,24" Visibility="Collapsed" />
                 <TextBlock x:Name="ASay" Style="{DynamicResource Brand.Style.Text.Subtitle}" AutomationProperties.LiveSetting="Polite" />
+                <!-- A reason too long to be on show (ElevatedProgressModel.Detail): the line above is the short one, and the whole reason is here, closed until opened. -->
+                <Expander x:Name="AMore" Header="Learn more" Style="{DynamicResource Brand.Style.Disclosure}" Margin="0,12,0,0" HorizontalAlignment="Center"
+                          AutomationProperties.Name="Learn more" Visibility="Collapsed">
+                    <TextBlock x:Name="AWhy" Style="{DynamicResource Brand.Style.Text.Body}" TextAlignment="Center" HorizontalAlignment="Center" />
+                </Expander>
                 <ProgressBar x:Name="ABar" Style="{DynamicResource Brand.Style.ProgressBar}" Margin="0,16,0,0" AutomationProperties.Name="Progress" />
             </StackPanel>
         </ScrollViewer>
