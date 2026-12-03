@@ -247,6 +247,32 @@ public sealed class ProgressWindowTests
         w.Close();
     });
 
+    // ---- the title bar ----
+
+    [Fact]
+    public void TheTitleBarIsTheBrandsSurfaceWithItsTitleShownAndFollowsHighContrastWhileTheWindowIsOpen() => Sta.Run(() =>
+    {
+        List<(IntPtr Window, int Attribute, int Value, int Result)> set = [];
+        using IDisposable watch = BrandTitleBar.Watch(set);
+        using IDisposable off = Contrast.Force(false);
+        var w = new ProgressWindow("Puddle Jumper");
+        Looks.ShowOutOfSight(w);
+        IntPtr handle = new System.Windows.Interop.WindowInteropHelper(w).Handle;
+        int Last(int attribute) => set.Last(s => s.Window == handle && s.Attribute == attribute).Value;
+        Assert.Equal(BrandTitleBar.Surface, Last(BrandTitleBar.AttributeCaptionColor));
+        Assert.Equal(BrandTitleBar.Text, Last(BrandTitleBar.AttributeTextColor));          // no band of its own: the title bar says whose window it is
+        using (Contrast.Force(true))
+        {
+            System.Reflection.FieldInfo field = typeof(SystemParameters).GetField(nameof(SystemParameters.StaticPropertyChanged), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+            Delegate mine = Assert.Single(((Delegate)field.GetValue(null)!).GetInvocationList(), d => ReferenceEquals(d.Target, w));
+            _ = mine.DynamicInvoke(null, new System.ComponentModel.PropertyChangedEventArgs(nameof(SystemParameters.HighContrast)));
+            Assert.True(Sta.Until(() => Last(BrandTitleBar.AttributeCaptionColor) == BrandTitleBar.Default, TimeSpan.FromSeconds(5)), "the title bar was not given back to Windows");
+            Assert.Equal(BrandTitleBar.Default, Last(BrandTitleBar.AttributeTextColor));
+        }
+        w.Close();
+        Assert.DoesNotContain(((Delegate)typeof(SystemParameters).GetField(nameof(SystemParameters.StaticPropertyChanged), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null)!)?.GetInvocationList() ?? [], d => ReferenceEquals(d.Target, w));   // and it stops listening when it closes
+    });
+
     // ---- a reason longer than the window's word budget sits behind a closed "Learn more" ----
 
     [Fact]
