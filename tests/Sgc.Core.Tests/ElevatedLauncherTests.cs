@@ -303,8 +303,9 @@ public sealed class ElevatedLauncherTests
     [Fact]
     public async Task AHelperThatStopsAnsweringAfterItBeganIsNotSaidToHaveChangedNothing()
     {
+        // the silence allowed is long enough for a loaded build machine to connect and say its first words (400 ms was not); the helper then stays silent for longer than that
         BeginsThenSilentStarter starter = new();
-        ElevatedOutcome o = await ElevatedLauncher.RunAsync("helper.exe", "fake-op", NoArgs, starter, _ => { }, CancellationToken.None, checkFolder: _ => null, peers: HelperPeers, silentWithin: TimeSpan.FromMilliseconds(400), canApproveItself: () => true);
+        ElevatedOutcome o = await ElevatedLauncher.RunAsync("helper.exe", "fake-op", NoArgs, starter, _ => { }, CancellationToken.None, checkFolder: _ => null, peers: HelperPeers, silentWithin: TimeSpan.FromSeconds(3), canApproveItself: () => true);
         Assert.Equal(ElevatedLauncher.LostTouch, o.Result.Reason);
         Assert.False(o.Result.Undone);   // after a step has begun nobody can say it was all put back
         Assert.DoesNotContain("nothing was changed", o.Result.Reason, StringComparison.OrdinalIgnoreCase);
@@ -320,7 +321,7 @@ public sealed class ElevatedLauncherTests
                 await client.ConnectAsync(cancel);
                 _ = await ElevatedPipe.ReadLineAsync(client, cancel);
                 await ElevatedPipe.WriteLineAsync(client, ElevatedMessage.ToLine(new ElevatedProgress(1, 2, "Doing the first thing")), cancel);
-                await Task.Delay(TimeSpan.FromSeconds(3), CancellationToken.None);
+                await Task.Delay(TimeSpan.FromSeconds(20), CancellationToken.None);
             }, CancellationToken.None);
             return Task.FromResult(true);
         }
@@ -360,7 +361,7 @@ public sealed class ElevatedLauncherTests
     public async Task AHelperThatGoesSilentIsGivenUpOnWithAPlainSentence()
     {
         SilentStarter starter = new();
-        ElevatedOutcome o = await ElevatedLauncher.RunAsync("helper.exe", "fake-op", NoArgs, starter, _ => { }, CancellationToken.None, checkFolder: _ => null, canApproveItself: () => true, peers: HelperPeers, silentWithin: TimeSpan.FromMilliseconds(400));
+        ElevatedOutcome o = await ElevatedLauncher.RunAsync("helper.exe", "fake-op", NoArgs, starter, _ => { }, CancellationToken.None, checkFolder: _ => null, canApproveItself: () => true, peers: HelperPeers, silentWithin: TimeSpan.FromSeconds(3));
         Assert.False(o.Result.Done);
         Assert.Equal(ElevatedLauncher.NoAnswer, o.Result.Reason);
     }
@@ -375,7 +376,7 @@ public sealed class ElevatedLauncherTests
                 await using System.IO.Pipes.NamedPipeClientStream client = ElevatedPipe.CreateClient(pipeName);
                 await client.ConnectAsync(cancel);
                 _ = await ElevatedPipe.ReadLineAsync(client, cancel);
-                await Task.Delay(TimeSpan.FromSeconds(3), CancellationToken.None);
+                await Task.Delay(TimeSpan.FromSeconds(20), CancellationToken.None);
             }, CancellationToken.None);
             return Task.FromResult(true);
         }
