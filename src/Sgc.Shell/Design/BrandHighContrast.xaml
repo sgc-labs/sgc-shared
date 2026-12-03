@@ -1,0 +1,56 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later
+     Copyright (C) 2026 SGC Labs contributors
+     The family's tokens in a Windows high contrast theme (same keys as BrandLight.xaml): every colour is one of Windows' own system colours and
+     none is written here. The brand colours are gone (the header is the window's own colours with a line under it); the states differ by shape. -->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+    <!-- surfaces -->
+    <SolidColorBrush x:Key="Brand.Window" Color="{DynamicResource {x:Static SystemColors.WindowColorKey}}" />
+    <SolidColorBrush x:Key="Brand.Card" Color="{DynamicResource {x:Static SystemColors.WindowColorKey}}" />
+    <SolidColorBrush x:Key="Brand.Well" Color="{DynamicResource {x:Static SystemColors.WindowColorKey}}" />
+    <SolidColorBrush x:Key="Brand.Header" Color="{DynamicResource {x:Static SystemColors.WindowColorKey}}" />
+    <SolidColorBrush x:Key="Brand.HeaderRim" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
+    <SolidColorBrush x:Key="Brand.HeaderHover" Color="{DynamicResource {x:Static SystemColors.WindowColorKey}}" />
+
+    <!-- text -->
+    <SolidColorBrush x:Key="Brand.Text" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
+    <SolidColorBrush x:Key="Brand.TextSecondary" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
+    <SolidColorBrush x:Key="Brand.TextDisabled" Color="{DynamicResource {x:Static SystemColors.GrayTextColorKey}}" />
+    <SolidColorBrush x:Key="Brand.HeaderText" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
+    <SolidColorBrush x:Key="Brand.HeaderMuted" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
+    <SolidColorBrush x:Key="Brand.AccentText" Color="{DynamicResource {x:Static SystemColors.HotTrackColorKey}}" />
+    <SolidColorBrush x:Key="Brand.DangerText" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
+
+    <!-- action -->
+    <SolidColorBrush x:Key="Brand.Accent" Color="{DynamicResource {x:Static SystemColors.HighlightColorKey}}" />
+    <SolidColorBrush x:Key="Brand.AccentHover" Color="{DynamicResource {x:Static SystemColors.HighlightColorKey}}" />
+    <SolidColorBrush x:Key="Brand.AccentPressed" Color="{DynamicResource {x:Static SystemColors.HighlightColorKey}}" />
+    <SolidColorBrush x:Key="Brand.OnAccent" Color="{DynamicResource {x:Static SystemColors.HighlightTextColorKey}}" />
+    <SolidColorBrush x:Key="Brand.Focus" Color="{DynamicResource {x:Static SystemColors.HighlightColorKey}}" />
+    <SolidColorBrush x:Key="Brand.Ring" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
+
+    <!-- lines -->
+    <SolidColorBrush x:Key="Brand.Border" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
+    <SolidColorBrush x:Key="Brand.BorderControl" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
+    <SolidColorBrush x:Key="Brand.KnobOn" Color="{DynamicResource {x:Static SystemColors.HighlightTextColorKey}}" />
+    <SolidColorBrush x:Key="Brand.KnobOff" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
+
+    <!-- the four states: in high contrast only the shape tells them apart -->
+    <SolidColorBrush x:Key="Brand.Good" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
+    <SolidColorBrush x:Key="Brand.Paused" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
+    <SolidColorBrush x:Key="Brand.Warning" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
+    <SolidColorBrush x:Key="Brand.Problem" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
+    <SolidColorBrush x:Key="Brand.GoodTint" Color="Transparent" />
+    <SolidColorBrush x:Key="Brand.PausedTint" Color="Transparent" />
+    <SolidColorBrush x:Key="Brand.WarningTint" Color="Transparent" />
+    <SolidColorBrush x:Key="Brand.ProblemTint" Color="Transparent" />
+
+    <!-- no brand colours: the hairline is one line in the text colour -->
+    <SolidColorBrush x:Key="Brand.Blue" Color="{DynamicResource {x:Static SystemColors.HighlightColorKey}}" />
+    <SolidColorBrush x:Key="Brand.Orange" Color="{DynamicResource {x:Static SystemColors.HighlightColorKey}}" />
+    <SolidColorBrush x:Key="Brand.Hairline" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
+    <SolidColorBrush x:Key="Brand.Star" Color="Transparent" />
+
+    <sys:Double x:Key="Brand.ShadowOpacity">0</sys:Double>
+</ResourceDictionary>

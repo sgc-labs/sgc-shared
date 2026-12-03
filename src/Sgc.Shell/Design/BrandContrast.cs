@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 SGC Labs contributors
+using System.Windows.Media;
+
+namespace Sgc.Shell.Design;
+
+/// <summary>One colour used over another, and the contrast it must have (WCAG 2.2): 4.5 to 1 for text, 3 to 1 for the shapes a person needs to see.</summary>
+/// <param name="Foreground">The token that is drawn (without the <c>Brand.</c> prefix).</param>
+/// <param name="Background">The token it is drawn on.</param>
+/// <param name="Minimum">The least ratio allowed.</param>
+/// <param name="Use">What the pairing is for.</param>
+public sealed record BrandPairing(string Foreground, string Background, double Minimum, string Use);
+
+/// <summary>
+/// The pairings of the design system and the arithmetic that checks them, in one place so the tests and the design document's table (which is
+/// generated from the same tokens) can never disagree. High contrast has none of its own: its colours are Windows' and checked by Windows.
+/// </summary>
+public static class BrandContrast
+{
+    /// <summary>The least ratio for text.</summary>
+    public const double Text = 4.5;
+
+    /// <summary>The least ratio for a shape a person must see (an edge, a state, a focus ring).</summary>
+    public const double Shape = 3.0;
+
+    /// <summary>Every pairing the design uses, for the light and the dark sets alike.</summary>
+    public static IReadOnlyList<BrandPairing> Pairings { get; } =
+    [
+        new("Text", "Window", Text, "body text on the window"),
+        new("Text", "Card", Text, "body text on a card"),
+        new("Text", "Well", Text, "text in a sunken area"),
+        new("TextSecondary", "Window", Text, "notes and units on the window"),
+        new("TextSecondary", "Card", Text, "notes and units on a card"),
+        new("TextSecondary", "Well", Text, "notes in a sunken area"),
+        new("AccentText", "Window", Text, "quiet buttons and Learn more on the window"),
+        new("AccentText", "Card", Text, "quiet buttons and Learn more on a card"),
+        new("DangerText", "Window", Text, "removal buttons on the window"),
+        new("DangerText", "Card", Text, "removal buttons on a card"),
+        new("OnAccent", "Accent", Text, "primary button label"),
+        new("OnAccent", "AccentHover", Text, "primary button label, hovered"),
+        new("OnAccent", "AccentPressed", Text, "primary button label, pressed"),
+        new("HeaderText", "Header", Text, "the name in the brand header"),
+        new("HeaderMuted", "Header", Text, "header links"),
+        new("Accent", "Window", Shape, "primary button and switch on the window"),
+        new("Accent", "Card", Shape, "primary button and switch on a card"),
+        new("BorderControl", "Window", Shape, "edge of a control on the window"),
+        new("BorderControl", "Card", Shape, "edge of a control on a card"),
+        new("BorderControl", "Well", Shape, "edge of a control in a sunken area"),
+        new("Focus", "Window", Shape, "keyboard focus ring on the window"),
+        new("Focus", "Card", Shape, "keyboard focus ring on a card"),
+        new("Good", "Window", Shape, "working shape on the window"),
+        new("Good", "Card", Shape, "working shape on a card"),
+        new("Paused", "Window", Shape, "not helping shape on the window"),
+        new("Paused", "Card", Shape, "not helping shape on a card"),
+        new("Warning", "Window", Shape, "warning shape on the window"),
+        new("Warning", "Card", Shape, "warning shape on a card"),
+        new("Problem", "Window", Shape, "not working shape on the window"),
+        new("Problem", "Card", Shape, "not working shape on a card"),
+        new("KnobOn", "Accent", Shape, "switch knob when on"),
+        new("KnobOff", "Well", Shape, "switch knob when off, in a sunken area"),
+        new("KnobOff", "Card", Shape, "switch knob when off, on a card"),
+        new("Blue", "Header", Shape, "the hairline's blue end on the header"),
+        new("Orange", "Header", Shape, "the hairline's orange end on the header"),
+    ];
+
+    /// <summary>The WCAG contrast ratio of two opaque colours, 1 to 21.</summary>
+    /// <param name="a">One colour.</param>
+    /// <param name="b">The other.</param>
+    public static double Ratio(Color a, Color b)
+    {
+        double la = Luminance(a), lb = Luminance(b);
+        return (Math.Max(la, lb) + 0.05) / (Math.Min(la, lb) + 0.05);
+    }
+
+    private static double Luminance(Color c)
+    {
+        static double Channel(byte v)
+        {
+            double s = v / 255.0;
+            return s <= 0.03928 ? s / 12.92 : Math.Pow((s + 0.055) / 1.055, 2.4);
+        }
+        return (0.2126 * Channel(c.R)) + (0.7152 * Channel(c.G)) + (0.0722 * Channel(c.B));
+    }
+}

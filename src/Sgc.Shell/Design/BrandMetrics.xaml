@@ -1,0 +1,46 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later
+     Copyright (C) 2026 SGC Labs contributors
+     The parts of the design that are the same in every theme: type, spacing, radius and the icon font. Sizes are at 100%; the styles hand them to
+     TextScale, so they follow Windows' Text size. -->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+    <!-- type: Segoe UI Variable where Windows has it (Windows 11), Segoe UI otherwise -->
+    <FontFamily x:Key="Brand.Font.Text">Segoe UI Variable Text, Segoe UI</FontFamily>
+    <FontFamily x:Key="Brand.Font.Display">Segoe UI Variable Display, Segoe UI</FontFamily>
+    <FontFamily x:Key="Brand.Font.Icon">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
+
+    <sys:Double x:Key="Brand.Size.Hero">28</sys:Double>
+    <sys:Double x:Key="Brand.Line.Hero">34</sys:Double>
+    <sys:Double x:Key="Brand.Size.Title">20</sys:Double>
+    <sys:Double x:Key="Brand.Line.Title">26</sys:Double>
+    <sys:Double x:Key="Brand.Size.Subtitle">16</sys:Double>
+    <sys:Double x:Key="Brand.Line.Subtitle">22</sys:Double>
+    <sys:Double x:Key="Brand.Size.Body">14</sys:Double>
+    <sys:Double x:Key="Brand.Line.Body">20</sys:Double>
+    <sys:Double x:Key="Brand.Size.Secondary">13</sys:Double>
+    <sys:Double x:Key="Brand.Line.Secondary">18</sys:Double>
+    <sys:Double x:Key="Brand.Size.Caption">12</sys:Double>
+    <sys:Double x:Key="Brand.Line.Caption">16</sys:Double>
+    <sys:Double x:Key="Brand.Size.Numeric">32</sys:Double>
+    <sys:Double x:Key="Brand.Line.Numeric">36</sys:Double>
+
+    <!-- spacing: a 4 point grid -->
+    <sys:Double x:Key="Brand.Space.1">4</sys:Double>
+    <sys:Double x:Key="Brand.Space.2">8</sys:Double>
+    <sys:Double x:Key="Brand.Space.3">12</sys:Double>
+    <sys:Double x:Key="Brand.Space.4">16</sys:Double>
+    <sys:Double x:Key="Brand.Space.5">24</sys:Double>
+    <sys:Double x:Key="Brand.Space.6">32</sys:Double>
+    <sys:Double x:Key="Brand.Space.7">48</sys:Double>
+    <Thickness x:Key="Brand.Gutter">28,0,28,0</Thickness>
+
+    <!-- radius -->
+    <CornerRadius x:Key="Brand.Radius.Small">6</CornerRadius>
+    <CornerRadius x:Key="Brand.Radius.Control">8</CornerRadius>
+    <CornerRadius x:Key="Brand.Radius.Card">12</CornerRadius>
+    <CornerRadius x:Key="Brand.Radius.Pill">999</CornerRadius>
+
+    <!-- the smallest a control is, so a finger or a tremor can hit it -->
+    <sys:Double x:Key="Brand.Size.Control">36</sys:Double>
+</ResourceDictionary>

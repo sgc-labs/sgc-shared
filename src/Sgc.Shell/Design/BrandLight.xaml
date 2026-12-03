@@ -1,0 +1,60 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later
+     Copyright (C) 2026 SGC Labs contributors
+     The family's colour tokens for the light theme. The same keys are in BrandDark.xaml and BrandHighContrast.xaml; BrandTheme swaps them.
+     Every pairing is checked for contrast by BrandTokenContrastTests, and docs\design\puddle-jumper-design.md lists the ratios. -->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+    <!-- surfaces -->
+    <SolidColorBrush x:Key="Brand.Window" Color="#F3F5F8" />
+    <SolidColorBrush x:Key="Brand.Card" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="Brand.Well" Color="#E9EDF2" />
+    <SolidColorBrush x:Key="Brand.Header" Color="#1E2227" />
+    <SolidColorBrush x:Key="Brand.HeaderRim" Color="#2B3037" />
+    <SolidColorBrush x:Key="Brand.HeaderHover" Color="#2B3037" />
+
+    <!-- text -->
+    <SolidColorBrush x:Key="Brand.Text" Color="#14181D" />
+    <SolidColorBrush x:Key="Brand.TextSecondary" Color="#4A5461" />
+    <SolidColorBrush x:Key="Brand.TextDisabled" Color="#7C8591" />
+    <SolidColorBrush x:Key="Brand.HeaderText" Color="#F2F4F6" />
+    <SolidColorBrush x:Key="Brand.HeaderMuted" Color="#A3A9AF" />
+    <SolidColorBrush x:Key="Brand.AccentText" Color="#165CB8" />
+    <SolidColorBrush x:Key="Brand.DangerText" Color="#B42828" />
+
+    <!-- action -->
+    <SolidColorBrush x:Key="Brand.Accent" Color="#1B66C9" />
+    <SolidColorBrush x:Key="Brand.AccentHover" Color="#1757AE" />
+    <SolidColorBrush x:Key="Brand.AccentPressed" Color="#124790" />
+    <SolidColorBrush x:Key="Brand.OnAccent" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="Brand.Focus" Color="#1B66C9" />
+    <SolidColorBrush x:Key="Brand.Ring" Color="Transparent" />
+
+    <!-- lines -->
+    <SolidColorBrush x:Key="Brand.Border" Color="#D9DFE6" />
+    <SolidColorBrush x:Key="Brand.BorderControl" Color="#7A8594" />
+    <SolidColorBrush x:Key="Brand.KnobOn" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="Brand.KnobOff" Color="#5A6472" />
+
+    <!-- the four states: each is also a shape (circle, ring, triangle, diamond), so colour is never the only signal -->
+    <SolidColorBrush x:Key="Brand.Good" Color="#1C7C45" />
+    <SolidColorBrush x:Key="Brand.Paused" Color="#5B6675" />
+    <SolidColorBrush x:Key="Brand.Warning" Color="#9A5B00" />
+    <SolidColorBrush x:Key="Brand.Problem" Color="#C23030" />
+    <SolidColorBrush x:Key="Brand.GoodTint" Color="#381C7C45" />
+    <SolidColorBrush x:Key="Brand.PausedTint" Color="#385B6675" />
+    <SolidColorBrush x:Key="Brand.WarningTint" Color="#389A5B00" />
+    <SolidColorBrush x:Key="Brand.ProblemTint" Color="#38C23030" />
+
+    <!-- the logo's own two colours, for the header's hairline and the progress bar only -->
+    <SolidColorBrush x:Key="Brand.Blue" Color="#338CED" />
+    <SolidColorBrush x:Key="Brand.Orange" Color="#E76624" />
+    <SolidColorBrush x:Key="Brand.Star" Color="#A3A9AF" />
+    <LinearGradientBrush x:Key="Brand.Hairline" StartPoint="0,0" EndPoint="1,0">
+        <GradientStop Offset="0" Color="#338CED" />
+        <GradientStop Offset="1" Color="#E76624" />
+    </LinearGradientBrush>
+
+    <!-- elevation: how strong the card's shadow is (0 where Windows draws its own colours) -->
+    <sys:Double x:Key="Brand.ShadowOpacity">0.10</sys:Double>
+</ResourceDictionary>

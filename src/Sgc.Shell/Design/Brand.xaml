@@ -1,0 +1,12 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later
+     Copyright (C) 2026 SGC Labs contributors
+     The family's whole look in one file, for an application's resources (issue #223): the styles and the light tokens. BrandTheme.Follow swaps the
+     tokens for the dark set or Windows' own colours as Windows' theme changes. Merge it in App.xaml:
+       <ResourceDictionary Source="pack://application:,,,/Sgc.Shell;component/Design/Brand.xaml" /> -->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="/Sgc.Shell;component/Design/BrandLight.xaml" />
+        <ResourceDictionary Source="/Sgc.Shell;component/Design/BrandStyles.xaml" />
+    </ResourceDictionary.MergedDictionaries>
+</ResourceDictionary>
