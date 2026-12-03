@@ -590,7 +590,7 @@
         </Setter>
     </Style>
 
-    <!-- ===== info glyph: a small round "i" that shows or hides the note beside it. A button, so the keyboard and a screen reader can use it ===== -->
+    <!-- ===== info glyph: a small round "i" (a cross while its note is open) that shows or hides the note beside it. An InfoGlyphButton, so the keyboard and a screen reader can use it ===== -->
     <Style x:Key="Brand.Style.InfoGlyph" TargetType="ToggleButton">
         <Setter Property="FocusVisualStyle" Value="{StaticResource Brand.Style.FocusVisual}" />
         <Setter Property="Foreground" Value="{DynamicResource Brand.TextSecondary}" />
@@ -613,8 +613,11 @@
                             <Setter TargetName="ARing" Property="StrokeThickness" Value="2" />
                             <Setter Property="Foreground" Value="{DynamicResource Brand.AccentText}" />
                         </Trigger>
+                        <!-- open is a different shape (a cross in place of the "i") as well as a different fill, so it is never colour alone, in high contrast too -->
                         <Trigger Property="IsChecked" Value="True">
                             <Setter TargetName="APlate" Property="Fill" Value="{DynamicResource Brand.Well}" />
+                            <Setter TargetName="ARing" Property="StrokeThickness" Value="2" />
+                            <Setter TargetName="AIcon" Property="Text" Value="&#xE711;" />
                             <Setter Property="Foreground" Value="{DynamicResource Brand.AccentText}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
