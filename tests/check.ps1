@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 SGC Labs contributors
 # check.ps1 - the routine before a push, in one go (issue #177), for Windows PowerShell 5.1:
-#   powershell -NoProfile -ExecutionPolicy Bypass -File tests\check.ps1 [-Ps] [-NoSmoke] [-Push]
+#   powershell -NoProfile -ExecutionPolicy Bypass -File tests\check.ps1 [-Ps] [-NoSmoke] [-Push] [-Visible]
 # The same script is in every repository (the one that holds everything, and after the split Midway, Puddle Jumper, MALP and the shared library, #208): it
 # runs the solution that is in the repository root, and each step that belongs to an app that is not in this repository says so and is skipped.
 # 1. builds and tests the solution (Midway.sln, PuddleJumper.sln, MALP.sln or Sgc.sln) with the user-level .NET SDK (the dotnet on PATH has none); that
@@ -23,6 +23,7 @@
 #    .config\dotnet-tools.json (`dotnet tool restore`; the package is in this PC's NuGet cache) and snowflake\midway-snowflake.exe.
 # Prints one line per step and exits with the number of failures. Changes nothing but build output.
 param(
+[switch]$Visible,
 [switch]$Ps,
 [switch]$NoSmoke,
 [switch]$Push,
@@ -41,7 +42,9 @@ function Say([bool]$ok, [string]$text) { if (-not $ok) { $script:fail++ }; ('{0}
 # -m:1: one test project at a time, as on GitHub: the window tests of the three apps and the library's, side by side, would starve each other's waits
 $sln = @(Get-ChildItem -LiteralPath $repo -Filter '*.sln' -File)
 if ($sln.Count -ne 1) { throw "Expected one solution (*.sln) in $repo, found $($sln.Count)." }
-$out = & $dotnet test $sln[0].FullName --nologo -m:1 2>&1
+# on a desktop of its own (tests\Run-Hidden.ps1, #280), so the windows the tests open do not flash on the screen or take the keyboard; -Visible runs them in view
+$out = if ($Visible) { & $dotnet test $sln[0].FullName --nologo -m:1 2>&1 }
+       else { & (Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe') -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Run-Hidden.ps1') $dotnet test $sln[0].FullName --nologo -m:1 2>&1 }
 $lines = @($out | ForEach-Object { [string]$_ })
 $summary = @($lines | Where-Object { $_ -match '^\s*(Passed|Failed)!\s' })
 foreach ($l in $summary) { Say ($l -match 'Passed!' -and $l -match 'Failed:\s+0,') ($l.Trim() -replace '\s+', ' ') }
