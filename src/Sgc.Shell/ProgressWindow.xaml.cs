@@ -3,12 +3,15 @@
 using System.Windows;
 using System.Windows.Automation;
 using Sgc.Core;
+using Sgc.Shell.Design;
 
 namespace Sgc.Shell;
 
 /// <summary>
-/// The progress window every app shows while its elevated helper works: one sentence and a bar, no buttons until the run ends, then a
-/// Close button. It shows what an <see cref="ElevatedProgressModel"/> says; the app feeds the model from <see cref="ElevatedLauncher"/>.
+/// The progress window every app shows while its elevated helper works (issue #230): the step in one sentence and a hairline bar, no buttons until
+/// the run ends, then the state's emblem (done, or did not finish) with one statement and a Close button. It shows what an
+/// <see cref="ElevatedProgressModel"/> says; the app feeds the model from <see cref="ElevatedLauncher"/>. It wears the family's look: the app's own
+/// when the application holds it, else one of its own (the colours Windows asks for now), so every app that shows it gets the same window.
 /// </summary>
 public partial class ProgressWindow : Window
 {
@@ -24,8 +27,12 @@ public partial class ProgressWindow : Window
     /// <summary>Creates the window, waiting for approval.</summary>
     public ProgressWindow()
     {
+        BrandMode mode = Contrast.IsHigh ? BrandMode.HighContrast : BrandTheme.Current;
+        if (Application.Current?.TryFindResource("Brand.Style.Window") is null) { BrandTheme.Use(this, mode); }   // an app without the look (or a test) gets one of its own
         InitializeComponent();
+        BrandTitleBar.Apply(this, mode);   // the title bar in the band's colour (Windows 11), with its title: the window has no band of its own
         ScrollAccess.FitToScreen(this);
+        ScrollAccess.KeyboardReachable(AScroll, "What is happening, scrolling text");
         AClose.Click += (_, _) => Close();
         Show(_model);
     }
@@ -79,11 +86,34 @@ public partial class ProgressWindow : Window
     private void Show(ElevatedProgressModel model)
     {
         bool wasFinished = AClose.Visibility == Visibility.Visible;
+        ShowEnd(model);
         if (model.Finished) { Title = (_appName.Length > 0 ? _appName + ": " : "") + (model.Succeeded ? DoneTitle : FailedTitle); }   // the title follows the sentence: a finished window is not "Working"
+        AFooter.Visibility = model.Finished ? Visibility.Visible : Visibility.Collapsed;
         AClose.Visibility = model.Finished ? Visibility.Visible : Visibility.Collapsed;
         AFix.Visibility = model.Finished && _fix is not null ? Visibility.Visible : Visibility.Collapsed;
         ABar.Value = model.Fraction;
         LiveRegion.Say(ASay, model.Say);   // a screen reader is told each new sentence; the window has nothing the keyboard could be on until it ends
         if (model.Finished && !wasFinished) { _ = (_fix is null ? AClose : AFix).Focus(); }   // the run ended: Enter presses the fix when there is one, otherwise Close; Esc closes
+    }
+
+    /// <summary>
+    /// What the window shows once the run ends: the emblem and its statement (a circle and "Done", or a diamond and "It did not finish": a shape as well as a colour), the reason
+    /// under a failure as plain text, and no bar. While it runs, the step and the bar only.
+    /// </summary>
+    private void ShowEnd(ElevatedProgressModel model)
+    {
+        if (!model.Finished) { return; }
+        AHero.Level = model.Succeeded ? SummaryLevel.Good : SummaryLevel.Problem;
+        AHero.Headline = model.Succeeded ? DoneTitle : FailedTitle;
+        AHero.Visibility = Visibility.Visible;
+        ABar.Visibility = Visibility.Collapsed;
+        if (model.Succeeded)
+        {
+            ASay.Visibility = Visibility.Collapsed;   // the statement says it; the sentence is still set, for what reads the window's text
+            return;
+        }
+        ASay.SetResourceReference(StyleProperty, "Brand.Style.Text.Body");   // a reason is read, not a step: the body size, centred under the emblem
+        ASay.HorizontalAlignment = HorizontalAlignment.Center;
+        ASay.TextAlignment = TextAlignment.Center;
     }
 }

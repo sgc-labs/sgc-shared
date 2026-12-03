@@ -16,6 +16,7 @@ internal static class TestInit
     internal static void Init()
     {
         TextScale.Reader = () => 100;
+        Sgc.Shell.Design.BrandTheme.Reader = () => Sgc.Shell.Design.BrandMode.Light;   // and never on its theme: a window is drawn in the light set unless the test says otherwise
         Sta.Prepare = XamlWarmUp.Run;   // runs before the first test body (not here: this thread holds the module's start-up lock), with the Text size already fixed
     }
 }
