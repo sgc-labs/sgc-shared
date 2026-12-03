@@ -343,10 +343,12 @@ public sealed class ProgressWindowTests
     [Fact]
     public void ALongReasonScrollsAndTheKeyboardCanReachItWhileCloseStaysInView() => Sta.Run(() =>
     {
+        using IDisposable screen = ScrollAccess.UseWorkArea(_ => new Rect(-10000, -10000, 1200, 330));   // a small screen at high scaling
         var w = new ProgressWindow();
-        w.MaxHeight = 330;   // a small screen at high scaling
         w.End(new ElevatedResult(false, string.Join(' ', Enumerable.Repeat("It could not finish, so nothing was changed.", 14)), true));
         Looks.ShowOutOfSight(w);
+        Assert.Equal(330, w.MaxHeight);                                        // the screen's, from the moment it is shown
+        Assert.True(w.ActualHeight <= 330.5, $"{w.ActualHeight} tall on a screen 330 tall");
         Assert.True(w.AScroll.ScrollableHeight > 0);
         Assert.True(w.AScroll.IsTabStop && w.AScroll.Focusable);              // Tab reaches the text, then the arrow and Page keys scroll it
         Assert.True(w.AClose.TransformToAncestor(w).TransformBounds(new Rect(w.AClose.RenderSize)).Bottom <= w.RenderSize.Height + 0.5);

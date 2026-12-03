@@ -123,6 +123,36 @@ public sealed class BrandPolishTests
     }
 
     [Fact]
+    public void ADisclosureOpenedFromTheKeyboardKeepsTheFocusOnItsHeaderAndTheHeaderInViewEvenWhenWhatOpenedIsTallerThanTheWindow() => Sta.Run(() =>
+    {
+        Scrolling s = new(reveal: true);
+        s.Expander.Content = new Border { Height = 900, Width = 100 };   // taller than the view: the window can show only a part of it
+        ((Border)((StackPanel)s.Viewer.Content).Children[0]).Height = 165;   // and the header is at the foot of the view, half out of it
+        s.Window.UpdateLayout();
+        DisclosureHeader header = FindHeader(s.Expander) ?? throw new InvalidOperationException("no header");
+        Assert.True(header.Focus());
+        Assert.True(header.IsKeyboardFocused);
+        header.IsChecked = true;   // Enter or Space on the header
+        Assert.True(Sta.Until(() => s.Viewer.VerticalOffset > 10), "the window did not scroll to what opened");
+        s.Window.UpdateLayout();
+        Assert.True(header.IsKeyboardFocused, "the focus moved away from the control the person pressed");
+        Rect where = header.TransformToAncestor(s.Viewer).TransformBounds(new Rect(header.RenderSize));
+        Assert.True(where.Top >= -0.5 && where.Bottom <= s.Viewer.ViewportHeight + 0.5, $"the header is at {where.Top} to {where.Bottom} in a view {s.Viewer.ViewportHeight} tall");
+        s.Window.Close();
+    });
+
+    private static DisclosureHeader? FindHeader(DependencyObject root)
+    {
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            DependencyObject child = VisualTreeHelper.GetChild(root, i);
+            if (child is DisclosureHeader found) { return found; }
+            if (FindHeader(child) is { } deeper) { return deeper; }
+        }
+        return null;
+    }
+
+    [Fact]
     public void ADisclosureThatOpensBelowTheFoldIsScrolledIntoView() => Sta.Run(() =>
     {
         Scrolling s = new(reveal: true);
