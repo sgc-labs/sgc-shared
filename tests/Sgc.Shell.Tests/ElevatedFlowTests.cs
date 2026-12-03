@@ -36,13 +36,34 @@ public sealed class ElevatedFlowTests
     });
 
     [Fact]
-    public void ARunThatThrowsIsAFailureSaidInASentenceNotAnUnhandledException() => Sta.Run(() =>
+    public void ARunThatThrowsAfterTheHelperWasAskedIsAFailureThatDoesNotClaimNothingWasChanged() => Sta.Run(() =>
     {
         Sta.UseDispatcherContext();
-        Task<ElevatedOutcome> flow = ElevatedFlow.RunAsync(null, (_, _) => throw new InvalidOperationException("secret detail"), CancellationToken.None);
+        Task<ElevatedOutcome> flow = ElevatedFlow.RunAsync(null, (_, _) => throw new System.IO.IOException("secret detail: the pipe broke"), CancellationToken.None);
         Assert.True(Sta.Until(() => flow.IsCompleted));
+        Assert.True(flow.IsCompletedSuccessfully, "the exception must not escape to the button that started the run");
         Assert.False(flow.Result.Result.Done);
-        Assert.Equal(ElevatedRunner.CouldNotGoAhead, flow.Result.Result.Reason);
+        Assert.Equal(ElevatedFlow.DidNotFinish, flow.Result.Result.Reason);   // the helper may have done part of it: only "try again" is known to be true
+        Assert.False(flow.Result.Result.Undone);                              // so it is not said to have been put back, and the window says it may be only part done
+        Assert.DoesNotContain("nothing was changed", flow.Result.Result.Reason, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("secret", flow.Result.Result.Reason, StringComparison.Ordinal);   // the exception's own words never reach the person
+    });
+
+    [Fact]
+    public void ARunThatEndedHasItsOutcomeHandedBackEvenIfTheWindowCouldNotShowHowItEnded() => Sta.Run(() =>
+    {
+        Sta.UseDispatcherContext();
+        Action<ProgressWindow, ElevatedOutcome, Action<ElevatedFix>?> real = ElevatedFlow.ShowEnd;
+        try
+        {
+            ElevatedFlow.ShowEnd = (_, _, _) => throw new InvalidOperationException("the window broke");
+            ElevatedOutcome ran = new(new ElevatedResult(true, null, Undone: false), Declined: false);
+            Task<ElevatedOutcome> flow = ElevatedFlow.RunAsync(null, (_, _) => Task.FromResult(ran), CancellationToken.None);
+            Assert.True(Sta.Until(() => flow.IsCompleted));
+            Assert.True(flow.IsCompletedSuccessfully);
+            Assert.Same(ran, flow.Result);   // it worked, and that is what the app is told: the window's trouble changes nothing about what the run came to
+        }
+        finally { ElevatedFlow.ShowEnd = real; }
     });
 
     [Fact]
