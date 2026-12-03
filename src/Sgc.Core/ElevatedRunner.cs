@@ -33,10 +33,10 @@ public static class ElevatedRunner
     /// <summary>What the person is told, by outcome.</summary>
     public const string NotUnderstood = "That request was not understood, so nothing was changed.",
         PutBack = "Something went wrong, so the changes were put back. Try again.",
-        NotAllPutBack = "Something went wrong, and not every change could be put back. Try again; if it happens again, save a support report from About.",
+        NotAllPutBack = "Something went wrong, and not every change could be put back. Try again; if it happens again, save a record for troubleshooting from About.",
         Stopped = "It was stopped, so the changes were put back.",
-        StoppedNotAllPutBack = "It was stopped, and not every change could be put back. Try again; if it happens again, save a support report from About.",
-        CouldNotGoAhead = "It could not go ahead, so nothing was changed. Try again; if it happens again, save a support report from About.",
+        StoppedNotAllPutBack = "It was stopped, and not every change could be put back. Try again; if it happens again, save a record for troubleshooting from About.",
+        CouldNotGoAhead = "It could not go ahead, so nothing was changed. Try again; if it happens again, save a record for troubleshooting from About.",
         CouldNotFinish = "It could not be finished. Press the same button again to finish it.";
 
     /// <summary>Does the operation for a request.</summary>

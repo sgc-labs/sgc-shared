@@ -351,10 +351,10 @@ public sealed class ElevatedLauncherTests
     [Fact]
     public void TheSentencesNameTheSupportReportInAbout()
     {
-        // "save a support report from About" must stay true for the apps that use the helper: each app's tests check its About window has that button
+        // "save a record for troubleshooting from About" must stay true for the apps that use the helper: each app's tests check its About window has that button
         // (Puddle Jumper's PjAboutSupportReportTests)
-        Assert.Contains("support report from About", ElevatedRunner.NotAllPutBack, StringComparison.Ordinal);
-        Assert.Contains("support report from About", ElevatedRunner.StoppedNotAllPutBack, StringComparison.Ordinal);
+        Assert.Contains("record for troubleshooting from About", ElevatedRunner.NotAllPutBack, StringComparison.Ordinal);
+        Assert.Contains("record for troubleshooting from About", ElevatedRunner.StoppedNotAllPutBack, StringComparison.Ordinal);
     }
 
     [Fact]
