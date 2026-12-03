@@ -3,7 +3,10 @@
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Threading;
 using Sgc.Core;
 
@@ -73,6 +76,13 @@ public sealed class StatusHero : Control
     public static readonly DependencyProperty BreathesProperty =
         DependencyProperty.Register(nameof(Breathes), typeof(bool), typeof(StatusHero), new PropertyMetadata(false));
 
+    /// <summary>
+    /// The state in the window's own words, which is what a screen reader hears as the control's status. Empty means the words for the level
+    /// (<see cref="LevelName"/>): those say whether something is working, which is wrong for a window that reports how a run ended.
+    /// </summary>
+    public static readonly DependencyProperty StatusProperty =
+        DependencyProperty.Register(nameof(Status), typeof(string), typeof(StatusHero), new PropertyMetadata(string.Empty, OnChanged));
+
     static StatusHero() => AutomationProperties.LiveSettingProperty.OverrideMetadata(typeof(StatusHero), new FrameworkPropertyMetadata(AutomationLiveSetting.Polite));
 
     /// <summary>How much attention the state asks for.</summary>
@@ -103,6 +113,13 @@ public sealed class StatusHero : Control
         set => SetValue(BreathesProperty, value);
     }
 
+    /// <summary>The status a screen reader hears, in the window's own words; empty for the level's words.</summary>
+    public string Status
+    {
+        get => (string)GetValue(StatusProperty);
+        set => SetValue(StatusProperty, value);
+    }
+
     /// <summary>The level in words, which is what a screen reader hears as the control's status (the shape is a picture it cannot see).</summary>
     /// <param name="level">The level.</param>
     public static string LevelName(SummaryLevel level) => level switch
@@ -120,13 +137,14 @@ public sealed class StatusHero : Control
     {
         StatusHero hero = (StatusHero)d;
         if (e.Property == LevelProperty) { hero.Breathes = hero.Level == SummaryLevel.Good; }
-        if (hero._announcing || UIElementAutomationPeer.FromElement(hero) is null) { return; }
+        if (hero._announcing || !hero.IsVisible) { return; }   // not while it is not on screen: a window that is built, or hidden, says nothing
         // A new state sets the level, the line and the headline one after the other: one announcement once they are all in, not three.
+        // It goes through LiveRegion, which raises the event for a screen reader that is listening (and makes the control's peer then, if no one had asked for it yet).
         hero._announcing = true;
         _ = hero.Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
         {
             hero._announcing = false;
-            UIElementAutomationPeer.FromElement(hero)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+            if (hero.IsVisible) { LiveRegion.Announce(hero); }
         });
     }
 
@@ -141,7 +159,7 @@ public sealed class StatusHero : Control
         protected override string GetNameCore() =>
             owner.Line.Length == 0 ? owner.Headline : owner.Headline + ". " + owner.Line;
 
-        protected override string GetItemStatusCore() => LevelName(owner.Level);
+        protected override string GetItemStatusCore() => owner.Status.Length == 0 ? LevelName(owner.Level) : owner.Status;
 
         protected override bool IsContentElementCore() => true;
 
@@ -186,5 +204,104 @@ public sealed class StatTile : HeaderedContentControl
         protected override bool IsControlElementCore() => true;
 
         protected override List<AutomationPeer>? GetChildrenCore() => null;
+    }
+}
+
+/// <summary>
+/// The header of a "Learn more": the one control a person reaches with the keyboard, and the one a screen reader finds. It is a toggle button whose
+/// template is <c>Brand.Style.DisclosureHeader</c>, used inside the <c>Brand.Style.Disclosure</c> expander. It does what a plain toggle button would
+/// not: a screen reader is told "expanded" or "collapsed" (the ExpandCollapse pattern, not "on" and "off"), under the name the window gave the expander,
+/// and Enter and Space open and close it and do nothing else. In particular Enter never goes on to press the window's default button (in the setup
+/// notice that would be Set up, so a person pressing Enter to read more would agree to it). A stock toggle button already behaves so (a check box does not,
+/// and does press it); it is said here so that it does not depend on what a toggle button happens to do, and a test sends the real keys.
+/// </summary>
+public sealed class DisclosureHeader : ToggleButton
+{
+    /// <inheritdoc />
+    protected override void OnPreviewKeyDown(KeyEventArgs e)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+        if (e.Key is Key.Enter or Key.Space && (e.KeyboardDevice.Modifiers & (ModifierKeys.Control | ModifierKeys.Alt | ModifierKeys.Windows)) == ModifierKeys.None)
+        {
+            // Said in the tunnelling half of the key, before anything else: a window's default button is offered the key by the bubbling half, and is
+            // not offered one that was handled. Held down, the key opens it once, not again and again.
+            e.Handled = true;
+            if (!e.IsRepeat) { IsChecked = IsChecked != true; }
+            return;
+        }
+        base.OnPreviewKeyDown(e);
+    }
+
+    /// <inheritdoc />
+    protected override void OnChecked(RoutedEventArgs e)
+    {
+        base.OnChecked(e);
+        Say(ExpandCollapseState.Collapsed, ExpandCollapseState.Expanded);
+    }
+
+    /// <inheritdoc />
+    protected override void OnUnchecked(RoutedEventArgs e)
+    {
+        base.OnUnchecked(e);
+        Say(ExpandCollapseState.Expanded, ExpandCollapseState.Collapsed);
+    }
+
+    /// <inheritdoc />
+    protected override AutomationPeer OnCreateAutomationPeer() => new DisclosureHeaderPeer(this);
+
+    /// <summary>For the tests: told each change of state that is passed on to a screen reader, on this thread.</summary>
+    [ThreadStatic]
+    private static List<(ExpandCollapseState Was, ExpandCollapseState Now)>? s_told;
+
+    /// <summary>Records what is passed on to a screen reader on this thread until the returned object is disposed.</summary>
+    internal static IDisposable Watch(List<(ExpandCollapseState Was, ExpandCollapseState Now)> into)
+    {
+        ArgumentNullException.ThrowIfNull(into);
+        List<(ExpandCollapseState, ExpandCollapseState)>? before = s_told;
+        s_told = into;
+        return new Undo(() => s_told = before);
+    }
+
+    private sealed class Undo(Action undo) : IDisposable
+    {
+        public void Dispose() => undo();
+    }
+
+    private void Say(ExpandCollapseState was, ExpandCollapseState now)
+    {
+        // only when something has asked for the control's peer: until then there is no one to tell
+        if (UIElementAutomationPeer.FromElement(this) is not DisclosureHeaderPeer peer) { return; }
+        s_told?.Add((was, now));
+        peer.Raise(was, now);
+    }
+
+    private sealed class DisclosureHeaderPeer(DisclosureHeader owner) : ToggleButtonAutomationPeer(owner), IExpandCollapseProvider
+    {
+        protected override string GetClassNameCore() => nameof(DisclosureHeader);
+
+        // The name the window gave the expander ("Legal, and what is shared") wins over the header's own text: the expander is not a stop, this is.
+        protected override string GetNameCore() =>
+            owner.TemplatedParent is Expander expander && AutomationProperties.GetName(expander) is { Length: > 0 } given ? given : base.GetNameCore();
+
+        // Expanded or collapsed, not on or off: the toggle pattern is left out, so a screen reader has one way to say it.
+        public override object? GetPattern(PatternInterface patternInterface) =>
+            patternInterface == PatternInterface.ExpandCollapse ? this : patternInterface == PatternInterface.Toggle ? null : base.GetPattern(patternInterface);
+
+        public ExpandCollapseState ExpandCollapseState => owner.IsChecked == true ? ExpandCollapseState.Expanded : ExpandCollapseState.Collapsed;
+
+        public void Expand()
+        {
+            if (!IsEnabled()) { throw new ElementNotEnabledException(); }
+            owner.IsChecked = true;
+        }
+
+        public void Collapse()
+        {
+            if (!IsEnabled()) { throw new ElementNotEnabledException(); }
+            owner.IsChecked = false;
+        }
+
+        internal void Raise(ExpandCollapseState was, ExpandCollapseState now) =>
+            RaisePropertyChangedEvent(ExpandCollapsePatternIdentifiers.ExpandCollapseStateProperty, was, now);
     }
 }

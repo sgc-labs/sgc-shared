@@ -1,0 +1,150 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 SGC Labs contributors
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using Sgc.Shell.Design;
+using Sgc.TestSupport;
+
+namespace Sgc.Shell.Tests.Design;
+
+/// <summary>
+/// "Learn more" (<c>Brand.Style.Disclosure</c>): a screen reader is told expanded or collapsed, not on or off, and Enter and Space on its header open and
+/// close it and never press the window's default button (in a consent window that would agree to what the person only meant to read).
+/// </summary>
+public sealed class DisclosureTests
+{
+    /// <summary>A window with a "Learn more" and a default button, as a setup notice or a question has; the default button counts its presses.</summary>
+    private sealed class Rig
+    {
+        public Rig()
+        {
+            Expander = new Expander { Header = "Learn more", Content = new TextBlock { Text = "The rest of it." }, Margin = new Thickness(0, 0, 0, 8) };
+            AutomationProperties.SetName(Expander, "Learn more about this");
+            Default = new Button { Content = "Set up", IsDefault = true };
+            Default.Click += (_, _) => Pressed++;
+            StackPanel panel = new();
+            _ = panel.Children.Add(Expander);
+            _ = panel.Children.Add(Default);
+            Window = new Window { Content = panel, Width = 300, Height = 200, ShowInTaskbar = false };
+            BrandTheme.Use(Window, BrandMode.Light);
+            Expander.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Disclosure");
+            Looks.ShowOutOfSight(Window);
+            Header = (ToggleButton)Expander.Template.FindName("AHeader", Expander);
+            _ = Header.Focus();
+        }
+
+        public Window Window { get; }
+
+        public Expander Expander { get; }
+
+        public Button Default { get; }
+
+        public ToggleButton Header { get; }
+
+        public int Pressed { get; private set; }
+    }
+
+    [Fact]
+    public void TheHeaderIsTheOneStopAndIsOurOwnToggle() => Sta.Run(() =>
+    {
+        Rig r = new();
+        Assert.IsType<DisclosureHeader>(r.Header);
+        Assert.True(r.Header.IsTabStop && r.Header.Focusable);
+        Assert.False(r.Expander.IsTabStop);
+        Assert.Same(r.Header, Looks.Focused(r.Window));
+        r.Window.Close();
+    });
+
+    [Fact]
+    public void AScreenReaderIsToldExpandedOrCollapsedUnderTheNameTheWindowGaveAndNeverOnOrOff() => Sta.Run(() =>
+    {
+        Rig r = new();
+        AutomationPeer peer = UIElementAutomationPeer.CreatePeerForElement(r.Header);
+        Assert.Equal("Learn more about this", peer.GetName());
+        Assert.Equal(AutomationControlType.Button, peer.GetAutomationControlType());
+        Assert.Null(peer.GetPattern(PatternInterface.Toggle));                        // one way to say it, not two
+        IExpandCollapseProvider provider = Assert.IsAssignableFrom<IExpandCollapseProvider>(peer.GetPattern(PatternInterface.ExpandCollapse));
+        Assert.Equal(ExpandCollapseState.Collapsed, provider.ExpandCollapseState);
+        Assert.False(r.Expander.IsExpanded);
+        provider.Expand();                                                            // what a screen reader's press does
+        Assert.True(r.Expander.IsExpanded);
+        Assert.Equal(ExpandCollapseState.Expanded, provider.ExpandCollapseState);
+        provider.Collapse();
+        Assert.False(r.Expander.IsExpanded);
+        Assert.Equal(ExpandCollapseState.Collapsed, provider.ExpandCollapseState);
+        r.Window.Close();
+    });
+
+    [Fact]
+    public void WithoutAGivenNameTheHeaderIsNamedByItsWords() => Sta.Run(() =>
+    {
+        Rig r = new();
+        r.Expander.ClearValue(AutomationProperties.NameProperty);
+        Assert.Equal("Learn more", UIElementAutomationPeer.CreatePeerForElement(r.Header).GetName());
+        r.Window.Close();
+    });
+
+    [Fact]
+    public void ADisabledDisclosureCannotBeOpenedByAScreenReader() => Sta.Run(() =>
+    {
+        Rig r = new();
+        r.Header.IsEnabled = false;
+        IExpandCollapseProvider provider = (IExpandCollapseProvider)UIElementAutomationPeer.CreatePeerForElement(r.Header).GetPattern(PatternInterface.ExpandCollapse)!;
+        _ = Assert.Throws<ElementNotEnabledException>(provider.Expand);
+        Assert.False(r.Expander.IsExpanded);
+        r.Window.Close();
+    });
+
+    [Fact]
+    public void AChangeOfStateIsToldToAScreenReaderThatIsListening() => Sta.Run(() =>
+    {
+        Rig r = new();
+        _ = UIElementAutomationPeer.CreatePeerForElement(r.Header);
+        List<(ExpandCollapseState Was, ExpandCollapseState Now)> told = [];
+        using IDisposable watch = DisclosureHeader.Watch(told);
+        r.Expander.IsExpanded = true;
+        r.Expander.IsExpanded = false;
+        Assert.Equal([(ExpandCollapseState.Collapsed, ExpandCollapseState.Expanded), (ExpandCollapseState.Expanded, ExpandCollapseState.Collapsed)], told);
+        r.Window.Close();
+    });
+
+    [Theory]
+    [InlineData(Key.Enter)]
+    [InlineData(Key.Space)]
+    public void EnterAndSpaceOnTheHeaderOpenAndCloseItAndPressNothingElse(Key key) => Sta.Run(() =>
+    {
+        Rig r = new();
+        Assert.True(Looks.Press(r.Window, key));              // the header handled the key itself
+        Assert.True(r.Expander.IsExpanded);
+        Assert.Equal(0, r.Pressed);                           // the default button was not offered it
+        Assert.True(Looks.Press(r.Window, key));
+        Assert.False(r.Expander.IsExpanded);
+        Assert.Equal(0, r.Pressed);
+        r.Window.Close();
+    });
+
+    [Fact]
+    public void TheSameKeyOnACheckBoxPressesTheDefaultButtonSoTheTestAboveCanFail() => Sta.Run(() =>
+    {
+        // the control: a check box in the same place (a stock toggle button handles Enter itself, a check box does not), so the window's default button gets the key. The test above is not vacuous: Press does reach a default button.
+        Window window = new() { Width = 300, Height = 200, ShowInTaskbar = false };
+        int pressed = 0;
+        Button defaultButton = new() { Content = "Set up", IsDefault = true };
+        defaultButton.Click += (_, _) => pressed++;
+        CheckBox plain = new() { Content = "Learn more" };
+        StackPanel panel = new();
+        _ = panel.Children.Add(plain);
+        _ = panel.Children.Add(defaultButton);
+        window.Content = panel;
+        Looks.ShowOutOfSight(window);
+        _ = plain.Focus();
+        _ = Looks.Press(window, Key.Enter);
+        Assert.Equal(1, pressed);
+        window.Close();
+    });
+}

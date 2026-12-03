@@ -576,7 +576,7 @@
             <Setter.Value>
                 <ControlTemplate TargetType="Expander">
                     <StackPanel>
-                        <ToggleButton x:Name="AHeader" Style="{StaticResource Brand.Style.DisclosureHeader}" Content="{TemplateBinding Header}"
+                        <d:DisclosureHeader x:Name="AHeader" Style="{StaticResource Brand.Style.DisclosureHeader}" Content="{TemplateBinding Header}"
                                       IsChecked="{Binding IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}" />
                         <ContentPresenter x:Name="AContent" Margin="0,4,0,0" Visibility="Collapsed" />
                     </StackPanel>

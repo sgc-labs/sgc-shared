@@ -168,6 +168,34 @@ public static class Looks
         _ = AccessKeyManager.ProcessKey(source, text, isMultiple: false);
     }
 
+    /// <summary>
+    /// Presses a key as the keyboard does, whole: the tunnelling half and the bubbling half of the key (the bubbling half is raised even when the tunnelling
+    /// half was handled, as WPF does, and then handled things are skipped), then, for Enter and Esc, what WPF does with a key nothing handled: the
+    /// control text goes to the window's access keys, which is how a default and a cancel button work (<see cref="Type"/>). It goes to what has the
+    /// keyboard, or would have it in a window Windows has not made the active one. True when the element that has the keyboard (or something above it) handled the key itself.
+    /// </summary>
+    /// <param name="window">The window.</param>
+    /// <param name="key">The key (Enter, Escape or Space; other keys are only raised).</param>
+    public static bool Press(Window window, Key key)
+    {
+        DependencyObject target = KeyboardOwner(window);
+        PresentationSource source = PresentationSource.FromDependencyObject(target) ?? PresentationSource.FromVisual(window)!;
+        KeyEventArgs args = new(Keyboard.PrimaryDevice, source, Environment.TickCount, key) { RoutedEvent = Keyboard.PreviewKeyDownEvent };
+        RaiseKey(target, args);
+        args.RoutedEvent = Keyboard.KeyDownEvent;
+        RaiseKey(target, args);
+        if (args.Handled) { return true; }
+        if (key == Key.Enter) { Type(window, Enter); }
+        else if (key == Key.Escape) { Type(window, Esc); }
+        return false;
+    }
+
+    private static void RaiseKey(DependencyObject target, KeyEventArgs args)
+    {
+        if (target is UIElement element) { element.RaiseEvent(args); }
+        else if (target is ContentElement content) { content.RaiseEvent(args); }
+    }
+
     /// <summary>The element a typed key goes to: what has the keyboard when that is in this window, else what would have it.</summary>
     private static DependencyObject KeyboardOwner(Window window) =>
         Keyboard.FocusedElement is DependencyObject real && PresentationSource.FromDependencyObject(real) == PresentationSource.FromVisual(window)
