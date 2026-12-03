@@ -48,7 +48,8 @@ public sealed class SupportLogStore : ISupportStore
     /// </summary>
     /// <param name="helperFolder">The helper's own folder (a full path).</param>
     /// <param name="check">Why a folder or file may not be written to (null when it may); <see cref="AdminOnly.CheckChain"/> unless a test says otherwise.</param>
-    public static SupportLogStore? OpenForWrite(string helperFolder, Func<string, string?>? check = null)
+    /// <param name="create">False to open only a log that is already there (a removal by the installer, issue #222, makes nothing): null when the folder or the file is not.</param>
+    public static SupportLogStore? OpenForWrite(string helperFolder, Func<string, string?>? check = null, bool create = true)
     {
         check ??= AdminOnly.CheckChain;
         SafeNode? folder = null, file = null;
@@ -57,9 +58,9 @@ public sealed class SupportLogStore : ISupportStore
             if (string.IsNullOrEmpty(helperFolder) || !Path.IsPathFullyQualified(helperFolder) || check(helperFolder) is not null) { return null; }
             SafeFs.EnablePrivileges();
             using SafeNode root = SafeFs.OpenRoot(helperFolder, directory: true);
-            folder = OpenOrCreate(root, FolderName, directory: true, FolderSddl, SafeAccess.None);
+            folder = create ? OpenOrCreate(root, FolderName, directory: true, FolderSddl, SafeAccess.None) : SafeFs.OpenChild(root, FolderName, directory: true, SafeAccess.None);
             if (check(Path.Combine(helperFolder, FolderName)) is not null) { folder.Dispose(); return null; }
-            file = OpenOrCreate(folder, FileName, directory: false, FileSddl, SafeAccess.ReadWrite);
+            file = create ? OpenOrCreate(folder, FileName, directory: false, FileSddl, SafeAccess.ReadWrite) : SafeFs.OpenChild(folder, FileName, directory: false, SafeAccess.ReadWrite);
             if (check(PathFor(helperFolder)) is not null) { file.Dispose(); folder.Dispose(); return null; }
             return new SupportLogStore(folder, file);
         }

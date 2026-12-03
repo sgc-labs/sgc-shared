@@ -1,0 +1,281 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 SGC Labs contributors
+using System.Security.Principal;
+using System.Text.Json;
+
+namespace Sgc.Core.Tests;
+
+/// <summary>
+/// The helper started by Windows Installer for a removal (issue #222, docs/elevated-helper.md, "Removal by the installer"): who may start it, what it
+/// runs, and that nothing it meets can fail or hold up the removal of the app. The real removal on the real PC's seams is in the Puddle Jumper tests.
+/// </summary>
+public sealed class ElevatedUninstallTests
+{
+    private const string Folder = @"C:\Program Files\Fake";
+    private static readonly string Self = Folder + @"\Fake.Elevated.exe";
+    private static readonly string Me = WindowsIdentity.GetCurrent().User!.Value;
+    private static readonly string[] Uninstall = [ElevatedUninstallJob.Argument];
+
+    private sealed class Env : IElevatedEnvironment
+    {
+        public string? SelfPath { get; set; } = Self;
+
+        public string? Problem { get; set; }
+
+        public bool IsAdministrator { get; set; } = true;
+
+        public string? UserSid { get; set; } = ElevatedUninstallJob.LocalSystemSid;
+
+        public bool IsRealUser(string sid) => sid == Me;   // the person running the test: no other account is known to this fake PC
+
+        public IPipePeers Peers { get; } = new FakePeers(server: new ElevatedPeer(Me, Folder + @"\Fake.App.exe"));
+
+        public List<string> Folders { get; } = [];
+
+        public bool Busy { get; set; }
+
+        public int LocksTaken { get; private set; }
+
+        public int LocksReleased { get; private set; }
+
+        public int CreatingLogsOpened { get; private set; }
+
+        public int ExistingLogsOpened { get; private set; }
+
+        public string? CheckFolder(string path) => Problem;
+
+        public void SetCurrentFolder(string folder) => Folders.Add(folder);
+
+        public ISupportLog OpenSupportLog(string folder)
+        {
+            CreatingLogsOpened++;
+            return NoSupportLog.Instance;
+        }
+
+        public ISupportLog OpenExistingSupportLog(string folder)
+        {
+            ExistingLogsOpened++;
+            return NoSupportLog.Instance;
+        }
+
+        public IDisposable? TakeLock(string folder)
+        {
+            LocksTaken++;
+            return Busy ? null : new Released(this);
+        }
+
+        private sealed class Released(Env env) : IDisposable
+        {
+            public void Dispose() => env.LocksReleased++;
+        }
+    }
+
+    private sealed class Op(List<string> log, Func<CancellationToken, Task>? work = null) : IElevatedOperation
+    {
+        public string Name => "fake-remove";
+
+        public IReadOnlyList<ElevatedStep> Plan(IReadOnlyDictionary<string, JsonElement> args)
+        {
+            log.Add("plan " + args.Count);
+            return [new ElevatedStep("Removing it", async ct => { log.Add("do"); if (work is not null) { await work(ct); } }, Irreversible: true)];
+        }
+    }
+
+    private static ElevatedUninstallJob Job(Func<IElevatedOperation>? make = null, bool keepsLog = true, TimeSpan? waits = null, TimeSpan? whole = null, List<string>? log = null) =>
+        new(_ => (make ?? (() => new Op(log ?? [])))(), () => keepsLog, waits, whole);
+
+    private static Func<string, IReadOnlyDictionary<string, IElevatedOperation>> NoOperations(List<string> asked) => folder =>
+    {
+        asked.Add(folder);
+        return new Dictionary<string, IElevatedOperation>();
+    };
+
+    private static Task<int> RunAsync(string[] args, Env env, ElevatedUninstallJob? job, List<string>? asked = null) =>
+        ElevatedEntry.RunAsync(args, NoOperations(asked ?? []), "Fake.App.exe", job, env);
+
+    [Fact]
+    public async Task TheSystemAccountRunsTheOneOperationInTheHelpersFolderWithNoArgumentsAndTheRemovalGoesOn()
+    {
+        List<string> log = [];
+        Env env = new();
+        Assert.Equal(ElevatedHost.Worked, await RunAsync(Uninstall, env, Job(log: log)));
+        Assert.Equal(["plan 0", "do"], log);   // no arguments of any kind reach the operation
+        Assert.Equal([Folder], env.Folders);   // its own folder becomes the current folder first
+        Assert.Equal((1, 1), (env.LocksTaken, env.LocksReleased));
+    }
+
+    [Fact]
+    public async Task ARealAdministratorMayStartItAsWellAsTheSystemButNoOtherAccountMay()
+    {
+        List<string> log = [];
+        Assert.Equal(ElevatedHost.Worked, await RunAsync(Uninstall, new Env { UserSid = Me }, Job(log: log)));
+        Assert.Equal(["plan 0", "do"], log);
+        foreach (string other in new[] { "S-1-5-19", "S-1-5-20", "S-1-5-80-1-2-3-4-5", "S-1-5-21-1111111111-2222222222-3333333333-1002" })
+        {
+            List<string> refused = [];
+            Assert.Equal(ElevatedHost.Refused, await RunAsync(Uninstall, new Env { UserSid = other }, Job(log: refused)));
+            Assert.Empty(refused);   // a service account, a made-up account: nothing is run
+        }
+    }
+
+    [Theory]
+    [InlineData("no-path")]
+    [InlineData("relative-path")]
+    [InlineData("folder-others-can-change")]
+    [InlineData("not-administrator")]
+    [InlineData("no-account")]
+    [InlineData("a-standard-account")]
+    public async Task AHelperThatIsNotTheInstalledOneRunningWithAdministratorRightsAsTheSystemOrARealAccountDoesNothing(string kind)
+    {
+        List<string> log = [];
+        Env env = new();
+        switch (kind)
+        {
+            case "no-path": env.SelfPath = null; break;
+            case "relative-path": env.SelfPath = "Fake.Elevated.exe"; break;
+            case "folder-others-can-change": env.Problem = @"C:\Program Files\Fake can be changed by Users"; break;
+            case "not-administrator": env.IsAdministrator = false; env.UserSid = Me; break;
+            case "no-account": env.UserSid = null; break;
+            default: env.UserSid = "S-1-5-21-1111111111-2222222222-3333333333-1002"; break;
+        }
+        Assert.Equal(ElevatedHost.Refused, await RunAsync(Uninstall, env, Job(log: log)));
+        Assert.Empty(log);
+        Assert.Empty(env.Folders);   // nothing was even changed in the process
+        Assert.Equal((0, 0, 0), (env.LocksTaken, env.ExistingLogsOpened, env.CreatingLogsOpened));   // and no file was opened, made or locked
+    }
+
+    [Fact]
+    public async Task OnlyTheOneArgumentStartsItNothingFollowsItAndAHelperWithNoJobRefusesIt()
+    {
+        List<string> log = [];
+        foreach (string[] args in (string[][])
+        [
+            [ElevatedUninstallJob.Argument, "extra"],
+            ["extra", ElevatedUninstallJob.Argument],
+            [ElevatedUninstallJob.Argument + " "],
+            ["--REMOVE-FOR-UNINSTALL"],
+            ["--remove-for-uninstall", "--pipe", ElevatedPipe.NewName(), "--op", "fake-remove"],
+            [],
+        ])
+        {
+            Env env = new();
+            Assert.Equal(ElevatedHost.Refused, await RunAsync(args, env, Job(log: log)));
+            Assert.Empty(env.Folders);
+        }
+        Env noJob = new();
+        Assert.Equal(ElevatedHost.Refused, await RunAsync(Uninstall, noJob, job: null));   // a helper that has no such job (Midway's) is refused like any odd command line
+        Assert.Equal((0, 0), (noJob.LocksTaken, noJob.Folders.Count));
+        Assert.Empty(log);
+    }
+
+    [Fact]
+    public async Task ItNeverOpensAPipeAndNeverBuildsTheAllowlist()
+    {
+        List<string> asked = [];
+        Assert.Equal(ElevatedHost.Worked, await RunAsync(Uninstall, new Env(), Job(), asked));
+        Assert.Empty(asked);   // the app's own allowlist (and its pipe) is not what runs: only the job's one operation
+    }
+
+    [Fact]
+    public async Task WhateverTheOperationDoesTheHelperEndsWithExitCodeZero()
+    {
+        List<string> log = [];
+        foreach (Func<IElevatedOperation> make in new Func<IElevatedOperation>[]
+        {
+            () => new Op(log, _ => throw new IOException("the folder is in use")),
+            () => new Op(log, _ => throw new UnauthorizedAccessException()),
+            () => new Op(log, _ => throw new TimeoutException()),
+            () => new Op(log, _ => throw new InvalidOperationException()),
+            () => throw new InvalidOperationException("the job could not make its operation"),
+            () => throw new DivideByZeroException(),
+        })
+        {
+            Env env = new();
+            Assert.Equal(ElevatedHost.Worked, await RunAsync(Uninstall, env, Job(make)));
+            Assert.Equal((1, 1), (env.LocksTaken, env.LocksReleased));   // and the lock is let go
+        }
+    }
+
+    [Fact]
+    public async Task AnotherHelperAtWorkIsNotInterruptedAndNothingIsRunButTheRemovalOfTheAppGoesOn()
+    {
+        List<string> log = [];
+        Env env = new() { Busy = true };
+        Assert.Equal(ElevatedHost.Worked, await RunAsync(Uninstall, env, Job(log: log)));
+        Assert.Empty(log);
+        Assert.Equal(1, env.LocksTaken);
+    }
+
+    [Fact]
+    public async Task AnOperationThatNeverFinishesIsLeftBehindWhenTheWholeRunsTimeIsUp()
+    {
+        TaskCompletionSource never = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        List<string> log = [];
+        Env env = new();
+        System.Diagnostics.Stopwatch took = System.Diagnostics.Stopwatch.StartNew();
+        int exit = await RunAsync(Uninstall, env, Job(() => new Op(log, _ => never.Task), whole: TimeSpan.FromMilliseconds(300)));
+        Assert.Equal(ElevatedHost.Worked, exit);
+        Assert.True(took.Elapsed < TimeSpan.FromSeconds(30), "the helper waited for an operation that never ends");
+        Assert.Equal(["plan 0", "do"], log);   // it had started
+        never.SetResult();
+    }
+
+    [Fact]
+    public async Task TheLogIsOnlyOneThatIsAlreadyThereAndOnlyWhenThePersonHasNotTurnedLogsOff()
+    {
+        Env keeps = new();
+        _ = await RunAsync(Uninstall, keeps, Job(keepsLog: true));
+        Assert.Equal((1, 0), (keeps.ExistingLogsOpened, keeps.CreatingLogsOpened));   // one that is there: a removal makes no file of its own
+        Env off = new();
+        _ = await RunAsync(Uninstall, off, Job(keepsLog: false));
+        Assert.Equal((0, 0), (off.ExistingLogsOpened, off.CreatingLogsOpened));   // never opened: the person said so
+        Env unknown = new();
+        _ = await RunAsync(Uninstall, unknown, new ElevatedUninstallJob(_ => new Op([]), () => throw new IOException("settings unreadable")));
+        Assert.Equal((0, 0), (unknown.ExistingLogsOpened, unknown.CreatingLogsOpened));   // a choice that cannot be read is not a choice to write
+    }
+
+    [Fact]
+    public async Task TheOperationIsGivenAWaitThatGivesUpWhenItsTimeRunsOut()
+    {
+        Func<TimeSpan, CancellationToken, Task>? delay = null;
+        ElevatedUninstallJob job = new(d => { delay = d; return new Op([]); }, () => false, waits: TimeSpan.FromSeconds(35));
+        Assert.Equal(ElevatedHost.Worked, await RunAsync(Uninstall, new Env(), job));
+        Assert.NotNull(delay);
+        await delay(TimeSpan.FromMilliseconds(1), CancellationToken.None);   // within the time: an ordinary wait
+        Assert.Equal(TimeSpan.FromSeconds(35), job.Waits);
+        Assert.Equal(TimeSpan.FromSeconds(50), job.Whole);
+        Assert.True(job.Waits < job.Whole && job.Whole < TimeSpan.FromMinutes(1));   // well under a minute in all
+    }
+
+    [Fact]
+    public async Task AWaitThatWouldPassTheDeadlineThrowsInsteadOfWaiting()
+    {
+        TimeSpan elapsed = TimeSpan.Zero;
+        UninstallDeadline deadline = new(TimeSpan.FromSeconds(10), () => elapsed);
+        await deadline.Delay(TimeSpan.FromMilliseconds(1), CancellationToken.None);
+        elapsed = TimeSpan.FromSeconds(9.5);
+        _ = Assert.Throws<TimeoutException>(() => { _ = deadline.Delay(TimeSpan.FromSeconds(1), CancellationToken.None); });   // thrown at once, not after the wait
+        elapsed = TimeSpan.FromSeconds(8);
+        await deadline.Delay(TimeSpan.FromMilliseconds(1), CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task AnOperationWhoseStopWaitsPastTheDeadlineFailsAtThatPointAndTheHelperStillEndsWithZero()
+    {
+        // the real removal's service stop waits through the delay it is given; here a stand-in does, one second at a time, on a clock that jumps
+        TimeSpan elapsed = TimeSpan.Zero;
+        List<string> log = [];
+        ElevatedUninstallJob job = new(_ => new Op(log, async ct =>
+        {
+            UninstallDeadline deadline = new(TimeSpan.FromSeconds(3), () => elapsed);
+            for (int i = 0; i < 100; i++)
+            {
+                elapsed += TimeSpan.FromSeconds(1);
+                await deadline.Delay(TimeSpan.FromMilliseconds(1), ct);
+                log.Add("waited " + i);
+            }
+        }), () => false);
+        Assert.Equal(ElevatedHost.Worked, await RunAsync(Uninstall, new Env(), job));
+        Assert.Equal(["plan 0", "do", "waited 0", "waited 1"], log);   // the third look would pass the deadline: it threw there
+    }
+}

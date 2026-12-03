@@ -1,0 +1,130 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 SGC Labs contributors
+using System.Diagnostics;
+using System.Text.Json;
+
+namespace Sgc.Core;
+
+/// <summary>
+/// What an app's helper does when Windows Installer removes the app (issue #222, docs/elevated-helper.md, "Removal by the installer"): the one operation it
+/// runs with no pipe and no prompt, and whether it may write its support log. The installer starts the helper with exactly
+/// <see cref="Argument"/> as a deferred action of its own account, only for a complete removal (not an upgrade and not a repair): the condition is in
+/// the MSI's tables, put there and checked by tools\PjPack. A helper whose app gives no job refuses that argument like any other.
+/// </summary>
+/// <param name="operation">Makes the operation to run, given the wait the operation must use between its looks (so the whole run has an end). It is the same operation the app's own Remove button runs.</param>
+/// <param name="keepsSupportLog">True when the person has not turned the helper's support log off (read from the app's own settings, never from the command line).</param>
+/// <param name="waits">How long the operation's own waits may add up to before one of them fails (35 seconds when left out).</param>
+/// <param name="whole">How long the whole run may take before the helper ends it (50 seconds when left out).</param>
+public sealed class ElevatedUninstallJob(Func<Func<TimeSpan, CancellationToken, Task>, IElevatedOperation> operation, Func<bool> keepsSupportLog, TimeSpan? waits = null, TimeSpan? whole = null)
+{
+    /// <summary>The helper's one argument for this: nothing follows it, and it names no path.</summary>
+    public const string Argument = "--remove-for-uninstall";
+
+    /// <summary>The account Windows Installer's service runs as: the one account other than an administrator that may start this mode.</summary>
+    public const string LocalSystemSid = "S-1-5-18";
+
+    /// <summary>How long the operation's waits may add up to.</summary>
+    public TimeSpan Waits { get; } = waits ?? TimeSpan.FromSeconds(35);
+
+    /// <summary>How long the whole run may take.</summary>
+    public TimeSpan Whole { get; } = whole ?? TimeSpan.FromSeconds(50);
+
+    /// <summary>Makes the operation, bounded by <paramref name="deadline"/>.</summary>
+    internal IElevatedOperation Operation(UninstallDeadline deadline) => operation(deadline.Delay);
+
+    /// <summary>Whether the support log may be written.</summary>
+    internal bool KeepsSupportLog()
+    {
+        try { return keepsSupportLog(); }
+        catch (Exception) { return false; }   // not known: nothing is written on a guess
+    }
+}
+
+/// <summary>A wait that gives up: an operation that waits through this cannot go on past the time it was given.</summary>
+public sealed class UninstallDeadline
+{
+    private readonly TimeSpan _limit;
+    private readonly Func<TimeSpan> _elapsed;
+
+    /// <summary>Starts counting now.</summary>
+    /// <param name="limit">How much waiting there may be in all.</param>
+    /// <param name="elapsed">The time since the start; a stopwatch when left out (a test replaces it).</param>
+    public UninstallDeadline(TimeSpan limit, Func<TimeSpan>? elapsed = null)
+    {
+        _limit = limit;
+        if (elapsed is null)
+        {
+            Stopwatch clock = Stopwatch.StartNew();
+            elapsed = () => clock.Elapsed;
+        }
+        _elapsed = elapsed;
+    }
+
+    /// <summary>Waits as <see cref="Task.Delay(TimeSpan, CancellationToken)"/> does, unless that would pass the deadline: then it throws <see cref="TimeoutException"/> and the operation fails there.</summary>
+    public Task Delay(TimeSpan span, CancellationToken cancel)
+    {
+        if (_elapsed() + span > _limit) { throw new TimeoutException("The removal ran out of time."); }
+        return Task.Delay(span, cancel);
+    }
+}
+
+public static partial class ElevatedEntry
+{
+    /// <summary>
+    /// The helper started by Windows Installer for a removal (<see cref="ElevatedUninstallJob.Argument"/>). It does nothing and says nothing (exit code 2, as for any
+    /// refusal) unless it is the installed helper (its program and everything in its folder checked as for any run: not from a folder others can change),
+    /// with administrator rights, as LocalSystem or as a real account on this PC. Once those pass it ends with exit code 0 whatever happens, because
+    /// it must never fail or hold up the removal of the app: what it could not remove is the same as it was before, and the person's own Remove
+    /// button does it again.
+    /// </summary>
+    private static async Task<int> RunForUninstallAsync(ElevatedUninstallJob job, IElevatedEnvironment env, CancellationToken cancel)
+    {
+        string folder;
+        try
+        {
+            string? self = env.SelfPath;
+            if (self is null || !Path.IsPathFullyQualified(self) || env.CheckFolder(self) is not null) { return ElevatedHost.Refused; }
+            if (!env.IsAdministrator) { return ElevatedHost.Refused; }
+            string? user = env.UserSid;
+            if (user is null || !(string.Equals(user, ElevatedUninstallJob.LocalSystemSid, StringComparison.OrdinalIgnoreCase) || env.IsRealUser(user))) { return ElevatedHost.Refused; }
+            folder = Path.GetDirectoryName(self)!;
+            env.SetCurrentFolder(folder);
+        }
+        catch (Exception)
+        {
+            return ElevatedHost.Refused;
+        }
+
+        ISupportLog log = NoSupportLog.Instance;
+        try
+        {
+            log = job.KeepsSupportLog() ? env.OpenExistingSupportLog(folder) : NoSupportLog.Instance;   // only a log that is already there: nothing is made for a removal
+            using IDisposable? held = env.TakeLock(folder);
+            if (held is null)
+            {
+                log.Refused(SupportRefusal.Busy);   // another helper is at work: it is not interrupted, and nothing is changed
+                return ElevatedHost.Worked;
+            }
+            Stopwatch took = Stopwatch.StartNew();
+            IElevatedOperation operation = job.Operation(new UninstallDeadline(job.Waits));
+            ElevatedRequest request = new(operation.Name, new Dictionary<string, JsonElement>(), Guid.NewGuid().ToString("D"));
+            Task<ElevatedResult> run = Task.Run(() => ElevatedRunner.RunAsync(operation, request, _ => Task.CompletedTask, cancel, log), CancellationToken.None);
+            if (await Task.WhenAny(run, Task.Delay(job.Whole, CancellationToken.None)).ConfigureAwait(false) != run)
+            {
+                return ElevatedHost.Worked;   // out of time: the helper ends and the removal of the app goes on; what is left is what the person's own button removes
+            }
+            ElevatedResult result = await run.ConfigureAwait(false);
+            log.RunEnded(SupportVocabulary.OutcomeOf(result), ElevatedHost.Worked, took.Elapsed);
+            return ElevatedHost.Worked;
+        }
+        catch (Exception)
+        {
+            log.Refused(SupportRefusal.Unexpected);
+            return ElevatedHost.Worked;
+        }
+        finally
+        {
+            (log as IDisposable)?.Dispose();
+        }
+    }
+}

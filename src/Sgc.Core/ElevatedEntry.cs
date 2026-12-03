@@ -35,6 +35,12 @@ public interface IElevatedEnvironment
     ISupportLog OpenSupportLog(string folder) => NoSupportLog.Instance;
 
     /// <summary>
+    /// The support log of this folder when one is already there (issue #222): none by default. A removal by the installer writes to a log that exists and
+    /// never makes one. The real one makes nothing, and never throws.
+    /// </summary>
+    ISupportLog OpenExistingSupportLog(string folder) => NoSupportLog.Instance;
+
+    /// <summary>
     /// Takes the one-helper-at-a-time lock (<see cref="HelperLock"/>) for this folder: the lock to hold until the helper ends, or null when another
     /// helper holds it. Nothing is locked by default. The real one throws when the lock cannot be made or opened for any other reason.
     /// </summary>
@@ -99,6 +105,9 @@ public sealed class WindowsElevatedEnvironment : IElevatedEnvironment
     public ISupportLog OpenSupportLog(string folder) => SupportLogStore.OpenForWrite(folder) is { } store ? new SupportLogFile(store) : NoSupportLog.Instance;
 
     /// <inheritdoc />
+    public ISupportLog OpenExistingSupportLog(string folder) => SupportLogStore.OpenForWrite(folder, create: false) is { } store ? new SupportLogFile(store) : NoSupportLog.Instance;
+
+    /// <inheritdoc />
     public IDisposable? TakeLock(string folder) => HelperLock.TryTake(folder);
 }
 
@@ -108,7 +117,7 @@ public sealed class WindowsElevatedEnvironment : IElevatedEnvironment
 /// account), reads nothing from the environment, and ends with an exit code (<see cref="ElevatedHost"/>); nothing it meets ends it with an
 /// unhandled error, so Windows never shows a crash window on top of the administrator prompt.
 /// </summary>
-public static class ElevatedEntry
+public static partial class ElevatedEntry
 {
     /// <summary>Runs the helper for its command line.</summary>
     /// <param name="args">The helper's command line: <c>--pipe &lt;name&gt; --op &lt;operation&gt;</c>.</param>
@@ -116,12 +125,23 @@ public static class ElevatedEntry
     /// <param name="appExeName">The file name of the one program that may ask this helper for anything: its app (for example <c>PuddleJumper.App.exe</c>), which must be in the helper's own folder. No other program there is trusted.</param>
     /// <param name="environment">The process the helper runs in; defaults to the real one.</param>
     /// <param name="cancel">Cancelled when the helper is told to stop.</param>
-    public static async Task<int> RunAsync(string[] args, Func<string, IReadOnlyDictionary<string, IElevatedOperation>> allowlist, string appExeName, IElevatedEnvironment? environment = null, CancellationToken cancel = default)
+    public static Task<int> RunAsync(string[] args, Func<string, IReadOnlyDictionary<string, IElevatedOperation>> allowlist, string appExeName, IElevatedEnvironment? environment = null, CancellationToken cancel = default) =>
+        RunAsync(args, allowlist, appExeName, null, environment, cancel);
+
+    /// <summary>Runs the helper for its command line, which may also be the one argument Windows Installer starts it with for a removal (issue #222).</summary>
+    /// <param name="args">The helper's command line: <c>--pipe &lt;name&gt; --op &lt;operation&gt;</c>, or <see cref="ElevatedUninstallJob.Argument"/> alone.</param>
+    /// <param name="allowlist">As for the other overload.</param>
+    /// <param name="appExeName">As for the other overload.</param>
+    /// <param name="uninstall">What this helper does when Windows Installer removes its app; none for a helper that has no such job, which refuses that argument as it refuses any other.</param>
+    /// <param name="environment">The process the helper runs in; defaults to the real one.</param>
+    /// <param name="cancel">Cancelled when the helper is told to stop.</param>
+    public static async Task<int> RunAsync(string[] args, Func<string, IReadOnlyDictionary<string, IElevatedOperation>> allowlist, string appExeName, ElevatedUninstallJob? uninstall, IElevatedEnvironment? environment = null, CancellationToken cancel = default)
     {
         ArgumentNullException.ThrowIfNull(args);
         ArgumentNullException.ThrowIfNull(allowlist);
         if (!AppPeerRule.IsPlainExeName(appExeName)) { throw new ArgumentException("The app is named by a plain .exe file name.", nameof(appExeName)); }
         IElevatedEnvironment env = environment ?? new WindowsElevatedEnvironment();
+        if (uninstall is not null && args.Length == 1 && args[0] == ElevatedUninstallJob.Argument) { return await RunForUninstallAsync(uninstall, env, cancel).ConfigureAwait(false); }
         ISupportLog log = NoSupportLog.Instance;
         try
         {
