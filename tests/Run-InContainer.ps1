@@ -5,9 +5,15 @@
 # -Project is any one test project under tests\ (the solution has Sgc.Core.Tests, Sgc.Shell.Tests, PuddleJumper.Core.Tests, PuddleJumper.App.Tests, Midway.Tor.Tests,
 # Midway.App.Tests and MALP.App.Tests); the administrator-only real tests (ElevatedFact) are in PuddleJumper.Core.Tests; the app and Shell tests need a desktop and are not run here.
 # The container's C: lets every signed-in user change it; a real Windows lets them only add folders, so that is set first (the chain checks need it).
-param([string]$Filter = 'SnowflakeWindows', [string]$Project = 'PuddleJumper.Core.Tests')
+# The same file is in every repository (#208): without -Project it takes PuddleJumper.Core.Tests where there is one, else the first test project there is.
+param([string]$Filter = 'SnowflakeWindows', [string]$Project = '')
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
+if (-not $Project) {
+    $Project = if (Test-Path -LiteralPath (Join-Path $repo 'tests\PuddleJumper.Core.Tests')) { 'PuddleJumper.Core.Tests' }
+               else { (Get-ChildItem -LiteralPath (Join-Path $repo 'tests') -Directory -Filter '*.Tests' | Select-Object -First 1).Name }
+    if (-not $Project) { throw 'No test project under tests\.' }
+}
 $sdk = Join-Path $env:LOCALAPPDATA 'Microsoft\dotnet'
 $stage = 'C:\ctest'   # Docker's daemon cannot see folders under AppData, so the SDK and packages are copied here once
 if (-not (Test-Path "$stage\dotnet\dotnet.exe")) { robocopy $sdk "$stage\dotnet" /E /NFL /NDL /NJH /NJS /NP | Out-Null }

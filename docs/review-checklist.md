@@ -21,7 +21,7 @@ Written to first, checked by the reviewer second. Each line is something a stric
 - [ ] Each test fails if the behaviour it names is removed (no `NotNull`-only asserts, no early `return` that makes it vacuous).
 - [ ] No test can touch a real service, a real tor, or a folder outside its own scratch folder under the profile (not AppData: a packaged host redirects it).
 - [ ] An app change is smoke-run: start the real exe, confirm it stays up, close it.
-- [ ] `dotnet test Midway.sln` passes; `tests\Test-Midway.ps1` too when PowerShell files changed.
+- [ ] `dotnet test` on the repository's solution passes (`tests\check.ps1` runs it); `tests\Test-Midway.ps1` too when PowerShell files changed, where the repository has it.
 
 ## Commit
 - [ ] Conventional Commit, signed, issue number in the subject; the issue says "done when" and is closed by the commit or has a comment saying what is left.
