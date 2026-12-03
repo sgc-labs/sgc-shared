@@ -103,6 +103,9 @@ public enum SupportStep
 
     /// <summary>"Starting the proxy again, if it was running".</summary>
     RestartProxy,
+
+    /// <summary>"Deleting the logs kept so far" (the person asked for them to go, issue #202).</summary>
+    DeleteLogs,
 }
 
 /// <summary>What kind of failure a step had: the kind of exception, never its message (which can hold a path, a name or an address).</summary>
@@ -238,6 +241,7 @@ public static class SupportVocabulary
         ["Saving the list of countries"] = SupportStep.SaveLists,
         ["Telling the proxy to use it"] = SupportStep.UseLists,
         ["Starting the proxy again, if it was running"] = SupportStep.RestartProxy,
+        [SnowflakeSettingsChange.DeleteLogsStep] = SupportStep.DeleteLogs,
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     private static readonly FrozenDictionary<string, SupportOutcome> Outcomes = new Dictionary<string, SupportOutcome>(StringComparer.Ordinal)

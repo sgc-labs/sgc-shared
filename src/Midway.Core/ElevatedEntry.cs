@@ -127,12 +127,12 @@ public static class ElevatedEntry
         {
             // Until these pass nothing is written anywhere: a helper started by anything but its app, from a folder others can change, or without
             // administrator rights leaves no trace (it could not be trusted with a log, and it says nothing either).
-            if (!ElevatedHost.TryParseArgs(args, out string pipe, out string operation)) { return ElevatedHost.Refused; }
+            if (!ElevatedHost.TryParseArgs(args, out string pipe, out string operation, out bool keepSupportLog)) { return ElevatedHost.Refused; }
             string? self = env.SelfPath;
             if (self is null || !Path.IsPathFullyQualified(self) || env.CheckFolder(self) is not null) { return ElevatedHost.Refused; }   // never run from a folder others can change
             if (!env.IsAdministrator) { return ElevatedHost.Refused; }   // only ever with administrator rights
             string folder = Path.GetDirectoryName(self)!;
-            log = env.OpenSupportLog(folder);
+            log = keepSupportLog ? env.OpenSupportLog(folder) : NoSupportLog.Instance;   // the app said so (--support-log off, from the person's choice to keep no logs): nothing is opened, made or written, and an existing log is left as it is
             string? user = env.UserSid;
             if (user is null || !env.IsRealUser(user))   // acts for a person's account, not for a service or an account Windows does not know
             {

@@ -21,8 +21,9 @@ public interface IHelperStarter
     int? StartedProcessId => null;
 }
 
-/// <summary>Starts the helper with Windows' administrator prompt (runas), by full path, with only a pipe name and an operation name on its command line.</summary>
-public sealed class RunAsHelperStarter : IHelperStarter, IDisposable
+/// <summary>Starts the helper with Windows' administrator prompt (runas), by full path, with only a pipe name and an operation name on its command line (and <c>--support-log off</c> when the person keeps no logs).</summary>
+/// <param name="keepSupportLog">False when the helper must write no support log this run (the person turned logs off in Settings, issue #202).</param>
+public sealed class RunAsHelperStarter(bool keepSupportLog = true) : IHelperStarter, IDisposable
 {
     private Process? _process;
 
@@ -32,7 +33,7 @@ public sealed class RunAsHelperStarter : IHelperStarter, IDisposable
     /// <inheritdoc />
     public Task<bool> StartAsync(string exePath, string pipeName, string operation, CancellationToken cancel)
     {
-        ProcessStartInfo start = StartInfo(exePath, pipeName, operation);
+        ProcessStartInfo start = StartInfo(exePath, pipeName, operation, keepSupportLog);
         // Off the calling thread: Windows' approval prompt (a secure desktop) holds the call until the person answers, and an app's window must not freeze meanwhile.
         return Task.Run(() =>
         {
@@ -65,9 +66,9 @@ public sealed class RunAsHelperStarter : IHelperStarter, IDisposable
     /// <summary>
     /// How the helper is started: the "runas" verb (Windows' approval prompt), the helper's file by full path, no window, and its own folder
     /// (administrator-only) as the current folder, never whatever folder the app happens to be in. Its command line is exactly the pipe's
-    /// name and the operation's name.
+    /// name and the operation's name, and, when the person keeps no logs, the two words <c>--support-log off</c> (never a path).
     /// </summary>
-    internal static ProcessStartInfo StartInfo(string exePath, string pipeName, string operation)
+    internal static ProcessStartInfo StartInfo(string exePath, string pipeName, string operation, bool keepSupportLog = true)
     {
         ArgumentException.ThrowIfNullOrEmpty(exePath);
         if (!Path.IsPathFullyQualified(exePath)) { throw new ArgumentException("The helper is started by its full path.", nameof(exePath)); }
@@ -76,6 +77,11 @@ public sealed class RunAsHelperStarter : IHelperStarter, IDisposable
         start.ArgumentList.Add(pipeName);
         start.ArgumentList.Add("--op");
         start.ArgumentList.Add(operation);
+        if (!keepSupportLog)
+        {
+            start.ArgumentList.Add(SnowflakeLogChoice.SupportLogOption);
+            start.ArgumentList.Add(SnowflakeLogChoice.SupportLogOff);
+        }
         return start;
     }
 }

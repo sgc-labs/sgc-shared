@@ -223,6 +223,7 @@ public sealed class PrivacySwitchTests : IDisposable
         string pj = File.ReadAllText(Path.Combine(RepoRoot.Path, "src", "PuddleJumper.App", "README.md"));
         Assert.Contains("support.log", pj);
         Assert.Contains("snowflake.log", pj);
-        Assert.Contains("There is no switch here yet", pj);                   // said plainly: the switch is not in Puddle Jumper
+        Assert.Contains("Keep logs to help fix problems", pj);                // said plainly: Puddle Jumper has its own switch (#202)
+        Assert.DoesNotContain("There is no switch here yet", pj);             // and no longer says it has none
     }
 }
