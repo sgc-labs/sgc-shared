@@ -15,8 +15,20 @@ namespace Sgc.Core;
 /// <param name="keepsSupportLog">True when the person has not turned the helper's support log off (read from the app's own settings, never from the command line).</param>
 /// <param name="waits">How long the operation's own waits may add up to before one of them fails (35 seconds when left out).</param>
 /// <param name="whole">How long the whole run may take before the helper ends it (50 seconds when left out).</param>
-public sealed class ElevatedUninstallJob(Func<Func<TimeSpan, CancellationToken, Task>, IElevatedOperation> operation, Func<bool> keepsSupportLog, TimeSpan? waits = null, TimeSpan? whole = null)
+/// <param name="appEnder">Ends the app's program when the removal finds it still open (issue #226); none leaves it alone.</param>
+/// <param name="appEnding">How long ending the app may take, before the removal starts (8 seconds when left out).</param>
+public sealed class ElevatedUninstallJob(Func<Func<TimeSpan, CancellationToken, Task>, IElevatedOperation> operation, Func<bool> keepsSupportLog, TimeSpan? waits = null, TimeSpan? whole = null, IInstalledAppEnder? appEnder = null, TimeSpan? appEnding = null)
 {
+    /// <summary>How long ending the app may take.</summary>
+    public TimeSpan AppEnding { get; } = appEnding ?? TimeSpan.FromSeconds(8);
+
+    /// <summary>Ends the app's program, exactly the file at <paramref name="appPath"/>, wherever it is running. Never throws and never fails the removal.</summary>
+    internal void EndApp(string appPath)
+    {
+        try { _ = appEnder?.EndRunning(appPath, AppEnding); }
+        catch (Exception) { /* the removal of the app goes on whatever this meets */ }
+    }
+
     /// <summary>The helper's one argument for this: nothing follows it, and it names no path.</summary>
     public const string Argument = "--remove-for-uninstall";
 
@@ -75,9 +87,12 @@ public static partial class ElevatedEntry
     /// refusal) unless it is the installed helper (its program and everything in its folder checked as for any run: not from a folder others can change),
     /// with administrator rights, as LocalSystem or as a real account on this PC. Once those pass it ends with exit code 0 whatever happens, because
     /// it must never fail or hold up the removal of the app: what it could not remove is the same as it was before, and the person's own Remove
-    /// button does it again.
+    /// button does it again. Once the lock is taken, and before the removal starts, it ends the app itself if it is still open (issue #226,
+    /// <see cref="InstalledAppEnder"/>): only the program file beside the helper, named by the app's file name, never anything else. It is first
+    /// because an app that is still running holds its own files and may start the sharing again or write to its folder while the removal works; and it is
+    /// after the lock so that a helper which finds another at work (<see cref="SupportRefusal.Busy"/>) ends nothing and changes nothing.
     /// </summary>
-    private static async Task<int> RunForUninstallAsync(ElevatedUninstallJob job, IElevatedEnvironment env, CancellationToken cancel)
+    private static async Task<int> RunForUninstallAsync(ElevatedUninstallJob job, string appExeName, IElevatedEnvironment env, CancellationToken cancel)
     {
         string folder;
         try
@@ -105,6 +120,7 @@ public static partial class ElevatedEntry
                 log.Refused(SupportRefusal.Busy);   // another helper is at work: it is not interrupted, and nothing is changed
                 return ElevatedHost.Worked;
             }
+            job.EndApp(Path.Combine(folder, appExeName));   // first, before anything is removed: the lock is ours, so this is the one run that may; never throws
             Stopwatch took = Stopwatch.StartNew();
             IElevatedOperation operation = job.Operation(new UninstallDeadline(job.Waits));
             ElevatedRequest request = new(operation.Name, new Dictionary<string, JsonElement>(), Guid.NewGuid().ToString("D"));
