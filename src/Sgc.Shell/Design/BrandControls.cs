@@ -137,24 +137,57 @@ public sealed class StatusHero : Control
     {
         StatusHero hero = (StatusHero)d;
         if (e.Property == LevelProperty) { hero.Breathes = hero.Level == SummaryLevel.Good; }
-        if (hero._announcing || !hero.IsVisible) { return; }   // not while it is not on screen: a window that is built, or hidden, says nothing
-        // A new state sets the level, the line and the headline one after the other: one announcement once they are all in, not three.
-        // It goes through LiveRegion, which raises the event for a screen reader that is listening (and makes the control's peer then, if no one had asked for it yet).
-        hero._announcing = true;
-        _ = hero.Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+        if (hero._quiet || hero._announcing || !hero.IsVisible) { return; }   // not while it is not on screen: a window that is built, or hidden, says nothing
+        hero.ScheduleAnnouncement();
+    }
+
+    /// <summary>
+    /// A new state sets the level, the line and the headline one after the other: one announcement once they are all in, not three.
+    /// It goes through LiveRegion, which raises the event for a screen reader that is listening (and makes the control's peer then, if no one had asked for it yet).
+    /// </summary>
+    private void ScheduleAnnouncement()
+    {
+        if (_announcing) { return; }
+        _announcing = true;
+        _ = Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
         {
-            hero._announcing = false;
-            if (!hero.IsVisible) { return; }
+            _announcing = false;
+            if (!IsVisible) { return; }
             // Only a change of what it says, not of a number in it: "Helping 3 people" becoming "Helping 4 people" with each reading would be
             // spoken every few seconds. The name still holds the current figure for a person who goes to read it.
-            string key = hero.AnnouncementKey();
-            if (key == hero._announced) { return; }
-            hero._announced = key;
-            LiveRegion.Announce(hero);
+            string key = AnnouncementKey();
+            if (key == _announced) { return; }
+            _announced = key;
+            LiveRegion.Announce(this);
         });
     }
 
+    /// <summary>
+    /// Tells a screen reader what the statement says now even though nothing in it changed: the news is that it happened again (a second try that fails for the same
+    /// reason as the first). Nothing is said while it is not on screen.
+    /// </summary>
+    public void AnnounceAgain()
+    {
+        if (!IsVisible) { return; }
+        _announced = null;   // whatever it says now counts as new
+        ScheduleAnnouncement();
+    }
+
+    /// <summary>
+    /// Changes the line without telling a screen reader: for the line going back to what the state itself says once a note about a button press has run its time. The person
+    /// was told the note; the state, which they were told before it, has not changed.
+    /// </summary>
+    /// <param name="line">The line.</param>
+    public void SetLineQuietly(string line)
+    {
+        _quiet = true;
+        try { Line = line; }
+        finally { _quiet = false; }
+        if (!_announcing) { _announced = AnnouncementKey(); }   // what is on show is what was last said, as far as the next change is concerned
+    }
+
     private bool _announcing;
+    private bool _quiet;
     private string? _announced;
 
     /// <summary>The level, the headline and the line with every number in them made the same, so a change of count alone is not a change.</summary>
