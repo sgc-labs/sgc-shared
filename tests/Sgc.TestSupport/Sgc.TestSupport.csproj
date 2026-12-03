@@ -5,6 +5,7 @@
        BuiltOutput, ProgramManifest, ElevatedHelperChecks, AssetOwnershipRules, Dotnet). Not a test project. It belongs to the shared library when the repositories split (#208). -->
   <PropertyGroup>
     <IsPackable>false</IsPackable>
+    <IsTestProject>false</IsTestProject>   <!-- the xunit package makes the SDK think so; dotnet test must not run it -->
     <UseWPF>true</UseWPF>
   </PropertyGroup>
 
