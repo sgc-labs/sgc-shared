@@ -15,3 +15,14 @@ updates:
         patterns: ["xunit*", "Microsoft.NET.Test.Sdk", "coverlet*"]
       app-libraries:
         patterns: ["WPF-UI", "H.NotifyIcon*", "Microsoft.Diagnostics.Tracing.TraceEvent", "Velopack*", "vpk"]
+    ignore:
+      # the apps target .NET 10: a major version of a .NET package is the next .NET's (System.Management 11 is a .NET 11 package), taken when the apps move
+      - dependency-name: "System.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.Extensions.*"
+        update-types: ["version-update:semver-major"]
+  # the proxy host's Go modules (the Snowflake proxy, issue #125)
+  - package-ecosystem: "gomod"
+    directory: "/snowflake/host"
+    schedule:
+      interval: "weekly"
