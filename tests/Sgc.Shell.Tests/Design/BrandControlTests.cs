@@ -67,6 +67,8 @@ public sealed class BrandControlTests
     {
         Sta.UseDispatcherContext();
         StatusHero hero = new() { Level = SummaryLevel.Paused, Headline = "Paused", Line = "Continue when you are ready." };
+        Window window = new() { Content = hero };
+        Looks.ShowOutOfSight(window);                             // a hero that is not on screen says nothing
         _ = UIElementAutomationPeer.CreatePeerForElement(hero);   // a screen reader has asked about it
         List<UIElement> heard = [];
         using IDisposable watch = LiveRegion.Watch(heard);
@@ -80,6 +82,7 @@ public sealed class BrandControlTests
         Assert.False(Sta.Until(() => heard.Count > 1, TimeSpan.FromMilliseconds(300)));
         hero.Headline = "Paused";
         Assert.True(Sta.Until(() => heard.Count == 2));
+        window.Close();
     });
 
     [Fact]
