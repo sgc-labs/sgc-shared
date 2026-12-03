@@ -26,3 +26,9 @@ updates:
     directory: "/snowflake/host"
     schedule:
       interval: "weekly"
+    ignore:
+      # newer webrtc and ice do not compile with the proxy library, which hands webrtc a pion transport v4 network: they come with the library's own update (#217); security updates are still proposed
+      - dependency-name: "github.com/pion/webrtc/v4"
+        update-types: ["version-update:semver-minor", "version-update:semver-patch"]
+      - dependency-name: "github.com/pion/ice/v4"
+        update-types: ["version-update:semver-minor", "version-update:semver-patch"]
