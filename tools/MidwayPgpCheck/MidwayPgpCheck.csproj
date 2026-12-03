@@ -3,7 +3,7 @@
   <!-- tools\MidwayPgp.cs (the OpenPGP signature check the PowerShell tools load) compiled as it is, so the developer tool
        tools\GeoIpExtract checks a Tor release with the very same code and no program like GnuPG (#185). The file has to stay in
        the older C# that Windows PowerShell 5.1 compiles, so this project does not apply the nullable and style rules the rest of
-       the solution does: tests\Test-Midway.ps1 and Midway.Core.Tests test the file itself. Never shipped. -->
+       the solution does: tests\Test-Midway.ps1 and Sgc.Core.Tests test the file itself. Never shipped. -->
   <PropertyGroup>
     <OutputType>Library</OutputType>
     <RootNamespace>MidwayPgpCheck</RootNamespace>

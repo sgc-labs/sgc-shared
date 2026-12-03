@@ -9,8 +9,8 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using Midway.Core;
-using Midway.Shell;
+using Sgc.Core;
+using Sgc.Shell;
 
 namespace Midway.App.Tests;
 

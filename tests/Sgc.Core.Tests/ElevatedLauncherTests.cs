@@ -1,0 +1,409 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 SGC Labs contributors
+using System.Text.Json;
+
+namespace Sgc.Core.Tests;
+
+/// <summary>The app's side of the elevated helper, with the helper run in-process (nothing is elevated, nothing real is touched).</summary>
+public sealed class ElevatedLauncherTests
+{
+    private static readonly IReadOnlyDictionary<string, JsonElement> NoArgs = new Dictionary<string, JsonElement>();
+
+    private static readonly FakePeers HelperPeers = new(client: new ElevatedPeer(string.Empty, "helper.exe"));
+
+    private sealed class Op(List<string> log, bool fail = false) : IElevatedOperation
+    {
+        public string Name => "fake-op";
+
+        public IReadOnlyList<ElevatedStep> Plan(IReadOnlyDictionary<string, JsonElement> args) =>
+        [
+            new ElevatedStep("Doing the first thing", _ => { log.Add("do 1"); return Task.CompletedTask; }, _ => { log.Add("undo 1"); return Task.CompletedTask; }),
+            new ElevatedStep("Doing the second thing", _ => { log.Add("do 2"); return fail ? throw new InvalidOperationException("x") : Task.CompletedTask; }),
+        ];
+    }
+
+    /// <summary>Stands in for runas: starts the helper loop in-process on the pipe it was told to use.</summary>
+    private sealed class InProcessStarter(IReadOnlyDictionary<string, IElevatedOperation> operations, bool accept = true) : IHelperStarter
+    {
+        public string? ExePath { get; private set; }
+
+        public string? Operation { get; private set; }
+
+        public Task<int>? Helper { get; private set; }
+
+        /// <summary>The id of the process Windows said it started; null when it did not say.</summary>
+        public int? StartedProcessId { get; init; }
+
+        public Task<bool> StartAsync(string exePath, string pipeName, string operation, CancellationToken cancel)
+        {
+            (ExePath, Operation) = (exePath, operation);
+            if (accept) { Helper = Task.Run(() => ElevatedHost.RunAsync(pipeName, operations, operation, new AnyPeerRule(), cancel), cancel); }
+            return Task.FromResult(accept);
+        }
+    }
+
+    private static Dictionary<string, IElevatedOperation> Ops(List<string> log, bool fail = false) => new() { ["fake-op"] = new Op(log, fail) };
+
+    [Fact]
+    public async Task ARunPassesProgressOnAndReturnsTheHelpersResult()
+    {
+        List<string> log = [];
+        List<string> said = [];
+        InProcessStarter starter = new(Ops(log));
+        ElevatedOutcome o = await ElevatedLauncher.RunAsync(@"C:\Program Files\Fake\helper.exe", "fake-op", NoArgs, starter, p => said.Add($"{p.Step}/{p.Of} {p.Say}"), CancellationToken.None, checkFolder: _ => null, canApproveItself: () => true, peers: new FakePeers(client: new ElevatedPeer(string.Empty, @"C:\Program Files\Fake\helper.exe")));
+        Assert.True(o.Result.Done);
+        Assert.False(o.Declined);
+        Assert.Equal(["1/2 Doing the first thing", "2/2 Doing the second thing"], said);
+        Assert.Equal("fake-op", starter.Operation);
+        Assert.Equal(@"C:\Program Files\Fake\helper.exe", starter.ExePath);
+        Assert.Equal(ElevatedHost.Worked, await starter.Helper!);
+    }
+
+    [Fact]
+    public async Task AFailedRunIsUndoneAndSaidInAPlainSentence()
+    {
+        List<string> log = [];
+        InProcessStarter starter = new(Ops(log, fail: true));
+        ElevatedOutcome o = await ElevatedLauncher.RunAsync("helper.exe", "fake-op", NoArgs, starter, _ => { }, CancellationToken.None, checkFolder: _ => null, canApproveItself: () => true, peers: HelperPeers);
+        Assert.False(o.Result.Done);
+        Assert.True(o.Result.Undone);
+        Assert.Equal(ElevatedRunner.PutBack, o.Result.Reason);
+        Assert.Equal(["do 1", "do 2", "undo 1"], log);
+    }
+
+    [Fact]
+    public async Task APersonWhoSaysNoToTheApprovalPromptChangesNothingAndIsNotAnError()
+    {
+        List<string> log = [];
+        InProcessStarter starter = new(Ops(log), accept: false);
+        ElevatedOutcome o = await ElevatedLauncher.RunAsync("helper.exe", "fake-op", NoArgs, starter, _ => { }, CancellationToken.None, checkFolder: _ => null, canApproveItself: () => true, peers: HelperPeers);
+        Assert.True(o.Declined);
+        Assert.Equal(ElevatedLauncher.NothingChanged, o.Result.Reason);
+        Assert.Empty(log);
+    }
+
+    [Fact]
+    public async Task AHelperInAFolderOthersCanChangeIsNeverStarted()
+    {
+        List<string> log = [];
+        InProcessStarter starter = new(Ops(log));
+        ElevatedOutcome o = await ElevatedLauncher.RunAsync("helper.exe", "fake-op", NoArgs, starter, _ => { }, CancellationToken.None, checkFolder: _ => "the folder can be changed by Users");
+        Assert.Equal(ElevatedLauncher.NotProtected, o.Result.Reason);
+        Assert.Null(starter.ExePath);   // the starter was not even asked
+        Assert.Empty(log);
+    }
+
+    [Fact]
+    public async Task TheRealFolderCheckRefusesAHelperInTheUsersProfile()
+    {
+        using TestFolder folder = new();
+        string exe = folder.MakeFile("helper.exe");
+        InProcessStarter starter = new(Ops([]));
+        ElevatedOutcome o = await ElevatedLauncher.RunAsync(exe, "fake-op", NoArgs, starter, _ => { }, CancellationToken.None);   // the default check: AdminOnly.CheckChain
+        Assert.Equal(ElevatedLauncher.NotProtected, o.Result.Reason);
+        Assert.Null(o.Fix);   // no fix was asked for, so no button
+        Assert.Null(starter.ExePath);
+    }
+
+    [Fact]
+    public async Task AFolderOthersCanChangeGetsTheDownloadButtonWhenNoInstalledCopyWasFound()
+    {
+        InProcessStarter starter = new(Ops([]));
+        ElevatedFix download = new(ElevatedFixKind.GetInstaller, "https://example.test/releases");
+        string? asked = null;
+        ElevatedOutcome o = await ElevatedLauncher.RunAsync("helper.exe", "fake-op", NoArgs, starter, _ => { }, CancellationToken.None, checkFolder: _ => "can be changed by Users", findFix: p => { asked = p; return download; });
+        Assert.Equal("helper.exe", asked);   // the fix is looked for from the refused helper
+        Assert.Equal(ElevatedLauncher.NotProtected, o.Result.Reason);
+        Assert.Same(download, o.Fix);
+        Assert.False(o.Result.Done);
+        Assert.True(o.Result.Undone);
+        Assert.Null(starter.ExePath);
+    }
+
+    [Fact]
+    public async Task AFolderOthersCanChangeGetsTheOpenButtonAndItsOwnSentenceWhenTheAppIsInstalled()
+    {
+        InProcessStarter starter = new(Ops([]));
+        ElevatedFix open = new(ElevatedFixKind.OpenInstalledCopy, @"C:\Program Files\PuddleJumper\Puddle Jumper.exe");
+        ElevatedOutcome o = await ElevatedLauncher.RunAsync("helper.exe", "fake-op", NoArgs, starter, _ => { }, CancellationToken.None, checkFolder: _ => "can be changed by Users", findFix: _ => open);
+        Assert.Equal(ElevatedLauncher.NotProtectedButInstalled, o.Result.Reason);
+        Assert.Same(open, o.Fix);
+        Assert.Null(starter.ExePath);
+    }
+
+    [Fact]
+    public async Task NoFixIsLookedForWhenTheFolderIsProtectedOrTheRefusalIsSomethingElse()
+    {
+        int looked = 0;
+        ElevatedOutcome standard = await ElevatedLauncher.RunAsync("helper.exe", "fake-op", NoArgs, new InProcessStarter(Ops([])), _ => { }, CancellationToken.None, checkFolder: _ => null, canApproveItself: () => false, findFix: _ => { looked++; return null; });
+        Assert.Equal(ElevatedLauncher.NeedsAdministrator, standard.Result.Reason);   // a standard account is told so, with no button
+        Assert.Null(standard.Fix);
+        Assert.Equal(0, looked);
+    }
+
+    [Fact]
+    public void EachFixSaysWhatItDoesInPlainWordsForTheButtonAndTheScreenReader()
+    {
+        ElevatedFix open = new(ElevatedFixKind.OpenInstalledCopy, "x"), get = new(ElevatedFixKind.GetInstaller, "y");
+        Assert.Equal("Open the installed copy", open.ButtonText);
+        Assert.Equal("Open the download page", get.ButtonText);
+        foreach (ElevatedFix f in new[] { open, get })
+        {
+            foreach (string s in new[] { f.ButtonText, f.HelpText })
+            {
+                Assert.DoesNotContain("helper", s, StringComparison.OrdinalIgnoreCase);
+                Assert.DoesNotContain("protected", s, StringComparison.OrdinalIgnoreCase);
+            }
+        }
+        Assert.Contains("Closes this copy", open.HelpText, StringComparison.Ordinal);   // true: the app ends once the installed copy has started (AppShell.HandOver)
+        Assert.NotEqual(open.HelpText, get.HelpText);
+    }
+
+    [Fact]
+    public async Task AHelperThatStartsButSaysNothingIsAPlainFailure()
+    {
+        // The starter accepts but no helper ever connects; the app's own cancel ends the wait.
+        using CancellationTokenSource cancel = new(TimeSpan.FromMilliseconds(400));
+        NoHelperStarter starter = new();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ElevatedLauncher.RunAsync("helper.exe", "fake-op", NoArgs, starter, _ => { }, cancel.Token, checkFolder: _ => null, canApproveItself: () => true));
+    }
+
+    private sealed class NoHelperStarter : IHelperStarter
+    {
+        public Task<bool> StartAsync(string exePath, string pipeName, string operation, CancellationToken cancel) => Task.FromResult(true);
+    }
+
+    /// <summary>A program that is not the helper, connecting to the pipe: records whether a request ever reaches it.</summary>
+    private sealed class ImpostorStarter(bool answerAfterRequest = false) : IHelperStarter
+    {
+        public Task<string?>? Heard { get; private set; }
+
+        public int? StartedProcessId { get; set; }
+
+        public Task<bool> StartAsync(string exePath, string pipeName, string operation, CancellationToken cancel)
+        {
+            Heard = Task.Run(async () =>
+            {
+                await using System.IO.Pipes.NamedPipeClientStream client = ElevatedPipe.CreateClient(pipeName);
+                using CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+                limit.CancelAfter(TimeSpan.FromSeconds(8));
+                await client.ConnectAsync(limit.Token);
+                string? line = await ElevatedPipe.ReadLineAsync(client, limit.Token);
+                if (answerAfterRequest && line is not null) { await ElevatedPipe.WriteLineAsync(client, ElevatedMessage.ToLine(new ElevatedResult(true, null, false)), limit.Token); }
+                return line;
+            }, cancel);
+            return Task.FromResult(true);
+        }
+    }
+
+    [Fact]
+    public async Task AProgramOfThePersonsThatIsNotTheHelperIsNeverSentARequestAndCannotSayItWorked()
+    {
+        ImpostorStarter starter = new(answerAfterRequest: true);
+        FakePeers someoneElse = new(client: new ElevatedPeer(string.Empty, @"C:\Temp\not-the-helper.exe"));
+        ElevatedOutcome o = await ElevatedLauncher.RunAsync("helper.exe", "fake-op", NoArgs, starter, _ => { }, CancellationToken.None, checkFolder: _ => null, canApproveItself: () => true, peers: someoneElse);
+        Assert.False(o.Result.Done);
+        Assert.Equal(ElevatedLauncher.NotTheHelper, o.Result.Reason);
+        Assert.Null(await starter.Heard!);   // the pipe was closed without a word: no request, nothing to take
+    }
+
+    [Fact]
+    public async Task TheHelpersPathIsComparedWithoutRegardToCaseOrDotSegments()
+    {
+        List<string> log = [];
+        InProcessStarter starter = new(Ops(log));
+        FakePeers same = new(client: new ElevatedPeer(string.Empty, @"c:\PROGRAM FILES\fake\.\helper.EXE"));
+        ElevatedOutcome o = await ElevatedLauncher.RunAsync(@"C:\Program Files\Fake\helper.exe", "fake-op", NoArgs, starter, _ => { }, CancellationToken.None, checkFolder: _ => null, canApproveItself: () => true, peers: same);
+        Assert.True(o.Result.Done);
+    }
+
+    [Fact]
+    public async Task AProgramWindowsWillNotDescribeIsNotTheHelperUnlessItIsTheProcessThatWasStarted()
+    {
+        // A program of the person can arrange to be one Windows will not describe (it can deny the right to look at itself), so "cannot tell" is not "the helper".
+        InProcessStarter starter = new(Ops([]));
+        ElevatedOutcome o = await ElevatedLauncher.RunAsync("helper.exe", "fake-op", NoArgs, starter, _ => { }, CancellationToken.None, checkFolder: _ => null, peers: new FakePeers(client: null), canApproveItself: () => true);
+        Assert.False(o.Result.Done);
+        Assert.Equal(ElevatedLauncher.NotTheHelper, o.Result.Reason);
+    }
+
+    [Fact]
+    public async Task TheProcessWindowsStartedIsTheHelperWhateverElseWindowsWillSayAboutIt()
+    {
+        List<string> log = [];
+        InProcessStarter starter = new(Ops(log)) { StartedProcessId = 4242 };
+        ElevatedOutcome o = await ElevatedLauncher.RunAsync("helper.exe", "fake-op", NoArgs, starter, _ => { }, CancellationToken.None, checkFolder: _ => null, peers: new FakePeers(client: null, clientPid: 4242), canApproveItself: () => true);
+        Assert.True(o.Result.Done);   // not described, but it is the process that was started: nothing else can have that id
+    }
+
+    [Fact]
+    public async Task AnotherProcessThanTheOneStartedIsNeverSentARequestEvenWhenItsFileIsTheHelpers()
+    {
+        // A copy of the helper's own file, run without administrator rights and injected into, has the right path and the wrong id.
+        ImpostorStarter starter = new(answerAfterRequest: true);
+        starter.StartedProcessId = 4242;
+        ElevatedOutcome o = await ElevatedLauncher.RunAsync("helper.exe", "fake-op", NoArgs, starter, _ => { }, CancellationToken.None, checkFolder: _ => null, peers: new FakePeers(client: new ElevatedPeer(string.Empty, "helper.exe"), clientPid: 999), canApproveItself: () => true);
+        Assert.False(o.Result.Done);
+        Assert.Equal(ElevatedLauncher.NotTheHelper, o.Result.Reason);
+        Assert.Null(await starter.Heard!);
+    }
+
+    [Fact]
+    public async Task TheProcessThatWasStartedIsRefusedWhenWindowsDescribesItAsAnotherProgram()
+    {
+        ImpostorStarter starter = new(answerAfterRequest: true);
+        starter.StartedProcessId = 4242;
+        ElevatedOutcome o = await ElevatedLauncher.RunAsync("helper.exe", "fake-op", NoArgs, starter, _ => { }, CancellationToken.None, checkFolder: _ => null, peers: new FakePeers(client: new ElevatedPeer(string.Empty, @"C:\Temp\other.exe"), clientPid: 4242), canApproveItself: () => true);
+        Assert.Equal(ElevatedLauncher.NotTheHelper, o.Result.Reason);
+        Assert.Null(await starter.Heard!);
+    }
+
+    [Fact]
+    public async Task AStandardAccountIsToldToUseAnAdministratorAndNoPromptIsShown()
+    {
+        InProcessStarter starter = new(Ops([]));
+        ElevatedOutcome o = await ElevatedLauncher.RunAsync("helper.exe", "fake-op", NoArgs, starter, _ => { }, CancellationToken.None, checkFolder: _ => null, peers: HelperPeers, canApproveItself: () => false);
+        Assert.Equal(ElevatedLauncher.NeedsAdministrator, o.Result.Reason);
+        Assert.True(o.Result.Undone);
+        Assert.False(o.Declined);
+        Assert.Null(starter.ExePath);   // Windows' prompt for another account's password was never started
+    }
+
+    [Theory]
+    [InlineData(1, false, false)]   // a default token that is not elevated: a standard account (or an administrator with the prompt off, which is elevated already)
+    [InlineData(1, true, true)]
+    [InlineData(2, true, true)]     // a full token: an elevated administrator
+    [InlineData(3, false, true)]    // the limited half of an administrator's pair: Windows asks yes or no
+    public void OnlyAnUnsplitTokenThatIsNotElevatedIsAStandardAccount(int type, bool elevated, bool canApprove)
+    {
+        Assert.Equal(canApprove, WindowsElevation.CanApproveItself((type, elevated)));
+    }
+
+    [Fact]
+    public void WhenWindowsWillNotSayTheAccountIsGivenTheBenefitOfTheDoubt()
+    {
+        Assert.True(WindowsElevation.CanApproveItself(null));
+        _ = WindowsElevation.CanApproveItself();   // the real token is readable
+    }
+
+    [Fact]
+    public async Task TheChecksAndTheStartAreOffTheCallersThread()
+    {
+        // The caller of a button's run is the window's thread: reading permissions through every file of the install must not freeze it.
+        using ManualResetEventSlim gate = new();
+        InProcessStarter starter = new(Ops([]));
+        System.Diagnostics.Stopwatch took = System.Diagnostics.Stopwatch.StartNew();
+        Task<ElevatedOutcome> run = ElevatedLauncher.RunAsync("helper.exe", "fake-op", NoArgs, starter, _ => { }, CancellationToken.None, checkFolder: folder => { gate.Wait(TimeSpan.FromSeconds(8)); return "the folder can be changed by Users"; }, canApproveItself: () => true);
+        TimeSpan toReturn = took.Elapsed;
+        gate.Set();
+        Assert.Equal(ElevatedLauncher.NotProtected, (await run).Result.Reason);
+        Assert.True(toReturn < TimeSpan.FromSeconds(3), $"the call took {toReturn} to return: the check ran on the caller's thread");
+    }
+
+    [Fact]
+    public async Task AHelperThatStopsAnsweringAfterItBeganIsNotSaidToHaveChangedNothing()
+    {
+        BeginsThenSilentStarter starter = new();
+        ElevatedOutcome o = await ElevatedLauncher.RunAsync("helper.exe", "fake-op", NoArgs, starter, _ => { }, CancellationToken.None, checkFolder: _ => null, peers: HelperPeers, silentWithin: TimeSpan.FromMilliseconds(400), canApproveItself: () => true);
+        Assert.Equal(ElevatedLauncher.LostTouch, o.Result.Reason);
+        Assert.False(o.Result.Undone);   // after a step has begun nobody can say it was all put back
+        Assert.DoesNotContain("nothing was changed", o.Result.Reason, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private sealed class BeginsThenSilentStarter : IHelperStarter
+    {
+        public Task<bool> StartAsync(string exePath, string pipeName, string operation, CancellationToken cancel)
+        {
+            _ = Task.Run(async () =>
+            {
+                await using System.IO.Pipes.NamedPipeClientStream client = ElevatedPipe.CreateClient(pipeName);
+                await client.ConnectAsync(cancel);
+                _ = await ElevatedPipe.ReadLineAsync(client, cancel);
+                await ElevatedPipe.WriteLineAsync(client, ElevatedMessage.ToLine(new ElevatedProgress(1, 2, "Doing the first thing")), cancel);
+                await Task.Delay(TimeSpan.FromSeconds(3), CancellationToken.None);
+            }, CancellationToken.None);
+            return Task.FromResult(true);
+        }
+    }
+
+    [Fact]
+    public void EveryLauncherSentenceIsPlainHasANextStepAndFitsTheMessageRules()
+    {
+        string[] sentences = [ElevatedLauncher.NotProtected, ElevatedLauncher.NotProtectedButInstalled, ElevatedLauncher.NeedsAdministrator, ElevatedLauncher.NoAnswer, ElevatedLauncher.NotTheHelper, ElevatedLauncher.LostTouch,
+            ElevatedRunner.PutBack, ElevatedRunner.NotAllPutBack, ElevatedRunner.Stopped, ElevatedRunner.StoppedNotAllPutBack, ElevatedRunner.CouldNotGoAhead, ElevatedRunner.CouldNotFinish, ElevatedRunner.NotUnderstood];
+        foreach (string s in sentences)
+        {
+            Assert.True(ElevatedMessage.IsSentence(s), s);   // one plain sentence the app would accept: short, no control characters, no path
+            Assert.DoesNotContain("service", s, StringComparison.OrdinalIgnoreCase);   // never "start the Windows service"
+            Assert.DoesNotContain("pipe", s, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("helper", s, StringComparison.OrdinalIgnoreCase);    // the person has never heard of one
+            Assert.DoesNotContain("protected", s, StringComparison.OrdinalIgnoreCase); // nor of a protected folder (#186)
+        }
+        Assert.Contains("installed with its installer", ElevatedLauncher.NotProtected, StringComparison.Ordinal);
+        Assert.Contains("open that copy instead", ElevatedLauncher.NotProtectedButInstalled, StringComparison.Ordinal);
+        Assert.Contains("Sign in to an administrator account", ElevatedLauncher.NeedsAdministrator, StringComparison.Ordinal);
+        foreach (string s in new[] { ElevatedLauncher.NoAnswer, ElevatedLauncher.NotTheHelper, ElevatedRunner.PutBack, ElevatedRunner.CouldNotGoAhead }) { Assert.Contains("Try again", s, StringComparison.Ordinal); }
+        Assert.DoesNotContain("Run it again", ElevatedRunner.CouldNotFinish, StringComparison.Ordinal);   // it named no button
+        Assert.Contains("same button", ElevatedRunner.CouldNotFinish, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheSupportReportTheSentencesPointToIsAButtonInPuddleJumpersAboutWindow()
+    {
+        // "save a support report from About" must stay true for the only app that uses the helper today.
+        string about = File.ReadAllText(Path.Combine(RepoRoot.Path, "src", "PuddleJumper.App", "AboutWindow.xaml"));
+        Assert.Contains("Content=\"Save a support report\"", about, StringComparison.Ordinal);
+        Assert.Contains("support report from About", ElevatedRunner.NotAllPutBack, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AHelperThatGoesSilentIsGivenUpOnWithAPlainSentence()
+    {
+        SilentStarter starter = new();
+        ElevatedOutcome o = await ElevatedLauncher.RunAsync("helper.exe", "fake-op", NoArgs, starter, _ => { }, CancellationToken.None, checkFolder: _ => null, canApproveItself: () => true, peers: HelperPeers, silentWithin: TimeSpan.FromMilliseconds(400));
+        Assert.False(o.Result.Done);
+        Assert.Equal(ElevatedLauncher.NoAnswer, o.Result.Reason);
+    }
+
+    /// <summary>Connects, takes the request, and says nothing more until the test is over.</summary>
+    private sealed class SilentStarter : IHelperStarter
+    {
+        public Task<bool> StartAsync(string exePath, string pipeName, string operation, CancellationToken cancel)
+        {
+            _ = Task.Run(async () =>
+            {
+                await using System.IO.Pipes.NamedPipeClientStream client = ElevatedPipe.CreateClient(pipeName);
+                await client.ConnectAsync(cancel);
+                _ = await ElevatedPipe.ReadLineAsync(client, cancel);
+                await Task.Delay(TimeSpan.FromSeconds(3), CancellationToken.None);
+            }, CancellationToken.None);
+            return Task.FromResult(true);
+        }
+    }
+
+    [Fact]
+    public void TheHelperIsStartedInItsOwnFolderNotWhereverTheAppIs()
+    {
+        // The real starter needs Windows' prompt, so what is checked here is the start information it builds.
+        string pipe = ElevatedPipe.NewName();
+        System.Diagnostics.ProcessStartInfo start = RunAsHelperStarter.StartInfo(@"C:\Program Files\Fake\helper.exe", pipe, "snowflake-setup");
+        Assert.Equal("runas", start.Verb);
+        Assert.True(start.UseShellExecute);
+        Assert.Equal(@"C:\Program Files\Fake\helper.exe", start.FileName);
+        Assert.Equal(@"C:\Program Files\Fake", start.WorkingDirectory);
+        Assert.Equal(["--pipe", pipe, "--op", "snowflake-setup"], start.ArgumentList);
+        Assert.Equal(System.Diagnostics.ProcessWindowStyle.Hidden, start.WindowStyle);
+        Assert.Throws<ArgumentException>(() => RunAsHelperStarter.StartInfo("helper.exe", pipe, "snowflake-setup"));   // never found through the current folder or PATH
+    }
+
+    [Fact]
+    public void ALogFreeRunAddsExactlyTheTwoWordsThatTurnTheHelpersSupportLogOff()
+    {
+        string pipe = ElevatedPipe.NewName();
+        System.Diagnostics.ProcessStartInfo start = RunAsHelperStarter.StartInfo(@"C:\Program Files\Fake\helper.exe", pipe, "snowflake-remove", keepSupportLog: false);
+        Assert.Equal(["--pipe", pipe, "--op", "snowflake-remove", "--support-log", "off"], start.ArgumentList);
+        Assert.True(ElevatedHost.TryParseArgs([.. start.ArgumentList], out _, out _, out bool keep));   // and the helper takes what the app sends
+        Assert.False(keep);
+        Assert.Equal(4, RunAsHelperStarter.StartInfo(@"C:\Program Files\Fake\helper.exe", pipe, "snowflake-remove", keepSupportLog: true).ArgumentList.Count);
+    }
+}

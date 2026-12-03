@@ -97,14 +97,14 @@
 !/tests/PgpTestSigner.cs
 !/tests/Midway.PgpTestSigner/
 !/tests/Midway.PgpTestSigner/**
-!/tests/Midway.Core.Tests/
-!/tests/Midway.Core.Tests/**
+!/tests/Sgc.Core.Tests/
+!/tests/Sgc.Core.Tests/**
 !/tests/PuddleJumper.Core.Tests/
 !/tests/PuddleJumper.Core.Tests/**
 !/tests/Midway.Tor.Tests/
 !/tests/Midway.Tor.Tests/**
-!/tests/Midway.TestSupport/
-!/tests/Midway.TestSupport/**
+!/tests/Sgc.TestSupport/
+!/tests/Sgc.TestSupport/**
 !/tests/Midway.App.Tests/
 !/tests/Midway.App.Tests/**
 

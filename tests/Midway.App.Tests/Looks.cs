@@ -214,7 +214,7 @@ internal static class Looks
             _ = window.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ContextIdle, () =>
             {
                 Type(window, key);
-                _ = Midway.TestSupport.Sta.Until(() => !window.IsVisible, TimeSpan.FromSeconds(2));   // a save that finishes on a later turn of the dispatcher
+                _ = Sgc.TestSupport.Sta.Until(() => !window.IsVisible, TimeSpan.FromSeconds(2));   // a save that finishes on a later turn of the dispatcher
                 ended = !window.IsVisible;
                 if (window.IsVisible) { window.Close(); }
             });

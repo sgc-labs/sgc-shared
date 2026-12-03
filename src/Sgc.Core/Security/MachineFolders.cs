@@ -1,0 +1,77 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 SGC Labs contributors
+using Microsoft.Win32;
+
+namespace Sgc.Core;
+
+/// <summary>The all-users folders Midway looks up.</summary>
+public enum MachineFolder
+{
+    /// <summary>The all-users data folder (C:\ProgramData on most PCs).</summary>
+    ProgramData,
+
+    /// <summary>The all-users Start menu's Programs folder.</summary>
+    CommonPrograms,
+}
+
+/// <summary>
+/// Get-MachineFolder from tools\MidwayAdmin.ps1 (issue #137): the all-users folders from the
+/// machine's own records in HKLM, with the system drive taken from Windows' folder. Never from
+/// environment variables: an account can set its own, a process it starts elevated inherits
+/// them, and .NET's CommonApplicationData and CommonPrograms follow them (security invariant 3).
+/// </summary>
+public static class MachineFolders
+{
+    private const string ProfileListKey = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList";
+    private const string UserShellFoldersKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders";
+
+    /// <summary>The folder's full path, without a trailing backslash.</summary>
+    /// <exception cref="InvalidOperationException">Windows' record of the folder is missing or is not a plain path.</exception>
+    public static string Get(MachineFolder folder)
+    {
+        if (!Enum.IsDefined(folder)) { throw new ArgumentOutOfRangeException(nameof(folder), folder, "Not a folder Midway looks up."); }
+        string windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+        using RegistryKey hklm = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
+        string? programData = ReadUnexpanded(hklm, ProfileListKey, "ProgramData");
+        string? commonPrograms = folder == MachineFolder.CommonPrograms ? ReadUnexpanded(hklm, UserShellFoldersKey, "Common Programs") : null;
+        return Resolve(folder, programData, commonPrograms, windows);
+    }
+
+    /// <summary>
+    /// The path from Windows' unexpanded records. %SystemDrive% becomes the drive of <paramref name="windowsFolder"/>;
+    /// %ProgramData% (inside the Start menu record) becomes the ProgramData path resolved here. No other
+    /// token is expanded, and no environment variable is read.
+    /// </summary>
+    internal static string Resolve(MachineFolder folder, string? programDataRaw, string? commonProgramsRaw, string windowsFolder)
+    {
+        if (!Enum.IsDefined(folder)) { throw new ArgumentOutOfRangeException(nameof(folder), folder, "Not a folder Midway looks up."); }
+        string drive = (Path.GetPathRoot(windowsFolder) ?? string.Empty).TrimEnd('\\');
+        string programData = ExpandDrive(programDataRaw, drive);
+        string path = programData;
+        if (folder == MachineFolder.CommonPrograms)
+        {
+            // The ProgramData value is checked first, so a bad one never ends up inside the Start menu path.
+            RequirePlain(programData, nameof(MachineFolder.ProgramData), programDataRaw);
+            path = ExpandDrive(commonProgramsRaw, drive).Replace("%ProgramData%", programData, StringComparison.OrdinalIgnoreCase);
+        }
+        RequirePlain(path, folder.ToString(), folder == MachineFolder.CommonPrograms ? commonProgramsRaw : programDataRaw);
+        return path.TrimEnd('\\');
+    }
+
+    private static string ExpandDrive(string? raw, string drive) =>
+        (raw ?? string.Empty).Replace("%SystemDrive%", drive, StringComparison.OrdinalIgnoreCase);
+
+    private static void RequirePlain(string path, string name, string? raw)
+    {
+        // A drive letter and a backslash: no relative, rooted-only, UNC or device path, and no token left over.
+        bool plain = path.Length >= 3 && char.IsAsciiLetter(path[0]) && path[1] == ':' && path[2] == '\\'
+            && !path.Contains('%', StringComparison.Ordinal) && Path.IsPathFullyQualified(path);
+        if (!plain) { throw new InvalidOperationException($"Windows' record of the {name} folder is not a plain path: {raw}"); }
+    }
+
+    private static string? ReadUnexpanded(RegistryKey hklm, string subKey, string name)
+    {
+        using RegistryKey? key = hklm.OpenSubKey(subKey);
+        return key?.GetValue(name, null, RegistryValueOptions.DoNotExpandEnvironmentNames) as string;
+    }
+}

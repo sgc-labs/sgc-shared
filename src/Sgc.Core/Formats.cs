@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 SGC Labs contributors
+using System.Globalization;
+
+namespace Sgc.Core;
+
+/// <summary>
+/// The text helpers both apps share. Ports the PowerShell functions Convert-Rate, Format-Rate,
+/// Format-RateFine, Format-Total, Format-Minutes and Format-Count from Midway.ps1. Numbers are
+/// written in the current culture, as PowerShell's -f operator does. Where the PowerShell reads
+/// the unit from its settings table, these take it as an argument.
+/// </summary>
+public static class Formats
+{
+    /// <summary>
+    /// Ports Convert-Rate: bytes a second in the chosen unit. 'MB/s' and 'KB/s' are matched without
+    /// regard to case (PowerShell's -eq); anything else is megabits a second.
+    /// </summary>
+    public static double ConvertRate(double bytesPerSec, string? unit)
+    {
+        if (string.Equals(unit, "MB/s", StringComparison.OrdinalIgnoreCase)) { return bytesPerSec / 1e6; }
+        if (string.Equals(unit, "KB/s", StringComparison.OrdinalIgnoreCase)) { return bytesPerSec / 1e3; }
+        return bytesPerSec * 8 / 1e6;
+    }
+
+    /// <summary>Ports Format-Rate: no decimals from 100 up, one below.</summary>
+    public static string FormatRate(double bytesPerSec, string? unit)
+    {
+        double v = ConvertRate(bytesPerSec, unit);
+        return v >= 100 ? N(v, "N0") : N(v, "N1");
+    }
+
+    /// <summary>
+    /// Ports Format-RateFine: a small rate that Format-Rate would show as 0.0 gets three decimals,
+    /// and '&lt;0.001' below that.
+    /// </summary>
+    public static string FormatRateFine(double bytesPerSec, string? unit)
+    {
+        double v = ConvertRate(bytesPerSec, unit);
+        if (v >= 0.1 || v <= 0) { return FormatRate(bytesPerSec, unit); }
+        if (v < 0.001) { return "<0.001"; }
+        return N(v, "N3");
+    }
+
+    /// <summary>Ports Format-Total: bytes as GB, MB or KB (decimal units).</summary>
+    public static string FormatTotal(double bytes)
+    {
+        if (bytes >= 1e9) { return N(bytes / 1e9, "N2") + " GB"; }
+        if (bytes >= 1e6) { return N(bytes / 1e6, "N1") + " MB"; }
+        return N(bytes / 1e3, "N0") + " KB";
+    }
+
+    /// <summary>Ports Format-Minutes: whole hours as 'n h', anything else as minutes, rounded up.</summary>
+    public static string FormatMinutes(long seconds)
+    {
+        CultureInfo culture = CultureInfo.CurrentCulture;
+        if (seconds >= 3600 && seconds % 3600 == 0) { return string.Format(culture, "{0} h", seconds / 3600); }
+        // a whole number, so the long prints as PowerShell prints the double (and -0 prints as 0)
+        return string.Format(culture, "{0} min", (long)Math.Ceiling(seconds / 60.0));
+    }
+
+    /// <summary>Ports Format-Count: '? clients' when not known (below zero), '1 client', 'n clients'.</summary>
+    public static string FormatCount(int n, string one, string many)
+    {
+        if (n < 0) { return "? " + many; }
+        if (n == 1) { return "1 " + one; }
+        return string.Format(CultureInfo.CurrentCulture, "{0} {1}", n, many);
+    }
+
+    /// <summary>Ports Format-Scale: a graph's ceiling, with fewer decimals the larger it is; tiny ones keep up to five.</summary>
+    public static string FormatScale(double v)
+    {
+        if (v >= 10) { return N(v, "N0"); }
+        if (v >= 1) { return N(v, "N1"); }
+        if (v >= 0.1) { return N(v, "N2"); }
+        if (!double.IsFinite(v) || Math.Abs(v) >= 7.9e28) { return v.ToString("0.#####", CultureInfo.CurrentCulture); }
+        return ((decimal)v).ToString("0.#####", CultureInfo.CurrentCulture);   // 15 digits first, as the .NET Framework did
+    }
+
+    /// <summary>
+    /// Ports Format-Amount: an amount the person set, in GB, cut, never rounded up, so a notice never names
+    /// a figure above the usage it is compared with (12.5 stays 12.5, not 13). Cut to two decimals from 1 GB
+    /// (a typed 12.555 shows as 12.55) and four below it (a tenth of a MB, as FormatTotal shows megabytes);
+    /// an amount that would be cut to 0 shows with up to ten decimals (0.00001 stays 0.00001).
+    /// </summary>
+    public static string FormatAmount(double v)
+    {
+        if (!double.IsFinite(v) || Math.Abs(v) >= 1e15) { return v.ToString("#,0.##", CultureInfo.CurrentCulture); }
+        decimal d = (decimal)v;                       // 15 digits, as the .NET Framework did: a typed 2.3 is 2.3
+        decimal p = Math.Abs(v) >= 1 ? 100m : 10000m;
+        decimal t = decimal.Truncate(d * p) / p;
+        if (t == 0 && v != 0) { return d.ToString("0.##########", CultureInfo.CurrentCulture); }
+        return t.ToString("#,0.####", CultureInfo.CurrentCulture);
+    }
+
+    /// <summary>Ports Get-NiceMax: a round ceiling (1, 2 or 5 times a power of ten) a little above the peak; 1 for none.</summary>
+    public static double NiceMax(double peak)
+    {
+        if (peak <= 0) { return 1.0; }
+        double p = peak * 1.15;
+        double b = Math.Pow(10, Math.Floor(Math.Log10(p)));
+        double m = p / b;
+        return m <= 1 ? b : m <= 2 ? 2 * b : m <= 5 ? 5 * b : 10 * b;
+    }
+
+    private static string N(double value, string format) => FrameworkNumber.Format(value, format, CultureInfo.CurrentCulture);
+}

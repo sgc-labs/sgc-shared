@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 SGC Labs contributors
 using System.Windows;
-using Midway.Shell;
+using Sgc.Shell;
 
 namespace AppName.App;
 
@@ -13,7 +13,7 @@ public partial class App : Application, IDisposable
 {
     private SingleInstance? _single;
     private MainWindow? _window;
-    // the tray icon: build a TrayHost like PuddleJumper.App's (H.NotifyIcon, painted with Midway.Shell's TrayIconPainter) and keep it in a field here
+    // the tray icon: build a TrayHost like PuddleJumper.App's (H.NotifyIcon, painted with Sgc.Shell's TrayIconPainter) and keep it in a field here
     private bool _exiting;
 
     /// <inheritdoc />

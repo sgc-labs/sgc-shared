@@ -5,7 +5,7 @@ VisualStudioVersion = 17.0.31903.59
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{827E0CD3-B72D-47B6-A68D-7590B98EB39B}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Midway.Core", "src\Midway.Core\Midway.Core.csproj", "{99F60D21-A8A0-4B55-B1D4-0BE83627A121}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Sgc.Core", "src\Sgc.Core\Sgc.Core.csproj", "{99F60D21-A8A0-4B55-B1D4-0BE83627A121}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Midway.App", "src\Midway.App\Midway.App.csproj", "{72F61088-6B65-48FE-B42B-8DE43DB02583}"
 EndProject
@@ -15,7 +15,7 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Midway.Elevated", "src\Midw
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{0AB3BF05-4346-4AA6-1389-037BE0695223}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Midway.Core.Tests", "tests\Midway.Core.Tests\Midway.Core.Tests.csproj", "{2042AA18-9737-41B7-B00D-422515E306E6}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Sgc.Core.Tests", "tests\Sgc.Core.Tests\Sgc.Core.Tests.csproj", "{2042AA18-9737-41B7-B00D-422515E306E6}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Midway.Tor", "src\Midway.Tor\Midway.Tor.csproj", "{C269DD04-081F-4B60-83F9-677DE595C22E}"
 EndProject
@@ -29,9 +29,9 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AboutCpu", "tools\AboutCpu\
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PuddleJumper.App", "src\PuddleJumper.App\PuddleJumper.App.csproj", "{980291D7-3E23-454F-A2DC-A4F7C3517BEE}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Midway.TestSupport", "tests\Midway.TestSupport\Midway.TestSupport.csproj", "{8C0B5134-0111-447D-93B8-A63CAE059C79}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Sgc.TestSupport", "tests\Sgc.TestSupport\Sgc.TestSupport.csproj", "{8C0B5134-0111-447D-93B8-A63CAE059C79}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Midway.Shell", "src\Midway.Shell\Midway.Shell.csproj", "{9CBB8F12-62F3-482F-9442-C384B15CCB19}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Sgc.Shell", "src\Sgc.Shell\Sgc.Shell.csproj", "{9CBB8F12-62F3-482F-9442-C384B15CCB19}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PuddleJumper.Elevated", "src\PuddleJumper.Elevated\PuddleJumper.Elevated.csproj", "{FCE71F50-C39F-4D9E-85D1-1E61DB640C2C}"
 EndProject

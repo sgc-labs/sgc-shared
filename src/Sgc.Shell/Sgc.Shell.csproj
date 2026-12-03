@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The pieces every Midway-family tray app needs (issue #177): one copy at a time, and the tray icon with its health mark. -->
+  <PropertyGroup>
+    <UseWPF>true</UseWPF>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Sgc.Core\Sgc.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Midway.App.Tests" />
+  </ItemGroup>
+
+</Project>

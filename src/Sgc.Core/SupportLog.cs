@@ -1,0 +1,316 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 SGC Labs contributors
+using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace Sgc.Core;
+
+/// <summary>
+/// What the elevated helper tells its support log (issue #180). Every parameter is a number or a member of a closed enum
+/// (<see cref="SupportOp"/>, <see cref="SupportStep"/>, <see cref="SupportError"/>, <see cref="SupportOutcome"/>, <see cref="SupportRefusal"/>), so a
+/// path, a user name, an account's SID, a machine name, an address or a port cannot be handed to it: the log is masked by construction, not by
+/// looking for what to remove. An implementation never throws.
+/// </summary>
+public interface ISupportLog
+{
+    /// <summary>A run of an operation is starting.</summary>
+    void RunStarted(SupportOp op);
+
+    /// <summary>A step is about to be done (step <paramref name="number"/> of <paramref name="count"/>).</summary>
+    void StepBegan(int number, int count, SupportStep name);
+
+    /// <summary>A step is over: <see cref="SupportError.None"/> when it worked.</summary>
+    void StepEnded(int number, int count, SupportStep name, SupportError kind, TimeSpan took);
+
+    /// <summary>A step was put back after a failure: <see cref="SupportError.None"/> when it went back.</summary>
+    void UndoEnded(int number, int count, SupportStep name, SupportError kind, TimeSpan took);
+
+    /// <summary>The run is over: how it came to an end, the helper's exit code and the time the whole run took.</summary>
+    void RunEnded(SupportOutcome outcome, int exitCode, TimeSpan took);
+
+    /// <summary>The helper did nothing, and why.</summary>
+    void Refused(SupportRefusal why);
+}
+
+/// <summary>A log that keeps nothing (the helper's folder was not one it may write to, or the log could not be written).</summary>
+public sealed class NoSupportLog : ISupportLog
+{
+    /// <summary>The one instance.</summary>
+    public static readonly NoSupportLog Instance = new();
+
+    private NoSupportLog()
+    {
+    }
+
+    /// <inheritdoc />
+    public void RunStarted(SupportOp op)
+    {
+    }
+
+    /// <inheritdoc />
+    public void StepBegan(int number, int count, SupportStep name)
+    {
+    }
+
+    /// <inheritdoc />
+    public void StepEnded(int number, int count, SupportStep name, SupportError kind, TimeSpan took)
+    {
+    }
+
+    /// <inheritdoc />
+    public void UndoEnded(int number, int count, SupportStep name, SupportError kind, TimeSpan took)
+    {
+    }
+
+    /// <inheritdoc />
+    public void RunEnded(SupportOutcome outcome, int exitCode, TimeSpan took)
+    {
+    }
+
+    /// <inheritdoc />
+    public void Refused(SupportRefusal why)
+    {
+    }
+}
+
+/// <summary>Where the log's bytes are kept, so the log can be tested without a disk.</summary>
+public interface ISupportStore : IDisposable
+{
+    /// <summary>The bytes now kept, or null when there are none (or more than the log ever keeps).</summary>
+    byte[]? Read();
+
+    /// <summary>Replaces the bytes kept. Throws when it cannot.</summary>
+    void Write(byte[] bytes);
+}
+
+/// <summary>What kind of line an entry is.</summary>
+internal enum SupportEntryKind
+{
+    Run,
+    Begin,
+    Step,
+    Undo,
+    End,
+    Refused,
+}
+
+/// <summary>One line of the log, as values from the closed vocabulary and numbers: nothing else can be written or read back.</summary>
+internal readonly record struct SupportEntry(SupportEntryKind Kind, DateTime At, SupportOp Op, int Step, int Of, SupportStep Name, SupportError Error,
+    SupportOutcome Outcome, int ExitCode, SupportRefusal Refusal, long Millis);
+
+/// <summary>
+/// The log's text: one line per entry, ASCII, <c>run 2026-12-02T10:15Z SnowflakeSetup</c>, <c>begin 3/8 MakeService</c>,
+/// <c>step 3/8 MakeService ok 41</c> (or the kind of failure in place of ok), <c>undo 3/8 MakeService ok 3</c>, <c>end PutBack exit=1 1250</c>,
+/// <c>refused 2026-12-02T10:15Z NotTheApp</c>. Reading is strict: a line that is not exactly one of these is dropped, so what a file holds,
+/// even one someone edited, can never carry text through into a report.
+/// </summary>
+internal static partial class SupportLogFormat
+{
+    /// <summary>The most bytes the log keeps; the oldest runs are dropped whole to stay under it.</summary>
+    public const int MaxBytes = 32 * 1024;
+
+    private const int MostSteps = 100;
+    private const long MostMillis = 86_400_000;   // a day: anything longer is a clock gone wrong
+    private const string TimeFormat = "yyyy-MM-dd'T'HH:mm'Z'";
+
+    /// <summary>The line for an entry, without its end of line.</summary>
+    public static string Render(SupportEntry e) => e.Kind switch
+    {
+        SupportEntryKind.Run => $"run {Time(e.At)} {Word(e.Op, SupportOp.Other)}",
+        SupportEntryKind.Begin => $"begin {Count(e.Step)}/{Count(e.Of)} {Word(e.Name, SupportStep.Unnamed)}",
+        SupportEntryKind.Step => $"step {Count(e.Step)}/{Count(e.Of)} {Word(e.Name, SupportStep.Unnamed)} {Result(e.Error)} {Millis(e.Millis)}",
+        SupportEntryKind.Undo => $"undo {Count(e.Step)}/{Count(e.Of)} {Word(e.Name, SupportStep.Unnamed)} {Result(e.Error)} {Millis(e.Millis)}",
+        SupportEntryKind.End => $"end {Word(e.Outcome, SupportOutcome.Other)} exit={Exit(e.ExitCode)} {Millis(e.Millis)}",
+        SupportEntryKind.Refused => $"refused {Time(e.At)} {Word(e.Refusal, SupportRefusal.Unexpected)}",
+        _ => throw new ArgumentOutOfRangeException(nameof(e)),
+    };
+
+    /// <summary>Reads one line; false when it is not exactly a line <see cref="Render"/> makes.</summary>
+    public static bool TryParse(string line, out SupportEntry entry)
+    {
+        entry = default;
+        if (line.Length is 0 or > 120) { return false; }
+        Match m = LinePattern().Match(line);
+        if (!m.Success) { return false; }
+        string[] w = m.Groups["rest"].Value.Split(' ');
+        switch (m.Groups["kind"].Value)
+        {
+            case "run" when w.Length == 2 && TryTime(w[0], out DateTime at) && TryEnum(w[1], out SupportOp op):
+                entry = new SupportEntry(SupportEntryKind.Run, at, op, 0, 0, default, default, default, 0, default, 0);
+                return true;
+            case "begin" when w.Length == 2 && TryStep(w[0], out int s, out int of) && TryEnum(w[1], out SupportStep name):
+                entry = new SupportEntry(SupportEntryKind.Begin, default, default, s, of, name, default, default, 0, default, 0);
+                return true;
+            case "step" or "undo" when w.Length == 4 && TryStep(w[0], out int s2, out int of2) && TryEnum(w[1], out SupportStep name2) && TryResult(w[2], out SupportError error) && TryMillis(w[3], out long ms):
+                entry = new SupportEntry(m.Groups["kind"].Value == "step" ? SupportEntryKind.Step : SupportEntryKind.Undo, default, default, s2, of2, name2, error, default, 0, default, ms);
+                return true;
+            case "end" when w.Length == 3 && TryEnum(w[0], out SupportOutcome outcome) && TryExit(w[1], out int exit) && TryMillis(w[2], out long ms2):
+                entry = new SupportEntry(SupportEntryKind.End, default, default, 0, 0, default, default, outcome, exit, default, ms2);
+                return true;
+            case "refused" when w.Length == 2 && TryTime(w[0], out DateTime at2) && TryEnum(w[1], out SupportRefusal why):
+                entry = new SupportEntry(SupportEntryKind.Refused, at2, default, 0, 0, default, default, default, 0, why, 0);
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>
+    /// The text read back as lines: only those that read as entries, each written afresh from what it read (never kept as it was found). A file
+    /// that is not ASCII, or holds anything else, loses those lines.
+    /// </summary>
+    public static List<SupportEntry> Read(byte[]? bytes)
+    {
+        List<SupportEntry> entries = [];
+        if (bytes is null || bytes.Length == 0 || bytes.Length > MaxBytes * 2) { return entries; }
+        string text = Encoding.Latin1.GetString(bytes);   // a byte is a character: nothing is decoded as anything wider
+        foreach (string raw in text.Split('\n'))
+        {
+            string line = raw.EndsWith('\r') ? raw[..^1] : raw;
+            if (TryParse(line, out SupportEntry entry)) { entries.Add(entry); }
+        }
+        return entries;
+    }
+
+    /// <summary>The bytes for these entries, the oldest runs dropped whole until they fit in <paramref name="maxBytes"/>.</summary>
+    public static byte[] Write(List<SupportEntry> entries, int maxBytes = MaxBytes)
+    {
+        List<string> lines = [.. entries.Select(Render)];
+        int total = lines.Sum(l => l.Length + 1);
+        int first = 0;
+        while (total > maxBytes && first < lines.Count)
+        {
+            // drop a whole run (or one refusal): from the first entry up to the next one that starts something
+            int next = first + 1;
+            while (next < lines.Count && !StartsBlock(entries[next])) { next++; }
+            for (int i = first; i < next; i++) { total -= lines[i].Length + 1; }
+            first = next;
+        }
+        StringBuilder text = new(total);
+        for (int i = first; i < lines.Count; i++) { _ = text.Append(lines[i]).Append('\n'); }
+        return Encoding.ASCII.GetBytes(text.ToString());
+    }
+
+    private static bool StartsBlock(SupportEntry e) => e.Kind is SupportEntryKind.Run or SupportEntryKind.Refused;
+
+    // A number cast to an enum that is not a member of it is written as the enum's own "something else", never as the number.
+    private static string Word<T>(T value, T fallback) where T : struct, Enum => Enum.IsDefined(value) ? value.ToString() : fallback.ToString();
+
+    private static string Time(DateTime at) => (at.Kind == DateTimeKind.Utc ? at : at.ToUniversalTime()).ToString(TimeFormat, CultureInfo.InvariantCulture);
+
+    // Not clamped: a step number the run cannot have does not read back, so the log drops it rather than write a different one.
+    private static int Count(int n) => n;
+
+    private static string Result(SupportError error) => error == SupportError.None ? "ok" : Word(error, SupportError.Other);
+
+    private static long Millis(long ms) => Math.Clamp(ms, 0, MostMillis);
+
+    private static int Exit(int code) => code is >= 0 and <= 2 ? code : 1;
+
+    private static bool TryTime(string text, out DateTime at) =>
+        DateTime.TryParseExact(text, TimeFormat, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out at);
+
+    private static bool TryStep(string text, out int step, out int of)
+    {
+        step = of = 0;
+        string[] parts = text.Split('/');
+        return parts.Length == 2 && int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out step) && int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out of)
+            && of is >= 1 and <= MostSteps && step >= 1 && step <= of;
+    }
+
+    private static bool TryEnum<T>(string text, out T value) where T : struct, Enum =>
+        Enum.TryParse(text, ignoreCase: false, out value) && Enum.IsDefined(value) && string.Equals(value.ToString(), text, StringComparison.Ordinal);
+
+    private static bool TryResult(string text, out SupportError error)
+    {
+        if (text == "ok") { error = SupportError.None; return true; }
+        return TryEnum(text, out error) && error != SupportError.None;
+    }
+
+    private static bool TryMillis(string text, out long ms) => long.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out ms) && ms <= MostMillis;
+
+    private static bool TryExit(string text, out int exit)
+    {
+        exit = 0;
+        return text.Length == 6 && text.StartsWith("exit=", StringComparison.Ordinal) && int.TryParse(text.AsSpan(5), NumberStyles.None, CultureInfo.InvariantCulture, out exit) && exit <= 2;
+    }
+
+    // Only letters, digits and the few marks the lines use, in the shapes above: anything with another character fails here.
+    [GeneratedRegex("^(?<kind>run|begin|step|undo|end|refused) (?<rest>[A-Za-z0-9=/:\\- ]{1,100})\\z", RegexOptions.CultureInvariant)]
+    private static partial Regex LinePattern();
+}
+
+/// <summary>
+/// The helper's support log: a short record of what each run did (the operation, each step by name, how long it took, what kind of failure it had,
+/// how it ended, and when the helper refused to run), kept in one small file and cut from the front when it passes
+/// <see cref="SupportLogFormat.MaxBytes"/>. It holds only values of the closed vocabulary (see <see cref="ISupportLog"/>). It never throws; when the
+/// file cannot be written it stops writing for the rest of the run.
+/// </summary>
+public sealed class SupportLogFile : ISupportLog, IDisposable
+{
+    private readonly ISupportStore _store;
+    private readonly Func<DateTime> _utcNow;
+    private readonly object _gate = new();
+    private readonly List<SupportEntry> _entries;
+    private bool _broken;
+
+    /// <summary>The most bytes the file keeps: 32 KB.</summary>
+    public const int MaxBytes = SupportLogFormat.MaxBytes;
+
+    /// <summary>Opens the log over a store, keeping what it already holds that reads as entries.</summary>
+    /// <param name="store">Where the bytes are kept; disposed with the log.</param>
+    /// <param name="utcNow">The time (UTC); the system clock when left out.</param>
+    public SupportLogFile(ISupportStore store, Func<DateTime>? utcNow = null)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        _store = store;
+        _utcNow = utcNow ?? (() => DateTime.UtcNow);
+        try { _entries = SupportLogFormat.Read(store.Read()); }
+        catch (Exception) { _entries = []; _broken = true; }
+    }
+
+    /// <inheritdoc />
+    public void RunStarted(SupportOp op) => Add(new SupportEntry(SupportEntryKind.Run, _utcNow(), op, 0, 0, default, default, default, 0, default, 0));
+
+    /// <inheritdoc />
+    public void StepBegan(int number, int count, SupportStep name) => Add(new SupportEntry(SupportEntryKind.Begin, default, default, number, count, name, default, default, 0, default, 0));
+
+    /// <inheritdoc />
+    public void StepEnded(int number, int count, SupportStep name, SupportError kind, TimeSpan took) =>
+        Add(new SupportEntry(SupportEntryKind.Step, default, default, number, count, name, kind, default, 0, default, (long)took.TotalMilliseconds));
+
+    /// <inheritdoc />
+    public void UndoEnded(int number, int count, SupportStep name, SupportError kind, TimeSpan took) =>
+        Add(new SupportEntry(SupportEntryKind.Undo, default, default, number, count, name, kind, default, 0, default, (long)took.TotalMilliseconds));
+
+    /// <inheritdoc />
+    public void RunEnded(SupportOutcome outcome, int exitCode, TimeSpan took) =>
+        Add(new SupportEntry(SupportEntryKind.End, default, default, 0, 0, default, default, outcome, exitCode, default, (long)took.TotalMilliseconds));
+
+    /// <inheritdoc />
+    public void Refused(SupportRefusal why) => Add(new SupportEntry(SupportEntryKind.Refused, _utcNow(), default, 0, 0, default, default, default, 0, why, 0));
+
+    /// <inheritdoc />
+    public void Dispose() => _store.Dispose();
+
+    private void Add(SupportEntry entry)
+    {
+        lock (_gate)
+        {
+            if (_broken) { return; }
+            try
+            {
+                // Written as the file would read it back (every value defined, every number in range). A value the run cannot have, such as a
+                // step number of 0, is dropped: it is never written as it came.
+                if (!SupportLogFormat.TryParse(SupportLogFormat.Render(entry), out SupportEntry clean)) { return; }
+                _entries.Add(clean);
+                _store.Write(SupportLogFormat.Write(_entries));
+            }
+            catch (Exception)
+            {
+                _broken = true;   // a log that cannot be written is silent: it never stops the helper
+            }
+        }
+    }
+}

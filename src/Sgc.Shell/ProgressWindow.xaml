@@ -1,0 +1,26 @@
+<Window x:Class="Sgc.Shell.ProgressWindow"
+        xmlns:shell="clr-namespace:Sgc.Shell"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Working" Width="420" SizeToContent="Height" MinHeight="170" ResizeMode="NoResize" WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False" UseLayoutRounding="True" FontFamily="Segoe UI" shell:TextScale.FontSize="14" shell:TextScale.Grows="True">
+    <!-- It grows with what it says (a long reason on a small screen scrolls rather than being cut off). No button until the run ends,
+         then Close, which Enter and Esc both press and which takes the keyboard. -->
+    <Grid Margin="24,22,24,18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+            <TextBlock x:Name="ASay" TextWrapping="Wrap" shell:TextScale.FontSize="16" AutomationProperties.LiveSetting="Polite" />
+        </ScrollViewer>
+        <ProgressBar x:Name="ABar" Grid.Row="1" Margin="0,16,0,0" Height="8" Minimum="0" Maximum="1" AutomationProperties.Name="Progress" />
+        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
+            <!-- A refusal the person can fix has one button for the fix (Enter presses it); Close is still there, and Esc presses it. -->
+            <Button x:Name="AFix" MinWidth="96" Padding="14,6" Margin="0,0,10,0" Content="Fix it" Visibility="Collapsed" AutomationProperties.HelpText="Fixes what the message says." />
+            <Button x:Name="AClose" MinWidth="96" Padding="14,6" Content="Close" Visibility="Collapsed"
+                    IsDefault="True" IsCancel="True" AutomationProperties.HelpText="Closes this window." />
+        </StackPanel>
+    </Grid>
+</Window>

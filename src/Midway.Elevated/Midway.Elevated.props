@@ -1,7 +1,7 @@
 <Project>
 
   <!-- What every app's elevated helper shares (issue #165, docs/elevated-helper.md): a console-less program, the manifest below, and
-       Midway.Core, which holds the helper's whole Main (ElevatedEntry). Each helper's own project is this import and a Program.cs that
+       Sgc.Core, which holds the helper's whole Main (ElevatedEntry). Each helper's own project is this import and a Program.cs that
        supplies the app's allowlist of operations and nothing else. A test (ElevatedHelperProjectsTests) checks that every *.Elevated
        project does exactly that. -->
   <PropertyGroup>
@@ -31,7 +31,7 @@
   <Import Project="$(MSBuildThisFileDirectory)..\Release.Publish.props" />
 
   <ItemGroup>
-    <ProjectReference Include="$(MSBuildThisFileDirectory)..\Midway.Core\Midway.Core.csproj" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)..\Sgc.Core\Sgc.Core.csproj" />
   </ItemGroup>
 
 </Project>
