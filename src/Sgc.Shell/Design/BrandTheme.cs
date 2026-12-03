@@ -31,6 +31,10 @@ public static class BrandTheme
     [ThreadStatic]
     private static BrandMode? s_forced;
 
+    private static readonly Lock s_lock = new();
+    private static readonly List<Action> s_followers = [];
+    private static bool s_listening;
+
     /// <summary>What reads Windows' choice (the registry and the high contrast switch; the tests swap it).</summary>
     internal static Func<BrandMode> Reader { get; set; } = ReadWindows;
 
@@ -70,19 +74,44 @@ public static class BrandTheme
     /// Follows Windows for the life of the app: puts the right tokens in <paramref name="resources"/> now (they hold <c>Brand.xaml</c>, which starts with
     /// the light ones) and again each time Windows' theme or high contrast changes. Call it once, on the UI thread, when the app starts.
     /// </summary>
+    /// <remarks>
+    /// The tokens are put at the top level of <paramref name="resources"/>, over the light ones inside <c>Brand.xaml</c>. A dictionary inside a
+    /// dictionary that was loaded from a file can be swapped, and a window made afterwards then wears the new set, but a window that is already open is
+    /// not told (seen in a virtual machine: the open window stayed light when Windows went dark). A swap at the top level is told to every open window.
+    /// </remarks>
     /// <param name="resources">The application's resources (or a window's).</param>
     public static void Follow(ResourceDictionary resources)
     {
         ArgumentNullException.ThrowIfNull(resources);
         System.Windows.Threading.Dispatcher dispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher;
-        void Apply() => Swap(resources, Current);
-        void OnWindowsChanged() { if (!dispatcher.HasShutdownStarted) { _ = dispatcher.InvokeAsync(Apply); } }
-        Apply();
-        SystemEvents.UserPreferenceChanged += (_, _) => OnWindowsChanged();
-        SystemParameters.StaticPropertyChanged += (_, e) => { if (Contrast.IsHighContrastSetting(e)) { OnWindowsChanged(); } };
+        BrandMode first = Current;
+        if (!resources.MergedDictionaries.Any(IsTokenSet)) { resources.MergedDictionaries.Add(Tokens(first)); }
+        Swap(resources, first);
+        Action again = () => { if (!dispatcher.HasShutdownStarted) { _ = dispatcher.InvokeAsync(() => Swap(resources, Current)); } };
+        lock (s_lock)
+        {
+            s_followers.Add(again);
+            if (!s_listening)
+            {
+                s_listening = true;
+                SystemEvents.UserPreferenceChanged += (_, _) => WindowsChanged();
+                SystemParameters.StaticPropertyChanged += (_, e) => { if (Contrast.IsHighContrastSetting(e)) { WindowsChanged(); } };
+            }
+        }
     }
 
-    /// <summary>Replaces whichever token set <paramref name="resources"/> holds (at any depth) with the set for <paramref name="mode"/>; false if it holds none.</summary>
+    /// <summary>Tells every app that follows Windows that its theme or high contrast changed (what Windows' own messages do; the tests call it after changing <see cref="Reader"/>).</summary>
+    internal static void WindowsChanged()
+    {
+        Action[] followers;
+        lock (s_lock) { followers = [.. s_followers]; }
+        foreach (Action again in followers) { again(); }
+    }
+
+    /// <summary>
+    /// Replaces whichever token set <paramref name="resources"/> holds with the set for <paramref name="mode"/>: the one held directly if there is one,
+    /// else the first one found deeper; false if it holds none.
+    /// </summary>
     /// <param name="resources">The resources.</param>
     /// <param name="mode">The set to put in.</param>
     public static bool Swap(ResourceDictionary resources, BrandMode mode)
@@ -96,9 +125,8 @@ public static class BrandTheme
                 if (!inner.Source.OriginalString.EndsWith(TokenFile(mode), StringComparison.Ordinal)) { resources.MergedDictionaries[i] = Tokens(mode); }
                 return true;
             }
-            if (Swap(inner, mode)) { return true; }
         }
-        return false;
+        return resources.MergedDictionaries.Any(inner => Swap(inner, mode));
     }
 
     /// <summary>For the tests: answers as if Windows were in <paramref name="mode"/>, on this thread, until the result is disposed.</summary>
