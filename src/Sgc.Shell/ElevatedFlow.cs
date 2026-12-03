@@ -21,11 +21,12 @@ public static class ElevatedFlow
     public static async Task<ElevatedOutcome> RunAsync(Window? owner, Func<Action<ElevatedProgress>, CancellationToken, Task<ElevatedOutcome>> run, CancellationToken cancel, string? appName = null, Action<ElevatedFix>? onFix = null)
     {
         ArgumentNullException.ThrowIfNull(run);
-        ProgressWindow window = string.IsNullOrWhiteSpace(appName) ? new() : new(appName);
-        if (owner is { IsVisible: true }) { window.Owner = owner; }
-        window.Show();
+        ProgressWindow? window = null;
         try
         {
+            window = MakeWindow(appName);
+            if (owner is { IsVisible: true }) { window.Owner = owner; }
+            window.Show();
             ElevatedOutcome outcome = await run(p => window.Dispatcher.Invoke(() => window.Step(p)), cancel);
             if (outcome.Declined) { window.Close(); }
             else { window.End(outcome.Result, outcome.Fix, onFix); }
@@ -33,13 +34,18 @@ public static class ElevatedFlow
         }
         catch (OperationCanceledException)
         {
-            window.Close();
+            window?.Close();
             throw;
         }
         catch (Exception)
         {
-            window.End(new ElevatedResult(false, ElevatedRunner.CouldNotGoAhead, Undone: true));   // never an unhandled exception from a button
+            // never an unhandled exception from a button. A window that could not be made or shown (a resource that failed to load) means the run never started, so nothing was changed
+            if (window is { IsVisible: true }) { window.End(new ElevatedResult(false, ElevatedRunner.CouldNotGoAhead, Undone: true)); }
+            else { window?.Close(); }
             return new ElevatedOutcome(new ElevatedResult(false, ElevatedRunner.CouldNotGoAhead, Undone: true), Declined: false);
         }
     }
+
+    /// <summary>Makes the progress window; a test swaps it for one that fails.</summary>
+    internal static Func<string?, ProgressWindow> MakeWindow { get; set; } = name => string.IsNullOrWhiteSpace(name) ? new() : new(name);
 }

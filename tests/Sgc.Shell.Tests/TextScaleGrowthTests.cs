@@ -22,7 +22,7 @@ public sealed class TextScaleGrowthTests
     [InlineData(2000, 1400, 225)]   // a big one: it grows as asked
     public void AfterTheScreenHeldItBackAWindowComesBackToTheSizeItWasDesignedAt(double width, double height, int percent) => Sta.Run(() =>
     {
-        using IDisposable area = ScrollAccess.ForceWorkArea(new Rect(-10000, -10000, width, height));
+        using IDisposable area = ScrollAccess.UseWorkArea(_ => new Rect(-10000, -10000, width, height));
         Window w = Grower();
         Assert.Equal(580, w.Height);
         using (TextScale.Force(percent))
@@ -45,7 +45,7 @@ public sealed class TextScaleGrowthTests
     [Fact]
     public void ASizeThePersonChoseWhileTheTextWasBigIsKeptInProportion() => Sta.Run(() =>
     {
-        using IDisposable area = ScrollAccess.ForceWorkArea(new Rect(-10000, -10000, 2000, 1400));
+        using IDisposable area = ScrollAccess.UseWorkArea(_ => new Rect(-10000, -10000, 2000, 1400));
         Window w = Grower();
         using (TextScale.Force(225))
         {
@@ -59,7 +59,7 @@ public sealed class TextScaleGrowthTests
     [Fact]
     public void AWindowThatStartsAtBigTextIsHeldToTheScreenAndComesBackToItsDesign() => Sta.Run(() =>
     {
-        using IDisposable area = ScrollAccess.ForceWorkArea(new Rect(-10000, -10000, 1100, 700));
+        using IDisposable area = ScrollAccess.UseWorkArea(_ => new Rect(-10000, -10000, 1100, 700));
         using (TextScale.Force(225))
         {
             Window w = Grower();

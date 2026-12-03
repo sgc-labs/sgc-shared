@@ -55,4 +55,25 @@ public sealed class ElevatedFlowTests
         Assert.True(Sta.Until(() => flow.IsCompleted));
         Assert.True(flow.IsCanceled);
     });
+
+    [Fact]
+    public void AProgressWindowThatCannotBeMadeMeansTheRunNeverStartedAndIsSaidInASentence() => Sta.Run(() =>
+    {
+        Sta.UseDispatcherContext();
+        Func<string?, ProgressWindow> real = ElevatedFlow.MakeWindow;
+        try
+        {
+            ElevatedFlow.MakeWindow = _ => throw new System.Windows.Markup.XamlParseException("a resource did not load");
+            int runs = 0;
+            Task<ElevatedOutcome> flow = ElevatedFlow.RunAsync(null, (_, _) => { runs++; return Task.FromResult(Done()); }, CancellationToken.None);
+            Assert.True(Sta.Until(() => flow.IsCompleted));
+            Assert.True(flow.IsCompletedSuccessfully, "the exception must not escape to the button that started the run");
+            Assert.False(flow.Result.Result.Done);
+            Assert.False(flow.Result.Declined);
+            Assert.Equal(ElevatedRunner.CouldNotGoAhead, flow.Result.Result.Reason);
+            Assert.True(flow.Result.Result.Undone);
+            Assert.Equal(0, runs);   // the helper was never asked to do anything, so "nothing was changed" is true
+        }
+        finally { ElevatedFlow.MakeWindow = real; }
+    });
 }
