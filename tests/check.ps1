@@ -61,6 +61,13 @@ function Push-Main {
     $bad = @()
     foreach ($s in $shas) { if ((& gh api "repos/$slug/commits/$s" --jq '.commit.verification.verified') -ne 'true') { $bad += $s.Substring(0, 7) } }
     Say (-not $bad.Count) "pushed $($shas.Count) commit(s); not Verified: $($bad -join ', ')"
+    # clear away the worktrees and branches whose work is now all in main, so finished work never piles up (sgc-labs/Chappaai#208); it keeps anything
+    # with work not in main, uncommitted or untracked files, use in the last two hours, or unpushed library commits, and a failure here never fails the push
+    $cleaner = @((Join-Path $repo 'tools\Remove-FinishedWork.ps1'), (Join-Path $repo 'lib\sgc-shared\tools\Remove-FinishedWork.ps1')) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+    if ($cleaner) {
+        $powershell = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'
+        & $powershell -NoProfile -ExecutionPolicy Bypass -File $cleaner -Repo $repo 2>&1 | ForEach-Object { "      $_" }
+    }
 }
 # all of it but the push on a desktop of its own (tests\Run-Hidden.ps1, #280): the windows the tests and the smoke runs open do not flash on the screen or
 # take the keyboard. -Visible runs it in view.

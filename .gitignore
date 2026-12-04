@@ -23,6 +23,7 @@
 !/tools/SgcPgp.cs
 !/tools/tor-browser-developers.asc
 !/tools/Test-PersonalData.ps1
+!/tools/Remove-FinishedWork.ps1
 # SgcPgp.cs built as a library, so GeoIpExtract verifies a Tor release with the same OpenPGP check (#185)
 !/tools/SgcPgpCheck/
 !/tools/SgcPgpCheck/**

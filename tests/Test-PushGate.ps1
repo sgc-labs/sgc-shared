@@ -171,10 +171,93 @@ try {
     Assert ($got -and ((Get-Content -LiteralPath $holder -TotalCount 1) -eq $work)) 'once the holder has ended (even if it died holding it) the lock is taken and the holder file names this worktree'
     Exit-CheckLock $got $common
     Assert (-not (Test-Path -LiteralPath $holder)) 'releasing removes the holder file'
+
+    Write-Host ''
+    Write-Host 'Clearing finished work after a push (tools\Remove-FinishedWork.ps1, sgc-labs/Chappaai#208)'
+    $cleaner = @((Join-Path $root 'tools\Remove-FinishedWork.ps1'), (Join-Path $root 'lib\sgc-shared\tools\Remove-FinishedWork.ps1')) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+    $fwRemote = Join-Path $tmp 'fw-remote.git'
+    $fw = Join-Path $tmp 'fw'
+    New-Item -ItemType Directory -Force -Path $fwRemote, $fw | Out-Null
+    [void](Invoke-G $fwRemote @('init', '-q', '--bare', '-b', 'main'))
+    [void](Invoke-G $fw @('init', '-q', '-b', 'main'))
+    foreach ($kv in @(@('user.name', 'Test'), @('user.email', 'gate-test'), @('commit.gpgsign', 'false'), @('core.hooksPath', '.git/hooks'), @('core.autocrlf', 'false'))) { [void](Invoke-G $fw @('config', $kv[0], $kv[1])) }
+    [void](Invoke-G $fw @('remote', 'add', 'origin', $fwRemote))
+    [void](New-Commit $fw 'a.txt' 'first')
+    $wt = @{}
+    foreach ($n in 'done', 'busy', 'open') {
+        $wt[$n] = Join-Path $tmp "fw-wt-$n"
+        [void](Invoke-G $fw @('worktree', 'add', '-q', '-b', $n, $wt[$n], 'main'))
+        foreach ($kv in @(@('user.name', 'Test'), @('user.email', 'gate-test'), @('commit.gpgsign', 'false'))) { [void](Invoke-G $wt[$n] @('config', $kv[0], $kv[1])) }
+        [void](New-Commit $wt[$n] "$n.txt" "work on $n")
+    }
+    [IO.File]::WriteAllText((Join-Path $wt['busy'] 'notes.txt'), 'not committed')
+    [void](Invoke-G $fw @('branch', 'picked', 'main'))
+    [void](Invoke-G $fw @('checkout', '-q', 'picked'))
+    $pickedSha = New-Commit $fw 'picked.txt' 'picked work'
+    [void](Invoke-G $fw @('checkout', '-q', 'main'))
+    [void](Invoke-G $fw @('branch', 'unmerged', 'main'))
+    [void](Invoke-G $fw @('checkout', '-q', 'unmerged'))
+    [void](New-Commit $fw 'unmerged.txt' 'unmerged work')
+    [void](Invoke-G $fw @('checkout', '-q', 'main'))
+    [void](Invoke-G $fw @('merge', '-q', '--ff-only', 'done'))
+    [void](Invoke-G $fw @('merge', '-q', '--no-edit', 'busy'))
+    [void](Invoke-G $fw @('cherry-pick', $pickedSha))
+    [void](Invoke-G $fw @('push', '-q', 'origin', 'main'))
+    [void](Invoke-G $fw @('fetch', '-q', 'origin'))
+    $branches = { @(Invoke-G $fw @('for-each-ref', '--format=%(refname:short)', 'refs/heads/')) }
+    $powershell = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'
+
+    $said = @(& $powershell -NoProfile -ExecutionPolicy Bypass -File $cleaner -Repo $fw -IdleMinutes 0 -WhatIf 2>&1 | ForEach-Object { [string]$_ })
+    Assert ((Test-Path -LiteralPath $wt['done']) -and (& $branches) -contains 'picked' -and ($said -join ' ') -match 'would remove 1 worktree\(s\) and 2 branch\(es\)') "-WhatIf only says what it would remove: $($said[0])"
+    $said = @(& $powershell -NoProfile -ExecutionPolicy Bypass -File $cleaner -Repo $fw -IdleMinutes 120 2>&1 | ForEach-Object { [string]$_ })
+    Assert ((Test-Path -LiteralPath $wt['done']) -and ($said -join ' ') -match 'fw-wt-done \(used in the last 120 minutes\)') 'a finished worktree used in the last two hours is kept (a session may still be in it)'
+    $said = @(& $powershell -NoProfile -ExecutionPolicy Bypass -File $cleaner -Repo $fw -IdleMinutes 0 2>&1 | ForEach-Object { [string]$_ })
+    $left = & $branches
+    Assert (-not (Test-Path -LiteralPath $wt['done']) -and $left -notcontains 'done') 'a clean, idle worktree whose work is all in main is removed, and its branch deleted'
+    Assert ((Test-Path -LiteralPath (Join-Path $wt['busy'] 'notes.txt')) -and $left -contains 'busy' -and ($said -join ' ') -match 'fw-wt-busy \(has uncommitted or untracked files\)') 'a worktree with an untracked file is kept, with its branch'
+    Assert ((Test-Path -LiteralPath $wt['open']) -and $left -contains 'open' -and ($said -join ' ') -match 'fw-wt-open \(has work not in main\)') 'a worktree with a commit not in main is kept, with its branch'
+    Assert ($left -notcontains 'picked') 'a branch whose change was cherry-picked into main is deleted'
+    Assert ($left -contains 'unmerged' -and ($said -join ' ') -match 'kept branches with work not in main: unmerged') 'a branch with work not in main is kept and named'
+    Assert ($left -contains 'main' -and (Test-Path -LiteralPath (Join-Path $fw 'a.txt'))) 'main and the main worktree are never touched'
+
+    # a worktree with a submodule, as every app worktree has lib\sgc-shared: git removes it only with --force, and the submodule's own git folder goes with it
+    $subRemote = Join-Path $tmp 'fw-sub.git'
+    $subWork = Join-Path $tmp 'fw-subwork'
+    New-Item -ItemType Directory -Force -Path $subRemote, $subWork | Out-Null
+    $setUser = { param($d) foreach ($kv in @(@('user.name', 'Test'), @('user.email', 'gate-test'), @('commit.gpgsign', 'false'))) { [void](Invoke-G $d @('config', $kv[0], $kv[1])) } }
+    [void](Invoke-G $subRemote @('init', '-q', '--bare', '-b', 'main'))
+    [void](Invoke-G $subWork @('init', '-q', '-b', 'main'))
+    & $setUser $subWork
+    [void](Invoke-G $subWork @('remote', 'add', 'origin', $subRemote))
+    [void](New-Commit $subWork 'lib.txt' 'library')
+    [void](Invoke-G $subWork @('push', '-q', 'origin', 'main'))
+    $allowFile = @('-c', 'protocol.file.allow=always')
+    [void](Invoke-G $fw ($allowFile + @('submodule', 'add', '-q', $subRemote, 'lib/sub')))
+    [void](Invoke-G $fw @('commit', '-q', '-m', 'add the library'))
+    foreach ($n in 'subdone', 'subahead') {
+        $wt[$n] = Join-Path $tmp "fw-wt-$n"
+        [void](Invoke-G $fw @('worktree', 'add', '-q', '-b', $n, $wt[$n], 'main'))
+        [void](Invoke-G $wt[$n] ($allowFile + @('submodule', 'update', '-q', '--init')))
+        & $setUser $wt[$n]
+        & $setUser (Join-Path $wt[$n] 'lib\sub')
+        [void](New-Commit $wt[$n] "$n.txt" "work on $n")
+        [void](Invoke-G $fw @('merge', '-q', '--no-edit', $n))
+    }
+    # library work committed in one worktree's copy and never pushed, then that copy put back on the recorded commit, so the worktree itself looks clean
+    $sub = Join-Path $wt['subahead'] 'lib\sub'
+    $recorded = @(Invoke-G $sub @('rev-parse', 'HEAD'))[0].Trim()
+    [void](Invoke-G $sub @('checkout', '-q', '-b', 'local-only'))
+    [void](New-Commit $sub 'local.txt' 'library work not pushed')
+    [void](Invoke-G $sub @('checkout', '-q', $recorded))
+    [void](Invoke-G $fw @('push', '-q', 'origin', 'main'))
+    [void](Invoke-G $fw @('fetch', '-q', 'origin'))
+    $said = @(& $powershell -NoProfile -ExecutionPolicy Bypass -File $cleaner -Repo $fw -IdleMinutes 0 2>&1 | ForEach-Object { [string]$_ })
+    Assert (-not (Test-Path -LiteralPath $wt['subdone']) -and (& $branches) -notcontains 'subdone') 'a finished worktree with a submodule is removed (git needs --force for those)'
+    Assert ((Test-Path -LiteralPath $wt['subahead']) -and ($said -join ' ') -match 'fw-wt-subahead \(its copy of lib/sub has commits that are not pushed\)') 'a worktree whose submodule copy has a commit no remote has is kept'
 }
 finally {
     Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -match 'SgcLabsFullCheckTest-' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
-    if (Test-Path -LiteralPath $tmp) { & git -C (Join-Path $tmp 'work') worktree prune 2>$null; Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }
+    if (Test-Path -LiteralPath $tmp) { & git -C (Join-Path $tmp 'work') worktree prune 2>$null; & git -C (Join-Path $tmp 'fw') worktree prune 2>$null; Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }
 }
 Write-Host ''
 Write-Host "$($script:Pass) passed, $($script:Fail) failed"
