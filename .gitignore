@@ -64,6 +64,7 @@
 !/tools/SgcPgp.cs
 !/tools/tor-browser-developers.asc
 !/tools/Install-Chappaai.ps1
+!/tools/ChappaaiMove.ps1
 !/tools/Uninstall-Chappaai.ps1
 !/tools/ChappaaiSnowflake.ps1
 !/tools/Snowflake-Setup.ps1

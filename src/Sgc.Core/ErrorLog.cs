@@ -53,7 +53,7 @@ public sealed class ErrorLog
     }
 
     /// <summary>
-    /// Ports $script:AppDir: the Midway folder under %APPDATA%. Read from the APPDATA variable as
+    /// Ports $script:AppDir: the Chappaai folder under %APPDATA% (Midway's before #318; the widget moves that one at its first start). Read from the APPDATA variable as
     /// the widget reads it; Windows' own Roaming folder if the variable is not set. Empty when
     /// neither gives a full path (an account with no profile folder, say), where the widget cannot
     /// write the log either; an <see cref="ErrorLog"/> on an empty folder writes no file.
@@ -63,13 +63,13 @@ public sealed class ErrorLog
                    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData));
 
     /// <summary>
-    /// The Midway folder under <paramref name="appData"/>, or under <paramref name="roaming"/> when
+    /// The Chappaai folder under <paramref name="appData"/>, or under <paramref name="roaming"/> when
     /// that is empty; empty when the folder chosen is not a full path.
     /// </summary>
     internal static string AppDirFrom(string? appData, string? roaming)
     {
         string? folder = string.IsNullOrEmpty(appData) ? roaming : appData;
-        return !string.IsNullOrEmpty(folder) && Path.IsPathFullyQualified(folder) ? Path.Combine(folder, "Midway") : "";
+        return !string.IsNullOrEmpty(folder) && Path.IsPathFullyQualified(folder) ? Path.Combine(folder, "Chappaai") : "";
     }
 
     /// <summary>The folder errors.log goes in; nothing is written unless it is a full path.</summary>

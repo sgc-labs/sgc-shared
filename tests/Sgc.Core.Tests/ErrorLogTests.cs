@@ -28,7 +28,7 @@ public sealed class ErrorLogTests : IDisposable
         try { Directory.Delete(_dir, recursive: true); } catch (IOException) { }
     }
 
-    private string AppDir => Path.Combine(_dir, "Midway");
+    private string AppDir => Path.Combine(_dir, "Chappaai");
 
     private ErrorLog NewLog() => new(AppDir, () => _now);
 
@@ -117,20 +117,20 @@ public sealed class ErrorLogTests : IDisposable
     }
 
     [Fact]
-    public void AppFolderIsMidwayUnderAppData()
+    public void AppFolderIsChappaaiUnderAppData()
     {
         string? appData = Environment.GetEnvironmentVariable("APPDATA");
         Assert.False(string.IsNullOrEmpty(appData), "APPDATA is not set, so this test cannot check the app's folder");
-        Assert.Equal(Path.Combine(appData, "Midway"), ErrorLog.DefaultAppDir);
+        Assert.Equal(Path.Combine(appData, "Chappaai"), ErrorLog.DefaultAppDir);
         Assert.True(Path.IsPathRooted(ErrorLog.DefaultAppDir));
     }
 
     [Fact]
     public void AppFolderIsNeverARelativePath()
     {
-        Assert.Equal(@"E:\Roaming\Midway", ErrorLog.AppDirFrom(@"E:\Roaming", @"D:\other"));
-        Assert.Equal(@"D:\other\Midway", ErrorLog.AppDirFrom("", @"D:\other"));     // no APPDATA: Windows' Roaming folder
-        Assert.Equal(@"D:\other\Midway", ErrorLog.AppDirFrom(null, @"D:\other"));
+        Assert.Equal(@"E:\Roaming\Chappaai", ErrorLog.AppDirFrom(@"E:\Roaming", @"D:\other"));
+        Assert.Equal(@"D:\other\Chappaai", ErrorLog.AppDirFrom("", @"D:\other"));     // no APPDATA: Windows' Roaming folder
+        Assert.Equal(@"D:\other\Chappaai", ErrorLog.AppDirFrom(null, @"D:\other"));
         Assert.Equal("", ErrorLog.AppDirFrom(null, ""));                            // no profile folder at all
         Assert.Equal("", ErrorLog.AppDirFrom("", null));
         Assert.Equal("", ErrorLog.AppDirFrom("Roaming", @"D:\other"));              // a relative APPDATA
