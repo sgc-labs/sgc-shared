@@ -42,6 +42,9 @@ const (
 	createUnicodeEnvironment   = 0x400
 	extendedStartupInfoPresent = 0x80000
 
+	heldRights           = 0x101000 // PROCESS_QUERY_LIMITED_INFORMATION and SYNCHRONIZE: a wait and the exit code
+	duplicateCloseSource = 0x1
+
 	attributeMitigationPolicy = 0x20007
 	// no extension points (AppInit and the like), no code from a network share, none from a
 	// file a low-integrity program could write, and System32 first for a library's name
@@ -364,11 +367,20 @@ func start(helper string, command []uint16, folder string, vars []string, helper
 	if r == 0 {
 		return cannotStart
 	}
-	if event, err := syscall.WaitForSingleObject(child.Process, syscall.INFINITE); err != nil || event != syscall.WAIT_OBJECT_0 {
+	// Windows' handles to the helper and its first thread carry every right. The thread's is never
+	// used; the process's is narrowed to what waiting and reading the exit code need, the original
+	// closed with it (even if Windows refuses the copy), so this program holds nothing more.
+	syscall.CloseHandle(child.Thread)
+	me, _ := syscall.GetCurrentProcess()
+	var helperHandle syscall.Handle
+	if syscall.DuplicateHandle(me, child.Process, me, &helperHandle, heldRights, false, duplicateCloseSource) != nil {
+		return cannotStart // the helper goes on without this program
+	}
+	if event, err := syscall.WaitForSingleObject(helperHandle, syscall.INFINITE); err != nil || event != syscall.WAIT_OBJECT_0 {
 		return cannotStart // the helper goes on without this program
 	}
 	var code uint32
-	if syscall.GetExitCodeProcess(child.Process, &code) != nil {
+	if syscall.GetExitCodeProcess(helperHandle, &code) != nil {
 		return cannotStart
 	}
 	return code

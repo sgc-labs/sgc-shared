@@ -267,7 +267,34 @@ var (
 	thread32First = kernel32.NewProc("Thread32First")
 	thread32Next  = kernel32.NewProc("Thread32Next")
 	queryImage    = kernel32.NewProc("QueryFullProcessImageNameW")
+	processIdOf   = kernel32.NewProc("GetProcessId")
+	threadOwnerOf = kernel32.NewProc("GetProcessIdOfThread")
 )
+
+// The rights to the helper's token a program of the person's must not get: with any of them it could change what the
+// helper makes from then on, or copy the token and start a program of its own as administrator.
+var tokenRights = map[string]uint32{
+	"change the default list": syscall.TOKEN_ADJUST_DEFAULT, "duplicate": syscall.TOKEN_DUPLICATE, "assign as primary": syscall.TOKEN_ASSIGN_PRIMARY,
+	"impersonate": syscall.TOKEN_IMPERSONATE, "adjust privileges": syscall.TOKEN_ADJUST_PRIVILEGES, "adjust groups": syscall.TOKEN_ADJUST_GROUPS,
+	"adjust the session": syscall.TOKEN_ADJUST_SESSIONID, "change the permission list": writeDac, "take ownership": writeOwner,
+}
+
+// hasLogonSID says whether this test's sign-in has a logon SID, the one the launcher gives the person's programs
+// their rights through. A token without one (a service's, perhaps a build machine's) gets no entry at all.
+func hasLogonSID(t *testing.T) bool {
+	t.Helper()
+	me, _ := syscall.GetCurrentProcess()
+	var own syscall.Token
+	if err := syscall.OpenProcessToken(me, syscall.TOKEN_QUERY, &own); err != nil {
+		t.Fatal(err)
+	}
+	defer own.Close()
+	logon, ok := logonSID(own)
+	if !ok {
+		t.Fatal("this test's token groups cannot be read")
+	}
+	return logon != ""
+}
 
 // granted is what a handle was given, as Windows recorded it (OBJECT_BASIC_INFORMATION).
 func granted(h syscall.Handle) uint32 {
@@ -331,6 +358,7 @@ func asAPersonsProgram(t *testing.T, check func()) {
 // against the real, elevated pair (where Windows' integrity levels refuse it more besides).
 func TestNoOtherProgramOfThePersonCanEndTheHelperOrWhatItStarts(t *testing.T) {
 	launcher, folder := build(t)
+	logon := hasLogonSID(t)
 	w := startWaiting(t, launcher)
 	asAPersonsProgram(t, func() {
 		for name, pid := range map[string]uint32{"the helper": w.pid, "the helper's child": w.childPid} {
@@ -366,6 +394,12 @@ func TestNoOtherProgramOfThePersonCanEndTheHelperOrWhatItStarts(t *testing.T) {
 				t.Fatalf("%s: no threads were found, so none were checked", name)
 			}
 		}
+		if !logon {
+			// Without a logon SID the person's programs are given nothing at all, so the app's own check could not
+			// open the helper either: what follows cannot be checked here, and passing it by checking nothing would say
+			// it had been. The refusals above were checked.
+			t.Skip("this sign-in's token has no logon SID: what a program of the person's may still get cannot be checked")
+		}
 		// Everything a program of the person's may get: on the helper, what the app's check needs; on its child, a wait.
 		// Reading the list (READ_CONTROL) is the owner's alone, through the "OW" entry, and the owner is the person only
 		// when the launcher runs unelevated, as here.
@@ -400,7 +434,51 @@ func TestNoOtherProgramOfThePersonCanEndTheHelperOrWhatItStarts(t *testing.T) {
 		if err := syscall.GetProcessTimes(helper, &created, &exited, &kernel, &user); err != nil || created.Nanoseconds() == 0 {
 			t.Errorf("the helper's start time: %v", err)
 		}
+		// That handle reaches the helper's token, which must still refuse every right that changes or copies it.
+		for right, mask := range tokenRights {
+			var token syscall.Token
+			if err := syscall.OpenProcessToken(helper, mask, &token); err != accessDenied {
+				t.Errorf("the helper's token: %q was not refused (%v)", right, err)
+				if err == nil {
+					token.Close()
+				}
+			}
+		}
 	})
+}
+
+// The launcher holds the helper only with query-limited information and synchronise while it waits, and nothing of
+// its first thread: every handle in the launcher is copied out (the copy keeps its rights) and the ones to the
+// helper or its threads are listed.
+func TestTheLauncherKeepsOnlyANarrowHandleToTheHelper(t *testing.T) {
+	launcher, _ := build(t)
+	w := startWaiting(t, launcher)
+	from, err := syscall.OpenProcess(0x40, false, uint32(w.cmd.Process.Pid)) // PROCESS_DUP_HANDLE
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer syscall.CloseHandle(from)
+	me, _ := syscall.GetCurrentProcess()
+	var found []string
+	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
+		found = found[:0]
+		for v := uintptr(4); v < 1<<16; v += 4 {
+			var h syscall.Handle
+			if syscall.DuplicateHandle(from, syscall.Handle(v), me, &h, 0, false, syscall.DUPLICATE_SAME_ACCESS) != nil {
+				continue
+			}
+			if pid, _, _ := processIdOf.Call(uintptr(h)); uint32(pid) == w.pid {
+				found = append(found, "process "+strconv.FormatUint(uint64(granted(h)), 16))
+			} else if pid, _, _ := threadOwnerOf.Call(uintptr(h)); uint32(pid) == w.pid {
+				found = append(found, "thread "+strconv.FormatUint(uint64(granted(h)), 16))
+			}
+			syscall.CloseHandle(h)
+		}
+		if reflect.DeepEqual(found, []string{"process 101000"}) {
+			return
+		}
+	}
+	t.Errorf("the launcher holds %q of the helper, not one process handle with 101000", found)
 }
 
 // A launcher that Windows will not let set the permission list ends with 3 and starts nothing. It is
