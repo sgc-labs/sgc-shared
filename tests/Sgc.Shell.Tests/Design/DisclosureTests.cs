@@ -193,6 +193,70 @@ public sealed class DisclosureTests
         r.Window.Close();
     });
 
+    /// <summary>A key pressed and let go on the header, all four halves, as a keyboard sends them; true when the down half was handled.</summary>
+    private static bool PressAndRelease(Rig r, Key key)
+    {
+        PresentationSource source = PresentationSource.FromVisual(r.Window)!;
+        KeyEventArgs down = new(Keyboard.PrimaryDevice, source, Environment.TickCount, key) { RoutedEvent = Keyboard.PreviewKeyDownEvent };
+        r.Header.RaiseEvent(down);
+        down.RoutedEvent = Keyboard.KeyDownEvent;   // the bubbling half is raised even when the tunnelling half was handled, as WPF does
+        r.Header.RaiseEvent(down);
+        KeyEventArgs up = new(Keyboard.PrimaryDevice, source, Environment.TickCount, key) { RoutedEvent = Keyboard.PreviewKeyUpEvent };
+        r.Header.RaiseEvent(up);
+        up.RoutedEvent = Keyboard.KeyUpEvent;
+        r.Header.RaiseEvent(up);
+        return down.Handled;
+    }
+
+    [Theory]
+    [InlineData(Key.Enter)]
+    [InlineData(Key.Space)]
+    public void APressAndReleaseOfTheKeyOpensItOnceAndAnotherClosesIt(Key key) => Sta.Run(() =>
+    {
+        // the whole key, let go as well: opened on the way down and not again (or shut) on the way up
+        Rig r = new();
+        Assert.True(PressAndRelease(r, key));
+        Assert.True(r.Expander.IsExpanded);
+        Assert.True(PressAndRelease(r, key));
+        Assert.False(r.Expander.IsExpanded);
+        Assert.Equal(0, r.Pressed);
+        r.Window.Close();
+    });
+
+    [Fact]
+    public void EnterOpensItAndPressesNothingElseEvenWhereAButtonWouldLeaveEnterToTheWindow() => Sta.Run(() =>
+    {
+        // A button takes Enter only while KeyboardNavigation.AcceptsReturn is true for it (its default); a stock toggle button told otherwise lets Enter go
+        // on to the window's default button. The header takes Enter itself, before any of that is asked.
+        Rig r = new();
+        KeyboardNavigation.SetAcceptsReturn(r.Header, false);
+        Assert.True(Looks.Press(r.Window, Key.Enter));
+        Assert.True(r.Expander.IsExpanded);
+        Assert.Equal(0, r.Pressed);
+        r.Window.Close();
+    });
+
+    [Fact]
+    public void AStockToggleButtonToldNotToTakeEnterPassesItToTheDefaultButtonSoTheTestAboveCanFail() => Sta.Run(() =>
+    {
+        Window window = new() { Width = 300, Height = 200, ShowInTaskbar = false };
+        int pressed = 0;
+        Button defaultButton = new() { Content = "Set up", IsDefault = true };
+        defaultButton.Click += (_, _) => pressed++;
+        ToggleButton plain = new() { Content = "Learn more" };
+        KeyboardNavigation.SetAcceptsReturn(plain, false);
+        StackPanel panel = new();
+        _ = panel.Children.Add(plain);
+        _ = panel.Children.Add(defaultButton);
+        window.Content = panel;
+        Looks.ShowOutOfSight(window);
+        _ = plain.Focus();
+        _ = Looks.Press(window, Key.Enter);
+        Assert.Equal(1, pressed);
+        Assert.False(plain.IsChecked == true);
+        window.Close();
+    });
+
     [Fact]
     public void TheSameKeyOnACheckBoxPressesTheDefaultButtonSoTheTestAboveCanFail() => Sta.Run(() =>
     {

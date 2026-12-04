@@ -403,9 +403,11 @@ public sealed class Disclosure : Expander
 /// The header of a "Learn more": the one control a person reaches with the keyboard, and the one a screen reader finds. It is a toggle button whose
 /// template is <c>Brand.Style.DisclosureHeader</c>, used inside the <c>Brand.Style.Disclosure</c> expander. It does what a plain toggle button would
 /// not: a screen reader is told "expanded" or "collapsed" (the ExpandCollapse pattern, not "on" and "off"), under the name the window gave the expander,
-/// and Enter and Space open and close it and do nothing else. In particular Enter never goes on to press the window's default button (in the setup
-/// notice that would be Set up, so a person pressing Enter to read more would agree to it). A stock toggle button already behaves so (a check box does not,
-/// and does press it); it is said here so that it does not depend on what a toggle button happens to do, and a test sends the real keys.
+/// and Enter and Space open and close it and do nothing else. In particular Enter never goes on to press the window's default button (in a confirmation
+/// that is Keep it; in a window whose default button agrees to something, a person pressing Enter to read more would agree to it). A stock toggle button
+/// mostly behaves so already: it takes Enter itself, but only while <see cref="KeyboardNavigation.AcceptsReturnProperty"/> is true for it (a check box does
+/// not take it at all). The header takes Enter and Space in the tunnelling half of the key whatever that property says, and acts once per press, not again
+/// for each repeat of a held key, so it does not depend on what a toggle button happens to do; the tests send the real keys.
 /// </summary>
 public sealed class DisclosureHeader : ToggleButton
 {
