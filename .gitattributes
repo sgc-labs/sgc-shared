@@ -4,21 +4,9 @@
 *.txt text eol=crlf
 *.md text eol=crlf
 .githooks/* text eol=lf
-# the Snowflake host builds byte for byte the same everywhere: Go sources stay LF
-snowflake/host/*.go text eol=lf
-snowflake/host/**/*.go text eol=lf
-snowflake/host/go.mod text eol=lf
-snowflake/host/go.sum text eol=lf
-snowflake/host/testdata/* -text
-snowflake/SHA256SUMS text eol=lf
 src/Sgc.Launcher/**/*.go text eol=lf
 src/Sgc.Launcher/*.go text eol=lf
 src/Sgc.Launcher/go.mod text eol=lf
 src/Sgc.Launcher/SHA256SUMS text eol=lf
 *.ico binary
 *.png binary
-# Tor's country lists are shipped byte for byte (the app checks each against its SHA-256): no line-end conversion, no diff
-assets/geoip/geoip binary
-assets/geoip/geoip6 binary
-assets/geoip/SHA256SUMS text eol=lf
-assets/geoip/NOTICE.txt text eol=lf

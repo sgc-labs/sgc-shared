@@ -1,0 +1,19 @@
+name: Something is wrong
+description: A problem you met building or using the shared library
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "Please do not put anything private here. For a security problem use the Security tab instead (see SECURITY.md)."
+  - type: input
+    id: app
+    attributes:
+      label: Which app, if any
+      description: Chappa'ai, MALP or Puddle Jumper. A problem you see in one app is best reported in that app's repository.
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what you saw instead.
+    validations:
+      required: true

@@ -1,36 +1,16 @@
-# Builds and tests Chappa'ai on GitHub's Windows machines (issue #40). WPF builds only on Windows.
-# Every action is pinned to a full commit, not a tag, so a moved tag cannot change what runs;
-# Dependabot proposes updates. No secrets are used, and the token can only read.
-# Later checks still run when an earlier one fails, so one run reports every problem; the
-# test results are kept as an artifact (Test results) for two weeks.
+# Builds and tests sgc-shared on GitHub's Windows machines (issue #40). WPF builds only on Windows.
+# Every action is pinned to a full commit, not a tag, so a moved tag cannot change what runs; Dependabot proposes updates. No secrets are used, and the token
+# can only read. Later checks still run when an earlier one fails, so one run reports every problem; the test results are kept as an artifact for two weeks.
+# This is the shared library: it is built and tested alone.
+
 name: Build
 
-# Windows minutes come out of the organisation's free allowance (issue #147), so a push or pull
-# request that changes only files nothing builds and no test checks one by one starts no run;
-# one that changes any other file as well still builds. Two checks scan every tracked file (the
-# personal-data step below and Test-Chappaai's old-name check): a push of only these paths skips
-# them, and the next run that does start still catches anything, as they scan the whole tree. Tests read README.txt, README.md, THIRD-PARTY-NOTICES.md,
-# LICENSE, assets\logo-chappaai\mark.svg, assets\logo-chappaai\src\*.txt and every .ps1 under assets (the
-# copyright check), so none of those is listed. Chappaai.ico is not listed either: Chappaai.App
-# builds it in (assets\logo-chappaai\Chappaai.ico), so a change to it starts a run; the other apps'
-# .ico files are not built into anything. Run it by hand (workflow_dispatch) at any time.
+# A push or pull request that changes only files nothing builds and no test checks starts no run (the path lists below); run it by hand (workflow_dispatch) at any time.
 on:
   push:
     branches: [main]
     paths-ignore: &unbuilt
       - '.claude/**'
-      - '.github/RELEASE_CHECKLIST.md'
-      - 'assets/**/*.md'
-      - 'assets/**/*.png'
-      - 'assets/**/*.html'
-      - 'assets/logo-malp/*.ico'
-      - 'assets/logo-pj/*.ico'
-      - 'assets/logo-chappaai/lockup*.svg'
-      - 'assets/logo-chappaai/mark-*.svg'
-      - 'assets/logo-malp/**/*.svg'
-      - 'assets/logo-malp/src/**'
-      - 'assets/logo-pj/**/*.svg'
-      - 'assets/logo-pj/src/**'
   pull_request:
     paths-ignore: *unbuilt
   workflow_dispatch:
@@ -66,56 +46,21 @@ jobs:
           global-json-file: global.json
 
       - name: Restore packages
-        run: dotnet restore Chappaai.sln
+        run: dotnet restore Sgc.sln
 
       # Directory.Build.props already makes warnings errors (the restore step relies on that);
       # -warnaserror also covers any project that turns it off, MSBuild's own warnings and the
       # restore warnings the build repeats from project.assets.json
       - name: Build (warnings are errors)
-        run: dotnet build Chappaai.sln -c Release --no-restore -warnaserror
+        run: dotnet build Sgc.sln -c Release --no-restore -warnaserror
 
-      # One step for each test project, all in this one job (a second job would pay for a second Windows start-up), each at a time (-m:1):
-      # the Puddle Jumper tests publish the whole app, and beside them the pipe tests starved on the two-core runner. A step that fails does not
-      # stop the next, so one run reports every project that fails; the lists of projects are the solution's (Chappaai.sln), and each app's
-      # repository will keep its own project's step and the library's.
+      # One step for each test project of this repository, all in this one job (a second job would pay for a second Windows start-up), each at a time (-m:1).
+      # A step that fails does not stop the next, so one run reports every project that fails.
       - name: Test Sgc.Core.Tests (the shared library)
         run: dotnet test tests\Sgc.Core.Tests\Sgc.Core.Tests.csproj -c Release --no-build -m:1 --logger trx --results-directory TestResults
       - name: Test Sgc.Shell.Tests (the shared WPF pieces, and the checks the apps run on what they built)
         if: ${{ !cancelled() }}
         run: dotnet test tests\Sgc.Shell.Tests\Sgc.Shell.Tests.csproj -c Release --no-build -m:1 --logger trx --results-directory TestResults
-      - name: Test PuddleJumper.Core.Tests (Puddle Jumper's proxy code)
-        if: ${{ !cancelled() }}
-        run: dotnet test tests\PuddleJumper.Core.Tests\PuddleJumper.Core.Tests.csproj -c Release --no-build -m:1 --logger trx --results-directory TestResults
-      - name: Test PuddleJumper.App.Tests (Puddle Jumper's program)
-        if: ${{ !cancelled() }}
-        run: dotnet test tests\PuddleJumper.App.Tests\PuddleJumper.App.Tests.csproj -c Release --no-build -m:1 --logger trx --results-directory TestResults
-      - name: Test Chappaai.Tor.Tests (Chappa'ai's Tor code)
-        if: ${{ !cancelled() }}
-        run: dotnet test tests\Chappaai.Tor.Tests\Chappaai.Tor.Tests.csproj -c Release --no-build -m:1 --logger trx --results-directory TestResults
-      - name: Test Chappaai.App.Tests (Chappa'ai's program)
-        if: ${{ !cancelled() }}
-        run: dotnet test tests\Chappaai.App.Tests\Chappaai.App.Tests.csproj -c Release --no-build -m:1 --logger trx --results-directory TestResults
-      - name: Test MALP.App.Tests (MALP's program)
-        if: ${{ !cancelled() }}
-        run: dotnet test tests\MALP.App.Tests\MALP.App.Tests.csproj -c Release --no-build -m:1 --logger trx --results-directory TestResults
-
-      # Windows PowerShell 5.1, the one Chappaai.ps1 runs in. The script's exit code is its
-      # number of failures, or 1 if it stopped early, and its summary line must say 0 failed.
-      # cmd joins the error output to the rest, so the kept log has the error that stopped it
-      # (in 5.1 PowerShell's own 2>&1 would turn each line into an error and stop this step).
-      # tests\Test-Chappaai.ps1 runs this step's body against stand-in scripts.
-      - name: Test the PowerShell app (Windows PowerShell 5.1)
-        if: ${{ !cancelled() }}
-        shell: powershell
-        run: |
-          New-Item -ItemType Directory -Force TestResults | Out-Null
-          cmd /c "powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests\Test-Chappaai.ps1 2>&1" | Tee-Object -FilePath TestResults\Test-Chappaai.log
-          $code = $LASTEXITCODE
-          # Tee-Object writes UTF-16 in 5.1; the kept copy is UTF-8, easier to open
-          (Get-Content TestResults\Test-Chappaai.log) | Set-Content -Encoding UTF8 TestResults\Test-Chappaai.log
-          $summary = Select-String -Path TestResults\Test-Chappaai.log -Pattern '^\d+ passed, (\d+) failed' | Select-Object -Last 1
-          if ($code -ne 0) { Write-Host "::error::Test-Chappaai.ps1 exited with $code (its number of failures, or 1 if it stopped early)"; exit 1 }
-          if (-not $summary -or $summary.Matches[0].Groups[1].Value -ne '0') { Write-Host '::error::Test-Chappaai.ps1 did not finish with 0 failed'; exit 1 }
 
       - name: Personal-data check (generic rules; the private list stays on the owner's PC)
         if: ${{ !cancelled() }}
