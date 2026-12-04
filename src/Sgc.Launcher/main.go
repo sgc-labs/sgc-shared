@@ -14,6 +14,11 @@
 // GODEBUG, GOGC, GOMEMLIMIT, GOMAXPROCS and GOTRACEBACK: none of them names a file or a
 // library, so they can only slow or stop this program. Go loads Windows' libraries from
 // System32 alone.
+//
+// Before it starts anything it sets the permission list Windows gives what it makes (#291,
+// protect): the helper, its threads and every program the helper starts are then out of
+// reach of the person's own programs, which could otherwise end them part-way, or end an
+// sc.exe the helper runs with an exit code of their choosing.
 package main
 
 import (
@@ -22,9 +27,10 @@ import (
 )
 
 // cannotStart is what this program ends with when it could not start the helper or could not
-// wait for it. A helper ends with 0, 1 or 2 (ElevatedHost: 2 is its own refusal), so the two
-// can be told apart. One case cannot: Go's runtime ends a program it gives up on, such as one
-// started with a GOMEMLIMIT it cannot read, with 2 of its own.
+// wait for it, or could not set the permission list first. A helper ends with 0, 1 or 2
+// (ElevatedHost: 2 is its own refusal), so the two can be told apart. One case cannot: Go's
+// runtime ends a program it gives up on, such as one started with a GOMEMLIMIT it cannot
+// read, with 2 of its own.
 const cannotStart = 3
 
 const (
@@ -37,14 +43,14 @@ const (
 	extendedStartupInfoPresent = 0x80000
 
 	attributeMitigationPolicy = 0x20007
-	attributeJobList          = 0x2000d
 	// no extension points (AppInit and the like), no code from a network share, none from a
 	// file a low-integrity program could write, and System32 first for a library's name
 	mitigations = uint64(1)<<32 | uint64(1)<<52 | uint64(1)<<56 | uint64(1)<<60
 
-	jobExtendedLimitInformation = 9
-	jobKillOnClose              = 0x2000
-	jobSilentBreakaway          = 0x1000
+	groupLogonID   = 0xC0000000 // SE_GROUP_LOGON_ID: the sign-in's own SID among a token's groups
+	sddlRevision   = 1
+	largestGroups  = 1 << 20
+	sidAndAttrSize = unsafe.Sizeof(syscall.SIDAndAttributes{})
 )
 
 var (
@@ -55,39 +61,26 @@ var (
 	getSystemWindowsDirectory         = kernel32.NewProc("GetSystemWindowsDirectoryW")
 	getCommandLine                    = kernel32.NewProc("GetCommandLineW")
 	createProcess                     = kernel32.NewProc("CreateProcessW")
-	createJobObject                   = kernel32.NewProc("CreateJobObjectW")
-	setInformationJobObject           = kernel32.NewProc("SetInformationJobObject")
 	initializeProcThreadAttributeList = kernel32.NewProc("InitializeProcThreadAttributeList")
 	updateProcThreadAttribute         = kernel32.NewProc("UpdateProcThreadAttribute")
+
+	// System32's alone: Go's syscall package names advapi32.dll as a system library, and
+	// SetDefaultDllDirectories has run before any of these is first called.
+	advapi32               = syscall.NewLazyDLL("advapi32.dll")
+	convertStringSecurity  = advapi32.NewProc("ConvertStringSecurityDescriptorToSecurityDescriptorW")
+	getSecurityDescriptorD = advapi32.NewProc("GetSecurityDescriptorDacl")
+	setTokenInformation    = advapi32.NewProc("SetTokenInformation")
 )
 
 // What the attribute list of start points at. UpdateProcThreadAttribute keeps the address
-// alone, where Go's collector does not see it, so these must be variables of the package:
+// alone, where Go's collector does not see it, so it must be a variable of the package:
 // one of start's own could be freed, and used for something else, before CreateProcessW
 // reads it (the person's GOGC and GOMEMLIMIT decide when the collector runs).
-var (
-	mitigationPolicy = mitigations
-	helperJob        uintptr
-)
+var mitigationPolicy = mitigations
 
 type startupInfoEx struct {
 	syscall.StartupInfo
 	attributes *byte
-}
-
-// jobLimits is JOBOBJECT_EXTENDED_LIMIT_INFORMATION for a 64-bit Windows.
-type jobLimits struct {
-	processTime, jobTime     int64
-	flags                    uint32
-	_                        uint32
-	minWorking, maxWorking   uintptr
-	activeProcesses          uint32
-	_                        uint32
-	affinity                 uintptr
-	priority, scheduling     uint32
-	io                       [6]uint64
-	processMemory, jobMemory uintptr
-	peakProcess, peakJob     uintptr
 }
 
 func main() {
@@ -103,6 +96,10 @@ func run() (code uint32) {
 	if r, _, _ := setDefaultDllDirectories.Call(loadLibrarySearchSystem32); r == 0 {
 		return cannotStart
 	}
+	helperList, ok := protect()
+	if !ok {
+		return cannotStart // without the list a program of the person's could end what the helper starts
+	}
 	helper, folder, ok := helperBeside(pathFrom(getModuleFileName, true))
 	windows, system := pathFrom(getSystemWindowsDirectory, false), pathFrom(getSystemDirectory, false)
 	if !ok || !fullPath(windows) || !fullPath(system) {
@@ -113,7 +110,121 @@ func run() (code uint32) {
 		return cannotStart
 	}
 	command := append(wide(`"`+helper+`"`), arguments(commandLine(line))...)
-	return start(helper, command, folder, environment(windows, system))
+	return start(helper, command, folder, environment(windows, system), helperList)
+}
+
+// The permission lists of protect, by who is in them: SYSTEM and Administrators everything,
+// the sign-in's own SID (in the person's unelevated programs too) the rights below, and the
+// owner only reading the list ("OW" takes away an owner's implicit right to change it, which
+// matters when the owner is the person, as in an unelevated test, or under the
+// "object creator" owner policy). Authenticated Users are left out: query-limited
+// information alone is enough to read a process's command line.
+const (
+	listHead = `(A;;GA;;;SY)(A;;GA;;;BA)`
+	listTail = `(A;;0x20000;;;OW)`
+	// synchronise only: this list is also every thread's, and on a thread 0x1000 is THREAD_RESUME
+	tokenLogonRights = `0x100000`
+	// query-limited information and synchronise: exactly what the app's check of its peer opens
+	// the helper with (ElevatedPeers, OpenProcess 0x1000), and what a wait needs
+	helperLogonRights = `0x101000`
+)
+
+// protect sets this program's token's default permission list, which Windows gives
+// everything made from now on without a list of its own: this program's later threads, the
+// helper's threads, and every program the helper starts (sc.exe, netsh.exe), whose tokens are
+// copies of this one. It returns the helper's own list, for CreateProcessW. False when Windows
+// will not do either; nothing may then be started (#291).
+func protect() (helperList uintptr, ok bool) {
+	me, err := syscall.GetCurrentProcess()
+	if err != nil {
+		return 0, false
+	}
+	var token syscall.Token
+	if syscall.OpenProcessToken(me, syscall.TOKEN_QUERY|syscall.TOKEN_ADJUST_DEFAULT, &token) != nil {
+		return 0, false
+	}
+	defer token.Close()
+	logon, ok := logonSID(token)
+	if !ok {
+		return 0, false
+	}
+	grant := func(rights string) string {
+		if logon == "" {
+			return "" // SYSTEM, as Windows Installer runs it, has no sign-in of its own
+		}
+		return `(A;;` + rights + `;;;` + logon + `)`
+	}
+	tokenList, ok := descriptor(`D:` + listHead + grant(tokenLogonRights) + listTail)
+	if !ok {
+		return 0, false
+	}
+	helperList, ok = descriptor(`D:P` + listHead + grant(helperLogonRights) + listTail)
+	if !ok {
+		return 0, false
+	}
+	var present, defaulted int32
+	var dacl uintptr // TOKEN_DEFAULT_DACL: a pointer to the list, inside tokenList's memory
+	if r, _, _ := getSecurityDescriptorD.Call(tokenList, uintptr(unsafe.Pointer(&present)), uintptr(unsafe.Pointer(&dacl)), uintptr(unsafe.Pointer(&defaulted))); r == 0 || present == 0 || dacl == 0 {
+		return 0, false
+	}
+	if r, _, _ := setTokenInformation.Call(uintptr(token), syscall.TokenDefaultDacl, uintptr(unsafe.Pointer(&dacl)), unsafe.Sizeof(dacl)); r == 0 {
+		return 0, false
+	}
+	return helperList, true
+}
+
+// descriptor is Windows' security descriptor for an SDDL string, in memory Windows allocated
+// (LocalAlloc), out of the collector's reach. It is never freed: this program ends soon.
+func descriptor(sddl string) (uintptr, bool) {
+	s, err := syscall.UTF16PtrFromString(sddl)
+	if err != nil {
+		return 0, false
+	}
+	var sd uintptr
+	if r, _, _ := convertStringSecurity.Call(uintptr(unsafe.Pointer(s)), sddlRevision, uintptr(unsafe.Pointer(&sd)), 0); r == 0 || sd == 0 {
+		return 0, false
+	}
+	return sd, true
+}
+
+// logonSID is the SID of the sign-in the token belongs to (S-1-5-5-x-y), as text: the first of
+// its groups Windows marks as the logon SID. Empty, and still ok, when it has none (SYSTEM
+// under Windows Installer's service).
+func logonSID(token syscall.Token) (string, bool) {
+	var n uint32
+	syscall.GetTokenInformation(token, syscall.TokenGroups, nil, 0, &n) // says how big; it always "fails"
+	if n < 8 || n > largestGroups {
+		return "", false
+	}
+	buf := make([]uint64, (n+7)/8) // TOKEN_GROUPS, aligned for its pointers, which point into it
+	if syscall.GetTokenInformation(token, syscall.TokenGroups, (*byte)(unsafe.Pointer(&buf[0])), uint32(len(buf)*8), &n) != nil {
+		return "", false
+	}
+	count := uintptr(*(*uint32)(unsafe.Pointer(&buf[0])))
+	if 8+count*sidAndAttrSize > uintptr(len(buf)*8) {
+		return "", false
+	}
+	groups := unsafe.Slice((*syscall.SIDAndAttributes)(unsafe.Add(unsafe.Pointer(&buf[0]), 8)), count)
+	for _, g := range groups {
+		if g.Attributes&groupLogonID == groupLogonID && g.Sid != nil {
+			s, err := g.Sid.String()
+			return s, err == nil && isSID(s)
+		}
+	}
+	return "", true
+}
+
+// isSID is true for text that can only be a SID in an SDDL string: S-1- and digits and dashes.
+func isSID(s string) bool {
+	if len(s) < 5 || s[:4] != "S-1-" {
+		return false
+	}
+	for _, c := range s[4:] {
+		if c != '-' && (c < '0' || c > '9') {
+			return false
+		}
+	}
+	return true
 }
 
 // pathFrom asks Windows for a path: the module's own (GetModuleFileNameW takes the module
@@ -215,21 +326,15 @@ func arguments(line []uint16) []uint16 {
 	return nil
 }
 
-// start runs the helper and waits for it. The two live and die together: Windows makes the
-// helper inside a job (one call, so there is no moment at which it exists outside it) and
-// ends the job when its last handle, this program's, is closed. What the helper itself
-// starts (sc.exe, netsh.exe) is not in the job.
-func start(helper string, command []uint16, folder string, vars []string) uint32 {
-	helperJob, _, _ = createJobObject.Call(0, 0)
-	if helperJob == 0 {
-		return cannotStart
-	}
-	limits := jobLimits{flags: jobKillOnClose | jobSilentBreakaway}
-	if r, _, _ := setInformationJobObject.Call(helperJob, jobExtendedLimitInformation, uintptr(unsafe.Pointer(&limits)), unsafe.Sizeof(limits)); r == 0 {
-		return cannotStart
-	}
-
-	const count = 2
+// start runs the helper and waits for it. The helper outlives this program, which any program
+// of the person's can end: Windows gives the sign-in that right on an elevated program, and
+// this one does not take it away (a handle opened before would keep it). So nothing may depend
+// on this program once the helper runs: the helper finishes, or puts back as it does after a
+// closed pipe, and the app reads the result from the helper itself. The helper is made with its
+// own permission list (helperList), and its threads and what it starts get the token's default
+// one (protect).
+func start(helper string, command []uint16, folder string, vars []string, helperList uintptr) uint32 {
+	const count = 1
 	var size uintptr
 	initializeProcThreadAttributeList.Call(0, count, 0, uintptr(unsafe.Pointer(&size))) // says how big; it always "fails"
 	if size == 0 || size > 4096 {
@@ -242,25 +347,25 @@ func start(helper string, command []uint16, folder string, vars []string) uint32
 	if r, _, _ := updateProcThreadAttribute.Call(uintptr(unsafe.Pointer(&attributes[0])), 0, attributeMitigationPolicy, uintptr(unsafe.Pointer(&mitigationPolicy)), unsafe.Sizeof(mitigationPolicy), 0, 0); r == 0 {
 		return cannotStart
 	}
-	if r, _, _ := updateProcThreadAttribute.Call(uintptr(unsafe.Pointer(&attributes[0])), 0, attributeJobList, uintptr(unsafe.Pointer(&helperJob)), unsafe.Sizeof(helperJob), 0, 0); r == 0 {
-		return cannotStart
-	}
 
 	exe, dir, env := append(wide(helper), 0), append(wide(folder), 0), block(vars)
 	command = append(command, 0)
 	var info startupInfoEx
 	info.Cb = uint32(unsafe.Sizeof(info))
 	info.attributes = &attributes[0]
+	// the helper's own list, set as Windows makes it; the handle to it is not inheritable
+	security := syscall.SecurityAttributes{SecurityDescriptor: helperList}
+	security.Length = uint32(unsafe.Sizeof(security))
 	var child syscall.ProcessInformation
 	// no handle of this program's is inherited, and the helper is named in full, so nothing is searched for
-	r, _, _ := createProcess.Call(uintptr(unsafe.Pointer(&exe[0])), uintptr(unsafe.Pointer(&command[0])), 0, 0, 0,
+	r, _, _ := createProcess.Call(uintptr(unsafe.Pointer(&exe[0])), uintptr(unsafe.Pointer(&command[0])), uintptr(unsafe.Pointer(&security)), 0, 0,
 		createUnicodeEnvironment|extendedStartupInfoPresent,
 		uintptr(unsafe.Pointer(&env[0])), uintptr(unsafe.Pointer(&dir[0])), uintptr(unsafe.Pointer(&info)), uintptr(unsafe.Pointer(&child)))
 	if r == 0 {
-		return cannotStart // also when Windows will not put it in the job: it is then not started
+		return cannotStart
 	}
 	if event, err := syscall.WaitForSingleObject(child.Process, syscall.INFINITE); err != nil || event != syscall.WAIT_OBJECT_0 {
-		return cannotStart // the job ends the helper with this program
+		return cannotStart // the helper goes on without this program
 	}
 	var code uint32
 	if syscall.GetExitCodeProcess(child.Process, &code) != nil {

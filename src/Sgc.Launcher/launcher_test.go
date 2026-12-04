@@ -169,96 +169,315 @@ func TestTheHelperInheritsNoHandle(t *testing.T) {
 	}
 }
 
-// The helper that waits: the launcher's command, and the process ids of the helper and of what the helper started.
-func startWaiting(t *testing.T, launcher string) (cmd *exec.Cmd, helper, child syscall.Handle) {
+// A helper started in "wait" mode through the launcher, and what the test may hold of it.
+type waiting struct {
+	cmd           *exec.Cmd
+	out           string
+	pid, childPid uint32
+	helper, child syscall.Handle // the helper with query-limited information and synchronise, its child with synchronise alone
+}
+
+// startWaiting starts the launcher in front of a helper that starts a program of its own and waits.
+// Neither can be ended by this test (that is the point), so its clean-up asks both to end, through
+// files they wait for, and waits until they have.
+func startWaiting(t *testing.T, launcher string) *waiting {
 	t.Helper()
-	out := filepath.Join(t.TempDir(), "got.txt")
-	cmd = exec.Command(launcher, out, "wait")
-	if err := cmd.Start(); err != nil {
+	w := &waiting{out: filepath.Join(t.TempDir(), "got.txt")}
+	w.cmd = exec.Command(launcher, w.out, "wait")
+	if err := w.cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { cmd.Process.Kill(); cmd.Wait() })
-	t.Cleanup(func() { endProgramsOf(filepath.Join(filepath.Dir(launcher), "T.Elevated.Helper.exe")) }) // the helper and its "sleep" child, even when this fails early
+	t.Cleanup(func() { w.cmd.Process.Kill(); w.cmd.Wait() })
+	t.Cleanup(func() { // the helper and its "sleep" child, even when this fails early; their files are deleted with the test's folders
+		os.WriteFile(w.out+".stop", nil, 0o600)
+		os.WriteFile(w.out+".child-stop", nil, 0o600)
+		waitForProgramsOf(filepath.Join(filepath.Dir(launcher), "T.Elevated.Helper.exe"))
+	})
 	var head string
 	for end := time.Now().Add(30 * time.Second); head == "" && time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
-		b, _ := os.ReadFile(out)
+		b, _ := os.ReadFile(w.out)
 		head = string(b)
 	}
-	handles := []syscall.Handle{0, 0}
+	pids := []uint32{0, 0}
 	for i, key := range []string{"pid=", "child="} {
 		line, _, _ := strings.Cut(head[max(0, strings.Index(head, key)):], "\n")
 		pid, err := strconv.Atoi(strings.TrimPrefix(line, key))
 		if err != nil || pid == 0 {
 			t.Fatalf("no %s in %q", key, head)
 		}
-		h, err := syscall.OpenProcess(syscall.SYNCHRONIZE|syscall.PROCESS_TERMINATE, false, uint32(pid))
-		if err != nil {
-			t.Fatal(err)
-		}
-		handles[i] = h
-		t.Cleanup(func() {
-			syscall.TerminateProcess(h, 1)
-			syscall.WaitForSingleObject(h, 5000) // its file is deleted with the test's folder
-			syscall.CloseHandle(h)
-		})
+		pids[i] = uint32(pid)
 	}
-	return cmd, handles[0], handles[1]
+	w.pid, w.childPid = pids[0], pids[1]
+	var err error
+	if w.helper, err = syscall.OpenProcess(syscall.SYNCHRONIZE|queryLimited, false, w.pid); err != nil {
+		t.Fatalf("the helper cannot be looked at as the app looks at it: %v", err)
+	}
+	t.Cleanup(func() { syscall.CloseHandle(w.helper) })
+	if w.child, err = syscall.OpenProcess(syscall.SYNCHRONIZE, false, w.childPid); err != nil {
+		t.Fatalf("the helper's child cannot be waited for: %v", err)
+	}
+	t.Cleanup(func() { syscall.CloseHandle(w.child) })
+	return w
 }
 
-func TestTheHelperEndsWithTheLauncherAndWhatTheHelperStartedGoesOn(t *testing.T) {
+func TestTheHelperGoesOnWhenTheLauncherIsEnded(t *testing.T) {
 	launcher, _ := build(t)
-	cmd, helper, child := startWaiting(t, launcher)
-	cmd.Process.Kill()
-	cmd.Wait()
-	if e, _ := syscall.WaitForSingleObject(helper, 10000); e != syscall.WAIT_OBJECT_0 {
-		t.Error("the helper went on after the launcher had ended")
+	w := startWaiting(t, launcher)
+	w.cmd.Process.Kill()
+	w.cmd.Wait()
+	if e, _ := syscall.WaitForSingleObject(w.helper, 2000); e != syscall.WAIT_TIMEOUT {
+		t.Fatal("the helper ended with the launcher")
 	}
-	if e, _ := syscall.WaitForSingleObject(child, 1000); e != syscall.WAIT_TIMEOUT {
-		t.Error("a program the helper had started ended with the launcher")
+	if err := os.WriteFile(w.out+".stop", nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if e, _ := syscall.WaitForSingleObject(w.helper, 30000); e != syscall.WAIT_OBJECT_0 {
+		t.Fatal("the helper did not finish when it was asked to")
+	}
+	if _, err := os.Stat(w.out + ".done"); err != nil {
+		t.Error("the helper ended without finishing its work")
+	}
+	if e, _ := syscall.WaitForSingleObject(w.child, 0); e != syscall.WAIT_TIMEOUT {
+		t.Error("a program the helper had started ended with the launcher or the helper")
 	}
 }
 
-// Ends every process whose program is exactly this file (the stand-in helper, and the "sleep" copy of it that it starts), and waits for them,
-// so that a test that fails leaves nothing running and its folder can be deleted.
-func endProgramsOf(file string) {
+const (
+	queryLimited  = 0x1000 // PROCESS_QUERY_LIMITED_INFORMATION
+	readControl   = 0x20000
+	writeDac      = 0x40000
+	writeOwner    = 0x80000
+	accessDenied  = syscall.Errno(5)
+	maximumRights = 0x02000000
+)
+
+// The rights a program of the person's must not get on the helper or on anything it starts, each asked for on its own.
+var processRights = map[string]uint32{
+	"terminate": syscall.PROCESS_TERMINATE, "write memory": 0x20, "operate on memory": 0x8, "create a thread": 0x2, "create a process": 0x80,
+	"duplicate a handle": 0x40, "suspend or resume": 0x800, "set information": 0x200, "change the permission list": writeDac, "take ownership": writeOwner,
+}
+
+var threadRights = map[string]uint32{"terminate": 0x1, "suspend or resume": 0x2, "set context": 0x10, "resume": 0x1000, "change the permission list": writeDac, "take ownership": writeOwner}
+
+var (
+	ntdll         = syscall.NewLazyDLL("ntdll.dll")
+	ntQueryObject = ntdll.NewProc("NtQueryObject")
+	ntQueryInfo   = ntdll.NewProc("NtQueryInformationProcess")
+	openThread    = kernel32.NewProc("OpenThread")
+	thread32First = kernel32.NewProc("Thread32First")
+	thread32Next  = kernel32.NewProc("Thread32Next")
+	queryImage    = kernel32.NewProc("QueryFullProcessImageNameW")
+)
+
+// granted is what a handle was given, as Windows recorded it (OBJECT_BASIC_INFORMATION).
+func granted(h syscall.Handle) uint32 {
+	var info [14]uint32
+	if r, _, _ := ntQueryObject.Call(uintptr(h), 0, uintptr(unsafe.Pointer(&info[0])), unsafe.Sizeof(info), 0); r != 0 {
+		return 0
+	}
+	return info[1]
+}
+
+// threadsOf lists the ids of a process's threads.
+func threadsOf(t *testing.T, pid uint32) []uint32 {
+	snap, err := syscall.CreateToolhelp32Snapshot(0x4, 0) // TH32CS_SNAPTHREAD
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer syscall.CloseHandle(snap)
+	entry := [7]uint32{28} // THREADENTRY32: size, usage, thread, owner, priorities, flags
+	var ids []uint32
+	for r, _, _ := thread32First.Call(uintptr(snap), uintptr(unsafe.Pointer(&entry[0]))); r != 0; r, _, _ = thread32Next.Call(uintptr(snap), uintptr(unsafe.Pointer(&entry[0]))) {
+		if entry[3] == pid {
+			ids = append(ids, entry[2])
+		}
+	}
+	return ids
+}
+
+// Unelevated, this test is a program of the same person and the same sign-in as the launcher and the helper:
+// what it is refused here, a program of the person's is refused against the real, elevated pair.
+func TestNoOtherProgramOfThePersonCanEndTheHelperOrWhatItStarts(t *testing.T) {
+	launcher, folder := build(t)
+	w := startWaiting(t, launcher)
+	for name, pid := range map[string]uint32{"the helper": w.pid, "the helper's child": w.childPid} {
+		for right, mask := range processRights {
+			if h, err := syscall.OpenProcess(mask, false, pid); err != accessDenied {
+				t.Errorf("%s: %q was not refused (%v)", name, right, err)
+				if err == nil {
+					syscall.CloseHandle(h)
+				}
+			}
+		}
+		threads := threadsOf(t, pid)
+		if len(threads) == 0 {
+			t.Fatalf("%s: no threads were found, so none were checked", name)
+		}
+		for _, id := range threads {
+			for right, mask := range threadRights {
+				if h, _, e := openThread.Call(uintptr(mask), 0, uintptr(id)); h != 0 || e != accessDenied {
+					t.Errorf("%s, thread %d: %q was not refused (%v)", name, id, right, e)
+					if h != 0 {
+						syscall.CloseHandle(syscall.Handle(h))
+					}
+				}
+			}
+		}
+	}
+	// Everything a program of the person's may get: on the helper, what the app's check needs (and the owner's reading of
+	// the list, from the "OW" entry); on its child, a wait and that reading.
+	for name, want := range map[string]struct {
+		pid    uint32
+		rights uint32
+	}{"the helper": {w.pid, syscall.SYNCHRONIZE | queryLimited | readControl}, "the helper's child": {w.childPid, syscall.SYNCHRONIZE | readControl}} {
+		h, err := syscall.OpenProcess(maximumRights, false, want.pid)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if got := granted(h); got != want.rights {
+			t.Errorf("%s: a program of the person's is given %#x, not %#x", name, got, want.rights)
+		}
+		syscall.CloseHandle(h)
+	}
+	// With the helper's handle of query-limited information and synchronise, the app's checks all work.
+	if got := granted(w.helper); got != syscall.SYNCHRONIZE|queryLimited {
+		t.Fatalf("the test's own handle has %#x", got)
+	}
+	buf, n := make([]uint16, 1024), uint32(1024)
+	if r, _, e := queryImage.Call(uintptr(w.helper), 0, uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&n))); r == 0 || !strings.EqualFold(syscall.UTF16ToString(buf[:n]), filepath.Join(folder, "T.Elevated.Helper.exe")) {
+		t.Errorf("the helper's file: %q (%v)", syscall.UTF16ToString(buf[:n]), e)
+	}
+	var basic [6]uintptr // PROCESS_BASIC_INFORMATION: exit status, PEB, affinity, priority, id, parent's id
+	if r, _, _ := ntQueryInfo.Call(uintptr(w.helper), 0, uintptr(unsafe.Pointer(&basic[0])), unsafe.Sizeof(basic), 0); r != 0 || basic[4] != uintptr(w.pid) || basic[5] != uintptr(w.cmd.Process.Pid) {
+		t.Errorf("the helper's parent: status %#x, id %d, parent %d, not the launcher %d", r, basic[4], basic[5], w.cmd.Process.Pid)
+	}
+	var created, exited, kernel, user syscall.Filetime
+	if err := syscall.GetProcessTimes(w.helper, &created, &exited, &kernel, &user); err != nil || created.Nanoseconds() == 0 {
+		t.Errorf("the helper's start time: %v", err)
+	}
+}
+
+// A launcher that Windows will not let set the permission list ends with 3 and starts nothing. It is
+// started suspended, on the copy of this test's own token Windows gives it, and before it runs, that
+// token's own list is made to refuse the right to change the default list (and, through "OW", its
+// owner the right to change that list back). The same with the right left in starts the helper, so
+// what refused it is the missing right alone.
+func TestALauncherThatCannotProtectTheHelperStartsNothing(t *testing.T) {
+	launcher, _ := build(t)
+	me, _ := syscall.GetCurrentProcess()
+	var own syscall.Token
+	if err := syscall.OpenProcessToken(me, syscall.TOKEN_QUERY, &own); err != nil {
+		t.Fatal(err)
+	}
+	user, err := own.GetTokenUser()
+	own.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sid, err := user.User.Sid.String()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		rights string
+		code   int
+	}{{`0x3017f`, 3}, {`0x301ff`, 37}} { // every right on a token but WRITE_DAC and WRITE_OWNER, and but TOKEN_ADJUST_DEFAULT (0x80) in the first
+		out := filepath.Join(t.TempDir(), "got.txt")
+		if code := startOnAToken(t, launcher, out, `D:(A;;GA;;;SY)(A;;`+c.rights+`;;;`+sid+`)(A;;0x20000;;;OW)`); code != c.code {
+			t.Errorf("%s: exit code %d, not %d", c.rights, code, c.code)
+		}
+		if _, err := os.Stat(out); (err == nil) != (c.code == 37) {
+			t.Errorf("%s: a helper was started: %v", c.rights, err == nil)
+		}
+	}
+}
+
+// startOnAToken starts the launcher suspended, gives its token the permission list, lets it run and returns its exit code.
+func startOnAToken(t *testing.T, launcher, out, list string) int {
+	t.Helper()
+	cmd := exec.Command(launcher, out)
+	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: 0x4} // CREATE_SUSPENDED
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { cmd.Process.Kill(); cmd.Wait() }()
+	pid := uint32(cmd.Process.Pid)
+	p, err := syscall.OpenProcess(queryLimited, false, pid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer syscall.CloseHandle(p)
+	var token syscall.Token
+	if err := syscall.OpenProcessToken(p, readControl|writeDac, &token); err != nil {
+		t.Fatal(err)
+	}
+	defer token.Close()
+	sd, ok := descriptor(list)
+	if !ok {
+		t.Fatal("no descriptor")
+	}
+	if r, _, e := advapi32.NewProc("SetKernelObjectSecurity").Call(uintptr(token), 4, sd); r == 0 { // DACL_SECURITY_INFORMATION
+		t.Fatal(e)
+	}
+	threads := threadsOf(t, pid)
+	if len(threads) != 1 {
+		t.Fatalf("%d threads in a suspended launcher", len(threads))
+	}
+	th, _, e := openThread.Call(0x2, 0, uintptr(threads[0])) // THREAD_SUSPEND_RESUME
+	if th == 0 {
+		t.Fatal(e)
+	}
+	defer syscall.CloseHandle(syscall.Handle(th))
+	if r, _, e := kernel32.NewProc("ResumeThread").Call(th); r == ^uintptr(0) {
+		t.Fatal(e)
+	}
+	return exitCode(cmd.Wait())
+}
+
+// Waits for every process whose program is exactly this file (the stand-in helper, and the "sleep" copy of it that it starts) to end,
+// so that its folder can be deleted. It ends them where it may (a launcher that does not protect them, as before #291); a protected one
+// it can only wait for, and the caller has asked it to end.
+func waitForProgramsOf(file string) {
 	snap, err := syscall.CreateToolhelp32Snapshot(syscall.TH32CS_SNAPPROCESS, 0)
 	if err != nil {
 		return
 	}
 	defer syscall.CloseHandle(snap)
-	query := kernel32.NewProc("QueryFullProcessImageNameW")
 	entry := syscall.ProcessEntry32{}
 	entry.Size = uint32(unsafe.Sizeof(entry))
 	for err = syscall.Process32First(snap, &entry); err == nil; err = syscall.Process32Next(snap, &entry) {
-		h, e := syscall.OpenProcess(syscall.SYNCHRONIZE|syscall.PROCESS_TERMINATE|0x1000, false, entry.ProcessID) // 0x1000: query limited information
+		h, e := syscall.OpenProcess(syscall.SYNCHRONIZE|syscall.PROCESS_TERMINATE|queryLimited, false, entry.ProcessID)
 		if e != nil {
-			continue
+			if h, e = syscall.OpenProcess(syscall.SYNCHRONIZE|queryLimited, false, entry.ProcessID); e != nil {
+				continue
+			}
 		}
 		buf, n := make([]uint16, 1024), uint32(1024)
-		if r, _, _ := query.Call(uintptr(h), 0, uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&n))); r != 0 && strings.EqualFold(syscall.UTF16ToString(buf[:n]), file) {
+		if r, _, _ := queryImage.Call(uintptr(h), 0, uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&n))); r != 0 && strings.EqualFold(syscall.UTF16ToString(buf[:n]), file) {
 			syscall.TerminateProcess(h, 1)
-			syscall.WaitForSingleObject(h, 5000)
+			syscall.WaitForSingleObject(h, 30000)
 		}
 		syscall.CloseHandle(h)
 	}
 }
 
-// The launcher is ended at every moment of its start: no helper may be left, running or
-// suspended. Windows will not delete the file of a program that is still there.
-// The kills are spread over the time one whole run takes (measured first, so a slow
-// machine is not given a window that is too short), and the test fails when no helper
-// was seen started at all, because then it would have checked nothing.
+// The launcher is ended at every moment of its start. A helper that was started must finish
+// all the same (it writes what it was given 200 ms after it began), and none may be left,
+// running or suspended, 10 s later: Windows will not let the file of a program that is still
+// there be opened for writing. The kills are spread over the time one whole run takes
+// (measured first, so a slow machine is not given a window that is too short), and the test
+// fails when no helper was seen started at all, because then it would have checked nothing.
 func TestNoHelperIsLeftWheneverTheLauncherIsEnded(t *testing.T) {
 	launcher, folder := build(t)
 	helper := filepath.Join(folder, "T.Elevated.Helper.exe")
-	t.Cleanup(func() { endProgramsOf(helper) }) // runs on failure too, before the test's folder is deleted
-	run := func(out string) *exec.Cmd { return exec.Command(launcher, out, "handle", "0") }
+	t.Cleanup(func() { waitForProgramsOf(helper) }) // runs on failure too, before the test's folder is deleted
+	run := func(out string) *exec.Cmd { return exec.Command(launcher, out, "pause") }
 	run(filepath.Join(t.TempDir(), "warm.txt")).Run()
 	began := time.Now()
 	run(filepath.Join(t.TempDir(), "timed.txt")).Run()
 	whole := max(time.Since(began), 5*time.Millisecond)
 	const runs = 150
-	seen := 0
+	seen, partWay := 0, 0
 	for i := range runs {
 		out := filepath.Join(t.TempDir(), "got.txt")
 		cmd := run(out)
@@ -269,27 +488,31 @@ func TestNoHelperIsLeftWheneverTheLauncherIsEnded(t *testing.T) {
 		}
 		cmd.Process.Kill()
 		cmd.Wait()
-		moved, first := false, true
-		for end := time.Now().Add(5 * time.Second); !moved && time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+		_, begun := os.Stat(out + ".began")
+		if _, done := os.Stat(out); begun == nil && done != nil {
+			partWay++ // ended part-way: the helper had begun its own code and not yet finished when its launcher was ended
+		}
+		gone := false
+		for end := time.Now().Add(10 * time.Second); !gone && time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
 			f, err := os.OpenFile(helper, os.O_WRONLY, 0)
-			if moved = err == nil; moved {
+			if gone = err == nil; gone {
 				f.Close()
-			} else if first {
-				seen++ // the file was in use at the first try: a helper had been started and was still there
 			}
-			first = false
 		}
-		if _, err := os.Stat(out); err == nil {
-			seen++ // or it had got far enough to write what it was given
+		if !gone {
+			t.Fatalf("run %d: a helper is left 10 s after its launcher was ended", i)
 		}
-		if !moved {
-			endProgramsOf(helper)
-			t.Fatalf("run %d: a helper is left after its launcher was ended", i)
+		// A helper Windows made but whose own code never ran (its launcher ended inside CreateProcessW) has done nothing; one whose code ran must finish.
+		if _, begun := os.Stat(out + ".began"); begun == nil {
+			seen++
+			if _, err := os.Stat(out); err != nil {
+				t.Fatalf("run %d: a helper that was started did not finish after its launcher was ended", i)
+			}
 		}
 	}
-	t.Logf("a helper was seen started in %d of %d runs; one whole run takes %v", seen, runs, whole)
-	if seen == 0 {
-		t.Fatalf("no helper was seen started in %d runs (one whole run takes %v): nothing was checked", runs, whole)
+	t.Logf("a helper was seen started in %d of %d runs, %d of them ended part-way; one whole run takes %v", seen, runs, partWay, whole)
+	if seen == 0 || partWay == 0 {
+		t.Fatalf("no helper was seen started (%d) or ended part-way (%d) in %d runs (one whole run takes %v): nothing was checked", seen, partWay, runs, whole)
 	}
 }
 
