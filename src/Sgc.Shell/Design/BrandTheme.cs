@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 SGC Labs contributors
 using System.Windows;
+using System.Windows.Media;
 using Microsoft.Win32;
 
 namespace Sgc.Shell.Design;
@@ -110,7 +111,7 @@ public static class BrandTheme
             if (!resources.MergedDictionaries.Any(IsTokenSet)) { resources.MergedDictionaries.Add(Tokens(first)); }
             _ = Swap(resources, first);
         }
-        Follower follower = new(resources, dispatcher, changed);
+        Follower follower = new(resources, dispatcher, changed, first);
         lock (s_lock)
         {
             s_followers.Add(follower);
@@ -144,32 +145,79 @@ public static class BrandTheme
         foreach (Follower follower in followers) { follower.Again(); }
     }
 
-    private sealed class Follower(ResourceDictionary? resources, System.Windows.Threading.Dispatcher dispatcher, Action<BrandMode>? changed) : IDisposable
+    /// <summary>How long after a report from Windows it is asked once more: the system's colours settle a moment after the message that says they changed (the tray icons wait the same, <c>LookWatcher</c>).</summary>
+    internal static readonly TimeSpan Settling = TimeSpan.FromSeconds(1);
+
+    /// <summary>The colours of Windows that the high contrast tokens take (<c>BrandHighContrast.xaml</c> names exactly these six): what a reload is for, so one is made only when one of them has moved.</summary>
+    private static (Color, Color, Color, Color, Color, Color) Sample() =>
+        (SystemColors.WindowColor, SystemColors.WindowTextColor, SystemColors.HighlightColor, SystemColors.HighlightTextColor, SystemColors.HotTrackColor, SystemColors.GrayTextColor);
+
+    private sealed class Follower : IDisposable
     {
+        private readonly ResourceDictionary? _resources;
+        private readonly System.Windows.Threading.Dispatcher _dispatcher;
+        private readonly Action<BrandMode>? _changed;
+        private readonly System.Windows.Threading.DispatcherTimer _settle;
+        private BrandMode _loaded;
+        private (Color, Color, Color, Color, Color, Color) _colours;
         private bool _gone;
+
+        /// <param name="resources">What the tokens are in, or null.</param>
+        /// <param name="dispatcher">The thread it works on.</param>
+        /// <param name="changed">What to do after each change, or null.</param>
+        /// <param name="loaded">The set that is in <paramref name="resources"/> now, read with the colours of Windows now.</param>
+        internal Follower(ResourceDictionary? resources, System.Windows.Threading.Dispatcher dispatcher, Action<BrandMode>? changed, BrandMode loaded)
+        {
+            (_resources, _dispatcher, _changed, _loaded) = (resources, dispatcher, changed, loaded);
+            _colours = Sample();
+            _settle = new System.Windows.Threading.DispatcherTimer(Settling, System.Windows.Threading.DispatcherPriority.Normal, OnSettled, dispatcher) { IsEnabled = false };
+        }
 
         internal void Again()
         {
-            if (_gone || dispatcher.HasShutdownStarted) { return; }
-            _ = dispatcher.InvokeAsync(() =>
+            if (_gone || _dispatcher.HasShutdownStarted) { return; }
+            _ = _dispatcher.InvokeAsync(() =>
             {
                 if (_gone) { return; }
-                BrandMode now = Current;
-                if (resources is not null) { _ = Put(resources, now); }
-                changed?.Invoke(now);
-                if (now != BrandMode.HighContrast || resources is null) { return; }
+                Check(always: true);
                 // Windows reports a change of theme in several messages (colours, settings, theme), and the first report can reach this before WPF has brought its own
-                // copy of the colours up to date. Once nothing more urgent is waiting the colours are read once more, so the set is not left holding the old theme's.
-                _ = dispatcher.InvokeAsync(() =>
-                {
-                    if (!_gone && Current == BrandMode.HighContrast) { _ = Put(resources, BrandMode.HighContrast); }
-                }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                // copy of the colours up to date: once the reports have stopped coming (each one starts the wait again), it is asked once more, so the set is not left holding the old theme's.
+                _settle.Stop();
+                _settle.Start();
             });
+        }
+
+        private void OnSettled(object? sender, EventArgs e)
+        {
+            _settle.Stop();
+            if (!_gone) { Check(always: false); }
+        }
+
+        /// <summary>
+        /// Reads what Windows asks for and brings the tokens in line: a different set is swapped in; in high contrast the set is loaded again when the colours it takes are not the
+        /// ones it was loaded with (Windows changing from one contrast theme to another moves those and not the answer to "which set"). A report that moves neither (Windows sends
+        /// one for many settings, several for one change) leaves the dictionary, and so every open window, alone. The follower's callback is told after each report, and after a later
+        /// look that reloaded, so a callback that reads the colours is not left with the old ones.
+        /// </summary>
+        /// <param name="always">True for the look that a report from Windows starts: the callback is told even when nothing moved.</param>
+        private void Check(bool always)
+        {
+            BrandMode now = Current;
+            (Color, Color, Color, Color, Color, Color) colours = Sample();
+            bool reload = now != _loaded || (now == BrandMode.HighContrast && colours != _colours);
+            if (reload)
+            {
+                if (_resources is not null) { _ = Put(_resources, now); }
+                (_loaded, _colours) = (now, colours);
+            }
+            if (reload || always) { _changed?.Invoke(now); }
         }
 
         public void Dispose()
         {
             _gone = true;
+            _settle.Stop();
+            _settle.Tick -= OnSettled;
             lock (s_lock)
             {
                 if (!s_followers.Remove(this) || s_followers.Count > 0) { return; }

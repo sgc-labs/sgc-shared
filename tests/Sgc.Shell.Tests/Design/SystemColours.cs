@@ -46,6 +46,18 @@ internal static class SystemColours
         WpfReadsThemeAgain(keep: true);   // drop what was built from the old copy (WPF keeps what it looked up), keeping this copy
     }
 
+    /// <summary>Makes WPF's copy of one more of Windows' colours hold <paramref name="colour"/>, as <see cref="Hold"/> does for three (call that first, so the copy is saved).</summary>
+    /// <param name="slot">The colour's name in WPF's copy (GrayText, HotTrack, HighlightText).</param>
+    /// <param name="colour">The colour.</param>
+    internal static void HoldOther(string slot, Color colour)
+    {
+        Color[] colours = Member<Color[]>("_colorCache");
+        BitArray valid = Member<BitArray>("_colorCacheValid");
+        colours[Slot(slot)] = colour;
+        valid[Slot(slot)] = true;
+        WpfReadsThemeAgain(keep: true);
+    }
+
     /// <summary>What WPF does when Windows says its colours changed: it drops its copy and what it built from it, and reads the colours again.</summary>
     internal static void WpfReadsThemeAgain() => WpfReadsThemeAgain(keep: false);
 

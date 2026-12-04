@@ -81,6 +81,7 @@ public sealed class BrandLiveTests
         try
         {
             BrandTheme.Reader = () => BrandMode.HighContrast;   // Windows is in a contrast theme before the window opens, and stays in one
+            SystemColours.Hold(Colors.Black, Colors.White, Colors.Cyan);   // the follower looks at WPF's copy of Windows' colours to know whether they moved
             w = new Window { Width = 200, Height = 120 };
             // Windows' theme, simulated the way the tokens read it (as BrandTokenTests does): the system colour keys held in the window's own resources
             w.Resources[SystemColors.WindowColorKey] = Colors.Black;
@@ -102,6 +103,7 @@ public sealed class BrandLiveTests
                 open.Resources[SystemColors.WindowColorKey] = window;
                 open.Resources[SystemColors.WindowTextColorKey] = text;
                 open.Resources[SystemColors.HighlightColorKey] = highlight;
+                SystemColours.Hold(window, text, highlight);
                 BrandTheme.WindowsChanged();   // the answer to "which set" is still high contrast, so it is the same set
                 Assert.True(Sta.Until(() => Page() == window && Of("Brand.Text") == text && Of("Brand.Accent") == highlight, TimeSpan.FromSeconds(10)),
                     $"the open window's background is {Page()} (wanted {window}), its text {Of("Brand.Text")} (wanted {text}), its accent {Of("Brand.Accent")} (wanted {highlight})");
@@ -118,6 +120,7 @@ public sealed class BrandLiveTests
             BrandTheme.Reader = was;
             following?.Dispose();
             w?.Close();
+            SystemColours.Release();
         }
         Assert.Equal(followers, BrandTheme.FollowerCount);
     });
@@ -161,8 +164,9 @@ public sealed class BrandLiveTests
                 $"after Windows changed theme the follower's (window, text, accent) are {Tokens()}, not {(newWindow, newText, newAccent)}");
             Assert.Equal(1, application.MergedDictionaries.Count(d => d.Source?.OriginalString.EndsWith("HighContrast.xaml", StringComparison.Ordinal) == true));   // replaced, not piled up
 
-            // and once more when nothing more urgent is waiting, in case WPF had not brought its copy up to date when the first report arrived
-            Assert.True(Sta.Until(() => swaps >= 2, TimeSpan.FromSeconds(10)), $"the set was put in {swaps} time(s), not twice");
+            // the settling look, a second later, finds the colours it loaded with and leaves the dictionary (and so every open window) alone
+            _ = Sta.Until(() => swaps > 1, BrandTheme.Settling + TimeSpan.FromSeconds(1));
+            Assert.Equal(1, swaps);
             Assert.Equal((newWindow, newText, newAccent), Tokens());
         }
         finally
@@ -172,6 +176,172 @@ public sealed class BrandLiveTests
             SystemColours.Release();
         }
         Assert.Equal(followers, BrandTheme.FollowerCount);
+    });
+
+    private static readonly TimeSpan Longer = BrandTheme.Settling + TimeSpan.FromSeconds(1);
+
+    private static ResourceDictionary ApplicationResources()
+    {
+        ResourceDictionary application = new();   // what Application.Resources is to the follower
+        application.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Sgc.Shell;component/Design/Brand.xaml", UriKind.Absolute) });
+        return application;
+    }
+
+    /// <summary>How many times a token set has been put in (replaced) in the dictionary from now on.</summary>
+    private static Func<int> CountSwaps(ResourceDictionary application)
+    {
+        int swaps = 0;
+        ((System.Collections.Specialized.INotifyCollectionChanged)application.MergedDictionaries).CollectionChanged +=
+            (_, e) => { if (e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Replace) { swaps++; } };
+        return () => swaps;
+    }
+
+    /// <summary>
+    /// Windows reports a change of theme in several messages, and the first can arrive before WPF has brought its copy of the colours up to date: that first look finds what it
+    /// already holds. The follower looks once more a second later, and that look has to pick the new colours up (and tell its callback, which reads them).
+    /// </summary>
+    [Fact]
+    public void ColoursThatArriveAfterTheFirstReadAreTakenByTheSettlingLook() => Sta.Run(() =>
+    {
+        Func<BrandMode> was = BrandTheme.Reader;
+        int followers = BrandTheme.FollowerCount;
+        ResourceDictionary application = ApplicationResources();
+        IDisposable? following = null;
+        try
+        {
+            BrandTheme.Reader = () => BrandMode.HighContrast;
+            Color oldWindow = Colors.Black, oldText = Colors.White, oldAccent = Colors.Cyan;
+            Color newWindow = Colors.White, newText = Colors.Black, newAccent = Colors.Blue;
+            SystemColours.Hold(oldWindow, oldText, oldAccent);
+            List<BrandMode> told = [];
+            following = BrandTheme.FollowWhile(application, told.Add);
+            Color Of(string token) => Assert.IsType<SolidColorBrush>(application[token]).Color;
+            Func<int> swaps = CountSwaps(application);
+
+            BrandTheme.WindowsChanged();   // the report arrives, and WPF still holds the old theme's colours
+            Assert.True(Sta.Until(() => told.Count == 1), "the first report was not looked at");
+            Assert.Equal(0, swaps());   // nothing had moved yet, so nothing was loaded again
+            Assert.Equal(oldWindow, Of("Brand.Window"));
+
+            SystemColours.Hold(newWindow, newText, newAccent);   // and now WPF catches up: there is no further report from Windows
+            Assert.True(Sta.Until(() => Of("Brand.Window") == newWindow && Of("Brand.Text") == newText && Of("Brand.Accent") == newAccent, Longer),
+                $"the settling look did not take the new colours: window {Of("Brand.Window")}, text {Of("Brand.Text")}, accent {Of("Brand.Accent")}");
+            Assert.Equal(1, swaps());
+            Assert.Equal(2, told.Count);   // and the callback was told again, now that there is something new to read
+        }
+        finally
+        {
+            BrandTheme.Reader = was;
+            following?.Dispose();
+            SystemColours.Release();
+        }
+        Assert.Equal(followers, BrandTheme.FollowerCount);
+    });
+
+    /// <summary>Windows sends the report that says "settings changed" for many things and several times for one; when the colours and the set are the ones loaded, the dictionary is left as it is.</summary>
+    [Fact]
+    public void AReportThatMovesNeitherTheSetNorTheColoursLeavesTheDictionaryAlone() => Sta.Run(() =>
+    {
+        Func<BrandMode> was = BrandTheme.Reader;
+        int followers = BrandTheme.FollowerCount;
+        ResourceDictionary application = ApplicationResources();
+        IDisposable? following = null;
+        try
+        {
+            BrandTheme.Reader = () => BrandMode.HighContrast;
+            SystemColours.Hold(Colors.Black, Colors.White, Colors.Cyan);
+            int told = 0;
+            following = BrandTheme.FollowWhile(application, _ => told++);
+            Func<int> swaps = CountSwaps(application);
+            for (int i = 0; i < 3; i++) { BrandTheme.WindowsChanged(); }
+            Assert.True(Sta.Until(() => told == 3), "the reports were not looked at");
+            _ = Sta.Until(() => told > 3, Longer);   // and the look a second after them
+            Assert.Equal(0, swaps());
+            Assert.Equal(3, told);   // a look that moved nothing does not tell the callback again
+        }
+        finally
+        {
+            BrandTheme.Reader = was;
+            following?.Dispose();
+            SystemColours.Release();
+        }
+        Assert.Equal(followers, BrandTheme.FollowerCount);
+    });
+
+    /// <summary>A colour the tokens take that is not one of the three the other tests move (the grey of disabled text, from Windows' GrayText) also counts as a move.</summary>
+    [Fact]
+    public void AMoveOfAnyOfTheColoursTheContrastTokensTakeIsFollowed() => Sta.Run(() =>
+    {
+        Func<BrandMode> was = BrandTheme.Reader;
+        ResourceDictionary application = ApplicationResources();
+        IDisposable? following = null;
+        try
+        {
+            BrandTheme.Reader = () => BrandMode.HighContrast;
+            SystemColours.Hold(SystemColors.WindowColor, SystemColors.WindowTextColor, SystemColors.HighlightColor);   // makes WPF's copy ours to change
+            following = BrandTheme.FollowWhile(application);
+            Color Of(string token) => Assert.IsType<SolidColorBrush>(application[token]).Color;
+            Color before = Of("Brand.TextDisabled");
+            Color moved = before == Colors.Magenta ? Colors.Lime : Colors.Magenta;
+            SystemColours.HoldOther("GrayText", moved);
+            BrandTheme.WindowsChanged();
+            Assert.True(Sta.Until(() => Of("Brand.TextDisabled") == moved, Longer), $"disabled text is {Of("Brand.TextDisabled")}, not {moved}");
+        }
+        finally
+        {
+            BrandTheme.Reader = was;
+            following?.Dispose();
+            SystemColours.Release();
+        }
+    });
+
+    /// <summary>
+    /// A follower with a look still waiting (the settling one, a second after a report) lets go of it when it is disposed: it does nothing when the time comes, and nothing keeps
+    /// it alive afterwards (a running timer is held by the dispatcher, and holds the follower).
+    /// </summary>
+    [Fact]
+    public void AFollowerDisposedWhileItsSettlingLookIsWaitingDoesNothingAndIsNotKeptAlive() => Sta.Run(() =>
+    {
+        Func<BrandMode> was = BrandTheme.Reader;
+        int followers = BrandTheme.FollowerCount;
+        ResourceDictionary application = ApplicationResources();
+        try
+        {
+            BrandTheme.Reader = () => BrandMode.HighContrast;
+            SystemColours.Hold(Colors.Black, Colors.White, Colors.Cyan);
+            int told = 0;
+            WeakReference gone = Follow(application, () => told++);
+            Assert.Equal(1, told);   // the report was looked at, and the settling look is waiting
+            // before the time for that look comes (a timer that was left running would let go of the follower itself once it had fired)
+            for (int i = 0; i < 5 && gone.IsAlive; i++)
+            {
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+            }
+            Assert.False(gone.IsAlive, "the follower is still held by something after it was let go of");
+            Func<int> swaps = CountSwaps(application);
+            SystemColours.Hold(Colors.White, Colors.Black, Colors.Blue);   // WPF catches up after the follower is let go: nobody is there to take it
+            _ = Sta.Until(() => told > 1 || swaps() > 0, Longer);
+            Assert.Equal(1, told);
+            Assert.Equal(0, swaps());
+        }
+        finally
+        {
+            BrandTheme.Reader = was;
+            SystemColours.Release();
+        }
+        Assert.Equal(followers, BrandTheme.FollowerCount);
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        static WeakReference Follow(ResourceDictionary resources, Action changed)
+        {
+            IDisposable following = BrandTheme.FollowWhile(resources, _ => changed());
+            BrandTheme.WindowsChanged();
+            _ = Sta.Until(() => false, TimeSpan.FromMilliseconds(200));   // the report is looked at, and the settling look is waiting
+            Assert.True(BrandTheme.FollowerCount > 0);
+            following.Dispose();
+            return new WeakReference(following);
+        }
     });
 
     private static Delegate[] Listeners() =>
