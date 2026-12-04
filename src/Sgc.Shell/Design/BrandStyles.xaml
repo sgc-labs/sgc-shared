@@ -98,6 +98,19 @@
         </Setter>
     </Style>
 
+    <!-- the ring for the info glyph: round, and close around the drawn circle (32 of the glyph's 44, 2 outside it) at every text size, not around its whole touch target -->
+    <Style x:Key="Brand.Style.FocusVisual.Round">
+        <Setter Property="Control.Template">
+            <Setter.Value>
+                <ControlTemplate>
+                    <Grid shell:TextScale.Zoom="True" IsHitTestVisible="False">
+                        <Ellipse Margin="4" Stroke="{DynamicResource Brand.Focus}" StrokeThickness="2" SnapsToDevicePixels="True" />
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- the same ring on the dark band: the band is dark in every set, and the light set's ring (a dark blue) has only 2.9 to 1 on it -->
     <Style x:Key="Brand.Style.FocusVisual.OnHeader">
         <Setter Property="Control.Template">
@@ -628,7 +641,7 @@
 
     <!-- ===== info glyph: a small round "i" (a cross while its note is open) that shows or hides the note beside it. An InfoGlyphButton, so the keyboard and a screen reader can use it ===== -->
     <Style x:Key="Brand.Style.InfoGlyph" TargetType="ToggleButton">
-        <Setter Property="FocusVisualStyle" Value="{StaticResource Brand.Style.FocusVisual}" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource Brand.Style.FocusVisual.Round}" />
         <Setter Property="Foreground" Value="{DynamicResource Brand.TextSecondary}" />
         <!-- the touch target is 44 at 100 percent text size and in proportion to the text above it (its inside is zoomed by the same factor, so it is never cut off
              by its own edge); the circle drawn in it is 32 of that, the rest being a clear margin that still takes a press -->

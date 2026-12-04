@@ -127,6 +127,36 @@ public sealed class BrandPolishTests
         }
     });
 
+    [Theory]
+    [InlineData(BrandMode.Light, 100)]
+    [InlineData(BrandMode.Dark, 225)]
+    [InlineData(BrandMode.HighContrast, 150)]
+    public void TheInfoGlyphsKeyboardRingIsRoundAndHugsTheDrawnCircleAtEveryTextSize(BrandMode mode, int percent) => Sta.Run(() =>
+    {
+        using (TextScale.Force(percent))
+        {
+            double scale = percent / 100.0;
+            InfoGlyphButton glyph = new();
+            glyph.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.InfoGlyph");
+            Border host = Host(mode, 300, glyph);
+            Style ring = Assert.IsType<Style>(glyph.FocusVisualStyle);
+            Assert.Same(host.FindResource("Brand.Style.FocusVisual.Round"), ring);
+            Control adorned = new() { Template = (ControlTemplate)ring.Setters.OfType<Setter>().Single(t => t.Property == Control.TemplateProperty).Value, Width = glyph.ActualWidth, Height = glyph.ActualHeight };
+            host.Child = adorned;
+            host.Measure(new Size(300, 800));
+            host.Arrange(new Rect(0, 0, 300, 800));
+            host.UpdateLayout();
+            System.Windows.Shapes.Ellipse line = Find<System.Windows.Shapes.Ellipse>(adorned) ?? throw new InvalidOperationException(Dump(adorned));
+            Rect drawn = line.TransformToAncestor(adorned).TransformBounds(new Rect(line.RenderSize));
+            Assert.Equal(36 * scale, drawn.Width, 1);        // the 32 circle and 2 clear around it, not the 44 target
+            Assert.Equal(36 * scale, drawn.Height, 1);
+            SolidColorBrush stroke = Assert.IsType<SolidColorBrush>(line.Stroke);
+            SolidColorBrush window = Assert.IsType<SolidColorBrush>(host.FindResource("Brand.Window"));
+            if (mode == BrandMode.HighContrast) { Assert.Equal(SystemColors.HighlightColor, stroke.Color); }   // Windows' own focus colour
+            else { Assert.True(BrandContrast.Ratio(stroke.Color, window.Color) >= BrandContrast.Shape, $"{mode}: the ring {stroke.Color} on the window {window.Color}"); }
+        }
+    });
+
     private static bool HitTest(UIElement element, Point at)
     {
         HitTestResult? result = VisualTreeHelper.HitTest(element, at);
