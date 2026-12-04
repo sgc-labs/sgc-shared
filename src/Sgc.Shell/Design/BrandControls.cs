@@ -32,6 +32,23 @@ public sealed class BrandHeader : Control
     public static readonly DependencyProperty ActionsProperty =
         DependencyProperty.Register(nameof(Actions), typeof(object), typeof(BrandHeader));
 
+    /// <summary>
+    /// Whether the band draws the app's name. It is on, except where Windows cannot colour a title bar (before Windows 11): there the title bar shows the window's title,
+    /// which is the name, so the band leaves its own out rather than say it twice (#249). The mark and the links stay.
+    /// </summary>
+    public static readonly DependencyProperty ShowNameProperty =
+        DependencyProperty.Register(nameof(ShowName), typeof(bool), typeof(BrandHeader), new PropertyMetadata(true));
+
+    /// <summary>Takes the name off the band where the title bar already shows it.</summary>
+    public BrandHeader() => SetCurrentValue(ShowNameProperty, BrandTitleBar.IsSupported);
+
+    /// <summary>Whether the band draws the app's name.</summary>
+    public bool ShowName
+    {
+        get => (bool)GetValue(ShowNameProperty);
+        set => SetValue(ShowNameProperty, value);
+    }
+
     /// <summary>The app's mark.</summary>
     public object? Mark
     {
