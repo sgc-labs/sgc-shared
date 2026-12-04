@@ -26,7 +26,7 @@ public enum ElevatedWhy
     /// <summary>The proxy's program that comes with the app is missing, unreadable, or not the one this version was built with.</summary>
     ProgramNotAsBuilt,
 
-    /// <summary>Tor is set up on this PC (as a bridge, or with settings that could not be read) and the app did not pass on that the person saw the warning about it and chose to go ahead.</summary>
+    /// <summary>Tor is set up on this PC (as a bridge, or with settings that could not be read or fully checked, such as a torrc that includes others) and the app did not pass on that the person saw the warning about it and chose to go ahead.</summary>
     TorBridgeNotConfirmed,
 
     /// <summary>Another Snowflake proxy is already on this PC.</summary>
@@ -70,17 +70,17 @@ public static class ElevatedReasons
         (ElevatedWhy.NameInUse, "name-in-use", "Something else on this PC already uses the name Puddle Jumper needs, so nothing was changed.",
             "Nothing was changed. Something else uses the name Puddle Jumper needs."),
         (ElevatedWhy.FolderNotSafe, "folder-not-safe", "The folder Puddle Jumper keeps its files in can be changed by other people or programs on this PC, so nothing was changed. Ask whoever looks after this PC to check it.",
-            "Nothing was changed. Ask whoever looks after this PC to check."),
+            "Nothing was changed. Ask whoever looks after this PC to check the folder."),
         (ElevatedWhy.ProgramNotAsBuilt, "program-not-as-built", "A file Puddle Jumper needs is missing or has been changed, so nothing was changed. Open the download page and install Puddle Jumper again.",
             "Nothing was changed. Install Puddle Jumper again."),
-        (ElevatedWhy.TorBridgeNotConfirmed, "tor-bridge-not-confirmed", "Tor is set up on this PC and its warning was not shown, so nothing was changed. Press Set up again to see it.",
+        (ElevatedWhy.TorBridgeNotConfirmed, "tor-bridge-not-confirmed", "Tor is set up on this PC and Puddle Jumper's warning about it was not shown, so nothing was changed. Press Set up again to see it.",
             "Nothing was changed. Press Set up again to see the warning."),
         (ElevatedWhy.OtherProxy, "other-proxy", "Another program on this PC is already sharing its internet connection in the same way, so nothing was changed.",
             "Nothing was changed. Another program already shares this way."),
         (ElevatedWhy.SpeedLimitInTheWay, "speed-limit-in-the-way", "A speed limit with the name Puddle Jumper needs is already in Windows, so nothing was changed.",
             "Nothing was changed. A speed limit already has Puddle Jumper's name."),
         (ElevatedWhy.NotThisProxy, "not-this-proxy", "This does not look like the Puddle Jumper this app sets up, so it was left alone and nothing was changed.",
-            "Nothing was changed. This app did not set up what is here."),
+            "Nothing was changed. The Puddle Jumper here does not look like this app's."),
         (ElevatedWhy.ProxyBusy, "proxy-busy", "Puddle Jumper is starting or stopping, so nothing was changed. Wait a minute, then try again.",
             "Nothing was changed. Wait a minute, then try again."),
         (ElevatedWhy.NoProxy, "no-proxy", "Puddle Jumper is not set up on this PC, so nothing was changed.",
@@ -98,7 +98,9 @@ public static class ElevatedReasons
 
     /// <summary>
     /// The refusals that only installing the app again can fix (a file that comes with it is missing or changed). Their sentences name the button that goes with them,
-    /// "Open the download page", which <see cref="ElevatedLauncher"/> offers when the app gives it one (issue #250).
+    /// "Open the download page", which <see cref="ElevatedLauncher"/> offers when the app gives it one (issue #250). In Puddle Jumper the list refusal comes only from the
+    /// country-list button, which is shown only when lists could be had a moment before; the one case installing again does not mend is a Tor relay's lists going
+    /// away in between on a build that carries no lists of its own.
     /// </summary>
     public static bool FixedByInstallingAgain(ElevatedWhy why) => why is ElevatedWhy.ProgramNotAsBuilt or ElevatedWhy.ListsMissing;
 
