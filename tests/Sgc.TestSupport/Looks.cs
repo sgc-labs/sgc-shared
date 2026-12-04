@@ -152,8 +152,9 @@ public static class Looks
         bool lastLineShown = text.Top >= view.Top - Slack && text.Bottom <= view.Bottom + Slack;
         if (head is not { } header1) { return lastLineShown ? null : "its last line is not shown: " + where; }
         if (text.Bottom - header1.Top <= view.Height + Slack) { return header1.Top >= view.Top - Slack && text.Bottom <= view.Bottom + Slack ? null : "the header and its text fit, and are not both shown: " + where; }
-        double shown = Math.Max(0, Math.Min(header1.Bottom, view.Bottom) - Math.Max(header1.Top, view.Top));
-        if (lastLineShown && shown >= (header1.Height / 2) - Slack) { return null; }
+        double above = Math.Max(0, text.Top - header1.Top);   // what is above the text, as the reveal counts it: the header and the space under it
+        double shown = Math.Max(0, Math.Min(text.Top, view.Bottom) - Math.Max(header1.Top, view.Top));
+        if (lastLineShown && shown >= (above / 2) - Slack) { return null; }
         return Math.Abs(header1.Top - view.Top) <= Slack && firstLineShown ? null : "neither its last line with most of the header, nor the header at the top, is shown: " + where;
     }
 
