@@ -260,16 +260,17 @@ var processRights = map[string]uint32{
 var threadRights = map[string]uint32{"terminate": 0x1, "suspend or resume": 0x2, "set context": 0x10, "resume": 0x1000, "change the permission list": writeDac, "take ownership": writeOwner}
 
 var (
-	ntdll         = syscall.NewLazyDLL("ntdll.dll")
-	ntQueryObject = ntdll.NewProc("NtQueryObject")
-	ntQueryInfo   = ntdll.NewProc("NtQueryInformationProcess")
-	openThread    = kernel32.NewProc("OpenThread")
-	thread32First = kernel32.NewProc("Thread32First")
-	thread32Next  = kernel32.NewProc("Thread32Next")
-	queryImage    = kernel32.NewProc("QueryFullProcessImageNameW")
-	processIdOf   = kernel32.NewProc("GetProcessId")
-	threadOwnerOf = kernel32.NewProc("GetProcessIdOfThread")
+	ntdll          = syscall.NewLazyDLL("ntdll.dll")
+	ntQueryObject  = ntdll.NewProc("NtQueryObject")
+	ntQueryInfo    = ntdll.NewProc("NtQueryInformationProcess")
+	openThread     = kernel32.NewProc("OpenThread")
+	thread32First  = kernel32.NewProc("Thread32First")
+	thread32Next   = kernel32.NewProc("Thread32Next")
+	queryImage     = kernel32.NewProc("QueryFullProcessImageNameW")
+	compareObjects = kernelbase.NewProc("CompareObjectHandles")
 )
+
+var kernelbase = syscall.NewLazyDLL("kernelbase.dll") // CompareObjectHandles is in kernelbase alone
 
 // The rights to the helper's token a program of the person's must not get: with any of them it could change what the
 // helper makes from then on, or copy the token and start a program of its own as administrator.
@@ -280,7 +281,10 @@ var tokenRights = map[string]uint32{
 }
 
 // hasLogonSID says whether this test's sign-in has a logon SID, the one the launcher gives the person's programs
-// their rights through. A token without one (a service's, perhaps a build machine's) gets no entry at all.
+// their rights through. A token without one (a service's, perhaps a build machine's) gets no entry at all. It is
+// found here as Windows reports it on its own (TokenLogonSid), not with the launcher's logonSID, and the two must
+// agree: a logonSID that lost the SID would otherwise turn the rights test into a skip. Only on GitHub's machines
+// may there be none; anywhere else that fails.
 func hasLogonSID(t *testing.T) bool {
 	t.Helper()
 	me, _ := syscall.GetCurrentProcess()
@@ -289,11 +293,29 @@ func hasLogonSID(t *testing.T) bool {
 		t.Fatal(err)
 	}
 	defer own.Close()
-	logon, ok := logonSID(own)
-	if !ok {
-		t.Fatal("this test's token groups cannot be read")
+	const tokenLogonSid, errorNotFound = 28, syscall.Errno(1168)
+	var want string
+	buf := make([]uint64, 128) // TOKEN_GROUPS with one group, aligned for its pointer, which points into it
+	var n uint32
+	switch err := syscall.GetTokenInformation(own, tokenLogonSid, (*byte)(unsafe.Pointer(&buf[0])), uint32(len(buf)*8), &n); {
+	case err == errorNotFound:
+	case err != nil:
+		t.Fatalf("Windows did not say whether this token has a logon SID: %v", err)
+	case *(*uint32)(unsafe.Pointer(&buf[0])) > 0:
+		sid := (*syscall.SIDAndAttributes)(unsafe.Add(unsafe.Pointer(&buf[0]), 8)).Sid
+		var err error
+		if want, err = sid.String(); err != nil {
+			t.Fatal(err)
+		}
 	}
-	return logon != ""
+	got, ok := logonSID(own)
+	if !ok || got != want {
+		t.Fatalf("the launcher's logonSID says %q (%v), Windows says %q", got, ok, want)
+	}
+	if want == "" && os.Getenv("GITHUB_ACTIONS") != "true" {
+		t.Fatal("this sign-in's token has no logon SID: the rights test needs one, and only GitHub's machines may lack it")
+	}
+	return want != ""
 }
 
 // granted is what a handle was given, as Windows recorded it (OBJECT_BASIC_INFORMATION).
@@ -448,8 +470,9 @@ func TestNoOtherProgramOfThePersonCanEndTheHelperOrWhatItStarts(t *testing.T) {
 }
 
 // The launcher holds the helper only with query-limited information and synchronise while it waits, and nothing of
-// its first thread: every handle in the launcher is copied out (the copy keeps its rights) and the ones to the
-// helper or its threads are listed.
+// its threads: every handle in the launcher is copied out (the copy keeps its rights) and compared with this test's
+// own handles to the helper and to each of its threads (CompareObjectHandles), so a handle to them is found
+// whatever rights it has.
 func TestTheLauncherKeepsOnlyANarrowHandleToTheHelper(t *testing.T) {
 	launcher, _ := build(t)
 	w := startWaiting(t, launcher)
@@ -458,6 +481,19 @@ func TestTheLauncherKeepsOnlyANarrowHandleToTheHelper(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer syscall.CloseHandle(from)
+	var threads []syscall.Handle
+	for _, id := range threadsOf(t, w.pid) {
+		if h, _, e := openThread.Call(syscall.SYNCHRONIZE, 0, uintptr(id)); h != 0 {
+			threads = append(threads, syscall.Handle(h))
+			defer syscall.CloseHandle(syscall.Handle(h))
+		} else if e != syscall.Errno(87) { // 87: the thread ended after the snapshot was taken
+			t.Fatalf("thread %d of the helper cannot be opened to compare with: %v", id, e)
+		}
+	}
+	if len(threads) == 0 {
+		t.Fatal("no thread of the helper was found, so none could be compared")
+	}
+	same := func(a, b syscall.Handle) bool { r, _, _ := compareObjects.Call(uintptr(a), uintptr(b)); return r != 0 }
 	me, _ := syscall.GetCurrentProcess()
 	var found []string
 	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
@@ -467,10 +503,13 @@ func TestTheLauncherKeepsOnlyANarrowHandleToTheHelper(t *testing.T) {
 			if syscall.DuplicateHandle(from, syscall.Handle(v), me, &h, 0, false, syscall.DUPLICATE_SAME_ACCESS) != nil {
 				continue
 			}
-			if pid, _, _ := processIdOf.Call(uintptr(h)); uint32(pid) == w.pid {
+			if same(h, w.helper) {
 				found = append(found, "process "+strconv.FormatUint(uint64(granted(h)), 16))
-			} else if pid, _, _ := threadOwnerOf.Call(uintptr(h)); uint32(pid) == w.pid {
-				found = append(found, "thread "+strconv.FormatUint(uint64(granted(h)), 16))
+			}
+			for _, th := range threads {
+				if same(h, th) {
+					found = append(found, "thread "+strconv.FormatUint(uint64(granted(h)), 16))
+				}
 			}
 			syscall.CloseHandle(h)
 		}
