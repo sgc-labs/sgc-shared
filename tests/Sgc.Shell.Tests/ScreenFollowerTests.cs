@@ -654,11 +654,11 @@ public sealed class ScreenFollowerTests
         w.Close();
     });
 
-    [Fact]
+    [HiddenDesktopFact]
     public void InsideWindowsOwnMoveLoopNothingIsResizedEvenWithNoMouseButtonDownAndWhenTheLoopEndsTheWindowIsFitted() => Sta.Run(() =>
     {
         // the real path: Windows' own move loop sends the window its WM_ENTERSIZEMOVE and WM_EXITSIZEMOVE, and says it holds the window while it runs (a keyboard move, so no button is down)
-        if (!HiddenDesktop.IsHere) { return; }   // see InARealMoveLoop
+        Assert.True(HiddenDesktop.IsHere, "a real move loop runs only on the hidden desktop: see InARealMoveLoop");
         using IDisposable area = ScrollAccess.UseWorkArea(_ => Big);
         Window w = Designed(Big.Left + 100, Big.Top + 50);
         ScrollAccess.FitToScreen(w);
@@ -687,11 +687,11 @@ public sealed class ScreenFollowerTests
         w.Close();
     });
 
-    [Fact]
+    [HiddenDesktopFact]
     public void ADragWhoseEndNeverReachedTheWindowIsLetGoOfAtTheNextFitOnceWindowsNoLongerHoldsIt() => Sta.Run(() =>
     {
         // #287: the WM_EXITSIZEMOVE of a real move loop is lost before the follower sees it; the window must not stop following its screen for good
-        if (!HiddenDesktop.IsHere) { return; }   // see InARealMoveLoop
+        Assert.True(HiddenDesktop.IsHere, "a real move loop runs only on the hidden desktop: see InARealMoveLoop");
         Rect screen = Big;   // whatever the keyboard move does with the window's place (it brings a window that is on no screen onto one)
         using IDisposable area = ScrollAccess.UseWorkArea(_ => screen);
         Window w = Designed(Big.Left + 100, Big.Top + 50);
