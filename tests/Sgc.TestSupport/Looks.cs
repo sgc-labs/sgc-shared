@@ -47,6 +47,101 @@ public static class Looks
         window.UpdateLayout();
     }
 
+    /// <summary>
+    /// Lets everything the window has queued run, as it does in the app before a person sees it: the work queued at Loaded (where a control that waits for its
+    /// layout does its job), the drawing, and the idle work after it, then lays the window out again. Window.Show and UpdateLayout alone run none of it.
+    /// </summary>
+    public static void Settle(Window window)
+    {
+        foreach (System.Windows.Threading.DispatcherPriority priority in new[]
+        {
+            System.Windows.Threading.DispatcherPriority.Loaded,
+            System.Windows.Threading.DispatcherPriority.Render,
+            System.Windows.Threading.DispatcherPriority.ContextIdle,
+        })
+        {
+            window.Dispatcher.Invoke(() => { }, priority);
+            window.UpdateLayout();
+        }
+    }
+
+    /// <summary>
+    /// What a screen reader walks, the UI Automation control view, from a window's own peer: every element that says it is a control, in order, whatever its parents say
+    /// (an element that is not a control is left out, and what is inside it is still found, as the control view does).
+    /// </summary>
+    public static List<System.Windows.Automation.Peers.AutomationPeer> ControlView(Window window)
+    {
+        List<System.Windows.Automation.Peers.AutomationPeer> found = [];
+        Collect(System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(window), found);
+        return found;
+
+        static void Collect(System.Windows.Automation.Peers.AutomationPeer peer, List<System.Windows.Automation.Peers.AutomationPeer> into)
+        {
+            foreach (System.Windows.Automation.Peers.AutomationPeer child in peer.GetChildren() ?? [])
+            {
+                if (child.IsControlElement()) { into.Add(child); }
+                Collect(child, into);
+            }
+        }
+    }
+
+    /// <summary>Every element of a window's UI Automation tree, the control view and the rest (the raw view), in order.</summary>
+    public static List<System.Windows.Automation.Peers.AutomationPeer> RawView(Window window)
+    {
+        List<System.Windows.Automation.Peers.AutomationPeer> found = [];
+        Collect(System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(window), found);
+        return found;
+
+        static void Collect(System.Windows.Automation.Peers.AutomationPeer peer, List<System.Windows.Automation.Peers.AutomationPeer> into)
+        {
+            foreach (System.Windows.Automation.Peers.AutomationPeer child in peer.GetChildren() ?? [])
+            {
+                into.Add(child);
+                Collect(child, into);
+            }
+        }
+    }
+
+    /// <summary>Every element Tab stops on, in order, from the start of the window until it comes round again.</summary>
+    public static List<IInputElement> TabStops(Window window)
+    {
+        List<IInputElement> stops = [];
+        for (int i = 0; i < 80; i++)
+        {
+            IInputElement? next = Tab(window);
+            if (next is null || stops.Contains(next)) { break; }
+            stops.Add(next);
+        }
+        return stops;
+    }
+
+    /// <summary>The part of a scroll viewer that shows its content (the scroll bars are not in it), in the viewer's own coordinates.</summary>
+    public static Rect Viewport(ScrollViewer viewer)
+    {
+        FrameworkElement presenter = (FrameworkElement)viewer.Template.FindName("PART_ScrollContentPresenter", viewer);
+        return presenter.TransformToAncestor(viewer).TransformBounds(new Rect(presenter.RenderSize));
+    }
+
+    /// <summary>Where an element is in a scroll viewer's own coordinates, scrolled as it is now: what is inside <see cref="Viewport"/> is what a person sees.</summary>
+    public static Rect Placed(FrameworkElement element, ScrollViewer viewer) =>
+        element.TransformToAncestor(viewer).TransformBounds(new Rect(element.RenderSize));
+
+    /// <summary>
+    /// What a person sees of an opened "Learn more": null when the last line of <paramref name="opened"/> (the opened text, whose end is the end of its last line) is wholly in the
+    /// viewer, or, when the text is taller than the viewer, when its first line is; else what is wrong with it.
+    /// </summary>
+    /// <param name="viewer">The scroll viewer that holds it.</param>
+    /// <param name="opened">The opened text.</param>
+    public static string? OpenedNotInView(ScrollViewer viewer, FrameworkElement opened)
+    {
+        Rect view = Viewport(viewer);
+        Rect text = Placed(opened, viewer);
+        bool taller = text.Height > view.Height + 0.5;
+        string where = $"the opened text is at {text.Top:0.#}..{text.Bottom:0.#} and the window shows {view.Top:0.#}..{view.Bottom:0.#} (scrolled {viewer.VerticalOffset:0.#} of {viewer.ScrollableHeight:0.#})";
+        if (taller) { return text.Top >= view.Top - 0.5 && text.Top < view.Bottom - 0.5 ? null : "its first line is not shown: " + where; }
+        return text.Top >= view.Top - 0.5 && text.Bottom <= view.Bottom + 0.5 ? null : "its last line is not shown: " + where;
+    }
+
     /// <summary>A picture of the window's client area at a display scale (1.25 is 125%), as a device-sized bitmap.</summary>
     /// <param name="window">The window, shown.</param>
     /// <param name="scale">1 for 100%, 1.5 for 150%.</param>

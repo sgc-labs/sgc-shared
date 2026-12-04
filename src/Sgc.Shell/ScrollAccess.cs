@@ -193,8 +193,8 @@ public static class ScrollAccess
     }
 
     /// <summary>
-    /// Set to true on an expander to bring it into view when it is opened: a disclosure near the foot of a scrolling window opens below the fold, where
-    /// the person who pressed it (and a screen reader's focus) finds nothing new. The header stays in view with the first of what it holds.
+    /// Set to true on an expander to scroll what it opens into view when it is opened: a disclosure near the foot of a scrolling window opens below the fold,
+    /// where the person who pressed it (and a screen reader's focus) finds nothing new. See <see cref="ScrollOpenedIntoView"/> for exactly what is shown.
     /// </summary>
     public static readonly DependencyProperty RevealWhenOpenedProperty =
         DependencyProperty.RegisterAttached("RevealWhenOpened", typeof(bool), typeof(ScrollAccess), new PropertyMetadata(false, OnRevealChanged));
@@ -227,12 +227,44 @@ public static class ScrollAccess
     {
         Expander expander = (Expander)sender;
         // after the content has been measured, or there is nothing yet to scroll to
-        _ = expander.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () =>
-        {
-            expander.BringIntoView();
-            // The keyboard stays on the header, the control that was pressed (Enter or Space closes it again, and a screen reader goes on from it into what opened), and the header is
-            // kept in view: an opened text taller than the window is shown from its top, where the header is, never from its foot with the control that opened it above the fold.
-            if (Keyboard.FocusedElement is FrameworkElement { IsKeyboardFocused: true } focused && expander.IsAncestorOf(focused)) { focused.BringIntoView(); }
-        });
+        _ = expander.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () => ScrollOpenedIntoView(expander));
     }
+
+    /// <summary>
+    /// Scrolls the viewer that holds an opened expander so that what it opened is seen, once, by working out where it should stand and going there. What is seen: the whole of the
+    /// expander, header and text, when that fits in the viewer; when it does not but the text alone does, the whole of the text (down to its last line, with the header just
+    /// above the fold); when the text alone is taller than the viewer, its first line at the top, the header with it, and the rest by scrolling. A viewer that already shows
+    /// what it should is not moved, and one that scrolls is never moved past its ends.
+    /// </summary>
+    /// <remarks>
+    /// Not <c>BringIntoView</c>, which this used to call on the expander and then, with the keyboard on the header, on the header: the second request is worked out against a scroll position the
+    /// first has set but layout has not yet applied, and takes the view back to where it was, so the text of a "Learn more" opened with the keyboard or a click (both leave the header focused)
+    /// stayed half under the footer (issue #230, found on the packed 0.9.8 build). One computed position has no second request to undo it. The keyboard stays on the header, the control that
+    /// was pressed: Enter or Space closes it again, and a screen reader goes on from it into what opened.
+    /// </remarks>
+    /// <param name="expander">The expander, opened.</param>
+    internal static void ScrollOpenedIntoView(Expander expander)
+    {
+        ArgumentNullException.ThrowIfNull(expander);
+        if (!expander.IsExpanded || !expander.IsVisible) { return; }
+        ScrollViewer? viewer = null;
+        for (DependencyObject? up = System.Windows.Media.VisualTreeHelper.GetParent(expander); up is not null; up = System.Windows.Media.VisualTreeHelper.GetParent(up))
+        {
+            if (up is ScrollViewer found) { viewer = found; break; }
+        }
+        if (viewer?.Template?.FindName("PART_ScrollContentPresenter", viewer) is not FrameworkElement presenter) { return; }
+        viewer.UpdateLayout();   // the text that was just made visible is measured, whatever has or has not run before this
+        double view = viewer.ViewportHeight;
+        // where it stands now, in the coordinates of the part of the viewer that shows the content: what is between 0 and the viewport's height is seen
+        Rect whole = expander.TransformToAncestor(presenter).TransformBounds(new Rect(expander.RenderSize));
+        double text = OpenedTextHeight(expander);
+        // how far down to go from where it stands now (up, when it is below zero)
+        double move = whole.Height <= view + ScrollEpsilon ? (whole.Bottom > view ? whole.Bottom - view : Math.Min(whole.Top, 0))
+            : text <= view + ScrollEpsilon ? whole.Bottom - view
+            : whole.Top;
+        viewer.ScrollToVerticalOffset(Math.Clamp(viewer.VerticalOffset + move, 0, viewer.ScrollableHeight));
+    }
+
+    private static double OpenedTextHeight(Expander expander) =>
+        expander.Content is FrameworkElement text ? text.RenderSize.Height : 0;
 }

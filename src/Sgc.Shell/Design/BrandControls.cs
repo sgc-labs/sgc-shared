@@ -365,6 +365,37 @@ public sealed class StatTile : HeaderedContentControl
 }
 
 /// <summary>
+/// A "Learn more" (the <c>Brand.Style.Disclosure</c> expander): an expander that a screen reader and the keyboard meet once, as its header. A stock expander is a group (with its own
+/// open and close) that holds a button of the same name, so a reader met the name twice, the first time as a group it could stop on, and Tab had to be told to pass it. A style cannot change
+/// that, since the expander makes its own automation peer, so this one makes another: it is not a control and not a stop, it has no name of its own and no open and close of its own, and
+/// what it holds (the header, which says whether it is open, and the text that opens) is found where the group was. Use it wherever <c>Brand.Style.Disclosure</c> is used.
+/// </summary>
+public sealed class Disclosure : Expander
+{
+    /// <inheritdoc />
+    protected override AutomationPeer OnCreateAutomationPeer() => new DisclosurePeer(this);
+
+    private sealed class DisclosurePeer(Disclosure owner) : FrameworkElementAutomationPeer(owner)
+    {
+        protected override string GetClassNameCore() => nameof(Disclosure);
+
+        protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Group;
+
+        // the header is the control, and says its name: a second element of that name, however it is marked, is read twice
+        protected override bool IsControlElementCore() => false;
+
+        protected override bool IsContentElementCore() => false;
+
+        protected override bool IsKeyboardFocusableCore() => false;
+
+        protected override string GetNameCore() => string.Empty;
+
+        // not the expander's own ExpandCollapse: the header's is the one
+        public override object? GetPattern(PatternInterface patternInterface) => null;
+    }
+}
+
+/// <summary>
 /// The header of a "Learn more": the one control a person reaches with the keyboard, and the one a screen reader finds. It is a toggle button whose
 /// template is <c>Brand.Style.DisclosureHeader</c>, used inside the <c>Brand.Style.Disclosure</c> expander. It does what a plain toggle button would
 /// not: a screen reader is told "expanded" or "collapsed" (the ExpandCollapse pattern, not "on" and "off"), under the name the window gave the expander,
@@ -444,7 +475,7 @@ public sealed class DisclosureHeader : ToggleButton
         public override object? GetPattern(PatternInterface patternInterface) =>
             patternInterface == PatternInterface.ExpandCollapse ? this : patternInterface == PatternInterface.Toggle ? null : base.GetPattern(patternInterface);
 
-        // The words are the name: the text inside the header, listed under it, would be said a third time (after the expander's group and the header itself).
+        // The words are the name: the text inside the header, listed under it, would be said again.
         protected override List<AutomationPeer>? GetChildrenCore() => null;
 
         public ExpandCollapseState ExpandCollapseState => owner.IsChecked == true ? ExpandCollapseState.Expanded : ExpandCollapseState.Collapsed;
