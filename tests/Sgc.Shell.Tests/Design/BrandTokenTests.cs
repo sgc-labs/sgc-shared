@@ -115,6 +115,7 @@ public sealed partial class BrandTokenTests
         ["AccentPressed"] = ["Window", "Card"],
         ["AccentText"] = ["Window", "Card", "Well"],     // the disclosure's chevron, in its text colour; Well when hovered
         ["BorderControl"] = ["Window", "Card", "Well"],  // a secondary button, the switch's track, a number box, the progress bar's track, the menu
+        ["DangerText"] = ["Window", "Card", "Well"],     // the outline of a removal button (its label is checked as text as well); Well when hovered
         ["Focus"] = ["Window", "Card"],
         ["FocusOnHeader"] = ["Header"],
         ["Paused"] = ["Window", "Card"],                 // the hero's shapes

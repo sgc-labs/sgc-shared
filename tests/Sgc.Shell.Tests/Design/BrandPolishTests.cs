@@ -51,8 +51,6 @@ public sealed class BrandPolishTests
     [InlineData("Brand.Style.Button.Quiet", BrandMode.Light, false)]
     [InlineData("Brand.Style.Button.Quiet", BrandMode.Dark, false)]
     [InlineData("Brand.Style.Button.Quiet", BrandMode.HighContrast, true)]
-    [InlineData("Brand.Style.Button.QuietDanger", BrandMode.Light, false)]
-    [InlineData("Brand.Style.Button.QuietDanger", BrandMode.HighContrast, true)]
     [InlineData("Brand.Style.Button.Header", BrandMode.Light, false)]
     [InlineData("Brand.Style.Button.Header", BrandMode.Dark, false)]
     [InlineData("Brand.Style.Button.Header", BrandMode.HighContrast, true)]
@@ -64,6 +62,42 @@ public sealed class BrandPolishTests
         SolidColorBrush border = Assert.IsType<SolidColorBrush>(button.BorderBrush);
         if (edge) { Assert.Equal(SystemColors.WindowTextColor, border.Color); }
         else { Assert.Equal(Colors.Transparent, border.Color); }
+    });
+
+    // ---- a removal button is told apart by an outline, not by its colour alone (#261) ----
+
+    [Theory]
+    [InlineData(BrandMode.Light)]
+    [InlineData(BrandMode.Dark)]
+    [InlineData(BrandMode.HighContrast)]
+    public void ARemovalButtonHasAnOutlineInItsLabelColourInEverySetAndWindowsTextColourInHighContrast(BrandMode mode) => Sta.Run(() =>
+    {
+        Button button = new() { Content = "Remove" };
+        button.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Button.QuietDanger");
+        Border host = Host(mode, 300, button);
+        Assert.Equal(1, button.BorderThickness.Left);
+        SolidColorBrush edge = Assert.IsType<SolidColorBrush>(button.BorderBrush);
+        SolidColorBrush label = Assert.IsType<SolidColorBrush>(button.Foreground);
+        SolidColorBrush window = Assert.IsType<SolidColorBrush>(host.FindResource("Brand.Window"));
+        Assert.Equal(label.Color, edge.Color);
+        Assert.NotEqual(Colors.Transparent, edge.Color);
+        if (mode == BrandMode.HighContrast) { Assert.Equal(SystemColors.WindowTextColor, edge.Color); }   // Windows' colour, not the design's red
+        else { Assert.True(BrandContrast.Ratio(edge.Color, window.Color) >= BrandContrast.Shape, $"{mode}: the outline {edge.Color} on the window {window.Color}"); }
+        // a quiet button that is not a removal one keeps no outline in light and dark, so the outline is what sets removal apart
+        Button quiet = new() { Content = "Quiet" };
+        quiet.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Button.Quiet");
+        _ = Host(mode, 300, quiet);
+        if (mode != BrandMode.HighContrast) { Assert.NotEqual(((SolidColorBrush)quiet.BorderBrush).Color, edge.Color); }
+    });
+
+    [Fact]
+    public void ADisabledRemovalButtonLosesItsOutlineColourWithItsLabel() => Sta.Run(() =>
+    {
+        Button button = new() { Content = "Remove", IsEnabled = false };
+        button.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Button.QuietDanger");
+        Border host = Host(BrandMode.Light, 300, button);
+        Assert.Equal(((SolidColorBrush)host.FindResource("Brand.TextDisabled")).Color, ((SolidColorBrush)button.Foreground).Color);
+        Assert.Equal(((SolidColorBrush)host.FindResource("Brand.Border")).Color, ((SolidColorBrush)button.BorderBrush).Color);
     });
 
     [Fact]

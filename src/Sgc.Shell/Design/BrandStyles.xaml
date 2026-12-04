@@ -204,9 +204,12 @@
 
     <Style x:Key="Brand.Style.Button.QuietDanger" TargetType="Button" BasedOn="{StaticResource Brand.Style.Button.Quiet}">
         <Setter Property="Foreground" Value="{DynamicResource Brand.DangerText}" />
+        <!-- an outline in the danger colour (Windows' text colour in high contrast), so what sets Remove apart is a shape as well as a colour -->
+        <Setter Property="BorderBrush" Value="{DynamicResource Brand.DangerText}" />
         <Style.Triggers>
             <Trigger Property="IsEnabled" Value="False">
                 <Setter Property="Foreground" Value="{DynamicResource Brand.TextDisabled}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource Brand.Border}" />
             </Trigger>
         </Style.Triggers>
     </Style>
