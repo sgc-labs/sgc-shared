@@ -6,13 +6,35 @@ using System.Text;
 
 namespace Sgc.Core;
 
-/// <summary>What sc.exe said: its exit code (a Windows error number, 0 for success) and what it printed.</summary>
+/// <summary>
+/// What sc.exe said: its exit code (a Windows error number, 0 for success) and what it printed. Both must agree (#291): a program that ends
+/// sc.exe early chooses its exit code, but sc.exe has then printed nothing, or not the number.
+/// </summary>
 /// <param name="ExitCode">The exit code.</param>
 /// <param name="Output">Standard output.</param>
 public sealed record ScResult(int ExitCode, string Output)
 {
-    /// <summary>True when sc.exe succeeded.</summary>
-    public bool Ok => ExitCode == 0;
+    /// <summary>True when sc.exe succeeded: it ended with 0 and printed something (it always prints what it did).</summary>
+    public bool Ok => ExitCode == 0 && !string.IsNullOrWhiteSpace(Output);
+
+    /// <summary>
+    /// True when sc.exe failed with this Windows error and printed it, as it does: <c>[SC] OpenService FAILED 1060:</c>. The words may be in the
+    /// PC's language; the number is not, and it must stand alone (no digit either side) and be followed by a colon, with or without a space
+    /// before it (French puts one).
+    /// </summary>
+    public bool Said(int code)
+    {
+        if (ExitCode != code || code <= 0) { return false; }
+        string number = code.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        for (int at = Output.IndexOf(number, StringComparison.Ordinal); at >= 0; at = Output.IndexOf(number, at + 1, StringComparison.Ordinal))
+        {
+            int end = at + number.Length;
+            if (at > 0 && char.IsAsciiDigit(Output[at - 1])) { continue; }
+            if (end < Output.Length && Output[end] is ' ' or ' ' or ' ') { end++; }
+            if (end < Output.Length && Output[end] is ':' or '：') { return true; }
+        }
+        return false;
+    }
 }
 
 /// <summary>Runs sc.exe, so the setup can be tested with one that does not touch the PC.</summary>
