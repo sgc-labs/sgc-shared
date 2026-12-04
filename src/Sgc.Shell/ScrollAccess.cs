@@ -230,7 +230,7 @@ public static class ScrollAccess
     /// stayed half under the footer (issue #230, found on the packed 0.9.8 build). One computed position has no second request to undo it. After a click or a key the keyboard is on the header, the control
     /// that was pressed, and stays there, so Enter or Space closes it again and a screen reader goes on from it into what opened. When a screen reader or code opens it through UI
     /// Automation, the keyboard stays where the person had it, unless the scroll would take that mostly out of sight in the same viewer: then it is put on the header, where the new
-    /// text begins (#270), before the scroll, so that its own request to be brought into view comes before the position worked out here.
+    /// text begins (#270), without the request to be brought into view that WPF makes for an element given the keyboard (the position worked out here shows the header).
     /// </remarks>
     /// <param name="expander">The expander, opened.</param>
     internal static void ScrollOpenedIntoView(Expander expander)
@@ -253,7 +253,6 @@ public static class ScrollAccess
             : text is { } fits && fits.Height <= view + ScrollEpsilon ? ShowTheEndOfTheText(whole, fits, view)
             : whole.Top;
         double to = Math.Clamp(viewer.VerticalOffset + move, 0, viewer.ScrollableHeight);
-        // the keyboard is moved first: getting it may ask the viewer to bring the header into view, and the position worked out here must be the last request (#230)
         KeepTheKeyboardInSight(expander, presenter, to - viewer.VerticalOffset, viewer.ViewportHeight);
         viewer.ScrollToVerticalOffset(to);
     }
@@ -271,7 +270,11 @@ public static class ScrollAccess
         at.Offset(0, -down);   // where it will be once the viewer has scrolled
         double shown = Math.Max(0, Math.Min(at.Bottom, view) - Math.Max(at.Top, 0));
         if (shown * 2 >= at.Height - ScrollEpsilon) { return; }
-        if (HeaderOf(expander, expander) is { } header) { _ = header.Focus(); }
+        if (HeaderOf(expander, expander) is not { } header) { return; }
+        // the window's choice of what has the keyboard, which moves the keyboard too when the window has it (and takes nothing from another window when it does not). Not Focus():
+        // that gives the header the keyboard before it is the window's choice, and WPF then asks for it to be brought into view, a second request that would undo the position
+        // worked out here, which shows the header (#230)
+        FocusManager.SetFocusedElement(FocusManager.GetFocusScope(header), header);
     }
 
     /// <summary>The control in the expander's template that opens and closes it (a toggle button), if it can take the keyboard.</summary>

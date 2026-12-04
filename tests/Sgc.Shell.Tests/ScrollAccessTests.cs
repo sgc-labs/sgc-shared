@@ -156,8 +156,13 @@ public sealed class ScrollAccessTests
         {
             UIElement owner = Header is DisclosureHeader ? Header : Expander;
             AutomationPeer peer = UIElementAutomationPeer.CreatePeerForElement(owner);
+            int asked = 0;   // a request to bring something into view, made on the way, would undo the reveal's own position (#230): there must be none, wherever the keyboard goes
+            RequestBringIntoViewEventHandler count = (_, _) => asked++;
+            Viewer.AddHandler(FrameworkElement.RequestBringIntoViewEvent, count, handledEventsToo: true);
             ((IExpandCollapseProvider)peer.GetPattern(PatternInterface.ExpandCollapse)).Expand();
             Looks.Settle(Window);
+            Viewer.RemoveHandler(FrameworkElement.RequestBringIntoViewEvent, count);
+            Assert.True(asked == 0, $"opening asked {asked} times for something to be brought into view");
             Assert.True(Expander.IsExpanded);
             Assert.True(Viewer.VerticalOffset > 0, "the viewer was not scrolled to what opened");
             Assert.Null(Looks.OpenedNotInView(Viewer, Text));
@@ -192,8 +197,10 @@ public sealed class ScrollAccessTests
         // the keyboard is on the button at the top of the viewer; the reveal scrolls it out of sight, and a keyboard out of sight is lost: it goes to the header, where the new text begins
         Reveal r = new(brand);
         r.KeyboardOn(r.First);
+        bool keyboard = r.First.IsKeyboardFocused;
         r.OpenFromAScreenReader();
         Assert.Same(r.Header, Looks.Focused(r.Window));
+        Assert.Equal(keyboard, r.Header.IsKeyboardFocused);   // the keys go there too, when they were on the button
         r.AssertHeaderInView();
         Rect first = Looks.Placed(r.First, r.Viewer);
         Assert.True(first.Bottom < 0, "the button that had the keyboard is out of sight, which is why the keyboard was moved");
