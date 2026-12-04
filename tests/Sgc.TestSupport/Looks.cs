@@ -127,19 +127,62 @@ public static class Looks
         element.TransformToAncestor(viewer).TransformBounds(new Rect(element.RenderSize));
 
     /// <summary>
-    /// What a person sees of an opened "Learn more": null when the last line of <paramref name="opened"/> (the opened text, whose end is the end of its last line) is wholly in the
-    /// viewer, or, when the text is taller than the viewer, when its first line is; else what is wrong with it.
+    /// What a person sees of an opened "Learn more": null when what the design asks for is in the viewer, else what is wrong with it. With the expander (whose header, the control
+    /// that holds the keyboard, is then looked at too): the header and the text both, when they fit together; else, when the text fits, the text's last line wholly in view with more
+    /// than half of the header, or the header's top at the viewer's top (the end of the text may then be below the fold); when the text is taller than the viewer, the whole header and
+    /// the whole of the text's first line. Without it, only the text: its last line wholly in view, or, when it is taller than the viewer, its first line.
     /// </summary>
     /// <param name="viewer">The scroll viewer that holds it.</param>
-    /// <param name="opened">The opened text.</param>
-    public static string? OpenedNotInView(ScrollViewer viewer, FrameworkElement opened)
+    /// <param name="opened">The opened text, whose end is the end of its last line.</param>
+    /// <param name="expander">The expander with the <c>Brand.Style.Disclosure</c> style, or null to look at the text only.</param>
+    public static string? OpenedNotInView(ScrollViewer viewer, FrameworkElement opened, Expander? expander = null)
     {
         Rect view = Viewport(viewer);
         Rect text = Placed(opened, viewer);
-        bool taller = text.Height > view.Height + 0.5;
-        string where = $"the opened text is at {text.Top:0.#}..{text.Bottom:0.#} and the window shows {view.Top:0.#}..{view.Bottom:0.#} (scrolled {viewer.VerticalOffset:0.#} of {viewer.ScrollableHeight:0.#})";
-        if (taller) { return text.Top >= view.Top - 0.5 && text.Top < view.Bottom - 0.5 ? null : "its first line is not shown: " + where; }
-        return text.Top >= view.Top - 0.5 && text.Bottom <= view.Bottom + 0.5 ? null : "its last line is not shown: " + where;
+        Rect? head = expander?.Template?.FindName("AHeader", expander) is FrameworkElement header ? Placed(header, viewer) : null;
+        string where = $"the opened text is at {text.Top:0.#}..{text.Bottom:0.#}{(head is { } h0 ? $", its header at {h0.Top:0.#}..{h0.Bottom:0.#}" : string.Empty)} and the window shows {view.Top:0.#}..{view.Bottom:0.#} (scrolled {viewer.VerticalOffset:0.#} of {viewer.ScrollableHeight:0.#})";
+        const double Slack = 0.5;
+        double line = Math.Min(FirstLineHeight(opened), text.Height);
+        bool firstLineShown = text.Top >= view.Top - Slack && text.Top + line <= view.Bottom + Slack;
+        if (text.Height > view.Height + Slack)
+        {
+            if (!firstLineShown) { return "its first line is not wholly shown: " + where; }
+            return head is { } tall && (tall.Top < view.Top - Slack || tall.Bottom > view.Bottom + Slack) ? "the header is not wholly shown: " + where : null;
+        }
+        bool lastLineShown = text.Top >= view.Top - Slack && text.Bottom <= view.Bottom + Slack;
+        if (head is not { } header1) { return lastLineShown ? null : "its last line is not shown: " + where; }
+        if (text.Bottom - header1.Top <= view.Height + Slack) { return header1.Top >= view.Top - Slack && text.Bottom <= view.Bottom + Slack ? null : "the header and its text fit, and are not both shown: " + where; }
+        double shown = Math.Max(0, Math.Min(header1.Bottom, view.Bottom) - Math.Max(header1.Top, view.Top));
+        if (lastLineShown && shown >= (header1.Height / 2) - Slack) { return null; }
+        return Math.Abs(header1.Top - view.Top) <= Slack && firstLineShown ? null : "neither its last line with most of the header, nor the header at the top, is shown: " + where;
+    }
+
+    /// <summary>How tall the first line of a text is: the first text block in it (or it), by its line height, or by its font's spacing when it sets none.</summary>
+    private static double FirstLineHeight(DependencyObject element)
+    {
+        if (element is TextBlock block) { return block.LineHeight > 0 ? block.LineHeight : block.FontSize * block.FontFamily.LineSpacing; }
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(element); i++)
+        {
+            double found = FirstLineHeight(VisualTreeHelper.GetChild(element, i));
+            if (found > 0) { return found; }
+        }
+        return 0;
+    }
+
+    /// <summary>
+    /// Gives an element the keyboard as it has it for a person who pressed it, in a window that is not the one Windows has made active: what the window gives the keyboard to
+    /// (the element <see cref="Focused"/>, <see cref="Type"/> and <see cref="Press"/> address) is set, with no request to Windows for the foreground, which a desktop in use may refuse and
+    /// which would otherwise make an out-of-sight window take the keystrokes of whoever is using the PC. Real keyboard focus is asked for too (it is given only where the window
+    /// already is the active one, and is never forced). True when the keyboard really is on it, which is not a thing a test may need.
+    /// </summary>
+    /// <param name="window">The window.</param>
+    /// <param name="target">What is to have the keyboard.</param>
+    public static bool FocusWithoutActivating(Window window, UIElement target)
+    {
+        FocusManager.SetFocusedElement(window, target);
+        if (!ReferenceEquals(Focused(window), target)) { throw new InvalidOperationException("the window would not give the element the keyboard (it is not focusable, or not in the window)"); }
+        if (!target.IsKeyboardFocused) { _ = Keyboard.Focus(target); }
+        return target.IsKeyboardFocused;
     }
 
     /// <summary>A picture of the window's client area at a display scale (1.25 is 125%), as a device-sized bitmap.</summary>

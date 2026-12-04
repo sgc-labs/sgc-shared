@@ -232,9 +232,11 @@ public static class ScrollAccess
 
     /// <summary>
     /// Scrolls the viewer that holds an opened expander so that what it opened is seen, once, by working out where it should stand and going there. What is seen: the whole of the
-    /// expander, header and text, when that fits in the viewer; when it does not but the text alone does, the whole of the text (down to its last line, with the header just
-    /// above the fold); when the text alone is taller than the viewer, its first line at the top, the header with it, and the rest by scrolling. A viewer that already shows
-    /// what it should is not moved, and one that scrolls is never moved past its ends.
+    /// expander, header and text, when that fits in the viewer; when it does not but the text alone does, the text down to its last line at the foot of the viewer, with as much of the
+    /// header above it as is left, unless that would hide more than half of the header (the header holds the keyboard, and a focus that is mostly out of sight is lost), and then the
+    /// header's top is put at the viewer's top and the end of the text may be below the fold, to be scrolled to; when the text alone is taller than the viewer, the header at the top
+    /// with the first line of the text under it, and the rest by scrolling. A viewer that already shows what it should is not moved, and one that scrolls is never moved past its ends.
+    /// When the text cannot be told from the rest of the expander, the header's top is put at the viewer's top, the one place that shows the header whatever the text is.
     /// </summary>
     /// <remarks>
     /// Not <c>BringIntoView</c>, which this used to call on the expander and then, with the keyboard on the header, on the header: the second request is worked out against a scroll position the
@@ -257,14 +259,40 @@ public static class ScrollAccess
         double view = viewer.ViewportHeight;
         // where it stands now, in the coordinates of the part of the viewer that shows the content: what is between 0 and the viewport's height is seen
         Rect whole = expander.TransformToAncestor(presenter).TransformBounds(new Rect(expander.RenderSize));
-        double text = OpenedTextHeight(expander);
+        Rect? text = OpenedText(expander, presenter);
         // how far down to go from where it stands now (up, when it is below zero)
         double move = whole.Height <= view + ScrollEpsilon ? (whole.Bottom > view ? whole.Bottom - view : Math.Min(whole.Top, 0))
-            : text <= view + ScrollEpsilon ? whole.Bottom - view
+            : text is { } fits && fits.Height <= view + ScrollEpsilon ? ShowTheEndOfTheText(whole, fits, view)
             : whole.Top;
         viewer.ScrollToVerticalOffset(Math.Clamp(viewer.VerticalOffset + move, 0, viewer.ScrollableHeight));
     }
 
-    private static double OpenedTextHeight(Expander expander) =>
-        expander.Content is FrameworkElement text ? text.RenderSize.Height : 0;
+    /// <summary>The way down that puts the last line of a text that fits at the foot of the viewer, or the header's top at the viewer's top when that would leave more than half of the header above it.</summary>
+    private static double ShowTheEndOfTheText(Rect whole, Rect text, double view)
+    {
+        double move = text.Bottom - view;
+        double header = Math.Max(0, text.Top - whole.Top);   // what is above the text: the header and the space under it
+        double hidden = Math.Clamp(move - whole.Top, 0, header);   // how much of it the move takes above the top
+        return hidden > (header / 2) + ScrollEpsilon ? whole.Top : move;
+    }
+
+    /// <summary>Where the opened text is, in the coordinates of <paramref name="space"/>: the content itself when it is an element, else what the template shows it in; null when neither can be found.</summary>
+    private static Rect? OpenedText(Expander expander, FrameworkElement space)
+    {
+        FrameworkElement? shown = expander.Content as FrameworkElement ?? ContentPresenterOf(expander, expander.Content);
+        if (shown is null || !shown.IsVisible || !shown.IsDescendantOf(space)) { return null; }
+        return shown.TransformToAncestor(space).TransformBounds(new Rect(shown.RenderSize));
+    }
+
+    private static ContentPresenter? ContentPresenterOf(DependencyObject parent, object? content)
+    {
+        if (content is null) { return null; }
+        for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            DependencyObject child = System.Windows.Media.VisualTreeHelper.GetChild(parent, i);
+            if (child is ContentPresenter found && ReferenceEquals(found.Content, content)) { return found; }
+            if (ContentPresenterOf(child, content) is { } deeper) { return deeper; }
+        }
+        return null;
+    }
 }
