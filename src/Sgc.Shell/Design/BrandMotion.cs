@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 SGC Labs contributors
 using System.ComponentModel;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -67,26 +68,10 @@ public static class BrandMotion
     private static readonly DependencyProperty WatchedWindowProperty =
         DependencyProperty.RegisterAttached("WatchedWindow", typeof(Tuple<Window, EventHandler>), typeof(BrandMotion));
 
-    private static readonly DependencyProperty SessionHandlerProperty =
-        DependencyProperty.RegisterAttached("SessionHandler", typeof(SessionSwitchEventHandler), typeof(BrandMotion));
-
-    private static readonly DependencyProperty AwayProperty =
-        DependencyProperty.RegisterAttached("Away", typeof(bool), typeof(BrandMotion));
-
-    /// <summary>For the tests: Windows says the session was locked, unlocked, disconnected or reconnected, as it does through <see cref="SystemEvents.SessionSwitch"/>.</summary>
-    /// <param name="element">The element.</param>
-    /// <param name="reason">What happened.</param>
-    internal static void SessionChanged(FrameworkElement element, SessionSwitchReason reason)
-    {
-        if (reason is SessionSwitchReason.SessionLock or SessionSwitchReason.ConsoleDisconnect or SessionSwitchReason.RemoteDisconnect) { element.SetValue(AwayProperty, true); }
-        else if (reason is SessionSwitchReason.SessionUnlock or SessionSwitchReason.ConsoleConnect or SessionSwitchReason.RemoteConnect) { element.SetValue(AwayProperty, false); }
-        else { return; }
-        Update(element);
-    }
-
     private static void OnChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is not FrameworkElement element) { return; }
+        WatchSession();
         element.IsVisibleChanged -= OnVisible;
         element.Loaded -= OnLoaded;
         element.Unloaded -= OnUnloaded;
@@ -109,7 +94,7 @@ public static class BrandMotion
     private static void OnLoaded(object sender, RoutedEventArgs e)
     {
         FrameworkElement element = (FrameworkElement)sender;
-        Unlisten(element);   // an element that was put into another window listens to the one it is in now
+        Unlisten(element);   // an element that was put into another window listens to the one it is in now (WPF tells it Unloaded first, so this is only a guard)
         Listen(element);
         Update(element);
     }
@@ -141,13 +126,7 @@ public static class BrandMotion
         };
         element.SetValue(ListenerProperty, handler);
         SystemParameters.StaticPropertyChanged += handler;
-        // the session locked or disconnected: nobody can see it (raised on Windows' own thread, so it is passed to the element's)
-        SessionSwitchEventHandler session = (_, args) =>
-        {
-            if (weak.TryGetTarget(out FrameworkElement? target)) { _ = target.Dispatcher.InvokeAsync(() => SessionChanged(target, args.Reason)); }
-        };
-        element.SetValue(SessionHandlerProperty, session);
-        SystemEvents.SessionSwitch += session;
+        lock (s_session) { s_listening.Add(weak); }   // told when the session is locked or unlocked
     }
 
     private static void Unlisten(FrameworkElement element)
@@ -155,12 +134,7 @@ public static class BrandMotion
         if (element.GetValue(ListenerProperty) is not PropertyChangedEventHandler handler) { return; }
         SystemParameters.StaticPropertyChanged -= handler;
         element.ClearValue(ListenerProperty);
-        if (element.GetValue(SessionHandlerProperty) is SessionSwitchEventHandler session)
-        {
-            SystemEvents.SessionSwitch -= session;
-            element.ClearValue(SessionHandlerProperty);
-        }
-        element.ClearValue(AwayProperty);
+        lock (s_session) { _ = s_listening.RemoveAll(w => !w.TryGetTarget(out FrameworkElement? e) || ReferenceEquals(e, element)); }
         if (element.GetValue(WatchedWindowProperty) is Tuple<Window, EventHandler> watched)
         {
             watched.Item1.StateChanged -= watched.Item2;
@@ -175,7 +149,7 @@ public static class BrandMotion
     private static void Update(FrameworkElement element)
     {
         bool minimised = Window.GetWindow(element)?.WindowState == WindowState.Minimized;
-        bool breathe = GetBreathe(element) && element.IsVisible && !minimised && !(bool)element.GetValue(AwayProperty) && !MotionPreference.PrefersStill();
+        bool breathe = GetBreathe(element) && element.IsVisible && !minimised && !Away && !MotionPreference.PrefersStill();
         if (element.RenderTransform is not ScaleTransform scale || scale.IsFrozen)
         {
             scale = new ScaleTransform(1, 1);
@@ -204,6 +178,139 @@ public static class BrandMotion
             foreach (AnimationClock clock in clocks) { clock.Controller?.Remove(); }
         }
         element.ClearValue(AppliedProperty);
+    }
+
+    // ---- whether anyone can see it: the session locked or disconnected (#272) ----
+
+    private static readonly Lock s_session = new();
+    private static readonly List<WeakReference<FrameworkElement>> s_listening = [];
+    private static bool s_watching;
+    private static volatile bool s_locked;
+    private static volatile bool s_disconnected;
+
+    /// <summary>What reads whether this session is locked now: true, false, or null when Windows cannot say (the tests swap it, so they never depend on whether this PC is locked).</summary>
+    internal static Func<bool?> LockedReader { get; set; } = ReadLocked;
+
+    /// <summary>
+    /// True while the session is locked or disconnected, so nobody can see the breath. It is one answer for the whole app, not one per element: an element that
+    /// starts to breathe while the PC is locked (its window's status turned good, it was put back in a window) asks it and stays still.
+    /// </summary>
+    internal static bool Away => s_locked || s_disconnected;
+
+    /// <summary>How many elements are told when the session is locked or unlocked (for the tests, which check that an element that leaves is not kept).</summary>
+    internal static int SessionListeners
+    {
+        get { lock (s_session) { return Live().Length; } }
+    }
+
+    /// <summary>
+    /// Starts following the session, once for the life of the app, the first time any element is asked to breathe or not: from then on every lock, unlock, disconnect and
+    /// reconnect is known, whether or not something breathes at the time, so the answer is right when something starts. What it holds is two flags; the elements
+    /// it tells are held weakly. Before it starts, Windows is asked whether the session is locked now.
+    /// </summary>
+    private static void WatchSession()
+    {
+        lock (s_session)
+        {
+            if (s_watching) { return; }
+            s_watching = true;
+            SynchronizationContext? context = SynchronizationContext.Current;
+            SynchronizationContext.SetSynchronizationContext(null);   // run where Windows reports it, not sent to whichever window's thread came first (that thread may end before the app does)
+            try { SystemEvents.SessionSwitch += OnSessionSwitch; }
+            finally { SynchronizationContext.SetSynchronizationContext(context); }
+            s_locked = LockedReader() ?? false;   // read after listening, so a lock that comes between the two is not lost
+        }
+    }
+
+    private static void OnSessionSwitch(object? sender, SessionSwitchEventArgs e)
+    {
+        FrameworkElement[] tell;
+        lock (s_session)
+        {
+            bool was = Away;
+            switch (e.Reason)
+            {
+                case SessionSwitchReason.SessionLock: s_locked = true; break;
+                case SessionSwitchReason.SessionUnlock: s_locked = false; break;
+                case SessionSwitchReason.ConsoleDisconnect or SessionSwitchReason.RemoteDisconnect: s_disconnected = true; break;
+                case SessionSwitchReason.ConsoleConnect or SessionSwitchReason.RemoteConnect: s_disconnected = false; break;   // back on a screen, but locked until it is unlocked
+                default: return;   // someone logging on or off, a remote control session: not this one being seen or not
+            }
+            if (Away == was) { return; }
+            tell = Live();
+        }
+        foreach (FrameworkElement element in tell)
+        {
+            if (!element.Dispatcher.HasShutdownStarted) { _ = element.Dispatcher.InvokeAsync(() => Update(element)); }   // each on its own thread
+        }
+    }
+
+    /// <summary>The elements that are told now (call with <see cref="s_session"/> held); those that have gone are dropped.</summary>
+    private static FrameworkElement[] Live()
+    {
+        List<FrameworkElement> live = [];
+        _ = s_listening.RemoveAll(w => !w.TryGetTarget(out FrameworkElement? e));
+        foreach (WeakReference<FrameworkElement> w in s_listening)
+        {
+            if (w.TryGetTarget(out FrameworkElement? e)) { live.Add(e); }
+        }
+        return [.. live];
+    }
+
+    /// <summary>Asks Windows whether this session is locked now (<c>WTSQuerySessionInformation</c>, <c>WTSSessionInfoEx</c>); null when it cannot say.</summary>
+    private static bool? ReadLocked()
+    {
+        try
+        {
+            if (!NativeMethods.WTSQuerySessionInformationW(IntPtr.Zero, CurrentSession, SessionInfoEx, out IntPtr buffer, out int bytes)) { return null; }
+            try
+            {
+                // WTSINFOEXW: Level (1), then at offset 8 (the union holds 8-byte numbers) SessionId, SessionState and SessionFlags
+                if (buffer == IntPtr.Zero || bytes < 20 || Marshal.ReadInt32(buffer) != 1) { return null; }
+                return Marshal.ReadInt32(buffer, 16) switch
+                {
+                    SessionStateLock => true,
+                    SessionStateUnlock => false,
+                    _ => null,
+                };
+            }
+            finally { NativeMethods.WTSFreeMemory(buffer); }
+        }
+        catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>For the tests: what Windows says of this session now, as <see cref="LockedReader"/> reads it on a real PC.</summary>
+    internal static bool? ReadLockedFromWindows() => ReadLocked();
+
+    /// <summary>For the tests: lets go of the session and follows it again from the start, as when the app starts, so what is read first can be tested.</summary>
+    internal static void WatchSessionAgain()
+    {
+        lock (s_session)
+        {
+            SystemEvents.SessionSwitch -= OnSessionSwitch;
+            (s_watching, s_locked, s_disconnected) = (false, false, false);
+        }
+        WatchSession();
+    }
+
+    private const int CurrentSession = -1;
+    private const int SessionInfoEx = 25;
+    private const int SessionStateLock = 0;
+    private const int SessionStateUnlock = 1;
+
+    private static class NativeMethods
+    {
+        [DllImport("wtsapi32.dll", ExactSpelling = true, SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool WTSQuerySessionInformationW(IntPtr server, int sessionId, int infoClass, out IntPtr buffer, out int bytes);
+
+        [DllImport("wtsapi32.dll", ExactSpelling = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        internal static extern void WTSFreeMemory(IntPtr memory);
     }
 
     /// <summary>One slow cycle from <paramref name="from"/> to <paramref name="to"/> and back, forever, drawn at <see cref="FramesPerSecond"/>.</summary>

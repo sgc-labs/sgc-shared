@@ -17,6 +17,7 @@ internal static class TestInit
     {
         TextScale.Reader = () => 100;
         Sgc.Shell.Design.BrandTheme.Reader = () => Sgc.Shell.Design.BrandMode.Light;   // and never on its theme: a window is drawn in the light set unless the test says otherwise
+        Sgc.Shell.Design.BrandMotion.LockedReader = () => false;   // nor on whether it is locked (tests run while nobody is at the PC): the breath runs unless the test locks it
         Sta.Prepare = XamlWarmUp.Run;   // runs before the first test body (not here: this thread holds the module's start-up lock), with the Text size already fixed
     }
 }
