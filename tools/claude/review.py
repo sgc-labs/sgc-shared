@@ -318,14 +318,14 @@ def main() -> int:
     footer = (
         f"\n\n---\nReviewed {merge_base[:12]}..{head[:12]} in {repo.name} with {last.model}, effort {a.effort}, "
         f"in {minutes:.1f} min. Tokens: {used['in']:,} in, {used['cr']:,} cache read, {used['cw']:,} cache write, "
-        f"{used['out']:,} out; about ${cost:.2f} of API credit."
+        f"{used['out']:,} out; about ${cost:.{2 if cost >= 0.1 else 3}f} of API credit."
         + ("\nNote: the working tree had uncommitted changes; only the commits were reviewed." if dirty else "")
         + "\nCheck each finding against the code before acting on it.\n"
     )
     out = pathlib.Path(a.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(text + footer, encoding="utf-8", newline="\r\n")
-    print(f"Report: {out}  (about ${cost:.2f})")
+    print(f"Report: {out}  (about ${cost:.{2 if cost >= 0.1 else 3}f})")
     return 0
 
 

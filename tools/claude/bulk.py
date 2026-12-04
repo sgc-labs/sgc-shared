@@ -310,12 +310,12 @@ def collect(a) -> int:
         lines += [f"- {p}" for p in problems]
         lines.append("")
     lines.append(f"---\nTokens: {used[0]:,} in, {used[2]:,} cache read, {used[3]:,} cache write, {used[1]:,} out; "
-                 f"about ${cost:.2f} of API credit (batch price).")
+                 f"about ${cost:.{2 if cost >= 0.1 else 3}f} of API credit (batch price).")
 
     REPORTS.mkdir(parents=True, exist_ok=True)
     out = pathlib.Path(a.out) if a.out else REPORTS / f"{meta['job']}-{meta['repo']}-{a.batch_id[-8:]}.md"
     out.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\r\n")
-    print(f"Report: {out}  (about ${cost:.2f})")
+    print(f"Report: {out}  (about ${cost:.{2 if cost >= 0.1 else 3}f})")
     return 0
 
 

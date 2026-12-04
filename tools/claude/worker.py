@@ -183,11 +183,11 @@ async def run(a) -> int:
     cost = result.total_cost_usd or 0.0
     footer = (
         f"\n\n---\nWorker: {a.model}, effort {a.effort}; {result.num_turns} turns; ended: {result.subtype}"
-        f" ({result.terminal_reason or 'n/a'}); about ${cost:.2f} of API credit (client estimate)."
+        f" ({result.terminal_reason or 'n/a'}); about ${cost:.{2 if cost >= 0.1 else 3}f} of API credit (client estimate)."
         f"\nWorktree: {root}\nRefused tool calls: {sum(1 for l in log_lines if 'refused:' in l)}\n"
     )
     out.write_text(body + footer, encoding="utf-8", newline="\r\n")
-    print(f"Hand-over: {out}  (about ${cost:.2f}, {result.subtype})")
+    print(f"Hand-over: {out}  (about ${cost:.{2 if cost >= 0.1 else 3}f}, {result.subtype})")
     return 0 if result.subtype == "success" and not result.is_error else 1
 
 

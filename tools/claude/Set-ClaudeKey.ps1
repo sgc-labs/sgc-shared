@@ -32,9 +32,10 @@ $secure = Read-Host -AsSecureString 'Paste the Claude API key (it will not show)
 $plain = [Net.NetworkCredential]::new('', $secure).Password -replace '[\s"'']', ''
 if (-not $plain) { 'Nothing was pasted, so nothing is saved.'; return }
 if (-not $plain.StartsWith('sk-ant-', [StringComparison]::Ordinal)) {
-    "What was pasted ($($plain.Length) characters) does not start with sk-ant-, as every Claude API key does. Copy the key again from the Console (it is shown only once, when it is made) and try again. Nothing is saved."
+    "What was pasted ($($plain.Length) characters) does not start with sk-ant-, as every Claude API key does. A key is shown only once, when it is made: make a new one at https://platform.claude.com/settings/keys and paste that. Nothing is saved."
     return
 }
+$secure.Dispose()
 $secure = ConvertTo-SecureString -String $plain -AsPlainText -Force
 $plain = $null
 

@@ -75,7 +75,9 @@ function Invoke-SgcClaudePython {
     try {
         Set-Item -LiteralPath 'Env:\ANTHROPIC_API_KEY' -Value $key
         $key = $null
-        & $py -I (Join-Path $PSScriptRoot $Script) @Arguments
+        # Out-Host: the script's own lines go to the screen; otherwise they would become part of
+        # this function's return value, and the caller would take them for the exit code.
+        & $py -I (Join-Path $PSScriptRoot $Script) @Arguments | Out-Host
         $LASTEXITCODE
     } finally {
         foreach ($name in $names) {

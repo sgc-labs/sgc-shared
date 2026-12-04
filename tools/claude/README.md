@@ -103,4 +103,7 @@ A hook fences what the worker can do:
 
 ## Costs
 
-Each script prints an estimate, worked out on your PC from the token counts. The Console's **Usage** and **Billing** pages show what was actually charged, and the remaining credit. Typical costs will be added here once the scripts have been run on the real API.
+Each script prints an estimate, worked out on your PC from the token counts. The Console's **Usage** and **Billing** pages show what was actually charged, and the remaining credit. Measured on the first real runs (5 Dec 2026):
+
+- A review of a 36-line change on Sonnet at `low` effort: about $0.03. Opus costs twice as much per token as Sonnet, and higher effort reads more, so a real Opus review at `high` effort costs several times that.
+- A `wording` batch of one 6 KB file on Sonnet at `low` effort: under one cent. A `wording` batch over Chappa'ai covers about 110 files, many of them larger.
