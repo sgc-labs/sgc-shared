@@ -20,7 +20,7 @@ public sealed record ScResult(int ExitCode, string Output)
     /// <summary>
     /// True when sc.exe failed with this Windows error and printed it, as it does: <c>[SC] OpenService FAILED 1060:</c>. The words may be in the
     /// PC's language; the number is not, and it must stand alone (no digit either side) and be followed by a colon, with or without a space
-    /// before it (French puts one).
+    /// (ordinary or no-break) before it, as some languages write it.
     /// </summary>
     public bool Said(int code)
     {
@@ -30,8 +30,8 @@ public sealed record ScResult(int ExitCode, string Output)
         {
             int end = at + number.Length;
             if (at > 0 && char.IsAsciiDigit(Output[at - 1])) { continue; }
-            if (end < Output.Length && Output[end] is ' ' or ' ' or ' ') { end++; }
-            if (end < Output.Length && Output[end] is ':' or '：') { return true; }
+            if (end < Output.Length && Output[end] is ' ' or '\u00A0' or '\u202F') { end++; }
+            if (end < Output.Length && Output[end] is ':' or '\uFF1A') { return true; }
         }
         return false;
     }

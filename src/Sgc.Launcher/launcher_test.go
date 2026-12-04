@@ -295,66 +295,103 @@ func threadsOf(t *testing.T, pid uint32) []uint32 {
 	return ids
 }
 
-// Unelevated, this test is a program of the same person and the same sign-in as the launcher and the helper:
-// what it is refused here, a program of the person's is refused against the real, elevated pair.
+// asAPersonsProgram runs check on a thread that acts as an unelevated program of the same person and sign-in:
+// this test's own token with Administrators made deny-only and every privilege but the bypass of traverse
+// checking taken away. It is that already when the tests run unelevated, as they do here; on GitHub's machines
+// they run elevated, and Administrators are given everything on the helper on purpose.
+func asAPersonsProgram(t *testing.T, check func()) {
+	t.Helper()
+	me, _ := syscall.GetCurrentProcess()
+	var own syscall.Token
+	if err := syscall.OpenProcessToken(me, syscall.TOKEN_DUPLICATE|syscall.TOKEN_QUERY, &own); err != nil {
+		t.Fatal(err)
+	}
+	defer own.Close()
+	administrators, err := syscall.StringToSid("S-1-5-32-544")
+	if err != nil {
+		t.Fatal(err)
+	}
+	disable := syscall.SIDAndAttributes{Sid: administrators}
+	var person syscall.Token
+	const disableMaxPrivilege = 0x1
+	if r, _, e := advapi32.NewProc("CreateRestrictedToken").Call(uintptr(own), disableMaxPrivilege, 1, uintptr(unsafe.Pointer(&disable)), 0, 0, 0, 0, uintptr(unsafe.Pointer(&person))); r == 0 {
+		t.Fatal(e)
+	}
+	defer person.Close()
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	if r, _, e := advapi32.NewProc("ImpersonateLoggedOnUser").Call(uintptr(person)); r == 0 {
+		t.Fatal(e)
+	}
+	defer advapi32.NewProc("RevertToSelf").Call()
+	check()
+}
+
+// What this test is refused, as a program of the same person and sign-in, a program of the person's is refused
+// against the real, elevated pair (where Windows' integrity levels refuse it more besides).
 func TestNoOtherProgramOfThePersonCanEndTheHelperOrWhatItStarts(t *testing.T) {
 	launcher, folder := build(t)
 	w := startWaiting(t, launcher)
-	for name, pid := range map[string]uint32{"the helper": w.pid, "the helper's child": w.childPid} {
-		for right, mask := range processRights {
-			if h, err := syscall.OpenProcess(mask, false, pid); err != accessDenied {
-				t.Errorf("%s: %q was not refused (%v)", name, right, err)
-				if err == nil {
-					syscall.CloseHandle(h)
+	asAPersonsProgram(t, func() {
+		for name, pid := range map[string]uint32{"the helper": w.pid, "the helper's child": w.childPid} {
+			for right, mask := range processRights {
+				if h, err := syscall.OpenProcess(mask, false, pid); err != accessDenied {
+					t.Errorf("%s: %q was not refused (%v)", name, right, err)
+					if err == nil {
+						syscall.CloseHandle(h)
+					}
 				}
 			}
-		}
-		threads := threadsOf(t, pid)
-		if len(threads) == 0 {
-			t.Fatalf("%s: no threads were found, so none were checked", name)
-		}
-		for _, id := range threads {
-			for right, mask := range threadRights {
-				if h, _, e := openThread.Call(uintptr(mask), 0, uintptr(id)); h != 0 || e != accessDenied {
-					t.Errorf("%s, thread %d: %q was not refused (%v)", name, id, right, e)
-					if h != 0 {
-						syscall.CloseHandle(syscall.Handle(h))
+			threads := threadsOf(t, pid)
+			if len(threads) == 0 {
+				t.Fatalf("%s: no threads were found, so none were checked", name)
+			}
+			for _, id := range threads {
+				for right, mask := range threadRights {
+					if h, _, e := openThread.Call(uintptr(mask), 0, uintptr(id)); h != 0 || e != accessDenied {
+						t.Errorf("%s, thread %d: %q was not refused (%v)", name, id, right, e)
+						if h != 0 {
+							syscall.CloseHandle(syscall.Handle(h))
+						}
 					}
 				}
 			}
 		}
-	}
-	// Everything a program of the person's may get: on the helper, what the app's check needs (and the owner's reading of
-	// the list, from the "OW" entry); on its child, a wait and that reading.
-	for name, want := range map[string]struct {
-		pid    uint32
-		rights uint32
-	}{"the helper": {w.pid, syscall.SYNCHRONIZE | queryLimited | readControl}, "the helper's child": {w.childPid, syscall.SYNCHRONIZE | readControl}} {
-		h, err := syscall.OpenProcess(maximumRights, false, want.pid)
+		// Everything a program of the person's may get: on the helper, what the app's check needs; on its child, a wait.
+		// Reading the list (READ_CONTROL) is the owner's alone, through the "OW" entry, and the owner is the person only
+		// when the launcher runs unelevated, as here.
+		for name, want := range map[string]struct {
+			pid    uint32
+			rights uint32
+		}{"the helper": {w.pid, syscall.SYNCHRONIZE | queryLimited}, "the helper's child": {w.childPid, syscall.SYNCHRONIZE}} {
+			h, err := syscall.OpenProcess(maximumRights, false, want.pid)
+			if err != nil {
+				t.Fatalf("%s: %v", name, err)
+			}
+			if got := granted(h); got&^readControl != want.rights {
+				t.Errorf("%s: a program of the person's is given %#x, not %#x", name, got, want.rights)
+			}
+			syscall.CloseHandle(h)
+		}
+		// With a handle of query-limited information and synchronise, the app's checks all work.
+		helper, err := syscall.OpenProcess(syscall.SYNCHRONIZE|queryLimited, false, w.pid)
 		if err != nil {
-			t.Fatalf("%s: %v", name, err)
+			t.Fatalf("the helper cannot be looked at as the app looks at it: %v", err)
 		}
-		if got := granted(h); got != want.rights {
-			t.Errorf("%s: a program of the person's is given %#x, not %#x", name, got, want.rights)
+		defer syscall.CloseHandle(helper)
+		buf, n := make([]uint16, 1024), uint32(1024)
+		if r, _, e := queryImage.Call(uintptr(helper), 0, uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&n))); r == 0 || !strings.EqualFold(syscall.UTF16ToString(buf[:n]), filepath.Join(folder, "T.Elevated.Helper.exe")) {
+			t.Errorf("the helper's file: %q (%v)", syscall.UTF16ToString(buf[:n]), e)
 		}
-		syscall.CloseHandle(h)
-	}
-	// With the helper's handle of query-limited information and synchronise, the app's checks all work.
-	if got := granted(w.helper); got != syscall.SYNCHRONIZE|queryLimited {
-		t.Fatalf("the test's own handle has %#x", got)
-	}
-	buf, n := make([]uint16, 1024), uint32(1024)
-	if r, _, e := queryImage.Call(uintptr(w.helper), 0, uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&n))); r == 0 || !strings.EqualFold(syscall.UTF16ToString(buf[:n]), filepath.Join(folder, "T.Elevated.Helper.exe")) {
-		t.Errorf("the helper's file: %q (%v)", syscall.UTF16ToString(buf[:n]), e)
-	}
-	var basic [6]uintptr // PROCESS_BASIC_INFORMATION: exit status, PEB, affinity, priority, id, parent's id
-	if r, _, _ := ntQueryInfo.Call(uintptr(w.helper), 0, uintptr(unsafe.Pointer(&basic[0])), unsafe.Sizeof(basic), 0); r != 0 || basic[4] != uintptr(w.pid) || basic[5] != uintptr(w.cmd.Process.Pid) {
-		t.Errorf("the helper's parent: status %#x, id %d, parent %d, not the launcher %d", r, basic[4], basic[5], w.cmd.Process.Pid)
-	}
-	var created, exited, kernel, user syscall.Filetime
-	if err := syscall.GetProcessTimes(w.helper, &created, &exited, &kernel, &user); err != nil || created.Nanoseconds() == 0 {
-		t.Errorf("the helper's start time: %v", err)
-	}
+		var basic [6]uintptr // PROCESS_BASIC_INFORMATION: exit status, PEB, affinity, priority, id, parent's id
+		if r, _, _ := ntQueryInfo.Call(uintptr(helper), 0, uintptr(unsafe.Pointer(&basic[0])), unsafe.Sizeof(basic), 0); r != 0 || basic[4] != uintptr(w.pid) || basic[5] != uintptr(w.cmd.Process.Pid) {
+			t.Errorf("the helper's parent: status %#x, id %d, parent %d, not the launcher %d", r, basic[4], basic[5], w.cmd.Process.Pid)
+		}
+		var created, exited, kernel, user syscall.Filetime
+		if err := syscall.GetProcessTimes(helper, &created, &exited, &kernel, &user); err != nil || created.Nanoseconds() == 0 {
+			t.Errorf("the helper's start time: %v", err)
+		}
+	})
 }
 
 // A launcher that Windows will not let set the permission list ends with 3 and starts nothing. It is
