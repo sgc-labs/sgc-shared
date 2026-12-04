@@ -77,7 +77,7 @@ public sealed class StartWithWindows
     /// Takes the value called <paramref name="valueName"/> away from every account whose registry is loaded under <paramref name="users"/> (HKEY_USERS: the
     /// accounts signed in at that moment, the one removing the app among them), but only where it starts exactly the program at <paramref name="exePath"/>
     /// (the quoted path at its start, compared after both are made full paths, with no regard to capitals), and with it Windows' Startup apps switch of the
-    /// same name. For the removal of an app that runs as the system, which has no account of its own to clear (issue #310). A value naming any other
+    /// same name when it is what Windows writes there (binary, 12 bytes; anything else of that name stays). For the removal of an app that runs as the system, which has no account of its own to clear (issue #310). A value naming any other
     /// program, a value of another kind and every other value are left alone; an account whose keys cannot be opened is passed over. Never throws.
     /// </summary>
     /// <returns>How many accounts had it taken away.</returns>
@@ -104,7 +104,7 @@ public sealed class StartWithWindows
                 run.DeleteValue(valueName, throwOnMissingValue: false);
                 removed++;
                 using RegistryKey? approved = users.OpenSubKey(account + @"\" + approvedKeyPath, writable: true);
-                approved?.DeleteValue(valueName, throwOnMissingValue: false);
+                if (IsWindowsSwitch(approved, valueName)) { approved!.DeleteValue(valueName, throwOnMissingValue: false); }
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException)
             {
@@ -112,6 +112,17 @@ public sealed class StartWithWindows
             }
         }
         return removed;
+    }
+
+    /// <summary>The length of the value Windows' Startup apps switch writes: a flag byte, three bytes, then the time it was switched (eight bytes).</summary>
+    private const int SwitchLength = 12;
+
+    /// <summary>True when the value is what Windows' Startup apps switch writes (binary, <see cref="SwitchLength"/> bytes): anything else of that name is not touched.</summary>
+    private static bool IsWindowsSwitch(RegistryKey? approved, string valueName)
+    {
+        if (approved is null) { return false; }
+        try { return approved.GetValueKind(valueName) == RegistryValueKind.Binary && approved.GetValue(valueName) is byte[] { Length: SwitchLength }; }
+        catch (IOException) { return false; }   // not there
     }
 
     /// <summary>True when <paramref name="command"/> starts with the quoted full path <paramref name="target"/>, as <see cref="CommandFor"/> writes it.</summary>

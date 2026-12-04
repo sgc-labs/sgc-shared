@@ -170,6 +170,38 @@ public sealed class StartWithWindowsTests : IDisposable
         Assert.NotNull(Read("S-1-5-21-1-2-3-1001", StartWithWindows.ApprovedKeyPath, "PjTest"));
     }
 
+    [Theory]
+    [InlineData("string")]
+    [InlineData("13-bytes")]
+    [InlineData("11-bytes")]
+    public void AValueBesideItUnderWindowsSwitchesNameIsTakenOnlyWhenItIsWhatWindowsWritesThere(string kind)
+    {
+        // The Run value goes (it starts the removed program); a value of the same name under StartupApproved\Run that is not Windows' own switch
+        // (binary, 12 bytes) stays, so the system can be led to delete nothing there but that switch.
+        Account("S-1-5-21-1-2-3-1001", "PjTest");
+        using (RegistryKey approved = Registry.CurrentUser.CreateSubKey(Users + @"\S-1-5-21-1-2-3-1001\" + StartWithWindows.ApprovedKeyPath))
+        {
+            switch (kind)
+            {
+                case "string": approved.SetValue("PjTest", "not a switch"); break;
+                case "13-bytes": approved.SetValue("PjTest", new byte[13], RegistryValueKind.Binary); break;
+                default: approved.SetValue("PjTest", new byte[11], RegistryValueKind.Binary); break;
+            }
+        }
+        Assert.Equal(1, Sweep());
+        Assert.Null(Read("S-1-5-21-1-2-3-1001", StartWithWindows.RunKeyPath, "PjTest"));
+        Assert.NotNull(Read("S-1-5-21-1-2-3-1001", StartWithWindows.ApprovedKeyPath, "PjTest"));
+    }
+
+    [Fact]
+    public void APathWithATrailingDotIsTheSameProgramToWindowsSoItsValueIsTakenToo()
+    {
+        // Windows drops a trailing dot from a file name when it opens it, so "...PuddleJumper.App.exe." starts the removed program: it is taken.
+        Account("S-1-5-21-1-2-3-1001", "PjTest", "\"" + Removed + ".\" --tray");
+        Assert.Equal(1, Sweep());
+        Assert.Null(Read("S-1-5-21-1-2-3-1001", StartWithWindows.RunKeyPath, "PjTest"));
+    }
+
     [Fact]
     public void ValuesOfAnotherKindAccountsWithoutTheKeyAndAccountsFileTypesAreLeftAloneAndNothingThrows()
     {

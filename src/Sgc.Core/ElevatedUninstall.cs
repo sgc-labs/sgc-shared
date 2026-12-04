@@ -154,6 +154,14 @@ public static partial class ElevatedEntry
             job.RemoveStartEntries(Path.Combine(folder, appExeName));   // once the app is ended, so it cannot write the value again; never throws (issue #310)
             Stopwatch took = Stopwatch.StartNew();
             IElevatedOperation operation = job.Operation(new UninstallDeadline(job.Waits));
+            if (wholeRun.IsCompleted)
+            {
+                // Ending the app and the start entries used up the whole run's time: the removal is not started only to be left part-way. It changed nothing,
+                // so it is logged as a run that could not go ahead, and the helper ends as for any run cut short (exit 0; the person's own button removes it).
+                log.RunStarted(SupportVocabulary.OpOf(operation.Name));
+                log.RunEnded(SupportOutcome.CouldNotGoAhead, ElevatedHost.Worked, took.Elapsed);
+                return ElevatedHost.Worked;
+            }
             ElevatedRequest request = new(operation.Name, new Dictionary<string, JsonElement>(), Guid.NewGuid().ToString("D"));
             Task<ElevatedResult> run = Task.Run(() => ElevatedRunner.RunAsync(operation, request, _ => Task.CompletedTask, cancel, log), CancellationToken.None);
             if (await Task.WhenAny(run, wholeRun).ConfigureAwait(false) != run)

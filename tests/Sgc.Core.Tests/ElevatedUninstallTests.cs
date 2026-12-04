@@ -56,8 +56,10 @@ public sealed class ElevatedUninstallTests
         public ISupportLog OpenExistingSupportLog(string folder)
         {
             ExistingLogsOpened++;
-            return NoSupportLog.Instance;
+            return Log ?? NoSupportLog.Instance;
         }
+
+        public ISupportLog? Log { get; set; }
 
         public IDisposable? TakeLock(string folder)
         {
@@ -303,14 +305,42 @@ public sealed class ElevatedUninstallTests
     [Fact]
     public async Task TheWholeRunsTimeIsCountedFromBeforeTheAppIsEndedSoEndingItIsNeverExtraTime()
     {
-        // Ending the app takes 2 s and the whole run may take 1 s: by the time the removal starts the time is up, so the helper does not wait the
-        // half second the removal needs. Counted from after the app was ended (the old way) it would have waited for it (issue #303).
+        // Ending the app takes 1 s, the removal 1 s more, and the whole run may take 1.5 s: the time is up half way through the removal, so the helper
+        // does not wait for it. Counted from after the app was ended (the old way) it would have waited for it (issue #303).
         TaskCompletionSource finished = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        ElevatedUninstallJob job = new(_ => new Op([], async ct => { await Task.Delay(TimeSpan.FromMilliseconds(500), ct); finished.TrySetResult(); }), () => false,
-            whole: TimeSpan.FromSeconds(1), appEnder: new SlowEnder(TimeSpan.FromSeconds(2)));
+        ElevatedUninstallJob job = new(_ => new Op([], async ct => { await Task.Delay(TimeSpan.FromSeconds(1), ct); finished.TrySetResult(); }), () => false,
+            whole: TimeSpan.FromSeconds(1.5), appEnder: new SlowEnder(TimeSpan.FromSeconds(1)));
         Assert.Equal(ElevatedHost.Worked, await RunAsync(Uninstall, new Env(), job));
         Assert.False(finished.Task.IsCompleted, "the helper waited for the removal past the whole run's time, counting it from after the app was ended");
         await finished.Task.WaitAsync(TimeSpan.FromSeconds(45));   // the removal it left behind still ends on its own
+    }
+
+    private sealed class RecordingLog : ISupportLog
+    {
+        public List<string> Lines { get; } = [];
+
+        public void RunStarted(SupportOp op) => Lines.Add("start " + op);
+
+        public void StepBegan(int number, int count, SupportStep name) => Lines.Add("step " + number);
+
+        public void StepEnded(int number, int count, SupportStep name, SupportError kind, TimeSpan took) => Lines.Add("step ended " + number);
+
+        public void UndoEnded(int number, int count, SupportStep name, SupportError kind, TimeSpan took) => Lines.Add("undo " + number);
+
+        public void RunEnded(SupportOutcome outcome, int exitCode, TimeSpan took) => Lines.Add("end " + outcome + " " + exitCode);
+
+        public void Refused(SupportRefusal why) => Lines.Add("refused " + why);
+    }
+
+    [Fact]
+    public async Task WhenEndingTheAppUsedUpTheWholeRunsTimeTheRemovalIsNotStartedOnlyToBeCutShortAndIsLoggedAsNotBegun()
+    {
+        List<string> ran = [];
+        RecordingLog log = new();
+        ElevatedUninstallJob job = new(_ => new Op(ran), () => true, whole: TimeSpan.FromMilliseconds(200), appEnder: new SlowEnder(TimeSpan.FromSeconds(1)));
+        Assert.Equal(ElevatedHost.Worked, await RunAsync(Uninstall, new Env { Log = log }, job));
+        Assert.Empty(ran);   // never planned, never begun: nothing was changed
+        Assert.Equal(["start " + SupportVocabulary.OpOf("fake-remove"), "end CouldNotGoAhead 0"], log.Lines);
     }
 
     /// <summary>An ender that notes whether the account's start value was still there when the app was ended.</summary>
