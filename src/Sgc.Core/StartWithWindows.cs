@@ -74,6 +74,70 @@ public sealed class StartWithWindows
     }
 
     /// <summary>
+    /// Takes the value called <paramref name="valueName"/> away from every account whose registry is loaded under <paramref name="users"/> (HKEY_USERS: the
+    /// accounts signed in at that moment, the one removing the app among them), but only where it starts exactly the program at <paramref name="exePath"/>
+    /// (the quoted path at its start, compared after both are made full paths, with no regard to capitals), and with it Windows' Startup apps switch of the
+    /// same name when it is what Windows writes there (binary, 12 bytes; anything else of that name stays). For the removal of an app that runs as the system, which has no account of its own to clear (issue #310). A value naming any other
+    /// program, a value of another kind and every other value are left alone; an account whose keys cannot be opened is passed over. Never throws.
+    /// </summary>
+    /// <returns>How many accounts had it taken away.</returns>
+    public static int RemoveFromLoadedAccounts(string valueName, string exePath, RegistryKey users, string keyPath = RunKeyPath, string approvedKeyPath = ApprovedKeyPath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(valueName);
+        ArgumentNullException.ThrowIfNull(users);
+        if (string.IsNullOrWhiteSpace(exePath) || !Path.IsPathFullyQualified(exePath)) { return 0; }
+        string target;
+        try { target = Path.GetFullPath(exePath); }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException) { return 0; }
+        string[] accounts;
+        try { accounts = users.GetSubKeyNames(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException) { return 0; }
+        int removed = 0;
+        foreach (string account in accounts)
+        {
+            if (account.EndsWith("_Classes", StringComparison.OrdinalIgnoreCase)) { continue; }   // an account's file types, not its own keys
+            try
+            {
+                using RegistryKey? run = users.OpenSubKey(account + @"\" + keyPath, writable: true);
+                if (run is null || run.GetValueKind(valueName) is not (RegistryValueKind.String or RegistryValueKind.ExpandString)) { continue; }
+                if (!StartsProgram(run.GetValue(valueName, null, RegistryValueOptions.DoNotExpandEnvironmentNames) as string, target)) { continue; }
+                run.DeleteValue(valueName, throwOnMissingValue: false);
+                removed++;
+                using RegistryKey? approved = users.OpenSubKey(account + @"\" + approvedKeyPath, writable: true);
+                if (IsWindowsSwitch(approved, valueName)) { approved!.DeleteValue(valueName, throwOnMissingValue: false); }
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException)
+            {
+                // GetValueKind throws IOException for a value that is not there; a hive being unloaded or a key the system may not write: passed over
+            }
+        }
+        return removed;
+    }
+
+    /// <summary>The length of the value Windows' Startup apps switch writes: a flag byte, three bytes, then the time it was switched (eight bytes).</summary>
+    private const int SwitchLength = 12;
+
+    /// <summary>True when the value is what Windows' Startup apps switch writes (binary, <see cref="SwitchLength"/> bytes): anything else of that name is not touched.</summary>
+    private static bool IsWindowsSwitch(RegistryKey? approved, string valueName)
+    {
+        if (approved is null) { return false; }
+        try { return approved.GetValueKind(valueName) == RegistryValueKind.Binary && approved.GetValue(valueName) is byte[] { Length: SwitchLength }; }
+        catch (IOException) { return false; }   // not there
+    }
+
+    /// <summary>True when <paramref name="command"/> starts with the quoted full path <paramref name="target"/>, as <see cref="CommandFor"/> writes it.</summary>
+    private static bool StartsProgram(string? command, string target)
+    {
+        if (command is null || command.Length < 2 || command[0] != '"') { return false; }
+        int end = command.IndexOf('"', 1);
+        if (end < 0 || (end + 1 < command.Length && command[end + 1] != ' ')) { return false; }
+        string program = command[1..end];
+        if (!Path.IsPathFullyQualified(program)) { return false; }
+        try { return string.Equals(Path.GetFullPath(program), target, StringComparison.OrdinalIgnoreCase); }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException) { return false; }
+    }
+
+    /// <summary>
     /// If it is on, points it at the program now running, so an update or a move does not leave it starting nothing.
     /// Only a program called <paramref name="programName"/> counts: a copy run through another host (such as dotnet.exe) is left alone.
     /// </summary>

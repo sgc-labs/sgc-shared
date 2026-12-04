@@ -109,4 +109,110 @@ public sealed class StartWithWindowsTests : IDisposable
         Assert.Throws<ArgumentException>(() => s.Set(on: true, string.Empty));
         Assert.False(s.IsOn());
     }
+
+    // The removal by the installer (issue #310): a key of the test's own stands for HKEY_USERS, one subkey per account, as Windows loads them.
+    private const string Removed = @"C:\Program Files\PuddleJumper\current\PuddleJumper.App.exe";
+
+    private string Users => _key + @"\Users";
+
+    private void Account(string sid, string? value, object? data = null, RegistryValueKind kind = RegistryValueKind.String, byte? approvedFlag = null)
+    {
+        using RegistryKey run = Registry.CurrentUser.CreateSubKey(Users + @"\" + sid + @"\" + StartWithWindows.RunKeyPath);
+        if (value is not null) { run.SetValue(value, data ?? StartWithWindows.CommandFor(Removed), kind); }
+        run.SetValue("SomethingElse", StartWithWindows.CommandFor(Removed));   // another app's value, even one naming the same program, is never touched
+        if (approvedFlag is byte flag)
+        {
+            using RegistryKey approved = Registry.CurrentUser.CreateSubKey(Users + @"\" + sid + @"\" + StartWithWindows.ApprovedKeyPath);
+            approved.SetValue(value ?? "PjTest", new byte[] { flag, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, RegistryValueKind.Binary);
+        }
+    }
+
+    private object? Read(string sid, string path, string name)
+    {
+        using RegistryKey? key = Registry.CurrentUser.OpenSubKey(Users + @"\" + sid + @"\" + path);
+        return key?.GetValue(name);
+    }
+
+    private int Sweep(string exe = Removed)
+    {
+        using RegistryKey users = Registry.CurrentUser.OpenSubKey(Users, writable: true)!;
+        return StartWithWindows.RemoveFromLoadedAccounts("PjTest", exe, users);
+    }
+
+    [Fact]
+    public void TheRemovalTakesTheValueFromEverySignedInAccountWhereItStartsTheRemovedProgramWithWindowsSwitch()
+    {
+        Account("S-1-5-21-1-2-3-1001", "PjTest", approvedFlag: 0x03);   // the person removing it, who had also switched it off in Task Manager
+        Account("S-1-5-21-1-2-3-1002", "PjTest", "\"c:\\program files\\puddlejumper\\CURRENT\\PuddleJumper.App.exe\" --tray");   // another account, another spelling
+        Account("S-1-12-1-11-22-33-44", "PjTest", "\"" + Removed + "\"", RegistryValueKind.ExpandString);   // a work account's kind of SID
+        Assert.Equal(3, Sweep());
+        foreach (string sid in new[] { "S-1-5-21-1-2-3-1001", "S-1-5-21-1-2-3-1002", "S-1-12-1-11-22-33-44" })
+        {
+            Assert.Null(Read(sid, StartWithWindows.RunKeyPath, "PjTest"));
+            Assert.NotNull(Read(sid, StartWithWindows.RunKeyPath, "SomethingElse"));
+        }
+        Assert.Null(Read("S-1-5-21-1-2-3-1001", StartWithWindows.ApprovedKeyPath, "PjTest"));
+    }
+
+    [Theory]
+    [InlineData("\"C:\\Program Files\\PuddleJumper\\other\\PuddleJumper.App.exe\" --tray")]   // another copy's program
+    [InlineData("\"C:\\Program Files\\PuddleJumper\\current\\PuddleJumper.App.exe.bak\" --tray")]
+    [InlineData("C:\\Program Files\\PuddleJumper\\current\\PuddleJumper.App.exe --tray")]   // not as the app writes it
+    [InlineData("\"C:\\Program Files\\PuddleJumper\\current\\PuddleJumper.App.exe\"x --tray")]
+    [InlineData("\"PuddleJumper.App.exe\" --tray")]
+    [InlineData("\"C:\\Program Files\\PuddleJumper\\current\\PuddleJumper.App.exe")]
+    [InlineData("")]
+    public void AValueThatDoesNotStartExactlyTheRemovedProgramIsLeftAlone(string command)
+    {
+        Account("S-1-5-21-1-2-3-1001", "PjTest", command, approvedFlag: 0x03);
+        Assert.Equal(0, Sweep());
+        Assert.Equal(command, Read("S-1-5-21-1-2-3-1001", StartWithWindows.RunKeyPath, "PjTest"));
+        Assert.NotNull(Read("S-1-5-21-1-2-3-1001", StartWithWindows.ApprovedKeyPath, "PjTest"));
+    }
+
+    [Theory]
+    [InlineData("string")]
+    [InlineData("13-bytes")]
+    [InlineData("11-bytes")]
+    public void AValueBesideItUnderWindowsSwitchesNameIsTakenOnlyWhenItIsWhatWindowsWritesThere(string kind)
+    {
+        // The Run value goes (it starts the removed program); a value of the same name under StartupApproved\Run that is not Windows' own switch
+        // (binary, 12 bytes) stays, so the system can be led to delete nothing there but that switch.
+        Account("S-1-5-21-1-2-3-1001", "PjTest");
+        using (RegistryKey approved = Registry.CurrentUser.CreateSubKey(Users + @"\S-1-5-21-1-2-3-1001\" + StartWithWindows.ApprovedKeyPath))
+        {
+            switch (kind)
+            {
+                case "string": approved.SetValue("PjTest", "not a switch"); break;
+                case "13-bytes": approved.SetValue("PjTest", new byte[13], RegistryValueKind.Binary); break;
+                default: approved.SetValue("PjTest", new byte[11], RegistryValueKind.Binary); break;
+            }
+        }
+        Assert.Equal(1, Sweep());
+        Assert.Null(Read("S-1-5-21-1-2-3-1001", StartWithWindows.RunKeyPath, "PjTest"));
+        Assert.NotNull(Read("S-1-5-21-1-2-3-1001", StartWithWindows.ApprovedKeyPath, "PjTest"));
+    }
+
+    [Fact]
+    public void APathWithATrailingDotIsTheSameProgramToWindowsSoItsValueIsTakenToo()
+    {
+        // Windows drops a trailing dot from a file name when it opens it, so "...PuddleJumper.App.exe." starts the removed program: it is taken.
+        Account("S-1-5-21-1-2-3-1001", "PjTest", "\"" + Removed + ".\" --tray");
+        Assert.Equal(1, Sweep());
+        Assert.Null(Read("S-1-5-21-1-2-3-1001", StartWithWindows.RunKeyPath, "PjTest"));
+    }
+
+    [Fact]
+    public void ValuesOfAnotherKindAccountsWithoutTheKeyAndAccountsFileTypesAreLeftAloneAndNothingThrows()
+    {
+        Account("S-1-5-21-1-2-3-1001", "PjTest", System.Text.Encoding.Unicode.GetBytes(StartWithWindows.CommandFor(Removed)), RegistryValueKind.Binary);
+        Account("S-1-5-21-1-2-3-1002_Classes", "PjTest");   // an account's file types: not its own keys
+        Account("S-1-5-21-1-2-3-1003", value: null);
+        using (RegistryKey _ = Registry.CurrentUser.CreateSubKey(Users + @"\.DEFAULT")) { }
+        Assert.Equal(0, Sweep());
+        Assert.IsType<byte[]>(Read("S-1-5-21-1-2-3-1001", StartWithWindows.RunKeyPath, "PjTest"));
+        Assert.NotNull(Read("S-1-5-21-1-2-3-1002_Classes", StartWithWindows.RunKeyPath, "PjTest"));
+        Assert.Equal(0, Sweep(@"relative\PuddleJumper.App.exe"));   // a path that is not a full one names nothing
+        Assert.Equal(0, Sweep(string.Empty));
+    }
 }
