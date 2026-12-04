@@ -289,12 +289,16 @@ public sealed class StatTile : HeaderedContentControl
     }
 
     private FigureFit? _fit;
+    private bool _ownsToolTip;
+    private bool _consumerFocus;
+    private bool _asked;
 
     /// <summary>Creates the tile.</summary>
     public StatTile()
     {
         Loaded += (_, _) => ShowWholeFigure();
         SizeChanged += (_, _) => ShowWholeFigure();
+        LostKeyboardFocus += (_, e) => { if (ReferenceEquals(e.OldFocus, this)) { ShowWholeFigure(losingFocus: true); } };   // a tab stop kept for the person who was on it ends when they leave
         ToolTipService.SetShowsToolTipOnKeyboardFocus(this, true);
     }
 
@@ -310,20 +314,30 @@ public sealed class StatTile : HeaderedContentControl
     protected override void OnContentChanged(object oldContent, object newContent)
     {
         base.OnContentChanged(oldContent, newContent);
-        _ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, ShowWholeFigure);   // after the new figure has been laid out: whether it is cut is known only then
+        _ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => ShowWholeFigure());   // after the new figure has been laid out: whether it is cut is known only then
     }
 
     /// <summary>
     /// A figure that does not fit even at its smallest size is cut short with an ellipsis ("123,45…" could be read as a smaller number), so while it is cut the tile shows
     /// the whole figure in a tooltip, for the pointer and for the keyboard (the tile is a tab stop exactly then, as a scroll area is only while there is more to scroll to).
-    /// While the figure is whole it is neither.
+    /// While the figure is whole it is neither, except that a person who has the keyboard on the tile when its figure stops being cut keeps it there until they leave (taking it away would lose their
+    /// place without a word). A tooltip, <see cref="UIElement.Focusable"/> or <see cref="Control.IsTabStop"/> that the app set itself is the app's: the tile only manages what it set.
     /// </summary>
-    private void ShowWholeFigure()
+    private void ShowWholeFigure(bool losingFocus = false)
     {
+        if (!_asked)
+        {
+            _asked = true;   // the first time is after the XAML has been read: a value set then, and not by the tile, is the app's
+            _consumerFocus = DependencyPropertyHelper.GetValueSource(this, FocusableProperty).BaseValueSource == BaseValueSource.Local
+                || DependencyPropertyHelper.GetValueSource(this, IsTabStopProperty).BaseValueSource == BaseValueSource.Local;
+        }
         bool cut = _fit is { IsCut: true };
-        ToolTip = cut ? Content?.ToString() : null;
-        Focusable = cut;
-        IsTabStop = cut;
+        if (cut && (ToolTip is null || _ownsToolTip)) { ToolTip = Content?.ToString(); _ownsToolTip = true; }
+        else if (!cut && _ownsToolTip) { ToolTip = null; _ownsToolTip = false; }
+        if (_consumerFocus) { return; }
+        bool reachable = cut || (IsKeyboardFocused && !losingFocus);
+        Focusable = reachable;
+        IsTabStop = reachable;
     }
 
     /// <inheritdoc />

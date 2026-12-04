@@ -355,6 +355,8 @@ public sealed class ElevatedLauncherTests
         // (Puddle Jumper's PjAboutSupportReportTests)
         Assert.Contains("record for troubleshooting from About", ElevatedRunner.NotAllPutBack, StringComparison.Ordinal);
         Assert.Contains("record for troubleshooting from About", ElevatedRunner.StoppedNotAllPutBack, StringComparison.Ordinal);
+        Assert.Contains("record for troubleshooting from About", ElevatedRunner.CouldNotGoAhead, StringComparison.Ordinal);
+        Assert.Equal("if it happens again, save a record for troubleshooting from About.", ElevatedRunner.TroubleshootingAdvice);
     }
 
     [Fact]

@@ -47,6 +47,8 @@ public sealed class ElevatedFlowTests
         Assert.False(flow.Result.Result.Undone);                              // so it is not said to have been put back, and the window says it may be only part done
         Assert.DoesNotContain("nothing was changed", flow.Result.Result.Reason, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("secret", flow.Result.Result.Reason, StringComparison.Ordinal);   // the exception's own words never reach the person
+        Assert.Contains("save a record for troubleshooting from About", flow.Result.Result.Reason, StringComparison.Ordinal);   // the name of the button About really has
+        Assert.DoesNotContain("support report", flow.Result.Result.Reason, StringComparison.OrdinalIgnoreCase);                 // which is not a button
     });
 
     [Fact]

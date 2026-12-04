@@ -68,7 +68,7 @@ internal sealed class ScreenFollower
         window.Loaded += (_, _) => Settle();
         window.LocationChanged += (_, _) => Refit(force: false);   // another screen: another area (a move within one screen changes nothing)
         window.DpiChanged += (_, _) => { Refit(force: true); Later(force: true); };   // and once more when Windows' own message is done: WPF sets its suggested rectangle in that message, and the size we set must be the last
-        window.StateChanged += (_, _) => { if (_window.WindowState != WindowState.Minimized) { Refit(force: _pending); } };   // shown again: what could not be done while it was away
+        window.StateChanged += (_, _) => OnStateChanged();   // shown again: what could not be done while it was away
         window.SizeChanged += (_, e) => { if (e.HeightChanged || e.WidthChanged) { Settle(); } };
         window.Closed += OnClosed;
         if (new WindowInteropHelper(window).Handle != IntPtr.Zero) { OnSourceInitialized(window, EventArgs.Empty); }
@@ -139,6 +139,18 @@ internal sealed class ScreenFollower
             if (_limits && _window.IsVisible) { ScrollAccess.KeepInView(_window, area); }
         }
         finally { _busy = false; }
+    }
+
+    /// <summary>
+    /// The window is shown again after being minimised (or changed state otherwise): a Size that was pending is done, and the Limit and the Place are done for what the window holds now,
+    /// because its content may have grown while it was away (a Learn more opened by a poll, a message) and nothing else would fit it then. (A drag is not ended here: dragging a maximised
+    /// window out of its maximum changes its state inside the move, and a fit then would resize the window under the person's hand.)
+    /// </summary>
+    private void OnStateChanged()
+    {
+        if (_window.WindowState == WindowState.Minimized) { return; }
+        Refit(force: _pending);
+        Settle();
     }
 
     /// <summary>The Limit and the Place, for a window whose size changed on its own (content that grew): the Size is the text's business, not the content's.</summary>
