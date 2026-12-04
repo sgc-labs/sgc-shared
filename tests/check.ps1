@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 SGC Labs contributors
 # check.ps1 - the routine before a push, in one go (issue #177), for Windows PowerShell 5.1:
-#   powershell -NoProfile -ExecutionPolicy Bypass -File tests\check.ps1 [-Ps] [-NoSmoke] [-Push] [-Visible]
+#   powershell -NoProfile -ExecutionPolicy Bypass -File tests\check.ps1 [-Ps] [-NoSmoke] [-Push] [-Visible] [-Quick]
 # The same script is in every repository (the one that holds everything, and after the split Midway, Puddle Jumper, MALP and the shared library, #208): it
 # runs the solution that is in the repository root, and each step that belongs to an app that is not in this repository says so and is skipped.
 # 1. builds and tests the solution (Midway.sln, PuddleJumper.sln, MALP.sln or Sgc.sln) with the user-level .NET SDK (the dotnet on PATH has none); that
@@ -9,8 +9,9 @@
 #    every assets\logo-<app> path of that app written anywhere in the repository exists. The solution holds one test
 #    project per app (Midway.App.Tests, PuddleJumper.App.Tests, MALP.App.Tests), the shared library's (Sgc.Core.Tests,
 #    Sgc.Shell.Tests) and the proxy's and Tor's cores' (PuddleJumper.Core.Tests, Midway.Tor.Tests); one line is printed for each;
-#    -Quick leaves out the tests marked Tier=Slow (matrix-heavy window checks and the real publishes, about half of the time of the full run) for a fast
-#    look while working; the default run and -Push always run the full set;
+#    -Quick leaves out the tests marked Tier=Slow (matrix-heavy window checks and the real publishes: 3 min 25 s instead of 5 min 44 s for the whole
+#    check when it was measured) for a fast look while working; the default run runs the full set, and -Quick together with -Push is turned off, with a line
+#    that says so, so a push always follows the full set; the names of failing tests are printed under the summary line;
 # 2. -Ps also runs tests\Test-Midway.ps1 (needed when a PowerShell file changed; only Midway's repository has it);
 # 3. smoke-runs each WPF app that has an exe: it must stay up for 6 seconds, then it is stopped
 #    (-NoSmoke skips this; a second copy of Puddle Jumper must exit by itself);
@@ -37,6 +38,8 @@ $ErrorActionPreference = 'Continue'   # git and gh write progress to stderr; eve
 $repo = Split-Path -Parent $PSScriptRoot
 $fail = 0
 function Say([bool]$ok, [string]$text) { if (-not $ok) { $script:fail++ }; ('{0}  {1}' -f $(if ($ok) { 'PASS' } else { 'FAIL' }), $text) }
+# a push must never follow the quick set, however the script was started (-Visible included): drop -Quick first of all, and from the arguments passed on
+if ($Quick -and $Push) { $Quick = $false; [void]$PSBoundParameters.Remove('Quick'); Say $true '-Quick is ignored with -Push: a push runs the full set' }
 function Push-Main {
     if ((& git rev-parse --abbrev-ref HEAD) -ne 'main') { Say $false 'not pushed: this is not the main branch'; return }
     $slug = ((& git remote get-url origin) -replace '^.*github\.com[:/]', '' -replace '\.git$', '').Trim()   # this repository's own: sgc-labs/Midway, sgc-labs/PuddleJumper, ...
@@ -52,9 +55,8 @@ function Push-Main {
 # all of it but the push on a desktop of its own (tests\Run-Hidden.ps1, #280): the windows the tests and the smoke runs open do not flash on the screen or
 # take the keyboard. -Visible runs it in view.
 if (-not $Visible) {
-    if ($Quick -and $Push) { Say $true '-Quick is ignored with -Push: a push runs the full set' }
     $powershell = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'
-    & $powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Run-Hidden.ps1') $powershell -NoProfile -ExecutionPolicy Bypass -File $PSCommandPath -Visible @($PSBoundParameters.Keys | Where-Object { $PSBoundParameters[$_] -and $_ -ne 'Push' -and -not ($_ -eq 'Quick' -and $Push) } | ForEach-Object { "-$_" })
+    & $powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Run-Hidden.ps1') $powershell -NoProfile -ExecutionPolicy Bypass -File $PSCommandPath -Visible @($PSBoundParameters.Keys | Where-Object { $PSBoundParameters[$_] -and $_ -ne 'Push' } | ForEach-Object { "-$_" })
     $fail = $LASTEXITCODE
     if ($Push) { Set-Location -LiteralPath $repo; if ($fail) { Say $false 'not pushed: something above failed' } else { Push-Main } }   # in view: git may ask to sign in
     exit $fail
@@ -68,12 +70,14 @@ if (-not (Test-Path -LiteralPath $dotnet)) { throw "No user-level .NET SDK at $d
 # -m:1: one test project at a time, as on GitHub: the window tests of the three apps and the library's, side by side, would starve each other's waits
 $sln = @(Get-ChildItem -LiteralPath $repo -Filter '*.sln' -File)
 if ($sln.Count -ne 1) { throw "Expected one solution (*.sln) in $repo, found $($sln.Count)." }
-# -Quick: all but Tier=Slow (the filter also keeps tests that have no Tier); -Push has already dropped -Quick above, so a push is never of the quick set
+# -Quick: all but Tier=Slow (the filter also keeps tests that have no Tier); -Quick and -Push never both reach here (dropped at the top), so a push is never of the quick set
 $tier = @(if ($Quick) { '--filter', 'Tier!=Slow' })
 $out = & $dotnet test $sln[0].FullName --nologo -m:1 @tier 2>&1
 $lines = @($out | ForEach-Object { [string]$_ })
 $summary = @($lines | Where-Object { $_ -match '^\s*(Passed|Failed)!\s' })
 foreach ($l in $summary) { Say ($l -match 'Passed!' -and $l -match 'Failed:\s+0,') ($l.Trim() -replace '\s+', ' ') }
+# the failing tests' names, which the summary line does not give ("  Failed Namespace.Class.Method [12 ms]"; the summary lines are "Failed!")
+foreach ($l in @($lines | Where-Object { $_ -match '^\s*Failed\s+[^!\s].*\[[^\]]*\]\s*$' } | Select-Object -First 30)) { '      ' + $l.Trim() }
 $errors = @($lines | Where-Object { $_ -match ' error [A-Z]+\d+' })
 if ($errors.Count) { Say $false "build: $($errors.Count) error line(s); first: $($errors[0].Trim())" }
 if (-not $summary.Count -and -not $errors.Count) { Say $false 'no test results found (the run was aborted?)' }
