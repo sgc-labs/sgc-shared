@@ -26,6 +26,21 @@
 # SgcPgp.cs built as a library, so GeoIpExtract verifies a Tor release with the same OpenPGP check (#185)
 !/tools/SgcPgpCheck/
 !/tools/SgcPgpCheck/**
+# the Claude API tools (#11); the key, the venv and the reports live in $HOME\.sgc-labs, never here
+!/tools/claude/
+/tools/claude/*
+!/tools/claude/README.md
+!/tools/claude/requirements.txt
+!/tools/claude/ClaudeTools.ps1
+!/tools/claude/Set-ClaudeKey.ps1
+!/tools/claude/Invoke-ClaudeReview.ps1
+!/tools/claude/Invoke-ClaudeBulk.ps1
+!/tools/claude/Invoke-ClaudeWorker.ps1
+!/tools/claude/check_key.py
+!/tools/claude/review.py
+!/tools/claude/bulk.py
+!/tools/claude/worker.py
+!/tools/claude/worker-rules.md
 
 !/tests/
 /tests/*
