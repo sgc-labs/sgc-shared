@@ -154,6 +154,63 @@ public sealed class BrandPolishTests
         }
     });
 
+    [Fact]
+    public void AFigureThatStopsBeingCutDoesNotTakeTheKeyboardFromAPersonWhoIsOnTheTileUntilTheyLeaveIt() => Sta.Run(() =>
+    {
+        using (TextScale.Force(225))
+        {
+            const string figure = "123,456,789,012";
+            StatTile stat = new() { Header = "Today", Content = figure, Detail = "connections", Width = 90 + 36 + 2 };
+            stat.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Stat");
+            Button other = new() { Content = "Other" };
+            StackPanel panel = new();
+            _ = panel.Children.Add(stat);
+            _ = panel.Children.Add(other);
+            Window window = new() { Content = panel, Width = 400, Height = 300, ShowInTaskbar = false };
+            BrandTheme.Use(window, BrandMode.Light);
+            Looks.ShowOutOfSight(window);
+            Assert.True(Sta.Until(() => stat.Focusable, TimeSpan.FromSeconds(5)), "the figure is cut, so the keyboard can reach the tile");
+            Assert.True(stat.Focus());
+            Assert.True(stat.IsKeyboardFocused, "the keyboard is on the tile");
+            stat.Content = "5";                                           // a shorter figure: no longer cut
+            Assert.True(Sta.Until(() => stat.ToolTip is null, TimeSpan.FromSeconds(5)));   // the tooltip goes at once
+            window.UpdateLayout();
+            Assert.True(stat.IsKeyboardFocused, "the person's place was not taken from them");
+            Assert.True(stat.Focusable && stat.IsTabStop);
+            _ = other.Focus();                                             // they leave
+            Assert.True(Sta.Until(() => !stat.Focusable && !stat.IsTabStop, TimeSpan.FromSeconds(5)), "once they have left, a whole figure is not a tab stop");
+            window.Close();
+        }
+    });
+
+    [Fact]
+    public void ATooltipOrFocusabilityTheAppSetOnATileIsTheAppsAndIsNotOverwritten() => Sta.Run(() =>
+    {
+        using (TextScale.Force(225))
+        {
+            StatTile stat = new() { Header = "Today", Content = "123,456,789,012", Detail = "connections", Width = 90 + 36 + 2, ToolTip = "Today's connections" };
+            stat.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Stat");
+            Window window = new() { Content = stat, Width = 400, Height = 300, ShowInTaskbar = false };
+            BrandTheme.Use(window, BrandMode.Light);
+            Looks.ShowOutOfSight(window);
+            Assert.True(Sta.Until(() => Find<FigureFit>(stat) is { IsCut: true }, TimeSpan.FromSeconds(5)));
+            stat.Content = "5";
+            stat.Content = "123,456,789,012";
+            window.UpdateLayout();
+            Assert.Equal("Today's connections", stat.ToolTip);            // not replaced by the figure, and not removed when it was whole
+            window.Close();
+            StatTile own = new() { Header = "Today", Content = "5", Detail = "connections", Focusable = true, IsTabStop = true };
+            own.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Stat");
+            Window w2 = new() { Content = own, Width = 400, Height = 300, ShowInTaskbar = false };
+            BrandTheme.Use(w2, BrandMode.Light);
+            Looks.ShowOutOfSight(w2);
+            w2.UpdateLayout();
+            Assert.True(Sta.Until(() => Find<FigureFit>(own) is not null, TimeSpan.FromSeconds(5)));
+            Assert.True(own.Focusable && own.IsTabStop, "a tile the app made focusable stays so while its figure is whole");
+            w2.Close();
+        }
+    });
+
     private static readonly int[] TextSizes = [100, 150, 225];
 
     [Fact]

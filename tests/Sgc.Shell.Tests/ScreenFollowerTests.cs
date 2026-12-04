@@ -404,6 +404,36 @@ public sealed class ScreenFollowerTests
         w.Close();
     });
 
+    [Fact]
+    public void AWindowThatGrewByItsContentWhileMinimisedIsHeldToItsScreenAndPutInViewWhenItIsShownAgain() => Sta.Run(() =>
+    {
+        // nothing about the screen or the text size changed meanwhile: only what the window holds (a Learn more opened by a poll, a message), so no Size is pending and the area is the same
+        using IDisposable area = ScrollAccess.UseWorkArea(_ => Big);
+        Border content = new() { Height = 300, Width = 400 };
+        Window w = new()
+        {
+            Content = content,
+            SizeToContent = SizeToContent.WidthAndHeight,
+            WindowStartupLocation = WindowStartupLocation.Manual,
+            ShowActivated = false,
+            Left = Big.Left + 100,
+            Top = Big.Bottom - 340,   // low on the screen: it fits now, and will not when it grows
+        };
+        ScrollAccess.FitToScreen(w);
+        w.Show();
+        w.UpdateLayout();
+        Assert.True(w.Top + w.ActualHeight <= Big.Bottom + 0.5, "it fits to begin with");
+        w.WindowState = WindowState.Minimized;
+        Assert.True(Sta.Until(() => w.WindowState == WindowState.Minimized));
+        content.Height = 700;
+        w.UpdateLayout();
+        w.WindowState = WindowState.Normal;
+        Assert.True(Sta.Until(() => w.WindowState == WindowState.Normal));
+        Assert.True(Sta.Until(() => { w.UpdateLayout(); return w.Top + w.ActualHeight <= Big.Bottom + 0.5 && w.ActualHeight >= 700 - 0.5; }, TimeSpan.FromSeconds(5)),
+            $"top {w.Top}, height {w.ActualHeight}, screen bottom {Big.Bottom}: it hangs below the screen's edge");
+        w.Close();
+    });
+
     // ---- the maximum the window was designed with ----
 
     [Fact]
