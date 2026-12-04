@@ -290,6 +290,28 @@ public sealed class ElevatedUninstallTests
         }
     }
 
+    private sealed class SlowEnder(TimeSpan takes) : IInstalledAppEnder
+    {
+        public int EndRunning(string appPath, TimeSpan limit)
+        {
+            Thread.Sleep(takes);
+            return 1;
+        }
+    }
+
+    [Fact]
+    public async Task TheWholeRunsTimeIsCountedFromBeforeTheAppIsEndedSoEndingItIsNeverExtraTime()
+    {
+        // Ending the app takes 2 s and the whole run may take 1 s: by the time the removal starts the time is up, so the helper does not wait the
+        // half second the removal needs. Counted from after the app was ended (the old way) it would have waited for it (issue #303).
+        TaskCompletionSource finished = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        ElevatedUninstallJob job = new(_ => new Op([], async ct => { await Task.Delay(TimeSpan.FromMilliseconds(500), ct); finished.TrySetResult(); }), () => false,
+            whole: TimeSpan.FromSeconds(1), appEnder: new SlowEnder(TimeSpan.FromSeconds(2)));
+        Assert.Equal(ElevatedHost.Worked, await RunAsync(Uninstall, new Env(), job));
+        Assert.False(finished.Task.IsCompleted, "the helper waited for the removal past the whole run's time, counting it from after the app was ended");
+        await finished.Task.WaitAsync(TimeSpan.FromSeconds(45));   // the removal it left behind still ends on its own
+    }
+
     [Fact]
     public async Task AnotherHelperAtWorkMeansTheAppIsNotEndedAndNothingIsChanged()
     {

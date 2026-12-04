@@ -120,12 +120,13 @@ public static partial class ElevatedEntry
                 log.Refused(SupportRefusal.Busy);   // another helper is at work: it is not interrupted, and nothing is changed
                 return ElevatedHost.Worked;
             }
+            Task wholeRun = Task.Delay(job.Whole, CancellationToken.None);   // counted from here, so ending the app is inside the whole run's time too (issue #303)
             job.EndApp(Path.Combine(folder, appExeName));   // first, before anything is removed: the lock is ours, so this is the one run that may; never throws
             Stopwatch took = Stopwatch.StartNew();
             IElevatedOperation operation = job.Operation(new UninstallDeadline(job.Waits));
             ElevatedRequest request = new(operation.Name, new Dictionary<string, JsonElement>(), Guid.NewGuid().ToString("D"));
             Task<ElevatedResult> run = Task.Run(() => ElevatedRunner.RunAsync(operation, request, _ => Task.CompletedTask, cancel, log), CancellationToken.None);
-            if (await Task.WhenAny(run, Task.Delay(job.Whole, CancellationToken.None)).ConfigureAwait(false) != run)
+            if (await Task.WhenAny(run, wholeRun).ConfigureAwait(false) != run)
             {
                 return ElevatedHost.Worked;   // out of time: the helper ends and the removal of the app goes on; what is left is what the person's own button removes
             }
