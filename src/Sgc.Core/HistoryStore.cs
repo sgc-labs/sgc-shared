@@ -339,7 +339,7 @@ public sealed partial class HistoryStore
         Dictionary<string, JsonElement> root = doc is null ? new(StringComparer.OrdinalIgnoreCase) : PsJson.Properties(doc.RootElement);
         root.TryGetValue("v", out JsonElement v);
         (bool is1, bool is2, string shown) = Version(v);
-        if (!is1 && !is2) { throw new InvalidDataException($"not a Midway history file Midway can read (version '{shown}')"); }
+        if (!is1 && !is2) { throw new InvalidDataException($"not a Chappa'ai history file Chappa'ai can read (version '{shown}')"); }
         long last = 0;
         if (is2 && root.TryGetValue("lastClient", out JsonElement lc))
         {
