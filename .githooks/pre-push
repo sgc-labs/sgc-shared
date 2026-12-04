@@ -1,0 +1,46 @@
+#!/bin/sh
+# Stops a push to main unless the full local check passed on that exact commit (issue #322).
+# tests\check.ps1 -Ps -Publish writes a stamp, <git common dir>\sgc-check\passed\<full commit id>, only when every step passed
+# on a clean tree. A push that changes only docs (docs\, *.md, design-inbox) and whose tip says [skip ci] needs none.
+# Other branches, tags and deleting a branch are not gated. Plain POSIX sh; calls git only.
+zero=0000000000000000000000000000000000000000
+cmd='powershell -NoProfile -ExecutionPolicy Bypass -File tests\check.ps1 -Ps -Publish'
+common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || common=$(git rev-parse --git-common-dir)
+bad=0
+
+docs_only() {   # every commit in the range changes only docs
+    range_base=$1
+    tip=$2
+    if [ "$range_base" = "$zero" ]; then
+        commits=$(git rev-list "$tip" --not --remotes 2>/dev/null) || return 1
+    else
+        commits=$(git rev-list "$range_base..$tip" 2>/dev/null) || return 1   # a tip the remote does not descend from: not docs-only
+    fi
+    for c in $commits; do
+        files=$(git -c core.quotepath=off diff-tree --root -m -r --no-commit-id --name-only "$c") || return 1
+        old_ifs=$IFS
+        IFS='
+'
+        for f in $files; do
+            case $f in
+                docs/*|*.md|design-inbox|design-inbox/*) ;;
+                *) IFS=$old_ifs; return 1 ;;
+            esac
+        done
+        IFS=$old_ifs
+    done
+    return 0
+}
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+    [ "$remote_ref" = "refs/heads/main" ] || continue
+    [ "$local_sha" = "$zero" ] && continue          # deleting the branch
+    [ "$local_sha" = "$remote_sha" ] && continue    # nothing new
+    [ -f "$common/sgc-check/passed/$local_sha" ] && continue
+    if git log -1 --format=%B "$local_sha" 2>/dev/null | grep -qF '[skip ci]' && docs_only "$remote_sha" "$local_sha"; then
+        continue
+    fi
+    echo "pre-push: refused: no passing full check on $local_sha. Run '$cmd' on it, then push again." >&2
+    bad=1
+done
+exit $bad
