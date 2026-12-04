@@ -6,8 +6,9 @@ using Sgc.Shell.Design;
 namespace Sgc.Shell;
 
 /// <summary>
-/// Keeps a view that draws in Windows' own colours up to date when Windows changes them (issue #290). A drawing holds the colours it was made with, and Windows changing
-/// from one contrast theme to another changes no property of the view, so nothing would draw it again.
+/// Keeps a view that draws in Windows' own colours up to date when Windows changes them (issue #290). A drawing holds the colours it was made with. When Windows moves
+/// its colours and the view's text colour does not change (a colour set on the view itself, or a theme with the same text colour), no property of the view changes, so
+/// nothing would draw it again.
 /// </summary>
 internal static class ColourFollower
 {

@@ -377,6 +377,26 @@ public sealed class HistoryViewsTests
     });
 
     [Fact]
+    public void ALightToDarkSwitchUnderAnOpenCalendarKeepsTheKeyboardOnItsDay() => Sta.Run(() =>
+    {
+        using IDisposable normal = Contrast.Force(false);
+        CalendarView cal = Calendar(Brushes.Black);
+        cal.Show(2026, 11);
+        Window w = Shown(cal);
+        Looks.Settle(w);
+        Control day = cal.Days[19];
+        Assert.True(day.Focus() || FocusManager.GetFocusedElement(w) == day);
+        Assert.Equal(HistoryPalette.Resolve(Colors.Black, false).Shade(4), Day(day).Back);
+
+        cal.Foreground = Brushes.White;   // the window went dark: a look's text colour changes this way on every switch
+        Assert.Same(day, cal.Days[19]);                                  // the same day, not one made in its place
+        Assert.Same(day, FocusManager.GetFocusedElement(w));
+        Assert.Equal(HistoryPalette.Resolve(Colors.White, false).Shade(4), Day(day).Back);
+        w.Close();
+        Looks.Settle(w);
+    });
+
+    [Fact]
     public void ShowingBeforeSettingASourceIsRefused() => Sta.Run(() =>
         Assert.Throws<InvalidOperationException>(() => new CalendarView().Show(2026, 11)));
 
