@@ -7,7 +7,7 @@ using Sgc.Core;
 namespace Sgc.Core.Tests;
 
 /// <summary>
-/// The settings assertions of tests\Test-Midway.ps1 (file-only keys, an unparseable file, typed
+/// The settings assertions of tests\Test-Chappaai.ps1 (file-only keys, an unparseable file, typed
 /// load, the temp-file save, a failed save), against a sample table of defaults: each app
 /// declares its own.
 /// </summary>

@@ -77,7 +77,7 @@ public sealed class ScreenLimitsTests
     /// </summary>
     private static readonly string[] NotSizeDependent =
     [
-        "Midway.App.Tests/XamlWarmUp.cs",
+        "Chappaai.App.Tests/XamlWarmUp.cs",
         "PuddleJumper.App.Tests/AccessibleNamesTests.cs",
         "PuddleJumper.App.Tests/AppLookHost.cs",
         "PuddleJumper.App.Tests/ConfirmWindowTests.cs",

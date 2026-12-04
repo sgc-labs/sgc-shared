@@ -20,7 +20,7 @@
     <!-- The shared libraries (Sgc.*, PuddleJumper.Core) and the Snowflake proxy they set up belong to no one app, so they say SGC Labs (#318);
          Midway's own projects say Midway until its rename (part 2 of #318), and MALP's say MALP -->
     <Product>SGC Labs</Product>
-    <Product Condition="$(MSBuildProjectName.StartsWith('Midway.'))">Midway</Product>
+    <Product Condition="$(MSBuildProjectName.StartsWith('Chappaai.'))">Midway</Product>
     <Product Condition="$(MSBuildProjectName.StartsWith('MALP.'))">MALP</Product>
     <!-- Puddle Jumper's helper says so too (src\Sgc.Elevated.props reads Product); in Puddle Jumper's own repository this file says Puddle Jumper for everything -->
     <Product Condition="'$(MSBuildProjectName)' == 'PuddleJumper.Elevated'">Puddle Jumper</Product>

@@ -13,8 +13,8 @@ public sealed class AssetOwnershipRulesTests
     public void TheSharedLibraryHoldsNoAppsMark() => AssetOwnershipRules.AssertTheLibraryNamesNoAppsAssets("src/Sgc.Core", "src/Sgc.Shell", "tests/Sgc.Core.Tests", "tests/Sgc.Shell.Tests", "tests/Sgc.TestSupport");
 
     [Theory]
-    [InlineData(@"<Resource Include=""..\..\assets\logo-midway\Midway.ico"" />", "midway", "assets/logo-midway/Midway.ico")]
-    [InlineData("'assets/logo-midway/lockup*.svg'", "midway", "assets/logo-midway")]
+    [InlineData(@"<Resource Include=""..\..\assets\logo-chappaai\Chappaai.ico"" />", "chappaai", "assets/logo-chappaai/Chappaai.ico")]
+    [InlineData("'assets/logo-chappaai/lockup*.svg'", "chappaai", "assets/logo-chappaai")]
     [InlineData(@"in assets\logo-pj\png\icon-32.png.", "pj", "assets/logo-pj/png/icon-32.png")]
     [InlineData(@"assets\logo-<name>\png", "", "")]
     public void AssetPathsAreFoundAsWrittenAndWildcardsStopThem(string text, string app, string path)

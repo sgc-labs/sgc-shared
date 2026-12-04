@@ -6,7 +6,7 @@ namespace Sgc.Core;
 
 /// <summary>
 /// The text helpers both apps share. Ports the PowerShell functions Convert-Rate, Format-Rate,
-/// Format-RateFine, Format-Total, Format-Minutes and Format-Count from Midway.ps1. Numbers are
+/// Format-RateFine, Format-Total, Format-Minutes and Format-Count from Chappaai.ps1. Numbers are
 /// written in the current culture, as PowerShell's -f operator does. Where the PowerShell reads
 /// the unit from its settings table, these take it as an argument.
 /// </summary>

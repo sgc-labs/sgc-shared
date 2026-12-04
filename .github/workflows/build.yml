@@ -8,11 +8,11 @@ name: Build
 # Windows minutes come out of the organisation's free allowance (issue #147), so a push or pull
 # request that changes only files nothing builds and no test checks one by one starts no run;
 # one that changes any other file as well still builds. Two checks scan every tracked file (the
-# personal-data step below and Test-Midway's old-name check): a push of only these paths skips
+# personal-data step below and Test-Chappaai's old-name check): a push of only these paths skips
 # them, and the next run that does start still catches anything, as they scan the whole tree. Tests read README.txt, README.md, THIRD-PARTY-NOTICES.md,
-# LICENSE, assets\logo-midway\mark.svg, assets\logo-midway\src\*.txt and every .ps1 under assets (the
-# copyright check), so none of those is listed. Midway.ico is not listed either: Midway.App
-# builds it in (assets\logo-midway\Midway.ico), so a change to it starts a run; the other apps'
+# LICENSE, assets\logo-chappaai\mark.svg, assets\logo-chappaai\src\*.txt and every .ps1 under assets (the
+# copyright check), so none of those is listed. Chappaai.ico is not listed either: Chappaai.App
+# builds it in (assets\logo-chappaai\Chappaai.ico), so a change to it starts a run; the other apps'
 # .ico files are not built into anything. Run it by hand (workflow_dispatch) at any time.
 on:
   push:
@@ -25,8 +25,8 @@ on:
       - 'assets/**/*.html'
       - 'assets/logo-malp/*.ico'
       - 'assets/logo-pj/*.ico'
-      - 'assets/logo-midway/lockup*.svg'
-      - 'assets/logo-midway/mark-*.svg'
+      - 'assets/logo-chappaai/lockup*.svg'
+      - 'assets/logo-chappaai/mark-*.svg'
       - 'assets/logo-malp/**/*.svg'
       - 'assets/logo-malp/src/**'
       - 'assets/logo-pj/**/*.svg'
@@ -66,17 +66,17 @@ jobs:
           global-json-file: global.json
 
       - name: Restore packages
-        run: dotnet restore Midway.sln
+        run: dotnet restore Chappaai.sln
 
       # Directory.Build.props already makes warnings errors (the restore step relies on that);
       # -warnaserror also covers any project that turns it off, MSBuild's own warnings and the
       # restore warnings the build repeats from project.assets.json
       - name: Build (warnings are errors)
-        run: dotnet build Midway.sln -c Release --no-restore -warnaserror
+        run: dotnet build Chappaai.sln -c Release --no-restore -warnaserror
 
       # One step for each test project, all in this one job (a second job would pay for a second Windows start-up), each at a time (-m:1):
       # the Puddle Jumper tests publish the whole app, and beside them the pipe tests starved on the two-core runner. A step that fails does not
-      # stop the next, so one run reports every project that fails; the lists of projects are the solution's (Midway.sln), and each app's
+      # stop the next, so one run reports every project that fails; the lists of projects are the solution's (Chappaai.sln), and each app's
       # repository will keep its own project's step and the library's.
       - name: Test Sgc.Core.Tests (the shared library)
         run: dotnet test tests\Sgc.Core.Tests\Sgc.Core.Tests.csproj -c Release --no-build -m:1 --logger trx --results-directory TestResults
@@ -89,33 +89,33 @@ jobs:
       - name: Test PuddleJumper.App.Tests (Puddle Jumper's program)
         if: ${{ !cancelled() }}
         run: dotnet test tests\PuddleJumper.App.Tests\PuddleJumper.App.Tests.csproj -c Release --no-build -m:1 --logger trx --results-directory TestResults
-      - name: Test Midway.Tor.Tests (Midway's Tor code)
+      - name: Test Chappaai.Tor.Tests (Midway's Tor code)
         if: ${{ !cancelled() }}
-        run: dotnet test tests\Midway.Tor.Tests\Midway.Tor.Tests.csproj -c Release --no-build -m:1 --logger trx --results-directory TestResults
-      - name: Test Midway.App.Tests (Midway's program)
+        run: dotnet test tests\Chappaai.Tor.Tests\Chappaai.Tor.Tests.csproj -c Release --no-build -m:1 --logger trx --results-directory TestResults
+      - name: Test Chappaai.App.Tests (Midway's program)
         if: ${{ !cancelled() }}
-        run: dotnet test tests\Midway.App.Tests\Midway.App.Tests.csproj -c Release --no-build -m:1 --logger trx --results-directory TestResults
+        run: dotnet test tests\Chappaai.App.Tests\Chappaai.App.Tests.csproj -c Release --no-build -m:1 --logger trx --results-directory TestResults
       - name: Test MALP.App.Tests (MALP's program)
         if: ${{ !cancelled() }}
         run: dotnet test tests\MALP.App.Tests\MALP.App.Tests.csproj -c Release --no-build -m:1 --logger trx --results-directory TestResults
 
-      # Windows PowerShell 5.1, the one Midway.ps1 runs in. The script's exit code is its
+      # Windows PowerShell 5.1, the one Chappaai.ps1 runs in. The script's exit code is its
       # number of failures, or 1 if it stopped early, and its summary line must say 0 failed.
       # cmd joins the error output to the rest, so the kept log has the error that stopped it
       # (in 5.1 PowerShell's own 2>&1 would turn each line into an error and stop this step).
-      # tests\Test-Midway.ps1 runs this step's body against stand-in scripts.
+      # tests\Test-Chappaai.ps1 runs this step's body against stand-in scripts.
       - name: Test the PowerShell app (Windows PowerShell 5.1)
         if: ${{ !cancelled() }}
         shell: powershell
         run: |
           New-Item -ItemType Directory -Force TestResults | Out-Null
-          cmd /c "powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests\Test-Midway.ps1 2>&1" | Tee-Object -FilePath TestResults\Test-Midway.log
+          cmd /c "powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests\Test-Chappaai.ps1 2>&1" | Tee-Object -FilePath TestResults\Test-Chappaai.log
           $code = $LASTEXITCODE
           # Tee-Object writes UTF-16 in 5.1; the kept copy is UTF-8, easier to open
-          (Get-Content TestResults\Test-Midway.log) | Set-Content -Encoding UTF8 TestResults\Test-Midway.log
-          $summary = Select-String -Path TestResults\Test-Midway.log -Pattern '^\d+ passed, (\d+) failed' | Select-Object -Last 1
-          if ($code -ne 0) { Write-Host "::error::Test-Midway.ps1 exited with $code (its number of failures, or 1 if it stopped early)"; exit 1 }
-          if (-not $summary -or $summary.Matches[0].Groups[1].Value -ne '0') { Write-Host '::error::Test-Midway.ps1 did not finish with 0 failed'; exit 1 }
+          (Get-Content TestResults\Test-Chappaai.log) | Set-Content -Encoding UTF8 TestResults\Test-Chappaai.log
+          $summary = Select-String -Path TestResults\Test-Chappaai.log -Pattern '^\d+ passed, (\d+) failed' | Select-Object -Last 1
+          if ($code -ne 0) { Write-Host "::error::Test-Chappaai.ps1 exited with $code (its number of failures, or 1 if it stopped early)"; exit 1 }
+          if (-not $summary -or $summary.Matches[0].Groups[1].Value -ne '0') { Write-Host '::error::Test-Chappaai.ps1 did not finish with 0 failed'; exit 1 }
 
       - name: Personal-data check (generic rules; the private list stays on the owner's PC)
         if: ${{ !cancelled() }}

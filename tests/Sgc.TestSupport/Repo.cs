@@ -11,7 +11,7 @@ namespace Sgc.TestSupport;
 /// </summary>
 public static class Repo
 {
-    /// <summary>The folder holding the solution (<c>*.sln</c>: Midway.sln, PuddleJumper.sln, MALP.sln or Sgc.sln), found by walking up from the test's own folder.</summary>
+    /// <summary>The folder holding the solution (<c>*.sln</c>: Chappaai.sln, PuddleJumper.sln, MALP.sln or Sgc.sln), found by walking up from the test's own folder.</summary>
     public static string Root { get; } = FindRoot();
 
     /// <summary>The shared library's folder: <c>lib\sgc-shared</c> in a repository that has it as a submodule, else the repository itself.</summary>

@@ -14,8 +14,8 @@
 !/templates/****
 !/.github/
 !/.github/**
-!/Midway.ps1
-!/Midway.vbs
+!/Chappaai.ps1
+!/Chappaai.vbs
 !/README.txt
 !/README.md
 !/LICENSE
@@ -29,8 +29,8 @@
 
 !/assets/
 /assets/*
-!/assets/logo-midway/
-!/assets/logo-midway/**
+!/assets/logo-chappaai/
+!/assets/logo-chappaai/**
 !/assets/logo-malp/
 !/assets/logo-malp/**
 !/assets/logo-pj/
@@ -45,9 +45,9 @@
 
 !/tools/
 /tools/*
-!/tools/MidwayAdmin.ps1
-!/tools/MidwayBridge.ps1
-!/tools/MidwayTorDownload.ps1
+!/tools/ChappaaiAdmin.ps1
+!/tools/ChappaaiBridge.ps1
+!/tools/ChappaaiTorDownload.ps1
 !/tools/Tor-Step1-EnableMetrics.ps1
 !/tools/Tor-Step2-LockDown.ps1
 !/tools/Backup-BridgeKeys.ps1
@@ -61,11 +61,11 @@
 !/tools/Tor-ControlPort.ps1
 !/tools/Tor-Reload.ps1
 !/tools/Set-StandbyNetwork.ps1
-!/tools/MidwayPgp.cs
+!/tools/SgcPgp.cs
 !/tools/tor-browser-developers.asc
-!/tools/Install-Midway.ps1
-!/tools/Uninstall-Midway.ps1
-!/tools/MidwaySnowflake.ps1
+!/tools/Install-Chappaai.ps1
+!/tools/Uninstall-Chappaai.ps1
+!/tools/ChappaaiSnowflake.ps1
 !/tools/Snowflake-Setup.ps1
 !/tools/Snowflake-Settings.ps1
 !/tools/Make-Icon.ps1
@@ -81,16 +81,16 @@
 !/tools/AboutCpu/**
 !/tools/GeoIpExtract/
 !/tools/GeoIpExtract/**
-# MidwayPgp.cs built as a library, so GeoIpExtract verifies a Tor release with the same OpenPGP check (#185)
-!/tools/MidwayPgpCheck/
-!/tools/MidwayPgpCheck/**
+# SgcPgp.cs built as a library, so GeoIpExtract verifies a Tor release with the same OpenPGP check (#185)
+!/tools/SgcPgpCheck/
+!/tools/SgcPgpCheck/**
 # the tool that packs Puddle Jumper's per-machine installer (docs/packaging-puddle-jumper.md): its source and the text the installer shows
 !/tools/PjPack/
 !/tools/PjPack/**
 
 !/tests/
 /tests/*
-!/tests/Test-Midway.ps1
+!/tests/Test-Chappaai.ps1
 !/tests/check.ps1
 !/tests/Run-Hidden.ps1
 !/tests/Run-ElevatedTests.ps1
@@ -99,18 +99,18 @@
 !/tests/Test-BridgeSetup.ps1
 !/tests/Test-SnowflakeSetup.ps1
 !/tests/PgpTestSigner.cs
-!/tests/Midway.PgpTestSigner/
-!/tests/Midway.PgpTestSigner/**
+!/tests/Sgc.PgpTestSigner/
+!/tests/Sgc.PgpTestSigner/**
 !/tests/Sgc.Core.Tests/
 !/tests/Sgc.Core.Tests/**
 !/tests/PuddleJumper.Core.Tests/
 !/tests/PuddleJumper.Core.Tests/**
-!/tests/Midway.Tor.Tests/
-!/tests/Midway.Tor.Tests/**
+!/tests/Chappaai.Tor.Tests/
+!/tests/Chappaai.Tor.Tests/**
 !/tests/Sgc.TestSupport/
 !/tests/Sgc.TestSupport/**
-!/tests/Midway.App.Tests/
-!/tests/Midway.App.Tests/**
+!/tests/Chappaai.App.Tests/
+!/tests/Chappaai.App.Tests/**
 !/tests/PuddleJumper.App.Tests/
 !/tests/PuddleJumper.App.Tests/**
 !/tests/MALP.App.Tests/
@@ -119,7 +119,7 @@
 !/tests/Sgc.Shell.Tests/**
 
 # the .exe (issue #40): the solution and its projects; build output never
-!/Midway.sln
+!/Chappaai.sln
 !/global.json
 !/Directory.Build.props
 !/src/

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 SGC Labs contributors
 // Test-only: makes throwaway OpenPGP v4 RSA keys and signatures, correct or deliberately wrong,
-// so tests\Test-Midway.ps1 can check that tools\MidwayPgp.cs accepts the right things and
+// so tests\Test-Chappaai.ps1 can check that tools\SgcPgp.cs accepts the right things and
 // refuses each wrong one. Never shipped.
 using System;
 using System.Collections.Generic;

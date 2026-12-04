@@ -8,7 +8,7 @@ namespace Sgc.Core;
 
 /// <summary>
 /// Issue #107: outages and connection quality in the CSV export and in Copy as text, for a
-/// complaint to a provider. Extends Export-HistoryCsv and Get-HistoryText of Midway.ps1 the same
+/// complaint to a provider. Extends Export-HistoryCsv and Get-HistoryText of Chappaai.ps1 the same
 /// way: CSV numbers and dates in the invariant culture only (nothing can be read as a formula),
 /// empty where nothing was recorded; text in the current culture with en-AU dates.
 /// <para>
@@ -271,7 +271,7 @@ public static partial class QualityExport
 
     /// <summary>
     /// What may not go into a CSV cell: anything but ASCII letters, either case, and spaces (the
-    /// stored kinds are only those): what Midway.ps1 keeps when it saves the outages with
+    /// stored kinds are only those): what Chappaai.ps1 keeps when it saves the outages with
     /// -replace '[^a-z ]', since PowerShell's -replace ignores case.
     /// </summary>
     [GeneratedRegex("[^A-Za-z ]")]

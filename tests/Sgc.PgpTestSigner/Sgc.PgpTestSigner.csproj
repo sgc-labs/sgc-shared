@@ -1,12 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- tests\PgpTestSigner.cs (made-up OpenPGP keys and signatures, correct or deliberately wrong, for tests\Test-Midway.ps1) compiled as it
+  <!-- tests\PgpTestSigner.cs (made-up OpenPGP keys and signatures, correct or deliberately wrong, for tests\Test-Chappaai.ps1) compiled as it
        is, so the C# tests of the Tor release check (#185) sign with the same code. It stays in the older C# Windows PowerShell 5.1
        compiles, so the nullable and style rules the rest of the solution has are not applied. Test-only, never shipped. -->
   <PropertyGroup>
     <OutputType>Library</OutputType>
     <RootNamespace>PgpTestSignerLib</RootNamespace>
-    <AssemblyName>Midway.PgpTestSigner</AssemblyName>
+    <AssemblyName>Sgc.PgpTestSigner</AssemblyName>
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <AnalysisLevel>none</AnalysisLevel>

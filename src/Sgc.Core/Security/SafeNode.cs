@@ -31,7 +31,7 @@ public enum SafeAccess : uint
 public readonly record struct SafeEntry(string Name, bool IsDirectory, bool IsLink);
 
 /// <summary>
-/// A file or folder held open by handle (MidwayNode in MidwayAdmin.ps1). It was not a link, and for
+/// A file or folder held open by handle (MidwayNode in ChappaaiAdmin.ps1). It was not a link, and for
 /// a file had one name only, when it was opened. Dispose it when done.
 /// </summary>
 public sealed class SafeNode : IDisposable

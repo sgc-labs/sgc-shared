@@ -9,7 +9,7 @@ namespace Sgc.Core;
 /// <summary>
 /// An app's settings: a table of named values kept as a flat JSON object (settings.json). Ports
 /// the $script:Cfg table and the PowerShell functions ConvertTo-CfgValue, Read-CfgFile, Load-Cfg,
-/// Sync-FileOnlyKeys and Save-Cfg from Midway.ps1. Each app declares its own keys and defaults;
+/// Sync-FileOnlyKeys and Save-Cfg from Chappaai.ps1. Each app declares its own keys and defaults;
 /// this class knows none of them. Keys are matched without regard to case, as a PowerShell
 /// hashtable does. Keys in the file that the app did not declare are not loaded, and are gone
 /// after the next save.

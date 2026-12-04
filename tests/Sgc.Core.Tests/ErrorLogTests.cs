@@ -7,8 +7,8 @@ using Sgc.Core;
 namespace Sgc.Core.Tests;
 
 /// <summary>
-/// errors.log as Write-ErrorLog in Midway.ps1 writes it (the "Error log" assertions of
-/// tests\Test-Midway.ps1, and more): the line, once a minute for each place, the 256 KB limit,
+/// errors.log as Write-ErrorLog in Chappaai.ps1 writes it (the "Error log" assertions of
+/// tests\Test-Chappaai.ps1, and more): the line, once a minute for each place, the 256 KB limit,
 /// the byte order mark Add-Content -Encoding UTF8 writes, and never throwing. Every test writes
 /// in a folder of its own under the temp folder, never in %APPDATA%.
 /// </summary>

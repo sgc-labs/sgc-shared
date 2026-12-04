@@ -6,7 +6,7 @@ using Sgc.Core;
 namespace Sgc.Core.Tests;
 
 /// <summary>
-/// The assertions of tests\Test-Midway.ps1 'Monthly data allowance (issue #49)', and Format-Scale and
+/// The assertions of tests\Test-Chappaai.ps1 'Monthly data allowance (issue #49)', and Format-Scale and
 /// Get-NiceMax from 'Formatting'.
 /// </summary>
 public sealed class AllowanceTests : IDisposable

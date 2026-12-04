@@ -8,7 +8,7 @@ using Sgc.Core;
 namespace Sgc.Core.Tests;
 
 /// <summary>
-/// The history assertions of tests\Test-Midway.ps1: 'History', 'History: clients and relays
+/// The history assertions of tests\Test-Chappaai.ps1: 'History', 'History: clients and relays
 /// (issue #68)', the uptime slot (issue #72) and the latency probes (issue #55).
 /// </summary>
 public sealed class HistoryStoreTests : IDisposable

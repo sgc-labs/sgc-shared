@@ -38,7 +38,7 @@ public sealed class CalendarMonth
     public const int BandCount = 4;
 
     /// <summary>
-    /// How long the outage log keeps outages (Add-Outage in Midway.ps1 drops those that ended more than
+    /// How long the outage log keeps outages (Add-Outage in Chappaai.ps1 drops those that ended more than
     /// this many days before the last one was added). So only the days after today less this many are
     /// whole in the log; the day this many days back may have lost its earlier outages.
     /// </summary>

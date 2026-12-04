@@ -6,7 +6,7 @@ using System.Security.Principal;
 namespace Sgc.Core;
 
 /// <summary>
-/// Test-AdminOnly and New-AdminDirectory from tools\MidwayAdmin.ps1 (security invariant 1): whether a
+/// Test-AdminOnly and New-AdminDirectory from tools\ChappaaiAdmin.ps1 (security invariant 1): whether a
 /// folder or file can be changed by administrators and SYSTEM only, and making a folder that way.
 /// Everything is read through a handle that refuses links (invariant 2), never by path alone.
 /// </summary>

@@ -6,7 +6,7 @@ namespace Sgc.Core;
 
 /// <summary>
 /// Formats and parses numbers the way Windows PowerShell 5.1 (.NET Framework) does, so the ported
-/// <c>-f</c> and <c>AppendFormat</c> calls of Midway.ps1 give the same text on .NET 10. No PowerShell
+/// <c>-f</c> and <c>AppendFormat</c> calls of Chappaai.ps1 give the same text on .NET 10. No PowerShell
 /// function of its own: it stands in for the runtime underneath them.
 /// </summary>
 internal static class FrameworkNumber

@@ -4,11 +4,11 @@
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tests\check.ps1 [-Ps] [-NoSmoke] [-Push] [-Visible] [-Quick] [-EmulateAll]
 # The same script is in every repository (the one that holds everything, and after the split Midway, Puddle Jumper, MALP and the shared library, #208): it
 # runs the solution that is in the repository root, and each step that belongs to an app that is not in this repository says so and is skipped.
-# 1. builds and tests the solution (Midway.sln, PuddleJumper.sln, MALP.sln or Sgc.sln) with the user-level .NET SDK (the dotnet on PATH has none); that
+# 1. builds and tests the solution (Chappaai.sln, PuddleJumper.sln, MALP.sln or Sgc.sln) with the user-level .NET SDK (the dotnet on PATH has none); that
 #    includes the apps' AssetOwnershipTests (#175): a project names only its own app's assets folder, and
 #    every assets\logo-<app> path of that app written anywhere in the repository exists. The solution holds one test
-#    project per app (Midway.App.Tests, PuddleJumper.App.Tests, MALP.App.Tests), the shared library's (Sgc.Core.Tests,
-#    Sgc.Shell.Tests) and the proxy's and Tor's cores' (PuddleJumper.Core.Tests, Midway.Tor.Tests); one line is printed for each;
+#    project per app (Chappaai.App.Tests, PuddleJumper.App.Tests, MALP.App.Tests), the shared library's (Sgc.Core.Tests,
+#    Sgc.Shell.Tests) and the proxy's and Tor's cores' (PuddleJumper.Core.Tests, Chappaai.Tor.Tests); one line is printed for each;
 #    -Quick leaves out the tests marked Tier=Slow (matrix-heavy window checks and the real publishes: 3 min 25 s instead of 5 min 44 s for the whole
 #    check when it was measured) for a fast look while working; the default run runs the full set, and -Quick together with -Push is turned off, with a line
 #    that says so, so a push always follows the full set; the names of failing tests are printed under the summary line;
@@ -16,7 +16,7 @@
 #    runner emulated (SGC_EMULATE_SMALL_SCREEN=1, Sgc.TestSupport's ScreenLimits), on the build just made: a few seconds each, and a test that passes on a big monitor
 #    and fails on the runner shows here; -EmulateAll runs every test of the solution that way instead (5 minutes more for the whole set: the way to find a size-dependent
 #    test nobody marked);
-# 2. -Ps also runs tests\Test-Midway.ps1 (needed when a PowerShell file changed; only Midway's repository has it);
+# 2. -Ps also runs tests\Test-Chappaai.ps1 (needed when a PowerShell file changed; only Midway's repository has it);
 # 3. smoke-runs each WPF app that has an exe: it must stay up for 6 seconds, then it is stopped
 #    (-NoSmoke skips this; a second copy of Puddle Jumper must exit by itself);
 # 4. -Push pushes main, then checks that every pushed commit is Verified on GitHub;
@@ -104,11 +104,11 @@ if (-not $summarySmall.Count) { Say $false 'on the runner''s small screen, emula
 if ($linesSmall -match 'Test Run Aborted|test host process crashed') { Say $false 'a test run on the small screen was aborted' }
 
 # 2. PowerShell tests
-if ($Ps -and -not (Test-Path -LiteralPath (Join-Path $repo 'tests\Test-Midway.ps1'))) { Say $false 'Test-Midway.ps1: not in this repository (the Midway repository has it)' }
+if ($Ps -and -not (Test-Path -LiteralPath (Join-Path $repo 'tests\Test-Chappaai.ps1'))) { Say $false 'Test-Chappaai.ps1: not in this repository (the Midway repository has it)' }
 elseif ($Ps) {
-    $o = & (Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe') -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'tests\Test-Midway.ps1') 2>&1
+    $o = & (Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe') -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'tests\Test-Chappaai.ps1') 2>&1
     $last = ($o | ForEach-Object { [string]$_ } | Where-Object { $_ -match '\d+ passed, \d+ failed' } | Select-Object -Last 1)
-    Say ($LASTEXITCODE -eq 0) "Test-Midway.ps1: $last"
+    Say ($LASTEXITCODE -eq 0) "Test-Chappaai.ps1: $last"
     foreach ($l in @($o | ForEach-Object { [string]$_ } | Where-Object { $_ -match '^\s*FAIL\s' } | Select-Object -First 20)) { '      ' + $l.Trim() }
 }
 

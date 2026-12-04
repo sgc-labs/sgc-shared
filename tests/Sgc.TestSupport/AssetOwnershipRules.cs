@@ -7,7 +7,7 @@ using Xunit;
 namespace Sgc.TestSupport;
 
 /// <summary>
-/// Issue #175: every app keeps its logos and icon in its own folder (assets\logo-midway, logo-malp, logo-pj), so splitting the repository per app (#80)
+/// Issue #175: every app keeps its logos and icon in its own folder (assets\logo-chappaai, logo-malp, logo-pj), so splitting the repository per app (#80)
 /// takes each folder with its app and untangles nothing. The checks here keep it that way, and each app's tests (and the library's) run the ones
 /// that are theirs: a project may only name its own app's folder, every asset path an app owns that is written anywhere in the repository exists, and
 /// the shared library holds no app's mark.
@@ -32,7 +32,7 @@ public static partial class AssetOwnershipRules
 
     /// <summary>
     /// No project file (.csproj, .props, .targets) of this app names another app's assets, and no project file outside the app's own folders
-    /// (<paramref name="ownerFolders"/>, such as <c>src/Midway.App</c> and <c>tests/Midway.App.Tests</c>) names this app's, which is
+    /// (<paramref name="ownerFolders"/>, such as <c>src/Chappaai.App</c> and <c>tests/Chappaai.App.Tests</c>) names this app's, which is
     /// <c>assets\logo-<paramref name="app"/></c>. Run by every app, the three together say what a check of the whole repository said.
     /// </summary>
     public static void AssertProjectsOnlyNameTheirOwnAppsAssets(string app, params string[] ownerFolders)

@@ -23,7 +23,7 @@
        it belongs to: Product comes from the app's own Directory.Build.props, which also holds Company and Version, so every program of a build
        says the same product, company and version. Each app's own tests check its helper
        against its app: tests\PuddleJumper.App.Tests\PublishLayoutTests.cs (HelpersFilePropertiesNameTheAppTheyBelongTo, ThePublishedHelperSaysWhoItIsInItsFileProperties)
-       and tests\Midway.App.Tests\PublishSettingsTests.cs (TheHelpersFilePropertiesNameTheAppItBelongsTo). -->
+       and tests\Chappaai.App.Tests\PublishSettingsTests.cs (TheHelpersFilePropertiesNameTheAppItBelongsTo). -->
   <PropertyGroup>
     <AssemblyTitle>$(Product) setup helper</AssemblyTitle>
     <Description>The part of $(Product) that makes the few changes to this PC that need your approval. It has no window of its own.</Description>

@@ -53,7 +53,7 @@ public sealed record AllowanceStatus(double Used, double Limit, long Percent, Da
 }
 
 /// <summary>
-/// Ports Get-AllowancePeriod and Get-AllowanceStatus from Midway.ps1 (issue #49): a monthly data
+/// Ports Get-AllowancePeriod and Get-AllowanceStatus from Chappaai.ps1 (issue #49): a monthly data
 /// allowance counted from the usage history. Shared by both apps: the history's service slots
 /// (2 and 3) are what an app may leave out.
 /// </summary>

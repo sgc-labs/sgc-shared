@@ -14,7 +14,7 @@ namespace Sgc.Core;
 /// Save-History, Complete-HistorySave, Import-HistoryJson, Read-TextRetry, Load-History,
 /// Get-HistorySum, Get-History24h, Get-Peers24h, Get-Resp24h and Get-RespDayText, the
 /// $script:HistWrite block, and the clean-up of old temp files that follows Load-History, all
-/// from Midway.ps1. A file written by the PowerShell app loads and is written back the same.
+/// from Chappaai.ps1. A file written by the PowerShell app loads and is written back the same.
 /// <para>
 /// Day slots: 0 PC download, 1 PC upload, 2 and 3 the app's own service in and out (bytes);
 /// 4 most clients, 5 most peers; 6 seconds the service was up; then, only on days with probes,

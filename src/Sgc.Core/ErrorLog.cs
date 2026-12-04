@@ -8,7 +8,7 @@ namespace Sgc.Core;
 /// <summary>
 /// errors.log: where failures inside timers and handlers go, so they never take the window down
 /// but do not vanish either. Ports Write-ErrorLog and its $script:LastError and
-/// $script:ErrorLogAt from Midway.ps1, so the .exe and the widget write the same file the same way.
+/// $script:ErrorLogAt from Chappaai.ps1, so the .exe and the widget write the same file the same way.
 /// <para>
 /// Each failure is kept in <see cref="LastError"/> (for a tooltip), and written to errors.log in
 /// the app folder at most once a minute for each place it happens; places are matched without

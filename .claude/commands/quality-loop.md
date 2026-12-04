@@ -13,10 +13,10 @@ After building, run an iterative quality loop (max 4 passes):
      and getting zero errors.
    - If the project has no tests or no leak-check script, write them first
      (under `tests/` and `tools/`) and say so.
-   - Tests: `tests\check.ps1` (exit code = failures), with `-Ps` where the repository has `tests\Test-Midway.ps1`.
+   - Tests: `tests\check.ps1` (exit code = failures), with `-Ps` where the repository has `tests\Test-Chappaai.ps1`.
    - CPU/memory/leak check: `tools\Audit-App.ps1`, which writes `.audit\metrics.json`
      and `.audit\ui-snapshot.png`. For Midway:
-     `tools\Audit-App.ps1 -ExePath powershell.exe -ArgumentList '-NoProfile -ExecutionPolicy Bypass -File Midway.ps1' -WindowTitle Midway -WarmupSec 8 -SoakSec 120`
+     `tools\Audit-App.ps1 -ExePath powershell.exe -ArgumentList '-NoProfile -ExecutionPolicy Bypass -File Chappaai.ps1' -WindowTitle Midway -WarmupSec 8 -SoakSec 120`
      Stop any running Midway first so only one instance is measured.
 2. Dispatch `strict-reviewer` in a fresh subagent context (no fork). Give it only
    the target files, the check and profiler results, and how to reach the running

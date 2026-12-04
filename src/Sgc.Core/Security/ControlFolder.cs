@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 namespace Sgc.Core;
 
 /// <summary>
-/// New-ControlFolder and Use-ControlFolder from tools\MidwayAdmin.ps1 (issues #93 and #121): tor's control
+/// New-ControlFolder and Use-ControlFolder from tools\ChappaaiAdmin.ps1 (issues #93 and #121): tor's control
 /// cookie gets a folder of its own inside tor's data folder, openable by Administrators, SYSTEM and tor's own
 /// service identity only. (The data folder's own files are open to LocalService too, which tor's shutdown
 /// writes need, and so would be the cookie, and with it control of tor.)

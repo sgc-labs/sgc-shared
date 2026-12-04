@@ -7,21 +7,21 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{827E0CD3-B72
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Sgc.Core", "src\Sgc.Core\Sgc.Core.csproj", "{99F60D21-A8A0-4B55-B1D4-0BE83627A121}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Midway.App", "src\Midway.App\Midway.App.csproj", "{72F61088-6B65-48FE-B42B-8DE43DB02583}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Chappaai.App", "src\Chappaai.App\Chappaai.App.csproj", "{72F61088-6B65-48FE-B42B-8DE43DB02583}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MALP.App", "src\MALP.App\MALP.App.csproj", "{321CF83A-5560-4523-A95B-FC12F9B22692}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Midway.Elevated", "src\Midway.Elevated\Midway.Elevated.csproj", "{87D90B94-0F79-46C5-A0BA-DAB7874D4E70}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Chappaai.Elevated", "src\Chappaai.Elevated\Chappaai.Elevated.csproj", "{87D90B94-0F79-46C5-A0BA-DAB7874D4E70}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{0AB3BF05-4346-4AA6-1389-037BE0695223}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Sgc.Core.Tests", "tests\Sgc.Core.Tests\Sgc.Core.Tests.csproj", "{2042AA18-9737-41B7-B00D-422515E306E6}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Midway.Tor", "src\Midway.Tor\Midway.Tor.csproj", "{C269DD04-081F-4B60-83F9-677DE595C22E}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Chappaai.Tor", "src\Chappaai.Tor\Chappaai.Tor.csproj", "{C269DD04-081F-4B60-83F9-677DE595C22E}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Midway.Tor.Tests", "tests\Midway.Tor.Tests\Midway.Tor.Tests.csproj", "{8C50C2EE-030E-49CA-A5A4-9AA618E46618}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Chappaai.Tor.Tests", "tests\Chappaai.Tor.Tests\Chappaai.Tor.Tests.csproj", "{8C50C2EE-030E-49CA-A5A4-9AA618E46618}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Midway.App.Tests", "tests\Midway.App.Tests\Midway.App.Tests.csproj", "{8B56EBC1-2164-4B53-8E57-C2B99D818539}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Chappaai.App.Tests", "tests\Chappaai.App.Tests\Chappaai.App.Tests.csproj", "{8B56EBC1-2164-4B53-8E57-C2B99D818539}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tools", "tools", "{07C2787E-EAC7-C090-1BA3-A61EC2A24D84}"
 EndProject
@@ -39,9 +39,9 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GeoIpExtract", "tools\GeoIp
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PjPack", "tools\PjPack\PjPack.csproj", "{58EEF269-B6F5-47A6-9E9F-ED899289FF03}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MidwayPgpCheck", "tools\MidwayPgpCheck\MidwayPgpCheck.csproj", "{2BCEA8E8-D162-4359-BAAA-E694DD1E81B0}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SgcPgpCheck", "tools\SgcPgpCheck\SgcPgpCheck.csproj", "{2BCEA8E8-D162-4359-BAAA-E694DD1E81B0}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Midway.PgpTestSigner", "tests\Midway.PgpTestSigner\Midway.PgpTestSigner.csproj", "{E861DA5A-BABB-49BC-B87C-D8014D85A872}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Sgc.PgpTestSigner", "tests\Sgc.PgpTestSigner\Sgc.PgpTestSigner.csproj", "{E861DA5A-BABB-49BC-B87C-D8014D85A872}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PuddleJumper.Core", "src\PuddleJumper.Core\PuddleJumper.Core.csproj", "{C2296314-BA2B-48AC-BFE4-CE759F8761C0}"
 EndProject

@@ -38,7 +38,7 @@ public static partial class ElevatedHelperProject
             // and no references of its own beyond its own app's core (the proxy's operations live in PuddleJumper.Core, the shared runner in Sgc.Core, which the props reference)
             string[] references = [.. project.Descendants("ItemGroup").Elements().Select(e => e.Name.LocalName + " " + (string?)e.Attribute("Include"))];
             string family = name[..name.IndexOf('.', StringComparison.Ordinal)];
-            Assert.Equal(family == "Midway" ? [] : [$@"ProjectReference ..\{family}.Core\{family}.Core.csproj"], references);
+            Assert.Equal(family == "Chappaai" ? [] : [$@"ProjectReference ..\{family}.Core\{family}.Core.csproj"], references);
             Assert.All(Directory.EnumerateFiles(folder, "*.cs"), f => Assert.Equal("Program.cs", Path.GetFileName(f)));   // no code of its own beside Program.cs
             Assert.Empty(Directory.EnumerateFiles(folder, "*.xaml"));
             Assert.Empty(Directory.EnumerateFiles(folder, "*.manifest"));   // the one manifest is the library's (src\Elevated.manifest), shared
@@ -53,7 +53,7 @@ public static partial class ElevatedHelperProject
             Assert.True(code.Split('\n').Count(l => l.Contains(';', StringComparison.Ordinal) && !l.TrimStart().StartsWith("//", StringComparison.Ordinal) && !l.TrimStart().StartsWith("///", StringComparison.Ordinal)) <= 4, $"{folder}: Program.cs holds more than the call");
 
             // the solution builds the helper, and its app's tests build it before checking its output
-            string app = name.Replace(".Elevated", ".App", StringComparison.Ordinal);   // the helper of Midway.App is Midway.Elevated, of PuddleJumper.App is PuddleJumper.Elevated
+            string app = name.Replace(".Elevated", ".App", StringComparison.Ordinal);   // the helper of Chappaai.App is Chappaai.Elevated, of PuddleJumper.App is PuddleJumper.Elevated
             string tests = File.ReadAllText(Path.Combine(Repo.Root, "tests", app + ".Tests", app + ".Tests.csproj"));
             Assert.Contains($"src\\{name}\\{name}.csproj", sln, StringComparison.Ordinal);
             Assert.Contains($"src\\{name}\\{name}.csproj", tests, StringComparison.Ordinal);

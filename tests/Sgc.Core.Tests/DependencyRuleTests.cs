@@ -15,13 +15,13 @@ namespace Sgc.Core.Tests;
 public sealed class DependencyRuleTests
 {
     /// <summary>The programs a person runs. Nothing but another program's own folder may refer to one.</summary>
-    private static readonly string[] Apps = ["Midway.App", "MALP.App", "PuddleJumper.App"];
+    private static readonly string[] Apps = ["Chappaai.App", "MALP.App", "PuddleJumper.App"];
 
     /// <summary>What every app may use and which may use no app: the library and the WPF pieces the apps share.</summary>
     private static readonly string[] Shared = ["Sgc.Core", "Sgc.Shell"];
 
     /// <summary>The test support every test project may use (the shared library's, and the made-up OpenPGP keys the signature tests share).</summary>
-    private static readonly string[] TestSupport = ["Sgc.TestSupport", "Midway.PgpTestSigner"];
+    private static readonly string[] TestSupport = ["Sgc.TestSupport", "Sgc.PgpTestSigner"];
 
     /// <summary>The tools that belong to one app, so only that app's tests may build on them.</summary>
     private static readonly Dictionary<string, string> ToolOwners = new(StringComparer.Ordinal) { ["PjPack"] = "puddlejumper", ["GeoIpExtract"] = "puddlejumper" };
@@ -101,9 +101,9 @@ public sealed class DependencyRuleTests
         Assert.Empty(Violations(references));
     }
 
-    private static readonly string[] KnownSrc = ["Sgc.Core", "Sgc.Shell", "Midway.App", "Midway.Tor", "Midway.Elevated", "MALP.App", "PuddleJumper.Core", "PuddleJumper.App", "PuddleJumper.Elevated"];
+    private static readonly string[] KnownSrc = ["Sgc.Core", "Sgc.Shell", "Chappaai.App", "Chappaai.Tor", "Chappaai.Elevated", "MALP.App", "PuddleJumper.Core", "PuddleJumper.App", "PuddleJumper.Elevated"];
 
-    private static readonly string[] KnownTests = ["Sgc.Core.Tests", "Sgc.Shell.Tests", "Midway.App.Tests", "Midway.Tor.Tests", "MALP.App.Tests", "PuddleJumper.App.Tests", "PuddleJumper.Core.Tests", "Sgc.TestSupport"];
+    private static readonly string[] KnownTests = ["Sgc.Core.Tests", "Sgc.Shell.Tests", "Chappaai.App.Tests", "Chappaai.Tor.Tests", "MALP.App.Tests", "PuddleJumper.App.Tests", "PuddleJumper.Core.Tests", "Sgc.TestSupport"];
 
     /// <summary>Whether this checkout has the project's folder: all of them in the repository that holds everything, only the library's in the library's own.</summary>
     private static bool Has(string kind, string project) => Directory.Exists(Path.Combine(RepoRoot.Path, kind, project));
@@ -125,10 +125,10 @@ public sealed class DependencyRuleTests
             Assert.Contains("Sgc.Core", references["PuddleJumper.Elevated"]);   // from Sgc.Elevated.props, which the helper imports
             Assert.Contains("PuddleJumper.Core", references["PuddleJumper.Elevated"]);
         }
-        if (Has("src", "Midway.App"))
+        if (Has("src", "Chappaai.App"))
         {
-            Assert.DoesNotContain("PuddleJumper.Core", references["Midway.App"]);
-            Assert.Contains("Sgc.Core", references["Midway.Elevated"]);
+            Assert.DoesNotContain("PuddleJumper.Core", references["Chappaai.App"]);
+            Assert.Contains("Sgc.Core", references["Chappaai.Elevated"]);
         }
         Assert.All(Apps.Where(a => Has("src", a)), app => Assert.True(references.ContainsKey(app), app));
     }
@@ -172,14 +172,14 @@ public sealed class DependencyRuleTests
     public void ATestProjectBrokenInAnyOfTheWaysTheRuleNamesIsReported()
     {
         // two apps in one test project
-        Assert.Contains(TestViolations(new Dictionary<string, string[]> { ["Midway.App.Tests"] = ["Midway.App", "PuddleJumper.App"] }), p => p.Contains("2 apps", StringComparison.Ordinal));
+        Assert.Contains(TestViolations(new Dictionary<string, string[]> { ["Chappaai.App.Tests"] = ["Chappaai.App", "PuddleJumper.App"] }), p => p.Contains("2 apps", StringComparison.Ordinal));
         // another app, or another app's helper, core or tool
         foreach (string used in new[] { "PuddleJumper.App", "MALP.App", "PuddleJumper.Core", "PuddleJumper.Elevated", "PjPack", "GeoIpExtract" })
         {
-            Assert.Single(TestViolations(new Dictionary<string, string[]> { ["Midway.App.Tests"] = [used] }), p => p.Contains("belongs to another app", StringComparison.Ordinal));
+            Assert.Single(TestViolations(new Dictionary<string, string[]> { ["Chappaai.App.Tests"] = [used] }), p => p.Contains("belongs to another app", StringComparison.Ordinal));
         }
         // the library's tests use no app and no app's tool
-        foreach (string used in new[] { "Midway.App", "Midway.Tor", "PuddleJumper.Core", "PjPack" })
+        foreach (string used in new[] { "Chappaai.App", "Chappaai.Tor", "PuddleJumper.Core", "PjPack" })
         {
             Assert.Single(TestViolations(new Dictionary<string, string[]> { ["Sgc.Shell.Tests"] = [used] }));
         }
@@ -187,7 +187,7 @@ public sealed class DependencyRuleTests
         Assert.Empty(TestViolations(new Dictionary<string, string[]>
         {
             ["PuddleJumper.App.Tests"] = ["Sgc.TestSupport", "PuddleJumper.App", "Sgc.Shell", "PuddleJumper.Elevated", "PjPack"],
-            ["PuddleJumper.Core.Tests"] = ["PuddleJumper.Core", "GeoIpExtract", "Midway.PgpTestSigner"],
+            ["PuddleJumper.Core.Tests"] = ["PuddleJumper.Core", "GeoIpExtract", "Sgc.PgpTestSigner"],
             ["Sgc.Core.Tests"] = ["Sgc.Core"],
         }));
     }
@@ -196,26 +196,26 @@ public sealed class DependencyRuleTests
     public void ARuleBrokenInAnyOfTheWaysTheRuleNamesIsReported()
     {
         // an app on another app
-        Assert.Single(Violations(new Dictionary<string, string[]> { ["Midway.App"] = ["PuddleJumper.App"] }));
-        Assert.Single(Violations(new Dictionary<string, string[]> { ["MALP.App"] = ["Midway.App"] }), p => p.Contains("another app", StringComparison.Ordinal));
+        Assert.Single(Violations(new Dictionary<string, string[]> { ["Chappaai.App"] = ["PuddleJumper.App"] }));
+        Assert.Single(Violations(new Dictionary<string, string[]> { ["MALP.App"] = ["Chappaai.App"] }), p => p.Contains("another app", StringComparison.Ordinal));
         // a project that is not an app on an app
-        Assert.Contains(Violations(new Dictionary<string, string[]> { ["Midway.Tor"] = ["Midway.App"] }), p => p.Contains("not an app but references the app Midway.App", StringComparison.Ordinal));
-        Assert.Contains(Violations(new Dictionary<string, string[]> { ["Midway.Elevated"] = ["Midway.App"] }), p => p.Contains("not an app but references the app Midway.App", StringComparison.Ordinal));
+        Assert.Contains(Violations(new Dictionary<string, string[]> { ["Chappaai.Tor"] = ["Chappaai.App"] }), p => p.Contains("not an app but references the app Chappaai.App", StringComparison.Ordinal));
+        Assert.Contains(Violations(new Dictionary<string, string[]> { ["Chappaai.Elevated"] = ["Chappaai.App"] }), p => p.Contains("not an app but references the app Chappaai.App", StringComparison.Ordinal));
         // the shared library on an app's code, whatever it is called
         foreach (string project in Shared)
         {
-            foreach (string used in new[] { "PuddleJumper.Core", "PuddleJumper.App", "Malp.Core", "MALP.App", "Midway.Tor" })
+            foreach (string used in new[] { "PuddleJumper.Core", "PuddleJumper.App", "Malp.Core", "MALP.App", "Chappaai.Tor" })
             {
                 Assert.Contains(Violations(new Dictionary<string, string[]> { [project] = [used] }), p => p.Contains("the shared library", StringComparison.Ordinal));
             }
         }
         // the proxy's core on anything but the shared library
-        foreach (string used in new[] { "Sgc.Shell", "Midway.Tor", "Malp.Core", "MALP.App", "Midway.Elevated" })
+        foreach (string used in new[] { "Sgc.Shell", "Chappaai.Tor", "Malp.Core", "MALP.App", "Chappaai.Elevated" })
         {
             Assert.Contains(Violations(new Dictionary<string, string[]> { ["PuddleJumper.Core"] = [used] }), p => p.StartsWith("PuddleJumper.Core references", StringComparison.Ordinal));
         }
         // one app's helper or tool on another app's project
-        Assert.Contains(Violations(new Dictionary<string, string[]> { ["PuddleJumper.Elevated"] = ["Midway.Tor"] }), p => p.Contains("belongs to another app", StringComparison.Ordinal));
+        Assert.Contains(Violations(new Dictionary<string, string[]> { ["PuddleJumper.Elevated"] = ["Chappaai.Tor"] }), p => p.Contains("belongs to another app", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -225,9 +225,9 @@ public sealed class DependencyRuleTests
         {
             ["Sgc.Core"] = [],
             ["Sgc.Shell"] = ["Sgc.Core"],
-            ["Midway.Tor"] = ["Sgc.Core"],
-            ["Midway.App"] = ["Sgc.Core", "Sgc.Shell", "Midway.Tor"],
-            ["Midway.Elevated"] = ["Sgc.Core"],
+            ["Chappaai.Tor"] = ["Sgc.Core"],
+            ["Chappaai.App"] = ["Sgc.Core", "Sgc.Shell", "Chappaai.Tor"],
+            ["Chappaai.Elevated"] = ["Sgc.Core"],
             ["MALP.App"] = ["Sgc.Core", "Sgc.Shell", "Malp.Core"],
             ["Malp.Core"] = ["Sgc.Core"],
             ["PuddleJumper.Core"] = ["Sgc.Core"],

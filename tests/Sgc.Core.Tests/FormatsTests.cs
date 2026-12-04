@@ -6,7 +6,7 @@ using Sgc.Core;
 namespace Sgc.Core.Tests;
 
 /// <summary>
-/// The 'Formatting' assertions of tests\Test-Midway.ps1, and the rest of each function's branches.
+/// The 'Formatting' assertions of tests\Test-Chappaai.ps1, and the rest of each function's branches.
 /// The expected text is what Windows PowerShell 5.1 prints under en-AU.
 /// </summary>
 public sealed class FormatsTests : IDisposable

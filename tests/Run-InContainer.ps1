@@ -2,8 +2,8 @@
 # Windows-container mode, Hyper-V isolation), so the real registry and folder code runs somewhere that is not this PC.
 # Needs: Docker Desktop switched to Windows containers, and mcr.microsoft.com/windows/servercore:ltsc2022 pulled.
 # Usage: pwsh tests\Run-InContainer.ps1 [-Filter SnowflakeWindows] [-Project PuddleJumper.Core.Tests]   (build the tests first: tests\check.ps1 does)
-# -Project is any one test project under tests\ (the solution has Sgc.Core.Tests, Sgc.Shell.Tests, PuddleJumper.Core.Tests, PuddleJumper.App.Tests, Midway.Tor.Tests,
-# Midway.App.Tests and MALP.App.Tests); the administrator-only real tests (ElevatedFact) are in PuddleJumper.Core.Tests; the app and Shell tests need a desktop and are not run here.
+# -Project is any one test project under tests\ (the solution has Sgc.Core.Tests, Sgc.Shell.Tests, PuddleJumper.Core.Tests, PuddleJumper.App.Tests, Chappaai.Tor.Tests,
+# Chappaai.App.Tests and MALP.App.Tests); the administrator-only real tests (ElevatedFact) are in PuddleJumper.Core.Tests; the app and Shell tests need a desktop and are not run here.
 # The container's C: lets every signed-in user change it; a real Windows lets them only add folders, so that is set first (the chain checks need it).
 # The same file is in every repository (#208): without -Project it takes PuddleJumper.Core.Tests where there is one, else the first test project there is.
 param([string]$Filter = 'SnowflakeWindows', [string]$Project = '')
