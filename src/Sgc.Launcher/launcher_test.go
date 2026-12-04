@@ -342,11 +342,17 @@ func TestNoOtherProgramOfThePersonCanEndTheHelperOrWhatItStarts(t *testing.T) {
 					}
 				}
 			}
-			threads := threadsOf(t, pid)
-			if len(threads) == 0 {
-				t.Fatalf("%s: no threads were found, so none were checked", name)
-			}
-			for _, id := range threads {
+			checked := 0
+			for _, id := range threadsOf(t, pid) {
+				if h, _, e := openThread.Call(syscall.SYNCHRONIZE, 0, uintptr(id)); h == 0 {
+					if e == syscall.Errno(87) {
+						continue // the thread ended after the snapshot was taken
+					}
+					t.Errorf("%s, thread %d: not even a wait is allowed (%v)", name, id, e)
+				} else {
+					syscall.CloseHandle(syscall.Handle(h))
+				}
+				checked++
 				for right, mask := range threadRights {
 					if h, _, e := openThread.Call(uintptr(mask), 0, uintptr(id)); h != 0 || e != accessDenied {
 						t.Errorf("%s, thread %d: %q was not refused (%v)", name, id, right, e)
@@ -355,6 +361,9 @@ func TestNoOtherProgramOfThePersonCanEndTheHelperOrWhatItStarts(t *testing.T) {
 						}
 					}
 				}
+			}
+			if checked == 0 {
+				t.Fatalf("%s: no threads were found, so none were checked", name)
 			}
 		}
 		// Everything a program of the person's may get: on the helper, what the app's check needs; on its child, a wait.
