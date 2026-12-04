@@ -254,6 +254,17 @@ try {
     $said = @(& $powershell -NoProfile -ExecutionPolicy Bypass -File $cleaner -Repo $fw -IdleMinutes 0 2>&1 | ForEach-Object { [string]$_ })
     Assert (-not (Test-Path -LiteralPath $wt['subdone']) -and (& $branches) -notcontains 'subdone') 'a finished worktree with a submodule is removed (git needs --force for those)'
     Assert ((Test-Path -LiteralPath $wt['subahead']) -and ($said -join ' ') -match 'fw-wt-subahead \(its copy of lib/sub has commits that are not pushed\)') 'a worktree whose submodule copy has a commit no remote has is kept'
+
+    # the commit hook's personal-data check with a library bump staged: the pin is not a file (git show ':lib/sub' fails), so it is left to the library's own check
+    [void](New-Commit $subWork 'lib2.txt' 'library, next')
+    [void](Invoke-G $subWork @('push', '-q', 'origin', 'main'))
+    [void](Invoke-G (Join-Path $fw 'lib\sub') @('pull', '-q', 'origin', 'main'))
+    [IO.File]::WriteAllText((Join-Path $fw 'notes.txt'), "a plain file staged with the bump`n")
+    [void](Invoke-G $fw @('add', 'lib/sub', 'notes.txt'))
+    $pdCheck = @((Join-Path $root 'tools\Test-PersonalData.ps1'), (Join-Path $root 'lib\sgc-shared\tools\Test-PersonalData.ps1')) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+    Push-Location -LiteralPath $fw
+    try { $said = @(& $powershell -NoProfile -ExecutionPolicy Bypass -File $pdCheck -Staged -GenericOnly 2>&1 | ForEach-Object { [string]$_ }); $pdCode = $LASTEXITCODE } finally { Pop-Location }
+    Assert ($pdCode -eq 0 -and ($said -join ' ') -match '1 file\(s\) clean') "a staged submodule bump passes the personal-data check, and the files staged with it are still checked"
 }
 finally {
     Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -match 'SgcLabsFullCheckTest-' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }

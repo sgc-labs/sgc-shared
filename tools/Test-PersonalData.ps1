@@ -53,7 +53,7 @@ $binary = '(?i)\.(ico|png)$'
 # what to scan: name + text
 $items = @()
 if ($Staged) {
-    $names = @(& git diff --cached --name-only --diff-filter=ACMR)
+    $names = @(& git diff --cached --name-only --diff-filter=ACMR --ignore-submodules=all)   # a submodule pin is not a file here: its own repository checks its files
     foreach ($n in $names) {
         if (-not $n) { continue }
         if ($n -match $binary) {
