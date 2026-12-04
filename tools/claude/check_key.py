@@ -19,8 +19,12 @@ def main() -> int:
     except anthropic.PermissionDeniedError:
         print("The key works but has no permission to use the API.", file=sys.stderr)
         return 1
-    except anthropic.APIConnectionError:
-        print("Could not reach Anthropic. Check the internet connection.", file=sys.stderr)
+    except anthropic.APIConnectionError as e:
+        # The underlying error says why (proxy, certificate, name lookup, timeout); it holds no key.
+        cause = e.__cause__ or e.__context__
+        detail = f"{type(cause).__name__}: {cause}" if cause else str(e)
+        print(f"Could not reach Anthropic at {client.base_url}. Check the internet connection.\n"
+              f"  Details: {detail[:500]}", file=sys.stderr)
         return 1
     except anthropic.APIStatusError as e:
         print(f"Anthropic answered with an error ({e.status_code}).", file=sys.stderr)

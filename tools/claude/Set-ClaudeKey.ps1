@@ -27,12 +27,15 @@ if ($Remove) {
 }
 
 $secure = Read-Host -AsSecureString 'Paste the Claude API key (it will not show) and press Enter'
-$plain = [Net.NetworkCredential]::new('', $secure).Password
-if ([string]::IsNullOrWhiteSpace($plain)) { 'Nothing was pasted, so nothing is saved.'; return }
-if ($plain -notmatch '^sk-ant-api\d\d-[A-Za-z0-9_\-]{20,}$') {
-    'That does not look like a Claude API key (they start with sk-ant-api). Nothing is saved.'
+# Spaces, line breaks and quotes picked up by the copy are dropped. Only the start is checked
+# here: whether the key really works is decided by the test call below.
+$plain = [Net.NetworkCredential]::new('', $secure).Password -replace '[\s"'']', ''
+if (-not $plain) { 'Nothing was pasted, so nothing is saved.'; return }
+if (-not $plain.StartsWith('sk-ant-', [StringComparison]::Ordinal)) {
+    "What was pasted ($($plain.Length) characters) does not start with sk-ant-, as every Claude API key does. Copy the key again from the Console (it is shown only once, when it is made) and try again. Nothing is saved."
     return
 }
+$secure = ConvertTo-SecureString -String $plain -AsPlainText -Force
 $plain = $null
 
 # Saved first (encrypted), then checked with a real call through the same path the tools use.

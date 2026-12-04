@@ -63,19 +63,24 @@ function Invoke-SgcClaudePython {
     $key = Read-SgcClaudeKey
     # Other ways the SDK could pick a credential or a host are cleared for the child, so it
     # always uses this key against api.anthropic.com.
+    # Removed through the Env: drive, never by setting $null: PowerShell passes $null to a .NET
+    # string as '', and PowerShell 7 then keeps the variable as an empty value (an empty
+    # ANTHROPIC_BASE_URL leaves the SDK with no address at all).
+    $names = 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL', 'ANTHROPIC_PROFILE', 'ANTHROPIC_API_KEY'
     $cleared = @{}
-    foreach ($name in 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL', 'ANTHROPIC_PROFILE', 'ANTHROPIC_API_KEY') {
-        $cleared[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
-        [Environment]::SetEnvironmentVariable($name, $null, 'Process')
+    foreach ($name in $names) {
+        $item = Get-Item -LiteralPath "Env:\$name" -ErrorAction SilentlyContinue
+        if ($item) { $cleared[$name] = $item.Value; Remove-Item -LiteralPath "Env:\$name" }
     }
     try {
-        [Environment]::SetEnvironmentVariable('ANTHROPIC_API_KEY', $key, 'Process')
+        Set-Item -LiteralPath 'Env:\ANTHROPIC_API_KEY' -Value $key
         $key = $null
         & $py -I (Join-Path $PSScriptRoot $Script) @Arguments
         $LASTEXITCODE
     } finally {
-        foreach ($name in $cleared.Keys) {
-            [Environment]::SetEnvironmentVariable($name, $cleared[$name], 'Process')
+        foreach ($name in $names) {
+            if ($cleared.ContainsKey($name)) { Set-Item -LiteralPath "Env:\$name" -Value $cleared[$name] }
+            else { Remove-Item -LiteralPath "Env:\$name" -ErrorAction SilentlyContinue }
         }
     }
 }
