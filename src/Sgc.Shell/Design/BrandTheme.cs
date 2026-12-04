@@ -155,8 +155,15 @@ public static class BrandTheme
             {
                 if (_gone) { return; }
                 BrandMode now = Current;
-                if (resources is not null) { _ = Swap(resources, now); }
+                if (resources is not null) { _ = Put(resources, now); }
                 changed?.Invoke(now);
+                if (now != BrandMode.HighContrast || resources is null) { return; }
+                // Windows reports a change of theme in several messages (colours, settings, theme), and the first report can reach this before WPF has brought its own
+                // copy of the colours up to date. Once nothing more urgent is waiting the colours are read once more, so the set is not left holding the old theme's.
+                _ = dispatcher.InvokeAsync(() =>
+                {
+                    if (!_gone && Current == BrandMode.HighContrast) { _ = Put(resources, BrandMode.HighContrast); }
+                }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
             });
         }
 
@@ -181,16 +188,29 @@ public static class BrandTheme
     public static bool Swap(ResourceDictionary resources, BrandMode mode)
     {
         ArgumentNullException.ThrowIfNull(resources);
+        return Replace(resources, mode, reread: false);
+    }
+
+    /// <summary>
+    /// What a change of Windows' settings does to the token set a follower holds: the set for <paramref name="mode"/> goes in, and in high contrast it goes in as a new
+    /// one even when it is the same set already there. The high contrast tokens are Windows' own colours, looked up when the dictionary is loaded; Windows changing from one
+    /// high contrast theme to another changes those colours and not the answer to "which set", and a dictionary held by the application is not told that the colours under it
+    /// moved (seen in a virtual machine: hcblack to hcwhite left every open window black; a probe with a real Application showed the same, and a new dictionary read the new colours).
+    /// </summary>
+    private static bool Put(ResourceDictionary resources, BrandMode mode) => Replace(resources, mode, reread: mode == BrandMode.HighContrast);
+
+    private static bool Replace(ResourceDictionary resources, BrandMode mode, bool reread)
+    {
         for (int i = 0; i < resources.MergedDictionaries.Count; i++)
         {
             ResourceDictionary inner = resources.MergedDictionaries[i];
             if (IsTokenSet(inner))
             {
-                if (!inner.Source.OriginalString.EndsWith(TokenFile(mode), StringComparison.Ordinal)) { resources.MergedDictionaries[i] = Tokens(mode); }
+                if (reread || !inner.Source.OriginalString.EndsWith(TokenFile(mode), StringComparison.Ordinal)) { resources.MergedDictionaries[i] = Tokens(mode); }
                 return true;
             }
         }
-        return resources.MergedDictionaries.Any(inner => Swap(inner, mode));
+        return resources.MergedDictionaries.Any(inner => Replace(inner, mode, reread));
     }
 
     /// <summary>For the tests: answers as if Windows were in <paramref name="mode"/>, on this thread, until the result is disposed.</summary>
