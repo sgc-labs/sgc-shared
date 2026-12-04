@@ -1,0 +1,85 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 SGC Labs contributors
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Interop;
+
+namespace Sgc.Shell.Tests;
+
+/// <summary>
+/// A test that means something only on a PC with two screens or more (#287): on one screen the screen a window is on and the main screen are the same, so a test of which
+/// one is asked for cannot fail. Skipped, with the reason, where there is one screen.
+/// </summary>
+internal sealed class TwoScreensFactAttribute : FactAttribute
+{
+    public TwoScreensFactAttribute()
+    {
+        if (NativeMethods.GetSystemMetrics(MonitorCount) < 2) { Skip = "needs a second screen, and this PC has one"; }
+    }
+
+    private const int MonitorCount = 80;   // SM_CMONITORS
+
+    /// <summary>A screen: its usable area in device pixels.</summary>
+    internal readonly record struct Screen(Rect Work);
+
+    /// <summary>A screen that is not the main one.</summary>
+    internal static Screen Second()
+    {
+        Screen? found = null;
+        NativeMethods.MonitorEnum each = (IntPtr monitor, IntPtr _, IntPtr _, IntPtr _) =>
+        {
+            MonitorInfo info = new() { Size = Marshal.SizeOf<MonitorInfo>() };
+            if (NativeMethods.GetMonitorInfoW(monitor, ref info) && (info.Flags & 1) == 0)   // 1: MONITORINFOF_PRIMARY
+            {
+                found = new Screen(new Rect(info.WorkLeft, info.WorkTop, info.WorkRight - info.WorkLeft, info.WorkBottom - info.WorkTop));
+                return false;
+            }
+            return true;
+        };
+        _ = NativeMethods.EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, each, IntPtr.Zero);
+        GC.KeepAlive(each);
+        return found ?? throw new InvalidOperationException("Windows counts two screens and lists no second one");
+    }
+
+    /// <summary>Puts the window's top left at a point given in device pixels, without activating it.</summary>
+    internal static bool PutAt(Window window, double x, double y)
+    {
+        const uint NoSize = 0x1, NoZOrder = 0x4, NoActivate = 0x10;
+        return NativeMethods.SetWindowPos(new WindowInteropHelper(window).Handle, IntPtr.Zero, (int)x, (int)y, 0, 0, NoSize | NoZOrder | NoActivate);
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MonitorInfo
+    {
+        public int Size;
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+        public int WorkLeft;
+        public int WorkTop;
+        public int WorkRight;
+        public int WorkBottom;
+        public int Flags;
+    }
+
+    private static class NativeMethods
+    {
+        internal delegate bool MonitorEnum(IntPtr monitor, IntPtr dc, IntPtr rect, IntPtr data);
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        internal static extern int GetSystemMetrics(int index);
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool EnumDisplayMonitors(IntPtr dc, IntPtr clip, MonitorEnum callback, IntPtr data);
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool GetMonitorInfoW(IntPtr monitor, ref MonitorInfo info);
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
+    }
+}
