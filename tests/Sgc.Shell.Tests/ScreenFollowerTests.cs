@@ -284,7 +284,7 @@ public sealed class ScreenFollowerTests
         w.Say();
         w.UpdateLayout();
         Assert.Equal(1030, w.Height, 0.5);   // as WPF left it, for now
-        Assert.True(Sta.Until(() => Math.Abs(w.Height - (580 * TextScale.GrowthFor(2.25))) < 0.5, TimeSpan.FromSeconds(5)), $"Height is {w.Height}");   // and then the rule's, from the design and not from the suggestion, once Windows' message is done
+        Assert.True(Sta.Until(() => Math.Abs(w.Height - (580 * TextScale.GrowthFor(2.25))) <= 0.5001, TimeSpan.FromSeconds(5)), $"Height is {w.Height}");   // a whole number of pixels at 100% (942.5 is 943, half a pixel off), so half a pixel is within it; and then the rule's, from the design and not from the suggestion, once Windows' message is done
         w.Close();
     });
 
@@ -528,7 +528,7 @@ public sealed class ScreenFollowerTests
         area = new Rect(Small.Left, Small.Top, 1366, 728);   // 100%: the 1366 by 728 panel is 1366 by 728 units
         w.AfterTheEvent = () => (w.Height, w.Width) = (height, width);
         w.Say();
-        Assert.True(Sta.Until(() => Math.Abs(w.Height - (728 * 0.92)) < 0.5, TimeSpan.FromSeconds(5)), $"Height is {w.Height}, not the {728 * 0.92} the rule gives: Windows' suggestion was taken for the person's size");
+        Assert.True(Sta.Until(() => Math.Abs(w.Height - (728 * 0.92)) <= 0.5001, TimeSpan.FromSeconds(5)), $"Height is {w.Height}, not the {728 * 0.92} the rule gives: Windows' suggestion was taken for the person's size");
         text.Dispose();
         w.UpdateLayout();
         Assert.Equal(580, w.Height, 0.5);   // and the size it was designed at survived it: back at 100% the window is that size
