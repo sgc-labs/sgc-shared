@@ -14,6 +14,7 @@ namespace Sgc.Shell.Tests.Design;
 /// that does not fit even at the floor is cut, and exactly then the tile shows it whole in a tooltip and takes the keyboard. Read from the glyphs the text
 /// block really draws, in a window with the family's style (which lays out to whole pixels) and without it, at 100, 125, 150 and 225 percent text.
 /// </summary>
+[Trait("Screen", "Size")]   // also run on the runner's small screen emulated (tests\check.ps1, Sgc.TestSupport's ScreenLimits)
 public sealed class FigureFitTests
 {
     private static readonly string[] Figures = ["5", "1,234", "9,999", "12,345", "123,456", "1,234,567", "123,456,789,012"];

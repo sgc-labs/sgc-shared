@@ -12,6 +12,7 @@ using Sgc.TestSupport;
 namespace Sgc.Shell.Tests;
 
 /// <summary>A window that grows after it opens (a "Learn more" is opened, a progress window ends) is moved up, not left with its buttons below the screen.</summary>
+[Trait("Screen", "Size")]   // also run on the runner's small screen emulated (tests\check.ps1, Sgc.TestSupport's ScreenLimits)
 public sealed class ScrollAccessTests
 {
     /// <summary>A screen that is not there (so that the test shows nothing): 1000 wide, 600 tall, its top left at the far corner where windows are kept out of sight.</summary>

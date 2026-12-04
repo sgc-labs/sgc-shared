@@ -36,15 +36,19 @@ public static class Looks
 #pragma warning restore WPF0001
     }
 
-    /// <summary>Shows the window where nobody can see it and without taking the keyboard, with its layout done.</summary>
+    /// <summary>Shows the window where nobody can see it and without taking the keyboard, with its layout done. It is on a roomy screen of its own, not on the real one (<see cref="ScreenLimits"/>).</summary>
     public static void ShowOutOfSight(Window window)
     {
+        ScreenLimits.MarkOutOfSight(window);   // on no real screen: the one it is held to is a roomy one, not the small real one of the PC the tests run on
         window.WindowStartupLocation = WindowStartupLocation.Manual;
         window.Left = -30000;
         window.Top = -30000;
         window.ShowActivated = false;
-        window.Show();
-        window.UpdateLayout();
+        using (ScreenLimits.ShowingOutOfSight())
+        {
+            window.Show();
+            window.UpdateLayout();
+        }
     }
 
     /// <summary>

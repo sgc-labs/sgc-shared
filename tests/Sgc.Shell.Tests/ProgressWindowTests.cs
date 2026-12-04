@@ -8,6 +8,7 @@ using Sgc.Shell.Design;
 namespace Sgc.Shell.Tests;
 
 /// <summary>The progress window an app shows while its elevated helper works (issue #165). Built, never shown.</summary>
+[Trait("Screen", "Size")]   // also run on the runner's small screen emulated (tests\check.ps1, Sgc.TestSupport's ScreenLimits)
 public sealed class ProgressWindowTests
 {
     [Fact]

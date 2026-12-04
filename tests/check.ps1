@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 SGC Labs contributors
 # check.ps1 - the routine before a push, in one go (issue #177), for Windows PowerShell 5.1:
-#   powershell -NoProfile -ExecutionPolicy Bypass -File tests\check.ps1 [-Ps] [-NoSmoke] [-Push] [-Visible] [-Quick]
+#   powershell -NoProfile -ExecutionPolicy Bypass -File tests\check.ps1 [-Ps] [-NoSmoke] [-Push] [-Visible] [-Quick] [-EmulateAll]
 # The same script is in every repository (the one that holds everything, and after the split Midway, Puddle Jumper, MALP and the shared library, #208): it
 # runs the solution that is in the repository root, and each step that belongs to an app that is not in this repository says so and is skipped.
 # 1. builds and tests the solution (Midway.sln, PuddleJumper.sln, MALP.sln or Sgc.sln) with the user-level .NET SDK (the dotnet on PATH has none); that
@@ -12,6 +12,10 @@
 #    -Quick leaves out the tests marked Tier=Slow (matrix-heavy window checks and the real publishes: 3 min 25 s instead of 5 min 44 s for the whole
 #    check when it was measured) for a fast look while working; the default run runs the full set, and -Quick together with -Push is turned off, with a line
 #    that says so, so a push always follows the full set; the names of failing tests are printed under the summary line;
+# 1b. then the classes marked [Trait("Screen", "Size")] (the window tests whose answer depends on the screen) a second time with the small screen of GitHub's
+#    runner emulated (SGC_EMULATE_SMALL_SCREEN=1, Sgc.TestSupport's ScreenLimits), on the build just made: a few seconds each, and a test that passes on a big monitor
+#    and fails on the runner shows here; -EmulateAll runs every test of the solution that way instead (5 minutes more for the whole set: the way to find a size-dependent
+#    test nobody marked);
 # 2. -Ps also runs tests\Test-Midway.ps1 (needed when a PowerShell file changed; only Midway's repository has it);
 # 3. smoke-runs each WPF app that has an exe: it must stay up for 6 seconds, then it is stopped
 #    (-NoSmoke skips this; a second copy of Puddle Jumper must exit by itself);
@@ -32,7 +36,8 @@ param(
 [switch]$Push,
 [switch]$Publish,
 [switch]$Pack,
-[switch]$Quick
+[switch]$Quick,
+[switch]$EmulateAll
 )
 $ErrorActionPreference = 'Continue'   # git and gh write progress to stderr; every step here checks its own result
 $repo = Split-Path -Parent $PSScriptRoot
@@ -84,12 +89,27 @@ if (-not $summary.Count -and -not $errors.Count) { Say $false 'no test results f
 if ($lines -match 'Test Run Aborted|test host process crashed') { Say $false 'a test run was aborted' }
 if ($Quick) { Say $true 'quick run: the tests marked Tier=Slow were left out; the default run and -Push run them all' }
 
+# 1b. the window tests whose answer depends on the screen (marked [Trait("Screen", "Size")]) once more on the small screen GitHub's runner has (1024 x 768), emulated:
+# the runner's screen is smaller than the monitors the tests are written on, and 20 passed here and failed there (run 47275847789). The build is the one just made;
+# the same tests, so the same tier filter; SGC_EMULATE_SMALL_SCREEN is set for this run only (Sgc.TestSupport's ScreenLimits says what it changes and what it does not)
+# -EmulateAll leaves the Screen=Size mark out of the filter: every test of the solution runs on the emulated screen, marked or not
+$emulated = if ($EmulateAll) { if ($Quick) { @('--filter', 'Tier!=Slow') } else { @() } } else { @('--filter', $(if ($Quick) { 'Tier!=Slow&Screen=Size' } else { 'Screen=Size' })) }
+$env:SGC_EMULATE_SMALL_SCREEN = '1'
+try { $outSmall = & $dotnet test $sln[0].FullName --nologo -m:1 --no-build @emulated 2>&1 } finally { Remove-Item Env:\SGC_EMULATE_SMALL_SCREEN -ErrorAction SilentlyContinue }
+$linesSmall = @($outSmall | ForEach-Object { [string]$_ })
+$summarySmall = @($linesSmall | Where-Object { $_ -match '^\s*(Passed|Failed)!\s' })
+foreach ($l in $summarySmall) { Say ($l -match 'Passed!' -and $l -match 'Failed:\s+0,') ('on the runner''s small screen, emulated: ' + ($l.Trim() -replace '\s+', ' ')) }
+foreach ($l in @($linesSmall | Where-Object { $_ -match '^\s*Failed\s+[^!\s].*\[[^\]]*\]\s*$' } | Select-Object -First 30)) { '      ' + $l.Trim() }
+if (-not $summarySmall.Count) { Say $false 'on the runner''s small screen, emulated: no test results found (no test is marked [Trait("Screen", "Size")], or the run was aborted?)' }
+if ($linesSmall -match 'Test Run Aborted|test host process crashed') { Say $false 'a test run on the small screen was aborted' }
+
 # 2. PowerShell tests
 if ($Ps -and -not (Test-Path -LiteralPath (Join-Path $repo 'tests\Test-Midway.ps1'))) { Say $false 'Test-Midway.ps1: not in this repository (the Midway repository has it)' }
 elseif ($Ps) {
     $o = & (Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe') -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'tests\Test-Midway.ps1') 2>&1
     $last = ($o | ForEach-Object { [string]$_ } | Where-Object { $_ -match '\d+ passed, \d+ failed' } | Select-Object -Last 1)
     Say ($LASTEXITCODE -eq 0) "Test-Midway.ps1: $last"
+    foreach ($l in @($o | ForEach-Object { [string]$_ } | Where-Object { $_ -match '^\s*FAIL\s' } | Select-Object -First 20)) { '      ' + $l.Trim() }
 }
 
 # 3. smoke runs
