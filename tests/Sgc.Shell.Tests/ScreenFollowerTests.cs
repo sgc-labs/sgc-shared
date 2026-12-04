@@ -535,6 +535,102 @@ public sealed class ScreenFollowerTests
         w.Close();
     });
 
+    [Theory]
+    [InlineData(100)]
+    [InlineData(150)]
+    public void AResizeThePersonMadeIsKeptWhenTheyDragTheWindowToAScreenWithAnotherDpi(int percent) => Sta.Run(() =>
+    {
+        // #281: the person widens the window and lets go (a resize of their own runs no Size, so the follower has not taken it yet); then they drag it to a screen at another
+        // DPI. The DPI changes inside the drag, WPF puts back Windows' suggestion (the same width in units), and the Size runs when they let go: it must work from their width
+        using IDisposable area = ScrollAccess.UseWorkArea(_ => Big);
+        using IDisposable text = TextScale.Force(percent);
+        DpiProbe w = new() { Width = 480, Height = 580, MinWidth = 380, MinHeight = 360, WindowStartupLocation = WindowStartupLocation.Manual, Left = Big.Left + 50, Top = Big.Top, ShowActivated = false };
+        TextScale.SetGrows(w, true);
+        ScrollAccess.FitToScreen(w);
+        w.Show();
+        w.UpdateLayout();
+        Assert.Equal(480 * TextScale.GrowthFor(percent / 100.0), w.Width, 0.5);
+        using (Hold hold = new(w))
+        {
+            w.Width = 700;   // the right edge dragged out
+            hold.LetGo();
+        }
+        w.UpdateLayout();
+        Assert.Equal(700, w.Width, 0.5);
+        using (Hold hold = new(w))   // and the window dragged by its title bar onto a screen at another DPI
+        {
+            w.AfterTheEvent = () => w.Width = 700;   // Windows' suggestion keeps the width it had in units
+            w.Say();
+            Looks.Settle(w);   // what is queued after Windows' message runs, while the window is still held
+            Assert.Equal(700, w.Width, 0.5);   // nothing under the hand
+            hold.LetGo();
+        }
+        Looks.Settle(w);
+        Assert.Equal(700, w.Width, 0.5);   // their width, not the 480 the window was designed at
+        w.Close();
+    });
+
+    [Fact]
+    public void AResizeThePersonMadeIsKeptWhenTheDisplayScaleChangesWithoutADrag() => Sta.Run(() =>
+    {
+        // #281: the display scale is changed in Windows' settings after the person widened the window: the DPI change arrives with no drag, and the Size in the event and the one
+        // after Windows' message both work from their width
+        using IDisposable area = ScrollAccess.UseWorkArea(_ => Big);
+        using IDisposable text = TextScale.Force(100);
+        DpiProbe w = new() { Width = 480, Height = 580, MinWidth = 380, MinHeight = 360, WindowStartupLocation = WindowStartupLocation.Manual, Left = Big.Left + 50, Top = Big.Top, ShowActivated = false };
+        TextScale.SetGrows(w, true);
+        ScrollAccess.FitToScreen(w);
+        w.Show();
+        w.UpdateLayout();
+        using (Hold hold = new(w))
+        {
+            w.Width = 700;
+            hold.LetGo();
+        }
+        w.UpdateLayout();
+        double inTheEvent = double.NaN;
+        w.AfterTheEvent = () =>
+        {
+            inTheEvent = w.Width;   // what the Size in the event left
+            w.Width = 700;   // Windows' suggestion
+        };
+        w.Say();
+        Looks.Settle(w);
+        Assert.Equal(700, inTheEvent, 0.5);
+        Assert.Equal(700, w.Width, 0.5);
+        w.Close();
+    });
+
+    [Fact]
+    public void AResizeThePersonMakesAfterWindowsSuggestionInTheSameDragIsTheirs() => Sta.Run(() =>
+    {
+        // #281: only the size WPF set from Windows' rectangle is not the person's. The DPI changes while they size the window by its edge (the edge crossed onto a screen at another
+        // DPI), WPF sets the suggestion, and they go on dragging the edge: the height they let go at is theirs
+        using IDisposable area = ScrollAccess.UseWorkArea(_ => Big);
+        using IDisposable text = TextScale.Force(225);
+        DpiProbe w = new() { Width = 480, Height = 580, MinWidth = 380, MinHeight = 360, WindowStartupLocation = WindowStartupLocation.Manual, Left = Big.Left + 50, Top = Big.Top, ShowActivated = false };
+        TextScale.SetGrows(w, true);
+        ScrollAccess.FitToScreen(w);
+        w.Show();
+        w.UpdateLayout();
+        Assert.Equal(580 * TextScale.GrowthFor(2.25), w.Height, 0.5);
+        using (Hold hold = new(w))
+        {
+            w.AfterTheEvent = () => w.Height = 900;   // Windows' suggestion
+            w.Say();
+            Looks.Settle(w);
+            w.Height = 800;   // and the person goes on dragging the edge
+            hold.LetGo();
+        }
+        Looks.Settle(w);
+        Assert.Equal(800, w.Height, 0.5);   // theirs, not the rule's 942 from the design
+        using (TextScale.Force(100))
+        {
+            Assert.Equal(800 / TextScale.GrowthFor(2.25), w.Height, 0.5);   // and it is the size the window is designed at from now on
+        }
+        w.Close();
+    });
+
     [Fact]
     public void DisplaySettingsThatLeaveTheAreaAsItWasDoNotTakeBackAResizeThePersonMade() => Sta.Run(() =>
     {

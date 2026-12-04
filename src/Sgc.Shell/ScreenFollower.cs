@@ -34,7 +34,8 @@ namespace Sgc.Shell;
 /// While the person drags or sizes the window, and while it is minimised, nothing is resized or moved (a window changing size under the hand that holds it is the worst
 /// of both); what changed meanwhile is applied when they let go or it is shown again. The Size runs only when the text size or the area changed: letting go after a
 /// resize of their own runs the Limit and the Place only, so a size they chose (up to the whole screen) is never taken back to the 92% held for the text size. The
-/// rectangle Windows suggests for a DPI change is not a size the person chose either: the Size after it works from the design, not from it (#281).
+/// rectangle Windows suggests for a DPI change is not a size the person chose either: the Size after it works from the design, not from it, while the window keeps that size; a
+/// size the person chose before the DPI change is taken as theirs before the rectangle replaces it, and one they make after it is theirs too (#281).
 /// </para>
 /// <para>
 /// A drag is known to have begun from Windows' WM_ENTERSIZEMOVE and to have ended from its WM_EXITSIZEMOVE. If the end is ever missed, the window would never be fitted again;
@@ -57,15 +58,15 @@ internal sealed class ScreenFollower
     private double _setMaxWidth = double.NaN;
     private readonly PropertyChangedEventHandler _parametersChanged;
     private readonly EventHandler _displaysChanged;
-    private Action<Rect, bool>? _size;
+    private Action<Rect, Size?>? _size;
+    private Action<Size?>? _note;
     private bool _limits;
     private Rect? _last;
     private bool _busy;
     private bool _moving;
     private bool _pending;   // a change that needs the Size arrived while the window could not be fitted (the person holds it, or it is minimised): it is applied when it can be
     private bool _listening;
-    private bool _suggested;   // the window's size now is the rectangle Windows suggested for a DPI change, not one the person chose: the next Size works from the design
-    private bool _inDpiChange;   // inside the DpiChanged event: WPF sets the suggested rectangle after it, so the mark above is kept for the Size that comes after that
+    private Size? _suggested;   // the size WPF gave the window from the rectangle Windows suggested for a DPI change, until the next Size: a window still that size was not sized by the person
     private HwndSource? _source;
 
     private ScreenFollower(Window window)
@@ -107,12 +108,17 @@ internal sealed class ScreenFollower
 
     /// <summary>Holds the window to its screen, with <paramref name="size"/> the Size of the rule (called with the usable area, now and each time it may have changed).</summary>
     /// <param name="size">
-    /// Sets the window's size from the area. Its second argument is true when the window's size now is the rectangle Windows suggested for a DPI change: not a size
-    /// anyone chose, so it is worked out from the design and not from that.
+    /// Sets the window's size from the area. Its second argument, when not null, is the size WPF gave the window from the rectangle Windows suggested for a DPI change: a width
+    /// or height the window still has from it is not a size anyone chose, so it is worked out from the design and not from that.
     /// </param>
-    internal void Grow(Action<Rect, bool> size)
+    /// <param name="note">
+    /// Takes the window's size now as the person's, if it is one they chose (it differs from the last the Size set, and is not the suggestion given): called when the DPI is about to
+    /// change, before Windows' rectangle replaces the size, because a resize of their own is otherwise taken only at the next Size.
+    /// </param>
+    internal void Grow(Action<Rect, Size?> size, Action<Size?> note)
     {
         _size = size;
+        _note = note;
         _limits = true;
         Refit(force: true);
     }
@@ -227,7 +233,7 @@ internal sealed class ScreenFollower
             if (size)
             {
                 _size?.Invoke(area, _suggested);
-                if (!_inDpiChange) { _suggested = false; }   // the Size in the event itself comes before WPF's rectangle: the mark is for the one after it
+                _suggested = null;   // the Size has worked from it: any size after this one is someone's choice again
             }
             if (_limits) { Limit(area, raiseOnly: false); }
             if (_limits && _window.IsVisible) { ScrollAccess.KeepInView(_window, area); }
@@ -281,15 +287,20 @@ internal sealed class ScreenFollower
 
     /// <summary>
     /// The DPI changed: the window is fitted now, and once more when Windows' own message is done, because WPF sets the rectangle Windows suggested in that message and the size
-    /// from the rule must be the last. That rectangle is Windows' guess, not the person's choice, so the Size after it works from the design (#281).
+    /// from the rule must be the last. First, a size the person chose (a resize they let go of, which the Size has not seen yet) is taken as theirs while the window still has it.
+    /// The rectangle is Windows' guess, not the person's choice: the size it gave the window is noted when the message is done, and the Size after it works from the design
+    /// for as long as the window keeps that size, so a resize of their own after it (still in the same drag) is theirs again (#281).
     /// </summary>
     private void OnDpiChanged()
     {
-        _suggested = true;
-        _inDpiChange = true;
-        try { Refit(force: true); }
-        finally { _inDpiChange = false; }
-        Later(force: true);
+        if (!_busy && _window.WindowState != WindowState.Minimized) { _note?.Invoke(_suggested); }   // a minimised window's size is not one anyone chose
+        Refit(force: true);
+        if (_window.Dispatcher.HasShutdownStarted) { return; }
+        _ = _window.Dispatcher.InvokeAsync(() =>
+        {
+            _suggested = new Size(_window.Width, _window.Height);   // what WPF set from Windows' rectangle, now that the message is done
+            Refit(force: true);
+        });
     }
 
     private void OnSourceInitialized(object? sender, EventArgs e)

@@ -404,7 +404,7 @@ public static class TextScale
             PropertyChangedEventManager.AddHandler(Source.Instance, OnChanged, nameof(Source.Value));
             _window.Closed += OnClosed;
             // the one place that knows which screen the window is on (ScreenFollower, where the rule is written): it asks for this now and again whenever the screen, its DPI or its usable area changes
-            ScreenFollower.Of(_window).Grow(Apply);
+            ScreenFollower.Of(_window).Grow(Apply, Note);
         }
 
         private void OnClosed(object? sender, EventArgs e)
@@ -417,8 +417,8 @@ public static class TextScale
 
         /// <summary>The Size of the rule: the window's size for the text size now and the usable <paramref name="area"/> of its screen, from the size it was designed at.</summary>
         /// <param name="area">The usable area.</param>
-        /// <param name="suggested">True when the window's size now is the rectangle Windows suggested for a DPI change, which is not a size anyone chose (#281).</param>
-        private void Apply(Rect area, bool suggested)
+        /// <param name="suggested">The size WPF gave the window from the rectangle Windows suggested for a DPI change, or null: a width or height the window still has from it is not a size anyone chose (#281).</param>
+        private void Apply(Rect area, Size? suggested)
         {
             double growth = GrowthFor(Factor);
             double most = Math.Max(0, ScreenShare * area.Height);
@@ -426,8 +426,8 @@ public static class TextScale
             // each size is worked out from the size the window was designed at, not from the last answer, which a clamp to a small screen may have cut;
             // all three are worked out before any is set (a minimum above the height makes the window raise its height by itself)
             double minHeight = _minHeight.At(_window.MinHeight, _applied, growth, v => Math.Min(v, most), chosen: true);
-            double width = _width.At(_window.Width, _applied, growth, v => Math.Clamp(v, _window.MinWidth, Math.Max(_window.MinWidth, widest)), chosen: !suggested);
-            double height = _height.At(_window.Height, _applied, growth, v => Math.Clamp(v, minHeight, Math.Max(minHeight, most)), chosen: !suggested);
+            double width = _width.At(_window.Width, _applied, growth, v => Math.Clamp(v, _window.MinWidth, Math.Max(_window.MinWidth, widest)), chosen: !Designed.Is(_window.Width, suggested?.Width));
+            double height = _height.At(_window.Height, _applied, growth, v => Math.Clamp(v, minHeight, Math.Max(minHeight, most)), chosen: !Designed.Is(_window.Height, suggested?.Height));
             if (!double.IsNaN(_window.Width)) { _window.Width = width; }
             if (growth > _applied)
             {
@@ -443,6 +443,16 @@ public static class TextScale
         }
 
         /// <summary>
+        /// The DPI is about to change: a width or height the person chose since the last Size (a resize they let go of runs no Size) is taken as theirs now, before the rectangle
+        /// Windows suggests replaces it. A size the window still has from an earlier suggestion (<paramref name="suggested"/>) is not theirs.
+        /// </summary>
+        private void Note(Size? suggested)
+        {
+            _width.Note(_window.Width, _applied, chosen: !Designed.Is(_window.Width, suggested?.Width));
+            _height.Note(_window.Height, _applied, chosen: !Designed.Is(_window.Height, suggested?.Height));
+        }
+
+        /// <summary>
         /// One size of the window and what it was designed at: the size it has at 100%. A change by anyone else (the person resizing the window, the
         /// window's own code) is taken as the new size at the growth it was made at; the rectangle Windows suggests for a DPI change is not (it is no one's choice, and it
         /// is the size the window had at the old DPI, which a screen with more room should not be held to).
@@ -455,11 +465,25 @@ public static class TextScale
             internal double At(double current, double applied, double growth, Func<double, double> hold, bool chosen)
             {
                 if (double.IsNaN(current) || double.IsInfinity(current)) { return current; }   // not a size the window has (it is as big as its content)
-                if (double.IsNaN(_design) || (chosen && (double.IsNaN(_set) || Math.Abs(current - _set) > 1.0))) { _design = current / applied; }   // WPF rounds a window to whole device pixels, so what it holds can differ from what was set by a fraction
+                Note(current, applied, chosen);
                 double next = growth > 1.0 ? hold(_design * growth) : _design;   // at 100% the window is the size it was designed at, as it is when it starts there
                 _set = next;
                 return next;
             }
+
+            /// <summary>Takes <paramref name="current"/> as the size at <paramref name="applied"/> growth when it is someone's choice: it is not what was last set, and <paramref name="chosen"/>.</summary>
+            internal void Note(double current, double applied, bool chosen)
+            {
+                if (double.IsNaN(current) || double.IsInfinity(current)) { return; }
+                if (double.IsNaN(_design) || (chosen && !Is(current, _set)))
+                {
+                    _design = current / applied;
+                    _set = current;
+                }
+            }
+
+            /// <summary>Whether a size the window has is <paramref name="size"/>: WPF rounds a window to whole device pixels, so what it holds can differ from what was set by a fraction.</summary>
+            internal static bool Is(double current, double? size) => size is { } s && !double.IsNaN(s) && Math.Abs(current - s) <= 1.0;
         }
     }
 
