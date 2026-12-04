@@ -226,8 +226,9 @@ public static class ScrollAccess
     /// <remarks>
     /// Not <c>BringIntoView</c>, which this used to call on the expander and then, with the keyboard on the header, on the header: the second request is worked out against a scroll position the
     /// first has set but layout has not yet applied, and takes the view back to where it was, so the text of a "Learn more" opened with the keyboard or a click (both leave the header focused)
-    /// stayed half under the footer (issue #230, found on the packed 0.9.8 build). One computed position has no second request to undo it. The keyboard stays on the header, the control that
-    /// was pressed: Enter or Space closes it again, and a screen reader goes on from it into what opened.
+    /// stayed half under the footer (issue #230, found on the packed 0.9.8 build). One computed position has no second request to undo it. The reveal never moves the keyboard (#270): after a click or a
+    /// key it is on the header, the control that was pressed, so Enter or Space closes it again and a screen reader goes on from it into what opened; when a screen reader or code
+    /// opens it through UI Automation, the keyboard stays where the person had it.
     /// </remarks>
     /// <param name="expander">The expander, opened.</param>
     internal static void ScrollOpenedIntoView(Expander expander)

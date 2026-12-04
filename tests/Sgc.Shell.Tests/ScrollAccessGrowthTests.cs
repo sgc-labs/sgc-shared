@@ -167,6 +167,8 @@ public sealed class ScrollAccessGrowthTests
     [InlineData(1.0, false)]                      // exactly one unit: not something to scroll to
     [InlineData(1.0000000000000002, false)]       // the same, as a sum of floating point numbers can come out
     [InlineData(1.0005, false)]
+    [InlineData(ScrollAccess.ScrollTolerance + ScrollAccess.ScrollEpsilon, false)]   // one unit and the whole of the allowance for the sums
+    [InlineData(1.0011, true)]                    // just past it
     [InlineData(1.01, true)]                      // anything a person could see is
     [InlineData(2.0, true)]
     public void TheBoundaryOfTheToleranceIsExactlyOneUnitWithRoomForRounding(double overhang, bool scrolls) =>
