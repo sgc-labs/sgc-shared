@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later
      Copyright (C) 2026 SGC Labs contributors
      The family's colour tokens for the light theme. The same keys are in BrandDark.xaml and BrandHighContrast.xaml; BrandTheme swaps them.
-     Every pairing is checked for contrast by BrandTokenContrastTests, and docs\design\puddle-jumper-design.md lists the ratios. -->
+     Every pairing in BrandContrast.Pairings is checked for contrast by BrandTokenTests, and docs\design\puddle-jumper-design.md lists the ratios. -->
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:sys="clr-namespace:System;assembly=System.Runtime">

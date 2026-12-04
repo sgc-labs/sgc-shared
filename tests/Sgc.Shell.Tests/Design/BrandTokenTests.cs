@@ -5,6 +5,8 @@ using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Xml.Linq;
 using Sgc.Shell.Design;
 using Sgc.TestSupport;
 
@@ -39,6 +41,147 @@ public sealed partial class BrandTokenTests
             if (ratio < p.Minimum) { weak.Add($"{p.Foreground} on {p.Background} ({p.Use}): {ratio:0.00}, needs {p.Minimum}"); }
         }
         Assert.Empty(weak);
+    });
+
+    [GeneratedRegex(@"^\{DynamicResource Brand\.(?<key>[A-Za-z]+)\}$")]
+    private static partial Regex TokenReference();
+
+    [GeneratedRegex(@"^\{TemplateBinding (?<property>[A-Za-z]+)\}$")]
+    private static partial Regex TemplateBindingReference();
+
+    private static readonly XNamespace Xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
+
+    /// <summary>A line rather than a shape: one side of at most 3 pixels set and the other not (both that small is a dot, such as a star).</summary>
+    private static bool IsThin(XElement? element)
+    {
+        static bool Small(XElement e, string side) =>
+            double.TryParse((string?)e.Attribute(side), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double v) && v <= 3;
+        return element is not null && (Small(element, "Height") ^ Small(element, "Width"));
+    }
+
+    /// <summary>
+    /// Every token the styles draw as an edge or a line, read from the XAML as XML so the order of attributes does not matter: a <c>BorderBrush</c> or
+    /// <c>Stroke</c> wherever it is set, and the <c>Background</c> or <c>Fill</c> of a thin element, set on it, by a trigger naming it, or through a
+    /// <c>TemplateBinding</c> to what its style sets (the divider's line).
+    /// </summary>
+    private static SortedSet<string> LineTokens(XDocument styles)
+    {
+        SortedSet<string> found = new(StringComparer.Ordinal);
+        void Add(string? value, XElement at)
+        {
+            if (value is null) { return; }
+            Match token = TokenReference().Match(value.Trim());
+            if (token.Success) { _ = found.Add(token.Groups["key"].Value); return; }
+            Match binding = TemplateBindingReference().Match(value.Trim());
+            if (!binding.Success) { return; }
+            // a template's line in whatever its style gives the property; a template kept on its own (the buttons') takes its colours from the button
+            // styles' setters, which are read as setters below
+            XElement? style = at.Ancestors().FirstOrDefault(a => a.Name.LocalName == "Style");
+            foreach (XElement setter in style?.Elements().Where(s => s.Name.LocalName == "Setter" && (string?)s.Attribute("Property") == binding.Groups["property"].Value) ?? [])
+            {
+                Add((string?)setter.Attribute("Value"), setter);
+            }
+        }
+        foreach (XElement e in styles.Descendants())
+        {
+            if (e.Name.LocalName == "Setter")
+            {
+                string? property = (string?)e.Attribute("Property");
+                string? target = (string?)e.Attribute("TargetName");
+                XElement? named = target is null ? null
+                    : e.Ancestors().FirstOrDefault(a => a.Name.LocalName == "ControlTemplate")?.Descendants().FirstOrDefault(d => (string?)d.Attribute(Xaml + "Name") == target);
+                if (property is "BorderBrush" or "Stroke" || (property is "Background" or "Fill" && IsThin(named))) { Add((string?)e.Attribute("Value"), e); }
+                continue;
+            }
+            Add((string?)e.Attribute("BorderBrush"), e);
+            Add((string?)e.Attribute("Stroke"), e);
+            if (IsThin(e))
+            {
+                Add((string?)e.Attribute("Background"), e);
+                Add((string?)e.Attribute("Fill"), e);
+            }
+        }
+        return found;
+    }
+
+    /// <summary>
+    /// The surfaces each checked edge or line is drawn on, so each pair is asked for by name, not only some pairing of the token. A token the styles start
+    /// to draw as a line shows up as missing here; a known token put on a new surface does not, and is added here by hand.
+    /// </summary>
+    private static readonly Dictionary<string, string[]> EdgesDrawnOn = new(StringComparer.Ordinal)
+    {
+        ["Accent"] = ["Window", "Card"],                 // the primary button's edge, the switch's track when on
+        ["AccentHover"] = ["Window", "Card"],
+        ["AccentPressed"] = ["Window", "Card"],
+        ["AccentText"] = ["Window", "Card", "Well"],     // the disclosure's chevron, in its text colour; Well when hovered
+        ["BorderControl"] = ["Window", "Card", "Well"],  // a secondary button, the switch's track, a number box, the progress bar's track, the menu
+        ["Focus"] = ["Window", "Card"],
+        ["FocusOnHeader"] = ["Header"],
+        ["Paused"] = ["Window", "Card"],                 // the hero's shapes
+        ["Warning"] = ["Window", "Card"],
+        ["Problem"] = ["Window", "Card"],
+    };
+
+    [Fact]
+    public void EveryEdgeOrLineAStyleDrawsIsCheckedForContrastOrSaysWhyNot() => Sta.Run(() =>
+    {
+        // an edge drawn in a token that no pairing checks would pass the contrast test however faint it was: each one is checked on each surface it is
+        // drawn on, or the reason it need not be is written down
+        SortedSet<string> lines = LineTokens(XDocument.Parse(Source("BrandStyles.xaml")));
+        Assert.Contains("Border", lines);
+        Assert.Contains("BorderControl", lines);
+        Assert.Contains("Hairline", lines);
+        Assert.Equal(EdgesDrawnOn.Keys.Order(StringComparer.Ordinal), lines.Where(t => !BrandContrast.UncheckedLines.ContainsKey(t)));
+        List<string> missing = [.. EdgesDrawnOn.SelectMany(e => e.Value.Select(surface => (Token: e.Key, Surface: surface)))
+            .Where(pair => !BrandContrast.Pairings.Any(p => p.Foreground == pair.Token && p.Background == pair.Surface && p.Minimum >= BrandContrast.Shape))
+            .Select(pair => $"Brand.{pair.Token} on Brand.{pair.Surface}")];
+        Assert.True(missing.Count == 0, "drawn as an edge or a line and not checked: " + string.Join(", ", missing));
+        Assert.All(BrandContrast.UncheckedLines.Keys, token => Assert.DoesNotContain(BrandContrast.Pairings, p => p.Foreground == token));
+    });
+
+    [Fact]
+    public void TheEdgeScanFindsALineHoweverItIsWritten() => Sta.Run(() =>
+    {
+        // the scan above is only as good as what it reads: each way a style can draw a line, in a token no pairing has
+        const string Head = """<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">""";
+        static SortedSet<string> Scan(string body) => LineTokens(XDocument.Parse(Head + body + "</ResourceDictionary>"));
+        Assert.Equal(["A"], Scan("""<Style TargetType="Separator"><Setter Property="Background" Value="{DynamicResource Brand.A}"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Separator"><Border Height="1" Background="{TemplateBinding Background}"/></ControlTemplate></Setter.Value></Setter></Style>"""));
+        Assert.Equal(["B"], Scan("""<Border Background="{DynamicResource Brand.B}" Height="1.5" />"""));
+        Assert.Equal(["C"], Scan("""<Rectangle Width="1" Fill="{DynamicResource Brand.C}" />"""));
+        Assert.Equal(["D"], Scan("""<ControlTemplate><Border x:Name="ALine" Height="2" /><ControlTemplate.Triggers><Trigger Property="IsEnabled" Value="False"><Setter TargetName="ALine" Property="Background" Value="{DynamicResource Brand.D}"/></Trigger></ControlTemplate.Triggers></ControlTemplate>"""));
+        Assert.Equal(["E"], Scan("""<Ellipse Stroke="{DynamicResource Brand.E}" />"""));
+        Assert.Empty(Scan("""<Ellipse Width="2" Height="2" Fill="{DynamicResource Brand.F}" /><Border Height="40" Background="{DynamicResource Brand.G}" />"""));   // a dot and a surface
+    });
+
+    public static TheoryData<BrandMode> AllSets => new() { BrandMode.Light, BrandMode.Dark, BrandMode.HighContrast };
+
+    [Theory]
+    [MemberData(nameof(AllSets))]
+    public void TheProgressBarsFillStandsOutFromItsTrackAndTheTrackFromTheWindowAsDrawn(BrandMode mode) => Sta.Run(() =>
+    {
+        // the pixels, not the tokens: what the fill meets at its end is the track, and where the bar ends is the track's edge on the window (WCAG 2.2, 1.4.11: 3 to 1)
+        ProgressBar bar = new() { Width = 200, Value = 0.5 };
+        Border host = new() { Padding = new Thickness(10), Child = bar, SnapsToDevicePixels = true };
+        if (mode == BrandMode.HighContrast)
+        {
+            host.Resources[SystemColors.WindowColorKey] = Colors.Black;   // a stand-in for Windows' "High contrast black"
+            host.Resources[SystemColors.WindowTextColorKey] = Colors.White;
+            host.Resources[SystemColors.HighlightColorKey] = Color.FromRgb(0x1A, 0xEB, 0xFF);
+        }
+        BrandTheme.Use(host, mode);
+        host.SetResourceReference(Border.BackgroundProperty, "Brand.Window");
+        bar.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.ProgressBar");
+        host.Measure(new Size(220, 100));
+        host.Arrange(new Rect(host.DesiredSize));
+        host.UpdateLayout();
+        Assert.Equal(8, bar.ActualHeight);
+        RenderTargetBitmap picture = new(220, (int)host.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+        picture.Render(host);
+        Looks.Pixels px = new(picture);
+        Color fill = px.At(107, 14), track = px.At(113, 14), edge = px.At(160, 10), window = px.At(160, 5);
+        Assert.True(BrandContrast.Ratio(fill, track) >= BrandContrast.Shape, $"{mode}: the fill's end {fill} on the track {track}: {BrandContrast.Ratio(fill, track):0.00}");
+        Assert.True(BrandContrast.Ratio(edge, window) >= BrandContrast.Shape, $"{mode}: the track's edge {edge} on the window {window}: {BrandContrast.Ratio(edge, window):0.00}");
+        Assert.NotEqual(track, edge);   // the samples are where they are meant to be: inside the track, and on its edge
     });
 
     [Fact]
