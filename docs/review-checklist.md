@@ -22,6 +22,8 @@ Written to first, checked by the reviewer second. Each line is something a stric
 - [ ] No test can touch a real service, a real tor, or a folder outside its own scratch folder under the profile (not AppData: a packaged host redirects it).
 - [ ] An app change is smoke-run: start the real exe, confirm it stays up, close it.
 - [ ] `dotnet test` on the repository's solution passes (`tests\check.ps1` runs it); `tests\Test-Midway.ps1` too when PowerShell files changed, where the repository has it.
+- [ ] While working, `tests\check.ps1 -Quick` leaves out the tests marked `[Trait("Tier", "Slow")]`: the text-size and screen matrix, the real publishes (`PublishLayoutTests`) and three other tests that take several seconds each (the word-budget button presses, the confirmation window's questions, the tray's look watcher). The whole check took 3 min 25 s against 5 min 44 s when it was measured. The default run runs every test; `-Quick` given together with `-Push` is turned off (the script says so), so a push never rests on the quick set. Mark a new test `Slow` only when it takes several seconds: the full run and the push still run it, and `-Quick` is only for a look while working.
+- [ ] Window tests get a thread made ahead (`tests\Sgc.TestSupport\StaSpares.cs`): on the hidden desktop the first text box on a new thread was observed to wait about two seconds (cause not found), and a test that made its own thread would pay that itself.
 
 ## Commit
 - [ ] Conventional Commit, signed, issue number in the subject; the issue says "done when" and is closed by the commit or has a comment saying what is left.

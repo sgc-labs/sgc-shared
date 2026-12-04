@@ -41,11 +41,14 @@ public static class Sta
         }
     }
 
-    /// <summary>Runs <paramref name="body"/> on a new single-threaded apartment, after the one-time <see cref="Prepare"/> work.</summary>
+    /// <summary>
+    /// Runs <paramref name="body"/> on a new single-threaded apartment, after the one-time <see cref="Prepare"/> work. The thread is one of a few made ahead
+    /// (<see cref="StaSpares"/>), so that a test does not wait out the two seconds a new thread's first text box takes on the hidden desktop.
+    /// </summary>
     public static void Run(Action body)
     {
         EnsurePrepared();
-        RunOnNewThread(body);
+        StaSpares.Run(body, ExecutionContext.Capture());
     }
 
     /// <summary>What <see cref="Run"/> does without the one-time work, for that work's own use.</summary>
