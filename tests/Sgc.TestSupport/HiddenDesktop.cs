@@ -33,6 +33,7 @@ public static class HiddenDesktop
             try
             {
                 if (Wanted && !SetThreadDesktop(Desktop.Value)) { throw new Win32Exception(Marshal.GetLastPInvokeError(), "The test thread could not be put on the hidden desktop"); }
+                using IDisposable limits = ScreenLimits.Install();   // the size a window here can reach (ScreenLimits)
                 work();
             }
             catch (Exception e) { failure = ExceptionDispatchInfo.Capture(e); }   // nothing may leave a thread Windows made

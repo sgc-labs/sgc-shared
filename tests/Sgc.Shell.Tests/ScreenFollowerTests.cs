@@ -19,6 +19,7 @@ namespace Sgc.Shell.Tests;
 /// answer does not depend on the PC the test runs on.
 /// </summary>
 [Collection("TextScale")]
+[Trait("Screen", "Size")]   // also run on the runner's small screen emulated (tests\check.ps1, Sgc.TestSupport's ScreenLimits)
 public sealed class ScreenFollowerTests
 {
     /// <summary>The main screen: 1920 by 1040 usable, at 100%, at the far corner.</summary>
@@ -287,7 +288,7 @@ public sealed class ScreenFollowerTests
         w.Close();
     });
 
-    [Fact]
+    [RealScreenFact]
     public void TheWindowsUsableAreaComesFromTheScreenItsHandleIsOnNotFromAMadeUpOne() => Sta.Run(() =>
     {
         // no injected area: the real answer, on a real window, at the corner of the main screen
