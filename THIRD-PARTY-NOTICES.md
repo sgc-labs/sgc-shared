@@ -13,7 +13,7 @@ from the Tor Project when it sets up a relay rather than bundling it.
 
 The parts below are for the single-file .exe versions of Midway and MALP, for Puddle Jumper, and
 for the Snowflake proxy that Midway and Puddle Jumper will run. The proxy comes first: it will
-ship in Midway's PowerShell release as `snowflake\midway-snowflake.exe`, with its own notices
+ship in Midway's PowerShell release as `snowflake\sgc-snowflake.exe`, with its own notices
 beside it in `snowflake\THIRD-PARTY-NOTICES.txt`, before any .exe version is released. The versions
 given are the ones checked so far. Before each release that ships one of these parts, this file
 is checked again against what the build actually contains, and the versions become the ones
@@ -1353,12 +1353,12 @@ below, with the Go patent grant, as for the Snowflake proxy.
 
 ### Snowflake proxy and its Go modules
 
-Midway and Puddle Jumper will run the Tor Project's Snowflake proxy as `midway-snowflake.exe`
-(issue #125): a small Go program of Midway's own that uses the Tor Project's proxy library
+Midway and Puddle Jumper will run the Tor Project's Snowflake proxy as `sgc-snowflake.exe`
+(issue #125): a small Go program of SGC Labs' own that uses the Tor Project's proxy library
 (`proxy/lib`, version v2.15.4) unchanged, in place of the Tor Project's own `proxy/main.go`.
 Neither app is made by, endorsed by or affiliated with the Tor Project.
 
-The list below comes from `midway-snowflake.exe` itself, as `snowflake\build.ps1` builds it with
+The list below comes from `sgc-snowflake.exe` itself, as `snowflake\build.ps1` builds it with
 Go 1.27.4: the program whose SHA-256 is in `snowflake\SHA256SUMS`. It is made again whenever that
 program is rebuilt, so the two stay in step.
 
@@ -1368,12 +1368,12 @@ and the Go folder the program was built with, and each licence was recognised fr
 licence file. The list below was made with:
 
 ```
-powershell -NoProfile -ExecutionPolicy Bypass -File tools\Get-GoLicences.ps1 -Binary snowflake\midway-snowflake.exe `
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\Get-GoLicences.ps1 -Binary snowflake\sgc-snowflake.exe `
     -ModuleCache .build\snowflake\run1\gopath\pkg\mod -GoRoot .build\snowflake\go\go -OwnMain `
     -NoticesPath THIRD-PARTY-NOTICES.md -OutFile THIRD-PARTY-NOTICES.md
 ```
 
-`-OwnMain` says the main module is Midway's own code. `snowflake\build.ps1` writes the plain-text
+`-OwnMain` says the main module is SGC Labs' own code. `snowflake\build.ps1` writes the plain-text
 notices that ship beside the program, `snowflake\THIRD-PARTY-NOTICES.txt`.
 
 Notes on the list:
@@ -1391,7 +1391,7 @@ Notes on the list:
 
 <!-- go-licences:begin (made by tools\Get-GoLicences.ps1; do not edit by hand) -->
 
-Read from the build information inside `midway-snowflake.exe` (go1.27.4): 39 Go modules and Go itself, in 41 rows. Each licence was recognised from its own licence file. A text used by more than one row is printed once. The main module, `midway-snowflake` (devel), is this project's own code under this project's licence, so it is not listed.
+Read from the build information inside `sgc-snowflake.exe` (go1.27.4): 39 Go modules and Go itself, in 41 rows. Each licence was recognised from its own licence file. A text used by more than one row is printed once. The main module, `sgc-snowflake` (devel), is this project's own code under this project's licence, so it is not listed.
 
 | Component | Version | Licence | Copyright, as its licence or NOTICE file gives it | Text |
 |---|---|---|---|---|

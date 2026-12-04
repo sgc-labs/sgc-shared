@@ -5,7 +5,7 @@
 # tests\elevated-results.txt (not committed). The tests leave the PC as they found it: scratch folders under the profile and a
 # randomly named event log source removed afterwards, and no tor and no existing service touched. One test is the exception to
 # "no service, no proxy": SnowflakeLifecycleWindowsTests sets up, changes and removes a real throwaway proxy service named
-# MidwayTest<random> with the real proxy program (needs snowflake\midway-snowflake.exe), which for a short time talks to the
+# MidwayTest<random> with the real proxy program (needs snowflake\sgc-snowflake.exe), which for a short time talks to the
 # Tor Project's servers. It never runs on a PC that already has a proxy service of any name, or in a container: it is then
 # skipped, and the results say so ("Skipped" and the reason; look for it before trusting a run to have covered the lifecycle).
 # If the elevated run fails before the tests, the reason is written to the same file (the elevated window closes by itself).
