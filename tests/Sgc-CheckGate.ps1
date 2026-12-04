@@ -17,10 +17,16 @@ function Get-TreeState([string]$Repo) {
     return [pscustomobject]@{ Head = $head.Trim(); Dirty = $dirty }
 }
 
+# the switches a full run needs in this repository: -Ps only where tests\Test-Chappaai.ps1 is, -Publish only where Puddle Jumper is (sgc-shared#8: after the
+# split, a repository with neither must still be able to stamp). $Switches says it with NeedPs and NeedPublish; when it does not, both are needed
+function Get-NeededSwitches($Switches) {
+    @(@('Ps', 'Publish') | Where-Object { -not $Switches.ContainsKey('Need' + $_) -or $Switches['Need' + $_] })
+}
+
 # says why a pass stamp must not be written, or '' when it may be
 function Get-StampRefusal($Switches, [int]$Fail, $Start, $End) {
     if ($Fail -gt 0) { return "$Fail step(s) failed" }
-    $missing = @(@('Ps', 'Publish') | Where-Object { -not $Switches[$_] })
+    $missing = @(Get-NeededSwitches $Switches | Where-Object { -not $Switches[$_] })
     if ($missing.Count) { return 'not run with -' + ($missing -join ' and -') }
     foreach ($s in 'Quick', 'NoSmoke') { if ($Switches[$s]) { return "run with -$s" } }
     if (-not $Start.Head) { return 'no commit to stamp' }
@@ -35,7 +41,7 @@ function Save-PassStamp([string]$Common, $Switches, [int]$Fail, $Start, $End, [d
     $file = Join-Path $Common ('sgc-check\passed\' + $Start.Head)
     $why = Get-StampRefusal $Switches $Fail $Start $End
     if ($why) {
-        if ($Start.Head -and ($Switches['Ps'] -and $Switches['Publish'] -and -not $Switches['Quick'] -and -not $Switches['NoSmoke']) -and (Test-Path -LiteralPath $file)) { Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue }
+        if ($Start.Head -and (-not @(Get-NeededSwitches $Switches | Where-Object { -not $Switches[$_] }).Count -and -not $Switches['Quick'] -and -not $Switches['NoSmoke']) -and (Test-Path -LiteralPath $file)) { Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue }
         $script:StampRefusal = $why
         return $null
     }

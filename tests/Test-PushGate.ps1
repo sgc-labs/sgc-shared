@@ -118,7 +118,24 @@ try {
         $f = Save-PassStamp $common (& $sw $case.Sw) $case.Fail $case.Start $case.End $started ''
         Assert (-not $f -and $script:StampRefusal -and -not (Test-Path -LiteralPath (Join-Path $common ('sgc-check\passed\' + ('a' * 40))))) "no stamp is written: $($case.Name) ($script:StampRefusal)"
     }
-    $file = Save-PassStamp $common (& $sw @{}) 0 $clean $clean $started ''
+    # sgc-shared#8: a repository with no Test-Chappaai.ps1 needs no -Ps, one with no Puddle Jumper no -Publish; one that has them still needs them
+    foreach ($case in @(
+        @{ Name = 'the library (neither)'; Sw = @{ Ps = $false; Publish = $false; NeedPs = $false; NeedPublish = $false } },
+        @{ Name = 'MALP (neither)'; Sw = @{ Ps = $false; Publish = $false; NeedPs = $false; NeedPublish = $false } },
+        @{ Name = "Chappa'ai (-Ps only)"; Sw = @{ Ps = $true; Publish = $false; NeedPs = $true; NeedPublish = $false } },
+        @{ Name = 'Puddle Jumper (-Publish only)'; Sw = @{ Ps = $false; Publish = $true; NeedPs = $false; NeedPublish = $true } })) {
+        $script:StampRefusal = ''
+        $f = Save-PassStamp $common (& $sw $case.Sw) 0 $clean $clean $started ''
+        Assert ($f -and (Test-Path -LiteralPath $f)) "a stamp is written where a switch has nothing to run: $($case.Name) ($script:StampRefusal)"
+        if ($f) { Remove-Item -LiteralPath $f }
+    }
+    foreach ($case in @(
+        @{ Name = "Chappa'ai without -Ps"; Sw = @{ Ps = $false; Publish = $false; NeedPs = $true; NeedPublish = $false } },
+        @{ Name = 'Puddle Jumper without -Publish'; Sw = @{ Ps = $false; Publish = $false; NeedPs = $false; NeedPublish = $true } })) {
+        $script:StampRefusal = ''
+        $f = Save-PassStamp $common (& $sw $case.Sw) 0 $clean $clean $started ''
+        Assert (-not $f -and $script:StampRefusal -match '^not run with') "no stamp is written: $($case.Name) ($script:StampRefusal)"
+    }    $file = Save-PassStamp $common (& $sw @{}) 0 $clean $clean $started ''
     $f = Save-PassStamp $common (& $sw @{}) 1 $clean $clean $started ''
     Assert (-not $f -and -not (Test-Path -LiteralPath $file)) 'a full run that fails on a commit takes back an earlier stamp of that commit'
 

@@ -117,7 +117,10 @@ $linesSmall = @($outSmall | ForEach-Object { [string]$_ })
 $summarySmall = @($linesSmall | Where-Object { $_ -match '^\s*(Passed|Failed)!\s' })
 foreach ($l in $summarySmall) { Say ($l -match 'Passed!' -and $l -match 'Failed:\s+0,') ('on the runner''s small screen, emulated: ' + ($l.Trim() -replace '\s+', ' ')) }
 foreach ($l in @($linesSmall | Where-Object { $_ -match '^\s*Failed\s+[^!\s].*\[[^\]]*\]\s*$' } | Select-Object -First 30)) { '      ' + $l.Trim() }
-if (-not $summarySmall.Count) { Say $false 'on the runner''s small screen, emulated: no test results found (no test is marked [Trait("Screen", "Size")], or the run was aborted?)' }
+# a repository whose tests make up no screen (MALP's, so far) has no test marked Screen=Size: dotnet then says so for each test project, which is a pass
+$noneMarked = @($linesSmall | Where-Object { $_ -match '^\s*No test matches the given testcase filter' })
+if (-not $summarySmall.Count -and $noneMarked.Count -and -not $EmulateAll) { Say $true 'on the runner''s small screen, emulated: no test in this repository is marked [Trait("Screen", "Size")], so there is nothing to run again' }
+elseif (-not $summarySmall.Count) { Say $false 'on the runner''s small screen, emulated: no test results found (no test is marked [Trait("Screen", "Size")], or the run was aborted?)' }
 if ($linesSmall -match 'Test Run Aborted|test host process crashed') { Say $false 'a test run on the small screen was aborted' }
 
 # 2. PowerShell tests
@@ -129,7 +132,7 @@ elseif ($Ps) {
     $counts += "`nTest-Chappaai.ps1: $last"
     foreach ($l in @($o | ForEach-Object { [string]$_ } | Where-Object { $_ -match '^\s*FAIL\s' } | Select-Object -First 20)) { '      ' + $l.Trim() }
 }
-if ($Ps -and (Test-Path -LiteralPath (Join-Path $repo 'tests\Test-PushGate.ps1'))) {
+if (Test-Path -LiteralPath (Join-Path $repo 'tests\Test-PushGate.ps1')) {   # in every repository: the gate is the library's, and the apps carry a copy
     $o = & (Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe') -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'tests\Test-PushGate.ps1') 2>&1
     $last = ($o | ForEach-Object { [string]$_ } | Where-Object { $_ -match '\d+ passed, \d+ failed' } | Select-Object -Last 1)
     Say ($LASTEXITCODE -eq 0) "Test-PushGate.ps1: $last"
@@ -232,7 +235,7 @@ if ($Pack) {
 }
 
 # 3d. the pass stamp (#322): only a run of everything, on a tree nothing changed in, says "this commit passed"
-$stamp = Save-PassStamp $common @{ Ps = $Ps.IsPresent; Publish = $Publish.IsPresent; Pack = $Pack.IsPresent; EmulateAll = $EmulateAll.IsPresent; Quick = $Quick.IsPresent; NoSmoke = $NoSmoke.IsPresent; Repo = $repo } $fail $treeAtStart (Get-TreeState $repo) $startedAt $counts
+$stamp = Save-PassStamp $common @{ Ps = $Ps.IsPresent; Publish = $Publish.IsPresent; NeedPs = (Test-Path -LiteralPath (Join-Path $repo 'tests\Test-Chappaai.ps1')); NeedPublish = (Test-Path -LiteralPath (Join-Path $repo 'src\PuddleJumper.App')); Pack = $Pack.IsPresent; EmulateAll = $EmulateAll.IsPresent; Quick = $Quick.IsPresent; NoSmoke = $NoSmoke.IsPresent; Repo = $repo } $fail $treeAtStart (Get-TreeState $repo) $startedAt $counts
 if ($stamp) { Write-Host "STAMP  pass stamp written: $stamp" } else { Write-Host "NOTE  no pass stamp written: $script:StampRefusal" }
 Exit-CheckLock $lock $common
 
