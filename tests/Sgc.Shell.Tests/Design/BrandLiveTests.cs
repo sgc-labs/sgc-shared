@@ -71,6 +71,109 @@ public sealed class BrandLiveTests
         Assert.Equal(followers, BrandTheme.FollowerCount);   // and nothing is left following
     });
 
+    [Fact]
+    public void AnOpenWindowFollowsWindowsFromOneHighContrastThemeToAnother() => Sta.Run(() =>
+    {
+        Func<BrandMode> was = BrandTheme.Reader;
+        int followers = BrandTheme.FollowerCount;
+        IDisposable? following = null;
+        Window? w = null;
+        try
+        {
+            BrandTheme.Reader = () => BrandMode.HighContrast;   // Windows is in a contrast theme before the window opens, and stays in one
+            w = new Window { Width = 200, Height = 120 };
+            // Windows' theme, simulated the way the tokens read it (as BrandTokenTests does): the system colour keys held in the window's own resources
+            w.Resources[SystemColors.WindowColorKey] = Colors.Black;
+            w.Resources[SystemColors.WindowTextColorKey] = Colors.White;
+            w.Resources[SystemColors.HighlightColorKey] = Colors.Cyan;
+            w.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Sgc.Shell;component/Design/Brand.xaml", UriKind.Absolute) });
+            following = BrandTheme.FollowWhile(w.Resources);
+            w.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Window");
+            Looks.ShowOutOfSight(w);
+            Window open = w;
+            Color Page() => Assert.IsType<SolidColorBrush>(open.Background).Color;
+            Color Of(string token) => Assert.IsType<SolidColorBrush>(open.TryFindResource(token)).Color;
+            Color Drawn() => new Looks.Pixels(Looks.Picture(open, 1, Colors.Magenta)).At(100, 60);
+            Assert.Equal(Colors.Black, Page());
+            Assert.Equal(Colors.Black, Drawn());
+
+            void WindowsChangesTheme(Color window, Color text, Color highlight)
+            {
+                open.Resources[SystemColors.WindowColorKey] = window;
+                open.Resources[SystemColors.WindowTextColorKey] = text;
+                open.Resources[SystemColors.HighlightColorKey] = highlight;
+                BrandTheme.WindowsChanged();   // the answer to "which set" is still high contrast, so it is the same set
+                Assert.True(Sta.Until(() => Page() == window && Of("Brand.Text") == text && Of("Brand.Accent") == highlight, TimeSpan.FromSeconds(10)),
+                    $"the open window's background is {Page()} (wanted {window}), its text {Of("Brand.Text")} (wanted {text}), its accent {Of("Brand.Accent")} (wanted {highlight})");
+                open.UpdateLayout();
+                Assert.Equal(window, Drawn());
+            }
+
+            WindowsChangesTheme(Colors.White, Colors.Black, Colors.Blue);   // high contrast black to high contrast white
+            WindowsChangesTheme(Colors.Yellow, Colors.Black, Colors.Red);   // and on to another
+            Assert.Equal(1, w.Resources.MergedDictionaries.Count(d => d.Source?.OriginalString.EndsWith("HighContrast.xaml", StringComparison.Ordinal) == true));   // replaced, not piled up
+        }
+        finally
+        {
+            BrandTheme.Reader = was;
+            following?.Dispose();
+            w?.Close();
+        }
+        Assert.Equal(followers, BrandTheme.FollowerCount);
+    });
+
+    /// <summary>
+    /// The case the virtual machine showed (hcblack to hcwhite left every open window black): Windows changes its colours and the answer to "which set" stays
+    /// high contrast. WPF tells the application's resources about a swapped dictionary but not about colours that moved under one, so the set must be loaded again.
+    /// The stand-in for the application's resources is a dictionary that belongs to no element: it reads Windows' colours as the application's does, through WPF's own
+    /// copy of them, and it is not told when they change (checked in a probe with a real Application: after WPF's <c>InvalidateResources(true)</c>, the open window's
+    /// background and its <c>Brand.Window</c> kept the old colour while a new dictionary had the new one; a dictionary in the window's own resources did follow, which
+    /// the test above holds). The test moves the colours as Windows does: WPF's copy holds the old theme's, then WPF drops it, as it does on <c>WM_SYSCOLORCHANGE</c>,
+    /// and reads the new ones.
+    /// </summary>
+    [Fact]
+    public void ResourcesThatFollowWindowsReadTheNewColoursWhenOneHighContrastThemeBecomesAnother() => Sta.Run(() =>
+    {
+        Func<BrandMode> was = BrandTheme.Reader;
+        int followers = BrandTheme.FollowerCount;
+        ResourceDictionary application = new();   // what Application.Resources is to the follower
+        application.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Sgc.Shell;component/Design/Brand.xaml", UriKind.Absolute) });
+        IDisposable? following = null;
+        try
+        {
+            BrandTheme.Reader = () => BrandMode.HighContrast;   // Windows is in a high contrast theme before the app starts, and in one after the change
+            Color newWindow = SystemColors.WindowColor, newText = SystemColors.WindowTextColor, newAccent = SystemColors.HighlightColor;
+            static Color Invert(Color c) => Color.FromRgb((byte)(255 - c.R), (byte)(255 - c.G), (byte)(255 - c.B));
+            Color oldWindow = Invert(newWindow), oldText = Invert(newText), oldAccent = Invert(newAccent);
+            SystemColours.Hold(oldWindow, oldText, oldAccent);   // the first theme
+            following = BrandTheme.FollowWhile(application);
+            (Color, Color, Color) Tokens() => (Of("Brand.Window"), Of("Brand.Text"), Of("Brand.Accent"));
+            Color Of(string token) => Assert.IsType<SolidColorBrush>(application[token]).Color;
+            Assert.Equal((oldWindow, oldText, oldAccent), Tokens());
+
+            SystemColours.WpfReadsThemeAgain();   // Windows changed theme: what WPF's own message handler does about its copy of the colours
+            Assert.Equal((newWindow, newText, newAccent), (SystemColors.WindowColor, SystemColors.WindowTextColor, SystemColors.HighlightColor));
+            int swaps = 0;
+            ((System.Collections.Specialized.INotifyCollectionChanged)application.MergedDictionaries).CollectionChanged +=
+                (_, e) => { if (e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Replace) { swaps++; } };
+            BrandTheme.WindowsChanged();
+            Assert.True(Sta.Until(() => Tokens() == (newWindow, newText, newAccent), TimeSpan.FromSeconds(10)),
+                $"after Windows changed theme the follower's (window, text, accent) are {Tokens()}, not {(newWindow, newText, newAccent)}");
+            Assert.Equal(1, application.MergedDictionaries.Count(d => d.Source?.OriginalString.EndsWith("HighContrast.xaml", StringComparison.Ordinal) == true));   // replaced, not piled up
+
+            // and once more when nothing more urgent is waiting, in case WPF had not brought its copy up to date when the first report arrived
+            Assert.True(Sta.Until(() => swaps >= 2, TimeSpan.FromSeconds(10)), $"the set was put in {swaps} time(s), not twice");
+            Assert.Equal((newWindow, newText, newAccent), Tokens());
+        }
+        finally
+        {
+            BrandTheme.Reader = was;
+            following?.Dispose();
+            SystemColours.Release();
+        }
+        Assert.Equal(followers, BrandTheme.FollowerCount);
+    });
+
     private static Delegate[] Listeners() =>
         ((Delegate?)typeof(SystemParameters).GetField(nameof(SystemParameters.StaticPropertyChanged), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null))?.GetInvocationList()
             .Where(d => d.Method.DeclaringType == typeof(BrandTheme)).ToArray() ?? [];
