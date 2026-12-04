@@ -1,4 +1,4 @@
-# Builds and tests Midway on GitHub's Windows machines (issue #40). WPF builds only on Windows.
+# Builds and tests Chappa'ai on GitHub's Windows machines (issue #40). WPF builds only on Windows.
 # Every action is pinned to a full commit, not a tag, so a moved tag cannot change what runs;
 # Dependabot proposes updates. No secrets are used, and the token can only read.
 # Later checks still run when an earlier one fails, so one run reports every problem; the
@@ -89,10 +89,10 @@ jobs:
       - name: Test PuddleJumper.App.Tests (Puddle Jumper's program)
         if: ${{ !cancelled() }}
         run: dotnet test tests\PuddleJumper.App.Tests\PuddleJumper.App.Tests.csproj -c Release --no-build -m:1 --logger trx --results-directory TestResults
-      - name: Test Chappaai.Tor.Tests (Midway's Tor code)
+      - name: Test Chappaai.Tor.Tests (Chappa'ai's Tor code)
         if: ${{ !cancelled() }}
         run: dotnet test tests\Chappaai.Tor.Tests\Chappaai.Tor.Tests.csproj -c Release --no-build -m:1 --logger trx --results-directory TestResults
-      - name: Test Chappaai.App.Tests (Midway's program)
+      - name: Test Chappaai.App.Tests (Chappa'ai's program)
         if: ${{ !cancelled() }}
         run: dotnet test tests\Chappaai.App.Tests\Chappaai.App.Tests.csproj -c Release --no-build -m:1 --logger trx --results-directory TestResults
       - name: Test MALP.App.Tests (MALP's program)

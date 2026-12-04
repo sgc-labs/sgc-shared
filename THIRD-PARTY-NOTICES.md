@@ -1,19 +1,19 @@
 # Third-party notices
 
-Midway, MALP and Puddle Jumper are free software under the GNU General Public License, version 3
+Chappa'ai, MALP and Puddle Jumper are free software under the GNU General Public License, version 3
 or later: see [LICENSE](LICENSE). Each also contains other people's work, under that work's own
 licence. This file gives each part's name, version, copyright and licence, and the full licence
 text wherever the licence asks for it to be passed on.
 
 ## Not shipped yet
 
-Nothing listed here is shipped yet. The PowerShell version of Midway bundles no third-party code:
+Nothing listed here is shipped yet. The PowerShell version of Chappa'ai bundles no third-party code:
 it runs on the Windows PowerShell and .NET Framework that come with Windows, and it downloads tor
 from the Tor Project when it sets up a relay rather than bundling it.
 
-The parts below are for the single-file .exe versions of Midway and MALP, for Puddle Jumper, and
-for the Snowflake proxy that Midway and Puddle Jumper will run. The proxy comes first: it will
-ship in Midway's PowerShell release as `snowflake\sgc-snowflake.exe`, with its own notices
+The parts below are for the single-file .exe versions of Chappa'ai and MALP, for Puddle Jumper, and
+for the Snowflake proxy that Chappa'ai and Puddle Jumper will run. The proxy comes first: it will
+ship in Chappa'ai's PowerShell release as `snowflake\sgc-snowflake.exe`, with its own notices
 beside it in `snowflake\THIRD-PARTY-NOTICES.txt`, before any .exe version is released. The versions
 given are the ones checked so far. Before each release that ships one of these parts, this file
 is checked again against what the build actually contains, and the versions become the ones
@@ -21,7 +21,7 @@ shipped.
 
 ## Which app ships what
 
-| Part | Licence | Midway | MALP | Puddle Jumper |
+| Part | Licence | Chappa'ai | MALP | Puddle Jumper |
 |---|---|---|---|---|
 | [.NET runtime and WPF](#net-runtime-and-wpf) | MIT | yes | yes | yes |
 | [System.Management, System.CodeDom](#systemmanagement-and-systemcodedom) (speed limits) | MIT | yes | yes | yes |
@@ -146,7 +146,7 @@ SOFTWARE.
   check and no download), and the installer carries Velopack's own programs from the same release: `Update.exe`, the
   Start menu stub (`Puddle Jumper.exe`) and the library the MSI uses, which are written in Rust: the licences of the
   crates inside them are in [Rust crates inside Velopack's programs](#rust-crates-inside-velopacks-programs). The installer is made with the `vpk` tool
-  (1.2.161, MIT, never shipped). Midway and MALP list it in the table above for when they have an installer; neither
+  (1.2.161, MIT, never shipped). Chappa'ai and MALP list it in the table above for when they have an installer; neither
   has one yet.
 
 <pre>
@@ -178,7 +178,7 @@ DEALINGS IN THE SOFTWARE.
 
 - **Version:** the crates Velopack 1.2.161 is built from (its `Cargo.lock` at the tag `1.2.161`), 183 in the table below
 - **Licence:** each crate's own, shown in the table (MIT, ISC, BSD-3-Clause, Zlib, Unicode-3.0, Apache-2.0, CDLA-Permissive-2.0, and ring's ISC and Apache-2.0 mix). Where a crate offers a choice (for example "MIT or Apache-2.0"), the table names the one used here.
-- **In Puddle Jumper:** the installer carries three programs that Velopack writes in Rust: `Update.exe`, the Start menu stub (`Puddle Jumper.exe`) and the library the MSI uses (`velopack_wix.dll`, held inside the MSI). They are put together from these crates, and a licence asks for each crate's notice to travel with the programs, so it is here. This file goes into the installer (`tools\PjPack` refuses a publish folder without it, and the MSI puts it in `current\`) and the About window's notices button opens it. Midway and MALP have no installer yet, so they carry none of this.
+- **In Puddle Jumper:** the installer carries three programs that Velopack writes in Rust: `Update.exe`, the Start menu stub (`Puddle Jumper.exe`) and the library the MSI uses (`velopack_wix.dll`, held inside the MSI). They are put together from these crates, and a licence asks for each crate's notice to travel with the programs, so it is here. This file goes into the installer (`tools\PjPack` refuses a publish folder without it, and the MSI puts it in `current\`) and the About window's notices button opens it. Chappa'ai and MALP have no installer yet, so they carry none of this.
 
 How the list was made, so it can be made again for another Velopack version:
 
@@ -1336,7 +1336,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 </pre>
 
-## In Midway and Puddle Jumper
+## In Chappa'ai and Puddle Jumper
 
 ### Tor's country lists
 
@@ -1353,7 +1353,7 @@ below, with the Go patent grant, as for the Snowflake proxy.
 
 ### Snowflake proxy and its Go modules
 
-Midway and Puddle Jumper will run the Tor Project's Snowflake proxy as `sgc-snowflake.exe`
+Chappa'ai and Puddle Jumper will run the Tor Project's Snowflake proxy as `sgc-snowflake.exe`
 (issue #125): a small Go program of SGC Labs' own that uses the Tor Project's proxy library
 (`proxy/lib`, version v2.15.4) unchanged, in place of the Tor Project's own `proxy/main.go`.
 Neither app is made by, endorsed by or affiliated with the Tor Project.
@@ -2335,7 +2335,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ## Not included
 
-- **tor and the other programs in the Tor Project's expert bundle.** Midway downloads them from the
+- **tor and the other programs in the Tor Project's expert bundle.** Chappa'ai downloads them from the
   Tor Project when it sets up a relay, and checks the signature before using them; they are not
   bundled, and they come with their own licences. Tor is under the BSD 3-Clause licence.
 - **Windows, Windows PowerShell and the .NET Framework** that the PowerShell version runs on come

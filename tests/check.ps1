@@ -2,7 +2,7 @@
 # Copyright (C) 2026 SGC Labs contributors
 # check.ps1 - the routine before a push, in one go (issue #177), for Windows PowerShell 5.1:
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tests\check.ps1 [-Ps] [-NoSmoke] [-Push] [-Publish] [-Visible] [-Quick] [-EmulateAll]
-# The same script is in every repository (the one that holds everything, and after the split Midway, Puddle Jumper, MALP and the shared library, #208): it
+# The same script is in every repository (the one that holds everything, and after the split Chappa'ai, Puddle Jumper, MALP and the shared library, #208): it
 # runs the solution that is in the repository root, and each step that belongs to an app that is not in this repository says so and is skipped.
 # 1. builds and tests the solution (Chappaai.sln, PuddleJumper.sln, MALP.sln or Sgc.sln) with the user-level .NET SDK (the dotnet on PATH has none); that
 #    includes the apps' AssetOwnershipTests (#175): a project names only its own app's assets folder, and
@@ -16,7 +16,7 @@
 #    runner emulated (SGC_EMULATE_SMALL_SCREEN=1, Sgc.TestSupport's ScreenLimits), on the build just made: a few seconds each, and a test that passes on a big monitor
 #    and fails on the runner shows here; -EmulateAll runs every test of the solution that way instead (5 minutes more for the whole set: the way to find a size-dependent
 #    test nobody marked);
-# 2. -Ps also runs tests\Test-Chappaai.ps1 (needed when a PowerShell file changed; only Midway's repository has it);
+# 2. -Ps also runs tests\Test-Chappaai.ps1 (needed when a PowerShell file changed; only Chappa'ai's repository has it);
 # 3. smoke-runs each WPF app that has an exe: it must stay up for 6 seconds, then it is stopped
 #    (-NoSmoke skips this; a second copy of Puddle Jumper must exit by itself);
 # 4. -Push pushes main, then checks that every pushed commit is Verified on GitHub;
@@ -52,7 +52,7 @@ function Say([bool]$ok, [string]$text) { if (-not $ok) { $script:fail++ }; ('{0}
 if ($Quick -and $Push) { $Quick = $false; [void]$PSBoundParameters.Remove('Quick'); Say $true '-Quick is ignored with -Push: a push runs the full set' }
 function Push-Main {
     if ((& git rev-parse --abbrev-ref HEAD) -ne 'main') { Say $false 'not pushed: this is not the main branch'; return }
-    $slug = ((& git remote get-url origin) -replace '^.*github\.com[:/]', '' -replace '\.git$', '').Trim()   # this repository's own: sgc-labs/Midway, sgc-labs/PuddleJumper, ...
+    $slug = ((& git remote get-url origin) -replace '^.*github\.com[:/]', '' -replace '\.git$', '').Trim()   # this repository's own: sgc-labs/Chappaai, sgc-labs/PuddleJumper, ...
     & git fetch origin main 2>&1 | Out-Null
     $before = (& git rev-parse origin/main).Trim()
     $said = @(& git push origin main 2>&1 | ForEach-Object { [string]$_ })
@@ -121,7 +121,7 @@ if (-not $summarySmall.Count) { Say $false 'on the runner''s small screen, emula
 if ($linesSmall -match 'Test Run Aborted|test host process crashed') { Say $false 'a test run on the small screen was aborted' }
 
 # 2. PowerShell tests
-if ($Ps -and -not (Test-Path -LiteralPath (Join-Path $repo 'tests\Test-Chappaai.ps1'))) { Say $false 'Test-Chappaai.ps1: not in this repository (the Midway repository has it)' }
+if ($Ps -and -not (Test-Path -LiteralPath (Join-Path $repo 'tests\Test-Chappaai.ps1'))) { Say $false 'Test-Chappaai.ps1: not in this repository (the Chappaai repository has it)' }
 elseif ($Ps) {
     $o = & (Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe') -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'tests\Test-Chappaai.ps1') 2>&1
     $last = ($o | ForEach-Object { [string]$_ } | Where-Object { $_ -match '\d+ passed, \d+ failed' } | Select-Object -Last 1)

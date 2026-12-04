@@ -1,6 +1,6 @@
 # Tray app template
 
-A starting point for a new Midway-family tray app (Midway's and MALP's `.exe`). Copy this folder to `src\<Name>.App\`, then:
+A starting point for a new Chappa'ai-family tray app (Chappa'ai's and MALP's `.exe`). Copy this folder to `src\<Name>.App\`, then:
 
 1. Rename every `AppName` in the files (drop the `.tmpl` ending) to the app's name; the namespace is the project name.
 2. Put the app's own icon at `assets\logo-<name>\png\icon-32.png` and point the csproj's `EmbeddedResource` at it. Each app has its own logos and assets; nothing is shared but code.
