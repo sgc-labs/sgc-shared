@@ -33,7 +33,6 @@ public partial class ProgressWindow : Window
         _ownLook = Application.Current?.TryFindResource("Brand.Style.Window") is null;
         if (_ownLook) { BrandTheme.Use(this, mode); }   // an app without the look (or a test) gets one of its own
         InitializeComponent();
-        BrandTitleBar.Apply(this, mode);   // the title bar in the band's colour (Windows 11), with its title: the window has no band of its own
         ScrollAccess.FitToScreen(this);
         ScrollAccess.KeyboardReachable(AScroll, "What is happening, scrolling text");
         AClose.Click += (_, _) => Close();
@@ -142,10 +141,11 @@ public partial class ProgressWindow : Window
     protected override void OnSourceInitialized(EventArgs e)
     {
         base.OnSourceInitialized(e);
+        BrandTitleBar.Apply(this, BrandTheme.Current);   // the title bar in the band's colour (Windows 11), with its title (the window has no band of its own): in the set Windows asks for now, not when the window was made
         // Windows' theme or high contrast switched while the window is open (it is open for the length of Windows' permission prompt and the helper's steps): the title bar is
         // Windows' own or the brand's at once, and a window that wears a look of its own (the app has none) gets the colours Windows asks for now. An app that holds the look
         // has its body followed by the app.
-        _following = BrandTheme.FollowWhile(_ownLook ? Resources : null, _ => BrandTitleBar.Apply(this, Contrast.IsHigh ? BrandMode.HighContrast : BrandTheme.Current));
+        _following = BrandTheme.FollowWhile(_ownLook ? Resources : null, mode => BrandTitleBar.Apply(this, mode));
     }
 
     /// <inheritdoc />
