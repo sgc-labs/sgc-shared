@@ -140,7 +140,7 @@ public sealed class DependencyRuleTests
         foreach ((string project, string[] uses) in references.OrderBy(p => p.Key, StringComparer.Ordinal))
         {
             if (TestSupport.Contains(project, StringComparer.Ordinal)) { continue; }
-            string family = Family(project);   // Chappaai.App.Tests is Midway's, Sgc.Shell.Tests the library's
+            string family = Family(project);   // Chappaai.App.Tests is Chappa'ai's, Sgc.Shell.Tests the library's
             string[] others = [.. uses.Where(u => u != project)];
             string[] apps = [.. others.Where(IsApp)];
             if (apps.Length > 1) { problems.Add($"{project} references {apps.Length} apps ({string.Join(", ", apps)}): a test project references one app at most"); }

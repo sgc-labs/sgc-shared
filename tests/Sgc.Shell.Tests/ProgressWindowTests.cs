@@ -383,7 +383,7 @@ public sealed class ProgressWindowTests
     [InlineData(BrandMode.Dark)]
     public void AnAppWithoutTheFamilysLookGetsItInTheColoursWindowsAsksFor(BrandMode mode) => Sta.Run(() =>
     {
-        Assert.Null(Application.Current?.TryFindResource("Brand.Style.Window"));   // a test has no App.xaml, as Midway and MALP have none of the family's look yet
+        Assert.Null(Application.Current?.TryFindResource("Brand.Style.Window"));   // a test has no App.xaml, as Chappa'ai and MALP have none of the family's look yet
         using IDisposable forced = BrandTheme.Force(mode);
         var w = new ProgressWindow();
         System.Windows.Media.Color page = Assert.IsType<System.Windows.Media.SolidColorBrush>(w.Background).Color;

@@ -60,7 +60,7 @@ public sealed class ElevatedPipeTests
 
     [Theory]
     [InlineData("")]
-    [InlineData("midway")]
+    [InlineData("chappaai")]
     [InlineData("..\\evil")]
     [InlineData("3f2504e0-4f89-41d3-9a0c-0305e82c3301")]     // the dashed form is not what NewName makes
     [InlineData("zzzz04e04f8941d39a0c0305e82c3301")]

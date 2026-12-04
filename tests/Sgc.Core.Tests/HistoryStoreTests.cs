@@ -16,7 +16,7 @@ public sealed class HistoryStoreTests : IDisposable
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
     private readonly CultureInfo _before = CultureInfo.CurrentCulture;
-    private readonly string _dir = Path.Combine(Path.GetTempPath(), "midway-core-hist-" + Guid.NewGuid().ToString("N"));
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "chappaai-core-hist-" + Guid.NewGuid().ToString("N"));
     private readonly string _path;
     private readonly List<string> _logged = [];
     private readonly DateTime _t0 = DateTime.Now;

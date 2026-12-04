@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
-  <!-- The one manifest of the three windowed programs (Midway, MALP, Puddle Jumper): each project names it with ApplicationManifest, and
+  <!-- The one manifest of the three windowed programs (Chappa'ai, MALP, Puddle Jumper): each project names it with ApplicationManifest, and
        TextScaleLayoutTests reads it back out of each built .exe. Runs as the person who starts it (anything that needs administrator
        rights is done by the elevated helper, which Windows asks about). -->
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v2">

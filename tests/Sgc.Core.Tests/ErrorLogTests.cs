@@ -16,7 +16,7 @@ public sealed class ErrorLogTests : IDisposable
 {
     private static readonly byte[] Bom = [0xEF, 0xBB, 0xBF];
 
-    private readonly string _dir = Path.Combine(Path.GetTempPath(), "midway-core-errorlog-" + Guid.NewGuid().ToString("N"));
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "chappaai-core-errorlog-" + Guid.NewGuid().ToString("N"));
     private readonly CultureInfo _culture = CultureInfo.CurrentCulture;
     private DateTime _now = new(2026, 12, 2, 9, 5, 7);
 
@@ -140,7 +140,7 @@ public sealed class ErrorLogTests : IDisposable
     [Fact]
     public void EmptyOrRelativeFolderWritesNoFile()
     {
-        string relative = "midway-core-errorlog-" + Guid.NewGuid().ToString("N");
+        string relative = "chappaai-core-errorlog-" + Guid.NewGuid().ToString("N");
         bool hadLog = File.Exists("errors.log");
         long logLength = hadLog ? new FileInfo("errors.log").Length : -1;
         try

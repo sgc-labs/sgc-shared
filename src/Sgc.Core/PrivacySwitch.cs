@@ -11,7 +11,7 @@ namespace Sgc.Core;
 /// (history.json and outages.json) and the error log (errors.log) are not written: figures are kept in memory only and are gone when the
 /// app closes. What still works with it off: live figures, notifications and the month's data allowance (counted from memory).
 /// <para>
-/// Nothing here reads or changes tor's own logs: those are tor's, in the folder its torrc names, and Midway keeps no copy of them.
+/// Nothing here reads or changes tor's own logs: those are tor's, in the folder its torrc names, and Chappa'ai keeps no copy of them.
 /// settings.json itself stays, because it holds this choice and the person's other choices; it is not a history or a log.
 /// </para>
 /// </summary>
@@ -23,7 +23,7 @@ public static class PrivacySwitch
     /// <summary>The setting's default: on.</summary>
     public const bool Default = true;
 
-    // Midway's own files in the app folder and nothing else: history.json with its previous save, the copies set aside when it was
+    // Chappa'ai's own files in the app folder and nothing else: history.json with its previous save, the copies set aside when it was
     // damaged and the temp files of a save cut short; outages.json with its temp and damaged copies; errors.log and the one before.
     private static readonly Regex Own = new(
         @"^(history\.json(\.bak|\.damaged-[^\\/]*|\.[^\\/]*\.tmp)?|outages\.json(\.tmp|\.damaged-[^\\/]*)?|errors\.log(\.old)?)$",
@@ -53,7 +53,7 @@ public static class PrivacySwitch
     }
 
     /// <summary>
-    /// Midway's own history and log files in <paramref name="appDir"/> (the app folder itself, no folder under it): full paths, none
+    /// Chappa'ai's own history and log files in <paramref name="appDir"/> (the app folder itself, no folder under it): full paths, none
     /// of them settings.json and none of tor's. Empty when the folder is not a full path or not there.
     /// </summary>
     public static IReadOnlyList<string> KeptFiles(string appDir)
@@ -69,7 +69,7 @@ public static class PrivacySwitch
         }
         catch (Exception)
         {
-            // a folder that cannot be listed has nothing Midway can show or remove
+            // a folder that cannot be listed has nothing Chappa'ai can show or remove
         }
         return found;
     }
@@ -98,5 +98,5 @@ public static class PrivacySwitch
     }
 }
 
-/// <summary>How many of Midway's own files were removed, and how many could not be (in use, or no permission).</summary>
+/// <summary>How many of Chappa'ai's own files were removed, and how many could not be (in use, or no permission).</summary>
 public sealed record PrivacyCleanup(int Removed, int Left);

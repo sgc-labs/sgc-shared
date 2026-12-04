@@ -108,7 +108,7 @@ public sealed class SupportReportTests
     [InlineData("", "this app")]
     [InlineData("A", "this app")]
     [InlineData("Puddle Jumper", "Puddle Jumper")]
-    [InlineData("Midway", "Midway")]
+    [InlineData("Chappaai", "Chappaai")]
     public void TheAppNameIsPrintedOnlyWhenItIsPlainLetters(string name, string printed)
     {
         string report = SupportReport.Build(LogOf(l => l.Refused(SupportRefusal.NoRequest)), name, "0.9.0", Now)!;

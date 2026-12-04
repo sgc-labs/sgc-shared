@@ -78,7 +78,7 @@ public sealed class MachineFoldersTests
     [InlineData(@"\\server\share")]                   // not a local drive
     [InlineData(@"\\?\C:\ProgramData")]               // device path
     [InlineData(@"C:ProgramData")]                    // drive-relative
-    [InlineData(@"%OtherDrive%\ProgramData")]         // a token Windows records but Midway does not expand
+    [InlineData(@"%OtherDrive%\ProgramData")]         // a token Windows records but Chappa'ai does not expand
     [InlineData(@"C:\%UserName%\ProgramData")]
     public void ARecordThatIsNotAPlainPathIsRefused(string? raw)
     {

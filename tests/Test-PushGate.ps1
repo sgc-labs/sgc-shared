@@ -12,7 +12,7 @@ $script:Fail = 0
 function Assert([bool]$cond, [string]$name) {
     if ($cond) { $script:Pass++; Write-Host "  PASS  $name" } else { $script:Fail++; Write-Host "  FAIL  $name" -ForegroundColor Red }
 }
-$tmp = Join-Path $env:TEMP "midway-test-pushgate-$PID"
+$tmp = Join-Path $env:TEMP "chappaai-test-pushgate-$PID"
 function Invoke-G([string]$dir, [string[]]$GitArgs) {
     $o = @(& git -C $dir @GitArgs 2>&1 | ForEach-Object { [string]$_ })
     $script:GitCode = $LASTEXITCODE

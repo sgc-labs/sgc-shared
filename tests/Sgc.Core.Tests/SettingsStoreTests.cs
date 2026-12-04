@@ -15,7 +15,7 @@ public sealed class SettingsStoreTests : IDisposable
 {
     private static readonly string[] FileOnly = ["MetricsPort", "ListenPort", "ServiceName", "LogPath"];
 
-    private readonly string _dir = Path.Combine(Path.GetTempPath(), "midway-core-settings-" + Guid.NewGuid().ToString("N"));
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "chappaai-core-settings-" + Guid.NewGuid().ToString("N"));
     private readonly string _path;
     private readonly List<string> _logged = [];
 

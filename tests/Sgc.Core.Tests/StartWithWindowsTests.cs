@@ -7,7 +7,7 @@ namespace Sgc.Core.Tests;
 /// <summary>Starting with Windows (issue #170): a value in the person's own Run key, off until chosen, honouring Windows' Startup apps switch. Tested in keys of their own, never the real ones.</summary>
 public sealed class StartWithWindowsTests : IDisposable
 {
-    private readonly string _key = @"Software\MidwayTest-" + Guid.NewGuid().ToString("N")[..8];
+    private readonly string _key = @"Software\ChappaaiTest-" + Guid.NewGuid().ToString("N")[..8];
 
     private string Approved => _key + @"\Approved";
 

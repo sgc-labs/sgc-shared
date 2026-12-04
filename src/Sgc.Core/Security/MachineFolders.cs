@@ -4,7 +4,7 @@ using Microsoft.Win32;
 
 namespace Sgc.Core;
 
-/// <summary>The all-users folders Midway looks up.</summary>
+/// <summary>The all-users folders Chappa'ai looks up.</summary>
 public enum MachineFolder
 {
     /// <summary>The all-users data folder (C:\ProgramData on most PCs).</summary>

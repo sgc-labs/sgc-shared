@@ -7,7 +7,7 @@ namespace Sgc.Core.Tests;
 
 /// <summary>
 /// The one privacy switch (issue #163): "Keep history and logs". With it off a run writes no history, outage or log file; the delete
-/// offer lists and removes only Midway's own files; the widget (Chappaai.ps1) and the library name the same files (that is checked by Midway's tests, ChappaaiPrivacyTests). Every test works in a
+/// offer lists and removes only Chappa'ai's own files; the widget (Chappaai.ps1) and the library name the same files (that is checked by Chappa'ai's tests, ChappaaiPrivacyTests). Every test works in a
 /// folder of its own under the temp folder, never in %APPDATA%.
 /// </summary>
 public sealed class PrivacySwitchTests : IDisposable
@@ -23,7 +23,7 @@ public sealed class PrivacySwitchTests : IDisposable
         "settings.json", "settings.json.tmp", "notes.txt", "history.jsonx", "my-history.json", "errors.log.bak", "history.json.keep", "outages.json.old", "errors.txt",
     ];
 
-    private readonly string _dir = Path.Combine(Path.GetTempPath(), "midway-core-privacy-" + Guid.NewGuid().ToString("N"));
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "chappaai-core-privacy-" + Guid.NewGuid().ToString("N"));
 
     public void Dispose()
     {
@@ -78,7 +78,7 @@ public sealed class PrivacySwitchTests : IDisposable
     }
 
     [Fact]
-    public void TheListHasMidwaysOwnFilesAndNothingElse()
+    public void TheListHasChappaaiOwnFilesAndNothingElse()
     {
         Fill(Own);
         Fill(NotOwn);
@@ -90,11 +90,11 @@ public sealed class PrivacySwitchTests : IDisposable
         Assert.Equal(Own.Length, PrivacySwitch.KeptFiles(_dir).Count);
         Assert.Empty(PrivacySwitch.KeptFiles(Path.Combine(_dir, "no-such-folder")));
         Assert.Empty(PrivacySwitch.KeptFiles(""));
-        Assert.Empty(PrivacySwitch.KeptFiles("Midway"));                      // not a full path
+        Assert.Empty(PrivacySwitch.KeptFiles("Chappaai"));                      // not a full path
     }
 
     [Fact]
-    public void DeletingTakesOnlyMidwaysOwnFilesAndLeavesTheRest()
+    public void DeletingTakesOnlyChappaaiOwnFilesAndLeavesTheRest()
     {
         Fill(Own);
         Fill(NotOwn);

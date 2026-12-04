@@ -133,7 +133,7 @@ public sealed class ElevatedHostTests
             new[] { "--pipe", pipe },
             new[] { "--op", "x", "--pipe", pipe },                                  // wrong order
             new[] { "--pipe", pipe, "--op", "snowflake-settings", "--extra" },     // anything more
-            new[] { "--pipe", "midway", "--op", "snowflake-settings" },             // not a pipe name
+            new[] { "--pipe", "chappaai", "--op", "snowflake-settings" },             // not a pipe name
             new[] { "--pipe", pipe, "--op", "Snowflake-Settings" },                 // not an operation name
             new[] { "--pipe", pipe, "--op", "a b" },
             new[] { "--pipe", pipe, "--op", "" },

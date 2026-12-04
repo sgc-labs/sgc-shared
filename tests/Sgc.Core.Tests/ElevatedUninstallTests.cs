@@ -166,7 +166,7 @@ public sealed class ElevatedUninstallTests
             Assert.Empty(env.Folders);
         }
         Env noJob = new();
-        Assert.Equal(ElevatedHost.Refused, await RunAsync(Uninstall, noJob, job: null));   // a helper that has no such job (Midway's) is refused like any odd command line
+        Assert.Equal(ElevatedHost.Refused, await RunAsync(Uninstall, noJob, job: null));   // a helper that has no such job (Chappa'ai's) is refused like any odd command line
         Assert.Equal((0, 0), (noJob.LocksTaken, noJob.Folders.Count));
         Assert.Empty(log);
     }
@@ -356,7 +356,7 @@ public sealed class ElevatedUninstallTests
     [Fact]
     public async Task TheAppsStartValueIsTakenFromTheSignedInAccountsAfterTheAppIsEndedAndOnlyWhereItStartsTheAppBesideTheHelper()
     {
-        string root = @"Software\MidwayTest-" + Guid.NewGuid().ToString("N")[..8];
+        string root = @"Software\ChappaaiTest-" + Guid.NewGuid().ToString("N")[..8];
         try
         {
             string run = root + @"\S-1-5-21-1-2-3-1001\" + StartWithWindows.RunKeyPath;
@@ -391,7 +391,7 @@ public sealed class ElevatedUninstallTests
         ElevatedUninstallJob throwing = new(_ => new Op(log), () => false, startEntry: "PjTest", accounts: () => throw new UnauthorizedAccessException("no"));
         Assert.Equal(ElevatedHost.Worked, await RunAsync(Uninstall, new Env(), throwing));
         Assert.Equal(["plan 0", "do"], log);
-        Assert.Null(Job().StartEntry);   // an app with no such value (Midway's helper) gives none, and nothing is looked at
+        Assert.Null(Job().StartEntry);   // an app with no such value (Chappa'ai's helper) gives none, and nothing is looked at
     }
 
     [Fact]
