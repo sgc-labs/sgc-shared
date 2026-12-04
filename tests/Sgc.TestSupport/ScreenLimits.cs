@@ -35,8 +35,8 @@ public static class ScreenLimits
     /// <summary>The real screen of the GitHub runner, in pixels (read from the failures of run 47275847789: windows stopped at 788, which is 768 and the 20 of the frame).</summary>
     public static readonly Size RunnerScreen = new(1024, 768);
 
-    /// <summary>The runner's usable area, in device-independent pixels: its screen less a taskbar of 40 (the usual one at 100%). Not read from a run: see the note on the class.</summary>
-    public static readonly Rect RunnerWorkArea = new(0, 0, 1024, 728);
+    /// <summary>The runner's usable area, in device-independent pixels: its screen less a taskbar of 48 (read from the diagnostic run 47307950667: the work area was 0,0,1024,720).</summary>
+    public static readonly Rect RunnerWorkArea = new(0, 0, 1024, 720);
 
     /// <summary>How much more than the screen a window may be, in pixels at 96 DPI: the frame on both sides (Windows' own answer was 1460 for 1440 and 788 for 768).</summary>
     private const double Frame = 20;
