@@ -256,23 +256,56 @@ public sealed class ProgressWindowTests
         using IDisposable watch = BrandTitleBar.Watch(set);
         using IDisposable off = Contrast.Force(false);
         var w = new ProgressWindow("Puddle Jumper");
-        Looks.ShowOutOfSight(w);
-        IntPtr handle = new System.Windows.Interop.WindowInteropHelper(w).Handle;
-        int Last(int attribute) => set.Last(s => s.Window == handle && s.Attribute == attribute).Value;
-        Assert.Equal(BrandTitleBar.Surface, Last(BrandTitleBar.AttributeCaptionColor));
-        Assert.Equal(BrandTitleBar.Text, Last(BrandTitleBar.AttributeTextColor));          // no band of its own: the title bar says whose window it is
-        int following = BrandTheme.FollowerCount;
-        using (Contrast.Force(true))
+        int following;
+        try
         {
+            Looks.ShowOutOfSight(w);
+            IntPtr handle = new System.Windows.Interop.WindowInteropHelper(w).Handle;
+            int Last(int attribute) => set.Last(s => s.Window == handle && s.Attribute == attribute).Value;
+            void Branded(string when)
+            {
+                Assert.True(Sta.Until(() => Last(BrandTitleBar.AttributeCaptionColor) == BrandTitleBar.Surface, TimeSpan.FromSeconds(5)), $"{when}: the title bar is not the brand's surface");
+                Assert.Equal(BrandTitleBar.Text, Last(BrandTitleBar.AttributeTextColor));          // no band of its own: the title bar says whose window it is
+                Assert.Equal(BrandTitleBar.Edge, Last(BrandTitleBar.AttributeBorderColor));
+                Assert.Equal(1, Last(BrandTitleBar.AttributeUseImmersiveDarkMode));               // Windows' dark buttons on the dark surface
+            }
+            Branded("opened");
+            following = BrandTheme.FollowerCount;
             // through Windows' real subscription (the one shared by everything that follows the look), as Windows' own message would
             System.Reflection.FieldInfo field = typeof(SystemParameters).GetField(nameof(SystemParameters.StaticPropertyChanged), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
             Delegate mine = Assert.Single(((Delegate)field.GetValue(null)!).GetInvocationList(), d => d.Method.DeclaringType == typeof(BrandTheme));
-            _ = mine.DynamicInvoke(null, new System.ComponentModel.PropertyChangedEventArgs(nameof(SystemParameters.HighContrast)));
-            Assert.True(Sta.Until(() => Last(BrandTitleBar.AttributeCaptionColor) == BrandTitleBar.Default, TimeSpan.FromSeconds(5)), "the title bar was not given back to Windows");
-            Assert.Equal(BrandTitleBar.Default, Last(BrandTitleBar.AttributeTextColor));
+            void Switched() => _ = mine.DynamicInvoke(null, new System.ComponentModel.PropertyChangedEventArgs(nameof(SystemParameters.HighContrast)));
+            using (Contrast.Force(true))
+            {
+                Switched();
+                Assert.True(Sta.Until(() => Last(BrandTitleBar.AttributeCaptionColor) == BrandTitleBar.Default, TimeSpan.FromSeconds(5)), "the title bar was not given back to Windows");
+                Assert.Equal(BrandTitleBar.Default, Last(BrandTitleBar.AttributeTextColor));
+                Assert.Equal(BrandTitleBar.Default, Last(BrandTitleBar.AttributeBorderColor));
+                Assert.Equal(0, Last(BrandTitleBar.AttributeUseImmersiveDarkMode));               // Windows' own title bar, light or dark as the contrast theme draws it
+            }
+            Switched();   // and switched off again while it is still open
+            Branded("high contrast switched off");
         }
-        w.Close();
+        finally { w.Close(); }   // a failed check does not leave the window open, following Windows, for the tests after it
         Assert.Equal(following - 1, BrandTheme.FollowerCount);   // and it lets go when it closes
+    });
+
+    [Fact]
+    public void HighContrastSwitchedOnBetweenMakingTheWindowAndShowingItIsWhatItsTitleBarShows() => Sta.Run(() =>
+    {
+        List<(IntPtr Window, int Attribute, int Value, int Result)> set = [];
+        using IDisposable watch = BrandTitleBar.Watch(set);
+        using IDisposable off = Contrast.Force(false);
+        var w = new ProgressWindow("Puddle Jumper");   // made in the brand's set
+        try
+        {
+            using IDisposable on = Contrast.Force(true);   // high contrast is switched on before the window is shown (the app makes it, then Windows' permission prompt comes first), with no report reaching it yet
+            Looks.ShowOutOfSight(w);
+            IntPtr handle = new System.Windows.Interop.WindowInteropHelper(w).Handle;
+            Assert.Equal(BrandTitleBar.Default, set.Last(s => s.Window == handle && s.Attribute == BrandTitleBar.AttributeCaptionColor).Value);   // Windows' own title bar, not the brand's
+            Assert.Equal(0, set.Last(s => s.Window == handle && s.Attribute == BrandTitleBar.AttributeUseImmersiveDarkMode).Value);
+        }
+        finally { w.Close(); }
     });
 
     [Fact]

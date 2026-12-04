@@ -348,16 +348,30 @@ public sealed class BrandLiveTests
         ((Delegate?)typeof(SystemParameters).GetField(nameof(SystemParameters.StaticPropertyChanged), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null))?.GetInvocationList()
             .Where(d => d.Method.DeclaringType == typeof(BrandTheme)).ToArray() ?? [];
 
+    /// <summary>BrandTheme's handlers among those <see cref="Microsoft.Win32.SystemEvents.UserPreferenceChanged"/> calls (Windows' light and dark switch comes this way).</summary>
+    /// <remarks>Reads SystemEvents' private s_handlers, s_onUserPreferenceChangedEvent and SystemEventInvokeInfo._delegate as they are in the Microsoft.WindowsDesktop.App 10.0 shared framework: a later version that renames them makes this throw, not pass.</remarks>
+    private static int PreferenceListeners()
+    {
+        const System.Reflection.BindingFlags Hidden = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static;
+        object key = typeof(Microsoft.Win32.SystemEvents).GetField("s_onUserPreferenceChangedEvent", Hidden)!.GetValue(null)!;
+        object handlers = typeof(Microsoft.Win32.SystemEvents).GetField("s_handlers", Hidden)!.GetValue(null)!;
+        if (((System.Collections.IDictionary)handlers)[key] is not System.Collections.IList list) { return 0; }
+        return list.Cast<object>().Count(info => info.GetType().GetField("_delegate", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(info) is Delegate d
+            && d.Method.DeclaringType == typeof(BrandTheme));
+    }
+
     [Fact]
     public void FollowingCanBeLetGoOfAndTheSystemSettingsAreOnlyListenedToWhileSomeoneFollows() => Sta.Run(() =>
     {
         int before = BrandTheme.FollowerCount;
         Assert.Equal(before > 0 ? 1 : 0, Listeners().Length);
+        Assert.Equal(before > 0 ? 1 : 0, PreferenceListeners());
         ResourceDictionary a = new(), b = new();
         IDisposable first = BrandTheme.FollowWhile(a);
         IDisposable second = BrandTheme.FollowWhile(b);
         Assert.Equal(before + 2, BrandTheme.FollowerCount);
         Assert.Single(Listeners());   // once, however many follow
+        Assert.Equal(1, PreferenceListeners());   // and Windows' light and dark switch, once too
         Assert.Single(a.MergedDictionaries);   // each was given the tokens
         first.Dispose();
         first.Dispose();   // twice is the same as once
@@ -365,8 +379,11 @@ public sealed class BrandLiveTests
         second.Dispose();
         Assert.Equal(before, BrandTheme.FollowerCount);
         Assert.Equal(before > 0 ? 1 : 0, Listeners().Length);   // the last one to go takes the listener with it
+        Assert.Equal(before > 0 ? 1 : 0, PreferenceListeners());   // both listeners
         for (int i = 0; i < 20; i++) { BrandTheme.FollowWhile(new ResourceDictionary()).Dispose(); }   // a test, or a window, that follows again and again does not pile up
         Assert.Equal(before, BrandTheme.FollowerCount);
+        Assert.Equal(before > 0 ? 1 : 0, Listeners().Length);
+        Assert.Equal(before > 0 ? 1 : 0, PreferenceListeners());
     });
 
     [Fact]
