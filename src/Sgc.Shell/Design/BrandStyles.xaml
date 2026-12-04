@@ -293,7 +293,7 @@
                             <DockPanel LastChildFill="True">
                                 <ContentPresenter x:Name="AMark" DockPanel.Dock="Left" Content="{TemplateBinding Mark}" Width="36" Height="36" Margin="0,0,14,0" VerticalAlignment="Center"
                                                   shell:TextScale.Zoom="True" />
-                                <TextBlock Text="{TemplateBinding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                <TextBlock x:Name="AName" Text="{TemplateBinding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                            FontFamily="{StaticResource Brand.Font.Display}" FontWeight="SemiBold" shell:TextScale.FontSize="19"
                                            Foreground="{DynamicResource Brand.HeaderText}" AutomationProperties.HeadingLevel="Level1" />
                             </DockPanel>
@@ -301,6 +301,11 @@
                         </shell:EdgeRow>
                         <Border Grid.Row="1" Height="3" Background="{DynamicResource Brand.Hairline}" />
                     </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="ShowName" Value="False">
+                            <Setter TargetName="AName" Property="Visibility" Value="Collapsed" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
@@ -331,7 +336,7 @@
                         </Canvas>
                         <StackPanel Margin="28,32,28,28" HorizontalAlignment="Center">
                             <ContentPresenter Content="{TemplateBinding Mark}" Width="96" Height="96" HorizontalAlignment="Center" shell:TextScale.Zoom="True" />
-                            <TextBlock Text="{TemplateBinding Title}" Margin="0,16,0,0" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"
+                            <TextBlock x:Name="AName" Text="{TemplateBinding Title}" Margin="0,16,0,0" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"
                                        FontFamily="{StaticResource Brand.Font.Display}" FontWeight="SemiBold" shell:TextScale.FontSize="24"
                                        Foreground="{DynamicResource Brand.HeaderText}" AutomationProperties.HeadingLevel="Level1" />
                             <ContentPresenter Content="{TemplateBinding Actions}" Margin="0,4,0,0" HorizontalAlignment="Center" TextElement.Foreground="{DynamicResource Brand.HeaderMuted}"
@@ -339,6 +344,11 @@
                         </StackPanel>
                         <Border Grid.Row="1" Height="3" Background="{DynamicResource Brand.Hairline}" />
                     </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="ShowName" Value="False">
+                            <Setter TargetName="AName" Property="Visibility" Value="Collapsed" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
