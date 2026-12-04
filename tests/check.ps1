@@ -32,19 +32,33 @@ param(
 )
 $ErrorActionPreference = 'Continue'   # git and gh write progress to stderr; every step here checks its own result
 $repo = Split-Path -Parent $PSScriptRoot
-# all of it on a desktop of its own (tests\Run-Hidden.ps1, #280): the windows the tests and the smoke runs open do not flash on the screen or take the keyboard.
-# What it says comes at the end. -Visible runs it in view.
+$fail = 0
+function Say([bool]$ok, [string]$text) { if (-not $ok) { $script:fail++ }; ('{0}  {1}' -f $(if ($ok) { 'PASS' } else { 'FAIL' }), $text) }
+function Push-Main {
+    if ((& git rev-parse --abbrev-ref HEAD) -ne 'main') { Say $false 'not pushed: this is not the main branch'; return }
+    $slug = ((& git remote get-url origin) -replace '^.*github\.com[:/]', '' -replace '\.git$', '').Trim()   # this repository's own: sgc-labs/Midway, sgc-labs/PuddleJumper, ...
+    & git fetch origin main 2>&1 | Out-Null
+    $before = (& git rev-parse origin/main).Trim()
+    $said = @(& git push origin main 2>&1 | ForEach-Object { [string]$_ })
+    if ($LASTEXITCODE -ne 0) { Say $false "push: $($said -join ' ')"; return }
+    $shas = @(& git rev-list "$before..main")
+    $bad = @()
+    foreach ($s in $shas) { if ((& gh api "repos/$slug/commits/$s" --jq '.commit.verification.verified') -ne 'true') { $bad += $s.Substring(0, 7) } }
+    Say (-not $bad.Count) "pushed $($shas.Count) commit(s); not Verified: $($bad -join ', ')"
+}
+# all of it but the push on a desktop of its own (tests\Run-Hidden.ps1, #280): the windows the tests and the smoke runs open do not flash on the screen or
+# take the keyboard. -Visible runs it in view.
 if (-not $Visible) {
     $powershell = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'
-    & $powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Run-Hidden.ps1') $powershell -NoProfile -ExecutionPolicy Bypass -File $PSCommandPath -Visible @($PSBoundParameters.Keys | Where-Object { $PSBoundParameters[$_] } | ForEach-Object { "-$_" })
-    exit $LASTEXITCODE
+    & $powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Run-Hidden.ps1') $powershell -NoProfile -ExecutionPolicy Bypass -File $PSCommandPath -Visible @($PSBoundParameters.Keys | Where-Object { $PSBoundParameters[$_] -and $_ -ne 'Push' } | ForEach-Object { "-$_" })
+    $fail = $LASTEXITCODE
+    if ($Push) { Set-Location -LiteralPath $repo; if ($fail) { Say $false 'not pushed: something above failed' } else { Push-Main } }   # in view: git may ask to sign in
+    exit $fail
 }
 $env:SGC_VISIBLE_TESTS = '1'   # the tests stay on the desktop this script is on, in view or not
 Set-Location -LiteralPath $repo
 $dotnet = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Microsoft\dotnet\dotnet.exe'
 if (-not (Test-Path -LiteralPath $dotnet)) { throw "No user-level .NET SDK at $dotnet." }
-$fail = 0
-function Say([bool]$ok, [string]$text) { if (-not $ok) { $script:fail++ }; ('{0}  {1}' -f $(if ($ok) { 'PASS' } else { 'FAIL' }), $text) }
 
 # 1. build and test
 # -m:1: one test project at a time, as on GitHub: the window tests of the three apps and the library's, side by side, would starve each other's waits
@@ -156,16 +170,5 @@ if ($Pack) {
 }
 
 # 4. push and verify
-if ($Push) {
-    if ($fail) { Say $false 'not pushed: something above failed' }
-    else {
-        $slug = ((& git remote get-url origin) -replace '^.*github\.com[:/]', '' -replace '\.git$', '').Trim()   # this repository's own: sgc-labs/Midway, sgc-labs/PuddleJumper, ...
-        $before = (& git rev-parse origin/main).Trim()
-        & git push origin main 2>&1 | Out-Null
-        $shas = @(& git rev-list "$before..HEAD")
-        $bad = @()
-        foreach ($s in $shas) { if ((& gh api "repos/$slug/commits/$s" --jq '.commit.verification.verified') -ne 'true') { $bad += $s.Substring(0, 7) } }
-        Say (-not $bad.Count) "pushed $($shas.Count) commit(s); not Verified: $($bad -join ', ')"
-    }
-}
+if ($Push) { if ($fail) { Say $false 'not pushed: something above failed' } else { Push-Main } }
 exit $fail
