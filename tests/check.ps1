@@ -12,6 +12,9 @@
 #    -Quick leaves out the tests marked Tier=Slow (matrix-heavy window checks and the real publishes: 3 min 25 s instead of 5 min 44 s for the whole
 #    check when it was measured) for a fast look while working; the default run runs the full set, and -Quick together with -Push is turned off, with a line
 #    that says so, so a push always follows the full set; the names of failing tests are printed under the summary line;
+# 1b. then the classes marked [Trait("Screen", "Size")] (the window tests whose answer depends on the screen) a second time with the small screen of GitHub's
+#    runner emulated (SGC_EMULATE_SMALL_SCREEN=1, Sgc.TestSupport's ScreenLimits), on the build just made: a few seconds each, and a test that passes on a big monitor
+#    and fails on the runner shows here;
 # 2. -Ps also runs tests\Test-Midway.ps1 (needed when a PowerShell file changed; only Midway's repository has it);
 # 3. smoke-runs each WPF app that has an exe: it must stay up for 6 seconds, then it is stopped
 #    (-NoSmoke skips this; a second copy of Puddle Jumper must exit by itself);
@@ -83,6 +86,19 @@ if ($errors.Count) { Say $false "build: $($errors.Count) error line(s); first: $
 if (-not $summary.Count -and -not $errors.Count) { Say $false 'no test results found (the run was aborted?)' }
 if ($lines -match 'Test Run Aborted|test host process crashed') { Say $false 'a test run was aborted' }
 if ($Quick) { Say $true 'quick run: the tests marked Tier=Slow were left out; the default run and -Push run them all' }
+
+# 1b. the window tests whose answer depends on the screen (marked [Trait("Screen", "Size")]) once more on the small screen GitHub's runner has (1024 x 768), emulated:
+# the runner's screen is smaller than the monitors the tests are written on, and 20 passed here and failed there (run 47275847789). The build is the one just made;
+# the same tests, so the same tier filter; SGC_EMULATE_SMALL_SCREEN is set for this run only (Sgc.TestSupport's ScreenLimits says what it changes and what it does not)
+$emulated = @('--filter', $(if ($Quick) { 'Tier!=Slow&Screen=Size' } else { 'Screen=Size' }))
+$env:SGC_EMULATE_SMALL_SCREEN = '1'
+try { $outSmall = & $dotnet test $sln[0].FullName --nologo -m:1 --no-build @emulated 2>&1 } finally { Remove-Item Env:\SGC_EMULATE_SMALL_SCREEN -ErrorAction SilentlyContinue }
+$linesSmall = @($outSmall | ForEach-Object { [string]$_ })
+$summarySmall = @($linesSmall | Where-Object { $_ -match '^\s*(Passed|Failed)!\s' })
+foreach ($l in $summarySmall) { Say ($l -match 'Passed!' -and $l -match 'Failed:\s+0,') ('on the runner''s small screen, emulated: ' + ($l.Trim() -replace '\s+', ' ')) }
+foreach ($l in @($linesSmall | Where-Object { $_ -match '^\s*Failed\s+[^!\s].*\[[^\]]*\]\s*$' } | Select-Object -First 30)) { '      ' + $l.Trim() }
+if (-not $summarySmall.Count) { Say $false 'on the runner''s small screen, emulated: no test results found (no test is marked [Trait("Screen", "Size")], or the run was aborted?)' }
+if ($linesSmall -match 'Test Run Aborted|test host process crashed') { Say $false 'a test run on the small screen was aborted' }
 
 # 2. PowerShell tests
 if ($Ps -and -not (Test-Path -LiteralPath (Join-Path $repo 'tests\Test-Midway.ps1'))) { Say $false 'Test-Midway.ps1: not in this repository (the Midway repository has it)' }
