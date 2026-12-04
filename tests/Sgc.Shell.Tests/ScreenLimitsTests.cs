@@ -79,6 +79,7 @@ public sealed class ScreenLimitsTests
     [
         "Midway.App.Tests/XamlWarmUp.cs",
         "PuddleJumper.App.Tests/AccessibleNamesTests.cs",
+        "PuddleJumper.App.Tests/AppLookHost.cs",
         "PuddleJumper.App.Tests/ConfirmWindowTests.cs",
         "PuddleJumper.App.Tests/Design/DialogWindowPictureTests.cs",
         "PuddleJumper.App.Tests/Design/RealAboutProgressTests.cs",
