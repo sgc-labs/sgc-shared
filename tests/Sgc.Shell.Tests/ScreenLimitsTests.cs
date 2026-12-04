@@ -71,18 +71,66 @@ public sealed class ScreenLimitsTests
         });
     }
 
+    /// <summary>
+    /// The test files that show a window out of sight (<c>Looks.ShowOutOfSight</c>) and are not marked <c>[Trait("Screen", "Size")]</c>: each was passed on the emulated small screen
+    /// (<c>check.ps1 -EmulateAll</c>) and asserts nothing that depends on how big a window can get. A new file that shows a window has to be marked or added here, so someone decides.
+    /// </summary>
+    private static readonly string[] NotSizeDependent =
+    [
+        "Midway.App.Tests/XamlWarmUp.cs",
+        "PuddleJumper.App.Tests/AccessibleNamesTests.cs",
+        "PuddleJumper.App.Tests/ConfirmWindowTests.cs",
+        "PuddleJumper.App.Tests/Design/DialogWindowPictureTests.cs",
+        "PuddleJumper.App.Tests/Design/RealAboutProgressTests.cs",
+        "PuddleJumper.App.Tests/Design/RealMainPicturesTests.cs",
+        "PuddleJumper.App.Tests/Design/WordBudgetTests.cs",
+        "PuddleJumper.App.Tests/DisclosureOneNameTests.cs",
+        "PuddleJumper.App.Tests/DisclosureRevealTests.cs",
+        "PuddleJumper.App.Tests/PjBrandStartTests.cs",
+        "PuddleJumper.App.Tests/PjSetupNoticeTests.cs",
+        "PuddleJumper.App.Tests/RefusalFixesTests.cs",
+        "PuddleJumper.App.Tests/ScreenReaderTreeTests.cs",
+        "PuddleJumper.App.Tests/SettingsWindowReviewTests.cs",
+        "PuddleJumper.App.Tests/SettingsWindowTests.cs",
+        "PuddleJumper.App.Tests/SettingsWindowWave2Tests.cs",
+        "PuddleJumper.App.Tests/WindowLookTests.cs",
+        "PuddleJumper.App.Tests/XamlWarmUp.cs",
+        "Sgc.Shell.Tests/Design/BrandControlTests.cs",
+        "Sgc.Shell.Tests/Design/BrandLiveTests.cs",
+        "Sgc.Shell.Tests/Design/BrandPolishTests.cs",
+        "Sgc.Shell.Tests/Design/DisclosureRevealTests.cs",
+        "Sgc.Shell.Tests/Design/DisclosureTests.cs",
+        "Sgc.Shell.Tests/HistoryViewsTests.cs",
+        "Sgc.Shell.Tests/XamlWarmUp.cs",
+    ];
+
     [Fact]
-    public void EveryTestFileThatMakesUpAScreenIsRunAgainOnTheRunnersEmulatedSmallOne()
+    public void EveryTestFileThatMakesUpAScreenOrShowsAWindowIsRunAgainOnTheRunnersEmulatedSmallOneOrSaysItNeedNotBe()
     {
-        // tests\check.ps1 runs the classes marked Screen=Size a second time with SGC_EMULATE_SMALL_SCREEN=1; one that makes up a screen and is not marked would never be
+        // tests\check.ps1 runs the classes marked Screen=Size a second time with SGC_EMULATE_SMALL_SCREEN=1; a file that makes up a screen or shows a window and is neither marked nor listed
+        // as passed unmarked would never be (a size-dependent test written next year would fail on the runner only)
+        const string Mark = "[Trait(\"Screen\", \"Size\")]";
+        string tests = Path.Combine(Repo.Root, "tests");
         List<string> unmarked = [];
-        foreach (string file in Directory.EnumerateFiles(Path.Combine(Repo.Root, "tests"), "*.cs", SearchOption.AllDirectories))
+        List<string> stale = [];
+        HashSet<string> seen = [];
+        foreach (string file in Directory.EnumerateFiles(tests, "*.cs", SearchOption.AllDirectories))
         {
             if (file.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar) || file.Contains(Path.DirectorySeparatorChar + "bin" + Path.DirectorySeparatorChar)) { continue; }
-            if (Path.GetFileName(file) is "ScreenLimits.cs" or "ScreenLimitsTests.cs") { continue; }
+            if (Path.GetFileName(file) is "ScreenLimits.cs" or "ScreenLimitsTests.cs" or "Looks.cs") { continue; }
             string text = System.IO.File.ReadAllText(file);
-            if (text.Contains("UseWorkArea(", StringComparison.Ordinal) && !text.Contains("[Trait(\"Screen\", \"Size\")]", StringComparison.Ordinal)) { unmarked.Add(Path.GetRelativePath(Repo.Root, file)); }
+            if (!text.Contains("UseWorkArea(", StringComparison.Ordinal) && !text.Contains("ShowOutOfSight(", StringComparison.Ordinal)) { continue; }
+            string name = Path.GetRelativePath(tests, file).Replace('\\', '/');
+            bool marked = text.Contains(Mark, StringComparison.Ordinal);
+            if (NotSizeDependent.Contains(name))
+            {
+                seen.Add(name);
+                if (marked) { stale.Add(name + " (marked now)"); }
+            }
+            else if (!marked) { unmarked.Add(name); }
         }
-        Assert.True(unmarked.Count == 0, "these make up a screen and are not marked [Trait(\"Screen\", \"Size\")]: " + string.Join(", ", unmarked));
+        stale.AddRange(NotSizeDependent.Where(n => !seen.Contains(n) && !stale.Any(s => s.StartsWith(n, StringComparison.Ordinal))).Select(n => n + " (no longer there, or no longer shows a window)"));
+        Assert.True(unmarked.Count == 0, "these make up a screen or show a window and are neither marked " + Mark + " nor in NotSizeDependent: " + string.Join(", ", unmarked));
+        Assert.True(stale.Count == 0, "NotSizeDependent lists files that are marked now, gone, or show no window: " + string.Join(", ", stale));
     }
 }

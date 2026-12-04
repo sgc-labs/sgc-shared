@@ -109,8 +109,23 @@ public static class ScreenLimits
         return (w, h);
     }
 
-    /// <summary>Starts the limits for the calling thread until the returned object is disposed. <see cref="HiddenDesktop.RunThread"/> does it for a window test's thread.</summary>
-    internal static IDisposable Install() => new ThreadHook();
+    /// <summary>
+    /// Starts the limits for the calling thread until the returned object is disposed. <see cref="HiddenDesktop.RunThread"/> does it for a window test's thread. If Windows will not take the hook
+    /// the run goes on without it unless the small screen is emulated (then nothing would be emulated, and it throws): the tests of windows that do not depend on size keep running, and
+    /// the ones that do fail with the size they could not reach (the runner's 788) instead of every window test failing here.
+    /// </summary>
+    internal static IDisposable Install()
+    {
+        try { return new ThreadHook(); }
+        catch (Win32Exception) when (!Emulating) { return NoHook.Instance; }
+    }
+
+    private sealed class NoHook : IDisposable
+    {
+        internal static readonly NoHook Instance = new();
+
+        public void Dispose() { }
+    }
 
     private const int CallWndProc = 4;
     private const int WndProcIndex = -4;   // GWLP_WNDPROC

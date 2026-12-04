@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 SGC Labs contributors
 # check.ps1 - the routine before a push, in one go (issue #177), for Windows PowerShell 5.1:
-#   powershell -NoProfile -ExecutionPolicy Bypass -File tests\check.ps1 [-Ps] [-NoSmoke] [-Push] [-Visible] [-Quick]
+#   powershell -NoProfile -ExecutionPolicy Bypass -File tests\check.ps1 [-Ps] [-NoSmoke] [-Push] [-Visible] [-Quick] [-EmulateAll]
 # The same script is in every repository (the one that holds everything, and after the split Midway, Puddle Jumper, MALP and the shared library, #208): it
 # runs the solution that is in the repository root, and each step that belongs to an app that is not in this repository says so and is skipped.
 # 1. builds and tests the solution (Midway.sln, PuddleJumper.sln, MALP.sln or Sgc.sln) with the user-level .NET SDK (the dotnet on PATH has none); that
@@ -14,7 +14,8 @@
 #    that says so, so a push always follows the full set; the names of failing tests are printed under the summary line;
 # 1b. then the classes marked [Trait("Screen", "Size")] (the window tests whose answer depends on the screen) a second time with the small screen of GitHub's
 #    runner emulated (SGC_EMULATE_SMALL_SCREEN=1, Sgc.TestSupport's ScreenLimits), on the build just made: a few seconds each, and a test that passes on a big monitor
-#    and fails on the runner shows here;
+#    and fails on the runner shows here; -EmulateAll runs every test of the solution that way instead (5 minutes more for the whole set: the way to find a size-dependent
+#    test nobody marked);
 # 2. -Ps also runs tests\Test-Midway.ps1 (needed when a PowerShell file changed; only Midway's repository has it);
 # 3. smoke-runs each WPF app that has an exe: it must stay up for 6 seconds, then it is stopped
 #    (-NoSmoke skips this; a second copy of Puddle Jumper must exit by itself);
@@ -35,7 +36,8 @@ param(
 [switch]$Push,
 [switch]$Publish,
 [switch]$Pack,
-[switch]$Quick
+[switch]$Quick,
+[switch]$EmulateAll
 )
 $ErrorActionPreference = 'Continue'   # git and gh write progress to stderr; every step here checks its own result
 $repo = Split-Path -Parent $PSScriptRoot
@@ -90,7 +92,8 @@ if ($Quick) { Say $true 'quick run: the tests marked Tier=Slow were left out; th
 # 1b. the window tests whose answer depends on the screen (marked [Trait("Screen", "Size")]) once more on the small screen GitHub's runner has (1024 x 768), emulated:
 # the runner's screen is smaller than the monitors the tests are written on, and 20 passed here and failed there (run 47275847789). The build is the one just made;
 # the same tests, so the same tier filter; SGC_EMULATE_SMALL_SCREEN is set for this run only (Sgc.TestSupport's ScreenLimits says what it changes and what it does not)
-$emulated = @('--filter', $(if ($Quick) { 'Tier!=Slow&Screen=Size' } else { 'Screen=Size' }))
+# -EmulateAll leaves the Screen=Size mark out of the filter: every test of the solution runs on the emulated screen, marked or not
+$emulated = if ($EmulateAll) { if ($Quick) { @('--filter', 'Tier!=Slow') } else { @() } } else { @('--filter', $(if ($Quick) { 'Tier!=Slow&Screen=Size' } else { 'Screen=Size' })) }
 $env:SGC_EMULATE_SMALL_SCREEN = '1'
 try { $outSmall = & $dotnet test $sln[0].FullName --nologo -m:1 --no-build @emulated 2>&1 } finally { Remove-Item Env:\SGC_EMULATE_SMALL_SCREEN -ErrorAction SilentlyContinue }
 $linesSmall = @($outSmall | ForEach-Object { [string]$_ })
