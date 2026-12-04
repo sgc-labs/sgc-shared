@@ -24,8 +24,9 @@ public sealed record ScResult(int ExitCode, string Output)
 
     /// <summary>
     /// True when sc.exe failed with this Windows error and printed it, as it does: <c>[SC] OpenService FAILED 1060:</c>. The words may be in the
-    /// PC's language; the number is not. It must stand alone: at the start of a line or after a character that is not a letter or digit (so not
-    /// <c>x1060:</c> nor <c>11060:</c>), and followed by a colon (ordinary or full-width), with or without a space (ordinary or no-break) before it,
+    /// PC's language; the number is not. It must stand alone: at the start of a line, or after anything but an ASCII letter, a digit of any script
+    /// or a character that could not be read (so not <c>x1060:</c> nor <c>11060:</c>; a word written in ideographs may come straight before
+    /// it), and followed by a colon (ordinary or full-width), with or without a space (ordinary or no-break) before it,
     /// as some languages write it.
     /// </summary>
     public bool Said(int code)
@@ -46,7 +47,7 @@ public sealed record ScResult(int ExitCode, string Output)
             int start = i;
             while (i + 1 < text.Length && char.IsAsciiDigit(text[i + 1])) { i++; }
             int end = i + 1;
-            if (start > line && (char.IsLetterOrDigit(text[start - 1]) || text[start - 1] == '\uFFFD')) { continue; }
+            if (start > line && text[start - 1] is var before && (char.IsAsciiLetter(before) || char.IsDigit(before) || before == '\uFFFD')) { continue; }
             if (end < text.Length && text[end] is ' ' or '\u00A0' or '\u202F') { end++; }
             if (end < text.Length && text[end] is ':' or '\uFF1A')
             {
