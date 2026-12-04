@@ -251,15 +251,19 @@ public sealed class FigureFit : Decorator
     /// <inheritdoc />
     protected override Size MeasureOverride(Size constraint)
     {
-        if (Child is not { } child) { return default; }
+        if (Child is not { } child) { IsCut = false; return default; }
         child.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         double natural = child.DesiredSize.Width;
+        bool bounded = !double.IsInfinity(constraint.Width);
         double scale = 1;
-        if (!double.IsInfinity(constraint.Width) && natural > constraint.Width + 0.01 && natural > 0) { scale = Math.Max(MinScale, constraint.Width / natural); }
+        if (bounded && natural > constraint.Width + 0.01 && natural > 0) { scale = Math.Max(MinScale, constraint.Width / natural); }
         _scale.ScaleX = _scale.ScaleY = scale;   // drawn at this size; the layout below is in the child's own
-        IsCut = !double.IsInfinity(constraint.Width) && natural * scale > constraint.Width + 0.01;
-        child.Measure(new Size(double.IsInfinity(constraint.Width) ? double.PositiveInfinity : constraint.Width / scale, double.PositiveInfinity));   // below the minimum the child is cut (its own ellipsis)
-        return new Size(Math.Min(child.DesiredSize.Width * scale, double.IsInfinity(constraint.Width) ? double.PositiveInfinity : constraint.Width), child.DesiredSize.Height * scale);
+        IsCut = bounded && natural * scale > constraint.Width + 0.01;
+        // A child that fits at this size keeps the measure it was just given, with all the room it wants. Measured again at the room divided by the scale, which is
+        // its own width give or take a rounding (to whole pixels where the window lays out so, or in the last place of a double), a text block that trims cut
+        // the last digits of a figure that fitted: "12,3…" for 12,345. Only a child that does not fit even at the floor is measured into the room, and cut there.
+        if (IsCut) { child.Measure(new Size(constraint.Width / scale, double.PositiveInfinity)); }
+        return new Size(Math.Min(child.DesiredSize.Width * scale, bounded ? constraint.Width : double.PositiveInfinity), child.DesiredSize.Height * scale);
     }
 
     /// <inheritdoc />
