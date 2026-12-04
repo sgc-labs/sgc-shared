@@ -620,16 +620,17 @@
     <Style x:Key="Brand.Style.InfoGlyph" TargetType="ToggleButton">
         <Setter Property="FocusVisualStyle" Value="{StaticResource Brand.Style.FocusVisual}" />
         <Setter Property="Foreground" Value="{DynamicResource Brand.TextSecondary}" />
-        <!-- 32 at 100 percent text size and in proportion to the text above it (its inside is zoomed by the same factor, so it is never cut off by its own edge) -->
-        <Setter Property="shell:TextScale.Width" Value="32" />
+        <!-- the touch target is 44 at 100 percent text size and in proportion to the text above it (its inside is zoomed by the same factor, so it is never cut off
+             by its own edge); the circle drawn in it is 32 of that, the rest being a clear margin that still takes a press -->
+        <Setter Property="shell:TextScale.Width" Value="44" />
         <Setter Property="Height" Value="{Binding Width, RelativeSource={RelativeSource Self}}" />
         <Setter Property="VerticalAlignment" Value="Center" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ToggleButton">
                     <Grid Background="Transparent" shell:TextScale.Zoom="True">
-                        <Ellipse x:Name="APlate" Fill="Transparent" />
-                        <Ellipse x:Name="ARing" Stroke="{DynamicResource Brand.Ring}" StrokeThickness="0" />
+                        <Ellipse x:Name="APlate" Fill="Transparent" Margin="6" />
+                        <Ellipse x:Name="ARing" Stroke="{DynamicResource Brand.Ring}" StrokeThickness="0" Margin="6" />
                         <TextBlock x:Name="AIcon" Text="&#xE946;" FontFamily="{StaticResource Brand.Font.Icon}" FontSize="16" Foreground="{TemplateBinding Foreground}"
                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Grid>

@@ -100,6 +100,40 @@ public sealed class BrandPolishTests
         Assert.Equal(((SolidColorBrush)host.FindResource("Brand.Border")).Color, ((SolidColorBrush)button.BorderBrush).Color);
     });
 
+    // ---- the info glyph has a 44 pixel touch target around the 32 pixel circle it draws (#243) ----
+
+    [Theory]
+    [InlineData(100)]
+    [InlineData(150)]
+    [InlineData(225)]
+    public void TheInfoGlyphTakesAPressWithin44PixelsAtOneHundredPercentAndDrawsItsCircleAt32(int percent) => Sta.Run(() =>
+    {
+        using (TextScale.Force(percent))
+        {
+            double scale = percent / 100.0;
+            InfoGlyphButton glyph = new();
+            glyph.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.InfoGlyph");
+            _ = Host(BrandMode.Light, 300, glyph);
+            Assert.Equal(44 * scale, glyph.ActualWidth, 1);
+            Assert.Equal(44 * scale, glyph.ActualHeight, 1);   // the hit area is square and at least 44 at 100 percent
+            System.Windows.Shapes.Ellipse circle = Find<System.Windows.Shapes.Ellipse>(glyph) ?? throw new InvalidOperationException(Dump(glyph));
+            Rect drawn = circle.TransformToAncestor(glyph).TransformBounds(new Rect(circle.RenderSize));
+            Assert.Equal(32 * scale, drawn.Width, 1);          // the circle is the size it always was
+            Assert.Equal(32 * scale, drawn.Height, 1);
+            // a press in the margin outside the circle but inside 44 lands on the glyph; one outside the 44 does not
+            double edge = (44 * scale - 32 * scale) / 4;
+            Assert.True(HitTest(glyph, new Point(edge, glyph.ActualHeight / 2)), "a press in the margin misses the glyph");
+            Assert.False(HitTest(glyph, new Point(glyph.ActualWidth + 2, glyph.ActualHeight / 2)), "a press outside the target hits the glyph");
+        }
+    });
+
+    private static bool HitTest(UIElement element, Point at)
+    {
+        HitTestResult? result = VisualTreeHelper.HitTest(element, at);
+        for (DependencyObject? n = result?.VisualHit; n is not null; n = VisualTreeHelper.GetParent(n)) { if (ReferenceEquals(n, element)) { return true; } }
+        return false;
+    }
+
     [Fact]
     public void TheKeyboardRingOnTheDarkBandIsTheLightOneAndEveryOtherButtonKeepsItsOwn() => Sta.Run(() =>
     {
