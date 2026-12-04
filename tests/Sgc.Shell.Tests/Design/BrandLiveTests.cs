@@ -349,6 +349,7 @@ public sealed class BrandLiveTests
             .Where(d => d.Method.DeclaringType == typeof(BrandTheme)).ToArray() ?? [];
 
     /// <summary>BrandTheme's handlers among those <see cref="Microsoft.Win32.SystemEvents.UserPreferenceChanged"/> calls (Windows' light and dark switch comes this way).</summary>
+    /// <remarks>Reads SystemEvents' private s_handlers, s_onUserPreferenceChangedEvent and SystemEventInvokeInfo._delegate as they are in the Microsoft.WindowsDesktop.App 10.0 shared framework: a later version that renames them makes this throw, not pass.</remarks>
     private static int PreferenceListeners()
     {
         const System.Reflection.BindingFlags Hidden = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static;
