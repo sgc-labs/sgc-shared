@@ -148,8 +148,8 @@ public static class BrandTheme
     /// <summary>How long after a report from Windows it is asked once more: the system's colours settle a moment after the message that says they changed (the tray icons wait the same, <c>LookWatcher</c>).</summary>
     internal static readonly TimeSpan Settling = TimeSpan.FromSeconds(1);
 
-    /// <summary>The colours of Windows that the high contrast tokens take (<c>BrandHighContrast.xaml</c> names exactly these six): what a reload is for, so one is made only when one of them has moved.</summary>
-    private static (Color, Color, Color, Color, Color, Color) Sample() =>
+    /// <summary>The colours of Windows that the high contrast tokens take (<c>BrandHighContrast.xaml</c> names exactly these six): what a reload is for, so one is made only when one of them has moved. Public so that what draws from them outside a window (the tray menu) can tell whether they moved.</summary>
+    public static (Color, Color, Color, Color, Color, Color) Sample() =>
         (SystemColors.WindowColor, SystemColors.WindowTextColor, SystemColors.HighlightColor, SystemColors.HighlightTextColor, SystemColors.HotTrackColor, SystemColors.GrayTextColor);
 
     private sealed class Follower : IDisposable
