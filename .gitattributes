@@ -6,6 +6,7 @@
 .githooks/* text eol=lf
 # the Snowflake host builds byte for byte the same everywhere: Go sources stay LF
 snowflake/host/*.go text eol=lf
+snowflake/host/**/*.go text eol=lf
 snowflake/host/go.mod text eol=lf
 snowflake/host/go.sum text eol=lf
 snowflake/host/testdata/* -text
