@@ -482,7 +482,7 @@ public sealed class ElevatedLauncherTests
         try
         {
             Assert.Equal(0x1FFFFFu, GrantedAccess(started.SafeHandle));   // what the app held before #291
-            RunAsHelperStarter starter = new();
+            using RunAsHelperStarter starter = new();   // disposed again at the end, which must be harmless
             starter.Hold(started);
             Assert.Equal(id, starter.StartedProcessId);
             Assert.NotNull(starter.Held);
