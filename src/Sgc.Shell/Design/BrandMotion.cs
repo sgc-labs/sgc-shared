@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 SGC Labs contributors
+using System.Buffers.Binary;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Windows;
@@ -188,8 +189,13 @@ public static class BrandMotion
     private static volatile bool s_locked;
     private static volatile bool s_disconnected;
 
-    /// <summary>What reads whether this session is locked now: true, false, or null when Windows cannot say (the tests swap it, so they never depend on whether this PC is locked).</summary>
-    internal static Func<bool?> LockedReader { get; set; } = ReadLocked;
+    /// <summary>What Windows says of this session now: whether it is locked, and whether it is disconnected (no screen shows it); each null when Windows cannot say.</summary>
+    /// <param name="Locked">True while locked.</param>
+    /// <param name="Disconnected">True while disconnected.</param>
+    internal readonly record struct SessionNow(bool? Locked, bool? Disconnected);
+
+    /// <summary>What reads the session's state from Windows (the tests swap it, so they never depend on whether this PC is locked or someone is connected to it).</summary>
+    internal static Func<SessionNow> SessionReader { get; set; } = ReadSession;
 
     /// <summary>
     /// True while the session is locked or disconnected, so nobody can see the breath. It is one answer for the whole app, not one per element: an element that
@@ -206,7 +212,7 @@ public static class BrandMotion
     /// <summary>
     /// Starts following the session, once for the life of the app, the first time any element is asked to breathe or not: from then on every lock, unlock, disconnect and
     /// reconnect is known, whether or not something breathes at the time, so the answer is right when something starts. What it holds is two flags; the elements
-    /// it tells are held weakly. Before it starts, Windows is asked whether the session is locked now.
+    /// it tells are held weakly. Before it starts, Windows is asked whether the session is locked or disconnected now; what it cannot say counts as there.
     /// </summary>
     private static void WatchSession()
     {
@@ -214,16 +220,24 @@ public static class BrandMotion
         {
             if (s_watching) { return; }
             s_watching = true;
+            // SystemEvents receives Windows' session messages on a hidden window on a thread of its own (the WindowsDesktop.App 10.0 one makes that thread even for an STA
+            // subscriber; a test checks it) and remembers each subscriber's context: a window thread's sends each report to that thread. Subscribed with none, SystemEvents
+            // keeps a plain one, which calls the handler on SystemEvents' thread, so a report never waits on, or is lost with, the thread of whichever window breathed first
+            // (in the tests, a thread that ends with its test). The handler only sets two flags and asks each element's own dispatcher to look again.
             SynchronizationContext? context = SynchronizationContext.Current;
-            SynchronizationContext.SetSynchronizationContext(null);   // run where Windows reports it, not sent to whichever window's thread came first (that thread may end before the app does)
+            SynchronizationContext.SetSynchronizationContext(null);
             try { SystemEvents.SessionSwitch += OnSessionSwitch; }
             finally { SynchronizationContext.SetSynchronizationContext(context); }
-            s_locked = LockedReader() ?? false;   // read after listening, so a lock that comes between the two is not lost
+            SessionNow now = SessionReader();   // read after listening, so a lock that comes between the two is not lost
+            (s_locked, s_disconnected) = (now.Locked ?? false, now.Disconnected ?? false);
         }
     }
 
     private static void OnSessionSwitch(object? sender, SessionSwitchEventArgs e)
     {
+        // Coming back (an unlock, or a screen connected again): Windows is asked about the other half too, outside the lock, so a lock or disconnect whose way back was never
+        // reported (seen nowhere, but nothing promises it) does not leave every breath in the app still until it restarts. What Windows cannot say leaves the flag as it is.
+        SessionNow? now = e.Reason is SessionSwitchReason.SessionUnlock or SessionSwitchReason.ConsoleConnect or SessionSwitchReason.RemoteConnect ? SessionReader() : null;
         FrameworkElement[] tell;
         lock (s_session)
         {
@@ -231,9 +245,9 @@ public static class BrandMotion
             switch (e.Reason)
             {
                 case SessionSwitchReason.SessionLock: s_locked = true; break;
-                case SessionSwitchReason.SessionUnlock: s_locked = false; break;
+                case SessionSwitchReason.SessionUnlock: (s_locked, s_disconnected) = (false, now?.Disconnected ?? s_disconnected); break;
                 case SessionSwitchReason.ConsoleDisconnect or SessionSwitchReason.RemoteDisconnect: s_disconnected = true; break;
-                case SessionSwitchReason.ConsoleConnect or SessionSwitchReason.RemoteConnect: s_disconnected = false; break;   // back on a screen, but locked until it is unlocked
+                case SessionSwitchReason.ConsoleConnect or SessionSwitchReason.RemoteConnect: (s_disconnected, s_locked) = (false, now?.Locked ?? s_locked); break;   // on a screen again, and locked until Windows says it is not
                 default: return;   // someone logging on or off, a remote control session: not this one being seen or not
             }
             if (Away == was) { return; }
@@ -257,22 +271,24 @@ public static class BrandMotion
         return [.. live];
     }
 
-    /// <summary>Asks Windows whether this session is locked now (<c>WTSQuerySessionInformation</c>, <c>WTSSessionInfoEx</c>); null when it cannot say.</summary>
-    private static bool? ReadLocked()
+    /// <summary>Asks Windows about this session now; both halves null when it cannot say.</summary>
+    private static SessionNow ReadSession() => SessionRecord() is { } record ? FromRecord(record) : default;
+
+    /// <summary>
+    /// This session's <c>WTSINFOEXW</c> record as Windows gives it (<c>WTSQuerySessionInformation</c>, <c>WTSSessionInfoEx</c>), or null when it cannot be read. Internal so the
+    /// tests can check the record against what else is known of this session (its number).
+    /// </summary>
+    internal static byte[]? SessionRecord()
     {
         try
         {
             if (!NativeMethods.WTSQuerySessionInformationW(IntPtr.Zero, CurrentSession, SessionInfoEx, out IntPtr buffer, out int bytes)) { return null; }
             try
             {
-                // WTSINFOEXW: Level (1), then at offset 8 (the union holds 8-byte numbers) SessionId, SessionState and SessionFlags
-                if (buffer == IntPtr.Zero || bytes < 20 || Marshal.ReadInt32(buffer) != 1) { return null; }
-                return Marshal.ReadInt32(buffer, 16) switch
-                {
-                    SessionStateLock => true,
-                    SessionStateUnlock => false,
-                    _ => null,
-                };
+                if (buffer == IntPtr.Zero || bytes is < RecordLength or > 4096) { return null; }
+                byte[] record = new byte[bytes];
+                Marshal.Copy(buffer, record, 0, bytes);
+                return record;
             }
             finally { NativeMethods.WTSFreeMemory(buffer); }
         }
@@ -282,8 +298,26 @@ public static class BrandMotion
         }
     }
 
-    /// <summary>For the tests: what Windows says of this session now, as <see cref="LockedReader"/> reads it on a real PC.</summary>
-    internal static bool? ReadLockedFromWindows() => ReadLocked();
+    /// <summary>
+    /// Reads a <c>WTSINFOEXW</c> record: <c>Level</c> (1 is the only one), then the level 1 fields at offset 8 (the union holds 8-byte numbers, so it starts on an 8-byte
+    /// boundary): <c>SessionId</c> at 8, <c>SessionState</c> at 12 (a <c>WTS_CONNECTSTATE_CLASS</c>, 4 is disconnected) and <c>SessionFlags</c> at 16 (0 locked, 1 unlocked,
+    /// -1 unknown). Anything else is "cannot say".
+    /// </summary>
+    /// <param name="record">The record's bytes.</param>
+    internal static SessionNow FromRecord(ReadOnlySpan<byte> record)
+    {
+        if (record.Length < RecordLength || BinaryPrimitives.ReadInt32LittleEndian(record) != 1) { return default; }
+        int state = BinaryPrimitives.ReadInt32LittleEndian(record[StateOffset..]);
+        int flags = BinaryPrimitives.ReadInt32LittleEndian(record[FlagsOffset..]);
+        bool? locked = flags switch
+        {
+            SessionFlagLocked => true,
+            SessionFlagUnlocked => false,
+            _ => null,
+        };
+        bool? disconnected = state is >= StateActive and <= StateInit ? state == StateDisconnected : null;
+        return new SessionNow(locked, disconnected);
+    }
 
     /// <summary>For the tests: lets go of the session and follows it again from the start, as when the app starts, so what is read first can be tested.</summary>
     internal static void WatchSessionAgain()
@@ -298,8 +332,14 @@ public static class BrandMotion
 
     private const int CurrentSession = -1;
     private const int SessionInfoEx = 25;
-    private const int SessionStateLock = 0;
-    private const int SessionStateUnlock = 1;
+    private const int StateOffset = 12;
+    private const int FlagsOffset = 16;
+    private const int RecordLength = FlagsOffset + sizeof(int);
+    private const int SessionFlagLocked = 0;
+    private const int SessionFlagUnlocked = 1;
+    private const int StateActive = 0;
+    private const int StateDisconnected = 4;
+    private const int StateInit = 9;
 
     private static class NativeMethods
     {
