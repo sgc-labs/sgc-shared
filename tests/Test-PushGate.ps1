@@ -1,0 +1,164 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 SGC Labs contributors
+# Test-PushGate.ps1 - tests of the push gate (issue #322): .githooks\pre-push against a throwaway repository with a local bare remote (never GitHub),
+# and the stamp and lock helpers of tests\Sgc-CheckGate.ps1. Windows PowerShell 5.1:
+#   powershell -NoProfile -ExecutionPolicy Bypass -File tests\Test-PushGate.ps1
+# tests\check.ps1 -Ps runs it. Exit code is the number of failures.
+$ErrorActionPreference = 'Continue'
+$root = Split-Path -Parent $PSScriptRoot
+. (Join-Path $PSScriptRoot 'Sgc-CheckGate.ps1')
+$script:Pass = 0
+$script:Fail = 0
+function Assert([bool]$cond, [string]$name) {
+    if ($cond) { $script:Pass++; Write-Host "  PASS  $name" } else { $script:Fail++; Write-Host "  FAIL  $name" -ForegroundColor Red }
+}
+$tmp = Join-Path $env:TEMP "midway-test-pushgate-$PID"
+function Invoke-G([string]$dir, [string[]]$GitArgs) {
+    $o = @(& git -C $dir @GitArgs 2>&1 | ForEach-Object { [string]$_ })
+    $script:GitCode = $LASTEXITCODE
+    return @($o)
+}
+function New-Commit([string]$work, [string]$file, [string]$message) {
+    $p = Join-Path $work $file
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $p) | Out-Null
+    [IO.File]::WriteAllText($p, "$message $(Get-Random)`n")
+    [void](Invoke-G $work @('add', '-A'))
+    [void](Invoke-G $work @('commit', '-q', '-m', $message))
+    return @(Invoke-G $work @('rev-parse', 'HEAD'))[0].Trim()
+}
+function Invoke-Push([string]$work, [string]$refspec) { $o = Invoke-G $work @('push', 'origin', $refspec); return [pscustomobject]@{ Code = $script:GitCode; Out = ($o -join ' ') } }
+function Get-RemoteTip([string]$remote, [string]$branch) { $o = @(Invoke-G $remote @('rev-parse', '--verify', '-q', "refs/heads/$branch")); if ($script:GitCode -eq 0) { $o[0].Trim() } else { '' } }
+try {
+    Write-Host 'The pre-push hook, against a throwaway repository and a local bare remote'
+    $remote = Join-Path $tmp 'remote.git'
+    $work = Join-Path $tmp 'work'
+    New-Item -ItemType Directory -Force -Path $remote, $work | Out-Null
+    [void](Invoke-G $remote @('init', '-q', '--bare', '-b', 'main'))
+    [void](Invoke-G $work @('init', '-q', '-b', 'main'))
+    foreach ($kv in @(@('user.name', 'Test'), @('user.email', 'gate-test'), @('commit.gpgsign', 'false'), @('core.hooksPath', '.git/hooks'), @('core.autocrlf', 'false'))) { [void](Invoke-G $work @('config', $kv[0], $kv[1])) }
+    [void](Invoke-G $work @('remote', 'add', 'origin', $remote))
+    New-Item -ItemType Directory -Force -Path (Join-Path $work '.git\hooks') | Out-Null
+    Copy-Item -LiteralPath (Join-Path $root '.githooks\pre-push') -Destination (Join-Path $work '.git\hooks\pre-push')
+    $hookBytes = [IO.File]::ReadAllBytes((Join-Path $root '.githooks\pre-push'))
+    Assert (@($hookBytes | Where-Object { $_ -eq 13 }).Count -eq 0) 'the hook file has LF line endings (it is sh)'
+    $stamps = Join-Path $work '.git\sgc-check\passed'
+    $c1 = New-Commit $work 'src\a.cs' 'feat: first'
+
+    $r = Invoke-Push $work 'main'
+    Assert ($r.Code -ne 0 -and $r.Out -match [regex]::Escape($c1) -and $r.Out -match 'check\.ps1 -Ps -Publish') 'a push of main without a stamp is refused, naming the commit and the command'
+    Assert ((Get-RemoteTip $remote 'main') -eq '') 'and the remote has nothing'
+    New-Item -ItemType Directory -Force -Path $stamps | Out-Null
+    Set-Content -LiteralPath (Join-Path $stamps $c1) -Value 'stamp'
+    $r = Invoke-Push $work 'main'
+    Assert ($r.Code -eq 0 -and (Get-RemoteTip $remote 'main') -eq $c1) 'with a stamp for the tip the push goes through'
+
+    $c2 = New-Commit $work 'src\b.cs' 'fix: second'
+    $r = Invoke-Push $work 'main'
+    Assert ($r.Code -ne 0 -and $r.Out -match [regex]::Escape($c2)) 'a new tip without a stamp is refused (the old commit''s stamp does not cover it)'
+    Set-Content -LiteralPath (Join-Path $stamps $c2) -Value 'stamp'
+    [void](Invoke-Push $work 'main')
+
+    $d1 = New-Commit $work 'docs\notes.md' 'docs: notes [skip ci]'
+    $r = Invoke-Push $work 'main'
+    Assert ($r.Code -eq 0 -and (Get-RemoteTip $remote 'main') -eq $d1) 'docs only with [skip ci] goes through without a stamp'
+    $d2 = New-Commit $work 'design-inbox\idea.txt' 'docs: an idea [skip ci]'
+    $r = Invoke-Push $work 'main'
+    Assert ($r.Code -eq 0 -and (Get-RemoteTip $remote 'main') -eq $d2) 'design-inbox counts as docs'
+    $d3 = New-Commit $work 'README.md' 'docs: readme'
+    $r = Invoke-Push $work 'main'
+    Assert ($r.Code -ne 0 -and $r.Out -match [regex]::Escape($d3)) 'docs only but without [skip ci] is refused'
+    $x1 = New-Commit $work 'src\c.cs' 'fix: code, no stamp'
+    $d4 = New-Commit $work 'docs\more.md' 'docs: more [skip ci]'
+    $r = Invoke-Push $work 'main'
+    Assert ($r.Code -ne 0 -and (Get-RemoteTip $remote 'main') -eq $d2) '[skip ci] on the tip does not cover an earlier commit in the range that changes code'
+    [void](Invoke-G $work @('reset', '-q', '--hard', $d2))
+    $m1 = New-Commit $work 'docs\mixed.md' 'docs: mixed [skip ci]'
+    [IO.File]::WriteAllText((Join-Path $work 'src\d.cs'), "x`n")
+    [void](Invoke-G $work @('add', '-A')); [void](Invoke-G $work @('commit', '-q', '--amend', '-m', 'docs: mixed [skip ci]'))
+    $r = Invoke-Push $work 'main'
+    Assert ($r.Code -ne 0) 'a commit of docs and code together, marked [skip ci], is refused'
+    [void](Invoke-G $work @('reset', '-q', '--hard', $d2))
+
+    $f1 = New-Commit $work 'src\e.cs' 'wip: unchecked'
+    $r = Invoke-Push $work 'HEAD:refs/heads/feature'
+    Assert ($r.Code -eq 0 -and (Get-RemoteTip $remote 'feature') -eq $f1) 'other branches are not gated'
+    $r = Invoke-Push $work ':feature'
+    Assert ($r.Code -eq 0 -and (Get-RemoteTip $remote 'feature') -eq '') 'deleting a branch is not gated'
+    $r = Invoke-Push $work 'HEAD:refs/tags/v0'
+    Assert ($r.Code -eq 0) 'a tag is not gated'
+    $r = Invoke-Push $work 'HEAD:refs/heads/main'
+    Assert ($r.Code -ne 0 -and (Get-RemoteTip $remote 'main') -eq $d2) 'HEAD:refs/heads/main is gated like main'
+    $r = Invoke-G $work @('worktree', 'add', '-q', '-b', 'side', (Join-Path $tmp 'side'))
+    Set-Content -LiteralPath (Join-Path $stamps $f1) -Value 'stamp made from the main worktree'
+    $r = Invoke-Push (Join-Path $tmp 'side') 'HEAD:refs/heads/main'
+    Assert ($script:GitCode -eq 0 -and (Get-RemoteTip $remote 'main') -eq $f1) 'a stamp is found from another worktree of the same repository (it is in the common git directory)'
+
+    Write-Host 'The stamp (tests\Sgc-CheckGate.ps1)'
+    $sw = { param($o) $h = @{ Ps = $true; Publish = $true; Pack = $false; EmulateAll = $false; Quick = $false; NoSmoke = $false; Repo = $work }; foreach ($k in $o.Keys) { $h[$k] = $o[$k] }; $h }
+    $clean = [pscustomobject]@{ Head = 'a' * 40; Dirty = @() }
+    $dirty = [pscustomobject]@{ Head = 'a' * 40; Dirty = @(' M src/x.cs') }
+    $moved = [pscustomobject]@{ Head = 'b' * 40; Dirty = @() }
+    $common = Join-Path $tmp 'common'
+    $started = (Get-Date).AddMinutes(-9)
+    $file = Save-PassStamp $common (& $sw @{}) 0 $clean $clean $started 'dotnet: 5 passed'
+    Assert ($file -and (Test-Path -LiteralPath $file) -and (Split-Path -Leaf $file) -eq ('a' * 40)) 'a full pass on a clean tree writes <common>\sgc-check\passed\<commit id>'
+    $text = Get-Content -LiteralPath $file -Raw
+    Assert ($text -match 'switches: Ps Publish' -and $text -match 'started: ' -and $text -match 'finished: ' -and $text -match 'dotnet: 5 passed') 'it holds the switches, start and end time and the counts'
+    Remove-Item -LiteralPath $file
+    foreach ($case in @(
+        @{ Name = 'a step failed'; Sw = @{}; Fail = 1; Start = $clean; End = $clean },
+        @{ Name = 'without -Ps'; Sw = @{ Ps = $false }; Fail = 0; Start = $clean; End = $clean },
+        @{ Name = 'without -Publish'; Sw = @{ Publish = $false }; Fail = 0; Start = $clean; End = $clean },
+        @{ Name = 'with -Quick'; Sw = @{ Quick = $true }; Fail = 0; Start = $clean; End = $clean },
+        @{ Name = 'with -NoSmoke'; Sw = @{ NoSmoke = $true }; Fail = 0; Start = $clean; End = $clean },
+        @{ Name = 'the tree was dirty at the start'; Sw = @{}; Fail = 0; Start = $dirty; End = $clean },
+        @{ Name = 'the tree was dirty at the end'; Sw = @{}; Fail = 0; Start = $clean; End = $dirty },
+        @{ Name = 'HEAD changed during the run'; Sw = @{}; Fail = 0; Start = $clean; End = $moved })) {
+        $script:StampRefusal = ''
+        $f = Save-PassStamp $common (& $sw $case.Sw) $case.Fail $case.Start $case.End $started ''
+        Assert (-not $f -and $script:StampRefusal -and -not (Test-Path -LiteralPath (Join-Path $common ('sgc-check\passed\' + ('a' * 40))))) "no stamp is written: $($case.Name) ($script:StampRefusal)"
+    }
+    $file = Save-PassStamp $common (& $sw @{}) 0 $clean $clean $started ''
+    $f = Save-PassStamp $common (& $sw @{}) 1 $clean $clean $started ''
+    Assert (-not $f -and -not (Test-Path -LiteralPath $file)) 'a full run that fails on a commit takes back an earlier stamp of that commit'
+
+    Write-Host 'The tree state and the common git directory'
+    $t0 = Get-TreeState $work
+    Assert ($t0.Head -eq @(Invoke-G $work @('rev-parse', 'HEAD'))[0].Trim() -and $t0.Dirty.Count -eq 0) 'Get-TreeState: a clean tree has no changes'
+    [IO.File]::WriteAllText((Join-Path $work 'untracked.txt'), 'x')
+    Assert ((Get-TreeState $work).Dirty.Count -eq 1) 'Get-TreeState: an untracked file that is not ignored counts'
+    [IO.File]::WriteAllText((Join-Path $work '.git\info\exclude'), "untracked.txt`n")
+    Assert ((Get-TreeState $work).Dirty.Count -eq 0) 'Get-TreeState: an ignored file does not'
+    [IO.File]::WriteAllText((Join-Path $work 'src\a.cs'), "changed`n")
+    Assert ((Get-TreeState $work).Dirty.Count -eq 1) 'Get-TreeState: an uncommitted change counts'
+    [void](Invoke-G $work @('checkout', '-q', '--', 'src\a.cs'))
+    Assert ((Get-CheckCommon (Join-Path $tmp 'side')) -eq (Join-Path $work '.git')) 'Get-CheckCommon: a worktree finds the main repository''s .git'
+
+    Write-Host 'The machine-wide lock'
+    $name = 'Local\SgcLabsFullCheckTest-' + [guid]::NewGuid().ToString('N')
+    $ready = Join-Path $tmp 'holder-ready'
+    $child = Start-Process -FilePath (Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe') -WindowStyle Hidden -PassThru -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command',
+        "`$m = New-Object System.Threading.Mutex(`$false, '$name'); [void]`$m.WaitOne(); New-Item -ItemType File -Path '$ready' | Out-Null; Start-Sleep -Seconds 12")
+    $until = (Get-Date).AddSeconds(20)
+    while (-not (Test-Path -LiteralPath $ready) -and (Get-Date) -lt $until) { Start-Sleep -Milliseconds 100 }
+    $holder = Join-Path $common 'sgc-check\lock-holder.txt'
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $holder) | Out-Null
+    Set-Content -LiteralPath $holder -Value 'C:\some\other\worktree'
+    $said = New-Object System.Collections.ArrayList
+    $t = Get-Date
+    $got = Enter-CheckLock $common $work $name 3 { param($x) [void]$said.Add($x) }
+    Assert ((Test-Path -LiteralPath $ready) -and -not $got -and ((Get-Date) - $t).TotalSeconds -ge 2.5) 'a second run waits, then gives up after the timeout'
+    Assert ($said.Count -eq 1 -and $said[0] -match [regex]::Escape('C:\some\other\worktree')) 'it says once which worktree holds the lock'
+    $child.WaitForExit(30000) | Out-Null
+    $got = Enter-CheckLock $common $work $name 5 { param($x) }
+    Assert ($got -and ((Get-Content -LiteralPath $holder -TotalCount 1) -eq $work)) 'once the holder has ended (even if it died holding it) the lock is taken and the holder file names this worktree'
+    Exit-CheckLock $got $common
+    Assert (-not (Test-Path -LiteralPath $holder)) 'releasing removes the holder file'
+}
+finally {
+    Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -match 'SgcLabsFullCheckTest-' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    if (Test-Path -LiteralPath $tmp) { & git -C (Join-Path $tmp 'work') worktree prune 2>$null; Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }
+}
+Write-Host ''
+Write-Host "$($script:Pass) passed, $($script:Fail) failed"
+exit $script:Fail

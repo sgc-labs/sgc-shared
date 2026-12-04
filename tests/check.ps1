@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 SGC Labs contributors
 # check.ps1 - the routine before a push, in one go (issue #177), for Windows PowerShell 5.1:
-#   powershell -NoProfile -ExecutionPolicy Bypass -File tests\check.ps1 [-Ps] [-NoSmoke] [-Push] [-Visible] [-Quick] [-EmulateAll]
+#   powershell -NoProfile -ExecutionPolicy Bypass -File tests\check.ps1 [-Ps] [-NoSmoke] [-Push] [-Publish] [-Visible] [-Quick] [-EmulateAll]
 # The same script is in every repository (the one that holds everything, and after the split Midway, Puddle Jumper, MALP and the shared library, #208): it
 # runs the solution that is in the repository root, and each step that belongs to an app that is not in this repository says so and is skipped.
 # 1. builds and tests the solution (Chappaai.sln, PuddleJumper.sln, MALP.sln or Sgc.sln) with the user-level .NET SDK (the dotnet on PATH has none); that
@@ -28,7 +28,12 @@
 #    (tools\PjPack, docs\packaging-puddle-jumper.md) into .pack-check\ (git ignores it) and reads the MSI's tables and the
 #    package: where it installs, what it runs, what it changes. It installs nothing. It needs the vpk tool restored from
 #    .config\dotnet-tools.json (`dotnet tool restore`; the package is in this PC's NuGet cache) and snowflake\sgc-snowflake.exe.
-# Prints one line per step and exits with the number of failures. Changes nothing but build output.
+# 6. the push gate (#322): when every step passed with -Ps and -Publish (and without -Quick or -NoSmoke), on a tree with no uncommitted or untracked
+#    changes at the start and the end and the same HEAD throughout, a pass stamp is written to <git common dir>\sgc-check\passed\<full commit id>;
+#    .githooks\pre-push refuses a push to main whose tip has none (docs-only pushes marked [skip ci] excepted). -Publish builds src\Sgc.Launcher\sgc-launcher.exe and
+#    snowflake\sgc-snowflake.exe itself when they are missing. A run that does smoke runs takes a machine-wide lock (the second waits and says which worktree
+#    holds it); the helpers are in tests\Sgc-CheckGate.ps1, their tests in tests\Test-PushGate.ps1 (-Ps runs it).
+# Prints one line per step and exits with the number of failures. Changes nothing but build output (and the stamp).
 param(
 [switch]$Visible,
 [switch]$Ps,
@@ -68,6 +73,17 @@ if (-not $Visible) {
 }
 $env:SGC_VISIBLE_TESTS = '1'   # the tests stay on the desktop this script is on, in view or not
 Set-Location -LiteralPath $repo
+. (Join-Path $PSScriptRoot 'Sgc-CheckGate.ps1')
+$startedAt = Get-Date
+$common = Get-CheckCommon $repo
+# one full check at a time on this PC: two at once made the smoke run fail (Puddle Jumper allows one copy per account); a run without smoke runs does not need it
+$lock = $null
+if (-not $NoSmoke) {
+    $lock = Enter-CheckLock $common $repo
+    if (-not $lock) { Write-Host 'FAIL  gave up waiting 45 minutes for the full check running in another worktree (see sgc-check\lock-holder.txt in the git directory)'; exit 1 }
+}
+$treeAtStart = Get-TreeState $repo
+$counts = ''
 $dotnet = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Microsoft\dotnet\dotnet.exe'
 if (-not (Test-Path -LiteralPath $dotnet)) { throw "No user-level .NET SDK at $dotnet." }
 
@@ -80,6 +96,7 @@ $tier = @(if ($Quick) { '--filter', 'Tier!=Slow' })
 $out = & $dotnet test $sln[0].FullName --nologo -m:1 @tier 2>&1
 $lines = @($out | ForEach-Object { [string]$_ })
 $summary = @($lines | Where-Object { $_ -match '^\s*(Passed|Failed)!\s' })
+$counts = 'dotnet: ' + (($summary | ForEach-Object { $_.Trim() -replace '\s+', ' ' }) -join ' ; ')
 foreach ($l in $summary) { Say ($l -match 'Passed!' -and $l -match 'Failed:\s+0,') ($l.Trim() -replace '\s+', ' ') }
 # the failing tests' names, which the summary line does not give ("  Failed Namespace.Class.Method [12 ms]"; the summary lines are "Failed!")
 foreach ($l in @($lines | Where-Object { $_ -match '^\s*Failed\s+[^!\s].*\[[^\]]*\]\s*$' } | Select-Object -First 30)) { '      ' + $l.Trim() }
@@ -109,6 +126,14 @@ elseif ($Ps) {
     $o = & (Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe') -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'tests\Test-Chappaai.ps1') 2>&1
     $last = ($o | ForEach-Object { [string]$_ } | Where-Object { $_ -match '\d+ passed, \d+ failed' } | Select-Object -Last 1)
     Say ($LASTEXITCODE -eq 0) "Test-Chappaai.ps1: $last"
+    $counts += "`nTest-Chappaai.ps1: $last"
+    foreach ($l in @($o | ForEach-Object { [string]$_ } | Where-Object { $_ -match '^\s*FAIL\s' } | Select-Object -First 20)) { '      ' + $l.Trim() }
+}
+if ($Ps -and (Test-Path -LiteralPath (Join-Path $repo 'tests\Test-PushGate.ps1'))) {
+    $o = & (Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe') -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'tests\Test-PushGate.ps1') 2>&1
+    $last = ($o | ForEach-Object { [string]$_ } | Where-Object { $_ -match '\d+ passed, \d+ failed' } | Select-Object -Last 1)
+    Say ($LASTEXITCODE -eq 0) "Test-PushGate.ps1: $last"
+    $counts += "`nTest-PushGate.ps1: $last"
     foreach ($l in @($o | ForEach-Object { [string]$_ } | Where-Object { $_ -match '^\s*FAIL\s' } | Select-Object -First 20)) { '      ' + $l.Trim() }
 }
 
@@ -135,6 +160,13 @@ if (-not $NoSmoke) {
 # 3b. publish for an installer and run what was published
 if (($Publish -or $Pack) -and -not (Test-Path -LiteralPath (Join-Path $repo 'src\PuddleJumper.App'))) { Say $false 'publish and pack: Puddle Jumper is not in this repository'; $Publish = $false; $Pack = $false }
 if ($Publish) {
+    # the two prebuilt programs the publish takes in are not tracked: build them when missing (each build script checks its pinned SHA256SUMS), so a fresh worktree passes
+    $prebuilt = @(@('src\Sgc.Launcher', 'sgc-launcher.exe'), @('snowflake', 'sgc-snowflake.exe') | Where-Object { (Test-Path -LiteralPath (Join-Path $repo ($_[0] + '\build.ps1'))) -and -not (Test-Path -LiteralPath (Join-Path $repo ($_[0] + '\' + $_[1]))) })
+    foreach ($b in $prebuilt) {
+        $bo = @(& (Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe') -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo ($b[0] + '\build.ps1')) 2>&1 | ForEach-Object { [string]$_ })
+        $made = ($LASTEXITCODE -eq 0) -and (Test-Path -LiteralPath (Join-Path $repo ($b[0] + '\' + $b[1])))
+        Say $made ("built $($b[0])\$($b[1]) (it was missing)" + $(if (-not $made) { ': ' + (($bo | Select-Object -Last 3) -join ' | ') }))
+    }
     $tmp = Join-Path $repo '.publish-check'
     if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Recurse -Force }
     $pub = @(& $dotnet publish (Join-Path $repo 'src\PuddleJumper.App') -c Release -p:ReleasePublish=true -p:UseArtifactsOutput=true "-p:ArtifactsPath=$tmp\artifacts" -o "$tmp\out" --nologo --disable-build-servers -v:minimal 2>&1 | ForEach-Object { [string]$_ })
@@ -198,6 +230,11 @@ if ($Pack) {
     if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }
     if (Test-Path -LiteralPath $staging) { Remove-Item -LiteralPath $staging -Recurse -Force -ErrorAction SilentlyContinue }
 }
+
+# 3d. the pass stamp (#322): only a run of everything, on a tree nothing changed in, says "this commit passed"
+$stamp = Save-PassStamp $common @{ Ps = $Ps.IsPresent; Publish = $Publish.IsPresent; Pack = $Pack.IsPresent; EmulateAll = $EmulateAll.IsPresent; Quick = $Quick.IsPresent; NoSmoke = $NoSmoke.IsPresent; Repo = $repo } $fail $treeAtStart (Get-TreeState $repo) $startedAt $counts
+if ($stamp) { Write-Host "STAMP  pass stamp written: $stamp" } else { Write-Host "NOTE  no pass stamp written: $script:StampRefusal" }
+Exit-CheckLock $lock $common
 
 # 4. push and verify
 if ($Push) { if ($fail) { Say $false 'not pushed: something above failed' } else { Push-Main } }

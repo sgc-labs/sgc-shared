@@ -171,6 +171,31 @@ public sealed class BrandControlTests
         Assert.Equal("5 connections, Today, 350 KB", UIElementAutomationPeer.CreatePeerForElement(tile).GetName());
     });
 
+    [Theory]
+    [InlineData("Brand.Style.Header")]
+    [InlineData("Brand.Style.Banner")]
+    public void WhereWindowsCannotColourATitleBarTheBandLeavesItsNameToTheTitleBarAndKeepsItsMarkAndLinks(string style) => Sta.Run(() =>
+    {
+        // #249: before Windows 11 the title bar shows the window's title, so the band must not say the name a second time
+        (bool older, bool shown)[] cases = [(false, true), (true, false)];
+        foreach ((bool older, bool shown) in cases)
+        {
+            using IDisposable pretend = older ? BrandTitleBar.PretendOlderWindows() : BrandTitleBar.Watch([]);   // Watch takes any Windows as one that can colour it
+            Button settings = new() { Content = "Settings" };
+            Border mark = new() { Width = 24, Height = 24 };
+            BrandHeader header = new() { Title = "Puddle Jumper", Mark = mark, Actions = settings };
+            header.SetResourceReference(FrameworkElement.StyleProperty, style);
+            _ = Host(header);
+            header.ApplyTemplate();
+            Assert.Equal(shown, header.ShowName);
+            TextBlock name = Assert.IsType<TextBlock>(header.Template.FindName("AName", header));
+            Assert.Equal(shown ? Visibility.Visible : Visibility.Collapsed, name.Visibility);
+            Assert.Equal("Puddle Jumper", header.Title);   // still the band's title, for what reads it
+            Assert.True(mark.ActualWidth > 0);
+            Assert.True(settings.ActualWidth > 0);
+        }
+    });
+
     [Fact]
     public void TheHeaderHoldsTheAppsMarkNameAndLinks() => Sta.Run(() =>
     {

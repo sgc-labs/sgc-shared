@@ -91,6 +91,7 @@ public sealed class ScreenLimitsTests
         "PuddleJumper.App.Tests/PjSetupNoticeTests.cs",
         "PuddleJumper.App.Tests/RefusalFixesTests.cs",
         "PuddleJumper.App.Tests/ScreenReaderTreeTests.cs",
+        "PuddleJumper.App.Tests/SettingsWindowQuestionTests.cs",
         "PuddleJumper.App.Tests/SettingsWindowReviewTests.cs",
         "PuddleJumper.App.Tests/SettingsWindowTests.cs",
         "PuddleJumper.App.Tests/SettingsWindowWave2Tests.cs",

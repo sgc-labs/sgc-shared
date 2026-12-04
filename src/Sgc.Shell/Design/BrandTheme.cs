@@ -148,8 +148,8 @@ public static class BrandTheme
     /// <summary>How long after a report from Windows it is asked once more: the system's colours settle a moment after the message that says they changed (the tray icons wait the same, <c>LookWatcher</c>).</summary>
     internal static readonly TimeSpan Settling = TimeSpan.FromSeconds(1);
 
-    /// <summary>The colours of Windows that the high contrast tokens take (<c>BrandHighContrast.xaml</c> names exactly these six): what a reload is for, so one is made only when one of them has moved.</summary>
-    private static (Color, Color, Color, Color, Color, Color) Sample() =>
+    /// <summary>The colours of Windows that the high contrast tokens take (<c>BrandHighContrast.xaml</c> names exactly these six): what a reload is for, so one is made only when one of them has moved. Public so that what draws from them outside a window (the tray menu) can tell whether they moved.</summary>
+    public static (Color, Color, Color, Color, Color, Color) Sample() =>
         (SystemColors.WindowColor, SystemColors.WindowTextColor, SystemColors.HighlightColor, SystemColors.HighlightTextColor, SystemColors.HotTrackColor, SystemColors.GrayTextColor);
 
     private sealed class Follower : IDisposable
@@ -268,6 +268,25 @@ public static class BrandTheme
         BrandMode? before = s_forced;
         s_forced = mode;
         return new Undo(() => s_forced = before);
+    }
+
+    /// <summary>
+    /// The token set <paramref name="resources"/> holds now (the one held directly if there is one, else the first one found deeper), or null for none. It is a new dictionary each time the
+    /// follower reloads the set, so something that drew from it can tell that what it drew from was replaced.
+    /// </summary>
+    /// <param name="resources">The resources, or null.</param>
+    public static ResourceDictionary? TokenSetIn(ResourceDictionary? resources)
+    {
+        if (resources is null) { return null; }
+        foreach (ResourceDictionary inner in resources.MergedDictionaries)
+        {
+            if (IsTokenSet(inner)) { return inner; }
+        }
+        foreach (ResourceDictionary inner in resources.MergedDictionaries)
+        {
+            if (TokenSetIn(inner) is { } found) { return found; }
+        }
+        return null;
     }
 
     private static bool IsTokenSet(ResourceDictionary d) =>

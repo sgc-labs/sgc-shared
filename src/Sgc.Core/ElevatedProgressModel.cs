@@ -103,6 +103,24 @@ public sealed class ElevatedProgressModel
     /// <summary>The short line for a long reason when not every step taken was put back, or when it is not known how far the run got.</summary>
     public const string PartDoneLine = "It may be only part done.";
 
+    /// <summary>
+    /// The one short line for a run that did not finish, wherever it is said (the progress window, the main window's line, Settings' strip): the line the progress window shows for it
+    /// (<see cref="OnShow"/>), or, when a place has room for fewer words than that (<paramref name="mostWords"/>), what is true of the PC alone (<see cref="NothingChangedLine"/> or
+    /// <see cref="PartDoneLine"/>). A reason that is nothing but spaces is no reason: the line is then what is true of the PC.
+    /// </summary>
+    /// <param name="result">What the run came to.</param>
+    /// <param name="mostWords">The most words the place has room for (<see cref="MostWordsOnShow"/> when it is the progress window's own room).</param>
+    public static string FailureLine(ElevatedResult result, int mostWords = MostWordsOnShow)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        string consequence = result.Undone ? NothingChangedLine : PartDoneLine;
+        if (result.Done || string.IsNullOrWhiteSpace(result.Reason)) { return result.Done ? DoneSentence : consequence; }
+        ElevatedProgressModel model = new();
+        model.End(result with { Reason = result.Reason.Trim() });
+        // the progress window's own line is never cut (another program answering Windows' permission step is shown whole, #276); a place with less room than that gets what is true of the PC
+        return mostWords >= MostWordsOnShow || Words(model.OnShow) <= mostWords ? model.OnShow : consequence;
+    }
+
     /// <summary>How many words a sentence has.</summary>
     /// <param name="text">The sentence.</param>
     public static int Words(string text)

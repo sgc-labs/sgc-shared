@@ -94,6 +94,8 @@
 !/tests/Test-Chappaai.ps1
 !/tests/check.ps1
 !/tests/Run-Hidden.ps1
+!/tests/Sgc-CheckGate.ps1
+!/tests/Test-PushGate.ps1
 !/tests/Run-ElevatedTests.ps1
 !/tests/Test-AdminTools.ps1
 !/tests/Test-Startup.ps1
@@ -147,6 +149,7 @@ obj/
 !/.githooks/
 /.githooks/*
 !/.githooks/pre-commit
+!/.githooks/pre-push
 
 !/.claude/
 /.claude/*

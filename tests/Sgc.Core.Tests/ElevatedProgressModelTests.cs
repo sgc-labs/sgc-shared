@@ -164,6 +164,42 @@ public sealed class ElevatedProgressModelTests
         Assert.Equal(("Something went wrong, so the changes were put back.", 0.25, true), (bad.Say, bad.Fraction, bad.Finished));
     }
 
+    [Theory]
+    [InlineData(ElevatedRunner.NotAllPutBack, false, 13, "It may be only part done. Try again.")]          // a long reason: the progress window's short line
+    [InlineData(ElevatedRunner.CouldNotGoAhead, true, 13, "Nothing was changed. Try again.")]
+    [InlineData(ElevatedLauncher.LostTouch, false, 13, "It may be only part done. Check Puddle Jumper, then try again.")]
+    [InlineData(ElevatedLauncher.LostTouch, false, 8, ElevatedProgressModel.PartDoneLine)]                  // a place with less room: what is true of the PC alone
+    [InlineData(ElevatedRunner.PutBack, true, 13, ElevatedRunner.PutBack)]                                   // thirteen words or fewer: the reason itself
+    [InlineData(ElevatedRunner.PutBack, true, 8, ElevatedProgressModel.NothingChangedLine)]
+    [InlineData("It did not work.", false, 8, "It did not work.")]
+    [InlineData("   ", true, 13, ElevatedProgressModel.NothingChangedLine)]                                  // spaces are no reason
+    [InlineData("   ", false, 8, ElevatedProgressModel.PartDoneLine)]
+    [InlineData(null, false, 13, ElevatedProgressModel.PartDoneLine)]
+    [InlineData(ElevatedLauncher.NotTheHelper, true, 13, ElevatedLauncher.NotTheHelper)]                     // never shortened in the progress window's own room (#276)
+    [InlineData(ElevatedLauncher.NotTheHelper, true, 8, ElevatedProgressModel.NothingChangedLine)]
+    public void TheFailureLineIsTheOneTheProgressWindowShowsOrWhatIsTrueOfThePcWhenThePlaceHasLessRoom(string? reason, bool undone, int mostWords, string line)
+    {
+        ElevatedResult result = new(false, reason, undone);
+        Assert.Equal(line, ElevatedProgressModel.FailureLine(result, mostWords));
+        if (mostWords == ElevatedProgressModel.MostWordsOnShow && !string.IsNullOrWhiteSpace(reason))
+        {
+            ElevatedProgressModel window = new();
+            window.End(result);
+            Assert.Equal(window.OnShow, ElevatedProgressModel.FailureLine(result));   // the same words, wherever they are said
+        }
+    }
+
+    [Fact]
+    public void TheFailureLineOfARefusalIsItsOwnShortLineOnlyWhenNothingWasChanged()
+    {
+        ElevatedResult refused = new(false, ElevatedReasons.Say(ElevatedWhy.Busy), true, ElevatedWhy.Busy);
+        Assert.Equal(ElevatedReasons.OnShow(ElevatedWhy.Busy), ElevatedProgressModel.FailureLine(refused));
+        Assert.Equal(ElevatedProgressModel.NothingChangedLine, ElevatedProgressModel.FailureLine(refused, 8));   // 11 words: more than a place of eight holds
+        Assert.Equal(ElevatedProgressModel.PartDoneLine, ElevatedProgressModel.FailureLine(refused with { Undone = false }));   // a refusal's line says nothing was changed: only when that is so
+        Assert.Equal(ElevatedProgressModel.DoneSentence, ElevatedProgressModel.FailureLine(new ElevatedResult(true, null, false)));
+        Assert.Throws<ArgumentNullException>(() => ElevatedProgressModel.FailureLine(null!));
+    }
+
     [Fact]
     public void NothingChangesAfterTheEnd()
     {
