@@ -269,7 +269,7 @@ public sealed class BrandPolishTests
                 TextBlock text = (TextBlock)fit.Child;
                 Rect drawn = text.TransformToAncestor(host).TransformBounds(new Rect(text.RenderSize));
                 Rect tile = t.TransformToAncestor(host).TransformBounds(new Rect(t.RenderSize));
-                Assert.True(drawn.Right <= tile.Right - 18 + 0.5, $"a figure runs out of its tile: it ends at {drawn.Right}, the tile's room at {tile.Right - 18}");
+                Assert.True(drawn.Right <= tile.Right - 19 + 0.5, $"a figure runs out of its tile: it ends at {drawn.Right}, the tile's room at {tile.Right - 19}");   // 18 of padding and the 1 of edge
                 if (t.Content is not "5") { Assert.True(fit.Scale < 1.0, $"\"{t.Content}\" needs to be drawn smaller in a tile this narrow at 225%"); }   // the tiles are narrow enough for the test to mean something
             });
         }
