@@ -1,0 +1,36 @@
+# Builds the elevated launcher (src\Sgc.Launcher, issue #183) on GitHub's Windows machines and
+# fails unless two builds give the same bytes and those bytes match src\Sgc.Launcher\SHA256SUMS.
+# src\Sgc.Launcher\build.ps1 does all of it: it downloads Go 1.27.4 from go.dev (which sends it on
+# from dl.google.com), checks the zip against the SHA-256 pinned in the script, builds twice with
+# no modules, and runs go vet and the tests, which start the launcher with a hostile environment.
+# Every action is pinned to a full commit, not a tag. No secrets are used, and the token can only read.
+name: Elevated launcher
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/Sgc.Launcher/**'
+      - '.github/workflows/launcher.yml'
+  pull_request:
+    paths:
+      - 'src/Sgc.Launcher/**'
+      - '.github/workflows/launcher.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  reproducible-build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build twice, test, and compare with SHA256SUMS
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File src\Sgc.Launcher\build.ps1 -Check

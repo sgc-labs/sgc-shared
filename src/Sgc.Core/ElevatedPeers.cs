@@ -25,6 +25,9 @@ public interface IPipePeers
 
     /// <summary>The process id of the program that connected to the pipe, seen from the app's end; null when Windows will not say (and by default).</summary>
     int? ClientProcessId(NamedPipeServerStream server) => null;
+
+    /// <summary>True when Windows says the process <paramref name="processId"/> was started by the process <paramref name="parentId"/>, which is still the same process (it began first). False when Windows will not say (and by default).</summary>
+    bool IsStartedBy(int processId, int parentId) => false;
 }
 
 /// <summary>What the helper requires of the program that made its pipe, and of the account a request names (docs/elevated-helper.md).</summary>
@@ -127,6 +130,27 @@ public sealed class WindowsPipePeers : IPipePeers
         return NativeMethods.GetNamedPipeClientProcessId(server.SafePipeHandle, out uint pid) && pid <= int.MaxValue ? (int)pid : null;
     }
 
+    /// <inheritdoc />
+    public bool IsStartedBy(int processId, int parentId)
+    {
+        using SafeProcessHandle process = NativeMethods.OpenProcess(QueryLimitedInformation, false, (uint)processId);
+        using SafeProcessHandle parent = NativeMethods.OpenProcess(QueryLimitedInformation, false, (uint)parentId);
+        if (process.IsInvalid || parent.IsInvalid) { return false; }
+        // The client is opened by its id here, and again in ClientOf: the two looks are at one process only if its id has not been given out again in
+        // between (ElevatedLauncher.IsTheHelper says what that could lead to). The parent's id cannot be: the caller holds that process open.
+        return NativeMethods.NtQueryInformationProcess(process, 0, out NativeMethods.ProcessBasicInformation basic, Marshal.SizeOf<NativeMethods.ProcessBasicInformation>(), out _) == 0
+            && NativeMethods.GetProcessTimes(parent, out long parentBegan, out _, out _, out _)
+            && NativeMethods.GetProcessTimes(process, out long began, out _, out _, out _)
+            && IsChild(basic.ParentId, began, parentId, parentBegan);
+    }
+
+    /// <summary>
+    /// True when a process that names <paramref name="namedParent"/> as its parent and began at <paramref name="began"/> is a child of the process
+    /// <paramref name="parentId"/> that began at <paramref name="parentBegan"/>. Windows keeps only the parent's id, and an id is given out again once
+    /// its process is gone, so the parent must also be the older of the two.
+    /// </summary>
+    internal static bool IsChild(long namedParent, long began, int parentId, long parentBegan) => namedParent == parentId && parentBegan <= began;
+
     private static ElevatedPeer? Describe(uint pid, bool needUser)
     {
         using SafeProcessHandle process = NativeMethods.OpenProcess(QueryLimitedInformation, false, pid);
@@ -191,6 +215,21 @@ public sealed class WindowsPipePeers : IPipePeers
             public int LuidHigh;
             public uint Attributes;
         }
+
+        [StructLayout(LayoutKind.Sequential)]
+        internal struct ProcessBasicInformation
+        {
+            public nint ExitStatus, Peb, Affinity, Priority, ProcessId, ParentId;
+        }
+
+        [DllImport("ntdll.dll", ExactSpelling = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        internal static extern int NtQueryInformationProcess(SafeProcessHandle process, int kind, out ProcessBasicInformation information, int size, out int returned);
+
+        [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool GetProcessTimes(SafeProcessHandle process, out long began, out long ended, out long kernel, out long user);
 
         [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]

@@ -1,0 +1,62 @@
+<Project>
+
+  <!-- The elevated launcher in an app's layout (issue #183, docs\elevated-helper.md "The launcher"): an app's publish file imports this,
+       puts SgcCheckLauncher before its own build, and puts the launcher in the layout with SgcPlaceLauncher:
+         <helper name>.exe          the launcher: what the app starts, and what the approval prompt names
+         <helper name>.Helper.exe   the managed helper, under the name the launcher (main.go) and the app (ElevatedLauncher.BehindLauncher) look for
+       The launcher is built by build.ps1 in this folder and must be the exact program SHA256SUMS names; its file properties, manifest and
+       icon are then copied from the helper it stands in front of. There is no switch to publish without it, and only a test may name another
+       program and sums file: with -p:SgcLauncherForTests=true -p:SgcLauncherExe=... -p:SgcLauncherSums=... on the command line. Without the
+       first the publish stops (SL0005). No variable of those names in the environment sets any of the three: the lines below have no condition, so
+       they replace it, and only the command line comes before them. -->
+  <PropertyGroup>
+    <SgcLauncherForTests>false</SgcLauncherForTests>
+    <SgcLauncherExe>$(MSBuildThisFileDirectory)sgc-launcher.exe</SgcLauncherExe>
+    <SgcLauncherSums>$(MSBuildThisFileDirectory)SHA256SUMS</SgcLauncherSums>
+  </PropertyGroup>
+
+  <UsingTask TaskName="CopyProgramResources" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <Task>
+      <Code Type="Class" Language="cs" Source="$(MSBuildThisFileDirectory)CopyProgramResources.cs" />
+    </Task>
+  </UsingTask>
+
+  <Target Name="SgcCheckLauncher">
+    <PropertyGroup>
+      <_SgcLauncherIsOwn>false</_SgcLauncherIsOwn>
+      <_SgcLauncherIsOwn Condition="'$(SgcLauncherExe)' == '$(MSBuildThisFileDirectory)sgc-launcher.exe' And '$(SgcLauncherSums)' == '$(MSBuildThisFileDirectory)SHA256SUMS'">true</_SgcLauncherIsOwn>
+    </PropertyGroup>
+    <Error Condition="'$(_SgcLauncherIsOwn)' != 'true' And '$(SgcLauncherForTests)' != 'true'" Code="SL0005"
+           Text="Another elevated launcher was named ($(SgcLauncherExe), $(SgcLauncherSums)). Only the one in src\Sgc.Launcher is published; a test names its own with -p:SgcLauncherForTests=true as well." />
+    <Warning Condition="'$(_SgcLauncherIsOwn)' != 'true'" Code="SL0006" Text="Publishing with a test's own elevated launcher: this layout must not be released." />
+    <Error Condition="!Exists('$(SgcLauncherExe)')" Code="SL0001"
+           Text="The elevated launcher is not there: $(SgcLauncherExe). Build it with src\Sgc.Launcher\build.ps1 (it is checked against src\Sgc.Launcher\SHA256SUMS), then publish again." />
+    <ReadLinesFromFile File="$(SgcLauncherSums)" Condition="Exists('$(SgcLauncherSums)')">
+      <Output TaskParameter="Lines" ItemName="_SgcLauncherSumLine" />
+    </ReadLinesFromFile>
+    <PropertyGroup>
+      <_SgcLauncherSumText>@(_SgcLauncherSumLine, '|')</_SgcLauncherSumText>
+      <_SgcLauncherWant>$([System.Text.RegularExpressions.Regex]::Match('$(_SgcLauncherSumText)', '(?i)\b([0-9a-f]{64})\s+\*?sgc-launcher\.exe(\||$)').Groups[1].Value)</_SgcLauncherWant>
+    </PropertyGroup>
+    <Error Condition="'$(_SgcLauncherWant)' == ''" Code="SL0002" Text="$(SgcLauncherSums) does not name sgc-launcher.exe with a SHA-256, so the launcher cannot be checked." />
+    <GetFileHash Files="$(SgcLauncherExe)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="_SgcLauncherHave" />
+    </GetFileHash>
+    <Error Condition="'$(_SgcLauncherHave)' != '$(_SgcLauncherWant)'" Code="SL0003"
+           Text="$(SgcLauncherExe) is not the launcher that was approved: its SHA-256 is $(_SgcLauncherHave), $(SgcLauncherSums) says $(_SgcLauncherWant). Rebuild it with src\Sgc.Launcher\build.ps1." />
+  </Target>
+
+  <!-- Turns the published helper $(SgcHelperStage)<SgcHelperName>.exe into the pair: the helper renamed, the launcher under its name with its resources -->
+  <Target Name="SgcPlaceLauncher" DependsOnTargets="SgcCheckLauncher">
+    <Copy SourceFiles="$(SgcHelperStage)$(SgcHelperName).exe" DestinationFiles="$(SgcHelperStage)$(SgcHelperName).Helper.exe" />
+    <Delete Files="$(SgcHelperStage)$(SgcHelperName).exe" />
+    <Copy SourceFiles="$(SgcLauncherExe)" DestinationFiles="$(SgcHelperStage)$(SgcHelperName).exe" />
+    <!-- the copy that is shipped is the copy that was checked -->
+    <GetFileHash Files="$(SgcHelperStage)$(SgcHelperName).exe" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="_SgcLauncherPlaced" />
+    </GetFileHash>
+    <Error Condition="'$(_SgcLauncherPlaced)' != '$(_SgcLauncherWant)'" Code="SL0003" Text="The launcher changed while the app was being published ($(_SgcLauncherPlaced))." />
+    <CopyProgramResources From="$(SgcHelperStage)$(SgcHelperName).Helper.exe" To="$(SgcHelperStage)$(SgcHelperName).exe" />
+  </Target>
+
+</Project>

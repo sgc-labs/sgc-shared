@@ -6,9 +6,11 @@ using System.Security.Principal;
 namespace Sgc.Core.Tests;
 
 /// <summary>Says who is at the other end of a pipe, as a test needs it.</summary>
-internal sealed class FakePeers(ElevatedPeer? server = null, ElevatedPeer? client = null, int? clientPid = null) : IPipePeers
+internal sealed class FakePeers(ElevatedPeer? server = null, ElevatedPeer? client = null, int? clientPid = null, (int Process, int Parent)? started = null) : IPipePeers
 {
     public int? ClientProcessId(NamedPipeServerStream pipe) => clientPid;
+
+    public bool IsStartedBy(int processId, int parentId) => started == (processId, parentId);
 
     public ElevatedPeer? ServerOf(NamedPipeClientStream pipe) => server;
 

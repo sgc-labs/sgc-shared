@@ -11,6 +11,10 @@ snowflake/host/go.mod text eol=lf
 snowflake/host/go.sum text eol=lf
 snowflake/host/testdata/* -text
 snowflake/SHA256SUMS text eol=lf
+src/Sgc.Launcher/**/*.go text eol=lf
+src/Sgc.Launcher/*.go text eol=lf
+src/Sgc.Launcher/go.mod text eol=lf
+src/Sgc.Launcher/SHA256SUMS text eol=lf
 *.ico binary
 *.png binary
 # Tor's country lists are shipped byte for byte (the app checks each against its SHA-256): no line-end conversion, no diff
