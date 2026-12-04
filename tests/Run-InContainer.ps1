@@ -6,9 +6,18 @@
 # Chappaai.App.Tests and MALP.App.Tests); the administrator-only real tests (ElevatedFact) are in PuddleJumper.Core.Tests; the app and Shell tests need a desktop and are not run here.
 # The container's C: lets every signed-in user change it; a real Windows lets them only add folders, so that is set first (the chain checks need it).
 # The same file is in every repository (#208): without -Project it takes PuddleJumper.Core.Tests where there is one, else the first test project there is.
-param([string]$Filter = 'SnowflakeWindows', [string]$Project = '')
+# -Script runs a PowerShell test script of this repository there instead, as the container's administrator (for example tests\Test-AdminTools.ps1,
+# whose install, uninstall and move tests then run on the container's own Program Files, registry and Start menu, never this PC's).
+param([string]$Filter = 'SnowflakeWindows', [string]$Project = '', [string]$Script = '')
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
+if ($Script) {
+    $full = [IO.Path]::GetFullPath((Join-Path $repo $Script))
+    if (-not $full.StartsWith($repo + '\', [StringComparison]::OrdinalIgnoreCase) -or -not (Test-Path -LiteralPath $full -PathType Leaf)) { throw "Not a script of this repository: $Script" }
+    docker run --rm --isolation=hyperv -v "${repo}:${repo}" -w $repo mcr.microsoft.com/windows/servercore:ltsc2022 `
+        cmd /c "icacls C:\ /remove:g *S-1-5-11 >nul & icacls C:\ /grant *S-1-5-11:(AD) >nul & icacls C:\ /grant *S-1-5-11:(OI)(CI)(IO)(M) >nul & powershell -NoProfile -ExecutionPolicy Bypass -File `"$full`""
+    exit $LASTEXITCODE
+}
 if (-not $Project) {
     $Project = if (Test-Path -LiteralPath (Join-Path $repo 'tests\PuddleJumper.Core.Tests')) { 'PuddleJumper.Core.Tests' }
                else { (Get-ChildItem -LiteralPath (Join-Path $repo 'tests') -Directory -Filter '*.Tests' | Select-Object -First 1).Name }
