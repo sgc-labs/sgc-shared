@@ -141,6 +141,50 @@ public sealed class ElevatedLauncherTests
         Assert.Equal(0, looked);
     }
 
+    /// <summary>An operation whose one check refuses for a reason on the list.</summary>
+    private sealed class Refuses(ElevatedWhy why) : IElevatedOperation
+    {
+        public string Name => "fake-op";
+
+        public IReadOnlyList<ElevatedStep> Plan(IReadOnlyDictionary<string, JsonElement> args) =>
+            [new ElevatedStep("Checking the files", _ => throw new ElevatedRefusal(why), Checks: true)];
+    }
+
+    [Theory]
+    [InlineData(ElevatedWhy.ProgramNotAsBuilt)]
+    [InlineData(ElevatedWhy.ListsMissing)]
+    public async Task ARefusalOnlyInstallingAgainFixesComesWithTheButtonThatLeadsThere(ElevatedWhy why)
+    {
+        // its sentence says "Open the download page": the button is there to press (#250)
+        ElevatedFix download = new(ElevatedFixKind.GetInstaller, "https://example.test/releases");
+        InProcessStarter starter = new(new Dictionary<string, IElevatedOperation> { ["fake-op"] = new Refuses(why) });
+        ElevatedOutcome o = await ElevatedLauncher.RunAsync("helper.exe", "fake-op", NoArgs, starter, _ => { }, CancellationToken.None, checkFolder: _ => null, canApproveItself: () => true, peers: HelperPeers, installAgain: download);
+        Assert.Equal((false, why, ElevatedReasons.Say(why)), (o.Result.Done, o.Result.Why, o.Result.Reason));
+        Assert.Same(download, o.Fix);
+        Assert.Contains(download.ButtonText, o.Result.Reason, StringComparison.OrdinalIgnoreCase);   // the sentence names the button it comes with
+    }
+
+    [Fact]
+    public async Task AnyOtherRefusalOrRunGetsNoInstallButton()
+    {
+        ElevatedFix download = new(ElevatedFixKind.GetInstaller, "https://example.test/releases");
+        foreach (ElevatedWhy why in ElevatedReasons.All.Where(w => !ElevatedReasons.FixedByInstallingAgain(w)))
+        {
+            ElevatedOutcome refused = await ElevatedLauncher.RunAsync("helper.exe", "fake-op", NoArgs, new InProcessStarter(new Dictionary<string, IElevatedOperation> { ["fake-op"] = new Refuses(why) }), _ => { }, CancellationToken.None, checkFolder: _ => null, canApproveItself: () => true, peers: HelperPeers, installAgain: download);
+            Assert.Equal(why, refused.Result.Why);
+            Assert.Null(refused.Fix);
+        }
+        ElevatedOutcome failed = await ElevatedLauncher.RunAsync("helper.exe", "fake-op", NoArgs, new InProcessStarter(Ops([], fail: true)), _ => { }, CancellationToken.None, checkFolder: _ => null, canApproveItself: () => true, peers: HelperPeers, installAgain: download);
+        Assert.Null(failed.Fix);
+        ElevatedOutcome worked = await ElevatedLauncher.RunAsync("helper.exe", "fake-op", NoArgs, new InProcessStarter(Ops([])), _ => { }, CancellationToken.None, checkFolder: _ => null, canApproveItself: () => true, peers: HelperPeers, installAgain: download);
+        Assert.True(worked.Result.Done);
+        Assert.Null(worked.Fix);
+        // and without a button to give, the refusal still comes, without one
+        ElevatedOutcome none = await ElevatedLauncher.RunAsync("helper.exe", "fake-op", NoArgs, new InProcessStarter(new Dictionary<string, IElevatedOperation> { ["fake-op"] = new Refuses(ElevatedWhy.ProgramNotAsBuilt) }), _ => { }, CancellationToken.None, checkFolder: _ => null, canApproveItself: () => true, peers: HelperPeers);
+        Assert.Equal(ElevatedWhy.ProgramNotAsBuilt, none.Result.Why);
+        Assert.Null(none.Fix);
+    }
+
     [Fact]
     public void EachFixSaysWhatItDoesInPlainWordsForTheButtonAndTheScreenReader()
     {

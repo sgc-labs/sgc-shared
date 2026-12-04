@@ -136,9 +136,10 @@ public static class ElevatedLauncher
     /// <param name="peers">Who connected to the pipe; defaults to Windows' own answer. Only the program the app started is sent a request.</param>
     /// <param name="canApproveItself">False when the app's account cannot give administrator approval itself (a standard account); defaults to <see cref="WindowsElevation.CanApproveItself()"/>.</param>
     /// <param name="findFix">Given the refused helper's path, the button to offer with the refusal for a folder that is not protected (or null for none); by default none. Runs off the caller's thread.</param>
+    /// <param name="installAgain">The button to offer with a refusal that only installing the app again fixes (<see cref="ElevatedReasons.FixedByInstallingAgain"/>), such as the page the installer is downloaded from; by default none.</param>
     public static async Task<ElevatedOutcome> RunAsync(string helperExe, string operation, IReadOnlyDictionary<string, JsonElement> args,
         IHelperStarter starter, Action<ElevatedProgress> progress, CancellationToken cancel, Func<string, string?>? checkFolder = null, IPipePeers? peers = null, TimeSpan? silentWithin = null,
-        Func<bool>? canApproveItself = null, Func<string, ElevatedFix?>? findFix = null)
+        Func<bool>? canApproveItself = null, Func<string, ElevatedFix?>? findFix = null, ElevatedFix? installAgain = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(helperExe);
         ArgumentNullException.ThrowIfNull(starter);
@@ -155,7 +156,9 @@ public static class ElevatedLauncher
             }, CancellationToken.None).ConfigureAwait(false);
             if (!protectedFolder) { return Failed(fix?.Kind == ElevatedFixKind.OpenInstalledCopy ? NotProtectedButInstalled : NotProtected) with { Fix = fix }; }
             if (!mayApprove) { return Failed(NeedsAdministrator); }
-            return await RunStartedAsync(helperExe, operation, args, starter, progress, peers ?? new WindowsPipePeers(), silentWithin ?? SilentWithin, cancel).ConfigureAwait(false);
+            ElevatedOutcome outcome = await RunStartedAsync(helperExe, operation, args, starter, progress, peers ?? new WindowsPipePeers(), silentWithin ?? SilentWithin, cancel).ConfigureAwait(false);
+            // A refusal whose sentence says to install the app again comes with the button that leads there, as every other refusal a person can fix does (#250).
+            return outcome.Result is { Done: false } r && ElevatedReasons.FixedByInstallingAgain(r.Why) && installAgain is not null ? outcome with { Fix = installAgain } : outcome;
         }
         finally
         {

@@ -26,7 +26,7 @@ public enum ElevatedWhy
     /// <summary>The proxy's program that comes with the app is missing, unreadable, or not the one this version was built with.</summary>
     ProgramNotAsBuilt,
 
-    /// <summary>A Tor bridge is on this PC and the person has not accepted the notice about it.</summary>
+    /// <summary>Tor is set up on this PC (as a bridge, or with settings that could not be read or fully checked, such as a torrc that includes others) and the app did not pass on that the person saw the warning about it and chose to go ahead.</summary>
     TorBridgeNotConfirmed,
 
     /// <summary>Another Snowflake proxy is already on this PC.</summary>
@@ -50,56 +50,88 @@ public enum ElevatedWhy
     /// <summary>Another run of the helper is changing the proxy right now.</summary>
     Busy,
 
-    /// <summary>The settings saved for the proxy are not ones the sharing program that comes with this app can use.</summary>
+    /// <summary>The settings saved for the proxy could not be read, so the program that comes with this app cannot be put in place with them.</summary>
     SettingsNotUsable,
 }
 
 /// <summary>
-/// The plain sentences for <see cref="ElevatedWhy"/>, and the names that go over the pipe. The app shows its own sentence for a name it knows,
+/// The plain sentences for <see cref="ElevatedWhy"/>, the short lines the progress window shows for them, and the names that go over the pipe. The app shows its own sentence for a name it knows,
 /// whatever text came with it, so the helper cannot make the app say something else. Every sentence says what happened to the PC (nothing)
 /// and, where the person can do something, what.
 /// </summary>
 public static class ElevatedReasons
 {
-    private static readonly (ElevatedWhy Why, string Name, string Sentence)[] Table =
+    private static readonly (ElevatedWhy Why, string Name, string Sentence, string OnShow)[] Table =
     [
-        (ElevatedWhy.ProxyExists, "proxy-exists", "Puddle Jumper is already set up on this PC, so nothing was changed."),
-        (ElevatedWhy.FolderInTheWay, "folder-in-the-way", "Part of an earlier set-up is still on this PC, so it could not go ahead. Nothing was changed."),
-        (ElevatedWhy.NameInUse, "name-in-use", "Something else on this PC already uses the name Puddle Jumper needs, so nothing was changed."),
-        (ElevatedWhy.FolderNotSafe, "folder-not-safe", "The folder Puddle Jumper keeps its files in can be changed by other people or programs on this PC, so nothing was changed. Ask whoever looks after this PC to check it."),
-        (ElevatedWhy.ProgramNotAsBuilt, "program-not-as-built", "The sharing program that comes with this app is missing or has been changed, so nothing was changed. Reinstall the app and try again."),
-        (ElevatedWhy.TorBridgeNotConfirmed, "tor-bridge-not-confirmed", "A Tor bridge is on this PC and the notice about it was not accepted, so nothing was changed. Try again and read the notice."),
-        (ElevatedWhy.OtherProxy, "other-proxy", "Another program on this PC is already sharing its internet connection in the same way, so nothing was changed."),
-        (ElevatedWhy.SpeedLimitInTheWay, "speed-limit-in-the-way", "A speed limit with the name Puddle Jumper needs is already in Windows, so nothing was changed."),
-        (ElevatedWhy.NotThisProxy, "not-this-proxy", "This does not look like the Puddle Jumper this app sets up, so it was left alone and nothing was changed."),
-        (ElevatedWhy.ProxyBusy, "proxy-busy", "Puddle Jumper is starting or stopping, so nothing was changed. Wait a minute, then try again."),
-        (ElevatedWhy.NoProxy, "no-proxy", "Puddle Jumper is not set up on this PC, so nothing was changed."),
-        (ElevatedWhy.ListsMissing, "lists-missing", "The list of countries that comes with this app is missing or cannot be used, so nothing was changed. Reinstall the app and try again."),
-        (ElevatedWhy.Busy, "busy", "Another change to Puddle Jumper is being made right now, so nothing was changed. Wait for it to finish, then try again."),
-        (ElevatedWhy.SettingsNotUsable, "settings-not-usable", "Puddle Jumper's saved settings are not ones the newer sharing program can use, so nothing was changed. Remove sharing and set it up again to get the newer program."),
+        (ElevatedWhy.ProxyExists, "proxy-exists", "Puddle Jumper is already set up on this PC, so nothing was changed.",
+            "Nothing was changed. Puddle Jumper is already set up."),
+        (ElevatedWhy.FolderInTheWay, "folder-in-the-way", "Part of an earlier set-up is still on this PC, so it could not go ahead. Nothing was changed.",
+            "Nothing was changed. Part of an earlier set-up is in the way."),
+        (ElevatedWhy.NameInUse, "name-in-use", "Something else on this PC already uses the name Puddle Jumper needs, so nothing was changed.",
+            "Nothing was changed. Something else uses the name Puddle Jumper needs."),
+        (ElevatedWhy.FolderNotSafe, "folder-not-safe", "The folder Puddle Jumper keeps its files in can be changed by other people or programs on this PC, so nothing was changed. Ask whoever looks after this PC to check it.",
+            "Nothing was changed. Ask whoever looks after this PC to check the folder."),
+        (ElevatedWhy.ProgramNotAsBuilt, "program-not-as-built", "A file Puddle Jumper needs is missing or has been changed, so nothing was changed. Open the download page and install Puddle Jumper again.",
+            "Nothing was changed. Install Puddle Jumper again."),
+        (ElevatedWhy.TorBridgeNotConfirmed, "tor-bridge-not-confirmed", "Tor is set up on this PC and Puddle Jumper's warning about it was not shown, so nothing was changed. Press Set up again to see it.",
+            "Nothing was changed. Press Set up again to see the warning."),
+        (ElevatedWhy.OtherProxy, "other-proxy", "Another program on this PC is already sharing its internet connection in the same way, so nothing was changed.",
+            "Nothing was changed. Another program already shares this way."),
+        (ElevatedWhy.SpeedLimitInTheWay, "speed-limit-in-the-way", "A speed limit with the name Puddle Jumper needs is already in Windows, so nothing was changed.",
+            "Nothing was changed. A speed limit already has Puddle Jumper's name."),
+        (ElevatedWhy.NotThisProxy, "not-this-proxy", "This does not look like the Puddle Jumper this app sets up, so it was left alone and nothing was changed.",
+            "Nothing was changed. The Puddle Jumper here does not look like this app's."),
+        (ElevatedWhy.ProxyBusy, "proxy-busy", "Puddle Jumper is starting or stopping, so nothing was changed. Wait a minute, then try again.",
+            "Nothing was changed. Wait a minute, then try again."),
+        (ElevatedWhy.NoProxy, "no-proxy", "Puddle Jumper is not set up on this PC, so nothing was changed.",
+            "Nothing was changed. Puddle Jumper is not set up."),
+        (ElevatedWhy.ListsMissing, "lists-missing", "The list of countries that comes with Puddle Jumper is missing or cannot be used, so nothing was changed. Open the download page and install Puddle Jumper again.",
+            "Nothing was changed. Install Puddle Jumper again."),
+        (ElevatedWhy.Busy, "busy", "Another change to Puddle Jumper is being made right now, so nothing was changed. Wait for it to finish, then try again.",
+            "Nothing was changed. Wait for the other change, then try again."),
+        (ElevatedWhy.SettingsNotUsable, "settings-not-usable", "Puddle Jumper's saved settings could not be read, so nothing was changed. Remove sharing, then set it up again.",
+            "Nothing was changed. Remove sharing, then set it up again."),
     ];
 
     /// <summary>Every reason that has a sentence (all but <see cref="ElevatedWhy.None"/>).</summary>
     public static IReadOnlyList<ElevatedWhy> All { get; } = [.. Table.Select(t => t.Why)];
 
+    /// <summary>
+    /// The refusals that only installing the app again can fix (a file that comes with it is missing or changed). Their sentences name the button that goes with them,
+    /// "Open the download page", which <see cref="ElevatedLauncher"/> offers when the app gives it one (issue #250). In Puddle Jumper the list refusal comes only from the
+    /// country-list button, which is shown only when lists could be had a moment before; the one case installing again does not mend is a Tor relay's lists going
+    /// away in between on a build that carries no lists of its own.
+    /// </summary>
+    public static bool FixedByInstallingAgain(ElevatedWhy why) => why is ElevatedWhy.ProgramNotAsBuilt or ElevatedWhy.ListsMissing;
+
     /// <summary>The plain sentence for a reason; empty for <see cref="ElevatedWhy.None"/> and for a value that is not a member of the list.</summary>
     public static string Say(ElevatedWhy why)
     {
-        foreach ((ElevatedWhy w, _, string sentence) in Table) { if (w == why) { return sentence; } }
+        foreach ((ElevatedWhy w, _, string sentence, _) in Table) { if (w == why) { return sentence; } }
+        return string.Empty;
+    }
+
+    /// <summary>
+    /// The line the progress window shows for a reason too long to be on show whole (<see cref="ElevatedProgressModel.MostWordsOnShow"/>), with the whole sentence behind Learn more:
+    /// that nothing was changed and, where the sentence gives one, what to do next (issue #276). Empty for <see cref="ElevatedWhy.None"/> and for a value that is not on the list.
+    /// </summary>
+    public static string OnShow(ElevatedWhy why)
+    {
+        foreach ((ElevatedWhy w, _, _, string onShow) in Table) { if (w == why) { return onShow; } }
         return string.Empty;
     }
 
     /// <summary>The name that goes over the pipe for a reason; empty for <see cref="ElevatedWhy.None"/>.</summary>
     public static string NameOf(ElevatedWhy why)
     {
-        foreach ((ElevatedWhy w, string name, _) in Table) { if (w == why) { return name; } }
+        foreach ((ElevatedWhy w, string name, _, _) in Table) { if (w == why) { return name; } }
         return string.Empty;
     }
 
     /// <summary>The reason a name stands for; false for anything that is not exactly one of the names.</summary>
     public static bool TryParse(string? name, out ElevatedWhy why)
     {
-        foreach ((ElevatedWhy w, string n, _) in Table)
+        foreach ((ElevatedWhy w, string n, _, _) in Table)
         {
             if (string.Equals(n, name, StringComparison.Ordinal))
             {

@@ -54,6 +54,36 @@ public sealed class ElevatedReasonsTests
     }
 
     [Fact]
+    public void NoSentenceUsesWordsABeginnerWouldNotKnowAndOnlyTheInstallAgainOnesSendThePersonToTheDownloadPage()
+    {
+        // #250: the person sees one thing, Puddle Jumper; "Tor bridge", "relay" and "the sharing program" are not words they know, and "Reinstall the app" had no button
+        foreach (ElevatedWhy why in ElevatedReasons.All)
+        {
+            string sentence = ElevatedReasons.Say(why);
+            foreach (string word in new[] { "bridge", "relay", "sharing program", "reinstall", "the app " })
+            {
+                Assert.DoesNotContain(word, sentence, StringComparison.OrdinalIgnoreCase);
+            }
+            // a sentence that sends the person to the download page is one the launcher gives that button with, and only those
+            Assert.Equal(ElevatedReasons.FixedByInstallingAgain(why), sentence.Contains("Open the download page", StringComparison.Ordinal));
+        }
+        Assert.Equal([ElevatedWhy.ProgramNotAsBuilt, ElevatedWhy.ListsMissing], ElevatedReasons.All.Where(ElevatedReasons.FixedByInstallingAgain));
+    }
+
+    [Fact]
+    public void AShortLineAndTheTorSentenceClaimNoMoreThanIsKnown()
+    {
+        // The helper only knows the proxy there does not look like this app's, not who set it up.
+        Assert.Contains("does not look like", ElevatedReasons.Say(ElevatedWhy.NotThisProxy), StringComparison.Ordinal);
+        Assert.Contains("does not look like", ElevatedReasons.OnShow(ElevatedWhy.NotThisProxy), StringComparison.Ordinal);
+        Assert.DoesNotContain("did not set up", ElevatedReasons.OnShow(ElevatedWhy.NotThisProxy), StringComparison.Ordinal);
+        // "Ask ... to check" alone did not say what to check: the folder
+        Assert.Contains("check the folder",ElevatedReasons.OnShow(ElevatedWhy.FolderNotSafe), StringComparison.Ordinal);
+        // the warning that was not shown is Puddle Jumper's, not Tor's own
+        Assert.Contains("Puddle Jumper's warning about it was not shown", ElevatedReasons.Say(ElevatedWhy.TorBridgeNotConfirmed), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void NoneAndAValueOffTheListHaveNoSentenceAndNoName()
     {
         Assert.Equal(string.Empty, ElevatedReasons.Say(ElevatedWhy.None));

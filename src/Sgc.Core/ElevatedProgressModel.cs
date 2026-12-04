@@ -14,10 +14,18 @@ public sealed class ElevatedProgressModel
     /// <summary>The sentence to show: the current step (no full stop), or the final one (with).</summary>
     public string Say { get; private set; } = "Waiting for Windows' approval";
 
-    /// <summary>The most words the window shows of why a run did not finish. A longer reason sits behind a closed "Learn more" (see <see cref="Detail"/>): the window's word budget (docs/design/puddle-jumper-design.md, section 10) holds with the headline, this and a button or two.</summary>
-    public const int MostWordsOnShow = 11;
+    /// <summary>
+    /// The most words the window shows of why a run did not finish. A longer reason sits behind a closed "Learn more" (see <see cref="Detail"/>) and a short line is on show in
+    /// its place (see <see cref="OnShow"/>): the window's word budget (docs/design/puddle-jumper-design.md, section 10) holds with the headline, this and a button or two.
+    /// Thirteen, so that "It could not be finished. Press the same button again to finish it." and "Windows' permission step did not finish, so nothing was changed. Try again." are on show whole (#276).
+    /// </summary>
+    public const int MostWordsOnShow = 13;
 
-    /// <summary>What the window shows as the sentence: <see cref="Say"/> itself, or, for a reason too long for that, one short line that is true of every such reason.</summary>
+    /// <summary>
+    /// What the window shows as the sentence: <see cref="Say"/> itself, or, for a reason too long for that, a short line of at most <see cref="MostWordsOnShow"/> words that says
+    /// whether anything was changed and what to do next (#276): the refusal's own short line, or the consequence and the reason's next step. A reason the model does not know gets
+    /// the consequence alone, which is true of every reason.
+    /// </summary>
     public string OnShow { get; private set; } = "Waiting for Windows' approval";
 
     /// <summary>The whole reason, when it is too long to be on show and <see cref="OnShow"/> is the short line instead; otherwise null.</summary>
@@ -57,15 +65,36 @@ public sealed class ElevatedProgressModel
         else
         {
             Say = result.Reason ?? ElevatedLauncher.NoAnswer;   // the bar stays where it stopped
-            if (Words(Say) <= MostWordsOnShow)
+            // Another program answering Windows' permission step is not an ordinary refusal, and is never made to look like one: it is shown whole, however long (#276).
+            if (Words(Say) <= MostWordsOnShow || Say == ElevatedLauncher.NotTheHelper)
             {
                 OnShow = Say;
                 return;
             }
-            // What matters most, and is true of every reason: whether the PC was left as it was. The reason itself, and what to do, are one click away.
-            OnShow = result.Undone ? NothingChangedLine : PartDoneLine;
+            // What matters most: whether the PC was left as it was, then what to do next. The reason itself is one click away.
+            OnShow = ShortLine(result, Say) ?? (result.Undone ? NothingChangedLine : PartDoneLine);
             Detail = Say;
         }
+    }
+
+    /// <summary>
+    /// The short line for a long reason the model knows: a refusal's own (<see cref="ElevatedReasons.OnShow"/>), and for the runner's and the launcher's sentences the consequence
+    /// and the next step they give. "If it happens again, save a record for troubleshooting from About" is advice for later and stays behind Learn more; "Try again" is on show.
+    /// Null for a reason it does not know.
+    /// </summary>
+    private static string? ShortLine(ElevatedResult result, string reason)
+    {
+        if (result.Why != ElevatedWhy.None) { return result.Undone && ElevatedReasons.OnShow(result.Why) is { Length: > 0 } line ? line : null; }   // a refusal's line says nothing was changed: only when that is so
+        string consequence = result.Undone ? NothingChangedLine : PartDoneLine;
+        if (reason.EndsWith(" Try again; " + ElevatedRunner.TroubleshootingAdvice, StringComparison.Ordinal)) { return consequence + " Try again."; }
+        return reason switch
+        {
+            ElevatedLauncher.LostTouch => consequence + " Check Puddle Jumper, then try again.",
+            ElevatedLauncher.NeedsAdministrator => consequence + " Sign in to an administrator account, then try again.",
+            ElevatedLauncher.NotProtected => consequence + " Install the app with its installer first.",
+            ElevatedLauncher.NotProtectedButInstalled => consequence + " Open the installed copy instead.",
+            _ => null,
+        };
     }
 
     /// <summary>The short line for a long reason when every step taken was put back.</summary>

@@ -15,20 +15,97 @@ public sealed class ElevatedProgressModelTests
     }
 
     [Fact]
-    public void AReasonOfElevenWordsOrFewerIsOnShowWholeAndALongerOneIsAShortLineWithTheWholeBehindIt()
+    public void AReasonOfThirteenWordsOrFewerIsOnShowWholeAndALongerOneIsAShortLineWithTheWholeBehindIt()
     {
         ElevatedProgressModel shortOne = new();
         shortOne.End(new ElevatedResult(false, ElevatedRunner.PutBack, true));
         Assert.Equal((ElevatedRunner.PutBack, null), (shortOne.OnShow, shortOne.Detail));
         Assert.Equal(11, ElevatedProgressModel.Words(ElevatedRunner.PutBack));
-        string twelve = "One two three four five six seven eight nine ten eleven twelve.";
+        string fourteen = "One two three four five six seven eight nine ten eleven twelve thirteen fourteen.";
         ElevatedProgressModel longOne = new();
-        longOne.End(new ElevatedResult(false, twelve, true));
-        Assert.Equal((ElevatedProgressModel.NothingChangedLine, twelve), (longOne.OnShow, longOne.Detail));
-        Assert.Equal(twelve, longOne.Say);                      // the reason itself is still what the model says
+        longOne.End(new ElevatedResult(false, fourteen, true));
+        Assert.Equal((ElevatedProgressModel.NothingChangedLine, fourteen), (longOne.OnShow, longOne.Detail));   // a reason it does not know: the consequence alone, true of every reason
+        Assert.Equal(fourteen, longOne.Say);                      // the reason itself is still what the model says
         ElevatedProgressModel part = new();
-        part.End(new ElevatedResult(false, twelve, false));      // not every step was put back: the short line never says nothing changed
+        part.End(new ElevatedResult(false, fourteen, false));      // not every step was put back: the short line never says nothing changed
         Assert.Equal(ElevatedProgressModel.PartDoneLine, part.OnShow);
+    }
+
+    /// <summary>Every long sentence the runner, the launcher and the refusals give, with whether it put everything back as the code that gives it says.</summary>
+    public static TheoryData<string, bool, ElevatedWhy> LongReasons()
+    {
+        TheoryData<string, bool, ElevatedWhy> all = new()
+        {
+            { ElevatedRunner.NotAllPutBack, false, ElevatedWhy.None },
+            { ElevatedRunner.StoppedNotAllPutBack, false, ElevatedWhy.None },
+            { ElevatedRunner.CouldNotGoAhead, true, ElevatedWhy.None },
+            { ElevatedLauncher.LostTouch, false, ElevatedWhy.None },
+            { ElevatedLauncher.NeedsAdministrator, true, ElevatedWhy.None },
+            { ElevatedLauncher.NotProtected, true, ElevatedWhy.None },
+            { ElevatedLauncher.NotProtectedButInstalled, true, ElevatedWhy.None },
+            { "It did not finish. Try again; " + ElevatedRunner.TroubleshootingAdvice, false, ElevatedWhy.None },   // ElevatedFlow.DidNotFinish (Sgc.Shell)
+        };
+        foreach (ElevatedWhy why in ElevatedReasons.All.Where(w => ElevatedProgressModel.Words(ElevatedReasons.Say(w)) > ElevatedProgressModel.MostWordsOnShow)) { all.Add(ElevatedReasons.Say(why), true, why); }
+        return all;
+    }
+
+    /// <summary>The words that tell a person what to do.</summary>
+    private static readonly string[] NextSteps = ["try again", "press ", "install", "open ", "ask ", "sign in", "remove sharing", "check ", "wait", "look at"];
+
+    private static bool SaysWhatToDo(string text) => NextSteps.Any(s => text.Contains(s, StringComparison.OrdinalIgnoreCase));
+
+    [Theory]
+    [MemberData(nameof(LongReasons))]
+    public void ALongReasonIsAShortLineThatSaysWhatHappenedToThePcAndWhatToDoNext(string reason, bool undone, ElevatedWhy why)
+    {
+        // #276: what to do was only behind Learn more, and the line on show said only whether anything was changed
+        Assert.True(ElevatedProgressModel.Words(reason) > ElevatedProgressModel.MostWordsOnShow, reason);
+        ElevatedProgressModel m = new();
+        m.End(new ElevatedResult(false, reason, undone, why));
+        Assert.Equal(reason, m.Detail);                                                                  // the whole reason is behind Learn more
+        Assert.True(ElevatedProgressModel.Words(m.OnShow) <= ElevatedProgressModel.MostWordsOnShow, m.OnShow);
+        Assert.StartsWith(undone ? ElevatedProgressModel.NothingChangedLine : ElevatedProgressModel.PartDoneLine, m.OnShow, StringComparison.Ordinal);
+        Assert.NotEqual(undone ? ElevatedProgressModel.NothingChangedLine : ElevatedProgressModel.PartDoneLine, m.OnShow);   // never the consequence alone for a reason the app gives
+        if (SaysWhatToDo(reason)) { Assert.True(SaysWhatToDo(m.OnShow), $"\"{m.OnShow}\" does not say what \"{reason}\" says to do"); }
+        Assert.EndsWith(".", m.OnShow, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheNextStepOnShowIsTheOneTheWholeReasonGives()
+    {
+        static string OnShow(string reason, bool undone, ElevatedWhy why = ElevatedWhy.None)
+        {
+            ElevatedProgressModel m = new();
+            m.End(new ElevatedResult(false, reason, undone, why));
+            return m.OnShow;
+        }
+        Assert.Equal("It may be only part done. Try again.", OnShow(ElevatedRunner.NotAllPutBack, false));
+        Assert.Equal("Nothing was changed. Try again.", OnShow(ElevatedRunner.CouldNotGoAhead, true));
+        Assert.Equal("It may be only part done. Check Puddle Jumper, then try again.", OnShow(ElevatedLauncher.LostTouch, false));
+        Assert.Equal("Nothing was changed. Install Puddle Jumper again.", OnShow(ElevatedReasons.Say(ElevatedWhy.ProgramNotAsBuilt), true, ElevatedWhy.ProgramNotAsBuilt));
+        Assert.Equal("Nothing was changed. Install Puddle Jumper again.", OnShow(ElevatedReasons.Say(ElevatedWhy.ListsMissing), true, ElevatedWhy.ListsMissing));
+        // a refusal whose undo did not all go back is not told "nothing was changed"
+        Assert.Equal(ElevatedProgressModel.PartDoneLine, OnShow(ElevatedReasons.Say(ElevatedWhy.ProgramNotAsBuilt), false, ElevatedWhy.ProgramNotAsBuilt));
+    }
+
+    [Theory]
+    [InlineData(ElevatedRunner.CouldNotFinish)]   // press the same button again
+    [InlineData(ElevatedLauncher.NoAnswer)]       // try again
+    public void TheReasonsOfTwelveAndThirteenWordsAreOnShowWholeWithTheirNextStep(string reason)
+    {
+        ElevatedProgressModel m = new();
+        m.End(new ElevatedResult(false, reason, reason == ElevatedLauncher.NoAnswer));
+        Assert.Equal((reason, null), (m.OnShow, m.Detail));
+    }
+
+    [Fact]
+    public void AnotherProgramAnsweringThePermissionStepIsShownWholeNeverAsTheCalmLine()
+    {
+        // #276: an unusual security event, not an ordinary refusal; the window's budget is raised for it on purpose (design, section 10)
+        Assert.True(ElevatedProgressModel.Words(ElevatedLauncher.NotTheHelper) > ElevatedProgressModel.MostWordsOnShow);
+        ElevatedProgressModel m = new();
+        m.End(new ElevatedResult(false, ElevatedLauncher.NotTheHelper, Undone: true));
+        Assert.Equal((ElevatedLauncher.NotTheHelper, null), (m.OnShow, m.Detail));
     }
 
     [Fact]
