@@ -349,7 +349,8 @@ public sealed class ProgressWindowTests
         var longOne = new ProgressWindow();
         Looks.ShowOutOfSight(longOne);
         longOne.End(new ElevatedResult(false, whole, true));
-        Assert.Equal(ElevatedProgressModel.NothingChangedLine, longOne.ASay.Text);   // what matters most, true of every such reason
+        Assert.StartsWith(ElevatedProgressModel.NothingChangedLine, longOne.ASay.Text);   // what matters most, true of every such reason, and the short line adds the next step
+        Assert.Equal("Nothing was changed. Install the app with its installer first.", longOne.ASay.Text);
         Assert.True(longOne.AMore.IsVisible);
         Assert.False(longOne.AMore.IsExpanded);
         Assert.False(longOne.AWhy.IsVisible);                           // closed: not on show
@@ -361,7 +362,7 @@ public sealed class ProgressWindowTests
 
         var partly = new ProgressWindow();
         partly.End(new ElevatedResult(false, ElevatedRunner.NotAllPutBack, false));
-        Assert.Equal(ElevatedProgressModel.PartDoneLine, partly.ASay.Text);   // not every change was put back: the line says so, it never says "nothing was changed"
+        Assert.Equal("It may be only part done. Try again.", partly.ASay.Text);   // not every change was put back: the line says so and the next step, and it never says "nothing was changed"
         Assert.Equal(ElevatedRunner.NotAllPutBack, partly.AWhy.Text);
         partly.Close();
     });
