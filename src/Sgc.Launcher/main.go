@@ -21,8 +21,11 @@ import (
 	"unsafe"
 )
 
-// refused is what the helpers themselves end with when they will not go on (ElevatedHost.Refused).
-const refused = 2
+// cannotStart is what this program ends with when it could not start the helper or could not
+// wait for it. A helper ends with 0, 1 or 2 (ElevatedHost: 2 is its own refusal), so the two
+// can be told apart. One case cannot: Go's runtime ends a program it gives up on, such as one
+// started with a GOMEMLIMIT it cannot read, with 2 of its own.
+const cannotStart = 3
 
 const (
 	helperSuffix = ".Helper.exe"
@@ -30,11 +33,11 @@ const (
 
 	loadLibrarySearchSystem32 = 0x800
 
-	createSuspended            = 0x4
 	createUnicodeEnvironment   = 0x400
 	extendedStartupInfoPresent = 0x80000
 
 	attributeMitigationPolicy = 0x20007
+	attributeJobList          = 0x2000d
 	// no extension points (AppInit and the like), no code from a network share, none from a
 	// file a low-integrity program could write, and System32 first for a library's name
 	mitigations = uint64(1)<<32 | uint64(1)<<52 | uint64(1)<<56 | uint64(1)<<60
@@ -52,12 +55,19 @@ var (
 	getSystemWindowsDirectory         = kernel32.NewProc("GetSystemWindowsDirectoryW")
 	getCommandLine                    = kernel32.NewProc("GetCommandLineW")
 	createProcess                     = kernel32.NewProc("CreateProcessW")
-	resumeThread                      = kernel32.NewProc("ResumeThread")
 	createJobObject                   = kernel32.NewProc("CreateJobObjectW")
 	setInformationJobObject           = kernel32.NewProc("SetInformationJobObject")
-	assignProcessToJobObject          = kernel32.NewProc("AssignProcessToJobObject")
 	initializeProcThreadAttributeList = kernel32.NewProc("InitializeProcThreadAttributeList")
 	updateProcThreadAttribute         = kernel32.NewProc("UpdateProcThreadAttribute")
+)
+
+// What the attribute list of start points at. UpdateProcThreadAttribute keeps the address
+// alone, where Go's collector does not see it, so these must be variables of the package:
+// one of start's own could be freed, and used for something else, before CreateProcessW
+// reads it (the person's GOGC and GOMEMLIMIT decide when the collector runs).
+var (
+	mitigationPolicy = mitigations
+	helperJob        uintptr
 )
 
 type startupInfoEx struct {
@@ -84,18 +94,23 @@ func main() {
 	syscall.ExitProcess(run())
 }
 
-func run() uint32 {
+func run() (code uint32) {
+	defer func() {
+		if recover() != nil {
+			code = cannotStart // a function this Windows does not have: LazyProc says so by panicking
+		}
+	}()
 	if r, _, _ := setDefaultDllDirectories.Call(loadLibrarySearchSystem32); r == 0 {
-		return refused
+		return cannotStart
 	}
 	helper, folder, ok := helperBeside(pathFrom(getModuleFileName, true))
 	windows, system := pathFrom(getSystemWindowsDirectory, false), pathFrom(getSystemDirectory, false)
 	if !ok || !fullPath(windows) || !fullPath(system) {
-		return refused
+		return cannotStart
 	}
 	line, _, _ := getCommandLine.Call()
 	if line == 0 {
-		return refused
+		return cannotStart
 	}
 	command := append(wide(`"`+helper+`"`), arguments(commandLine(line))...)
 	return start(helper, command, folder, environment(windows, system))
@@ -172,7 +187,7 @@ func block(vars []string) []uint16 {
 func wide(s string) []uint16 {
 	w, err := syscall.UTF16FromString(s)
 	if err != nil {
-		syscall.ExitProcess(refused) // a NUL in a path: Windows never says one
+		syscall.ExitProcess(cannotStart) // a NUL in a path: Windows never says one
 	}
 	return w[:len(w)-1]
 }
@@ -200,32 +215,35 @@ func arguments(line []uint16) []uint16 {
 	return nil
 }
 
-// start runs the helper and waits for it. The two live and die together: the helper is put
-// in a job Windows ends when this program does, before its first instruction runs; what
-// the helper itself starts (sc.exe, netsh.exe) is not in the job.
+// start runs the helper and waits for it. The two live and die together: Windows makes the
+// helper inside a job (one call, so there is no moment at which it exists outside it) and
+// ends the job when its last handle, this program's, is closed. What the helper itself
+// starts (sc.exe, netsh.exe) is not in the job.
 func start(helper string, command []uint16, folder string, vars []string) uint32 {
-	job, _, _ := createJobObject.Call(0, 0)
-	if job == 0 {
-		return refused
+	helperJob, _, _ = createJobObject.Call(0, 0)
+	if helperJob == 0 {
+		return cannotStart
 	}
 	limits := jobLimits{flags: jobKillOnClose | jobSilentBreakaway}
-	if r, _, _ := setInformationJobObject.Call(job, jobExtendedLimitInformation, uintptr(unsafe.Pointer(&limits)), unsafe.Sizeof(limits)); r == 0 {
-		return refused
+	if r, _, _ := setInformationJobObject.Call(helperJob, jobExtendedLimitInformation, uintptr(unsafe.Pointer(&limits)), unsafe.Sizeof(limits)); r == 0 {
+		return cannotStart
 	}
 
+	const count = 2
 	var size uintptr
-	initializeProcThreadAttributeList.Call(0, 1, 0, uintptr(unsafe.Pointer(&size))) // says how big; it always "fails"
+	initializeProcThreadAttributeList.Call(0, count, 0, uintptr(unsafe.Pointer(&size))) // says how big; it always "fails"
 	if size == 0 || size > 4096 {
-		return refused
+		return cannotStart
 	}
 	attributes := make([]byte, size)
-	if r, _, _ := initializeProcThreadAttributeList.Call(uintptr(unsafe.Pointer(&attributes[0])), 1, 0, uintptr(unsafe.Pointer(&size))); r == 0 {
-		return refused
+	if r, _, _ := initializeProcThreadAttributeList.Call(uintptr(unsafe.Pointer(&attributes[0])), count, 0, uintptr(unsafe.Pointer(&size))); r == 0 {
+		return cannotStart
 	}
-	policy := new(uint64)
-	*policy = mitigations
-	if r, _, _ := updateProcThreadAttribute.Call(uintptr(unsafe.Pointer(&attributes[0])), 0, attributeMitigationPolicy, uintptr(unsafe.Pointer(policy)), unsafe.Sizeof(*policy), 0, 0); r == 0 {
-		return refused
+	if r, _, _ := updateProcThreadAttribute.Call(uintptr(unsafe.Pointer(&attributes[0])), 0, attributeMitigationPolicy, uintptr(unsafe.Pointer(&mitigationPolicy)), unsafe.Sizeof(mitigationPolicy), 0, 0); r == 0 {
+		return cannotStart
+	}
+	if r, _, _ := updateProcThreadAttribute.Call(uintptr(unsafe.Pointer(&attributes[0])), 0, attributeJobList, uintptr(unsafe.Pointer(&helperJob)), unsafe.Sizeof(helperJob), 0, 0); r == 0 {
+		return cannotStart
 	}
 
 	exe, dir, env := append(wide(helper), 0), append(wide(folder), 0), block(vars)
@@ -236,24 +254,17 @@ func start(helper string, command []uint16, folder string, vars []string) uint32
 	var child syscall.ProcessInformation
 	// no handle of this program's is inherited, and the helper is named in full, so nothing is searched for
 	r, _, _ := createProcess.Call(uintptr(unsafe.Pointer(&exe[0])), uintptr(unsafe.Pointer(&command[0])), 0, 0, 0,
-		createSuspended|createUnicodeEnvironment|extendedStartupInfoPresent,
+		createUnicodeEnvironment|extendedStartupInfoPresent,
 		uintptr(unsafe.Pointer(&env[0])), uintptr(unsafe.Pointer(&dir[0])), uintptr(unsafe.Pointer(&info)), uintptr(unsafe.Pointer(&child)))
 	if r == 0 {
-		return refused
-	}
-	if r, _, _ := assignProcessToJobObject.Call(job, uintptr(child.Process)); r == 0 {
-		syscall.TerminateProcess(child.Process, refused)
-		return refused
-	}
-	if r, _, _ := resumeThread.Call(uintptr(child.Thread)); uint32(r) == ^uint32(0) {
-		return refused // the job ends the helper with this program
+		return cannotStart // also when Windows will not put it in the job: it is then not started
 	}
 	if event, err := syscall.WaitForSingleObject(child.Process, syscall.INFINITE); err != nil || event != syscall.WAIT_OBJECT_0 {
-		return refused
+		return cannotStart // the job ends the helper with this program
 	}
 	var code uint32
 	if syscall.GetExitCodeProcess(child.Process, &code) != nil {
-		return refused
+		return cannotStart
 	}
 	return code
 }

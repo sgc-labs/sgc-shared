@@ -136,13 +136,20 @@ public sealed class WindowsPipePeers : IPipePeers
         using SafeProcessHandle process = NativeMethods.OpenProcess(QueryLimitedInformation, false, (uint)processId);
         using SafeProcessHandle parent = NativeMethods.OpenProcess(QueryLimitedInformation, false, (uint)parentId);
         if (process.IsInvalid || parent.IsInvalid) { return false; }
-        // Windows keeps only the parent's id, and an id is given out again once its process is gone: the parent must also be the older of the two
+        // The client is opened by its id here, and again in ClientOf: the two looks are at one process only if its id has not been given out again in
+        // between (ElevatedLauncher.IsTheHelper says what that could lead to). The parent's id cannot be: the caller holds that process open.
         return NativeMethods.NtQueryInformationProcess(process, 0, out NativeMethods.ProcessBasicInformation basic, Marshal.SizeOf<NativeMethods.ProcessBasicInformation>(), out _) == 0
-            && basic.ParentId == parentId
             && NativeMethods.GetProcessTimes(parent, out long parentBegan, out _, out _, out _)
             && NativeMethods.GetProcessTimes(process, out long began, out _, out _, out _)
-            && parentBegan <= began;
+            && IsChild(basic.ParentId, began, parentId, parentBegan);
     }
+
+    /// <summary>
+    /// True when a process that names <paramref name="namedParent"/> as its parent and began at <paramref name="began"/> is a child of the process
+    /// <paramref name="parentId"/> that began at <paramref name="parentBegan"/>. Windows keeps only the parent's id, and an id is given out again once
+    /// its process is gone, so the parent must also be the older of the two.
+    /// </summary>
+    internal static bool IsChild(long namedParent, long began, int parentId, long parentBegan) => namedParent == parentId && parentBegan <= began;
 
     private static ElevatedPeer? Describe(uint pid, bool needUser)
     {

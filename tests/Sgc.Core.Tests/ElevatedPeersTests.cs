@@ -63,6 +63,17 @@ public sealed class ElevatedPeersTests
         finally { child.Kill(); }
     }
 
+    [Theory]
+    [InlineData(4242, 100, 4242, 99, true)]
+    [InlineData(4242, 100, 4242, 100, true)]    // the clock did not move between the two starts
+    [InlineData(4242, 100, 4242, 101, false)]   // the parent's id was given to a younger process
+    [InlineData(4243, 100, 4242, 99, false)]
+    [InlineData(4242 + 0x1_0000_0000, 100, 4242, 99, false)]   // not the same once cut to 32 bits
+    public void AChildNamesItsParentAndIsNotOlderThanIt(long namedParent, long began, int parent, long parentBegan, bool child)
+    {
+        Assert.Equal(child, WindowsPipePeers.IsChild(namedParent, began, parent, parentBegan));
+    }
+
     [Fact]
     public async Task AServerCannotActAsTheHelperThatConnectedToIt()
     {

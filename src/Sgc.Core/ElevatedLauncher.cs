@@ -16,7 +16,7 @@ public interface IHelperStarter
 
     /// <summary>
     /// The process id of the helper that <see cref="StartAsync"/> started, when Windows gave it (null otherwise, and by default). With it the app
-    /// knows exactly which process may connect to the pipe, whatever else Windows will or will not say about it.
+    /// knows exactly which process may connect to the pipe, whatever else Windows will or will not say about it; without it no request is sent.
     /// </summary>
     int? StartedProcessId => null;
 }
@@ -53,7 +53,7 @@ public sealed class RunAsHelperStarter(bool keepSupportLog = true) : IHelperStar
     private static int? ProcessIdOf(Process? process)
     {
         try { return process?.Id; }
-        catch (Exception e) when (e is InvalidOperationException or Win32Exception or NotSupportedException) { return null; }   // Windows gave no readable handle: the program's file is checked instead
+        catch (Exception e) when (e is InvalidOperationException or Win32Exception or NotSupportedException) { return null; }   // Windows gave no readable handle: nothing is sent to whoever connects
     }
 
     /// <summary>Lets go of the process (the helper itself is not touched).</summary>
@@ -169,6 +169,7 @@ public static class ElevatedLauncher
         string name = ElevatedPipe.NewName();
         await using NamedPipeServerStream pipe = ElevatedPipe.CreateServer(name);
         if (!await starter.StartAsync(helperExe, name, operation, cancel).ConfigureAwait(false)) { return new ElevatedOutcome(new ElevatedResult(false, NothingChanged, Undone: true), Declined: true); }
+        if (starter.StartedProcessId is not { } startedId) { return Failed(NoAnswer); }   // who may connect is not known, so nobody is answered: the pipe is closed and a helper finds no one there
         bool began = false;   // once a step has been announced the helper may have changed things, so "nothing was changed" is no longer known
         try
         {
@@ -176,7 +177,7 @@ public static class ElevatedLauncher
             connect.CancelAfter(ConnectWithin);
             await pipe.WaitForConnectionAsync(connect.Token).ConfigureAwait(false);
             // Another program of this person's could have opened the pipe before the helper did: a request goes only to the helper itself.
-            if (!IsTheHelper(pipe, peers, helperExe, starter.StartedProcessId)) { return Failed(NotTheHelper); }
+            if (!IsTheHelper(pipe, peers, helperExe, startedId)) { return Failed(NotTheHelper); }
             string request = ElevatedMessage.ToLine(new ElevatedRequest(operation, args, Guid.NewGuid().ToString("D")));
             await ElevatedPipe.WriteLineAsync(pipe, request, cancel).ConfigureAwait(false);
             while (true)
@@ -207,19 +208,19 @@ public static class ElevatedLauncher
     /// Windows lets only an administrator name an administrator process as the parent of another, and the started process is kept open, so its id
     /// is nobody else's meanwhile. Where there is no launcher (a build folder) the started process is the helper itself: the connected program must
     /// have its id, and its file, if Windows describes it, must be the helper's.
-    /// Without an id the connected program must be described and be one of those two files: a program Windows will not describe is not let through,
-    /// since a program of the person's can arrange to be one (it can deny the right to look at itself).
+    /// The id is always known here (<see cref="RunAsync"/> goes no further without one): by file alone a program of the person's could pass, by starting
+    /// either file without administrator rights and writing its own code into it.
+    /// The client's id, its file and its parent are asked for one after another, each by the id (the pipe gives no handle to its client). A program that
+    /// connected, passed its end of the pipe on and ended could therefore be taken for the helper if Windows then gave the helper the very same id. It would
+    /// be sent the request and could answer it falsely; it would gain no rights by that.
     /// </summary>
-    internal static bool IsTheHelper(NamedPipeServerStream pipe, IPipePeers peers, string helperExe, int? startedId)
+    internal static bool IsTheHelper(NamedPipeServerStream pipe, IPipePeers peers, string helperExe, int startedId)
     {
         ElevatedPeer? described = peers.ClientOf(pipe);
-        bool fileMatches = IsFile(described, helperExe), behindLauncher = IsFile(described, BehindLauncher(helperExe));
-        if (startedId is { } id)
-        {
-            if (peers.ClientProcessId(pipe) is not { } connected) { return false; }
-            return connected == id ? described is null || fileMatches : behindLauncher && peers.IsStartedBy(connected, id);
-        }
-        return fileMatches || behindLauncher;
+        if (peers.ClientProcessId(pipe) is not { } connected) { return false; }
+        return connected == startedId
+            ? described is null || IsFile(described, helperExe)
+            : IsFile(described, BehindLauncher(helperExe)) && peers.IsStartedBy(connected, startedId);
     }
 
     private static bool IsFile(ElevatedPeer? described, string path) =>

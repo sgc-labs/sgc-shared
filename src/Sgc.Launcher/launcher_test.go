@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"testing"
 	"time"
+	"unsafe"
 )
 
 func TestArgumentsAreTheRestOfTheLineAsWritten(t *testing.T) {
@@ -63,7 +64,7 @@ func build(t *testing.T) (launcher, folder string) {
 	launcher = filepath.Join(folder, "T.Elevated.exe")
 	goExe := filepath.Join(runtime.GOROOT(), "bin", "go.exe")
 	for out, args := range map[string][]string{launcher: {"-ldflags=-s -w -buildid= -H=windowsgui", "-o", launcher, "."},
-		"helper": {"-o", filepath.Join(folder, "T.Elevated.Helper.exe"), "./testdata/helper"}} {
+		"helper": {"-ldflags=-H=windowsgui", "-o", filepath.Join(folder, "T.Elevated.Helper.exe"), "./testdata/helper"}} {
 		if b, err := exec.Command(goExe, append([]string{"build", "-trimpath", "-buildvcs=false"}, args...)...).CombinedOutput(); err != nil {
 			t.Fatalf("%s: %v %s", out, err, b)
 		}
@@ -114,43 +115,190 @@ func TestAHostileEnvironmentDoesNotReachTheHelper(t *testing.T) {
 	}
 }
 
-func TestTheHelperEndsWithTheLauncher(t *testing.T) {
+// The collector, run as often as it can be and wiping what it frees, must not reach what
+// CreateProcessW is given: the person's own variables decide it for an elevated launcher.
+func TestTheMitigationsSurviveAHostileCollector(t *testing.T) {
 	launcher, _ := build(t)
+	for i := range 20 {
+		out := filepath.Join(t.TempDir(), "got.txt")
+		cmd := exec.Command(launcher, out)
+		cmd.Env = []string{`GOMEMLIMIT=1`, `GOGC=1`, `GODEBUG=clobberfree=1,gcstoptheworld=2`}
+		if code := exitCode(cmd.Run()); code != 37 {
+			t.Fatalf("run %d: exit code %d", i, code)
+		}
+		if b, _ := os.ReadFile(out); !strings.Contains(string(b), "\nextension=1\nimages=7\n") {
+			t.Fatalf("run %d: the mitigations are not the launcher's:\n%s", i, b)
+		}
+	}
+}
+
+func exitCode(err error) int {
+	if e, ok := err.(*exec.ExitError); ok {
+		return e.ExitCode()
+	}
+	return -1
+}
+
+func TestTheHelperInheritsNoHandle(t *testing.T) {
+	launcher, folder := build(t)
+	name := filepath.Join(t.TempDir(), "held open.txt")
+	f, err := os.Create(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	h := syscall.Handle(f.Fd())
+	if err := syscall.SetHandleInformation(h, syscall.HANDLE_FLAG_INHERIT, syscall.HANDLE_FLAG_INHERIT); err != nil {
+		t.Fatal(err)
+	}
+	heldBy := func(program string) bool {
+		out := filepath.Join(t.TempDir(), "got.txt")
+		cmd := exec.Command(program, out, "handle", strconv.Itoa(int(h)))
+		cmd.SysProcAttr = &syscall.SysProcAttr{AdditionalInheritedHandles: []syscall.Handle{h}}
+		if code := exitCode(cmd.Run()); code != 37 {
+			t.Fatalf("%s: exit code %d", program, code)
+		}
+		b, _ := os.ReadFile(out)
+		return strings.Contains(string(b), `\held open.txt`+"\n")
+	}
+	if !heldBy(filepath.Join(folder, "T.Elevated.Helper.exe")) {
+		t.Fatal("the check can see nothing: a program started with the handle does not have it")
+	}
+	if heldBy(launcher) {
+		t.Error("the helper has a handle the launcher was given")
+	}
+}
+
+// The helper that waits: the launcher's command, and the process ids of the helper and of what the helper started.
+func startWaiting(t *testing.T, launcher string) (cmd *exec.Cmd, helper, child syscall.Handle) {
+	t.Helper()
 	out := filepath.Join(t.TempDir(), "got.txt")
-	cmd := exec.Command(launcher, out, "wait")
+	cmd = exec.Command(launcher, out, "wait")
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { cmd.Process.Kill(); cmd.Wait() })
 	var head string
 	for end := time.Now().Add(30 * time.Second); head == "" && time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
 		b, _ := os.ReadFile(out)
 		head = string(b)
 	}
-	first, _, _ := strings.Cut(head, "\n")
-	pid, err := strconv.Atoi(strings.TrimPrefix(first, "pid="))
-	if err != nil {
-		cmd.Process.Kill()
-		t.Fatalf("the helper did not start: %q", head)
+	handles := []syscall.Handle{0, 0}
+	for i, key := range []string{"pid=", "child="} {
+		line, _, _ := strings.Cut(head[max(0, strings.Index(head, key)):], "\n")
+		pid, err := strconv.Atoi(strings.TrimPrefix(line, key))
+		if err != nil || pid == 0 {
+			t.Fatalf("no %s in %q", key, head)
+		}
+		h, err := syscall.OpenProcess(syscall.SYNCHRONIZE|syscall.PROCESS_TERMINATE, false, uint32(pid))
+		if err != nil {
+			t.Fatal(err)
+		}
+		handles[i] = h
+		t.Cleanup(func() {
+			syscall.TerminateProcess(h, 1)
+			syscall.WaitForSingleObject(h, 5000) // its file is deleted with the test's folder
+			syscall.CloseHandle(h)
+		})
 	}
-	h, err := syscall.OpenProcess(syscall.SYNCHRONIZE, false, uint32(pid))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer syscall.CloseHandle(h)
+	return cmd, handles[0], handles[1]
+}
+
+func TestTheHelperEndsWithTheLauncherAndWhatTheHelperStartedGoesOn(t *testing.T) {
+	launcher, _ := build(t)
+	cmd, helper, child := startWaiting(t, launcher)
 	cmd.Process.Kill()
 	cmd.Wait()
-	if e, _ := syscall.WaitForSingleObject(h, 10000); e != syscall.WAIT_OBJECT_0 {
+	if e, _ := syscall.WaitForSingleObject(helper, 10000); e != syscall.WAIT_OBJECT_0 {
 		t.Error("the helper went on after the launcher had ended")
+	}
+	if e, _ := syscall.WaitForSingleObject(child, 1000); e != syscall.WAIT_TIMEOUT {
+		t.Error("a program the helper had started ended with the launcher")
 	}
 }
 
-func TestNoHelperIsARefusal(t *testing.T) {
+// The launcher is ended at every moment of its start: no helper may be left, running or
+// suspended. Windows will not delete the file of a program that is still there.
+func TestNoHelperIsLeftWheneverTheLauncherIsEnded(t *testing.T) {
 	launcher, folder := build(t)
-	if err := os.Remove(filepath.Join(folder, "T.Elevated.Helper.exe")); err != nil {
+	helper := filepath.Join(folder, "T.Elevated.Helper.exe")
+	for i := range 150 {
+		cmd := exec.Command(launcher, filepath.Join(t.TempDir(), "got.txt"), "handle", "0")
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		for until := time.Now().Add(time.Duration(i) * 200 * time.Microsecond); time.Now().Before(until); {
+		}
+		cmd.Process.Kill()
+		cmd.Wait()
+		moved := false
+		for end := time.Now().Add(5 * time.Second); !moved && time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+			f, err := os.OpenFile(helper, os.O_WRONLY, 0)
+			if moved = err == nil; moved {
+				f.Close()
+			}
+		}
+		if !moved {
+			t.Fatalf("run %d: a helper is left after its launcher was ended", i)
+		}
+	}
+}
+
+func TestAHelperThatCannotBeStartedIsNotTheHelpersOwnRefusal(t *testing.T) {
+	launcher, folder := build(t)
+	helper := filepath.Join(folder, "T.Elevated.Helper.exe")
+	if err := os.WriteFile(helper, []byte("not a program"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	err := exec.Command(launcher).Run()
-	if e, ok := err.(*exec.ExitError); !ok || e.ExitCode() != refused {
-		t.Errorf("%v", err)
+	if code := exitCode(exec.Command(launcher).Run()); code != 3 {
+		t.Errorf("a file that is not a program: exit code %d", code)
+	}
+	if err := os.Remove(helper); err != nil {
+		t.Fatal(err)
+	}
+	if code := exitCode(exec.Command(launcher).Run()); code != 3 {
+		t.Errorf("no helper: exit code %d", code)
+	}
+}
+
+// Started as the launcher (TestLibrariesComeFromSystem32AloneOnceItRuns), this test program
+// does what the launcher does, and ends with what happened to a library beside it.
+func TestMain(m *testing.M) {
+	if len(os.Args) == 3 && os.Args[2] == "as-the-launcher" {
+		load := kernel32.NewProc("LoadLibraryW")
+		name := append(wide("sgcprobe.dll"), 0)
+		before, _, _ := load.Call(uintptr(unsafe.Pointer(&name[0])))
+		if before == 0 {
+			os.Exit(70) // the check can see nothing
+		}
+		syscall.FreeLibrary(syscall.Handle(before))
+		if run() != 37 {
+			os.Exit(71)
+		}
+		if after, _, _ := load.Call(uintptr(unsafe.Pointer(&name[0]))); after != 0 {
+			os.Exit(72)
+		}
+		os.Exit(73)
+	}
+	os.Exit(m.Run())
+}
+
+func TestLibrariesComeFromSystem32AloneOnceItRuns(t *testing.T) {
+	launcher, folder := build(t)
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for to, from := range map[string]string{launcher: self, filepath.Join(folder, "sgcprobe.dll"): filepath.Join(pathFrom(getSystemDirectory, false), "version.dll")} {
+		b, err := os.ReadFile(from)
+		if err == nil {
+			err = os.WriteFile(to, b, 0o600)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if code := exitCode(exec.Command(launcher, filepath.Join(t.TempDir(), "got.txt"), "as-the-launcher").Run()); code != 73 {
+		t.Errorf("exit code %d (70: no library beside a program is ever loaded, 71: the helper did not run, 72: one was loaded after the launcher's start)", code)
 	}
 }

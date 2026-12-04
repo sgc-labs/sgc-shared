@@ -9,7 +9,10 @@ public sealed class ElevatedLauncherTests
 {
     private static readonly IReadOnlyDictionary<string, JsonElement> NoArgs = new Dictionary<string, JsonElement>();
 
-    private static readonly FakePeers HelperPeers = new(client: new ElevatedPeer(string.Empty, "helper.exe"));
+    /// <summary>The id every stand-in starter says it started, and the one that then connects, unless a test says otherwise.</summary>
+    private const int Started = 4242;
+
+    private static readonly FakePeers HelperPeers = new(client: new ElevatedPeer(string.Empty, "helper.exe"), clientPid: Started);
 
     private sealed class Op(List<string> log, bool fail = false) : IElevatedOperation
     {
@@ -32,7 +35,7 @@ public sealed class ElevatedLauncherTests
         public Task<int>? Helper { get; private set; }
 
         /// <summary>The id of the process Windows said it started; null when it did not say.</summary>
-        public int? StartedProcessId { get; init; }
+        public int? StartedProcessId { get; init; } = Started;
 
         public Task<bool> StartAsync(string exePath, string pipeName, string operation, CancellationToken cancel)
         {
@@ -50,7 +53,7 @@ public sealed class ElevatedLauncherTests
         List<string> log = [];
         List<string> said = [];
         InProcessStarter starter = new(Ops(log));
-        ElevatedOutcome o = await ElevatedLauncher.RunAsync(@"C:\Program Files\Fake\helper.exe", "fake-op", NoArgs, starter, p => said.Add($"{p.Step}/{p.Of} {p.Say}"), CancellationToken.None, checkFolder: _ => null, canApproveItself: () => true, peers: new FakePeers(client: new ElevatedPeer(string.Empty, @"C:\Program Files\Fake\helper.exe")));
+        ElevatedOutcome o = await ElevatedLauncher.RunAsync(@"C:\Program Files\Fake\helper.exe", "fake-op", NoArgs, starter, p => said.Add($"{p.Step}/{p.Of} {p.Say}"), CancellationToken.None, checkFolder: _ => null, canApproveItself: () => true, peers: new FakePeers(client: new ElevatedPeer(string.Empty, @"C:\Program Files\Fake\helper.exe"), clientPid: Started));
         Assert.True(o.Result.Done);
         Assert.False(o.Declined);
         Assert.Equal(["1/2 Doing the first thing", "2/2 Doing the second thing"], said);
@@ -170,15 +173,17 @@ public sealed class ElevatedLauncherTests
 
     private sealed class NoHelperStarter : IHelperStarter
     {
+        public int? StartedProcessId => Started;
+
         public Task<bool> StartAsync(string exePath, string pipeName, string operation, CancellationToken cancel) => Task.FromResult(true);
     }
 
     /// <summary>A program that is not the helper, connecting to the pipe: records whether a request ever reaches it.</summary>
-    private sealed class ImpostorStarter(bool answerAfterRequest = false) : IHelperStarter
+    private sealed class ImpostorStarter(bool answerAfterRequest = false, int giveUpMs = 8000) : IHelperStarter
     {
         public Task<string?>? Heard { get; private set; }
 
-        public int? StartedProcessId { get; set; }
+        public int? StartedProcessId { get; set; } = Started;
 
         public Task<bool> StartAsync(string exePath, string pipeName, string operation, CancellationToken cancel)
         {
@@ -186,7 +191,7 @@ public sealed class ElevatedLauncherTests
             {
                 await using System.IO.Pipes.NamedPipeClientStream client = ElevatedPipe.CreateClient(pipeName);
                 using CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(cancel);
-                limit.CancelAfter(TimeSpan.FromSeconds(8));
+                limit.CancelAfter(giveUpMs);
                 await client.ConnectAsync(limit.Token);
                 string? line = await ElevatedPipe.ReadLineAsync(client, limit.Token);
                 if (answerAfterRequest && line is not null) { await ElevatedPipe.WriteLineAsync(client, ElevatedMessage.ToLine(new ElevatedResult(true, null, false)), limit.Token); }
@@ -200,7 +205,7 @@ public sealed class ElevatedLauncherTests
     public async Task AProgramOfThePersonsThatIsNotTheHelperIsNeverSentARequestAndCannotSayItWorked()
     {
         ImpostorStarter starter = new(answerAfterRequest: true);
-        FakePeers someoneElse = new(client: new ElevatedPeer(string.Empty, @"C:\Temp\not-the-helper.exe"));
+        FakePeers someoneElse = new(client: new ElevatedPeer(string.Empty, @"C:\Temp\not-the-helper.exe"), clientPid: Started);
         ElevatedOutcome o = await ElevatedLauncher.RunAsync("helper.exe", "fake-op", NoArgs, starter, _ => { }, CancellationToken.None, checkFolder: _ => null, canApproveItself: () => true, peers: someoneElse);
         Assert.False(o.Result.Done);
         Assert.Equal(ElevatedLauncher.NotTheHelper, o.Result.Reason);
@@ -212,7 +217,7 @@ public sealed class ElevatedLauncherTests
     {
         List<string> log = [];
         InProcessStarter starter = new(Ops(log));
-        FakePeers same = new(client: new ElevatedPeer(string.Empty, @"c:\PROGRAM FILES\fake\.\helper.EXE"));
+        FakePeers same = new(client: new ElevatedPeer(string.Empty, @"c:\PROGRAM FILES\fake\.\helper.EXE"), clientPid: Started);
         ElevatedOutcome o = await ElevatedLauncher.RunAsync(@"C:\Program Files\Fake\helper.exe", "fake-op", NoArgs, starter, _ => { }, CancellationToken.None, checkFolder: _ => null, canApproveItself: () => true, peers: same);
         Assert.True(o.Result.Done);
     }
@@ -222,7 +227,7 @@ public sealed class ElevatedLauncherTests
     {
         // A program of the person can arrange to be one Windows will not describe (it can deny the right to look at itself), so "cannot tell" is not "the helper".
         InProcessStarter starter = new(Ops([]));
-        ElevatedOutcome o = await ElevatedLauncher.RunAsync("helper.exe", "fake-op", NoArgs, starter, _ => { }, CancellationToken.None, checkFolder: _ => null, peers: new FakePeers(client: null), canApproveItself: () => true);
+        ElevatedOutcome o = await ElevatedLauncher.RunAsync("helper.exe", "fake-op", NoArgs, starter, _ => { }, CancellationToken.None, checkFolder: _ => null, peers: new FakePeers(client: null, clientPid: 999), canApproveItself: () => true);
         Assert.False(o.Result.Done);
         Assert.Equal(ElevatedLauncher.NotTheHelper, o.Result.Reason);
     }
@@ -279,13 +284,27 @@ public sealed class ElevatedLauncherTests
     }
 
     [Theory]
-    [InlineData(Behind, true)]
-    [InlineData(Launcher, true)]
-    [InlineData(@"C:\Temp\X.Elevated.Helper.exe", false)]
-    public async Task WithoutTheStartedProcesssIdOnlyTheTwoFilesAreLetThrough(string file, bool done)
+    [InlineData(Behind)]
+    [InlineData(Launcher)]
+    [InlineData(null)]
+    public async Task WithoutTheStartedProcesssIdNobodyIsSentARequestWhateverItsFileIs(string? file)
     {
-        ElevatedOutcome o = await ElevatedLauncher.RunAsync(Launcher, "fake-op", NoArgs, new InProcessStarter(Ops([])), _ => { }, CancellationToken.None, checkFolder: _ => null, peers: new FakePeers(client: new ElevatedPeer(string.Empty, file)), canApproveItself: () => true);
-        Assert.Equal(done, o.Result.Done);
+        // either file can be started without administrator rights and have code written into it, so a file alone says nothing
+        ImpostorStarter starter = new(answerAfterRequest: true, giveUpMs: 1000) { StartedProcessId = null };
+        FakePeers peers = new(client: file is null ? null : new ElevatedPeer(string.Empty, file), clientPid: 999, started: (999, 999));
+        ElevatedOutcome o = await ElevatedLauncher.RunAsync(Launcher, "fake-op", NoArgs, starter, _ => { }, CancellationToken.None, checkFolder: _ => null, peers: peers, canApproveItself: () => true);
+        Assert.Equal(ElevatedLauncher.NoAnswer, o.Result.Reason);
+        Assert.False(o.Declined);
+        try { Assert.Null(await starter.Heard!); } catch (Exception e) when (e is TimeoutException or IOException or OperationCanceledException) { }   // the pipe may be gone before it could connect
+    }
+
+    [Fact]
+    public async Task AClientWindowsGivesNoIdForIsRefused()
+    {
+        ImpostorStarter starter = new(answerAfterRequest: true);
+        ElevatedOutcome o = await ElevatedLauncher.RunAsync(Launcher, "fake-op", NoArgs, starter, _ => { }, CancellationToken.None, checkFolder: _ => null, peers: new FakePeers(client: new ElevatedPeer(string.Empty, Launcher)), canApproveItself: () => true);
+        Assert.Equal(ElevatedLauncher.NotTheHelper, o.Result.Reason);
+        Assert.Null(await starter.Heard!);
     }
 
     [Fact]
@@ -360,6 +379,8 @@ public sealed class ElevatedLauncherTests
 
     private sealed class BeginsThenSilentStarter : IHelperStarter
     {
+        public int? StartedProcessId => Started;
+
         public Task<bool> StartAsync(string exePath, string pipeName, string operation, CancellationToken cancel)
         {
             _ = Task.Run(async () =>
@@ -418,6 +439,8 @@ public sealed class ElevatedLauncherTests
     /// <summary>Connects, takes the request, and says nothing more until the test is over.</summary>
     private sealed class SilentStarter : IHelperStarter
     {
+        public int? StartedProcessId => Started;
+
         public Task<bool> StartAsync(string exePath, string pipeName, string operation, CancellationToken cancel)
         {
             _ = Task.Run(async () =>
