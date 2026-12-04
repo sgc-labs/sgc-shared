@@ -2,6 +2,8 @@
 // Copyright (C) 2026 SGC Labs contributors
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace Sgc.Core;
@@ -14,26 +16,43 @@ namespace Sgc.Core;
 /// <param name="Output">Standard output.</param>
 public sealed record ScResult(int ExitCode, string Output)
 {
-    /// <summary>True when sc.exe succeeded: it ended with 0 and printed something (it always prints what it did).</summary>
-    public bool Ok => ExitCode == 0 && !string.IsNullOrWhiteSpace(Output);
+    /// <summary>
+    /// True when sc.exe succeeded: it ended with 0, printed something (it always prints what it did), and printed no failure number on any of its
+    /// own <c>[SC]</c> lines.
+    /// </summary>
+    public bool Ok => ExitCode == 0 && !string.IsNullOrWhiteSpace(Output) && !FailureNumbers(Output).Any(n => n.OnScLine);
 
     /// <summary>
     /// True when sc.exe failed with this Windows error and printed it, as it does: <c>[SC] OpenService FAILED 1060:</c>. The words may be in the
-    /// PC's language; the number is not, and it must stand alone (no digit either side) and be followed by a colon, with or without a space
-    /// (ordinary or no-break) before it, as some languages write it.
+    /// PC's language; the number is not. It must stand alone: at the start of a line or after a character that is not a letter or digit (so not
+    /// <c>x1060:</c> nor <c>11060:</c>), and followed by a colon (ordinary or full-width), with or without a space (ordinary or no-break) before it,
+    /// as some languages write it.
     /// </summary>
     public bool Said(int code)
     {
         if (ExitCode != code || code <= 0) { return false; }
-        string number = code.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        for (int at = Output.IndexOf(number, StringComparison.Ordinal); at >= 0; at = Output.IndexOf(number, at + 1, StringComparison.Ordinal))
+        string number = code.ToString(CultureInfo.InvariantCulture);
+        return FailureNumbers(Output).Any(n => n.Number == number);
+    }
+
+    /// <summary>Each number in the text written as sc.exe writes a failure, and whether its line is one of sc.exe's own (it starts with <c>[SC]</c>).</summary>
+    private static IEnumerable<(string Number, bool OnScLine)> FailureNumbers(string text)
+    {
+        int line = 0;
+        for (int i = 0; i < text.Length; i++)
         {
-            int end = at + number.Length;
-            if (at > 0 && char.IsAsciiDigit(Output[at - 1])) { continue; }
-            if (end < Output.Length && Output[end] is ' ' or '\u00A0' or '\u202F') { end++; }
-            if (end < Output.Length && Output[end] is ':' or '\uFF1A') { return true; }
+            if (text[i] is '\r' or '\n') { line = i + 1; continue; }
+            if (!char.IsAsciiDigit(text[i])) { continue; }
+            int start = i;
+            while (i + 1 < text.Length && char.IsAsciiDigit(text[i + 1])) { i++; }
+            int end = i + 1;
+            if (start > line && (char.IsLetterOrDigit(text[start - 1]) || text[start - 1] == '\uFFFD')) { continue; }
+            if (end < text.Length && text[end] is ' ' or '\u00A0' or '\u202F') { end++; }
+            if (end < text.Length && text[end] is ':' or '\uFF1A')
+            {
+                yield return (text[start..(i + 1)], text.AsSpan(line).TrimStart().StartsWith("[SC]", StringComparison.Ordinal));
+            }
         }
-        return false;
     }
 }
 
@@ -59,7 +78,8 @@ public sealed class ScExe : IScRunner
             CreateNoWindow = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
-            StandardOutputEncoding = Encoding.UTF8,
+            StandardOutputEncoding = OutputEncoding(OemCodePage),
+            StandardErrorEncoding = OutputEncoding(OemCodePage),
         };
         foreach (string a in args) { start.ArgumentList.Add(a); }
         try
@@ -89,6 +109,28 @@ public sealed class ScExe : IScRunner
     }
 
     /// <summary>
+    /// The PC's OEM code page. sc.exe writes in it when its output goes to a pipe, whatever the console's code page (measured: a name with
+    /// an A-umlaut and a no-break space comes out as 8E and FF on a code page 850 PC, also after <c>chcp 65001</c>), not in UTF-8 (#291).
+    /// </summary>
+    internal static int OemCodePage => (int)NativeMethods.GetOEMCP();
+
+    /// <summary>The encoding for a code page, from the code pages .NET carries; plain ASCII if there is none, which keeps the digits and the colon.</summary>
+    internal static Encoding OutputEncoding(int codePage)
+    {
+        try
+        {
+            return CodePagesEncodingProvider.Instance.GetEncoding(codePage) ?? Encoding.GetEncoding(codePage);
+        }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException)
+        {
+            return Encoding.ASCII;
+        }
+    }
+
+    /// <summary>What sc.exe's bytes say, read in this code page.</summary>
+    internal static string Decode(ReadOnlySpan<byte> bytes, int codePage) => OutputEncoding(codePage).GetString(bytes);
+
+    /// <summary>
     /// Starts a program with the backup, restore and take-ownership privileges switched off for the moment it is made (a child gets the process's token
     /// as it is then), and back on after. Every program the elevated helper starts goes through this.
     /// </summary>
@@ -98,5 +140,12 @@ public sealed class ScExe : IScRunner
         {
             return Process.Start(start);
         }
+    }
+
+    private static class NativeMethods
+    {
+        [DllImport("kernel32.dll", ExactSpelling = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        internal static extern uint GetOEMCP();
     }
 }
