@@ -2,6 +2,7 @@
 // Copyright (C) 2026 SGC Labs contributors
 using System.Diagnostics;
 using System.Text.Json;
+using Microsoft.Win32;
 
 namespace Sgc.Core;
 
@@ -17,7 +18,10 @@ namespace Sgc.Core;
 /// <param name="whole">How long the whole run may take before the helper ends it (50 seconds when left out).</param>
 /// <param name="appEnder">Ends the app's program when the removal finds it still open (issue #226); none leaves it alone.</param>
 /// <param name="appEnding">How long ending the app may take, before the removal starts (8 seconds when left out).</param>
-public sealed class ElevatedUninstallJob(Func<Func<TimeSpan, CancellationToken, Task>, IElevatedOperation> operation, Func<bool> keepsSupportLog, TimeSpan? waits = null, TimeSpan? whole = null, IInstalledAppEnder? appEnder = null, TimeSpan? appEnding = null)
+/// <param name="startEntry">The name of the app's start-with-Windows value (issue #310), taken away from every signed-in account where it starts the app being removed; none leaves them all alone.</param>
+/// <param name="accounts">The accounts' registries (HKEY_USERS when left out; a test gives a key of its own).</param>
+public sealed class ElevatedUninstallJob(Func<Func<TimeSpan, CancellationToken, Task>, IElevatedOperation> operation, Func<bool> keepsSupportLog, TimeSpan? waits = null, TimeSpan? whole = null, IInstalledAppEnder? appEnder = null, TimeSpan? appEnding = null,
+    string? startEntry = null, Func<RegistryKey>? accounts = null)
 {
     /// <summary>How long ending the app may take.</summary>
     public TimeSpan AppEnding { get; } = appEnding ?? TimeSpan.FromSeconds(8);
@@ -26,6 +30,30 @@ public sealed class ElevatedUninstallJob(Func<Func<TimeSpan, CancellationToken, 
     internal void EndApp(string appPath)
     {
         try { _ = appEnder?.EndRunning(appPath, AppEnding); }
+        catch (Exception) { /* the removal of the app goes on whatever this meets */ }
+    }
+
+    /// <summary>The start-with-Windows value's name, or null when the app has none.</summary>
+    public string? StartEntry { get; } = startEntry;
+
+    /// <summary>
+    /// Takes the app's start-with-Windows value away from every account signed in now where it starts exactly the program at <paramref name="appPath"/>
+    /// (<see cref="StartWithWindows.RemoveFromLoadedAccounts"/>): the removal runs as the system, which has no account of the person's to clear, so without
+    /// this the value would be left starting a program that is gone, and a later install at the same place would start it again unasked (issue #310).
+    /// Never throws and never fails the removal.
+    /// </summary>
+    internal void RemoveStartEntries(string appPath)
+    {
+        if (StartEntry is not string name) { return; }
+        try
+        {
+            if (accounts is null) { _ = StartWithWindows.RemoveFromLoadedAccounts(name, appPath, Registry.Users); }
+            else
+            {
+                using RegistryKey given = accounts();
+                _ = StartWithWindows.RemoveFromLoadedAccounts(name, appPath, given);
+            }
+        }
         catch (Exception) { /* the removal of the app goes on whatever this meets */ }
     }
 
@@ -90,7 +118,8 @@ public static partial class ElevatedEntry
     /// button does it again. Once the lock is taken, and before the removal starts, it ends the app itself if it is still open (issue #226,
     /// <see cref="InstalledAppEnder"/>): only the program file beside the helper, named by the app's file name, never anything else. It is first
     /// because an app that is still running holds its own files and may start the sharing again or write to its folder while the removal works; and it is
-    /// after the lock so that a helper which finds another at work (<see cref="SupportRefusal.Busy"/>) ends nothing and changes nothing.
+    /// after the lock so that a helper which finds another at work (<see cref="SupportRefusal.Busy"/>) ends nothing and changes nothing. Then, with the app
+    /// ended, the app's start-with-Windows value is taken from every signed-in account where it starts that program (issue #310).
     /// </summary>
     private static async Task<int> RunForUninstallAsync(ElevatedUninstallJob job, string appExeName, IElevatedEnvironment env, CancellationToken cancel)
     {
@@ -122,6 +151,7 @@ public static partial class ElevatedEntry
             }
             Task wholeRun = Task.Delay(job.Whole, CancellationToken.None);   // counted from here, so ending the app is inside the whole run's time too (issue #303)
             job.EndApp(Path.Combine(folder, appExeName));   // first, before anything is removed: the lock is ours, so this is the one run that may; never throws
+            job.RemoveStartEntries(Path.Combine(folder, appExeName));   // once the app is ended, so it cannot write the value again; never throws (issue #310)
             Stopwatch took = Stopwatch.StartNew();
             IElevatedOperation operation = job.Operation(new UninstallDeadline(job.Waits));
             ElevatedRequest request = new(operation.Name, new Dictionary<string, JsonElement>(), Guid.NewGuid().ToString("D"));

@@ -2,6 +2,7 @@
 // Copyright (C) 2026 SGC Labs contributors
 using System.Security.Principal;
 using System.Text.Json;
+using Microsoft.Win32;
 
 namespace Sgc.Core.Tests;
 
@@ -310,6 +311,57 @@ public sealed class ElevatedUninstallTests
         Assert.Equal(ElevatedHost.Worked, await RunAsync(Uninstall, new Env(), job));
         Assert.False(finished.Task.IsCompleted, "the helper waited for the removal past the whole run's time, counting it from after the app was ended");
         await finished.Task.WaitAsync(TimeSpan.FromSeconds(45));   // the removal it left behind still ends on its own
+    }
+
+    /// <summary>An ender that notes whether the account's start value was still there when the app was ended.</summary>
+    private sealed class WatchingEnder(List<string> log, Func<bool> valueThere) : IInstalledAppEnder
+    {
+        public int EndRunning(string appPath, TimeSpan limit)
+        {
+            log.Add("end, value there: " + valueThere());
+            return 0;
+        }
+    }
+
+    [Fact]
+    public async Task TheAppsStartValueIsTakenFromTheSignedInAccountsAfterTheAppIsEndedAndOnlyWhereItStartsTheAppBesideTheHelper()
+    {
+        string root = @"Software\MidwayTest-" + Guid.NewGuid().ToString("N")[..8];
+        try
+        {
+            string run = root + @"\S-1-5-21-1-2-3-1001\" + StartWithWindows.RunKeyPath;
+            string other = root + @"\S-1-5-21-1-2-3-1002\" + StartWithWindows.RunKeyPath;
+            using (RegistryKey k = Registry.CurrentUser.CreateSubKey(run)) { k.SetValue("PjTest", StartWithWindows.CommandFor(Folder + @"\Fake.App.exe")); }
+            using (RegistryKey k = Registry.CurrentUser.CreateSubKey(other)) { k.SetValue("PjTest", StartWithWindows.CommandFor(@"C:\Elsewhere\Fake.App.exe")); }
+            bool There(string key) { using RegistryKey? k = Registry.CurrentUser.OpenSubKey(key); return k?.GetValue("PjTest") is not null; }
+            List<string> log = [];
+            ElevatedUninstallJob Make() => new(_ => new Op(log), () => false, appEnder: new WatchingEnder(log, () => There(run)), startEntry: "PjTest",
+                accounts: () => Registry.CurrentUser.OpenSubKey(root, writable: true)!);
+
+            Assert.Equal(ElevatedHost.Worked, await RunAsync(Uninstall, new Env { Busy = true }, Make()));
+            Assert.True(There(run));   // another helper at work: nothing is changed, this value included
+            Assert.Equal(ElevatedHost.Refused, await RunAsync(Uninstall, new Env { IsAdministrator = false, UserSid = Me }, Make()));
+            Assert.True(There(run));   // a refused helper changes nothing
+
+            Assert.Equal(ElevatedHost.Worked, await RunAsync(Uninstall, new Env(), Make()));
+            Assert.Equal(["end, value there: True", "plan 0", "do"], log);   // ended first, so the app cannot write it again after it is taken
+            Assert.False(There(run));
+            Assert.True(There(other));   // another program's value under the same name is left
+        }
+        finally
+        {
+            Registry.CurrentUser.DeleteSubKeyTree(root, throwOnMissingSubKey: false);
+        }
+    }
+
+    [Fact]
+    public async Task AJobWithNoStartValueOrWhoseAccountsCannotBeOpenedStillRemovesAndEndsWithZero()
+    {
+        List<string> log = [];
+        ElevatedUninstallJob throwing = new(_ => new Op(log), () => false, startEntry: "PjTest", accounts: () => throw new UnauthorizedAccessException("no"));
+        Assert.Equal(ElevatedHost.Worked, await RunAsync(Uninstall, new Env(), throwing));
+        Assert.Equal(["plan 0", "do"], log);
+        Assert.Null(Job().StartEntry);   // an app with no such value (Midway's helper) gives none, and nothing is looked at
     }
 
     [Fact]
