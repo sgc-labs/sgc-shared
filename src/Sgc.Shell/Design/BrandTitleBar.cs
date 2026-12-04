@@ -68,15 +68,25 @@ public static class BrandTitleBar
     /// <param name="window">The window.</param>
     /// <param name="mode">The set the window wears: high contrast gets Windows' own title bar.</param>
     /// <param name="hideTitle">True when the window's own <see cref="BrandHeader"/> already says the name, so the title bar's text is drawn in the bar's colour (the window keeps its Title for the taskbar and screen readers).</param>
-    public static void Apply(Window window, BrandMode mode, bool hideTitle = false)
+    public static void Apply(Window window, BrandMode mode, bool hideTitle = false) => Apply(window, () => mode, hideTitle);
+
+    /// <summary>
+    /// Colours the window's title bar in the set <paramref name="mode"/> gives at the moment it is coloured: now, or when the window gets its handle. A window made in one
+    /// set and shown after Windows switched high contrast on or off is coloured in the set Windows asks for when it is shown, not the one it was made in (#241).
+    /// </summary>
+    /// <param name="window">The window.</param>
+    /// <param name="mode">What gives the set the window wears: high contrast gets Windows' own title bar.</param>
+    /// <param name="hideTitle">As in the other overload.</param>
+    public static void Apply(Window window, Func<BrandMode> mode, bool hideTitle = false)
     {
         ArgumentNullException.ThrowIfNull(window);
+        ArgumentNullException.ThrowIfNull(mode);
         if (!IsSupported) { return; }
         void Set()
         {
             IntPtr handle = new WindowInteropHelper(window).Handle;
             if (handle == IntPtr.Zero) { return; }
-            bool brand = mode != BrandMode.HighContrast;
+            bool brand = mode() != BrandMode.HighContrast;
             _ = Dwm(handle, UseImmersiveDarkMode, brand ? 1 : 0);
             _ = Dwm(handle, CaptionColor, brand ? Surface : ColorDefault);
             _ = Dwm(handle, TextColor, brand ? (hideTitle ? Surface : Text) : ColorDefault);

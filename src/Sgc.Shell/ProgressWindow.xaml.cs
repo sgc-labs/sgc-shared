@@ -29,7 +29,7 @@ public partial class ProgressWindow : Window
     /// <summary>Creates the window, waiting for approval.</summary>
     public ProgressWindow()
     {
-        BrandMode mode = Contrast.IsHigh ? BrandMode.HighContrast : BrandTheme.Current;
+        BrandMode mode = BrandTheme.Current;   // high contrast included: the same answer the title bar and the follow take
         _ownLook = Application.Current?.TryFindResource("Brand.Style.Window") is null;
         if (_ownLook) { BrandTheme.Use(this, mode); }   // an app without the look (or a test) gets one of its own
         InitializeComponent();
