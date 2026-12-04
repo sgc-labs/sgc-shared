@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 SGC Labs contributors
+using System.Runtime.InteropServices;
 using System.Text.Json;
 
 namespace Sgc.Core.Tests;
@@ -457,14 +458,65 @@ public sealed class ElevatedLauncherTests
     [Fact]
     public void AStartedProcessWhoseIdIsZeroIsNotAnIdAtAll()
     {
-        // .NET gives 0, not an exception, for a handle it may not query; 0 must count as "Windows gave no id" (the request is then refused), not as an id.
-        using System.Diagnostics.Process idle = System.Diagnostics.Process.GetProcessById(0);
+        // A process Windows gives no usable handle or id for must count as "Windows gave no id" (the request is then refused), not as an id.
+        System.Diagnostics.Process idle = System.Diagnostics.Process.GetProcessById(0);
         Assert.Equal(0, idle.Id);
-        Assert.Null(RunAsHelperStarter.ProcessIdOf(idle));
-        Assert.Null(RunAsHelperStarter.ProcessIdOf(null));
-        using System.Diagnostics.Process me = System.Diagnostics.Process.GetCurrentProcess();
-        Assert.Equal(me.Id, RunAsHelperStarter.ProcessIdOf(me));
+        using RunAsHelperStarter starter = new();
+        starter.Hold(idle);
+        Assert.Null(starter.StartedProcessId);
+        Assert.Null(starter.Held);
+        starter.Hold(null);
+        Assert.Null(starter.StartedProcessId);
+        System.Diagnostics.Process me = System.Diagnostics.Process.GetCurrentProcess();
+        int myId = me.Id;
+        starter.Hold(me);
+        Assert.Equal(myId, starter.StartedProcessId);
     }
+
+    [Fact]
+    public void TheStartedProcessIsHeldOnlyWithTheRightsTheChecksNeed()
+    {
+        // A harmless program started without the shell stands in for the one Windows' prompt starts: the handle .NET has to it carries every right.
+        System.Diagnostics.Process started = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "PING.EXE"), "-n 30 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true })!;
+        int id = started.Id;
+        try
+        {
+            Assert.Equal(0x1FFFFFu, GrantedAccess(started.SafeHandle));   // what the app held before #291
+            RunAsHelperStarter starter = new();
+            starter.Hold(started);
+            Assert.Equal(id, starter.StartedProcessId);
+            Assert.NotNull(starter.Held);
+            Assert.Equal(0x101000u, GrantedAccess(starter.Held!));   // query-limited information and synchronise, nothing else
+            Assert.False(TerminateProcess(starter.Held!, 1));
+            Assert.Equal(5, Marshal.GetLastPInvokeError());   // access denied: a copy of this handle cannot end it
+            Assert.False(System.Diagnostics.Process.GetProcessById(id).HasExited);
+            starter.Dispose();
+            Assert.Null(starter.Held);
+        }
+        finally
+        {
+            using System.Diagnostics.Process again = System.Diagnostics.Process.GetProcessById(id);
+            again.Kill();
+            again.WaitForExit(10_000);
+        }
+    }
+
+    private static uint GrantedAccess(SafeHandle handle)
+    {
+        // OBJECT_BASIC_INFORMATION: attributes, granted access, then counts the test does not need.
+        uint[] info = new uint[14];
+        Assert.Equal(0, NtQueryObject(handle, 0, info, (uint)(info.Length * sizeof(uint)), IntPtr.Zero));
+        return info[1];
+    }
+
+    [DllImport("ntdll.dll", ExactSpelling = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern int NtQueryObject(SafeHandle handle, int infoClass, [Out] uint[] info, uint length, IntPtr returned);
+
+    [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool TerminateProcess(SafeHandle process, uint exitCode);
 
     [Fact]
     public void TheHelperIsStartedInItsOwnFolderNotWhereverTheAppIs()

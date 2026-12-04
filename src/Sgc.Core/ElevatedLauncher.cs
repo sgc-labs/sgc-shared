@@ -3,7 +3,9 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO.Pipes;
+using System.Runtime.InteropServices;
 using System.Text.Json;
+using Microsoft.Win32.SafeHandles;
 
 namespace Sgc.Core;
 
@@ -25,10 +27,16 @@ public interface IHelperStarter
 /// <param name="keepSupportLog">False when the helper must write no support log this run (the person turned logs off in Settings, issue #202).</param>
 public sealed class RunAsHelperStarter(bool keepSupportLog = true) : IHelperStarter, IDisposable
 {
-    private Process? _process;
+    /// <summary>The only rights the app keeps on the started process: query-limited information (what its checks of the helper read) and synchronise (#291).</summary>
+    internal const uint HeldRights = 0x1000 | 0x100000;
+
+    private SafeProcessHandle? _held;
 
     /// <inheritdoc />
     public int? StartedProcessId { get; private set; }
+
+    /// <summary>The app's own handle to the started process, with <see cref="HeldRights"/> alone; null when there is none.</summary>
+    internal SafeProcessHandle? Held => _held;
 
     /// <inheritdoc />
     public Task<bool> StartAsync(string exePath, string pipeName, string operation, CancellationToken cancel)
@@ -39,9 +47,10 @@ public sealed class RunAsHelperStarter(bool keepSupportLog = true) : IHelperStar
         {
             try
             {
-                _process = Process.Start(start);   // kept open until the run is over, so the id cannot be given to another program meanwhile
-                StartedProcessId = ProcessIdOf(_process);
-                return _process is not null;
+                Process? process = Process.Start(start);
+                bool started = process is not null;
+                Hold(process);
+                return started;
             }
             catch (Win32Exception e) when (e.NativeErrorCode == 1223)   // ERROR_CANCELLED: the person said no
             {
@@ -50,18 +59,57 @@ public sealed class RunAsHelperStarter(bool keepSupportLog = true) : IHelperStar
         }, CancellationToken.None);
     }
 
-    /// <summary>The started process' id, or null when Windows gave none: .NET answers 0, not an exception, for a handle it may not query (#183).</summary>
-    internal static int? ProcessIdOf(Process? process)
+    /// <summary>
+    /// Keeps the started process open, so its id cannot be given to another program until the run is over, but only with <see cref="HeldRights"/>:
+    /// any program of the person's can copy a handle the app holds, and the one Windows gave may carry rights to end the process or write into it.
+    /// The id is read from the narrowed handle. When narrowing fails there is no id, and the app answers nobody (it fails closed). The process given
+    /// is disposed either way; this is the seam a test starts a harmless process through.
+    /// </summary>
+    internal void Hold(Process? process)
     {
-        try { return process?.Id is > 0 and var id ? id : null; }
-        catch (Exception e) when (e is InvalidOperationException or Win32Exception or NotSupportedException) { return null; }   // Windows gave no readable handle: nothing is sent to whoever connects
+        using (process)
+        {
+            _held?.Dispose();
+            _held = null;
+            StartedProcessId = null;
+            if (process is null) { return; }
+            try
+            {
+                if (!NativeMethods.DuplicateHandle(NativeMethods.GetCurrentProcess(), process.SafeHandle, NativeMethods.GetCurrentProcess(), out SafeProcessHandle held, HeldRights, false, 0))
+                {
+                    held.Dispose();
+                    return;
+                }
+                int id = NativeMethods.GetProcessId(held);
+                if (id <= 0) { held.Dispose(); return; }   // Windows gave no id: nothing is sent to whoever connects
+                _held = held;
+                StartedProcessId = id;
+            }
+            catch (Exception e) when (e is InvalidOperationException or Win32Exception or NotSupportedException) { }   // Windows gave no handle .NET can use: no id
+        }
     }
 
     /// <summary>Lets go of the process (the helper itself is not touched).</summary>
     public void Dispose()
     {
-        _process?.Dispose();
-        _process = null;
+        _held?.Dispose();
+        _held = null;
+    }
+
+    private static class NativeMethods
+    {
+        [DllImport("kernel32.dll", ExactSpelling = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        internal static extern IntPtr GetCurrentProcess();
+
+        [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool DuplicateHandle(IntPtr sourceProcess, SafeProcessHandle source, IntPtr targetProcess, out SafeProcessHandle target, uint access, [MarshalAs(UnmanagedType.Bool)] bool inherit, uint options);
+
+        [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        internal static extern int GetProcessId(SafeProcessHandle process);
     }
 
     /// <summary>
