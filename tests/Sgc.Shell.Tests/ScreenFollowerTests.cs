@@ -2,9 +2,13 @@
 // Copyright (C) 2026 SGC Labs contributors
 using System.ComponentModel;
 using System.Reflection;
+using System.Runtime.ExceptionServices;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Sgc.TestSupport;
 
 namespace Sgc.Shell.Tests;
@@ -62,6 +66,74 @@ public sealed class ScreenFollowerTests
         Assert.True(w.ActualWidth <= area.Width + 0.5, $"{when}: {w.ActualWidth} wide on a screen {area.Width} wide");
         Assert.True(w.Top >= area.Top - 0.5 && w.Top + w.ActualHeight <= area.Bottom + 0.5, $"{when}: top {w.Top}, bottom {w.Top + w.ActualHeight}, on a screen {area.Top} to {area.Bottom}");
         Assert.True(w.Left >= area.Left - 0.5 && w.Left + w.ActualWidth <= area.Right + 0.5, $"{when}: left {w.Left}, right {w.Left + w.ActualWidth}, on a screen {area.Left} to {area.Right}");
+    }
+
+    // ---- the person's hand: Windows' own messages for a move ----
+
+    private const int EnterSizeMove = 0x0231;
+    private const int ExitSizeMove = 0x0232;
+
+    private static IntPtr HandleOf(Window w) => new WindowInteropHelper(w).Handle;
+
+    /// <summary>
+    /// The person holds the window: Windows' own WM_ENTERSIZEMOVE, sent to its handle, with Windows answering that a move loop holds it (as it does only in a real loop, which
+    /// a test that moves the window itself cannot be in); <see cref="LetGo"/> sends WM_EXITSIZEMOVE.
+    /// </summary>
+    private sealed class Hold : IDisposable
+    {
+        private readonly Window _window;
+        private readonly IDisposable _held;
+
+        internal Hold(Window window)
+        {
+            _window = window;
+            _held = ScreenFollower.UseHeld(w => ReferenceEquals(w, window));
+            _ = NativeMethods.SendMessageW(HandleOf(window), EnterSizeMove, IntPtr.Zero, IntPtr.Zero);
+        }
+
+        internal void LetGo() => _ = NativeMethods.SendMessageW(HandleOf(_window), ExitSizeMove, IntPtr.Zero, IntPtr.Zero);
+
+        public void Dispose() => _held.Dispose();
+    }
+
+    /// <summary>
+    /// Windows' own move loop, as Alt+Space then Move starts it from the keyboard (no mouse button is down in it), on the window's thread: <paramref name="inside"/> runs while the loop holds
+    /// the window, then Enter ends it. Only on the tests' hidden desktop: a keyboard move puts the pointer on the window it moves, which on the person's desktop would take their mouse.
+    /// </summary>
+    private static void InARealMoveLoop(Window w, Action inside)
+    {
+        const int SysCommand = 0x0112, Move = 0xF010, KeyDown = 0x0100, Return = 0x0D, CancelMode = 0x001F;
+        IntPtr handle = HandleOf(w);
+        ExceptionDispatchInfo? failure = null;
+        bool ran = false;
+        DispatcherTimer during = new() { Interval = TimeSpan.FromMilliseconds(200) };
+        during.Tick += (_, _) =>
+        {
+            during.Stop();
+            try { inside(); }
+            catch (Exception e) { failure = ExceptionDispatchInfo.Capture(e); }
+            ran = true;
+            _ = NativeMethods.PostMessageW(handle, KeyDown, Return, IntPtr.Zero);
+        };
+        DispatcherTimer rescue = new() { Interval = TimeSpan.FromSeconds(30) };   // a loop the key did not end is ended anyway, and the test fails below
+        rescue.Tick += (_, _) => { rescue.Stop(); _ = NativeMethods.SendMessageW(handle, CancelMode, IntPtr.Zero, IntPtr.Zero); };
+        during.Start();
+        rescue.Start();
+        _ = NativeMethods.SendMessageW(handle, SysCommand, Move, IntPtr.Zero);   // returns when the loop ends
+        during.Stop();
+        rescue.Stop();
+        failure?.Throw();
+        Assert.True(ran, "Windows' move loop ended before anything ran inside it");
+    }
+
+    private static class NativeMethods
+    {
+        [DllImport("user32.dll", ExactSpelling = true)]
+        internal static extern IntPtr SendMessageW(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool PostMessageW(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
     }
 
     // ---- the screen in the window's own units ----
@@ -211,7 +283,7 @@ public sealed class ScreenFollowerTests
         w.Say();
         w.UpdateLayout();
         Assert.Equal(1030, w.Height, 0.5);   // as WPF left it, for now
-        Assert.True(Sta.Until(() => Math.Abs(w.Height - (Big.Height * 0.92)) < 0.5, TimeSpan.FromSeconds(5)), $"Height is {w.Height}");   // and then the rule's, once Windows' message is done
+        Assert.True(Sta.Until(() => Math.Abs(w.Height - (580 * TextScale.GrowthFor(2.25))) < 0.5, TimeSpan.FromSeconds(5)), $"Height is {w.Height}");   // and then the rule's, from the design and not from the suggestion, once Windows' message is done
         w.Close();
     });
 
@@ -313,8 +385,7 @@ public sealed class ScreenFollowerTests
         w.Show();
         w.UpdateLayout();
         (double height, double width) = (w.Height, w.Width);
-        ScreenFollower follower = ScreenFollower.Of(w);
-        follower.Drag(true);
+        using Hold hold = new(w);
         w.Left = Small.Left + 40;   // dragged onto the smaller screen, so that the area under it changes while they hold it
         w.Top = Small.Bottom - 100;
         w.UpdateLayout();
@@ -322,7 +393,7 @@ public sealed class ScreenFollowerTests
         Assert.Equal(height, w.Height, 3);
         Assert.Equal(width, w.Width, 3);
         Assert.Equal(Small.Bottom - 100, w.Top, 0.5);
-        follower.LetGo();
+        hold.LetGo();
         w.UpdateLayout();
         Assert.Equal(Small.Height, w.MaxHeight, 3);
         Assert.Equal(Small.Height * 0.92, w.Height, 0.5);   // the size for the screen it is on now
@@ -340,17 +411,20 @@ public sealed class ScreenFollowerTests
         w.Show();
         w.UpdateLayout();
         Assert.True(w.Height < Big.Height * 0.93, "it opens at the 92% held for the text size");
-        ScreenFollower follower = ScreenFollower.Of(w);
-        follower.Drag(true);
-        w.Height = Big.Height;   // the bottom edge dragged to the foot of the screen: the window allows it (its maximum is the whole area)
-        w.UpdateLayout();
-        follower.LetGo();
+        using (Hold hold = new(w))
+        {
+            w.Height = Big.Height;   // the bottom edge dragged to the foot of the screen: the window allows it (its maximum is the whole area)
+            w.UpdateLayout();
+            hold.LetGo();
+        }
         w.UpdateLayout();
         Assert.Equal(Big.Height, w.Height, 0.5);   // as they left it, not snapped back to 92%
         AssertInside(w, Big, "after their resize");
-        follower.Drag(true);   // and dragging the enlarged window about the same screen by its title bar changes nothing either
-        w.Left += 200;
-        follower.LetGo();
+        using (Hold hold = new(w))   // and dragging the enlarged window about the same screen by its title bar changes nothing either
+        {
+            w.Left += 200;
+            hold.LetGo();
+        }
         w.UpdateLayout();
         Assert.Equal(Big.Height, w.Height, 0.5);
         w.Close();
@@ -366,10 +440,11 @@ public sealed class ScreenFollowerTests
         {
             w.Show();
             w.UpdateLayout();
-            ScreenFollower follower = ScreenFollower.Of(w);
-            follower.Drag(true);
-            w.Height = 700;
-            follower.LetGo();
+            using (Hold hold = new(w))
+            {
+                w.Height = 700;
+                hold.LetGo();
+            }
             w.UpdateLayout();
             Assert.Equal(700, w.Height, 0.5);
             using (TextScale.Force(150))
@@ -434,6 +509,267 @@ public sealed class ScreenFollowerTests
         w.Close();
     });
 
+    [Fact]
+    public void TheRectangleWindowsSuggestsForADpiChangeIsNotTakenForASizeThePersonChose() => Sta.Run(() =>
+    {
+        // #281: at 225% on the laptop panel at 125% the window is held to 92% of it; then its display scaling is lowered to 100%, so the same panel has more room in units.
+        // WPF puts back the size the window had in units (Windows' suggestion) after the event: that is no one's choice, and the window takes the size the rule gives the new room
+        Rect area = Small;
+        using IDisposable screen = ScrollAccess.UseWorkArea(_ => area);
+        IDisposable text = TextScale.Force(225);
+        DpiProbe w = new() { Width = 480, Height = 580, MinWidth = 380, MinHeight = 360, WindowStartupLocation = WindowStartupLocation.Manual, Left = Small.Left + 50, Top = Small.Top, ShowActivated = false };
+        TextScale.SetGrows(w, true);
+        ScrollAccess.FitToScreen(w);
+        w.Show();
+        w.UpdateLayout();
+        Assert.Equal(Small.Height * 0.92, w.Height, 0.5);
+        (double height, double width) = (w.Height, w.Width);
+        area = new Rect(Small.Left, Small.Top, 1366, 728);   // 100%: the 1366 by 728 panel is 1366 by 728 units
+        w.AfterTheEvent = () => (w.Height, w.Width) = (height, width);
+        w.Say();
+        Assert.True(Sta.Until(() => Math.Abs(w.Height - (728 * 0.92)) < 0.5, TimeSpan.FromSeconds(5)), $"Height is {w.Height}, not the {728 * 0.92} the rule gives: Windows' suggestion was taken for the person's size");
+        text.Dispose();
+        w.UpdateLayout();
+        Assert.Equal(580, w.Height, 0.5);   // and the size it was designed at survived it: back at 100% the window is that size
+        Assert.Equal(480, w.Width, 0.5);
+        w.Close();
+    });
+
+    [Theory]
+    [InlineData(100)]
+    [InlineData(150)]
+    public void AResizeThePersonMadeIsKeptWhenTheyDragTheWindowToAScreenWithAnotherDpi(int percent) => Sta.Run(() =>
+    {
+        // #281: the person widens the window and lets go (a resize of their own runs no Size, so the follower has not taken it yet); then they drag it to a screen at another
+        // DPI. The DPI changes inside the drag, WPF puts back Windows' suggestion (the same width in units), and the Size runs when they let go: it must work from their width
+        using IDisposable area = ScrollAccess.UseWorkArea(_ => Big);
+        using IDisposable text = TextScale.Force(percent);
+        DpiProbe w = new() { Width = 480, Height = 580, MinWidth = 380, MinHeight = 360, WindowStartupLocation = WindowStartupLocation.Manual, Left = Big.Left + 50, Top = Big.Top, ShowActivated = false };
+        TextScale.SetGrows(w, true);
+        ScrollAccess.FitToScreen(w);
+        w.Show();
+        w.UpdateLayout();
+        Assert.Equal(480 * TextScale.GrowthFor(percent / 100.0), w.Width, 0.5);
+        using (Hold hold = new(w))
+        {
+            w.Width = 700;   // the right edge dragged out
+            hold.LetGo();
+        }
+        w.UpdateLayout();
+        Assert.Equal(700, w.Width, 0.5);
+        using (Hold hold = new(w))   // and the window dragged by its title bar onto a screen at another DPI
+        {
+            w.AfterTheEvent = () => w.Width = 700;   // Windows' suggestion keeps the width it had in units
+            w.Say();
+            Looks.Settle(w);   // what is queued after Windows' message runs, while the window is still held
+            Assert.Equal(700, w.Width, 0.5);   // nothing under the hand
+            hold.LetGo();
+        }
+        Looks.Settle(w);
+        Assert.Equal(700, w.Width, 0.5);   // their width, not the 480 the window was designed at
+        w.Close();
+    });
+
+    [Fact]
+    public void AResizeThePersonMadeIsKeptWhenTheDisplayScaleChangesWithoutADrag() => Sta.Run(() =>
+    {
+        // #281: the display scale is changed in Windows' settings after the person widened the window: the DPI change arrives with no drag, and the Size in the event and the one
+        // after Windows' message both work from their width
+        using IDisposable area = ScrollAccess.UseWorkArea(_ => Big);
+        using IDisposable text = TextScale.Force(100);
+        DpiProbe w = new() { Width = 480, Height = 580, MinWidth = 380, MinHeight = 360, WindowStartupLocation = WindowStartupLocation.Manual, Left = Big.Left + 50, Top = Big.Top, ShowActivated = false };
+        TextScale.SetGrows(w, true);
+        ScrollAccess.FitToScreen(w);
+        w.Show();
+        w.UpdateLayout();
+        using (Hold hold = new(w))
+        {
+            w.Width = 700;
+            hold.LetGo();
+        }
+        w.UpdateLayout();
+        double inTheEvent = double.NaN;
+        w.AfterTheEvent = () =>
+        {
+            inTheEvent = w.Width;   // what the Size in the event left
+            w.Width = 700;   // Windows' suggestion
+        };
+        w.Say();
+        Looks.Settle(w);
+        Assert.Equal(700, inTheEvent, 0.5);
+        Assert.Equal(700, w.Width, 0.5);
+        w.Close();
+    });
+
+    [Fact]
+    public void AResizeThePersonMakesAfterWindowsSuggestionInTheSameDragIsTheirs() => Sta.Run(() =>
+    {
+        // #281: only the size WPF set from Windows' rectangle is not the person's. The DPI changes while they size the window by its edge (the edge crossed onto a screen at another
+        // DPI), WPF sets the suggestion, and they go on dragging the edge: the height they let go at is theirs
+        using IDisposable area = ScrollAccess.UseWorkArea(_ => Big);
+        using IDisposable text = TextScale.Force(225);
+        DpiProbe w = new() { Width = 480, Height = 580, MinWidth = 380, MinHeight = 360, WindowStartupLocation = WindowStartupLocation.Manual, Left = Big.Left + 50, Top = Big.Top, ShowActivated = false };
+        TextScale.SetGrows(w, true);
+        ScrollAccess.FitToScreen(w);
+        w.Show();
+        w.UpdateLayout();
+        Assert.Equal(580 * TextScale.GrowthFor(2.25), w.Height, 0.5);
+        using (Hold hold = new(w))
+        {
+            w.AfterTheEvent = () => w.Height = 900;   // Windows' suggestion
+            w.Say();
+            Looks.Settle(w);
+            w.Height = 800;   // and the person goes on dragging the edge
+            hold.LetGo();
+        }
+        Looks.Settle(w);
+        Assert.Equal(800, w.Height, 0.5);   // theirs, not the rule's 942 from the design
+        using (TextScale.Force(100))
+        {
+            Assert.Equal(800 / TextScale.GrowthFor(2.25), w.Height, 0.5);   // and it is the size the window is designed at from now on
+        }
+        w.Close();
+    });
+
+    [Fact]
+    public void DisplaySettingsThatLeaveTheAreaAsItWasDoNotTakeBackAResizeThePersonMade() => Sta.Run(() =>
+    {
+        // #281: Windows says the display settings changed (another screen was plugged in, a refresh rate changed), and the area of the screen the window is on is the same
+        using IDisposable area = ScrollAccess.UseWorkArea(_ => Big);
+        using IDisposable text = TextScale.Force(225);
+        Window w = Designed(Big.Left + 100, Big.Top);
+        ScrollAccess.FitToScreen(w);
+        w.Show();
+        w.UpdateLayout();
+        using (Hold hold = new(w))
+        {
+            w.Height = Big.Height;   // the person makes it as tall as the screen
+            hold.LetGo();
+        }
+        w.UpdateLayout();
+        Assert.Equal(Big.Height, w.Height, 0.5);
+        RaiseDisplaySettingsChanged();
+        _ = Sta.Until(() => Math.Abs(w.Height - Big.Height) > 0.5, TimeSpan.FromMilliseconds(500));   // gives it the time it would take
+        Assert.Equal(Big.Height, w.Height, 0.5);   // not taken back to the 92% held for the text size
+        w.Close();
+    });
+
+    [HiddenDesktopFact]
+    public void InsideWindowsOwnMoveLoopNothingIsResizedEvenWithNoMouseButtonDownAndWhenTheLoopEndsTheWindowIsFitted() => Sta.Run(() =>
+    {
+        // the real path: Windows' own move loop sends the window its WM_ENTERSIZEMOVE and WM_EXITSIZEMOVE, and says it holds the window while it runs (a keyboard move, so no button is down)
+        Assert.True(HiddenDesktop.IsHere, "a real move loop runs only on the hidden desktop: see InARealMoveLoop");
+        using IDisposable area = ScrollAccess.UseWorkArea(_ => Big);
+        Window w = Designed(Big.Left + 100, Big.Top + 50);
+        ScrollAccess.FitToScreen(w);
+        using IDisposable text = TextScale.Force(100);
+        w.Show();
+        w.UpdateLayout();
+        Assert.False(ScreenFollower.HeldByWindows(w), "no move loop holds a window that is not being moved");
+        bool heldInside = false;
+        double heightInside = double.NaN;
+        IDisposable? bigger = null;
+        InARealMoveLoop(w, () =>
+        {
+            heldInside = ScreenFollower.HeldByWindows(w);
+            bigger = TextScale.Force(150);   // the text size changes while the window is held: nothing is done under the hand
+            w.UpdateLayout();
+            heightInside = w.Height;
+        });
+        using (bigger)
+        {
+            Assert.True(heldInside, "Windows' move loop holds the window, keyboard or mouse");
+            Assert.Equal(580, heightInside, 0.5);
+            Assert.False(ScreenFollower.HeldByWindows(w));
+            w.UpdateLayout();
+            Assert.Equal(580 * TextScale.GrowthFor(1.5), w.Height, 0.5);   // done when the loop ended (where: the keyboard move brings a window that is on no screen onto one)
+        }
+        w.Close();
+    });
+
+    [HiddenDesktopFact]
+    public void ADragWhoseEndNeverReachedTheWindowIsLetGoOfAtTheNextFitOnceWindowsNoLongerHoldsIt() => Sta.Run(() =>
+    {
+        // #287: the WM_EXITSIZEMOVE of a real move loop is lost before the follower sees it; the window must not stop following its screen for good
+        Assert.True(HiddenDesktop.IsHere, "a real move loop runs only on the hidden desktop: see InARealMoveLoop");
+        Rect screen = Big;   // whatever the keyboard move does with the window's place (it brings a window that is on no screen onto one)
+        using IDisposable area = ScrollAccess.UseWorkArea(_ => screen);
+        Window w = Designed(Big.Left + 100, Big.Top + 50);
+        ScrollAccess.FitToScreen(w);
+        using IDisposable text = TextScale.Force(100);
+        w.Show();
+        w.UpdateLayout();
+        int lost = 0;
+        HwndSource source = HwndSource.FromHwnd(HandleOf(w));
+        HwndSourceHook swallow = (IntPtr _, int message, IntPtr _, IntPtr _, ref bool handled) =>
+        {
+            if (message == ExitSizeMove) { lost++; handled = true; }   // added after the follower's own hook, so asked first: the follower never hears it
+            return IntPtr.Zero;
+        };
+        source.AddHook(swallow);
+        InARealMoveLoop(w, () => { });
+        source.RemoveHook(swallow);
+        Assert.Equal(1, lost);
+        using (TextScale.Force(150))   // the next thing that asks for a fit
+        {
+            w.UpdateLayout();
+            Assert.Equal(580 * TextScale.GrowthFor(1.5), w.Height, 0.5);
+        }
+        screen = Small;   // and it goes on following its screen after that: moved onto the small one
+        w.Left = Small.Left + 40;
+        w.Top = Small.Top;
+        w.UpdateLayout();
+        Assert.Equal(Small.Height, w.MaxHeight, 3);
+        AssertInside(w, Small, "moved to the small screen after the lost end of a drag");
+        w.Close();
+    });
+
+    [Fact]
+    public void ADragThatIsStillGoingOnIsNotEndedWhenAFitIsAskedFor() => Sta.Run(() =>
+    {
+        // the guard of #287 asks Windows, not the window's state or focus (a maximised window dragged out of its maximum changes state inside the move)
+        using IDisposable area = ScrollAccess.UseWorkArea(ScreenOf);
+        using IDisposable text = TextScale.Force(225);
+        Window w = Designed(Big.Left + 100, Big.Top + 100);
+        ScrollAccess.FitToScreen(w);
+        w.Show();
+        w.UpdateLayout();
+        double height = w.Height;
+        using Hold hold = new(w);
+        w.Left = Small.Left + 40;
+        w.Top = Small.Bottom - 100;
+        ScreenFollower.Of(w).Refit(force: true);
+        using (TextScale.Force(150)) { w.UpdateLayout(); }
+        w.UpdateLayout();
+        Assert.Equal(height, w.Height, 0.5);   // nothing under the hand
+        Assert.Equal(Small.Bottom - 100, w.Top, 0.5);
+        hold.LetGo();
+        w.UpdateLayout();
+        AssertInside(w, Small, "let go");
+        w.Close();
+    });
+
+    [TwoScreensFact]
+    public void OnASecondScreenTheUsableAreaIsThatScreensNotTheMainOnes() => Sta.Run(() =>
+    {
+        // #287: on the main screen the answer is the same as the fallback's, so only a second screen shows that the handle's own screen is the one asked for
+        TwoScreensFactAttribute.Screen second = TwoScreensFactAttribute.Second();
+        Window w = new() { Width = 300, Height = 200, WindowStartupLocation = WindowStartupLocation.Manual, Left = -30000, Top = -30000, ShowActivated = false, ShowInTaskbar = false };
+        w.Show();
+        w.UpdateLayout();
+        Assert.True(TwoScreensFactAttribute.PutAt(w, second.Work.X + 20, second.Work.Y + 20), "the window could not be put on the second screen");
+        Assert.True(Sta.Until(() => ScrollAccess.OnScreenWorkArea(w) is { } r && !r.IsEmpty), "no area");
+        Rect units = ScrollAccess.OnScreenWorkArea(w)!.Value;
+        Matrix toDevice = PresentationSource.FromVisual(w)!.CompositionTarget!.TransformToDevice;
+        Rect pixels = new(toDevice.Transform(units.TopLeft), toDevice.Transform(units.BottomRight));
+        Assert.Equal(second.Work.X, pixels.X, 1);
+        Assert.Equal(second.Work.Y, pixels.Y, 1);
+        Assert.Equal(second.Work.Width, pixels.Width, 1);
+        Assert.Equal(second.Work.Height, pixels.Height, 1);
+        Assert.NotEqual(SystemParameters.WorkArea, units);   // and not the main screen's
+        w.Close();
+    });
+
     // ---- the maximum the window was designed with ----
 
     [Fact]
@@ -463,7 +799,7 @@ public sealed class ScreenFollowerTests
     [Fact]
     public void TheTextSizeTheContentAndTheScreenChangingInOneSequenceNeverLeaveTheWindowOffItsScreenOrWithItsButtonCutOff() => Sta.Run(() =>
     {
-        // Grower (the text size) and KeepInView (the content, the place) both act on this window; every step ends with it inside the screen it is on
+        // the Size (the text size) and the Place (the content, the screen) both act on this window, a window of a fixed size like the main one; every step ends with it inside the screen it is on
         using IDisposable area = ScrollAccess.UseWorkArea(ScreenOf);
         Window w = Designed(Big.Left + 100, Big.Top + 700);   // low on the big screen
         ScrollAccess.FitToScreen(w);
@@ -482,11 +818,14 @@ public sealed class ScreenFollowerTests
             using (TextScale.Force(225))
             {
                 Check(Big, "225% on the big screen");
-                ((Border)scroll.Content).Height = 40;   // the content shrinks and grows: the window does not follow it (a fixed size)
-                ScreenFollower.Of(w).Drag(true);   // dragged across, and dropped low on the small screen
-                w.Left = Small.Left + 30;
-                w.Top = Small.Bottom - 150;
-                ScreenFollower.Of(w).LetGo();
+                ((Border)scroll.Content).Height = 40;   // the content shrinks: a window of a fixed size does not follow it (one as tall as its content does, in the next test)
+                Check(Big, "225% with less content");
+                using (Hold hold = new(w))   // dragged across, and dropped low on the small screen
+                {
+                    w.Left = Small.Left + 30;
+                    w.Top = Small.Bottom - 150;
+                    hold.LetGo();
+                }
                 Check(Small, "225% on the small screen, dropped low");
                 Assert.Equal(Small.Height * 0.92, w.Height, 0.5);
                 using (TextScale.Force(150))
@@ -499,6 +838,91 @@ public sealed class ScreenFollowerTests
             }
             Assert.Equal(580, w.Height, 0.5);   // 100% is the design again, whichever screen it passed over
             Check(Big, "100% again");
+        }
+        w.Close();
+    });
+
+    [Fact]
+    public void AWindowAsTallAsItsContentFollowsTheTextSizeItsContentAndTheScreenInOneSequence() => Sta.Run(() =>
+    {
+        // #266: the windows that both grow with the text and are held to the screen (About, Settings, the setup notice, the confirm and progress windows) are as tall as
+        // what they hold. Here the text size widens it, a Learn more makes it taller after it is placed, and it is dragged to a smaller screen, in one sequence
+        using IDisposable area = ScrollAccess.UseWorkArea(ScreenOf);
+        Border content = new() { Height = 300, Width = 100 };
+        Button footer = new() { Content = "Close", Height = 30 };
+        ScrollViewer scroll = new() { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        Grid grid = new();
+        grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        Grid.SetRow(footer, 1);
+        grid.Children.Add(scroll);
+        grid.Children.Add(footer);
+        Window w = new()
+        {
+            Content = grid,
+            Width = 480,
+            MinWidth = 380,
+            SizeToContent = SizeToContent.Height,
+            WindowStartupLocation = WindowStartupLocation.Manual,
+            ShowActivated = false,
+            ShowInTaskbar = false,
+            Left = Big.Left + 100,
+            Top = Big.Bottom - 450,   // low on the big screen: it fits when it opens, and will not when it grows
+        };
+        TextScale.SetGrows(w, true);
+        ScrollAccess.FitToScreen(w);
+        double chrome = double.NaN;   // all but the content: the title bar, the frame and the button
+        void Check(Rect screen, string when)
+        {
+            Looks.Settle(w);
+            AssertInside(w, screen, when);
+            Rect foot = footer.TransformToAncestor(w).TransformBounds(new Rect(footer.RenderSize));
+            Assert.True(footer.IsVisible && foot.Bottom <= w.RenderSize.Height + 0.5, $"{when}: the button is cut off");
+            Assert.Equal(Math.Min(content.Height + chrome, screen.Height), w.ActualHeight, 1.0);   // as tall as what it holds, and never taller than the screen
+        }
+        using (TextScale.Force(100))
+        {
+            w.Show();
+            Looks.Settle(w);
+            chrome = w.ActualHeight - content.Height;
+            Check(Big, "opened low at 100%");
+            using (TextScale.Force(150))
+            {
+                Check(Big, "150% on the big screen");
+                Assert.Equal(480 * TextScale.GrowthFor(1.5), w.Width, 0.5);
+                double top = w.Top;
+                content.Height = 700;   // a Learn more opened: it grows past the foot of the screen
+                Check(Big, "grown at 150% on the big screen");
+                Assert.True(w.Top < top - 100, $"it was not moved up to keep its foot on the screen (top {w.Top}, was {top})");
+                using (Hold hold = new(w))   // dragged to the smaller screen and dropped low on it
+                {
+                    w.Left = Small.Left + 30;
+                    w.Top = Small.Bottom - 120;
+                    hold.LetGo();
+                }
+                Check(Small, "dropped low on the small screen, held to it");
+                Assert.Equal(Small.Height, w.MaxHeight, 3);
+                content.Height = 150;   // the Learn more closed
+                Check(Small, "shrunk on the small screen");
+                w.Top = Small.Bottom - w.ActualHeight - 10;   // put low on the same screen
+                double low = w.Top;
+                content.Height = 450;   // and opened again
+                Check(Small, "grown again on the small screen");
+                Assert.True(w.Top < low - 100, $"it was not moved up on the small screen (top {w.Top}, was {low})");
+                using (TextScale.Force(225))
+                {
+                    Check(Small, "225% on the small screen");
+                    Assert.Equal(480 * TextScale.GrowthFor(2.25), w.Width, 0.5);
+                    w.Left = Big.Left + 10;   // back to the big screen
+                    Check(Big, "225% back on the big screen");
+                    Assert.Equal(Big.Height, w.MaxHeight, 3);   // raised again
+                    content.Height = 1500;   // more than any screen holds
+                    Check(Big, "taller than the big screen at 225%");
+                    Assert.Equal(Big.Top, w.Top, 0.5);
+                }
+            }
+            Check(Big, "100% again");
+            Assert.Equal(480, w.Width, 0.5);
         }
         w.Close();
     });

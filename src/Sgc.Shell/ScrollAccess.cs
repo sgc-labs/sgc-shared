@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 
@@ -43,24 +44,6 @@ public static class ScrollAccess
     {
         ArgumentNullException.ThrowIfNull(window);
         ScreenFollower.Of(window).Limit();
-    }
-
-    /// <summary>
-    /// Moves a window up, if need be, so that all of it is in the usable area of the screen it is on: a window that sits low on the screen and grows
-    /// (it sizes itself to what it holds) would otherwise have its buttons below the bottom edge. A window that is not on any screen's usable area
-    /// at its top (one that is deliberately out of sight) is left where it is.
-    /// </summary>
-    /// <param name="window">The window.</param>
-    public static void KeepInView(Window window)
-    {
-        ArgumentNullException.ThrowIfNull(window);
-        if (!window.IsVisible) { return; }
-        if (s_workAreaOf is not null)
-        {
-            if (s_workAreaOf(window) is { } given) { KeepInView(window, given); }
-            return;
-        }
-        if (OnScreenWorkArea(window) is { } area) { KeepInView(window, area); }
     }
 
     /// <summary>
@@ -120,7 +103,10 @@ public static class ScrollAccess
         public void Dispose() => undo();
     }
 
-    /// <summary>The same for a usable area given in the window's own units (device-independent pixels).</summary>
+    /// <summary>
+    /// The Place of the rule in <see cref="ScreenFollower"/>: moves a window up or left, if need be, so that all of it is in <paramref name="workArea"/> (in the window's own units,
+    /// device-independent pixels). A window that is not on the area at its top left (one that is deliberately out of sight) is left where it is.
+    /// </summary>
     /// <param name="window">The window.</param>
     /// <param name="workArea">The usable area of the screen.</param>
     internal static void KeepInView(Window window, Rect workArea)
@@ -241,8 +227,10 @@ public static class ScrollAccess
     /// <remarks>
     /// Not <c>BringIntoView</c>, which this used to call on the expander and then, with the keyboard on the header, on the header: the second request is worked out against a scroll position the
     /// first has set but layout has not yet applied, and takes the view back to where it was, so the text of a "Learn more" opened with the keyboard or a click (both leave the header focused)
-    /// stayed half under the footer (issue #230, found on the packed 0.9.8 build). One computed position has no second request to undo it. The keyboard stays on the header, the control that
-    /// was pressed: Enter or Space closes it again, and a screen reader goes on from it into what opened.
+    /// stayed half under the footer (issue #230, found on the packed 0.9.8 build). One computed position has no second request to undo it. After a click or a key the keyboard is on the header, the control
+    /// that was pressed, and stays there, so Enter or Space closes it again and a screen reader goes on from it into what opened. When a screen reader or code opens it through UI
+    /// Automation, the keyboard stays where the person had it, unless the scroll would take that mostly out of sight in the same viewer: then it is put on the header, where the new
+    /// text begins (#270), without the request to be brought into view that WPF makes for an element given the keyboard (the position worked out here shows the header).
     /// </remarks>
     /// <param name="expander">The expander, opened.</param>
     internal static void ScrollOpenedIntoView(Expander expander)
@@ -264,7 +252,42 @@ public static class ScrollAccess
         double move = whole.Height <= view + ScrollEpsilon ? (whole.Bottom > view ? whole.Bottom - view : Math.Min(whole.Top, 0))
             : text is { } fits && fits.Height <= view + ScrollEpsilon ? ShowTheEndOfTheText(whole, fits, view)
             : whole.Top;
-        viewer.ScrollToVerticalOffset(Math.Clamp(viewer.VerticalOffset + move, 0, viewer.ScrollableHeight));
+        double to = Math.Clamp(viewer.VerticalOffset + move, 0, viewer.ScrollableHeight);
+        KeepTheKeyboardInSight(expander, presenter, to - viewer.VerticalOffset, viewer.ViewportHeight);
+        viewer.ScrollToVerticalOffset(to);
+    }
+
+    /// <summary>
+    /// When the scroll of a reveal (<paramref name="down"/> units down) would take mostly out of sight the element that has the keyboard, somewhere else in the same viewer (a screen
+    /// reader or code opened the Learn more while the keyboard was elsewhere), the keyboard is put on the expander's header, where the new text begins (#270): a keyboard that is
+    /// out of sight is lost. It is left where it is when it is on the header or in what opened, outside the viewer (the window's own buttons), or still at least half in sight.
+    /// </summary>
+    private static void KeepTheKeyboardInSight(Expander expander, FrameworkElement presenter, double down, double view)
+    {
+        if (FocusManager.GetFocusedElement(FocusManager.GetFocusScope(expander)) is not FrameworkElement focused) { return; }
+        if (ReferenceEquals(focused, expander) || focused.IsDescendantOf(expander) || !focused.IsDescendantOf(presenter) || !focused.IsVisible) { return; }
+        Rect at = focused.TransformToAncestor(presenter).TransformBounds(new Rect(focused.RenderSize));
+        at.Offset(0, -down);   // where it will be once the viewer has scrolled
+        double shown = Math.Max(0, Math.Min(at.Bottom, view) - Math.Max(at.Top, 0));
+        if (shown * 2 >= at.Height - ScrollEpsilon) { return; }
+        if (HeaderOf(expander, expander) is not { } header) { return; }
+        // the window's choice of what has the keyboard, which moves the keyboard too when the window has it (and takes nothing from another window when it does not). Not Focus():
+        // that gives the header the keyboard before it is the window's choice, and WPF then asks for it to be brought into view, a second request that would undo the position
+        // worked out here, which shows the header (#230)
+        FocusManager.SetFocusedElement(FocusManager.GetFocusScope(header), header);
+    }
+
+    /// <summary>The control in the expander's template that opens and closes it (a toggle button), if it can take the keyboard.</summary>
+    private static ToggleButton? HeaderOf(Expander expander, DependencyObject parent)
+    {
+        for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            DependencyObject child = System.Windows.Media.VisualTreeHelper.GetChild(parent, i);
+            if (child is ToggleButton { Focusable: true, IsEnabled: true, IsVisible: true } found && ReferenceEquals(found.TemplatedParent, expander)) { return found; }
+            if (child is ContentPresenter) { continue; }   // what opened, not the header
+            if (HeaderOf(expander, child) is { } deeper) { return deeper; }
+        }
+        return null;
     }
 
     /// <summary>The way down that puts the last line of a text that fits at the foot of the viewer, or the header's top at the viewer's top when that would leave more than half of the header above it.</summary>

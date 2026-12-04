@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 SGC Labs contributors
 using System.ComponentModel;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
 using Microsoft.Win32;
@@ -32,7 +33,15 @@ namespace Sgc.Shell;
 /// <para>
 /// While the person drags or sizes the window, and while it is minimised, nothing is resized or moved (a window changing size under the hand that holds it is the worst
 /// of both); what changed meanwhile is applied when they let go or it is shown again. The Size runs only when the text size or the area changed: letting go after a
-/// resize of their own runs the Limit and the Place only, so a size they chose (up to the whole screen) is never taken back to the 92% held for the text size.
+/// resize of their own runs the Limit and the Place only, so a size they chose (up to the whole screen) is never taken back to the 92% held for the text size. The
+/// rectangle Windows suggests for a DPI change is not a size the person chose either: the Size after it works from the design, not from it, while the window keeps that size; a
+/// size the person chose before the DPI change is taken as theirs before the rectangle replaces it, and one they make after it is theirs too (#281).
+/// </para>
+/// <para>
+/// A drag is known to have begun from Windows' WM_ENTERSIZEMOVE and to have ended from its WM_EXITSIZEMOVE. If the end is ever missed, the window would never be fitted again;
+/// so each time a fit is asked for during a drag, Windows is asked whether a move or size loop still holds the window (its own record, which a keyboard move has too, unlike the
+/// mouse button), and one that has ended is let go of then (#287). Clearing the mark when the window changes state or loses the focus would not do: dragging a maximised window
+/// out of its maximum changes its state inside the move, and another window can take the focus mid-drag.
 /// </para>
 /// </remarks>
 internal sealed class ScreenFollower
@@ -49,13 +58,15 @@ internal sealed class ScreenFollower
     private double _setMaxWidth = double.NaN;
     private readonly PropertyChangedEventHandler _parametersChanged;
     private readonly EventHandler _displaysChanged;
-    private Action<Rect>? _size;
+    private Action<Rect, Size?>? _size;
+    private Action<Size?>? _note;
     private bool _limits;
     private Rect? _last;
     private bool _busy;
     private bool _moving;
     private bool _pending;   // a change that needs the Size arrived while the window could not be fitted (the person holds it, or it is minimised): it is applied when it can be
     private bool _listening;
+    private Size? _suggested;   // the size WPF gave the window from the rectangle Windows suggested for a DPI change, until the next Size: a window still that size was not sized by the person
     private HwndSource? _source;
 
     private ScreenFollower(Window window)
@@ -63,11 +74,11 @@ internal sealed class ScreenFollower
         _window = window;
         (_ownMaxHeight, _ownMaxWidth) = (window.MaxHeight, window.MaxWidth);   // what the window was designed with; a maximum set later by its own code replaces this
         _parametersChanged = OnParameterChanged;
-        _displaysChanged = (_, _) => Later(force: true);
+        _displaysChanged = (_, _) => Later(force: false);   // a new resolution is a new area; one that leaves the area as it was changes nothing (and must not take back a size the person chose)
         window.SourceInitialized += OnSourceInitialized;
         window.Loaded += (_, _) => Settle();
         window.LocationChanged += (_, _) => Refit(force: false);   // another screen: another area (a move within one screen changes nothing)
-        window.DpiChanged += (_, _) => { Refit(force: true); Later(force: true); };   // and once more when Windows' own message is done: WPF sets its suggested rectangle in that message, and the size we set must be the last
+        window.DpiChanged += (_, _) => OnDpiChanged();
         window.StateChanged += (_, _) => OnStateChanged();   // shown again: what could not be done while it was away
         window.SizeChanged += (_, e) => { if (e.HeightChanged || e.WidthChanged) { Settle(); } };
         window.Closed += OnClosed;
@@ -96,10 +107,18 @@ internal sealed class ScreenFollower
     }
 
     /// <summary>Holds the window to its screen, with <paramref name="size"/> the Size of the rule (called with the usable area, now and each time it may have changed).</summary>
-    /// <param name="size">Sets the window's size from the area.</param>
-    internal void Grow(Action<Rect> size)
+    /// <param name="size">
+    /// Sets the window's size from the area. Its second argument, when not null, is the size WPF gave the window from the rectangle Windows suggested for a DPI change: a width
+    /// or height the window still has from it is not a size anyone chose, so it is worked out from the design and not from that.
+    /// </param>
+    /// <param name="note">
+    /// Takes the window's size now as the person's, if it is one they chose (it differs from the last the Size set, and is not the suggestion given): called when the DPI is about to
+    /// change, before Windows' rectangle replaces the size, because a resize of their own is otherwise taken only at the next Size.
+    /// </param>
+    internal void Grow(Action<Rect, Size?> size, Action<Size?> note)
     {
         _size = size;
+        _note = note;
         _limits = true;
         Refit(force: true);
     }
@@ -109,6 +128,12 @@ internal sealed class ScreenFollower
     internal void Refit(bool force)
     {
         if (_busy) { return; }   // our own change of size or place raises the events that lead here
+        if (DragEndedUnseen())
+        {
+            _pending |= force;
+            LetGo();
+            return;
+        }
         if (Away())
         {
             _pending |= force;   // a move to another screen is found again, by its area, when the person lets go
@@ -125,6 +150,77 @@ internal sealed class ScreenFollower
     /// </summary>
     private bool Away() => _moving || _window.WindowState == WindowState.Minimized;
 
+    /// <summary>
+    /// Whether the window is marked as dragged but Windows says no move or size loop holds it: its WM_EXITSIZEMOVE was missed (#287). Asked only when a fit is wanted, so a drag
+    /// that is going on is never ended by it, by mouse or by keyboard.
+    /// </summary>
+    private bool DragEndedUnseen() => _moving && !s_held(_window);
+
+    /// <summary>
+    /// Whether Windows has the window in a move or size loop now: the window's thread is in one, for this window. True when that cannot be told, so that the drag waits for
+    /// its own end, as it did before this was asked.
+    /// </summary>
+    /// <param name="window">The window.</param>
+    internal static bool HeldByWindows(Window window)
+    {
+        IntPtr handle = new WindowInteropHelper(window).Handle;
+        if (handle == IntPtr.Zero) { return false; }   // no window for Windows to hold
+        uint thread = NativeMethods.GetWindowThreadProcessId(handle, out _);
+        GuiThreadInfo info = new() { Size = Marshal.SizeOf<GuiThreadInfo>() };
+        if (thread == 0 || !NativeMethods.GetGUIThreadInfo(thread, ref info)) { return true; }
+        return (info.Flags & InMoveSize) != 0 && (info.MoveSize == handle || info.MoveSize == IntPtr.Zero);
+    }
+
+    [ThreadStatic]
+    private static Func<Window, bool>? s_heldOverride;
+
+    private static Func<Window, bool> s_held => s_heldOverride ?? HeldByWindows;
+
+    /// <summary>For the tests: whether Windows holds a window in a move loop is answered by <paramref name="held"/> on this thread until the returned object is disposed.</summary>
+    /// <param name="held">The answer.</param>
+    internal static IDisposable UseHeld(Func<Window, bool> held)
+    {
+        Func<Window, bool>? before = s_heldOverride;
+        s_heldOverride = held;
+        return new Undo(() => s_heldOverride = before);
+    }
+
+    private sealed class Undo(Action undo) : IDisposable
+    {
+        public void Dispose() => undo();
+    }
+
+    private const uint InMoveSize = 0x2;   // GUI_INMOVESIZE
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct GuiThreadInfo
+    {
+        public int Size;
+        public uint Flags;
+        public IntPtr Active;
+        public IntPtr Focus;
+        public IntPtr Capture;
+        public IntPtr MenuOwner;
+        public IntPtr MoveSize;
+        public IntPtr Caret;
+        public int CaretLeft;
+        public int CaretTop;
+        public int CaretRight;
+        public int CaretBottom;
+    }
+
+    private static class NativeMethods
+    {
+        [DllImport("user32.dll", ExactSpelling = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool GetGUIThreadInfo(uint thread, ref GuiThreadInfo info);
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        internal static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+    }
+
     /// <summary>The rule for <paramref name="area"/>; the Size only when <paramref name="size"/> (the text size or the area changed), so a size the person chose is not taken back.</summary>
     private void Fit(Rect area, bool size)
     {
@@ -134,7 +230,11 @@ internal sealed class ScreenFollower
         try
         {
             if (_limits) { Limit(area, raiseOnly: true); }   // a bigger screen first: the size asked for below must not be cut by the old, smaller limit (the window would take the cut size as its own)
-            if (size) { _size?.Invoke(area); }
+            if (size)
+            {
+                _size?.Invoke(area, _suggested);
+                _suggested = null;   // the Size has worked from it: any size after this one is someone's choice again
+            }
             if (_limits) { Limit(area, raiseOnly: false); }
             if (_limits && _window.IsVisible) { ScrollAccess.KeepInView(_window, area); }
         }
@@ -156,7 +256,13 @@ internal sealed class ScreenFollower
     /// <summary>The Limit and the Place, for a window whose size changed on its own (content that grew): the Size is the text's business, not the content's.</summary>
     private void Settle()
     {
-        if (_busy || !_limits || Away()) { return; }
+        if (_busy || !_limits) { return; }
+        if (DragEndedUnseen())
+        {
+            LetGo();
+            return;
+        }
+        if (Away()) { return; }
         Rect area = ScrollAccess.WorkAreaOf(_window);
         _busy = true;
         try
@@ -177,6 +283,24 @@ internal sealed class ScreenFollower
         if (_window.MaxHeight != height && (!raiseOnly || height > _window.MaxHeight)) { _window.MaxHeight = height; }
         if (_window.MaxWidth != width && (!raiseOnly || width > _window.MaxWidth)) { _window.MaxWidth = width; }
         (_setMaxHeight, _setMaxWidth) = (_window.MaxHeight, _window.MaxWidth);
+    }
+
+    /// <summary>
+    /// The DPI changed: the window is fitted now, and once more when Windows' own message is done, because WPF sets the rectangle Windows suggested in that message and the size
+    /// from the rule must be the last. First, a size the person chose (a resize they let go of, which the Size has not seen yet) is taken as theirs while the window still has it.
+    /// The rectangle is Windows' guess, not the person's choice: the size it gave the window is noted when the message is done, and the Size after it works from the design
+    /// for as long as the window keeps that size, so a resize of their own after it (still in the same drag) is theirs again (#281).
+    /// </summary>
+    private void OnDpiChanged()
+    {
+        if (!_busy && _window.WindowState != WindowState.Minimized) { _note?.Invoke(_suggested); }   // a minimised window's size is not one anyone chose
+        Refit(force: true);
+        if (_window.Dispatcher.HasShutdownStarted) { return; }
+        _ = _window.Dispatcher.InvokeAsync(() =>
+        {
+            _suggested = new Size(_window.Width, _window.Height);   // what WPF set from Windows' rectangle, now that the message is done
+            Refit(force: true);
+        });
     }
 
     private void OnSourceInitialized(object? sender, EventArgs e)
@@ -221,10 +345,6 @@ internal sealed class ScreenFollower
         Rect area = ScrollAccess.WorkAreaOf(_window);
         Fit(area, size: _pending || _last != area);
     }
-
-    /// <summary>For the tests: the person is dragging the window (nothing is resized or moved under their hand) or not.</summary>
-    /// <param name="moving">True while dragging.</param>
-    internal void Drag(bool moving) => _moving = moving;
 
     private void OnParameterChanged(object? sender, PropertyChangedEventArgs e)
     {
