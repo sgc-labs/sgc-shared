@@ -270,6 +270,25 @@ public static class BrandTheme
         return new Undo(() => s_forced = before);
     }
 
+    /// <summary>
+    /// The token set <paramref name="resources"/> holds now (the one held directly if there is one, else the first one found deeper), or null for none. It is a new dictionary each time the
+    /// follower reloads the set, so something that drew from it can tell that what it drew from was replaced.
+    /// </summary>
+    /// <param name="resources">The resources, or null.</param>
+    public static ResourceDictionary? TokenSetIn(ResourceDictionary? resources)
+    {
+        if (resources is null) { return null; }
+        foreach (ResourceDictionary inner in resources.MergedDictionaries)
+        {
+            if (IsTokenSet(inner)) { return inner; }
+        }
+        foreach (ResourceDictionary inner in resources.MergedDictionaries)
+        {
+            if (TokenSetIn(inner) is { } found) { return found; }
+        }
+        return null;
+    }
+
     private static bool IsTokenSet(ResourceDictionary d) =>
         d.Source is { } s && Enum.GetValues<BrandMode>().Any(m => s.OriginalString.EndsWith(TokenFile(m), StringComparison.Ordinal));
 
