@@ -41,8 +41,18 @@ public static class BrandContrast
         new("OnAccent", "AccentPressed", Text, "primary button label, pressed"),
         new("HeaderText", "Header", Text, "the name in the brand header"),
         new("HeaderMuted", "Header", Text, "header links"),
+        new("HeaderText", "HeaderHover", Text, "a header link, hovered"),
+        new("AccentText", "Well", Text, "quiet buttons, Learn more and the info glyph, hovered"),
+        new("DangerText", "Well", Text, "removal buttons, hovered"),
+        new("Text", "Border", Text, "secondary button label, pressed"),
+        new("AccentText", "Border", Text, "quiet button label, pressed"),
+        new("DangerText", "Border", Text, "removal button label, pressed"),
         new("Accent", "Window", Shape, "primary button and switch on the window"),
         new("Accent", "Card", Shape, "primary button and switch on a card"),
+        new("AccentHover", "Window", Shape, "primary button on the window, hovered"),
+        new("AccentHover", "Card", Shape, "primary button on a card, hovered"),
+        new("AccentPressed", "Window", Shape, "primary button on the window, pressed"),
+        new("AccentPressed", "Card", Shape, "primary button on a card, pressed"),
         new("BorderControl", "Window", Shape, "edge of a control on the window"),
         new("BorderControl", "Card", Shape, "edge of a control on a card"),
         new("BorderControl", "Well", Shape, "edge of a control in a sunken area"),
@@ -62,7 +72,25 @@ public static class BrandContrast
         new("KnobOff", "Card", Shape, "switch knob when off, on a card"),
         new("Blue", "Header", Shape, "the hairline's blue end on the header"),
         new("Orange", "Header", Shape, "the hairline's orange end on the header"),
+        new("Blue", "Card", Shape, "the progress bar's fill, blue end, on its track"),
+        new("Orange", "Card", Shape, "the progress bar's fill, orange end, on its track"),
+        new("Blue", "Window", Shape, "the progress bar's fill, blue end, on the window"),
+        new("Orange", "Window", Shape, "the progress bar's fill, orange end, on the window"),
     ];
+
+    /// <summary>
+    /// The tokens the styles draw as an edge or a line that no pairing checks, and why: an edge that only decorates, or belongs to a control that is off, is not
+    /// asked for 3 to 1 by WCAG 2.2 (1.4.11, non-text contrast), and nothing a person needs is told by these alone. A test fails when a style draws a line in a
+    /// token that is neither here nor the drawn side of a pairing.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> UncheckedLines { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["Border"] = "the edge of a card, a stat tile, the footer bar, a divider, a menu separator and the hero's disc, which are decoration (the cards also differ by their "
+            + "surface and shadow, and what they hold is told by its words), and of a disabled button or number box, which WCAG exempts",
+        ["Hairline"] = "a gradient: its two ends are checked as Blue and Orange",
+        ["Ring"] = "clear in the light and dark sets; Windows' text colour in high contrast, whose pairs are Windows' own",
+        ["TextDisabled"] = "the edge of a disabled switch, which WCAG exempts",
+    };
 
     /// <summary>The WCAG contrast ratio of two opaque colours, 1 to 21.</summary>
     /// <param name="a">One colour.</param>

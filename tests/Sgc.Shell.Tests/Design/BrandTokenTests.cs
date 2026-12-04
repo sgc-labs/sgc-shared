@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using Sgc.Shell.Design;
 using Sgc.TestSupport;
 
@@ -39,6 +40,54 @@ public sealed partial class BrandTokenTests
             if (ratio < p.Minimum) { weak.Add($"{p.Foreground} on {p.Background} ({p.Use}): {ratio:0.00}, needs {p.Minimum}"); }
         }
         Assert.Empty(weak);
+    });
+
+    [GeneratedRegex(@"(?:(?:BorderBrush|Stroke)=""|Property=""(?:BorderBrush|Stroke)"" Value="")\{DynamicResource Brand\.(?<key>[A-Za-z]+)\}|<Border [^>]*Height=""[0-9]"" Background=""\{DynamicResource Brand\.(?<key>[A-Za-z]+)\}")]
+    private static partial Regex LineToken();
+
+    [Fact]
+    public void EveryEdgeOrLineAStyleDrawsIsCheckedForContrastOrSaysWhyNot() => Sta.Run(() =>
+    {
+        // an edge drawn in a token that no pairing checks would pass the contrast test however faint it was: each one is checked, or the reason it need not be is written down
+        string[] lines = [.. LineToken().Matches(Source("BrandStyles.xaml")).Select(m => m.Groups["key"].Value).Distinct(StringComparer.Ordinal)];
+        Assert.Contains("Border", lines);
+        Assert.Contains("BorderControl", lines);
+        Assert.Contains("Hairline", lines);
+        HashSet<string> checkedAsShapes = [.. BrandContrast.Pairings.Where(p => p.Minimum >= BrandContrast.Shape).Select(p => p.Foreground)];
+        Assert.All(lines, token => Assert.True(checkedAsShapes.Contains(token) || BrandContrast.UncheckedLines.ContainsKey(token),
+            $"Brand.{token} is drawn as an edge or a line, and no pairing checks it and BrandContrast.UncheckedLines does not say why it need not be"));
+        Assert.All(BrandContrast.UncheckedLines.Keys, token => Assert.False(checkedAsShapes.Contains(token), $"Brand.{token} is checked by a pairing and said not to be"));
+    });
+
+    public static TheoryData<BrandMode> AllSets => new() { BrandMode.Light, BrandMode.Dark, BrandMode.HighContrast };
+
+    [Theory]
+    [MemberData(nameof(AllSets))]
+    public void TheProgressBarsFillStandsOutFromItsTrackAndTheTrackFromTheWindowAsDrawn(BrandMode mode) => Sta.Run(() =>
+    {
+        // the pixels, not the tokens: what the fill meets at its end is the track, and where the bar ends is the track's edge on the window (WCAG 2.2, 1.4.11: 3 to 1)
+        ProgressBar bar = new() { Width = 200, Value = 0.5 };
+        Border host = new() { Padding = new Thickness(10), Child = bar, SnapsToDevicePixels = true };
+        if (mode == BrandMode.HighContrast)
+        {
+            host.Resources[SystemColors.WindowColorKey] = Colors.Black;   // a stand-in for Windows' "High contrast black"
+            host.Resources[SystemColors.WindowTextColorKey] = Colors.White;
+            host.Resources[SystemColors.HighlightColorKey] = Color.FromRgb(0x1A, 0xEB, 0xFF);
+        }
+        BrandTheme.Use(host, mode);
+        host.SetResourceReference(Border.BackgroundProperty, "Brand.Window");
+        bar.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.ProgressBar");
+        host.Measure(new Size(220, 100));
+        host.Arrange(new Rect(host.DesiredSize));
+        host.UpdateLayout();
+        Assert.Equal(8, bar.ActualHeight);
+        RenderTargetBitmap picture = new(220, (int)host.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+        picture.Render(host);
+        Looks.Pixels px = new(picture);
+        Color fill = px.At(107, 14), track = px.At(113, 14), edge = px.At(160, 10), window = px.At(160, 5);
+        Assert.True(BrandContrast.Ratio(fill, track) >= BrandContrast.Shape, $"{mode}: the fill's end {fill} on the track {track}: {BrandContrast.Ratio(fill, track):0.00}");
+        Assert.True(BrandContrast.Ratio(edge, window) >= BrandContrast.Shape, $"{mode}: the track's edge {edge} on the window {window}: {BrandContrast.Ratio(edge, window):0.00}");
+        Assert.NotEqual(track, edge);   // the samples are where they are meant to be: inside the track, and on its edge
     });
 
     [Fact]

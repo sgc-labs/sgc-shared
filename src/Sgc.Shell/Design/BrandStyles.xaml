@@ -528,7 +528,9 @@
         </Setter>
     </Style>
 
-    <!-- ===== progress bar: the gate's blue-to-orange fills as the work goes ===== -->
+    <!-- ===== progress bar: the gate's blue-to-orange fills as the work goes =====
+         How far it has gone is information, so both of its edges have 3 to 1 (WCAG 2.2, 1.4.11): the fill on a card-coloured track (the brand blue and orange
+         have under 3 to 1 on the sunken Well in the light set), and the track's end on the window in a control's edge colour (Border, the cards' edge, is too faint). -->
     <Style x:Key="Brand.Style.ProgressBar" TargetType="ProgressBar">
         <Setter Property="Height" Value="8" />
         <Setter Property="Minimum" Value="0" />
@@ -537,7 +539,7 @@
             <Setter.Value>
                 <ControlTemplate TargetType="ProgressBar">
                     <Grid>
-                        <Border x:Name="PART_Track" Background="{DynamicResource Brand.Well}" BorderBrush="{DynamicResource Brand.Border}" BorderThickness="1" CornerRadius="4" />
+                        <Border x:Name="PART_Track" Background="{DynamicResource Brand.Card}" BorderBrush="{DynamicResource Brand.BorderControl}" BorderThickness="1" CornerRadius="4" />
                         <Border x:Name="PART_Indicator" HorizontalAlignment="Left" Background="{DynamicResource Brand.Hairline}" CornerRadius="4" />
                     </Grid>
                 </ControlTemplate>
