@@ -7,7 +7,7 @@ using Microsoft.Win32.SafeHandles;
 namespace Sgc.Core;
 
 /// <summary>
-/// MidwaySafeFs from tools\ChappaaiAdmin.ps1: file and folder work for code that runs elevated or as a
+/// ChappaaiSafeFs from tools\ChappaaiAdmin.ps1: file and folder work for code that runs elevated or as a
 /// service, on paths another account can change (security invariant 2). A link (junction, symbolic
 /// link or mount point) is never followed: a root is opened by path once, and refused if it is a
 /// link or if a link is anywhere above it; everything inside is opened by name relative to its

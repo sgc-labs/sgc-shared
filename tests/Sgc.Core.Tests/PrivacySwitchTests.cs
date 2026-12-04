@@ -7,7 +7,7 @@ namespace Sgc.Core.Tests;
 
 /// <summary>
 /// The one privacy switch (issue #163): "Keep history and logs". With it off a run writes no history, outage or log file; the delete
-/// offer lists and removes only Midway's own files; the widget (Chappaai.ps1) and the library name the same files (that is checked by Midway's tests, MidwayPrivacyTests). Every test works in a
+/// offer lists and removes only Midway's own files; the widget (Chappaai.ps1) and the library name the same files (that is checked by Midway's tests, ChappaaiPrivacyTests). Every test works in a
 /// folder of its own under the temp folder, never in %APPDATA%.
 /// </summary>
 public sealed class PrivacySwitchTests : IDisposable

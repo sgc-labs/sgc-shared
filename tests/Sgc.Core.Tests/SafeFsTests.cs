@@ -4,7 +4,7 @@ using System.Text;
 
 namespace Sgc.Core.Tests;
 
-/// <summary>MidwaySafeFs: handle-based work that never follows a link. Every test works in a folder of its own.</summary>
+/// <summary>ChappaaiSafeFs: handle-based work that never follows a link. Every test works in a folder of its own.</summary>
 public sealed class SafeFsTests
 {
     private static string OwnerSddl(string inherit, string rights = "FA")

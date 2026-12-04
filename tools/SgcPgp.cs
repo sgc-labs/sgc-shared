@@ -13,7 +13,7 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 
-public static class MidwayPgp {
+public static class SgcPgp {
     sealed class Packet { public int Tag; public byte[] Body; }
 
     sealed class Key {

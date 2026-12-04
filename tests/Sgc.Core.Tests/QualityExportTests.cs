@@ -143,7 +143,7 @@ public sealed class QualityExportTests : IDisposable
             "2026-11-19,5000000000,1000000000,,,\r\n" +
             "2026-11-20,1,2,,,\r\n",
             QualityExport.DailyCsv(days, Outages(), false, NowUtc, Zone));
-        Assert.Equal(QualityExport.MidwayDailyHeader + "\r\n", QualityExport.DailyCsv(days, Outages(), true, NowUtc, Zone));   // Midway's needs the relay's six
+        Assert.Equal(QualityExport.ChappaaiDailyHeader + "\r\n", QualityExport.DailyCsv(days, Outages(), true, NowUtc, Zone));   // Midway's needs the relay's six
     }
 
     [Fact]

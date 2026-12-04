@@ -29,7 +29,7 @@ public static partial class QualityExport
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
     /// <summary>The daily file's columns in Midway (with the Tor relay's).</summary>
-    public const string MidwayDailyHeader = "date,pc_download_bytes,pc_upload_bytes,tor_in_bytes,tor_out_bytes,most_clients,most_relays,average_latency_ms,loss_percent,outage_minutes";
+    public const string ChappaaiDailyHeader = "date,pc_download_bytes,pc_upload_bytes,tor_in_bytes,tor_out_bytes,most_clients,most_relays,average_latency_ms,loss_percent,outage_minutes";
 
     /// <summary>The daily file's columns in MALP (no relay).</summary>
     public const string MalpDailyHeader = "date,pc_download_bytes,pc_upload_bytes,average_latency_ms,loss_percent,outage_minutes";
@@ -90,7 +90,7 @@ public static partial class QualityExport
         TimeZoneInfo z = zone ?? TimeZoneInfo.Local;
         long kept = nowUtc.AddDays(-30).Ticks;
         var sb = new StringBuilder();
-        sb.Append(relayColumns ? MidwayDailyHeader : MalpDailyHeader).Append("\r\n");
+        sb.Append(relayColumns ? ChappaaiDailyHeader : MalpDailyHeader).Append("\r\n");
         int needed = relayColumns ? 6 : 2;
         foreach (string k in days.Keys.Where(k => DayKey().IsMatch(k)).Order(StringComparer.Ordinal))
         {
