@@ -60,6 +60,7 @@ public static class ScrollAccess
             if (s_workAreaOf(window) is { } given) { KeepInView(window, given); }
             return;
         }
+        if (TestScreenOf?.Invoke(window) is { } stood) { KeepInView(window, stood); return; }
         if (OnScreenWorkArea(window) is { } area) { KeepInView(window, area); }
     }
 
@@ -72,6 +73,7 @@ public static class ScrollAccess
     {
         ArgumentNullException.ThrowIfNull(window);
         if (s_workAreaOf is not null) { return s_workAreaOf(window) ?? SystemParameters.WorkArea; }
+        if (TestScreenOf?.Invoke(window) is { } stood) { return stood; }
         return OnScreenWorkArea(window) ?? SystemParameters.WorkArea;
     }
 
@@ -106,6 +108,19 @@ public static class ScrollAccess
     /// <summary>For the tests: where the usable area of the screen is, so that a window can be tested at the bottom of a screen that is not there.</summary>
     [ThreadStatic]
     private static Func<Window, Rect?>? s_workAreaOf;
+
+    /// <summary>
+    /// For the tests: a screen that stands in for the real one, for the windows it answers for (null for the others, which are on the real one), set once by a test project. It is
+    /// what a window out of sight is on (a roomy screen, so that a window drawn whole is not held to the small real screen of the PC the tests run on), and, when the tests run on
+    /// the small screen of GitHub's runner emulated (<c>SGC_EMULATE_SMALL_SCREEN=1</c>), that screen. A made-up area on this thread (<see cref="UseWorkArea"/>) is stronger than it. Null in the product.
+    /// </summary>
+    internal static Func<Window, Rect?>? TestScreenOf { get; set; }
+
+    /// <summary>
+    /// For the tests: whether a made-up usable area (<see cref="UseWorkArea"/>) is in use on this thread. The size a window on a made-up screen can really reach is that screen's, which is the
+    /// tests' business, not the real screen's Windows limits it to (Sgc.TestSupport's ScreenLimits).
+    /// </summary>
+    internal static bool MadeUpWorkAreaInUse => s_workAreaOf is not null;
 
     /// <summary>Takes the usable area of the screen from <paramref name="workAreaOf"/> on this thread until the returned object is disposed.</summary>
     internal static IDisposable UseWorkArea(Func<Window, Rect?> workAreaOf)
