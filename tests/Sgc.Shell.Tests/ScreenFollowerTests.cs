@@ -703,7 +703,7 @@ public sealed class ScreenFollowerTests
     [Fact]
     public void TheTextSizeTheContentAndTheScreenChangingInOneSequenceNeverLeaveTheWindowOffItsScreenOrWithItsButtonCutOff() => Sta.Run(() =>
     {
-        // Grower (the text size) and KeepInView (the content, the place) both act on this window; every step ends with it inside the screen it is on
+        // the Size (the text size) and the Place (the content, the screen) both act on this window, a window of a fixed size like the main one; every step ends with it inside the screen it is on
         using IDisposable area = ScrollAccess.UseWorkArea(ScreenOf);
         Window w = Designed(Big.Left + 100, Big.Top + 700);   // low on the big screen
         ScrollAccess.FitToScreen(w);
@@ -722,7 +722,8 @@ public sealed class ScreenFollowerTests
             using (TextScale.Force(225))
             {
                 Check(Big, "225% on the big screen");
-                ((Border)scroll.Content).Height = 40;   // the content shrinks and grows: the window does not follow it (a fixed size)
+                ((Border)scroll.Content).Height = 40;   // the content shrinks: a window of a fixed size does not follow it (one as tall as its content does, in the next test)
+                Check(Big, "225% with less content");
                 using (Hold hold = new(w))   // dragged across, and dropped low on the small screen
                 {
                     w.Left = Small.Left + 30;
@@ -741,6 +742,91 @@ public sealed class ScreenFollowerTests
             }
             Assert.Equal(580, w.Height, 0.5);   // 100% is the design again, whichever screen it passed over
             Check(Big, "100% again");
+        }
+        w.Close();
+    });
+
+    [Fact]
+    public void AWindowAsTallAsItsContentFollowsTheTextSizeItsContentAndTheScreenInOneSequence() => Sta.Run(() =>
+    {
+        // #266: the windows that both grow with the text and are held to the screen (About, Settings, the setup notice, the confirm and progress windows) are as tall as
+        // what they hold. Here the text size widens it, a Learn more makes it taller after it is placed, and it is dragged to a smaller screen, in one sequence
+        using IDisposable area = ScrollAccess.UseWorkArea(ScreenOf);
+        Border content = new() { Height = 300, Width = 100 };
+        Button footer = new() { Content = "Close", Height = 30 };
+        ScrollViewer scroll = new() { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        Grid grid = new();
+        grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        Grid.SetRow(footer, 1);
+        grid.Children.Add(scroll);
+        grid.Children.Add(footer);
+        Window w = new()
+        {
+            Content = grid,
+            Width = 480,
+            MinWidth = 380,
+            SizeToContent = SizeToContent.Height,
+            WindowStartupLocation = WindowStartupLocation.Manual,
+            ShowActivated = false,
+            ShowInTaskbar = false,
+            Left = Big.Left + 100,
+            Top = Big.Bottom - 450,   // low on the big screen: it fits when it opens, and will not when it grows
+        };
+        TextScale.SetGrows(w, true);
+        ScrollAccess.FitToScreen(w);
+        double chrome = double.NaN;   // all but the content: the title bar, the frame and the button
+        void Check(Rect screen, string when)
+        {
+            Looks.Settle(w);
+            AssertInside(w, screen, when);
+            Rect foot = footer.TransformToAncestor(w).TransformBounds(new Rect(footer.RenderSize));
+            Assert.True(footer.IsVisible && foot.Bottom <= w.RenderSize.Height + 0.5, $"{when}: the button is cut off");
+            Assert.Equal(Math.Min(content.Height + chrome, screen.Height), w.ActualHeight, 1.0);   // as tall as what it holds, and never taller than the screen
+        }
+        using (TextScale.Force(100))
+        {
+            w.Show();
+            Looks.Settle(w);
+            chrome = w.ActualHeight - content.Height;
+            Check(Big, "opened low at 100%");
+            using (TextScale.Force(150))
+            {
+                Check(Big, "150% on the big screen");
+                Assert.Equal(480 * TextScale.GrowthFor(1.5), w.Width, 0.5);
+                double top = w.Top;
+                content.Height = 700;   // a Learn more opened: it grows past the foot of the screen
+                Check(Big, "grown at 150% on the big screen");
+                Assert.True(w.Top < top - 100, $"it was not moved up to keep its foot on the screen (top {w.Top}, was {top})");
+                using (Hold hold = new(w))   // dragged to the smaller screen and dropped low on it
+                {
+                    w.Left = Small.Left + 30;
+                    w.Top = Small.Bottom - 120;
+                    hold.LetGo();
+                }
+                Check(Small, "dropped low on the small screen, held to it");
+                Assert.Equal(Small.Height, w.MaxHeight, 3);
+                content.Height = 150;   // the Learn more closed
+                Check(Small, "shrunk on the small screen");
+                w.Top = Small.Bottom - w.ActualHeight - 10;   // put low on the same screen
+                double low = w.Top;
+                content.Height = 450;   // and opened again
+                Check(Small, "grown again on the small screen");
+                Assert.True(w.Top < low - 100, $"it was not moved up on the small screen (top {w.Top}, was {low})");
+                using (TextScale.Force(225))
+                {
+                    Check(Small, "225% on the small screen");
+                    Assert.Equal(480 * TextScale.GrowthFor(2.25), w.Width, 0.5);
+                    w.Left = Big.Left + 10;   // back to the big screen
+                    Check(Big, "225% back on the big screen");
+                    Assert.Equal(Big.Height, w.MaxHeight, 3);   // raised again
+                    content.Height = 1500;   // more than any screen holds
+                    Check(Big, "taller than the big screen at 225%");
+                    Assert.Equal(Big.Top, w.Top, 0.5);
+                }
+            }
+            Check(Big, "100% again");
+            Assert.Equal(480, w.Width, 0.5);
         }
         w.Close();
     });

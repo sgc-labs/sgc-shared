@@ -46,24 +46,6 @@ public static class ScrollAccess
     }
 
     /// <summary>
-    /// Moves a window up, if need be, so that all of it is in the usable area of the screen it is on: a window that sits low on the screen and grows
-    /// (it sizes itself to what it holds) would otherwise have its buttons below the bottom edge. A window that is not on any screen's usable area
-    /// at its top (one that is deliberately out of sight) is left where it is.
-    /// </summary>
-    /// <param name="window">The window.</param>
-    public static void KeepInView(Window window)
-    {
-        ArgumentNullException.ThrowIfNull(window);
-        if (!window.IsVisible) { return; }
-        if (s_workAreaOf is not null)
-        {
-            if (s_workAreaOf(window) is { } given) { KeepInView(window, given); }
-            return;
-        }
-        if (OnScreenWorkArea(window) is { } area) { KeepInView(window, area); }
-    }
-
-    /// <summary>
     /// The usable area of the screen a window is on, in the window's own units, or the main screen's while the window has none yet (it is not shown). For the
     /// code that sizes a window to the screen it is on, not to the main one.
     /// </summary>
@@ -120,7 +102,10 @@ public static class ScrollAccess
         public void Dispose() => undo();
     }
 
-    /// <summary>The same for a usable area given in the window's own units (device-independent pixels).</summary>
+    /// <summary>
+    /// The Place of the rule in <see cref="ScreenFollower"/>: moves a window up or left, if need be, so that all of it is in <paramref name="workArea"/> (in the window's own units,
+    /// device-independent pixels). A window that is not on the area at its top left (one that is deliberately out of sight) is left where it is.
+    /// </summary>
     /// <param name="window">The window.</param>
     /// <param name="workArea">The usable area of the screen.</param>
     internal static void KeepInView(Window window, Rect workArea)
