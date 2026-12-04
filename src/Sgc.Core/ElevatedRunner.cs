@@ -30,13 +30,19 @@ public interface IElevatedOperation
 /// </summary>
 public static class ElevatedRunner
 {
+    /// <summary>
+    /// What a failed run's sentences advise, in one place so every one of them names the same button: the app's About window has "Save a record for troubleshooting" (each app's tests check
+    /// that its About window has a button of that name).
+    /// </summary>
+    public const string TroubleshootingAdvice = "if it happens again, save a record for troubleshooting from About.";
+
     /// <summary>What the person is told, by outcome.</summary>
     public const string NotUnderstood = "That request was not understood, so nothing was changed.",
         PutBack = "Something went wrong, so the changes were put back. Try again.",
-        NotAllPutBack = "Something went wrong, and not every change could be put back. Try again; if it happens again, save a record for troubleshooting from About.",
+        NotAllPutBack = "Something went wrong, and not every change could be put back. Try again; " + TroubleshootingAdvice,
         Stopped = "It was stopped, so the changes were put back.",
-        StoppedNotAllPutBack = "It was stopped, and not every change could be put back. Try again; if it happens again, save a record for troubleshooting from About.",
-        CouldNotGoAhead = "It could not go ahead, so nothing was changed. Try again; if it happens again, save a record for troubleshooting from About.",
+        StoppedNotAllPutBack = "It was stopped, and not every change could be put back. Try again; " + TroubleshootingAdvice,
+        CouldNotGoAhead = "It could not go ahead, so nothing was changed. Try again; " + TroubleshootingAdvice,
         CouldNotFinish = "It could not be finished. Press the same button again to finish it.";
 
     /// <summary>Does the operation for a request.</summary>
