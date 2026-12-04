@@ -590,7 +590,9 @@
     <Style x:Key="Brand.Style.Disclosure" TargetType="Expander">
         <Setter Property="IsExpanded" Value="False" />
         <Setter Property="shell:ScrollAccess.RevealWhenOpened" Value="True" />
+        <!-- the header is the one stop and the one element a reader finds (see Disclosure): the expander around it takes the keyboard in no way -->
         <Setter Property="IsTabStop" Value="False" />
+        <Setter Property="Focusable" Value="False" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Expander">

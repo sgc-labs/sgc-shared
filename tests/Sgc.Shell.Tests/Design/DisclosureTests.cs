@@ -23,7 +23,7 @@ public sealed class DisclosureTests
     {
         public Rig()
         {
-            Expander = new Expander { Header = "Learn more", Content = new TextBlock { Text = "The rest of it." }, Margin = new Thickness(0, 0, 0, 8) };
+            Expander = new Disclosure { Header = "Learn more", Content = new TextBlock { Text = "The rest of it." }, Margin = new Thickness(0, 0, 0, 8) };
             AutomationProperties.SetName(Expander, "Learn more about this");
             Default = new Button { Content = "Set up", IsDefault = true };
             Default.Click += (_, _) => Pressed++;
@@ -100,9 +100,49 @@ public sealed class DisclosureTests
         Assert.DoesNotContain(tree, p => p.GetAutomationControlType() == AutomationControlType.Text && p.GetName() == "Learn more");   // the header's own text
         Assert.Single(tree, p => p.IsControlElement() && p.GetAutomationControlType() == AutomationControlType.Button && p.GetName() == "Learn more about this");   // one button of that name
         Assert.Single(tree, p => p.GetClassName() == nameof(DisclosureHeader));
-        // the expander itself is the group the header sits in (WPF makes its peer, and a style cannot replace it): issue #247 keeps that half
-        Assert.Contains(tree, p => p.GetAutomationControlType() == AutomationControlType.Group);
+        // the expander around the header is not a second thing to meet: not a control, not a stop, no name and no open and close of its own (issue #230)
+        AutomationPeer group = Assert.Single(tree, p => p.GetClassName() == nameof(Disclosure));
+        Assert.False(group.IsControlElement());
+        Assert.False(group.IsContentElement());
+        Assert.False(group.IsKeyboardFocusable());
+        Assert.Equal(string.Empty, group.GetName());
+        Assert.Null(group.GetPattern(PatternInterface.ExpandCollapse));
+        Assert.False(r.Expander.Focusable);
+        Assert.DoesNotContain(Looks.ControlView(r.Window), p => p.GetAutomationControlType() == AutomationControlType.Group && p.GetName() == "Learn more about this");
         r.Window.Close();
+    });
+
+    [Fact]
+    public void TheHeaderIsTheOnlyElementOfItsNameInTheTreeAScreenReaderWalksAndTheOnlyTabStop() => Sta.Run(() =>
+    {
+        Rig r = new();
+        List<AutomationPeer> view = Looks.ControlView(r.Window);
+        AutomationPeer one = Assert.Single(view, p => p.GetName() == "Learn more about this");
+        Assert.Equal(nameof(DisclosureHeader), one.GetClassName());
+        Assert.True(one.IsKeyboardFocusable());
+        _ = Assert.IsAssignableFrom<IExpandCollapseProvider>(one.GetPattern(PatternInterface.ExpandCollapse));
+        Assert.Single(Looks.RawView(r.Window), p => p.GetName() == "Learn more about this" && p.IsKeyboardFocusable());   // not even a hidden second one the keyboard could be on
+        List<IInputElement> stops = Looks.TabStops(r.Window);
+        _ = Assert.Single(stops, s => ReferenceEquals(s, r.Header) || (s is DependencyObject d && r.Expander.IsAncestorOf(d)));
+        Assert.DoesNotContain(r.Expander, stops);
+        r.Window.Close();
+    });
+
+    [Fact]
+    public void LearnMoreInTheProgressWindowIsOneButtonAndOneTabStop() => Sta.Run(() =>
+    {
+        ProgressWindow w = new();
+        Looks.ShowOutOfSight(w);
+        w.End(new Sgc.Core.ElevatedResult(false, Sgc.Core.ElevatedLauncher.NotProtected, true));
+        Looks.Settle(w);
+        Assert.True(w.AMore.IsVisible);
+        AutomationPeer one = Assert.Single(Looks.ControlView(w), p => p.GetName() == "Learn more");
+        Assert.Equal(AutomationControlType.Button, one.GetAutomationControlType());
+        Assert.True(one.IsKeyboardFocusable());
+        _ = Assert.IsAssignableFrom<IExpandCollapseProvider>(one.GetPattern(PatternInterface.ExpandCollapse));
+        Assert.Single(Looks.RawView(w), p => p.GetName() == "Learn more" && p.IsKeyboardFocusable());
+        _ = Assert.Single(Looks.TabStops(w), s => s is DependencyObject d && (ReferenceEquals(d, w.AMore) || w.AMore.IsAncestorOf(d)));
+        w.Close();
     });
 
     [Fact]
