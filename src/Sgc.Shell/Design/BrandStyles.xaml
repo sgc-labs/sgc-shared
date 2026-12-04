@@ -98,6 +98,19 @@
         </Setter>
     </Style>
 
+    <!-- the ring for the info glyph: round, and close around the drawn circle (32 of the glyph's 44, 2 outside it) at every text size, not around its whole touch target -->
+    <Style x:Key="Brand.Style.FocusVisual.Round">
+        <Setter Property="Control.Template">
+            <Setter.Value>
+                <ControlTemplate>
+                    <Grid shell:TextScale.Zoom="True" IsHitTestVisible="False">
+                        <Ellipse Margin="4" Stroke="{DynamicResource Brand.Focus}" StrokeThickness="2" SnapsToDevicePixels="True" />
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- the same ring on the dark band: the band is dark in every set, and the light set's ring (a dark blue) has only 2.9 to 1 on it -->
     <Style x:Key="Brand.Style.FocusVisual.OnHeader">
         <Setter Property="Control.Template">
@@ -204,9 +217,12 @@
 
     <Style x:Key="Brand.Style.Button.QuietDanger" TargetType="Button" BasedOn="{StaticResource Brand.Style.Button.Quiet}">
         <Setter Property="Foreground" Value="{DynamicResource Brand.DangerText}" />
+        <!-- an outline in the danger colour (Windows' text colour in high contrast), so what sets Remove apart is a shape as well as a colour -->
+        <Setter Property="BorderBrush" Value="{DynamicResource Brand.DangerText}" />
         <Style.Triggers>
             <Trigger Property="IsEnabled" Value="False">
                 <Setter Property="Foreground" Value="{DynamicResource Brand.TextDisabled}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource Brand.Border}" />
             </Trigger>
         </Style.Triggers>
     </Style>
@@ -293,7 +309,7 @@
                             <DockPanel LastChildFill="True">
                                 <ContentPresenter x:Name="AMark" DockPanel.Dock="Left" Content="{TemplateBinding Mark}" Width="36" Height="36" Margin="0,0,14,0" VerticalAlignment="Center"
                                                   shell:TextScale.Zoom="True" />
-                                <TextBlock Text="{TemplateBinding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                <TextBlock x:Name="AName" Text="{TemplateBinding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                            FontFamily="{StaticResource Brand.Font.Display}" FontWeight="SemiBold" shell:TextScale.FontSize="19"
                                            Foreground="{DynamicResource Brand.HeaderText}" AutomationProperties.HeadingLevel="Level1" />
                             </DockPanel>
@@ -301,6 +317,11 @@
                         </shell:EdgeRow>
                         <Border Grid.Row="1" Height="3" Background="{DynamicResource Brand.Hairline}" />
                     </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="ShowName" Value="False">
+                            <Setter TargetName="AName" Property="Visibility" Value="Collapsed" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
@@ -331,7 +352,7 @@
                         </Canvas>
                         <StackPanel Margin="28,32,28,28" HorizontalAlignment="Center">
                             <ContentPresenter Content="{TemplateBinding Mark}" Width="96" Height="96" HorizontalAlignment="Center" shell:TextScale.Zoom="True" />
-                            <TextBlock Text="{TemplateBinding Title}" Margin="0,16,0,0" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"
+                            <TextBlock x:Name="AName" Text="{TemplateBinding Title}" Margin="0,16,0,0" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"
                                        FontFamily="{StaticResource Brand.Font.Display}" FontWeight="SemiBold" shell:TextScale.FontSize="24"
                                        Foreground="{DynamicResource Brand.HeaderText}" AutomationProperties.HeadingLevel="Level1" />
                             <ContentPresenter Content="{TemplateBinding Actions}" Margin="0,4,0,0" HorizontalAlignment="Center" TextElement.Foreground="{DynamicResource Brand.HeaderMuted}"
@@ -339,6 +360,11 @@
                         </StackPanel>
                         <Border Grid.Row="1" Height="3" Background="{DynamicResource Brand.Hairline}" />
                     </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="ShowName" Value="False">
+                            <Setter TargetName="AName" Property="Visibility" Value="Collapsed" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
@@ -615,18 +641,19 @@
 
     <!-- ===== info glyph: a small round "i" (a cross while its note is open) that shows or hides the note beside it. An InfoGlyphButton, so the keyboard and a screen reader can use it ===== -->
     <Style x:Key="Brand.Style.InfoGlyph" TargetType="ToggleButton">
-        <Setter Property="FocusVisualStyle" Value="{StaticResource Brand.Style.FocusVisual}" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource Brand.Style.FocusVisual.Round}" />
         <Setter Property="Foreground" Value="{DynamicResource Brand.TextSecondary}" />
-        <!-- 32 at 100 percent text size and in proportion to the text above it (its inside is zoomed by the same factor, so it is never cut off by its own edge) -->
-        <Setter Property="shell:TextScale.Width" Value="32" />
+        <!-- the touch target is 44 at 100 percent text size and in proportion to the text above it (its inside is zoomed by the same factor, so it is never cut off
+             by its own edge); the circle drawn in it is 32 of that, the rest being a clear margin that still takes a press -->
+        <Setter Property="shell:TextScale.Width" Value="44" />
         <Setter Property="Height" Value="{Binding Width, RelativeSource={RelativeSource Self}}" />
         <Setter Property="VerticalAlignment" Value="Center" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ToggleButton">
                     <Grid Background="Transparent" shell:TextScale.Zoom="True">
-                        <Ellipse x:Name="APlate" Fill="Transparent" />
-                        <Ellipse x:Name="ARing" Stroke="{DynamicResource Brand.Ring}" StrokeThickness="0" />
+                        <Ellipse x:Name="APlate" Fill="Transparent" Margin="6" />
+                        <Ellipse x:Name="ARing" Stroke="{DynamicResource Brand.Ring}" StrokeThickness="0" Margin="6" />
                         <TextBlock x:Name="AIcon" Text="&#xE946;" FontFamily="{StaticResource Brand.Font.Icon}" FontSize="16" Foreground="{TemplateBinding Foreground}"
                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Grid>

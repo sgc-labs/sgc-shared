@@ -48,6 +48,14 @@ public static class BrandTitleBar
         return new Undo(() => (s_supported, s_set) = (supported, set));
     }
 
+    /// <summary>For the tests: takes this Windows as one that cannot colour a title bar (Windows 10), on this thread, until the returned object is disposed.</summary>
+    internal static IDisposable PretendOlderWindows()
+    {
+        bool? supported = s_supported;
+        s_supported = false;
+        return new Undo(() => s_supported = supported);
+    }
+
     internal const int AttributeUseImmersiveDarkMode = UseImmersiveDarkMode;
 
     internal const int AttributeBorderColor = BorderColor;

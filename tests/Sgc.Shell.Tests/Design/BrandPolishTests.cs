@@ -51,8 +51,6 @@ public sealed class BrandPolishTests
     [InlineData("Brand.Style.Button.Quiet", BrandMode.Light, false)]
     [InlineData("Brand.Style.Button.Quiet", BrandMode.Dark, false)]
     [InlineData("Brand.Style.Button.Quiet", BrandMode.HighContrast, true)]
-    [InlineData("Brand.Style.Button.QuietDanger", BrandMode.Light, false)]
-    [InlineData("Brand.Style.Button.QuietDanger", BrandMode.HighContrast, true)]
     [InlineData("Brand.Style.Button.Header", BrandMode.Light, false)]
     [InlineData("Brand.Style.Button.Header", BrandMode.Dark, false)]
     [InlineData("Brand.Style.Button.Header", BrandMode.HighContrast, true)]
@@ -65,6 +63,106 @@ public sealed class BrandPolishTests
         if (edge) { Assert.Equal(SystemColors.WindowTextColor, border.Color); }
         else { Assert.Equal(Colors.Transparent, border.Color); }
     });
+
+    // ---- a removal button is told apart by an outline, not by its colour alone (#261) ----
+
+    [Theory]
+    [InlineData(BrandMode.Light)]
+    [InlineData(BrandMode.Dark)]
+    [InlineData(BrandMode.HighContrast)]
+    public void ARemovalButtonHasAnOutlineInItsLabelColourInEverySetAndWindowsTextColourInHighContrast(BrandMode mode) => Sta.Run(() =>
+    {
+        Button button = new() { Content = "Remove" };
+        button.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Button.QuietDanger");
+        Border host = Host(mode, 300, button);
+        Assert.Equal(1, button.BorderThickness.Left);
+        SolidColorBrush edge = Assert.IsType<SolidColorBrush>(button.BorderBrush);
+        SolidColorBrush label = Assert.IsType<SolidColorBrush>(button.Foreground);
+        SolidColorBrush window = Assert.IsType<SolidColorBrush>(host.FindResource("Brand.Window"));
+        Assert.Equal(label.Color, edge.Color);
+        Assert.NotEqual(Colors.Transparent, edge.Color);
+        if (mode == BrandMode.HighContrast) { Assert.Equal(SystemColors.WindowTextColor, edge.Color); }   // Windows' colour, not the design's red
+        else { Assert.True(BrandContrast.Ratio(edge.Color, window.Color) >= BrandContrast.Shape, $"{mode}: the outline {edge.Color} on the window {window.Color}"); }
+        // a quiet button that is not a removal one keeps no outline in light and dark, so the outline is what sets removal apart
+        Button quiet = new() { Content = "Quiet" };
+        quiet.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Button.Quiet");
+        _ = Host(mode, 300, quiet);
+        if (mode != BrandMode.HighContrast) { Assert.NotEqual(((SolidColorBrush)quiet.BorderBrush).Color, edge.Color); }
+    });
+
+    [Fact]
+    public void ADisabledRemovalButtonLosesItsOutlineColourWithItsLabel() => Sta.Run(() =>
+    {
+        Button button = new() { Content = "Remove", IsEnabled = false };
+        button.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Button.QuietDanger");
+        Border host = Host(BrandMode.Light, 300, button);
+        Assert.Equal(((SolidColorBrush)host.FindResource("Brand.TextDisabled")).Color, ((SolidColorBrush)button.Foreground).Color);
+        Assert.Equal(((SolidColorBrush)host.FindResource("Brand.Border")).Color, ((SolidColorBrush)button.BorderBrush).Color);
+    });
+
+    // ---- the info glyph has a 44 pixel touch target around the 32 pixel circle it draws (#243) ----
+
+    [Theory]
+    [InlineData(100)]
+    [InlineData(150)]
+    [InlineData(225)]
+    public void TheInfoGlyphTakesAPressWithin44PixelsAtOneHundredPercentAndDrawsItsCircleAt32(int percent) => Sta.Run(() =>
+    {
+        using (TextScale.Force(percent))
+        {
+            double scale = percent / 100.0;
+            InfoGlyphButton glyph = new();
+            glyph.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.InfoGlyph");
+            _ = Host(BrandMode.Light, 300, glyph);
+            Assert.Equal(44 * scale, glyph.ActualWidth, 1);
+            Assert.Equal(44 * scale, glyph.ActualHeight, 1);   // the hit area is square and at least 44 at 100 percent
+            System.Windows.Shapes.Ellipse circle = Find<System.Windows.Shapes.Ellipse>(glyph) ?? throw new InvalidOperationException(Dump(glyph));
+            Rect drawn = circle.TransformToAncestor(glyph).TransformBounds(new Rect(circle.RenderSize));
+            Assert.Equal(32 * scale, drawn.Width, 1);          // the circle is the size it always was
+            Assert.Equal(32 * scale, drawn.Height, 1);
+            // a press in the margin outside the circle but inside 44 lands on the glyph; one outside the 44 does not
+            double edge = (44 * scale - 32 * scale) / 4;
+            Assert.True(HitTest(glyph, new Point(edge, glyph.ActualHeight / 2)), "a press in the margin misses the glyph");
+            Assert.False(HitTest(glyph, new Point(glyph.ActualWidth + 2, glyph.ActualHeight / 2)), "a press outside the target hits the glyph");
+        }
+    });
+
+    [Theory]
+    [InlineData(BrandMode.Light, 100)]
+    [InlineData(BrandMode.Dark, 225)]
+    [InlineData(BrandMode.HighContrast, 150)]
+    public void TheInfoGlyphsKeyboardRingIsRoundAndHugsTheDrawnCircleAtEveryTextSize(BrandMode mode, int percent) => Sta.Run(() =>
+    {
+        using (TextScale.Force(percent))
+        {
+            double scale = percent / 100.0;
+            InfoGlyphButton glyph = new();
+            glyph.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.InfoGlyph");
+            Border host = Host(mode, 300, glyph);
+            Style ring = Assert.IsType<Style>(glyph.FocusVisualStyle);
+            Assert.Same(host.FindResource("Brand.Style.FocusVisual.Round"), ring);
+            Control adorned = new() { Template = (ControlTemplate)ring.Setters.OfType<Setter>().Single(t => t.Property == Control.TemplateProperty).Value, Width = glyph.ActualWidth, Height = glyph.ActualHeight };
+            host.Child = adorned;
+            host.Measure(new Size(300, 800));
+            host.Arrange(new Rect(0, 0, 300, 800));
+            host.UpdateLayout();
+            System.Windows.Shapes.Ellipse line = Find<System.Windows.Shapes.Ellipse>(adorned) ?? throw new InvalidOperationException(Dump(adorned));
+            Rect drawn = line.TransformToAncestor(adorned).TransformBounds(new Rect(line.RenderSize));
+            Assert.Equal(36 * scale, drawn.Width, 1);        // the 32 circle and 2 clear around it, not the 44 target
+            Assert.Equal(36 * scale, drawn.Height, 1);
+            SolidColorBrush stroke = Assert.IsType<SolidColorBrush>(line.Stroke);
+            SolidColorBrush window = Assert.IsType<SolidColorBrush>(host.FindResource("Brand.Window"));
+            if (mode == BrandMode.HighContrast) { Assert.Equal(SystemColors.HighlightColor, stroke.Color); }   // Windows' own focus colour
+            else { Assert.True(BrandContrast.Ratio(stroke.Color, window.Color) >= BrandContrast.Shape, $"{mode}: the ring {stroke.Color} on the window {window.Color}"); }
+        }
+    });
+
+    private static bool HitTest(UIElement element, Point at)
+    {
+        HitTestResult? result = VisualTreeHelper.HitTest(element, at);
+        for (DependencyObject? n = result?.VisualHit; n is not null; n = VisualTreeHelper.GetParent(n)) { if (ReferenceEquals(n, element)) { return true; } }
+        return false;
+    }
 
     [Fact]
     public void TheKeyboardRingOnTheDarkBandIsTheLightOneAndEveryOtherButtonKeepsItsOwn() => Sta.Run(() =>
