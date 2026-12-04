@@ -1,0 +1,83 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 SGC Labs contributors
+# Sgc-CheckGate.ps1 - the pieces of tests\check.ps1 that make "nothing reaches main unless the full check passed on that commit" (issue #322), as
+# functions check.ps1 dot-sources and tests\Test-PushGate.ps1 tests. Windows PowerShell 5.1. Nothing here runs by itself.
+# The stamp is the file <git common dir>\sgc-check\passed\<full commit id>; .githooks\pre-push looks for it, so a pass in any worktree counts for that commit.
+
+function Get-CheckCommon([string]$Repo) {
+    $c = (& git -C $Repo rev-parse --path-format=absolute --git-common-dir 2>$null | Select-Object -First 1)
+    if (-not $c) { return $null }
+    return (([string]$c).Trim() -replace '/', '\')
+}
+
+# the state of the working tree: HEAD, and every uncommitted or untracked-but-not-ignored change
+function Get-TreeState([string]$Repo) {
+    $head = [string](& git -C $Repo rev-parse HEAD 2>$null | Select-Object -First 1)
+    $dirty = @(& git -C $Repo status --porcelain --untracked-files=normal 2>$null | ForEach-Object { [string]$_ })
+    return [pscustomobject]@{ Head = $head.Trim(); Dirty = $dirty }
+}
+
+# says why a pass stamp must not be written, or '' when it may be
+function Get-StampRefusal($Switches, [int]$Fail, $Start, $End) {
+    if ($Fail -gt 0) { return "$Fail step(s) failed" }
+    $missing = @(@('Ps', 'Publish') | Where-Object { -not $Switches[$_] })
+    if ($missing.Count) { return 'not run with -' + ($missing -join ' and -') }
+    foreach ($s in 'Quick', 'NoSmoke') { if ($Switches[$s]) { return "run with -$s" } }
+    if (-not $Start.Head) { return 'no commit to stamp' }
+    if ($Start.Dirty.Count) { return 'the tree had uncommitted or untracked changes at the start (' + $Start.Dirty[0].Trim() + ')' }
+    if ($End.Dirty.Count) { return 'the tree had uncommitted or untracked changes at the end (' + $End.Dirty[0].Trim() + ')' }
+    if ($Start.Head -ne $End.Head) { return 'HEAD changed during the run' }
+    return ''
+}
+
+# writes the stamp when it may be written; returns the path, or $null (a stamp of an earlier pass on the same commit is removed then: it no longer holds)
+function Save-PassStamp([string]$Common, $Switches, [int]$Fail, $Start, $End, [datetime]$StartedAt, [string]$Counts) {
+    $file = Join-Path $Common ('sgc-check\passed\' + $Start.Head)
+    $why = Get-StampRefusal $Switches $Fail $Start $End
+    if ($why) {
+        if ($Start.Head -and ($Switches['Ps'] -and $Switches['Publish'] -and -not $Switches['Quick'] -and -not $Switches['NoSmoke']) -and (Test-Path -LiteralPath $file)) { Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue }
+        $script:StampRefusal = $why
+        return $null
+    }
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $file) | Out-Null
+    $on = @('Ps', 'Publish', 'Pack', 'EmulateAll' | Where-Object { $Switches[$_] }) -join ' '
+    $text = "commit: $($Start.Head)`nswitches: $on`nstarted: $($StartedAt.ToString('s'))`nfinished: $((Get-Date).ToString('s'))`nworktree: $($Switches['Repo'])`n$Counts`n"
+    $tmp = $file + '.tmp'
+    [IO.File]::WriteAllText($tmp, $text)
+    Move-Item -LiteralPath $tmp -Destination $file -Force
+    return $file
+}
+
+# the machine-wide lock: one full check at a time (two at once made the smoke run fail: Puddle Jumper allows one copy per account).
+# Returns the held mutex, or $null after $TimeoutSeconds. The holder's worktree is written to <common>\sgc-check\lock-holder.txt and said once while waiting.
+function Enter-CheckLock([string]$Common, [string]$Repo, [string]$Name = 'Global\SgcLabsFullCheck', [int]$TimeoutSeconds = 2700, [scriptblock]$Say = { param($t) Write-Host $t }) {
+    $created = $false
+    $m = New-Object System.Threading.Mutex($false, $Name, [ref]$created)
+    $holderFile = if ($Common) { Join-Path $Common 'sgc-check\lock-holder.txt' } else { $null }
+    $told = $false
+    $deadline = [datetime]::UtcNow.AddSeconds($TimeoutSeconds)
+    while ($true) {
+        $got = $false
+        try { $got = $m.WaitOne(1000) } catch [System.Threading.AbandonedMutexException] { $got = $true }   # the holder died: the lock is ours
+        if ($got) {
+            if ($holderFile) {
+                try { New-Item -ItemType Directory -Force -Path (Split-Path -Parent $holderFile) | Out-Null; [IO.File]::WriteAllText($holderFile, "$Repo`npid $PID`nsince $((Get-Date).ToString('s'))`n") } catch { }
+            }
+            return $m
+        }
+        if (-not $told) {
+            $told = $true
+            $who = if ($holderFile -and (Test-Path -LiteralPath $holderFile)) { (Get-Content -LiteralPath $holderFile -TotalCount 1) } else { 'another worktree' }
+            & $Say "waiting for the full check running in $who (one at a time on this PC; gives up after $([math]::Round($TimeoutSeconds / 60)) minutes)"
+        }
+        if ([datetime]::UtcNow -ge $deadline) { $m.Dispose(); return $null }
+    }
+}
+
+function Exit-CheckLock($Mutex, [string]$Common) {
+    if (-not $Mutex) { return }
+    $holderFile = if ($Common) { Join-Path $Common 'sgc-check\lock-holder.txt' } else { $null }
+    if ($holderFile) { Remove-Item -LiteralPath $holderFile -Force -ErrorAction SilentlyContinue }
+    try { $Mutex.ReleaseMutex() } catch { }
+    $Mutex.Dispose()
+}
