@@ -3,7 +3,9 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO.Pipes;
+using System.Runtime.InteropServices;
 using System.Text.Json;
+using Microsoft.Win32.SafeHandles;
 
 namespace Sgc.Core;
 
@@ -16,7 +18,7 @@ public interface IHelperStarter
 
     /// <summary>
     /// The process id of the helper that <see cref="StartAsync"/> started, when Windows gave it (null otherwise, and by default). With it the app
-    /// knows exactly which process may connect to the pipe, whatever else Windows will or will not say about it.
+    /// knows exactly which process may connect to the pipe, whatever else Windows will or will not say about it; without it no request is sent.
     /// </summary>
     int? StartedProcessId => null;
 }
@@ -25,10 +27,16 @@ public interface IHelperStarter
 /// <param name="keepSupportLog">False when the helper must write no support log this run (the person turned logs off in Settings, issue #202).</param>
 public sealed class RunAsHelperStarter(bool keepSupportLog = true) : IHelperStarter, IDisposable
 {
-    private Process? _process;
+    /// <summary>The only rights the app keeps on the started process: query-limited information (what its checks of the helper read) and synchronise (#291).</summary>
+    internal const uint HeldRights = 0x1000 | 0x100000;
+
+    private SafeProcessHandle? _held;
 
     /// <inheritdoc />
     public int? StartedProcessId { get; private set; }
+
+    /// <summary>The app's own handle to the started process, with <see cref="HeldRights"/> alone; null when there is none.</summary>
+    internal SafeProcessHandle? Held => _held;
 
     /// <inheritdoc />
     public Task<bool> StartAsync(string exePath, string pipeName, string operation, CancellationToken cancel)
@@ -39,9 +47,10 @@ public sealed class RunAsHelperStarter(bool keepSupportLog = true) : IHelperStar
         {
             try
             {
-                _process = Process.Start(start);   // kept open until the run is over, so the id cannot be given to another program meanwhile
-                StartedProcessId = ProcessIdOf(_process);
-                return _process is not null;
+                Process? process = Process.Start(start);
+                bool started = process is not null;
+                Hold(process);
+                return started;
             }
             catch (Win32Exception e) when (e.NativeErrorCode == 1223)   // ERROR_CANCELLED: the person said no
             {
@@ -50,17 +59,57 @@ public sealed class RunAsHelperStarter(bool keepSupportLog = true) : IHelperStar
         }, CancellationToken.None);
     }
 
-    private static int? ProcessIdOf(Process? process)
+    /// <summary>
+    /// Keeps the started process open, so its id cannot be given to another program until the run is over, but only with <see cref="HeldRights"/>:
+    /// any program of the person's can copy a handle the app holds, and the one Windows gave may carry rights to end the process or write into it.
+    /// The id is read from the narrowed handle. When narrowing fails there is no id, and the app answers nobody (it fails closed). The process given
+    /// is disposed either way; this is the seam a test starts a harmless process through.
+    /// </summary>
+    internal void Hold(Process? process)
     {
-        try { return process?.Id; }
-        catch (Exception e) when (e is InvalidOperationException or Win32Exception or NotSupportedException) { return null; }   // Windows gave no readable handle: the program's file is checked instead
+        using (process)
+        {
+            _held?.Dispose();
+            _held = null;
+            StartedProcessId = null;
+            if (process is null) { return; }
+            try
+            {
+                if (!NativeMethods.DuplicateHandle(NativeMethods.GetCurrentProcess(), process.SafeHandle, NativeMethods.GetCurrentProcess(), out SafeProcessHandle held, HeldRights, false, 0))
+                {
+                    held.Dispose();
+                    return;
+                }
+                int id = NativeMethods.GetProcessId(held);
+                if (id <= 0) { held.Dispose(); return; }   // Windows gave no id: nothing is sent to whoever connects
+                _held = held;
+                StartedProcessId = id;
+            }
+            catch (Exception e) when (e is InvalidOperationException or Win32Exception or NotSupportedException) { }   // Windows gave no handle .NET can use: no id
+        }
     }
 
     /// <summary>Lets go of the process (the helper itself is not touched).</summary>
     public void Dispose()
     {
-        _process?.Dispose();
-        _process = null;
+        _held?.Dispose();
+        _held = null;
+    }
+
+    private static class NativeMethods
+    {
+        [DllImport("kernel32.dll", ExactSpelling = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        internal static extern IntPtr GetCurrentProcess();
+
+        [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool DuplicateHandle(IntPtr sourceProcess, SafeProcessHandle source, IntPtr targetProcess, out SafeProcessHandle target, uint access, [MarshalAs(UnmanagedType.Bool)] bool inherit, uint options);
+
+        [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        internal static extern int GetProcessId(SafeProcessHandle process);
     }
 
     /// <summary>
@@ -172,6 +221,7 @@ public static class ElevatedLauncher
         string name = ElevatedPipe.NewName();
         await using NamedPipeServerStream pipe = ElevatedPipe.CreateServer(name);
         if (!await starter.StartAsync(helperExe, name, operation, cancel).ConfigureAwait(false)) { return new ElevatedOutcome(new ElevatedResult(false, NothingChanged, Undone: true), Declined: true); }
+        if (starter.StartedProcessId is not { } startedId) { return Failed(NoAnswer); }   // who may connect is not known, so nobody is answered: the pipe is closed and a helper finds no one there
         bool began = false;   // once a step has been announced the helper may have changed things, so "nothing was changed" is no longer known
         try
         {
@@ -179,7 +229,7 @@ public static class ElevatedLauncher
             connect.CancelAfter(ConnectWithin);
             await pipe.WaitForConnectionAsync(connect.Token).ConfigureAwait(false);
             // Another program of this person's could have opened the pipe before the helper did: a request goes only to the helper itself.
-            if (!IsTheHelper(pipe, peers, helperExe, starter.StartedProcessId)) { return Failed(NotTheHelper); }
+            if (!IsTheHelper(pipe, peers, helperExe, startedId)) { return Failed(NotTheHelper); }
             string request = ElevatedMessage.ToLine(new ElevatedRequest(operation, args, Guid.NewGuid().ToString("D")));
             await ElevatedPipe.WriteLineAsync(pipe, request, cancel).ConfigureAwait(false);
             while (true)
@@ -204,21 +254,32 @@ public static class ElevatedLauncher
     }
 
     /// <summary>
-    /// True when the program at the other end of the pipe is the helper this app just started. When Windows gave the started process's id, the
-    /// connected program must have that id, whatever else Windows will say about it (and its file, if Windows describes it, must be the helper's).
-    /// Without an id the connected program must be described and be the helper's file: a program Windows will not describe is not let through, since
-    /// a program of the person's can arrange to be one (it can deny the right to look at itself).
+    /// True when the program at the other end of the pipe is the helper this app just started. An installed app starts the elevated launcher
+    /// (issue #183), which starts the helper (<see cref="BehindLauncher"/>): the connected program must then be that file, started by the very
+    /// process Windows gave this app the id of, and after it. A program of the person's cannot be that process's child:
+    /// Windows lets only an administrator name an administrator process as the parent of another, and the started process is kept open, so its id
+    /// is nobody else's meanwhile. Where there is no launcher (a build folder) the started process is the helper itself: the connected program must
+    /// have its id, and its file, if Windows describes it, must be the helper's.
+    /// The id is always known here (<see cref="RunStartedAsync"/> goes no further without one): by file alone a program of the person's could pass, by starting
+    /// either file without administrator rights and writing its own code into it.
+    /// The client's id, its file and its parent are asked for one after another, each by the id (the pipe gives no handle to its client). A program that
+    /// connected, passed its end of the pipe on and ended could therefore be taken for the helper if Windows then gave the helper the very same id. It would
+    /// be sent the request and could answer it falsely; it would gain no rights by that.
     /// </summary>
-    internal static bool IsTheHelper(NamedPipeServerStream pipe, IPipePeers peers, string helperExe, int? startedId)
+    internal static bool IsTheHelper(NamedPipeServerStream pipe, IPipePeers peers, string helperExe, int startedId)
     {
         ElevatedPeer? described = peers.ClientOf(pipe);
-        bool fileMatches = described is not null && string.Equals(Path.GetFullPath(described.ImagePath), Path.GetFullPath(helperExe), StringComparison.OrdinalIgnoreCase);
-        if (startedId is { } id)
-        {
-            return peers.ClientProcessId(pipe) == id && (described is null || fileMatches);
-        }
-        return fileMatches;
+        if (peers.ClientProcessId(pipe) is not { } connected) { return false; }
+        return connected == startedId
+            ? described is null || IsFile(described, helperExe)
+            : IsFile(described, BehindLauncher(helperExe)) && peers.IsStartedBy(connected, startedId);
     }
+
+    private static bool IsFile(ElevatedPeer? described, string path) =>
+        described is not null && string.Equals(Path.GetFullPath(described.ImagePath), Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The helper the launcher at <paramref name="helperExe"/> starts: <c>X.exe</c> starts <c>X.Helper.exe</c> in its own folder (src\Sgc.Launcher, the same rule).</summary>
+    internal static string BehindLauncher(string helperExe) => Path.ChangeExtension(helperExe, ".Helper.exe");
 
     /// <summary>The helper went quiet or sent something that is not its own: nothing is claimed about what it changed once it had begun.</summary>
     private static ElevatedOutcome Lost(bool began) =>

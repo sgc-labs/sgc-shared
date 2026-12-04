@@ -22,12 +22,12 @@
 # 4. -Push pushes main, then checks that every pushed commit is Verified on GitHub;
 # 5. -Publish publishes Puddle Jumper as an installer will take it (docs\packaging-puddle-jumper.md) into
 #    .publish-check\ (git ignores it), checks the layout, runs the published app for 6 seconds and the
-#    published helper with a made-up DOTNET_ROOT, then deletes the folder. It needs snowflake\midway-snowflake.exe
+#    published helper with a made-up DOTNET_ROOT, then deletes the folder. It needs snowflake\sgc-snowflake.exe
 #    (snowflake\build.ps1 makes it); PublishLayoutTests runs the same publish with stand-ins in every test run.
 # 5b. -Pack does what -Publish does, then packs the result into Puddle Jumper's per-machine installer with the pinned vpk tool
 #    (tools\PjPack, docs\packaging-puddle-jumper.md) into .pack-check\ (git ignores it) and reads the MSI's tables and the
 #    package: where it installs, what it runs, what it changes. It installs nothing. It needs the vpk tool restored from
-#    .config\dotnet-tools.json (`dotnet tool restore`; the package is in this PC's NuGet cache) and snowflake\midway-snowflake.exe.
+#    .config\dotnet-tools.json (`dotnet tool restore`; the package is in this PC's NuGet cache) and snowflake\sgc-snowflake.exe.
 # Prints one line per step and exits with the number of failures. Changes nothing but build output.
 param(
 [switch]$Visible,
@@ -142,7 +142,7 @@ if ($Publish) {
     Say $built ('publish: ' + $(if ($built) { 'made' } else { ($pub | Where-Object { $_ -match ' error ' } | Select-Object -First 1) }))
     if ($built) {
         $out = Join-Path $tmp 'out'
-        $want = 'PuddleJumper.App.exe', 'PuddleJumper.Elevated.exe', 'LICENSE', 'THIRD-PARTY-NOTICES.md', 'snowflake\midway-snowflake.exe', 'snowflake\THIRD-PARTY-NOTICES.txt', 'snowflake\LICENSE-snowflake.txt'
+        $want = 'PuddleJumper.App.exe', 'PuddleJumper.Elevated.exe', 'PuddleJumper.Elevated.Helper.exe', 'LICENSE', 'THIRD-PARTY-NOTICES.md', 'snowflake\sgc-snowflake.exe', 'snowflake\THIRD-PARTY-NOTICES.txt', 'snowflake\LICENSE-snowflake.txt'
         $missing = @($want | Where-Object { -not (Test-Path -LiteralPath (Join-Path $out $_)) })
         Say (-not $missing.Count) "publish layout: $(if ($missing.Count) { 'missing ' + ($missing -join ', ') } else { 'the app, its helper, the proxy program and the licences are there' })"
         $size = [math]::Round(((Get-ChildItem -LiteralPath $out -Recurse -File | Measure-Object Length -Sum).Sum) / 1MB)
@@ -155,16 +155,15 @@ if ($Publish) {
             Say $up "smoke published PuddleJumper.App --tray: still running after 6 s$(if (-not $up) { ' (exit code 0x{0:X})' -f $p.ExitCode })"
             if ($up) { try { $p.Kill() } catch { } }
         }
-        $helper = Join-Path $out 'PuddleJumper.Elevated.exe'
-        if (Test-Path -LiteralPath $helper) {
-            # no .NET where the environment says: the helper must still run its own code, which refuses outside an install (exit code 2)
+        foreach ($helper in @('PuddleJumper.Elevated.Helper.exe', 'PuddleJumper.Elevated.exe' | ForEach-Object { Join-Path $out $_ } | Where-Object { Test-Path -LiteralPath $_ })) {
+            # no .NET where the environment says: the helper must still run its own code, alone and through the launcher, and refuse outside an install (2; the launcher's own failure is 3)
             $saved = $env:DOTNET_ROOT
             $env:DOTNET_ROOT = Join-Path $tmp 'no-dotnet-here'
             try {
                 $h = Start-Process -FilePath $helper -ArgumentList '--pipe', 'check', '--op', 'snowflake-setup' -PassThru -WindowStyle Hidden
                 $done = $h.WaitForExit(30000)
                 if (-not $done) { try { $h.Kill() } catch { } }
-                Say ($done -and $h.ExitCode -eq 2) "published helper with a made-up DOTNET_ROOT: $(if ($done) { 'exit code ' + $h.ExitCode + ' (2 is right: it refused)' } else { 'did not end' })"
+                Say ($done -and $h.ExitCode -eq 2) "published $(Split-Path -Leaf $helper) with a made-up DOTNET_ROOT: $(if ($done) { 'exit code ' + $h.ExitCode + ' (2 is right: the helper refused)' } else { 'did not end' })"
             }
             finally { $env:DOTNET_ROOT = $saved }
         }

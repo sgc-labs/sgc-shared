@@ -2,6 +2,7 @@
 // Copyright (C) 2026 SGC Labs contributors
 using System.Security.Principal;
 using System.Text.Json;
+using Microsoft.Win32;
 
 namespace Sgc.Core.Tests;
 
@@ -55,8 +56,10 @@ public sealed class ElevatedUninstallTests
         public ISupportLog OpenExistingSupportLog(string folder)
         {
             ExistingLogsOpened++;
-            return NoSupportLog.Instance;
+            return Log ?? NoSupportLog.Instance;
         }
+
+        public ISupportLog? Log { get; set; }
 
         public IDisposable? TakeLock(string folder)
         {
@@ -288,6 +291,107 @@ public sealed class ElevatedUninstallTests
             Assert.Single(log, l => l.StartsWith("end ", StringComparison.Ordinal));
             Assert.Contains("do", log);   // the removal still ran
         }
+    }
+
+    private sealed class SlowEnder(TimeSpan takes) : IInstalledAppEnder
+    {
+        public int EndRunning(string appPath, TimeSpan limit)
+        {
+            Thread.Sleep(takes);
+            return 1;
+        }
+    }
+
+    [Fact]
+    public async Task TheWholeRunsTimeIsCountedFromBeforeTheAppIsEndedSoEndingItIsNeverExtraTime()
+    {
+        // Ending the app takes 1 s, the removal 1 s more, and the whole run may take 1.5 s: the time is up half way through the removal, so the helper
+        // does not wait for it. Counted from after the app was ended (the old way) it would have waited for it (issue #303).
+        TaskCompletionSource finished = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        ElevatedUninstallJob job = new(_ => new Op([], async ct => { await Task.Delay(TimeSpan.FromSeconds(1), ct); finished.TrySetResult(); }), () => false,
+            whole: TimeSpan.FromSeconds(1.5), appEnder: new SlowEnder(TimeSpan.FromSeconds(1)));
+        Assert.Equal(ElevatedHost.Worked, await RunAsync(Uninstall, new Env(), job));
+        Assert.False(finished.Task.IsCompleted, "the helper waited for the removal past the whole run's time, counting it from after the app was ended");
+        await finished.Task.WaitAsync(TimeSpan.FromSeconds(45));   // the removal it left behind still ends on its own
+    }
+
+    private sealed class RecordingLog : ISupportLog
+    {
+        public List<string> Lines { get; } = [];
+
+        public void RunStarted(SupportOp op) => Lines.Add("start " + op);
+
+        public void StepBegan(int number, int count, SupportStep name) => Lines.Add("step " + number);
+
+        public void StepEnded(int number, int count, SupportStep name, SupportError kind, TimeSpan took) => Lines.Add("step ended " + number);
+
+        public void UndoEnded(int number, int count, SupportStep name, SupportError kind, TimeSpan took) => Lines.Add("undo " + number);
+
+        public void RunEnded(SupportOutcome outcome, int exitCode, TimeSpan took) => Lines.Add("end " + outcome + " " + exitCode);
+
+        public void Refused(SupportRefusal why) => Lines.Add("refused " + why);
+    }
+
+    [Fact]
+    public async Task WhenEndingTheAppUsedUpTheWholeRunsTimeTheRemovalIsNotStartedOnlyToBeCutShortAndIsLoggedAsNotBegun()
+    {
+        List<string> ran = [];
+        RecordingLog log = new();
+        ElevatedUninstallJob job = new(_ => new Op(ran), () => true, whole: TimeSpan.FromMilliseconds(200), appEnder: new SlowEnder(TimeSpan.FromSeconds(1)));
+        Assert.Equal(ElevatedHost.Worked, await RunAsync(Uninstall, new Env { Log = log }, job));
+        Assert.Empty(ran);   // never planned, never begun: nothing was changed
+        Assert.Equal(["start " + SupportVocabulary.OpOf("fake-remove"), "end CouldNotGoAhead 0"], log.Lines);
+    }
+
+    /// <summary>An ender that notes whether the account's start value was still there when the app was ended.</summary>
+    private sealed class WatchingEnder(List<string> log, Func<bool> valueThere) : IInstalledAppEnder
+    {
+        public int EndRunning(string appPath, TimeSpan limit)
+        {
+            log.Add("end, value there: " + valueThere());
+            return 0;
+        }
+    }
+
+    [Fact]
+    public async Task TheAppsStartValueIsTakenFromTheSignedInAccountsAfterTheAppIsEndedAndOnlyWhereItStartsTheAppBesideTheHelper()
+    {
+        string root = @"Software\MidwayTest-" + Guid.NewGuid().ToString("N")[..8];
+        try
+        {
+            string run = root + @"\S-1-5-21-1-2-3-1001\" + StartWithWindows.RunKeyPath;
+            string other = root + @"\S-1-5-21-1-2-3-1002\" + StartWithWindows.RunKeyPath;
+            using (RegistryKey k = Registry.CurrentUser.CreateSubKey(run)) { k.SetValue("PjTest", StartWithWindows.CommandFor(Folder + @"\Fake.App.exe")); }
+            using (RegistryKey k = Registry.CurrentUser.CreateSubKey(other)) { k.SetValue("PjTest", StartWithWindows.CommandFor(@"C:\Elsewhere\Fake.App.exe")); }
+            bool There(string key) { using RegistryKey? k = Registry.CurrentUser.OpenSubKey(key); return k?.GetValue("PjTest") is not null; }
+            List<string> log = [];
+            ElevatedUninstallJob Make() => new(_ => new Op(log), () => false, appEnder: new WatchingEnder(log, () => There(run)), startEntry: "PjTest",
+                accounts: () => Registry.CurrentUser.OpenSubKey(root, writable: true)!);
+
+            Assert.Equal(ElevatedHost.Worked, await RunAsync(Uninstall, new Env { Busy = true }, Make()));
+            Assert.True(There(run));   // another helper at work: nothing is changed, this value included
+            Assert.Equal(ElevatedHost.Refused, await RunAsync(Uninstall, new Env { IsAdministrator = false, UserSid = Me }, Make()));
+            Assert.True(There(run));   // a refused helper changes nothing
+
+            Assert.Equal(ElevatedHost.Worked, await RunAsync(Uninstall, new Env(), Make()));
+            Assert.Equal(["end, value there: True", "plan 0", "do"], log);   // ended first, so the app cannot write it again after it is taken
+            Assert.False(There(run));
+            Assert.True(There(other));   // another program's value under the same name is left
+        }
+        finally
+        {
+            Registry.CurrentUser.DeleteSubKeyTree(root, throwOnMissingSubKey: false);
+        }
+    }
+
+    [Fact]
+    public async Task AJobWithNoStartValueOrWhoseAccountsCannotBeOpenedStillRemovesAndEndsWithZero()
+    {
+        List<string> log = [];
+        ElevatedUninstallJob throwing = new(_ => new Op(log), () => false, startEntry: "PjTest", accounts: () => throw new UnauthorizedAccessException("no"));
+        Assert.Equal(ElevatedHost.Worked, await RunAsync(Uninstall, new Env(), throwing));
+        Assert.Equal(["plan 0", "do"], log);
+        Assert.Null(Job().StartEntry);   // an app with no such value (Midway's helper) gives none, and nothing is looked at
     }
 
     [Fact]

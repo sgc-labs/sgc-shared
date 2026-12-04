@@ -48,6 +48,33 @@ public sealed class ElevatedPeersTests
     }
 
     [Fact]
+    public void WindowsSaysWhichProcessStartedAnother()
+    {
+        ProcessStartInfo start = new(Path.Combine(Environment.SystemDirectory, "ping.exe"), "-n 30 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
+        using Process child = Process.Start(start)!;
+        try
+        {
+            WindowsPipePeers peers = new();
+            Assert.True(peers.IsStartedBy(child.Id, Environment.ProcessId));
+            Assert.False(peers.IsStartedBy(Environment.ProcessId, child.Id));
+            Assert.False(peers.IsStartedBy(child.Id, child.Id));
+            Assert.False(peers.IsStartedBy(child.Id, 0));   // no such process to look at
+        }
+        finally { child.Kill(); }
+    }
+
+    [Theory]
+    [InlineData(4242, 100, 4242, 99, true)]
+    [InlineData(4242, 100, 4242, 100, true)]    // the clock did not move between the two starts
+    [InlineData(4242, 100, 4242, 101, false)]   // the parent's id was given to a younger process
+    [InlineData(4243, 100, 4242, 99, false)]
+    [InlineData(4242 + 0x1_0000_0000, 100, 4242, 99, false)]   // not the same once cut to 32 bits
+    public void AChildNamesItsParentAndIsNotOlderThanIt(long namedParent, long began, int parent, long parentBegan, bool child)
+    {
+        Assert.Equal(child, WindowsPipePeers.IsChild(namedParent, began, parent, parentBegan));
+    }
+
+    [Fact]
     public async Task AServerCannotActAsTheHelperThatConnectedToIt()
     {
         // The helper connects anonymously, so the app that made the pipe cannot borrow its administrator rights by impersonating it.
