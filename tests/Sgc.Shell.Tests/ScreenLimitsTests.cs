@@ -131,7 +131,8 @@ public sealed class ScreenLimitsTests
             }
             else if (!marked) { unmarked.Add(name); }
         }
-        stale.AddRange(NotSizeDependent.Where(n => !seen.Contains(n) && !stale.Any(s => s.StartsWith(n, StringComparison.Ordinal))).Select(n => n + " (no longer there, or no longer shows a window)"));
+        // an entry for a test project that is not in this repository (an app's, in the library's own repository after the split) is not stale
+        stale.AddRange(NotSizeDependent.Where(n => Directory.Exists(Path.Combine(tests, n.Split('/')[0])) && !seen.Contains(n) &&!stale.Any(s => s.StartsWith(n, StringComparison.Ordinal))).Select(n => n + " (no longer there, or no longer shows a window)"));
         Assert.True(unmarked.Count == 0, "these make up a screen or show a window and are neither marked " + Mark + " nor in NotSizeDependent: " + string.Join(", ", unmarked));
         Assert.True(stale.Count == 0, "NotSizeDependent lists files that are marked now, gone, or show no window: " + string.Join(", ", stale));
     }
