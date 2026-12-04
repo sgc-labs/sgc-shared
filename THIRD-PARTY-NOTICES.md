@@ -30,6 +30,7 @@ shipped.
 | [Rust crates inside Velopack's programs](#rust-crates-inside-velopacks-programs) (installer) | MIT, ISC, BSD-3-Clause, Zlib, Unicode-3.0, Apache-2.0 and others | no | no | yes |
 | [TraceEvent](#traceevent) (traffic per app) | MIT | no | only if traffic per app is built | no |
 | [Snowflake proxy, Go and 39 Go modules](#snowflake-proxy-and-its-go-modules) | BSD-3-Clause, BSD-2-Clause, MIT, Apache-2.0, 0BSD | yes | no | yes |
+| [Elevated launcher: Go](#elevated-launcher) | BSD-3-Clause | no | no | yes |
 | [Tor's country lists](#tors-country-lists) (`geoip`, `geoip6`) | CC BY-SA 4.0 | no | no | yes |
 
 ## In all three apps
@@ -1342,6 +1343,13 @@ SOFTWARE.
 **Tor's country lists (`geoip`, `geoip6`)**, from the Tor Expert Bundle 16.0.3, converted by the Tor Project from the IPFire Location database, made 13 Nov 2026. IPFire Project, https://location.ipfire.org/. Licence: Creative Commons Attribution-ShareAlike 4.0 International, https://creativecommons.org/licenses/by-sa/4.0/. The files are shipped unchanged, with their headers.
 
 These are data files, not code. Puddle Jumper copies them, unchanged, into the proxy's folder, where the proxy reads them to count the people it helps by country. They are not part of the program's own code and were not changed or added to.
+
+### Elevated launcher
+
+`PuddleJumper.Elevated.exe` (`src\Sgc.Launcher`, issue #183) is a small program of our own, under
+this project's licence. It is built with Go 1.27.4 and holds Go's runtime and part of its standard
+library, and no other module. Copyright 2009 The Go Authors, BSD-3-Clause: the text is [G1](#g1)
+below, with the Go patent grant, as for the Snowflake proxy.
 
 ### Snowflake proxy and its Go modules
 

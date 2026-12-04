@@ -248,6 +248,53 @@ public sealed class ElevatedLauncherTests
         Assert.Null(await starter.Heard!);
     }
 
+    // ---- behind the launcher (#183): the process that connects is the one the started process started ----
+
+    private const string Launcher = @"C:\Program Files\Fake\X.Elevated.exe", Behind = @"C:\Program Files\Fake\X.Elevated.Helper.exe";
+
+    [Fact]
+    public async Task TheHelperTheStartedLauncherStartedIsTheHelper()
+    {
+        InProcessStarter starter = new(Ops([])) { StartedProcessId = 4242 };
+        FakePeers peers = new(client: new ElevatedPeer(string.Empty, Behind), clientPid: 999, started: (999, 4242));
+        ElevatedOutcome o = await ElevatedLauncher.RunAsync(Launcher, "fake-op", NoArgs, starter, _ => { }, CancellationToken.None, checkFolder: _ => null, peers: peers, canApproveItself: () => true);
+        Assert.True(o.Result.Done);
+    }
+
+    [Theory]
+    [InlineData(Behind, 999, 999, 4243)]      // the helper's own file, started by something else (a program of the person's that injects into it)
+    [InlineData(Behind, 999, 998, 4242)]      // the launcher started another process than the one that connected
+    [InlineData(Launcher, 999, 999, 4242)]    // a second copy of the launcher's file
+    [InlineData(@"C:\Temp\X.Elevated.Helper.exe", 999, 999, 4242)]
+    [InlineData(@"C:\Program Files\Fake\Other.exe", 999, 999, 4242)]
+    [InlineData(Behind, 4242, 999, 4242)]     // the started process itself, with a file that is not the one that was started
+    [InlineData(null, 999, 999, 4242)]        // Windows will not describe it
+    public async Task AnyOtherProcessIsRefusedWhenALauncherWasStarted(string? file, int connected, int child, int parent)
+    {
+        ImpostorStarter starter = new(answerAfterRequest: true) { StartedProcessId = 4242 };
+        FakePeers peers = new(client: file is null ? null : new ElevatedPeer(string.Empty, file), clientPid: connected, started: (child, parent));
+        ElevatedOutcome o = await ElevatedLauncher.RunAsync(Launcher, "fake-op", NoArgs, starter, _ => { }, CancellationToken.None, checkFolder: _ => null, peers: peers, canApproveItself: () => true);
+        Assert.Equal(ElevatedLauncher.NotTheHelper, o.Result.Reason);
+        Assert.Null(await starter.Heard!);
+    }
+
+    [Theory]
+    [InlineData(Behind, true)]
+    [InlineData(Launcher, true)]
+    [InlineData(@"C:\Temp\X.Elevated.Helper.exe", false)]
+    public async Task WithoutTheStartedProcesssIdOnlyTheTwoFilesAreLetThrough(string file, bool done)
+    {
+        ElevatedOutcome o = await ElevatedLauncher.RunAsync(Launcher, "fake-op", NoArgs, new InProcessStarter(Ops([])), _ => { }, CancellationToken.None, checkFolder: _ => null, peers: new FakePeers(client: new ElevatedPeer(string.Empty, file)), canApproveItself: () => true);
+        Assert.Equal(done, o.Result.Done);
+    }
+
+    [Fact]
+    public void TheLauncherAndTheAppLookForTheSameFileBehindIt()
+    {
+        Assert.Equal(Behind, ElevatedLauncher.BehindLauncher(Launcher));
+        Assert.Contains("helperSuffix = \".Helper.exe\"", File.ReadAllText(Path.Combine(RepoRoot.Library, "src", "Sgc.Launcher", "main.go")), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task TheProcessThatWasStartedIsRefusedWhenWindowsDescribesItAsAnotherProgram()
     {

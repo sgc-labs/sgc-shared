@@ -48,6 +48,22 @@ public sealed class ElevatedPeersTests
     }
 
     [Fact]
+    public void WindowsSaysWhichProcessStartedAnother()
+    {
+        ProcessStartInfo start = new(Path.Combine(Environment.SystemDirectory, "ping.exe"), "-n 30 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
+        using Process child = Process.Start(start)!;
+        try
+        {
+            WindowsPipePeers peers = new();
+            Assert.True(peers.IsStartedBy(child.Id, Environment.ProcessId));
+            Assert.False(peers.IsStartedBy(Environment.ProcessId, child.Id));
+            Assert.False(peers.IsStartedBy(child.Id, child.Id));
+            Assert.False(peers.IsStartedBy(child.Id, 0));   // no such process to look at
+        }
+        finally { child.Kill(); }
+    }
+
+    [Fact]
     public async Task AServerCannotActAsTheHelperThatConnectedToIt()
     {
         // The helper connects anonymously, so the app that made the pipe cannot borrow its administrator rights by impersonating it.

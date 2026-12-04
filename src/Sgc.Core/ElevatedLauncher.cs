@@ -201,21 +201,32 @@ public static class ElevatedLauncher
     }
 
     /// <summary>
-    /// True when the program at the other end of the pipe is the helper this app just started. When Windows gave the started process's id, the
-    /// connected program must have that id, whatever else Windows will say about it (and its file, if Windows describes it, must be the helper's).
-    /// Without an id the connected program must be described and be the helper's file: a program Windows will not describe is not let through, since
-    /// a program of the person's can arrange to be one (it can deny the right to look at itself).
+    /// True when the program at the other end of the pipe is the helper this app just started. An installed app starts the elevated launcher
+    /// (issue #183), which starts the helper (<see cref="BehindLauncher"/>): the connected program must then be that file, started by the very
+    /// process Windows gave this app the id of, and after it. A program of the person's cannot be that process's child:
+    /// Windows lets only an administrator name an administrator process as the parent of another, and the started process is kept open, so its id
+    /// is nobody else's meanwhile. Where there is no launcher (a build folder) the started process is the helper itself: the connected program must
+    /// have its id, and its file, if Windows describes it, must be the helper's.
+    /// Without an id the connected program must be described and be one of those two files: a program Windows will not describe is not let through,
+    /// since a program of the person's can arrange to be one (it can deny the right to look at itself).
     /// </summary>
     internal static bool IsTheHelper(NamedPipeServerStream pipe, IPipePeers peers, string helperExe, int? startedId)
     {
         ElevatedPeer? described = peers.ClientOf(pipe);
-        bool fileMatches = described is not null && string.Equals(Path.GetFullPath(described.ImagePath), Path.GetFullPath(helperExe), StringComparison.OrdinalIgnoreCase);
+        bool fileMatches = IsFile(described, helperExe), behindLauncher = IsFile(described, BehindLauncher(helperExe));
         if (startedId is { } id)
         {
-            return peers.ClientProcessId(pipe) == id && (described is null || fileMatches);
+            if (peers.ClientProcessId(pipe) is not { } connected) { return false; }
+            return connected == id ? described is null || fileMatches : behindLauncher && peers.IsStartedBy(connected, id);
         }
-        return fileMatches;
+        return fileMatches || behindLauncher;
     }
+
+    private static bool IsFile(ElevatedPeer? described, string path) =>
+        described is not null && string.Equals(Path.GetFullPath(described.ImagePath), Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The helper the launcher at <paramref name="helperExe"/> starts: <c>X.exe</c> starts <c>X.Helper.exe</c> in its own folder (src\Sgc.Launcher, the same rule).</summary>
+    internal static string BehindLauncher(string helperExe) => Path.ChangeExtension(helperExe, ".Helper.exe");
 
     /// <summary>The helper went quiet or sent something that is not its own: nothing is claimed about what it changed once it had begun.</summary>
     private static ElevatedOutcome Lost(bool began) =>

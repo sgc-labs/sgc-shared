@@ -154,3 +154,6 @@ obj/
 /.claude/commands/*
 !/.claude/commands/quality-loop.md
 !/tests/Run-InContainer.ps1
+# the elevated launcher (issue #183) is built from its source, never tracked
+/src/Sgc.Launcher/*.exe
+/src/Sgc.Launcher/*.test

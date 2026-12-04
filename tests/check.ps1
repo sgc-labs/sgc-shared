@@ -111,7 +111,7 @@ if ($Publish) {
     Say $built ('publish: ' + $(if ($built) { 'made' } else { ($pub | Where-Object { $_ -match ' error ' } | Select-Object -First 1) }))
     if ($built) {
         $out = Join-Path $tmp 'out'
-        $want = 'PuddleJumper.App.exe', 'PuddleJumper.Elevated.exe', 'LICENSE', 'THIRD-PARTY-NOTICES.md', 'snowflake\midway-snowflake.exe', 'snowflake\THIRD-PARTY-NOTICES.txt', 'snowflake\LICENSE-snowflake.txt'
+        $want = 'PuddleJumper.App.exe', 'PuddleJumper.Elevated.exe', 'PuddleJumper.Elevated.Helper.exe', 'LICENSE', 'THIRD-PARTY-NOTICES.md', 'snowflake\midway-snowflake.exe', 'snowflake\THIRD-PARTY-NOTICES.txt', 'snowflake\LICENSE-snowflake.txt'
         $missing = @($want | Where-Object { -not (Test-Path -LiteralPath (Join-Path $out $_)) })
         Say (-not $missing.Count) "publish layout: $(if ($missing.Count) { 'missing ' + ($missing -join ', ') } else { 'the app, its helper, the proxy program and the licences are there' })"
         $size = [math]::Round(((Get-ChildItem -LiteralPath $out -Recurse -File | Measure-Object Length -Sum).Sum) / 1MB)
