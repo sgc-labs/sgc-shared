@@ -18,7 +18,7 @@
     <InvariantGlobalization>false</InvariantGlobalization>
     <Company>SGC Labs</Company>
     <!-- The shared libraries (Sgc.*, PuddleJumper.Core) and the Snowflake proxy they set up belong to no one app, so they say SGC Labs (#318);
-         Chappa'ai's own projects say Chappa'ai (renamed from Chappa'ai, #318), and MALP's say MALP -->
+         Chappa'ai's own projects say Chappa'ai (renamed from Midway, #318), and MALP's say MALP -->
     <Product>SGC Labs</Product>
     <Product Condition="$(MSBuildProjectName.StartsWith('Chappaai.'))">Chappa'ai</Product>
     <Product Condition="$(MSBuildProjectName.StartsWith('MALP.'))">MALP</Product>
