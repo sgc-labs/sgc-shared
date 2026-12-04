@@ -455,6 +455,18 @@ public sealed class ElevatedLauncherTests
     }
 
     [Fact]
+    public void AStartedProcessWhoseIdIsZeroIsNotAnIdAtAll()
+    {
+        // .NET gives 0, not an exception, for a handle it may not query; 0 must count as "Windows gave no id" (the request is then refused), not as an id.
+        using System.Diagnostics.Process idle = System.Diagnostics.Process.GetProcessById(0);
+        Assert.Equal(0, idle.Id);
+        Assert.Null(RunAsHelperStarter.ProcessIdOf(idle));
+        Assert.Null(RunAsHelperStarter.ProcessIdOf(null));
+        using System.Diagnostics.Process me = System.Diagnostics.Process.GetCurrentProcess();
+        Assert.Equal(me.Id, RunAsHelperStarter.ProcessIdOf(me));
+    }
+
+    [Fact]
     public void TheHelperIsStartedInItsOwnFolderNotWhereverTheAppIs()
     {
         // The real starter needs Windows' prompt, so what is checked here is the start information it builds.

@@ -178,6 +178,7 @@ func startWaiting(t *testing.T, launcher string) (cmd *exec.Cmd, helper, child s
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { cmd.Process.Kill(); cmd.Wait() })
+	t.Cleanup(func() { endProgramsOf(filepath.Join(filepath.Dir(launcher), "T.Elevated.Helper.exe")) }) // the helper and its "sleep" child, even when this fails early
 	var head string
 	for end := time.Now().Add(30 * time.Second); head == "" && time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
 		b, _ := os.ReadFile(out)
@@ -217,30 +218,78 @@ func TestTheHelperEndsWithTheLauncherAndWhatTheHelperStartedGoesOn(t *testing.T)
 	}
 }
 
+// Ends every process whose program is exactly this file (the stand-in helper, and the "sleep" copy of it that it starts), and waits for them,
+// so that a test that fails leaves nothing running and its folder can be deleted.
+func endProgramsOf(file string) {
+	snap, err := syscall.CreateToolhelp32Snapshot(syscall.TH32CS_SNAPPROCESS, 0)
+	if err != nil {
+		return
+	}
+	defer syscall.CloseHandle(snap)
+	query := kernel32.NewProc("QueryFullProcessImageNameW")
+	entry := syscall.ProcessEntry32{}
+	entry.Size = uint32(unsafe.Sizeof(entry))
+	for err = syscall.Process32First(snap, &entry); err == nil; err = syscall.Process32Next(snap, &entry) {
+		h, e := syscall.OpenProcess(syscall.SYNCHRONIZE|syscall.PROCESS_TERMINATE|0x1000, false, entry.ProcessID) // 0x1000: query limited information
+		if e != nil {
+			continue
+		}
+		buf, n := make([]uint16, 1024), uint32(1024)
+		if r, _, _ := query.Call(uintptr(h), 0, uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&n))); r != 0 && strings.EqualFold(syscall.UTF16ToString(buf[:n]), file) {
+			syscall.TerminateProcess(h, 1)
+			syscall.WaitForSingleObject(h, 5000)
+		}
+		syscall.CloseHandle(h)
+	}
+}
+
 // The launcher is ended at every moment of its start: no helper may be left, running or
 // suspended. Windows will not delete the file of a program that is still there.
+// The kills are spread over the time one whole run takes (measured first, so a slow
+// machine is not given a window that is too short), and the test fails when no helper
+// was seen started at all, because then it would have checked nothing.
 func TestNoHelperIsLeftWheneverTheLauncherIsEnded(t *testing.T) {
 	launcher, folder := build(t)
 	helper := filepath.Join(folder, "T.Elevated.Helper.exe")
-	for i := range 150 {
-		cmd := exec.Command(launcher, filepath.Join(t.TempDir(), "got.txt"), "handle", "0")
+	t.Cleanup(func() { endProgramsOf(helper) }) // runs on failure too, before the test's folder is deleted
+	run := func(out string) *exec.Cmd { return exec.Command(launcher, out, "handle", "0") }
+	run(filepath.Join(t.TempDir(), "warm.txt")).Run()
+	began := time.Now()
+	run(filepath.Join(t.TempDir(), "timed.txt")).Run()
+	whole := max(time.Since(began), 5*time.Millisecond)
+	const runs = 150
+	seen := 0
+	for i := range runs {
+		out := filepath.Join(t.TempDir(), "got.txt")
+		cmd := run(out)
 		if err := cmd.Start(); err != nil {
 			t.Fatal(err)
 		}
-		for until := time.Now().Add(time.Duration(i) * 200 * time.Microsecond); time.Now().Before(until); {
+		for until := time.Now().Add(whole * 12 / 10 * time.Duration(i) / runs); time.Now().Before(until); {
 		}
 		cmd.Process.Kill()
 		cmd.Wait()
-		moved := false
+		moved, first := false, true
 		for end := time.Now().Add(5 * time.Second); !moved && time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
 			f, err := os.OpenFile(helper, os.O_WRONLY, 0)
 			if moved = err == nil; moved {
 				f.Close()
+			} else if first {
+				seen++ // the file was in use at the first try: a helper had been started and was still there
 			}
+			first = false
+		}
+		if _, err := os.Stat(out); err == nil {
+			seen++ // or it had got far enough to write what it was given
 		}
 		if !moved {
+			endProgramsOf(helper)
 			t.Fatalf("run %d: a helper is left after its launcher was ended", i)
 		}
+	}
+	t.Logf("a helper was seen started in %d of %d runs; one whole run takes %v", seen, runs, whole)
+	if seen == 0 {
+		t.Fatalf("no helper was seen started in %d runs (one whole run takes %v): nothing was checked", runs, whole)
 	}
 }
 

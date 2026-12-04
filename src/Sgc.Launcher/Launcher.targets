@@ -7,7 +7,7 @@
        The launcher is built by build.ps1 in this folder and must be the exact program SHA256SUMS names; its file properties, manifest and
        icon are then copied from the helper it stands in front of. There is no switch to publish without it, and only a test may name another
        program and sums file: with -p:SgcLauncherForTests=true -p:SgcLauncherExe=... -p:SgcLauncherSums=... on the command line. Without the
-       first the publish stops (SL0005). A variable of the environment sets none of the three: the lines below have no condition, so
+       first the publish stops (SL0005). No variable of those names in the environment sets any of the three: the lines below have no condition, so
        they replace it, and only the command line comes before them. -->
   <PropertyGroup>
     <SgcLauncherForTests>false</SgcLauncherForTests>
@@ -28,7 +28,7 @@
     </PropertyGroup>
     <Error Condition="'$(_SgcLauncherIsOwn)' != 'true' And '$(SgcLauncherForTests)' != 'true'" Code="SL0005"
            Text="Another elevated launcher was named ($(SgcLauncherExe), $(SgcLauncherSums)). Only the one in src\Sgc.Launcher is published; a test names its own with -p:SgcLauncherForTests=true as well." />
-    <Message Importance="high" Condition="'$(_SgcLauncherIsOwn)' != 'true'" Text="SL0006 Publishing with a test's own elevated launcher: this layout must not be released." />
+    <Warning Condition="'$(_SgcLauncherIsOwn)' != 'true'" Code="SL0006" Text="Publishing with a test's own elevated launcher: this layout must not be released." />
     <Error Condition="!Exists('$(SgcLauncherExe)')" Code="SL0001"
            Text="The elevated launcher is not there: $(SgcLauncherExe). Build it with src\Sgc.Launcher\build.ps1 (it is checked against src\Sgc.Launcher\SHA256SUMS), then publish again." />
     <ReadLinesFromFile File="$(SgcLauncherSums)" Condition="Exists('$(SgcLauncherSums)')">
@@ -47,7 +47,7 @@
   </Target>
 
   <!-- Turns the published helper $(SgcHelperStage)<SgcHelperName>.exe into the pair: the helper renamed, the launcher under its name with its resources -->
-  <Target Name="SgcPlaceLauncher">
+  <Target Name="SgcPlaceLauncher" DependsOnTargets="SgcCheckLauncher">
     <Copy SourceFiles="$(SgcHelperStage)$(SgcHelperName).exe" DestinationFiles="$(SgcHelperStage)$(SgcHelperName).Helper.exe" />
     <Delete Files="$(SgcHelperStage)$(SgcHelperName).exe" />
     <Copy SourceFiles="$(SgcLauncherExe)" DestinationFiles="$(SgcHelperStage)$(SgcHelperName).exe" />

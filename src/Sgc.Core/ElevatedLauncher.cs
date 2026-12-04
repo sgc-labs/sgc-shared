@@ -50,9 +50,10 @@ public sealed class RunAsHelperStarter(bool keepSupportLog = true) : IHelperStar
         }, CancellationToken.None);
     }
 
-    private static int? ProcessIdOf(Process? process)
+    /// <summary>The started process' id, or null when Windows gave none: .NET answers 0, not an exception, for a handle it may not query (#183).</summary>
+    internal static int? ProcessIdOf(Process? process)
     {
-        try { return process?.Id; }
+        try { return process?.Id is > 0 and var id ? id : null; }
         catch (Exception e) when (e is InvalidOperationException or Win32Exception or NotSupportedException) { return null; }   // Windows gave no readable handle: nothing is sent to whoever connects
     }
 
@@ -208,7 +209,7 @@ public static class ElevatedLauncher
     /// Windows lets only an administrator name an administrator process as the parent of another, and the started process is kept open, so its id
     /// is nobody else's meanwhile. Where there is no launcher (a build folder) the started process is the helper itself: the connected program must
     /// have its id, and its file, if Windows describes it, must be the helper's.
-    /// The id is always known here (<see cref="RunAsync"/> goes no further without one): by file alone a program of the person's could pass, by starting
+    /// The id is always known here (<see cref="RunStartedAsync"/> goes no further without one): by file alone a program of the person's could pass, by starting
     /// either file without administrator rights and writing its own code into it.
     /// The client's id, its file and its parent are asked for one after another, each by the id (the pipe gives no handle to its client). A program that
     /// connected, passed its end of the pipe on and ended could therefore be taken for the helper if Windows then gave the helper the very same id. It would
