@@ -38,6 +38,7 @@ public sealed class MonthChartView : FrameworkElement
         Focusable = true;
         SnapsToDevicePixels = true;
         AutomationProperties.SetName(this, "Chart, last 12 months: nothing recorded yet");
+        ColourFollower.RedrawWhileLoaded(this, InvalidateVisual);   // a contrast theme's colours are read as the chart is drawn
     }
 
     /// <summary>The text colour.</summary>

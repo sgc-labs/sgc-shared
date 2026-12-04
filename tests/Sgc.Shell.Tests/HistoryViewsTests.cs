@@ -11,6 +11,9 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Sgc.Core;
 using Sgc.Shell;
+using Sgc.Shell.Design;
+using Sgc.Shell.Tests.Design;
+using Sgc.TestSupport;
 
 namespace Sgc.Shell.Tests;
 
@@ -374,6 +377,250 @@ public sealed class HistoryViewsTests
     });
 
     [Fact]
+    public void ALightToDarkSwitchUnderAnOpenCalendarKeepsTheKeyboardOnItsDay() => Sta.Run(() =>
+    {
+        using IDisposable normal = Contrast.Force(false);
+        CalendarView cal = Calendar(Brushes.Black);
+        cal.Show(2026, 11);
+        Window w = Shown(cal);
+        Looks.Settle(w);
+        Control day = cal.Days[19];
+        Assert.True(day.Focus() || FocusManager.GetFocusedElement(w) == day);
+        Assert.Equal(HistoryPalette.Resolve(Colors.Black, false).Shade(4), Day(day).Back);
+
+        cal.Foreground = Brushes.White;   // the window went dark: a look's text colour changes this way on every switch
+        Assert.Same(day, cal.Days[19]);                                  // the same day, not one made in its place
+        Assert.Same(day, FocusManager.GetFocusedElement(w));
+        Assert.Equal(HistoryPalette.Resolve(Colors.White, false).Shade(4), Day(day).Back);
+        w.Close();
+        Looks.Settle(w);
+    });
+
+    [Fact]
     public void ShowingBeforeSettingASourceIsRefused() => Sta.Run(() =>
         Assert.Throws<InvalidOperationException>(() => new CalendarView().Show(2026, 11)));
+
+    // ------------------------------------------------------------------ Windows changing its colours under a drawn view (issue #290)
+
+    private static readonly (Color Window, Color Text, Color Highlight) BlackTheme = (Colors.Black, Colors.White, Colors.Cyan);
+    private static readonly (Color Window, Color Text, Color Highlight) WhiteTheme = (Colors.White, Colors.Black, Colors.Blue);
+
+    private static void Hold((Color Window, Color Text, Color Highlight) theme) => SystemColours.Hold(theme.Window, theme.Text, theme.Highlight);
+
+    private static void Wear((Color Window, Color Text, Color Highlight) theme)
+    {
+        Hold(theme);
+        BrandTheme.WindowsChanged();
+    }
+
+    /// <summary>A pixel of a view as it is drawn now, from a picture of its window: unlike <see cref="Draw"/> the view is not measured or arranged at another size first, which would draw it again.</summary>
+    private static Color Drawn(FrameworkElement e, double x, double y)
+    {
+        Window w = Window.GetWindow(e);
+        w.UpdateLayout();
+        BitmapSource picture = Looks.Picture(w, 1, Colors.Magenta);
+        Point at = e.TranslatePoint(new Point(x, y), (UIElement)VisualTreeHelper.GetChild(w, 0));
+        return new Looks.Pixels(picture).At((int)at.X, (int)at.Y);
+    }
+
+    // the window's text colour is the view's own, and stays the same: only Windows' colours move
+    private static MonthChartView Chart()
+    {
+        var v = new MonthChartView { Foreground = Brushes.Gray, Width = 480, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+        v.Show(MonthChart.Build(Days(), true, Now, 40, 1));
+        return v;
+    }
+
+    private static Color Bar(MonthChartView v) => Drawn(v, 70 + 10.5 * ((480 - 70) / 12.0), 150 - 20 - 4);
+
+    private static (Color Back, Color Bar) Day(Control day) => (Drawn(day, day.ActualWidth / 2, 6), Drawn(day, day.ActualWidth / 2, day.ActualHeight - 5));
+
+    private static void AgainstWindows(Action<int> body)
+    {
+        int followers = BrandTheme.FollowerCount;
+        try
+        {
+            using IDisposable high = Contrast.Force(true);
+            Hold(BlackTheme);
+            body(followers);
+        }
+        finally { SystemColours.Release(); }
+        Assert.Equal(followers, BrandTheme.FollowerCount);
+    }
+
+    [Fact]
+    public void ADrawnChartFollowsWindowsFromOneContrastThemeToAnother() => Sta.Run(() => AgainstWindows(_ =>
+    {
+        MonthChartView v = Chart();
+        Window w = Shown(v);
+        Looks.Settle(w);
+        Assert.Equal(BlackTheme.Highlight, Bar(v));
+        Wear(WhiteTheme);
+        Assert.True(Sta.Until(() => Bar(v) == WhiteTheme.Highlight, TimeSpan.FromSeconds(5)), $"the bar is {Bar(v)}, not {WhiteTheme.Highlight}");
+        Wear(BlackTheme);   // and again, not only the first time
+        Assert.True(Sta.Until(() => Bar(v) == BlackTheme.Highlight, TimeSpan.FromSeconds(5)), $"the bar is {Bar(v)}, not {BlackTheme.Highlight}");
+        w.Close();
+        Looks.Settle(w);
+    }));
+
+    [Fact]
+    public void ADrawnCalendarFollowsWindowsFromOneContrastThemeToAnotherAndTheKeyboardStaysOnItsDay() => Sta.Run(() => AgainstWindows(_ =>
+    {
+        CalendarView cal = Calendar(Brushes.Gray);
+        cal.Show(2026, 11);
+        Window w = Shown(cal);
+        Looks.Settle(w);
+        Control day = cal.Days[19];
+        Assert.True(day.Focus() || FocusManager.GetFocusedElement(w) == day);
+        Control swatch = Looks.Walk(cal).OfType<Control>().Last(c => c.GetType() == day.GetType() && !cal.Days.Contains(c) && Math.Abs(c.ActualWidth - 18) < 1);
+        Assert.Equal((BlackTheme.Window, BlackTheme.Highlight), Day(day));
+        Assert.Equal(BlackTheme.Window, Drawn(swatch, 4, 9));
+
+        Wear(WhiteTheme);
+        Assert.True(Sta.Until(() => Day(cal.Days[19]) == (WhiteTheme.Window, WhiteTheme.Highlight), TimeSpan.FromSeconds(5)), $"the day is {Day(cal.Days[19])}");
+        Assert.Equal(WhiteTheme.Window, Drawn(swatch, 4, 9));   // the legend with it
+        Assert.Same(day, cal.Days[19]);                                  // the same day, not one made in its place
+        Assert.Same(day, FocusManager.GetFocusedElement(w));
+        Assert.True(day.IsDescendantOf(w));
+        w.Close();
+        Looks.Settle(w);
+    }));
+
+    [Fact]
+    public void ADrawnChartAndCalendarFollowAContrastThemeBeingTurnedOn() => Sta.Run(() => AgainstWindows(_ =>
+    {
+        using IDisposable off = Contrast.Force(false);
+        MonthChartView v = Chart();
+        CalendarView cal = Calendar(Brushes.Black);
+        cal.Show(2026, 11);
+        var both = new StackPanel();
+        both.Children.Add(v);
+        both.Children.Add(cal);
+        Window w = Shown(both);
+        Looks.Settle(w);
+        HistoryPalette light = HistoryPalette.Resolve(Colors.Black, false);
+        Assert.Equal(light.Use, Bar(v));
+        Assert.Equal(light.Shade(0), Day(cal.Days[0]).Back);
+        using IDisposable on = Contrast.Force(true);
+        BrandTheme.WindowsChanged();
+        Assert.True(Sta.Until(() => Bar(v) == BlackTheme.Highlight && Day(cal.Days[0]).Back == BlackTheme.Window, TimeSpan.FromSeconds(5)), $"the bar is {Bar(v)} and the day {Day(cal.Days[0])}");
+        w.Close();
+        Looks.Settle(w);
+    }));
+
+    [Fact]
+    public void ACalendarTakenOutOfItsWindowTakesTheColoursOfNowWhenItIsPutBack() => Sta.Run(() => AgainstWindows(before =>
+    {
+        CalendarView cal = Calendar(Brushes.Gray);
+        cal.Show(2026, 11);
+        Window w = Shown(cal);
+        Looks.Settle(w);
+        w.Content = null;
+        Looks.Settle(w);
+        Assert.Equal(before, BrandTheme.FollowerCount);
+        Wear(WhiteTheme);   // nothing is listening
+        w.Content = cal;
+        Looks.Settle(w);
+        Assert.Equal((WhiteTheme.Window, WhiteTheme.Highlight), Day(cal.Days[19]));
+        w.Close();
+        Looks.Settle(w);
+    }));
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AViewFollowsWindowsOnlyWhileItIsInAnOpenWindow(bool calendar) => Sta.Run(() => AgainstWindows(before =>
+    {
+        FrameworkElement Make()
+        {
+            if (!calendar) { return Chart(); }
+            CalendarView cal = Calendar();
+            cal.Show(2026, 11);
+            return cal;
+        }
+
+        FrameworkElement v = Make();
+        Assert.Equal(before, BrandTheme.FollowerCount);       // made, not shown
+        Window w = Shown(v);
+        Looks.Settle(w);
+        Assert.Equal(before + 1, BrandTheme.FollowerCount);
+        v.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));   // WPF can say it twice
+        Assert.Equal(before + 1, BrandTheme.FollowerCount);
+        for (int i = 0; i < 3; i++)
+        {
+            w.Content = null;                                 // another tab, say
+            Looks.Settle(w);
+            Assert.Equal(before, BrandTheme.FollowerCount);
+            w.Content = v;
+            Looks.Settle(w);
+            Assert.Equal(before + 1, BrandTheme.FollowerCount);
+        }
+        w.Close();
+        Looks.Settle(w);
+        Assert.Equal(before, BrandTheme.FollowerCount);
+    }));
+
+    /// <summary>A view taken out of a window that stays open is held by nothing of this: not by Windows' settings, and not by the window's thread.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AViewTakenOutOfAnOpenWindowIsNotKeptAlive(bool calendar) => Sta.Run(() => AgainstWindows(before =>
+    {
+        var w = new Window { Width = 520, Height = 420 };
+        Looks.ShowOutOfSight(w);
+        WeakReference gone = ShowAndTakeOut(w, calendar);
+        for (int i = 0; i < 5 && gone.IsAlive; i++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            Looks.Settle(w);
+        }
+        Assert.False(gone.IsAlive, "the view is still held by something after it left the window");
+        Assert.Equal(before, BrandTheme.FollowerCount);
+        w.Close();
+        Looks.Settle(w);
+    }));
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static WeakReference ShowAndTakeOut(Window w, bool calendar)
+    {
+        FrameworkElement v;
+        if (calendar)
+        {
+            CalendarView cal = Calendar();
+            cal.Show(2026, 11);
+            v = cal;
+        }
+        else { v = Chart(); }
+        w.Content = v;
+        Looks.Settle(w);
+        Assert.Equal(1, Looks.Walk(w).Count(d => d == v));
+        w.Content = null;
+        Looks.Settle(w);
+        return new WeakReference(v);
+    }
+
+    /// <summary>A window's own thread can end with the window open, or before WPF has said Unloaded for one just closed.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AViewWhoseThreadEndsLetsGoOfWindows(bool closed)
+    {
+        int before = BrandTheme.FollowerCount, during = -1;
+        Sta.RunOnNewThread(() =>
+        {
+            CalendarView cal = Calendar();
+            cal.Show(2026, 11);
+            MonthChartView v = Chart();
+            var both = new StackPanel();
+            both.Children.Add(v);
+            both.Children.Add(cal);
+            Window w = Shown(both);
+            Looks.Settle(w);
+            during = BrandTheme.FollowerCount;
+            if (closed) { w.Close(); }
+        });
+        Assert.Equal(before + 2, during);
+        Assert.Equal(before, BrandTheme.FollowerCount);
+    }
 }

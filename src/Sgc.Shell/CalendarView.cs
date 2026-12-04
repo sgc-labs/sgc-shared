@@ -53,6 +53,7 @@ public sealed class CalendarView : UserControl
         Content = all;
         AutomationProperties.SetName(this, "Calendar");
         AutomationProperties.SetName(_grid, "Days of the month");
+        ColourFollower.RedrawWhileLoaded(this, Recolour);
     }
 
     /// <summary>Raised when a day is clicked, or Enter or Space is pressed on it.</summary>
@@ -162,8 +163,21 @@ public sealed class CalendarView : UserControl
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
     {
         base.OnPropertyChanged(e);
-        if (e.Property == ForegroundProperty) { Rebuild(); }   // the theme changed: the shades are worked out from the text colour
+        if (e.Property == ForegroundProperty) { Recolour(); }   // the theme changed: the shades are worked out from the text colour
     }
+
+    // The colours of now on the days and the legend already there: the days are not made again, so the one that has the keyboard keeps it.
+    private void Recolour()
+    {
+        HistoryPalette p = Palette();
+        foreach (DayCell c in _cells) { c.Recolour(p); }
+        foreach (StackPanel item in _legend.Children.OfType<StackPanel>())
+        {
+            foreach (DayCell swatch in item.Children.OfType<DayCell>()) { swatch.Recolour(p); }
+        }
+    }
+
+    private HistoryPalette Palette() => HistoryPalette.Resolve(HistoryPalette.ColorOf(Foreground), Contrast.IsHigh);
 
     private bool MoveTo(DateOnly to)
     {
@@ -204,7 +218,7 @@ public sealed class CalendarView : UserControl
     private void Rebuild()
     {
         if (_month is not CalendarMonth m) { return; }
-        HistoryPalette p = HistoryPalette.Resolve(HistoryPalette.ColorOf(Foreground), Contrast.IsHigh);
+        HistoryPalette p = Palette();
         _title.Text = m.Title;
         AutomationProperties.SetName(_title, m.Title);
         AutomationProperties.SetName(_previous, "Previous month");
@@ -274,8 +288,8 @@ public sealed class CalendarView : UserControl
     /// <summary>One day: a shaded square with its number, a bar rising from the foot for the shade and a triangle for an outage.</summary>
     private sealed class DayCell : Control
     {
-        private readonly HistoryPalette _p;
         private readonly bool _today;
+        private HistoryPalette _p;
 
         internal DayCell(CalendarDay day, HistoryPalette palette, bool today)
         {
@@ -293,6 +307,14 @@ public sealed class CalendarView : UserControl
 
         /// <summary>True for a legend swatch: it shows the shade, the bar and the triangle, but no number.</summary>
         internal bool Legend { get; init; }
+
+        /// <summary>Draws the day again in other colours.</summary>
+        /// <param name="palette">The colours.</param>
+        internal void Recolour(HistoryPalette palette)
+        {
+            _p = palette;
+            InvalidateVisual();
+        }
 
         protected override AutomationPeer OnCreateAutomationPeer() => new CellPeer(this);
 
