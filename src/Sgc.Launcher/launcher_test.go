@@ -61,6 +61,10 @@ func TestTheEnvironmentIsFixed(t *testing.T) {
 func build(t *testing.T) (launcher, folder string) {
 	t.Helper()
 	folder = filepath.Join(t.TempDir(), "in stall")
+	// Runs before the test folder's own removal (clean-ups run last first) and after the helpers are
+	// ended (registered later, so run earlier): a program that has just ended, or a scanner looking at a
+	// program just built, can hold its file a little longer than Go's removal waits.
+	t.Cleanup(func() { removeAllRetrying(folder, 15*time.Second) })
 	launcher = filepath.Join(folder, "T.Elevated.exe")
 	goExe := filepath.Join(runtime.GOROOT(), "bin", "go.exe")
 	for out, args := range map[string][]string{launcher: {"-ldflags=-s -w -buildid= -H=windowsgui", "-o", launcher, "."},
@@ -600,6 +604,15 @@ func startOnAToken(t *testing.T, launcher, out, list string) int {
 // Waits for every process whose program is exactly this file (the stand-in helper, and the "sleep" copy of it that it starts) to end,
 // so that its folder can be deleted. It ends them where it may (a launcher that does not protect them, as before #291); a protected one
 // it can only wait for, and the caller has asked it to end.
+// removeAllRetrying removes dir, trying again for up to d while a file in it is still held.
+func removeAllRetrying(dir string, d time.Duration) {
+	for end := time.Now().Add(d); ; time.Sleep(200 * time.Millisecond) {
+		if err := os.RemoveAll(dir); err == nil || time.Now().After(end) {
+			return
+		}
+	}
+}
+
 func waitForProgramsOf(file string) {
 	snap, err := syscall.CreateToolhelp32Snapshot(syscall.TH32CS_SNAPPROCESS, 0)
 	if err != nil {
