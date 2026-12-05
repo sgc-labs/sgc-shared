@@ -156,11 +156,13 @@ public sealed class SupportWhyTests
     [Fact]
     public void ABuildBeforeReasonsWereKeptDropsTheNewEndLineAndKeepsTheRest()
     {
-        // The old rules, as they were: an end line is "end", an outcome, an exit code and the milliseconds, exactly four words, and the outcome must be on its list.
-        static bool OldReaderKeeps(string line)
+        // The old rules, as they were: an end line is "end", an outcome, an exit code and the milliseconds, exactly four words, and the outcome must be on the
+        // old list, which is written out here by name (Worked to Other, before Refused was added), not read from today's enum.
+        string[] oldOutcomes = ["Worked", "NotUnderstood", "CouldNotGoAhead", "PutBack", "NotAllPutBack", "Stopped", "StoppedNotAllPutBack", "CouldNotFinish", "Other"];
+        bool OldReaderKeeps(string line)
         {
             string[] w = line.Split(' ');
-            return w.Length == 4 && w[0] == "end" && Enum.TryParse(w[1], out SupportOutcome o) && o != SupportOutcome.Refused && Enum.IsDefined(o);
+            return w.Length == 4 && w[0] == "end" && oldOutcomes.Contains(w[1], StringComparer.Ordinal);
         }
         MemoryStore store = new();
         using SupportLogFile log = new(store, () => At);
@@ -168,8 +170,10 @@ public sealed class SupportWhyTests
         log.RunEnded(SupportOutcome.Refused, ElevatedWhy.Busy, 1, TimeSpan.FromMilliseconds(9));
         log.RunEnded(SupportOutcome.PutBack, 1, TimeSpan.FromMilliseconds(9));
         string[] ends = [.. store.Text.Split('\n').Where(l => l.StartsWith("end ", StringComparison.Ordinal))];
+        Assert.Equal("end Refused exit=1 9 why=Busy", ends[0]);   // what is written, so the test depends on it
         Assert.False(OldReaderKeeps(ends[0]));
         Assert.True(OldReaderKeeps(ends[1]));
+        Assert.Equal(oldOutcomes, Enum.GetNames<SupportOutcome>()[..^1]);   // the old list is today's without Refused, in the same order
     }
 
     [Fact]
