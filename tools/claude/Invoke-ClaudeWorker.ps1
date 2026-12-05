@@ -5,9 +5,9 @@ Has a fenced-in Claude coding worker (paid from the plan's API credits) work on 
 .DESCRIPTION
 Makes a fresh git worktree of -Repo on a new branch worker/<issue>-<date>, under
 $HOME\.sgc-labs\work, and runs the worker there with the issue's text and -Brief as its task.
-The worker can read and edit only that worktree and run git read and stage commands. It cannot
-build, run tests, commit, push, reach the network or touch anything else: a build or test would run
-code it wrote, as you, outside the fence, so the reviewer reads the changes before building them. Its changes are left
+The worker can read and edit only that worktree, and has no shell: one git tool runs a few fixed
+operations there. It cannot build, run tests, commit, push, reach the network or touch anything
+else: a build or test would run code it wrote, as you, so the reviewer reads the changes first. Its changes are left
 uncommitted for review; its hand-over report is written to $HOME\.sgc-labs\reports.
 
 The worker never sees the person's Claude login, settings or memory: it runs with its own

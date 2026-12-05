@@ -96,9 +96,11 @@ Review the changes, run the full check and commit them yourself, signed. Then re
 
 A hook fences what the worker can do:
 
-- It can read and edit only its own worktree, and never `.git`, `.githooks` or `lib/sgc-shared`.
-- It can run only git read and stage commands, one at a time, with no option that runs a program, writes a file or reads outside the worktree.
-- It can't build or run tests. A build or a test runs code the worker wrote, as you, outside any fence, so you read its changes first and then run the builds and the full check yourself (security review of #11, 5 Dec 2026).
+- It can read and edit only its own worktree. It never changes `.git`, `.githooks`, `lib/sgc-shared`, the files git takes its rules from (`.gitattributes`, `.lfsconfig`, `.gitmodules`) or `tools/Test-PersonalData.ps1`, which the commit hook runs.
+- It has no shell. Its one git tool runs a few fixed operations (status, diff, log, show, add, rm, ls-files) without a shell, with fixed options, paths inside the worktree only, and no API key, system or global git settings or LFS downloads.
+- It can't build or run tests. A build or a test runs code the worker wrote, as you, outside any fence, so you read its changes first and then run the builds and the full check yourself (security reviews of #11, 5 Dec 2026).
+
+The worker stays switched off (the `throw` at the top of `Invoke-ClaudeWorker.ps1`) until a security review of this fence finds nothing important.
 - It can't use web tools, subagents or questions.
 - It runs with its own Claude settings folder, so it never sees your Claude login, settings or memory.
 
