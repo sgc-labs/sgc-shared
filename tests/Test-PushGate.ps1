@@ -180,6 +180,8 @@ try {
     $r = & $runCheck
     Assert ($r.Code -eq 0) "-Ps -Publish in a repository with neither app exits 0 (it exited $($r.Code))"
     Assert (@($r.Out | Where-Object { $_ -match '^SKIP  Test-Chappaai\.ps1: not in this repository' }).Count -eq 1 -and @($r.Out | Where-Object { $_ -match '^SKIP  publish and pack: Puddle Jumper is not in this repository' }).Count -eq 1) 'the two steps of an app that is not there say SKIP'
+    Assert (@($r.Out | Where-Object { $_ -match '^SKIP  the shared files: no tools\\Sync-Shared\.ps1' }).Count -eq 1 -and @($r.Out | Where-Object { $_ -match '^SKIP  the personal-data check: no tools\\Test-PersonalData\.ps1' }).Count -eq 1) 'and so do the shared-files and personal-data steps when their scripts are not there (sgc-shared#27)'
+    Assert (@($r.Out | Where-Object { $_ -match '^PASS  Release build with warnings as errors' }).Count -eq 1) 'the Release build with warnings as errors runs and passes (sgc-shared#27)'
     Assert (@($r.Out | Where-Object { $_ -match '^FAIL' }).Count -eq 0 -and @($r.Out | Where-Object { $_ -match '^PASS' }).Count -ge 1) 'and nothing says FAIL'
     Assert (Test-Path -LiteralPath $standStamp) 'and the pass stamp is written'
     if ($r.Code -ne 0 -or -not (Test-Path -LiteralPath $standStamp)) { $r.Out | Select-Object -First 25 | ForEach-Object { Write-Host "      $_" } }
@@ -189,7 +191,24 @@ try {
     $r = & $runCheck
     $failLines = @($r.Out | Where-Object { $_ -match '^FAIL' }).Count
     Assert ($r.Code -ne 0 -and $failLines -ge 1 -and $r.Code -eq $failLines) "a real failure (a failing test) still exits with the number of FAIL lines, and SKIPs are not counted (it exited $($r.Code), $failLines FAIL lines)"
-    Assert (@($r.Out | Where-Object { $_ -match '^SKIP' }).Count -eq 2 -and -not (Test-Path -LiteralPath (Join-Path $stand ('.git\sgc-check\passed\' + $standHead2)))) 'and it still says SKIP for the two steps, and writes no stamp for that commit'
+    Assert (@($r.Out | Where-Object { $_ -match '^SKIP' }).Count -eq 4 -and -not (Test-Path -LiteralPath (Join-Path $stand ('.git\sgc-check\passed\' + $standHead2)))) 'and it still says SKIP for the four steps, and writes no stamp for that commit'
+
+    # sgc-shared#27: the Build's checks that need no network fail here too. A shared copy that is not the library's (a stand-in Sync-Shared.ps1 that says so) and a
+    # warning only a Release build gives (an unused variable under #if !DEBUG) each make one FAIL line, though every test passes.
+    Write-Host 'check.ps1 fails as GitHub''s Build would: a shared file that drifted, and a Release-only warning (sgc-shared#27)'
+    [IO.File]::WriteAllText((Join-Path $stand 'T\OneTest.cs'), "public class OneTest { [Fact] public void Passes() => Assert.True(true); }`n")
+    [IO.File]::WriteAllText((Join-Path $stand 'T\ReleaseOnly.cs'), "public static class ReleaseOnly { public static void M() {`n#if !DEBUG`n int unused;`n#endif`n } }`n")
+    New-Item -ItemType Directory -Force -Path (Join-Path $stand 'tools') | Out-Null
+    [IO.File]::WriteAllText((Join-Path $stand 'tools\Sync-Shared.ps1'), "'tools\stand-in.ps1 is not the library''s copy'`nexit 1`n")
+    [void](Invoke-G $stand @('add', '-A')); [void](Invoke-G $stand @('commit', '-q', '-m', 'a drifted copy and a Release-only warning'))
+    $standHead3 = @(Invoke-G $stand @('rev-parse', 'HEAD'))[0].Trim()
+    $r = & $runCheck
+    $failLines = @($r.Out | Where-Object { $_ -match '^FAIL' })
+    Assert (@($failLines | Where-Object { $_ -match '^FAIL  the shared files are the library''s copies \(tools\\Sync-Shared\.ps1\): .*stand-in\.ps1 is not the library''s copy' }).Count -eq 1) 'a shared copy that is not the library''s fails, and says which'
+    Assert (@($failLines | Where-Object { $_ -match '^FAIL  Release build with warnings as errors, as GitHub''s Build: .*CS0168' }).Count -eq 1) 'a warning only a Release build gives fails, and names the warning'
+    Assert ($r.Code -eq 2 -and $failLines.Count -eq 2 -and @($r.Out | Where-Object { $_ -match '^PASS  Passed!' }).Count -ge 1) "the tests still pass, and the run exits with those two failures (it exited $($r.Code), $($failLines.Count) FAIL lines)"
+    Assert (-not (Test-Path -LiteralPath (Join-Path $stand ('.git\sgc-check\passed\' + $standHead3)))) 'and writes no stamp for that commit'
+    if ($r.Code -ne 2) { $r.Out | Select-Object -First 30 | ForEach-Object { Write-Host "      $_" } }
 
     Write-Host 'The tree state and the common git directory'
     $t0 = Get-TreeState $work

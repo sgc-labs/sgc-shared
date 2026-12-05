@@ -4,6 +4,9 @@
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tests\check.ps1 [-Ps] [-NoSmoke] [-Push] [-Publish] [-Visible] [-Quick] [-EmulateAll]
 # The same script is in every repository (the one that holds everything, and after the split Chappa'ai, Puddle Jumper, MALP and the shared library, sgc-labs/Chappaai#208): it
 # runs the solution that is in the repository root, and each step that belongs to an app that is not in this repository says so and is skipped.
+# 0. the checks GitHub's Build makes that need no network, made here first so a push cannot pass here and fail there (sgc-labs/sgc-shared#27): the shared files are the
+#    library's copies (tools\Sync-Shared.ps1, in an app's repository; the library holds the masters, so it says SKIP there), and the personal-data check's generic
+#    rules over every tracked file (tools\Test-PersonalData.ps1 -GenericOnly, as the Build runs it; the commit hook checks only what is staged);
 # 1. builds and tests the solution (Chappaai.sln, PuddleJumper.sln, MALP.sln or Sgc.sln) with the user-level .NET SDK (the dotnet on PATH has none); that
 #    includes the apps' AssetOwnershipTests (sgc-labs/Chappaai#175): a project names only its own app's assets folder, and
 #    every assets\logo-<app> path of that app written anywhere in the repository exists. The solution holds one test
@@ -16,6 +19,7 @@
 #    runner emulated (SGC_EMULATE_SMALL_SCREEN=1, Sgc.TestSupport's ScreenLimits), on the build just made: a few seconds each, and a test that passes on a big monitor
 #    and fails on the runner shows here; -EmulateAll runs every test of the solution that way instead (5 minutes more for the whole set: the way to find a size-dependent
 #    test nobody marked);
+# 1c. builds the solution again as GitHub's Build does, Release with warnings as errors, so a warning only a Release build gives fails here too (-Quick leaves it out);
 # 2. -Ps also runs tests\Test-Chappaai.ps1 (needed when a PowerShell file changed; only Chappa'ai's repository has it);
 # 3. smoke-runs each WPF app that has an exe: it must stay up for 6 seconds, then it is stopped
 #    (-NoSmoke skips this; a second copy of Puddle Jumper must exit by itself);
@@ -99,6 +103,24 @@ $counts = ''
 $dotnet = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Microsoft\dotnet\dotnet.exe'
 if (-not (Test-Path -LiteralPath $dotnet)) { throw "No user-level .NET SDK at $dotnet." }
 
+# 0. what GitHub's Build checks before it builds, with no network (sgc-labs/sgc-shared#27): each failed run there is paid for
+$windowsPs = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'
+$syncScript = Join-Path $repo 'tools\Sync-Shared.ps1'
+if (-not (Test-Path -LiteralPath $syncScript)) { Skip 'the shared files: no tools\Sync-Shared.ps1 in this repository (the library, whose files are the masters)' }
+else {
+    $so = @(& $windowsPs -NoProfile -ExecutionPolicy Bypass -File $syncScript 2>&1 | ForEach-Object { [string]$_ })
+    $synced = ($LASTEXITCODE -eq 0)
+    Say $synced ("the shared files are the library's copies (tools\Sync-Shared.ps1)" + $(if (-not $synced) { ': ' + (($so | Where-Object { $_.Trim() } | Select-Object -Last 3) -join ' | ') }))
+}
+$pdScript = Join-Path $repo 'tools\Test-PersonalData.ps1'
+if (-not (Test-Path -LiteralPath $pdScript)) { Skip 'the personal-data check: no tools\Test-PersonalData.ps1 in this repository' }
+else {
+    $tracked = @(& git -C $repo ls-files | ForEach-Object { [string]$_ } | Where-Object { Test-Path -LiteralPath (Join-Path $repo $_) -PathType Leaf })
+    $po = @(& $pdScript -GenericOnly -Path $tracked 2>&1 | ForEach-Object { [string]$_ })   # in this process, as the Build runs it: every tracked file's name would not fit on a new command line
+    $clean = ($LASTEXITCODE -eq 0)
+    Say $clean ("the personal-data check's generic rules on every tracked file, as the Build runs them" + $(if (-not $clean) { ': ' + (($po | Where-Object { $_.Trim() } | Select-Object -First 3) -join ' | ') }))
+}
+
 # 1. build and test
 # -m:1: one test project at a time, as on GitHub: the window tests of the three apps and the library's, side by side, would starve each other's waits
 $sln = @(Get-ChildItem -LiteralPath $repo -Filter '*.sln' -File)
@@ -134,6 +156,13 @@ $noneMarked = @($linesSmall | Where-Object { $_ -match '^\s*No test matches the 
 if (-not $summarySmall.Count -and $noneMarked.Count -and -not $EmulateAll) { Say $true 'on the runner''s small screen, emulated: no test in this repository is marked [Trait("Screen", "Size")], so there is nothing to run again' }
 elseif (-not $summarySmall.Count) { Say $false 'on the runner''s small screen, emulated: no test results found (no test is marked [Trait("Screen", "Size")], or the run was aborted?)' }
 if ($linesSmall -match 'Test Run Aborted|test host process crashed') { Say $false 'a test run on the small screen was aborted' }
+
+# 1c. the Build's own build: Release, warnings as errors (a warning only a Release build gives, in code under #if !DEBUG say, failed only there before)
+if (-not $Quick) {
+    $rel = @(& $dotnet build $sln[0].FullName -c Release -warnaserror --nologo -v:minimal 2>&1 | ForEach-Object { [string]$_ })
+    $relOk = ($LASTEXITCODE -eq 0)
+    Say $relOk ('Release build with warnings as errors, as GitHub''s Build: ' + $(if ($relOk) { 'made' } else { (@($rel | Where-Object { $_ -match ' (error|warning) [A-Z]+\d+' } | Select-Object -First 1) + @('it failed') | Select-Object -First 1).Trim() }))
+}
 
 # 2. PowerShell tests
 if ($Ps -and -not $needs.NeedPs) { Skip 'Test-Chappaai.ps1: not in this repository (the Chappaai repository has it)' }
