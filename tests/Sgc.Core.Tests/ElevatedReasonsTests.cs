@@ -87,7 +87,7 @@ public sealed class ElevatedReasonsTests
     public void ThePcThatCouldNotBeCheckedHasAReasonOfItsOwnThatClaimsNothingItDoesNotKnow()
     {
         // sgc-labs/sgc-shared#33: it must not say Tor or another program IS there (it could not see), and it says what to try
-        const string sentence = "Windows refused to show a program, so Puddle Jumper could not check for Tor or other sharing. Nothing was changed. Restart the PC; if it happens again, save a record for troubleshooting from About.";
+        const string sentence = "Some programs on this PC could not be checked for Tor or other sharing, so nothing was changed. Restart the PC; if it happens again, save a record for troubleshooting from About.";
         Assert.Equal("could-not-check-pc", ElevatedReasons.NameOf(ElevatedWhy.CouldNotCheckPc));
         Assert.Equal(sentence, ElevatedReasons.Say(ElevatedWhy.CouldNotCheckPc));
         Assert.Equal("Nothing was changed. Restart the PC, then try again.", ElevatedReasons.OnShow(ElevatedWhy.CouldNotCheckPc));
