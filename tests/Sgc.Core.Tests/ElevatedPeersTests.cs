@@ -185,5 +185,9 @@ public sealed class ElevatedPeersSourceTests
         Assert.DoesNotContain("SeDebugPrivilege", source);
         Assert.DoesNotContain("AdjustTokenPrivileges", source);
         Assert.DoesNotContain("LookupPrivilegeValue", source);
+        Assert.DoesNotContain("RtlAdjustPrivilege", source);
+        Assert.DoesNotContain("NtAdjustPrivilegesToken", source);
+        Assert.DoesNotContain("AdjustTokenPrivileges", source, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("SeDebugPrivilege", source, StringComparison.OrdinalIgnoreCase);
     }
 }
