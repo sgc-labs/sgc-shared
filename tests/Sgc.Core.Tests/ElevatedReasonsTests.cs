@@ -84,6 +84,21 @@ public sealed class ElevatedReasonsTests
     }
 
     [Fact]
+    public void ThePcThatCouldNotBeCheckedHasAReasonOfItsOwnThatClaimsNothingItDoesNotKnow()
+    {
+        // sgc-labs/sgc-shared#33: it must not say Tor or another program IS there (it could not see), and it says what to try
+        const string sentence = "Windows refused to show a program, so Puddle Jumper could not check for Tor or other sharing. Nothing was changed. Restart the PC; if it happens again, save a record for troubleshooting from About.";
+        Assert.Equal("could-not-check-pc", ElevatedReasons.NameOf(ElevatedWhy.CouldNotCheckPc));
+        Assert.Equal(sentence, ElevatedReasons.Say(ElevatedWhy.CouldNotCheckPc));
+        Assert.Equal("Nothing was changed. Restart the PC, then try again.", ElevatedReasons.OnShow(ElevatedWhy.CouldNotCheckPc));
+        Assert.False(ElevatedReasons.FixedByInstallingAgain(ElevatedWhy.CouldNotCheckPc));
+        Assert.DoesNotContain("is set up", sentence, StringComparison.Ordinal);
+        Assert.DoesNotContain("already", sentence, StringComparison.Ordinal);
+        Assert.Equal(ElevatedWhy.SettingsNotUsable + 1, ElevatedWhy.CouldNotCheckPc);   // added at the end: the numbers of the others never change
+        Assert.Equal(14, (int)ElevatedWhy.SettingsNotUsable);
+    }
+
+    [Fact]
     public void NoneAndAValueOffTheListHaveNoSentenceAndNoName()
     {
         Assert.Equal(string.Empty, ElevatedReasons.Say(ElevatedWhy.None));
@@ -111,6 +126,7 @@ public sealed class ElevatedReasonsTests
     [InlineData(ElevatedWhy.Busy)]
     [InlineData(ElevatedWhy.TorBridgeNotConfirmed)]
     [InlineData(ElevatedWhy.FolderNotSafe)]
+    [InlineData(ElevatedWhy.CouldNotCheckPc)]
     public void AResultWithAReasonTravelsAsTheNameAndComesBackAsTheAppsOwnSentence(ElevatedWhy why)
     {
         string line = ElevatedMessage.ToLine(new ElevatedResult(false, ElevatedReasons.Say(why), Undone: true, why));

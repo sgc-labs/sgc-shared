@@ -52,6 +52,9 @@ public enum ElevatedWhy
 
     /// <summary>The settings saved for the proxy could not be read, so the program that comes with this app cannot be put in place with them.</summary>
     SettingsNotUsable,
+
+    /// <summary>Windows refused to show one of the programs set up on this PC, so the look for Tor and for another sharing program could not be finished (new at the end: the numbers of the others never change, and a name is what goes over the pipe).</summary>
+    CouldNotCheckPc,
 }
 
 /// <summary>
@@ -91,6 +94,8 @@ public static class ElevatedReasons
             "Nothing was changed. Wait for the other change, then try again."),
         (ElevatedWhy.SettingsNotUsable, "settings-not-usable", "Puddle Jumper's saved settings could not be read, so nothing was changed. Remove sharing, then set it up again.",
             "Nothing was changed. Remove sharing, then set it up again."),
+        (ElevatedWhy.CouldNotCheckPc, "could-not-check-pc", "Windows refused to show a program, so Puddle Jumper could not check for Tor or other sharing. Nothing was changed. Restart the PC; if it happens again, save a record for troubleshooting from About.",
+            "Nothing was changed. Restart the PC, then try again."),
     ];
 
     /// <summary>Every reason that has a sentence (all but <see cref="ElevatedWhy.None"/>).</summary>
