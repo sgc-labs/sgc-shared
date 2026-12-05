@@ -23,6 +23,12 @@ function Get-NeededSwitches($Switches) {
     @(@('Ps', 'Publish') | Where-Object { -not $Switches.ContainsKey('Need' + $_) -or $Switches['Need' + $_] })
 }
 
+# which app steps this repository has: NeedPs where tests\Test-Chappaai.ps1 is, NeedPublish where Puddle Jumper is. check.ps1 uses it both to say SKIP (not FAIL) for a
+# step whose app is elsewhere (sgc-shared#32) and to tell Save-PassStamp what a full run needs, so the two always agree
+function Get-RepoNeeds([string]$Repo) {
+    return @{ NeedPs = (Test-Path -LiteralPath (Join-Path $Repo 'tests\Test-Chappaai.ps1')); NeedPublish = (Test-Path -LiteralPath (Join-Path $Repo 'src\PuddleJumper.App')) }
+}
+
 # says why a pass stamp must not be written, or '' when it may be
 function Get-StampRefusal($Switches, [int]$Fail, $Start, $End) {
     if ($Fail -gt 0) { return "$Fail step(s) failed" }

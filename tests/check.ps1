@@ -33,7 +33,7 @@
 #    .githooks\pre-push refuses a push to main whose tip has none (docs-only pushes marked [skip ci] excepted). -Publish builds sgc-launcher.exe (src\Sgc.Launcher, here or in lib\sgc-shared) and
 #    snowflake\sgc-snowflake.exe itself when they are missing. A run that does smoke runs takes a machine-wide lock (the second waits and says which worktree
 #    holds it); the helpers are in tests\Sgc-CheckGate.ps1, their tests in tests\Test-PushGate.ps1 (-Ps runs it).
-# Prints one line per step and exits with the number of failures. Changes nothing but build output (and the stamp).
+# Prints one line per step (PASS, FAIL, or SKIP for a step whose app is not in this repository) and exits with the number of failures (a SKIP is not one). Changes nothing but build output (and the stamp).
 param(
 [switch]$Visible,
 [switch]$Ps,
@@ -50,6 +50,8 @@ $fail = 0
 function Say([bool]$ok, [string]$text) { if (-not $ok) { $script:fail++ }; ('{0}  {1}' -f $(if ($ok) { 'PASS' } else { 'FAIL' }), $text) }
 # a push must never follow the quick set, however the script was started (-Visible included): drop -Quick first of all, and from the arguments passed on
 if ($Quick -and $Push) { $Quick = $false; [void]$PSBoundParameters.Remove('Quick'); Say $true '-Quick is ignored with -Push: a push runs the full set' }
+# a step whose app is not in this repository: said, never counted as a failure (sgc-labs/sgc-shared#32)
+function Skip([string]$text) { 'SKIP  ' + $text }
 function Push-Main {
     if ((& git rev-parse --abbrev-ref HEAD) -ne 'main') { Say $false 'not pushed: this is not the main branch'; return }
     $slug = ((& git remote get-url origin) -replace '^.*github\.com[:/]', '' -replace '\.git$', '').Trim()   # this repository's own: sgc-labs/Chappaai, sgc-labs/PuddleJumper, ...
@@ -83,10 +85,12 @@ Set-Location -LiteralPath $repo
 . (Join-Path $PSScriptRoot 'Sgc-CheckGate.ps1')
 $startedAt = Get-Date
 $common = Get-CheckCommon $repo
+$needs = Get-RepoNeeds $repo   # which app steps this repository has; the pass stamp at the end is told the same
 # one full check at a time on this PC: two at once made the smoke run fail (Puddle Jumper allows one copy per account); a run without smoke runs does not need it
 $lock = $null
 if (-not $NoSmoke) {
-    $lock = Enter-CheckLock $common $repo
+    # SGC_CHECK_LOCK_NAME: only tests\Test-PushGate.ps1 sets it, to run this script on a stand-in repository while the real check holds the machine-wide lock
+    $lock = if ($env:SGC_CHECK_LOCK_NAME) { Enter-CheckLock $common $repo $env:SGC_CHECK_LOCK_NAME } else { Enter-CheckLock $common $repo }
     if (-not $lock) { Write-Host 'FAIL  gave up waiting 45 minutes for the full check running in another worktree (see sgc-check\lock-holder.txt in the git directory)'; exit 1 }
 }
 $treeAtStart = Get-TreeState $repo
@@ -131,7 +135,7 @@ elseif (-not $summarySmall.Count) { Say $false 'on the runner''s small screen, e
 if ($linesSmall -match 'Test Run Aborted|test host process crashed') { Say $false 'a test run on the small screen was aborted' }
 
 # 2. PowerShell tests
-if ($Ps -and -not (Test-Path -LiteralPath (Join-Path $repo 'tests\Test-Chappaai.ps1'))) { Say $false 'Test-Chappaai.ps1: not in this repository (the Chappaai repository has it)' }
+if ($Ps -and -not $needs.NeedPs) { Skip 'Test-Chappaai.ps1: not in this repository (the Chappaai repository has it)' }
 elseif ($Ps) {
     $o = & (Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe') -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'tests\Test-Chappaai.ps1') 2>&1
     $last = ($o | ForEach-Object { [string]$_ } | Where-Object { $_ -match '\d+ passed, \d+ failed' } | Select-Object -Last 1)
@@ -168,7 +172,7 @@ if (-not $NoSmoke) {
 }
 
 # 3b. publish for an installer and run what was published
-if (($Publish -or $Pack) -and -not (Test-Path -LiteralPath (Join-Path $repo 'src\PuddleJumper.App'))) { Say $false 'publish and pack: Puddle Jumper is not in this repository'; $Publish = $false; $Pack = $false }
+if (($Publish -or $Pack) -and -not $needs.NeedPublish) { Skip 'publish and pack: Puddle Jumper is not in this repository'; $Publish = $false; $Pack = $false }
 if ($Publish) {
     # the two prebuilt programs the publish takes in are not tracked: build them when missing (each build script checks its pinned SHA256SUMS), so a fresh worktree passes.
     # Each is looked for in the repository and in its lib\sgc-shared copy (the root Directory.Build.props calls SgcRoot): in an app repository the launcher is in the library (#10).
@@ -247,7 +251,7 @@ if ($Pack) {
 }
 
 # 3d. the pass stamp (sgc-labs/Chappaai#322): only a run of everything, on a tree nothing changed in, says "this commit passed"
-$stamp = Save-PassStamp $common @{ Ps = $Ps.IsPresent; Publish = $Publish.IsPresent; NeedPs = (Test-Path -LiteralPath (Join-Path $repo 'tests\Test-Chappaai.ps1')); NeedPublish = (Test-Path -LiteralPath (Join-Path $repo 'src\PuddleJumper.App')); Pack = $Pack.IsPresent; EmulateAll = $EmulateAll.IsPresent; Quick = $Quick.IsPresent; NoSmoke = $NoSmoke.IsPresent; Repo = $repo } $fail $treeAtStart (Get-TreeState $repo) $startedAt $counts
+$stamp = Save-PassStamp $common @{ Ps = $Ps.IsPresent; Publish = $Publish.IsPresent; NeedPs = $needs.NeedPs; NeedPublish = $needs.NeedPublish; Pack = $Pack.IsPresent; EmulateAll = $EmulateAll.IsPresent; Quick = $Quick.IsPresent; NoSmoke = $NoSmoke.IsPresent; Repo = $repo } $fail $treeAtStart (Get-TreeState $repo) $startedAt $counts
 if ($stamp) { Write-Host "STAMP  pass stamp written: $stamp" } else { Write-Host "NOTE  no pass stamp written: $script:StampRefusal" }
 Exit-CheckLock $lock $common
 

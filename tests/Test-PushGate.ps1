@@ -139,6 +139,52 @@ try {
     $f = Save-PassStamp $common (& $sw @{}) 1 $clean $clean $started ''
     Assert (-not $f -and -not (Test-Path -LiteralPath $file)) 'a full run that fails on a commit takes back an earlier stamp of that commit'
 
+    # sgc-shared#32: check.ps1 itself, on a stand-in repository with a one-test project and neither app: the steps for the apps it has not say SKIP, are not counted, and the exit code
+    # is the number of real failures. It takes its own lock name (SGC_CHECK_LOCK_NAME) so it does not wait for the check that is running this test.
+    Write-Host 'check.ps1 on a stand-in repository with neither Chappa''ai nor Puddle Jumper (sgc-shared#32)'
+    $stand = Join-Path $tmp 'stand'
+    New-Item -ItemType Directory -Force -Path (Join-Path $stand 'tests'), (Join-Path $stand 'T') | Out-Null
+    foreach ($f in 'check.ps1', 'Sgc-CheckGate.ps1', 'Run-Hidden.ps1') { Copy-Item -LiteralPath (Join-Path $PSScriptRoot $f) -Destination (Join-Path $stand "tests\$f") }
+    $projText = @(
+        '<Project Sdk="Microsoft.NET.Sdk">',
+        '  <PropertyGroup><TargetFramework>net10.0</TargetFramework><IsPackable>false</IsPackable><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>',
+        '  <ItemGroup>',
+        '    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />',
+        '    <PackageReference Include="xunit" Version="2.9.3" />',
+        '    <PackageReference Include="xunit.runner.visualstudio" Version="4.0.2" />',
+        '  </ItemGroup>',
+        '  <ItemGroup><Using Include="Xunit" /></ItemGroup>',
+        '</Project>')
+    [IO.File]::WriteAllText((Join-Path $stand 'T\T.csproj'), (($projText -join "`n") + "`n"))
+    $dotnetExe = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Microsoft\dotnet\dotnet.exe'   # the user-level SDK, as check.ps1 uses
+    [void](& $dotnetExe new sln --format sln --name Stand --output $stand 2>&1)
+    [void](& $dotnetExe sln (Join-Path $stand 'Stand.sln') add (Join-Path $stand 'T\T.csproj') 2>&1)
+    [IO.File]::WriteAllText((Join-Path $stand 'T\OneTest.cs'), "public class OneTest { [Fact] public void Passes() => Assert.True(true); }`n")
+    [IO.File]::WriteAllText((Join-Path $stand '.gitignore'), "bin/`nobj/`n")
+    [void](Invoke-G $stand @('init', '-q', '-b', 'main'))
+    foreach ($kv in @(@('user.name', 'Test'), @('user.email', 'gate-test'), @('commit.gpgsign', 'false'), @('core.autocrlf', 'false'))) { [void](Invoke-G $stand @('config', $kv[0], $kv[1])) }
+    [void](Invoke-G $stand @('add', '-A')); [void](Invoke-G $stand @('commit', '-q', '-m', 'stand-in'))
+    $standHead = @(Invoke-G $stand @('rev-parse', 'HEAD'))[0].Trim()
+    $runCheck = {
+        $env:SGC_CHECK_LOCK_NAME = 'Local\SgcLabsFullCheckTest-' + [guid]::NewGuid().ToString('N')
+        try { $o = @(& (Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe') -NoProfile -ExecutionPolicy Bypass -File (Join-Path $stand 'tests\check.ps1') -Visible -Ps -Publish 2>&1 | ForEach-Object { [string]$_ }); $code = $LASTEXITCODE }
+        finally { Remove-Item Env:\SGC_CHECK_LOCK_NAME -ErrorAction SilentlyContinue }
+        [pscustomobject]@{ Code = $code; Out = $o }
+    }
+    $standStamp = Join-Path $stand ('.git\sgc-check\passed\' + $standHead)
+    $r = & $runCheck
+    Assert ($r.Code -eq 0) "-Ps -Publish in a repository with neither app exits 0 (it exited $($r.Code))"
+    Assert (@($r.Out | Where-Object { $_ -match '^SKIP  Test-Chappaai\.ps1: not in this repository' }).Count -eq 1 -and @($r.Out | Where-Object { $_ -match '^SKIP  publish and pack: Puddle Jumper is not in this repository' }).Count -eq 1) 'the two steps of an app that is not there say SKIP'
+    Assert (@($r.Out | Where-Object { $_ -match '^FAIL' }).Count -eq 0 -and @($r.Out | Where-Object { $_ -match '^PASS' }).Count -ge 1) 'and nothing says FAIL'
+    Assert (Test-Path -LiteralPath $standStamp) 'and the pass stamp is written'
+    if ($r.Code -ne 0 -or -not (Test-Path -LiteralPath $standStamp)) { $r.Out | Select-Object -First 25 | ForEach-Object { Write-Host "      $_" } }
+    [IO.File]::WriteAllText((Join-Path $stand 'T\OneTest.cs'), "public class OneTest { [Fact] public void Passes() => Assert.True(true); [Fact] public void Breaks() => Assert.True(false); }`n")
+    [void](Invoke-G $stand @('add', '-A')); [void](Invoke-G $stand @('commit', '-q', '-m', 'a failing test'))
+    $standHead2 = @(Invoke-G $stand @('rev-parse', 'HEAD'))[0].Trim()
+    $r = & $runCheck
+    Assert ($r.Code -ne 0 -and @($r.Out | Where-Object { $_ -match '^FAIL' }).Count -ge 1) "a real failure (a failing test) still exits non-zero (it exited $($r.Code))"
+    Assert (@($r.Out | Where-Object { $_ -match '^SKIP' }).Count -eq 2 -and -not (Test-Path -LiteralPath (Join-Path $stand ('.git\sgc-check\passed\' + $standHead2)))) 'and it still says SKIP for the two steps, and writes no stamp for that commit'
+
     Write-Host 'The tree state and the common git directory'
     $t0 = Get-TreeState $work
     Assert ($t0.Head -eq @(Invoke-G $work @('rev-parse', 'HEAD'))[0].Trim() -and $t0.Dirty.Count -eq 0) 'Get-TreeState: a clean tree has no changes'
