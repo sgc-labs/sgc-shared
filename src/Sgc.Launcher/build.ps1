@@ -44,8 +44,10 @@ if ($Check -and -not (Test-Path -LiteralPath $sumsPath -PathType Leaf)) { throw 
 function Get-GoExe {
     $zip = $GoZip
     if (-not $zip) {
-        $zip = Join-Path $repo ".build\snowflake\dl\$GoZipName"
-        if (-not (Test-Path -LiteralPath $zip)) {
+        # the Snowflake build's copy, in this repository or, when this is an app's lib\sgc-shared, in the app's (its hash is checked below either way)
+        $zip = @($repo, [IO.Path]::GetFullPath((Join-Path $repo '..\..'))) | Where-Object { $_ -eq $repo -or ((Split-Path -Leaf $repo) -eq 'sgc-shared' -and (Split-Path -Leaf (Split-Path -Parent $repo)) -eq 'lib') } |
+            ForEach-Object { Join-Path $_ ".build\snowflake\dl\$GoZipName" } | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+        if (-not $zip) {
             $zip = Join-Path $work "dl\$GoZipName"
             if (-not (Test-Path -LiteralPath $zip)) {
                 New-Item -ItemType Directory -Force -Path (Split-Path -Parent $zip) | Out-Null
