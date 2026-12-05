@@ -3,7 +3,7 @@
 # Test-PushGate.ps1 - tests of the push gate (issue sgc-labs/Chappaai#322): .githooks\pre-push against a throwaway repository with a local bare remote (never GitHub),
 # and the stamp and lock helpers of tests\Sgc-CheckGate.ps1. Windows PowerShell 5.1:
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tests\Test-PushGate.ps1
-# tests\check.ps1 -Ps runs it. Exit code is the number of failures.
+# tests\check.ps1 runs it on every run. Exit code is the number of failures.
 $ErrorActionPreference = 'Continue'
 $root = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'Sgc-CheckGate.ps1')
@@ -145,13 +145,18 @@ try {
     $stand = Join-Path $tmp 'stand'
     New-Item -ItemType Directory -Force -Path (Join-Path $stand 'tests'), (Join-Path $stand 'T') | Out-Null
     foreach ($f in 'check.ps1', 'Sgc-CheckGate.ps1', 'Run-Hidden.ps1') { Copy-Item -LiteralPath (Join-Path $PSScriptRoot $f) -Destination (Join-Path $stand "tests\$f") }
+    # the test tools' versions follow a test project of this repository (the library's Sgc.Core.Tests, or an app's own), so a Dependabot bump (#31) reaches this stand-in too;
+    # a repository with no such project gets the versions the library used when this was written
+    $coreProj = ''
+    foreach ($f in @(Get-ChildItem -LiteralPath $PSScriptRoot -Filter '*.csproj' -Recurse -ErrorAction SilentlyContinue)) { $t = Get-Content -Raw -LiteralPath $f.FullName; if ($t -match 'Include="xunit"') { $coreProj = $t; break } }
+    $ver = { param($n, $default) $m = [regex]::Match($coreProj, 'Include="' + [regex]::Escape($n) + '"\s+Version="([^"]+)"'); if ($m.Success) { $m.Groups[1].Value } else { $default } }
     $projText = @(
         '<Project Sdk="Microsoft.NET.Sdk">',
         '  <PropertyGroup><TargetFramework>net10.0</TargetFramework><IsPackable>false</IsPackable><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>',
         '  <ItemGroup>',
-        '    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />',
-        '    <PackageReference Include="xunit" Version="2.9.3" />',
-        '    <PackageReference Include="xunit.runner.visualstudio" Version="4.0.2" />',
+        ('    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="' + (& $ver 'Microsoft.NET.Test.Sdk' '18.12.0') + '" />'),
+        ('    <PackageReference Include="xunit" Version="' + (& $ver 'xunit' '2.9.3') + '" />'),
+        ('    <PackageReference Include="xunit.runner.visualstudio" Version="' + (& $ver 'xunit.runner.visualstudio' '4.0.2') + '" />'),
         '  </ItemGroup>',
         '  <ItemGroup><Using Include="Xunit" /></ItemGroup>',
         '</Project>')
@@ -182,7 +187,8 @@ try {
     [void](Invoke-G $stand @('add', '-A')); [void](Invoke-G $stand @('commit', '-q', '-m', 'a failing test'))
     $standHead2 = @(Invoke-G $stand @('rev-parse', 'HEAD'))[0].Trim()
     $r = & $runCheck
-    Assert ($r.Code -ne 0 -and @($r.Out | Where-Object { $_ -match '^FAIL' }).Count -ge 1) "a real failure (a failing test) still exits non-zero (it exited $($r.Code))"
+    $failLines = @($r.Out | Where-Object { $_ -match '^FAIL' }).Count
+    Assert ($r.Code -ne 0 -and $failLines -ge 1 -and $r.Code -eq $failLines) "a real failure (a failing test) still exits with the number of FAIL lines, and SKIPs are not counted (it exited $($r.Code), $failLines FAIL lines)"
     Assert (@($r.Out | Where-Object { $_ -match '^SKIP' }).Count -eq 2 -and -not (Test-Path -LiteralPath (Join-Path $stand ('.git\sgc-check\passed\' + $standHead2)))) 'and it still says SKIP for the two steps, and writes no stamp for that commit'
 
     Write-Host 'The tree state and the common git directory'

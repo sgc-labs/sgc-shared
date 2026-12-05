@@ -32,7 +32,7 @@
 #    changes at the start and the end and the same HEAD throughout, a pass stamp is written to <git common dir>\sgc-check\passed\<full commit id>;
 #    .githooks\pre-push refuses a push to main whose tip has none (docs-only pushes marked [skip ci] excepted). -Publish builds sgc-launcher.exe (src\Sgc.Launcher, here or in lib\sgc-shared) and
 #    snowflake\sgc-snowflake.exe itself when they are missing. A run that does smoke runs takes a machine-wide lock (the second waits and says which worktree
-#    holds it); the helpers are in tests\Sgc-CheckGate.ps1, their tests in tests\Test-PushGate.ps1 (-Ps runs it).
+#    holds it); the helpers are in tests\Sgc-CheckGate.ps1, their tests in tests\Test-PushGate.ps1 (every run calls it, -Quick too).
 # Prints one line per step (PASS, FAIL, or SKIP for a step whose app is not in this repository) and exits with the number of failures (a SKIP is not one). Changes nothing but build output (and the stamp).
 param(
 [switch]$Visible,
@@ -89,8 +89,9 @@ $needs = Get-RepoNeeds $repo   # which app steps this repository has; the pass s
 # one full check at a time on this PC: two at once made the smoke run fail (Puddle Jumper allows one copy per account); a run without smoke runs does not need it
 $lock = $null
 if (-not $NoSmoke) {
-    # SGC_CHECK_LOCK_NAME: only tests\Test-PushGate.ps1 sets it, to run this script on a stand-in repository while the real check holds the machine-wide lock
-    $lock = if ($env:SGC_CHECK_LOCK_NAME) { Enter-CheckLock $common $repo $env:SGC_CHECK_LOCK_NAME } else { Enter-CheckLock $common $repo }
+    # SGC_CHECK_LOCK_NAME: only tests\Test-PushGate.ps1 sets it, to run this script on a stand-in repository while the real check holds the machine-wide lock;
+    # any other value is ignored, so a variable left set by mistake cannot replace the machine-wide lock
+    $lock = if ($env:SGC_CHECK_LOCK_NAME -like 'Local\SgcLabsFullCheckTest-*') { Enter-CheckLock $common $repo $env:SGC_CHECK_LOCK_NAME } else { Enter-CheckLock $common $repo }
     if (-not $lock) { Write-Host 'FAIL  gave up waiting 45 minutes for the full check running in another worktree (see sgc-check\lock-holder.txt in the git directory)'; exit 1 }
 }
 $treeAtStart = Get-TreeState $repo
