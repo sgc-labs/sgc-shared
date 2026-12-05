@@ -20,8 +20,7 @@ internal sealed class TestFolder : IDisposable
     {
         // A run that was killed leaves its folder behind; a day is far longer than any run, so nothing live is touched.
         string profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        // (the old name of the library, Midway-Core-Tests-*, is swept too, so a PC that ran the older tests is left clean)
-        foreach (string stale in new[] { "Sgc-Core-Tests-*", "Midway-Core-Tests-*" }.SelectMany(pattern => Directory.EnumerateDirectories(profile, pattern)))
+        foreach (string stale in Directory.EnumerateDirectories(profile, "Sgc-Core-Tests-*"))
         {
             try
             {

@@ -10,7 +10,7 @@ These rules are given to every coding job (#11). They are the project's standing
 
 ## Files
 - `.ps1`, `.md` and `.txt` files are CRLF; Go files and `SHA256SUMS` are LF. Keep each file's existing line endings.
-- Product text says Chappa'ai (straight apostrophe); file and folder names say Chappaai. The old name Midway is gone except where text deliberately talks about moving from it.
+- Product text says Chappa'ai (straight apostrophe); file and folder names say Chappaai.
 - Never use the trademark "Stargate" in product text.
 - The shared library is the submodule `lib/sgc-shared`: do not change it here; say in the hand-over what it would need.
 

@@ -61,9 +61,8 @@ it is explained in the same sentence.
 - A problem that clears by itself says so; a problem the person cannot fix is not shown as one \
 they can.
 - Colour is never the only signal.
-- The old product name "Midway" is gone (now Chappa'ai, written with a straight apostrophe; \
-Chappaai in file and folder names). Any leftover "Midway" in user-facing text is a finding, \
-except where text deliberately talks about moving from the old Midway install.
+- The product name is Chappa'ai, written with a straight apostrophe; Chappaai in file and \
+folder names. Any other spelling in user-facing text is a finding.
 - Names may evoke a well-known science-fiction series, but never quote it or use its trademarked \
 name ("Stargate") in product text.
 Developer-only text (code comments, log lines only developers read, test names) is out of scope \

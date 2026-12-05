@@ -53,7 +53,7 @@ public sealed class ErrorLog
     }
 
     /// <summary>
-    /// Ports $script:AppDir: the Chappaai folder under %APPDATA% (Midway's before sgc-labs/Chappaai#318; the widget moves that one at its first start). Read from the APPDATA variable as
+    /// Ports $script:AppDir: the Chappaai folder under %APPDATA%. Read from the APPDATA variable as
     /// the widget reads it; Windows' own Roaming folder if the variable is not set. Empty when
     /// neither gives a full path (an account with no profile folder, say), where the widget cannot
     /// write the log either; an <see cref="ErrorLog"/> on an empty folder writes no file.

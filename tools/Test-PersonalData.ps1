@@ -5,8 +5,7 @@
 # and usable on any files (-Path).
 #
 # Checks: the owner's private identifiers, one regex per line, from
-# %APPDATA%\Chappaai\private-patterns.txt, or %APPDATA%\Midway\ before the app has moved its
-# settings folder from its earlier name (sgc-labs/Chappaai#318) (kept outside the project on purpose); any e-mail
+# %APPDATA%\Chappaai\private-patterns.txt (kept outside the project on purpose); any e-mail
 # address; any C:\Users\<name> path; any public IPv4 address. Allowed: RFC 5737 documentation
 # addresses, 0.x.x.x (never a real address; tor's version numbers look like one), loopback, private,
 # link-local, carrier-grade NAT (100.64/10) and multicast or reserved (224 and up), none of which is anyone's
@@ -18,9 +17,8 @@
 param([switch]$Staged, [string[]]$Path = @(), [switch]$GenericOnly)
 $ErrorActionPreference = 'Stop'
 
-# the app's settings folder, under its new name, or under its earlier one before the app has moved it (sgc-labs/Chappaai#318)
+# the app's settings folder
 $patFile = Join-Path $env:APPDATA 'Chappaai\private-patterns.txt'
-if (-not (Test-Path $patFile)) { $patFile = Join-Path $env:APPDATA 'Midway\private-patterns.txt' }
 if ($GenericOnly) { $patFile = $null }
 elseif (-not (Test-Path $patFile)) {
     Write-Host "Personal-data check: $patFile is missing, so the check fails (the commit or the release build is stopped)." -ForegroundColor Red
