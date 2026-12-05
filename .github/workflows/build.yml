@@ -85,3 +85,42 @@ jobs:
           path: TestResults
           if-no-files-found: warn
           retention-days: 14
+
+  # A Dependabot pull request that only moves the test tools (xunit*, Microsoft.NET.Test.Sdk, coverlet*) up a minor or patch version merges itself,
+  # and only once the build above has passed on exactly that commit. Everything else Dependabot proposes waits for a person: the app's libraries,
+  # GitHub Actions, Go modules, any major version, and any update whose maintainers changed. The merge uses this run's own token, which starts no
+  # second build on main.
+  merge-test-tools:
+    needs: build
+    if: github.event_name == 'pull_request' && github.actor == 'dependabot[bot]' && github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Read what Dependabot changed
+        id: meta
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+
+      - name: Merge it if it only moves the test tools a minor or patch version
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.html_url }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          ECOSYSTEM: ${{ steps.meta.outputs.package-ecosystem }}
+          MAINTAINERS: ${{ steps.meta.outputs.maintainer-changes }}
+          DEPS: ${{ steps.meta.outputs.updated-dependencies-json }}
+        run: |
+          set -euo pipefail
+          if [ "$ECOSYSTEM" != "nuget" ] || [ "$MAINTAINERS" != "false" ]; then
+            echo "Not a NuGet update, or its maintainers changed: left for a person."; exit 0
+          fi
+          if ! jq -e 'length > 0 and all(.[];
+                (.dependencyName | test("^(xunit.*|Microsoft\\.NET\\.Test\\.Sdk|coverlet.*)$"))
+                and (.updateType == "version-update:semver-minor" or .updateType == "version-update:semver-patch")
+                and (.maintainerChanges | not))' <<<"$DEPS" > /dev/null; then
+            echo "It moves more than the test tools, or a major version: left for a person."; exit 0
+          fi
+          gh pr merge "$PR" --squash --match-head-commit "$HEAD"
