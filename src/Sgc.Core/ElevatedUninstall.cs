@@ -169,7 +169,7 @@ public static partial class ElevatedEntry
                 return ElevatedHost.Worked;   // out of time: the helper ends and the removal of the app goes on; what is left is what the person's own button removes
             }
             ElevatedResult result = await run.ConfigureAwait(false);
-            log.RunEnded(SupportVocabulary.OutcomeOf(result), ElevatedHost.Worked, took.Elapsed);
+            log.RunEnded(SupportVocabulary.OutcomeOf(result), SupportVocabulary.WhyOf(result), ElevatedHost.Worked, took.Elapsed);
             return ElevatedHost.Worked;
         }
         catch (Exception)

@@ -83,6 +83,7 @@ public static partial class SupportReport
                 case SupportEntryKind.End:
                     if (open is { } stuck) { line($"  {Capital(StepName(stuck))}: no result was recorded for it"); open = null; }
                     line($"  Ended: {Say(e.Outcome)} (exit code {e.ExitCode.ToString(CultureInfo.InvariantCulture)}), {Took(e.Millis)} in all");
+                    if (e.Outcome == SupportOutcome.Refused) { line("  Why: " + Say(e.Why)); }
                     ended = true;
                     break;
                 default:
@@ -147,7 +148,29 @@ public static partial class SupportReport
         SupportOutcome.Stopped => "it was stopped, so the changes were put back",
         SupportOutcome.StoppedNotAllPutBack => "it was stopped, and not every change could be put back",
         SupportOutcome.CouldNotFinish => "it could not be finished and needs running again",
+        SupportOutcome.Refused => "a check refused to go ahead, so nothing was changed",
         _ => "it did not work, for another reason",
+    };
+
+    /// <summary>What the person reads for the reason a check refused for: the reason's name on the closed list and a plain clause; a reason this version does not know is said so.</summary>
+    internal static string Say(ElevatedWhy why) => why switch
+    {
+        ElevatedWhy.ProxyExists => "Puddle Jumper was already set up on this PC (proxy-exists).",
+        ElevatedWhy.FolderInTheWay => "part of an earlier set-up was still on this PC (folder-in-the-way).",
+        ElevatedWhy.NameInUse => "something else on this PC already used a name Puddle Jumper needs (name-in-use).",
+        ElevatedWhy.FolderNotSafe => "the folder for Puddle Jumper's files could be changed by other people or programs (folder-not-safe).",
+        ElevatedWhy.ProgramNotAsBuilt => "a file Puddle Jumper needs was missing or had been changed (program-not-as-built).",
+        ElevatedWhy.TorBridgeNotConfirmed => "Tor was set up on this PC and the warning about it was not confirmed (tor-bridge-not-confirmed).",
+        ElevatedWhy.OtherProxy => "another program on this PC was already sharing in the same way (other-proxy).",
+        ElevatedWhy.SpeedLimitInTheWay => "a speed limit with Puddle Jumper's name was already in Windows (speed-limit-in-the-way).",
+        ElevatedWhy.NotThisProxy => "what was on this PC did not look like the Puddle Jumper this app sets up (not-this-proxy).",
+        ElevatedWhy.ProxyBusy => "Puddle Jumper was starting or stopping (proxy-busy).",
+        ElevatedWhy.NoProxy => "Puddle Jumper was not set up on this PC (no-proxy).",
+        ElevatedWhy.ListsMissing => "the list of countries that comes with the app was missing or not usable (lists-missing).",
+        ElevatedWhy.Busy => "another change to Puddle Jumper was being made (busy).",
+        ElevatedWhy.SettingsNotUsable => "Puddle Jumper's saved settings could not be read (settings-not-usable).",
+        ElevatedWhy.CouldNotCheckPc => "some programs on this PC could not be checked for Tor or other sharing (could-not-check-pc).",
+        _ => "a reason this version does not know.",
     };
 
     /// <summary>What the person reads for why the helper did nothing.</summary>

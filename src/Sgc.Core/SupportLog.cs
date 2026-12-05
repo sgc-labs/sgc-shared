@@ -29,6 +29,12 @@ public interface ISupportLog
     /// <summary>The run is over: how it came to an end, the helper's exit code and the time the whole run took.</summary>
     void RunEnded(SupportOutcome outcome, int exitCode, TimeSpan took);
 
+    /// <summary>
+    /// The run is over, and when a check refused for a reason on the closed list (<see cref="SupportOutcome.Refused"/>) the log is told which one. A log that
+    /// does not keep reasons ignores <paramref name="why"/> and writes what <see cref="RunEnded(SupportOutcome, int, TimeSpan)"/> does.
+    /// </summary>
+    void RunEnded(SupportOutcome outcome, ElevatedWhy why, int exitCode, TimeSpan took) => RunEnded(outcome, exitCode, took);
+
     /// <summary>The helper did nothing, and why.</summary>
     void Refused(SupportRefusal why);
 }
@@ -69,6 +75,11 @@ public sealed class NoSupportLog : ISupportLog
     }
 
     /// <inheritdoc />
+    public void RunEnded(SupportOutcome outcome, ElevatedWhy why, int exitCode, TimeSpan took)
+    {
+    }
+
+    /// <inheritdoc />
     public void Refused(SupportRefusal why)
     {
     }
@@ -97,11 +108,11 @@ internal enum SupportEntryKind
 
 /// <summary>One line of the log, as values from the closed vocabulary and numbers: nothing else can be written or read back.</summary>
 internal readonly record struct SupportEntry(SupportEntryKind Kind, DateTime At, SupportOp Op, int Step, int Of, SupportStep Name, SupportError Error,
-    SupportOutcome Outcome, int ExitCode, SupportRefusal Refusal, long Millis);
+    SupportOutcome Outcome, int ExitCode, SupportRefusal Refusal, long Millis, ElevatedWhy Why = ElevatedWhy.None);
 
 /// <summary>
 /// The log's text: one line per entry, ASCII, <c>run 2026-12-02T10:15Z SnowflakeSetup</c>, <c>begin 3/8 MakeService</c>,
-/// <c>step 3/8 MakeService ok 41</c> (or the kind of failure in place of ok), <c>undo 3/8 MakeService ok 3</c>, <c>end PutBack exit=1 1250</c>,
+/// <c>step 3/8 MakeService ok 41</c> (or the kind of failure in place of ok), <c>undo 3/8 MakeService ok 3</c>, <c>end PutBack exit=1 1250</c> (a run that a check refused ends <c>end Refused exit=1 40 why=ProxyExists</c>),
 /// <c>refused 2026-12-02T10:15Z NotTheApp</c>. Reading is strict: a line that is not exactly one of these is dropped, so what a file holds,
 /// even one someone edited, can never carry text through into a report.
 /// </summary>
@@ -111,6 +122,7 @@ internal static partial class SupportLogFormat
     public const int MaxBytes = 32 * 1024;
 
     private const int MostSteps = 100;
+    private const string UnknownWhy = "Unknown";
     private const long MostMillis = 86_400_000;   // a day: anything longer is a clock gone wrong
     private const string TimeFormat = "yyyy-MM-dd'T'HH:mm'Z'";
 
@@ -121,7 +133,7 @@ internal static partial class SupportLogFormat
         SupportEntryKind.Begin => $"begin {Count(e.Step)}/{Count(e.Of)} {Word(e.Name, SupportStep.Unnamed)}",
         SupportEntryKind.Step => $"step {Count(e.Step)}/{Count(e.Of)} {Word(e.Name, SupportStep.Unnamed)} {Result(e.Error)} {Millis(e.Millis)}",
         SupportEntryKind.Undo => $"undo {Count(e.Step)}/{Count(e.Of)} {Word(e.Name, SupportStep.Unnamed)} {Result(e.Error)} {Millis(e.Millis)}",
-        SupportEntryKind.End => $"end {Word(e.Outcome, SupportOutcome.Other)} exit={Exit(e.ExitCode)} {Millis(e.Millis)}",
+        SupportEntryKind.End => $"end {Word(e.Outcome, SupportOutcome.Other)} exit={Exit(e.ExitCode)} {Millis(e.Millis)}" + (Enum.IsDefined(e.Outcome) && e.Outcome == SupportOutcome.Refused ? " why=" + WhyWord(e.Why) : string.Empty),
         SupportEntryKind.Refused => $"refused {Time(e.At)} {Word(e.Refusal, SupportRefusal.Unexpected)}",
         _ => throw new ArgumentOutOfRangeException(nameof(e)),
     };
@@ -145,8 +157,9 @@ internal static partial class SupportLogFormat
             case "step" or "undo" when w.Length == 4 && TryStep(w[0], out int s2, out int of2) && TryEnum(w[1], out SupportStep name2) && TryResult(w[2], out SupportError error) && TryMillis(w[3], out long ms):
                 entry = new SupportEntry(m.Groups["kind"].Value == "step" ? SupportEntryKind.Step : SupportEntryKind.Undo, default, default, s2, of2, name2, error, default, 0, default, ms);
                 return true;
-            case "end" when w.Length == 3 && TryEnum(w[0], out SupportOutcome outcome) && TryExit(w[1], out int exit) && TryMillis(w[2], out long ms2):
-                entry = new SupportEntry(SupportEntryKind.End, default, default, 0, 0, default, default, outcome, exit, default, ms2);
+            case "end" when w.Length is 3 or 4 && TryEnum(w[0], out SupportOutcome outcome) && TryExit(w[1], out int exit) && TryMillis(w[2], out long ms2)
+                && TryWhy(w.Length == 4 ? w[3] : null, outcome, out ElevatedWhy why2):
+                entry = new SupportEntry(SupportEntryKind.End, default, default, 0, 0, default, default, outcome, exit, default, ms2, why2);
                 return true;
             case "refused" when w.Length == 2 && TryTime(w[0], out DateTime at2) && TryEnum(w[1], out SupportRefusal why):
                 entry = new SupportEntry(SupportEntryKind.Refused, at2, default, 0, 0, default, default, default, 0, why, 0);
@@ -230,6 +243,21 @@ internal static partial class SupportLogFormat
 
     private static bool TryMillis(string text, out long ms) => long.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out ms) && ms <= MostMillis;
 
+    // The reason a check refused for is the closed list's own member name. A word that is not one of them (a reason a newer version knows) reads as "unknown"
+    // (ElevatedWhy.None) and is written back as Unknown: the word itself is never kept. Only a run that ended Refused has one, and it always has the field.
+    private static string WhyWord(ElevatedWhy why) => why != ElevatedWhy.None && Enum.IsDefined(why) ? why.ToString() : UnknownWhy;
+
+    private static bool TryWhy(string? text, SupportOutcome outcome, out ElevatedWhy why)
+    {
+        why = ElevatedWhy.None;
+        if (text is null) { return true; }   // a record from before reasons were kept, or a refusal with none
+        if (outcome != SupportOutcome.Refused || !text.StartsWith("why=", StringComparison.Ordinal)) { return false; }
+        string word = text[4..];
+        if (word.Length is < 1 or > 40 || !word.All(char.IsAsciiLetter)) { return false; }
+        if (TryEnum(word, out ElevatedWhy known)) { why = known; }
+        return true;
+    }
+
     private static bool TryExit(string text, out int exit)
     {
         exit = 0;
@@ -287,6 +315,10 @@ public sealed class SupportLogFile : ISupportLog, IDisposable
     /// <inheritdoc />
     public void RunEnded(SupportOutcome outcome, int exitCode, TimeSpan took) =>
         Add(new SupportEntry(SupportEntryKind.End, default, default, 0, 0, default, default, outcome, exitCode, default, (long)took.TotalMilliseconds));
+
+    /// <inheritdoc />
+    public void RunEnded(SupportOutcome outcome, ElevatedWhy why, int exitCode, TimeSpan took) =>
+        Add(new SupportEntry(SupportEntryKind.End, default, default, 0, 0, default, default, outcome, exitCode, default, (long)took.TotalMilliseconds, why));
 
     /// <inheritdoc />
     public void Refused(SupportRefusal why) => Add(new SupportEntry(SupportEntryKind.Refused, _utcNow(), default, 0, 0, default, default, default, 0, why, 0));

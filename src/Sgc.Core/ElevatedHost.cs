@@ -88,7 +88,7 @@ public static class ElevatedHost
             }
             started = true;
             result = await ElevatedRunner.RunAsync(operations[request.Op], request, progress => Say(pipe, ElevatedMessage.ToLine(progress), talkWithin, cancel), cancel, log).ConfigureAwait(false);
-            log.RunEnded(SupportVocabulary.OutcomeOf(result), result.Done ? Worked : Failed, took.Elapsed);   // before the app is told: a pipe that closes now must not lose it
+            log.RunEnded(SupportVocabulary.OutcomeOf(result), SupportVocabulary.WhyOf(result), result.Done ? Worked : Failed, took.Elapsed);   // before the app is told: a pipe that closes now must not lose it
             await Say(pipe, result, talkWithin, cancel).ConfigureAwait(false);
         }
         catch (Exception e) when (e is IOException or InvalidDataException or OperationCanceledException or ObjectDisposedException)

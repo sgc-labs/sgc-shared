@@ -183,6 +183,9 @@ public enum SupportOutcome
 
     /// <summary>Not worked, for a reason this list does not know.</summary>
     Other,
+
+    /// <summary>A check refused to go ahead, for a reason on the closed list (<see cref="ElevatedWhy"/>, kept with the run's end); nothing was changed. New at the end: the numbers of the others never change.</summary>
+    Refused,
 }
 
 /// <summary>Why the helper did nothing at all (it never ran an operation).</summary>
@@ -306,7 +309,15 @@ public static class SupportVocabulary
     {
         ArgumentNullException.ThrowIfNull(result);
         if (result.Done) { return SupportOutcome.Worked; }
+        if (WhyOf(result) != ElevatedWhy.None) { return SupportOutcome.Refused; }
         return result.Reason is not null && Outcomes.TryGetValue(result.Reason, out SupportOutcome outcome) ? outcome : SupportOutcome.Other;
+    }
+
+    /// <summary>The reason on the closed list that a check refused for, or <see cref="ElevatedWhy.None"/> when the run did not end in a refusal (or the value is not a member of the list).</summary>
+    public static ElevatedWhy WhyOf(ElevatedResult result)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        return !result.Done && result.Why != ElevatedWhy.None && Enum.IsDefined(result.Why) ? result.Why : ElevatedWhy.None;
     }
 
     /// <summary>The kind of failure an exception is, by its type alone: its message and data are never looked at.</summary>
