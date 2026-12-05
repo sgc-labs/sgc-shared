@@ -5,12 +5,13 @@ Has a fenced-in Claude coding worker (paid from the plan's API credits) work on 
 .DESCRIPTION
 Makes a fresh git worktree of -Repo on a new branch worker/<issue>-<date>, under
 $HOME\.sgc-labs\work, and runs the worker there with the issue's text and -Brief as its task.
-The worker can read and edit only that worktree and run a short list of build and test commands.
-It cannot commit, push, fetch from the web or touch anything else. Its changes are left
+The worker can read and edit only that worktree and run git read and stage commands. It cannot
+build, run tests, commit, push, reach the network or touch anything else: a build or test would run
+code it wrote, as you, outside the fence, so the reviewer reads the changes before building them. Its changes are left
 uncommitted for review; its hand-over report is written to $HOME\.sgc-labs\reports.
 
 The worker never sees the person's Claude login, settings or memory: it runs with its own
-CLAUDE_CONFIG_DIR, so it can only bill the API key.
+CLAUDE_CONFIG_DIR.
 
 .PARAMETER Repo
 The repository to work in (its current HEAD is the starting point).
@@ -71,7 +72,7 @@ $task = @"
 Work on GitHub issue $gh#$($issueJson.number): $($issueJson.title)
 
 <issue>
-$($issueJson.body)
+$(([string]$issueJson.body) -replace '(?i)</?issue>', '[issue tag removed]')
 </issue>
 
 $(if ($Brief) { "Brief from the reviewer: $Brief" })

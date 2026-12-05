@@ -2,15 +2,16 @@
 
 Run by Invoke-ClaudeWorker.ps1, which makes a fresh git worktree for the job, puts the key in
 ANTHROPIC_API_KEY for this process only, and points CLAUDE_CONFIG_DIR at a folder of its own so
-the worker never sees the person's Claude login, settings, hooks or memory (and so can only bill
-the API key).
+the worker never sees the person's Claude login, settings, hooks or memory.
 
 The fence (a PreToolUse hook; a hook's deny holds in every permission mode):
 - Read, Glob, Grep, Edit, Write: only inside the job's worktree, never .git, .githooks or the
   library submodule (changes to the library belong in its own repository).
-- Bash: only commands on a short allowlist (git read and stage commands, dotnet build/test, the
-  repository's own test scripts, go test/vet/build), one command at a time: no ; & | ` $( > <.
-  No commit, no push, no network tool, no service or process control.
+- Bash: only git read and stage commands, one at a time: no ; & | ` $( > <, and no option that
+  runs a program, writes a file or reads outside the worktree (--no-index, -O, --output, ...).
+  No builds or tests: a build or test runs code the worker wrote, as the person, outside any
+  fence (security review of #11, 5 Dec 2026). The reviewer reads the changes first, then builds
+  and runs the checks. No commit, no push, no network, no service or process control.
 - No web tools, no subagents, no questions to a person (there is nobody to answer).
 The worker leaves its changes uncommitted; a person or agent reviews them and commits them signed.
 """
@@ -39,15 +40,12 @@ DENIED_TOOLS = ["WebFetch", "WebSearch", "Agent", "Task", "AskUserQuestion", "No
                 "Skill", "Monitor", "ExitPlanMode"]
 
 BASH_ALLOW = [re.compile(p, re.IGNORECASE) for p in (
-    r"^git (status|diff|log|show|add|rm|mv|restore|ls-files|grep|blame|rev-parse|branch --show-current)( |$)",
-    r"^dotnet (build|test|restore)( |$)",
-    r"^(pwsh|powershell)(\.exe)? -NoProfile( -ExecutionPolicy Bypass)? -File \.?[\\/]?tests[\\/](check|Test-[A-Za-z0-9-]+)\.ps1( |$)",
-    r"^go (-C [A-Za-z0-9_./\\-]+ )?(test|vet|build)( |$)",
+    r"^git (status|diff|log|show|add|rm|mv|restore|ls-files|blame|rev-parse|branch --show-current)( |$)",
 )]
 BASH_FORBIDDEN_CHARS = re.compile(r"[;&|`<>\r\n]|\$\(")
 BASH_FORBIDDEN_WORDS = re.compile(
-    r"(--output|--exec|--ext-diff|--textconv|-c |core\.|--git-dir|--work-tree|"
-    r"Run-ElevatedTests|-Publish|\bpush\b|\bcommit\b|\bconfig\b)",
+    r"(--output|--exec|--ext-diff|--textconv|--no-index|--open-files-in-pager|(^| )-O|-c |core\.|"
+    r"--git-dir|--work-tree|--source|--pathspec-from-file|\bpush\b|\bcommit\b|\bconfig\b)",
     re.IGNORECASE,
 )
 PATH_KEYS = ("file_path", "path", "notebook_path")
@@ -95,8 +93,9 @@ def make_fence(root: pathlib.Path, log):
                         return deny(event, f"{args[k]} may not be changed in this job.")
                     if r == root / ".git" or (root / ".git") in r.parents:
                         return deny(event, "The .git folder is off limits.")
-            if tool == "Glob" and ".." in str(args.get("pattern", "")):
-                return deny(event, "Glob patterns may not climb out of the job's folder.")
+            pattern = str(args.get("pattern", "")) if tool in ("Glob", "Grep") else ""
+            if ".." in pattern or re.match(r"^([A-Za-z]:|[\\/~])", pattern):
+                return deny(event, "Patterns must stay inside the job's folder: no .., drive or leading slash.")
             return {}
         if tool == "Bash":
             cmd = str(args.get("command", "")).strip()
@@ -105,8 +104,8 @@ def make_fence(root: pathlib.Path, log):
             if BASH_FORBIDDEN_WORDS.search(cmd):
                 return deny(event, "That command or option is not allowed in this job.")
             if not any(p.search(cmd) for p in BASH_ALLOW):
-                return deny(event, "Only git read/stage commands, dotnet build/test/restore, "
-                                   "the repository's tests\\*.ps1 scripts and go test/vet/build are allowed.")
+                return deny(event, "Only git read and stage commands are allowed: no builds or tests "
+                                   "(the reviewer runs them after reading your changes).")
             return {}
         if tool == "TodoWrite":
             return {}
@@ -122,15 +121,16 @@ worktree made for this job; stay in it. You cannot commit or push: leave your ch
 uncommitted, and a reviewer will check and commit them.
 
 Work like this: read the issue and the code it touches; make the smallest complete change that \
-meets the issue's "done when"; add or update tests that would fail without the change; build and \
-run the relevant tests (dotnet build / dotnet test on the project, or the repository's \
-tests\\*.ps1). If a command is refused, it is outside your fence: find another way or report it.
+meets the issue's "done when"; add or update tests that would fail without the change. You \
+cannot build or run tests (only git read and stage commands): read your change carefully instead, \
+and list in the hand-over exactly which tests the reviewer should run and what they should show. \
+If a command is refused, it is outside your fence: find another way or report it.
 
 Your final message is the hand-over report, in Markdown:
 # Hand-over
 - **Issue:** the issue, and whether it is fully done or what is left
 - **Changes:** each file and what changed, in a line each
-- **Tests:** what you ran and the result (counts); what you could not run
+- **Tests:** the tests you added or changed, and the commands the reviewer should run
 - **Decisions:** anything you chose that the reviewer should know
 - **Risks:** what the reviewer should look at hardest
 """

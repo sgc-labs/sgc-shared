@@ -22,4 +22,4 @@ These rules are given to every coding job (#11). They are the project's standing
 ## Code and tests
 - Follow `docs/review-checklist.md` (or `lib/sgc-shared/docs/review-checklist.md`): no `async void` without a safe catch; file, process and network work off the UI thread; everything disposed on exit; time limits cover the whole operation; a button cannot be pressed twice.
 - Each test must fail if the behaviour it names is removed. Window tests that depend on screen size are marked `[Trait("Screen", "Size")]`.
-- Build and run the tests that cover the change before handing over. Use `dotnet test <project> --filter ...` for a quick loop; the full check (`tests\check.ps1`) is run by the reviewer.
+- You cannot build or run tests in this job. Name in the hand-over the tests that cover the change and the exact commands the reviewer should run (`dotnet test <project> --filter ...`, then the full check, `tests\check.ps1`).

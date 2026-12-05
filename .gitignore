@@ -42,6 +42,7 @@
 !/tools/claude/bulk.py
 !/tools/claude/worker.py
 !/tools/claude/worker-rules.md
+!/tools/claude/test_fence.py
 
 !/tests/
 /tests/*

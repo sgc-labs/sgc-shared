@@ -97,9 +97,12 @@ Review the changes, run the full check and commit them yourself, signed. Then re
 A hook fences what the worker can do:
 
 - It can read and edit only its own worktree, and never `.git`, `.githooks` or `lib/sgc-shared`.
-- It can run only git read and stage commands, `dotnet build`/`test`/`restore`, the repository's `tests\*.ps1` scripts and `go test`/`vet`/`build`, one command at a time.
+- It can run only git read and stage commands, one at a time, with no option that runs a program, writes a file or reads outside the worktree.
+- It can't build or run tests. A build or a test runs code the worker wrote, as you, outside any fence, so you read its changes first and then run the builds and the full check yourself (security review of #11, 5 Dec 2026).
 - It can't use web tools, subagents or questions.
 - It runs with its own Claude settings folder, so it never sees your Claude login, settings or memory.
+
+`test_fence.py` tries each of these limits, and each hole the security review found. Run it after any change to the fence: `& "$HOME\.sgc-labs\claude-venv\Scripts\python.exe" tools\claude\test_fence.py`.
 
 ## Costs
 
