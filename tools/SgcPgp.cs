@@ -45,6 +45,7 @@ public static class SgcPgp {
         byte[] data = Convert.FromBase64String(b64.ToString());
         if (crc != null) {
             byte[] c = Convert.FromBase64String(crc);
+            if (c.Length != 3) throw new InvalidDataException("the armor checksum is damaged");
             int want = (c[0] << 16) | (c[1] << 8) | c[2];
             if (Crc24(data) != want) throw new InvalidDataException("armor checksum does not match");
         }
