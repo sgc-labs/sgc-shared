@@ -8,6 +8,7 @@
 // Anything else is refused with a reason. No external program is run.
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Security.Cryptography;
@@ -25,7 +26,7 @@ public static class SgcPgp {
     sealed class Sig {
         public int Type, PkAlgo, HashAlgo; public byte[] HashedPart, Left16, Mpi;
         public uint Created; public long KeyExpire = -1, SigExpire = -1; public int Flags = -1;
-        public byte[] IssuerFpr, IssuerId; public Sig Embedded; public bool BadCritical;
+        public byte[] IssuerFpr, IssuerId; public Sig Embedded; public bool BadCritical; public bool HasKeyExpire;
     }
 
     // ---- armor and packets
@@ -150,7 +151,7 @@ public static class SgcPgp {
             switch (t) {
                 case 2: case 3: case 9:                                            // a time: exactly four bytes
                     if (pl != 4) throw new InvalidDataException("a time in the signature is not four bytes long");
-                    if (hashed) { uint v = U32(b, p); if (t == 2) s.Created = v; else if (t == 3) s.SigExpire = v; else s.KeyExpire = v == 0 ? -1L : (long)v; }   // a key expiry of 0 means never
+                    if (hashed) { uint v = U32(b, p); if (t == 2) s.Created = v; else if (t == 3) s.SigExpire = v; else { s.KeyExpire = v == 0 ? -1L : (long)v; s.HasKeyExpire = true; } }   // a key expiry of 0 means never
                     break;
                 case 27: if (hashed && pl > 0) s.Flags = b[p]; break;
                 case 16: s.IssuerId = Slice(b, p, pl); break;
@@ -232,10 +233,12 @@ public static class SgcPgp {
         primary.Valid = true;
         Key pk = primary;
         List<Key> subs = new List<Key>();
-        // The newest valid self-signature decides (sgc-labs/sgc-shared#18): the primary's expiry and flags come from the newest user-ID
-        // certification or direct-key signature, a subkey's from its newest binding, in whatever order they are read. A self-signature
-        // that has expired, or that states no creation time, is not counted.
-        Key curSub = null; byte[] curUid = null; uint bestSelf = 0; bool certified = false;
+        // The newest valid self-signature decides (sgc-labs/sgc-shared#18), in whatever order they are read: the primary's expiry comes from
+        // its newest user-ID certification (none stated: it never expires), unless a newer direct-key signature states one; its flags from the
+        // newest self-signature that states flags; a subkey's state from its newest binding. A self-signature that has expired, or that
+        // states no creation time, is not counted.
+        Key curSub = null; byte[] curUid = null; bool certified = false, directExpiry = false, flagsSeen = false;
+        uint bestCert = 0, bestDirect = 0, bestFlags = 0; long certExpires = -1, directExpires = -1;
         for (int i = 1; i < ps.Count; i++) {
             Packet p = ps[i];
             if (p.Tag == 13) { curUid = p.Body; curSub = null; continue; }
@@ -248,14 +251,17 @@ public static class SgcPgp {
             try {
                 if (curSub == null && curUid == null) {
                     if (s.Type == 0x20 && Check(pk, s, h => Feed(h, pkPre))) primary.Revoked = true;
-                    else if (s.Type == 0x1F && Counts(s, now) && Check(pk, s, h => Feed(h, pkPre)) && s.Created >= bestSelf) {
-                        bestSelf = s.Created; primary.Expires = s.KeyExpire; if (s.Flags >= 0) primary.Flags = s.Flags;
+                    else if (s.Type == 0x1F && Counts(s, now) && Check(pk, s, h => Feed(h, pkPre))) {
+                        // a direct-key signature that states no expiry says nothing about it (one made to add a revoker, say)
+                        if (s.HasKeyExpire && (!directExpiry || s.Created >= bestDirect)) { directExpiry = true; bestDirect = s.Created; directExpires = s.KeyExpire; }
+                        if (s.Flags >= 0 && (!flagsSeen || s.Created >= bestFlags)) { flagsSeen = true; bestFlags = s.Created; primary.Flags = s.Flags; }
                     }
                 } else if (curUid != null && s.Type >= 0x10 && s.Type <= 0x13) {
                     byte[] u = curUid; byte[] uh = new byte[5]; uh[0] = 0xB4; uh[1] = (byte)(u.Length >> 24); uh[2] = (byte)(u.Length >> 16); uh[3] = (byte)(u.Length >> 8); uh[4] = (byte)u.Length;
                     if (Counts(s, now) && Check(pk, s, h => { Feed(h, pkPre); Feed(h, uh); Feed(h, u); })) {
+                        if (!certified || s.Created >= bestCert) { bestCert = s.Created; certExpires = s.KeyExpire; }
                         certified = true;
-                        if (s.Created >= bestSelf) { bestSelf = s.Created; primary.Expires = s.KeyExpire; if (s.Flags >= 0) primary.Flags = s.Flags; }
+                        if (s.Flags >= 0 && (!flagsSeen || s.Created >= bestFlags)) { flagsSeen = true; bestFlags = s.Created; primary.Flags = s.Flags; }
                     }
                 } else if (curSub != null) {
                     Key sk = curSub; byte[] skPre = Prefix(0x99, sk.Body);
@@ -264,15 +270,18 @@ public static class SgcPgp {
                     else if (s.Type == 0x18 && Counts(s, now) && (!sk.Bound || s.Created >= sk.BestBind) && Check(pk, s, both)) {
                         // a signing subkey must also sign the primary back (0x19), so nobody can claim it; the newest binding decides
                         // everything, so a newer one that drops signing, or whose back-signature fails, turns the subkey off
+                        sk.Bound = true; sk.BestBind = s.Created; sk.Valid = false; sk.Expires = s.KeyExpire; sk.Flags = s.Flags;
                         bool sign = s.Flags >= 0 && (s.Flags & 0x02) != 0;
-                        bool back = s.Embedded != null && s.Embedded.Type == 0x19 && !Expired(s.Embedded, now) && Check(sk, s.Embedded, both);
-                        sk.Bound = true; sk.BestBind = s.Created;
-                        sk.Valid = sign && back && s.Created >= sk.Created; sk.Expires = s.KeyExpire; sk.Flags = s.Flags;
+                        bool back;
+                        try { back = s.Embedded != null && s.Embedded.Type == 0x19 && !Expired(s.Embedded, now) && Check(sk, s.Embedded, both); }
+                        catch (InvalidDataException) { back = false; }                 // a back-signature by a hash not accepted: no back-signature
+                        sk.Valid = sign && back && s.Created >= sk.Created;
                     }
                 }
             } catch (InvalidDataException) { }                                     // e.g. a SHA-1 signature: simply not counted
         }
         if (!certified) throw new InvalidDataException("the key has no valid self-certification");
+        primary.Expires = directExpiry && bestDirect > bestCert ? directExpires : certExpires;
         List<Key> keys = new List<Key>();
         if (primary.Flags < 0 || (primary.Flags & 0x02) != 0) keys.Add(primary);
         foreach (Key k in subs) if (k.Valid && k.Rsa) keys.Add(k);
@@ -314,7 +323,7 @@ public static class SgcPgp {
     public static string SigningKeyFingerprints(string keyArmor, string pinnedFingerprint) {
         Key primary; List<Key> keys = SigningKeys(Dearmor(keyArmor), pinnedFingerprint, DateTimeOffset.UtcNow.ToUnixTimeSeconds(), out primary);
         List<string> r = new List<string>();
-        foreach (Key k in keys) r.Add(Hex(k.Fpr) + (k.Expires >= 0 ? " until " + DateTimeOffset.FromUnixTimeSeconds(k.Created + k.Expires).ToString("yyyy-MM-dd") : "") + (k.Revoked ? " revoked" : ""));
+        foreach (Key k in keys) r.Add(Hex(k.Fpr) + (k.Expires >= 0 ? " until " + DateTimeOffset.FromUnixTimeSeconds(k.Created + k.Expires).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : "") + (k.Revoked ? " revoked" : ""));
         return string.Join("; ", r.ToArray());
     }
 
