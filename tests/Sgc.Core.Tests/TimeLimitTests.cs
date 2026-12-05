@@ -49,11 +49,13 @@ public sealed class TimeLimitTests
     [Fact]
     public void AnErrorThrownAfterTheTimeRanOutIsObserved()
     {
-        // A late error that nothing looks at would reach TaskScheduler.UnobservedTaskException when the task is collected.
-        bool unobserved = false;
+        // A late error that nothing looks at would reach TaskScheduler.UnobservedTaskException when the task is collected. A control
+        // task that nobody watches proves the collection really happened: without it, a late task not yet collected would pass unseen.
+        bool unobserved = false, control = false;
         void Seen(object? sender, UnobservedTaskExceptionEventArgs e)
         {
             if (e.Exception.InnerExceptions.Any(x => x.Message == "late, after the time ran out (TimeLimitTests)")) { unobserved = true; }
+            if (e.Exception.InnerExceptions.Any(x => x.Message == "the unwatched control (TimeLimitTests)")) { control = true; }
         }
         TaskScheduler.UnobservedTaskException += Seen;
         try
@@ -63,11 +65,30 @@ public sealed class TimeLimitTests
             RunOutOfTime(release, thrown);
             release.Set();
             Assert.True(thrown.Wait(TimeSpan.FromSeconds(30)), "the late call never finished");
-            Thread.Sleep(200);   // the watch runs as the task ends
-            for (int i = 0; i < 3; i++) { GC.Collect(); GC.WaitForPendingFinalizers(); }
+            StartUnwatched();
+            for (int round = 0, after = 0; round < 300 && after < 3; round++)
+            {
+                Thread.Sleep(100);
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                if (control) { after++; }   // a few more rounds, so the late task, which ended first, is surely collected too
+            }
+            Assert.True(control, "the unwatched control was never reported, so this run could not tell whether the late error was observed");
             Assert.False(unobserved, "an error thrown after the time ran out was left unobserved");
         }
         finally { TaskScheduler.UnobservedTaskException -= Seen; }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void StartUnwatched()
+    {
+        using ManualResetEventSlim ended = new();
+        _ = Task.Run(() =>
+        {
+            try { throw new InvalidOperationException("the unwatched control (TimeLimitTests)"); }
+            finally { ended.Set(); }
+        });
+        ended.Wait(TimeSpan.FromSeconds(30));
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]   // so no local keeps the task alive for the collection above
@@ -79,12 +100,14 @@ public sealed class TimeLimitTests
             finally { thrown.Set(); }
         }, TimeSpan.FromMilliseconds(100), CancellationToken.None, out _));
 
-    private static SafeFs.SecurityRead Fake(params (bool ok, uint needed, int error)[] calls)
+    private static SafeFs.SecurityRead Fake(params (bool ok, uint needed, int error)[] calls) => Fake(new int[1], calls);
+
+    /// <summary>A fake read that answers the calls in order and counts them in <paramref name="made"/>[0].</summary>
+    private static SafeFs.SecurityRead Fake(int[] made, params (bool ok, uint needed, int error)[] calls)
     {
-        int next = 0;
         return (byte[]? buffer, uint length, out uint needed) =>
         {
-            (bool ok, uint want, int error) = calls[next++];
+            (bool ok, uint want, int error) = calls[made[0]++];
             needed = want;
             Marshal.SetLastPInvokeError(error);
             return ok;
@@ -101,9 +124,12 @@ public sealed class TimeLimitTests
     [Fact]
     public void PermissionsThatKeepGrowingGiveUpAfterThreeTriesAndSayWhy()
     {
-        var calls = Enumerable.Repeat((false, 20u, 122), SafeFs.SecurityReadTries * 2).ToArray();
-        IOException e = Assert.Throws<IOException>(() => SafeFs.ReadSecurity(Fake(calls)));
+        var calls = Enumerable.Repeat((false, 20u, 122), (SafeFs.SecurityReadTries + 1) * 2).ToArray();
+        int[] made = new int[1];
+        IOException e = Assert.Throws<IOException>(() => SafeFs.ReadSecurity(Fake(made, calls)));
         Assert.Equal(122, Assert.IsType<Win32Exception>(e.InnerException).NativeErrorCode);
+        Assert.Equal(3, SafeFs.SecurityReadTries);
+        Assert.Equal(SafeFs.SecurityReadTries * 2, made[0]);   // each try sizes, then reads: not one fewer, not one more
     }
 
     [Fact]
