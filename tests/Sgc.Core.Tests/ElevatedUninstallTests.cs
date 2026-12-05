@@ -329,7 +329,26 @@ public sealed class ElevatedUninstallTests
 
         public void RunEnded(SupportOutcome outcome, int exitCode, TimeSpan took) => Lines.Add("end " + outcome + " " + exitCode);
 
+        public void RunEnded(SupportOutcome outcome, ElevatedWhy why, int exitCode, TimeSpan took) => Lines.Add("end " + outcome + " " + exitCode + " " + why);
+
         public void Refused(SupportRefusal why) => Lines.Add("refused " + why);
+    }
+
+    private sealed class RefusingOp : IElevatedOperation
+    {
+        public string Name => "fake-remove";
+
+        public IReadOnlyList<ElevatedStep> Plan(IReadOnlyDictionary<string, JsonElement> args) =>
+            [new ElevatedStep("Checking", _ => throw new ElevatedRefusal(ElevatedWhy.NoProxy), Checks: true)];
+    }
+
+    [Fact]
+    public async Task ARemovalWhoseCheckRefusesLogsTheReasonItRefusedFor()
+    {
+        RecordingLog log = new();
+        ElevatedUninstallJob job = new(_ => new RefusingOp(), () => true);
+        Assert.Equal(ElevatedHost.Worked, await RunAsync(Uninstall, new Env { Log = log }, job));
+        Assert.Contains("end Refused 0 NoProxy", log.Lines);   // the removal still goes on (exit 0); the log says why the check refused
     }
 
     [Fact]

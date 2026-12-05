@@ -153,23 +153,29 @@ public static partial class SupportReport
     };
 
     /// <summary>What the person reads for the reason a check refused for: the reason's name on the closed list and a plain clause; a reason this version does not know is said so.</summary>
-    internal static string Say(ElevatedWhy why) => why switch
+    internal static string Say(ElevatedWhy why)
     {
-        ElevatedWhy.ProxyExists => "Puddle Jumper was already set up on this PC (proxy-exists).",
-        ElevatedWhy.FolderInTheWay => "part of an earlier set-up was still on this PC (folder-in-the-way).",
-        ElevatedWhy.NameInUse => "something else on this PC already used a name Puddle Jumper needs (name-in-use).",
-        ElevatedWhy.FolderNotSafe => "the folder for Puddle Jumper's files could be changed by other people or programs (folder-not-safe).",
-        ElevatedWhy.ProgramNotAsBuilt => "a file Puddle Jumper needs was missing or had been changed (program-not-as-built).",
-        ElevatedWhy.TorBridgeNotConfirmed => "Tor was set up on this PC and the warning about it was not confirmed (tor-bridge-not-confirmed).",
-        ElevatedWhy.OtherProxy => "another program on this PC was already sharing in the same way (other-proxy).",
-        ElevatedWhy.SpeedLimitInTheWay => "a speed limit with Puddle Jumper's name was already in Windows (speed-limit-in-the-way).",
-        ElevatedWhy.NotThisProxy => "what was on this PC did not look like the Puddle Jumper this app sets up (not-this-proxy).",
-        ElevatedWhy.ProxyBusy => "Puddle Jumper was starting or stopping (proxy-busy).",
-        ElevatedWhy.NoProxy => "Puddle Jumper was not set up on this PC (no-proxy).",
-        ElevatedWhy.ListsMissing => "the list of countries that comes with the app was missing or not usable (lists-missing).",
-        ElevatedWhy.Busy => "another change to Puddle Jumper was being made (busy).",
-        ElevatedWhy.SettingsNotUsable => "Puddle Jumper's saved settings could not be read (settings-not-usable).",
-        ElevatedWhy.CouldNotCheckPc => "some programs on this PC could not be checked for Tor or other sharing (could-not-check-pc).",
+        string sentence = Sentence(why);
+        return ElevatedReasons.All.Contains(why) ? sentence[..^1] + " (" + ElevatedReasons.NameOf(why) + ")." : sentence;   // the word in brackets is the table's own, so the two cannot drift
+    }
+
+    private static string Sentence(ElevatedWhy why) => why switch
+    {
+        ElevatedWhy.ProxyExists => "Puddle Jumper was already set up on this PC.",
+        ElevatedWhy.FolderInTheWay => "part of an earlier set-up was still on this PC.",
+        ElevatedWhy.NameInUse => "something else on this PC already used a name Puddle Jumper needs.",
+        ElevatedWhy.FolderNotSafe => "the folder for Puddle Jumper's files could be changed by other people or programs.",
+        ElevatedWhy.ProgramNotAsBuilt => "a file Puddle Jumper needs was missing or had been changed.",
+        ElevatedWhy.TorBridgeNotConfirmed => "Tor was set up on this PC and the warning about it was not confirmed.",
+        ElevatedWhy.OtherProxy => "another program on this PC was already sharing in the same way.",
+        ElevatedWhy.SpeedLimitInTheWay => "a speed limit with Puddle Jumper's name was already in Windows.",
+        ElevatedWhy.NotThisProxy => "what was on this PC did not look like the Puddle Jumper this app sets up.",
+        ElevatedWhy.ProxyBusy => "Puddle Jumper was starting or stopping.",
+        ElevatedWhy.NoProxy => "Puddle Jumper was not set up on this PC.",
+        ElevatedWhy.ListsMissing => "the list of countries that comes with the app was missing or not usable.",
+        ElevatedWhy.Busy => "another change to Puddle Jumper was being made.",
+        ElevatedWhy.SettingsNotUsable => "Puddle Jumper's saved settings could not be read.",
+        ElevatedWhy.CouldNotCheckPc => "some programs on this PC could not be checked for Tor or other sharing.",
         _ => "a reason this version does not know.",
     };
 
