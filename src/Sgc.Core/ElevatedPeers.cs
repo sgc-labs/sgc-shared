@@ -167,7 +167,7 @@ public sealed class WindowsPipePeers : IPipePeers
         return new ElevatedPeer(sid, new string(path, 0, (int)size));
     }
 
-    /// <summary>The account a process runs as, from its token. Nothing is switched on to read it: a process that cannot be read as it is belongs to another account, and the peer rule refuses that account anyway.</summary>
+    /// <summary>The account a process runs as, from its token. Nothing is switched on to read it (sgc-labs/sgc-shared#29): the app runs as the helper's own account, whose token the helper can always read; a token that cannot be read as it stands (normally another account's) gives null, and the peer check fails closed.</summary>
     private static string? UserOf(SafeProcessHandle process) => TokenUser(process);
 
     private static string? TokenUser(SafeProcessHandle process)
