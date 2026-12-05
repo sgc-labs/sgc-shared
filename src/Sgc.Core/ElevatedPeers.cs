@@ -106,7 +106,7 @@ public sealed partial class AppPeerRule(string appFolder, string appExeName, str
 /// <summary>Asks Windows who is at the other end of a pipe (its process, the program's file and the account it runs as).</summary>
 public sealed class WindowsPipePeers : IPipePeers
 {
-    private const uint QueryLimitedInformation = 0x1000, TokenQuery = 0x8, TokenAdjustPrivileges = 0x20;
+    private const uint QueryLimitedInformation = 0x1000, TokenQuery = 0x8;
     private const int MostPath = 32768;
 
     /// <inheritdoc />
@@ -167,15 +167,8 @@ public sealed class WindowsPipePeers : IPipePeers
         return new ElevatedPeer(sid, new string(path, 0, (int)size));
     }
 
-    /// <summary>The account a process runs as, from its token. An elevated helper may need its debug privilege switched on for a moment to read another account's token; it is switched off again.</summary>
-    private static string? UserOf(SafeProcessHandle process)
-    {
-        string? sid = TokenUser(process);
-        if (sid is not null) { return sid; }
-        bool changed = SetDebugPrivilege(true);
-        try { return changed ? TokenUser(process) : null; }
-        finally { if (changed) { _ = SetDebugPrivilege(false); } }
-    }
+    /// <summary>The account a process runs as, from its token. Nothing is switched on to read it: a process that cannot be read as it is belongs to another account, and the peer rule refuses that account anyway.</summary>
+    private static string? UserOf(SafeProcessHandle process) => TokenUser(process);
 
     private static string? TokenUser(SafeProcessHandle process)
     {
@@ -194,28 +187,8 @@ public sealed class WindowsPipePeers : IPipePeers
         }
     }
 
-    private static bool SetDebugPrivilege(bool on)
-    {
-        if (!NativeMethods.OpenProcessToken(NativeMethods.GetCurrentProcess(), TokenAdjustPrivileges | TokenQuery, out SafeAccessTokenHandle token)) { return false; }
-        using (token)
-        {
-            if (!NativeMethods.LookupPrivilegeValueW(null, "SeDebugPrivilege", out long luid)) { return false; }
-            NativeMethods.TokenPrivileges privileges = new() { Count = 1, LuidLow = (uint)(luid & 0xffffffff), LuidHigh = (int)(luid >> 32), Attributes = on ? 2u : 0u };
-            bool adjusted = NativeMethods.AdjustTokenPrivileges(token, false, ref privileges, 0, IntPtr.Zero, IntPtr.Zero);
-            return adjusted && Marshal.GetLastWin32Error() == 0;   // 1300: the token does not hold it
-        }
-    }
-
     private static class NativeMethods
     {
-        [StructLayout(LayoutKind.Sequential, Pack = 4)]
-        internal struct TokenPrivileges
-        {
-            public uint Count, LuidLow;
-            public int LuidHigh;
-            public uint Attributes;
-        }
-
         [StructLayout(LayoutKind.Sequential)]
         internal struct ProcessBasicInformation
         {
@@ -250,28 +223,9 @@ public sealed class WindowsPipePeers : IPipePeers
         [return: MarshalAs(UnmanagedType.Bool)]
         internal static extern bool QueryFullProcessImageNameW(SafeProcessHandle process, uint flags, [Out] char[] name, ref uint size);
 
-        [DllImport("kernel32.dll", ExactSpelling = true)]
-        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-        internal static extern IntPtr GetCurrentProcess();
-
         [DllImport("advapi32.dll", ExactSpelling = true, SetLastError = true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [return: MarshalAs(UnmanagedType.Bool)]
         internal static extern bool OpenProcessToken(SafeProcessHandle process, uint access, out SafeAccessTokenHandle token);
-
-        [DllImport("advapi32.dll", ExactSpelling = true, SetLastError = true, EntryPoint = "OpenProcessToken")]
-        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        internal static extern bool OpenProcessToken(IntPtr process, uint access, out SafeAccessTokenHandle token);
-
-        [DllImport("advapi32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
-        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        internal static extern bool LookupPrivilegeValueW(string? system, string name, out long luid);
-
-        [DllImport("advapi32.dll", ExactSpelling = true, SetLastError = true)]
-        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        internal static extern bool AdjustTokenPrivileges(SafeAccessTokenHandle token, [MarshalAs(UnmanagedType.Bool)] bool disableAll, ref TokenPrivileges state, uint length, IntPtr previous, IntPtr returned);
     }
 }
