@@ -19,6 +19,7 @@ public static class SgcPgp {
     sealed class Key {
         public byte[] Body, Fpr; public uint Created; public bool Rsa; public RSAParameters P; public int Bits;
         public bool Revoked; public bool Valid; public long Expires = -1; public int Flags = -1;
+        public bool Bound; public uint BestBind;                                   // a subkey: whether a binding was counted, and the newest one's time
     }
 
     sealed class Sig {
@@ -149,7 +150,7 @@ public static class SgcPgp {
             switch (t) {
                 case 2: case 3: case 9:                                            // a time: exactly four bytes
                     if (pl != 4) throw new InvalidDataException("a time in the signature is not four bytes long");
-                    if (hashed) { uint v = U32(b, p); if (t == 2) s.Created = v; else if (t == 3) s.SigExpire = v; else s.KeyExpire = v; }
+                    if (hashed) { uint v = U32(b, p); if (t == 2) s.Created = v; else if (t == 3) s.SigExpire = v; else s.KeyExpire = v == 0 ? -1L : (long)v; }   // a key expiry of 0 means never
                     break;
                 case 27: if (hashed && pl > 0) s.Flags = b[p]; break;
                 case 16: s.IssuerId = Slice(b, p, pl); break;
@@ -218,6 +219,9 @@ public static class SgcPgp {
     // ---- the key block: the pinned primary and its signing subkeys, every binding checked
     static bool Expired(Sig s, long now) { return s.SigExpire > 0 && now >= s.Created + s.SigExpire; }
 
+    // a self-signature counts only when it states when it was made and has not expired
+    static bool Counts(Sig s, long now) { return s.Created != 0 && !Expired(s, now); }
+
     static List<Key> SigningKeys(byte[] block, string pinned, long now, out Key primary) {
         List<Packet> ps = Packets(block);
         if (ps.Count == 0 || ps[0].Tag != 6) throw new InvalidDataException("not a public key");
@@ -228,7 +232,10 @@ public static class SgcPgp {
         primary.Valid = true;
         Key pk = primary;
         List<Key> subs = new List<Key>();
-        Key curSub = null; byte[] curUid = null; uint bestCert = 0;
+        // The newest valid self-signature decides (sgc-labs/sgc-shared#18): the primary's expiry and flags come from the newest user-ID
+        // certification or direct-key signature, a subkey's from its newest binding, in whatever order they are read. A self-signature
+        // that has expired, or that states no creation time, is not counted.
+        Key curSub = null; byte[] curUid = null; uint bestSelf = 0; bool certified = false;
         for (int i = 1; i < ps.Count; i++) {
             Packet p = ps[i];
             if (p.Tag == 13) { curUid = p.Body; curSub = null; continue; }
@@ -241,26 +248,31 @@ public static class SgcPgp {
             try {
                 if (curSub == null && curUid == null) {
                     if (s.Type == 0x20 && Check(pk, s, h => Feed(h, pkPre))) primary.Revoked = true;
-                    else if (s.Type == 0x1F && Check(pk, s, h => Feed(h, pkPre))) { if (s.KeyExpire >= 0) primary.Expires = s.KeyExpire; if (s.Flags >= 0) primary.Flags = s.Flags; }
+                    else if (s.Type == 0x1F && Counts(s, now) && Check(pk, s, h => Feed(h, pkPre)) && s.Created >= bestSelf) {
+                        bestSelf = s.Created; primary.Expires = s.KeyExpire; if (s.Flags >= 0) primary.Flags = s.Flags;
+                    }
                 } else if (curUid != null && s.Type >= 0x10 && s.Type <= 0x13) {
                     byte[] u = curUid; byte[] uh = new byte[5]; uh[0] = 0xB4; uh[1] = (byte)(u.Length >> 24); uh[2] = (byte)(u.Length >> 16); uh[3] = (byte)(u.Length >> 8); uh[4] = (byte)u.Length;
-                    if (s.Created >= bestCert && Check(pk, s, h => { Feed(h, pkPre); Feed(h, uh); Feed(h, u); })) {
-                        bestCert = s.Created; primary.Expires = s.KeyExpire; if (s.Flags >= 0) primary.Flags = s.Flags;
+                    if (Counts(s, now) && Check(pk, s, h => { Feed(h, pkPre); Feed(h, uh); Feed(h, u); })) {
+                        certified = true;
+                        if (s.Created >= bestSelf) { bestSelf = s.Created; primary.Expires = s.KeyExpire; if (s.Flags >= 0) primary.Flags = s.Flags; }
                     }
                 } else if (curSub != null) {
                     Key sk = curSub; byte[] skPre = Prefix(0x99, sk.Body);
                     Action<HashAlgorithm> both = h => { Feed(h, pkPre); Feed(h, skPre); };
                     if (s.Type == 0x28 && Check(pk, s, both)) sk.Revoked = true;
-                    else if (s.Type == 0x18 && Check(pk, s, both)) {
-                        // a signing subkey must also sign the primary back (0x19), so nobody can claim it
+                    else if (s.Type == 0x18 && Counts(s, now) && (!sk.Bound || s.Created >= sk.BestBind) && Check(pk, s, both)) {
+                        // a signing subkey must also sign the primary back (0x19), so nobody can claim it; the newest binding decides
+                        // everything, so a newer one that drops signing, or whose back-signature fails, turns the subkey off
                         bool sign = s.Flags >= 0 && (s.Flags & 0x02) != 0;
                         bool back = s.Embedded != null && s.Embedded.Type == 0x19 && !Expired(s.Embedded, now) && Check(sk, s.Embedded, both);
-                        if (sign && back && s.Created >= sk.Created) { sk.Valid = true; sk.Expires = s.KeyExpire; sk.Flags = s.Flags; }
+                        sk.Bound = true; sk.BestBind = s.Created;
+                        sk.Valid = sign && back && s.Created >= sk.Created; sk.Expires = s.KeyExpire; sk.Flags = s.Flags;
                     }
                 }
             } catch (InvalidDataException) { }                                     // e.g. a SHA-1 signature: simply not counted
         }
-        if (bestCert == 0) throw new InvalidDataException("the key has no valid self-certification");
+        if (!certified) throw new InvalidDataException("the key has no valid self-certification");
         List<Key> keys = new List<Key>();
         if (primary.Flags < 0 || (primary.Flags & 0x02) != 0) keys.Add(primary);
         foreach (Key k in subs) if (k.Valid && k.Rsa) keys.Add(k);
