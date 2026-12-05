@@ -4,7 +4,7 @@ using Sgc.Shell;
 
 namespace Sgc.Shell.Tests;
 
-/// <summary>One copy at a time, and a second copy waking the first one's window (issue #177).</summary>
+/// <summary>One copy at a time, and a second copy waking the first one's window (issue #6).</summary>
 public sealed class SingleInstanceTests
 {
     private static readonly TimeSpan Late = TimeSpan.FromSeconds(45);   // a wait that succeeds returns at once; this is only how long a loaded build machine may take before it counts as stuck

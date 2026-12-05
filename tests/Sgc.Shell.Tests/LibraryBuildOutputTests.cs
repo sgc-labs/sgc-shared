@@ -4,7 +4,7 @@
 namespace Sgc.Shell.Tests;
 
 /// <summary>
-/// The release gate for issue #146, for the shared library (Sgc.Core and Sgc.Shell): nothing it built names the user folder it was built in, and its
+/// The release gate for issue sgc-labs/Chappaai#146, for the shared library (Sgc.Core and Sgc.Shell): nothing it built names the user folder it was built in, and its
 /// PDBs, .dlls and SourceLink maps write /_/ for the build folder (Directory.Build.props).
 /// </summary>
 public sealed class LibraryBuildOutputTests

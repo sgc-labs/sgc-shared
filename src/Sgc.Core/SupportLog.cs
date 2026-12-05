@@ -7,7 +7,7 @@ using System.Text.RegularExpressions;
 namespace Sgc.Core;
 
 /// <summary>
-/// What the elevated helper tells its support log (issue #180). Every parameter is a number or a member of a closed enum
+/// What the elevated helper tells its support log (issue sgc-labs/Chappaai#180). Every parameter is a number or a member of a closed enum
 /// (<see cref="SupportOp"/>, <see cref="SupportStep"/>, <see cref="SupportError"/>, <see cref="SupportOutcome"/>, <see cref="SupportRefusal"/>), so a
 /// path, a user name, an account's SID, a machine name, an address or a port cannot be handed to it: the log is masked by construction, not by
 /// looking for what to remove. An implementation never throws.

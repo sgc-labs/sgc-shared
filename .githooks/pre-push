@@ -1,5 +1,5 @@
 #!/bin/sh
-# Stops a push to main unless the full local check passed on that exact commit (issue #322).
+# Stops a push to main unless the full local check passed on that exact commit (issue sgc-labs/Chappaai#322).
 # tests\check.ps1 -Ps -Publish writes a stamp, <git common dir>\sgc-check\passed\<full commit id>, only when every step passed
 # on a clean tree. A push that changes only docs (docs\, *.md, design-inbox) and whose tip says [skip ci] needs none.
 # Other branches, tags and deleting a branch are not gated. Plain POSIX sh; calls git only.

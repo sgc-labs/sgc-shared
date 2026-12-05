@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 namespace Sgc.Core;
 
 /// <summary>
-/// The one privacy switch (issue #163): "Keep history and logs", on by default. It is the setting <see cref="SettingName"/> in the app
+/// The one privacy switch (issue sgc-labs/Chappaai#163): "Keep history and logs", on by default. It is the setting <see cref="SettingName"/> in the app
 /// folder's settings.json, which the widget and the .exe apps share, so one choice covers all of them. While it is off, the history
 /// (history.json and outages.json) and the error log (errors.log) are not written: figures are kept in memory only and are gone when the
 /// app closes. What still works with it off: live figures, notifications and the month's data allowance (counted from memory).

@@ -10,7 +10,7 @@ using System.Text;
 namespace Sgc.Shell.Tests;
 
 /// <summary>
-/// The release gate for issue #146 is a check (<see cref="BuildOutputCheck"/>): no built .dll, .exe or .pdb, and no SourceLink map, names the user
+/// The release gate for issue sgc-labs/Chappaai#146 is a check (<see cref="BuildOutputCheck"/>): no built .dll, .exe or .pdb, and no SourceLink map, names the user
 /// folder it was built in, and each project's own PDB, .dll and SourceLink map write /_/ for the build folder (Directory.Build.props), so a build
 /// made outside any user folder, as on GitHub, is checked too. These tests are of the check itself, on made-up files; the shared library's own
 /// build and each app's are checked by <see cref="OwnBuildOutput"/> in its own tests.

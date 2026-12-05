@@ -80,7 +80,7 @@ public static class BrandTitleBar
 
     /// <summary>
     /// Colours the window's title bar in the set <paramref name="mode"/> gives at the moment it is coloured: now, or when the window gets its handle. A window made in one
-    /// set and shown after Windows switched high contrast on or off is coloured in the set Windows asks for when it is shown, not the one it was made in (#241).
+    /// set and shown after Windows switched high contrast on or off is coloured in the set Windows asks for when it is shown, not the one it was made in (sgc-labs/Chappaai#241).
     /// </summary>
     /// <param name="window">The window.</param>
     /// <param name="mode">What gives the set the window wears: high contrast gets Windows' own title bar.</param>

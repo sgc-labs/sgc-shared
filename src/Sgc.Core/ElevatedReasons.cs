@@ -98,7 +98,7 @@ public static class ElevatedReasons
 
     /// <summary>
     /// The refusals that only installing the app again can fix (a file that comes with it is missing or changed). Their sentences name the button that goes with them,
-    /// "Open the download page", which <see cref="ElevatedLauncher"/> offers when the app gives it one (issue #250). In Puddle Jumper the list refusal comes only from the
+    /// "Open the download page", which <see cref="ElevatedLauncher"/> offers when the app gives it one (issue sgc-labs/Chappaai#250). In Puddle Jumper the list refusal comes only from the
     /// country-list button, which is shown only when lists could be had a moment before; the one case installing again does not mend is a Tor relay's lists going
     /// away in between on a build that carries no lists of its own.
     /// </summary>
@@ -113,7 +113,7 @@ public static class ElevatedReasons
 
     /// <summary>
     /// The line the progress window shows for a reason too long to be on show whole (<see cref="ElevatedProgressModel.MostWordsOnShow"/>), with the whole sentence behind Learn more:
-    /// that nothing was changed and, where the sentence gives one, what to do next (issue #276). Empty for <see cref="ElevatedWhy.None"/> and for a value that is not on the list.
+    /// that nothing was changed and, where the sentence gives one, what to do next (issue sgc-labs/PuddleJumper#17). Empty for <see cref="ElevatedWhy.None"/> and for a value that is not on the list.
     /// </summary>
     public static string OnShow(ElevatedWhy why)
     {

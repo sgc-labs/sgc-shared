@@ -4,7 +4,7 @@
 namespace Sgc.Shell.Tests;
 
 /// <summary>
-/// Issue #175, the shared library's part: the library holds no app's mark, and the scan the apps' checks (<see cref="AssetOwnershipRules"/>) use finds an
+/// Issue sgc-labs/Chappaai#175, the shared library's part: the library holds no app's mark, and the scan the apps' checks (<see cref="AssetOwnershipRules"/>) use finds an
 /// asset path as it is written and stops at a wildcard or a placeholder.
 /// </summary>
 public sealed class AssetOwnershipRulesTests

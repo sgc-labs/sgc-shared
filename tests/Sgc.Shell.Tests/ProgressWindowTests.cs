@@ -7,7 +7,7 @@ using Sgc.Shell.Design;
 
 namespace Sgc.Shell.Tests;
 
-/// <summary>The progress window an app shows while its elevated helper works (issue #165). Built, never shown.</summary>
+/// <summary>The progress window an app shows while its elevated helper works (issue sgc-labs/Chappaai#165). Built, never shown.</summary>
 [Trait("Screen", "Size")]   // also run on the runner's small screen emulated (tests\check.ps1, Sgc.TestSupport's ScreenLimits)
 public sealed class ProgressWindowTests
 {
@@ -95,7 +95,7 @@ public sealed class ProgressWindowTests
         namedFailed.Close();
     });
 
-    // ---- the family's look (issue #230) ----
+    // ---- the family's look (issue sgc-labs/PuddleJumper#24) ----
 
     private static Style Resolved(FrameworkElement owner, string key) => (Style)owner.FindResource(key);
 

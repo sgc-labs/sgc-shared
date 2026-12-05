@@ -8,14 +8,14 @@ using Sgc.Shell.Design;
 namespace Sgc.Shell;
 
 /// <summary>
-/// The progress window every app shows while its elevated helper works (issue #230): the step in one sentence and a hairline bar, no buttons until
+/// The progress window every app shows while its elevated helper works (issue sgc-labs/PuddleJumper#24): the step in one sentence and a hairline bar, no buttons until
 /// the run ends, then the state's emblem (done, or did not finish) with one statement, the reason (a long one as a short line, the whole of it behind a closed "Learn more") and a Close button. The end is always told to a screen reader. It shows what an
 /// <see cref="ElevatedProgressModel"/> says; the app feeds the model from <see cref="ElevatedLauncher"/>. It wears the family's look: the app's own
 /// when the application holds it, else one of its own (the colours Windows asks for now), so every app that shows it gets the same window.
 /// </summary>
 public partial class ProgressWindow : Window
 {
-    /// <summary>The window's title once the run has done everything: what a screen reader says about the window then (issue #194).</summary>
+    /// <summary>The window's title once the run has done everything: what a screen reader says about the window then (issue sgc-labs/Chappaai#194).</summary>
     public const string DoneTitle = "Done";
 
     /// <summary>The window's title once the run ended without finishing.</summary>

@@ -6,9 +6,9 @@ using System.Windows.Media;
 namespace Sgc.Shell;
 
 /// <summary>
-/// The colours of the History charts (issues #106 and #120), worked out from the window's own text colour so they follow the light and
+/// The colours of the History charts (issues sgc-labs/MALP#8 and sgc-labs/MALP#4), worked out from the window's own text colour so they follow the light and
 /// dark themes without the chart asking which one is on. One blue for use and one yellow for the allowance: a pair that stays apart
-/// for people with red-green colour blindness, as the "Colour-blind safe" choice in the script's graph colours (issue #46). In a high
+/// for people with red-green colour blindness, as the "Colour-blind safe" choice in the script's graph colours (issue sgc-labs/Chappaai#46). In a high
 /// contrast theme nothing is blended or tinted: every colour is Windows' own, and the amount is also drawn as a height, never by
 /// shade alone.
 /// </summary>

@@ -13,7 +13,7 @@ using Sgc.TestSupport;
 
 namespace Sgc.Shell.Tests.Design;
 
-/// <summary>When the breath runs and how often it draws (#258).</summary>
+/// <summary>When the breath runs and how often it draws (sgc-labs/Chappaai#258).</summary>
 public sealed class BrandMotionTests
 {
     private static (Window Window, Border Halo, ScaleTransform Scale) Shown()
@@ -150,7 +150,7 @@ public sealed class BrandMotionTests
         finally { window.Close(); }
     });
 
-    // ---- the session locked or disconnected, through Windows' real subscription (#272) ----
+    // ---- the session locked or disconnected, through Windows' real subscription (sgc-labs/Chappaai#272) ----
     // These reach into Microsoft.Win32.SystemEvents' private members (s_handlers, s_onSessionSwitchEvent, RaiseEvent(object, object[]) and SystemEventInvokeInfo._delegate)
     // as they are in the Microsoft.WindowsDesktop.App 10.0 shared framework. A later version that renames them makes these throw, not pass.
 

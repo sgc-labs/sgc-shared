@@ -7,7 +7,7 @@ using System.Windows.Interop;
 namespace Sgc.Shell.Tests;
 
 /// <summary>
-/// A test that means something only on a PC with two screens or more (#287): on one screen the screen a window is on and the main screen are the same, so a test of which
+/// A test that means something only on a PC with two screens or more (sgc-labs/Chappaai#287): on one screen the screen a window is on and the main screen are the same, so a test of which
 /// one is asked for cannot fail. Skipped, with the reason, where there is one screen.
 /// </summary>
 internal sealed class TwoScreensFactAttribute : FactAttribute

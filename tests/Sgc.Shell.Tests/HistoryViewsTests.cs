@@ -17,7 +17,7 @@ using Sgc.TestSupport;
 
 namespace Sgc.Shell.Tests;
 
-/// <summary>History's 12-month chart (issue #106) and calendar (issue #120): the colours, what a screen reader is given, the keyboard, and the pixels.</summary>
+/// <summary>History's 12-month chart (issue sgc-labs/MALP#8) and calendar (issue sgc-labs/MALP#4): the colours, what a screen reader is given, the keyboard, and the pixels.</summary>
 public sealed class HistoryViewsTests
 {
     private static readonly DateTime Now = new(2026, 11, 20, 12, 0, 0);
@@ -400,7 +400,7 @@ public sealed class HistoryViewsTests
     public void ShowingBeforeSettingASourceIsRefused() => Sta.Run(() =>
         Assert.Throws<InvalidOperationException>(() => new CalendarView().Show(2026, 11)));
 
-    // ------------------------------------------------------------------ Windows changing its colours under a drawn view (issue #290)
+    // ------------------------------------------------------------------ Windows changing its colours under a drawn view (issue sgc-labs/Chappaai#290)
 
     private static readonly (Color Window, Color Text, Color Highlight) BlackTheme = (Colors.Black, Colors.White, Colors.Cyan);
     private static readonly (Color Window, Color Text, Color Highlight) WhiteTheme = (Colors.White, Colors.Black, Colors.Blue);

@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 
 namespace Sgc.Core.Tests;
 
-/// <summary>The helper's support log (#180): what a line can hold, that nothing but the closed vocabulary gets in, and the size cap.</summary>
+/// <summary>The helper's support log (sgc-labs/Chappaai#180): what a line can hold, that nothing but the closed vocabulary gets in, and the size cap.</summary>
 public sealed class SupportLogTests
 {
     private static readonly DateTime At = new(2026, 12, 2, 10, 15, 42, DateTimeKind.Utc);

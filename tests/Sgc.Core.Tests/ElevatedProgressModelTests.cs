@@ -2,7 +2,7 @@
 // Copyright (C) 2026 SGC Labs contributors
 namespace Sgc.Core.Tests;
 
-/// <summary>The sentence and bar of the progress window (issue #165).</summary>
+/// <summary>The sentence and bar of the progress window (issue sgc-labs/Chappaai#165).</summary>
 public sealed class ElevatedProgressModelTests
 {
     [Fact]
@@ -58,7 +58,7 @@ public sealed class ElevatedProgressModelTests
     [MemberData(nameof(LongReasons))]
     public void ALongReasonIsAShortLineThatSaysWhatHappenedToThePcAndWhatToDoNext(string reason, bool undone, ElevatedWhy why)
     {
-        // #276: what to do was only behind Learn more, and the line on show said only whether anything was changed
+        // sgc-labs/PuddleJumper#17: what to do was only behind Learn more, and the line on show said only whether anything was changed
         Assert.True(ElevatedProgressModel.Words(reason) > ElevatedProgressModel.MostWordsOnShow, reason);
         ElevatedProgressModel m = new();
         m.End(new ElevatedResult(false, reason, undone, why));
@@ -101,7 +101,7 @@ public sealed class ElevatedProgressModelTests
     [Fact]
     public void AnotherProgramAnsweringThePermissionStepIsShownWholeNeverAsTheCalmLine()
     {
-        // #276: an unusual security event, not an ordinary refusal; the window's budget is raised for it on purpose (design, section 10)
+        // sgc-labs/PuddleJumper#17: an unusual security event, not an ordinary refusal; the window's budget is raised for it on purpose (design, section 10)
         Assert.True(ElevatedProgressModel.Words(ElevatedLauncher.NotTheHelper) > ElevatedProgressModel.MostWordsOnShow);
         ElevatedProgressModel m = new();
         m.End(new ElevatedResult(false, ElevatedLauncher.NotTheHelper, Undone: true));
@@ -121,7 +121,7 @@ public sealed class ElevatedProgressModelTests
     [Fact]
     public void ALineSayingWhatIsHappeningHasNoFullStopAndAResultHasOne()
     {
-        // one rule for this window (#181, item 27): what is happening now is a short line with no full stop; what the run came to is a sentence with one
+        // one rule for this window (sgc-labs/PuddleJumper#32, item 27): what is happening now is a short line with no full stop; what the run came to is a sentence with one
         Assert.False(new ElevatedProgressModel().Say.EndsWith('.'));
         Assert.EndsWith(".", ElevatedProgressModel.DoneSentence, StringComparison.Ordinal);
         ElevatedProgressModel m = new();
@@ -175,7 +175,7 @@ public sealed class ElevatedProgressModelTests
     [InlineData("   ", true, 13, ElevatedProgressModel.NothingChangedLine)]                                  // spaces are no reason
     [InlineData("   ", false, 8, ElevatedProgressModel.PartDoneLine)]
     [InlineData(null, false, 13, ElevatedProgressModel.PartDoneLine)]
-    [InlineData(ElevatedLauncher.NotTheHelper, true, 13, ElevatedLauncher.NotTheHelper)]                     // never shortened in the progress window's own room (#276)
+    [InlineData(ElevatedLauncher.NotTheHelper, true, 13, ElevatedLauncher.NotTheHelper)]                     // never shortened in the progress window's own room (sgc-labs/PuddleJumper#17)
     [InlineData(ElevatedLauncher.NotTheHelper, true, 8, ElevatedProgressModel.NothingChangedLine)]
     public void TheFailureLineIsTheOneTheProgressWindowShowsOrWhatIsTrueOfThePcWhenThePlaceHasLessRoom(string? reason, bool undone, int mostWords, string line)
     {

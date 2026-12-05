@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 SGC Labs contributors
 # Builds sgc-launcher.exe, the small native program in front of every elevated helper (issue
-# #183, docs\elevated-helper.md), twice, and fails unless both builds give the same bytes and
+# sgc-labs/Chappaai#183, docs\elevated-helper.md), twice, and fails unless both builds give the same bytes and
 # those bytes match src\Sgc.Launcher\SHA256SUMS.
 #
 # - Toolchain: the same pinned Go as the Snowflake host's (snowflake\build.ps1 explains the

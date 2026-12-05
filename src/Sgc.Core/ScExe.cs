@@ -9,7 +9,7 @@ using System.Text;
 namespace Sgc.Core;
 
 /// <summary>
-/// What sc.exe said: its exit code (a Windows error number, 0 for success) and what it printed. Both must agree (#291): a program that ends
+/// What sc.exe said: its exit code (a Windows error number, 0 for success) and what it printed. Both must agree (sgc-labs/Chappaai#291): a program that ends
 /// sc.exe early chooses its exit code, but sc.exe has then printed nothing, or not the number.
 /// </summary>
 /// <param name="ExitCode">The exit code.</param>
@@ -111,7 +111,7 @@ public sealed class ScExe : IScRunner
 
     /// <summary>
     /// The PC's OEM code page. sc.exe writes in it when its output goes to a pipe, whatever the console's code page (measured: a name with
-    /// an A-umlaut and a no-break space comes out as 8E and FF on a code page 850 PC, also after <c>chcp 65001</c>), not in UTF-8 (#291).
+    /// an A-umlaut and a no-break space comes out as 8E and FF on a code page 850 PC, also after <c>chcp 65001</c>), not in UTF-8 (sgc-labs/Chappaai#291).
     /// </summary>
     internal static int OemCodePage => (int)NativeMethods.GetOEMCP();
 

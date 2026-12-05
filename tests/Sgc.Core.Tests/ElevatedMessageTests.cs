@@ -4,7 +4,7 @@ using System.Text.Json;
 
 namespace Sgc.Core.Tests;
 
-/// <summary>The messages between an app and the elevated helper (docs/elevated-helper.md, issue #165).</summary>
+/// <summary>The messages between an app and the elevated helper (docs/elevated-helper.md, issue sgc-labs/Chappaai#165).</summary>
 public sealed class ElevatedMessageTests
 {
     private static readonly HashSet<string> Allowed = ["snowflake-settings", "snowflake-setup"];

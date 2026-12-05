@@ -2,7 +2,7 @@
 // Copyright (C) 2026 SGC Labs contributors
 namespace Sgc.Core.Tests;
 
-/// <summary>New-ControlFolder: tor's control cookie folder, made or locked down through handles (#93, #121).</summary>
+/// <summary>New-ControlFolder: tor's control cookie folder, made or locked down through handles (sgc-labs/Chappaai#93, sgc-labs/Chappaai#121).</summary>
 public sealed class ControlFolderTests
 {
     private const string ServiceSid = "S-1-5-80-1-2-3-4-5";

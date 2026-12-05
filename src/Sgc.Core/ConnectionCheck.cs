@@ -57,7 +57,7 @@ public enum ProblemPlace
 
 /// <summary>
 /// One leg of a check: the probes sent, each the time in ms its answer took, or below 0 (or not a
-/// finite number) for none, in the order they were sent (issue #117).
+/// finite number) for none, in the order they were sent (issue sgc-labs/MALP#5).
 /// </summary>
 public sealed class ProbeRun
 {
@@ -118,7 +118,7 @@ public sealed class ProbeRun
 }
 
 /// <summary>
-/// What "Check connection" measured (issue #117): the adapter, then 20 probes to the router, 20 to
+/// What "Check connection" measured (issue sgc-labs/MALP#5): the adapter, then 20 probes to the router, 20 to
 /// the provider's first router, 20 to a public address only when one was chosen, and one name
 /// lookup. A leg that was not measured is null.
 /// </summary>
@@ -177,7 +177,7 @@ public sealed record CheckInput
 public sealed record CheckVerdict(ProblemPlace Place, string Level, string Text, string Next);
 
 /// <summary>
-/// "Check connection" (issue #117): says where a problem starts. Loss, jitter or delay on the path
+/// "Check connection" (issue sgc-labs/MALP#5): says where a problem starts. Loss, jitter or delay on the path
 /// shows on every leg after it, so a poor leg's problem begins at the nearest leg with the same
 /// trouble (loss with loss, jitter with jitter, delay with delay; one lost reply alone is not
 /// loss), or at the poor leg itself; any nearer leg with another trouble is named as a separate,
@@ -248,7 +248,7 @@ public static class ConnectionCheck
         if (string.IsNullOrEmpty(input.Router))
         {
             // point-to-point links (PPP, tunnels, perhaps some mobile broadband adapters) can work with no
-            // router address at all, and are then wrongly told they have no way out: issue #139
+            // router address at all, and are then wrongly told they have no way out: issue sgc-labs/MALP#1
             switch (input.Link)
             {
                 // a mobile link has no home router to restart: its way out is the mobile network's
@@ -353,7 +353,7 @@ public static class ConnectionCheck
             said += string.Concat(nearer.TakeWhile(l => l != begin).Select(l => " " + Smaller(input, l, hopKnown)));
             var steps = new List<string> { NextFor(input, begin) };
             // each further leg's own step too, unless it is out on the internet (nothing to do at home), already given,
-            // or another way of reconnecting (merged into the step that already says so, issue #140)
+            // or another way of reconnecting (merged into the step that already says so, issue sgc-labs/Chappaai#140)
             foreach (Leg l in further)
             {
                 if (Poor(input, l, hopKnown, routerAnswers, foundPast, string.Empty) is { Place: not ProblemPlace.Internet } f) { AddStep(input.Link, steps, f.Next); }
@@ -650,7 +650,7 @@ public static class ConnectionCheck
         steps[0] + string.Concat(steps.Skip(1).Select(t => " Then check again. If the problem " + where + " remains, " + t));
 
     // adds a step unless it is already there; two steps that both end in "disconnect and connect again" (the nearer one plain,
-    // the other with "; if it keeps happening, ...") become one sentence, so the reconnect is not said twice (issue #140)
+    // the other with "; if it keeps happening, ...") become one sentence, so the reconnect is not said twice (issue sgc-labs/Chappaai#140)
     private static void AddStep(LinkKind link, List<string> steps, string step)
     {
         string r = Reconnect(link);

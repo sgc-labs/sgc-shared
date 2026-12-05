@@ -6,7 +6,7 @@ using Xunit;
 namespace Sgc.TestSupport;
 
 /// <summary>
-/// The release gate for issue #146, for the projects of one app (or of the shared library): no built .dll, .exe or .pdb, and no SourceLink map, names the
+/// The release gate for issue sgc-labs/Chappaai#146, for the projects of one app (or of the shared library): no built .dll, .exe or .pdb, and no SourceLink map, names the
 /// user folder it was built in, and each project's own PDB, .dll and SourceLink map write /_/ for the build folder (Directory.Build.props), so a build
 /// made outside any user folder, as on GitHub, is checked too. Each app's tests name their own projects, so a repository carries only its own part.
 /// </summary>

@@ -6,7 +6,7 @@ using System.Windows.Media;
 
 namespace Sgc.Shell.Tests;
 
-/// <summary>The edge row, the panel the apps' bottom rows are made of (issue #191): one line while everything fits, the rest on the lines below when it does not.</summary>
+/// <summary>The edge row, the panel the apps' bottom rows are made of (issue sgc-labs/PuddleJumper#27): one line while everything fits, the rest on the lines below when it does not.</summary>
 public sealed class EdgeRowTests
 {
     private static Border Piece(double width, double height = 20) => new() { Width = width, Height = height, HorizontalAlignment = HorizontalAlignment.Left };

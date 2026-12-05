@@ -34,7 +34,7 @@ public sealed class BrandHeader : Control
 
     /// <summary>
     /// Whether the band draws the app's name. It is on, except where Windows cannot colour a title bar (before Windows 11): there the title bar shows the window's title,
-    /// which is the name, so the band leaves its own out rather than say it twice (#249). The mark and the links stay.
+    /// which is the name, so the band leaves its own out rather than say it twice (sgc-labs/Chappaai#249). The mark and the links stay.
     /// </summary>
     public static readonly DependencyProperty ShowNameProperty =
         DependencyProperty.Register(nameof(ShowName), typeof(bool), typeof(BrandHeader), new PropertyMetadata(true));
@@ -72,7 +72,7 @@ public sealed class BrandHeader : Control
 }
 
 /// <summary>
-/// The one large, calm statement a window makes (issue #223): a state emblem (a shape as well as a colour: circle, ring, triangle or diamond, as in the
+/// The one large, calm statement a window makes (issue #4): a state emblem (a shape as well as a colour: circle, ring, triangle or diamond, as in the
 /// tray), a headline and at most one short line. A screen reader is told the headline, the line and the level, and again when they change.
 /// Style: <c>Brand.Hero</c>. While <see cref="SummaryLevel.Good"/> the emblem's halo breathes slowly, unless Windows' animation settings are off.
 /// </summary>
@@ -521,7 +521,7 @@ public sealed class DisclosureHeader : ToggleButton
 }
 
 /// <summary>
-/// The small round "i" that shows or hides the note beside a setting (issue #230). It is a toggle to the keyboard, and to a screen reader it is something that
+/// The small round "i" that shows or hides the note beside a setting (issue sgc-labs/PuddleJumper#24). It is a toggle to the keyboard, and to a screen reader it is something that
 /// expands and collapses, so it reads "collapsed" and "expanded" and not "off" and "on". Open or closed is also shown by its shape (an "i" when closed, a cross
 /// when open), never by colour alone. Style: <c>Brand.Style.InfoGlyph</c>.
 /// </summary>

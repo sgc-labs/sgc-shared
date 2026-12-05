@@ -5,7 +5,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Sgc.Core.Tests" />
-    <!-- PuddleJumper.Core.Tests drives the shared helper runner, host and support log with the proxy's real operations (issue #208): tests only, no reference to any app -->
+    <!-- PuddleJumper.Core.Tests drives the shared helper runner, host and support log with the proxy's real operations (issue sgc-labs/Chappaai#208): tests only, no reference to any app -->
     <InternalsVisibleTo Include="PuddleJumper.Core.Tests" />
   </ItemGroup>
 

@@ -4,7 +4,7 @@ using Microsoft.Win32;
 
 namespace Sgc.Core.Tests;
 
-/// <summary>Starting with Windows (issue #170): a value in the person's own Run key, off until chosen, honouring Windows' Startup apps switch. Tested in keys of their own, never the real ones.</summary>
+/// <summary>Starting with Windows (issue sgc-labs/PuddleJumper#35): a value in the person's own Run key, off until chosen, honouring Windows' Startup apps switch. Tested in keys of their own, never the real ones.</summary>
 public sealed class StartWithWindowsTests : IDisposable
 {
     private readonly string _key = @"Software\ChappaaiTest-" + Guid.NewGuid().ToString("N")[..8];
@@ -110,7 +110,7 @@ public sealed class StartWithWindowsTests : IDisposable
         Assert.False(s.IsOn());
     }
 
-    // The removal by the installer (issue #310): a key of the test's own stands for HKEY_USERS, one subkey per account, as Windows loads them.
+    // The removal by the installer (issue sgc-labs/Chappaai#310): a key of the test's own stands for HKEY_USERS, one subkey per account, as Windows loads them.
     private const string Removed = @"C:\Program Files\PuddleJumper\current\PuddleJumper.App.exe";
 
     private string Users => _key + @"\Users";

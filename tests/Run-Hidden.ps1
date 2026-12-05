@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 SGC Labs contributors
-# Run-Hidden.ps1 - runs a program on a Windows desktop of its own, so the windows it opens are never seen and never take the keyboard (#280):
+# Run-Hidden.ps1 - runs a program on a Windows desktop of its own, so the windows it opens are never seen and never take the keyboard (sgc-labs/Chappaai#280):
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tests\Run-Hidden.ps1 "C:\path\dotnet.exe" test Some.sln --nologo
 # Writes what the program writes and exits with its exit code (124 when it took over 90 minutes and was ended). The desktop and every program started on
 # it end with this run.

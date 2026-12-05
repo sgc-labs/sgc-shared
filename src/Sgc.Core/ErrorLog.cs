@@ -42,7 +42,7 @@ public sealed class ErrorLog
     /// empty or relative one, failures are still kept in <see cref="LastError"/> but no file is
     /// written, so the log never lands in whatever folder the process happens to start in.</param>
     /// <param name="now">The local time; the system clock when left out.</param>
-    /// <param name="keep">Asked before each line is written (issue #163): while it answers false nothing goes to the file, and the failure is
+    /// <param name="keep">Asked before each line is written (issue sgc-labs/Chappaai#163): while it answers false nothing goes to the file, and the failure is
     /// kept in <see cref="LastError"/> only. Left out, the log is always kept.</param>
     public ErrorLog(string appDir, Func<DateTime>? now = null, Func<bool>? keep = null)
     {
@@ -53,7 +53,7 @@ public sealed class ErrorLog
     }
 
     /// <summary>
-    /// Ports $script:AppDir: the Chappaai folder under %APPDATA% (Midway's before #318; the widget moves that one at its first start). Read from the APPDATA variable as
+    /// Ports $script:AppDir: the Chappaai folder under %APPDATA% (Midway's before sgc-labs/Chappaai#318; the widget moves that one at its first start). Read from the APPDATA variable as
     /// the widget reads it; Windows' own Roaming folder if the variable is not set. Empty when
     /// neither gives a full path (an account with no profile folder, say), where the widget cannot
     /// write the log either; an <see cref="ErrorLog"/> on an empty folder writes no file.
@@ -102,7 +102,7 @@ public sealed class ErrorLog
                 string msg = where + ": " + message;
                 _lastError = now.ToString("HH:mm:ss", CultureInfo.CurrentCulture) + " " + msg;
                 if (!Path.IsPathFullyQualified(AppDir)) { return; }       // never a file in the current folder
-                if (_keep is not null && !_keep()) { return; }            // the privacy switch is off (#163): memory only
+                if (_keep is not null && !_keep()) { return; }            // the privacy switch is off (sgc-labs/Chappaai#163): memory only
                 if (_loggedAt.TryGetValue(where, out DateTime at) && now - at < Interval) { return; }
                 _loggedAt[where] = now;
                 Directory.CreateDirectory(AppDir);

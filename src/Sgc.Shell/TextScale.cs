@@ -15,7 +15,7 @@ using Microsoft.Win32.SafeHandles;
 namespace Sgc.Shell;
 
 /// <summary>
-/// Follows Windows' Settings &gt; Accessibility &gt; Text size (issue #191). WPF does not: a person who raises it finds the app's text
+/// Follows Windows' Settings &gt; Accessibility &gt; Text size (issue sgc-labs/PuddleJumper#27). WPF does not: a person who raises it finds the app's text
 /// unchanged. Windows keeps the choice per user as a percentage (100 to 225) in
 /// <c>HKCU\Software\Microsoft\Accessibility\TextScaleFactor</c>; it is only ever read here, never written. A window says which of its
 /// sizes are for text (<see cref="FontSizeProperty"/>, <see cref="LineHeightProperty"/>, <see cref="WidthProperty"/>, <see cref="ZoomProperty"/>)
@@ -417,7 +417,7 @@ public static class TextScale
 
         /// <summary>The Size of the rule: the window's size for the text size now and the usable <paramref name="area"/> of its screen, from the size it was designed at.</summary>
         /// <param name="area">The usable area.</param>
-        /// <param name="suggested">The size WPF gave the window from the rectangle Windows suggested for a DPI change, or null: a width or height the window still has from it is not a size anyone chose (#281).</param>
+        /// <param name="suggested">The size WPF gave the window from the rectangle Windows suggested for a DPI change, or null: a width or height the window still has from it is not a size anyone chose (sgc-labs/Chappaai#281).</param>
         private void Apply(Rect area, Size? suggested)
         {
             double growth = GrowthFor(Factor);

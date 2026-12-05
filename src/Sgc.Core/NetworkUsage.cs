@@ -8,7 +8,7 @@ using System.Text.RegularExpressions;
 namespace Sgc.Core;
 
 /// <summary>
-/// Issue #105: the network the PC is on, as the app reads it from Windows and passes in (this class
+/// Issue sgc-labs/MALP#9: the network the PC is on, as the app reads it from Windows and passes in (this class
 /// reads nothing itself): the connection profile's name, and the default gateway's hardware address
 /// when known. Never the Wi-Fi SSID: on Windows 11 24H2 and later reading it needs location consent,
 /// which a meter should not ask for.
@@ -86,7 +86,7 @@ public sealed partial record NetworkIdentity(string? ProfileName, string? Gatewa
 public sealed record KnownNetwork(string Key, string Name, string LastDay);
 
 /// <summary>
-/// Issue #105: each network's bytes per local day, so an allowance can count one network only (the
+/// Issue sgc-labs/MALP#9: each network's bytes per local day, so an allowance can count one network only (the
 /// laptop whose home broadband is unlimited and whose phone hotspot has 20 GB). Kept beside the
 /// history, in the same day slots 0 to 3 (download, upload, the service's in and out), for 400 days
 /// as the history is.
@@ -166,7 +166,7 @@ public sealed partial class NetworkUsage
     }
 
     /// <summary>
-    /// Makes a correction (issue #103) for the allowance on the network kept under
+    /// Makes a correction (issue sgc-labs/MALP#11) for the allowance on the network kept under
     /// <paramref name="key"/>: from that network's count, and tied to it.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="key"/> is null.</exception>
@@ -297,7 +297,7 @@ public sealed partial class NetworkUsage
     }
 }
 
-/// <summary>Issue #105: the allowance's 'Applies to' choice in words.</summary>
+/// <summary>Issue sgc-labs/MALP#9: the allowance's 'Applies to' choice in words.</summary>
 public static class NetworkAllowance
 {
     /// <summary>

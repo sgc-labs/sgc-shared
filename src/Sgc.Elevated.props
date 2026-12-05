@@ -1,6 +1,6 @@
 <Project>
 
-  <!-- What every app's elevated helper shares (issue #165, docs/elevated-helper.md): a console-less program, the manifest below, and
+  <!-- What every app's elevated helper shares (issue sgc-labs/Chappaai#165, docs/elevated-helper.md): a console-less program, the manifest below, and
        Sgc.Core, which holds the helper's whole Main (ElevatedEntry). Each helper's own project is this import and a Program.cs that
        supplies the app's allowlist of operations and nothing else. Each app's tests check that its helper does exactly that
        (ElevatedHelperProject in Sgc.TestSupport). This file is the shared library's (src\Sgc.Elevated.props, with Elevated.manifest);
@@ -10,15 +10,15 @@
     <ApplicationManifest>$(MSBuildThisFileDirectory)Elevated.manifest</ApplicationManifest>
     <UseWPF>false</UseWPF>
     <UseWindowsForms>false</UseWindowsForms>
-    <!-- The elevated launcher (src\Sgc.Launcher, issue #183) gives a published helper a fixed environment, but a helper can be started without it
+    <!-- The elevated launcher (src\Sgc.Launcher, issue sgc-labs/Chappaai#183) gives a published helper a fixed environment, but a helper can be started without it
          (a build folder, or a program of the person's that starts the file itself), and then with variables the person's programs can set. It takes no
          startup hooks (DOTNET_STARTUP_HOOKS would load any library the person's environment names): checked, a helper built without this
          crashes on a made-up hook and one built with it refuses and exits 2. DOTNET_ROOT is closed by how the helper is published, not
-         by a build: Release.Publish.props (imported below) makes it self-contained, so there is no .NET to look for (issue #179). -->
+         by a build: Release.Publish.props (imported below) makes it self-contained, so there is no .NET to look for (issue sgc-labs/Chappaai#179). -->
     <StartupHookSupport>false</StartupHookSupport>
   </PropertyGroup>
 
-  <!-- What Windows shows for the helper (issue #188): the approval prompt's program name, Task Manager's name and Explorer's Properties read
+  <!-- What Windows shows for the helper (issue #5): the approval prompt's program name, Task Manager's name and Explorer's Properties read
        these file properties, and without them they would show the project's name ("PuddleJumper.Elevated"). The helper is named for the app
        it belongs to: Product comes from the app's own Directory.Build.props, which also holds Company and Version, so every program of a build
        says the same product, company and version. Each app's own tests check its helper

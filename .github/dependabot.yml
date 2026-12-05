@@ -1,5 +1,5 @@
 version: 2
-# monthly, grouped: each pull request is a Windows build, and the private repository has few minutes a month (#147); security updates still come at once
+# monthly, grouped: each pull request is a Windows build, and the private repository has few minutes a month (sgc-labs/Chappaai#147); security updates still come at once
 updates:
   # the pinned actions in .github/workflows
   - package-ecosystem: "github-actions"
@@ -9,7 +9,7 @@ updates:
     groups:
       actions:
         patterns: ["*"]
-  # the .NET projects' packages (issue #40), grouped so related updates arrive together
+  # the .NET projects' packages (issue sgc-labs/Chappaai#40), grouped so related updates arrive together
   - package-ecosystem: "nuget"
     directory: "/"
     schedule:

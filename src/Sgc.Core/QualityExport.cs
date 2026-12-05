@@ -7,7 +7,7 @@ using System.Text.RegularExpressions;
 namespace Sgc.Core;
 
 /// <summary>
-/// Issue #107: outages and connection quality in the CSV export and in Copy as text, for a
+/// Issue sgc-labs/MALP#7: outages and connection quality in the CSV export and in Copy as text, for a
 /// complaint to a provider. Extends Export-HistoryCsv and Get-HistoryText of Chappaai.ps1 the same
 /// way: CSV numbers and dates in the invariant culture only (nothing can be read as a formula),
 /// empty where nothing was recorded; text in the current culture with en-AU dates.

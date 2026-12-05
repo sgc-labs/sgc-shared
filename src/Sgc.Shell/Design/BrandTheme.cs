@@ -20,7 +20,7 @@ public enum BrandMode
 }
 
 /// <summary>
-/// Puts the family's look on an app (issue #223): <c>Brand.xaml</c> holds the styles and the light tokens; this swaps the tokens for the dark set or
+/// Puts the family's look on an app (issue #4): <c>Brand.xaml</c> holds the styles and the light tokens; this swaps the tokens for the dark set or
 /// for Windows' own colours, when Windows' theme or high contrast changes, so every brush the styles use follows. The styles use the tokens as
 /// dynamic resources, so swapping the dictionary is all it takes.
 /// </summary>

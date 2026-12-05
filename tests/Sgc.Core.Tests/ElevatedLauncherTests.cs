@@ -159,7 +159,7 @@ public sealed class ElevatedLauncherTests
     [InlineData(ElevatedWhy.ListsMissing)]
     public async Task ARefusalOnlyInstallingAgainFixesComesWithTheButtonThatLeadsThere(ElevatedWhy why)
     {
-        // its sentence says "Open the download page": the button is there to press (#250)
+        // its sentence says "Open the download page": the button is there to press (sgc-labs/Chappaai#250)
         ElevatedFix download = new(ElevatedFixKind.GetInstaller, "https://example.test/releases");
         InProcessStarter starter = new(new Dictionary<string, IElevatedOperation> { ["fake-op"] = new Refuses(why) });
         ElevatedOutcome o = await ElevatedLauncher.RunAsync("helper.exe", "fake-op", NoArgs, starter, _ => { }, CancellationToken.None, checkFolder: _ => null, canApproveItself: () => true, peers: HelperPeers, installAgain: download);
@@ -298,7 +298,7 @@ public sealed class ElevatedLauncherTests
         Assert.Null(await starter.Heard!);
     }
 
-    // ---- behind the launcher (#183): the process that connects is the one the started process started ----
+    // ---- behind the launcher (sgc-labs/Chappaai#183): the process that connects is the one the started process started ----
 
     private const string Launcher = @"C:\Program Files\Fake\X.Elevated.exe", Behind = @"C:\Program Files\Fake\X.Elevated.Helper.exe";
 
@@ -451,7 +451,7 @@ public sealed class ElevatedLauncherTests
             Assert.DoesNotContain("service", s, StringComparison.OrdinalIgnoreCase);   // never "start the Windows service"
             Assert.DoesNotContain("pipe", s, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("helper", s, StringComparison.OrdinalIgnoreCase);    // the person has never heard of one
-            Assert.DoesNotContain("protected", s, StringComparison.OrdinalIgnoreCase); // nor of a protected folder (#186)
+            Assert.DoesNotContain("protected", s, StringComparison.OrdinalIgnoreCase); // nor of a protected folder (sgc-labs/Chappaai#186)
         }
         Assert.Contains("installed with its installer", ElevatedLauncher.NotProtected, StringComparison.Ordinal);
         Assert.Contains("open that copy instead", ElevatedLauncher.NotProtectedButInstalled, StringComparison.Ordinal);
@@ -525,7 +525,7 @@ public sealed class ElevatedLauncherTests
         int id = started.Id;
         try
         {
-            Assert.Equal(0x1FFFFFu, GrantedAccess(started.SafeHandle));   // what the app held before #291
+            Assert.Equal(0x1FFFFFu, GrantedAccess(started.SafeHandle));   // what the app held before sgc-labs/Chappaai#291
             using RunAsHelperStarter starter = new();   // disposed again at the end, which must be harmless
             starter.Hold(started);
             Assert.Equal(id, starter.StartedProcessId);

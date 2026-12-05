@@ -153,7 +153,7 @@ public static class AdminOnly
     /// <summary>
     /// Makes a folder with Administrators and SYSTEM permissions set at creation (no moment when it exists with
     /// inherited ones) and owned by Administrators. The parent must exist and not be a link. Fails if the folder is
-    /// already there: a folder another account made first must never be used (issue #121). The parents are not
+    /// already there: a folder another account made first must never be used (issue sgc-labs/Chappaai#121). The parents are not
     /// checked here: run <see cref="CheckChain"/> before anything is run elevated from the folder.
     /// </summary>
     /// <exception cref="ArgumentException">Not a full path, or a drive root.</exception>

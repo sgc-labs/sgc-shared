@@ -12,7 +12,7 @@ using Sgc.Core;
 namespace Sgc.Shell;
 
 /// <summary>
-/// The 12-month chart in History (issue #106): twelve bars, oldest first, each the period's use, with the allowance as a dashed line when
+/// The 12-month chart in History (issue sgc-labs/MALP#8): twelve bars, oldest first, each the period's use, with the allowance as a dashed line when
 /// one is set. Hovering a bar says its total (<see cref="MonthBar.Tip"/>). It is drawn like the 30-day chart: rounded bars on a baseline,
 /// a scale at the top, and a label under each bar. A period the history only began part way through, and the one still running, are
 /// drawn with a lighter fill and a dashed outline, so that they do not pass for a light month by colour alone. Screen readers are told the

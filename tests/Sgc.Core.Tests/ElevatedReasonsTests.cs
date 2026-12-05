@@ -56,7 +56,7 @@ public sealed class ElevatedReasonsTests
     [Fact]
     public void NoSentenceUsesWordsABeginnerWouldNotKnowAndOnlyTheInstallAgainOnesSendThePersonToTheDownloadPage()
     {
-        // #250: the person sees one thing, Puddle Jumper; "Tor bridge", "relay" and "the sharing program" are not words they know, and "Reinstall the app" had no button
+        // sgc-labs/Chappaai#250: the person sees one thing, Puddle Jumper; "Tor bridge", "relay" and "the sharing program" are not words they know, and "Reinstall the app" had no button
         foreach (ElevatedWhy why in ElevatedReasons.All)
         {
             string sentence = ElevatedReasons.Say(why);

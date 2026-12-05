@@ -12,7 +12,7 @@ using Sgc.TestSupport;
 
 namespace Sgc.Shell.Tests.Design;
 
-/// <summary>The design system's tokens (issue #223): contrast of every pairing, the three sets say the same things, high contrast has no colour of its own.</summary>
+/// <summary>The design system's tokens (issue #4): contrast of every pairing, the three sets say the same things, high contrast has no colour of its own.</summary>
 public sealed partial class BrandTokenTests
 {
     public static TheoryData<BrandMode> Sets => new() { BrandMode.Light, BrandMode.Dark };

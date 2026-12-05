@@ -6,7 +6,7 @@ using System.Text;
 
 namespace Sgc.Core.Tests;
 
-/// <summary>Where the support log lives and who can read and write it (#180): inside the helper's own admin-only folder, opened by handle, never through a link, and no log at all when the checks fail.</summary>
+/// <summary>Where the support log lives and who can read and write it (sgc-labs/Chappaai#180): inside the helper's own admin-only folder, opened by handle, never through a link, and no log at all when the checks fail.</summary>
 public sealed class SupportLogStoreTests
 {
     private static readonly string[] Writers = ["S-1-5-32-544", "S-1-5-18"];   // Administrators and SYSTEM

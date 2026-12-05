@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 SGC Labs contributors
-// OpenPGP detached-signature check for the Tor Expert Bundle (issue #64), and a reader for the
+// OpenPGP detached-signature check for the Tor Expert Bundle (issue sgc-labs/Chappaai#64), and a reader for the
 // bundle's .tar.gz. Only what is needed, and strict: v4 RSA keys (2048 bits or more) and
 // signatures, SHA-256/384/512 only, the primary key pinned by fingerprint, every self-signature
 // checked (user ID certification, subkey binding, the signing subkey's own back-signature),

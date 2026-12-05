@@ -13,7 +13,7 @@ public sealed record LegStats(int N, double Median, double Jitter, double Loss);
 public sealed record Outage(long StartTicks, long EndTicks, string Kind);
 
 /// <summary>
-/// Ports the connection quality arithmetic of Chappaai.ps1 (issue #55): Get-LegStats, Get-RespSummary,
+/// Ports the connection quality arithmetic of Chappaai.ps1 (issue sgc-labs/Chappaai#55): Get-LegStats, Get-RespSummary,
 /// Format-Ms, Get-Bufferbloat and Get-OutageSummary. Samples are @(UTC ticks, ms): -1 unanswered,
 /// -2 not measured.
 /// </summary>
@@ -99,7 +99,7 @@ public static class Quality
 }
 
 /// <summary>
-/// Ports Test-PublicIPv4 and Get-HopKind (issue #113) from Chappaai.ps1: what an IPv4 address says
+/// Ports Test-PublicIPv4 and Get-HopKind (issue sgc-labs/Chappaai#113) from Chappaai.ps1: what an IPv4 address says
 /// about where it is.
 /// </summary>
 public static class NetworkAddress
@@ -136,7 +136,7 @@ public static class NetworkAddress
 /// <summary>An adapter the meter may read: its id, and whether it has a default gateway.</summary>
 public sealed record MeterAdapter(string Id, bool Gateway);
 
-/// <summary>Ports Select-MeterNics (issue #116): which adapters the meter reads.</summary>
+/// <summary>Ports Select-MeterNics (issue sgc-labs/Chappaai#116): which adapters the meter reads.</summary>
 public static class MeterAdapters
 {
     /// <summary>

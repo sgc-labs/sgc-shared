@@ -5,7 +5,7 @@ using Sgc.Core;
 
 namespace Sgc.Core.Tests;
 
-/// <summary>"Check connection" (issue #117): where a problem starts, in words, with a next step.</summary>
+/// <summary>"Check connection" (issue sgc-labs/MALP#5): where a problem starts, in words, with a next step.</summary>
 public sealed class ConnectionCheckTests : IDisposable
 {
     private readonly CultureInfo _before = CultureInfo.CurrentCulture;
@@ -234,7 +234,7 @@ public sealed class ConnectionCheckTests : IDisposable
     [Fact]
     public void StepsThatBothReconnectAreOneSentence()
     {
-        // issue #140: the nearer and the further step both say to reconnect; it is said once, with the rest of the further step
+        // issue sgc-labs/Chappaai#140: the nearer and the further step both say to reconnect; it is said once, with the rest of the further step
         CheckVerdict other = ConnectionCheck.Judge(Home(LinkKind.Other, router: Sluggish, hop: Lossy));
         Assert.Equal(OtherSteps, other.Next);
         CheckVerdict otherPoor = ConnectionCheck.Judge(Home(LinkKind.Other, router: Same(80), hop: Slow));

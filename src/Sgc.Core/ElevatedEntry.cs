@@ -35,7 +35,7 @@ public interface IElevatedEnvironment
     ISupportLog OpenSupportLog(string folder) => NoSupportLog.Instance;
 
     /// <summary>
-    /// The support log of this folder when one is already there (issue #222): none by default. A removal by the installer writes to a log that exists and
+    /// The support log of this folder when one is already there (issue sgc-labs/Chappaai#222): none by default. A removal by the installer writes to a log that exists and
     /// never makes one. The real one makes nothing, and never throws.
     /// </summary>
     ISupportLog OpenExistingSupportLog(string folder) => NoSupportLog.Instance;
@@ -128,7 +128,7 @@ public static partial class ElevatedEntry
     public static Task<int> RunAsync(string[] args, Func<string, IReadOnlyDictionary<string, IElevatedOperation>> allowlist, string appExeName, IElevatedEnvironment? environment = null, CancellationToken cancel = default) =>
         RunAsync(args, allowlist, appExeName, null, environment, cancel);
 
-    /// <summary>Runs the helper for its command line, which may also be the one argument Windows Installer starts it with for a removal (issue #222).</summary>
+    /// <summary>Runs the helper for its command line, which may also be the one argument Windows Installer starts it with for a removal (issue sgc-labs/Chappaai#222).</summary>
     /// <param name="args">The helper's command line: <c>--pipe &lt;name&gt; --op &lt;operation&gt;</c>, or <see cref="ElevatedUninstallJob.Argument"/> alone.</param>
     /// <param name="allowlist">As for the other overload.</param>
     /// <param name="appExeName">As for the other overload.</param>

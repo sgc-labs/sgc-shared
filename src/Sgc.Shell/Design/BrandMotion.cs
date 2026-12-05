@@ -181,7 +181,7 @@ public static class BrandMotion
         element.ClearValue(AppliedProperty);
     }
 
-    // ---- whether anyone can see it: the session locked or disconnected (#272) ----
+    // ---- whether anyone can see it: the session locked or disconnected (sgc-labs/Chappaai#272) ----
 
     private static readonly Lock s_session = new();
     private static readonly List<WeakReference<FrameworkElement>> s_listening = [];

@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 SGC Labs contributors
-# check.ps1 - the routine before a push, in one go (issue #177), for Windows PowerShell 5.1:
+# check.ps1 - the routine before a push, in one go (issue sgc-labs/sgc-shared#6), for Windows PowerShell 5.1:
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tests\check.ps1 [-Ps] [-NoSmoke] [-Push] [-Publish] [-Visible] [-Quick] [-EmulateAll]
-# The same script is in every repository (the one that holds everything, and after the split Chappa'ai, Puddle Jumper, MALP and the shared library, #208): it
+# The same script is in every repository (the one that holds everything, and after the split Chappa'ai, Puddle Jumper, MALP and the shared library, sgc-labs/Chappaai#208): it
 # runs the solution that is in the repository root, and each step that belongs to an app that is not in this repository says so and is skipped.
 # 1. builds and tests the solution (Chappaai.sln, PuddleJumper.sln, MALP.sln or Sgc.sln) with the user-level .NET SDK (the dotnet on PATH has none); that
-#    includes the apps' AssetOwnershipTests (#175): a project names only its own app's assets folder, and
+#    includes the apps' AssetOwnershipTests (sgc-labs/Chappaai#175): a project names only its own app's assets folder, and
 #    every assets\logo-<app> path of that app written anywhere in the repository exists. The solution holds one test
 #    project per app (Chappaai.App.Tests, PuddleJumper.App.Tests, MALP.App.Tests), the shared library's (Sgc.Core.Tests,
 #    Sgc.Shell.Tests) and the proxy's and Tor's cores' (PuddleJumper.Core.Tests, Chappaai.Tor.Tests); one line is printed for each;
@@ -28,7 +28,7 @@
 #    (tools\PjPack, docs\packaging-puddle-jumper.md) into .pack-check\ (git ignores it) and reads the MSI's tables and the
 #    package: where it installs, what it runs, what it changes. It installs nothing. It needs the vpk tool restored from
 #    .config\dotnet-tools.json (`dotnet tool restore`; the package is in this PC's NuGet cache) and snowflake\sgc-snowflake.exe.
-# 6. the push gate (#322): when every step passed with -Ps and -Publish (and without -Quick or -NoSmoke), on a tree with no uncommitted or untracked
+# 6. the push gate (sgc-labs/Chappaai#322): when every step passed with -Ps and -Publish (and without -Quick or -NoSmoke), on a tree with no uncommitted or untracked
 #    changes at the start and the end and the same HEAD throughout, a pass stamp is written to <git common dir>\sgc-check\passed\<full commit id>;
 #    .githooks\pre-push refuses a push to main whose tip has none (docs-only pushes marked [skip ci] excepted). -Publish builds sgc-launcher.exe (src\Sgc.Launcher, here or in lib\sgc-shared) and
 #    snowflake\sgc-snowflake.exe itself when they are missing. A run that does smoke runs takes a machine-wide lock (the second waits and says which worktree
@@ -69,7 +69,7 @@ function Push-Main {
         & $powershell -NoProfile -ExecutionPolicy Bypass -File $cleaner -Repo $repo 2>&1 | ForEach-Object { "      $_" }
     }
 }
-# all of it but the push on a desktop of its own (tests\Run-Hidden.ps1, #280): the windows the tests and the smoke runs open do not flash on the screen or
+# all of it but the push on a desktop of its own (tests\Run-Hidden.ps1, sgc-labs/Chappaai#280): the windows the tests and the smoke runs open do not flash on the screen or
 # take the keyboard. -Visible runs it in view.
 if (-not $Visible) {
     $powershell = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'
@@ -246,7 +246,7 @@ if ($Pack) {
     if (Test-Path -LiteralPath $staging) { Remove-Item -LiteralPath $staging -Recurse -Force -ErrorAction SilentlyContinue }
 }
 
-# 3d. the pass stamp (#322): only a run of everything, on a tree nothing changed in, says "this commit passed"
+# 3d. the pass stamp (sgc-labs/Chappaai#322): only a run of everything, on a tree nothing changed in, says "this commit passed"
 $stamp = Save-PassStamp $common @{ Ps = $Ps.IsPresent; Publish = $Publish.IsPresent; NeedPs = (Test-Path -LiteralPath (Join-Path $repo 'tests\Test-Chappaai.ps1')); NeedPublish = (Test-Path -LiteralPath (Join-Path $repo 'src\PuddleJumper.App')); Pack = $Pack.IsPresent; EmulateAll = $EmulateAll.IsPresent; Quick = $Quick.IsPresent; NoSmoke = $NoSmoke.IsPresent; Repo = $repo } $fail $treeAtStart (Get-TreeState $repo) $startedAt $counts
 if ($stamp) { Write-Host "STAMP  pass stamp written: $stamp" } else { Write-Host "NOTE  no pass stamp written: $script:StampRefusal" }
 Exit-CheckLock $lock $common

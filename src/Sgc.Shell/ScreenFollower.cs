@@ -9,7 +9,7 @@ using Microsoft.Win32;
 namespace Sgc.Shell;
 
 /// <summary>
-/// The one place that decides how a window sits on the screen it is on (issues #254, #266 and #269). There is one of these to a window; the text size's
+/// The one place that decides how a window sits on the screen it is on (issues sgc-labs/Chappaai#254, sgc-labs/Chappaai#266 and sgc-labs/Chappaai#269). There is one of these to a window; the text size's
 /// growth (<see cref="TextScale.GrowsProperty"/>) and <see cref="ScrollAccess.FitToScreen"/> both go through it, so the two can never disagree.
 /// </summary>
 /// <remarks>
@@ -35,12 +35,12 @@ namespace Sgc.Shell;
 /// of both); what changed meanwhile is applied when they let go or it is shown again. The Size runs only when the text size or the area changed: letting go after a
 /// resize of their own runs the Limit and the Place only, so a size they chose (up to the whole screen) is never taken back to the 92% held for the text size. The
 /// rectangle Windows suggests for a DPI change is not a size the person chose either: the Size after it works from the design, not from it, while the window keeps that size; a
-/// size the person chose before the DPI change is taken as theirs before the rectangle replaces it, and one they make after it is theirs too (#281).
+/// size the person chose before the DPI change is taken as theirs before the rectangle replaces it, and one they make after it is theirs too (sgc-labs/Chappaai#281).
 /// </para>
 /// <para>
 /// A drag is known to have begun from Windows' WM_ENTERSIZEMOVE and to have ended from its WM_EXITSIZEMOVE. If the end is ever missed, the window would never be fitted again;
 /// so each time a fit is asked for during a drag, Windows is asked whether a move or size loop still holds the window (its own record, which a keyboard move has too, unlike the
-/// mouse button), and one that has ended is let go of then (#287). Clearing the mark when the window changes state or loses the focus would not do: dragging a maximised window
+/// mouse button), and one that has ended is let go of then (sgc-labs/Chappaai#287). Clearing the mark when the window changes state or loses the focus would not do: dragging a maximised window
 /// out of its maximum changes its state inside the move, and another window can take the focus mid-drag.
 /// </para>
 /// </remarks>
@@ -151,7 +151,7 @@ internal sealed class ScreenFollower
     private bool Away() => _moving || _window.WindowState == WindowState.Minimized;
 
     /// <summary>
-    /// Whether the window is marked as dragged but Windows says no move or size loop holds it: its WM_EXITSIZEMOVE was missed (#287). Asked only when a fit is wanted, so a drag
+    /// Whether the window is marked as dragged but Windows says no move or size loop holds it: its WM_EXITSIZEMOVE was missed (sgc-labs/Chappaai#287). Asked only when a fit is wanted, so a drag
     /// that is going on is never ended by it, by mouse or by keyboard.
     /// </summary>
     private bool DragEndedUnseen() => _moving && !s_held(_window);
@@ -289,7 +289,7 @@ internal sealed class ScreenFollower
     /// The DPI changed: the window is fitted now, and once more when Windows' own message is done, because WPF sets the rectangle Windows suggested in that message and the size
     /// from the rule must be the last. First, a size the person chose (a resize they let go of, which the Size has not seen yet) is taken as theirs while the window still has it.
     /// The rectangle is Windows' guess, not the person's choice: the size it gave the window is noted when the message is done, and the Size after it works from the design
-    /// for as long as the window keeps that size, so a resize of their own after it (still in the same drag) is theirs again (#281).
+    /// for as long as the window keeps that size, so a resize of their own after it (still in the same drag) is theirs again (sgc-labs/Chappaai#281).
     /// </summary>
     private void OnDpiChanged()
     {

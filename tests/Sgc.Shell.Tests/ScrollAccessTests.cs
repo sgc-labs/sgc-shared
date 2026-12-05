@@ -86,7 +86,7 @@ public sealed class ScrollAccessTests
         w.Close();
     });
 
-    // ---- a "Learn more" opened below the fold: scrolled to, and the keyboard where the new text begins or left where it was, in sight (#270) ----
+    // ---- a "Learn more" opened below the fold: scrolled to, and the keyboard where the new text begins or left where it was, in sight (sgc-labs/Chappaai#270) ----
 
     /// <summary>
     /// A scroll viewer 300 tall above a Close button: in the viewer a button at its top, 400 of other things, a button just above an expander that reveals what it opens, the
@@ -157,7 +157,7 @@ public sealed class ScrollAccessTests
         {
             UIElement owner = Header is DisclosureHeader ? Header : Expander;
             AutomationPeer peer = UIElementAutomationPeer.CreatePeerForElement(owner);
-            int asked = 0;   // a request to bring something into view, made on the way, would undo the reveal's own position (#230): there must be none, wherever the keyboard goes
+            int asked = 0;   // a request to bring something into view, made on the way, would undo the reveal's own position (sgc-labs/PuddleJumper#24): there must be none, wherever the keyboard goes
             RequestBringIntoViewEventHandler count = (_, _) => asked++;
             Viewer.AddHandler(FrameworkElement.RequestBringIntoViewEvent, count, handledEventsToo: true);
             ((IExpandCollapseProvider)peer.GetPattern(PatternInterface.ExpandCollapse)).Expand();

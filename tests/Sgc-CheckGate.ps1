@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 SGC Labs contributors
-# Sgc-CheckGate.ps1 - the pieces of tests\check.ps1 that make "nothing reaches main unless the full check passed on that commit" (issue #322), as
+# Sgc-CheckGate.ps1 - the pieces of tests\check.ps1 that make "nothing reaches main unless the full check passed on that commit" (issue sgc-labs/Chappaai#322), as
 # functions check.ps1 dot-sources and tests\Test-PushGate.ps1 tests. Windows PowerShell 5.1. Nothing here runs by itself.
 # The stamp is the file <git common dir>\sgc-check\passed\<full commit id>; .githooks\pre-push looks for it, so a pass in any worktree counts for that commit.
 

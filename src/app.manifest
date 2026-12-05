@@ -16,7 +16,7 @@
       <supportedOS Id="{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}" />
     </application>
   </compatibility>
-  <!-- Per-monitor DPI awareness, version 2 (issue #191). Without this WPF runs system-DPI aware: a window dragged to a screen with a
+  <!-- Per-monitor DPI awareness, version 2 (issue sgc-labs/PuddleJumper#27). Without this WPF runs system-DPI aware: a window dragged to a screen with a
        different scale is stretched and blurry, and its size, text and the tray icon are wrong there. With it the window is drawn at each
        screen's own scale and follows when it moves. "true/pm" is for Windows versions that know only the first form. -->
   <application xmlns="urn:schemas-microsoft-com:asm.v3">

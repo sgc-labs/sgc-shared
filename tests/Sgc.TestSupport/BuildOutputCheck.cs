@@ -11,7 +11,7 @@ using System.Text.RegularExpressions;
 namespace Sgc.TestSupport;
 
 /// <summary>
-/// Finds the folder a build was made in where it names a user folder (issue #146): in a PDB's document
+/// Finds the folder a build was made in where it names a user folder (issue sgc-labs/Chappaai#146): in a PDB's document
 /// table and SourceLink map, in a .dll's or .exe's debug directory (the PDB path, and a PDB embedded
 /// there), and anywhere in a file's bytes. A portable PDB stores each part of a document's path apart,
 /// and an embedded PDB is compressed, so a search of the bytes alone misses those two. It also finds

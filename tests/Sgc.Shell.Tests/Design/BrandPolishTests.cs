@@ -64,7 +64,7 @@ public sealed class BrandPolishTests
         else { Assert.Equal(Colors.Transparent, border.Color); }
     });
 
-    // ---- a removal button is told apart by an outline, not by its colour alone (#261) ----
+    // ---- a removal button is told apart by an outline, not by its colour alone (sgc-labs/Chappaai#261) ----
 
     [Theory]
     [InlineData(BrandMode.Light)]
@@ -100,7 +100,7 @@ public sealed class BrandPolishTests
         Assert.Equal(((SolidColorBrush)host.FindResource("Brand.Border")).Color, ((SolidColorBrush)button.BorderBrush).Color);
     });
 
-    // ---- the info glyph has a 44 pixel touch target around the 32 pixel circle it draws (#243) ----
+    // ---- the info glyph has a 44 pixel touch target around the 32 pixel circle it draws (sgc-labs/Chappaai#243) ----
 
     [Theory]
     [InlineData(100)]

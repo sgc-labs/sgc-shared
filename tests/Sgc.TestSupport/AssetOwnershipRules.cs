@@ -7,7 +7,7 @@ using Xunit;
 namespace Sgc.TestSupport;
 
 /// <summary>
-/// Issue #175: every app keeps its logos and icon in its own folder (assets\logo-chappaai, logo-malp, logo-pj), so splitting the repository per app (#80)
+/// Issue sgc-labs/Chappaai#175: every app keeps its logos and icon in its own folder (assets\logo-chappaai, logo-malp, logo-pj), so splitting the repository per app (sgc-labs/Chappaai#80)
 /// takes each folder with its app and untangles nothing. The checks here keep it that way, and each app's tests (and the library's) run the ones
 /// that are theirs: a project may only name its own app's folder, every asset path an app owns that is written anywhere in the repository exists, and
 /// the shared library holds no app's mark.

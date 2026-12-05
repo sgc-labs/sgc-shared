@@ -16,7 +16,7 @@ namespace Sgc.Shell.Tests.Design;
 /// (and ask whether there is one). The window-level dictionary has the same shape as the application's (a file inside a file) and showed the same failure when the
 /// tokens were swapped inside it. What the shipped path adds is the application telling its windows when its resources change; that was run for real, in a program of its
 /// own with a real Application, a <c>Brand.xaml</c> merged as App.xaml does, <see cref="BrandTheme.FollowWhile"/> on <c>Application.Resources</c> and an open window with the
-/// window style: through light, dark, high contrast, light and dark again, the open window's background and its <c>Brand.Window</c> resource followed every swap (#271).
+/// window style: through light, dark, high contrast, light and dark again, the open window's background and its <c>Brand.Window</c> resource followed every swap (sgc-labs/Chappaai#271).
 /// <c>PjBrandStartTests</c> holds that the real App.xaml has the shape this test uses, so the one stays a fair stand-in for the other.
 /// </para>
 /// </summary>

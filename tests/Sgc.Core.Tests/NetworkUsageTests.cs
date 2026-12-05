@@ -5,7 +5,7 @@ using Sgc.Core;
 
 namespace Sgc.Core.Tests;
 
-/// <summary>Issue #105: an allowance for one network only.</summary>
+/// <summary>Issue sgc-labs/MALP#9: an allowance for one network only.</summary>
 public sealed class NetworkUsageTests : IDisposable
 {
     private static readonly NetworkIdentity Hotspot = new("Phone hotspot", "aa:bb:cc:dd:ee:01");

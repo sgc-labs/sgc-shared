@@ -4,7 +4,7 @@ using System.Collections.Frozen;
 
 namespace Sgc.Core;
 
-// The words the elevated helper's support log (issue #180) may hold. Every one is a member of a closed enum of this file, so a log line
+// The words the elevated helper's support log (issue sgc-labs/Chappaai#180) may hold. Every one is a member of a closed enum of this file, so a log line
 // is built from values that cannot carry a path, a name, an address or a port: there is no string anywhere in the log's interface.
 
 /// <summary>Which operation a run was (the allowlist's names, and nothing else).</summary>
@@ -107,7 +107,7 @@ public enum SupportStep
     /// <summary>"Starting the proxy again, if it was running".</summary>
     RestartProxy,
 
-    /// <summary>"Deleting the logs kept so far" (the person asked for them to go, issue #202).</summary>
+    /// <summary>"Deleting the logs kept so far" (the person asked for them to go, issue sgc-labs/Chappaai#202).</summary>
     DeleteLogs,
 
     /// <summary>"Looking at the sharing program".</summary>

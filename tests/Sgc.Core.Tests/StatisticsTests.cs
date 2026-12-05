@@ -5,7 +5,7 @@ using Sgc.Core;
 
 namespace Sgc.Core.Tests;
 
-/// <summary>The History window's Statistics sheet (issue #117).</summary>
+/// <summary>The History window's Statistics sheet (issue sgc-labs/MALP#5).</summary>
 public sealed class StatisticsTests : IDisposable
 {
     private readonly CultureInfo _before = CultureInfo.CurrentCulture;

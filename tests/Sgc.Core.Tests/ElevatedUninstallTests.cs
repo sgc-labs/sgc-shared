@@ -7,7 +7,7 @@ using Microsoft.Win32;
 namespace Sgc.Core.Tests;
 
 /// <summary>
-/// The helper started by Windows Installer for a removal (issue #222, docs/elevated-helper.md, "Removal by the installer"): who may start it, what it
+/// The helper started by Windows Installer for a removal (issue sgc-labs/Chappaai#222, docs/elevated-helper.md, "Removal by the installer"): who may start it, what it
 /// runs, and that nothing it meets can fail or hold up the removal of the app. The real removal on the real PC's seams is in the Puddle Jumper tests.
 /// </summary>
 public sealed class ElevatedUninstallTests
@@ -306,7 +306,7 @@ public sealed class ElevatedUninstallTests
     public async Task TheWholeRunsTimeIsCountedFromBeforeTheAppIsEndedSoEndingItIsNeverExtraTime()
     {
         // Ending the app takes 1 s, the removal 1 s more, and the whole run may take 1.5 s: the time is up half way through the removal, so the helper
-        // does not wait for it. Counted from after the app was ended (the old way) it would have waited for it (issue #303).
+        // does not wait for it. Counted from after the app was ended (the old way) it would have waited for it (issue sgc-labs/Chappaai#303).
         TaskCompletionSource finished = new(TaskCreationOptions.RunContinuationsAsynchronously);
         ElevatedUninstallJob job = new(_ => new Op([], async ct => { await Task.Delay(TimeSpan.FromSeconds(1), ct); finished.TrySetResult(); }), () => false,
             whole: TimeSpan.FromSeconds(1.5), appEnder: new SlowEnder(TimeSpan.FromSeconds(1)));

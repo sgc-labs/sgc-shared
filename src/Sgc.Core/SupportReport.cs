@@ -7,7 +7,7 @@ using System.Text.RegularExpressions;
 namespace Sgc.Core;
 
 /// <summary>
-/// The record for troubleshooting (issues #180, #252): the helper's log, read back and written as sentences, for the person to save and give to whoever is helping.
+/// The record for troubleshooting (issues sgc-labs/Chappaai#180, sgc-labs/Chappaai#252): the helper's log, read back and written as sentences, for the person to save and give to whoever is helping.
 /// It is made from the log's closed vocabulary alone (each line is parsed, and what is written is the words the vocabulary has for the values it
 /// read), and the only two pieces of text that come from outside it, the app's name and version, are checked against a plain pattern first. So
 /// it holds no path, account name, account number, computer name, address or port, whatever the file it was made from held.

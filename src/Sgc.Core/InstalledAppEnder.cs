@@ -6,7 +6,7 @@ using Microsoft.Win32.SafeHandles;
 
 namespace Sgc.Core;
 
-/// <summary>Ends the installed app that a silent removal finds still open (issue #226).</summary>
+/// <summary>Ends the installed app that a silent removal finds still open (issue sgc-labs/PuddleJumper#25).</summary>
 public interface IInstalledAppEnder
 {
     /// <summary>
@@ -40,7 +40,7 @@ public interface IProcessTable
 }
 
 /// <summary>
-/// Ends the installed app a silent removal finds open (issue #226): with Windows Installer's quiet removal nobody is asked to close it, and an app
+/// Ends the installed app a silent removal finds open (issue sgc-labs/PuddleJumper#25): with Windows Installer's quiet removal nobody is asked to close it, and an app
 /// left running keeps running without its files. Only a process whose full image path is exactly <c>appPath</c> is ended (compared with no regard to
 /// capitals, after both are made full paths), so a copy of the app in another folder, another program with the same file name and every other process are
 /// left alone. The path is read from the process's own handle, and that same handle ends it, so a process id handed on to another program between

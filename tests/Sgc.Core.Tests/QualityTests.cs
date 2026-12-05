@@ -6,8 +6,8 @@ using Sgc.Core;
 namespace Sgc.Core.Tests;
 
 /// <summary>
-/// The connection quality, address and adapter assertions of tests\Test-Chappaai.ps1 (issues #55,
-/// #113, #116).
+/// The connection quality, address and adapter assertions of tests\Test-Chappaai.ps1 (issues sgc-labs/Chappaai#55,
+/// sgc-labs/Chappaai#113, sgc-labs/Chappaai#116).
 /// </summary>
 public sealed class QualityTests : IDisposable
 {

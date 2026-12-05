@@ -17,13 +17,13 @@ public sealed class ElevatedProgressModel
     /// <summary>
     /// The most words the window shows of why a run did not finish. A longer reason sits behind a closed "Learn more" (see <see cref="Detail"/>) and a short line is on show in
     /// its place (see <see cref="OnShow"/>): the window's word budget (docs/design/puddle-jumper-design.md, section 10) holds with the headline, this and a button or two.
-    /// Thirteen, so that "It could not be finished. Press the same button again to finish it." and "Windows' permission step did not finish, so nothing was changed. Try again." are on show whole (#276).
+    /// Thirteen, so that "It could not be finished. Press the same button again to finish it." and "Windows' permission step did not finish, so nothing was changed. Try again." are on show whole (sgc-labs/PuddleJumper#17).
     /// </summary>
     public const int MostWordsOnShow = 13;
 
     /// <summary>
     /// What the window shows as the sentence: <see cref="Say"/> itself, or, for a reason too long for that, a short line of at most <see cref="MostWordsOnShow"/> words that says
-    /// whether anything was changed and what to do next (#276): the refusal's own short line, or the consequence and the reason's next step. A reason the model does not know gets
+    /// whether anything was changed and what to do next (sgc-labs/PuddleJumper#17): the refusal's own short line, or the consequence and the reason's next step. A reason the model does not know gets
     /// the consequence alone, which is true of every reason.
     /// </summary>
     public string OnShow { get; private set; } = "Waiting for Windows' approval";
@@ -65,7 +65,7 @@ public sealed class ElevatedProgressModel
         else
         {
             Say = result.Reason ?? ElevatedLauncher.NoAnswer;   // the bar stays where it stopped
-            // Another program answering Windows' permission step is not an ordinary refusal, and is never made to look like one: it is shown whole, however long (#276).
+            // Another program answering Windows' permission step is not an ordinary refusal, and is never made to look like one: it is shown whole, however long (sgc-labs/PuddleJumper#17).
             if (Words(Say) <= MostWordsOnShow || Say == ElevatedLauncher.NotTheHelper)
             {
                 OnShow = Say;
@@ -117,7 +117,7 @@ public sealed class ElevatedProgressModel
         if (result.Done || string.IsNullOrWhiteSpace(result.Reason)) { return result.Done ? DoneSentence : consequence; }
         ElevatedProgressModel model = new();
         model.End(result with { Reason = result.Reason.Trim() });
-        // the progress window's own line is never cut (another program answering Windows' permission step is shown whole, #276); a place with less room than that gets what is true of the PC
+        // the progress window's own line is never cut (another program answering Windows' permission step is shown whole, sgc-labs/PuddleJumper#17); a place with less room than that gets what is true of the PC
         return mostWords >= MostWordsOnShow || Words(model.OnShow) <= mostWords ? model.OnShow : consequence;
     }
 

@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- The tests of the shared WPF pieces that need no app (issue #208): Sgc.Shell (the progress window, single instance, Text size, edge rows, calendar and month views,
+  <!-- The tests of the shared WPF pieces that need no app (issue sgc-labs/Chappaai#208): Sgc.Shell (the progress window, single instance, Text size, edge rows, calendar and month views,
        the elevated flow), the checks the apps run on what they built (their rules are tested here), and the build output and assets of the shared library. -->
   <PropertyGroup>
     <IsPackable>false</IsPackable>

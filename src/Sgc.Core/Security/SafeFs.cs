@@ -205,7 +205,7 @@ public static partial class SafeFs
     }
 
     /// <summary>
-    /// A folder's contents, and with <paramref name="includeSelf"/> the folder, deleted through handles (issue #121).
+    /// A folder's contents, and with <paramref name="includeSelf"/> the folder, deleted through handles (issue sgc-labs/Chappaai#121).
     /// A link inside is deleted as a link and what it points to is never touched; read-only files go too.
     /// The folder must have been opened with <see cref="SafeAccess.Delete"/>.
     /// </summary>

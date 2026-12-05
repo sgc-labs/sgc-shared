@@ -5,7 +5,7 @@ using Sgc.TestSupport;
 
 namespace Sgc.Shell.Tests;
 
-/// <summary>A window that grows with Windows' Text size comes back to the size it was designed at (#257), on any screen.</summary>
+/// <summary>A window that grows with Windows' Text size comes back to the size it was designed at (sgc-labs/Chappaai#257), on any screen.</summary>
 [Trait("Screen", "Size")]   // also run on the runner's small screen emulated (tests\check.ps1, Sgc.TestSupport's ScreenLimits)
 public sealed class TextScaleGrowthTests
 {

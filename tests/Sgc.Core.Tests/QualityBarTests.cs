@@ -5,7 +5,7 @@ using Sgc.Core;
 
 namespace Sgc.Core.Tests;
 
-/// <summary>The verified quality bar (issue #117): the published footprint (the manual steps are in .github\RELEASE_CHECKLIST.md).</summary>
+/// <summary>The verified quality bar (issue sgc-labs/MALP#5): the published footprint (the manual steps are in .github\RELEASE_CHECKLIST.md).</summary>
 public sealed class QualityBarTests : IDisposable
 {
     private const long MiB = 1048576;

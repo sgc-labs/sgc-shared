@@ -6,7 +6,7 @@ using System.Text.Json;
 namespace Sgc.Core;
 
 /// <summary>
-/// Issue #103: a one-time correction that makes the data allowance match the provider's count. A
+/// Issue sgc-labs/MALP#11: a one-time correction that makes the data allowance match the provider's count. A
 /// meter never matches exactly (other devices in the home, LAN transfers, time the PC was off), so
 /// the person types in the provider's 'used so far this period' and from then on the allowance is
 /// the provider's figure plus what was counted since.
@@ -22,7 +22,7 @@ namespace Sgc.Core;
 /// </para>
 /// <para>
 /// It is tied to what it was measured against: the network the allowance counted
-/// (<see cref="NetworkKey"/>, issue #105) and whether the service's own bytes were counted
+/// (<see cref="NetworkKey"/>, issue sgc-labs/MALP#9) and whether the service's own bytes were counted
 /// (<see cref="CountService"/>). <see cref="CountedBytes"/> is only right for those, so it is
 /// applied only while both are the same (<see cref="AppliesTo(DateTime, string?, bool)"/>);
 /// changing either drops it, as a new reset day does, rather than shifting the figure by the

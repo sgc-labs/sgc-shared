@@ -5,7 +5,7 @@ using System.Xml.Linq;
 namespace Sgc.Core.Tests;
 
 /// <summary>
-/// The dependency rule that lets each app and the shared library become a repository of its own (issue #208, docs/repo-split-plan.md): every app
+/// The dependency rule that lets each app and the shared library become a repository of its own (issue sgc-labs/Chappaai#208, docs/repo-split-plan.md): every app
 /// depends on the shared library; the shared library depends on no app; no app depends on another app. Read from the projects' own files, so a
 /// reference added in a hurry fails here, before anything is moved. The tests follow the same rule: a test project references its own app (the helpers
 /// and the core of that app are its own), the shared library and the test support, and never more than one app. It runs in the one repository that holds

@@ -25,7 +25,7 @@
 !/tools/Test-PersonalData.ps1
 !/tools/Remove-FinishedWork.ps1
 !/tools/Set-RunnerScreen.ps1
-# SgcPgp.cs built as a library, so GeoIpExtract verifies a Tor release with the same OpenPGP check (#185)
+# SgcPgp.cs built as a library, so GeoIpExtract verifies a Tor release with the same OpenPGP check (sgc-labs/PuddleJumper#29)
 !/tools/SgcPgpCheck/
 !/tools/SgcPgpCheck/**
 # the Claude API tools (#11); the key, the venv and the reports live in $HOME\.sgc-labs, never here
@@ -62,7 +62,7 @@
 !/tests/Sgc.Shell.Tests/
 !/tests/Sgc.Shell.Tests/**
 
-# the .exe (issue #40): the solution and its projects; build output never
+# the .exe (issue sgc-labs/Chappaai#40): the solution and its projects; build output never
 !/Sgc.sln
 !/global.json
 !/Directory.Build.props
@@ -87,7 +87,7 @@ obj/
 /.claude/commands/*
 !/.claude/commands/quality-loop.md
 !/tests/Run-InContainer.ps1
-# the elevated launcher (issue #183) is built from its source, never tracked
+# the elevated launcher (issue sgc-labs/Chappaai#183) is built from its source, never tracked
 /src/Sgc.Launcher/*.exe
 /src/Sgc.Launcher/*.test
 

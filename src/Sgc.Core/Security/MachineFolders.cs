@@ -15,7 +15,7 @@ public enum MachineFolder
 }
 
 /// <summary>
-/// Get-MachineFolder from tools\ChappaaiAdmin.ps1 (issue #137): the all-users folders from the
+/// Get-MachineFolder from tools\ChappaaiAdmin.ps1 (issue sgc-labs/Chappaai#137): the all-users folders from the
 /// machine's own records in HKLM, with the system drive taken from Windows' folder. Never from
 /// environment variables: an account can set its own, a process it starts elevated inherits
 /// them, and .NET's CommonApplicationData and CommonPrograms follow them (security invariant 3).

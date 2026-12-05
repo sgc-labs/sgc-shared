@@ -6,7 +6,7 @@ using Sgc.Core;
 namespace Sgc.Core.Tests;
 
 /// <summary>
-/// The assertions of tests\Test-Chappaai.ps1 'Monthly data allowance (issue #49)', and Format-Scale and
+/// The assertions of tests\Test-Chappaai.ps1 'Monthly data allowance (issue sgc-labs/Chappaai#49)', and Format-Scale and
 /// Get-NiceMax from 'Formatting'.
 /// </summary>
 public sealed class AllowanceTests : IDisposable
@@ -54,7 +54,7 @@ public sealed class AllowanceTests : IDisposable
         Assert.Null(Allowance.Status(days, double.PositiveInfinity, t0.Day, true, t0));
         Assert.Null(Allowance.Status(days, -5, t0.Day, true, t0));
 
-        // #121: a tiny allowance gives its real, huge percentage, not one wrapped below zero
+        // sgc-labs/Chappaai#121: a tiny allowance gives its real, huge percentage, not one wrapped below zero
         days["2026-11-20"] = [5e9, 0, 0, 0, 0, 0];
         Assert.Equal(536_870_912_000L, Allowance.Status(days, 1.0 / (1 << 30), t0.Day, true, t0)!.Percent);   // 5 GB of about 0.93 bytes, exactly
         Assert.Equal(long.MaxValue, Allowance.Status(days, double.Epsilon, t0.Day, true, t0)!.Percent);
@@ -98,7 +98,7 @@ public sealed class AllowanceTests : IDisposable
     [InlineData(1.5, 2)]
     public void NiceCeilings(double peak, double max) => Assert.Equal(max, Formats.NiceMax(peak), 9);
 
-    // issue #101: the pace and what is left a day
+    // issue sgc-labs/Chappaai#101: the pace and what is left a day
     [Fact]
     public void ThePaceAndWhatIsLeftADay()
     {
@@ -111,7 +111,7 @@ public sealed class AllowanceTests : IDisposable
         Assert.Equal((start, end), (S(1).Start, S(1).End));
     }
 
-    // issue #102: a day's use, as the allowance counts it
+    // issue sgc-labs/Chappaai#102: a day's use, as the allowance counts it
     [Fact]
     public void ADaysUse()
     {

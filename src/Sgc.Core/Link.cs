@@ -56,7 +56,7 @@ public enum WifiBand
 public sealed record WlanReading(bool Connected, int SignalQuality, long ReceiveKbps, long TransmitKbps, long CenterFrequencyKHz);
 
 /// <summary>
-/// The connection detail for MALP's quality tooltip (issue #108): adapter kind, link speed, and for
+/// The connection detail for MALP's quality tooltip (issue sgc-labs/MALP#6): adapter kind, link speed, and for
 /// Wi-Fi the signal and band. Never on the widget; no SSID (it needs location consent) and no public IP.
 /// </summary>
 /// <param name="Kind">The adapter's kind.</param>
@@ -201,7 +201,7 @@ public interface ILinkReader
 }
 
 /// <summary>
-/// Watches the Wi-Fi band for the quiet notice folded into issue #108 from #117: the PC silently
+/// Watches the Wi-Fi band for the quiet notice folded into issue sgc-labs/MALP#6 from sgc-labs/MALP#5: the PC silently
 /// dropping from 5 or 6 GHz to 2.4 GHz while it stays on Wi-Fi. Leaving Wi-Fi (a cable, mobile, no
 /// connection) or a gap in the readings longer than <see cref="MostGap"/> (the PC asleep) forgets the
 /// band, so coming back on 2.4 GHz is not a drop. A Wi-Fi reading whose band could not be read is

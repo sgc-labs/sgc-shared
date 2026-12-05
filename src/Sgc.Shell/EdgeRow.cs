@@ -6,7 +6,7 @@ using System.Windows.Controls;
 namespace Sgc.Shell;
 
 /// <summary>
-/// A footer row (issue #191): the first child at the start, the rest (the buttons) at the end, all on one line while they fit. When
+/// A footer row (issue sgc-labs/PuddleJumper#27): the first child at the start, the rest (the buttons) at the end, all on one line while they fit. When
 /// they do not (a long translation, bigger text, a narrow window) the first child keeps its line and the buttons go on the lines
 /// below it, still at the end, wrapping among themselves. Nothing is ever cut off, whatever the labels say. A collapsed child takes no room.
 /// </summary>

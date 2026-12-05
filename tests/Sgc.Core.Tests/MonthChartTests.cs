@@ -5,7 +5,7 @@ using Sgc.Core;
 
 namespace Sgc.Core.Tests;
 
-/// <summary>Issue #106: the 12-month chart's data.</summary>
+/// <summary>Issue sgc-labs/MALP#8: the 12-month chart's data.</summary>
 public sealed class MonthChartTests : IDisposable
 {
     private static readonly DateTime Now = new(2026, 11, 20, 15, 0, 0);

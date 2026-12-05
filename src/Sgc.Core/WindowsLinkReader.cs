@@ -7,7 +7,7 @@ using System.Runtime.InteropServices;
 namespace Sgc.Core;
 
 /// <summary>
-/// Reads an adapter's connection detail on Windows (issue #108): its kind and speed from
+/// Reads an adapter's connection detail on Windows (issue sgc-labs/MALP#6): its kind and speed from
 /// NetworkInterface, and for Wi-Fi the signal, rates and band from the WLAN API (wlanapi.dll). With no
 /// Wi-Fi, a cable, the WLAN service stopped or the API missing (Server Core), it gives what it has.
 /// </summary>

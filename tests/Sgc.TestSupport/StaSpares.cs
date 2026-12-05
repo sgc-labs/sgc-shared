@@ -10,7 +10,7 @@ namespace Sgc.TestSupport;
 /// Threads for window tests that are made, and have waited out their first text box, before a test asks for one.
 /// </summary>
 /// <remarks>
-/// Observed on the hidden desktop the tests run on (the desktop of issue #280), cause not found: once a shown window has put the keyboard on a control
+/// Observed on the hidden desktop the tests run on (the desktop of issue sgc-labs/Chappaai#280), cause not found: once a shown window has put the keyboard on a control
 /// (seen with a text box, and with the confirmation window's button), the first <c>new TextBox()</c> on every new thread waits about two seconds
 /// (nothing runs meanwhile, and eight threads started together all end after the same two seconds). On the desktop a person is using it never waits.
 /// Every window test runs on a thread of its own, and the Settings window has five text boxes, so each test that builds it paid that wait.
@@ -19,7 +19,7 @@ namespace Sgc.TestSupport;
 /// Everything else is as for a thread made on demand: a new thread, never used before, on the hidden desktop and a single-threaded apartment,
 /// with a dispatcher of its own that is shut down when the test ends. The only difference is that its dispatcher exists a little earlier.
 /// The spares are only made once the project's one-time work (<see cref="Sta.Prepare"/>) is done, because that work is what reads the window types'
-/// XAML for the first time and must be the only thing doing so (#206). The text box is the one type the spares build, and a project's warm-up does not
+/// XAML for the first time and must be the only thing doing so (sgc-labs/Chappaai#206). The text box is the one type the spares build, and a project's warm-up does not
 /// always build one, so the very first spare is made and waited for alone before the others start: the first read of the text box's type is never concurrent.
 /// </remarks>
 internal static class StaSpares

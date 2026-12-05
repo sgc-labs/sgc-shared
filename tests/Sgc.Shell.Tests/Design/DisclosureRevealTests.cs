@@ -10,7 +10,7 @@ using Sgc.TestSupport;
 namespace Sgc.Shell.Tests.Design;
 
 /// <summary>
-/// What a scrolling window shows when a "Learn more" is opened in it (issue #230): the whole of the expander when it fits; else the end of the text at the foot with most of the
+/// What a scrolling window shows when a "Learn more" is opened in it (issue sgc-labs/PuddleJumper#24): the whole of the expander when it fits; else the end of the text at the foot with most of the
 /// header above it, or, when that would hide most of the header, the header at the top; else, when the text is taller than the window, the header at the top with the text's first line
 /// under it. Always with the keyboard on the header as it is after a click or a key, which is what used to undo the scroll. Real laid-out windows; the app's own windows that
 /// use the disclosure are tested in PuddleJumper.App.Tests, and the progress window, which lives here, at the end of this file.

@@ -6,7 +6,7 @@ using System.Runtime.InteropServices;
 namespace Sgc.Core.Tests;
 
 /// <summary>
-/// Ending the installed app a silent removal finds open (issue #226): only the process whose full image path is exactly the app's file, read from the
+/// Ending the installed app a silent removal finds open (issue sgc-labs/PuddleJumper#25): only the process whose full image path is exactly the app's file, read from the
 /// handle that ends it, in bounded time, never failing the removal. The real process table is tried on a harmless program of this PC's own.
 /// </summary>
 public sealed class InstalledAppEnderTests

@@ -5,7 +5,7 @@
 # -Project is any one test project under tests\ (the solution has Sgc.Core.Tests, Sgc.Shell.Tests, PuddleJumper.Core.Tests, PuddleJumper.App.Tests, Chappaai.Tor.Tests,
 # Chappaai.App.Tests and MALP.App.Tests); the administrator-only real tests (ElevatedFact) are in PuddleJumper.Core.Tests; the app and Shell tests need a desktop and are not run here.
 # The container's C: lets every signed-in user change it; a real Windows lets them only add folders, so that is set first (the chain checks need it).
-# The same file is in every repository (#208): without -Project it takes PuddleJumper.Core.Tests where there is one, else the first test project there is.
+# The same file is in every repository (sgc-labs/Chappaai#208): without -Project it takes PuddleJumper.Core.Tests where there is one, else the first test project there is.
 # -Script runs a PowerShell test script of this repository there instead, as the container's administrator (for example tests\Test-AdminTools.ps1,
 # whose install, uninstall and move tests then run on the container's own Program Files, registry and Start menu, never this PC's).
 param([string]$Filter = 'SnowflakeWindows', [string]$Project = '', [string]$Script = '')

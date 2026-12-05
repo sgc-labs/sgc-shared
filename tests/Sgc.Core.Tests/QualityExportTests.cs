@@ -5,7 +5,7 @@ using Sgc.Core;
 
 namespace Sgc.Core.Tests;
 
-/// <summary>Issue #107: outages and connection quality in the CSV and Copy as text.</summary>
+/// <summary>Issue sgc-labs/MALP#7: outages and connection quality in the CSV and Copy as text.</summary>
 public sealed class QualityExportTests : IDisposable
 {
     // ten hours ahead of UTC all year, so the local days below do not depend on the test PC

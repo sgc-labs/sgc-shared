@@ -6,14 +6,14 @@ namespace Sgc.Core;
 
 /// <summary>
 /// Where a monthly data allowance stands: bytes used and allowed, the percentage, and its period.
-/// <paramref name="Correction"/> is the provider's figure the count was matched to (issue #103), when
+/// <paramref name="Correction"/> is the provider's figure the count was matched to (issue sgc-labs/MALP#11), when
 /// one applies to this period; <see cref="Used"/> already includes it. <paramref name="Network"/> is the
-/// name of the one network the allowance counts (issue #105), or null when it counts them all.
+/// name of the one network the allowance counts (issue sgc-labs/MALP#9), or null when it counts them all.
 /// </summary>
 public sealed record AllowanceStatus(double Used, double Limit, long Percent, DateTime Start, DateTime End, UsageCorrection? Correction = null, string? Network = null)
 {
     /// <summary>
-    /// Issue #103: the tooltip's line saying the figure was corrected, so the number is never
+    /// Issue sgc-labs/MALP#11: the tooltip's line saying the figure was corrected, so the number is never
     /// mysterious; '' when it was not.
     /// </summary>
     public string CorrectionText => Correction?.Text(Used) ?? string.Empty;
@@ -21,7 +21,7 @@ public sealed record AllowanceStatus(double Used, double Limit, long Percent, Da
     /// <summary>
     /// The line both apps show: 'Data allowance: 12.34 GB of 50 GB used (24%), starts again 1 Dec'.
     /// An app that leaves some traffic out says so after it. An allowance for one network names it
-    /// (issue #105): 'Data allowance on Phone hotspot: ...'.
+    /// (issue sgc-labs/MALP#9): 'Data allowance on Phone hotspot: ...'.
     /// </summary>
     public string Text(double limitGB)
     {
@@ -32,7 +32,7 @@ public sealed record AllowanceStatus(double Used, double Limit, long Percent, Da
     }
 
     /// <summary>
-    /// Ports Get-AllowancePace (issue #101): where the period is heading, from day 3 (before that it is
+    /// Ports Get-AllowancePace (issue sgc-labs/Chappaai#101): where the period is heading, from day 3 (before that it is
     /// noise), and what is left a day; over the limit, by how much.
     /// </summary>
     public string Pace(DateTime now)
@@ -53,7 +53,7 @@ public sealed record AllowanceStatus(double Used, double Limit, long Percent, Da
 }
 
 /// <summary>
-/// Ports Get-AllowancePeriod and Get-AllowanceStatus from Chappaai.ps1 (issue #49): a monthly data
+/// Ports Get-AllowancePeriod and Get-AllowanceStatus from Chappaai.ps1 (issue sgc-labs/Chappaai#49): a monthly data
 /// allowance counted from the usage history. Shared by both apps: the history's service slots
 /// (2 and 3) are what an app may leave out.
 /// </summary>
@@ -75,7 +75,7 @@ public static class Allowance
     /// The allowance's state from the history's days, counting all networks; null when no
     /// allowance is set (0 or less, NaN or infinite). Each day counts the PC's bytes both ways; with
     /// <paramref name="countService"/> false the service's own bytes (slots 2 and 3) are taken off,
-    /// never below zero for a day. A <paramref name="correction"/> (issue #103) is applied only
+    /// never below zero for a day. A <paramref name="correction"/> (issue sgc-labs/MALP#11) is applied only
     /// when it was made in this period, for all networks and with the service counted the same way
     /// (<see cref="UsageCorrection.AppliesTo(DateTime, string?, bool)"/>); any other is ignored, so
     /// it clears at the reset day, or when what is counted changes, by itself. One network's
@@ -119,7 +119,7 @@ public static class Allowance
     }
 
     /// <summary>
-    /// Ports Get-DayUse (issue #102): a day's bytes both ways, counted as the allowance counts them;
+    /// Ports Get-DayUse (issue sgc-labs/Chappaai#102): a day's bytes both ways, counted as the allowance counts them;
     /// the daily alert compares it with the amount set.
     /// </summary>
     public static double DayUse(IReadOnlyDictionary<string, double[]> days, bool countService, DateTime day)

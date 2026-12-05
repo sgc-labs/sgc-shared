@@ -76,7 +76,7 @@ func build(t *testing.T) (launcher, folder string) {
 	return launcher, folder
 }
 
-// Every variable measured to reach an elevated program from HKCU\Environment (#183), and more of the kind.
+// Every variable measured to reach an elevated program from HKCU\Environment (sgc-labs/Chappaai#183), and more of the kind.
 func hostile(dir string) []string {
 	return []string{
 		`CORECLR_ENABLE_PROFILING=1`, `CORECLR_PROFILER={11111111-2222-3333-4444-555555555555}`, `CORECLR_PROFILER_PATH=` + dir + `\evil.dll`, `CORECLR_PROFILER_PATH_64=` + dir + `\evil.dll`,
@@ -602,7 +602,7 @@ func startOnAToken(t *testing.T, launcher, out, list string) int {
 }
 
 // Waits for every process whose program is exactly this file (the stand-in helper, and the "sleep" copy of it that it starts) to end,
-// so that its folder can be deleted. It ends them where it may (a launcher that does not protect them, as before #291); a protected one
+// so that its folder can be deleted. It ends them where it may (a launcher that does not protect them, as before sgc-labs/Chappaai#291); a protected one
 // it can only wait for, and the caller has asked it to end.
 // removeAllRetrying removes dir, trying again for up to d while a file in it is still held.
 func removeAllRetrying(dir string, d time.Duration) {

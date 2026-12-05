@@ -10,7 +10,7 @@ using Sgc.TestSupport;
 namespace Sgc.Shell.Tests.Design;
 
 /// <summary>
-/// A stat tile's figure in a real window (issues #273 and #284): a figure that fits by being drawn smaller is drawn whole, never with an ellipsis; only a figure
+/// A stat tile's figure in a real window (issues sgc-labs/Chappaai#273 and #2): a figure that fits by being drawn smaller is drawn whole, never with an ellipsis; only a figure
 /// that does not fit even at the floor is cut, and exactly then the tile shows it whole in a tooltip and takes the keyboard. Read from the glyphs the text
 /// block really draws, in a window with the family's style (which lays out to whole pixels) and without it, at 100, 125, 150 and 225 percent text.
 /// </summary>

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 SGC Labs contributors
 
-// The elevated launcher (issue #183, docs/elevated-helper.md "The launcher"). An app starts
+// The elevated launcher (issue sgc-labs/Chappaai#183, docs/elevated-helper.md "The launcher"). An app starts
 // this program with Windows' administrator prompt, under the helper's name
 // (X.Elevated.exe). It starts the app's managed helper, X.Elevated.Helper.exe beside it,
 // with the same arguments and a small environment of its own, waits, and ends with the
@@ -15,7 +15,7 @@
 // library, so they can only slow or stop this program. Go loads Windows' libraries from
 // System32 alone.
 //
-// Before it starts anything it sets the permission list Windows gives what it makes (#291,
+// Before it starts anything it sets the permission list Windows gives what it makes (sgc-labs/Chappaai#291,
 // protect): the helper, its threads and every program the helper starts are then out of
 // reach of the person's own programs, which could otherwise end them part-way, or end an
 // sc.exe the helper runs with an exit code of their choosing.
@@ -136,7 +136,7 @@ const (
 // everything made from now on without a list of its own: this program's later threads, the
 // helper's threads, and every program the helper starts (sc.exe, netsh.exe), whose tokens are
 // copies of this one. It returns the helper's own list, for CreateProcessW. False when Windows
-// will not do either; nothing may then be started (#291).
+// will not do either; nothing may then be started (sgc-labs/Chappaai#291).
 func protect() (helperList uintptr, ok bool) {
 	me, err := syscall.GetCurrentProcess()
 	if err != nil {

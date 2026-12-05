@@ -104,7 +104,7 @@ public sealed class DisclosureTests
         Assert.DoesNotContain(tree, p => p.GetAutomationControlType() == AutomationControlType.Text && p.GetName() == "Learn more");   // the header's own text
         Assert.Single(tree, p => p.IsControlElement() && p.GetAutomationControlType() == AutomationControlType.Button && p.GetName() == "Learn more about this");   // one button of that name
         Assert.Single(tree, p => p.GetClassName() == nameof(DisclosureHeader));
-        // the expander around the header is not a second thing to meet: not a control, not a stop, no name and no open and close of its own (issue #230)
+        // the expander around the header is not a second thing to meet: not a control, not a stop, no name and no open and close of its own (issue sgc-labs/PuddleJumper#24)
         AutomationPeer group = Assert.Single(tree, p => p.GetClassName() == nameof(Disclosure));
         Assert.False(group.IsControlElement());
         Assert.False(group.IsContentElement());

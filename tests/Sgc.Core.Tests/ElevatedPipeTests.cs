@@ -7,7 +7,7 @@ using System.Text;
 
 namespace Sgc.Core.Tests;
 
-/// <summary>The pipe between an app and the elevated helper (docs/elevated-helper.md, issue #165): who may open it, and how lines are read.</summary>
+/// <summary>The pipe between an app and the elevated helper (docs/elevated-helper.md, issue sgc-labs/Chappaai#165): who may open it, and how lines are read.</summary>
 public sealed class ElevatedPipeTests
 {
     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(45);   // a wait that succeeds returns at once; this is only how long a loaded build machine may take before it counts as stuck

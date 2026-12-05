@@ -14,7 +14,7 @@ using Sgc.TestSupport;
 namespace Sgc.Shell.Tests;
 
 /// <summary>
-/// A window is held to the screen it is on, from the moment it is shown and again whenever the screen, its DPI or its usable area changes (#254, #266, #269). The rule is
+/// A window is held to the screen it is on, from the moment it is shown and again whenever the screen, its DPI or its usable area changes (sgc-labs/Chappaai#254, sgc-labs/Chappaai#266, sgc-labs/Chappaai#269). The rule is
 /// written once, in <see cref="ScreenFollower"/>; the screens here are made-up areas far from any real one, so a window moved to keep inside one is never seen, and the
 /// answer does not depend on the PC the test runs on.
 /// </summary>
@@ -513,7 +513,7 @@ public sealed class ScreenFollowerTests
     [Fact]
     public void TheRectangleWindowsSuggestsForADpiChangeIsNotTakenForASizeThePersonChose() => Sta.Run(() =>
     {
-        // #281: at 225% on the laptop panel at 125% the window is held to 92% of it; then its display scaling is lowered to 100%, so the same panel has more room in units.
+        // sgc-labs/Chappaai#281: at 225% on the laptop panel at 125% the window is held to 92% of it; then its display scaling is lowered to 100%, so the same panel has more room in units.
         // WPF puts back the size the window had in units (Windows' suggestion) after the event: that is no one's choice, and the window takes the size the rule gives the new room
         Rect area = Small;
         using IDisposable screen = ScrollAccess.UseWorkArea(_ => area);
@@ -541,7 +541,7 @@ public sealed class ScreenFollowerTests
     [InlineData(150)]
     public void AResizeThePersonMadeIsKeptWhenTheyDragTheWindowToAScreenWithAnotherDpi(int percent) => Sta.Run(() =>
     {
-        // #281: the person widens the window and lets go (a resize of their own runs no Size, so the follower has not taken it yet); then they drag it to a screen at another
+        // sgc-labs/Chappaai#281: the person widens the window and lets go (a resize of their own runs no Size, so the follower has not taken it yet); then they drag it to a screen at another
         // DPI. The DPI changes inside the drag, WPF puts back Windows' suggestion (the same width in units), and the Size runs when they let go: it must work from their width
         using IDisposable area = ScrollAccess.UseWorkArea(_ => Big);
         using IDisposable text = TextScale.Force(percent);
@@ -574,7 +574,7 @@ public sealed class ScreenFollowerTests
     [Fact]
     public void AResizeThePersonMadeIsKeptWhenTheDisplayScaleChangesWithoutADrag() => Sta.Run(() =>
     {
-        // #281: the display scale is changed in Windows' settings after the person widened the window: the DPI change arrives with no drag, and the Size in the event and the one
+        // sgc-labs/Chappaai#281: the display scale is changed in Windows' settings after the person widened the window: the DPI change arrives with no drag, and the Size in the event and the one
         // after Windows' message both work from their width
         using IDisposable area = ScrollAccess.UseWorkArea(_ => Big);
         using IDisposable text = TextScale.Force(100);
@@ -605,7 +605,7 @@ public sealed class ScreenFollowerTests
     [Fact]
     public void AResizeThePersonMakesAfterWindowsSuggestionInTheSameDragIsTheirs() => Sta.Run(() =>
     {
-        // #281: only the size WPF set from Windows' rectangle is not the person's. The DPI changes while they size the window by its edge (the edge crossed onto a screen at another
+        // sgc-labs/Chappaai#281: only the size WPF set from Windows' rectangle is not the person's. The DPI changes while they size the window by its edge (the edge crossed onto a screen at another
         // DPI), WPF sets the suggestion, and they go on dragging the edge: the height they let go at is theirs
         using IDisposable area = ScrollAccess.UseWorkArea(_ => Big);
         using IDisposable text = TextScale.Force(225);
@@ -635,7 +635,7 @@ public sealed class ScreenFollowerTests
     [Fact]
     public void DisplaySettingsThatLeaveTheAreaAsItWasDoNotTakeBackAResizeThePersonMade() => Sta.Run(() =>
     {
-        // #281: Windows says the display settings changed (another screen was plugged in, a refresh rate changed), and the area of the screen the window is on is the same
+        // sgc-labs/Chappaai#281: Windows says the display settings changed (another screen was plugged in, a refresh rate changed), and the area of the screen the window is on is the same
         using IDisposable area = ScrollAccess.UseWorkArea(_ => Big);
         using IDisposable text = TextScale.Force(225);
         Window w = Designed(Big.Left + 100, Big.Top);
@@ -691,7 +691,7 @@ public sealed class ScreenFollowerTests
     [HiddenDesktopFact]
     public void ADragWhoseEndNeverReachedTheWindowIsLetGoOfAtTheNextFitOnceWindowsNoLongerHoldsIt() => Sta.Run(() =>
     {
-        // #287: the WM_EXITSIZEMOVE of a real move loop is lost before the follower sees it; the window must not stop following its screen for good
+        // sgc-labs/Chappaai#287: the WM_EXITSIZEMOVE of a real move loop is lost before the follower sees it; the window must not stop following its screen for good
         Assert.True(HiddenDesktop.IsHere, "a real move loop runs only on the hidden desktop: see InARealMoveLoop");
         Rect screen = Big;   // whatever the keyboard move does with the window's place (it brings a window that is on no screen onto one)
         using IDisposable area = ScrollAccess.UseWorkArea(_ => screen);
@@ -728,7 +728,7 @@ public sealed class ScreenFollowerTests
     [Fact]
     public void ADragThatIsStillGoingOnIsNotEndedWhenAFitIsAskedFor() => Sta.Run(() =>
     {
-        // the guard of #287 asks Windows, not the window's state or focus (a maximised window dragged out of its maximum changes state inside the move)
+        // the guard of sgc-labs/Chappaai#287 asks Windows, not the window's state or focus (a maximised window dragged out of its maximum changes state inside the move)
         using IDisposable area = ScrollAccess.UseWorkArea(ScreenOf);
         using IDisposable text = TextScale.Force(225);
         Window w = Designed(Big.Left + 100, Big.Top + 100);
@@ -753,7 +753,7 @@ public sealed class ScreenFollowerTests
     [TwoScreensFact]
     public void OnASecondScreenTheUsableAreaIsThatScreensNotTheMainOnes() => Sta.Run(() =>
     {
-        // #287: on the main screen the answer is the same as the fallback's, so only a second screen shows that the handle's own screen is the one asked for
+        // sgc-labs/Chappaai#287: on the main screen the answer is the same as the fallback's, so only a second screen shows that the handle's own screen is the one asked for
         TwoScreensFactAttribute.Screen second = TwoScreensFactAttribute.Second();
         Window w = new() { Width = 300, Height = 200, WindowStartupLocation = WindowStartupLocation.Manual, Left = -30000, Top = -30000, ShowActivated = false, ShowInTaskbar = false };
         w.Show();
@@ -846,7 +846,7 @@ public sealed class ScreenFollowerTests
     [Fact]
     public void AWindowAsTallAsItsContentFollowsTheTextSizeItsContentAndTheScreenInOneSequence() => Sta.Run(() =>
     {
-        // #266: the windows that both grow with the text and are held to the screen (About, Settings, the setup notice, the confirm and progress windows) are as tall as
+        // sgc-labs/Chappaai#266: the windows that both grow with the text and are held to the screen (About, Settings, the setup notice, the confirm and progress windows) are as tall as
         // what they hold. Here the text size widens it, a Learn more makes it taller after it is placed, and it is dragged to a smaller screen, in one sequence
         using IDisposable area = ScrollAccess.UseWorkArea(ScreenOf);
         Border content = new() { Height = 300, Width = 100 };

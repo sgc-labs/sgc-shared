@@ -120,7 +120,7 @@ public static class ElevatedHost
         TryParseArgs(args, out pipeName, out operation, out bool keepSupportLog) && keepSupportLog;
 
     /// <summary>
-    /// The helper's command line (issue #202): <c>--pipe &lt;name&gt; --op &lt;operation&gt;</c> and, only when the app says the helper may not write its
+    /// The helper's command line (issue sgc-labs/Chappaai#202): <c>--pipe &lt;name&gt; --op &lt;operation&gt;</c> and, only when the app says the helper may not write its
     /// support log, <c>--support-log off</c> after them (<see cref="SupportLogOption.Name"/>). It is an option and never a path: no other
     /// word follows <c>--support-log</c>, and no other argument is accepted.
     /// </summary>

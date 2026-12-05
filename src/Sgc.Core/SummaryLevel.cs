@@ -2,7 +2,7 @@
 // Copyright (C) 2026 SGC Labs contributors
 namespace Sgc.Core;
 
-/// <summary>How much attention an app's one-sentence state asks for; picks the tray icon's health dot and the colour. Plain values, so the shared tray painter names no app's own summary type (issue #208).</summary>
+/// <summary>How much attention an app's one-sentence state asks for; picks the tray icon's health dot and the colour. Plain values, so the shared tray painter names no app's own summary type (issue sgc-labs/Chappaai#208).</summary>
 public enum SummaryLevel
 {
     /// <summary>Working, or doing nothing it should not.</summary>

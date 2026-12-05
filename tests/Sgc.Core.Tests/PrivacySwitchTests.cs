@@ -6,7 +6,7 @@ using Sgc.Core;
 namespace Sgc.Core.Tests;
 
 /// <summary>
-/// The one privacy switch (issue #163): "Keep history and logs". With it off a run writes no history, outage or log file; the delete
+/// The one privacy switch (issue sgc-labs/Chappaai#163): "Keep history and logs". With it off a run writes no history, outage or log file; the delete
 /// offer lists and removes only Chappa'ai's own files; the widget (Chappaai.ps1) and the library name the same files (that is checked by Chappa'ai's tests, ChappaaiPrivacyTests). Every test works in a
 /// folder of its own under the temp folder, never in %APPDATA%.
 /// </summary>
@@ -177,7 +177,7 @@ public sealed class PrivacySwitchTests : IDisposable
     [Fact]
     public void AnEntireRunWithTheSwitchOffLeavesTheFolderAsItFound()
     {
-        // the "done when" of #163: a run writes no history or log file. Settings say off; the error log and the history follow the file.
+        // the "done when" of sgc-labs/Chappaai#163: a run writes no history or log file. Settings say off; the error log and the history follow the file.
         WriteSettings("{ \"KeepHistoryAndLogs\": false }");
         Func<bool> keep = () => PrivacySwitch.IsKeeping(Settings);
         ErrorLog log = new(_dir, keep: keep);

@@ -7,7 +7,7 @@ using System.Runtime.InteropServices;
 namespace Sgc.TestSupport;
 
 /// <summary>
-/// A Windows desktop that is never shown, for the threads that run window tests (issue #280): however the tests are started, their windows
+/// A Windows desktop that is never shown, for the threads that run window tests (issue sgc-labs/Chappaai#280): however the tests are started, their windows
 /// do not flash on the screen or take the keyboard. <c>SGC_VISIBLE_TESTS=1</c> leaves them on the desktop in view.
 /// </summary>
 public static class HiddenDesktop

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 SGC Labs contributors
-# Test-PushGate.ps1 - tests of the push gate (issue #322): .githooks\pre-push against a throwaway repository with a local bare remote (never GitHub),
+# Test-PushGate.ps1 - tests of the push gate (issue sgc-labs/Chappaai#322): .githooks\pre-push against a throwaway repository with a local bare remote (never GitHub),
 # and the stamp and lock helpers of tests\Sgc-CheckGate.ps1. Windows PowerShell 5.1:
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tests\Test-PushGate.ps1
 # tests\check.ps1 -Ps runs it. Exit code is the number of failures.

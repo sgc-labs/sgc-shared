@@ -1,4 +1,4 @@
-# Builds and tests sgc-shared on GitHub's Windows machines (issue #40). WPF builds only on Windows.
+# Builds and tests sgc-shared on GitHub's Windows machines (issue sgc-labs/Chappaai#40). WPF builds only on Windows.
 # Every action is pinned to a full commit, not a tag, so a moved tag cannot change what runs; Dependabot proposes updates. No secrets are used, and the token
 # can only read. Later checks still run when an earlier one fails, so one run reports every problem; the test results are kept as an artifact for two weeks.
 # This is the shared library: it is built and tested alone.

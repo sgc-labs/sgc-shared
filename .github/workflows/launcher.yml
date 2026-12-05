@@ -1,4 +1,4 @@
-# Builds the elevated launcher (src\Sgc.Launcher, issue #183) on GitHub's Windows machines and
+# Builds the elevated launcher (src\Sgc.Launcher, issue sgc-labs/Chappaai#183) on GitHub's Windows machines and
 # fails unless two builds give the same bytes and those bytes match src\Sgc.Launcher\SHA256SUMS.
 # src\Sgc.Launcher\build.ps1 does all of it: it downloads Go 1.27.4 from go.dev (which sends it on
 # from dl.google.com), checks the zip against the SHA-256 pinned in the script, builds twice with

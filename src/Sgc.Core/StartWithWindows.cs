@@ -5,7 +5,7 @@ using Microsoft.Win32;
 namespace Sgc.Core;
 
 /// <summary>
-/// Whether an app starts when the person signs in to Windows (issue #170): one value in the person's own Run key, never the
+/// Whether an app starts when the person signs in to Windows (issue sgc-labs/PuddleJumper#35): one value in the person's own Run key, never the
 /// whole PC's, so it needs no administrator and affects nobody else. It is off until the person turns it on.
 /// </summary>
 /// <remarks>
@@ -77,7 +77,7 @@ public sealed class StartWithWindows
     /// Takes the value called <paramref name="valueName"/> away from every account whose registry is loaded under <paramref name="users"/> (HKEY_USERS: the
     /// accounts signed in at that moment, the one removing the app among them), but only where it starts exactly the program at <paramref name="exePath"/>
     /// (the quoted path at its start, compared after both are made full paths, with no regard to capitals), and with it Windows' Startup apps switch of the
-    /// same name when it is what Windows writes there (binary, 12 bytes; anything else of that name stays). For the removal of an app that runs as the system, which has no account of its own to clear (issue #310). A value naming any other
+    /// same name when it is what Windows writes there (binary, 12 bytes; anything else of that name stays). For the removal of an app that runs as the system, which has no account of its own to clear (issue sgc-labs/Chappaai#310). A value naming any other
     /// program, a value of another kind and every other value are left alone; an account whose keys cannot be opened is passed over. Never throws.
     /// </summary>
     /// <returns>How many accounts had it taken away.</returns>

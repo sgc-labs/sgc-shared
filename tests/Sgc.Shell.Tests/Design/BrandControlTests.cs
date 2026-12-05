@@ -11,7 +11,7 @@ using Sgc.TestSupport;
 
 namespace Sgc.Shell.Tests.Design;
 
-/// <summary>The design system's controls (issue #223): what a screen reader is told, and the one motion the family has.</summary>
+/// <summary>The design system's controls (issue #4): what a screen reader is told, and the one motion the family has.</summary>
 public sealed class BrandControlTests
 {
     private static Border Host(params UIElement[] children)
@@ -176,7 +176,7 @@ public sealed class BrandControlTests
     [InlineData("Brand.Style.Banner")]
     public void WhereWindowsCannotColourATitleBarTheBandLeavesItsNameToTheTitleBarAndKeepsItsMarkAndLinks(string style) => Sta.Run(() =>
     {
-        // #249: before Windows 11 the title bar shows the window's title, so the band must not say the name a second time
+        // sgc-labs/Chappaai#249: before Windows 11 the title bar shows the window's title, so the band must not say the name a second time
         (bool older, bool shown)[] cases = [(false, true), (true, false)];
         foreach ((bool older, bool shown) in cases)
         {

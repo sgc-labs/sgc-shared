@@ -39,7 +39,7 @@ public static class ElevatedHelperChecks
             ["--pipe", Guid.NewGuid().ToString("N"), "--op", "snowflake-setup"],
             ["--pipe", @"..\..\evil", "--op", "snowflake-setup"],
             ["--run", "cmd /c format c:"],
-            ["--remove-for-uninstall"],   // what Windows Installer starts the helper with for a removal (issue #222): from a build folder, and not as the system or an administrator, it does nothing either
+            ["--remove-for-uninstall"],   // what Windows Installer starts the helper with for a removal (issue sgc-labs/Chappaai#222): from a build folder, and not as the system or an administrator, it does nothing either
             ["--remove-for-uninstall", "--pipe", Guid.NewGuid().ToString("N")],
         })
         {
@@ -54,7 +54,7 @@ public static class ElevatedHelperChecks
         }
     }
 
-    /// <summary>The support log (issue #180): a helper that refuses to run leaves no log and no folder for one.</summary>
+    /// <summary>The support log (issue sgc-labs/Chappaai#180): a helper that refuses to run leaves no log and no folder for one.</summary>
     public static void AssertARefusingHelperLeavesNoSupportFolderBesideItself(string helper)
     {
         string folder = BuiltOutput.Folder(helper);

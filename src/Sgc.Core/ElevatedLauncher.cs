@@ -24,10 +24,10 @@ public interface IHelperStarter
 }
 
 /// <summary>Starts the helper with Windows' administrator prompt (runas), by full path, with only a pipe name and an operation name on its command line (and <c>--support-log off</c> when the person keeps no logs).</summary>
-/// <param name="keepSupportLog">False when the helper must write no support log this run (the person turned logs off in Settings, issue #202).</param>
+/// <param name="keepSupportLog">False when the helper must write no support log this run (the person turned logs off in Settings, issue sgc-labs/Chappaai#202).</param>
 public sealed class RunAsHelperStarter(bool keepSupportLog = true) : IHelperStarter, IDisposable
 {
-    /// <summary>The only rights the app keeps on the started process: query-limited information (what its checks of the helper read) and synchronise (#291).</summary>
+    /// <summary>The only rights the app keeps on the started process: query-limited information (what its checks of the helper read) and synchronise (sgc-labs/Chappaai#291).</summary>
     internal const uint HeldRights = 0x1000 | 0x100000;
 
     private SafeProcessHandle? _held;
@@ -206,7 +206,7 @@ public static class ElevatedLauncher
             if (!protectedFolder) { return Failed(fix?.Kind == ElevatedFixKind.OpenInstalledCopy ? NotProtectedButInstalled : NotProtected) with { Fix = fix }; }
             if (!mayApprove) { return Failed(NeedsAdministrator); }
             ElevatedOutcome outcome = await RunStartedAsync(helperExe, operation, args, starter, progress, peers ?? new WindowsPipePeers(), silentWithin ?? SilentWithin, cancel).ConfigureAwait(false);
-            // A refusal whose sentence says to install the app again comes with the button that leads there, as every other refusal a person can fix does (#250).
+            // A refusal whose sentence says to install the app again comes with the button that leads there, as every other refusal a person can fix does (sgc-labs/Chappaai#250).
             return outcome.Result is { Done: false } r && ElevatedReasons.FixedByInstallingAgain(r.Why) && installAgain is not null ? outcome with { Fix = installAgain } : outcome;
         }
         finally
@@ -255,7 +255,7 @@ public static class ElevatedLauncher
 
     /// <summary>
     /// True when the program at the other end of the pipe is the helper this app just started. An installed app starts the elevated launcher
-    /// (issue #183), which starts the helper (<see cref="BehindLauncher"/>): the connected program must then be that file, started by the very
+    /// (issue sgc-labs/Chappaai#183), which starts the helper (<see cref="BehindLauncher"/>): the connected program must then be that file, started by the very
     /// process Windows gave this app the id of, and after it. A program of the person's cannot be that process's child:
     /// Windows lets only an administrator name an administrator process as the parent of another, and the started process is kept open, so its id
     /// is nobody else's meanwhile. Where there is no launcher (a build folder) the started process is the helper itself: the connected program must

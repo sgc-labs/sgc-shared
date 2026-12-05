@@ -8,7 +8,7 @@ using Sgc.Core;
 
 namespace Sgc.Core.Tests;
 
-/// <summary>Wi-Fi signal, link speed and band for the quality tooltip (issue #108, with #117's notice).</summary>
+/// <summary>Wi-Fi signal, link speed and band for the quality tooltip (issue sgc-labs/MALP#6, with #117's notice).</summary>
 public sealed class LinkTests : IDisposable
 {
     private readonly CultureInfo _before = CultureInfo.CurrentCulture;

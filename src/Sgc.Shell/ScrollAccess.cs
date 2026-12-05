@@ -241,10 +241,10 @@ public static class ScrollAccess
     /// <remarks>
     /// Not <c>BringIntoView</c>, which this used to call on the expander and then, with the keyboard on the header, on the header: the second request is worked out against a scroll position the
     /// first has set but layout has not yet applied, and takes the view back to where it was, so the text of a "Learn more" opened with the keyboard or a click (both leave the header focused)
-    /// stayed half under the footer (issue #230, found on the packed 0.9.8 build). One computed position has no second request to undo it. After a click or a key the keyboard is on the header, the control
+    /// stayed half under the footer (issue sgc-labs/PuddleJumper#24, found on the packed 0.9.8 build). One computed position has no second request to undo it. After a click or a key the keyboard is on the header, the control
     /// that was pressed, and stays there, so Enter or Space closes it again and a screen reader goes on from it into what opened. When a screen reader or code opens it through UI
     /// Automation, the keyboard stays where the person had it, unless the scroll would take that mostly out of sight in the same viewer: then it is put on the header, where the new
-    /// text begins (#270), without the request to be brought into view that WPF makes for an element given the keyboard (the position worked out here shows the header).
+    /// text begins (sgc-labs/Chappaai#270), without the request to be brought into view that WPF makes for an element given the keyboard (the position worked out here shows the header).
     /// </remarks>
     /// <param name="expander">The expander, opened.</param>
     internal static void ScrollOpenedIntoView(Expander expander)
@@ -273,7 +273,7 @@ public static class ScrollAccess
 
     /// <summary>
     /// When the scroll of a reveal (<paramref name="down"/> units down) would take mostly out of sight the element that has the keyboard, somewhere else in the same viewer (a screen
-    /// reader or code opened the Learn more while the keyboard was elsewhere), the keyboard is put on the expander's header, where the new text begins (#270): a keyboard that is
+    /// reader or code opened the Learn more while the keyboard was elsewhere), the keyboard is put on the expander's header, where the new text begins (sgc-labs/Chappaai#270): a keyboard that is
     /// out of sight is lost. It is left where it is when it is on the header or in what opened, outside the viewer (the window's own buttons), or still at least half in sight.
     /// </summary>
     private static void KeepTheKeyboardInSight(Expander expander, FrameworkElement presenter, double down, double view)
@@ -287,7 +287,7 @@ public static class ScrollAccess
         if (HeaderOf(expander, expander) is not { } header) { return; }
         // the window's choice of what has the keyboard, which moves the keyboard too when the window has it (and takes nothing from another window when it does not). Not Focus():
         // that gives the header the keyboard before it is the window's choice, and WPF then asks for it to be brought into view, a second request that would undo the position
-        // worked out here, which shows the header (#230)
+        // worked out here, which shows the header (sgc-labs/PuddleJumper#24)
         FocusManager.SetFocusedElement(FocusManager.GetFocusScope(header), header);
     }
 

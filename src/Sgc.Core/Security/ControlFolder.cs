@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 namespace Sgc.Core;
 
 /// <summary>
-/// New-ControlFolder and Use-ControlFolder from tools\ChappaaiAdmin.ps1 (issues #93 and #121): tor's control
+/// New-ControlFolder and Use-ControlFolder from tools\ChappaaiAdmin.ps1 (issues sgc-labs/Chappaai#93 and sgc-labs/Chappaai#121): tor's control
 /// cookie gets a folder of its own inside tor's data folder, openable by Administrators, SYSTEM and tor's own
 /// service identity only. (The data folder's own files are open to LocalService too, which tor's shutdown
 /// writes need, and so would be the cookie, and with it control of tor.)
@@ -64,7 +64,7 @@ public static partial class ControlFolder
     /// <summary>
     /// The permissions for one object in the control folder: Administrators and SYSTEM full control, tor's service
     /// identity modify rights, the owner only read-permissions (what tor creates is owned by LocalService; the owner
-    /// may read its permissions, never change them, #121). Folders pass the rights on to what is made inside.
+    /// may read its permissions, never change them, sgc-labs/Chappaai#121). Folders pass the rights on to what is made inside.
     /// </summary>
     internal static string SddlFor(string serviceSid, bool directory)
     {

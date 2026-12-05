@@ -27,7 +27,7 @@ public sealed record ProbeSlot(double SumMs, int Answered, int Sent, double Wors
 public sealed record LatencyStats(int Sent, int Answered, double Average, double Worst, double Loss, string Level);
 
 /// <summary>
-/// The History window's Statistics sheet (issue #117): the lowest, average and peak of a period,
+/// The History window's Statistics sheet (issue sgc-labs/MALP#5): the lowest, average and peak of a period,
 /// percentiles only where there are enough readings, busy hours against the rest, connection
 /// drops, and latency and loss by the tooltip's rules.
 /// </summary>

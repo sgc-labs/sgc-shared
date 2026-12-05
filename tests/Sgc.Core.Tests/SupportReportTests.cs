@@ -4,7 +4,7 @@ using System.Text;
 
 namespace Sgc.Core.Tests;
 
-/// <summary>The record for troubleshooting the person saves and gives to whoever is helping (#180, #252): made only from the log's vocabulary, whatever the file it is made from holds.</summary>
+/// <summary>The record for troubleshooting the person saves and gives to whoever is helping (sgc-labs/Chappaai#180, sgc-labs/Chappaai#252): made only from the log's vocabulary, whatever the file it is made from holds.</summary>
 public sealed class SupportReportTests
 {
     private static readonly DateTime At = new(2026, 12, 2, 10, 15, 0, DateTimeKind.Utc);

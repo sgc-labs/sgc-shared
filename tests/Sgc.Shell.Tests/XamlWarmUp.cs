@@ -5,7 +5,7 @@ using System.Windows;
 namespace Sgc.Shell.Tests;
 
 /// <summary>
-/// Builds one of each window once, on one thread, before any test starts (issue #206). WPF keeps one cache of what it has learned about
+/// Builds one of each window once, on one thread, before any test starts (issue sgc-labs/Chappaai#206). WPF keeps one cache of what it has learned about
 /// each XAML type (a Window's Title, a Grid's RowDefinitions) for the whole process, and the first reading of a type is not safe when
 /// several threads make it at once. Every test builds its windows on a thread of its own and xUnit runs test classes side by side, so about
 /// one full run in eight failed with "The given key 'Title' was not present in the dictionary". With every window read here first, the

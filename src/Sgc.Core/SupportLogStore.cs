@@ -48,7 +48,7 @@ public sealed class SupportLogStore : ISupportStore
     /// </summary>
     /// <param name="helperFolder">The helper's own folder (a full path).</param>
     /// <param name="check">Why a folder or file may not be written to (null when it may); <see cref="AdminOnly.CheckChain"/> unless a test says otherwise.</param>
-    /// <param name="create">False to open only a log that is already there (a removal by the installer, issue #222, makes nothing): null when the folder or the file is not.</param>
+    /// <param name="create">False to open only a log that is already there (a removal by the installer, issue sgc-labs/Chappaai#222, makes nothing): null when the folder or the file is not.</param>
     public static SupportLogStore? OpenForWrite(string helperFolder, Func<string, string?>? check = null, bool create = true)
     {
         check ??= AdminOnly.CheckChain;
@@ -96,7 +96,7 @@ public sealed class SupportLogStore : ISupportStore
     }
 
     /// <summary>
-    /// Deletes the log (issue #202), through the folder's handle and never by a link: a link where the folder or the file should be is refused, and
+    /// Deletes the log (issue sgc-labs/Chappaai#202), through the folder's handle and never by a link: a link where the folder or the file should be is refused, and
     /// nothing is deleted when the helper's folder is not one only administrators can change. Not being there is fine; the folder is left for the next
     /// log. Throws <see cref="IOException"/> (or <see cref="UnsafePathException"/>) when it cannot be deleted, for example while a helper has it open.
     /// </summary>
