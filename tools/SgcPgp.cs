@@ -57,25 +57,30 @@ public static class SgcPgp {
         return crc & 0xFFFFFF;
     }
 
+    // Every length is read only after the bytes it needs are known to be there, and sizes are compared as
+    // "n > end - i" so the sum cannot overflow (sgc-labs/sgc-shared#28): damaged input is a clean refusal.
+    static void Need(byte[] b, int i, int n, string what) { if (n > b.Length - i) throw new InvalidDataException(what); }
+
     static List<Packet> Packets(byte[] d) {
         List<Packet> list = new List<Packet>(); int i = 0;
+        const string Truncated = "truncated packet";
         while (i < d.Length) {
             int h = d[i++]; if ((h & 0x80) == 0) throw new InvalidDataException("not an OpenPGP packet");
             int tag; long len;
             if ((h & 0x40) != 0) {
-                tag = h & 0x3F; int o = d[i++];
+                tag = h & 0x3F; Need(d, i, 1, Truncated); int o = d[i++];
                 if (o < 192) len = o;
-                else if (o < 224) len = ((o - 192) << 8) + d[i++] + 192;
-                else if (o == 255) { len = ((long)d[i] << 24) | ((long)d[i + 1] << 16) | ((long)d[i + 2] << 8) | d[i + 3]; i += 4; }
+                else if (o < 224) { Need(d, i, 1, Truncated); len = ((o - 192) << 8) + d[i++] + 192; }
+                else if (o == 255) { Need(d, i, 4, Truncated); len = U32(d, i); i += 4; }
                 else throw new InvalidDataException("partial-length packets are not expected here");
             } else {
                 tag = (h >> 2) & 0x0F; int lt = h & 3;
-                if (lt == 0) len = d[i++];
-                else if (lt == 1) { len = (d[i] << 8) | d[i + 1]; i += 2; }
-                else if (lt == 2) { len = ((long)d[i] << 24) | ((long)d[i + 1] << 16) | ((long)d[i + 2] << 8) | d[i + 3]; i += 4; }
+                if (lt == 0) { Need(d, i, 1, Truncated); len = d[i++]; }
+                else if (lt == 1) { Need(d, i, 2, Truncated); len = (d[i] << 8) | d[i + 1]; i += 2; }
+                else if (lt == 2) { Need(d, i, 4, Truncated); len = U32(d, i); i += 4; }
                 else throw new InvalidDataException("indeterminate-length packets are not expected here");
             }
-            if (len < 0 || i + len > d.Length) throw new InvalidDataException("truncated packet");
+            if (len > d.Length - i) throw new InvalidDataException(Truncated);
             byte[] body = new byte[len]; Buffer.BlockCopy(d, i, body, 0, (int)len); i += (int)len;
             list.Add(new Packet { Tag = tag, Body = body });
         }
@@ -83,8 +88,9 @@ public static class SgcPgp {
     }
 
     static byte[] Mpi(byte[] b, ref int i) {
+        Need(b, i, 2, "truncated number");
         int bits = (b[i] << 8) | b[i + 1]; i += 2;
-        int n = (bits + 7) / 8; if (i + n > b.Length) throw new InvalidDataException("truncated number");
+        int n = (bits + 7) / 8; Need(b, i, n, "truncated number");
         byte[] r = new byte[n]; Buffer.BlockCopy(b, i, r, 0, n); i += n; return r;
     }
 
@@ -107,39 +113,49 @@ public static class SgcPgp {
         Buffer.BlockCopy(body, 0, r, 3, body.Length); return r;
     }
 
-    static Sig ParseSig(byte[] b) {
+    // depth: 0 for a signature packet, 1 for a signature embedded in one (a subkey's back-signature). A signature embedded
+    // in an embedded one is refused, so nesting cannot run the reader out of stack.
+    static Sig ParseSig(byte[] b) { return ParseSig(b, 0); }
+
+    static Sig ParseSig(byte[] b, int depth) {
         if (b.Length < 6 || b[0] != 4) throw new InvalidDataException("only version 4 signatures are supported");
         Sig s = new Sig { Type = b[1], PkAlgo = b[2], HashAlgo = b[3] };
         int hl = (b[4] << 8) | b[5]; int i = 6;
-        if (i + hl > b.Length) throw new InvalidDataException("truncated signature");
+        Need(b, i, hl, "truncated signature");
         s.HashedPart = new byte[6 + hl]; Buffer.BlockCopy(b, 0, s.HashedPart, 0, 6 + hl);
-        Subpackets(b, i, hl, s, true); i += hl;
+        Subpackets(b, i, hl, s, true, depth); i += hl;
+        Need(b, i, 2, "truncated signature");
         int ul = (b[i] << 8) | b[i + 1]; i += 2;
-        if (i + ul + 2 > b.Length) throw new InvalidDataException("truncated signature");
-        Subpackets(b, i, ul, s, false); i += ul;
+        Need(b, i, ul + 2, "truncated signature");
+        Subpackets(b, i, ul, s, false, depth); i += ul;
         s.Left16 = new byte[] { b[i], b[i + 1] }; i += 2;
         s.Mpi = Mpi(b, ref i);
         return s;
     }
 
-    static void Subpackets(byte[] b, int start, int len, Sig s, bool hashed) {
+    // The caller has checked that start + len is inside b.
+    static void Subpackets(byte[] b, int start, int len, Sig s, bool hashed, int depth) {
+        const string Bad = "bad signature subpacket";
         int i = start, end = start + len;
         while (i < end) {
             int o = b[i++]; int n;
             if (o < 192) n = o;
-            else if (o < 255) { n = ((o - 192) << 8) + b[i++] + 192; }
-            else { n = (int)U32(b, i); i += 4; }
-            if (n < 1 || i + n > end) throw new InvalidDataException("bad signature subpacket");
+            else if (o < 255) { if (i >= end) throw new InvalidDataException(Bad); n = ((o - 192) << 8) + b[i++] + 192; }
+            else { if (end - i < 4) throw new InvalidDataException(Bad); n = (int)U32(b, i); i += 4; }
+            if (n < 1 || n > end - i) throw new InvalidDataException(Bad);
             int t = b[i] & 0x7F; bool crit = (b[i] & 0x80) != 0; int p = i + 1; int pl = n - 1;
             bool known = true;
             switch (t) {
-                case 2: if (hashed) s.Created = U32(b, p); break;
-                case 3: if (hashed) s.SigExpire = U32(b, p); break;
-                case 9: if (hashed) s.KeyExpire = U32(b, p); break;
+                case 2: case 3: case 9:                                            // a time: exactly four bytes
+                    if (pl != 4) throw new InvalidDataException("a time in the signature is not four bytes long");
+                    if (hashed) { uint v = U32(b, p); if (t == 2) s.Created = v; else if (t == 3) s.SigExpire = v; else s.KeyExpire = v; }
+                    break;
                 case 27: if (hashed && pl > 0) s.Flags = b[p]; break;
                 case 16: s.IssuerId = Slice(b, p, pl); break;
                 case 33: if (pl == 21 && b[p] == 4) s.IssuerFpr = Slice(b, p + 1, 20); break;
-                case 32: s.Embedded = ParseSig(Slice(b, p, pl)); break;
+                case 32:
+                    if (depth > 0) throw new InvalidDataException("a signature is embedded inside an embedded signature");
+                    s.Embedded = ParseSig(Slice(b, p, pl), depth + 1); break;
                 case 4: case 7: case 11: case 21: case 22: case 23: case 24: case 25: case 26:
                 case 28: case 29: case 30: case 34: case 39: break;        // understood, nothing to use
                 default: known = false; break;
@@ -199,7 +215,9 @@ public static class SgcPgp {
     static bool AliveAt(Key k, uint t) { return k.Valid && !k.Revoked && t >= k.Created && (k.Expires < 0 || t < k.Created + k.Expires); }
 
     // ---- the key block: the pinned primary and its signing subkeys, every binding checked
-    static List<Key> SigningKeys(byte[] block, string pinned, out Key primary) {
+    static bool Expired(Sig s, long now) { return s.SigExpire > 0 && now >= s.Created + s.SigExpire; }
+
+    static List<Key> SigningKeys(byte[] block, string pinned, long now, out Key primary) {
         List<Packet> ps = Packets(block);
         if (ps.Count == 0 || ps[0].Tag != 6) throw new InvalidDataException("not a public key");
         primary = ParseKey(ps[0].Body);
@@ -235,7 +253,7 @@ public static class SgcPgp {
                     else if (s.Type == 0x18 && Check(pk, s, both)) {
                         // a signing subkey must also sign the primary back (0x19), so nobody can claim it
                         bool sign = s.Flags >= 0 && (s.Flags & 0x02) != 0;
-                        bool back = s.Embedded != null && s.Embedded.Type == 0x19 && Check(sk, s.Embedded, both);
+                        bool back = s.Embedded != null && s.Embedded.Type == 0x19 && !Expired(s.Embedded, now) && Check(sk, s.Embedded, both);
                         if (sign && back && s.Created >= sk.Created) { sk.Valid = true; sk.Expires = s.KeyExpire; sk.Flags = s.Flags; }
                     }
                 }
@@ -252,7 +270,7 @@ public static class SgcPgp {
     // subkeys) over the bytes in $data; otherwise the reason. $nowUnix is the current time.
     public static string VerifyDetached(string keyArmor, string pinnedFingerprint, string sigArmor, byte[] data, long nowUnix) {
         try {
-            Key primary; List<Key> keys = SigningKeys(Dearmor(keyArmor), pinnedFingerprint, out primary);
+            Key primary; List<Key> keys = SigningKeys(Dearmor(keyArmor), pinnedFingerprint, nowUnix, out primary);
             if (primary.Revoked) return "the Tor Browser Developers key has been revoked";
             List<Packet> sp = Packets(Dearmor(sigArmor));
             if (sp.Count != 1 || sp[0].Tag != 2) return "the signature file does not hold exactly one signature";
@@ -262,7 +280,7 @@ public static class SgcPgp {
             if (s.HashAlgo < 8 || s.HashAlgo > 10) return "the signature uses hash algorithm " + s.HashAlgo + ", which is not accepted";
             if (s.Created == 0) return "the signature has no creation time";
             if (s.Created > nowUnix + 86400) return "the signature is dated in the future";
-            if (s.SigExpire > 0 && nowUnix >= s.Created + s.SigExpire) return "the signature has expired";
+            if (Expired(s, nowUnix)) return "the signature has expired";
             Key by = null;
             foreach (Key k in keys) if (IssuedBy(s, k)) { by = k; break; }
             if (by == null) return "the signature was not made by a current signing key of the Tor Browser Developers key";
@@ -281,7 +299,7 @@ public static class SgcPgp {
     }
 
     public static string SigningKeyFingerprints(string keyArmor, string pinnedFingerprint) {
-        Key primary; List<Key> keys = SigningKeys(Dearmor(keyArmor), pinnedFingerprint, out primary);
+        Key primary; List<Key> keys = SigningKeys(Dearmor(keyArmor), pinnedFingerprint, DateTimeOffset.UtcNow.ToUnixTimeSeconds(), out primary);
         List<string> r = new List<string>();
         foreach (Key k in keys) r.Add(Hex(k.Fpr) + (k.Expires >= 0 ? " until " + DateTimeOffset.FromUnixTimeSeconds(k.Created + k.Expires).ToString("yyyy-MM-dd") : "") + (k.Revoked ? " revoked" : ""));
         return string.Join("; ", r.ToArray());
