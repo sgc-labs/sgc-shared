@@ -88,9 +88,8 @@ public sealed partial class AppPeerRule(string appFolder, string appExeName, str
     internal static bool IsRealUser(string? sid, Func<string, bool> translates, TimeSpan within)
     {
         if (sid is null || !UserSidShape().IsMatch(sid)) { return false; }
-        Task<bool> lookup = Task.Run(() => translates(sid));
-        try { return lookup.Wait(within) && lookup.Result; }
-        catch (AggregateException) { return false; }   // the lookup itself failed: not known
+        try { return TimeLimit.TryRun(() => translates(sid), within, CancellationToken.None, out bool known) && known; }
+        catch (Exception e) when (e is not OutOfMemoryException) { return false; }   // the lookup itself failed: not known
     }
 
     private static bool Translates(string sid)

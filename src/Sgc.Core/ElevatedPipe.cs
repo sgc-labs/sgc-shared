@@ -24,7 +24,8 @@ public static class ElevatedPipe
     public static NamedPipeServerStream CreateServer(string name)
     {
         RequireName(name);
-        SecurityIdentifier user = WindowsIdentity.GetCurrent().User ?? throw new InvalidOperationException("No user SID.");
+        using WindowsIdentity me = WindowsIdentity.GetCurrent();
+        SecurityIdentifier user = me.User ?? throw new InvalidOperationException("No user SID.");
         PipeSecurity security = new();
         security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
         security.AddAccessRule(new PipeAccessRule(user, PipeAccessRights.ReadWrite, AccessControlType.Allow));

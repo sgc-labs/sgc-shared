@@ -322,18 +322,38 @@ public static partial class SafeFs
     }
 
     /// <summary>The owner, group and permissions as a self-relative security descriptor.</summary>
+    /// <exception cref="IOException">Windows would not give them; the inner <see cref="Win32Exception"/> says why.</exception>
     public static byte[] GetSecurity(SafeNode node)
     {
         SafeFileHandle handle = Live(node);
-        _ = NativeMethods.GetKernelObjectSecurity(handle, SecurityInformation, null, 0, out uint needed);
-        if (needed == 0) { throw new IOException($"Cannot read permissions (error {Marshal.GetLastWin32Error()})."); }
-        byte[] descriptor = new byte[needed];
-        if (!NativeMethods.GetKernelObjectSecurity(handle, SecurityInformation, descriptor, needed, out _))
-        {
-            throw new IOException($"Cannot read permissions (error {Marshal.GetLastWin32Error()}).");
-        }
-        return descriptor;
+        return ReadSecurity((byte[]? buffer, uint length, out uint needed) => NativeMethods.GetKernelObjectSecurity(handle, SecurityInformation, buffer, length, out needed));
     }
+
+    /// <summary>One GetKernelObjectSecurity call on a handle (replaceable in tests).</summary>
+    internal delegate bool SecurityRead(byte[]? buffer, uint length, out uint needed);
+
+    /// <summary>How many times the read is tried while the permissions keep growing between sizing the buffer and reading into it.</summary>
+    internal const int SecurityReadTries = 3;
+
+    /// <summary>
+    /// Sizes the buffer, then reads into it. Something else can change the permissions in between, so a read told the buffer is too small
+    /// (error 122) sizes it again, up to <see cref="SecurityReadTries"/> times in all.
+    /// </summary>
+    internal static byte[] ReadSecurity(SecurityRead read)
+    {
+        const int InsufficientBuffer = 122;
+        for (int attempt = 1; ; attempt++)
+        {
+            _ = read(null, 0, out uint needed);
+            if (needed == 0) { throw CannotReadSecurity(Marshal.GetLastPInvokeError()); }
+            byte[] descriptor = new byte[needed];
+            if (read(descriptor, needed, out _)) { return descriptor; }
+            int error = Marshal.GetLastPInvokeError();
+            if (error != InsufficientBuffer || attempt == SecurityReadTries) { throw CannotReadSecurity(error); }
+        }
+    }
+
+    private static IOException CannotReadSecurity(int error) => new($"Cannot read permissions (error {error}).", new Win32Exception(error));
 
     /// <summary>Sets the owner, group and permissions. The node must have been opened with <see cref="SafeAccess.SetSecurity"/>.</summary>
     public static void SetSecurity(SafeNode node, byte[] descriptor)
