@@ -140,6 +140,34 @@ public sealed class SupportLogStoreTests
         AssertEveryoneMayOnlyRead(SupportLogStore.PathFor(helper), directory: false);
     }
 
+    [ElevatedFact]
+    public void TwoStoresOverOneLogTakeTurnsThroughTheGuardAndLoseNoLine()
+    {
+        // sgc-shared#19: a helper refused as busy opens the log beside the running one; the guard file lets one add its line at a time
+        using TestFolder temp = new();
+        string helper = AdminParent(temp);
+        SupportLogStore first = SupportLogStore.OpenForWrite(helper, Own)!;
+        SupportLogStore second = SupportLogStore.OpenForWrite(helper, Own)!;
+        string guardPath = Path.Combine(LogFolderIn(helper), SupportLogStore.GuardName);
+        using (SupportLogFile running = new(first, () => new DateTime(2026, 12, 2, 11, 0, 0, DateTimeKind.Utc)))   // each log disposes its store
+        using (SupportLogFile busy = new(second, () => new DateTime(2026, 12, 2, 11, 0, 0, DateTimeKind.Utc)))
+        {
+            using (IDisposable? held = first.Guard())
+            {
+                Assert.NotNull(held);
+                Assert.Null(AdminOnly.Check(guardPath));   // the guard has the lock file's permissions: only administrators and SYSTEM may change it
+                DateTime began = DateTime.UtcNow;
+                Assert.Null(second.Guard());   // held all the time it waits: that line would not be written
+                Assert.True(DateTime.UtcNow - began >= TimeSpan.FromMilliseconds(500), "it waited before giving up");
+            }
+            using (IDisposable? now = second.Guard()) { Assert.NotNull(now); }   // let go, it is free again
+            running.RunStarted(SupportOp.SnowflakeSetup);
+            busy.Refused(SupportRefusal.Busy);
+            running.RunEnded(SupportOutcome.Worked, 0, TimeSpan.FromMilliseconds(5));
+        }
+        Assert.Equal("run 2026-12-02T11:00Z SnowflakeSetup\nrefused 2026-12-02T11:00Z Busy\nend Worked exit=0 5\n", Encoding.ASCII.GetString(File.ReadAllBytes(SupportLogStore.PathFor(helper))));
+    }
+
     private static void AssertEveryoneMayOnlyRead(string path, bool directory)
     {
         FileSystemSecurity security = directory ? new DirectoryInfo(path).GetAccessControl() : new FileInfo(path).GetAccessControl();

@@ -22,7 +22,12 @@ public sealed class SupportLogStore : ISupportStore
     internal const string FolderSddl = "O:BAG:SYD:P(A;OICI;FA;;;BA)(A;OICI;FA;;;SY)(A;OICI;FR;;;BU)";
     internal const string FileSddl = "O:BAG:SYD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;FR;;;BU)";
 
-    private const int ErrorFileNotFound = 2, ErrorPathNotFound = 3;
+    /// <summary>The guard's name, inside <see cref="FolderName"/>.</summary>
+    public const string GuardName = "support.lock";
+
+    private const int ErrorFileNotFound = 2, ErrorPathNotFound = 3, SharingViolation = 32, FileExists = 80, AlreadyExists = 183;
+    private const int GuardTries = 40;
+    private static readonly TimeSpan GuardWait = TimeSpan.FromMilliseconds(25);
     private const int MostBytes = SupportLogFormat.MaxBytes * 2;
 
     private readonly SafeNode _folder;
@@ -131,6 +136,27 @@ public sealed class SupportLogStore : ISupportStore
     {
         ArgumentNullException.ThrowIfNull(bytes);
         SafeFs.ReplaceAll(_file, bytes);
+    }
+
+    /// <summary>
+    /// The guard: <c>support\support.lock</c>, opened with no sharing for as long as one line is added (sgc-shared#19), so a second helper (one refused
+    /// as busy, or an installer's removal) adds its line to what the running helper wrote instead of writing back the copy it read earlier. It has the
+    /// lock file's permissions (<see cref="HelperLock.FileSddl"/>): every other account may read its permissions only, never open it for data, so no
+    /// account can hold it to keep the helper's lines out. Tried for about a second; null (that line is not written) when another writer has it all that
+    /// time. A kill frees it.
+    /// </summary>
+    /// <exception cref="IOException">It could not be made or opened for another reason (then the log stops for the run).</exception>
+    public IDisposable? Guard()
+    {
+        for (int attempt = 0; attempt < GuardTries; attempt++)
+        {
+            try { return OpenOrCreate(_folder, GuardName, directory: false, HelperLock.FileSddl, SafeAccess.ReadWrite, exclusive: true); }
+            catch (IOException e) when (e is not UnsafePathException && e.InnerException is System.ComponentModel.Win32Exception { NativeErrorCode: SharingViolation or FileExists or AlreadyExists })
+            {
+                Thread.Sleep(GuardWait);   // another writer is adding its line (or made the guard at this moment): a few milliseconds
+            }
+        }
+        return null;
     }
 
     /// <inheritdoc />

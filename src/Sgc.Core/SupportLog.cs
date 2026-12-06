@@ -93,6 +93,26 @@ public interface ISupportStore : IDisposable
 
     /// <summary>Replaces the bytes kept. Throws when it cannot.</summary>
     void Write(byte[] bytes);
+
+    /// <summary>
+    /// Keeps every other writer of the same log out until disposed, so a line is added to what the log holds now (sgc-shared#19); null when another
+    /// writer kept it for longer than a short wait. A store only one writer ever has needs none.
+    /// </summary>
+    IDisposable? Guard() => NoGuard.Instance;
+}
+
+/// <summary>The guard of a store that has one writer: nothing to hold.</summary>
+internal sealed class NoGuard : IDisposable
+{
+    public static readonly NoGuard Instance = new();
+
+    private NoGuard()
+    {
+    }
+
+    public void Dispose()
+    {
+    }
 }
 
 /// <summary>What kind of line an entry is.</summary>
@@ -273,14 +293,15 @@ internal static partial class SupportLogFormat
 /// The helper's support log: a short record of what each run did (the operation, each step by name, how long it took, what kind of failure it had,
 /// how it ended, and when the helper refused to run), kept in one small file and cut from the front when it passes
 /// <see cref="SupportLogFormat.MaxBytes"/>. It holds only values of the closed vocabulary (see <see cref="ISupportLog"/>). It never throws; when the
-/// file cannot be written it stops writing for the rest of the run.
+/// file cannot be written it stops writing for the rest of the run. Each line is added to what the file holds at that moment, under the store's guard,
+/// never to a copy read earlier: a second helper (one refused as busy) can no longer write back an old copy over the running helper's lines
+/// (sgc-shared#19).
 /// </summary>
 public sealed class SupportLogFile : ISupportLog, IDisposable
 {
     private readonly ISupportStore _store;
     private readonly Func<DateTime> _utcNow;
     private readonly object _gate = new();
-    private readonly List<SupportEntry> _entries;
     private bool _broken;
 
     /// <summary>The most bytes the file keeps: 32 KB.</summary>
@@ -294,8 +315,6 @@ public sealed class SupportLogFile : ISupportLog, IDisposable
         ArgumentNullException.ThrowIfNull(store);
         _store = store;
         _utcNow = utcNow ?? (() => DateTime.UtcNow);
-        try { _entries = SupportLogFormat.Read(store.Read()); }
-        catch (Exception) { _entries = []; _broken = true; }
     }
 
     /// <inheritdoc />
@@ -336,8 +355,12 @@ public sealed class SupportLogFile : ISupportLog, IDisposable
                 // Written as the file would read it back (every value defined, every number in range). A value the run cannot have, such as a
                 // step number of 0, is dropped: it is never written as it came.
                 if (!SupportLogFormat.TryParse(SupportLogFormat.Render(entry), out SupportEntry clean)) { return; }
-                _entries.Add(clean);
-                _store.Write(SupportLogFormat.Write(_entries));
+                // read again under the guard and added to, so what another helper wrote since is kept
+                using IDisposable? guard = _store.Guard();
+                if (guard is null) { return; }   // another helper kept the log for longer than the wait: this line is dropped, never the file's lines
+                List<SupportEntry> entries = SupportLogFormat.Read(_store.Read());
+                entries.Add(clean);
+                _store.Write(SupportLogFormat.Write(entries));
             }
             catch (Exception)
             {

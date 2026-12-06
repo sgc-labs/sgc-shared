@@ -44,6 +44,77 @@ public sealed class SupportLogTests
     }
 
     [Fact]
+    public void TwoHelpersWritingOneLogBetweenThemLoseNoLine()
+    {
+        // sgc-shared#19: the second helper, refused as busy, opened the log before the running one wrote its steps; each line is added to what the
+        // file holds then, never to the copy read when the log was opened
+        MemoryStore store = new(Encoding.ASCII.GetBytes("refused 2026-12-01T09:00Z NotTheApp\n"));
+        using SupportLogFile running = new(store, () => At);
+        using SupportLogFile busy = new(store, () => At);
+        running.RunStarted(SupportOp.SnowflakeSetup);
+        running.StepBegan(1, 2, SupportStep.CheckPc);
+        busy.Refused(SupportRefusal.Busy);
+        running.StepEnded(1, 2, SupportStep.CheckPc, SupportError.None, TimeSpan.FromMilliseconds(5));
+        Assert.Equal(
+            "refused 2026-12-01T09:00Z NotTheApp\nrun 2026-12-02T10:15Z SnowflakeSetup\nbegin 1/2 CheckPc\nrefused 2026-12-02T10:15Z Busy\nstep 1/2 CheckPc ok 5\n",
+            store.Text);
+    }
+
+    [Fact]
+    public void ALineTheGuardCannotBeHadForIsDroppedAndTheFileIsLeftAsItIs()
+    {
+        GuardedStore store = new() { Bytes = Encoding.ASCII.GetBytes("refused 2026-12-01T09:00Z NotTheApp\n"), Free = false };
+        using SupportLogFile log = new(store, () => At);
+        log.Refused(SupportRefusal.Busy);
+        Assert.Equal(0, store.Writes);
+        store.Free = true;   // not turned off: the next line is written, under the guard
+        log.Refused(SupportRefusal.Busy);
+        Assert.Equal("refused 2026-12-01T09:00Z NotTheApp\nrefused 2026-12-02T10:15Z Busy\n", Encoding.ASCII.GetString(store.Bytes!));
+        Assert.Equal(1, store.Writes);
+        Assert.Equal(0, store.Held);   // and the guard was let go
+    }
+
+    private sealed class GuardedStore : ISupportStore
+    {
+        public byte[]? Bytes { get; set; }
+
+        public bool Free { get; set; } = true;
+
+        public int Writes { get; private set; }
+
+        public int Held { get; private set; }
+
+        public byte[]? Read()
+        {
+            Assert.Equal(1, Held);   // read under the guard
+            return Bytes;
+        }
+
+        public void Write(byte[] bytes)
+        {
+            Assert.Equal(1, Held);   // and written under it
+            Writes++;
+            Bytes = bytes;
+        }
+
+        public IDisposable? Guard()
+        {
+            if (!Free) { return null; }
+            Held++;
+            return new Release(() => Held--);
+        }
+
+        public void Dispose()
+        {
+        }
+
+        private sealed class Release(Action release) : IDisposable
+        {
+            public void Dispose() => release();
+        }
+    }
+
+    [Fact]
     public void ALineIsKeptOnDiskAsItHappensSoARunThatIsKilledStillLeavesItsTrail()
     {
         MemoryStore store = new();
