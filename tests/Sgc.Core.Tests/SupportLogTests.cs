@@ -259,6 +259,26 @@ public sealed class SupportLogTests
     }
 
     [Fact]
+    public void RefusalsAfterARunThatWasKilledAreCutOneAtATimeAndTheNewestIsKept()
+    {
+        // sgc-shared#19: a killed run never ends, and only a busy refusal can be written inside a run, so these refusals each stand alone
+        List<SupportEntry> entries = SupportLogFormat.Read(Encoding.ASCII.GetBytes(
+            "run 2026-12-01T09:00Z SnowflakeSetup\nbegin 1/2 CheckPc\n" +
+            "refused 2026-12-01T10:00Z NotTheApp\nrefused 2026-12-01T11:00Z NotTheApp\nrefused 2026-12-01T12:00Z NotTheApp\n"));
+        Assert.Equal(5, entries.Count);
+        string kept = Encoding.ASCII.GetString(SupportLogFormat.Write(entries, maxBytes: 80));   // 163 bytes in all: the run and the oldest refusal go
+        Assert.Equal("refused 2026-12-01T11:00Z NotTheApp\nrefused 2026-12-01T12:00Z NotTheApp\n", kept);
+    }
+
+    [Fact]
+    public void TheNewestLineIsNeverCutEvenWhenItsRunAloneIsTooBig()
+    {
+        List<SupportEntry> entries = SupportLogFormat.Read(Encoding.ASCII.GetBytes("run 2026-12-01T09:00Z SnowflakeSetup\nbegin 1/2 CheckPc\n"));
+        string kept = Encoding.ASCII.GetString(SupportLogFormat.Write(entries, maxBytes: 20));   // 55 bytes, all one run
+        Assert.Equal("begin 1/2 CheckPc\n", kept);
+    }
+
+    [Fact]
     public void AnOlderLogIsKeptAndAddedTo()
     {
         MemoryStore store = new();

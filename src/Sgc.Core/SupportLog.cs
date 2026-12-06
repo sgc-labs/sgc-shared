@@ -213,11 +213,12 @@ internal static partial class SupportLogFormat
         bool[] starts = BlockStarts(entries);
         int total = lines.Sum(l => l.Length + 1);
         int first = 0;
-        while (total > maxBytes && first < lines.Count)
+        while (total > maxBytes && first < lines.Count - 1)
         {
             // drop a whole run (or one refusal): from the first entry up to the next one that starts something
             int next = first + 1;
             while (next < lines.Count && !starts[next]) { next++; }
+            if (next >= lines.Count) { next = first + 1; }   // the newest block alone is too big: drop from its front a line at a time, never the newest line
             for (int i = first; i < next; i++) { total -= lines[i].Length + 1; }
             first = next;
         }
@@ -227,9 +228,10 @@ internal static partial class SupportLogFormat
     }
 
     /// <summary>
-    /// Which entries start something the cut may drop whole: every run, and a refusal made when no run is open. A refusal made while another
-    /// helper's run was under way (one refused as busy, sgc-shared#19) is written in the middle of that run and belongs to it, so the cut never
-    /// leaves the rest of the run at the front without its start.
+    /// Which entries start something the cut may drop whole: every run, and every refusal except one refused as busy while a run is open. That
+    /// one was made while another helper's run was under way (sgc-shared#19), is written in the middle of that run and belongs to it, so the cut
+    /// never leaves the rest of the run at the front without its start. Only a busy refusal can be: a run whose helper was killed has no end,
+    /// and the refusals after it (no busy one, since its lock went with it) still each start their own.
     /// </summary>
     private static bool[] BlockStarts(List<SupportEntry> entries)
     {
@@ -238,12 +240,15 @@ internal static partial class SupportLogFormat
         for (int i = 0; i < entries.Count; i++)
         {
             SupportEntryKind kind = entries[i].Kind;
-            starts[i] = kind == SupportEntryKind.Run || (kind == SupportEntryKind.Refused && !inRun);
+            starts[i] = kind == SupportEntryKind.Run || (kind == SupportEntryKind.Refused && !(inRun && IsBusy(entries[i])));
             if (kind == SupportEntryKind.Run) { inRun = true; }
             else if (kind == SupportEntryKind.End) { inRun = false; }
         }
         return starts;
     }
+
+    /// <summary>A refusal made because another helper held the lock: the one kind written in the middle of another helper's run.</summary>
+    internal static bool IsBusy(SupportEntry e) => e.Kind == SupportEntryKind.Refused && e.Refusal == SupportRefusal.Busy;
 
     // A number cast to an enum that is not a member of it is written as the enum's own "something else", never as the number.
     private static string Word<T>(T value, T fallback) where T : struct, Enum => Enum.IsDefined(value) ? value.ToString() : fallback.ToString();

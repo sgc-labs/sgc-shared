@@ -66,16 +66,16 @@ public static partial class SupportReport
     }
 
     /// <summary>
-    /// Writes the lines of one run, from <paramref name="from"/>; returns the index of the run's last line. A refusal written before the run
-    /// ended (a second helper refused as busy, sgc-shared#19) belongs to the run's stretch of the log: it is put in <paramref name="during"/>
-    /// and the run is read on past it.
+    /// Writes the lines of one run, from <paramref name="from"/>; returns the index of the run's last line. A busy refusal written before the
+    /// run ended (a second helper refused while this one held the lock, sgc-shared#19) belongs to the run's stretch of the log: it is put in
+    /// <paramref name="during"/> and the run is read on past it. Any other refusal ends the stretch, as a run whose helper was killed never ends.
     /// </summary>
     private static int Run(List<SupportEntry> entries, int from, Action<string> line, List<SupportEntry> during)
     {
         int i = from;
         SupportEntry? open = null;   // a step that began and has not been said to end
         bool ended = false;
-        for (; i < entries.Count && entries[i].Kind != SupportEntryKind.Run && !(ended && entries[i].Kind == SupportEntryKind.Refused); i++)
+        for (; i < entries.Count && entries[i].Kind != SupportEntryKind.Run && !(entries[i].Kind == SupportEntryKind.Refused && (ended || !SupportLogFormat.IsBusy(entries[i]))); i++)
         {
             SupportEntry e = entries[i];
             switch (e.Kind)
