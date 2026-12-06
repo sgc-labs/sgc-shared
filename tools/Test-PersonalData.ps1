@@ -79,7 +79,8 @@ if ($Staged) {
     $names = @($utf8.GetString($list).Split([char]0) | Where-Object { $_ })
     foreach ($n in $names) {
         $bytes = Invoke-GitBytes @('cat-file', 'blob', ":$n") "the staged copy of $n"   # the staged version, not the working copy
-        $text = if ($n -match $binary) { Get-BinaryText $bytes } else { $utf8.GetString($bytes) }
+        # text is read as ReadAllText reads a file for -Path: UTF-8, unless a byte-order mark says UTF-16 or UTF-32 (the mark itself is dropped)
+        $text = if ($n -match $binary) { Get-BinaryText $bytes } else { (New-Object IO.StreamReader((New-Object IO.MemoryStream(, $bytes)), $utf8, $true)).ReadToEnd() }
         $items += , @($n, $text)
     }
 } else {

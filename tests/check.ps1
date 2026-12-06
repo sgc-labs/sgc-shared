@@ -181,7 +181,7 @@ if ($built -and -not $Quick) {
     $ranDebug = @($summaryDebug | Where-Object { $_ -match 'Passed:\s+[1-9]' })
     $okDebug = ($summaryDebug.Count -gt 0) -and -not @($summaryDebug | Where-Object { $_ -notmatch 'Passed!' -or $_ -notmatch 'Failed:\s+0,' }).Count
     if (-not $summaryDebug.Count -and @($outDebug | Where-Object { $_ -match '^\s*No test matches the given testcase filter' }).Count -and -not @($outDebug | Where-Object { $_ -match ' error [A-Z]+\d+' }).Count) { Say $true 'the Debug build still names its folder: no such test in this repository' }
-    else { Say ($okDebug -and $ranDebug.Count -gt 0) ('the Debug build still names its folder, so the build-output checks can see one: ' + $(if ($summaryDebug.Count) { ($summaryDebug | ForEach-Object { $_.Trim() -replace '\s+', ' ' -replace ' - .*$', '' }) -join ' ; ' } else { (@($outDebug | Where-Object { $_ -match ' error [A-Z]+\d+' } | Select-Object -First 1) + @('no test results') | Select-Object -First 1).Trim() })) }
+    else { Say ($okDebug -and $ranDebug.Count -gt 0) ('the Debug build still names its folder, so the build-output checks can see one: ' + $(if ($summaryDebug.Count) { ($summaryDebug | ForEach-Object { $_.Trim() -replace '\s+', ' ' -replace ', Duration: .*$', '' }) -join ' ; ' } else { (@($outDebug | Where-Object { $_ -match ' error [A-Z]+\d+' } | Select-Object -First 1) + @('no test results') | Select-Object -First 1).Trim() })) }
     foreach ($l in @($outDebug | Where-Object { $_ -match '^\s*Failed\s+[^!\s].*\[[^\]]*\]\s*$' } | Select-Object -First 10)) { '      ' + $l.Trim() }
 }
 
