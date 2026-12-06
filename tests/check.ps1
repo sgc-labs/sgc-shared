@@ -20,6 +20,8 @@
 #    runner emulated (SGC_EMULATE_SMALL_SCREEN=1, Sgc.TestSupport's ScreenLimits), on the build just made: a few seconds each, and a test that passes on a big monitor
 #    and fails on the runner shows here; -EmulateAll runs every test of the solution that way instead (5 minutes more for the whole set: the way to find a size-dependent
 #    test nobody marked);
+# 1c. builds Debug, which keeps real paths, and runs the DebugBuildStillNamesItsFolder tests there, the only place they run (the Release build is mapped to /_/ and
+#    they skip on it): the build-output checks must still see a real path, or they are blind (-Quick leaves it out);
 # 2. -Ps also runs tests\Test-Chappaai.ps1 (needed when a PowerShell file changed; only Chappa'ai's repository has it);
 # 3. smoke-runs each WPF app that has an exe: it must stay up for 6 seconds, then it is stopped
 #    (-NoSmoke skips this; a second copy of Puddle Jumper must exit by itself);
@@ -169,6 +171,18 @@ if ($built) {
     if (-not $summarySmall.Count -and $noneMarked.Count -and -not $EmulateAll) { Say $true 'on the runner''s small screen, emulated: no test in this repository is marked [Trait("Screen", "Size")], so there is nothing to run again' }
     elseif (-not $summarySmall.Count) { Say $false 'on the runner''s small screen, emulated: no test results found (no test is marked [Trait("Screen", "Size")], or the run was aborted?)' }
     if ($linesSmall -match 'Test Run Aborted|test host process crashed') { Say $false 'a test run on the small screen was aborted' }
+}
+
+# 1c. the build-output checks are not blind: on a Debug build, which keeps real paths, the /_/ and user-folder checks must find them. The Release build is mapped to /_/,
+# so these tests skip there and on GitHub; this is the one place they run (each repository's *.BuildOutputTests DebugBuildStillNamesItsFolder; -Quick leaves it out)
+if ($built -and -not $Quick) {
+    $outDebug = @(& $dotnet test $sln[0].FullName -c Debug --nologo -m:1 --filter 'FullyQualifiedName~DebugBuildStillNamesItsFolder' 2>&1 | ForEach-Object { [string]$_ })
+    $summaryDebug = @($outDebug | Where-Object { $_ -match '^\s*(Passed|Failed)!\s' })
+    $ranDebug = @($summaryDebug | Where-Object { $_ -match 'Passed:\s+[1-9]' })
+    $okDebug = ($summaryDebug.Count -gt 0) -and -not @($summaryDebug | Where-Object { $_ -notmatch 'Passed!' -or $_ -notmatch 'Failed:\s+0,' }).Count
+    if (-not $summaryDebug.Count -and @($outDebug | Where-Object { $_ -match '^\s*No test matches the given testcase filter' }).Count -and -not @($outDebug | Where-Object { $_ -match ' error [A-Z]+\d+' }).Count) { Say $true 'the Debug build still names its folder: no such test in this repository' }
+    else { Say ($okDebug -and $ranDebug.Count -gt 0) ('the Debug build still names its folder, so the build-output checks can see one: ' + $(if ($summaryDebug.Count) { ($summaryDebug | ForEach-Object { $_.Trim() -replace '\s+', ' ' -replace ' - .*$', '' }) -join ' ; ' } else { (@($outDebug | Where-Object { $_ -match ' error [A-Z]+\d+' } | Select-Object -First 1) + @('no test results') | Select-Object -First 1).Trim() })) }
+    foreach ($l in @($outDebug | Where-Object { $_ -match '^\s*Failed\s+[^!\s].*\[[^\]]*\]\s*$' } | Select-Object -First 10)) { '      ' + $l.Trim() }
 }
 
 # 2. PowerShell tests

@@ -9,7 +9,7 @@
 # Tor Project's servers. It never runs on a PC that already has a proxy service of any name, or in a container: it is then
 # skipped, and the results say so ("Skipped" and the reason; look for it before trusting a run to have covered the lifecycle).
 # If the elevated run fails before the tests, the reason is written to the same file (the elevated window closes by itself).
-# It tests what is already built (--no-build), so build first (dotnet build, on the solution in the repository root) and the administrator account needs no packages. It runs the tests of the shared library (tests\Sgc.Core.Tests) and of Puddle Jumper's code (tests\PuddleJumper.Core.Tests, which holds the lifecycle test).
+# It tests what is already built in Release (--no-build), so build first (dotnet build -c Release on the solution in the repository root; tests\check.ps1 does) and the administrator account needs no packages. It runs the tests of the shared library (tests\Sgc.Core.Tests) and of Puddle Jumper's code (tests\PuddleJumper.Core.Tests, which holds the lifecycle test).
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tests\Run-ElevatedTests.ps1
 param([switch]$Elevated, [string]$DotnetPath = '')
 $ErrorActionPreference = 'Stop'
@@ -79,7 +79,7 @@ try {
         # $ErrorActionPreference at Stop, becomes an error that ends the run before its output is kept
         $start = New-Object Diagnostics.ProcessStartInfo
         $start.FileName = $dotnet
-        $start.Arguments = '"test" "' + $folder + '" --nologo --no-build'
+        $start.Arguments = '"test" "' + $folder + '" -c Release --nologo --no-build'
         $start.WorkingDirectory = $repo
         $start.UseShellExecute = $false
         $start.RedirectStandardOutput = $true
