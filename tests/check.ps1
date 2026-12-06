@@ -7,8 +7,9 @@
 # 0. the checks GitHub's Build makes that need no network, made here first so a push cannot pass here and fail there (sgc-labs/sgc-shared#27): the shared files are the
 #    library's copies (tools\Sync-Shared.ps1, in an app's repository; the library holds the masters, so it says SKIP there), and the personal-data check's generic
 #    rules over every tracked file (tools\Test-PersonalData.ps1 -GenericOnly, as the Build runs it; the commit hook checks only what is staged);
-# 1. builds and tests the solution (Chappaai.sln, PuddleJumper.sln, MALP.sln or Sgc.sln) with the user-level .NET SDK (the dotnet on PATH has none); that
-#    includes the apps' AssetOwnershipTests (sgc-labs/Chappaai#175): a project names only its own app's assets folder, and
+# 1. builds the solution (Chappaai.sln, PuddleJumper.sln, MALP.sln or Sgc.sln) with the user-level .NET SDK (the dotnet on PATH has none) as GitHub's Build does,
+#    Release with warnings as errors, so a warning only a Release build gives fails here too, and tests that build, as the Build does (sgc-shared#35); a failed
+#    build is one FAIL line and no test is run. The tests include the apps' AssetOwnershipTests (sgc-labs/Chappaai#175): a project names only its own app's assets folder, and
 #    every assets\logo-<app> path of that app written anywhere in the repository exists. The solution holds one test
 #    project per app (Chappaai.App.Tests, PuddleJumper.App.Tests, MALP.App.Tests), the shared library's (Sgc.Core.Tests,
 #    Sgc.Shell.Tests) and the proxy's and Tor's cores' (PuddleJumper.Core.Tests, Chappaai.Tor.Tests); one line is printed for each;
@@ -19,7 +20,6 @@
 #    runner emulated (SGC_EMULATE_SMALL_SCREEN=1, Sgc.TestSupport's ScreenLimits), on the build just made: a few seconds each, and a test that passes on a big monitor
 #    and fails on the runner shows here; -EmulateAll runs every test of the solution that way instead (5 minutes more for the whole set: the way to find a size-dependent
 #    test nobody marked);
-# 1c. builds the solution again as GitHub's Build does, Release with warnings as errors, so a warning only a Release build gives fails here too (-Quick leaves it out);
 # 2. -Ps also runs tests\Test-Chappaai.ps1 (needed when a PowerShell file changed; only Chappa'ai's repository has it);
 # 3. smoke-runs each WPF app that has an exe: it must stay up for 6 seconds, then it is stopped
 #    (-NoSmoke skips this; a second copy of Puddle Jumper must exit by itself);
@@ -127,47 +127,48 @@ else {
     Say $clean ("the personal-data check's generic rules on every tracked file, as the Build runs them" + $(if (-not $clean) { ': ' + (($po | Where-Object { $_.Trim() } | Select-Object -First 3) -join ' | ') }))
 }
 
-# 1. build and test
-# -m:1: one test project at a time, as on GitHub: the window tests of the three apps and the library's, side by side, would starve each other's waits
+# 1. build as GitHub's Build does, Release with warnings as errors (a warning only a Release build gives, in code under #if !DEBUG say, failed only there
+# before: sgc-shared#27), then test that build, as the Build does (sgc-shared#35: a test that behaved differently under #if DEBUG passed here and failed there)
 $sln = @(Get-ChildItem -LiteralPath $repo -Filter '*.sln' -File)
 if ($sln.Count -ne 1) { throw "Expected one solution (*.sln) in $repo, found $($sln.Count)." }
-# -Quick: all but Tier=Slow (the filter also keeps tests that have no Tier); -Quick and -Push never both reach here (dropped at the top), so a push is never of the quick set
-$tier = @(if ($Quick) { '--filter', 'Tier!=Slow' })
-$out = & $dotnet test $sln[0].FullName --nologo -m:1 @tier 2>&1
-$lines = @($out | ForEach-Object { [string]$_ })
-$summary = @($lines | Where-Object { $_ -match '^\s*(Passed|Failed)!\s' })
-$counts = 'dotnet: ' + (($summary | ForEach-Object { $_.Trim() -replace '\s+', ' ' }) -join ' ; ')
-foreach ($l in $summary) { Say ($l -match 'Passed!' -and $l -match 'Failed:\s+0,') ($l.Trim() -replace '\s+', ' ') }
-# the failing tests' names, which the summary line does not give ("  Failed Namespace.Class.Method [12 ms]"; the summary lines are "Failed!")
-foreach ($l in @($lines | Where-Object { $_ -match '^\s*Failed\s+[^!\s].*\[[^\]]*\]\s*$' } | Select-Object -First 30)) { '      ' + $l.Trim() }
-$errors = @($lines | Where-Object { $_ -match ' error [A-Z]+\d+' })
-if ($errors.Count) { Say $false "build: $($errors.Count) error line(s); first: $($errors[0].Trim())" }
-if (-not $summary.Count -and -not $errors.Count) { Say $false 'no test results found (the run was aborted?)' }
-if ($lines -match 'Test Run Aborted|test host process crashed') { Say $false 'a test run was aborted' }
-if ($Quick) { Say $true 'quick run: the tests marked Tier=Slow were left out; the default run and -Push run them all' }
+$build = @(& $dotnet build $sln[0].FullName -c Release -warnaserror --nologo -v:minimal 2>&1 | ForEach-Object { [string]$_ })
+$built = ($LASTEXITCODE -eq 0)
+# a failed build is one FAIL: the tests are not run on an old build, as the Build runs none either
+Say $built ('Release build with warnings as errors, as GitHub''s Build: ' + $(if ($built) { 'made' } else { (@($build | Where-Object { $_ -match ' (error|warning) [A-Z]+\d+' } | Select-Object -First 1) + @('it failed') | Select-Object -First 1).Trim() + '; the tests were not run' }))
+$counts = 'dotnet: the build failed, no tests were run'
+if ($built) {
+    # -m:1: one test project at a time, as on GitHub: the window tests of the three apps and the library's, side by side, would starve each other's waits
+    # -Quick: all but Tier=Slow (the filter also keeps tests that have no Tier); -Quick and -Push never both reach here (dropped at the top), so a push is never of the quick set
+    $tier = @(if ($Quick) { '--filter', 'Tier!=Slow' })
+    $out = & $dotnet test $sln[0].FullName -c Release --no-build --nologo -m:1 @tier 2>&1
+    $lines = @($out | ForEach-Object { [string]$_ })
+    $summary = @($lines | Where-Object { $_ -match '^\s*(Passed|Failed)!\s' })
+    $counts = 'dotnet: ' + (($summary | ForEach-Object { $_.Trim() -replace '\s+', ' ' }) -join ' ; ')
+    foreach ($l in $summary) { Say ($l -match 'Passed!' -and $l -match 'Failed:\s+0,') ($l.Trim() -replace '\s+', ' ') }
+    # the failing tests' names, which the summary line does not give ("  Failed Namespace.Class.Method [12 ms]"; the summary lines are "Failed!")
+    foreach ($l in @($lines | Where-Object { $_ -match '^\s*Failed\s+[^!\s].*\[[^\]]*\]\s*$' } | Select-Object -First 30)) { '      ' + $l.Trim() }
+    if (-not $summary.Count) { Say $false 'no test results found (the run was aborted?)' }
+    if ($lines -match 'Test Run Aborted|test host process crashed') { Say $false 'a test run was aborted' }
+    if ($Quick) { Say $true 'quick run: the tests marked Tier=Slow were left out; the default run and -Push run them all' }
+}
 
 # 1b. the window tests whose answer depends on the screen (marked [Trait("Screen", "Size")]) once more on the small screen GitHub's runner has (1024 x 768), emulated:
 # the runner's screen is smaller than the monitors the tests are written on, and 20 passed here and failed there (run 47275847789). The build is the one just made;
 # the same tests, so the same tier filter; SGC_EMULATE_SMALL_SCREEN is set for this run only (Sgc.TestSupport's ScreenLimits says what it changes and what it does not)
 # -EmulateAll leaves the Screen=Size mark out of the filter: every test of the solution runs on the emulated screen, marked or not
-$emulated = if ($EmulateAll) { if ($Quick) { @('--filter', 'Tier!=Slow') } else { @() } } else { @('--filter', $(if ($Quick) { 'Tier!=Slow&Screen=Size' } else { 'Screen=Size' })) }
-$env:SGC_EMULATE_SMALL_SCREEN = '1'
-try { $outSmall = & $dotnet test $sln[0].FullName --nologo -m:1 --no-build @emulated 2>&1 } finally { Remove-Item Env:\SGC_EMULATE_SMALL_SCREEN -ErrorAction SilentlyContinue }
-$linesSmall = @($outSmall | ForEach-Object { [string]$_ })
-$summarySmall = @($linesSmall | Where-Object { $_ -match '^\s*(Passed|Failed)!\s' })
-foreach ($l in $summarySmall) { Say ($l -match 'Passed!' -and $l -match 'Failed:\s+0,') ('on the runner''s small screen, emulated: ' + ($l.Trim() -replace '\s+', ' ')) }
-foreach ($l in @($linesSmall | Where-Object { $_ -match '^\s*Failed\s+[^!\s].*\[[^\]]*\]\s*$' } | Select-Object -First 30)) { '      ' + $l.Trim() }
-# a repository whose tests make up no screen (MALP's, so far) has no test marked Screen=Size: dotnet then says so for each test project, which is a pass
-$noneMarked = @($linesSmall | Where-Object { $_ -match '^\s*No test matches the given testcase filter' })
-if (-not $summarySmall.Count -and $noneMarked.Count -and -not $EmulateAll) { Say $true 'on the runner''s small screen, emulated: no test in this repository is marked [Trait("Screen", "Size")], so there is nothing to run again' }
-elseif (-not $summarySmall.Count) { Say $false 'on the runner''s small screen, emulated: no test results found (no test is marked [Trait("Screen", "Size")], or the run was aborted?)' }
-if ($linesSmall -match 'Test Run Aborted|test host process crashed') { Say $false 'a test run on the small screen was aborted' }
-
-# 1c. the Build's own build: Release, warnings as errors (a warning only a Release build gives, in code under #if !DEBUG say, failed only there before)
-if (-not $Quick) {
-    $rel = @(& $dotnet build $sln[0].FullName -c Release -warnaserror --nologo -v:minimal 2>&1 | ForEach-Object { [string]$_ })
-    $relOk = ($LASTEXITCODE -eq 0)
-    Say $relOk ('Release build with warnings as errors, as GitHub''s Build: ' + $(if ($relOk) { 'made' } else { (@($rel | Where-Object { $_ -match ' (error|warning) [A-Z]+\d+' } | Select-Object -First 1) + @('it failed') | Select-Object -First 1).Trim() }))
+if ($built) {
+    $emulated = if ($EmulateAll) { if ($Quick) { @('--filter', 'Tier!=Slow') } else { @() } } else { @('--filter', $(if ($Quick) { 'Tier!=Slow&Screen=Size' } else { 'Screen=Size' })) }
+    $env:SGC_EMULATE_SMALL_SCREEN = '1'
+    try { $outSmall = & $dotnet test $sln[0].FullName -c Release --no-build --nologo -m:1 @emulated 2>&1 } finally { Remove-Item Env:\SGC_EMULATE_SMALL_SCREEN -ErrorAction SilentlyContinue }
+    $linesSmall = @($outSmall | ForEach-Object { [string]$_ })
+    $summarySmall = @($linesSmall | Where-Object { $_ -match '^\s*(Passed|Failed)!\s' })
+    foreach ($l in $summarySmall) { Say ($l -match 'Passed!' -and $l -match 'Failed:\s+0,') ('on the runner''s small screen, emulated: ' + ($l.Trim() -replace '\s+', ' ')) }
+    foreach ($l in @($linesSmall | Where-Object { $_ -match '^\s*Failed\s+[^!\s].*\[[^\]]*\]\s*$' } | Select-Object -First 30)) { '      ' + $l.Trim() }
+    # a repository whose tests make up no screen (MALP's, so far) has no test marked Screen=Size: dotnet then says so for each test project, which is a pass
+    $noneMarked = @($linesSmall | Where-Object { $_ -match '^\s*No test matches the given testcase filter' })
+    if (-not $summarySmall.Count -and $noneMarked.Count -and -not $EmulateAll) { Say $true 'on the runner''s small screen, emulated: no test in this repository is marked [Trait("Screen", "Size")], so there is nothing to run again' }
+    elseif (-not $summarySmall.Count) { Say $false 'on the runner''s small screen, emulated: no test results found (no test is marked [Trait("Screen", "Size")], or the run was aborted?)' }
+    if ($linesSmall -match 'Test Run Aborted|test host process crashed') { Say $false 'a test run on the small screen was aborted' }
 }
 
 # 2. PowerShell tests
@@ -191,7 +192,7 @@ if (Test-Path -LiteralPath (Join-Path $repo 'tests\Test-PushGate.ps1')) {   # in
 if (-not $NoSmoke) {
     foreach ($app in 'PuddleJumper.App') {
         if (-not (Test-Path -LiteralPath (Join-Path $repo "src\$app"))) { continue }   # another repository's app
-        $exe = Join-Path $repo "src\$app\bin\Debug\net10.0-windows\$app.exe"
+        $exe = Join-Path $repo "src\$app\bin\Release\net10.0-windows\$app.exe"   # the build step 1 made and tested
         if (-not (Test-Path -LiteralPath $exe)) { Say $false "smoke $app`: no exe at $exe (build first)"; continue }
         $p = Start-Process -FilePath $exe -PassThru
         Start-Sleep -Seconds 6

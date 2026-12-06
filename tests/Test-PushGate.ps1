@@ -197,7 +197,8 @@ try {
     Assert (@($r.Out | Where-Object { $_ -match '^SKIP' }).Count -eq 4 -and -not (Test-Path -LiteralPath (Join-Path $stand ('.git\sgc-check\passed\' + $standHead2)))) 'and it still says SKIP for the four steps, and writes no stamp for that commit'
 
     # sgc-shared#27: the Build's checks that need no network fail here too. A shared copy that is not the library's (a stand-in Sync-Shared.ps1 that says so), a
-    # warning only a Release build gives (an unused variable under #if !DEBUG) and a tracked file with personal data each make one FAIL line, though every test passes.
+    # warning only a Release build gives (an unused variable under #if !DEBUG) and a tracked file with personal data each make one FAIL line. The failed build
+    # runs no test, as the Build runs none (sgc-shared#35).
     Write-Host 'check.ps1 fails as GitHub''s Build would: a shared file that drifted, a Release-only warning, personal data (sgc-shared#27)'
     [IO.File]::WriteAllText((Join-Path $stand 'T\OneTest.cs'), "public class OneTest { [Fact] public void Passes() => Assert.True(true); }`n")
     [IO.File]::WriteAllText((Join-Path $stand 'T\ReleaseOnly.cs'), "public static class ReleaseOnly { public static void M() {`n#if !DEBUG`n int unused;`n#endif`n } }`n")
@@ -218,11 +219,25 @@ try {
     $r = & $runCheck
     $failLines = @($r.Out | Where-Object { $_ -match '^FAIL' })
     Assert (@($failLines | Where-Object { $_ -match '^FAIL  the shared files are the library''s copies \(tools\\Sync-Shared\.ps1\): .*stand-in\.ps1 is not the library''s copy' }).Count -eq 1) 'a shared copy that is not the library''s fails, and says which'
-    Assert (@($failLines | Where-Object { $_ -match '^FAIL  Release build with warnings as errors, as GitHub''s Build: .*CS0168' }).Count -eq 1) 'a warning only a Release build gives fails, and names the warning'
+    Assert (@($failLines | Where-Object { $_ -match '^FAIL  Release build with warnings as errors, as GitHub''s Build: .*CS0168.*; the tests were not run$' }).Count -eq 1) 'a warning only a Release build gives fails, names the warning and says the tests were not run'
     Assert (@($failLines | Where-Object { $_ -match '^FAIL  the personal-data check''s generic rules on every tracked file, as the Build runs them: private word in T/notes\.txt' }).Count -eq 1) 'a tracked file with personal data fails, read from the repository though the check started elsewhere, and the line says which file'
-    Assert ($r.Code -eq 3 -and $failLines.Count -eq 3 -and @($r.Out | Where-Object { $_ -match '^PASS  Passed!' }).Count -ge 1) "the tests still pass, and the run exits with those three failures (it exited $($r.Code), $($failLines.Count) FAIL lines)"
+    Assert ($r.Code -eq 3 -and $failLines.Count -eq 3 -and @($r.Out | Where-Object { $_ -match '^(PASS|FAIL)  (Passed|Failed)!' }).Count -eq 0) "no test ran on the failed build, and the run exits with those three failures (it exited $($r.Code), $($failLines.Count) FAIL lines)"
     Assert (-not (Test-Path -LiteralPath (Join-Path $stand ('.git\sgc-check\passed\' + $standHead3)))) 'and writes no stamp for that commit'
     if ($r.Code -ne 3) { $r.Out | Select-Object -First 30 | ForEach-Object { Write-Host "      $_" } }
+
+    # sgc-shared#35: the tests run on the Release build, as the Build runs them, so a test that fails only there (under #if !DEBUG) fails here too
+    Write-Host 'check.ps1 tests the Release build, as GitHub''s Build does (sgc-shared#35)'
+    Remove-Item -LiteralPath (Join-Path $stand 'tools') -Recurse -Force   # the stand-ins of run 3: the personal-data one holds its own marker
+    Remove-Item -LiteralPath (Join-Path $stand 'T\ReleaseOnly.cs'), (Join-Path $stand 'T\notes.txt') -Force
+    [IO.File]::WriteAllText((Join-Path $stand 'T\OneTest.cs'), "public class OneTest { [Fact] public void Passes() => Assert.True(true); [Fact] public void SameInEveryBuild() {`n#if !DEBUG`n Assert.Fail(`"only a Release build gets here`");`n#endif`n } }`n")
+    [void](Invoke-G $stand @('add', '-A')); [void](Invoke-G $stand @('commit', '-q', '-m', 'a test that fails only in Release'))
+    $standHead4 = @(Invoke-G $stand @('rev-parse', 'HEAD'))[0].Trim()
+    $r = & $runCheck
+    $failLines = @($r.Out | Where-Object { $_ -match '^FAIL' })
+    Assert (@($r.Out | Where-Object { $_ -match '^PASS  Release build with warnings as errors' }).Count -eq 1 -and @($failLines | Where-Object { $_ -match '^FAIL  Failed! - Failed: 1, Passed: 1,' }).Count -eq 1) 'the Release build is made and its tests run: the test that fails only there fails'
+    Assert (@($r.Out | Where-Object { $_ -match '^\s+Failed OneTest\.SameInEveryBuild ' }).Count -eq 1) 'and its name is printed under the summary'
+    Assert ($r.Code -eq 1 -and $failLines.Count -eq 1 -and -not (Test-Path -LiteralPath (Join-Path $stand ('.git\sgc-check\passed\' + $standHead4)))) "and that is the one failure, with no stamp (it exited $($r.Code), $($failLines.Count) FAIL lines)"
+    if ($r.Code -ne 1) { $r.Out | Select-Object -First 30 | ForEach-Object { Write-Host "      $_" } }
 
     Write-Host 'The tree state and the common git directory'
     $t0 = Get-TreeState $work
