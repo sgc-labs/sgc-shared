@@ -25,3 +25,12 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "Microsoft.Extensions.*"
         update-types: ["version-update:semver-major"]
+  # the Claude API tools' pinned Python packages (tools/claude/requirements.txt, #12); a change only there starts no Windows build (Build's paths-ignore),
+  # so test such a pull request locally with tools/claude/test_fence.py before merging it
+  - package-ecosystem: "pip"
+    directory: "/tools/claude"
+    schedule:
+      interval: "monthly"
+    groups:
+      claude-tools:
+        patterns: ["*"]

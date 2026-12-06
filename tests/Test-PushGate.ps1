@@ -368,6 +368,48 @@ try {
     Push-Location -LiteralPath $fw
     try { $said = @(& $powershell -NoProfile -ExecutionPolicy Bypass -File $pdCheck -Staged -GenericOnly 2>&1 | ForEach-Object { [string]$_ }); $pdCode = $LASTEXITCODE } finally { Pop-Location }
     Assert ($pdCode -eq 0 -and ($said -join ' ') -match '1 file\(s\) clean') "a staged submodule bump passes the personal-data check, and the files staged with it are still checked"
+
+    Write-Host ''
+    Write-Host 'Open issues put on the roadmap board after a push (tools\Add-IssuesToBoard.ps1, sgc-labs/sgc-shared#12), with a stand-in gh'
+    $boardScript = @((Join-Path $root 'tools\Add-IssuesToBoard.ps1'), (Join-Path $root 'lib\sgc-shared\tools\Add-IssuesToBoard.ps1')) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+    $ghDir = Join-Path $tmp 'stand-in-gh'
+    $bd = Join-Path $tmp 'bd'
+    New-Item -ItemType Directory -Force -Path $ghDir, $bd | Out-Null
+    $issues = 'https://github.com/sgc-labs/stand-in/issues/'
+    # issues 1 and 2 are open, only 1 is on the board; STANDIN_FAIL makes reading the board fail; each item-add is written to added.txt
+    [IO.File]::WriteAllText((Join-Path $ghDir 'gh.cmd'), (@(
+        '@echo off',
+        "if `"%1`"==`"issue`" (echo ${issues}1& echo ${issues}2& exit /b 0)",
+        'if "%1"=="project" if "%2"=="item-list" (if defined STANDIN_FAIL exit /b 1)',
+        "if `"%1`"==`"project`" if `"%2`"==`"item-list`" (echo ${issues}1& exit /b 0)",
+        'if "%1"=="project" if "%2"=="item-add" (echo %*>>"%~dp0added.txt"& exit /b 0)',
+        'exit /b 1') -join "`r`n") + "`r`n")
+    [void](Invoke-G $bd @('init', '-q', '-b', 'main'))
+    [void](Invoke-G $bd @('remote', 'add', 'origin', 'https://github.com/sgc-labs/stand-in.git'))
+    $added = Join-Path $ghDir 'added.txt'
+    $pathBefore = $env:PATH
+    $env:PATH = $ghDir + ';' + $env:PATH
+    try {
+        function Invoke-Board([string]$dir, [string[]]$more) {
+            $o = @(& $powershell -NoProfile -ExecutionPolicy Bypass -File $boardScript -Repo $dir @more 2>&1 | ForEach-Object { [string]$_ })
+            $script:BoardCode = $LASTEXITCODE
+            return ($o -join ' ')
+        }
+        $said = Invoke-Board $bd @('-WhatIf')
+        Assert ($said -match 'not on the roadmap board: #2 ' -and -not (Test-Path -LiteralPath $added)) "-WhatIf names the open issue missing from the board and adds nothing: $said"
+        $said = Invoke-Board $bd @()
+        $calls = @(if (Test-Path -LiteralPath $added) { Get-Content -LiteralPath $added })
+        Assert ($said -match 'added to the roadmap board: #2 ' -and $calls.Count -eq 1 -and $calls[0] -match ([regex]::Escape("item-add 1 --owner sgc-labs --url ${issues}2"))) "the missing issue, and only it, is added to board 1: $said"
+        $env:STANDIN_FAIL = '1'
+        $said = Invoke-Board $bd @()
+        Assert ($script:BoardCode -eq 0 -and $said -match 'was not updated: could not read the roadmap board') "a board that cannot be read is said, and the script still exits 0 so it never fails a push: $said"
+        Remove-Item Env:\STANDIN_FAIL
+        $said = Invoke-Board $fw @()
+        Assert ($script:BoardCode -eq 0 -and $said -match 'was not updated: .*not on GitHub') "a repository whose origin is not on GitHub is said, exit 0: $said"
+    } finally {
+        $env:PATH = $pathBefore
+        Remove-Item Env:\STANDIN_FAIL -ErrorAction SilentlyContinue
+    }
 }
 finally {
     Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -match 'SgcLabsFullCheckTest-' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }

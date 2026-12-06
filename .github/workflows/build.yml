@@ -11,6 +11,7 @@ on:
     branches: [main]
     paths-ignore: &unbuilt
       - '.claude/**'
+      - 'tools/claude/**'   # the Claude API tools: Python, run by hand, nothing here builds or tests them (#12)
   pull_request:
     paths-ignore: *unbuilt
   workflow_dispatch:
