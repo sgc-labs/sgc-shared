@@ -232,6 +232,26 @@ public sealed class HistoryViewsTests
     });
 
     [Fact]
+    public void ANewMonthIsAnnouncedButNotTheFirstOrTheSameOneAgain() => Sta.Run(() =>
+    {
+        CalendarView cal = Calendar();
+        List<UIElement> heard = [];
+        using (LiveRegion.Watch(heard))
+        {
+            cal.Show(2026, 11);
+            Assert.Empty(heard);                                   // the month the history opens on is not news
+            cal.Show(2026, 11);
+            Assert.Empty(heard);                                   // nor the same month drawn again
+            cal.Step(-1);
+            Assert.Equal("October 2026", cal.Title);
+            Assert.Equal([cal.TitleBlock], heard);                 // Previous month (or Page Up)
+            Assert.True(cal.MoveDay(31));                          // the keyboard walks into November
+            Assert.Equal("November 2026", cal.Title);
+            Assert.Equal([cal.TitleBlock, cal.TitleBlock], heard);
+        }
+    });
+
+    [Fact]
     public void OnlyTodayAndYesterdayOfferTheirHoursAndTheLegendNamesEveryShadeAndTheTriangle() => Sta.Run(() =>
     {
         CalendarView cal = Calendar();

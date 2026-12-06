@@ -42,7 +42,7 @@ public sealed class CalendarView : UserControl
         head.Children.Add(_next);
         head.Children.Add(_title);
         AutomationProperties.SetHeadingLevel(_title, AutomationHeadingLevel.Level2);
-        AutomationProperties.SetLiveSetting(_title, AutomationLiveSetting.Polite);   // the new month is read when a button changes it
+        AutomationProperties.SetLiveSetting(_title, AutomationLiveSetting.Polite);   // the new month is read when a button or a key changes it (Rebuild announces it)
         _previous.Click += (_, _) => Step(-1);
         _next.Click += (_, _) => Step(1);
         var all = new StackPanel();
@@ -219,8 +219,12 @@ public sealed class CalendarView : UserControl
     {
         if (_month is not CalendarMonth m) { return; }
         HistoryPalette p = Palette();
+        // a new month is announced (WPF raises no live-region change by itself, sgc-shared#21); the first month shown, and the same month shown
+        // again, are not: the person did not change them
+        bool newMonth = _title.Text.Length > 0 && !string.Equals(_title.Text, m.Title, StringComparison.Ordinal);
         _title.Text = m.Title;
         AutomationProperties.SetName(_title, m.Title);
+        if (newMonth) { LiveRegion.Announce(_title); }
         AutomationProperties.SetName(_previous, "Previous month");
         AutomationProperties.SetName(_next, "Next month");
         _previous.IsEnabled = CanGoBack;
