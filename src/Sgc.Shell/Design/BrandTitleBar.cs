@@ -100,24 +100,23 @@ public static class BrandTitleBar
             _ = Dwm(handle, CaptionColor, brand ? Surface : ColorDefault);
             _ = Dwm(handle, TextColor, brand ? (hideTitle ? Surface : Text) : ColorDefault);
             _ = Dwm(handle, BorderColor, brand ? Edge : ColorDefault);
-            if (hideTitle) { ShowBandNames(window, brand); }
+            if (hideTitle) { window.SetValue(WindowsSaysNameProperty, !brand); }
         }
         if (new WindowInteropHelper(window).Handle != IntPtr.Zero) { Set(); }
         else { window.SourceInitialized += (_, _) => Set(); }
     }
 
     /// <summary>
-    /// In high contrast the title bar is Windows' own and shows the window's title, which is the name, so a band in the window that says the name leaves it out
-    /// until the brand's title bar comes back (sgc-shared#1, as sgc-labs/Chappaai#249 did before Windows 11). The window keeps its Title for the taskbar and screen readers.
+    /// True on a window that asked to hide its title while its title bar is Windows' own (high contrast), where Windows shows the title, which is the name. It is
+    /// inherited, so every <see cref="BrandHeader"/> in the window leaves its name out, one added later or made by a template too, until the brand's bar comes back
+    /// (sgc-shared#1, as sgc-labs/Chappaai#249 did before Windows 11). The window keeps its Title for the taskbar and screen readers.
     /// </summary>
-    private static void ShowBandNames(DependencyObject root, bool show)
-    {
-        foreach (object child in LogicalTreeHelper.GetChildren(root))
-        {
-            if (child is BrandHeader header) { header.SetCurrentValue(BrandHeader.ShowNameProperty, show); }
-            if (child is DependencyObject next) { ShowBandNames(next, show); }
-        }
-    }
+    internal static readonly DependencyProperty WindowsSaysNameProperty = DependencyProperty.RegisterAttached(
+        "WindowsSaysName", typeof(bool), typeof(BrandTitleBar),
+        new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.Inherits, (d, _) => (d as BrandHeader)?.CoerceValue(BrandHeader.ShowNameProperty)));
+
+    /// <summary>Whether Windows' own title bar already shows the name of the window <paramref name="element"/> is in.</summary>
+    internal static bool GetWindowsSaysName(DependencyObject element) => (bool)element.GetValue(WindowsSaysNameProperty);
 
     private static int Dwm(IntPtr window, int attribute, int value)
     {

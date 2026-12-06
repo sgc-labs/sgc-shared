@@ -38,7 +38,7 @@ public sealed class BrandHeader : Control
     /// <see cref="BrandTitleBar.Apply(Window, BrandMode, bool)"/> to hide its title: Windows draws that title bar, so the band leaves its name out until the brand's bar comes back (sgc-shared#1). The mark and the links stay.
     /// </summary>
     public static readonly DependencyProperty ShowNameProperty =
-        DependencyProperty.Register(nameof(ShowName), typeof(bool), typeof(BrandHeader), new PropertyMetadata(true));
+        DependencyProperty.Register(nameof(ShowName), typeof(bool), typeof(BrandHeader), new PropertyMetadata(true, null, (d, value) => (bool)value && !BrandTitleBar.GetWindowsSaysName(d)));   // the app's own value stands, except where Windows' title bar says the name
 
     /// <summary>Takes the name off the band where the title bar already shows it.</summary>
     public BrandHeader() => SetCurrentValue(ShowNameProperty, BrandTitleBar.IsSupported);

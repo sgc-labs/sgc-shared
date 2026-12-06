@@ -226,6 +226,24 @@ public sealed class BrandControlTests
                 Assert.True(other.ShowName);
                 Assert.Equal("Puddle Jumper", window.Title);   // the window keeps its title for the taskbar and screen readers
             }
+
+            // reached however it arrives: a band added while high contrast is on, and one a template makes
+            BrandTitleBar.Apply(window, BrandMode.HighContrast, hideTitle: true);
+            BrandHeader later = new() { Title = "Puddle Jumper" };
+            ContentControl templated = new() { Content = new object(), ContentTemplate = new DataTemplate { VisualTree = new FrameworkElementFactory(typeof(BrandHeader)) } };
+            BrandHeader chosen = new() { Title = "Puddle Jumper", ShowName = false };   // an app's own choice to leave the name out
+            ((StackPanel)window.Content).Children.Add(later);
+            ((StackPanel)window.Content).Children.Add(templated);
+            ((StackPanel)window.Content).Children.Add(chosen);
+            window.UpdateLayout();
+            BrandHeader made = Assert.Single(Below<BrandHeader>(templated));
+            Assert.False(later.ShowName);
+            Assert.False(made.ShowName);
+            BrandTitleBar.Apply(window, BrandMode.Dark, hideTitle: true);
+            window.UpdateLayout();
+            Assert.True(later.ShowName);
+            Assert.True(made.ShowName);
+            Assert.False(chosen.ShowName);   // never forced back on
         }
         finally
         {
@@ -233,6 +251,16 @@ public sealed class BrandControlTests
             plain.Close();
         }
     });
+
+    private static IEnumerable<T> Below<T>(DependencyObject root) where T : DependencyObject
+    {
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            DependencyObject child = VisualTreeHelper.GetChild(root, i);
+            if (child is T found) { yield return found; }
+            foreach (T deeper in Below<T>(child)) { yield return deeper; }
+        }
+    }
 
     [Fact]
     public void TheHeaderHoldsTheAppsMarkNameAndLinks() => Sta.Run(() =>
