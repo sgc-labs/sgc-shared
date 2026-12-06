@@ -121,6 +121,20 @@ public sealed class HistoryStoreTests : IDisposable
         Assert.StartsWith("loading history (not saving until restart): ", _logged[0]);
     }
 
+    [Theory]
+    [InlineData("th-TH")]   // a Buddhist-era year: 2569
+    [InlineData("fi-FI")]   // a '.' between hours, minutes and seconds
+    public void TheDamagedCopysNameIsTheSameWhateverThePcsCalendar(string culture)
+    {
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(culture);
+        Directory.CreateDirectory(_dir);
+        File.WriteAllText(_path, "{\"v\":1,\"days\":{\"broken");
+        var at = new DateTime(2026, 12, 2, 9, 5, 7);
+        var h = new HistoryStore(_path, () => at, (where, ex) => _logged.Add(where + ": " + ex.Message));
+        h.Load();
+        Assert.Equal(["history.json.damaged-20261202-090507"], Directory.GetFiles(_dir, "history.json.damaged-*").Select(Path.GetFileName));
+    }
+
     [Fact]
     public void AnOlderSaveFinishingAfterANewerOneNeverReplacesIt()
     {

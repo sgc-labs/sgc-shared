@@ -432,7 +432,7 @@ public sealed partial class HistoryStore
         // the main file is damaged: keep a dated copy, then try the backup from the save before
         try
         {
-            if (Keeping && File.Exists(main)) { File.Copy(main, main + ".damaged-" + _now().ToString("yyyyMMdd-HHmmss", CultureInfo.CurrentCulture), overwrite: true); }
+            if (Keeping && File.Exists(main)) { File.Copy(main, main + ".damaged-" + _now().ToString("yyyyMMdd-HHmmss", Inv), overwrite: true); }
         }
         catch (Exception) { /* the copy is a courtesy; loading goes on without it */ }
         try

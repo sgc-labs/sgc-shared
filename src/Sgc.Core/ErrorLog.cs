@@ -100,7 +100,7 @@ public sealed class ErrorLog
                 where ??= "";
                 DateTime now = _now();
                 string msg = where + ": " + message;
-                _lastError = now.ToString("HH:mm:ss", CultureInfo.CurrentCulture) + " " + msg;
+                _lastError = now.ToString("HH:mm:ss", CultureInfo.InvariantCulture) + " " + msg;
                 if (!Path.IsPathFullyQualified(AppDir)) { return; }       // never a file in the current folder
                 if (_keep is not null && !_keep()) { return; }            // the privacy switch is off (sgc-labs/Chappaai#163): memory only
                 if (_loggedAt.TryGetValue(where, out DateTime at) && now - at < Interval) { return; }
@@ -110,7 +110,7 @@ public sealed class ErrorLog
                 var info = new FileInfo(log);
                 if (info.Exists && info.Length > SizeLimit) { File.Move(log, log + ".old", overwrite: true); }
                 // a mark only when the file starts empty, as Add-Content -Encoding UTF8 writes it
-                File.AppendAllText(log, now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.CurrentCulture) + " " + msg + "\r\n",
+                File.AppendAllText(log, now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) + " " + msg + "\r\n",
                                    new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
             }
         }

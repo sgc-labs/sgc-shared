@@ -34,6 +34,18 @@ public sealed class ErrorLogTests : IDisposable
 
     private static string[] Lines(ErrorLog log) => File.ReadAllLines(log.FilePath);
 
+    [Theory]
+    [InlineData("th-TH")]   // a Buddhist-era year: 2569
+    [InlineData("fi-FI")]   // a '.' between hours, minutes and seconds
+    public void TheTimeIsTheSameWhateverThePcsCalendarOrSeparator(string culture)
+    {
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(culture);
+        ErrorLog log = NewLog();
+        log.Write("licence", "no file name");
+        Assert.Equal(["2026-12-02 09:05:07 licence: no file name"], Lines(log));
+        Assert.Equal("09:05:07 licence: no file name", log.LastError);
+    }
+
     [Fact]
     public void LineIsTheTimeThePlaceAndTheMessage()
     {
