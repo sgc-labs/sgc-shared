@@ -172,8 +172,11 @@ try {
     $standHead = @(Invoke-G $stand @('rev-parse', 'HEAD'))[0].Trim()
     $runCheck = {
         $env:SGC_CHECK_LOCK_NAME = 'Local\SgcLabsFullCheckTest-' + [guid]::NewGuid().ToString('N')
+        # started from a folder that is not the repository (sgc-shared#27): relative paths must still be the repository's
+        $savedDir = [Environment]::CurrentDirectory
+        [Environment]::CurrentDirectory = $tmp
         try { $o = @(& (Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe') -NoProfile -ExecutionPolicy Bypass -File (Join-Path $stand 'tests\check.ps1') -Visible -Ps -Publish 2>&1 | ForEach-Object { [string]$_ }); $code = $LASTEXITCODE }
-        finally { Remove-Item Env:\SGC_CHECK_LOCK_NAME -ErrorAction SilentlyContinue }
+        finally { Remove-Item Env:\SGC_CHECK_LOCK_NAME -ErrorAction SilentlyContinue; [Environment]::CurrentDirectory = $savedDir }
         [pscustomobject]@{ Code = $code; Out = $o }
     }
     $standStamp = Join-Path $stand ('.git\sgc-check\passed\' + $standHead)
@@ -193,22 +196,33 @@ try {
     Assert ($r.Code -ne 0 -and $failLines -ge 1 -and $r.Code -eq $failLines) "a real failure (a failing test) still exits with the number of FAIL lines, and SKIPs are not counted (it exited $($r.Code), $failLines FAIL lines)"
     Assert (@($r.Out | Where-Object { $_ -match '^SKIP' }).Count -eq 4 -and -not (Test-Path -LiteralPath (Join-Path $stand ('.git\sgc-check\passed\' + $standHead2)))) 'and it still says SKIP for the four steps, and writes no stamp for that commit'
 
-    # sgc-shared#27: the Build's checks that need no network fail here too. A shared copy that is not the library's (a stand-in Sync-Shared.ps1 that says so) and a
-    # warning only a Release build gives (an unused variable under #if !DEBUG) each make one FAIL line, though every test passes.
-    Write-Host 'check.ps1 fails as GitHub''s Build would: a shared file that drifted, and a Release-only warning (sgc-shared#27)'
+    # sgc-shared#27: the Build's checks that need no network fail here too. A shared copy that is not the library's (a stand-in Sync-Shared.ps1 that says so), a
+    # warning only a Release build gives (an unused variable under #if !DEBUG) and a tracked file with personal data each make one FAIL line, though every test passes.
+    Write-Host 'check.ps1 fails as GitHub''s Build would: a shared file that drifted, a Release-only warning, personal data (sgc-shared#27)'
     [IO.File]::WriteAllText((Join-Path $stand 'T\OneTest.cs'), "public class OneTest { [Fact] public void Passes() => Assert.True(true); }`n")
     [IO.File]::WriteAllText((Join-Path $stand 'T\ReleaseOnly.cs'), "public static class ReleaseOnly { public static void M() {`n#if !DEBUG`n int unused;`n#endif`n } }`n")
     New-Item -ItemType Directory -Force -Path (Join-Path $stand 'tools') | Out-Null
     [IO.File]::WriteAllText((Join-Path $stand 'tools\Sync-Shared.ps1'), "'tools\stand-in.ps1 is not the library''s copy'`nexit 1`n")
+    # a stand-in personal-data check like the real one: it reads each file by the relative name it is given (a throw if the folder is wrong), and says what it
+    # found with Write-Host only; one tracked file holds its marker
+    $pdStandIn = @(
+        'param([string[]]$Path = @(), [switch]$GenericOnly)',
+        '$ErrorActionPreference = ''Stop''',
+        '$found = @($Path | Where-Object { [IO.File]::ReadAllText($_).Contains(''STAND-IN-PRIVATE'') })',
+        'foreach ($f in $found) { Write-Host "private word in $f" }',
+        'exit $found.Count')
+    [IO.File]::WriteAllText((Join-Path $stand 'tools\Test-PersonalData.ps1'), (($pdStandIn -join "`n") + "`n"))
+    [IO.File]::WriteAllText((Join-Path $stand 'T\notes.txt'), "STAND-IN-PRIVATE`n")
     [void](Invoke-G $stand @('add', '-A')); [void](Invoke-G $stand @('commit', '-q', '-m', 'a drifted copy and a Release-only warning'))
     $standHead3 = @(Invoke-G $stand @('rev-parse', 'HEAD'))[0].Trim()
     $r = & $runCheck
     $failLines = @($r.Out | Where-Object { $_ -match '^FAIL' })
     Assert (@($failLines | Where-Object { $_ -match '^FAIL  the shared files are the library''s copies \(tools\\Sync-Shared\.ps1\): .*stand-in\.ps1 is not the library''s copy' }).Count -eq 1) 'a shared copy that is not the library''s fails, and says which'
     Assert (@($failLines | Where-Object { $_ -match '^FAIL  Release build with warnings as errors, as GitHub''s Build: .*CS0168' }).Count -eq 1) 'a warning only a Release build gives fails, and names the warning'
-    Assert ($r.Code -eq 2 -and $failLines.Count -eq 2 -and @($r.Out | Where-Object { $_ -match '^PASS  Passed!' }).Count -ge 1) "the tests still pass, and the run exits with those two failures (it exited $($r.Code), $($failLines.Count) FAIL lines)"
+    Assert (@($failLines | Where-Object { $_ -match '^FAIL  the personal-data check''s generic rules on every tracked file, as the Build runs them: private word in T/notes\.txt' }).Count -eq 1) 'a tracked file with personal data fails, read from the repository though the check started elsewhere, and the line says which file'
+    Assert ($r.Code -eq 3 -and $failLines.Count -eq 3 -and @($r.Out | Where-Object { $_ -match '^PASS  Passed!' }).Count -ge 1) "the tests still pass, and the run exits with those three failures (it exited $($r.Code), $($failLines.Count) FAIL lines)"
     Assert (-not (Test-Path -LiteralPath (Join-Path $stand ('.git\sgc-check\passed\' + $standHead3)))) 'and writes no stamp for that commit'
-    if ($r.Code -ne 2) { $r.Out | Select-Object -First 30 | ForEach-Object { Write-Host "      $_" } }
+    if ($r.Code -ne 3) { $r.Out | Select-Object -First 30 | ForEach-Object { Write-Host "      $_" } }
 
     Write-Host 'The tree state and the common git directory'
     $t0 = Get-TreeState $work

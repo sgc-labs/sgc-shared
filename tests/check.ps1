@@ -86,6 +86,7 @@ if (-not $Visible) {
 }
 $env:SGC_VISIBLE_TESTS = '1'   # the tests stay on the desktop this script is on, in view or not
 Set-Location -LiteralPath $repo
+[Environment]::CurrentDirectory = $repo   # Windows PowerShell's Set-Location leaves the process's own folder, which .NET reads relative paths from, where the run was started
 . (Join-Path $PSScriptRoot 'Sgc-CheckGate.ps1')
 $startedAt = Get-Date
 $common = Get-CheckCommon $repo
@@ -116,8 +117,13 @@ $pdScript = Join-Path $repo 'tools\Test-PersonalData.ps1'
 if (-not (Test-Path -LiteralPath $pdScript)) { Skip 'the personal-data check: no tools\Test-PersonalData.ps1 in this repository' }
 else {
     $tracked = @(& git -C $repo ls-files | ForEach-Object { [string]$_ } | Where-Object { Test-Path -LiteralPath (Join-Path $repo $_) -PathType Leaf })
-    $po = @(& $pdScript -GenericOnly -Path $tracked 2>&1 | ForEach-Object { [string]$_ })   # in this process, as the Build runs it: every tracked file's name would not fit on a new command line
-    $clean = ($LASTEXITCODE -eq 0)
+    # in this process, as the Build runs it (every tracked file's name would not fit on a new command line); *>&1 keeps what it says with Write-Host, and an error
+    # it throws (it runs with $ErrorActionPreference Stop) is a FAIL here, not the end of the check
+    try {
+        $po = @(& $pdScript -GenericOnly -Path $tracked *>&1 | ForEach-Object { [string]$_ })
+        $clean = ($LASTEXITCODE -eq 0)
+    }
+    catch { $po = @("it stopped: $($_.Exception.Message)"); $clean = $false }
     Say $clean ("the personal-data check's generic rules on every tracked file, as the Build runs them" + $(if (-not $clean) { ': ' + (($po | Where-Object { $_.Trim() } | Select-Object -First 3) -join ' | ') }))
 }
 
