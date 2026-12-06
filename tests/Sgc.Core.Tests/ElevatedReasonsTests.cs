@@ -98,6 +98,77 @@ public sealed class ElevatedReasonsTests
         Assert.Equal(14, (int)ElevatedWhy.SettingsNotUsable);
     }
 
+    [Theory]
+    [InlineData(ElevatedWhy.TorBridgeFound, "tor-bridge-found",
+        "Tor was found on this PC after all, giving people whose internet is censored a private way into it, so nothing was changed.")]
+    [InlineData(ElevatedWhy.TorFoundNotChecked, "tor-found-not-checked",
+        "Tor was found on this PC after all, and its settings could not be read or fully checked, so nothing was changed.")]
+    public void EachKindOfTorFoundSaysWhatHappenedAndDoesNotSendThePersonBackToTheButton(ElevatedWhy why, string name, string sentence)
+    {
+        // sgc-labs/sgc-shared#37: an app that asks again by itself made "Press Set up again to see it" false, and the first warning the person saw was often "could not look at this PC",
+        // so "its warning was not shown" was false too. Each kind says what was found, after all, and that nothing was changed.
+        Assert.Equal(name, ElevatedReasons.NameOf(why));
+        Assert.True(ElevatedReasons.TryParse(name, out ElevatedWhy back));
+        Assert.Equal(why, back);
+        Assert.Equal(sentence, ElevatedReasons.Say(why));
+        Assert.Equal("Nothing was changed. Tor was found on this PC after all.", ElevatedReasons.OnShow(why));
+        Assert.True(ElevatedProgressModel.Words(ElevatedReasons.OnShow(why)) <= ElevatedProgressModel.MostWordsOnShow);
+        Assert.True(ElevatedReasons.FoundTor(why));
+        Assert.False(ElevatedReasons.FixedByInstallingAgain(why));
+        foreach (string text in new[] { ElevatedReasons.Say(why), ElevatedReasons.OnShow(why) })
+        {
+            Assert.Contains("after all", text, StringComparison.Ordinal);
+            foreach (string untrue in new[] { "Press", "Set up again", "was not shown", "not confirmed", "gate", "bridge" })
+            {
+                Assert.DoesNotContain(untrue, text, StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
+        // the progress window shows the short line, with the whole sentence behind Learn more, and only when nothing was changed
+        ElevatedProgressModel m = new();
+        m.End(new ElevatedResult(false, ElevatedReasons.Say(why), Undone: true, why));
+        Assert.Equal((ElevatedReasons.OnShow(why), sentence), (m.OnShow, m.Detail));
+        Assert.Equal(ElevatedReasons.OnShow(why), ElevatedProgressModel.FailureLine(new ElevatedResult(false, ElevatedReasons.Say(why), true, why)));
+    }
+
+    [Fact]
+    public void TheTorKindsAreNewAtTheEndAndTheOldReasonStaysAsItWasForOlderHelpers()
+    {
+        Assert.Equal(ElevatedWhy.CouldNotCheckPc + 1, ElevatedWhy.TorBridgeFound);
+        Assert.Equal(ElevatedWhy.CouldNotCheckPc + 2, ElevatedWhy.TorFoundNotChecked);
+        Assert.Equal(15, (int)ElevatedWhy.CouldNotCheckPc);
+        Assert.Equal(6, (int)ElevatedWhy.TorBridgeNotConfirmed);
+        Assert.Equal("tor-bridge-not-confirmed", ElevatedReasons.NameOf(ElevatedWhy.TorBridgeNotConfirmed));
+        Assert.Equal("Tor is set up on this PC and Puddle Jumper's warning about it was not shown, so nothing was changed. Press Set up again to see it.", ElevatedReasons.Say(ElevatedWhy.TorBridgeNotConfirmed));
+        Assert.Equal("Nothing was changed. Press Set up again to see the warning.", ElevatedReasons.OnShow(ElevatedWhy.TorBridgeNotConfirmed));
+        Assert.Equal([ElevatedWhy.TorBridgeNotConfirmed, ElevatedWhy.TorBridgeFound, ElevatedWhy.TorFoundNotChecked], ElevatedReasons.All.Where(ElevatedReasons.FoundTor));
+        Assert.False(ElevatedReasons.FoundTor(ElevatedWhy.None));
+        Assert.False(ElevatedReasons.FoundTor(ElevatedWhy.CouldNotCheckPc));   // could not look is not found
+        Assert.False(ElevatedReasons.FoundTor((ElevatedWhy)999));
+    }
+
+    [Fact]
+    public void EachKindOfTorFoundHasItsOwnLineInTheRecordForTroubleshooting()
+    {
+        Assert.Equal("Tor was found on this PC after all, giving people whose internet is censored a private way into it (tor-bridge-found).", SupportReport.Say(ElevatedWhy.TorBridgeFound));
+        Assert.Equal("Tor was found on this PC after all, and its settings could not be read or fully checked (tor-found-not-checked).", SupportReport.Say(ElevatedWhy.TorFoundNotChecked));
+        Assert.Equal("Tor was set up on this PC and the warning about it was not confirmed (tor-bridge-not-confirmed).", SupportReport.Say(ElevatedWhy.TorBridgeNotConfirmed));
+    }
+
+    [Theory]
+    [InlineData("tor-found")]
+    [InlineData("tor-relay-found")]
+    [InlineData("tor-bridge-found ")]
+    [InlineData("Tor-Bridge-Found")]
+    public void AKindOfTorFoundThisVersionDoesNotKnowIsNotBelievedAsAnyNameOffTheListIsNot(string name)
+    {
+        // a newer helper's kind reads here as it does today for any name off the list: no reason, and the result is not believed
+        Assert.False(ElevatedReasons.TryParse(name, out ElevatedWhy why));
+        Assert.Equal(ElevatedWhy.None, why);
+        Assert.False(ElevatedMessage.TryReadResult("{\"done\":false,\"reason\":\"One thing.\",\"undone\":true,\"why\":\"" + name + "\"}", out ElevatedResult? read));
+        Assert.Null(read);
+    }
+
     [Fact]
     public void NoneAndAValueOffTheListHaveNoSentenceAndNoName()
     {
@@ -127,6 +198,8 @@ public sealed class ElevatedReasonsTests
     [InlineData(ElevatedWhy.TorBridgeNotConfirmed)]
     [InlineData(ElevatedWhy.FolderNotSafe)]
     [InlineData(ElevatedWhy.CouldNotCheckPc)]
+    [InlineData(ElevatedWhy.TorBridgeFound)]
+    [InlineData(ElevatedWhy.TorFoundNotChecked)]
     public void AResultWithAReasonTravelsAsTheNameAndComesBackAsTheAppsOwnSentence(ElevatedWhy why)
     {
         string line = ElevatedMessage.ToLine(new ElevatedResult(false, ElevatedReasons.Say(why), Undone: true, why));
