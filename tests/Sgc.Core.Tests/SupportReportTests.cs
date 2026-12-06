@@ -65,6 +65,32 @@ public sealed class SupportReportTests
     }
 
     [Fact]
+    public void ABusyRefusalWrittenInTheMiddleOfARunIsToldAfterItAndTheRunIsToldWhole()
+    {
+        // sgc-shared#19: a second helper, refused as busy, adds its line while the running helper is part-way through
+        MemoryStore store = new();
+        using (SupportLogFile running = new(store, () => At))
+        using (SupportLogFile busy = new(store, () => At.AddSeconds(30)))
+        {
+            running.RunStarted(SupportOp.SnowflakeSetup);
+            running.StepBegan(1, 2, SupportStep.CheckPc);
+            busy.Refused(SupportRefusal.Busy);
+            running.StepEnded(1, 2, SupportStep.CheckPc, SupportError.None, TimeSpan.FromMilliseconds(12));
+            running.RunEnded(SupportOutcome.Worked, 0, TimeSpan.FromMilliseconds(40));
+        }
+        string report = SupportReport.Build(store.Bytes, "Puddle Jumper", "0.9.0", Now)!;
+        Assert.Contains("2 entries, newest last.", report, StringComparison.Ordinal);
+        Assert.Contains(
+            "Entry 1: Setting up sharing, 2 Dec 2026 10:15 UTC\r\n" +
+            "  Step 1 of 2 (Checking your computer): worked, 12 ms\r\n" +
+            "  Ended: it worked (exit code 0), 40 ms in all\r\n" +
+            "\r\n" +
+            "Entry 2: the helper did nothing, 2 Dec 2026 10:15 UTC\r\n",
+            report, StringComparison.Ordinal);
+        Assert.DoesNotContain("No ending was recorded", report, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ARunWithNoEndingAndAStepThatNeverSaidItEndedAreToldAsThat()
     {
         byte[] bytes = LogOf(log =>

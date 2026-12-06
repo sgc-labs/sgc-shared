@@ -210,13 +210,14 @@ internal static partial class SupportLogFormat
     public static byte[] Write(List<SupportEntry> entries, int maxBytes = MaxBytes)
     {
         List<string> lines = [.. entries.Select(Render)];
+        bool[] starts = BlockStarts(entries);
         int total = lines.Sum(l => l.Length + 1);
         int first = 0;
         while (total > maxBytes && first < lines.Count)
         {
             // drop a whole run (or one refusal): from the first entry up to the next one that starts something
             int next = first + 1;
-            while (next < lines.Count && !StartsBlock(entries[next])) { next++; }
+            while (next < lines.Count && !starts[next]) { next++; }
             for (int i = first; i < next; i++) { total -= lines[i].Length + 1; }
             first = next;
         }
@@ -225,7 +226,24 @@ internal static partial class SupportLogFormat
         return Encoding.ASCII.GetBytes(text.ToString());
     }
 
-    private static bool StartsBlock(SupportEntry e) => e.Kind is SupportEntryKind.Run or SupportEntryKind.Refused;
+    /// <summary>
+    /// Which entries start something the cut may drop whole: every run, and a refusal made when no run is open. A refusal made while another
+    /// helper's run was under way (one refused as busy, sgc-shared#19) is written in the middle of that run and belongs to it, so the cut never
+    /// leaves the rest of the run at the front without its start.
+    /// </summary>
+    private static bool[] BlockStarts(List<SupportEntry> entries)
+    {
+        bool[] starts = new bool[entries.Count];
+        bool inRun = false;
+        for (int i = 0; i < entries.Count; i++)
+        {
+            SupportEntryKind kind = entries[i].Kind;
+            starts[i] = kind == SupportEntryKind.Run || (kind == SupportEntryKind.Refused && !inRun);
+            if (kind == SupportEntryKind.Run) { inRun = true; }
+            else if (kind == SupportEntryKind.End) { inRun = false; }
+        }
+        return starts;
+    }
 
     // A number cast to an enum that is not a member of it is written as the enum's own "something else", never as the number.
     private static string Word<T>(T value, T fallback) where T : struct, Enum => Enum.IsDefined(value) ? value.ToString() : fallback.ToString();

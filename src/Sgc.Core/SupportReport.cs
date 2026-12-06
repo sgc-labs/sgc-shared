@@ -40,36 +40,49 @@ public static partial class SupportReport
         int runs = entries.Count(e => e.Kind is SupportEntryKind.Run or SupportEntryKind.Refused);
         Line(runs == 1 ? "1 entry, newest last." : $"{runs.ToString(CultureInfo.InvariantCulture)} entries, newest last.");
         int number = 0;
+        void Refusal(SupportEntry r)
+        {
+            Line();
+            Line($"Entry {(++number).ToString(CultureInfo.InvariantCulture)}: the helper did nothing, {Time(r.At)}");
+            Line("  " + Say(r.Refusal));
+        }
         for (int i = 0; i < entries.Count; i++)
         {
             SupportEntry e = entries[i];
             if (e.Kind == SupportEntryKind.Refused)
             {
-                Line();
-                Line($"Entry {(++number).ToString(CultureInfo.InvariantCulture)}: the helper did nothing, {Time(e.At)}");
-                Line("  " + Say(e.Refusal));
+                Refusal(e);
             }
             else if (e.Kind == SupportEntryKind.Run)
             {
                 Line();
                 Line($"Entry {(++number).ToString(CultureInfo.InvariantCulture)}: {Say(e.Op)}, {Time(e.At)}");
-                i = Run(entries, i + 1, Line);
+                List<SupportEntry> during = [];
+                i = Run(entries, i + 1, Line, during);
+                foreach (SupportEntry r in during) { Refusal(r); }   // another helper refused while this run was under way: told after the run, whole
             }
         }
         return text.ToString();
     }
 
-    /// <summary>Writes the lines of one run, from <paramref name="from"/>; returns the index of the run's last line.</summary>
-    private static int Run(List<SupportEntry> entries, int from, Action<string> line)
+    /// <summary>
+    /// Writes the lines of one run, from <paramref name="from"/>; returns the index of the run's last line. A refusal written before the run
+    /// ended (a second helper refused as busy, sgc-shared#19) belongs to the run's stretch of the log: it is put in <paramref name="during"/>
+    /// and the run is read on past it.
+    /// </summary>
+    private static int Run(List<SupportEntry> entries, int from, Action<string> line, List<SupportEntry> during)
     {
         int i = from;
         SupportEntry? open = null;   // a step that began and has not been said to end
         bool ended = false;
-        for (; i < entries.Count && entries[i].Kind is not (SupportEntryKind.Run or SupportEntryKind.Refused); i++)
+        for (; i < entries.Count && entries[i].Kind != SupportEntryKind.Run && !(ended && entries[i].Kind == SupportEntryKind.Refused); i++)
         {
             SupportEntry e = entries[i];
             switch (e.Kind)
             {
+                case SupportEntryKind.Refused:
+                    during.Add(e);
+                    break;
                 case SupportEntryKind.Begin:
                     open = e;
                     break;

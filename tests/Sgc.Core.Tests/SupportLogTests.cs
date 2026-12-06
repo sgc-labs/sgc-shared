@@ -246,6 +246,19 @@ public sealed class SupportLogTests
     }
 
     [Fact]
+    public void ARefusalWrittenInsideARunIsCutWithThatRunNeverLeavingHalfOfIt()
+    {
+        // sgc-shared#19: the oldest run had a busy refusal written part-way through it; when it is cut, it goes whole, refusal and all
+        List<SupportEntry> entries = SupportLogFormat.Read(Encoding.ASCII.GetBytes(
+            "run 2026-12-01T09:00Z SnowflakeSetup\nbegin 1/2 CheckPc\nrefused 2026-12-01T09:00Z Busy\nstep 1/2 CheckPc ok 5\nend Worked exit=0 40\n" +
+            "refused 2026-12-01T10:00Z NotTheApp\n" +
+            "run 2026-12-02T10:15Z SnowflakeRemove\nend Worked exit=0 7\n"));
+        Assert.Equal(8, entries.Count);
+        string kept = Encoding.ASCII.GetString(SupportLogFormat.Write(entries, maxBytes: 170));   // 223 bytes in all: the oldest run must go, and only it
+        Assert.Equal("refused 2026-12-01T10:00Z NotTheApp\nrun 2026-12-02T10:15Z SnowflakeRemove\nend Worked exit=0 7\n", kept);
+    }
+
+    [Fact]
     public void AnOlderLogIsKeptAndAddedTo()
     {
         MemoryStore store = new();
