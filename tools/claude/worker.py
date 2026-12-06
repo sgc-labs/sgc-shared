@@ -103,7 +103,7 @@ def git_paths(root: pathlib.Path, paths, writes: bool) -> list[str]:
             raise Refused(f"{s} is outside this job's folder.")
         if r == root / ".git" or (root / ".git") in r.parents:
             raise Refused("The .git folder is off limits.")
-        if writes and any(c in s for c in "*?[]"):
+        if writes and any(c in s for c in "*?"):   # never in a Windows file name; [ and ] can be, and literal pathspecs keep them plain
             raise Refused(f"{s} has a wildcard: add and rm take plain paths only.")
         if writes and (is_protected(root, r) or holds_protected(root, r)):
             raise Refused(f"{s} may not be changed in this job.")
