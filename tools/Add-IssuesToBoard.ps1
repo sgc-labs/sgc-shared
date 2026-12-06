@@ -23,9 +23,14 @@ param(
 )
 
 function Get-Lines([string]$What, [string[]]$GhArgs) {
-    $lines = @(& gh @GhArgs 2>$null)
-    if ($LASTEXITCODE -ne 0) { throw "could not read $What (gh exit code $LASTEXITCODE)" }
-    return @($lines | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ })
+    $all = @(& gh @GhArgs 2>&1)
+    $code = $LASTEXITCODE
+    if ($code -ne 0) {
+        # gh's own last word says why (most often a sign-in without the project scope: gh auth refresh -s project)
+        $why = @($all | Where-Object { $_ -is [Management.Automation.ErrorRecord] } | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ }) | Select-Object -Last 1
+        throw "could not read $What (gh exit code $code$(if ($why) { ': ' + $why }))"
+    }
+    return @($all | Where-Object { $_ -isnot [Management.Automation.ErrorRecord] } | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ })
 }
 
 try {

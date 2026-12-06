@@ -11,7 +11,7 @@ on:
     branches: [main]
     paths-ignore: &unbuilt
       - '.claude/**'
-      - 'tools/claude/**'   # the Claude API tools: Python, run by hand, nothing here builds or tests them (#12)
+      - 'tools/claude/**'   # the Claude API tools (#12): Python and PowerShell run by hand, which no build or test reads; the personal-data check still covers them locally (check.ps1, the commit hook)
   pull_request:
     paths-ignore: *unbuilt
   workflow_dispatch:
