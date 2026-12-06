@@ -81,6 +81,7 @@ try {
         $start.FileName = $dotnet
         $start.Arguments = '"test" "' + $folder + '" -c Release --nologo --no-build'
         $start.WorkingDirectory = $repo
+        $start.EnvironmentVariables['DOTNET_CLI_UI_LANGUAGE'] = 'en-US'   # the lines kept below are picked by English words, whatever the PC's language (sgc-shared#26)
         $start.UseShellExecute = $false
         $start.RedirectStandardOutput = $true
         $start.RedirectStandardError = $true

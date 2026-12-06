@@ -105,6 +105,9 @@ $treeAtStart = Get-TreeState $repo
 $counts = ''
 $dotnet = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Microsoft\dotnet\dotnet.exe'
 if (-not (Test-Path -LiteralPath $dotnet)) { throw "No user-level .NET SDK at $dotnet." }
+# the steps below read what dotnet prints ('Passed!', ' error CS1234', 'Test Run Aborted'), and dotnet prints in the PC's language: on a German
+# Windows it says 'Bestanden!'. Its own setting for the language of its messages keeps them English for this run and the programs it starts (sgc-shared#26)
+$env:DOTNET_CLI_UI_LANGUAGE = 'en-US'
 
 # 0. what GitHub's Build checks before it builds, with no network (sgc-labs/sgc-shared#27): each failed run there is paid for
 $windowsPs = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'

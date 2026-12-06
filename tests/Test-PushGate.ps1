@@ -180,8 +180,11 @@ try {
         [pscustomobject]@{ Code = $code; Out = $o }
     }
     $standStamp = Join-Path $stand ('.git\sgc-check\passed\' + $standHead)
-    $r = & $runCheck
-    Assert ($r.Code -eq 0) "-Ps -Publish in a repository with neither app exits 0 (it exited $($r.Code))"
+    # started as on a German PC (sgc-shared#26): dotnet would say 'Bestanden!' and the check, which reads its English words, would find no results
+    $savedLang = $env:DOTNET_CLI_UI_LANGUAGE
+    $env:DOTNET_CLI_UI_LANGUAGE = 'de-DE'
+    try { $r = & $runCheck } finally { $env:DOTNET_CLI_UI_LANGUAGE = $savedLang }
+    Assert ($r.Code -eq 0) "-Ps -Publish in a repository with neither app exits 0, though dotnet was set to German (it exited $($r.Code))"
     Assert (@($r.Out | Where-Object { $_ -match '^SKIP  Test-Chappaai\.ps1: not in this repository' }).Count -eq 1 -and @($r.Out | Where-Object { $_ -match '^SKIP  publish and pack: Puddle Jumper is not in this repository' }).Count -eq 1) 'the two steps of an app that is not there say SKIP'
     Assert (@($r.Out | Where-Object { $_ -match '^SKIP  the shared files: no tools\\Sync-Shared\.ps1' }).Count -eq 1 -and @($r.Out | Where-Object { $_ -match '^SKIP  the personal-data check: no tools\\Test-PersonalData\.ps1' }).Count -eq 1) 'and so do the shared-files and personal-data steps when their scripts are not there (sgc-shared#27)'
     Assert (@($r.Out | Where-Object { $_ -match '^PASS  Release build with warnings as errors' }).Count -eq 1) 'the Release build with warnings as errors runs and passes (sgc-shared#27)'
