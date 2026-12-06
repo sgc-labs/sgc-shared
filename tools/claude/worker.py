@@ -85,6 +85,12 @@ def is_protected(root: pathlib.Path, r: pathlib.Path) -> bool:
     return False
 
 
+def holds_protected(root: pathlib.Path, r: pathlib.Path) -> bool:
+    """True if r is a folder a protected path is in (the job's folder itself, tools, lib): rm -r or add of it
+    would reach the protected path too (sgc-shared#20). Only add and rm ask this; reading "." stays allowed."""
+    return any(r in root.joinpath(*rel.split("/")).parents for rel in PROTECTED)
+
+
 def git_paths(root: pathlib.Path, paths, writes: bool) -> list[str]:
     """The paths as git pathspecs relative to root; refuses anything that is not a plain path inside it."""
     out = []
@@ -97,7 +103,9 @@ def git_paths(root: pathlib.Path, paths, writes: bool) -> list[str]:
             raise Refused(f"{s} is outside this job's folder.")
         if r == root / ".git" or (root / ".git") in r.parents:
             raise Refused("The .git folder is off limits.")
-        if writes and is_protected(root, r):
+        if writes and any(c in s for c in "*?[]"):
+            raise Refused(f"{s} has a wildcard: add and rm take plain paths only.")
+        if writes and (is_protected(root, r) or holds_protected(root, r)):
             raise Refused(f"{s} may not be changed in this job.")
         rel = r.relative_to(root).as_posix()
         out.append(rel if rel != "." else ".")
@@ -111,7 +119,8 @@ def git_argv(root: pathlib.Path, a: dict) -> list[str]:
     op = str(a.get("op", ""))
     if op not in GIT_OPS:
         raise Refused(f"op must be one of {', '.join(GIT_OPS)}.")
-    base = ["git", "--no-pager", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=" + os.devnull,
+    # --literal-pathspecs: a path is only ever itself to git, never a glob (sgc-shared#20)
+    base = ["git", "--no-pager", "--literal-pathspecs", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=" + os.devnull,
             "-c", "diff.external=", "-c", "core.pager=cat", "-c", "protocol.allow=never"]
     paths = a.get("paths") or []
     if not isinstance(paths, list):

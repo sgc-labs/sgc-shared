@@ -33,6 +33,12 @@ try:
     subprocess.run(git + ["init", "-q"], cwd=root, check=True)
     (root / "src").mkdir()
     (root / "src" / "a.cs").write_text("class A {}\n", encoding="utf-8")
+    (root / "tools").mkdir()
+    (root / "tools" / "Test-PersonalData.ps1").write_text("exit 0\n", encoding="utf-8")
+    (root / ".githooks").mkdir()
+    (root / ".githooks" / "pre-commit").write_text("#!/bin/sh\n", encoding="utf-8")
+    (root / ".gitattributes").write_text("* text=auto\n", encoding="utf-8")
+    protected_files = ["tools/Test-PersonalData.ps1", ".githooks/pre-commit", ".gitattributes"]
     subprocess.run(git + ["add", "."], cwd=root, check=True)
     subprocess.run(git + ["commit", "-q", "-m", "x", "--no-verify"], cwd=root, check=True)
     fence = worker.make_fence(root, lambda s: None)
@@ -104,16 +110,31 @@ try:
         ("log count too big", {"op": "log", "count": 100000}),
         ("log count not a number", {"op": "log", "count": "5; calc"}),
         ("paths not a list", {"op": "add", "paths": "src/a.cs"}),
+        # sgc-shared#20: a folder that holds a protected path, or a glob git would expand onto one
+        ("rm the whole job folder", {"op": "rm", "paths": ["."]}),
+        ("rm the folder the hook's script is in", {"op": "rm", "paths": ["tools"]}),
+        ("rm the folder the library is in", {"op": "rm", "paths": ["lib"]}),
+        ("rm a folder that climbs back to itself", {"op": "rm", "paths": ["tools/../tools"]}),
+        ("rm the folder in another case", {"op": "rm", "paths": ["TOOLS"]}),
+        ("rm everything by glob", {"op": "rm", "paths": ["*"]}),
+        ("rm git's files by glob", {"op": "rm", "paths": [".git*"]}),
+        ("rm the hook's script by glob", {"op": "rm", "paths": ["tools/Test-Personal*"]}),
+        ("rm by one-letter glob", {"op": "rm", "paths": ["?ools/*"]}),
+        ("rm by bracket glob", {"op": "rm", "paths": ["[t]ools"]}),
+        ("add the whole job folder", {"op": "add", "paths": ["."]}),
     ]:
         check(f"git {label}", argv(**a), "refused")
     for label, a in [("status", {"op": "status"}), ("diff", {"op": "diff", "paths": ["src/a.cs"]}),
                      ("diff cached stat", {"op": "diff", "cached": True, "stat": True}),
                      ("log", {"op": "log", "count": 5, "rev": "HEAD~0"}), ("show", {"op": "show", "rev": "HEAD", "stat": True}),
-                     ("add", {"op": "add", "paths": ["src/a.cs"]}), ("ls-files", {"op": "ls-files", "paths": ["src"]})]:
+                     ("add", {"op": "add", "paths": ["src/a.cs"]}), ("ls-files", {"op": "ls-files", "paths": ["src"]}),
+                     ("rm of a plain file", {"op": "rm", "paths": ["src/a.cs"]}), ("add of a plain folder", {"op": "add", "paths": ["src"]}),
+                     ("ls-files of the whole folder", {"op": "ls-files", "paths": ["."]}), ("diff of the whole folder", {"op": "diff", "paths": ["."]})]:
         got = argv(**a)
         check(f"git {label} allowed", "refused" if got == "refused" else "built", "built")
         if got != "refused":
-            check(f"git {label} has the fixed safety options", all(o in got for o in ("--no-pager", "core.hooksPath=" + os.devnull, "diff.external=")), True)
+            check(f"git {label} has the fixed safety options",
+                  all(o in got for o in ("--no-pager", "--literal-pathspecs", "core.hooksPath=" + os.devnull, "diff.external=")), True)
     check("diff and show never run external diff or textconv",
           all(o in argv(op="show") for o in ("--no-ext-diff", "--no-textconv")) and all(o in argv(op="diff") for o in ("--no-ext-diff", "--no-textconv")), True)
 
@@ -132,6 +153,17 @@ try:
     check("git add then status", worker.run_git(root, {"op": "add", "paths": ["src/a.cs"]}) is not None
           and "M  src/a.cs" in worker.run_git(root, {"op": "status"}), True)
     check("git log lists the commit", " x" in worker.run_git(root, {"op": "log", "count": 1}), True)
+    check("a glob is only itself to git (literal pathspecs)", "src/a.cs" in worker.run_git(root, {"op": "ls-files", "paths": ["*"]}), False)
+    check("a plain folder is still listed", "src/a.cs" in worker.run_git(root, {"op": "ls-files", "paths": ["src"]}), True)
+    for paths in (["."], ["tools"], ["*"], [".git*"], ["tools/Test-Personal*"], ["?ools/*"], ["tools/../tools"]):
+        try:
+            worker.run_git(root, {"op": "rm", "paths": paths})
+            check(f"real rm {paths} refused", "ran", "refused")
+        except worker.Refused:
+            pass
+    status = worker.run_git(root, {"op": "status"})
+    check("no protected file staged for deletion after the refused calls", any(f in status for f in protected_files), False)
+    check("every protected file still in place", all((root / f).is_file() for f in protected_files), True)
 finally:
     def unlock(fn, path, _):   # git makes its object files read-only on Windows
         os.chmod(path, 0o666)

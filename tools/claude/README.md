@@ -97,7 +97,7 @@ Review the changes, run the full check and commit them yourself, signed. Then re
 A hook fences what the worker can do:
 
 - It can read and edit only its own worktree. It never changes `.git`, `.githooks`, `lib/sgc-shared`, the files git takes its rules from (`.gitattributes`, `.lfsconfig`, `.gitmodules`) or `tools/Test-PersonalData.ps1`, which the commit hook runs.
-- It has no shell. Its one git tool runs a few fixed operations (status, diff, log, show, add, rm, ls-files) without a shell, with fixed options, paths inside the worktree only, and no API key, system or global git settings or LFS downloads.
+- It has no shell. Its one git tool runs a few fixed operations (status, diff, log, show, add, rm, ls-files) without a shell, with fixed options, paths inside the worktree only, and no API key, system or global git settings or LFS downloads. Git reads every path as itself, never as a wildcard, and add and rm refuse a wildcard or a folder that holds anything protected (the worktree itself, `tools`, `lib`) (#20).
 - It can't build or run tests. A build or a test runs code the worker wrote, as you, outside any fence, so you read its changes first and then run the builds and the full check yourself (security reviews of #11, 5 Dec 2026).
 
 The worker stays switched off (the `throw` at the top of `Invoke-ClaudeWorker.ps1`) until a security review of this fence finds nothing important.
