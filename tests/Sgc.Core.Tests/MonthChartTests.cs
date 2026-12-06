@@ -127,6 +127,15 @@ public sealed class MonthChartTests : IDisposable
     }
 
     [Fact]
+    public void ATinyAllowanceGivesAHugePercentageNotAWrappedOne()
+    {
+        MonthChart c = MonthChart.Build(Days(), true, Now, 1e-9, 15);
+        Assert.Equal("15 Nov to 14 Dec 2026 so far: 12.00 GB (1200000000000% of the 0.000000001 GB allowance)", c.Bars[11].Tip);
+        MonthChart least = MonthChart.Build(Days(), true, Now, double.Epsilon, 15);
+        Assert.Contains("(" + long.MaxValue.ToString(CultureInfo.InvariantCulture) + "% of the ", least.Bars[11].Tip, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void TheSummaryNamesTheBusiestMonth() =>
         Assert.Equal("Chart, last 12 months: busiest October 2026, 60.00 GB", MonthChart.Build(Days(), true, Now, 0, 1).Summary);
 

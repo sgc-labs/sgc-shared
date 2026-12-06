@@ -94,9 +94,15 @@ public static class Allowance
         if (correction is not null && correction.AppliesTo(start, networkKey, countService)) { used = correction.Apply(used); }
         else { correction = null; }
         double limit = limitGB * 1e9;
+        return new AllowanceStatus(used, limit, PercentOf(used, limit), start, end, correction);
+    }
+
+    /// <summary>The whole percentage of <paramref name="limit"/> that <paramref name="used"/> bytes are, rounded down.
+    /// A tiny allowance gives a huge percentage, capped at <see cref="long.MaxValue"/>, never a wrapped or saturated int.</summary>
+    internal static long PercentOf(double used, double limit)
+    {
         double ratio = Math.Floor(100.0 * used / limit);
-        long percent = ratio < 9e18 ? (long)ratio : long.MaxValue;   // a tiny allowance gives a huge percentage, never a wrapped one
-        return new AllowanceStatus(used, limit, percent, start, end, correction);
+        return ratio < 9e18 ? (long)ratio : long.MaxValue;
     }
 
     /// <summary>

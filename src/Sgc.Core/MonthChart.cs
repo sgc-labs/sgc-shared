@@ -116,7 +116,7 @@ public sealed record MonthChart(IReadOnlyList<MonthBar> Bars, double ScaleGB, st
                 tip += Formats.FormatTotal(bytes);
                 if (limited)
                 {
-                    tip += string.Format(CultureInfo.CurrentCulture, " ({0}% of the {1} GB allowance)", (int)Math.Floor(100.0 * bytes / (limitGB * 1e9)), Formats.FormatAmount(limitGB));
+                    tip += string.Format(CultureInfo.CurrentCulture, " ({0}% of the {1} GB allowance)", Allowance.PercentOf(bytes, limitGB * 1e9), Formats.FormatAmount(limitGB));
                 }
                 if (corrected) { tip += ", corrected to your provider's count on " + correction!.SetAt.ToString("d MMM", au); }
             }
