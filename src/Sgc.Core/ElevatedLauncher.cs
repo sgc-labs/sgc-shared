@@ -159,6 +159,13 @@ public static class ElevatedLauncher
     /// <summary>Said when the account the app runs as cannot give administrator approval itself (a standard account).</summary>
     public const string NeedsAdministrator = "This Windows account is not an administrator, so it cannot approve this. Sign in to an administrator account and try again. Nothing was changed.";
 
+    /// <summary>
+    /// Said when Windows' administrator protection is on (sgc-labs/PuddleJumper#5): approval would run the change as a separate account Windows keeps for it, which the app
+    /// refuses, so the person would type their password for nothing. It does not send anyone to turn a security setting off. "Administrator protection" is the name
+    /// Windows Security gives it, so it can be looked up.
+    /// </summary>
+    public const string AdministratorProtection = "This app cannot make changes to this PC while Windows' administrator protection is on. Nothing was changed.";
+
     /// <summary>Said when the part of the app that makes changes did not connect or answer.</summary>
     public const string NoAnswer = "Windows' permission step did not finish, so nothing was changed. Try again.";
 
@@ -184,11 +191,12 @@ public static class ElevatedLauncher
     /// <param name="silentWithin">The longest the helper may say nothing; defaults to <see cref="SilentWithin"/>.</param>
     /// <param name="peers">Who connected to the pipe; defaults to Windows' own answer. Only the program the app started is sent a request.</param>
     /// <param name="canApproveItself">False when the app's account cannot give administrator approval itself (a standard account); defaults to <see cref="WindowsElevation.CanApproveItself()"/>.</param>
+    /// <param name="administratorProtection">True when Windows' administrator protection is on; defaults to <see cref="WindowsElevation.AdministratorProtectionOn()"/>.</param>
     /// <param name="findFix">Given the refused helper's path, the button to offer with the refusal for a folder that is not protected (or null for none); by default none. Runs off the caller's thread.</param>
     /// <param name="installAgain">The button to offer with a refusal that only installing the app again fixes (<see cref="ElevatedReasons.FixedByInstallingAgain"/>), such as the page the installer is downloaded from; by default none.</param>
     public static async Task<ElevatedOutcome> RunAsync(string helperExe, string operation, IReadOnlyDictionary<string, JsonElement> args,
         IHelperStarter starter, Action<ElevatedProgress> progress, CancellationToken cancel, Func<string, string?>? checkFolder = null, IPipePeers? peers = null, TimeSpan? silentWithin = null,
-        Func<bool>? canApproveItself = null, Func<string, ElevatedFix?>? findFix = null, ElevatedFix? installAgain = null)
+        Func<bool>? canApproveItself = null, Func<string, ElevatedFix?>? findFix = null, ElevatedFix? installAgain = null, Func<bool>? administratorProtection = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(helperExe);
         ArgumentNullException.ThrowIfNull(starter);
@@ -198,13 +206,16 @@ public static class ElevatedLauncher
             // Reading permissions through a tree of files and the account's token is disk work: off the window's thread (the caller is on it).
             Func<string, string?> check = checkFolder ?? AdminOnly.CheckInstall;
             Func<bool> approves = canApproveItself ?? WindowsElevation.CanApproveItself;
-            (bool protectedFolder, bool mayApprove, ElevatedFix? fix) = await Task.Run(() =>
+            Func<bool> shadowAccount = administratorProtection ?? WindowsElevation.AdministratorProtectionOn;
+            (bool protectedFolder, bool mayApprove, bool protectionOn, ElevatedFix? fix) = await Task.Run(() =>
             {
                 bool isProtected = check(helperExe) is null;
-                return (isProtected, approves(), isProtected ? null : findFix?.Invoke(helperExe));
+                return (isProtected, approves(), shadowAccount(), isProtected ? null : findFix?.Invoke(helperExe));
             }, CancellationToken.None).ConfigureAwait(false);
             if (!protectedFolder) { return Failed(fix?.Kind == ElevatedFixKind.OpenInstalledCopy ? NotProtectedButInstalled : NotProtected) with { Fix = fix }; }
             if (!mayApprove) { return Failed(NeedsAdministrator); }
+            // Under administrator protection the helper would run as another account and refuse: no prompt, so nobody types a password for a change that cannot happen.
+            if (protectionOn) { return Failed(AdministratorProtection); }
             ElevatedOutcome outcome = await RunStartedAsync(helperExe, operation, args, starter, progress, peers ?? new WindowsPipePeers(), silentWithin ?? SilentWithin, cancel).ConfigureAwait(false);
             // A refusal whose sentence says to install the app again comes with the button that leads there, as every other refusal a person can fix does (sgc-labs/Chappaai#250).
             return outcome.Result is { Done: false } r && ElevatedReasons.FixedByInstallingAgain(r.Why) && installAgain is not null ? outcome with { Fix = installAgain } : outcome;

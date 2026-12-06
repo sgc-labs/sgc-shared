@@ -91,6 +91,7 @@ public sealed class ElevatedProgressModel
         {
             ElevatedLauncher.LostTouch => consequence + " Check Puddle Jumper, then try again.",
             ElevatedLauncher.NeedsAdministrator => consequence + " Sign in to an administrator account, then try again.",
+            ElevatedLauncher.AdministratorProtection => consequence + " This app cannot work with Windows' administrator protection.",
             ElevatedLauncher.NotProtected => consequence + " Install the app with its installer first.",
             ElevatedLauncher.NotProtectedButInstalled => consequence + " Open the installed copy instead.",
             _ => null,

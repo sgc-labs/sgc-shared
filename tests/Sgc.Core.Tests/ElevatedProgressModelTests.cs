@@ -41,6 +41,7 @@ public sealed class ElevatedProgressModelTests
             { ElevatedRunner.CouldNotGoAhead, true, ElevatedWhy.None },
             { ElevatedLauncher.LostTouch, false, ElevatedWhy.None },
             { ElevatedLauncher.NeedsAdministrator, true, ElevatedWhy.None },
+            { ElevatedLauncher.AdministratorProtection, true, ElevatedWhy.None },
             { ElevatedLauncher.NotProtected, true, ElevatedWhy.None },
             { ElevatedLauncher.NotProtectedButInstalled, true, ElevatedWhy.None },
             { "It did not finish. Try again; " + ElevatedRunner.TroubleshootingAdvice, false, ElevatedWhy.None },   // ElevatedFlow.DidNotFinish (Sgc.Shell)
@@ -84,6 +85,7 @@ public sealed class ElevatedProgressModelTests
         Assert.Equal("It may be only part done. Check Puddle Jumper, then try again.", OnShow(ElevatedLauncher.LostTouch, false));
         Assert.Equal("Nothing was changed. Install Puddle Jumper again.", OnShow(ElevatedReasons.Say(ElevatedWhy.ProgramNotAsBuilt), true, ElevatedWhy.ProgramNotAsBuilt));
         Assert.Equal("Nothing was changed. Install Puddle Jumper again.", OnShow(ElevatedReasons.Say(ElevatedWhy.ListsMissing), true, ElevatedWhy.ListsMissing));
+        Assert.Equal("Nothing was changed. This app cannot work with Windows' administrator protection.", OnShow(ElevatedLauncher.AdministratorProtection, true));
         // a refusal whose undo did not all go back is not told "nothing was changed"
         Assert.Equal(ElevatedProgressModel.PartDoneLine, OnShow(ElevatedReasons.Say(ElevatedWhy.ProgramNotAsBuilt), false, ElevatedWhy.ProgramNotAsBuilt));
     }

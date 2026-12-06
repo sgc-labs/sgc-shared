@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 SGC Labs contributors
 using System.Runtime.InteropServices;
+using Microsoft.Win32;
 using Microsoft.Win32.SafeHandles;
 
 namespace Sgc.Core;
@@ -9,7 +10,8 @@ namespace Sgc.Core;
 /// Whether the account the app runs as can give its own approval when Windows asks for administrator rights, read from the process's token. An
 /// administrator (the usual home account) can: Windows asks "Yes or no". A standard account cannot: Windows asks for another administrator's name
 /// and password, and the helper then runs as that other account, which the helper refuses (it acts only for the account that started it, and the
-/// pipe lets only that account connect). Saying so before the prompt is kinder than a prompt that ends in "did not answer".
+/// pipe lets only that account connect). Saying so before the prompt is kinder than a prompt that ends in "did not answer". Windows' administrator protection
+/// ends the same way for an administrator, so it is read here too (<see cref="AdministratorProtectionOn()"/>).
 /// </summary>
 public static class WindowsElevation
 {
@@ -26,6 +28,33 @@ public static class WindowsElevation
     /// <summary>The rule alone: the token's elevation type (1 default, 2 full, 3 limited) and whether it is elevated; null when Windows would not say.</summary>
     internal static bool CanApproveItself((int Type, bool Elevated)? token) =>
         token is not { } t || t.Type != TypeDefault || t.Elevated;   // only a default (unsplit) token that is not elevated is a standard account
+
+    /// <summary>
+    /// True when Windows' administrator protection is set for this PC (sgc-labs/PuddleJumper#5): approval then runs the elevated program as a separate, system-managed
+    /// account (<c>ADMIN_</c> and the person's name), which the helper refuses because it acts only for the account that started it. Seen on Windows 11 26H2, build
+    /// 26300.9974: the prompt asked for the password, the program ran as that account and the app was told "did not finish". Read from the policy Windows itself reads
+    /// (<c>TypeOfAdminApprovalMode</c> = 2, written by Group Policy, by device management and by the Windows Security switch), so a change takes effect here at once,
+    /// while Windows takes it up only after a restart; false when the value is missing or cannot be read (the prompt is then left to decide).
+    /// </summary>
+    public static bool AdministratorProtectionOn() => AdministratorProtectionOn(ReadTypeOfAdminApprovalMode());
+
+    /// <summary>The rule alone: the policy's value, or null when it is missing or could not be read.</summary>
+    internal static bool AdministratorProtectionOn(int? typeOfAdminApprovalMode) => typeOfAdminApprovalMode == AdminApprovalModeWithAdministratorProtection;
+
+    private const int AdminApprovalModeWithAdministratorProtection = 2;   // 1 is the classic admin approval mode
+
+    private static int? ReadTypeOfAdminApprovalMode()
+    {
+        try
+        {
+            using RegistryKey? key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System", writable: false);
+            return key?.GetValue("TypeOfAdminApprovalMode") is int value ? value : null;
+        }
+        catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException)
+        {
+            return null;
+        }
+    }
 
     private static (int Type, bool Elevated)? ElevationOfThisProcess
     {
