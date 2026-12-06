@@ -459,7 +459,7 @@ public sealed class ConnectionCheckTests : IDisposable
             "Your provider's first router (203.0.113.1): sent 20, lost 3, slowest 5 ms, jitter <1 ms",
             "The address you chose (1.1.1.1): sent 20, lost 20, no answer",
             "Website names (DNS): found",
-            "This PC's connection: Wi-Fi (5 GHz), link speed 867 Mbit/s, router 192.168.1.1",
+            "This PC's connection: Wi-Fi (5 GHz), link speed 867 Mbps, router 192.168.1.1",
         ];
         Assert.Equal(expected, ConnectionCheck.Report(input, v));
         Assert.Equal(string.Join("\r\n", expected), ConnectionCheck.CopyText(input, v));
@@ -484,14 +484,14 @@ public sealed class ConnectionCheckTests : IDisposable
 
     [Theory]
     [InlineData(0L, "")]
-    [InlineData(500_000L, "500 kbit/s")]
-    [InlineData(866_700_000L, "867 Mbit/s")]
-    [InlineData(1_000_000_000L, "1 Gbit/s")]
-    [InlineData(2_500_000_000L, "2.5 Gbit/s")]
-    [InlineData(999_999_999L, "1 Gbit/s")]
-    [InlineData(999_499_999L, "999 Mbit/s")]
-    [InlineData(999_999L, "1 Mbit/s")]
-    [InlineData(999_499L, "999 kbit/s")]
+    [InlineData(500_000L, "500 kbps")]
+    [InlineData(866_700_000L, "867 Mbps")]
+    [InlineData(1_000_000_000L, "1 Gbps")]
+    [InlineData(2_500_000_000L, "2.5 Gbps")]
+    [InlineData(999_999_999L, "1 Gbps")]
+    [InlineData(999_499_999L, "999 Mbps")]
+    [InlineData(999_999L, "1 Mbps")]
+    [InlineData(999_499L, "999 kbps")]
     public void LinkSpeeds(long bits, string text) => Assert.Equal(text, ConnectionCheck.FormatLinkSpeed(bits));
 
     [Fact]

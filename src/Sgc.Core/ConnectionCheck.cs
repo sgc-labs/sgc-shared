@@ -411,15 +411,15 @@ public static class ConnectionCheck
     /// <summary>The report as one text for the clipboard, a line each.</summary>
     public static string CopyText(CheckInput input, CheckVerdict verdict) => string.Join("\r\n", Report(input, verdict));
 
-    /// <summary>A link speed in words: '866 Mbit/s', '2.5 Gbit/s'; '' when not known.</summary>
+    /// <summary>A link speed in words: '866 Mbps', '2.5 Gbps'; '' when not known.</summary>
     public static string FormatLinkSpeed(long bitsPerSecond)
     {
         if (bitsPerSecond <= 0) { return string.Empty; }
         CultureInfo c = CultureInfo.CurrentCulture;
-        // the unit is chosen after rounding, so 999,999,999 is '1 Gbit/s', not '1,000 Mbit/s'
-        if (Math.Round(bitsPerSecond / 1e6, MidpointRounding.AwayFromZero) >= 1000) { return FrameworkNumber.Format(bitsPerSecond / 1e9, "0.#", c) + " Gbit/s"; }
-        if (Math.Round(bitsPerSecond / 1e3, MidpointRounding.AwayFromZero) >= 1000) { return FrameworkNumber.Format(bitsPerSecond / 1e6, "N0", c) + " Mbit/s"; }
-        return FrameworkNumber.Format(bitsPerSecond / 1e3, "N0", c) + " kbit/s";
+        // the unit is chosen after rounding, so 999,999,999 is '1 Gbps', not '1,000 Mbps'
+        if (Math.Round(bitsPerSecond / 1e6, MidpointRounding.AwayFromZero) >= 1000) { return FrameworkNumber.Format(bitsPerSecond / 1e9, "0.#", c) + " Gbps"; }
+        if (Math.Round(bitsPerSecond / 1e3, MidpointRounding.AwayFromZero) >= 1000) { return FrameworkNumber.Format(bitsPerSecond / 1e6, "N0", c) + " Mbps"; }
+        return FrameworkNumber.Format(bitsPerSecond / 1e3, "N0", c) + " kbps";
     }
 
     private static ProbeRun? Measured(ProbeRun? run) => run is { Sent: > 0 } ? run : null;
