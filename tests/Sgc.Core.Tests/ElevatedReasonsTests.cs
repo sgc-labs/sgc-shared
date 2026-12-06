@@ -100,7 +100,7 @@ public sealed class ElevatedReasonsTests
 
     [Theory]
     [InlineData(ElevatedWhy.TorBridgeFound, "tor-bridge-found",
-        "Tor was found on this PC after all, giving people whose internet is censored a private way into it, so nothing was changed.")]
+        "Tor was found on this PC after all, set up to give people whose internet is censored a private way into Tor, so nothing was changed.")]
     [InlineData(ElevatedWhy.TorFoundNotChecked, "tor-found-not-checked",
         "Tor was found on this PC after all, and its settings could not be read or fully checked, so nothing was changed.")]
     public void EachKindOfTorFoundSaysWhatHappenedAndDoesNotSendThePersonBackToTheButton(ElevatedWhy why, string name, string sentence)
@@ -150,7 +150,7 @@ public sealed class ElevatedReasonsTests
     [Fact]
     public void EachKindOfTorFoundHasItsOwnLineInTheRecordForTroubleshooting()
     {
-        Assert.Equal("Tor was found on this PC after all, giving people whose internet is censored a private way into it (tor-bridge-found).", SupportReport.Say(ElevatedWhy.TorBridgeFound));
+        Assert.Equal("Tor was found on this PC after all, set up to give people whose internet is censored a private way into Tor (tor-bridge-found).", SupportReport.Say(ElevatedWhy.TorBridgeFound));
         Assert.Equal("Tor was found on this PC after all, and its settings could not be read or fully checked (tor-found-not-checked).", SupportReport.Say(ElevatedWhy.TorFoundNotChecked));
         Assert.Equal("Tor was set up on this PC and the warning about it was not confirmed (tor-bridge-not-confirmed).", SupportReport.Say(ElevatedWhy.TorBridgeNotConfirmed));
     }

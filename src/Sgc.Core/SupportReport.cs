@@ -189,7 +189,7 @@ public static partial class SupportReport
         ElevatedWhy.Busy => "another change to Puddle Jumper was being made.",
         ElevatedWhy.SettingsNotUsable => "Puddle Jumper's saved settings could not be read.",
         ElevatedWhy.CouldNotCheckPc => "some programs on this PC could not be checked for Tor or other sharing.",
-        ElevatedWhy.TorBridgeFound => "Tor was found on this PC after all, giving people whose internet is censored a private way into it.",
+        ElevatedWhy.TorBridgeFound => "Tor was found on this PC after all, set up to give people whose internet is censored a private way into Tor.",
         ElevatedWhy.TorFoundNotChecked => "Tor was found on this PC after all, and its settings could not be read or fully checked.",
         _ => "a reason this version does not know.",
     };

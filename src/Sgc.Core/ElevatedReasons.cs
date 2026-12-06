@@ -112,7 +112,7 @@ public static class ElevatedReasons
         (ElevatedWhy.CouldNotCheckPc, "could-not-check-pc", "Some programs on this PC could not be checked for Tor or other sharing, so nothing was changed. Restart the PC; if it happens again, save a record for troubleshooting from About.",
             "Nothing was changed. Restart the PC, then try again."),
         // sgc-labs/sgc-shared#37: what happened, and no "Press Set up again": an app that asks again says so itself, and one that does not says what to do in its own words
-        (ElevatedWhy.TorBridgeFound, "tor-bridge-found", "Tor was found on this PC after all, giving people whose internet is censored a private way into it, so nothing was changed.",
+        (ElevatedWhy.TorBridgeFound, "tor-bridge-found", "Tor was found on this PC after all, set up to give people whose internet is censored a private way into Tor, so nothing was changed.",
             "Nothing was changed. Tor was found on this PC after all."),
         (ElevatedWhy.TorFoundNotChecked, "tor-found-not-checked", "Tor was found on this PC after all, and its settings could not be read or fully checked, so nothing was changed.",
             "Nothing was changed. Tor was found on this PC after all."),
