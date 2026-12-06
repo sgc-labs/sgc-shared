@@ -48,19 +48,38 @@ function Get-BinaryText([byte[]]$Bytes) {
 }
 $binary = '(?i)\.(ico|png)$'
 
+# Git's raw output as bytes: no console code page decodes it and no shell expands %VAR% in a
+# file name (sgc-labs/sgc-shared#22). A git that fails stops the check: a file that cannot be
+# read is never passed as empty.
+function Invoke-GitBytes([string[]]$GitArgs, [string]$What) {
+    $psi = New-Object System.Diagnostics.ProcessStartInfo 'git'
+    $psi.Arguments = ($GitArgs | ForEach-Object { '"' + $_ + '"' }) -join ' '   # Windows names hold no '"'
+    $psi.UseShellExecute = $false
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $proc = [Diagnostics.Process]::Start($psi)
+    $err = $proc.StandardError.ReadToEndAsync()
+    $buf = New-Object IO.MemoryStream
+    $proc.StandardOutput.BaseStream.CopyTo($buf)
+    $proc.WaitForExit()
+    if ($proc.ExitCode -ne 0) {
+        Write-Host "Personal-data check: could not read $What ($($err.Result.Trim())), so the check fails." -ForegroundColor Red
+        exit 1
+    }
+    , $buf.ToArray()
+}
+$utf8 = New-Object System.Text.UTF8Encoding $false
+
 # what to scan: name + text
 $items = @()
 if ($Staged) {
-    $names = @(& git diff --cached --name-only --diff-filter=ACMR --ignore-submodules=all)   # a submodule pin is not a file here: its own repository checks its files
+    # NUL-separated and unquoted, so a name with spaces or letters outside ASCII comes back as it is.
+    # A submodule pin is not a file here: its own repository checks its files.
+    $list = Invoke-GitBytes @('-c', 'core.quotepath=off', 'diff', '--cached', '--name-only', '-z', '--diff-filter=ACMR', '--ignore-submodules=all') 'the list of staged files'
+    $names = @($utf8.GetString($list).Split([char]0) | Where-Object { $_ })
     foreach ($n in $names) {
-        if (-not $n) { continue }
-        if ($n -match $binary) {
-            # the staged bytes exactly (PowerShell would decode git's output as text)
-            $tmp = [IO.Path]::GetTempFileName()
-            try { cmd.exe /c "git cat-file blob `":$n`" > `"$tmp`"" | Out-Null; $text = Get-BinaryText ([IO.File]::ReadAllBytes($tmp)) } finally { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
-        } else {
-            $text = (& git show ":$n" 2>$null) -join "`n"           # the staged version, not the working copy
-        }
+        $bytes = Invoke-GitBytes @('cat-file', 'blob', ":$n") "the staged copy of $n"   # the staged version, not the working copy
+        $text = if ($n -match $binary) { Get-BinaryText $bytes } else { $utf8.GetString($bytes) }
         $items += , @($n, $text)
     }
 } else {
