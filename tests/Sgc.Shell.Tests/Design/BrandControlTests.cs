@@ -196,6 +196,44 @@ public sealed class BrandControlTests
         }
     });
 
+    [Theory]
+    [InlineData("Brand.Style.Header")]
+    [InlineData("Brand.Style.Banner")]
+    public void InHighContrastTheBandOfAWindowThatHidesItsTitleLeavesItsNameToWindowsTitleBarAndGetsItBackAfter(string style) => Sta.Run(() =>
+    {
+        // sgc-shared#1: in high contrast the title bar is Windows' own and shows the title, so the band must not say the name a second time
+        using IDisposable colourable = BrandTitleBar.Watch([]);
+        BrandHeader header = new() { Title = "Puddle Jumper", Mark = new Border { Width = 24, Height = 24 } };
+        header.SetResourceReference(FrameworkElement.StyleProperty, style);
+        BrandHeader other = new() { Title = "Puddle Jumper" };   // a window that did not ask to hide its title keeps its band's name
+        Window window = new() { Content = new StackPanel { Children = { header } }, Title = "Puddle Jumper", Width = 300, Height = 200, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -5000, Top = -5000 };
+        Window plain = new() { Content = other, Width = 300, Height = 200, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -5000, Top = -5000 };
+        BrandTheme.Use(window, BrandMode.Dark);
+        try
+        {
+            window.Show();
+            plain.Show();
+            header.ApplyTemplate();
+            TextBlock name = Assert.IsType<TextBlock>(header.Template.FindName("AName", header));
+            (BrandMode mode, bool shown)[] steps = [(BrandMode.Dark, true), (BrandMode.HighContrast, false), (BrandMode.Light, true), (BrandMode.HighContrast, false), (BrandMode.Dark, true)];
+            foreach ((BrandMode mode, bool shown) in steps)
+            {
+                BrandTitleBar.Apply(window, mode, hideTitle: true);
+                BrandTitleBar.Apply(plain, mode);
+                window.UpdateLayout();
+                Assert.Equal(shown, header.ShowName);
+                Assert.Equal(shown ? Visibility.Visible : Visibility.Collapsed, name.Visibility);
+                Assert.True(other.ShowName);
+                Assert.Equal("Puddle Jumper", window.Title);   // the window keeps its title for the taskbar and screen readers
+            }
+        }
+        finally
+        {
+            window.Close();
+            plain.Close();
+        }
+    });
+
     [Fact]
     public void TheHeaderHoldsTheAppsMarkNameAndLinks() => Sta.Run(() =>
     {

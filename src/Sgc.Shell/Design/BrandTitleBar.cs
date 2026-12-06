@@ -75,7 +75,8 @@ public static class BrandTitleBar
     /// <summary>Colours the window's title bar now (or as soon as it has a handle). It does this once: a window that stays open while high contrast is switched on or off calls it again (About and the progress window do).</summary>
     /// <param name="window">The window.</param>
     /// <param name="mode">The set the window wears: high contrast gets Windows' own title bar.</param>
-    /// <param name="hideTitle">True when the window's own <see cref="BrandHeader"/> already says the name, so the title bar's text is drawn in the bar's colour (the window keeps its Title for the taskbar and screen readers).</param>
+    /// <param name="hideTitle">True when the window's own <see cref="BrandHeader"/> already says the name, so the title bar's text is drawn in the bar's colour (the window keeps its Title for the taskbar and screen readers).
+    /// In high contrast, where Windows draws the title bar and its title, the band leaves its name out instead, and shows it again when the brand's bar comes back.</param>
     public static void Apply(Window window, BrandMode mode, bool hideTitle = false) => Apply(window, () => mode, hideTitle);
 
     /// <summary>
@@ -99,9 +100,23 @@ public static class BrandTitleBar
             _ = Dwm(handle, CaptionColor, brand ? Surface : ColorDefault);
             _ = Dwm(handle, TextColor, brand ? (hideTitle ? Surface : Text) : ColorDefault);
             _ = Dwm(handle, BorderColor, brand ? Edge : ColorDefault);
+            if (hideTitle) { ShowBandNames(window, brand); }
         }
         if (new WindowInteropHelper(window).Handle != IntPtr.Zero) { Set(); }
         else { window.SourceInitialized += (_, _) => Set(); }
+    }
+
+    /// <summary>
+    /// In high contrast the title bar is Windows' own and shows the window's title, which is the name, so a band in the window that says the name leaves it out
+    /// until the brand's title bar comes back (sgc-shared#1, as sgc-labs/Chappaai#249 did before Windows 11). The window keeps its Title for the taskbar and screen readers.
+    /// </summary>
+    private static void ShowBandNames(DependencyObject root, bool show)
+    {
+        foreach (object child in LogicalTreeHelper.GetChildren(root))
+        {
+            if (child is BrandHeader header) { header.SetCurrentValue(BrandHeader.ShowNameProperty, show); }
+            if (child is DependencyObject next) { ShowBandNames(next, show); }
+        }
     }
 
     private static int Dwm(IntPtr window, int attribute, int value)
