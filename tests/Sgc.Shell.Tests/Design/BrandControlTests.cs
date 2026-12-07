@@ -252,6 +252,39 @@ public sealed class BrandControlTests
         }
     });
 
+    [Fact]
+    public void AWindowWhoseBandShowsTheMarkHasNoSmallIconOrTitleDrawnInItsTitleBarExceptInHighContrast() => Sta.Run(() =>
+    {
+        // sgc-labs/PuddleJumper#104: Windows' small icon sat right above the band's larger mark
+        List<(IntPtr Window, int Attribute, int Value, int Result)> set = [];
+        using IDisposable colourable = BrandTitleBar.Watch(set);
+        Window window = new() { Title = "Puddle Jumper", Width = 100, Height = 100, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -5000, Top = -5000 };
+        Window plain = new() { Title = "Settings", Width = 100, Height = 100, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -5000, Top = -5000 };
+        try
+        {
+            window.Show();
+            plain.Show();
+            IntPtr handle = new System.Windows.Interop.WindowInteropHelper(window).Handle;
+            IntPtr plainHandle = new System.Windows.Interop.WindowInteropHelper(plain).Handle;
+            (BrandMode mode, int flags)[] steps = [(BrandMode.Dark, BrandTitleBar.NoCaptionNoIcon), (BrandMode.HighContrast, 0), (BrandMode.Light, BrandTitleBar.NoCaptionNoIcon)];
+            foreach ((BrandMode mode, int flags) in steps)
+            {
+                BrandTitleBar.Apply(window, mode, hideTitle: true);
+                BrandTitleBar.Apply(plain, mode);
+                (IntPtr _, int _, int value, int result) = set.Last(s => s.Window == handle && s.Attribute == BrandTitleBar.AttributeNonClientFlags);
+                Assert.Equal(flags, value);
+                Assert.Equal(0, result);   // Windows took it
+                Assert.DoesNotContain(set, s => s.Window == plainHandle && s.Attribute == BrandTitleBar.AttributeNonClientFlags);   // a window with no band keeps its icon and title
+                Assert.Equal("Puddle Jumper", window.Title);   // the taskbar, Alt+Tab and screen readers still have it
+            }
+        }
+        finally
+        {
+            window.Close();
+            plain.Close();
+        }
+    });
+
     [Theory]
     [InlineData(19045, true)]    // Windows 10 22H2
     [InlineData(19041, true)]    // Windows 10 version 2004, the first with Windows' own dark title bar
