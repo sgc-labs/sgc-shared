@@ -85,7 +85,7 @@ public sealed class ElevatedProgressModelTests
         Assert.Equal("It may be only part done. Check Puddle Jumper, then try again.", OnShow(ElevatedLauncher.LostTouch, false));
         Assert.Equal("Nothing was changed. Install Puddle Jumper again.", OnShow(ElevatedReasons.Say(ElevatedWhy.ProgramNotAsBuilt), true, ElevatedWhy.ProgramNotAsBuilt));
         Assert.Equal("Nothing was changed. Install Puddle Jumper again.", OnShow(ElevatedReasons.Say(ElevatedWhy.ListsMissing), true, ElevatedWhy.ListsMissing));
-        Assert.Equal("Nothing was changed. This app cannot work with Windows' administrator protection.", OnShow(ElevatedLauncher.AdministratorProtection, true));
+        Assert.Equal("Nothing was changed. This change cannot be made with Windows' Administrator protection on.", OnShow(ElevatedLauncher.AdministratorProtection, true));
         // a refusal whose undo did not all go back is not told "nothing was changed"
         Assert.Equal(ElevatedProgressModel.PartDoneLine, OnShow(ElevatedReasons.Say(ElevatedWhy.ProgramNotAsBuilt), false, ElevatedWhy.ProgramNotAsBuilt));
     }

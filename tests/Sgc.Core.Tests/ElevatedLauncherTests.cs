@@ -493,8 +493,9 @@ public sealed class ElevatedLauncherTests
         Assert.Contains("installed with its installer", ElevatedLauncher.NotProtected, StringComparison.Ordinal);
         Assert.Contains("open that copy instead", ElevatedLauncher.NotProtectedButInstalled, StringComparison.Ordinal);
         Assert.Contains("Sign in to an administrator account", ElevatedLauncher.NeedsAdministrator, StringComparison.Ordinal);
-        Assert.Contains("Windows' administrator protection", ElevatedLauncher.AdministratorProtection, StringComparison.Ordinal);   // the name Windows Security gives it, to look up
-        Assert.Contains("Nothing was changed.", ElevatedLauncher.AdministratorProtection, StringComparison.Ordinal);
+        Assert.Contains("Windows' Administrator protection setting", ElevatedLauncher.AdministratorProtection, StringComparison.Ordinal);   // the name Windows Security gives it, read as a setting, to look up
+        Assert.Contains("keeps running", ElevatedLauncher.AdministratorProtection, StringComparison.Ordinal);   // only this change is refused: sharing that runs is not stopped
+        Assert.Contains("Nothing was changed", ElevatedLauncher.AdministratorProtection, StringComparison.Ordinal);
         foreach (string never in new[] { "turn", "switch", "off", "disable", "try again", "account", "yet" })   // no advice to weaken the PC, nothing that cannot work, and no promise of support not decided
         {
             Assert.DoesNotContain(never, ElevatedLauncher.AdministratorProtection, StringComparison.OrdinalIgnoreCase);

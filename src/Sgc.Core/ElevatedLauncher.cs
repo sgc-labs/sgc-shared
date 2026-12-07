@@ -161,10 +161,10 @@ public static class ElevatedLauncher
 
     /// <summary>
     /// Said when Windows' administrator protection is on (sgc-labs/PuddleJumper#5): approval would run the change as a separate account Windows keeps for it, which the app
-    /// refuses, so the person would type their password for nothing. It does not send anyone to turn a security setting off. "Administrator protection" is the name
-    /// Windows Security gives it, so it can be looked up.
+    /// refuses, so the person would type their password for nothing. It does not send anyone to turn a security setting off, and it says that only this change is refused
+    /// (what already runs, such as sharing, carries on). "Administrator protection" is the name Windows Security gives it, capital A and all, so it reads as a setting and can be looked up.
     /// </summary>
-    public const string AdministratorProtection = "This app cannot make changes to this PC while Windows' administrator protection is on. Nothing was changed.";
+    public const string AdministratorProtection = "This app cannot make this change on a PC where Windows' Administrator protection setting is on. Nothing was changed, and anything already running keeps running.";
 
     /// <summary>Said when the part of the app that makes changes did not connect or answer.</summary>
     public const string NoAnswer = "Windows' permission step did not finish, so nothing was changed. Try again.";
