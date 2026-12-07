@@ -252,6 +252,43 @@ public sealed class BrandControlTests
         }
     });
 
+    [Theory]
+    [InlineData(19045, true)]    // Windows 10 22H2
+    [InlineData(19041, true)]    // Windows 10 version 2004, the first with Windows' own dark title bar
+    [InlineData(18363, false)]   // Windows 10 version 1909: left as it is
+    public void OnWindows10TheTitleBarIsWindowsOwnDarkOneAndIsNotColoured(int build, bool darkens) => Sta.Run(() =>
+    {
+        // sgc-labs/sgc-shared#40: Windows 10 takes no caption colours, so its title bar was white above the dark band in light and dark mode alike
+        List<(IntPtr Window, int Attribute, int Value, int Result)> set = [];
+        using IDisposable windows10 = BrandTitleBar.Pretend(build, set);
+        Assert.False(BrandTitleBar.IsSupported);   // still no colours: the band leaves the name to Windows' title bar
+        Window window = new() { Title = "Puddle Jumper", Width = 100, Height = 100, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -5000, Top = -5000 };
+        try
+        {
+            window.Show();
+            IntPtr handle = new System.Windows.Interop.WindowInteropHelper(window).Handle;
+            (BrandMode mode, int dark)[] steps = [(BrandMode.Light, 1), (BrandMode.Dark, 1), (BrandMode.HighContrast, 0), (BrandMode.Dark, 1)];
+            foreach ((BrandMode mode, int dark) in steps)
+            {
+                set.Clear();
+                BrandTitleBar.Apply(window, mode, hideTitle: true);
+                if (!darkens)
+                {
+                    Assert.Empty(set);
+                    continue;
+                }
+
+                (IntPtr Window, int Attribute, int Value, int Result) only = Assert.Single(set);   // dark or Windows' own, and nothing else
+                Assert.Equal((handle, BrandTitleBar.AttributeUseImmersiveDarkMode, dark), (only.Window, only.Attribute, only.Value));
+                Assert.Equal(0, only.Result);   // Windows took it (this PC's Windows is newer, and takes the attribute too)
+            }
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
     private static IEnumerable<T> Below<T>(DependencyObject root) where T : DependencyObject
     {
         for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)

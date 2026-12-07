@@ -8,8 +8,9 @@ namespace Sgc.Shell.Design;
 
 /// <summary>
 /// Colours a window's own title bar the brand's dark surface, so it and the <see cref="BrandHeader"/> under it read as one band (Windows 11, build
-/// 22000 and later; on anything older, or in high contrast, nothing changes and the title bar is Windows' own). The title bar keeps Windows' buttons,
-/// keyboard handling and screen reader behaviour: only its colours are set.
+/// 22000 and later). Windows 10 from version 2004 (build 19041) cannot take those colours but has Windows' own dark title bar, which is used instead, in
+/// light and dark mode alike as the band is dark in both (sgc-labs/sgc-shared#40); older Windows is left as it is. In high contrast the title bar is
+/// Windows' own. The title bar keeps Windows' buttons, keyboard handling and screen reader behaviour: only its colours are set.
 /// </summary>
 public static class BrandTitleBar
 {
@@ -19,6 +20,7 @@ public static class BrandTitleBar
     private const int TextColor = 36;
     private const int ColorDefault = -1;
     private const int FirstBuildWithCaptionColours = 22000;
+    private const int FirstBuildWithDarkTitleBar = 19041;   // Windows 10 version 2004: attribute 20 (earlier builds used 19, and are long out of support)
 
     /// <summary>The title bar's colour, as the brand surface <c>#1E2227</c> in the order Windows wants (blue, green, red).</summary>
     internal const int Surface = 0x27221E;
@@ -30,30 +32,32 @@ public static class BrandTitleBar
     internal const int Edge = 0x37302B;
 
     /// <summary>Whether this Windows can colour a title bar.</summary>
-    public static bool IsSupported => s_supported ?? Environment.OSVersion.Version.Build >= FirstBuildWithCaptionColours;
+    public static bool IsSupported => Build >= FirstBuildWithCaptionColours;
 
-    /// <summary>For the tests: whether this Windows is taken to colour a title bar, whatever the build, and who is told each attribute set (on this thread).</summary>
+    /// <summary>Whether this Windows can at least give a window its own dark title bar (Windows 10 version 2004 and later).</summary>
+    internal static bool CanDarken => Build >= FirstBuildWithDarkTitleBar;
+
+    private static int Build => s_build ?? Environment.OSVersion.Version.Build;
+
+    /// <summary>For the tests: the Windows build this thread is taken to run on, whatever the real one.</summary>
     [ThreadStatic]
-    private static bool? s_supported;
+    private static int? s_build;
 
     [ThreadStatic]
     private static List<(IntPtr Window, int Attribute, int Value, int Result)>? s_set;
 
     /// <summary>Records every title bar attribute set on this thread, and takes the title bar as colourable on any build, until the returned object is disposed.</summary>
-    internal static IDisposable Watch(List<(IntPtr Window, int Attribute, int Value, int Result)> into)
-    {
-        ArgumentNullException.ThrowIfNull(into);
-        (bool? supported, List<(IntPtr, int, int, int)>? set) = (s_supported, s_set);
-        (s_supported, s_set) = (true, into);
-        return new Undo(() => (s_supported, s_set) = (supported, set));
-    }
+    internal static IDisposable Watch(List<(IntPtr Window, int Attribute, int Value, int Result)> into) => Pretend(FirstBuildWithCaptionColours, into);
 
-    /// <summary>For the tests: takes this Windows as one that cannot colour a title bar (Windows 10), on this thread, until the returned object is disposed.</summary>
-    internal static IDisposable PretendOlderWindows()
+    /// <summary>For the tests: takes this Windows as Windows 10 22H2 (build 19045), which cannot colour a title bar but can darken it, on this thread, until the returned object is disposed.</summary>
+    internal static IDisposable PretendOlderWindows(List<(IntPtr Window, int Attribute, int Value, int Result)>? into = null) => Pretend(19045, into);
+
+    /// <summary>For the tests: takes this Windows as the given build, and records what is set into <paramref name="into"/> when one is given, on this thread, until the returned object is disposed.</summary>
+    internal static IDisposable Pretend(int build, List<(IntPtr Window, int Attribute, int Value, int Result)>? into = null)
     {
-        bool? supported = s_supported;
-        s_supported = false;
-        return new Undo(() => s_supported = supported);
+        (int? was, List<(IntPtr, int, int, int)>? set) = (s_build, s_set);
+        (s_build, s_set) = (build, into ?? s_set);
+        return new Undo(() => (s_build, s_set) = (was, set));
     }
 
     internal const int AttributeUseImmersiveDarkMode = UseImmersiveDarkMode;
@@ -90,13 +94,15 @@ public static class BrandTitleBar
     {
         ArgumentNullException.ThrowIfNull(window);
         ArgumentNullException.ThrowIfNull(mode);
-        if (!IsSupported) { return; }
+        bool colours = IsSupported;
+        if (!colours && !CanDarken) { return; }
         void Set()
         {
             IntPtr handle = new WindowInteropHelper(window).Handle;
             if (handle == IntPtr.Zero) { return; }
             bool brand = mode() != BrandMode.HighContrast;
             _ = Dwm(handle, UseImmersiveDarkMode, brand ? 1 : 0);
+            if (!colours) { return; }   // Windows 10: Windows' own dark title bar, which shows the title (the band leaves the name to it, see BrandHeader.ShowName)
             _ = Dwm(handle, CaptionColor, brand ? Surface : ColorDefault);
             _ = Dwm(handle, TextColor, brand ? (hideTitle ? Surface : Text) : ColorDefault);
             _ = Dwm(handle, BorderColor, brand ? Edge : ColorDefault);
