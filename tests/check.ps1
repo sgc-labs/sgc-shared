@@ -298,11 +298,12 @@ if ($Pack) {
         if ($built) {
             $run = @(& $dotnet run -c Release --project (Join-Path $repo 'tools\PjPack') -- pack --publish "$tmp\publish" --out "$tmp\releases" 2>&1 | ForEach-Object { [string]$_ })
             $packed = ($LASTEXITCODE -eq 0)
-            $msi = Join-Path $tmp 'releases\PuddleJumper-win.msi'
+            $msi = Get-ChildItem -LiteralPath (Join-Path $tmp 'releases') -Filter 'PuddleJumper-*-win.msi' -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName   # the version is in the name (sgc-labs/PuddleJumper#87)
             Say $packed ('pack and inspect: ' + $(if ($packed) { ($run | Where-Object { $_ -match 'The release is as the design needs' } | Select-Object -First 1) } else { (($run | Where-Object { $_ -match '^(Problem|Not packed|vpk ended)' }) -join ' | ') }))
-            if ($packed -and (Test-Path -LiteralPath $msi)) {
+            if ($packed -and $msi) {
                 $mb = [math]::Round((Get-Item -LiteralPath $msi).Length / 1MB, 1)
-                Say $true "installer: PuddleJumper-win.msi, $mb MB (Setup.exe is deleted, never published)"
+                Say $true "installer: $(Split-Path -Leaf $msi), $mb MB (Setup.exe is deleted, never published)"
+                Say (-not (Test-Path -LiteralPath (Join-Path $tmp 'releases\PuddleJumper-win.msi'))) 'only the MSI with its version in its name is left'
                 Say (-not (Test-Path -LiteralPath (Join-Path $tmp 'releases\PuddleJumper-win-Setup.exe'))) 'Setup.exe is not left in the release folder'
             }
         }
