@@ -24,8 +24,7 @@ public static class TrayIconPainter
     internal const double DiscRadius = 4.4;
 
     private const double ShapeRadius = 3.1;
-    private const double RingWidth = 1.15;
-    private const double HighContrastRingWidth = 1.6;   // in high contrast the ring must read as one solid line of the text colour, not a thin grey blur at 16 pixels
+    private const double RingWidth = 1.6;   // wide enough to read as one solid line at 16 pixels, not a thin grey blur (sgc-labs/PuddleJumper#103), in every look
     private const int Samples = 8;
 
     /// <summary>The colour of the badge's mark for a level.</summary>
@@ -34,7 +33,7 @@ public static class TrayIconPainter
         SummaryLevel.Good => Color.FromRgb(0x2E, 0x9E, 0x5B),
         SummaryLevel.Warning => Color.FromRgb(0xE0, 0x9A, 0x10),
         SummaryLevel.Problem => Color.FromRgb(0xD0, 0x3B, 0x3B),
-        _ => Color.FromRgb(0x8A, 0x8A, 0x8A),
+        _ => Color.FromRgb(0x5F, 0x5F, 0x5F),   // dark enough on the white disc (over 6 to 1) for a light taskbar, where the disc does not stand out (sgc-labs/PuddleJumper#103)
     };
 
     /// <summary>
@@ -65,7 +64,6 @@ public static class TrayIconPainter
         Color disc = look.HighContrast ? look.Window : Colors.White;
         Color ink = look.HighContrast ? look.Text : DotColour(level);
         double scale = 16.0 / size;
-        double ring = look.HighContrast ? HighContrastRingWidth : RingWidth;
         for (int y = 0; y < size; y++)
         {
             for (int x = 0; x < size; x++)
@@ -79,7 +77,7 @@ public static class TrayIconPainter
                         double gx = (x + ((i + 0.5) / Samples)) * scale - BadgeCentre;
                         double gy = (y + ((j + 0.5) / Samples)) * scale - BadgeCentre;
                         if ((gx * gx) + (gy * gy) <= DiscRadius * DiscRadius) { hitsDisc++; }
-                        if (InShape(level, gx, gy, ring)) { hitsShape++; }
+                        if (InShape(level, gx, gy, RingWidth)) { hitsShape++; }
                     }
                 }
                 int at = (y * size + x) * 4;
