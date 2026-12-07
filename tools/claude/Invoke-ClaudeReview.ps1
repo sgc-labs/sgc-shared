@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 SGC Labs contributors
+
 <#
 .SYNOPSIS
 Has Claude (Opus, paid from the plan's API credits) review the commits since a base, read-only (#11).

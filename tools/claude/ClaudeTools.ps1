@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 SGC Labs contributors
 # Shared helpers for the Claude API tools (#11). Dot-source this file; it defines functions only.
 #
 # Where things live: $HOME\.sgc-labs, not AppData. A packaged host (the Claude desktop app)

@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 SGC Labs contributors
+
 <#
 .SYNOPSIS
 Has a fenced-in Claude coding worker (paid from the plan's API credits) work on one issue (#11).

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 SGC Labs contributors
 # Runs the Puddle Jumper core tests (or those of the project named), including the administrator-only ones, inside a throwaway Windows container (Docker in
 # Windows-container mode, Hyper-V isolation), so the real registry and folder code runs somewhere that is not this PC.
 # Needs: Docker Desktop switched to Windows containers, and mcr.microsoft.com/windows/servercore:ltsc2022 pulled.

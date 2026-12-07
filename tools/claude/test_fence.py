@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 SGC Labs contributors
 """Tests for the coding worker's fence (worker.py): the hook on the file tools, and the git tool's own
 checks, one case for each hole the two security reviews of #11 found (5 Dec 2026), plus what must
 still work. Run with the tools' own Python:

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 SGC Labs contributors
 """A fenced-in coding worker on the Claude Agent SDK, paid from the API credits (#11).
 
 Run by Invoke-ClaudeWorker.ps1, which makes a fresh git worktree for the job, puts the key in

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 SGC Labs contributors
 """A read-only Opus review of the changes since a base commit, paid from the API credits (#11).
 
 Run by Invoke-ClaudeReview.ps1, which puts the key in ANTHROPIC_API_KEY for this process only.

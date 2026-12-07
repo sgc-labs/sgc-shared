@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 SGC Labs contributors
 """Half-price bulk jobs on the Message Batches API, paid from the API credits (#11).
 
 Run by Invoke-ClaudeBulk.ps1, which puts the key in ANTHROPIC_API_KEY for this process only.

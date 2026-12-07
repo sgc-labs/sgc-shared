@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 SGC Labs contributors
+
 <#
 .SYNOPSIS
 Sends a half-price batch job to Claude (paid from the plan's API credits), or reads one back (#11).
