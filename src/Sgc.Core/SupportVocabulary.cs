@@ -118,6 +118,12 @@ public enum SupportStep
 
     /// <summary>"Removing the old sharing program".</summary>
     RemoveOldProgram,
+
+    /// <summary>"Keeping it off your home network": the firewall rule that stops the sharing program sending to the home network (sgc-labs/PuddleJumper#107). New at the end: the numbers of the others never change.</summary>
+    MakeHomeNetworkBlock,
+
+    /// <summary>"Removing its home network block".</summary>
+    RemoveHomeNetworkBlock,
 }
 
 /// <summary>What kind of failure a step had: the kind of exception, never its message (which can hold a path, a name or an address).</summary>
@@ -279,6 +285,8 @@ public static class SupportVocabulary
         ["Looking at the sharing program"] = SupportStep.CheckProgram,
         ["Replacing the sharing program"] = SupportStep.SwapProgram,
         ["Removing the old sharing program"] = SupportStep.RemoveOldProgram,
+        ["Keeping it off your home network"] = SupportStep.MakeHomeNetworkBlock,
+        ["Removing its home network block"] = SupportStep.RemoveHomeNetworkBlock,
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     private static readonly FrozenDictionary<string, SupportOutcome> Outcomes = new Dictionary<string, SupportOutcome>(StringComparer.Ordinal)
