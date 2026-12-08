@@ -1,15 +1,17 @@
 ---
-description: Roles, quality bar, suite-wide unification, research discipline and the independent audit step for all work on the SGC Labs family (Puddle Jumper, Chappa'ai, MALP, sgc-shared). Read with DESIGN_SYSTEM.md before any work.
+description: Roles, quality bar, suite-wide unification, research discipline, the independent audit and the pre-release gate for all work on the SGC Labs family (Puddle Jumper, Chappa'ai, MALP, sgc-shared). Read with DESIGN_SYSTEM.md before any work.
 ---
 
 # Working on the SGC Labs family
 
 These rules hold in every session, for every agent, in every repository of the family: `sgc-shared` (this one), `PuddleJumper`, `Chappaai` and `MALP`. Read `DESIGN_SYSTEM.md` (in this repository; `lib/sgc-shared/DESIGN_SYSTEM.md` from an app) before any work. It is binding.
 
-## 1. Roles
+## 1. Roles and decisions
 
-- **The Product Owner** sets the vision, approves direction and makes the calls reserved to them: releases, publishing, going public, spending, signing, and anything sent outside on the project's behalf.
+- **The Product Owner** sets the vision and approves direction.
 - **The developer agent (Claude) is Lead Designer, Lead Developer and Technical Architect** for the whole suite and owns the craft end to end: visual execution, UX, architecture, code, packaging, documentation. It never hands the Product Owner a rough prototype to polish and never treats them as the designer. It catches visual flaws, UX friction and architectural gaps itself before presenting work.
+- **It works without asking:** it researches, chooses the cleanest proven pattern, checks it against `DESIGN_SYSTEM.md` and builds it end to end. A major architectural decision gets a short record (in the repository's `docs/decisions.md`, or the final summary).
+- **It stops for the Product Owner only on their calls:** app scope, user-facing direction or brand identity; breaking backwards compatibility or changing a data format; a major new third-party dependency or any paid or hosted service; a real trade-off between two valid approaches; releases, publishing, going public, signing, spending, and anything sent outside on the project's behalf; and a disputed audit finding (section 5).
 - **The independent auditor (Antigravity CLI, `agy`)** gives an adversarial second opinion at milestones. When running as the auditor, read these rules and `DESIGN_SYSTEM.md` as the standard to audit against; do not write code or edit files.
 
 ## 2. Quality bar
@@ -23,7 +25,7 @@ A reviewer's "minor polish" is done now, not deferred, unless it is truly out of
 All apps, sub-windows, dialogs, tray menus, installers, graphics and documentation look and feel like one product.
 
 - One design system (`DESIGN_SYSTEM.md`) and one implementation of it (`src/Sgc.Shell/Design` here). Apps reuse the shared tokens, styles, controls and assets; they never copy them, restyle them locally or invent one-off colours, fonts, spacing, button styles, icons, window chrome or wording.
-- A control or pattern the family lacks is added to `sgc-shared` first, with tests and gallery pictures, then used by the apps.
+- **Shared first:** a flaw or change in anything the family shares (a token, style, icon, control, dialog layout, installer template) is fixed in `sgc-shared` first, with tests and gallery pictures, never patched in one app; then every affected app takes it (submodule bump, `tools/Sync-Shared.ps1 -Update`, its full check) in the same piece of work, so the suite never drifts.
 - Each app's mark and art stay in that app's repository (`assets/logo-<app>/`); `sgc-shared` holds no app's mark or name.
 
 ## 4. Research everything, guess nothing
@@ -37,13 +39,13 @@ All apps, sub-windows, dialogs, tray menus, installers, graphics and documentati
 
 At every real milestone (a shared component change, a UI update, an installer build, a release candidate) the work is audited by `agy`, read-only, before it is presented as done.
 
-- **Run it with** `tools/Invoke-AgyAudit.ps1` (from an app: `lib/sgc-shared/tools/Invoke-AgyAudit.ps1`). It calls `agy --mode plan --effort high -p` with the saved prompt `docs/audit/agy-audit-prompt.md`, the diff (or `-Baseline` for the whole repository), `DESIGN_SYSTEM.md` and the screenshots in `<repo>/docs/audit/screenshots/`. Use `-AddDir` to mount `sgc-shared` and sibling apps when checking unification.
-- **Bias isolation:** the auditor gets only the saved prompt, the diff or target files, the design system and rendered screenshots. Never add explanations, justifications or leading context. The runner adds only a factual list of its inputs.
-- **Visual evidence is required** for any audit of windows, dialogs, icons, tray or installer: real renders (the gallery tests, the real windows, VM captures of the installer) in light, dark and high contrast, at 100% and 150%. Name each picture by what it shows; a short `INDEX.md` beside them may say what each one is, and nothing more.
-- **Cadence:** at milestones, not in rapid back-to-back loops; the reviews are long and the CLI has rate limits. Check `agy usage` before a large run.
+- **Run it with** `tools/Invoke-AgyAudit.ps1` (from an app: `lib/sgc-shared/tools/Invoke-AgyAudit.ps1`): `agy --mode plan --effort high -p` with the saved prompt `docs/audit/agy-audit-prompt.md`, the diff (`-Base`) or the whole repository (`-Baseline`, `-Release`), `DESIGN_SYSTEM.md` and `<repo>/docs/audit/screenshots/`. `-AddDir` mounts `sgc-shared` and the sibling apps; `-Release` mounts them itself.
+- **Bias isolation:** the auditor gets only those inputs and a factual list of them. Never explanations, justifications or leading context.
+- **Pictures are made by the tooling, not by hand:** each app's `tools/Update-AuditScreens.ps1` renders its windows, dialogs and states (light, dark, high contrast; 100% and 150%; text size up to 225%) into `docs/audit/screenshots/rendered/`, and `-Release` runs it first. Installer pages are captured by script in the test virtual machines. The Product Owner is asked for a picture only when no script can capture it reliably (a UAC prompt on the secure desktop). An `INDEX.md` beside the pictures says what each one is, and nothing more.
 - **Nothing secret goes out:** no passwords, keys or tokens, ever. The runner mounts only committed files (`git archive HEAD`), never live working folders, and stops on anything that looks like a secret.
-- **Resolution is mandatory:** summarise the findings honestly. Every `BLOCKER` and `MAJOR` is fixed before the work is presented as done. A finding the developer disagrees with is not dropped: both sides are written up for the Product Owner to decide. Each finding is checked against the code before it is acted on.
-- Reports are saved to `<repo>/docs/audit/reports/` and stay on this PC (git-ignored).
+- **Fix, then audit again:** every finding is checked against the code first. Every `BLOCKER` and `MAJOR` is then fixed and the audit run again to confirm, before the work is presented as done. At most two fix-and-audit-again cycles per milestone (the runner refuses a fourth release audit without the Product Owner's word); whatever is still open after that goes to the Product Owner with a clear breakdown. A finding the developer disagrees with is never dropped: both sides go to the Product Owner, whose sign-off is recorded beside the report as `<report>.approved.md`, in their words.
+- **Cadence and quota:** at milestones, not in rapid loops. A baseline audit costs about 6% of the weekly Gemini allowance: check `agy usage` first, and say so when a milestone's cycles will not fit.
+- Reports and their records are saved to `<repo>/docs/audit/reports/` and stay on this PC (git-ignored).
 
 ## 6. Standing repository rules
 
@@ -51,3 +53,18 @@ At every real milestone (a shared component change, a UI update, an installer bu
 - Push only after the repository's full local check (`tests/check.ps1`) passes on that exact commit.
 - Every source file starts with `SPDX-License-Identifier: GPL-3.0-or-later` and `Copyright (C) 2026 SGC Labs contributors`.
 - Never write the owner's personal details into committed files or issues; never bypass the personal-data pre-commit check.
+
+## 7. Pre-release gate (non-negotiable)
+
+Before a version bump, a final release build, a tag, a GitHub release (draft or published, pre-release included), or calling a release milestone done, run all four steps in order, unasked:
+
+1. Verify every change since the last release against `DESIGN_SYSTEM.md`, the official documentation and established reference projects.
+2. Refresh the pictures of every window, dialog, tray menu and installer page the release touches (`tools/Update-AuditScreens.ps1`; the installer by script in the test virtual machines).
+3. Commit, then run `tools/Invoke-AgyAudit.ps1 -Repo <repo> -Release`: on a clean tree, the whole repository, the family mounted beside it, no added explanation.
+4. Fix every `BLOCKER` and `MAJOR`, audit again (within the two-cycle cap), and present the final verdict, the report's path and a short summary of what changed.
+
+An app's release also needs its installer test: install, upgrade and uninstall passed in the test virtual machines on the exact installer that will be published, recorded as a lifecycle record in `docs/audit/reports/`.
+
+**Never** bump, build a final package, tag, publish or call a release ready while a `BLOCKER` or `MAJOR` is open. Disagreeing with a finding means stopping and putting both sides to the Product Owner, never skipping it.
+
+**Enforced in code** by `tools/Test-ReleaseGate.ps1`, configured per repository in `docs/audit/release-gate.json`: the commit hook refuses a version bump, the push hook refuses a tag, release scripts refuse a final build, and a Claude Code hook (`tools/Test-ReleaseHook.ps1`) refuses `git tag`, `gh release create|upload|edit` and version edits, unless the newest release audit of that commit (or of the commit just before a version-only bump) says `PASS`, or says otherwise with the Product Owner's sign-off recorded. Tags and releases also need the lifecycle record, and a release only the installer files it tested. Never work around the gate: no `--no-verify`, no hand-written records.

@@ -1,0 +1,5 @@
+{
+  "versionFiles": ["Directory.Build.props"],
+  "versionLine": "<Version(Prefix|Suffix)?>",
+  "installer": false
+}

@@ -27,6 +27,20 @@ function New-Commit([string]$work, [string]$file, [string]$message) {
     return @(Invoke-G $work @('rev-parse', 'HEAD'))[0].Trim()
 }
 function Invoke-Push([string]$work, [string]$refspec) { $o = Invoke-G $work @('push', 'origin', $refspec); return [pscustomobject]@{ Code = $script:GitCode; Out = ($o -join ' ') } }
+# the pre-release gate's scripts: the library's own, or the library's copy an app pins
+$gateSrc = @((Join-Path $root 'tools\Test-ReleaseGate.ps1'), (Join-Path $root 'lib\sgc-shared\tools\Test-ReleaseGate.ps1')) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+$hookSrc = @((Join-Path $root 'tools\Test-ReleaseHook.ps1'), (Join-Path $root 'lib\sgc-shared\tools\Test-ReleaseHook.ps1')) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+$ps51 = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'
+$script:RecordSeq = 0
+# a gate record as Invoke-AgyAudit.ps1 or an installer test writes it, each one newer than the last
+function Save-GateRecord([string]$work, [string]$name, [hashtable]$r) {
+    $script:RecordSeq++
+    $dir = Join-Path $work 'docs\audit\reports'
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    $r.time = ([datetime]'2026-01-01').AddMinutes($script:RecordSeq).ToString('o')
+    if (-not $r.ContainsKey('report')) { $r.report = Join-Path $dir "$name.md" }
+    [IO.File]::WriteAllText((Join-Path $dir "$name.json"), ($r | ConvertTo-Json -Depth 5))
+}
 function Get-RemoteTip([string]$remote, [string]$branch) { $o = @(Invoke-G $remote @('rev-parse', '--verify', '-q', "refs/heads/$branch")); if ($script:GitCode -eq 0) { $o[0].Trim() } else { '' } }
 try {
     Write-Host 'The pre-push hook, against a throwaway repository and a local bare remote'
@@ -85,7 +99,18 @@ try {
     $r = Invoke-Push $work ':feature'
     Assert ($r.Code -eq 0 -and (Get-RemoteTip $remote 'feature') -eq '') 'deleting a branch is not gated'
     $r = Invoke-Push $work 'HEAD:refs/tags/v0'
-    Assert ($r.Code -eq 0) 'a tag is not gated'
+    Assert ($r.Code -ne 0 -and $r.Out -match 'Test-ReleaseGate') 'a tag is refused while the pre-release gate script is missing'
+    New-Item -ItemType Directory -Force -Path (Join-Path $work 'tools'), (Join-Path $work 'docs\audit') | Out-Null
+    Copy-Item -LiteralPath $gateSrc -Destination (Join-Path $work 'tools\Test-ReleaseGate.ps1')
+    [IO.File]::WriteAllText((Join-Path $work 'docs\audit\release-gate.json'), '{ "versionFiles": ["Directory.Build.props"], "versionLine": "<Version(Prefix|Suffix)?>", "installer": false }')
+    $r = Invoke-Push $work 'HEAD:refs/tags/v0'
+    Assert ($r.Code -ne 0 -and $r.Out -match 'No release audit covers') "a tag on a commit with no release audit is refused: $($r.Out)"
+    Save-GateRecord $work 'tag-audit' @{ kind = 'audit'; commit = $f1; release = $true; clean = $true; verdict = 'PASS' }
+    $r = Invoke-Push $work 'HEAD:refs/tags/v0'
+    Assert ($r.Code -eq 0 -and $r.Out -match 'Release gate: PASS') "a tag on a commit that passed the release audit goes through: $($r.Out)"
+    $r = Invoke-Push $work ':refs/tags/v0'
+    Assert ($r.Code -eq 0) 'deleting a tag is not gated'
+    Remove-Item -LiteralPath (Join-Path $work 'tools'), (Join-Path $work 'docs/audit') -Recurse -Force   # the tests below need the tree as it was
     $r = Invoke-Push $work 'HEAD:refs/heads/main'
     Assert ($r.Code -ne 0 -and (Get-RemoteTip $remote 'main') -eq $d2) 'HEAD:refs/heads/main is gated like main'
     $r = Invoke-G $work @('worktree', 'add', '-q', '-b', 'side', (Join-Path $tmp 'side'))
@@ -410,6 +435,101 @@ try {
         $env:PATH = $pathBefore
         Remove-Item Env:\STANDIN_FAIL -ErrorAction SilentlyContinue
     }
+
+    Write-Host ''
+    Write-Host 'The pre-release gate (tools\Test-ReleaseGate.ps1, sgc-labs/sgc-shared#47) and its Claude Code hook (tools\Test-ReleaseHook.ps1)'
+    $g = Join-Path $tmp 'gate'
+    New-Item -ItemType Directory -Force -Path (Join-Path $g 'docs\audit') | Out-Null
+    [void](Invoke-G $g @('init', '-q', '-b', 'main'))
+    foreach ($kv in @(@('user.name', 'Test'), @('user.email', 'gate-test'), @('commit.gpgsign', 'false'), @('tag.gpgsign', 'false'), @('core.hooksPath', '.git/no-hooks'), @('core.autocrlf', 'false'))) { [void](Invoke-G $g @('config', $kv[0], $kv[1])) }
+    $props = Join-Path $g 'Directory.Build.props'
+    $propsText = { param($v) "<Project>`n  <PropertyGroup>`n    <Company>Test</Company>`n    <VersionPrefix>$v</VersionPrefix>`n  </PropertyGroup>`n</Project>`n" }
+    [IO.File]::WriteAllText($props, (& $propsText '0.9.0'))
+    [IO.File]::WriteAllText((Join-Path $g 'docs\audit\release-gate.json'), '{ "versionFiles": ["Directory.Build.props"], "versionLine": "<Version(Prefix|Suffix)?>", "installer": true }')
+    [IO.File]::WriteAllText((Join-Path $g '.gitignore'), "/docs/audit/reports/`n/*.msi`n")
+    [void](Invoke-G $g @('add', '-A')); [void](Invoke-G $g @('commit', '-q', '-m', 'feat: the app'))
+    $g1 = @(Invoke-G $g @('rev-parse', 'HEAD'))[0].Trim()
+    function Invoke-ReleaseGate([string[]]$a) {
+        $o = @(& $ps51 -NoProfile -ExecutionPolicy Bypass -File $gateSrc -Repo $g @a 2>&1 | ForEach-Object { [string]$_ })
+        [pscustomobject]@{ Code = $LASTEXITCODE; Out = ($o -join ' ') }
+    }
+    $r = Invoke-ReleaseGate @('-Stage', 'Bump')
+    Assert ($r.Code -eq 1 -and $r.Out -match 'No release audit covers') 'with no release audit the gate refuses'
+    Save-GateRecord $g 'a-fail' @{ kind = 'audit'; commit = $g1; release = $true; clean = $true; verdict = 'FAIL' }
+    $r = Invoke-ReleaseGate @('-Stage', 'Bump')
+    Assert ($r.Code -eq 1 -and $r.Out -match 'says FAIL') 'an audit that says FAIL refuses'
+    [IO.File]::WriteAllText((Join-Path $g 'docs\audit\reports\a-fail.approved.md'), "The Product Owner signed off the disputed finding.`n")
+    $r = Invoke-ReleaseGate @('-Stage', 'Bump')
+    Assert ($r.Code -eq 0 -and $r.Out -match 'signed off') 'with the Product Owner''s sign-off beside the report it passes, and says so'
+    Save-GateRecord $g 'b-minor' @{ kind = 'audit'; commit = $g1; release = $true; clean = $true; verdict = 'PASS WITH MINOR FIXES' }
+    $r = Invoke-ReleaseGate @('-Stage', 'Bump')
+    Assert ($r.Code -eq 1 -and $r.Out -match 'PASS WITH MINOR FIXES') 'the newest audit decides: PASS WITH MINOR FIXES without a sign-off refuses'
+    Save-GateRecord $g 'c-dirty' @{ kind = 'audit'; commit = $g1; release = $true; clean = $false; verdict = 'PASS' }
+    Save-GateRecord $g 'c-plain' @{ kind = 'audit'; commit = $g1; release = $false; clean = $true; verdict = 'PASS' }
+    $r = Invoke-ReleaseGate @('-Stage', 'Bump')
+    Assert ($r.Code -eq 1) 'an audit of a dirty tree, or one that was not a release audit, does not count'
+    Save-GateRecord $g 'd-pass' @{ kind = 'audit'; commit = $g1; release = $true; clean = $true; verdict = 'PASS' }
+    $r = Invoke-ReleaseGate @('-Stage', 'Bump')
+    Assert ($r.Code -eq 0 -and $r.Out -match 'd-pass\.md says PASS') "a newer PASS passes the bump stage: $($r.Out)"
+
+    # the bump itself, and the commit hook that watches for one (run as git runs it: from the top of the work tree)
+    function Invoke-StagedGate { Push-Location -LiteralPath $g; try { Invoke-ReleaseGate @('-StagedBump') } finally { Pop-Location } }
+    [IO.File]::WriteAllText((Join-Path $g 'notes.txt'), "not a version`n"); [void](Invoke-G $g @('add', 'notes.txt'))
+    $r = Invoke-StagedGate
+    Assert ($r.Code -eq 0 -and $r.Out -notmatch 'Release gate') 'a staged change with no version line passes the commit hook at once'
+    [void](Invoke-G $g @('reset', '-q')); Remove-Item -LiteralPath (Join-Path $g 'notes.txt')
+    [IO.File]::WriteAllText($props, (& $propsText '0.9.1')); [void](Invoke-G $g @('add', 'Directory.Build.props'))
+    $r = Invoke-StagedGate
+    Assert ($r.Code -eq 0 -and $r.Out -match 'PASS') "a staged version bump on an audited HEAD passes: $($r.Out)"
+    [void](Invoke-G $g @('commit', '-q', '-m', 'chore: 0.9.1'))
+    $g2 = @(Invoke-G $g @('rev-parse', 'HEAD'))[0].Trim()
+    $r = Invoke-ReleaseGate @('-Stage', 'Bump', '-Commit', $g2)
+    Assert ($r.Code -eq 0) 'the audit of the commit before a version-only bump covers the bump commit'
+    $r = Invoke-ReleaseGate @('-Stage', 'Release', '-Commit', $g2)
+    Assert ($r.Code -eq 1 -and $r.Out -match 'No installer test record') 'a release of an app with an installer needs the installer test record'
+    $msi = Join-Path $g 'app.msi'; [IO.File]::WriteAllText($msi, 'the tested installer')
+    $other = Join-Path $g 'other.msi'; [IO.File]::WriteAllText($other, 'an installer nobody tested')
+    $sha = (Get-FileHash -LiteralPath $msi -Algorithm SHA256).Hash
+    Save-GateRecord $g 'e-life' @{ kind = 'lifecycle'; commit = $g2; install = 'pass'; upgrade = 'pass'; uninstall = 'pass'; windows = @('11', '10'); installers = @(@{ name = 'app.msi'; sha256 = $sha }) }
+    $r = Invoke-ReleaseGate @('-Stage', 'Release', '-Commit', $g2, '-Installer', $msi)
+    Assert ($r.Code -eq 0 -and $r.Out -match 'exact files') "with the installer test passed, the tested installer may be released: $($r.Out)"
+    $r = Invoke-ReleaseGate @('-Stage', 'Release', '-Commit', $g2, '-Installer', "$msi;$other")
+    Assert ($r.Code -eq 1 -and $r.Out -match 'other\.msi is not the installer that was tested') 'an installer that was not tested is refused'
+    Save-GateRecord $g 'f-life' @{ kind = 'lifecycle'; commit = $g2; install = 'pass'; upgrade = 'pass'; uninstall = 'fail'; installers = @(@{ name = 'app.msi'; sha256 = $sha }) }
+    $r = Invoke-ReleaseGate @('-Stage', 'Release', '-Commit', $g2)
+    Assert ($r.Code -eq 1 -and $r.Out -match 'uninstall fail') 'the newest installer test decides: a failed uninstall refuses'
+    [void](Invoke-G $g @('tag', 'v0.9.1', $g2))
+    [IO.File]::WriteAllText((Join-Path $g 'code.cs'), "// a real change`n"); [void](Invoke-G $g @('add', 'code.cs')); [void](Invoke-G $g @('commit', '-q', '-m', 'feat: more'))
+    $g3 = @(Invoke-G $g @('rev-parse', 'HEAD'))[0].Trim()
+    $r = Invoke-ReleaseGate @('-Stage', 'Bump', '-Commit', $g3)
+    Assert ($r.Code -eq 1) 'a commit with a change beyond version lines is not covered by the earlier audit'
+    [IO.File]::WriteAllText($props, (& $propsText '0.9.2')); [void](Invoke-G $g @('add', 'Directory.Build.props'))
+    $r = Invoke-StagedGate
+    Assert ($r.Code -eq 1 -and $r.Out -match 'REFUSED') 'a staged version bump on a commit that was not audited is refused'
+    [void](Invoke-G $g @('reset', '-q')); [void](Invoke-G $g @('checkout', '-q', '--', 'Directory.Build.props'))
+
+    function Invoke-Hook([hashtable]$call) {
+        $json = $call | ConvertTo-Json -Depth 5 -Compress
+        $o = @($json | & $ps51 -NoProfile -ExecutionPolicy Bypass -File $hookSrc 2>&1 | ForEach-Object { [string]$_ })
+        [pscustomobject]@{ Code = $LASTEXITCODE; Out = ($o -join ' ') }
+    }
+    $r = Invoke-Hook @{ tool_name = 'Bash'; tool_input = @{ command = 'git status; git tag -l' }; cwd = $g }
+    Assert ($r.Code -eq 0) 'the hook lets an ordinary command through, and listing tags'
+    $r = Invoke-Hook @{ tool_name = 'Bash'; tool_input = @{ command = 'git tag -s puddle-jumper-v0.9.2 -m "Puddle Jumper 0.9.2"' }; cwd = $g }
+    Assert ($r.Code -eq 2 -and $r.Out -match 'REFUSED') "the hook blocks a signed tag on a commit that was not audited (exit 2): $($r.Out)"
+    $r = Invoke-Hook @{ tool_name = 'PowerShell'; tool_input = @{ command = "git -C `"$g`" tag v0.9.2" }; cwd = $tmp }
+    Assert ($r.Code -eq 2) 'the hook follows git -C to the repository it names'
+    $r = Invoke-Hook @{ tool_name = 'Bash'; tool_input = @{ command = 'gh release create v0.9.1 --draft app.msi' }; cwd = $g }
+    Assert ($r.Code -eq 2 -and $r.Out -match 'uninstall fail') 'the hook gates gh release create at the commit its tag names'
+    Save-GateRecord $g 'g-life' @{ kind = 'lifecycle'; commit = $g2; install = 'pass'; upgrade = 'n/a'; uninstall = 'pass'; installers = @(@{ name = 'app.msi'; sha256 = $sha }) }
+    $r = Invoke-Hook @{ tool_name = 'Bash'; tool_input = @{ command = 'gh release create v0.9.1 --draft app.msi' }; cwd = $g }
+    Assert ($r.Code -eq 0) 'and lets it through once that commit and that installer passed'
+    $r = Invoke-Hook @{ tool_name = 'Bash'; tool_input = @{ command = 'gh release create v0.9.1 --draft other.msi' }; cwd = $g }
+    Assert ($r.Code -eq 2 -and $r.Out -match 'not the installer that was tested') 'but not with an installer that was not tested'
+    $r = Invoke-Hook @{ tool_name = 'Edit'; tool_input = @{ file_path = $props; old_string = '<VersionPrefix>0.9.1</VersionPrefix>'; new_string = '<VersionPrefix>0.9.2</VersionPrefix>' }; cwd = $g }
+    Assert ($r.Code -eq 2) 'the hook blocks an edit that bumps the version of a commit that was not audited'
+    $r = Invoke-Hook @{ tool_name = 'Edit'; tool_input = @{ file_path = $props; old_string = '<Company>Test</Company>'; new_string = '<Company>SGC Labs</Company>' }; cwd = $g }
+    Assert ($r.Code -eq 0) 'an edit of the same file that leaves the version alone passes'
 }
 finally {
     Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -match 'SgcLabsFullCheckTest-' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }

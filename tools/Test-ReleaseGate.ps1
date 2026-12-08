@@ -1,0 +1,176 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 SGC Labs contributors
+<#
+.SYNOPSIS
+The pre-release gate in code (AGENTS.md section 7): says whether a commit may have its version bumped, be tagged or be released.
+
+.DESCRIPTION
+A commit passes when the newest release audit that covers it (made by tools/Invoke-AgyAudit.ps1 -Release) says PASS, or
+says PASS WITH MINOR FIXES or FAIL and the Product Owner's sign-off is recorded beside its report, as <report>.approved.md.
+An audit covers a commit when it was made on a clean tree at that commit, or at an earlier commit from which only version
+lines in the repository's version files have changed: so the audit comes before the version bump, and the bump needs no
+second audit.
+
+Three stages. Bump (a version change) and Build (a final release package is made) need the audit only: an installer can
+be tested only once it is built. Release (a tag, a GitHub release) needs the audit and the installer test. For -Stage
+Release, in a repository whose docs/audit/release-gate.json says it ships an installer, the newest lifecycle
+record covering the commit must also say that install, upgrade and uninstall passed (upgrade may be n/a only for a first
+release), and every file given with -Installer must have the SHA-256 that was tested.
+
+The records are JSON files in <repo>/docs/audit/reports/ (git-ignored; this PC only), the main checkout's when this is a
+worktree. An audit record is written by Invoke-AgyAudit.ps1. A lifecycle record is written by the app's installer test:
+  { "kind": "lifecycle", "commit": "<full id>", "time": "<ISO 8601>", "install": "pass", "upgrade": "pass" | "n/a",
+    "uninstall": "pass", "windows": ["11", "10"], "installers": [ { "name": "<file>", "sha256": "<hex>" } ] }
+
+docs/audit/release-gate.json (committed):
+  { "versionFiles": ["Directory.Build.props"], "versionLine": "<regex a version line matches>", "installer": true }
+
+Called by .githooks/pre-commit (-StagedBump), .githooks/pre-push (tags) and the Claude Code hook
+(tools/Test-ReleaseHook.ps1). Windows PowerShell 5.1 and PowerShell 7.
+Exit code: 0 the gate passes, 1 refused, 2 the gate could not be checked (also a refusal).
+
+.EXAMPLE
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/Test-ReleaseGate.ps1 -Repo . -Stage Release -Commit HEAD
+#>
+param(
+    [string]$Repo = '.',
+    [ValidateSet('Bump', 'Build', 'Release')][string]$Stage = 'Release',
+    [string]$Commit = 'HEAD',
+    [string[]]$Installer = @(),
+    # pre-commit: passes at once unless the staged change alters a version line; if it does, HEAD is gated at -Stage Bump
+    [switch]$StagedBump
+)
+$ErrorActionPreference = 'Stop'
+# powershell -File passes a list as one string, so several installers come as one argument separated by ;
+$Installer = @($Installer | ForEach-Object { ([string]$_) -split ';' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+
+function Write-Refusal([string]$Why) {
+    Write-Host "Release gate: REFUSED. $Why"
+    Write-Host 'The pre-release gate (AGENTS.md section 7): refresh the screenshots, run tools/Invoke-AgyAudit.ps1 -Repo <repo> -Release, fix every BLOCKER and MAJOR and audit again. A finding the Product Owner signs off is recorded in <report>.approved.md, in their words.'
+    exit 1
+}
+function Write-Broken([string]$Why) { Write-Host "Release gate: could not be checked, so REFUSED. $Why"; exit 2 }
+
+function Invoke-Git([string[]]$GitArgs) {
+    $out = @(& git -C $script:Root @GitArgs 2>$null | ForEach-Object { [string]$_ })
+    $script:GitCode = $LASTEXITCODE
+    return , $out
+}
+
+# Every line a diff adds or removes, file by file (hunk lines only, never the file headers).
+function Get-ChangedLines([string[]]$DiffArgs) {
+    $result = @(); $file = ''; $inHunk = $false
+    foreach ($l in (Invoke-Git (@('diff', '-U0', '--no-color', '--no-ext-diff') + $DiffArgs))) {
+        if ($l.StartsWith('diff --git ')) { $inHunk = $false; $file = ''; continue }
+        if (-not $inHunk) {
+            if ($l.StartsWith('+++ b/')) { $file = $l.Substring(6) }
+            elseif ($l.StartsWith('+++ ') -and $file -eq '') { $file = $l.Substring(4) }
+            if ($l.StartsWith('@@')) { $inHunk = $true }
+            continue
+        }
+        if ($l.StartsWith('@@')) { continue }
+        if ($l.StartsWith('+') -or $l.StartsWith('-')) { $result += [pscustomobject]@{ File = $file; Text = $l.Substring(1) } }
+    }
+    return , $result
+}
+
+function Test-VersionOnly($Lines) {
+    foreach ($c in $Lines) {
+        if ($script:VersionFiles -notcontains $c.File) { return $false }
+        if ($c.Text -notmatch $script:VersionLine) { return $false }
+    }
+    return $true
+}
+
+# True when a record made at $From covers $Target: the same commit, or an ancestor from which only version lines changed.
+function Test-Covers([string]$From, [string]$Target) {
+    if (-not $From) { return $false }
+    if ($From -eq $Target) { return $true }
+    [void](Invoke-Git @('merge-base', '--is-ancestor', $From, $Target))
+    if ($script:GitCode -ne 0) { return $false }
+    $names = Invoke-Git @('diff', '--name-only', $From, $Target)
+    foreach ($n in $names) { if ($script:VersionFiles -notcontains $n) { return $false } }
+    return (Test-VersionOnly (Get-ChangedLines @($From, $Target)))
+}
+
+$top = @(& git -C $Repo rev-parse --show-toplevel 2>$null)
+if ($LASTEXITCODE -ne 0 -or $top.Count -eq 0) { Write-Broken "$Repo is not a git repository." }
+$script:Root = $top[0].Trim()
+$configPath = Join-Path $script:Root 'docs/audit/release-gate.json'
+if (-not (Test-Path -LiteralPath $configPath)) {
+    if ($StagedBump) { exit 0 }   # a repository that has not opted in has no version lines to watch
+    Write-Refusal "$($script:Root) has no docs/audit/release-gate.json, so nothing says how it is released."
+}
+try { $config = Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json } catch { Write-Broken "docs/audit/release-gate.json is not valid JSON: $($_.Exception.Message)" }
+$script:VersionFiles = @($config.versionFiles | ForEach-Object { ([string]$_).Replace('\', '/') })
+$script:VersionLine = [string]$config.versionLine
+if ($script:VersionFiles.Count -eq 0 -or -not $script:VersionLine) { Write-Broken 'docs/audit/release-gate.json must name versionFiles and versionLine.' }
+
+if ($StagedBump) {
+    $staged = Get-ChangedLines @('--cached', '--')
+    $bump = @($staged | Where-Object { $script:VersionFiles -contains $_.File -and $_.Text -match $script:VersionLine })
+    if ($bump.Count -eq 0) { exit 0 }
+    [void](Invoke-Git @('rev-parse', '--verify', '-q', 'HEAD'))
+    if ($script:GitCode -ne 0) { exit 0 }   # the first commit of a repository: there is nothing to have audited
+    $Stage = 'Bump'; $Commit = 'HEAD'
+    Write-Host "Release gate: this commit changes a version line ($($bump[0].File)), so HEAD must have passed the release audit first."
+}
+
+$resolved = Invoke-Git @('rev-parse', '--verify', '-q', "$Commit^{commit}")
+if ($script:GitCode -ne 0 -or $resolved.Count -eq 0) { Write-Broken "$Commit is not a commit in $($script:Root)." }
+$target = $resolved[0].Trim()
+$short = $target.Substring(0, 9)
+
+# the records: this checkout's, and the main checkout's when this is a worktree
+$dirs = @(Join-Path $script:Root 'docs/audit/reports')
+$common = Invoke-Git @('rev-parse', '--path-format=absolute', '--git-common-dir')
+if ($common.Count -and (Split-Path -Leaf $common[0].Trim()) -eq '.git') {
+    $main = Join-Path (Split-Path -Parent $common[0].Trim()) 'docs/audit/reports'
+    if ($dirs -notcontains $main) { $dirs += $main }
+}
+$records = @()
+foreach ($d in $dirs) {
+    if (-not (Test-Path -LiteralPath $d)) { continue }
+    foreach ($f in Get-ChildItem -LiteralPath $d -Filter '*.json' -File) {
+        try { $r = Get-Content -LiteralPath $f.FullName -Raw | ConvertFrom-Json } catch { continue }
+        if ($r.kind -and $r.commit -and $r.time) { $r | Add-Member -NotePropertyName File -NotePropertyValue $f.FullName -Force; $records += $r }
+    }
+}
+$records = @($records | Sort-Object { [datetime]::Parse([string]$_.time, [Globalization.CultureInfo]::InvariantCulture) } -Descending)
+
+$audit = $null
+foreach ($r in $records) {
+    if ($r.kind -ne 'audit' -or $r.release -ne $true -or $r.clean -ne $true) { continue }
+    if (Test-Covers ([string]$r.commit) $target) { $audit = $r; break }
+}
+if (-not $audit) { Write-Refusal "No release audit covers $short (none made on a clean tree at it, or at an earlier commit that differs from it only in version lines)." }
+$reportName = Split-Path -Leaf ([string]$audit.report)
+$approval = ([string]$audit.report) -replace '\.md$', '.approved.md'
+if ($audit.verdict -eq 'PASS') {
+    $auditSays = "the release audit $reportName says PASS"
+} elseif ($audit.verdict -in @('PASS WITH MINOR FIXES', 'FAIL') -and (Test-Path -LiteralPath $approval)) {
+    $auditSays = "the release audit $reportName says $($audit.verdict), signed off by the Product Owner in $(Split-Path -Leaf $approval)"
+} else {
+    Write-Refusal "The newest release audit covering $short says $($audit.verdict) ($($audit.report)), and no sign-off by the Product Owner is recorded beside it."
+}
+
+if ($Stage -eq 'Release' -and $config.installer -eq $true) {
+    $life = $null
+    foreach ($r in $records) { if ($r.kind -eq 'lifecycle' -and (Test-Covers ([string]$r.commit) $target)) { $life = $r; break } }
+    if (-not $life) { Write-Refusal "No installer test record covers ${short}: install, upgrade and uninstall must be run on the release installer first." }
+    $lifeName = Split-Path -Leaf $life.File
+    if ($life.install -ne 'pass' -or $life.uninstall -ne 'pass' -or $life.upgrade -notin @('pass', 'n/a')) {
+        Write-Refusal "The newest installer test covering $short ($lifeName) says install $($life.install), upgrade $($life.upgrade), uninstall $($life.uninstall)."
+    }
+    $tested = @($life.installers | ForEach-Object { ([string]$_.sha256).ToUpperInvariant() })
+    foreach ($i in $Installer) {
+        if (-not (Test-Path -LiteralPath $i)) { Write-Broken "The installer $i does not exist." }
+        $h = (Get-FileHash -LiteralPath $i -Algorithm SHA256).Hash.ToUpperInvariant()
+        if ($tested -notcontains $h) { Write-Refusal "$(Split-Path -Leaf $i) is not the installer that was tested in $lifeName (its SHA-256 is not in the record)." }
+    }
+    $upgradeNote = if ($life.upgrade -eq 'n/a') { ' (upgrade n/a: a first release)' } else { '' }
+    $auditSays += "; the installer test $lifeName passed install, upgrade and uninstall$upgradeNote"
+    if ($Installer.Count) { $auditSays += ", on these exact files" }
+}
+Write-Host "Release gate: PASS for $short ($Stage): $auditSays."
+exit 0

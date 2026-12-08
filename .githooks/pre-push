@@ -2,7 +2,9 @@
 # Stops a push to main unless the full local check passed on that exact commit (issue sgc-labs/Chappaai#322).
 # tests\check.ps1 -Ps -Publish writes a stamp, <git common dir>\sgc-check\passed\<full commit id>, only when every step passed
 # on a clean tree. A push that changes only docs (docs\, *.md, design-inbox) and whose tip says [skip ci] needs none.
-# Other branches, tags and deleting a branch are not gated. Plain POSIX sh; calls git only.
+# A tag goes only when the pre-release gate passes for the commit it names (AGENTS.md section 7, sgc-labs/sgc-shared#47):
+# tools\Test-ReleaseGate.ps1 (lib\sgc-shared\tools\ in an app) -Stage Release. Other branches and deleting a branch or a tag
+# are not gated. Plain POSIX sh; calls git, and Windows PowerShell for a tag only.
 zero=0000000000000000000000000000000000000000
 cmd='powershell -NoProfile -ExecutionPolicy Bypass -File tests\check.ps1 -Ps -Publish'
 common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || common=$(git rev-parse --git-common-dir)
@@ -33,6 +35,20 @@ docs_only() {   # every commit in the range changes only docs
 }
 
 while read -r local_ref local_sha remote_ref remote_sha; do
+    case $remote_ref in
+        refs/tags/*)
+            [ "$local_sha" = "$zero" ] && continue          # deleting a tag
+            commit=$(git rev-parse --verify -q "$local_sha^{commit}") || { echo "pre-push: refused: $remote_ref does not name a commit." >&2; bad=1; continue; }
+            gate=lib/sgc-shared/tools/Test-ReleaseGate.ps1
+            [ -f "$gate" ] || gate=tools/Test-ReleaseGate.ps1
+            if [ ! -f "$gate" ]; then
+                echo "pre-push: refused: a tag needs the pre-release gate (AGENTS.md section 7), and tools/Test-ReleaseGate.ps1 is missing." >&2
+                bad=1; continue
+            fi
+            # stdin is the list of refs this loop reads: the gate must not see it
+            powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$gate" -Stage Release -Commit "$commit" </dev/null >&2 || bad=1
+            continue ;;
+    esac
     [ "$remote_ref" = "refs/heads/main" ] || continue
     [ "$local_sha" = "$zero" ] && continue          # deleting the branch
     [ "$local_sha" = "$remote_sha" ] && continue    # nothing new

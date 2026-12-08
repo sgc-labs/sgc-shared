@@ -1,3 +1,14 @@
 #!/bin/sh
-# Stops a commit that contains personal details (see tools/Test-PersonalData.ps1).
+# Stops a commit that contains personal details (see tools/Test-PersonalData.ps1), and a version bump on a commit that has
+# not passed the pre-release gate (AGENTS.md section 7, sgc-labs/sgc-shared#47; tools/Test-ReleaseGate.ps1 -StagedBump, the
+# library's copy in an app). A staged line that mentions a version is the cheap first sieve; the gate then checks exactly.
+if [ -f docs/audit/release-gate.json ] && git diff --cached -U0 --no-color | grep -qiE '^[+-]([^+-]|$).*version'; then
+    gate=lib/sgc-shared/tools/Test-ReleaseGate.ps1
+    [ -f "$gate" ] || gate=tools/Test-ReleaseGate.ps1
+    if [ ! -f "$gate" ]; then
+        echo "pre-commit: refused: this commit may change a version, and tools/Test-ReleaseGate.ps1 is missing." >&2
+        exit 1
+    fi
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$gate" -StagedBump </dev/null >&2 || exit 1
+fi
 exec powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/Test-PersonalData.ps1 -Staged

@@ -34,6 +34,15 @@ An agy model with its level (for example gemini-4-carbon-high); replaces --effor
 model at effort high. Never a Claude model: the point is another company's view.
 .PARAMETER TimeoutMinutes
 How long agy may take (default 60).
+.PARAMETER Release
+The pre-release gate's audit (AGENTS.md section 7): needs a clean tree, audits the whole repository at HEAD, first
+refreshes the screenshots with <Repo>/tools/Update-AuditScreens.ps1 when the repository has one, and mounts the family's
+other repositories found beside it when -AddDir names none. Its record is what tools/Test-ReleaseGate.ps1 reads. At most
+three release audits run between two releases (the first and two fix-and-audit-again cycles); a fourth needs
+-OwnerApprovedExtraCycle, given only on the Product Owner's word.
+
+Every finished run also writes <report>.json beside the report: the commit, whether the tree was clean, whether it was a
+release audit, and the verdict.
 
 .EXAMPLE
 pwsh -File lib/sgc-shared/tools/Invoke-AgyAudit.ps1 -Repo . -Base origin/main -AddDir lib/sgc-shared
@@ -48,7 +57,9 @@ param(
     [string]$Base = 'HEAD',
     [string]$Model = '',
     [ValidateRange(5, 240)][int]$TimeoutMinutes = 60,
-    [string]$Scratch = (Join-Path $HOME 'agy-scratch')
+    [string]$Scratch = (Join-Path $HOME 'agy-scratch'),
+    [switch]$Release,
+    [switch]$OwnerApprovedExtraCycle
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 3
@@ -98,6 +109,43 @@ $mounts = [Collections.Generic.List[string]]::new(); $mounts.Add($repoPath)
 # pwsh -File hands "a, b" over as one string, so a comma-separated list is split here
 foreach ($a in @($AddDir | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })) { $r = (Resolve-Path -LiteralPath $a).Path; if (-not $mounts.Contains($r)) { $mounts.Add($r) } }
 if ($Model -match '^claude') { throw 'Use a Gemini model: the audit is a second opinion from another company.' }
+$repoHead = (git -C $repoPath rev-parse HEAD).Trim()
+$isClean = @(git -C $repoPath status --porcelain --untracked-files=normal | Where-Object { $_ }).Count -eq 0
+$reportsDir = Join-Path $repoPath 'docs/audit/reports'
+
+if ($Release) {
+    if (-not $isClean) { throw 'A release audit needs a clean tree: commit first, so the audit is of exactly the commit that will be released.' }
+    $Baseline = $true
+    if (-not @($AddDir | Where-Object { $_ }).Count) {
+        foreach ($n in 'sgc-shared', 'PuddleJumper', 'Chappaai', 'MALP') {
+            $p = Join-Path (Split-Path -Parent $repoPath) $n
+            if ((Test-Path -LiteralPath (Join-Path $p '.git')) -and -not $mounts.Contains($p)) { $mounts.Add($p) }
+        }
+        $lib = Join-Path $repoPath 'lib/sgc-shared'
+        if ($mounts.Count -eq 1 -and (Test-Path -LiteralPath (Join-Path $lib '.git'))) { $mounts.Add($lib) }
+    }
+    # the cycle cap: release audits since the last release tag on this line of history
+    $lastTag = @(git -C $repoPath describe --tags --abbrev=0 HEAD 2>$null)
+    $since = 0
+    if (Test-Path -LiteralPath $reportsDir) {
+        foreach ($f in Get-ChildItem -LiteralPath $reportsDir -Filter '*.json' -File) {
+            $r = try { Get-Content -LiteralPath $f.FullName -Raw | ConvertFrom-Json } catch { $null }
+            if (-not $r -or $r.kind -ne 'audit' -or $r.release -ne $true) { continue }
+            git -C $repoPath merge-base --is-ancestor $r.commit HEAD 2>$null; if ($LASTEXITCODE -ne 0) { continue }
+            if ($lastTag.Count) { git -C $repoPath merge-base --is-ancestor $r.commit $lastTag[0] 2>$null; if ($LASTEXITCODE -eq 0) { continue } }
+            $since++
+        }
+    }
+    if ($since -ge 3 -and -not $OwnerApprovedExtraCycle) {
+        throw "$since release audits have run since the last release: the first and two fix-and-audit-again cycles. Stop and bring the open BLOCKER and MAJOR findings to the Product Owner; only with their word, run again with -OwnerApprovedExtraCycle."
+    }
+    $shotScript = Join-Path $repoPath 'tools/Update-AuditScreens.ps1'
+    if (Test-Path -LiteralPath $shotScript) {
+        Write-Host 'Refreshing the screenshots (tools/Update-AuditScreens.ps1)...'
+        & pwsh -NoProfile -File $shotScript
+        if ($LASTEXITCODE -ne 0) { throw "tools/Update-AuditScreens.ps1 failed (exit $LASTEXITCODE): no release audit without fresh screenshots." }
+    }
+}
 
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $run = Join-Path $Scratch "audit-$stamp"
@@ -183,12 +231,23 @@ try {
         "- Tool: agy $((& $agy --version) -join ' '), $(if ($Model) { "model $Model" } else { 'default model, effort high' }), plan mode; $([int]((Get-Date) - $started).TotalMinutes) min; exit $code",
         "- Under audit: $what",
         "- Screenshots: $($images.Count)",
-        '- Folders:', $commits, '', '---', ''
+        '- Folders:', ($commits -join "`n"), '', '---', ''
     ) -join "`n"
     Set-Content -LiteralPath $report -Value ($header + $body) -Encoding utf8NoBOM
     Write-Host "Report: $report"
     Write-Host "Verdict: $verdict"
     if ($code -ne 0) { exit 2 }
+    # the record the release gate reads (tools/Test-ReleaseGate.ps1): only for a finished run
+    $word = 'UNKNOWN'
+    foreach ($line in @($body -split "`n" | Where-Object { $_.Trim() } | Select-Object -First 5)) { if ($line -match '\b(PASS WITH MINOR FIXES|PASS|FAIL)\b') { $word = $Matches[1]; break } }
+    $stillClean = $isClean -and ((git -C $repoPath rev-parse HEAD).Trim() -eq $repoHead)
+    $record = [ordered]@{
+        kind = 'audit'; repo = $repoName; commit = $repoHead; clean = $stillClean; release = [bool]$Release
+        mode = $(if ($Baseline) { 'baseline' } else { "diff from $Base" }); verdict = $word; report = $report
+        time = (Get-Date).ToString('o'); screenshots = $images.Count; mounted = @($commits)
+    }
+    Set-Content -LiteralPath ($report -replace '\.md$', '.json') -Value ($record | ConvertTo-Json -Depth 4) -Encoding utf8NoBOM
+    if ($word -eq 'UNKNOWN') { Write-Host 'The report does not start with PASS, PASS WITH MINOR FIXES or FAIL: the release gate counts it as not passed.' }
     if ($verdict -match '\bFAIL\b') { exit 1 }
     exit 0
 } finally {
