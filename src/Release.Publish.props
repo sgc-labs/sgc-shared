@@ -34,4 +34,15 @@
     <AppHostDotNetSearch>AppLocal</AppHostDotNetSearch>
   </PropertyGroup>
 
+  <!-- .NET 11's WPF made DirectWriteForwarder.dll and System.Printing.dll mixed native and managed code, which cannot load from inside the one
+       file: every WPF program published as one file ends at start with BadImageFormatException (dotnet/wpf#11842, open on 11.0.0; sgc-labs/sgc-shared#43).
+       They stay beside the program instead, with ijwhost.dll that loads them, like the other native files: in the install folder, never unpacked
+       anywhere else. Microsoft's own files, signed. Remove this once the runtime pack marks them itself and a one-file WPF program starts without it. -->
+  <Target Name="SgcKeepMixedCodeBeside" AfterTargets="ComputeResolvedFilesToPublishList" Condition="'$(ReleasePublish)' == 'true'">
+    <ItemGroup>
+      <ResolvedFileToPublish Update="@(ResolvedFileToPublish)" ExcludeFromSingleFile="true"
+                             Condition="'%(Filename)%(Extension)' == 'DirectWriteForwarder.dll' Or '%(Filename)%(Extension)' == 'System.Printing.dll' Or '%(Filename)%(Extension)' == 'ijwhost.dll'" />
+    </ItemGroup>
+  </Target>
+
 </Project>

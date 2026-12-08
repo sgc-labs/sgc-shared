@@ -213,6 +213,13 @@ if (Test-Path -LiteralPath (Join-Path $repo 'tests\Test-PushGate.ps1')) {   # in
 }
 
 # 3. smoke runs
+# A program that crashed can still look running: Windows' error reporting holds it open for a while. Windows' Application log says whether
+# this program crashed since it was started (Application Error 1000 names its path; .NET Runtime 1026 names its file).
+function Test-CrashedSince([string]$Path, [datetime]$Since) {
+    $leaf = 'Application: ' + (Split-Path -Leaf $Path)
+    @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = @('Application Error', '.NET Runtime'); StartTime = $Since } -ErrorAction SilentlyContinue |
+        Where-Object { ($_.Id -eq 1000 -and $_.Message.Contains($Path)) -or ($_.Id -eq 1026 -and $_.Message.Contains($leaf)) }).Count -gt 0
+}
 if (-not $NoSmoke) {
     foreach ($app in 'PuddleJumper.App') {
         if (-not (Test-Path -LiteralPath (Join-Path $repo "src\$app"))) { continue }   # another repository's app
@@ -223,12 +230,15 @@ if (-not $NoSmoke) {
         $savedRoot = $env:DOTNET_ROOT
         $env:DOTNET_ROOT = Split-Path -Parent $dotnet
         try {
+            $started = Get-Date
             $p = Start-Process -FilePath $exe -PassThru
             Start-Sleep -Seconds 6
             $up = -not $p.HasExited
             $net = $false   # .NET itself started in it, so it is the app that is up and not that box
             if ($up) { try { $p.Refresh(); $net = @($p.Modules | Where-Object { $_.ModuleName -eq 'coreclr.dll' }).Count -gt 0 } catch { } }
-            Say ($up -and $net) "smoke $app`: still running after 6 s$(if (-not $up) { ' (exit code 0x{0:X})' -f $p.ExitCode } elseif (-not $net) { ', but .NET did not start in it' })"
+            $crashed = Test-CrashedSince $exe $started
+            if ($crashed) { $net = $false }
+            Say ($up -and $net) "smoke $app`: still running after 6 s$(if (-not $up) { ' (exit code 0x{0:X})' -f $p.ExitCode } elseif ($crashed) { ', but it crashed (Windows'' Application log)' } elseif (-not $net) { ', but .NET did not start in it' })"
             if ($up -and $net -and $app -eq 'PuddleJumper.App') {
                 $second = Start-Process -FilePath $exe -PassThru
                 $null = $second.WaitForExit(5000)
@@ -270,10 +280,12 @@ if ($Publish) {
         Say $true "publish size: $size MB on disk"
         $exe = Join-Path $out 'PuddleJumper.App.exe'
         if (Test-Path -LiteralPath $exe) {
+            $started = Get-Date
             $p = Start-Process -FilePath $exe -ArgumentList '--tray' -PassThru
             Start-Sleep -Seconds 6
             $up = -not $p.HasExited
-            Say $up "smoke published PuddleJumper.App --tray: still running after 6 s$(if (-not $up) { ' (exit code 0x{0:X})' -f $p.ExitCode })"
+            $crashed = Test-CrashedSince $exe $started   # one file with .NET inside: no coreclr.dll to look for, so the log tells a crash held open from a running app
+            Say ($up -and -not $crashed) "smoke published PuddleJumper.App --tray: still running after 6 s$(if (-not $up) { ' (exit code 0x{0:X})' -f $p.ExitCode } elseif ($crashed) { ', but it crashed (Windows'' Application log)' })"
             if ($up) { try { $p.Kill() } catch { } }
         }
         foreach ($helper in @('PuddleJumper.Elevated.Helper.exe', 'PuddleJumper.Elevated.exe' | ForEach-Object { Join-Path $out $_ } | Where-Object { Test-Path -LiteralPath $_ })) {
