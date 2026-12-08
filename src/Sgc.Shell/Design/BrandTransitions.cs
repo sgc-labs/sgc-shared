@@ -383,6 +383,8 @@ public static partial class BrandMotion
     internal static bool LockIn(Shape ring)
     {
         ArgumentNullException.ThrowIfNull(ring);
+        // the ring is collapsed while the state is not good, so when it has just become good it has no size until the next layout: it is measured now
+        if (ring.ActualWidth <= ring.StrokeThickness && ring.IsVisible) { ring.UpdateLayout(); }
         if (!Moves(ring) || ring.ActualWidth <= ring.StrokeThickness || ring.StrokeThickness <= 0) { return false; }
         // the ring's length, in the stroke widths a dash is measured in: one dash that long, then a gap as long, so the dash is the whole ring once it is in place
         double length = Math.PI * (ring.ActualWidth - ring.StrokeThickness) / ring.StrokeThickness;

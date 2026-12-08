@@ -282,9 +282,9 @@ public sealed partial class BrandTransitionTests
         try
         {
             Assert.False(hero.LockIn(), "not while the state is not good");
-            hero.Level = SummaryLevel.Good;
-            window.UpdateLayout();
             Ellipse ring = Part<Ellipse>(hero, "AEmblemRing");
+            Assert.Equal(0, ring.ActualWidth);   // collapsed while paused, as in the app
+            hero.Level = SummaryLevel.Good;   // and locked in at once, before any layout: as an app calls it the moment sharing connects
             BrandMotion.Started = (target, _, tween) => { if (ReferenceEquals(target, ring) || ReferenceEquals(target, ring.RenderTransform)) { started.Add(tween); } };
             Assert.True(hero.LockIn());
             Assert.NotNull(ring.StrokeDashArray);
