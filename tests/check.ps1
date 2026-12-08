@@ -23,7 +23,7 @@
 # 1c. builds Debug, which keeps real paths, and runs the DebugBuildStillNamesItsFolder tests there, the only place they run (the Release build is mapped to /_/ and
 #    they skip on it): the build-output checks must still see a real path, or they are blind (-Quick leaves it out);
 # 2. -Ps also runs tests\Test-Chappaai.ps1 (needed when a PowerShell file changed; only Chappa'ai's repository has it);
-# 3. smoke-runs each WPF app that has an exe: it must stay up for 6 seconds, then it is stopped
+# 3. smoke-runs each WPF app that has an exe, on the SDK's own runtime: it must stay up for 6 seconds with .NET started in it, then it is stopped
 #    (-NoSmoke skips this; a second copy of Puddle Jumper must exit by itself);
 # 4. -Push pushes main, then checks that every pushed commit is Verified on GitHub, clears away finished worktrees and puts any open issue missing from the
 #    roadmap board on it (tools\Add-IssuesToBoard.ps1, sgc-labs/sgc-shared#12; neither can fail the push);
@@ -218,17 +218,26 @@ if (-not $NoSmoke) {
         if (-not (Test-Path -LiteralPath (Join-Path $repo "src\$app"))) { continue }   # another repository's app
         $exe = Join-Path $repo "src\$app\bin\Release\net11.0-windows\$app.exe"   # the build step 1 made and tested
         if (-not (Test-Path -LiteralPath $exe)) { Say $false "smoke $app`: no exe at $exe (build first)"; continue }
-        $p = Start-Process -FilePath $exe -PassThru
-        Start-Sleep -Seconds 6
-        $up = -not $p.HasExited
-        Say $up "smoke $app`: still running after 6 s$(if (-not $up) { ' (exit code 0x{0:X})' -f $p.ExitCode })"
-        if ($up -and $app -eq 'PuddleJumper.App') {
-            $second = Start-Process -FilePath $exe -PassThru
-            $null = $second.WaitForExit(5000)
-            Say $second.HasExited "smoke $app`: a second copy exits by itself"
-            if (-not $second.HasExited) { try { $second.Kill() } catch { } }
+        # the runtime of the SDK that built it: a user-level SDK's is not where the program looks on its own, and without it the program only
+        # shows Windows' "install .NET" box, which stays up as long as a running app would (sgc-labs/sgc-shared#43)
+        $savedRoot = $env:DOTNET_ROOT
+        $env:DOTNET_ROOT = Split-Path -Parent $dotnet
+        try {
+            $p = Start-Process -FilePath $exe -PassThru
+            Start-Sleep -Seconds 6
+            $up = -not $p.HasExited
+            $net = $false   # .NET itself started in it, so it is the app that is up and not that box
+            if ($up) { try { $p.Refresh(); $net = @($p.Modules | Where-Object { $_.ModuleName -eq 'coreclr.dll' }).Count -gt 0 } catch { } }
+            Say ($up -and $net) "smoke $app`: still running after 6 s$(if (-not $up) { ' (exit code 0x{0:X})' -f $p.ExitCode } elseif (-not $net) { ', but .NET did not start in it' })"
+            if ($up -and $net -and $app -eq 'PuddleJumper.App') {
+                $second = Start-Process -FilePath $exe -PassThru
+                $null = $second.WaitForExit(5000)
+                Say $second.HasExited "smoke $app`: a second copy exits by itself"
+                if (-not $second.HasExited) { try { $second.Kill() } catch { } }
+            }
+            if ($up) { try { $p.Kill() } catch { } }
         }
-        if ($up) { try { $p.Kill() } catch { } }
+        finally { $env:DOTNET_ROOT = $savedRoot }
     }
 }
 
