@@ -389,8 +389,8 @@
                                 </Ellipse.OpacityMask>
                             </Ellipse>
                             <Ellipse x:Name="ADisc" Margin="14" Fill="{DynamicResource Brand.Card}" Stroke="{DynamicResource Brand.Border}" StrokeThickness="1" />
-                            <!-- the gate: its blue-to-orange ring, only while the state is good -->
-                            <Ellipse x:Name="AGate" Margin="14" Stroke="{DynamicResource Brand.Hairline}" StrokeThickness="3" Visibility="Collapsed" />
+                            <!-- the ring: one colour, the logo's blue, only while the state is good (never blue to orange: sgc-labs/sgc-shared#39) -->
+                            <Ellipse x:Name="AEmblemRing" Margin="14" Stroke="{DynamicResource Brand.Blue}" StrokeThickness="3" Visibility="Collapsed" />
                             <!-- working: a disc -->
                             <Ellipse x:Name="AShapeGood" Width="30" Height="30" Fill="{DynamicResource Brand.Good}" Visibility="Collapsed" />
                             <!-- not helping right now: a ring -->
@@ -413,7 +413,7 @@
                         </Trigger>
                         <Trigger Property="Level" Value="Good">
                             <Setter TargetName="AHalo" Property="Fill" Value="{DynamicResource Brand.GoodTint}" />
-                            <Setter TargetName="AGate" Property="Visibility" Value="Visible" />
+                            <Setter TargetName="AEmblemRing" Property="Visibility" Value="Visible" />
                             <Setter TargetName="AShapeGood" Property="Visibility" Value="Visible" />
                             <Setter TargetName="AShapePaused" Property="Visibility" Value="Collapsed" />
                         </Trigger>
