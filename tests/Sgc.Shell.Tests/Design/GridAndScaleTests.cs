@@ -1,0 +1,149 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 SGC Labs contributors
+using System.IO;
+using System.Text.RegularExpressions;
+using System.Xml.Linq;
+using Sgc.TestSupport;
+
+namespace Sgc.Shell.Tests.Design;
+
+/// <summary>
+/// The shared look's spacing is on the 4 px grid and its text on the type scale (DESIGN_SYSTEM sections 3 and 4, sgc-labs/sgc-shared#49). A space between
+/// or around things is a multiple of 4. A control's own inner geometry (where a switch's knob sits in its track, how far a ring is inset in its disc, a
+/// focus ring drawn outside its control, a 2 px optical nudge that lines text up with a glyph) is not spacing: each one is listed here with the reason.
+/// Every size of text comes from a type token.
+/// </summary>
+public sealed partial class GridAndScaleTests
+{
+    /// <summary>Inner geometry, by "element#name.Property=value" (the name left out where the element has none), and why it is not on the grid.</summary>
+    private static readonly Dictionary<string, string> Geometry = new(StringComparer.Ordinal)
+    {
+        ["Ellipse#ADisc.Margin=14"] = "the status emblem's disc, inset in its 92 px halo so the halo's breath shows round it",
+        ["Ellipse#AEmblemRing.Margin=14"] = "the status emblem's ring, drawn on the disc's edge",
+        ["Ellipse#AKnob.Margin=6,0,0,0"] = "the switch's knob, centred in the 24 px track's left end ((24 - 12) / 2)",
+        ["Setter#AKnob.Margin=0,0,5,0"] = "the switch's knob when on, centred in the track's right end less its 1 px edge",
+        ["ContentPresenter.Margin=0,2,0,0"] = "the switch's words, lined up with the middle of its 24 px track ((24 - 20) / 2)",
+        ["Path#AChevron.Margin=8,2,0,0"] = "the disclosure's chevron: 8 px from its words, 2 px down so it sits on their middle, not their top",
+        ["Ellipse#APlate.Margin=6"] = "the info glyph's round plate, inset in its 44 px target",
+        ["Ellipse#ARing.Margin=6"] = "the info glyph's focus ring, on the plate's edge",
+        ["new Thickness(1)"] = "the 2 px seam between two days of the calendar, part of the calendar's picture",
+    };
+
+    /// <summary>Text drawn at a size of its own, and why.</summary>
+    private static readonly Dictionary<string, string> GlyphSizes = new(StringComparer.Ordinal)
+    {
+        ["TextBlock#AIcon.FontSize=16"] = "the info glyph: an icon at Windows' standard 16 px icon size, not text",
+    };
+
+    private static IEnumerable<string> Xaml() => Directory.EnumerateFiles(Repo.Src("Sgc.Shell"), "*.xaml", SearchOption.AllDirectories)
+        .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal) && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal));
+
+    private static IEnumerable<string> Code() => Directory.EnumerateFiles(Repo.Src("Sgc.Shell"), "*.cs", SearchOption.AllDirectories)
+        .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal) && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal));
+
+    private static readonly XNamespace X = "http://schemas.microsoft.com/winfx/2006/xaml";
+
+    /// <summary>Each literal spacing value in a XAML file, as "element#name.Property=value" (a setter is named by its target).</summary>
+    internal static IEnumerable<string> Spacings(XDocument document)
+    {
+        string[] properties = ["Margin", "Padding", "Gap"];
+        foreach (XElement e in document.Descendants())
+        {
+            if (e.Name.LocalName == "Setter")
+            {
+                string property = (string?)e.Attribute("Property") ?? "";
+                string value = (string?)e.Attribute("Value") ?? "";
+                if (properties.Contains(property) && !value.StartsWith('{'))
+                {
+                    string target = (string?)e.Attribute("TargetName") is { } t ? "#" + t : "";
+                    yield return $"Setter{target}.{property}={value}";
+                }
+
+                continue;
+            }
+
+            foreach (XAttribute a in e.Attributes().Where(a => properties.Contains(a.Name.LocalName) && !a.Value.StartsWith('{')))
+            {
+                string name = (string?)e.Attribute(X + "Name") is { } n ? "#" + n : "";
+                yield return $"{e.Name.LocalName}{name}.{a.Name.LocalName}={a.Value}";
+            }
+        }
+    }
+
+    private static bool OnGrid(string value) => value.Split(',').All(part => double.TryParse(part.Trim(), System.Globalization.CultureInfo.InvariantCulture, out double v) && v % 4 == 0);
+
+    [Fact]
+    public void EverySpaceInTheSharedLookIsOnTheFourPixelGridOrIsAControlsOwnGeometryWithAReason()
+    {
+        List<string> off = [];
+        HashSet<string> seen = [];
+        foreach (string file in Xaml())
+        {
+            foreach (string spacing in Spacings(XDocument.Load(file)))
+            {
+                string value = spacing[(spacing.IndexOf('=', StringComparison.Ordinal) + 1)..];
+                if (Geometry.ContainsKey(spacing)) { _ = seen.Add(spacing); continue; }
+                if (!OnGrid(value)) { off.Add($"{Path.GetFileName(file)}: {spacing}"); }
+            }
+        }
+
+        foreach (string file in Code())
+        {
+            foreach (Match m in ThicknessInCode().Matches(File.ReadAllText(file)))
+            {
+                if (Geometry.ContainsKey(m.Value)) { _ = seen.Add(m.Value); continue; }
+                if (!OnGrid(m.Groups["v"].Value)) { off.Add($"{Path.GetFileName(file)}: {m.Value}"); }
+            }
+        }
+
+        Assert.True(off.Count == 0, "off the 4 px grid: " + string.Join("; ", off));
+        Assert.Equal(Geometry.Keys.Order(StringComparer.Ordinal), seen.Order(StringComparer.Ordinal));   // every reason still has its place: none is left over
+    }
+
+    [Fact]
+    public void EveryTextSizeInTheSharedLookComesFromATypeToken()
+    {
+        List<string> own = [];
+        HashSet<string> seen = [];
+        foreach (string file in Xaml())
+        {
+            foreach (XElement e in XDocument.Load(file).Descendants())
+            {
+                foreach (XAttribute a in e.Attributes().Where(a => a.Name.LocalName is "FontSize" or "TextScale.FontSize" or "TextScale.LineHeight" && !a.Value.StartsWith('{')))
+                {
+                    string name = (string?)e.Attribute(X + "Name") is { } n ? "#" + n : "";
+                    string key = $"{e.Name.LocalName}{name}.{a.Name.LocalName}={a.Value}";
+                    if (GlyphSizes.ContainsKey(key)) { _ = seen.Add(key); continue; }
+                    own.Add($"{Path.GetFileName(file)}: {key}");
+                }
+
+                if (e.Name.LocalName == "Setter" && ((string?)e.Attribute("Property"))?.EndsWith("FontSize", StringComparison.Ordinal) == true && ((string?)e.Attribute("Value"))?.StartsWith('{') == false)
+                {
+                    own.Add($"{Path.GetFileName(file)}: Setter.{e.Attribute("Property")!.Value}={e.Attribute("Value")!.Value}");
+                }
+            }
+        }
+
+        Assert.True(own.Count == 0, "a size of its own, not a type token: " + string.Join("; ", own));
+        Assert.Equal(GlyphSizes.Keys.Order(StringComparer.Ordinal), seen.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void TheScanFindsSpacingHoweverItIsWritten()
+    {
+        XDocument d = XDocument.Parse("""
+            <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+              <Border x:Name="A" Margin="6" Padding="{TemplateBinding Padding}" />
+              <Style TargetType="Button"><Setter Property="Padding" Value="10,6" /><Setter TargetName="K" Property="Margin" Value="0,0,5,0" /></Style>
+              <EdgeRow Gap="6" />
+            </ResourceDictionary>
+            """);
+        Assert.Equal(["Border#A.Margin=6", "Setter.Padding=10,6", "Setter#K.Margin=0,0,5,0", "EdgeRow.Gap=6"], Spacings(d));
+        Assert.False(OnGrid("10,6"));
+        Assert.True(OnGrid("28,16,16,16"));
+        Assert.Matches(ThicknessInCode(), "Margin = new Thickness(0, 0, 14, 4)");
+    }
+
+    [GeneratedRegex(@"new Thickness\((?<v>[-0-9., ]+)\)")]
+    private static partial Regex ThicknessInCode();
+}

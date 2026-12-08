@@ -239,6 +239,38 @@ public sealed partial class BrandTokenTests
         Assert.Equal(Color.FromRgb(0xFF, 0xFF, 0xFF), px.At(10 + 150, 14));   // the empty half is the track (Brand.Card)
     });
 
+    [Theory]
+    [InlineData(BrandMode.Light, 3.0)]
+    [InlineData(BrandMode.Dark, 4.0)]
+    public void TextThatIsOffCanStillBeReadOnEverySurface(BrandMode mode, double least) => Sta.Run(() =>
+    {
+        // WCAG exempts text that is off, but a greyed setting still says what it is: 3 to 1 at least, and 4 to 1 in the dark set, where a dim grey on
+        // the darkest well was hard to read (sgc-labs/sgc-shared#49). It stays well below the notes' colour, so off still looks off.
+        Dictionary<string, Brush> tokens = Brushes(mode);
+        Color Of(string key) => ((SolidColorBrush)tokens[key]).Color;
+        foreach (string surface in (string[])["Window", "Card", "Well"])
+        {
+            double ratio = BrandContrast.Ratio(Of("TextDisabled"), Of(surface));
+            Assert.True(ratio >= least, $"{mode}: Brand.TextDisabled on Brand.{surface}: {ratio:0.00}");
+            Assert.True(BrandContrast.Ratio(Of("TextSecondary"), Of(surface)) > ratio + 1, $"{mode}: off text is as strong as a note on Brand.{surface}");
+        }
+    });
+
+    [Fact]
+    public void TheTrayBadgeWearsTheFamilysStateColoursFromTheLightSet() => Sta.Run(() =>
+    {
+        // DESIGN_SYSTEM section 13 #5, sgc-labs/sgc-shared#49: the badge had a second state palette of its own. It is drawn on a white disc, so it takes the light set's.
+        Dictionary<string, Brush> light = Brushes(BrandMode.Light);
+        foreach (Sgc.Core.SummaryLevel level in Enum.GetValues<Sgc.Core.SummaryLevel>())
+        {
+            Color badge = TrayIconPainter.DotColour(level);
+            Assert.Equal(((SolidColorBrush)light[level.ToString()]).Color, badge);
+            Assert.True(BrandContrast.Ratio(badge, Colors.White) >= BrandContrast.Shape, $"{level} on the white disc");
+        }
+
+        Assert.True(BrandContrast.Ratio(TrayIconPainter.DotColour(Sgc.Core.SummaryLevel.Paused), Colors.White) > 5, "the paused ring on a light taskbar");
+    });
+
     [Fact]
     public void TheThreeSetsHoldTheSameTokens() => Sta.Run(() =>
     {

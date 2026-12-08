@@ -200,7 +200,7 @@
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="Foreground" Value="{DynamicResource Brand.AccentText}" />
         <Setter Property="BorderBrush" Value="{DynamicResource Brand.Ring}" />   <!-- clear in light and dark; Windows' text colour in high contrast, so a button with no fill still has an edge -->
-        <Setter Property="Padding" Value="14,8" />
+        <Setter Property="Padding" Value="16,8" />
         <Setter Property="MinWidth" Value="0" />
         <Style.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
@@ -235,7 +235,7 @@
         <Setter Property="BorderBrush" Value="{DynamicResource Brand.Ring}" />
         <Setter Property="FocusVisualStyle" Value="{StaticResource Brand.Style.FocusVisual.OnHeader}" />
         <Setter Property="FontWeight" Value="Normal" />
-        <Setter Property="Padding" Value="12,6" />
+        <Setter Property="Padding" Value="12,4" />
         <Setter Property="MinWidth" Value="0" />
         <Setter Property="MinHeight" Value="32" />
         <Style.Triggers>
@@ -306,12 +306,12 @@
                         </Grid.RowDefinitions>
                         <!-- the mark and name at the start, the app's links at the end on the same line while they fit; when bigger text or longer words leave
                              no room the links go on the line below, still at the end, and wrap: nothing runs off the window -->
-                        <shell:EdgeRow Margin="28,16,16,16" Gap="6">
+                        <shell:EdgeRow Margin="28,16,16,16" Gap="8">
                             <DockPanel LastChildFill="True">
-                                <ContentPresenter x:Name="AMark" DockPanel.Dock="Left" Content="{TemplateBinding Mark}" Width="36" Height="36" Margin="0,0,14,0" VerticalAlignment="Center"
+                                <ContentPresenter x:Name="AMark" DockPanel.Dock="Left" Content="{TemplateBinding Mark}" Width="36" Height="36" Margin="0,0,12,0" VerticalAlignment="Center"
                                                   shell:TextScale.Zoom="True" />
                                 <TextBlock x:Name="AName" Text="{TemplateBinding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                                           FontFamily="{StaticResource Brand.Font.Display}" FontWeight="SemiBold" shell:TextScale.FontSize="19"
+                                           FontFamily="{StaticResource Brand.Font.Display}" FontWeight="SemiBold" shell:TextScale.FontSize="{StaticResource Brand.Size.Title}" shell:TextScale.LineHeight="{StaticResource Brand.Line.Title}"
                                            Foreground="{DynamicResource Brand.HeaderText}" AutomationProperties.HeadingLevel="Level1" />
                             </DockPanel>
                             <ContentPresenter Content="{TemplateBinding Actions}" VerticalAlignment="Center" />
@@ -354,10 +354,10 @@
                         <StackPanel Margin="28,32,28,28" HorizontalAlignment="Center">
                             <ContentPresenter Content="{TemplateBinding Mark}" Width="96" Height="96" HorizontalAlignment="Center" shell:TextScale.Zoom="True" />
                             <TextBlock x:Name="AName" Text="{TemplateBinding Title}" Margin="0,16,0,0" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"
-                                       FontFamily="{StaticResource Brand.Font.Display}" FontWeight="SemiBold" shell:TextScale.FontSize="24"
+                                       FontFamily="{StaticResource Brand.Font.Display}" FontWeight="SemiBold" shell:TextScale.FontSize="{StaticResource Brand.Size.Hero}" shell:TextScale.LineHeight="{StaticResource Brand.Line.Hero}"
                                        Foreground="{DynamicResource Brand.HeaderText}" AutomationProperties.HeadingLevel="Level1" />
                             <ContentPresenter Content="{TemplateBinding Actions}" Margin="0,4,0,0" HorizontalAlignment="Center" TextElement.Foreground="{DynamicResource Brand.HeaderMuted}"
-                                              shell:TextScale.FontSize="13" />
+                                              shell:TextScale.FontSize="{StaticResource Brand.Size.Secondary}" />
                         </StackPanel>
                         <Border Grid.Row="1" Height="3" Background="{DynamicResource Brand.Hairline}" />
                     </Grid>
@@ -405,7 +405,7 @@
                         </Grid>
                         <TextBlock x:Name="AHeadline" Margin="0,20,0,0" Style="{StaticResource Brand.Style.Text.Hero}" Text="{TemplateBinding Headline}"
                                    TextAlignment="Center" HorizontalAlignment="Center" />
-                        <TextBlock x:Name="ALine" Margin="0,8,0,0" Style="{StaticResource Brand.Style.Text.Secondary}" shell:TextScale.FontSize="15" shell:TextScale.LineHeight="22"
+                        <TextBlock x:Name="ALine" Margin="0,8,0,0" Style="{StaticResource Brand.Style.Text.Secondary}" shell:TextScale.FontSize="{StaticResource Brand.Size.Body}" shell:TextScale.LineHeight="{StaticResource Brand.Line.Body}"
                                    Text="{TemplateBinding Line}" TextAlignment="Center" HorizontalAlignment="Center" />
                     </StackPanel>
                     <ControlTemplate.Triggers>
@@ -443,15 +443,15 @@
             <Setter.Value>
                 <ControlTemplate TargetType="d:StatTile">
                     <Border Background="{DynamicResource Brand.Card}" BorderBrush="{DynamicResource Brand.Border}" BorderThickness="1"
-                            CornerRadius="{StaticResource Brand.Radius.Card}" Padding="18,14,18,16">
+                            CornerRadius="{StaticResource Brand.Radius.Card}" Padding="20,16,20,16">
                         <StackPanel>
                             <TextBlock Text="{TemplateBinding Header}" Style="{StaticResource Brand.Style.Text.Caption}" FontWeight="SemiBold" TextWrapping="Wrap" />
                             <!-- a figure too big for the tile (four digits at 225 percent text in a narrow window) is drawn smaller, down to half its size; beyond that it is cut short with an ellipsis,
                                  never wrapped (two lines read as two numbers); the whole figure is in the tile's accessible name, and in a tooltip the tile shows (and takes the keyboard for) while the figure is cut -->
-                            <d:FigureFit x:Name="AFit" MinScale="0.5" HorizontalAlignment="Left" Margin="0,2,0,0">
+                            <d:FigureFit x:Name="AFit" MinScale="0.5" HorizontalAlignment="Left" Margin="0,4,0,0">
                                 <TextBlock Text="{TemplateBinding Content}" Style="{StaticResource Brand.Style.Text.Numeric}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
                             </d:FigureFit>
-                            <TextBlock x:Name="ADetail" Text="{TemplateBinding Detail}" Style="{StaticResource Brand.Style.Text.Caption}" Margin="0,2,0,0" />
+                            <TextBlock x:Name="ADetail" Text="{TemplateBinding Detail}" Style="{StaticResource Brand.Style.Text.Caption}" Margin="0,4,0,0" />
                         </StackPanel>
                     </Border>
                     <ControlTemplate.Triggers>
@@ -478,7 +478,7 @@
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
-                        <Grid Width="44" Height="24" VerticalAlignment="Top" Margin="0,0,14,0" shell:TextScale.Zoom="True">
+                        <Grid Width="44" Height="24" VerticalAlignment="Top" Margin="0,0,12,0" shell:TextScale.Zoom="True">
                             <Border x:Name="ATrack" CornerRadius="12" Background="Transparent" BorderBrush="{DynamicResource Brand.BorderControl}" BorderThickness="1.5" />
                             <Border x:Name="ARing" CornerRadius="12" BorderBrush="{DynamicResource Brand.Ring}" BorderThickness="0" />
                             <Ellipse x:Name="AKnob" Width="12" Height="12" Fill="{DynamicResource Brand.KnobOff}" HorizontalAlignment="Left" Margin="6,0,0,0" />
@@ -523,7 +523,7 @@
         <Setter Property="SelectionBrush" Value="{DynamicResource Brand.Accent}" />
         <Setter Property="SelectionTextBrush" Value="{DynamicResource Brand.OnAccent}" />
         <Setter Property="SelectionOpacity" Value="1" />
-        <Setter Property="Padding" Value="10,6" />
+        <Setter Property="Padding" Value="12,4" />
         <Setter Property="MinHeight" Value="{StaticResource Brand.Size.Control}" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
@@ -690,12 +690,12 @@
     <Style x:Key="Brand.Style.MenuItem" TargetType="MenuItem">
         <Setter Property="shell:TextScale.FontSize" Value="{StaticResource Brand.Size.Body}" />
         <Setter Property="Foreground" Value="{DynamicResource Brand.Text}" />
-        <Setter Property="Padding" Value="10,7" />
+        <Setter Property="Padding" Value="12,8" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="MenuItem">
                     <Border x:Name="APlate" Background="Transparent" BorderBrush="{DynamicResource Brand.Ring}" BorderThickness="0" CornerRadius="{StaticResource Brand.Radius.Small}"
-                            Margin="4,1" Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
+                            Margin="4,0" Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
@@ -704,7 +704,7 @@
                             </Grid.ColumnDefinitions>
                             <!-- the tick and the column it sits in grow with the text, so the tick is in proportion to the item at 225 percent -->
                             <Border shell:TextScale.Width="24">
-                                <TextBlock x:Name="ATick" Text="&#xE73E;" FontFamily="{StaticResource Brand.Font.Icon}" shell:TextScale.FontSize="13" VerticalAlignment="Center"
+                                <TextBlock x:Name="ATick" Text="&#xE73E;" FontFamily="{StaticResource Brand.Font.Icon}" shell:TextScale.FontSize="{StaticResource Brand.Size.Secondary}" VerticalAlignment="Center"
                                            Foreground="{DynamicResource Brand.AccentText}" Visibility="Collapsed" />
                             </Border>
                             <ContentPresenter Grid.Column="1" ContentSource="Header" RecognizesAccessKey="True" VerticalAlignment="Center" />
@@ -747,7 +747,7 @@
             <Setter.Value>
                 <ControlTemplate TargetType="ContextMenu">
                     <Border Background="{DynamicResource Brand.Card}" BorderBrush="{DynamicResource Brand.BorderControl}" BorderThickness="1"
-                            CornerRadius="{StaticResource Brand.Radius.Card}" Padding="0,6" SnapsToDevicePixels="True">
+                            CornerRadius="{StaticResource Brand.Radius.Card}" Padding="0,4" SnapsToDevicePixels="True">
                         <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle" />
                     </Border>
                 </ControlTemplate>

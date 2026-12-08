@@ -15,7 +15,7 @@
     <!-- text -->
     <SolidColorBrush x:Key="Brand.Text" Color="#F2F4F6" />
     <SolidColorBrush x:Key="Brand.TextSecondary" Color="#A9B1BB" />
-    <SolidColorBrush x:Key="Brand.TextDisabled" Color="#6B737C" />
+    <SolidColorBrush x:Key="Brand.TextDisabled" Color="#79818B" />   <!-- 4:1 or more on every dark surface, so a greyed setting can still be read (sgc-labs/sgc-shared#49) -->
     <SolidColorBrush x:Key="Brand.HeaderText" Color="#F2F4F6" />
     <SolidColorBrush x:Key="Brand.HeaderMuted" Color="#A3A9AF" />
     <SolidColorBrush x:Key="Brand.AccentText" Color="#6AADF5" />

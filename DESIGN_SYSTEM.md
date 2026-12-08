@@ -28,7 +28,7 @@ Calm, capable, kind. Well-made infrastructure: not a toy, not a security product
 | A dark band, a quiet page, one ring of brand colour | Neon, gradients everywhere, glass, glow |
 | Plain words a beginner knows | Jargon (broker, NAT, relay internals, "the service", "the proxy") |
 | Honest: the full story one click away | Hiding a consequence to look friendly |
-| Still, except one slow breath while working | Spinners, pulsing, bouncing |
+| Still, except one slow breath while working (and the mark in About) | Spinners, pulsing, bouncing |
 
 ## 2. Colour
 
@@ -44,7 +44,7 @@ All colour comes from tokens (`Brand.<Name>`), referenced as `DynamicResource`. 
 | `Header` | #1E2227 | #1E2227 | Window | the band (same in light and dark) |
 | `Text` | #14181D | #F2F4F6 | WindowText | what a person reads |
 | `TextSecondary` | #4A5461 | #A9B1BB | WindowText | notes, units |
-| `TextDisabled` | #7C8591 | #6B737C | GrayText | off things only |
+| `TextDisabled` | #7C8591 | #79818B | GrayText | off things only |
 | `Accent` | #1B66C9 | #4C9AF2 | Highlight | the one primary button, switches |
 | `AccentText` | #165CB8 | #6AADF5 | HotTrack | quiet buttons, Learn more |
 | `DangerText` | #B42828 | #FF8D8D | WindowText | removal buttons |
@@ -84,7 +84,7 @@ Segoe UI Variable (Text and Display) on Windows 11, Segoe UI on Windows 10. No o
 | `Hero` | 28 / 34, Display | Semibold | the one statement of a window |
 | `Numeric` | 32 / 36, Display | Semibold, tabular figures | a figure in a tile |
 | `Title` | 20 / 26 | Semibold | a dialog's question, a window's title |
-| `Subtitle` | 16 / 22 | Regular | a step in progress |
+| `Subtitle` | 16 / 22 | Semibold | a step in progress |
 | `Body` | 14 / 20 | Regular | what a person reads first |
 | `Secondary` | 13 / 18 | Regular | notes, units |
 | `Caption` | 12 / 16 | Regular | timestamps, legal lines |
@@ -94,7 +94,7 @@ Rules: sentence case everywhere; no all capitals; no italics; no underline excep
 
 ## 4. Space, size, radius, elevation
 
-- **Grid:** 4 px. Spacing tokens `Brand.Space.1`–`7` = 4, 8, 12, 16, 24, 32, 48. No other spacing value.
+- **Grid:** 4 px. Spacing tokens `Brand.Space.1`–`7` = 4, 8, 12, 16, 24, 32, 48. No other spacing value. A control's own inner geometry (where a switch's knob sits, a ring's inset, a 2 px optical nudge) is not spacing; each case is named, with its reason, in `GridAndScaleTests`, which fails on any other value off the grid.
 - **Gutter:** 28 px each side of a window (`Brand.Gutter`); 20 px inside a card's rows; 16 px around the footer's buttons.
 - **Control height:** 36 px minimum (`Brand.Size.Control`); touch targets 44 px for glyph buttons.
 - **Alignment:** within a card, labels share one left edge, number boxes share one left edge, units share one left edge, glyphs share one right edge. Nested options indent by one `Space.5` (24 px) and keep their own boxes on the same column as the parent's.
@@ -139,7 +139,12 @@ Every control: an accessible name, help text where its label is not enough, a vi
 
 ## 9. Motion
 
-One motion only: **the breath** of the working emblem's halo (2.6 s each way, sine ease, 20 fps). It stops when Windows' animations are off, over Remote Desktop, without hardware drawing, when minimised, when the PC is locked, and in any state but Good. No other animation: no slides, no fades of windows, no spinners. A disclosure opening and focus changes are Windows'.
+Two motions only:
+
+- **The breath** of the working emblem's halo (2.6 s each way, sine ease, 20 fps). It runs only in the Good state.
+- **The mark in About:** an app's About window may show its mark moving, in a slow loop of its own at 20 fps. Nowhere else: never in the band, the tray or a dialog.
+
+Both stop when Windows' animations are off, over Remote Desktop, without hardware drawing (`MotionPreference.PrefersStill`), and when nobody can see them: the window hidden or minimised, or the PC locked or disconnected (`BrandMotion.IsSeen`, `BrandMotion.WatchSeen`). A stopped mark shows its still drawing. No other animation: no slides, no fades of windows, no spinners. A disclosure opening and focus changes are Windows'.
 
 ## 10. Installer
 
@@ -181,7 +186,7 @@ Checked on 8 Dec 2026 against the code and real screenshots. Each is to be fixed
 | 2 | Chappa'ai today (`Chappaai.ps1`) | The shipped UI is eight inline-XAML windows in PowerShell with hard-coded colours, several off the palette (`#E6E9EC`, `#C9CED3`, `#E6E9ED`, `#FFE2B0`, `#000000`), a WinForms tray icon and `MessageBox` dialogs. | major (replaced by the C# app) |
 | 3 | Puddle Jumper installer (0.9.108) | Stock WixUI pages: "Welcome to the Puddle Jumper Setup Wizard", "Readme Information / Please read the following information before continuing", a GPL acceptance page, stock layout and type. Breaks §10 everywhere but the art. | major (WiX setup window: PuddleJumper#109, sgc-shared#42) |
 | 4 | Setup window trial | The band is empty (no mark, no name) and the window has the generic icon. | major before it ships |
-| 5 | Tray badge | The badge's colours (`#2E9E5B`, `#5F5F5F`, `#E09A10`, `#D03B3B`) are a second state palette outside the tokens (§2.2). | minor: make them tokens or justify them in `BrandContrast` |
+| 5 | Tray badge | Fixed (sgc-shared#49): the badge takes the light set's state colours, checked against the tokens. | done |
 | 6 | Title bar on Windows 10 | `BrandTitleBar` needs Windows 11 (build 22000+) to colour the title bar. On Windows 10 it is Windows' own dark one, without title or icon (sgc-shared#48), a shade apart from the band. | minor |
 | 7 | Puddle Jumper Settings | The day box under "Limit data each month" is not on the number-box column; the two removal buttons are stacked at different widths; Settings has no band while the main window has (allowed by §5, Secondary, but check it reads as the same app). | minor |
 | 8 | Puddle Jumper main window | "Learn more" is left-aligned under a centred hero; the problem state has no button in the footer. | minor |

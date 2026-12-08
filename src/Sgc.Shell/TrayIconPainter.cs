@@ -27,13 +27,18 @@ public static class TrayIconPainter
     private const double RingWidth = 1.6;   // wide enough to read as one solid line at 16 pixels, not a thin grey blur (sgc-labs/PuddleJumper#103), in every look
     private const int Samples = 8;
 
-    /// <summary>The colour of the badge's mark for a level.</summary>
+    /// <summary>
+    /// The colour of the badge's mark for a level: the family's state colour (DESIGN_SYSTEM section 2.2) from the light set, as the badge is drawn on a white
+    /// disc whatever the taskbar's colour (sgc-labs/sgc-shared#49). These are the tokens <c>Brand.Good</c>, <c>Brand.Paused</c>, <c>Brand.Warning</c> and
+    /// <c>Brand.Problem</c> of <c>BrandLight.xaml</c>, written here because the tray is drawn without a window's resources; a test fails if they part.
+    /// Each is 3 to 1 or more on the white disc, Paused over 5 to 1 for a light taskbar, where the disc does not stand out (sgc-labs/PuddleJumper#103).
+    /// </summary>
     public static Color DotColour(SummaryLevel level) => level switch
     {
-        SummaryLevel.Good => Color.FromRgb(0x2E, 0x9E, 0x5B),
-        SummaryLevel.Warning => Color.FromRgb(0xE0, 0x9A, 0x10),
-        SummaryLevel.Problem => Color.FromRgb(0xD0, 0x3B, 0x3B),
-        _ => Color.FromRgb(0x5F, 0x5F, 0x5F),   // dark enough on the white disc (over 6 to 1) for a light taskbar, where the disc does not stand out (sgc-labs/PuddleJumper#103)
+        SummaryLevel.Good => Color.FromRgb(0x1C, 0x7C, 0x45),
+        SummaryLevel.Warning => Color.FromRgb(0x9A, 0x5B, 0x00),
+        SummaryLevel.Problem => Color.FromRgb(0xC2, 0x30, 0x30),
+        _ => Color.FromRgb(0x5B, 0x66, 0x75),
     };
 
     /// <summary>

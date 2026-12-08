@@ -16,7 +16,7 @@ public sealed class EdgeRow : Panel
     /// <summary>The space between the children, across and down.</summary>
     public static readonly DependencyProperty GapProperty =
         DependencyProperty.Register(nameof(Gap), typeof(double), typeof(EdgeRow),
-            new FrameworkPropertyMetadata(10.0, FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsArrange), v => v is double d && d >= 0);
+            new FrameworkPropertyMetadata(8.0, FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsArrange), v => v is double d && d >= 0);
 
     /// <summary>The space between the children, across and down.</summary>
     public double Gap

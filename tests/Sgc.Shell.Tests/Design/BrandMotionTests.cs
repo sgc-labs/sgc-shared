@@ -221,6 +221,42 @@ public sealed class BrandMotionTests
     });
 
     [Fact]
+    public void AnAppsOwnMotionIsToldWhenItCanBeSeenAndWhenItCannotByTheSameRulesAsTheBreath() => Sta.Run(() =>
+    {
+        // DESIGN_SYSTEM section 9, sgc-labs/sgc-shared#49: the About window's moving mark stops when the PC is locked, disconnected or the window minimised
+        (Window window, Border halo, ScaleTransform _) = Shown();
+        int told = 0;
+        IDisposable watch = BrandMotion.WatchSeen(window, () => told++);
+        try
+        {
+            Assert.True(BrandMotion.IsSeen(halo));
+            Switch(SessionSwitchReason.SessionLock);
+            Assert.True(Sta.Until(() => told > 0), "not told the PC was locked");
+            Assert.False(BrandMotion.IsSeen(halo));
+            int now = told;
+            Switch(SessionSwitchReason.SessionUnlock);
+            Assert.True(Sta.Until(() => told > now), "not told the PC was unlocked");
+            Assert.True(BrandMotion.IsSeen(halo));
+            now = told;
+            window.WindowState = WindowState.Minimized;
+            Assert.True(told > now, "not told the window was minimised");
+            Assert.False(BrandMotion.IsSeen(halo));
+            window.WindowState = WindowState.Normal;
+            Assert.True(BrandMotion.IsSeen(halo));
+            watch.Dispose();
+            now = told;
+            Switch(SessionSwitchReason.SessionLock);
+            Assert.False(Sta.Until(() => told > now, TimeSpan.FromMilliseconds(300)), "told after it stopped watching");
+        }
+        finally
+        {
+            watch.Dispose();
+            Back();
+            window.Close();
+        }
+    });
+
+    [Fact]
     public void WhatStartsTheBreathWhileThePcIsLockedLeavesItStillUntilThePcIsUnlocked() => Sta.Run(() =>
     {
         using IDisposable motion = MotionPreference.Force(still: false);

@@ -237,7 +237,7 @@ public sealed class CalendarView : UserControl
         _grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         for (int c = 0; c < 7; c++)
         {
-            var name = new TextBlock { Text = m.DayNames[c], HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 2) };
+            var name = new TextBlock { Text = m.DayNames[c], HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 4) };
             SecondaryText.SetDim(name, true);
             Grid.SetColumn(name, c);
             _ = _grid.Children.Add(name);
@@ -281,9 +281,9 @@ public sealed class CalendarView : UserControl
 
     private void AddLegend(FrameworkElement swatch, string words)
     {
-        var item = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 14, 4) };
+        var item = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 16, 4) };
         _ = item.Children.Add(swatch);
-        _ = item.Children.Add(new TextBlock { Text = words, Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
+        _ = item.Children.Add(new TextBlock { Text = words, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
         AutomationProperties.SetName(item, words);
         AutomationProperties.SetName(swatch, words);
         _ = _legend.Children.Add(item);

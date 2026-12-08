@@ -183,6 +183,54 @@ public static class BrandMotion
 
     // ---- whether anyone can see it: the session locked or disconnected (sgc-labs/Chappaai#272) ----
 
+    private static readonly List<(WeakReference<FrameworkElement> Element, Action Changed)> s_seen = [];
+
+    /// <summary>
+    /// Whether a motion on <paramref name="element"/> can be seen now: it is shown, its window is not minimised, and the PC is neither locked nor disconnected. A motion an
+    /// app draws of its own (the About window's mark, DESIGN_SYSTEM section 9) moves only while this is true and Windows' animation settings allow it
+    /// (<see cref="MotionPreference.PrefersStill"/>), the same as the breath (sgc-labs/sgc-shared#49).
+    /// </summary>
+    /// <param name="element">The element that moves, or its window.</param>
+    public static bool IsSeen(FrameworkElement element)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        WatchSession();
+        return element.IsVisible && Window.GetWindow(element)?.WindowState != WindowState.Minimized && !Away;
+    }
+
+    /// <summary>
+    /// Calls <paramref name="changed"/> on the element's thread whenever <see cref="IsSeen"/> may have changed (the element shown or hidden, its window minimised or
+    /// restored, the PC locked, unlocked, disconnected or connected again), until the returned object is disposed. The element must be in its window already.
+    /// </summary>
+    /// <param name="element">The element that moves, or its window.</param>
+    /// <param name="changed">What to do then: ask <see cref="IsSeen"/> and start or stop.</param>
+    public static IDisposable WatchSeen(FrameworkElement element, Action changed)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        ArgumentNullException.ThrowIfNull(changed);
+        WatchSession();
+        DependencyPropertyChangedEventHandler shown = (_, _) => changed();
+        EventHandler state = (_, _) => changed();
+        Window? window = Window.GetWindow(element);
+        element.IsVisibleChanged += shown;
+        if (window is not null) { window.StateChanged += state; }
+        (WeakReference<FrameworkElement>, Action) entry = (new WeakReference<FrameworkElement>(element), changed);
+        lock (s_session) { s_seen.Add(entry); }
+        return new Undo(() =>
+        {
+            element.IsVisibleChanged -= shown;
+            if (window is not null) { window.StateChanged -= state; }
+            lock (s_session) { _ = s_seen.Remove(entry); }
+        });
+    }
+
+    private sealed class Undo(Action undo) : IDisposable
+    {
+        private Action? _undo = undo;
+
+        public void Dispose() => Interlocked.Exchange(ref _undo, null)?.Invoke();
+    }
+
     private static readonly Lock s_session = new();
     private static readonly List<WeakReference<FrameworkElement>> s_listening = [];
     private static bool s_watching;
@@ -239,6 +287,7 @@ public static class BrandMotion
         // reported (seen nowhere, but nothing promises it) does not leave every breath in the app still until it restarts. What Windows cannot say leaves the flag as it is.
         SessionNow? now = e.Reason is SessionSwitchReason.SessionUnlock or SessionSwitchReason.ConsoleConnect or SessionSwitchReason.RemoteConnect ? SessionReader() : null;
         FrameworkElement[] tell;
+        (FrameworkElement Element, Action Changed)[] others;
         lock (s_session)
         {
             bool was = Away;
@@ -252,10 +301,16 @@ public static class BrandMotion
             }
             if (Away == was) { return; }
             tell = Live();
+            _ = s_seen.RemoveAll(w => !w.Element.TryGetTarget(out _));
+            others = [.. s_seen.Select(w => (w.Element.TryGetTarget(out FrameworkElement? e) ? e : null, w.Changed)).Where(w => w.Item1 is not null).Select(w => (w.Item1!, w.Changed))];
         }
         foreach (FrameworkElement element in tell)
         {
             if (!element.Dispatcher.HasShutdownStarted) { _ = element.Dispatcher.InvokeAsync(() => Update(element)); }   // each on its own thread
+        }
+        foreach ((FrameworkElement element, Action changed) in others)
+        {
+            if (!element.Dispatcher.HasShutdownStarted) { _ = element.Dispatcher.InvokeAsync(changed); }   // an app's own motion (IsSeen, WatchSeen)
         }
     }
 
