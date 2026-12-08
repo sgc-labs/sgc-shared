@@ -95,7 +95,8 @@ foreach ($p in $promptPath, $specPath) { if (-not (Test-Path -LiteralPath $p)) {
 $repoPath = (Resolve-Path -LiteralPath $Repo).Path
 $repoName = Split-Path -Leaf $repoPath
 $mounts = [Collections.Generic.List[string]]::new(); $mounts.Add($repoPath)
-foreach ($a in $AddDir) { $r = (Resolve-Path -LiteralPath $a).Path; if (-not $mounts.Contains($r)) { $mounts.Add($r) } }
+# pwsh -File hands "a, b" over as one string, so a comma-separated list is split here
+foreach ($a in @($AddDir | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })) { $r = (Resolve-Path -LiteralPath $a).Path; if (-not $mounts.Contains($r)) { $mounts.Add($r) } }
 if ($Model -match '^claude') { throw 'Use a Gemini model: the audit is a second opinion from another company.' }
 
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
