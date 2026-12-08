@@ -86,11 +86,13 @@ public static class BrandContrast
     public static IReadOnlyDictionary<string, string> UncheckedLines { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["Border"] = "the edge of a card, a stat tile, the footer bar, a divider, a menu separator and the hero's disc, which are decoration (the cards also differ by their "
-            + "surface and shadow, and what they hold is told by its words), and of a disabled button or number box, which WCAG exempts. A stat tile whose figure is "
+            + "surface and shadow, and what they hold is told by its words). A stat tile whose figure is "
             + "cut takes the keyboard, but only to show the whole figure in a tooltip; pressing it does nothing, and while it has the keyboard the focus ring "
             + "(Focus, checked on the window and on a card) marks it",
+        ["BorderDisabled"] = "the edge of a button or number box that is off, which WCAG exempts (Windows' disabled colour in high contrast, as its text)",
         ["Hairline"] = "a gradient: its two ends are checked as Blue and Orange",
         ["Ring"] = "clear in the light and dark sets; Windows' text colour in high contrast, whose pairs are Windows' own",
+        ["RingDisabled"] = "the edge of a quiet button that is off, which WCAG exempts: clear in the light and dark sets, Windows' disabled colour in high contrast",
         ["TextDisabled"] = "the edge of a disabled switch, which WCAG exempts",
     };
 

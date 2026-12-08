@@ -50,6 +50,8 @@ All colour comes from tokens (`Brand.<Name>`), referenced as `DynamicResource`. 
 | `DangerText` | #B42828 | #FF8D8D | WindowText | removal buttons |
 | `Focus` | #1B66C9 | #79B6FF | Highlight | 2 px keyboard ring |
 | `Border` | #D9DFE6 | #2D333B | WindowText | card edges, dividers (decoration only) |
+| `BorderDisabled` | #D9DFE6 | #2D333B | GrayText | the edge of a button or box that is off |
+| `RingDisabled` | clear | clear | GrayText | the edge of a quiet button that is off |
 | `BorderControl` | #7A8594 | #7C8591 | WindowText | edges of controls a person uses |
 
 ### 2.2 State colours
@@ -109,7 +111,7 @@ Every top-level window of every app is one of three kinds. Nothing else.
 | **Secondary** | Settings, a long form | branded title bar showing the window's name, `Title` heading on the page, cards, footer bar |
 | **Question / progress** | confirm dialogs, the elevated helper's progress | branded title bar showing the window's name, the question or step, one line, Learn more, footer bar |
 
-- **Title bar:** `BrandTitleBar.Apply` colours it with `Header` so it reads as part of the band. Windows draws its buttons. On a Windows where that is not available, the title bar must still not clash with the band (see gaps, §13).
+- **Title bar:** `BrandTitleBar.Apply` colours it with `Header` so it reads as part of the band (Windows 11). Windows draws its buttons. Above a band it draws no title and no icon, on every Windows and in high contrast, so the band says the name once. On Windows 10 it is Windows' own dark title bar (see gaps, §13).
 - **Footer bar:** every window that has buttons keeps them in a footer bar that is always in view; content scrolls above it. Buttons right-aligned, the safe or primary one rightmost, in a wrapping row.
 - **One primary button per window**, and it is the safe or expected choice. Removal is never primary.
 - **Size and place:** windows open at their designed size at 100%, grow with text size, stay within 92% of the screen they are on, and are pulled fully on-screen (`ScreenFollower`). Resizable windows have a sensible minimum; content reflows, never clips.
@@ -180,7 +182,7 @@ Checked on 8 Dec 2026 against the code and real screenshots. Each is to be fixed
 | 3 | Puddle Jumper installer (0.9.108) | Stock WixUI pages: "Welcome to the Puddle Jumper Setup Wizard", "Readme Information / Please read the following information before continuing", a GPL acceptance page, stock layout and type. Breaks §10 everywhere but the art. | major (WiX setup window: PuddleJumper#109, sgc-shared#42) |
 | 4 | Setup window trial | The band is empty (no mark, no name) and the window has the generic icon. | major before it ships |
 | 5 | Tray badge | The badge's colours (`#2E9E5B`, `#5F5F5F`, `#E09A10`, `#D03B3B`) are a second state palette outside the tokens (§2.2). | minor: make them tokens or justify them in `BrandContrast` |
-| 6 | Title bar on Windows 10 | `BrandTitleBar` needs Windows 11 (build 22000+); on Windows 10 the title bar is Windows' own and does not join the band. | minor |
+| 6 | Title bar on Windows 10 | `BrandTitleBar` needs Windows 11 (build 22000+) to colour the title bar. On Windows 10 it is Windows' own dark one, without title or icon (sgc-shared#48), a shade apart from the band. | minor |
 | 7 | Puddle Jumper Settings | The day box under "Limit data each month" is not on the number-box column; the two removal buttons are stacked at different widths; Settings has no band while the main window has (allowed by §5, Secondary, but check it reads as the same app). | minor |
 | 8 | Puddle Jumper main window | "Learn more" is left-aligned under a centred hero; the problem state has no button in the footer. | minor |
 | 9 | Contrast of `Border` | 1.23–1.41:1: decoration only by design; it must never become the edge of anything a person uses. | watch |

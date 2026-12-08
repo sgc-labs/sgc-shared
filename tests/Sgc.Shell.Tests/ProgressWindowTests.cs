@@ -130,7 +130,7 @@ public sealed class ProgressWindowTests
         Assert.False(w.ASay.IsVisible);                                      // "Done." is said once, by the statement
         Assert.Equal(ElevatedProgressModel.DoneSentence, w.ASay.Text);       // the sentence is still the window's text, for what reads it
         Assert.True(w.AFooter.IsVisible && w.AClose.IsVisible);
-        Assert.Same(Resolved(w, "Brand.Style.Button.Secondary"), w.AClose.Style);
+        Assert.Same(Resolved(w, "Brand.Style.Button.Primary"), w.AClose.Style);   // Close on its own is the one expected choice (sgc-labs/sgc-shared#48)
         w.Close();
     });
 
@@ -163,7 +163,10 @@ public sealed class ProgressWindowTests
         Assert.Same(Resolved(w, "Brand.Style.Button.Primary"), w.AFix.Style);
         Assert.Same(Resolved(w, "Brand.Style.Button.Secondary"), w.AClose.Style);
         Assert.True(w.AFix.IsVisible && w.AClose.IsVisible);
-        Assert.IsType<System.Windows.Controls.WrapPanel>(w.AFix.Parent);       // the buttons wrap when the text is large, never run off the window
+        var row = Assert.IsType<System.Windows.Controls.WrapPanel>(w.AFix.Parent);       // the buttons wrap when the text is large, never run off the window
+        w.UpdateLayout();
+        Assert.True(row.Children.IndexOf(w.AClose) < row.Children.IndexOf(w.AFix));      // the primary one is rightmost (DESIGN_SYSTEM section 5)
+        Assert.True(w.AFix.TranslatePoint(new Point(0, 0), row).X > w.AClose.TranslatePoint(new Point(0, 0), row).X);
         w.Close();
     });
 

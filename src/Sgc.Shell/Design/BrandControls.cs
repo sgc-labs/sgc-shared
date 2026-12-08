@@ -33,15 +33,11 @@ public sealed class BrandHeader : Control
         DependencyProperty.Register(nameof(Actions), typeof(object), typeof(BrandHeader));
 
     /// <summary>
-    /// Whether the band draws the app's name. It is on, except where Windows cannot colour a title bar (before Windows 11): there the title bar shows the window's title,
-    /// which is the name, so the band leaves its own out rather than say it twice (sgc-labs/Chappaai#249). In high contrast the same holds for a window that asked
-    /// <see cref="BrandTitleBar.Apply(Window, BrandMode, bool)"/> to hide its title: Windows draws that title bar, so the band leaves its name out until the brand's bar comes back (sgc-shared#1). The mark and the links stay.
+    /// Whether the band draws the app's name. It always does, on every Windows and in high contrast (DESIGN_SYSTEM section 5, sgc-labs/sgc-shared#48): the window asks
+    /// <see cref="BrandTitleBar.Apply(Window, BrandMode, bool)"/> to hide its title, so the name is said once, here. An app may still leave it out on purpose.
     /// </summary>
     public static readonly DependencyProperty ShowNameProperty =
-        DependencyProperty.Register(nameof(ShowName), typeof(bool), typeof(BrandHeader), new PropertyMetadata(true, null, (d, value) => (bool)value && !BrandTitleBar.GetWindowsSaysName(d)));   // the app's own value stands, except where Windows' title bar says the name
-
-    /// <summary>Takes the name off the band where the title bar already shows it.</summary>
-    public BrandHeader() => SetCurrentValue(ShowNameProperty, BrandTitleBar.IsSupported);
+        DependencyProperty.Register(nameof(ShowName), typeof(bool), typeof(BrandHeader), new PropertyMetadata(true));
 
     /// <summary>Whether the band draws the app's name.</summary>
     public bool ShowName

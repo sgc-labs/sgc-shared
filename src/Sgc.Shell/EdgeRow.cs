@@ -8,7 +8,8 @@ namespace Sgc.Shell;
 /// <summary>
 /// A footer row (issue sgc-labs/PuddleJumper#27): the first child at the start, the rest (the buttons) at the end, all on one line while they fit. When
 /// they do not (a long translation, bigger text, a narrow window) the first child keeps its line and the buttons go on the lines
-/// below it, still at the end, wrapping among themselves. Nothing is ever cut off, whatever the labels say. A collapsed child takes no room.
+/// below it, still at the end, wrapping among themselves. Nothing is ever cut off, whatever the labels say. A collapsed child takes no room. Children of
+/// different heights are centred on their line.
 /// </summary>
 public sealed class EdgeRow : Panel
 {
@@ -86,13 +87,13 @@ public sealed class EdgeRow : Panel
         {
             List<UIElement> all = _lines[0];
             double rowHeight = all.Max(c => c.DesiredSize.Height);
-            all[0].Arrange(new Rect(0, rowHeight - all[0].DesiredSize.Height, all[0].DesiredSize.Width, all[0].DesiredSize.Height));
+            all[0].Arrange(new Rect(0, (rowHeight - all[0].DesiredSize.Height) / 2, all[0].DesiredSize.Width, all[0].DesiredSize.Height));   // every child centred on the line (sgc-labs/sgc-shared#48)
             double right = finalSize.Width;
             for (int i = all.Count - 1; i >= 1; i--)   // the last child is flush with the end
             {
                 UIElement child = all[i];
                 right -= child.DesiredSize.Width;
-                child.Arrange(new Rect(right, rowHeight - child.DesiredSize.Height, child.DesiredSize.Width, child.DesiredSize.Height));
+                child.Arrange(new Rect(right, (rowHeight - child.DesiredSize.Height) / 2, child.DesiredSize.Width, child.DesiredSize.Height));
                 right -= gap;
             }
             return finalSize;
@@ -112,7 +113,7 @@ public sealed class EdgeRow : Panel
                 UIElement child = line[i];
                 double width = Math.Min(child.DesiredSize.Width, finalSize.Width);
                 right -= width;
-                child.Arrange(new Rect(right, y + (lineHeight - child.DesiredSize.Height), width, child.DesiredSize.Height));
+                child.Arrange(new Rect(right, y + ((lineHeight - child.DesiredSize.Height) / 2), width, child.DesiredSize.Height));
                 right -= gap;
             }
             y += lineHeight;

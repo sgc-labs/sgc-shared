@@ -174,11 +174,10 @@ public sealed class BrandControlTests
     [Theory]
     [InlineData("Brand.Style.Header")]
     [InlineData("Brand.Style.Banner")]
-    public void WhereWindowsCannotColourATitleBarTheBandLeavesItsNameToTheTitleBarAndKeepsItsMarkAndLinks(string style) => Sta.Run(() =>
+    public void OnEveryWindowsTheBandSaysTheNameAndKeepsItsMarkAndLinks(string style) => Sta.Run(() =>
     {
-        // sgc-labs/Chappaai#249: before Windows 11 the title bar shows the window's title, so the band must not say the name a second time
-        (bool older, bool shown)[] cases = [(false, true), (true, false)];
-        foreach ((bool older, bool shown) in cases)
+        // DESIGN_SYSTEM section 5, sgc-labs/sgc-shared#48: the band says the app's name on Windows 10 as on Windows 11 (the title bar above it leaves its own out)
+        foreach (bool older in (bool[])[false, true])
         {
             using IDisposable pretend = older ? BrandTitleBar.PretendOlderWindows() : BrandTitleBar.Watch([]);   // Watch takes any Windows as one that can colour it
             Button settings = new() { Content = "Settings" };
@@ -187,10 +186,10 @@ public sealed class BrandControlTests
             header.SetResourceReference(FrameworkElement.StyleProperty, style);
             _ = Host(header);
             header.ApplyTemplate();
-            Assert.Equal(shown, header.ShowName);
+            Assert.True(header.ShowName);
             TextBlock name = Assert.IsType<TextBlock>(header.Template.FindName("AName", header));
-            Assert.Equal(shown ? Visibility.Visible : Visibility.Collapsed, name.Visibility);
-            Assert.Equal("Puddle Jumper", header.Title);   // still the band's title, for what reads it
+            Assert.Equal(Visibility.Visible, name.Visibility);
+            Assert.Equal("Puddle Jumper", name.Text);
             Assert.True(mark.ActualWidth > 0);
             Assert.True(settings.ActualWidth > 0);
         }
@@ -199,63 +198,50 @@ public sealed class BrandControlTests
     [Theory]
     [InlineData("Brand.Style.Header")]
     [InlineData("Brand.Style.Banner")]
-    public void InHighContrastTheBandOfAWindowThatHidesItsTitleLeavesItsNameToWindowsTitleBarAndGetsItBackAfter(string style) => Sta.Run(() =>
+    public void InHighContrastTheBandStillSaysTheNameHoweverItArrivesAndAnAppMayStillLeaveItOut(string style) => Sta.Run(() =>
     {
-        // sgc-shared#1: in high contrast the title bar is Windows' own and shows the title, so the band must not say the name a second time
+        // sgc-labs/sgc-shared#48: the band says the name in every set; in high contrast the title bar above it leaves its own out, as in the others
         using IDisposable colourable = BrandTitleBar.Watch([]);
         BrandHeader header = new() { Title = "Puddle Jumper", Mark = new Border { Width = 24, Height = 24 } };
         header.SetResourceReference(FrameworkElement.StyleProperty, style);
-        BrandHeader other = new() { Title = "Puddle Jumper" };   // a window that did not ask to hide its title keeps its band's name
         Window window = new() { Content = new StackPanel { Children = { header } }, Title = "Puddle Jumper", Width = 300, Height = 200, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -5000, Top = -5000 };
-        Window plain = new() { Content = other, Width = 300, Height = 200, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -5000, Top = -5000 };
         BrandTheme.Use(window, BrandMode.Dark);
         try
         {
             window.Show();
-            plain.Show();
             header.ApplyTemplate();
             TextBlock name = Assert.IsType<TextBlock>(header.Template.FindName("AName", header));
-            (BrandMode mode, bool shown)[] steps = [(BrandMode.Dark, true), (BrandMode.HighContrast, false), (BrandMode.Light, true), (BrandMode.HighContrast, false), (BrandMode.Dark, true)];
-            foreach ((BrandMode mode, bool shown) in steps)
+            foreach (BrandMode mode in (BrandMode[])[BrandMode.Dark, BrandMode.HighContrast, BrandMode.Light, BrandMode.HighContrast])
             {
                 BrandTitleBar.Apply(window, mode, hideTitle: true);
-                BrandTitleBar.Apply(plain, mode);
                 window.UpdateLayout();
-                Assert.Equal(shown, header.ShowName);
-                Assert.Equal(shown ? Visibility.Visible : Visibility.Collapsed, name.Visibility);
-                Assert.True(other.ShowName);
+                Assert.True(header.ShowName);
+                Assert.Equal(Visibility.Visible, name.Visibility);
                 Assert.Equal("Puddle Jumper", window.Title);   // the window keeps its title for the taskbar and screen readers
             }
 
-            // reached however it arrives: a band added while high contrast is on, and one a template makes
-            BrandTitleBar.Apply(window, BrandMode.HighContrast, hideTitle: true);
+            // a band added while high contrast is on, one a template makes, and an app's own choice to leave the name out
             BrandHeader later = new() { Title = "Puddle Jumper" };
             ContentControl templated = new() { Content = new object(), ContentTemplate = new DataTemplate { VisualTree = new FrameworkElementFactory(typeof(BrandHeader)) } };
-            BrandHeader chosen = new() { Title = "Puddle Jumper", ShowName = false };   // an app's own choice to leave the name out
+            BrandHeader chosen = new() { Title = "Puddle Jumper", ShowName = false };
             ((StackPanel)window.Content).Children.Add(later);
             ((StackPanel)window.Content).Children.Add(templated);
             ((StackPanel)window.Content).Children.Add(chosen);
             window.UpdateLayout();
-            BrandHeader made = Assert.Single(Below<BrandHeader>(templated));
-            Assert.False(later.ShowName);
-            Assert.False(made.ShowName);
-            BrandTitleBar.Apply(window, BrandMode.Dark, hideTitle: true);
-            window.UpdateLayout();
             Assert.True(later.ShowName);
-            Assert.True(made.ShowName);
-            Assert.False(chosen.ShowName);   // never forced back on
+            Assert.True(Assert.Single(Below<BrandHeader>(templated)).ShowName);
+            Assert.False(chosen.ShowName);
         }
         finally
         {
             window.Close();
-            plain.Close();
         }
     });
 
     [Fact]
-    public void AWindowWhoseBandShowsTheMarkHasNoSmallIconOrTitleDrawnInItsTitleBarExceptInHighContrast() => Sta.Run(() =>
+    public void AWindowWhoseBandShowsTheMarkHasNoSmallIconOrTitleDrawnInItsTitleBarInAnySet() => Sta.Run(() =>
     {
-        // sgc-labs/PuddleJumper#104: Windows' small icon sat right above the band's larger mark
+        // sgc-labs/PuddleJumper#104: Windows' small icon sat right above the band's larger mark; sgc-labs/sgc-shared#48: high contrast too, so the band can say the name
         List<(IntPtr Window, int Attribute, int Value, int Result)> set = [];
         using IDisposable colourable = BrandTitleBar.Watch(set);
         Window window = new() { Title = "Puddle Jumper", Width = 100, Height = 100, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -5000, Top = -5000 };
@@ -266,13 +252,12 @@ public sealed class BrandControlTests
             plain.Show();
             IntPtr handle = new System.Windows.Interop.WindowInteropHelper(window).Handle;
             IntPtr plainHandle = new System.Windows.Interop.WindowInteropHelper(plain).Handle;
-            (BrandMode mode, int flags)[] steps = [(BrandMode.Dark, BrandTitleBar.NoCaptionNoIcon), (BrandMode.HighContrast, 0), (BrandMode.Light, BrandTitleBar.NoCaptionNoIcon)];
-            foreach ((BrandMode mode, int flags) in steps)
+            foreach (BrandMode mode in (BrandMode[])[BrandMode.Dark, BrandMode.HighContrast, BrandMode.Light])
             {
                 BrandTitleBar.Apply(window, mode, hideTitle: true);
                 BrandTitleBar.Apply(plain, mode);
                 (IntPtr _, int _, int value, int result) = set.Last(s => s.Window == handle && s.Attribute == BrandTitleBar.AttributeNonClientFlags);
-                Assert.Equal(flags, value);
+                Assert.Equal(BrandTitleBar.NoCaptionNoIcon, value);
                 Assert.Equal(0, result);   // Windows took it
                 Assert.DoesNotContain(set, s => s.Window == plainHandle && s.Attribute == BrandTitleBar.AttributeNonClientFlags);   // a window with no band keeps its icon and title
                 Assert.Equal("Puddle Jumper", window.Title);   // the taskbar, Alt+Tab and screen readers still have it
@@ -288,13 +273,14 @@ public sealed class BrandControlTests
     [Theory]
     [InlineData(19045, true)]    // Windows 10 22H2
     [InlineData(19041, true)]    // Windows 10 version 2004, the first with Windows' own dark title bar
-    [InlineData(18363, false)]   // Windows 10 version 1909: left as it is
-    public void OnWindows10TheTitleBarIsWindowsOwnDarkOneAndIsNotColoured(int build, bool darkens) => Sta.Run(() =>
+    [InlineData(18363, false)]   // Windows 10 version 1909: not darkened
+    public void OnWindows10TheTitleBarIsWindowsOwnDarkOneWithNoTitleOrIconAndIsNotColoured(int build, bool darkens) => Sta.Run(() =>
     {
-        // sgc-labs/sgc-shared#40: Windows 10 takes no caption colours, so its title bar was white above the dark band in light and dark mode alike
+        // sgc-labs/sgc-shared#40: Windows 10 takes no caption colours, so its title bar was white above the dark band in light and dark mode alike;
+        // sgc-labs/sgc-shared#48: it showed the name and the icon a second time above the band's
         List<(IntPtr Window, int Attribute, int Value, int Result)> set = [];
         using IDisposable windows10 = BrandTitleBar.Pretend(build, set);
-        Assert.False(BrandTitleBar.IsSupported);   // still no colours: the band leaves the name to Windows' title bar
+        Assert.False(BrandTitleBar.IsSupported);
         Window window = new() { Title = "Puddle Jumper", Width = 100, Height = 100, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -5000, Top = -5000 };
         try
         {
@@ -305,15 +291,11 @@ public sealed class BrandControlTests
             {
                 set.Clear();
                 BrandTitleBar.Apply(window, mode, hideTitle: true);
-                if (!darkens)
-                {
-                    Assert.Empty(set);
-                    continue;
-                }
-
-                (IntPtr Window, int Attribute, int Value, int Result) only = Assert.Single(set);   // dark or Windows' own, and nothing else
-                Assert.Equal((handle, BrandTitleBar.AttributeUseImmersiveDarkMode, dark), (only.Window, only.Attribute, only.Value));
-                Assert.Equal(0, only.Result);   // Windows took it (this PC's Windows is newer, and takes the attribute too)
+                List<(IntPtr, int, int)> want = darkens
+                    ? [(handle, BrandTitleBar.AttributeUseImmersiveDarkMode, dark), (handle, BrandTitleBar.AttributeNonClientFlags, BrandTitleBar.NoCaptionNoIcon)]
+                    : [(handle, BrandTitleBar.AttributeNonClientFlags, BrandTitleBar.NoCaptionNoIcon)];
+                Assert.Equal(want, set.Select(s => (s.Window, s.Attribute, s.Value)));   // dark or Windows' own, no title or icon, and no colours
+                Assert.All(set, s => Assert.Equal(0, s.Result));   // Windows took it (this PC's Windows is newer, and takes the attributes too)
             }
         }
         finally

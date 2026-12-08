@@ -10,7 +10,9 @@ namespace Sgc.Shell.Design;
 /// Colours a window's own title bar the brand's dark surface, so it and the <see cref="BrandHeader"/> under it read as one band (Windows 11, build
 /// 22000 and later). Windows 10 from version 2004 (build 19041) cannot take those colours but has Windows' own dark title bar, which is used instead, in
 /// light and dark mode alike as the band is dark in both (sgc-labs/sgc-shared#40); older Windows is left as it is. In high contrast the title bar is
-/// Windows' own. The title bar keeps Windows' buttons, keyboard handling and screen reader behaviour: only its colours are set, and for a window whose band shows the mark, its small icon and title are not drawn.
+/// Windows' own. The title bar keeps Windows' buttons, keyboard handling and screen reader behaviour: only its colours are set, and for a window whose band shows
+/// the mark and the name, its small icon and title are not drawn, on every Windows and in every set, so the name and the mark are said once, by the band
+/// (sgc-labs/sgc-shared#48).
 /// </summary>
 public static class BrandTitleBar
 {
@@ -89,8 +91,8 @@ public static class BrandTitleBar
     /// <param name="window">The window.</param>
     /// <param name="mode">The set the window wears: high contrast gets Windows' own title bar.</param>
     /// <param name="hideTitle">True when the window's own <see cref="BrandHeader"/> already says the name and shows the mark, so the title bar's text is drawn in the bar's colour and neither it nor
-    /// the small icon is drawn (sgc-labs/PuddleJumper#104: two marks one above the other); the window keeps its Title and icon for the taskbar, Alt+Tab, the system menu and screen readers.
-    /// In high contrast, where Windows draws the title bar and its title, the band leaves its name out instead, and shows it again when the brand's bar comes back.</param>
+    /// the small icon is drawn (sgc-labs/PuddleJumper#104: two marks one above the other), on every Windows and in high contrast too; the window keeps its Title and icon for the taskbar,
+    /// Alt+Tab, the system menu and screen readers.</param>
     public static void Apply(Window window, BrandMode mode, bool hideTitle = false) => Apply(window, () => mode, hideTitle);
 
     /// <summary>
@@ -105,38 +107,28 @@ public static class BrandTitleBar
         ArgumentNullException.ThrowIfNull(window);
         ArgumentNullException.ThrowIfNull(mode);
         bool colours = IsSupported;
-        if (!colours && !CanDarken) { return; }
+        bool darken = CanDarken;
+        if (!colours && !darken && !hideTitle) { return; }
         void Set()
         {
             IntPtr handle = new WindowInteropHelper(window).Handle;
             if (handle == IntPtr.Zero) { return; }
             bool brand = mode() != BrandMode.HighContrast;
-            _ = Dwm(handle, UseImmersiveDarkMode, brand ? 1 : 0);
-            if (!colours) { return; }   // Windows 10: Windows' own dark title bar, which shows the title (the band leaves the name to it, see BrandHeader.ShowName)
-            _ = Dwm(handle, CaptionColor, brand ? Surface : ColorDefault);
-            _ = Dwm(handle, TextColor, brand ? (hideTitle ? Surface : Text) : ColorDefault);
-            _ = Dwm(handle, BorderColor, brand ? Edge : ColorDefault);
-            if (hideTitle)
+            if (darken) { _ = Dwm(handle, UseImmersiveDarkMode, brand ? 1 : 0); }
+            if (colours)
             {
-                _ = NoCaption(handle, brand ? NoCaptionNoIcon : 0);   // in high contrast Windows draws its own title bar, title and icon included
-                window.SetValue(WindowsSaysNameProperty, !brand);
+                _ = Dwm(handle, CaptionColor, brand ? Surface : ColorDefault);
+                _ = Dwm(handle, TextColor, brand ? (hideTitle ? Surface : Text) : ColorDefault);
+                _ = Dwm(handle, BorderColor, brand ? Edge : ColorDefault);
             }
+
+            // the band says the name and shows the mark, so the title bar does neither: on Windows 10 (its own dark bar) and in high contrast (Windows' own
+            // colours) too. Windows' buttons stay, and the window keeps its Title and icon for the taskbar, Alt+Tab, the system menu and screen readers.
+            if (hideTitle) { _ = NoCaption(handle, NoCaptionNoIcon); }
         }
         if (new WindowInteropHelper(window).Handle != IntPtr.Zero) { Set(); }
         else { window.SourceInitialized += (_, _) => Set(); }
     }
-
-    /// <summary>
-    /// True on a window that asked to hide its title while its title bar is Windows' own (high contrast), where Windows shows the title, which is the name. It is
-    /// inherited, so every <see cref="BrandHeader"/> in the window leaves its name out, one added later or made by a template too, until the brand's bar comes back
-    /// (sgc-shared#1, as sgc-labs/Chappaai#249 did before Windows 11). The window keeps its Title for the taskbar and screen readers.
-    /// </summary>
-    internal static readonly DependencyProperty WindowsSaysNameProperty = DependencyProperty.RegisterAttached(
-        "WindowsSaysName", typeof(bool), typeof(BrandTitleBar),
-        new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.Inherits, (d, _) => (d as BrandHeader)?.CoerceValue(BrandHeader.ShowNameProperty)));
-
-    /// <summary>Whether Windows' own title bar already shows the name of the window <paramref name="element"/> is in.</summary>
-    internal static bool GetWindowsSaysName(DependencyObject element) => (bool)element.GetValue(WindowsSaysNameProperty);
 
     private static int Dwm(IntPtr window, int attribute, int value)
     {

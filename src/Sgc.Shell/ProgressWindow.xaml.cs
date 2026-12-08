@@ -74,6 +74,7 @@ public partial class ProgressWindow : Window
             AutomationProperties.SetHelpText(AFix, fix.HelpText);
             AFix.IsDefault = true;
             AClose.IsDefault = false;
+            AClose.SetResourceReference(StyleProperty, "Brand.Style.Button.Secondary");   // the fix is the one primary button; Close stays, quieter
             AFix.Click += (_, _) =>
             {
                 Close();

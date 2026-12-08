@@ -30,9 +30,11 @@
     <SolidColorBrush x:Key="Brand.Focus" Color="{DynamicResource {x:Static SystemColors.HighlightColorKey}}" />
     <SolidColorBrush x:Key="Brand.FocusOnHeader" Color="{DynamicResource {x:Static SystemColors.HighlightColorKey}}" />
     <SolidColorBrush x:Key="Brand.Ring" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
+    <SolidColorBrush x:Key="Brand.RingDisabled" Color="{DynamicResource {x:Static SystemColors.GrayTextColorKey}}" />   <!-- a control that is off: Windows' disabled colour, its edge as its text (sgc-labs/sgc-shared#41) -->
 
     <!-- lines -->
     <SolidColorBrush x:Key="Brand.Border" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
+    <SolidColorBrush x:Key="Brand.BorderDisabled" Color="{DynamicResource {x:Static SystemColors.GrayTextColorKey}}" />
     <SolidColorBrush x:Key="Brand.BorderControl" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
     <SolidColorBrush x:Key="Brand.KnobOn" Color="{DynamicResource {x:Static SystemColors.HighlightTextColorKey}}" />
     <SolidColorBrush x:Key="Brand.KnobOff" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />

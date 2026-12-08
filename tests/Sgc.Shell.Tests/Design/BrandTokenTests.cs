@@ -186,6 +186,59 @@ public sealed partial class BrandTokenTests
         Assert.NotEqual(track, edge);   // the samples are where they are meant to be: inside the track, and on its edge
     });
 
+    [Theory]
+    [InlineData("Brand.Style.Button.Primary")]
+    [InlineData("Brand.Style.Button.Secondary")]
+    [InlineData("Brand.Style.Button.Quiet")]
+    [InlineData("Brand.Style.Button.QuietDanger")]
+    [InlineData("Brand.Style.TextBox")]
+    public void InHighContrastAControlThatIsOffHasItsEdgeInWindowsDisabledColour(string style) => Sta.Run(() =>
+    {
+        // sgc-labs/sgc-shared#41: a greyed Delete logs or Limit speed box kept a bright WindowText edge round its grey text, so it looked as if it could be used
+        Color grey = Color.FromRgb(0xA6, 0xA6, 0xA6);
+        Control control = style.EndsWith("TextBox", StringComparison.Ordinal) ? new TextBox { Text = "20" } : new Button { Content = "Delete logs" };
+        control.IsEnabled = false;
+        Border host = new() { Child = control };
+        host.Resources[SystemColors.WindowColorKey] = Colors.Black;   // a stand-in for Windows' "High contrast black"
+        host.Resources[SystemColors.WindowTextColorKey] = Colors.White;
+        host.Resources[SystemColors.HighlightColorKey] = Color.FromRgb(0x1A, 0xEB, 0xFF);
+        host.Resources[SystemColors.GrayTextColorKey] = grey;
+        BrandTheme.Use(host, BrandMode.HighContrast);
+        control.SetResourceReference(FrameworkElement.StyleProperty, style);
+        host.Measure(new Size(300, 100));
+        host.Arrange(new Rect(host.DesiredSize));
+        host.UpdateLayout();
+        Brush? edge = control is TextBox box ? ((Border)box.Template.FindName("ABox", box)).BorderBrush : control.BorderBrush;
+        Assert.Equal(grey, Assert.IsType<SolidColorBrush>(edge).Color);
+        Assert.Equal(grey, Assert.IsType<SolidColorBrush>(control.Foreground).Color);   // the edge is the colour of the text it goes round
+    });
+
+    [Fact]
+    public void TheProgressBarsFillIsOneGradientTheWidthOfTheBarUncoveredAsItFills() => Sta.Run(() =>
+    {
+        // half full: a quarter of the way along is a quarter of the way from blue to orange, not half (the gradient is not squeezed into the fill), and
+        // the far half is the track (sgc-labs/sgc-shared#48)
+        ProgressBar bar = new() { Width = 200, Value = 0.5 };
+        Border host = new() { Padding = new Thickness(10), Child = bar, SnapsToDevicePixels = true };
+        BrandTheme.Use(host, BrandMode.Light);
+        host.SetResourceReference(Border.BackgroundProperty, "Brand.Window");
+        bar.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.ProgressBar");
+        host.Measure(new Size(220, 100));
+        host.Arrange(new Rect(host.DesiredSize));
+        host.UpdateLayout();
+        RenderTargetBitmap picture = new(220, (int)host.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+        picture.Render(host);
+        Looks.Pixels px = new(picture);
+        Color blue = Color.FromRgb(0x33, 0x8C, 0xED), orange = Color.FromRgb(0xE7, 0x66, 0x24);
+        foreach (double along in (double[])[0.25, 0.45])
+        {
+            Color want = Color.FromRgb((byte)(blue.R + ((orange.R - blue.R) * along)), (byte)(blue.G + ((orange.G - blue.G) * along)), (byte)(blue.B + ((orange.B - blue.B) * along)));
+            Color got = px.At(10 + (int)(200 * along), 14);
+            Assert.True(Math.Abs(got.R - want.R) <= 8 && Math.Abs(got.G - want.G) <= 8 && Math.Abs(got.B - want.B) <= 8, $"{along:P0} along: {got}, not {want}");
+        }
+        Assert.Equal(Color.FromRgb(0xFF, 0xFF, 0xFF), px.At(10 + 150, 14));   // the empty half is the track (Brand.Card)
+    });
+
     [Fact]
     public void TheThreeSetsHoldTheSameTokens() => Sta.Run(() =>
     {

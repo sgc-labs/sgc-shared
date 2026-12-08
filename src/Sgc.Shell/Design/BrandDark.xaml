@@ -29,9 +29,11 @@
     <SolidColorBrush x:Key="Brand.Focus" Color="#79B6FF" />
     <SolidColorBrush x:Key="Brand.FocusOnHeader" Color="#79B6FF" />
     <SolidColorBrush x:Key="Brand.Ring" Color="Transparent" />
+    <SolidColorBrush x:Key="Brand.RingDisabled" Color="Transparent" />   <!-- the edge of a quiet button that is off (sgc-labs/sgc-shared#41) -->
 
     <!-- lines -->
     <SolidColorBrush x:Key="Brand.Border" Color="#2D333B" />
+    <SolidColorBrush x:Key="Brand.BorderDisabled" Color="#2D333B" />   <!-- the edge of a control that is off -->
     <SolidColorBrush x:Key="Brand.BorderControl" Color="#7C8591" />
     <SolidColorBrush x:Key="Brand.KnobOn" Color="#0A1220" />
     <SolidColorBrush x:Key="Brand.KnobOff" Color="#C5CCD5" />

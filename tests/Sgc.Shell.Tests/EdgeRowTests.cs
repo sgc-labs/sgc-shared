@@ -50,6 +50,22 @@ public sealed class EdgeRowTests
     });
 
     [Fact]
+    public void ChildrenOfDifferentHeightsAreCentredOnTheirLine() => Sta.Run(() =>
+    {
+        // a band's name beside smaller links, or a footer's note beside taller buttons: none sits low (sgc-labs/sgc-shared#48)
+        Border a = Piece(100, 40), b = Piece(80, 20), c = Piece(60, 30);
+        EdgeRow row = Row(400, a, b, c);
+        Assert.Equal(40, row.DesiredSize.Height);
+        Assert.Equal(new Rect(0, 0, 100, 40), Place(a));
+        Assert.Equal(new Rect(400 - 60 - 10 - 80, 10, 80, 20), Place(b));
+        Assert.Equal(new Rect(400 - 60, 5, 60, 30), Place(c));
+        Border d = Piece(150, 20), e = Piece(100, 36), f = Piece(100, 20);
+        _ = Row(300, d, e, f);   // the buttons below the first: centred on their own line
+        Assert.Equal(new Rect(300 - 100 - 10 - 100, 30, 100, 36), Place(e));
+        Assert.Equal(new Rect(300 - 100, 38, 100, 20), Place(f));
+    });
+
+    [Fact]
     public void ACollapsedChildTakesNoRoomAndNoGap() => Sta.Run(() =>
     {
         Border a = Piece(100), hidden = Piece(300), c = Piece(60);

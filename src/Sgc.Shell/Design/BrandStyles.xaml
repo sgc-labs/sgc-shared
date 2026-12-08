@@ -171,7 +171,7 @@
             </Trigger>
             <Trigger Property="IsEnabled" Value="False">
                 <Setter Property="Background" Value="{DynamicResource Brand.Well}" />
-                <Setter Property="BorderBrush" Value="{DynamicResource Brand.Border}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource Brand.BorderDisabled}" />
                 <Setter Property="Foreground" Value="{DynamicResource Brand.TextDisabled}" />
             </Trigger>
         </Style.Triggers>
@@ -190,7 +190,7 @@
             </Trigger>
             <Trigger Property="IsEnabled" Value="False">
                 <Setter Property="Background" Value="{DynamicResource Brand.Well}" />
-                <Setter Property="BorderBrush" Value="{DynamicResource Brand.Border}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource Brand.BorderDisabled}" />
                 <Setter Property="Foreground" Value="{DynamicResource Brand.TextDisabled}" />
             </Trigger>
         </Style.Triggers>
@@ -211,6 +211,7 @@
             </Trigger>
             <Trigger Property="IsEnabled" Value="False">
                 <Setter Property="Foreground" Value="{DynamicResource Brand.TextDisabled}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource Brand.RingDisabled}" />   <!-- off: no bright edge round grey text in high contrast -->
             </Trigger>
         </Style.Triggers>
     </Style>
@@ -222,7 +223,7 @@
         <Style.Triggers>
             <Trigger Property="IsEnabled" Value="False">
                 <Setter Property="Foreground" Value="{DynamicResource Brand.TextDisabled}" />
-                <Setter Property="BorderBrush" Value="{DynamicResource Brand.Border}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource Brand.BorderDisabled}" />
             </Trigger>
         </Style.Triggers>
     </Style>
@@ -545,7 +546,7 @@
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter TargetName="ABox" Property="Background" Value="{DynamicResource Brand.Well}" />
-                            <Setter TargetName="ABox" Property="BorderBrush" Value="{DynamicResource Brand.Border}" />
+                            <Setter TargetName="ABox" Property="BorderBrush" Value="{DynamicResource Brand.BorderDisabled}" />
                             <Setter Property="Foreground" Value="{DynamicResource Brand.TextDisabled}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
@@ -564,9 +565,18 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ProgressBar">
+                    <!-- The fill is one blue-to-orange gradient the width of the whole bar, uncovered as the work goes on, so a colour stays where it is
+                         (sgc-labs/sgc-shared#48). WPF sizes PART_Indicator to the progress; AFill is the whole gradient, shown only where the indicator is:
+                         its mask is a picture of the indicator, at the indicator's own size, from the left. The indicator under it, the same rounded shape,
+                         is covered by it. -->
                     <Grid>
                         <Border x:Name="PART_Track" Background="{DynamicResource Brand.Card}" BorderBrush="{DynamicResource Brand.BorderControl}" BorderThickness="1" CornerRadius="4" />
                         <Border x:Name="PART_Indicator" HorizontalAlignment="Left" Background="{DynamicResource Brand.Hairline}" CornerRadius="4" />
+                        <Border x:Name="AFill" Background="{DynamicResource Brand.Hairline}" CornerRadius="4">
+                            <Border.OpacityMask>
+                                <VisualBrush Visual="{Binding ElementName=PART_Indicator}" Stretch="None" AlignmentX="Left" AlignmentY="Top" />
+                            </Border.OpacityMask>
+                        </Border>
                     </Grid>
                 </ControlTemplate>
             </Setter.Value>
