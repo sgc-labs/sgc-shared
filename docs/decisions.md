@@ -4,6 +4,8 @@ The family's design and architecture decisions, newest first. Each says what was
 
 ## 9 Dec 2026
 
+**The family keeps Segoe UI Variable: no display typeface** (Product Owner, on the side-by-side in `docs/research/display-typeface.md`). Sora, Geist and Space Grotesk were drawn in Puddle Jumper's real main window: the band, the hero and the tile figures, in light, dark and high contrast. Next to Segoe UI Variable Display the difference was too small to notice ("I don't notice much of a difference anyway"). A bundled font would cost 91 to 128 KB in every app and installer, a licence notice, and a fallback to Segoe UI for scripts it lacks, so §3 stays as it is. The custom look comes from the ring, the glyphs and the motion (§1.1), not from type.
+
 **Motion follows Fluent, in short transitions, with one signature moment per app** (Product Owner). `DESIGN_SYSTEM.md` §9 was "one motion only" (the breath, and since 8 Dec the mark in About). It is now a motion system based on Windows' own:
 - everyday controls move in 167 or 250 ms with Fluent's easing: the switch knob slides, hover and press, the hero crossfading between states, Learn more opening, the progress bar easing to its value, and a subtle entrance for dialogs;
 - each app has one signature moment, the ring locking in on connect or when an install finishes, up to about one second, played once;

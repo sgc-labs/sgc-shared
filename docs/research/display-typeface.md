@@ -1,6 +1,8 @@
 # A display typeface for the family: proposal
 
-For the Product Owner to decide (asked for on 9 Dec 2026, with the ring motif, `DESIGN_SYSTEM.md` §1.1). Nothing is adopted: §3 stands, Segoe UI Variable only, until a decision is recorded in `docs/decisions.md`.
+For the Product Owner to decide (asked for on 9 Dec 2026, with the ring motif, `DESIGN_SYSTEM.md` §1.1).
+
+**Decided 9 Dec 2026: not adopted.** The three were drawn in Puddle Jumper's real main window beside Segoe UI Variable, and the difference was too small to be worth a bundled font (`docs/decisions.md`). §3 stands: Segoe UI Variable only. All three fonts do have tabular figures (`tnum` in each file's GSUB feature list, checked 9 Dec 2026), should the question come back.
 
 ## What it would be used for
 

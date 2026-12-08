@@ -39,7 +39,7 @@ The apps and their installers look custom-made and expensive, with a restrained 
 - **Our own glyphs.** The few glyphs the family uses (the info glyph, the disclosure chevron) are drawn for it, in the ring's stroke weight, instead of taken from a system icon font. Windows' title bar buttons stay Windows'.
 - **The installer is the showpiece.** It is the first thing a person sees, so it carries the mark at its largest and the ring locking in when the install is done (§10).
 
-The full set is for 1.0.0 (sgc-labs/Chappaai#268). The installer's part comes in 0.9.0, with the setup window (sgc-labs/PuddleJumper#109, #42). Until each piece ships, the sections it replaces (§3 type, §7 glyphs) stand as written.
+The full set is for 1.0.0 (sgc-labs/Chappaai#268). The installer's part comes in 0.9.0, with the setup window (sgc-labs/PuddleJumper#109, #42). Until each piece ships, the section it replaces (§7 glyphs) stands as written. Type stays Segoe UI (§3): a display typeface was tried and not adopted (`docs/decisions.md`, 9 Dec 2026).
 
 ## 2. Colour
 
