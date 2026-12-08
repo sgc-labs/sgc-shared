@@ -1,0 +1,195 @@
+---
+description: The one design system of the SGC Labs family (Puddle Jumper, Chappa'ai, MALP): palette, type, spacing, window chrome, icons, tray, installer, tone, accessibility. Every window, dialog, tray menu, installer screen, picture and document follows it.
+---
+
+# SGC Labs design system
+
+One product family: **Puddle Jumper**, **Chappa'ai** and **MALP**. They share one look, one set of controls and one voice, and differ only by their mark and their words. This document is the rulebook. It is strict on purpose: a rule here is not a suggestion, and a window that breaks one is not finished.
+
+**Where the truth lives.**
+
+| What | Source of truth | This document |
+|---|---|---|
+| Colours, type sizes, spacing, radius | `src/Sgc.Shell/Design/Brand*.xaml` (tokens) | copies the values for reading; if they differ, the tokens win and this file is fixed in the same commit |
+| Controls and styles | `src/Sgc.Shell/Design/BrandStyles.xaml`, `BrandControls.cs`, `BrandTheme.cs`, `BrandTitleBar.cs`, `BrandMotion.cs` | names them |
+| Contrast pairs | `BrandContrast.Pairings`, checked by `BrandTokenTests` | states the rule |
+| Each app's mark | `assets/logo-<app>/` in the app's own repository (never here) | states the rules every mark follows |
+| How Puddle Jumper applies it, window by window | `docs/design/puddle-jumper-design.md` in the PuddleJumper repository | the reference application |
+
+The shared library holds no app's mark or name. Apps reference the library; they never copy a token, a style or a control into their own code.
+
+## 1. Character
+
+Calm, capable, kind. Well-made infrastructure: not a toy, not a security product, not a dashboard.
+
+| Is | Is not |
+|---|---|
+| One clear thing to look at per window | Every state shouting |
+| A dark band, a quiet page, one ring of brand colour | Neon, gradients everywhere, glass, glow |
+| Plain words a beginner knows | Jargon (broker, NAT, relay internals, "the service", "the proxy") |
+| Honest: the full story one click away | Hiding a consequence to look friendly |
+| Still, except one slow breath while working | Spinners, pulsing, bouncing |
+
+## 2. Colour
+
+All colour comes from tokens (`Brand.<Name>`), referenced as `DynamicResource`. **No colour literal appears in any app's XAML or C#**, except the mark's own pixel maps in `assets/logo-<app>/`. Three sets with identical keys: light, dark, high contrast. `BrandTheme.Follow` swaps them live.
+
+### 2.1 Core tokens
+
+| Token | Light | Dark | High contrast | Use |
+|---|---|---|---|---|
+| `Window` | #F3F5F8 | #14171B | Window | the page |
+| `Card` | #FFFFFF | #1D2127 | Window | raised cards, tiles, footer |
+| `Well` | #E9EDF2 | #0F1215 | Window | sunken areas, disabled boxes |
+| `Header` | #1E2227 | #1E2227 | Window | the band (same in light and dark) |
+| `Text` | #14181D | #F2F4F6 | WindowText | what a person reads |
+| `TextSecondary` | #4A5461 | #A9B1BB | WindowText | notes, units |
+| `TextDisabled` | #7C8591 | #6B737C | GrayText | off things only |
+| `Accent` | #1B66C9 | #4C9AF2 | Highlight | the one primary button, switches |
+| `AccentText` | #165CB8 | #6AADF5 | HotTrack | quiet buttons, Learn more |
+| `DangerText` | #B42828 | #FF8D8D | WindowText | removal buttons |
+| `Focus` | #1B66C9 | #79B6FF | Highlight | 2 px keyboard ring |
+| `Border` | #D9DFE6 | #2D333B | WindowText | card edges, dividers (decoration only) |
+| `BorderControl` | #7A8594 | #7C8591 | WindowText | edges of controls a person uses |
+
+### 2.2 State colours
+
+Exactly four states, in every app, everywhere a state is shown (window, tray, notification, installer result):
+
+| State | Token light / dark | Shape | Meaning |
+|---|---|---|---|
+| Good | `Good` #1C7C45 / #3DBB78 | filled circle | working |
+| Paused | `Paused` #5B6675 / #9AA5B4 | ring | off on purpose, or not started |
+| Warning | `Warning` #9A5B00 / #E8A93A | triangle | working, with something to look at |
+| Problem | `Problem` #C23030 / #FF7B7B | diamond | not working |
+
+A state is never colour alone: it always has its shape and a word. In high contrast all four are `WindowText` and differ by shape and word.
+
+### 2.3 The brand pair
+
+`Blue` #338CED and `Orange` #E76624 are the family's colours (taken from the marks). They are used in exactly three places: the 3 px **hairline** under the band (a blue-to-orange gradient), the **progress bar** fill (the same gradient), and the **ring** of the working emblem (blue alone, never blue-to-orange). Nowhere else: not on buttons, text, icons or backgrounds.
+
+### 2.4 Contrast
+
+Text 4.5:1, any shape or edge a person must see 3:1 (WCAG 2.2 AA), in light and dark, against every surface it sits on. Every pair is listed in `BrandContrast.Pairings` and tested. A new pair is added there before it is used.
+
+## 3. Type
+
+Segoe UI Variable (Text and Display) on Windows 11, Segoe UI on Windows 10. No other typeface, no web font, no bundled font. Sizes at 100%; every style hands size and line height to `TextScale`, so all text follows Windows' Text size setting.
+
+| Style (`Brand.Style.Text.*`) | Size / line | Weight | Use |
+|---|---|---|---|
+| `Hero` | 28 / 34, Display | Semibold | the one statement of a window |
+| `Numeric` | 32 / 36, Display | Semibold, tabular figures | a figure in a tile |
+| `Title` | 20 / 26 | Semibold | a dialog's question, a window's title |
+| `Subtitle` | 16 / 22 | Regular | a step in progress |
+| `Body` | 14 / 20 | Regular | what a person reads first |
+| `Secondary` | 13 / 18 | Regular | notes, units |
+| `Caption` | 12 / 16 | Regular | timestamps, legal lines |
+| `Section` | 13 / 18 | Semibold | a group's small heading |
+
+Rules: sentence case everywhere; no all capitals; no italics; no underline except a real link; at most one `Hero` per window; at most three sizes on one page; numbers that change use tabular figures.
+
+## 4. Space, size, radius, elevation
+
+- **Grid:** 4 px. Spacing tokens `Brand.Space.1`–`7` = 4, 8, 12, 16, 24, 32, 48. No other spacing value.
+- **Gutter:** 28 px each side of a window (`Brand.Gutter`); 20 px inside a card's rows; 16 px around the footer's buttons.
+- **Control height:** 36 px minimum (`Brand.Size.Control`); touch targets 44 px for glyph buttons.
+- **Alignment:** within a card, labels share one left edge, number boxes share one left edge, units share one left edge, glyphs share one right edge. Nested options indent by one `Space.5` (24 px) and keep their own boxes on the same column as the parent's.
+- **Radius:** 6 small (tooltip), 8 control, 12 card/tile/menu, pill for switches. Nothing else.
+- **Elevation:** 0 page; 1 card (1 px `Border` + soft shadow, opacity 0.10 light / 0.35 dark / 0 high contrast); 2 menu/tooltip. Windows draw their own shadow.
+
+## 5. Window chrome
+
+Every top-level window of every app is one of three kinds. Nothing else.
+
+| Kind | Examples | Chrome |
+|---|---|---|
+| **Primary** | main window, About, setup notice, the installer's own window | branded title bar with its text hidden, the **band** (`BrandHeader`: the app's mark at the left, the app's name, the app's links at the right, 3 px hairline under it), then the page |
+| **Secondary** | Settings, a long form | branded title bar showing the window's name, `Title` heading on the page, cards, footer bar |
+| **Question / progress** | confirm dialogs, the elevated helper's progress | branded title bar showing the window's name, the question or step, one line, Learn more, footer bar |
+
+- **Title bar:** `BrandTitleBar.Apply` colours it with `Header` so it reads as part of the band. Windows draws its buttons. On a Windows where that is not available, the title bar must still not clash with the band (see gaps, §13).
+- **Footer bar:** every window that has buttons keeps them in a footer bar that is always in view; content scrolls above it. Buttons right-aligned, the safe or primary one rightmost, in a wrapping row.
+- **One primary button per window**, and it is the safe or expected choice. Removal is never primary.
+- **Size and place:** windows open at their designed size at 100%, grow with text size, stay within 92% of the screen they are on, and are pulled fully on-screen (`ScreenFollower`). Resizable windows have a sensible minimum; content reflows, never clips.
+
+## 6. Controls
+
+Only the family's controls, from `Sgc.Shell`: window, band, banner (About), status hero, stat tile, card, primary/secondary/quiet/quiet-danger/header buttons, switch (never a bare check box), number box, progress bar, disclosure ("Learn more"), info glyph, footer bar, divider, menu. An app that needs a control the family lacks adds it to `Sgc.Shell` with tests and gallery pictures first; it never styles one inside an app.
+
+Every control: an accessible name, help text where its label is not enough, a visible 2 px focus ring, keyboard reachable in reading order, works at 225% text and in high contrast.
+
+## 7. Icons and marks
+
+- **Glyphs:** Segoe Fluent Icons (Windows 11), Segoe MDL2 Assets (Windows 10), from `Brand.Font.Icon`. Used only for the info glyph, the disclosure chevron and Windows' own title bar buttons. No icon packs, no emoji, no stock clip art.
+- **State shapes** are vectors (circle, ring, triangle, diamond), never font glyphs.
+- **Each app's mark** lives in its own repository (`assets/logo-<app>/`) and follows one construction: a ring with the app's own object, the family blue `#338CED` for the ring, one accent of `#E76624` at most, light details `#F2F4F6`; a dark tile `#1E2227` for the app icon; hand-drawn pixel maps at 16, 20 and 24 px (no scaled-down vector at tray sizes); light-taskbar variants; a mono version. The three marks must never read alike at 16 px.
+- **App icon (.ico):** 16, 20, 24, 32, 40, 48, 64, 128, 256 px, from the pixel maps and vectors in the mark's folder.
+- **Never** use Stargate imagery, wording or names in any picture or text; never the Tor or Snowflake logos.
+
+## 8. Tray
+
+- **Icon:** the app's tray mark (pixel map for the size and taskbar colour), with the health badge in the bottom-right corner, drawn by the shared `TrayIconPainter`. The badge shows the state's shape. Rebuilt when the taskbar's light or dark setting changes.
+- **Tooltip:** `"<App name> - <state headline>"`, no full stop, no ellipsis.
+- **Menu:** `Brand.Style.ContextMenu`. Order: Open <App>; the one action the state offers (Start, Pause, Continue…); Settings; About <App>; separator; Close <App>. Sentence case, no icons in items, no submenus, nothing that cannot be done from the window too.
+- **Notifications:** only for a change a person must act on or would otherwise miss (the app staying in the tray when its window closes); one sentence; never for routine success.
+
+## 9. Motion
+
+One motion only: **the breath** of the working emblem's halo (2.6 s each way, sine ease, 20 fps). It stops when Windows' animations are off, over Remote Desktop, without hardware drawing, when minimised, when the PC is locked, and in any state but Good. No other animation: no slides, no fades of windows, no spinners. A disclosure opening and focus changes are Windows'.
+
+## 10. Installer
+
+The installer is the first screen a person sees, so it is held to the same bar as the app.
+
+- **One download per release:** a setup `.exe` (WiX v7 bundle) carrying the MSI. Its window is the family's own (`sgc-shared` setup window, WPF, the same tokens and controls): a **Primary** window with the band, the app's mark and name, the hairline, one statement, one line, Learn more, and a footer with Cancel and the one primary button.
+- **Steps:** Install (with the consent facts on show), progress (the hairline bar, the step in `Subtitle`), done (state shape Good, "Open <App>" primary), failed (Problem shape, what was changed, what to do next). Remove and repair use the same window and words.
+- **Forbidden on any installer screen:** the words "Wizard", "Setup Wizard", "Readme Information", "Please read the following information", "Click Next to continue"; stock WiX banners or bitmaps; a licence page that blocks installing (GPL-3.0 section 9: a person need not accept the licence to receive or run the program, so the licence is one click away, not a gate); Times or Tahoma text.
+- **Until the setup window ships,** the MSI's stock pages carry the app's own art (`assets/logo-<app>/installer/banner` 493×58 and `dialog` 493×312) and words from the app's word budget. This is a stopgap, not the standard.
+- **Teardown:** removal from the app and from Windows' Apps list removes everything the app put on the PC, says so first, and leaves nothing behind.
+- **Words:** the same vocabulary and budgets as the app (§11).
+
+## 11. Voice
+
+- **Who reads it:** a beginner. Every fix is a button; never tell a person to start a service, open a file, edit a setting by hand or run a command.
+- **Say what, not why.** One statement per window, then at most one short line (eight words or fewer) that says what to do or what happens next. Reasons, history and detail go behind a closed "Learn more" or an info glyph.
+- **Word budgets:** each window has a hard budget of words on show, tested (`WordBudgetTests` in Puddle Jumper; Chappa'ai and MALP get their own). Consent facts are never cut to meet a budget.
+- **No jargon:** broker, bridge (except where a fact is only about bridges), NAT, proxy, service, host, daemon, registry, port forwarding. Say "relay" for Chappa'ai's Tor relay.
+- **Honest:** every sentence is true to the code; nothing claims what has not been checked.
+- **Names:** Puddle Jumper, Chappa'ai, MALP, SGC Labs. Never "Stargate". Every app that runs Tor software says it is not made by the Tor Project.
+- **Mechanics:** sentence case; buttons are verbs naming what they do ("Set up", "Pause sharing", "Remove Puddle Jumper…"); an ellipsis on a button that asks a question first; numbers as figures; dates as "1 Dec"; no exclamation marks; no "please"; no "oops".
+- **Documentation** (README, release notes, help pages) uses the same voice, the same names and pictures from the gallery or the real app, never mock-ups passed off as real.
+
+## 12. Accessibility, DPI and states
+
+- **DPI:** correct at 100, 125, 150, 175, 200 and 225% scaling and at 225% text size; per-monitor DPI aware; no bitmap scaled up; tray maps per size.
+- **Themes:** light, dark and high contrast (any Windows contrast theme) followed live.
+- **Keyboard and screen reader:** every action by keyboard; focus starts on the safe choice; a state change is announced once, politely; errors in a read-only, assertive live text box.
+- **States every window designs for:** checking/loading (the shape-less ring and "Checking…", never a spinner), empty (what it is and the one action to start), working, paused, warning, problem (what is wrong in one line and a button that fixes it, or says what to do), and offline/no permission. A state without a designed screen is a bug.
+- **Pictures for review:** every UI change comes with gallery or real-window pictures in light, dark and high contrast, at 100% and 150% (and 225% text for text-heavy windows), before it is called done.
+
+## 13. Where the family falls short today
+
+Checked on 8 Dec 2026 against the code and real screenshots. Each is to be fixed or decided; none is accepted as the standard.
+
+| # | Where | Gap | Severity |
+|---|---|---|---|
+| 1 | Chappa'ai (`src/Chappaai.App`) and MALP (`src/MALP.App`) | The C# apps are empty Visual Studio templates (`Title="MainWindow"`, 800×450, no style). Neither uses the family's tokens, theme, title bar or controls. | blocker for their 0.9.0 |
+| 2 | Chappa'ai today (`Chappaai.ps1`) | The shipped UI is eight inline-XAML windows in PowerShell with hard-coded colours, several off the palette (`#E6E9EC`, `#C9CED3`, `#E6E9ED`, `#FFE2B0`, `#000000`), a WinForms tray icon and `MessageBox` dialogs. | major (replaced by the C# app) |
+| 3 | Puddle Jumper installer (0.9.108) | Stock WixUI pages: "Welcome to the Puddle Jumper Setup Wizard", "Readme Information / Please read the following information before continuing", a GPL acceptance page, stock layout and type. Breaks §10 everywhere but the art. | major (WiX setup window: PuddleJumper#109, sgc-shared#42) |
+| 4 | Setup window trial | The band is empty (no mark, no name) and the window has the generic icon. | major before it ships |
+| 5 | Tray badge | The badge's colours (`#2E9E5B`, `#5F5F5F`, `#E09A10`, `#D03B3B`) are a second state palette outside the tokens (§2.2). | minor: make them tokens or justify them in `BrandContrast` |
+| 6 | Title bar on Windows 10 | `BrandTitleBar` needs Windows 11 (build 22000+); on Windows 10 the title bar is Windows' own and does not join the band. | minor |
+| 7 | Puddle Jumper Settings | The day box under "Limit data each month" is not on the number-box column; the two removal buttons are stacked at different widths; Settings has no band while the main window has (allowed by §5, Secondary, but check it reads as the same app). | minor |
+| 8 | Puddle Jumper main window | "Learn more" is left-aligned under a centred hero; the problem state has no button in the footer. | minor |
+| 9 | Contrast of `Border` | 1.23–1.41:1: decoration only by design; it must never become the edge of anything a person uses. | watch |
+| 10 | This document | Its token tables are copies. Add a test that reads `BrandLight.xaml`/`BrandDark.xaml` and fails when §2 differs (as `ContrastTableTests` does for Puddle Jumper's design document). | minor |
+| 11 | Chappa'ai and MALP word budgets, galleries, design documents | None exist yet. | major for their 0.9.0 |
+
+## 14. How work is checked against this
+
+1. Build with the family's controls and tokens only.
+2. Render the gallery and the real windows (`PJ_DESIGN_OUT` in Puddle Jumper; the same for each app) in light, dark, high contrast, 100% and 150%.
+3. Run the independent audit: `tools/Invoke-AgyAudit.ps1` (prompt: `docs/audit/agy-audit-prompt.md`).
+4. Fix every BLOCKER and MAJOR before the work is called done; a finding that is disputed is written up with both sides for the Product Owner.

@@ -96,3 +96,12 @@ obj/
 !/README.md
 !/SECURITY.md
 !/CONTRIBUTING.md
+
+# the family rules for every agent session (sgc-labs/sgc-shared#46)
+!/AGENTS.md
+!/CLAUDE.md
+!/DESIGN_SYSTEM.md
+!/tools/Invoke-AgyAudit.ps1
+# independent audits: screenshots are made again for each run, and reports can describe weaknesses not fixed yet, so neither is committed
+/docs/audit/reports/
+/docs/audit/screenshots/

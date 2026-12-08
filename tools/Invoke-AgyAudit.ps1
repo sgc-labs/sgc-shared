@@ -1,0 +1,196 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 SGC Labs contributors
+#Requires -Version 7
+<#
+.SYNOPSIS
+Runs the family's independent audit: Antigravity CLI (agy), read-only, on a repository's changes or the whole repository.
+
+.DESCRIPTION
+Hands agy exactly four things and nothing else: the saved audit prompt (docs/audit/agy-audit-prompt.md, verbatim), the
+change under audit (a git diff, or the whole repository with -Baseline), the shared design spec (DESIGN_SYSTEM.md) and
+the screenshots in <Repo>/docs/audit/screenshots/. Sibling or shared repositories are mounted with -AddDir (as exports of their committed
+files) so agy can compare them side by side. No explanation of the change is added: the audit sees only what the user and the code show.
+
+agy runs as `agy --mode plan --effort high -p` (plan mode is read-only), from the trusted scratch folder
+($HOME/agy-scratch by default), which is emptied again afterwards. The report is saved, with a header naming the commits
+and inputs, to <Repo>/docs/audit/reports/<time>-<repo>.md. Reports stay on this PC (git-ignored): they can describe
+weaknesses that are not fixed yet.
+
+Passwords, keys and tokens never go to agy. Each repository is mounted as an export of its committed files (git archive
+HEAD) in the run folder, never as the live working folder, so ignored files (key backups, probe output, notes, local
+settings) stay on this PC. The run also stops if the diff names or holds a secret, or if a committed file looks like one
+(see $SecretNames), and says which.
+
+.PARAMETER Repo
+The repository under audit.
+.PARAMETER AddDir
+Sibling or shared repositories to mount beside it (repeatable).
+.PARAMETER Baseline
+Audit the whole repository instead of a diff.
+.PARAMETER Base
+Diff from this ref to the working tree (default HEAD: the uncommitted changes). For a branch: -Base origin/main.
+.PARAMETER Model
+An agy model with its level (for example gemini-4-carbon-high); replaces --effort high. Default: agy's own default
+model at effort high. Never a Claude model: the point is another company's view.
+.PARAMETER TimeoutMinutes
+How long agy may take (default 60).
+
+.EXAMPLE
+pwsh -File lib/sgc-shared/tools/Invoke-AgyAudit.ps1 -Repo . -Base origin/main -AddDir lib/sgc-shared
+.EXAMPLE
+pwsh -File tools/Invoke-AgyAudit.ps1 -Repo ../PuddleJumper -Baseline -AddDir ., ../Chappaai, ../MALP
+#>
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)][string]$Repo,
+    [string[]]$AddDir = @(),
+    [switch]$Baseline,
+    [string]$Base = 'HEAD',
+    [string]$Model = '',
+    [ValidateRange(5, 240)][int]$TimeoutMinutes = 60,
+    [string]$Scratch = (Join-Path $HOME 'agy-scratch')
+)
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version 3
+
+# File names that may hold a password, key or token. Matched against every file in the mounted folders (git-ignored ones
+# included, since agy can read those too) and every path in the diff.
+$SecretNames = @('*.pfx', '*.p12', '*.pem', '*.key', '*.snk', '*.kdbx', '*.clixml', '.env', '*.env', '.env.*', 'id_rsa*', 'id_ed25519*',
+    'secret_id_key*', 'secret_onion_key*', '*_secret_key', 'authorized_clients', '.npmrc', '.netrc', '.git-credentials', 'credentials.json', 'secrets.json', '*.publishsettings')
+$SecretText = '-----BEGIN [A-Z ]*PRIVATE KEY-----|sk-ant-[A-Za-z0-9_-]{10,}|ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,}'
+$SkipDirs = @('.git', 'bin', 'obj', 'node_modules', '.build', 'dist', 'artifacts')
+
+function Find-Agy {
+    $cmd = Get-Command agy -ErrorAction SilentlyContinue
+    if (-not $cmd) {
+        # a shell opened before agy was installed has the old PATH
+        $env:Path = [Environment]::GetEnvironmentVariable('Path', 'User') + ';' + $env:Path
+        $cmd = Get-Command agy -ErrorAction SilentlyContinue
+    }
+    if (-not $cmd) { throw 'agy is not installed. Install the Antigravity CLI (winget install Google.AntigravityCLI), sign in once with agy, then run this again.' }
+    $cmd.Source
+}
+
+function Find-SecretFiles([string]$Root) {
+    $found = [Collections.Generic.List[string]]::new()
+    $stack = [Collections.Generic.Stack[IO.DirectoryInfo]]::new(); $stack.Push([IO.DirectoryInfo]::new($Root))
+    while ($stack.Count) {
+        $d = $stack.Pop()
+        foreach ($e in $d.EnumerateFileSystemInfos()) {
+            if ($e -is [IO.DirectoryInfo]) {
+                if ($SkipDirs -notcontains $e.Name -and -not ($e.Attributes -band [IO.FileAttributes]::ReparsePoint)) { $stack.Push($e) }
+                continue
+            }
+            foreach ($p in $SecretNames) { if ($e.Name -like $p) { $found.Add($e.FullName); break } }
+        }
+    }
+    $found
+}
+
+$agy = Find-Agy
+$sharedRoot = Split-Path -Parent $PSScriptRoot
+$promptPath = Join-Path $sharedRoot 'docs/audit/agy-audit-prompt.md'
+$specPath = Join-Path $sharedRoot 'DESIGN_SYSTEM.md'
+foreach ($p in $promptPath, $specPath) { if (-not (Test-Path -LiteralPath $p)) { throw "Missing $p" } }
+$repoPath = (Resolve-Path -LiteralPath $Repo).Path
+$repoName = Split-Path -Leaf $repoPath
+$mounts = [Collections.Generic.List[string]]::new(); $mounts.Add($repoPath)
+foreach ($a in $AddDir) { $r = (Resolve-Path -LiteralPath $a).Path; if (-not $mounts.Contains($r)) { $mounts.Add($r) } }
+if ($Model -match '^claude') { throw 'Use a Gemini model: the audit is a second opinion from another company.' }
+
+$stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+$run = Join-Path $Scratch "audit-$stamp"
+New-Item -ItemType Directory -Force $run | Out-Null
+try {
+    # 1. each repository goes in as an export of its committed files only (git archive HEAD), never the live folder: a
+    # working folder can hold ignored files (backups of keys, probe output, notes, settings) that must not leave this PC
+    $exports = [Collections.Generic.List[string]]::new(); $commits = [Collections.Generic.List[string]]::new()
+    foreach ($m in $mounts) {
+        $name = Split-Path -Leaf $m
+        $head = git -C $m rev-parse --short HEAD 2>$null
+        if (-not $head) { throw "$m is not a git repository with a commit: only committed files are ever sent." }
+        $zip = Join-Path $run "$name.zip"; $dest = Join-Path $run $name
+        git -C $m archive --format=zip -o $zip HEAD
+        if ($LASTEXITCODE -ne 0) { throw "git archive failed in $m" }
+        Expand-Archive -LiteralPath $zip -DestinationPath $dest; Remove-Item -LiteralPath $zip
+        $exports.Add($dest); $commits.Add("- $name at commit $head (committed files only), in the folder $name")
+    }
+    $secrets = @(foreach ($e in $exports) { Find-SecretFiles $e })
+    if ($secrets.Count) { throw ("These committed files look like they hold a password, key or token. Nothing was sent:`n  " + ($secrets -join "`n  ")) }
+
+    # 2. the change under audit
+    if ($Baseline) {
+        $what = "the whole repository $repoName at its last commit (baseline: no diff), in the folder $repoName"
+    } else {
+        $names = @(git -C $repoPath diff --name-only $Base)
+        $untracked = @(git -C $repoPath ls-files --others --exclude-standard)
+        foreach ($n in $names + $untracked) { foreach ($p in $SecretNames) { if ((Split-Path -Leaf $n) -like $p) { throw "The change touches $n, which looks like a secret file. Nothing was sent." } } }
+        $diff = (git -C $repoPath diff --stat --patch $Base) -join "`n"
+        foreach ($u in $untracked) { $diff += "`n" + ((git -C $repoPath diff --no-index --patch -- /dev/null $u 2>$null) -join "`n") }
+        if ($diff -match $SecretText) { throw 'The diff contains text that looks like a private key or an access token. Nothing was sent.' }
+        if (-not $diff.Trim()) { throw "No changes against $Base in $repoPath. Use -Baseline to audit the whole repository, or -Base <ref>." }
+        Set-Content -LiteralPath (Join-Path $run 'change.diff') -Value $diff -Encoding utf8NoBOM
+        $what = "the git diff of $repoPath from $Base to the working tree, in change.diff ($($names.Count + $untracked.Count) files)"
+    }
+
+    # 3. the spec and the screenshots, copied into the trusted run folder
+    Copy-Item -LiteralPath $specPath -Destination (Join-Path $run 'DESIGN_SYSTEM.md')
+    $shotsDir = Join-Path $repoPath 'docs/audit/screenshots'
+    $shots = @()
+    if (Test-Path -LiteralPath $shotsDir) {
+        New-Item -ItemType Directory -Force (Join-Path $run 'screenshots') | Out-Null
+        $shots = @(Get-ChildItem -LiteralPath $shotsDir -Recurse -File | Where-Object { $_.Extension -in '.png', '.jpg', '.jpeg', '.md' })
+        foreach ($s in $shots) {
+            $rel = [IO.Path]::GetRelativePath($shotsDir, $s.FullName)
+            $dest = Join-Path (Join-Path $run 'screenshots') $rel
+            New-Item -ItemType Directory -Force (Split-Path -Parent $dest) | Out-Null
+            Copy-Item -LiteralPath $s.FullName -Destination $dest
+        }
+    }
+    $images = @($shots | Where-Object { $_.Extension -ne '.md' })
+
+    # 4. the prompt: the saved audit prompt verbatim, then the list of inputs (facts only, no explanation)
+    $inputs = @(
+        '', '--- Inputs ---',
+        "Under audit: $what.",
+        "Shared design spec: DESIGN_SYSTEM.md in the current folder.",
+        $(if ($images.Count) { "Screenshots: $($images.Count) images in the screenshots folder of the current folder$(if ($shots | Where-Object Extension -eq '.md') { ', with INDEX.md naming what each one shows' })." } else { 'Screenshots: none.' }),
+        "Mounted repositories (read them directly):", ($commits -join "`n"),
+        'This is a read-only audit: do not edit any file and do not run any command.'
+    ) -join "`n"
+    $prompt = [IO.File]::ReadAllText($promptPath).TrimEnd() + "`n" + $inputs
+
+    # 5. run agy, read-only
+    $agyArgs = @('--mode', 'plan', '--print-timeout', "$($TimeoutMinutes * 60)s")
+    if ($Model) { $agyArgs += @('--model', $Model) } else { $agyArgs += @('--effort', 'high') }
+    foreach ($e in $exports) { $agyArgs += @('--add-dir', $e) }
+    $agyArgs += @('-p', $prompt)
+    Write-Host "agy is auditing $repoName ($(if ($Baseline) { 'baseline' } else { "diff from $Base" }); $($images.Count) screenshots; $($exports.Count) repositories). Up to $TimeoutMinutes minutes."
+    $started = Get-Date
+    Push-Location -LiteralPath $run
+    try { $out = & $agy @agyArgs 2>&1 | ForEach-Object { "$_" } } finally { Pop-Location }
+    $code = $LASTEXITCODE
+    $body = ($out | Where-Object { $_ -notmatch 'You are not logged into Antigravity' }) -join "`n"
+
+    # 6. save the report
+    $reports = Join-Path $repoPath 'docs/audit/reports'
+    New-Item -ItemType Directory -Force $reports | Out-Null
+    $report = Join-Path $reports "$stamp-$repoName.md"
+    $verdict = ($body -split "`n" | Where-Object { $_.Trim() } | Select-Object -First 1)
+    $header = @(
+        "# Audit of $repoName, $(Get-Date -Format 'd MMM yyyy HH:mm')", '',
+        "- Tool: agy $((& $agy --version) -join ' '), $(if ($Model) { "model $Model" } else { 'default model, effort high' }), plan mode; $([int]((Get-Date) - $started).TotalMinutes) min; exit $code",
+        "- Under audit: $what",
+        "- Screenshots: $($images.Count)",
+        '- Folders:', $commits, '', '---', ''
+    ) -join "`n"
+    Set-Content -LiteralPath $report -Value ($header + $body) -Encoding utf8NoBOM
+    Write-Host "Report: $report"
+    Write-Host "Verdict: $verdict"
+    if ($code -ne 0) { exit 2 }
+    if ($verdict -match '\bFAIL\b') { exit 1 }
+    exit 0
+} finally {
+    # the scratch folder is trusted by agy and must stay empty between runs
+    Remove-Item -LiteralPath $run -Recurse -Force -ErrorAction SilentlyContinue
+}
