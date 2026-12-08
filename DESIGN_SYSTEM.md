@@ -28,7 +28,18 @@ Calm, capable, kind. Well-made infrastructure: not a toy, not a security product
 | A dark band, a quiet page, one ring of brand colour | Neon, gradients everywhere, glass, glow |
 | Plain words a beginner knows | Jargon (broker, NAT, relay internals, "the service", "the proxy") |
 | Honest: the full story one click away | Hiding a consequence to look friendly |
-| Still, except one slow breath while working (and the mark in About) | Spinners, pulsing, bouncing |
+| Quiet motion: short Windows-like transitions, one slow breath while working, one signature moment | Spinners, pulsing, bouncing, loops |
+
+### 1.1 Signature: the ring
+
+The apps and their installers look custom-made and expensive, with a restrained sci-fi feel: a precise instrument, not a spectacle. Nothing cheesy, and nothing that recalls any film or series, in shape, word or sound.
+
+- **The ring is the family's motif.** Every mark is built on one (§7). It is the working emblem (§2.3), the About window's moving mark (§9.4), the tray mark, and the shape progress and arrival take: the signature moment is the ring locking in (§9.3).
+- **Instrument-grade detail.** Hairlines sit on whole device pixels at every scale; one stroke weight per size; figures are tabular; shapes are centred optically, not just by their boxes; nothing is approximate.
+- **Our own glyphs.** The few glyphs the family uses (the info glyph, the disclosure chevron) are drawn for it, in the ring's stroke weight, instead of taken from a system icon font. Windows' title bar buttons stay Windows'.
+- **The installer is the showpiece.** It is the first thing a person sees, so it carries the mark at its largest and the ring locking in when the install is done (§10).
+
+The full set is for 1.0.0 (sgc-labs/Chappaai#268). The installer's part comes in 0.9.0, with the setup window (sgc-labs/PuddleJumper#109, #42). Until each piece ships, the sections it replaces (§3 type, §7 glyphs) stand as written.
 
 ## 2. Colour
 
@@ -139,19 +150,60 @@ Every control: an accessible name, help text where its label is not enough, a vi
 
 ## 9. Motion
 
-Two motions only:
+Motion is Windows' own: short, quiet and for a reason. It shows that something changed, where it went, or that a step is done; it never decorates. Timing and easing follow Fluent (Microsoft Learn, "Timing and easing" and "Motion in Windows", read 9 Dec 2026). Every value comes from `BrandMotion`; no window sets a duration or a curve of its own.
+
+### 9.1 Timing and easing
+
+| Token (`BrandMotion`) | Value | Fluent source | For |
+|---|---|---|---|
+| `Fast` | 167 ms | `ControlFastAnimationDuration` | a control's own change: hover, press, the switch knob, anything leaving |
+| `Normal` | 250 ms | `ControlNormalAnimationDuration` | something arriving or moving: the hero's new state, Learn more opening, the progress bar, a dialog's entrance |
+| `Signature` | 1000 ms at most | (the family's own) | the app's one signature moment (§9.3) |
+| `EaseEnter` | cubic-bezier(0, 0, 0, 1) | "Fast Out, Slow In" | arriving, and coming back to rest |
+| `EaseExit` | cubic-bezier(1, 0, 1, 1) | "Slow Out, Fast In" | leaving, always with a fade |
+| `EaseMove` | cubic-bezier(0.55, 0.55, 0, 1) | "point to point" | moving between two places or two values |
+
+Everyday motion lasts 150 to 300 ms. Nothing overshoots: no bounce, no spring, no elastic curve (Windows' "strong entrance" is not used).
+
+### 9.2 What moves
+
+| What | How |
+|---|---|
+| Buttons | Hover and press colours change over `Fast` with `EaseEnter`. |
+| Switch | The knob slides to its side over `Fast` with `EaseMove`, and the track's colour changes with it. |
+| Status hero | The old state fades out over `Fast` with `EaseExit` while the new one fades in over `Normal` with `EaseEnter`. The shape, the words and what a screen reader is told change at once; only the drawing eases. |
+| Learn more | Opens over `Normal` (its height with `EaseEnter`, its text fading in), closes over `Fast` with `EaseExit`. Its chevron turns with it. |
+| Progress bar | The fill eases to each new value over `Normal` with `EaseMove`. It never runs on its own: no indeterminate loop. |
+| Dialogs (question and progress windows) | Their page fades in and rises 8 px over `Normal` with `EaseEnter` as they open. Windows draws the window itself; no window slides or fades as a whole, and nothing moves when a window closes. Primary and Secondary windows open still. |
+| Focus | Windows' own: the ring appears at once. |
+
+### 9.3 The signature moment
+
+Each app has one signature moment, in its own window, built on the ring (§1.1): the ring locking in when sharing connects, or when an install finishes. It lasts up to `Signature` (about a second), eases with `EaseEnter`, plays once when the change happens (not when a window opens on a state that was already reached), and ends in the still drawing of the state. It never repeats or loops, and it never delays what the window says or lets a person do.
+
+### 9.4 The two loops
+
+Only two things ever repeat:
 
 - **The breath** of the working emblem's halo (2.6 s each way, sine ease, 20 fps). It runs only in the Good state.
 - **The mark in About:** an app's About window may show its mark moving, in a slow loop of its own at 20 fps. Nowhere else: never in the band, the tray or a dialog.
 
-Both stop when Windows' animations are off, over Remote Desktop, without hardware drawing (`MotionPreference.PrefersStill`), and when nobody can see them: the window hidden or minimised, or the PC locked or disconnected (`BrandMotion.IsSeen`, `BrandMotion.WatchSeen`). A stopped mark shows its still drawing. No other animation: no slides, no fades of windows, no spinners. A disclosure opening and focus changes are Windows'.
+No spinners, no pulsing, no other loops.
+
+### 9.5 When nothing moves
+
+Every motion, everyday, signature or loop, follows the same rules:
+
+- **Windows' animations off, Remote Desktop, or no hardware drawing** (`MotionPreference.PrefersStill`): nothing moves; every change lands at once in its final state.
+- **Nobody can see it** (the window hidden or minimised, the PC locked or disconnected; `BrandMotion.IsSeen`, `BrandMotion.WatchSeen`): nothing moves; the window shows the final state when it is seen again. A signature moment missed this way is not played later.
+- **A motion never holds anything up:** a control acts when it is pressed and the motion follows; a new change starts from where the drawing is, never after the old one ends.
 
 ## 10. Installer
 
 The installer is the first screen a person sees, so it is held to the same bar as the app.
 
 - **One download per release:** a setup `.exe` (WiX v7 bundle) carrying the MSI. Its window is the family's own (`sgc-shared` setup window, WPF, the same tokens and controls): a **Primary** window with the band, the app's mark and name, the hairline, one statement, one line, Learn more, and a footer with Cancel and the one primary button.
-- **Steps:** Install (with the consent facts on show), progress (the hairline bar, the step in `Subtitle`), done (state shape Good, "Open <App>" primary), failed (Problem shape, what was changed, what to do next). Remove and repair use the same window and words.
+- **Steps:** Install (with the consent facts on show), progress (the hairline bar, the step in `Subtitle`), done (state shape Good, the ring locking in as the signature moment (§9.3), "Open <App>" primary), failed (Problem shape, what was changed, what to do next). Remove and repair use the same window and words.
 - **Forbidden on any installer screen:** the words "Wizard", "Setup Wizard", "Readme Information", "Please read the following information", "Click Next to continue"; stock WiX banners or bitmaps; a licence page that blocks installing (GPL-3.0 section 9: a person need not accept the licence to receive or run the program, so the licence is one click away, not a gate); Times or Tahoma text.
 - **Until the setup window ships,** the MSI's stock pages carry the app's own art (`assets/logo-<app>/installer/banner` 493×58 and `dialog` 493×312) and words from the app's word budget. This is a stopgap, not the standard.
 - **Teardown:** removal from the app and from Windows' Apps list removes everything the app put on the PC, says so first, and leaves nothing behind.
