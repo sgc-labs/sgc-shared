@@ -71,8 +71,9 @@ public sealed class TrayMarkLook
 
     /// <summary>
     /// The map to draw at <paramref name="size"/> pixels: one that goes into it a whole number of times if there is one (the
-    /// largest, so 48 is the 24 map doubled, not the 16 map tripled), else the nearest, the smaller when two are as near. A map
-    /// is then scaled by taking, for each pixel, the nearest pixel of the map, which keeps every edge hard.
+    /// largest, so 48 is the 24 map doubled, not the 16 map tripled), else the nearest, the smaller when two are as near. The painter
+    /// gives each pixel the share of each map pixel it covers: at a whole multiple every edge stays hard, and between (28, 36) every
+    /// map column counts the same (sgc-shared#16).
     /// </summary>
     public TrayPixelMap MapFor(int size)
     {

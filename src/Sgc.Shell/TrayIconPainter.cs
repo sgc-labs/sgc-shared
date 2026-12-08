@@ -49,15 +49,31 @@ public static class TrayIconPainter
         TrayMarkLook set = look.HighContrast ? marks.HighContrast : look.LightTaskbar ? marks.Light : marks.Dark;
         float[] px = new float[size * size * 4];   // premultiplied red, green, blue, alpha, each 0 to 1
 
+        // Each pixel takes each map pixel in the share of it that the map pixel covers (sgc-shared#16). At a whole multiple of the map (16, 20, 24, 32, 48) that is one
+        // map pixel whole, as nearest-neighbour gave; between (28 at 175%, 36 at 225%) every map column counts the same, where nearest-neighbour drew some twice
+        // and some once, so the ring came out lumpy. The map pixels of one picture do not overlap, so their shares add up.
         TrayPixelMap map = set.MapFor(size);
+        double step = map.Size / (double)size;   // map pixels per pixel
         for (int y = 0; y < size; y++)
         {
-            int sy = (int)((y + 0.5) * map.Size / size);
+            double top = y * step, bottom = (y + 1) * step;
             for (int x = 0; x < size; x++)
             {
-                char c = map.At((int)((x + 0.5) * map.Size / size), sy);
-                if (c == '.') { continue; }
-                Over(px, (y * size + x) * 4, look.HighContrast ? look.Text : set.ColourOf(c), 1f);
+                double left = x * step, right = (x + 1) * step;
+                int at = (y * size + x) * 4;
+                for (int my = (int)top; my < Math.Min(map.Size, (int)Math.Ceiling(bottom)); my++)
+                {
+                    double high = Math.Min(my + 1, bottom) - Math.Max(my, top);
+                    if (high <= 0) { continue; }
+                    for (int mx = (int)left; mx < Math.Min(map.Size, (int)Math.Ceiling(right)); mx++)
+                    {
+                        char c = map.At(mx, my);
+                        if (c == '.') { continue; }
+                        double wide = Math.Min(mx + 1, right) - Math.Max(mx, left);
+                        if (wide <= 0) { continue; }
+                        Add(px, at, look.HighContrast ? look.Text : set.ColourOf(c), (float)(wide * high / (step * step)));
+                    }
+                }
             }
         }
 
@@ -144,6 +160,16 @@ public static class TrayIconPainter
             default:
                 return Math.Abs(x) + Math.Abs(y) <= r;
         }
+    }
+
+    /// <summary>Adds a colour on <paramref name="share"/> of a pixel (0 to 1) that nothing else in the same picture covers: shares side by side add up.</summary>
+    private static void Add(float[] px, int at, Color colour, float share)
+    {
+        float a = colour.A / 255f * share;
+        px[at] += colour.R / 255f * a;
+        px[at + 1] += colour.G / 255f * a;
+        px[at + 2] += colour.B / 255f * a;
+        px[at + 3] += a;
     }
 
     /// <summary>Lays a colour over a pixel, <paramref name="cover"/> of it (0 to 1), on top of what is there.</summary>
