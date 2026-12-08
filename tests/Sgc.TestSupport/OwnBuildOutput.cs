@@ -19,6 +19,9 @@ public static class OwnBuildOutput
     private const string Configuration = "Release";
 #endif
 
+    // and the framework, from the folder the test runs in (bin\<configuration>\net11.0-windows), so an older framework's build left on disk is never checked instead (#43)
+    private static readonly string Framework = new DirectoryInfo(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar)).Name;
+
     /// <summary>Without the record, <see cref="MappedBuildFactAttribute"/> would pick the wrong build.</summary>
     public static void AssertTheBuildRecordsWhetherItWasMapped()
     {
@@ -68,7 +71,7 @@ public static class OwnBuildOutput
         List<string> files = [];
         foreach (string project in projects)
         {
-            files.AddRange(Directory.GetFiles(Path.Combine(Repo.Src(project), "bin", Configuration), "*", SearchOption.AllDirectories));
+            files.AddRange(Directory.GetFiles(Path.Combine(Repo.Src(project), "bin", Configuration, Framework), "*", SearchOption.AllDirectories));
         }
         files.AddRange(own.Where(o => o.Map is not null).Select(o => o.Map!));
         return files;
@@ -82,12 +85,12 @@ public static class OwnBuildOutput
         foreach (string name in projects)
         {
             string project = Repo.Src(name);
-            string dir = Path.Combine(project, "bin", Configuration, "net10.0-windows");
+            string dir = Path.Combine(project, "bin", Configuration, Framework);
             string dll = Path.Combine(dir, name + ".dll");
             string pdb = Path.Combine(dir, name + ".pdb");
             Assert.True(File.Exists(dll), $"{name} is not built in {Configuration}");
             Assert.True(File.Exists(pdb), $"{name} has no PDB in {Configuration}");
-            string map = Path.Combine(project, "obj", Configuration, "net10.0-windows", name + ".sourcelink.json");
+            string map = Path.Combine(project, "obj", Configuration, Framework, name + ".sourcelink.json");
             own.Add((pdb, dll, File.Exists(map) ? map : null)); // the map is written only in a git checkout with a remote
         }
         return own;

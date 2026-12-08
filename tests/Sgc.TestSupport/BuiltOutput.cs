@@ -13,7 +13,7 @@ namespace Sgc.TestSupport;
 /// </summary>
 public static class BuiltOutput
 {
-    /// <summary>The folder the project's own build wrote, such as <c>src\PuddleJumper.App\bin\Debug\net10.0-windows</c>.</summary>
+    /// <summary>The folder the project's own build wrote, such as <c>src\PuddleJumper.App\bin\Debug\net11.0-windows</c>.</summary>
     public static string Folder(string project)
     {
         // tests\<project>\bin\<configuration>\<framework>\ names the configuration the project was built in too
