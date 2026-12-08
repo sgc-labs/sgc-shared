@@ -1,0 +1,21 @@
+---
+description: Run the pre-release gate (AGENTS.md section 7) on this repository, in order, and report the verdict
+argument-hint: [what is being released, e.g. 0.9.0]
+---
+
+Run the pre-release gate for `$ARGUMENTS` on this repository, exactly as `AGENTS.md` section 7 says (`lib/sgc-shared/AGENTS.md` from an app). Do every step, in order, without asking:
+
+1. **Verify.** List every change since the last tag (`git log --oneline <last tag>..HEAD`). Check each user-facing one against `DESIGN_SYSTEM.md`, the official documentation and established reference projects. Fix what does not hold, through the normal check and commit.
+2. **Pictures.** Run `tools/Update-AuditScreens.ps1` where the repository has one. For installer pages, run the virtual-machine capture script, and ask the Product Owner only for a screen no script can capture (a UAC prompt). Commit, so the tree is clean.
+3. **Audit.** Check `agy usage` first, and say so if the cycles left will not fit this week. Then run the release audit, adding nothing to the prompt:
+   `pwsh -NoProfile -File <sgc-shared>/tools/Invoke-AgyAudit.ps1 -Repo . -Release`
+4. **Fix and audit again.** Check every finding against the code. Fix every `BLOCKER` and `MAJOR`, run the full check, commit, and audit again. The runner allows at most three release audits per release.
+   - When findings are still open after that, or a finding is disputed, stop. Put both sides to the Product Owner. Their sign-off goes in `<report>.approved.md`, in their words, written only from what they said.
+5. **Report:**
+   - the verdict;
+   - the report's path;
+   - each finding and what was done about it;
+   - what changed;
+   - for an app, whether the installer lifecycle record exists for the exact installer to be published.
+
+Then confirm the gate passes: `powershell -NoProfile -File <sgc-shared>/tools/Test-ReleaseGate.ps1 -Repo . -Stage Release` (with `-Installer <file>` for an app). Never tag, publish, bump or build a final package before it says PASS. Never write or edit an audit or lifecycle record by hand.

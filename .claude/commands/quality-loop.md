@@ -29,3 +29,5 @@ After building, run an iterative quality loop (max 4 passes):
    summary table of scores per iteration:
 
    | Pass | Architecture | Security | CPU/Memory/Leaks | UI/UX & A11y | Verdict | Fixed this pass |
+
+A clean pass here is not release readiness. A version bump, final build, tag or release also needs the pre-release gate (`AGENTS.md` section 7, `/release-gate`).

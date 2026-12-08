@@ -87,6 +87,7 @@ obj/
 !/.claude/commands/
 /.claude/commands/*
 !/.claude/commands/quality-loop.md
+!/.claude/commands/release-gate.md
 !/tests/Run-InContainer.ps1
 # the elevated launcher (issue sgc-labs/Chappaai#183) is built from its source, never tracked
 /src/Sgc.Launcher/*.exe
