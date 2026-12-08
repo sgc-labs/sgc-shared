@@ -216,8 +216,11 @@ public sealed class ElevatedEntryTests
         await using NamedPipeServerStream server = ElevatedPipe.CreateServer(pipe);
         using CancellationTokenSource limit = new(Wait);
         Task<int> helper = ElevatedEntry.RunAsync(Args(pipe), Allowlist(log), "Fake.App.exe", env, limit.Token);
-        await server.WaitForConnectionAsync(limit.Token);
-        try { await ElevatedPipe.WriteLineAsync(server, RequestLine(), limit.Token); }
+        try
+        {
+            await server.WaitForConnectionAsync(limit.Token);   // the helper can connect, refuse and hang up before this returns ("The pipe is being closed", seen on GitHub's runner)
+            await ElevatedPipe.WriteLineAsync(server, RequestLine(), limit.Token);
+        }
         catch (IOException) { /* the helper had already gone, which is the point */ }
         Assert.Equal(ElevatedHost.Refused, await helper);
         Assert.Empty(log);
