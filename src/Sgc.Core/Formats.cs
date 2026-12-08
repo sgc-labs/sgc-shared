@@ -74,7 +74,7 @@ public static class Formats
         if (v >= 1) { return N(v, "N1"); }
         if (v >= 0.1) { return N(v, "N2"); }
         if (!double.IsFinite(v) || Math.Abs(v) >= 7.9e28) { return v.ToString("0.#####", CultureInfo.CurrentCulture); }
-        return ((decimal)v).ToString("0.#####", CultureInfo.CurrentCulture);   // 15 digits first, as the .NET Framework did
+        return FrameworkNumber.ToDecimal(v).ToString("0.#####", CultureInfo.CurrentCulture);   // 15 digits first, as the .NET Framework did
     }
 
     /// <summary>
@@ -86,7 +86,7 @@ public static class Formats
     public static string FormatAmount(double v)
     {
         if (!double.IsFinite(v) || Math.Abs(v) >= 1e15) { return v.ToString("#,0.##", CultureInfo.CurrentCulture); }
-        decimal d = (decimal)v;                       // 15 digits, as the .NET Framework did: a typed 2.3 is 2.3
+        decimal d = FrameworkNumber.ToDecimal(v);                    // 15 digits, as the .NET Framework did: a typed 2.3 is 2.3
         decimal p = Math.Abs(v) >= 1 ? 100m : 10000m;
         decimal t = decimal.Truncate(d * p) / p;
         if (t == 0 && v != 0) { return d.ToString("0.##########", CultureInfo.CurrentCulture); }

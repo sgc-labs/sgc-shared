@@ -19,11 +19,19 @@ internal static class FrameworkNumber
     public static string Format(double value, string format, IFormatProvider provider)
     {
         if (!double.IsFinite(value) || Math.Abs(value) >= 7.9e28) { return value.ToString(format, provider); }
-        decimal m = (decimal)value;
+        decimal m = ToDecimal(value);
         string s = m.ToString(format, provider);
         if (m <= 0 && s.AsSpan().IndexOfAnyInRange('1', '9') < 0) { s = decimal.Zero.ToString(format, provider); }
         return s;
     }
+
+    /// <summary>
+    /// A double as a decimal of 15 significant digits, as the .NET Framework and .NET 10 converted it
+    /// (a typed 2.3 is 2.3, 1.005 is 1.005). .NET 11 converts exactly (2.2999999999999998), so the
+    /// 15 digits are taken from the text instead. The caller keeps the value below 7.9e28.
+    /// </summary>
+    public static decimal ToDecimal(double value)
+        => decimal.Parse(value.ToString("E14", CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture);
 
     /// <summary>
     /// double.TryParse as the .NET Framework has it: a number too large fails instead of becoming
