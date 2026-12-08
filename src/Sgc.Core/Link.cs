@@ -56,7 +56,7 @@ public enum WifiBand
 public sealed record WlanReading(bool Connected, int SignalQuality, long ReceiveKbps, long TransmitKbps, long CenterFrequencyKHz);
 
 /// <summary>
-/// The connection detail for MALP's quality tooltip (issue sgc-labs/MALP#6): adapter kind, link speed, and for
+/// The connection detail for the quality tooltip (issue sgc-labs/MALP#6): adapter kind, link speed, and for
 /// Wi-Fi the signal and band. Never on the widget; no SSID (it needs location consent) and no public IP.
 /// </summary>
 /// <param name="Kind">The adapter's kind.</param>

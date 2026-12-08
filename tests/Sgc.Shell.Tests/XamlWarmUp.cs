@@ -29,6 +29,7 @@ internal static class XamlWarmUp
     internal static void Run() => Sta.RunOnNewThread(() =>
     {
         Build(new ProgressWindow(), show: true);
+        Build(new ConfirmWindow("Sample App", new ConfirmCopy("Sure?", string.Empty, string.Empty, "Yes", "No")), show: true);
     });
 
     private static void Build(Window window, bool show)

@@ -214,7 +214,7 @@ public sealed class HistoryStoreTests : IDisposable
 
         // a file from a later version is refused, not misread
         var ex = Assert.Throws<InvalidDataException>(() => h.Import("{\"v\":9,\"days\":{},\"minutes\":{}}"));
-        Assert.Equal("not a Chappa'ai history file Chappa'ai can read (version '9')", ex.Message);
+        Assert.Equal("not a history file this app can read (version '9')", ex.Message);
         Assert.Equal(9, h.Days[Today][5]);                   // and nothing was changed
     }
 
@@ -359,8 +359,8 @@ public sealed class HistoryStoreTests : IDisposable
         Assert.Equal(0, h.LastClient);
         Assert.Empty(h.Days);
 
-        Assert.Equal("not a Chappa'ai history file Chappa'ai can read (version '')", Assert.Throws<InvalidDataException>(() => h.Import("{\"days\":{}}")).Message);
-        Assert.Equal("not a Chappa'ai history file Chappa'ai can read (version '3.5')", Assert.Throws<InvalidDataException>(() => h.Import("{\"v\":3.5}")).Message);
+        Assert.Equal("not a history file this app can read (version '')", Assert.Throws<InvalidDataException>(() => h.Import("{\"days\":{}}")).Message);
+        Assert.Equal("not a history file this app can read (version '3.5')", Assert.Throws<InvalidDataException>(() => h.Import("{\"v\":3.5}")).Message);
         Assert.Throws<InvalidCastException>(() => h.Import("{\"v\":2,\"days\":{\"2026-11-03\":[1,2,\"x\",4,5,6]}}"));   // a figure that is not a number: damaged
         Assert.ThrowsAny<JsonException>(() => h.Import("{\"v\":2,"));
     }

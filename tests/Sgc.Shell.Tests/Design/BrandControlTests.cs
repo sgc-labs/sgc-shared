@@ -182,14 +182,14 @@ public sealed class BrandControlTests
             using IDisposable pretend = older ? BrandTitleBar.PretendOlderWindows() : BrandTitleBar.Watch([]);   // Watch takes any Windows as one that can colour it
             Button settings = new() { Content = "Settings" };
             Border mark = new() { Width = 24, Height = 24 };
-            BrandHeader header = new() { Title = "Puddle Jumper", Mark = mark, Actions = settings };
+            BrandHeader header = new() { Title = "Sample App", Mark = mark, Actions = settings };
             header.SetResourceReference(FrameworkElement.StyleProperty, style);
             _ = Host(header);
             header.ApplyTemplate();
             Assert.True(header.ShowName);
             TextBlock name = Assert.IsType<TextBlock>(header.Template.FindName("AName", header));
             Assert.Equal(Visibility.Visible, name.Visibility);
-            Assert.Equal("Puddle Jumper", name.Text);
+            Assert.Equal("Sample App", name.Text);
             Assert.True(mark.ActualWidth > 0);
             Assert.True(settings.ActualWidth > 0);
         }
@@ -202,9 +202,9 @@ public sealed class BrandControlTests
     {
         // sgc-labs/sgc-shared#48: the band says the name in every set; in high contrast the title bar above it leaves its own out, as in the others
         using IDisposable colourable = BrandTitleBar.Watch([]);
-        BrandHeader header = new() { Title = "Puddle Jumper", Mark = new Border { Width = 24, Height = 24 } };
+        BrandHeader header = new() { Title = "Sample App", Mark = new Border { Width = 24, Height = 24 } };
         header.SetResourceReference(FrameworkElement.StyleProperty, style);
-        Window window = new() { Content = new StackPanel { Children = { header } }, Title = "Puddle Jumper", Width = 300, Height = 200, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -5000, Top = -5000 };
+        Window window = new() { Content = new StackPanel { Children = { header } }, Title = "Sample App", Width = 300, Height = 200, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -5000, Top = -5000 };
         BrandTheme.Use(window, BrandMode.Dark);
         try
         {
@@ -217,13 +217,13 @@ public sealed class BrandControlTests
                 window.UpdateLayout();
                 Assert.True(header.ShowName);
                 Assert.Equal(Visibility.Visible, name.Visibility);
-                Assert.Equal("Puddle Jumper", window.Title);   // the window keeps its title for the taskbar and screen readers
+                Assert.Equal("Sample App", window.Title);   // the window keeps its title for the taskbar and screen readers
             }
 
             // a band added while high contrast is on, one a template makes, and an app's own choice to leave the name out
-            BrandHeader later = new() { Title = "Puddle Jumper" };
+            BrandHeader later = new() { Title = "Sample App" };
             ContentControl templated = new() { Content = new object(), ContentTemplate = new DataTemplate { VisualTree = new FrameworkElementFactory(typeof(BrandHeader)) } };
-            BrandHeader chosen = new() { Title = "Puddle Jumper", ShowName = false };
+            BrandHeader chosen = new() { Title = "Sample App", ShowName = false };
             ((StackPanel)window.Content).Children.Add(later);
             ((StackPanel)window.Content).Children.Add(templated);
             ((StackPanel)window.Content).Children.Add(chosen);
@@ -244,7 +244,7 @@ public sealed class BrandControlTests
         // sgc-labs/PuddleJumper#104: Windows' small icon sat right above the band's larger mark; sgc-labs/sgc-shared#48: high contrast too, so the band can say the name
         List<(IntPtr Window, int Attribute, int Value, int Result)> set = [];
         using IDisposable colourable = BrandTitleBar.Watch(set);
-        Window window = new() { Title = "Puddle Jumper", Width = 100, Height = 100, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -5000, Top = -5000 };
+        Window window = new() { Title = "Sample App", Width = 100, Height = 100, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -5000, Top = -5000 };
         Window plain = new() { Title = "Settings", Width = 100, Height = 100, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -5000, Top = -5000 };
         try
         {
@@ -260,7 +260,7 @@ public sealed class BrandControlTests
                 Assert.Equal(BrandTitleBar.NoCaptionNoIcon, value);
                 Assert.Equal(0, result);   // Windows took it
                 Assert.DoesNotContain(set, s => s.Window == plainHandle && s.Attribute == BrandTitleBar.AttributeNonClientFlags);   // a window with no band keeps its icon and title
-                Assert.Equal("Puddle Jumper", window.Title);   // the taskbar, Alt+Tab and screen readers still have it
+                Assert.Equal("Sample App", window.Title);   // the taskbar, Alt+Tab and screen readers still have it
             }
         }
         finally
@@ -281,7 +281,7 @@ public sealed class BrandControlTests
         List<(IntPtr Window, int Attribute, int Value, int Result)> set = [];
         using IDisposable windows10 = BrandTitleBar.Pretend(build, set);
         Assert.False(BrandTitleBar.IsSupported);
-        Window window = new() { Title = "Puddle Jumper", Width = 100, Height = 100, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -5000, Top = -5000 };
+        Window window = new() { Title = "Sample App", Width = 100, Height = 100, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -5000, Top = -5000 };
         try
         {
             window.Show();
@@ -318,11 +318,11 @@ public sealed class BrandControlTests
     public void TheHeaderHoldsTheAppsMarkNameAndLinks() => Sta.Run(() =>
     {
         Button settings = new() { Content = "Settings" };
-        BrandHeader header = new() { Title = "Puddle Jumper", Mark = new Border { Width = 24, Height = 24 }, Actions = settings };
+        BrandHeader header = new() { Title = "Sample App", Mark = new Border { Width = 24, Height = 24 }, Actions = settings };
         header.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Header");
         _ = Host(header);
         header.ApplyTemplate();
-        Assert.Equal("Puddle Jumper", header.Title);
+        Assert.Equal("Sample App", header.Title);
         Assert.True(header.ActualHeight >= 48);
         Assert.Same(settings, header.Actions);
     });

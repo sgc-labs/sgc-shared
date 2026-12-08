@@ -56,7 +56,7 @@ public sealed class ElevatedReasonsTests
     [Fact]
     public void NoSentenceUsesWordsABeginnerWouldNotKnowAndOnlyTheInstallAgainOnesSendThePersonToTheDownloadPage()
     {
-        // sgc-labs/Chappaai#250: the person sees one thing, Puddle Jumper; "Tor bridge", "relay" and "the sharing program" are not words they know, and "Reinstall the app" had no button
+        // sgc-labs/Chappaai#250: the person sees one thing, Sample App; "Tor bridge", "relay" and "the sharing program" are not words they know, and "Reinstall the app" had no button
         foreach (ElevatedWhy why in ElevatedReasons.All)
         {
             string sentence = ElevatedReasons.Say(why);
@@ -79,8 +79,8 @@ public sealed class ElevatedReasonsTests
         Assert.DoesNotContain("did not set up", ElevatedReasons.OnShow(ElevatedWhy.NotThisProxy), StringComparison.Ordinal);
         // "Ask ... to check" alone did not say what to check: the folder
         Assert.Contains("check the folder",ElevatedReasons.OnShow(ElevatedWhy.FolderNotSafe), StringComparison.Ordinal);
-        // the warning that was not shown is Puddle Jumper's, not Tor's own
-        Assert.Contains("Puddle Jumper's warning about it was not shown", ElevatedReasons.Say(ElevatedWhy.TorBridgeNotConfirmed), StringComparison.Ordinal);
+        // the warning that was not shown is Sample App's, not Tor's own
+        Assert.Contains("Sample App's warning about it was not shown", ElevatedReasons.Say(ElevatedWhy.TorBridgeNotConfirmed), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -139,7 +139,7 @@ public sealed class ElevatedReasonsTests
         Assert.Equal(15, (int)ElevatedWhy.CouldNotCheckPc);
         Assert.Equal(6, (int)ElevatedWhy.TorBridgeNotConfirmed);
         Assert.Equal("tor-bridge-not-confirmed", ElevatedReasons.NameOf(ElevatedWhy.TorBridgeNotConfirmed));
-        Assert.Equal("Tor is set up on this PC and Puddle Jumper's warning about it was not shown, so nothing was changed. Press Set up again to see it.", ElevatedReasons.Say(ElevatedWhy.TorBridgeNotConfirmed));
+        Assert.Equal("Tor is set up on this PC and Sample App's warning about it was not shown, so nothing was changed. Press Set up again to see it.", ElevatedReasons.Say(ElevatedWhy.TorBridgeNotConfirmed));
         Assert.Equal("Nothing was changed. Press Set up again to see the warning.", ElevatedReasons.OnShow(ElevatedWhy.TorBridgeNotConfirmed));
         Assert.Equal([ElevatedWhy.TorBridgeNotConfirmed, ElevatedWhy.TorBridgeFound, ElevatedWhy.TorFoundNotChecked], ElevatedReasons.All.Where(ElevatedReasons.FoundTor));
         Assert.False(ElevatedReasons.FoundTor(ElevatedWhy.None));

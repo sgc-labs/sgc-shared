@@ -8,7 +8,7 @@ namespace Sgc.Core.Tests;
 
 /// <summary>
 /// The helper started by Windows Installer for a removal (issue sgc-labs/Chappaai#222, docs/elevated-helper.md, "Removal by the installer"): who may start it, what it
-/// runs, and that nothing it meets can fail or hold up the removal of the app. The real removal on the real PC's seams is in the Puddle Jumper tests.
+/// runs, and that nothing it meets can fail or hold up the removal of the app. The real removal on the real PC's seams is in the Sample App tests.
 /// </summary>
 public sealed class ElevatedUninstallTests
 {

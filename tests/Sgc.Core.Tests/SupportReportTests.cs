@@ -31,9 +31,9 @@ public sealed class SupportReportTests
             log.UndoEnded(2, 3, SupportStep.MakeService, SupportError.None, TimeSpan.FromMilliseconds(3));
             log.RunEnded(SupportOutcome.PutBack, 1, TimeSpan.FromMilliseconds(2750));
         });
-        string? report = SupportReport.Build(bytes, "Puddle Jumper", "0.9.0", Now);
+        string? report = SupportReport.Build(bytes, "Sample App", "0.9.0", Now);
         Assert.Equal(
-            "Record for troubleshooting from Puddle Jumper, version 0.9.0\r\n" +
+            "Record for troubleshooting from Sample App, version 0.9.0\r\n" +
             "Made 3 Dec 2026 08:30 UTC\r\n" +
             "\r\n" +
             "This lists what the helper that makes changes on this PC did, in order, and how long each part took. It is made only from a fixed list of words: it holds no names of files, folders, accounts or computers, and no addresses or ports.\r\n" +
@@ -57,7 +57,7 @@ public sealed class SupportReportTests
             log.RunStarted(SupportOp.SnowflakeRemove);
             log.RunEnded(SupportOutcome.Worked, 0, TimeSpan.FromMilliseconds(40));
         });
-        string report = SupportReport.Build(bytes, "Puddle Jumper", "0.9.0", Now)!;
+        string report = SupportReport.Build(bytes, "Sample App", "0.9.0", Now)!;
         Assert.Contains("2 entries, newest last.", report, StringComparison.Ordinal);
         Assert.True(report.IndexOf("Entry 1: the helper did nothing", StringComparison.Ordinal) < report.IndexOf("Entry 2: Removing sharing", StringComparison.Ordinal));
         Assert.Contains("Something other than the app was at the other end, so the helper did not go on.", report, StringComparison.Ordinal);
@@ -78,7 +78,7 @@ public sealed class SupportReportTests
             running.StepEnded(1, 2, SupportStep.CheckPc, SupportError.None, TimeSpan.FromMilliseconds(12));
             running.RunEnded(SupportOutcome.Worked, 0, TimeSpan.FromMilliseconds(40));
         }
-        string report = SupportReport.Build(store.Bytes, "Puddle Jumper", "0.9.0", Now)!;
+        string report = SupportReport.Build(store.Bytes, "Sample App", "0.9.0", Now)!;
         Assert.Contains("2 entries, newest last.", report, StringComparison.Ordinal);
         Assert.Contains(
             "Entry 1: Setting up sharing, 2 Dec 2026 10:15 UTC\r\n" +
@@ -100,8 +100,8 @@ public sealed class SupportReportTests
             log.StepEnded(1, 6, SupportStep.CheckProxy, SupportError.None, TimeSpan.FromMilliseconds(5));
             log.StepBegan(2, 6, SupportStep.WaitReady);
         });
-        string report = SupportReport.Build(bytes, "Puddle Jumper", "0.9.0", Now)!;
-        Assert.Contains("Step 2 of 6 (Waiting for Puddle Jumper to be ready): was under way when the record stops", report, StringComparison.Ordinal);
+        string report = SupportReport.Build(bytes, "Sample App", "0.9.0", Now)!;
+        Assert.Contains("Step 2 of 6 (Waiting for Sample App to be ready): was under way when the record stops", report, StringComparison.Ordinal);
         Assert.Contains("No ending was recorded: it may still be running, or something stopped it.", report, StringComparison.Ordinal);
     }
 
@@ -113,7 +113,7 @@ public sealed class SupportReportTests
             log.RunStarted(SupportOp.Other);
             log.StepEnded(1, 2, SupportStep.Unnamed, SupportError.Other, TimeSpan.Zero);
         });
-        string report = SupportReport.Build(bytes, "Puddle Jumper", "0.9.0", Now)!;
+        string report = SupportReport.Build(bytes, "Sample App", "0.9.0", Now)!;
         Assert.Contains("Something else, 2 Dec 2026 10:15 UTC", report, StringComparison.Ordinal);
         Assert.Contains("  Step 1 of 2: did not work, for another reason, 0 ms", report, StringComparison.Ordinal);
     }
@@ -121,19 +121,19 @@ public sealed class SupportReportTests
     [Fact]
     public void ThereIsNoReportForALogThatHoldsNoRunOrRefusal()
     {
-        Assert.Null(SupportReport.Build(null, "Puddle Jumper", "0.9.0", Now));
-        Assert.Null(SupportReport.Build([], "Puddle Jumper", "0.9.0", Now));
-        Assert.Null(SupportReport.Build(Encoding.ASCII.GetBytes("step 1/3 CheckPc ok 12\nend Worked exit=0 5\n"), "Puddle Jumper", "0.9.0", Now));   // lines with no run they belong to
-        Assert.Null(SupportReport.Build(Encoding.ASCII.GetBytes("nothing to see C:\\Users\\<you>\n"), "Puddle Jumper", "0.9.0", Now));
+        Assert.Null(SupportReport.Build(null, "Sample App", "0.9.0", Now));
+        Assert.Null(SupportReport.Build([], "Sample App", "0.9.0", Now));
+        Assert.Null(SupportReport.Build(Encoding.ASCII.GetBytes("step 1/3 CheckPc ok 12\nend Worked exit=0 5\n"), "Sample App", "0.9.0", Now));   // lines with no run they belong to
+        Assert.Null(SupportReport.Build(Encoding.ASCII.GetBytes("nothing to see C:\\Users\\<you>\n"), "Sample App", "0.9.0", Now));
     }
 
     [Theory]
     [InlineData(@"C:\Users\<you>", "this app")]
-    [InlineData("Puddle Jumper\r\nPassword: x", "this app")]
+    [InlineData("Sample App\r\nPassword: x", "this app")]
     [InlineData("DESKTOP-ALICE", "this app")]
     [InlineData("", "this app")]
     [InlineData("A", "this app")]
-    [InlineData("Puddle Jumper", "Puddle Jumper")]
+    [InlineData("Sample App", "Sample App")]
     [InlineData("Chappaai", "Chappaai")]
     public void TheAppNameIsPrintedOnlyWhenItIsPlainLetters(string name, string printed)
     {
@@ -152,8 +152,8 @@ public sealed class SupportReportTests
     [InlineData("", "unknown")]
     public void TheVersionIsPrintedOnlyWhenItIsAVersion(string version, string printed)
     {
-        string report = SupportReport.Build(LogOf(l => l.Refused(SupportRefusal.NoRequest)), "Puddle Jumper", version, Now)!;
-        Assert.StartsWith($"Record for troubleshooting from Puddle Jumper, version {printed}\r\n", report, StringComparison.Ordinal);
+        string report = SupportReport.Build(LogOf(l => l.Refused(SupportRefusal.NoRequest)), "Sample App", version, Now)!;
+        Assert.StartsWith($"Record for troubleshooting from Sample App, version {printed}\r\n", report, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -165,7 +165,7 @@ public sealed class SupportReportTests
             "step 1/3 CheckPc ok 12\n" +
             "Login: alice Password: hunter2 S-1-5-21-111-222-333-1001 192.168.1.5:8080\n" +
             "end Worked exit=0 30\n";
-        string report = SupportReport.Build(Encoding.Latin1.GetBytes(tampered), "Puddle Jumper", "0.9.0", Now)!;
+        string report = SupportReport.Build(Encoding.Latin1.GetBytes(tampered), "Sample App", "0.9.0", Now)!;
         foreach (string leaked in new[] { "alice", "secret", "hunter2", "DESKTOP", "S-1-5", "192.168", "8080", "Login", "Password" }) { Assert.DoesNotContain(leaked, report, StringComparison.OrdinalIgnoreCase); }
         Assert.Contains("Step 1 of 3 (Checking your computer): worked, 12 ms", report, StringComparison.Ordinal);
     }

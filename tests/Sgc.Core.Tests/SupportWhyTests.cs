@@ -39,7 +39,7 @@ public sealed class SupportWhyTests
         SupportEntry end = Assert.Single(entries, e => e.Kind == SupportEntryKind.End);
         Assert.Equal((SupportOutcome.Refused, why), (end.Outcome, end.Why));
 
-        string report = SupportReport.Build(store.Bytes, "Puddle Jumper", "0.9.0", Now)!;
+        string report = SupportReport.Build(store.Bytes, "Sample App", "0.9.0", Now)!;
         Assert.Contains("  Ended: a check refused to go ahead, so nothing was changed (exit code 1)", report, StringComparison.Ordinal);
         Assert.Contains($"  Why: {SupportReport.Say(why)}\r\n", report, StringComparison.Ordinal);
         Assert.Contains($"({ElevatedReasons.NameOf(why)})", report, StringComparison.Ordinal);
@@ -99,8 +99,8 @@ public sealed class SupportWhyTests
         Assert.Equal(ElevatedWhy.Busy, r!.Why);
         Assert.Equal(ElevatedHost.Refused, await helper);
         Assert.Equal("refused 2026-12-02T10:15Z Busy\n", store.Text);
-        string report = SupportReport.Build(store.Bytes, "Puddle Jumper", "0.9.0", Now)!;
-        Assert.Contains("Another run of the helper was changing Puddle Jumper, so this one did nothing.", report, StringComparison.Ordinal);
+        string report = SupportReport.Build(store.Bytes, "Sample App", "0.9.0", Now)!;
+        Assert.Contains("Another run of the helper was changing Sample App, so this one did nothing.", report, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -113,7 +113,7 @@ public sealed class SupportWhyTests
         List<SupportEntry> entries = SupportLogFormat.Read(old);
         Assert.Equal(2, entries.Count(e => e.Kind == SupportEntryKind.End));
         Assert.All(entries.Where(e => e.Kind == SupportEntryKind.End), e => Assert.Equal(ElevatedWhy.None, e.Why));
-        string report = SupportReport.Build(old, "Puddle Jumper", "0.9.0", Now)!;
+        string report = SupportReport.Build(old, "Sample App", "0.9.0", Now)!;
         Assert.Contains("Ended: it did not work, for another reason (exit code 1), 9 ms in all", report, StringComparison.Ordinal);
         Assert.Contains("Ended: it could not go ahead, so nothing was changed (exit code 1), 9 ms in all", report, StringComparison.Ordinal);
         Assert.DoesNotContain("Why:", report, StringComparison.Ordinal);
@@ -126,7 +126,7 @@ public sealed class SupportWhyTests
         SupportEntry end = Assert.Single(SupportLogFormat.Read(newer), e => e.Kind == SupportEntryKind.End);
         Assert.Equal((SupportOutcome.Refused, ElevatedWhy.None), (end.Outcome, end.Why));
         Assert.Equal("end Refused exit=1 9 why=Unknown", SupportLogFormat.Render(end));   // the word is never kept
-        Assert.Contains("  Why: a reason this version does not know.\r\n", SupportReport.Build(newer, "Puddle Jumper", "0.9.0", Now), StringComparison.Ordinal);
+        Assert.Contains("  Why: a reason this version does not know.\r\n", SupportReport.Build(newer, "Sample App", "0.9.0", Now), StringComparison.Ordinal);
     }
 
     [Fact]

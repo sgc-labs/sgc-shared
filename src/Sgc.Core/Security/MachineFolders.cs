@@ -4,7 +4,7 @@ using Microsoft.Win32;
 
 namespace Sgc.Core;
 
-/// <summary>The all-users folders Chappa'ai looks up.</summary>
+/// <summary>The all-users folders an app looks up.</summary>
 public enum MachineFolder
 {
     /// <summary>The all-users data folder (C:\ProgramData on most PCs).</summary>
@@ -29,7 +29,7 @@ public static class MachineFolders
     /// <exception cref="InvalidOperationException">Windows' record of the folder is missing or is not a plain path.</exception>
     public static string Get(MachineFolder folder)
     {
-        if (!Enum.IsDefined(folder)) { throw new ArgumentOutOfRangeException(nameof(folder), folder, "Not a folder Chappa'ai looks up."); }
+        if (!Enum.IsDefined(folder)) { throw new ArgumentOutOfRangeException(nameof(folder), folder, "Not a folder this app looks up."); }
         string windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
         using RegistryKey hklm = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
         string? programData = ReadUnexpanded(hklm, ProfileListKey, "ProgramData");
@@ -44,7 +44,7 @@ public static class MachineFolders
     /// </summary>
     internal static string Resolve(MachineFolder folder, string? programDataRaw, string? commonProgramsRaw, string windowsFolder)
     {
-        if (!Enum.IsDefined(folder)) { throw new ArgumentOutOfRangeException(nameof(folder), folder, "Not a folder Chappa'ai looks up."); }
+        if (!Enum.IsDefined(folder)) { throw new ArgumentOutOfRangeException(nameof(folder), folder, "Not a folder this app looks up."); }
         string drive = (Path.GetPathRoot(windowsFolder) ?? string.Empty).TrimEnd('\\');
         string programData = ExpandDrive(programDataRaw, drive);
         string path = programData;

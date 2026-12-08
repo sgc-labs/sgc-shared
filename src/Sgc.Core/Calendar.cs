@@ -5,7 +5,7 @@ using System.Globalization;
 namespace Sgc.Core;
 
 /// <summary>
-/// One day of MALP's calendar (issue sgc-labs/MALP#4): what the PC used and what went wrong.
+/// One day of the calendar (issue sgc-labs/MALP#4): what the PC used and what went wrong.
 /// </summary>
 /// <param name="Date">The local day.</param>
 /// <param name="HasData">True when the history has a row for the day; a day before the history starts, or still to come, has none.</param>
@@ -28,7 +28,7 @@ public sealed record CalendarDay(DateOnly Date, bool HasData, double In, double 
 public sealed record CalendarBand(int Band, double From, double To, string Text);
 
 /// <summary>
-/// The figures behind MALP's calendar view in History (issue sgc-labs/MALP#4): one month of days from the usage
+/// The figures behind the calendar view in History (issue sgc-labs/MALP#4): one month of days from the usage
 /// history and the outage log, laid out in weeks, each day shaded by its use against the month's
 /// busiest day. Dates and week starts follow en-AU unless another culture is given.
 /// </summary>

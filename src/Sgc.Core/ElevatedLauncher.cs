@@ -173,7 +173,7 @@ public static class ElevatedLauncher
     public const string NotTheHelper = "A program that is not part of this app answered Windows' permission step, so nothing was changed. Try again.";
 
     /// <summary>Said when the helper stopped answering after it had begun: what it changed before then is not known.</summary>
-    public const string LostTouch = "The change stopped part-way and the app could not tell how far it got. Look at Puddle Jumper's state in the app, then try again.";
+    public const string LostTouch = "The change stopped part-way and the app could not tell how far it got. Look at the app's state, then try again.";
 
     private static readonly TimeSpan ConnectWithin = TimeSpan.FromSeconds(30);
 

@@ -13,7 +13,7 @@ namespace Sgc.Core;
 /// empty where nothing was recorded; text in the current culture with en-AU dates.
 /// <para>
 /// Decisions: the quality columns are added after the existing ones, so a spreadsheet built on
-/// Chappa'ai's file keeps working; MALP's file is the same without the Tor, clients and relays
+/// The relay app's file keeps working; the monitor app's file is the same without the Tor, clients and relays
 /// columns, keeping the 'pc_' names so one spreadsheet reads both. Outage minutes for a day are
 /// empty where they cannot be known: on a day without probes (quality was not measured, so an
 /// outage could not be seen) or a day older than the 30 days outages are kept. The outage list is
@@ -28,10 +28,10 @@ public static partial class QualityExport
 {
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
-    /// <summary>The daily file's columns in Chappa'ai (with the Tor relay's).</summary>
+    /// <summary>The daily file's columns in the relay app (with the Tor relay's).</summary>
     public const string ChappaaiDailyHeader = "date,pc_download_bytes,pc_upload_bytes,tor_in_bytes,tor_out_bytes,most_clients,most_relays,average_latency_ms,loss_percent,outage_minutes";
 
-    /// <summary>The daily file's columns in MALP (no relay).</summary>
+    /// <summary>The daily file's columns in the monitor app (no relay).</summary>
     public const string MalpDailyHeader = "date,pc_download_bytes,pc_upload_bytes,average_latency_ms,loss_percent,outage_minutes";
 
     /// <summary>The outage file's columns.</summary>
@@ -71,16 +71,16 @@ public static partial class QualityExport
     }
 
     /// <summary>
-    /// The daily CSV: every recorded day in order, with its bytes, (in Chappa'ai) the relay's figures,
+    /// The daily CSV: every recorded day in order, with its bytes, (in the relay app) the relay's figures,
     /// then average latency (ms), loss (%) and outage minutes. A day needs only the slots its
-    /// file uses: 0 and 1 in MALP's, 0 to 5 in Chappa'ai's (the quality slots are optional in both).
+    /// file uses: 0 and 1 in the monitor app's, 0 to 5 in the relay app's (the quality slots are optional in both).
     /// Days are the keys written 'yyyy-MM-dd' in ASCII digits, as Export-HistoryCsv takes them; one
     /// of that form that is not a real date ('2026-02-30') is written as it is, as the PowerShell
     /// does, with its outage minutes empty, since no day of the calendar holds them.
     /// </summary>
     /// <param name="days">The history's days.</param>
     /// <param name="outages">The outages kept (30 days).</param>
-    /// <param name="relayColumns">True for Chappa'ai's file, with the Tor, clients and relays columns.</param>
+    /// <param name="relayColumns">True for the relay app's file, with the Tor, clients and relays columns.</param>
     /// <param name="nowUtc">Now, to know which days the outages kept still cover.</param>
     /// <param name="zone">The local time zone; the PC's when left out.</param>
     public static string DailyCsv(IReadOnlyDictionary<string, double[]> days, IReadOnlyList<Outage> outages, bool relayColumns, DateTime nowUtc, TimeZoneInfo? zone = null)

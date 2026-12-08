@@ -35,8 +35,8 @@ public sealed class ProgressWindowTests
     [Fact]
     public void TheWindowIsTitledWithTheAppsNameWhenItIsGivenOne() => Sta.Run(() =>
     {
-        var w = new ProgressWindow("Puddle Jumper");
-        Assert.Equal("Puddle Jumper", w.Title);   // not just "Working": whose window is it
+        var w = new ProgressWindow("Sample App");
+        Assert.Equal("Sample App", w.Title);   // not just "Working": whose window is it
         w.Close();
         var plain = new ProgressWindow();
         Assert.Equal("Working", plain.Title);
@@ -84,14 +84,14 @@ public sealed class ProgressWindowTests
         Assert.Equal(ProgressWindow.FailedTitle, failed.Title);
         failed.Close();
 
-        var named = new ProgressWindow("Puddle Jumper");
-        Assert.Equal("Puddle Jumper", named.Title);
+        var named = new ProgressWindow("Sample App");
+        Assert.Equal("Sample App", named.Title);
         named.End(new ElevatedResult(true, null, false));
-        Assert.Equal("Puddle Jumper: Done", named.Title);   // still says whose window it is
+        Assert.Equal("Sample App: Done", named.Title);   // still says whose window it is
         named.Close();
-        var namedFailed = new ProgressWindow("Puddle Jumper");
+        var namedFailed = new ProgressWindow("Sample App");
         namedFailed.End(new ElevatedResult(false, "No.", false));
-        Assert.Equal("Puddle Jumper: It did not finish", namedFailed.Title);
+        Assert.Equal("Sample App: It did not finish", namedFailed.Title);
         namedFailed.Close();
     });
 
@@ -102,7 +102,7 @@ public sealed class ProgressWindowTests
     [Fact]
     public void WhileItWorksItShowsTheStepInTheSubtitleStyleAndAHairlineBarAndNothingElse() => Sta.Run(() =>
     {
-        var w = new ProgressWindow("Puddle Jumper");
+        var w = new ProgressWindow("Sample App");
         w.Step(new ElevatedProgress(2, 4, "Setting the speed limit"));
         Looks.ShowOutOfSight(w);
         Assert.Same(Resolved(w, "Brand.Style.Window"), w.Style);
@@ -118,7 +118,7 @@ public sealed class ProgressWindowTests
     [Fact]
     public void WhenDoneItShowsTheCircleAndDoneAndCloseAndNoBarOrSentence() => Sta.Run(() =>
     {
-        var w = new ProgressWindow("Puddle Jumper");
+        var w = new ProgressWindow("Sample App");
         w.Step(new ElevatedProgress(2, 4, "Setting the speed limit"));
         Looks.ShowOutOfSight(w);
         w.End(new ElevatedResult(true, null, false));
@@ -137,7 +137,7 @@ public sealed class ProgressWindowTests
     [Fact]
     public void WhenNotFinishedItShowsTheDiamondAndTheReasonUnderItInBodyTextAndCloseAndNoBar() => Sta.Run(() =>
     {
-        var w = new ProgressWindow("Puddle Jumper");
+        var w = new ProgressWindow("Sample App");
         w.Step(new ElevatedProgress(3, 4, "Third"));
         Looks.ShowOutOfSight(w);
         w.End(new ElevatedResult(false, ElevatedRunner.PutBack, true));
@@ -196,7 +196,7 @@ public sealed class ProgressWindowTests
     [Fact]
     public void TheEndOfASuccessfulRunIsAnnouncedOnceByTheStatementAfterItIsOnShow() => Sta.Run(() =>
     {
-        var w = new ProgressWindow("Puddle Jumper");
+        var w = new ProgressWindow("Sample App");
         Looks.ShowOutOfSight(w);
         w.Step(new ElevatedProgress(1, 2, "Setting the speed limit"));
         List<UIElement> heard = [];
@@ -217,7 +217,7 @@ public sealed class ProgressWindowTests
     [Fact]
     public void TheEndOfAFailedRunIsAnnouncedWithItsReasonAfterIt() => Sta.Run(() =>
     {
-        var w = new ProgressWindow("Puddle Jumper");
+        var w = new ProgressWindow("Sample App");
         Looks.ShowOutOfSight(w);
         List<UIElement> heard = [];
         using (LiveRegion.Watch(heard))
@@ -259,7 +259,7 @@ public sealed class ProgressWindowTests
         List<(IntPtr Window, int Attribute, int Value, int Result)> set = [];
         using IDisposable watch = BrandTitleBar.Watch(set);
         using IDisposable off = Contrast.Force(false);
-        var w = new ProgressWindow("Puddle Jumper");
+        var w = new ProgressWindow("Sample App");
         int following;
         try
         {
@@ -300,7 +300,7 @@ public sealed class ProgressWindowTests
         List<(IntPtr Window, int Attribute, int Value, int Result)> set = [];
         using IDisposable watch = BrandTitleBar.Watch(set);
         using IDisposable off = Contrast.Force(false);
-        var w = new ProgressWindow("Puddle Jumper");   // made in the brand's set
+        var w = new ProgressWindow("Sample App");   // made in the brand's set
         try
         {
             using IDisposable on = Contrast.Force(true);   // high contrast is switched on before the window is shown (the app makes it, then Windows' permission prompt comes first), with no report reaching it yet
@@ -320,7 +320,7 @@ public sealed class ProgressWindowTests
         {
             BrandMode now = BrandMode.Light;
             BrandTheme.Reader = () => now;
-            var w = new ProgressWindow("Puddle Jumper");
+            var w = new ProgressWindow("Sample App");
             Looks.ShowOutOfSight(w);
             System.Windows.Media.Color Page() => Assert.IsType<System.Windows.Media.SolidColorBrush>(w.Background).Color;
             System.Windows.Media.Color light = Page();

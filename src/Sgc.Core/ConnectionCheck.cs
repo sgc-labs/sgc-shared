@@ -199,7 +199,7 @@ public sealed record CheckVerdict(ProblemPlace Place, string Level, string Text,
 /// </summary>
 public static class ConnectionCheck
 {
-    /// <summary>Where the internet side is measured against a public address, in MALP's Settings.</summary>
+    /// <summary>Where the internet side is measured against a public address, in a connection monitor's Settings.</summary>
     public const string TargetSetting = "Settings > Connection quality > Measure the internet side against";
 
     private const string ProviderNote = "contact your provider and give them this check (Copy for your provider)";

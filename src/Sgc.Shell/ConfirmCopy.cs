@@ -1,0 +1,22 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 SGC Labs contributors
+namespace Sgc.Shell;
+
+/// <summary>
+/// The words of one confirmation, in the shape the design gives every one (issue sgc-labs/PuddleJumper#24, <c>DESIGN_SYSTEM.md</c> section 5, "Question / progress"): the question, one line
+/// that says what happens, "Learn more" for the rest, and two buttons that say what they do. Nothing a person must know before agreeing is behind Learn more
+/// alone: who is disconnected, what is deleted and what else is saved is on the line, and what is behind it is the reason, the detail and what Windows asks.
+/// The windows that ask hand a <see cref="ConfirmCopy"/> to the dialog (<see cref="ConfirmWindow"/>), so the words a test holds are the words on screen, button labels included;
+/// nothing is recognised from a long sentence. The words themselves belong to the app that asks.
+/// </summary>
+/// <param name="Question">The question, in the one title.</param>
+/// <param name="Line">What happens, in a sentence or two; empty for none.</param>
+/// <param name="More">What is behind Learn more; empty for no Learn more.</param>
+/// <param name="Yes">What the button that goes ahead says it does.</param>
+/// <param name="No">What the button that changes nothing says.</param>
+/// <param name="NoHelp">What a screen reader says the "no" button does, when that is not "Changes nothing." (a button that keeps something while the rest still goes ahead).</param>
+public sealed record ConfirmCopy(string Question, string Line, string More, string Yes, string No, string? NoHelp = null)
+{
+    /// <summary>What a screen reader is given as the window's description, and the question's name: the question and its line, so that what is being agreed to is heard before a button is pressed.</summary>
+    public string Spoken => string.Join(" ", new[] { Question, Line }.Where(part => !string.IsNullOrWhiteSpace(part)));
+}

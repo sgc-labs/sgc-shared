@@ -122,7 +122,7 @@ public static partial class ElevatedEntry
     /// <summary>Runs the helper for its command line.</summary>
     /// <param name="args">The helper's command line: <c>--pipe &lt;name&gt; --op &lt;operation&gt;</c>.</param>
     /// <param name="allowlist">The operations this helper does, from the folder it runs from. It throws <see cref="InvalidOperationException"/> when Windows' records are odd, and then nothing is done.</param>
-    /// <param name="appExeName">The file name of the one program that may ask this helper for anything: its app (for example <c>PuddleJumper.App.exe</c>), which must be in the helper's own folder. No other program there is trusted.</param>
+    /// <param name="appExeName">The file name of the one program that may ask this helper for anything: its app (for example <c>Sample.App.exe</c>), which must be in the helper's own folder. No other program there is trusted.</param>
     /// <param name="environment">The process the helper runs in; defaults to the real one.</param>
     /// <param name="cancel">Cancelled when the helper is told to stop.</param>
     public static Task<int> RunAsync(string[] args, Func<string, IReadOnlyDictionary<string, IElevatedOperation>> allowlist, string appExeName, IElevatedEnvironment? environment = null, CancellationToken cancel = default) =>

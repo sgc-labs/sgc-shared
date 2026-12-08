@@ -130,7 +130,7 @@ public static partial class SupportReport
     {
         SupportOp.SnowflakeSetup => "Setting up sharing",
         SupportOp.SnowflakeRemove => "Removing sharing",
-        SupportOp.SnowflakeSettings => "Changing Puddle Jumper's settings",
+        SupportOp.SnowflakeSettings => $"Changing {AppIdentity.Name}'s settings",
         SupportOp.SnowflakeGeoIp => "Adding or updating the list of countries",
         SupportOp.SnowflakeUpdate => "Updating the sharing program",
         _ => "Something else",
@@ -174,20 +174,20 @@ public static partial class SupportReport
 
     private static string Sentence(ElevatedWhy why) => why switch
     {
-        ElevatedWhy.ProxyExists => "Puddle Jumper was already set up on this PC.",
+        ElevatedWhy.ProxyExists => $"{AppIdentity.Name} was already set up on this PC.",
         ElevatedWhy.FolderInTheWay => "part of an earlier set-up was still on this PC.",
-        ElevatedWhy.NameInUse => "something else on this PC already used a name Puddle Jumper needs.",
-        ElevatedWhy.FolderNotSafe => "the folder for Puddle Jumper's files could be changed by other people or programs.",
-        ElevatedWhy.ProgramNotAsBuilt => "a file Puddle Jumper needs was missing or had been changed.",
+        ElevatedWhy.NameInUse => $"something else on this PC already used a name {AppIdentity.Name} needs.",
+        ElevatedWhy.FolderNotSafe => $"the folder for {AppIdentity.Name}'s files could be changed by other people or programs.",
+        ElevatedWhy.ProgramNotAsBuilt => $"a file {AppIdentity.Name} needs was missing or had been changed.",
         ElevatedWhy.TorBridgeNotConfirmed => "Tor was set up on this PC and the warning about it was not confirmed.",
         ElevatedWhy.OtherProxy => "another program on this PC was already sharing in the same way.",
         ElevatedWhy.SpeedLimitInTheWay => "a Windows speed limit named SgcLabs-SgcSnowflake was already there.",
-        ElevatedWhy.NotThisProxy => "what was on this PC did not look like the Puddle Jumper this app sets up.",
-        ElevatedWhy.ProxyBusy => "Puddle Jumper was starting or stopping.",
-        ElevatedWhy.NoProxy => "Puddle Jumper was not set up on this PC.",
+        ElevatedWhy.NotThisProxy => $"what was on this PC did not look like the {AppIdentity.Name} this app sets up.",
+        ElevatedWhy.ProxyBusy => $"{AppIdentity.Name} was starting or stopping.",
+        ElevatedWhy.NoProxy => $"{AppIdentity.Name} was not set up on this PC.",
         ElevatedWhy.ListsMissing => "the list of countries that comes with the app was missing or not usable.",
-        ElevatedWhy.Busy => "another change to Puddle Jumper was being made.",
-        ElevatedWhy.SettingsNotUsable => "Puddle Jumper's saved settings could not be read.",
+        ElevatedWhy.Busy => $"another change to {AppIdentity.Name} was being made.",
+        ElevatedWhy.SettingsNotUsable => $"{AppIdentity.Name}'s saved settings could not be read.",
         ElevatedWhy.CouldNotCheckPc => "some programs on this PC could not be checked for Tor or other sharing.",
         ElevatedWhy.TorBridgeFound => "Tor was found on this PC after all, set up to give people whose internet is censored a private way into Tor.",
         ElevatedWhy.TorFoundNotChecked => "Tor was found on this PC after all, and its settings could not be read or fully checked.",
@@ -203,7 +203,7 @@ public static partial class SupportReport
         SupportRefusal.RequestNotUnderstood => "The request was not one the helper does, so nothing was changed.",
         SupportRefusal.NotARealAccount => "The helper was started from an account that is not a person's account on this PC.",
         SupportRefusal.RecordsOdd => "Windows' own records were not as the helper needs.",
-        SupportRefusal.Busy => "Another run of the helper was changing Puddle Jumper, so this one did nothing.",
+        SupportRefusal.Busy => $"Another run of the helper was changing {AppIdentity.Name}, so this one did nothing.",
         _ => "Something unexpected stopped the helper before it began.",
     };
 

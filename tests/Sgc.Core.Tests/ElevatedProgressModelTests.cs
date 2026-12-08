@@ -82,9 +82,9 @@ public sealed class ElevatedProgressModelTests
         }
         Assert.Equal("It may be only part done. Try again.", OnShow(ElevatedRunner.NotAllPutBack, false));
         Assert.Equal("Nothing was changed. Try again.", OnShow(ElevatedRunner.CouldNotGoAhead, true));
-        Assert.Equal("It may be only part done. Check Puddle Jumper, then try again.", OnShow(ElevatedLauncher.LostTouch, false));
-        Assert.Equal("Nothing was changed. Install Puddle Jumper again.", OnShow(ElevatedReasons.Say(ElevatedWhy.ProgramNotAsBuilt), true, ElevatedWhy.ProgramNotAsBuilt));
-        Assert.Equal("Nothing was changed. Install Puddle Jumper again.", OnShow(ElevatedReasons.Say(ElevatedWhy.ListsMissing), true, ElevatedWhy.ListsMissing));
+        Assert.Equal("It may be only part done. Check Sample App, then try again.", OnShow(ElevatedLauncher.LostTouch, false));
+        Assert.Equal("Nothing was changed. Install Sample App again.", OnShow(ElevatedReasons.Say(ElevatedWhy.ProgramNotAsBuilt), true, ElevatedWhy.ProgramNotAsBuilt));
+        Assert.Equal("Nothing was changed. Install Sample App again.", OnShow(ElevatedReasons.Say(ElevatedWhy.ListsMissing), true, ElevatedWhy.ListsMissing));
         Assert.Equal("Nothing was changed. This change cannot be made with Windows' Administrator protection on.", OnShow(ElevatedLauncher.AdministratorProtection, true));
         // a refusal whose undo did not all go back is not told "nothing was changed"
         Assert.Equal(ElevatedProgressModel.PartDoneLine, OnShow(ElevatedReasons.Say(ElevatedWhy.ProgramNotAsBuilt), false, ElevatedWhy.ProgramNotAsBuilt));
@@ -169,7 +169,7 @@ public sealed class ElevatedProgressModelTests
     [Theory]
     [InlineData(ElevatedRunner.NotAllPutBack, false, 13, "It may be only part done. Try again.")]          // a long reason: the progress window's short line
     [InlineData(ElevatedRunner.CouldNotGoAhead, true, 13, "Nothing was changed. Try again.")]
-    [InlineData(ElevatedLauncher.LostTouch, false, 13, "It may be only part done. Check Puddle Jumper, then try again.")]
+    [InlineData(ElevatedLauncher.LostTouch, false, 13, "It may be only part done. Check Sample App, then try again.")]
     [InlineData(ElevatedLauncher.LostTouch, false, 8, ElevatedProgressModel.PartDoneLine)]                  // a place with less room: what is true of the PC alone
     [InlineData(ElevatedRunner.PutBack, true, 13, ElevatedRunner.PutBack)]                                   // thirteen words or fewer: the reason itself
     [InlineData(ElevatedRunner.PutBack, true, 8, ElevatedProgressModel.NothingChangedLine)]

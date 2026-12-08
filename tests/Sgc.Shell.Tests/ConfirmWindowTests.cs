@@ -1,0 +1,226 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 SGC Labs contributors
+using System.IO;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls.Primitives;
+
+namespace Sgc.Shell.Tests;
+
+/// <summary>The question every app asks in a window of its own, in place of Windows' message box (issues sgc-labs/Chappaai#196 and sgc-labs/PuddleJumper#24), with neutral sample words.</summary>
+public sealed class ConfirmWindowTests
+{
+    private const string App = "Sample App";
+
+    /// <summary>A question with nothing else: the one title and two buttons.</summary>
+    private static ConfirmCopy Asks(string question, string yes, string no) => new(question, string.Empty, string.Empty, yes, no);
+
+    /// <summary>A sentence with no question over it, and two buttons.</summary>
+    private static ConfirmCopy Says(string line, string yes, string no) => new(string.Empty, line, string.Empty, yes, no);
+
+    /// <summary>A question the way an app words one: a line that says what happens, Learn more for the rest, and a "no" that says more than "Changes nothing."</summary>
+    private static ConfirmCopy Full { get; } = new("Remove the sample?", "The sample is deleted for good.", "More about what happens to the sample.", "Remove sample", "Keep it", "Keeps the sample.");
+
+    private static void Click(ButtonBase b) => b.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+
+    private static string HelpOf(UIElement element) => System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(element).GetHelpText();
+
+    /// <summary>The text size of the question's title and of the Learn more header (the toggle in the disclosure's template), as drawn.</summary>
+    private static (double Title, double Header) TitleAndHeaderSizes()
+    {
+        ConfirmWindow w = new(App, Full);
+        Looks.ShowOutOfSight(w);
+        ToggleButton header = (ToggleButton)w.AMore.Template.FindName("AHeader", w.AMore);
+        (double, double) sizes = (w.AQuestion.FontSize, header.FontSize);
+        w.Close();
+        return sizes;
+    }
+
+    [Fact]
+    public void ItShowsTheSentenceAndTwoButtonsThatSayWhatTheyDoAndTheTitleIsTheAppsName() => Sta.Run(() =>
+    {
+        ConfirmWindow w = new(App, Asks("Remove it?", "Remove sharing", "Keep it"));
+        Assert.Equal("Remove it?", w.AQuestion.Text);          // a sentence that is only a question is the question
+        Assert.Equal(Visibility.Collapsed, w.ALine.Visibility);
+        Assert.Equal(Visibility.Collapsed, w.AMore.Visibility);
+        Assert.Equal("Remove sharing", w.AYes.Content);
+        Assert.Equal("Keep it", w.ANo.Content);
+        Assert.Equal("Remove sharing", AutomationProperties.GetName(w.AYes));
+        Assert.Equal("Keep it", AutomationProperties.GetName(w.ANo));
+        Assert.NotEmpty(AutomationProperties.GetHelpText(w.AYes));
+        Assert.NotEmpty(AutomationProperties.GetHelpText(w.ANo));
+        Assert.Equal(App, w.Title);
+        Assert.Equal(App, AutomationProperties.GetName(w));
+        w.Close();
+        Assert.Throws<ArgumentException>(() => new ConfirmWindow(App, Asks(" ", "Yes", "No")));
+        Assert.Throws<ArgumentException>(() => new ConfirmWindow(App, Asks("Sure?", "", "No")));
+        Assert.Throws<ArgumentException>(() => new ConfirmWindow(" ", Asks("Sure?", "Yes", "No")));   // whose window is it: the caller says
+        Assert.Throws<ArgumentException>(() => ConfirmWindow.Notice("", "It could not be opened."));
+    });
+
+    [Fact]
+    public void EnterAndEscAreTheSafeButtonAndGoingAheadNeedsTheOtherOne() => Sta.Run(() =>
+    {
+        ConfirmWindow w = new(App, Asks("Remove it?", "Remove sharing", "Keep it"));
+        Assert.True(w.ANo.IsDefault && w.ANo.IsCancel);          // as the message box was: the default is no
+        Assert.False(w.AYes.IsDefault || w.AYes.IsCancel);
+        Looks.ShowOutOfSight(w);
+        Assert.Same(w.ANo, Looks.Focused(w));                    // the keyboard starts on the safe button
+        Assert.False(w.Chosen);
+        Click(w.AYes);
+        Assert.True(w.Chosen);
+        Assert.True(Looks.DialogEndedByKey(new ConfirmWindow(App, Asks("Remove it?", "Remove sharing", "Keep it")), Looks.Esc));
+        ConfirmWindow entered = new(App, Asks("Remove it?", "Remove sharing", "Keep it"));
+        Assert.True(Looks.DialogEndedByKey(entered, Looks.Enter));
+        Assert.False(entered.Chosen);                            // Enter said no
+    });
+
+    [Fact]
+    public void ANoticeHasTheOneButtonAndNoQuestion() => Sta.Run(() =>
+    {
+        ConfirmWindow w = ConfirmWindow.Notice(App, "It could not be opened.");
+        Assert.True(w.IsNotice);
+        Assert.Equal(App, w.Title);
+        Assert.Equal(Visibility.Collapsed, w.AYes.Visibility);
+        Assert.Equal(Visibility.Collapsed, w.AQuestion.Visibility);
+        Assert.Equal("It could not be opened.", w.ALine.Text);   // said whole, nothing behind Learn more
+        Assert.Equal(Visibility.Collapsed, w.AMore.Visibility);
+        Assert.Equal("OK", w.ANo.Content);
+        Assert.True(w.ANo.IsDefault && w.ANo.IsCancel);
+        w.Close();
+    });
+
+    [Fact]
+    public void TheTextFollowsWindowsTextSizeAndScrollsReachablyWhenTooLong() => Sta.Run(() =>
+    {
+        double at100 = new ConfirmWindow(App, Says("x", "Yes", "No")).ALine.FontSize;
+        using (TextScale.Force(200))
+        {
+            ConfirmWindow big = new(App, Says("x", "Yes", "No"));
+            Assert.Equal(at100 * 2, big.ALine.FontSize, 0.01);
+            Assert.Equal(at100 * 2, big.AYes.FontSize, 0.01);
+            big.Close();
+        }
+        (double title100, double header100) = TitleAndHeaderSizes();
+        using (TextScale.Force(200))
+        {
+            (double title200, double header200) = TitleAndHeaderSizes();
+            Assert.Equal(title100 * 2, title200, 0.01);     // the question's own title scales too
+            Assert.Equal(header100 * 2, header200, 0.01);   // and so does the Learn more header
+        }
+        ConfirmWindow w = new(App, Says(string.Join(" ", Enumerable.Repeat("A very long sentence that goes on.", 200)), "Yes", "No"));
+        w.MaxHeight = 300;
+        Looks.ShowOutOfSight(w);
+        Assert.True(w.AScroll.ScrollableHeight > 0);
+        Assert.True(w.AScroll.IsTabStop);                         // the keyboard can scroll it
+        w.Close();
+    });
+
+    [Fact]
+    public void ItShowsTheQuestionOneLineAndLearnMoreClosedAndEveryWordIsTheCopys() => Sta.Run(() =>
+    {
+        ConfirmWindow w = new(App, Full);
+        Assert.Equal(Full.Question, w.AQuestion.Text);
+        Assert.Equal(AutomationHeadingLevel.Level1, AutomationProperties.GetHeadingLevel(w.AQuestion));
+        Assert.Equal(Full.Line, w.ALine.Text);
+        Assert.Equal(Visibility.Visible, w.AMore.Visibility);
+        Assert.False(w.AMore.IsExpanded);                          // closed until the person opens it
+        Assert.Equal("Learn more", w.AMore.Header);
+        Assert.Equal("Learn more", AutomationProperties.GetName(w.AMore));
+        Assert.Equal(Full.More, w.AMoreText.Text);
+        Assert.Equal(Full.Yes, w.AYes.Content);
+        Assert.Equal(Full.No, w.ANo.Content);
+        Assert.Same(w.TryFindResource("Brand.Style.Button.Primary"), w.ANo.Style);     // the safe button is the main one
+        Assert.Same(w.TryFindResource("Brand.Style.Button.Secondary"), w.AYes.Style);
+        Assert.Equal(new Thickness(0, 8, 0, 0), w.ALine.Margin);                       // on the 4 px grid
+        Assert.Equal(new Thickness(0, 8, 0, 0), w.AMore.Margin);
+        Assert.Equal(new Thickness(0, 0, 8, 0), w.AYes.Margin);
+        w.Close();
+    });
+
+    [Theory]
+    [InlineData(System.Windows.Input.Key.Enter)]
+    [InlineData(System.Windows.Input.Key.Space)]
+    public void EnterAndSpaceOnLearnMoreOpenAndCloseItAndNeverPressTheSafeButtonThatIsTheWindowsDefaultAndCancel(System.Windows.Input.Key key) => Sta.Run(() =>
+    {
+        ConfirmWindow w = new(App, Full);
+        Looks.ShowOutOfSight(w);
+        Assert.True(w.ANo.IsDefault && w.ANo.IsCancel);
+        ToggleButton header = (ToggleButton)w.AMore.Template.FindName("AHeader", w.AMore);
+        _ = header.Focus();
+        Assert.Same(header, Looks.Focused(w));
+        Assert.True(Looks.Press(w, key));
+        Assert.True(w.AMore.IsExpanded);
+        Assert.False(w.Chosen);
+        Assert.True(w.IsVisible);                                   // the window is still there: the safe button (default and cancel) was not pressed, so the person can read on
+        Assert.True(Looks.Press(w, key));
+        Assert.False(w.AMore.IsExpanded);
+        Assert.True(w.IsVisible);
+        w.Close();
+    });
+
+    [Fact]
+    [Trait("Tier", "Slow")]   // the full run and the push run it; tests\check.ps1 -Quick leaves it out
+    public void TheQuestionIsHeardAsTheWindowOpensAndTheButtonsSayOnlyWhatTheyDo() => Sta.Run(() =>
+    {
+        ConfirmWindow w = new(App, Full);
+        List<UIElement> said = [];
+        using (LiveRegion.Watch(said))
+        {
+            Looks.ShowOutOfSight(w);
+            Assert.True(Sta.Until(() => said.Count >= 1), "the question was not announced as the window opened");
+            _ = Sta.Until(() => said.Count > 1, TimeSpan.FromMilliseconds(400));   // and nothing follows it
+        }
+        string spoken = Full.Question + " " + Full.Line;
+        Assert.Equal(spoken, Full.Spoken);
+        // what a screen reader gets from the automation tree: the question and its line as the window's description, and ONE live announcement raised as it opens
+        Assert.Equal(spoken, HelpOf(w));
+        Assert.Equal([(UIElement)w.AQuestion], said);
+        Assert.Equal(spoken, System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(w.AQuestion).GetName());
+        Assert.Equal(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting(w.AQuestion));
+        Assert.Equal(ConfirmWindow.GoesAheadHelp, HelpOf(w.AYes));
+        Assert.Equal("Keeps the sample.", HelpOf(w.ANo));         // a copy's own help for the "no" button
+        Assert.Same(w.ANo, Looks.Focused(w));
+        w.Close();
+        ConfirmWindow plain = new(App, Asks("Sure?", "Yes", "No"));
+        Assert.Equal(ConfirmWindow.ChangesNothingHelp, HelpOf(plain.ANo));
+        plain.Close();
+
+        ConfirmWindow notice = ConfirmWindow.Notice(App, "It could not be opened.");
+        List<UIElement> noticeSaid = [];
+        using (LiveRegion.Watch(noticeSaid))
+        {
+            Looks.ShowOutOfSight(notice);
+            Assert.True(Sta.Until(() => noticeSaid.Count >= 1), "the notice was not announced as the window opened");
+        }
+        Assert.Equal([(UIElement)notice.ALine], noticeSaid);   // a notice is its sentence, said as it opens
+        Assert.Equal(ConfirmWindow.ClosesNoticeHelp, HelpOf(notice.ANo));
+        Assert.Equal("It could not be opened.", HelpOf(notice));
+        notice.Close();
+    });
+
+    [Fact]
+    public void TheSpokenWordsAreTheQuestionAndItsLineAndSkipWhatIsEmpty()
+    {
+        Assert.Equal("Sure? It is.", new ConfirmCopy("Sure?", "It is.", "", "Yes", "No").Spoken);
+        Assert.Equal("Sure?", Asks("Sure?", "Yes", "No").Spoken);
+        Assert.Equal("It is.", Says("It is.", "Yes", "No").Spoken);
+    }
+
+    [Fact]
+    public void TheLibraryLeavesNoWindowsMessageBoxInTheWindowsItGives()
+    {
+        string source = File.ReadAllText(Path.Combine(RepoRoot, "src", "Sgc.Shell", "ConfirmWindow.xaml.cs"));
+        Assert.DoesNotContain("MessageBox", source, StringComparison.Ordinal);   // Windows' box ignores Text size
+    }
+
+    private static string RepoRoot
+    {
+        get
+        {
+            string? dir = AppContext.BaseDirectory;
+            while (dir is not null && !File.Exists(Path.Combine(dir, "AGENTS.md"))) { dir = Path.GetDirectoryName(dir); }
+            return dir ?? throw new InvalidOperationException("The repository root was not found.");
+        }
+    }
+}

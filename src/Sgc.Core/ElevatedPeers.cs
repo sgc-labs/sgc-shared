@@ -46,7 +46,7 @@ public interface IElevatedPeerRule
 /// the person's that is not the app, and any other program that happens to be in the same folder, cannot ask the helper for anything.
 /// </summary>
 /// <param name="appFolder">The helper's own folder (already checked to be administrator-only).</param>
-/// <param name="appExeName">The app's file name (for example <c>PuddleJumper.App.exe</c>): the only program in <paramref name="appFolder"/> that is the app.</param>
+/// <param name="appExeName">The app's file name (for example <c>Sample.App.exe</c>): the only program in <paramref name="appFolder"/> that is the app.</param>
 /// <param name="userSid">The account the helper runs as.</param>
 /// <param name="peers">Who is at the other end of a pipe.</param>
 public sealed partial class AppPeerRule(string appFolder, string appExeName, string userSid, IPipePeers peers) : IElevatedPeerRule

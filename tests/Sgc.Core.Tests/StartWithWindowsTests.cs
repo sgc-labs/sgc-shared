@@ -38,9 +38,9 @@ public sealed class StartWithWindowsTests : IDisposable
     public void WindowsRunsTheProgramQuotedWithTheTrayArgument()
     {
         StartWithWindows s = Make();
-        s.Set(on: true, @"C:\Program Files\Puddle Jumper\PuddleJumper.exe");
+        s.Set(on: true, @"C:\Program Files\Sample App\PuddleJumper.exe");
         using RegistryKey key = Registry.CurrentUser.OpenSubKey(_key)!;
-        Assert.Equal("\"C:\\Program Files\\Puddle Jumper\\PuddleJumper.exe\" --tray", key.GetValue("PjTest"));
+        Assert.Equal("\"C:\\Program Files\\Sample App\\PuddleJumper.exe\" --tray", key.GetValue("PjTest"));
         Assert.Equal(RegistryValueKind.String, key.GetValueKind("PjTest"));
     }
 

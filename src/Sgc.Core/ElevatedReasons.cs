@@ -81,33 +81,33 @@ public static class ElevatedReasons
 {
     private static readonly (ElevatedWhy Why, string Name, string Sentence, string OnShow)[] Table =
     [
-        (ElevatedWhy.ProxyExists, "proxy-exists", "Puddle Jumper is already set up on this PC, so nothing was changed.",
-            "Nothing was changed. Puddle Jumper is already set up."),
+        (ElevatedWhy.ProxyExists, "proxy-exists", "{app} is already set up on this PC, so nothing was changed.",
+            "Nothing was changed. {app} is already set up."),
         (ElevatedWhy.FolderInTheWay, "folder-in-the-way", "Part of an earlier set-up is still on this PC, so it could not go ahead. Nothing was changed.",
             "Nothing was changed. Part of an earlier set-up is in the way."),
-        (ElevatedWhy.NameInUse, "name-in-use", "Something else on this PC already uses the name Puddle Jumper needs, so nothing was changed.",
-            "Nothing was changed. Something else uses the name Puddle Jumper needs."),
-        (ElevatedWhy.FolderNotSafe, "folder-not-safe", "The folder Puddle Jumper keeps its files in can be changed by other people or programs on this PC, so nothing was changed. Ask whoever looks after this PC to check it.",
+        (ElevatedWhy.NameInUse, "name-in-use", "Something else on this PC already uses the name {app} needs, so nothing was changed.",
+            "Nothing was changed. Something else uses the name {app} needs."),
+        (ElevatedWhy.FolderNotSafe, "folder-not-safe", "The folder {app} keeps its files in can be changed by other people or programs on this PC, so nothing was changed. Ask whoever looks after this PC to check it.",
             "Nothing was changed. Ask whoever looks after this PC to check the folder."),
-        (ElevatedWhy.ProgramNotAsBuilt, "program-not-as-built", "A file Puddle Jumper needs is missing or has been changed, so nothing was changed. Open the download page and install Puddle Jumper again.",
-            "Nothing was changed. Install Puddle Jumper again."),
-        (ElevatedWhy.TorBridgeNotConfirmed, "tor-bridge-not-confirmed", "Tor is set up on this PC and Puddle Jumper's warning about it was not shown, so nothing was changed. Press Set up again to see it.",
+        (ElevatedWhy.ProgramNotAsBuilt, "program-not-as-built", "A file {app} needs is missing or has been changed, so nothing was changed. Open the download page and install {app} again.",
+            "Nothing was changed. Install {app} again."),
+        (ElevatedWhy.TorBridgeNotConfirmed, "tor-bridge-not-confirmed", "Tor is set up on this PC and {app}'s warning about it was not shown, so nothing was changed. Press Set up again to see it.",
             "Nothing was changed. Press Set up again to see the warning."),
         (ElevatedWhy.OtherProxy, "other-proxy", "Another program on this PC is already sharing its internet connection in the same way, so nothing was changed.",
             "Nothing was changed. Another program already shares this way."),
         (ElevatedWhy.SpeedLimitInTheWay, "speed-limit-in-the-way", "A Windows speed limit named SgcLabs-SgcSnowflake is already there, so nothing was changed.",
             "Nothing was changed. A speed limit named SgcLabs-SgcSnowflake is in the way."),
-        (ElevatedWhy.NotThisProxy, "not-this-proxy", "This does not look like the Puddle Jumper this app sets up, so it was left alone and nothing was changed.",
-            "Nothing was changed. The Puddle Jumper here does not look like this app's."),
-        (ElevatedWhy.ProxyBusy, "proxy-busy", "Puddle Jumper is starting or stopping, so nothing was changed. Wait a minute, then try again.",
+        (ElevatedWhy.NotThisProxy, "not-this-proxy", "This does not look like the {app} this app sets up, so it was left alone and nothing was changed.",
+            "Nothing was changed. The {app} here does not look like this app's."),
+        (ElevatedWhy.ProxyBusy, "proxy-busy", "{app} is starting or stopping, so nothing was changed. Wait a minute, then try again.",
             "Nothing was changed. Wait a minute, then try again."),
-        (ElevatedWhy.NoProxy, "no-proxy", "Puddle Jumper is not set up on this PC, so nothing was changed.",
-            "Nothing was changed. Puddle Jumper is not set up."),
-        (ElevatedWhy.ListsMissing, "lists-missing", "The list of countries that comes with Puddle Jumper is missing or cannot be used, so nothing was changed. Open the download page and install Puddle Jumper again.",
-            "Nothing was changed. Install Puddle Jumper again."),
-        (ElevatedWhy.Busy, "busy", "Another change to Puddle Jumper is being made right now, so nothing was changed. Wait for it to finish, then try again.",
+        (ElevatedWhy.NoProxy, "no-proxy", "{app} is not set up on this PC, so nothing was changed.",
+            "Nothing was changed. {app} is not set up."),
+        (ElevatedWhy.ListsMissing, "lists-missing", "The list of countries that comes with {app} is missing or cannot be used, so nothing was changed. Open the download page and install {app} again.",
+            "Nothing was changed. Install {app} again."),
+        (ElevatedWhy.Busy, "busy", "Another change to {app} is being made right now, so nothing was changed. Wait for it to finish, then try again.",
             "Nothing was changed. Wait for the other change, then try again."),
-        (ElevatedWhy.SettingsNotUsable, "settings-not-usable", "Puddle Jumper's saved settings could not be read, so nothing was changed. Remove sharing, then set it up again.",
+        (ElevatedWhy.SettingsNotUsable, "settings-not-usable", "{app}'s saved settings could not be read, so nothing was changed. Remove sharing, then set it up again.",
             "Nothing was changed. Remove sharing, then set it up again."),
         (ElevatedWhy.CouldNotCheckPc, "could-not-check-pc", "Some programs on this PC could not be checked for Tor or other sharing, so nothing was changed. Restart the PC; if it happens again, save a record for troubleshooting from About.",
             "Nothing was changed. Restart the PC, then try again."),
@@ -123,7 +123,7 @@ public static class ElevatedReasons
 
     /// <summary>
     /// The refusals that only installing the app again can fix (a file that comes with it is missing or changed). Their sentences name the button that goes with them,
-    /// "Open the download page", which <see cref="ElevatedLauncher"/> offers when the app gives it one (issue sgc-labs/Chappaai#250). In Puddle Jumper the list refusal comes only from the
+    /// "Open the download page", which <see cref="ElevatedLauncher"/> offers when the app gives it one (issue sgc-labs/Chappaai#250). In an app that has one the list refusal comes only from the
     /// country-list button, which is shown only when lists could be had a moment before; the one case installing again does not mend is a Tor relay's lists going
     /// away in between on a build that carries no lists of its own.
     /// </summary>
@@ -138,7 +138,7 @@ public static class ElevatedReasons
     /// <summary>The plain sentence for a reason; empty for <see cref="ElevatedWhy.None"/> and for a value that is not a member of the list.</summary>
     public static string Say(ElevatedWhy why)
     {
-        foreach ((ElevatedWhy w, _, string sentence, _) in Table) { if (w == why) { return sentence; } }
+        foreach ((ElevatedWhy w, _, string sentence, _) in Table) { if (w == why) { return AppIdentity.Fill(sentence); } }
         return string.Empty;
     }
 
@@ -148,7 +148,7 @@ public static class ElevatedReasons
     /// </summary>
     public static string OnShow(ElevatedWhy why)
     {
-        foreach ((ElevatedWhy w, _, _, string onShow) in Table) { if (w == why) { return onShow; } }
+        foreach ((ElevatedWhy w, _, _, string onShow) in Table) { if (w == why) { return AppIdentity.Fill(onShow); } }
         return string.Empty;
     }
 

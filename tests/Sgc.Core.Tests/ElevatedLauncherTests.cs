@@ -128,7 +128,7 @@ public sealed class ElevatedLauncherTests
     public async Task AFolderOthersCanChangeGetsTheOpenButtonAndItsOwnSentenceWhenTheAppIsInstalled()
     {
         InProcessStarter starter = new(Ops([]));
-        ElevatedFix open = new(ElevatedFixKind.OpenInstalledCopy, @"C:\Program Files\PuddleJumper\Puddle Jumper.exe");
+        ElevatedFix open = new(ElevatedFixKind.OpenInstalledCopy, @"C:\Program Files\PuddleJumper\Sample App.exe");
         ElevatedOutcome o = await ElevatedLauncher.RunAsync("helper.exe", "fake-op", NoArgs, starter, _ => { }, CancellationToken.None, checkFolder: _ => "can be changed by Users", findFix: _ => open);
         Assert.Equal(ElevatedLauncher.NotProtectedButInstalled, o.Result.Reason);
         Assert.Same(open, o.Fix);
@@ -509,7 +509,7 @@ public sealed class ElevatedLauncherTests
     public void TheSentencesNameTheSupportReportInAbout()
     {
         // "save a record for troubleshooting from About" must stay true for the apps that use the helper: each app's tests check its About window has that button
-        // (Puddle Jumper's PjAboutSupportReportTests)
+        // (Sample App's PjAboutSupportReportTests)
         Assert.Contains("record for troubleshooting from About", ElevatedRunner.NotAllPutBack, StringComparison.Ordinal);
         Assert.Contains("record for troubleshooting from About", ElevatedRunner.StoppedNotAllPutBack, StringComparison.Ordinal);
         Assert.Contains("record for troubleshooting from About", ElevatedRunner.CouldNotGoAhead, StringComparison.Ordinal);

@@ -21,7 +21,7 @@ public static class ScrollAccess
     /// Home/End keys move it), and gives it a name for a screen reader. While everything fits it is not a stop, so Tab skips it.
     /// </summary>
     /// <param name="viewer">The scroll viewer.</param>
-    /// <param name="name">What a screen reader calls it, such as "About Puddle Jumper, scrolling text".</param>
+    /// <param name="name">What a screen reader calls it, such as "About Sample App, scrolling text".</param>
     public static void KeyboardReachable(ScrollViewer viewer, string name)
     {
         ArgumentNullException.ThrowIfNull(viewer);

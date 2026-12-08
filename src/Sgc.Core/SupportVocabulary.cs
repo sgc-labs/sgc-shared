@@ -270,16 +270,16 @@ public static class SupportVocabulary
         ["Removing its record of what happens"] = SupportStep.RemoveEventSource,
         ["Removing its speed limit"] = SupportStep.RemoveSpeedLimit,
         ["Removing its files"] = SupportStep.RemoveFolder,
-        ["Checking this is your Puddle Jumper"] = SupportStep.CheckProxy,
-        ["Waiting for Puddle Jumper to be ready"] = SupportStep.WaitReady,
+        ["Checking this is your {app}"] = SupportStep.CheckProxy,
+        ["Waiting for {app} to be ready"] = SupportStep.WaitReady,
         ["Saving your settings"] = SupportStep.SaveSettings,
         ["Setting how fast it can send"] = SupportStep.SetSpeedLimit,
         ["Setting whether it starts with Windows"] = SupportStep.SetStartType,
-        ["Making Puddle Jumper use them"] = SupportStep.ApplySettings,
+        ["Making {app} use them"] = SupportStep.ApplySettings,
         ["Looking for a newer list of countries"] = SupportStep.FindNewerLists,
         ["Stopping sharing for a moment, if needed"] = SupportStep.StopProxy,
         ["Saving the list of countries"] = SupportStep.SaveLists,
-        ["Telling Puddle Jumper to use it"] = SupportStep.UseLists,
+        ["Telling {app} to use it"] = SupportStep.UseLists,
         ["Starting sharing again, if it was running"] = SupportStep.RestartProxy,
         [DeleteLogsStepSentence] = SupportStep.DeleteLogs,
         ["Looking at the sharing program"] = SupportStep.CheckProgram,
@@ -301,7 +301,7 @@ public static class SupportVocabulary
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     /// <summary>Every sentence a step may have and still be named in the log (for the tests that keep this list whole).</summary>
-    internal static IReadOnlyCollection<string> KnownStepSentences => Steps.Keys;
+    internal static IReadOnlyCollection<string> KnownStepSentences => [.. Steps.Keys.Select(AppIdentity.Fill)];
 
     /// <summary>Every operation name that is named in the log.</summary>
     internal static IReadOnlyCollection<string> KnownOperationNames => Ops.Keys;
@@ -310,7 +310,7 @@ public static class SupportVocabulary
     public static SupportOp OpOf(string? name) => name is not null && Ops.TryGetValue(name, out SupportOp op) ? op : SupportOp.Other;
 
     /// <summary>The step with exactly this sentence, or <see cref="SupportStep.Unnamed"/>.</summary>
-    public static SupportStep StepOf(string? say) => say is not null && Steps.TryGetValue(say, out SupportStep step) ? step : SupportStep.Unnamed;
+    public static SupportStep StepOf(string? say) => say is not null && Steps.TryGetValue(AppIdentity.Neutral(say), out SupportStep step) ? step : SupportStep.Unnamed;
 
     /// <summary>How a result ended: <see cref="SupportOutcome.Worked"/> when done, otherwise the outcome whose sentence the reason is, or <see cref="SupportOutcome.Other"/>.</summary>
     public static SupportOutcome OutcomeOf(ElevatedResult result)
@@ -348,7 +348,7 @@ public static class SupportVocabulary
     {
         foreach (KeyValuePair<string, SupportStep> pair in Steps)
         {
-            if (pair.Value == step) { return pair.Key; }
+            if (pair.Value == step) { return AppIdentity.Fill(pair.Key); }
         }
         return string.Empty;
     }

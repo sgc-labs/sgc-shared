@@ -89,7 +89,7 @@ public sealed class ElevatedProgressModel
         if (reason.EndsWith(" Try again; " + ElevatedRunner.TroubleshootingAdvice, StringComparison.Ordinal)) { return consequence + " Try again."; }
         return reason switch
         {
-            ElevatedLauncher.LostTouch => consequence + " Check Puddle Jumper, then try again.",
+            ElevatedLauncher.LostTouch => consequence + $" Check {AppIdentity.Name}, then try again.",
             ElevatedLauncher.NeedsAdministrator => consequence + " Sign in to an administrator account, then try again.",
             ElevatedLauncher.AdministratorProtection => consequence + " This change cannot be made with Windows' Administrator protection on.",
             ElevatedLauncher.NotProtected => consequence + " Install the app with its installer first.",

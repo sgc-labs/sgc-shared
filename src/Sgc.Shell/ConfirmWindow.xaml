@@ -1,0 +1,38 @@
+<Window x:Class="Sgc.Shell.ConfirmWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="clr-namespace:Sgc.Shell.Design"
+        Title="Confirm" Width="460" SizeToContent="Height" MinWidth="380" MinHeight="170"
+        Style="{DynamicResource Brand.Style.Window}"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" ResizeMode="NoResize"
+        FocusManager.FocusedElement="{Binding ElementName=ANo}">
+    <!-- A question, one line that says what happens, Learn more for the rest, and two buttons that say what they do
+         (DESIGN_SYSTEM.md section 5, "Question / progress"), in an app window so it follows Windows' Text size (Windows' own message box does not). The title is the
+         app's name, which the app passes in code. The text scrolls if the window is taller than the screen or the text is large; the buttons stay below it, always in
+         view. The safe button (the one that changes nothing) is the main one and has the keyboard: Enter and Esc both press it. A notice has the one button and no
+         question. Every style is a dynamic resource: the application holds the family's look (App.xaml), and a window built without one (a test) is given it by
+         BrandWindow.Prepare. -->
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <ScrollViewer x:Name="AScroll" Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+            <StackPanel Margin="28,28,28,16">
+                <TextBlock x:Name="AQuestion" Style="{DynamicResource Brand.Style.Text.Title}" AutomationProperties.HeadingLevel="Level1" />
+                <TextBlock x:Name="ALine" Style="{DynamicResource Brand.Style.Text.Body}" Margin="0,8,0,0" />
+                <d:Disclosure x:Name="AMore" Header="Learn more" Style="{DynamicResource Brand.Style.Disclosure}" Margin="0,8,0,0" AutomationProperties.Name="Learn more">
+                    <TextBlock x:Name="AMoreText" Style="{DynamicResource Brand.Style.Text.Secondary}" />
+                </d:Disclosure>
+            </StackPanel>
+        </ScrollViewer>
+
+        <Border Grid.Row="1" Style="{DynamicResource Brand.Style.FooterBar}">
+            <WrapPanel HorizontalAlignment="Right">
+                <Button x:Name="AYes" Style="{DynamicResource Brand.Style.Button.Secondary}" Margin="0,0,8,0" />
+                <Button x:Name="ANo" Style="{DynamicResource Brand.Style.Button.Primary}" IsDefault="True" IsCancel="True" />
+            </WrapPanel>
+        </Border>
+    </Grid>
+</Window>

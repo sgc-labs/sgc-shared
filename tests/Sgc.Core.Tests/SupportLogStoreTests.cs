@@ -33,7 +33,7 @@ public sealed class SupportLogStoreTests
     [Fact]
     public void TheLogIsInASupportFolderInsideTheHelpersOwnFolder()
     {
-        Assert.Equal(@"C:\Program Files\Puddle Jumper\support\support.log", SupportLogStore.PathFor(@"C:\Program Files\Puddle Jumper"));
+        Assert.Equal(@"C:\Program Files\Sample App\support\support.log", SupportLogStore.PathFor(@"C:\Program Files\Sample App"));
         _ = Assert.Throws<ArgumentException>(() => SupportLogStore.PathFor(string.Empty));
     }
 
@@ -205,7 +205,7 @@ public sealed class SupportLogStoreTests
         byte[]? read = SupportLogStore.ReadFrom(helper, Own);   // with the real check, in a real admin-only folder
         Assert.NotNull(read);
         Assert.Equal("run 2026-12-02T10:15Z SnowflakeSetup\nend Worked exit=0 5\nrefused 2026-12-02T11:00Z NotTheApp\n", Encoding.ASCII.GetString(read));
-        string? report = SupportReport.Build(read, "Puddle Jumper", "0.9.0", DateTime.UtcNow);
+        string? report = SupportReport.Build(read, "Sample App", "0.9.0", DateTime.UtcNow);
         Assert.Contains("Entry 2: the helper did nothing, 2 Dec 2026 11:00 UTC", report, StringComparison.Ordinal);
     }
 
