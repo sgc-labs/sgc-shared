@@ -14,10 +14,18 @@ public static class MotionPreference
     /// move (every frame would be sent over the wire, or drawn in software, for nothing anyone asked for).
     /// </summary>
     public static bool PrefersStill() =>
-        s_forced ?? (!SystemParameters.ClientAreaAnimation || SystemParameters.IsRemoteSession || (RenderCapability.Tier >> 16) == 0);
+        s_forced ?? (s_held || !SystemParameters.ClientAreaAnimation || SystemParameters.IsRemoteSession || (RenderCapability.Tier >> 16) == 0);
 
     [ThreadStatic]
     private static bool? s_forced;
+
+    private static volatile bool s_held;
+
+    /// <summary>
+    /// For a test run, called once before any test: everything stands still in this process (every change lands at once in its final state, which is what a test of a window
+    /// checks), whatever the PC's own animation setting, unless a test asks for motion on its thread with <see cref="Force"/>.
+    /// </summary>
+    internal static void HoldStill() => s_held = true;
 
     /// <summary>For the tests: answers as if Windows asked for stillness (or for motion), on this thread, until the result is disposed, so a test gives the same answer on every PC.</summary>
     /// <param name="still">True for stillness.</param>

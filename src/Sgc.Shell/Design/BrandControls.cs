@@ -148,6 +148,30 @@ public sealed class StatusHero : Control
     /// <inheritdoc />
     protected override AutomationPeer OnCreateAutomationPeer() => new StatusHeroPeer(this);
 
+    /// <summary>
+    /// A new level is drawn with the old one fading out over it (DESIGN_SYSTEM.md section 9.2). The picture of the old one is taken here, before the template's triggers redraw the
+    /// emblem; the level itself, and what a screen reader is told, change at once.
+    /// </summary>
+    /// <param name="e">The change.</param>
+    protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
+    {
+        if (e.Property == LevelProperty && !Equals(e.OldValue, e.NewValue)
+            && GetTemplateChild("AFace") is FrameworkElement face && GetTemplateChild("AGhost") is Image ghost && GetTemplateChild("AMarks") is FrameworkElement marks)
+        {
+            BrandMotion.Crossfade(face, ghost, marks);
+        }
+        base.OnPropertyChanged(e);
+    }
+
+    /// <summary>
+    /// The signature moment (DESIGN_SYSTEM.md section 9.3): the ring of a good state locks in, drawn round from the top as it turns into place, over about a second, once. Call it
+    /// when the state has just become good because of something that happened while the window was open (sharing connecting), never for the state a window opens on: only the app
+    /// knows which is which. Nothing happens when the level is not good, when Windows asks for stillness or when nobody can see it; a moment missed is not played later. It
+    /// never holds anything up: the level, the words and the window's buttons are what they are while it plays.
+    /// </summary>
+    /// <returns>True when it plays.</returns>
+    public bool LockIn() => Level == SummaryLevel.Good && GetTemplateChild("AEmblemRing") is System.Windows.Shapes.Shape ring && BrandMotion.LockIn(ring);
+
     private static void OnChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         StatusHero hero = (StatusHero)d;

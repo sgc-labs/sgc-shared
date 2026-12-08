@@ -16,7 +16,8 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
         <ScrollViewer x:Name="AScroll" Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
-            <StackPanel Margin="28,32,28,24">
+            <!-- the page fades in and rises as the window opens (DESIGN_SYSTEM section 9.2); the footer stays still -->
+            <StackPanel Margin="28,32,28,24" d:BrandMotion.Enters="True">
                 <!-- the end of the run: a shape as well as a colour (circle: done, diamond: it did not finish), told to a screen reader as it appears -->
                 <d:StatusHero x:Name="AHero" Style="{DynamicResource Brand.Style.Hero}" Margin="0,0,0,24" Visibility="Collapsed" />
                 <TextBlock x:Name="ASay" Style="{DynamicResource Brand.Style.Text.Subtitle}" AutomationProperties.LiveSetting="Polite" />

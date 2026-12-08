@@ -18,7 +18,7 @@ namespace Sgc.Shell.Design;
 /// frames a second: the breath is slow, so more would only be spent for nothing. A window that is merely covered by another is still drawn: WPF does not say when
 /// that happens, and finding out would cost more than the breath does.
 /// </summary>
-public static class BrandMotion
+public static partial class BrandMotion
 {
     /// <summary>The time from the smallest to the largest of the halo, in seconds.</summary>
     public const double HalfBreath = 2.6;

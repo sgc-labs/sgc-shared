@@ -127,6 +127,11 @@
         <Grid>
             <Border x:Name="APlate" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
                     BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{StaticResource Brand.Radius.Control}" />
+            <!-- hover and press: plates of their own over the resting one, faded in and out (DESIGN_SYSTEM section 9.2); each fill sits inside the resting edge, and an edge of its own is drawn only where the style gives one -->
+            <Border x:Name="AHover" Background="{TemplateBinding d:BrandMotion.HoverFill}" BorderBrush="{TemplateBinding d:BrandMotion.HoverEdge}"
+                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{StaticResource Brand.Radius.Control}" Opacity="0" IsHitTestVisible="False" />
+            <Border x:Name="APress" Background="{TemplateBinding d:BrandMotion.PressFill}" BorderBrush="{TemplateBinding d:BrandMotion.PressEdge}"
+                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{StaticResource Brand.Radius.Control}" Opacity="0" IsHitTestVisible="False" />
             <!-- in high contrast the ring is Windows' text colour, so hovering or pressing a button is seen without a brand colour; elsewhere it is clear -->
             <Border x:Name="ARing" BorderBrush="{DynamicResource Brand.Ring}" BorderThickness="0" CornerRadius="{StaticResource Brand.Radius.Control}" />
             <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True">
@@ -138,9 +143,11 @@
         <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
                 <Setter TargetName="ARing" Property="BorderThickness" Value="2" />
+                <Setter TargetName="AHover" Property="d:BrandMotion.Lit" Value="True" />
             </Trigger>
             <Trigger Property="IsPressed" Value="True">
                 <Setter TargetName="ARing" Property="BorderThickness" Value="3" />
+                <Setter TargetName="APress" Property="d:BrandMotion.Lit" Value="True" />
             </Trigger>
         </ControlTemplate.Triggers>
     </ControlTemplate>
@@ -160,15 +167,11 @@
         <Setter Property="Background" Value="{DynamicResource Brand.Accent}" />
         <Setter Property="Foreground" Value="{DynamicResource Brand.OnAccent}" />
         <Setter Property="BorderBrush" Value="{DynamicResource Brand.Accent}" />
+        <Setter Property="d:BrandMotion.HoverFill" Value="{DynamicResource Brand.AccentHover}" />
+        <Setter Property="d:BrandMotion.HoverEdge" Value="{DynamicResource Brand.AccentHover}" />
+        <Setter Property="d:BrandMotion.PressFill" Value="{DynamicResource Brand.AccentPressed}" />
+        <Setter Property="d:BrandMotion.PressEdge" Value="{DynamicResource Brand.AccentPressed}" />
         <Style.Triggers>
-            <Trigger Property="IsMouseOver" Value="True">
-                <Setter Property="Background" Value="{DynamicResource Brand.AccentHover}" />
-                <Setter Property="BorderBrush" Value="{DynamicResource Brand.AccentHover}" />
-            </Trigger>
-            <Trigger Property="IsPressed" Value="True">
-                <Setter Property="Background" Value="{DynamicResource Brand.AccentPressed}" />
-                <Setter Property="BorderBrush" Value="{DynamicResource Brand.AccentPressed}" />
-            </Trigger>
             <Trigger Property="IsEnabled" Value="False">
                 <Setter Property="Background" Value="{DynamicResource Brand.Well}" />
                 <Setter Property="BorderBrush" Value="{DynamicResource Brand.BorderDisabled}" />
@@ -181,13 +184,9 @@
         <Setter Property="Background" Value="{DynamicResource Brand.Card}" />
         <Setter Property="Foreground" Value="{DynamicResource Brand.Text}" />
         <Setter Property="BorderBrush" Value="{DynamicResource Brand.BorderControl}" />
+        <Setter Property="d:BrandMotion.HoverFill" Value="{DynamicResource Brand.Well}" />
+        <Setter Property="d:BrandMotion.PressFill" Value="{DynamicResource Brand.Pressed}" />
         <Style.Triggers>
-            <Trigger Property="IsMouseOver" Value="True">
-                <Setter Property="Background" Value="{DynamicResource Brand.Well}" />
-            </Trigger>
-            <Trigger Property="IsPressed" Value="True">
-                <Setter Property="Background" Value="{DynamicResource Brand.Border}" />
-            </Trigger>
             <Trigger Property="IsEnabled" Value="False">
                 <Setter Property="Background" Value="{DynamicResource Brand.Well}" />
                 <Setter Property="BorderBrush" Value="{DynamicResource Brand.BorderDisabled}" />
@@ -202,13 +201,9 @@
         <Setter Property="BorderBrush" Value="{DynamicResource Brand.Ring}" />   <!-- clear in light and dark; Windows' text colour in high contrast, so a button with no fill still has an edge -->
         <Setter Property="Padding" Value="16,8" />
         <Setter Property="MinWidth" Value="0" />
+        <Setter Property="d:BrandMotion.HoverFill" Value="{DynamicResource Brand.Well}" />
+        <Setter Property="d:BrandMotion.PressFill" Value="{DynamicResource Brand.Pressed}" />
         <Style.Triggers>
-            <Trigger Property="IsMouseOver" Value="True">
-                <Setter Property="Background" Value="{DynamicResource Brand.Well}" />
-            </Trigger>
-            <Trigger Property="IsPressed" Value="True">
-                <Setter Property="Background" Value="{DynamicResource Brand.Border}" />
-            </Trigger>
             <Trigger Property="IsEnabled" Value="False">
                 <Setter Property="Foreground" Value="{DynamicResource Brand.TextDisabled}" />
                 <Setter Property="BorderBrush" Value="{DynamicResource Brand.RingDisabled}" />   <!-- off: no bright edge round grey text in high contrast -->
@@ -238,9 +233,9 @@
         <Setter Property="Padding" Value="12,4" />
         <Setter Property="MinWidth" Value="0" />
         <Setter Property="MinHeight" Value="32" />
+        <Setter Property="d:BrandMotion.HoverFill" Value="{DynamicResource Brand.HeaderHover}" />
         <Style.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
-                <Setter Property="Background" Value="{DynamicResource Brand.HeaderHover}" />
                 <Setter Property="Foreground" Value="{DynamicResource Brand.HeaderText}" />
             </Trigger>
             <Trigger Property="IsPressed" Value="True">
@@ -381,27 +376,33 @@
                     <StackPanel HorizontalAlignment="Center">
                         <!-- it grows with the text, but never past one and a half times: at the biggest text size it would fill the window and push the words off it -->
                         <Grid x:Name="AEmblem" Width="104" Height="104" HorizontalAlignment="Center" shell:TextScale.ZoomLimit="1.5" shell:TextScale.Zoom="True">
-                            <Ellipse x:Name="AHalo" Fill="{DynamicResource Brand.PausedTint}" d:BrandMotion.Breathe="{TemplateBinding Breathes}">
-                                <Ellipse.OpacityMask>
-                                    <RadialGradientBrush>
-                                        <GradientStop Offset="0.62" Color="#FF000000" />
-                                        <GradientStop Offset="1" Color="#00000000" />
-                                    </RadialGradientBrush>
-                                </Ellipse.OpacityMask>
-                            </Ellipse>
-                            <Ellipse x:Name="ADisc" Margin="14" Fill="{DynamicResource Brand.Card}" Stroke="{DynamicResource Brand.Border}" StrokeThickness="1" />
-                            <!-- the ring: one colour, the logo's blue, only while the state is good (never blue to orange: sgc-labs/sgc-shared#39) -->
-                            <Ellipse x:Name="AEmblemRing" Margin="14" Stroke="{DynamicResource Brand.Blue}" StrokeThickness="3" Visibility="Collapsed" />
-                            <!-- working: a disc -->
-                            <Ellipse x:Name="AShapeGood" Width="30" Height="30" Fill="{DynamicResource Brand.Good}" Visibility="Collapsed" />
-                            <!-- not helping right now: a ring -->
-                            <Ellipse x:Name="AShapePaused" Width="30" Height="30" Stroke="{DynamicResource Brand.Paused}" StrokeThickness="4" />
-                            <!-- working with a warning: a triangle -->
-                            <Polygon x:Name="AShapeWarning" Points="15,2 28,26 2,26" Fill="{DynamicResource Brand.Warning}" Stroke="{DynamicResource Brand.Warning}"
-                                     StrokeThickness="3" StrokeLineJoin="Round" Width="30" Height="30" Stretch="None" Visibility="Collapsed" />
-                            <!-- not working: a diamond -->
-                            <Polygon x:Name="AShapeProblem" Points="15,1 29,15 15,29 1,15" Fill="{DynamicResource Brand.Problem}" Stroke="{DynamicResource Brand.Problem}"
-                                     StrokeThickness="3" StrokeLineJoin="Round" Width="30" Height="30" Stretch="None" Visibility="Collapsed" />
+                            <!-- the emblem's face: as the state changes, a picture of it as it was fades out in AGhost while the new shape fades in (DESIGN_SYSTEM section 9.2) -->
+                            <Grid x:Name="AFace">
+                                <Ellipse x:Name="AHalo" Fill="{DynamicResource Brand.PausedTint}" d:BrandMotion.Breathe="{TemplateBinding Breathes}">
+                                    <Ellipse.OpacityMask>
+                                        <RadialGradientBrush>
+                                            <GradientStop Offset="0.62" Color="#FF000000" />
+                                            <GradientStop Offset="1" Color="#00000000" />
+                                        </RadialGradientBrush>
+                                    </Ellipse.OpacityMask>
+                                </Ellipse>
+                                <Ellipse x:Name="ADisc" Margin="14" Fill="{DynamicResource Brand.Card}" Stroke="{DynamicResource Brand.Border}" StrokeThickness="1" />
+                                <Grid x:Name="AMarks">
+                                    <!-- the ring: one colour, the logo's blue, only while the state is good (never blue to orange: sgc-labs/sgc-shared#39) -->
+                                    <Ellipse x:Name="AEmblemRing" Margin="14" Stroke="{DynamicResource Brand.Blue}" StrokeThickness="3" Visibility="Collapsed" />
+                                    <!-- working: a disc -->
+                                    <Ellipse x:Name="AShapeGood" Width="30" Height="30" Fill="{DynamicResource Brand.Good}" Visibility="Collapsed" />
+                                    <!-- not helping right now: a ring -->
+                                    <Ellipse x:Name="AShapePaused" Width="30" Height="30" Stroke="{DynamicResource Brand.Paused}" StrokeThickness="4" />
+                                    <!-- working with a warning: a triangle -->
+                                    <Polygon x:Name="AShapeWarning" Points="15,2 28,26 2,26" Fill="{DynamicResource Brand.Warning}" Stroke="{DynamicResource Brand.Warning}"
+                                             StrokeThickness="3" StrokeLineJoin="Round" Width="30" Height="30" Stretch="None" Visibility="Collapsed" />
+                                    <!-- not working: a diamond -->
+                                    <Polygon x:Name="AShapeProblem" Points="15,1 29,15 15,29 1,15" Fill="{DynamicResource Brand.Problem}" Stroke="{DynamicResource Brand.Problem}"
+                                             StrokeThickness="3" StrokeLineJoin="Round" Width="30" Height="30" Stretch="None" Visibility="Collapsed" />
+                                </Grid>
+                            </Grid>
+                            <Image x:Name="AGhost" Stretch="Fill" Visibility="Collapsed" IsHitTestVisible="False" />
                         </Grid>
                         <TextBlock x:Name="AHeadline" Margin="0,20,0,0" Style="{StaticResource Brand.Style.Text.Hero}" Text="{TemplateBinding Headline}"
                                    TextAlignment="Center" HorizontalAlignment="Center" />
@@ -480,7 +481,10 @@
                         </Grid.ColumnDefinitions>
                         <Grid Width="44" Height="24" VerticalAlignment="Top" Margin="0,0,12,0" shell:TextScale.Zoom="True">
                             <Border x:Name="ATrack" CornerRadius="12" Background="Transparent" BorderBrush="{DynamicResource Brand.BorderControl}" BorderThickness="1.5" />
+                            <!-- on: the accent track, faded in and out as the knob slides (DESIGN_SYSTEM section 9.2) -->
+                            <Border x:Name="ATrackOn" CornerRadius="12" Background="{DynamicResource Brand.Accent}" BorderBrush="{DynamicResource Brand.Accent}" BorderThickness="1.5" Opacity="0" />
                             <Border x:Name="ARing" CornerRadius="12" BorderBrush="{DynamicResource Brand.Ring}" BorderThickness="0" />
+                            <!-- the knob stands at the track's left end and slides across when on: 19 px puts the 14 px knob in the right end, 5 px from the edge (44 - 5 - 14 - 6) -->
                             <Ellipse x:Name="AKnob" Width="12" Height="12" Fill="{DynamicResource Brand.KnobOff}" HorizontalAlignment="Left" Margin="6,0,0,0" />
                         </Grid>
                         <ContentPresenter Grid.Column="1" VerticalAlignment="Top" Margin="0,2,0,0" RecognizesAccessKey="True">
@@ -493,13 +497,11 @@
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsChecked" Value="True">
-                            <Setter TargetName="ATrack" Property="Background" Value="{DynamicResource Brand.Accent}" />
-                            <Setter TargetName="ATrack" Property="BorderBrush" Value="{DynamicResource Brand.Accent}" />
+                            <Setter TargetName="ATrackOn" Property="d:BrandMotion.Switched" Value="True" />
                             <Setter TargetName="AKnob" Property="Fill" Value="{DynamicResource Brand.KnobOn}" />
                             <Setter TargetName="AKnob" Property="Width" Value="14" />
                             <Setter TargetName="AKnob" Property="Height" Value="14" />
-                            <Setter TargetName="AKnob" Property="HorizontalAlignment" Value="Right" />
-                            <Setter TargetName="AKnob" Property="Margin" Value="0,0,5,0" />
+                            <Setter TargetName="AKnob" Property="d:BrandMotion.SlideX" Value="19" />
                         </Trigger>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="ARing" Property="BorderThickness" Value="2" />
@@ -507,6 +509,7 @@
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Foreground" Value="{DynamicResource Brand.TextDisabled}" />
                             <Setter TargetName="ATrack" Property="BorderBrush" Value="{DynamicResource Brand.TextDisabled}" />
+                            <Setter TargetName="ATrackOn" Property="BorderBrush" Value="{DynamicResource Brand.TextDisabled}" />
                             <Setter TargetName="AKnob" Property="Fill" Value="{DynamicResource Brand.TextDisabled}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
@@ -566,15 +569,17 @@
             <Setter.Value>
                 <ControlTemplate TargetType="ProgressBar">
                     <!-- The fill is one blue-to-orange gradient the width of the whole bar, uncovered as the work goes on, so a colour stays where it is
-                         (sgc-labs/sgc-shared#48). WPF sizes PART_Indicator to the progress; AFill is the whole gradient, shown only where the indicator is:
-                         its mask is a picture of the indicator, at the indicator's own size, from the left. The indicator under it, the same rounded shape,
+                         (sgc-labs/sgc-shared#48). AReach follows the progress; AFill is the whole gradient, shown only where AReach is:
+                         its mask is a picture of AReach, at its own size, from the left. AReach under it, the same rounded shape,
                          is covered by it. -->
                     <Grid>
                         <Border x:Name="PART_Track" Background="{DynamicResource Brand.Card}" BorderBrush="{DynamicResource Brand.BorderControl}" BorderThickness="1" CornerRadius="4" />
-                        <Border x:Name="PART_Indicator" HorizontalAlignment="Left" Background="{DynamicResource Brand.Hairline}" CornerRadius="4" />
+                        <!-- WPF sizes the indicator to the value at once, so it draws nothing; AReach is the same shape, eased to the value over 250 ms (DESIGN_SYSTEM section 9.2) -->
+                        <Border x:Name="PART_Indicator" HorizontalAlignment="Left" Background="Transparent" CornerRadius="4" />
+                        <Border x:Name="AReach" HorizontalAlignment="Left" Width="0" Background="{DynamicResource Brand.Hairline}" CornerRadius="4" d:BrandMotion.Reach="{TemplateBinding Value}" />
                         <Border x:Name="AFill" Background="{DynamicResource Brand.Hairline}" CornerRadius="4">
                             <Border.OpacityMask>
-                                <VisualBrush Visual="{Binding ElementName=PART_Indicator}" Stretch="None" AlignmentX="Left" AlignmentY="Top" />
+                                <VisualBrush Visual="{Binding ElementName=AReach}" Stretch="None" AlignmentX="Left" AlignmentY="Top" />
                             </Border.OpacityMask>
                         </Border>
                     </Grid>
@@ -595,28 +600,20 @@
             <Setter.Value>
                 <ControlTemplate TargetType="ToggleButton">
                     <Grid Background="Transparent">
-                        <Border x:Name="AHover" CornerRadius="{StaticResource Brand.Radius.Small}" Background="Transparent" Margin="-8,0" />
+                        <Border x:Name="AHover" CornerRadius="{StaticResource Brand.Radius.Small}" Background="{DynamicResource Brand.Well}" Opacity="0" Margin="-8,0" />
                         <Border x:Name="ARing" CornerRadius="{StaticResource Brand.Radius.Small}" BorderBrush="{DynamicResource Brand.Ring}" BorderThickness="0" Margin="-8,0" />
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <ContentPresenter VerticalAlignment="Center" RecognizesAccessKey="True" />
                             <Path x:Name="AChevron" Data="M0,0 L4.5,4.5 L9,0" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.6" StrokeStartLineCap="Round"
-                                  StrokeEndLineCap="Round" StrokeLineJoin="Round" Margin="8,2,0,0" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5">
-                                <Path.RenderTransform>
-                                    <RotateTransform Angle="0" />
-                                </Path.RenderTransform>
-                            </Path>
+                                  StrokeEndLineCap="Round" StrokeLineJoin="Round" Margin="8,2,0,0" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5" />
                         </StackPanel>
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsChecked" Value="True">
-                            <Setter TargetName="AChevron" Property="RenderTransform">
-                                <Setter.Value>
-                                    <RotateTransform Angle="180" />
-                                </Setter.Value>
-                            </Setter>
+                            <Setter TargetName="AChevron" Property="d:BrandMotion.Turned" Value="True" />
                         </Trigger>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="AHover" Property="Background" Value="{DynamicResource Brand.Well}" />
+                            <Setter TargetName="AHover" Property="d:BrandMotion.Lit" Value="True" />
                             <Setter TargetName="ARing" Property="BorderThickness" Value="2" />
                         </Trigger>
                     </ControlTemplate.Triggers>
@@ -640,8 +637,9 @@
                         <ContentPresenter x:Name="AContent" Margin="0,4,0,0" Visibility="Collapsed" />
                     </StackPanel>
                     <ControlTemplate.Triggers>
+                        <!-- shown at once and unfolded as it opens, folded away and then collapsed as it closes (DESIGN_SYSTEM section 9.2) -->
                         <Trigger Property="IsExpanded" Value="True">
-                            <Setter TargetName="AContent" Property="Visibility" Value="Visible" />
+                            <Setter TargetName="AContent" Property="d:BrandMotion.Unfolded" Value="True" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -662,20 +660,20 @@
             <Setter.Value>
                 <ControlTemplate TargetType="ToggleButton">
                     <Grid Background="Transparent" shell:TextScale.Zoom="True">
-                        <Ellipse x:Name="APlate" Fill="Transparent" Margin="6" />
+                        <Ellipse x:Name="APlate" Fill="{DynamicResource Brand.Well}" Opacity="0" Margin="6" />
                         <Ellipse x:Name="ARing" Stroke="{DynamicResource Brand.Ring}" StrokeThickness="0" Margin="6" />
                         <TextBlock x:Name="AIcon" Text="&#xE946;" FontFamily="{StaticResource Brand.Font.Icon}" FontSize="16" Foreground="{TemplateBinding Foreground}"
                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="APlate" Property="Fill" Value="{DynamicResource Brand.Well}" />
+                            <Setter TargetName="APlate" Property="d:BrandMotion.Lit" Value="True" />
                             <Setter TargetName="ARing" Property="StrokeThickness" Value="2" />
                             <Setter Property="Foreground" Value="{DynamicResource Brand.AccentText}" />
                         </Trigger>
                         <!-- open is a different shape (a cross in place of the "i") as well as a different fill, so it is never colour alone, in high contrast too -->
                         <Trigger Property="IsChecked" Value="True">
-                            <Setter TargetName="APlate" Property="Fill" Value="{DynamicResource Brand.Well}" />
+                            <Setter TargetName="APlate" Property="d:BrandMotion.Lit" Value="True" />
                             <Setter TargetName="ARing" Property="StrokeThickness" Value="2" />
                             <Setter TargetName="AIcon" Property="Text" Value="&#xE711;" />
                             <Setter Property="Foreground" Value="{DynamicResource Brand.AccentText}" />

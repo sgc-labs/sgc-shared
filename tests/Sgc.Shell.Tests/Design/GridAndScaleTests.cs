@@ -21,7 +21,6 @@ public sealed partial class GridAndScaleTests
         ["Ellipse#ADisc.Margin=14"] = "the status emblem's disc, inset in its 92 px halo so the halo's breath shows round it",
         ["Ellipse#AEmblemRing.Margin=14"] = "the status emblem's ring, drawn on the disc's edge",
         ["Ellipse#AKnob.Margin=6,0,0,0"] = "the switch's knob, centred in the 24 px track's left end ((24 - 12) / 2)",
-        ["Setter#AKnob.Margin=0,0,5,0"] = "the switch's knob when on, centred in the track's right end less its 1 px edge",
         ["ContentPresenter.Margin=0,2,0,0"] = "the switch's words, lined up with the middle of its 24 px track ((24 - 20) / 2)",
         ["Path#AChevron.Margin=8,2,0,0"] = "the disclosure's chevron: 8 px from its words, 2 px down so it sits on their middle, not their top",
         ["Ellipse#APlate.Margin=6"] = "the info glyph's round plate, inset in its 44 px target",

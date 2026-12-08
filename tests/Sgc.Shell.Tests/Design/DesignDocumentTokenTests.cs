@@ -3,6 +3,7 @@
 using System.IO;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
+using Sgc.Shell.Design;
 using Sgc.TestSupport;
 
 namespace Sgc.Shell.Tests.Design;
@@ -57,6 +58,18 @@ public sealed partial class DesignDocumentTokenTests
         List<string> light = Keys("BrandLight.xaml");
         Assert.Equal(light, Keys("BrandDark.xaml"));
         Assert.Equal(light, Keys("BrandHighContrast.xaml"));
+    }
+
+    [Fact]
+    public void NoPairThatMustBeReadIsOneColourInHighContrast()
+    {
+        // high contrast takes Windows' own colours, so its ratios cannot be measured here; but a pair that is the same Windows colour on both sides cannot be seen in any
+        // contrast theme (a pressed button's label on a fill of the text colour was, until sgc-labs/sgc-shared#51)
+        Dictionary<string, string> high = Tokens("BrandHighContrast.xaml");
+        List<string> unseen = [.. BrandContrast.Pairings
+            .Where(p => high.TryGetValue("Brand." + p.Foreground, out string? fore) && high.TryGetValue("Brand." + p.Background, out string? back) && fore == back)
+            .Select(p => $"Brand.{p.Foreground} on Brand.{p.Background} ({p.Use}): both {high["Brand." + p.Foreground]}")];
+        Assert.True(unseen.Count == 0, "the same colour on both sides in high contrast:" + Environment.NewLine + string.Join(Environment.NewLine, unseen));
     }
 
     private static List<string> Keys(string file) =>

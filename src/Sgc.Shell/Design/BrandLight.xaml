@@ -34,6 +34,7 @@
 
     <!-- lines -->
     <SolidColorBrush x:Key="Brand.Border" Color="#D9DFE6" />
+    <SolidColorBrush x:Key="Brand.Pressed" Color="#D9DFE6" />   <!-- a quiet or secondary button while it is pressed -->
     <SolidColorBrush x:Key="Brand.BorderDisabled" Color="#D9DFE6" />   <!-- the edge of a control that is off -->
     <SolidColorBrush x:Key="Brand.BorderControl" Color="#7A8594" />
     <SolidColorBrush x:Key="Brand.KnobOn" Color="#FFFFFF" />

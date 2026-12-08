@@ -64,6 +64,7 @@ All colour comes from tokens (`Brand.<Name>`), referenced as `DynamicResource`. 
 | `BorderDisabled` | #D9DFE6 | #2D333B | GrayText | the edge of a button or box that is off |
 | `RingDisabled` | clear | clear | GrayText | the edge of a quiet button that is off |
 | `BorderControl` | #7A8594 | #7C8591 | WindowText | edges of controls a person uses |
+| `Pressed` | #D9DFE6 | #2D333B | Window | a secondary or quiet button while it is pressed (high contrast shows the press by its ring) |
 
 ### 2.2 State colours
 
@@ -169,17 +170,17 @@ Everyday motion lasts 150 to 300 ms. Nothing overshoots: no bounce, no spring, n
 
 | What | How |
 |---|---|
-| Buttons | Hover and press colours change over `Fast` with `EaseEnter`. |
-| Switch | The knob slides to its side over `Fast` with `EaseMove`, and the track's colour changes with it. |
+| Buttons | The hover and press fills fade in over `Fast` with `EaseEnter`, and back out the same way. In high contrast a button shows hover and press by its ring, at once. |
+| Switch | The knob slides to its side over `Fast` with `EaseMove`, and the track's colour fades with it. |
 | Status hero | The old state fades out over `Fast` with `EaseExit` while the new one fades in over `Normal` with `EaseEnter`. The shape, the words and what a screen reader is told change at once; only the drawing eases. |
-| Learn more | Opens over `Normal` (its height with `EaseEnter`, its text fading in), closes over `Fast` with `EaseExit`. Its chevron turns with it. |
+| Learn more | Its room opens at once, so it is scrolled into view and read at once; its text unfolds from the top under a soft edge and fades in over `Normal` with `EaseEnter`, and folds away over `Fast` with `EaseExit` before the room closes. Its chevron turns with it. |
 | Progress bar | The fill eases to each new value over `Normal` with `EaseMove`. It never runs on its own: no indeterminate loop. |
 | Dialogs (question and progress windows) | Their page fades in and rises 8 px over `Normal` with `EaseEnter` as they open. Windows draws the window itself; no window slides or fades as a whole, and nothing moves when a window closes. Primary and Secondary windows open still. |
 | Focus | Windows' own: the ring appears at once. |
 
 ### 9.3 The signature moment
 
-Each app has one signature moment, in its own window, built on the ring (§1.1): the ring locking in when sharing connects, or when an install finishes. It lasts up to `Signature` (about a second), eases with `EaseEnter`, plays once when the change happens (not when a window opens on a state that was already reached), and ends in the still drawing of the state. It never repeats or loops, and it never delays what the window says or lets a person do.
+Each app has one signature moment, in its own window, built on the ring (§1.1): the ring locking in when sharing connects, or when an install finishes. It lasts up to `Signature` (about a second), eases with `EaseEnter`, plays once when the change happens (not when a window opens on a state that was already reached), and ends in the still drawing of the state. It never repeats or loops, and it never delays what the window says or lets a person do. The app plays it (`StatusHero.LockIn`): only the app can tell a real change from a window opening on a state already reached.
 
 ### 9.4 The two loops
 

@@ -90,7 +90,7 @@ public sealed partial class BrandTokenTests
                 string? target = (string?)e.Attribute("TargetName");
                 XElement? named = target is null ? null
                     : e.Ancestors().FirstOrDefault(a => a.Name.LocalName == "ControlTemplate")?.Descendants().FirstOrDefault(d => (string?)d.Attribute(Xaml + "Name") == target);
-                if (property is "BorderBrush" or "Stroke" || (property is "Background" or "Fill" && IsThin(named))) { Add((string?)e.Attribute("Value"), e); }
+                if (property is "BorderBrush" or "Stroke" or "d:BrandMotion.HoverEdge" or "d:BrandMotion.PressEdge" || (property is "Background" or "Fill" && IsThin(named))) { Add((string?)e.Attribute("Value"), e); }
                 continue;
             }
             Add((string?)e.Attribute("BorderBrush"), e);
