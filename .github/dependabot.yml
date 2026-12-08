@@ -20,7 +20,7 @@ updates:
       app-libraries:
         patterns: ["WPF-UI", "H.NotifyIcon*", "Microsoft.Diagnostics.Tracing.TraceEvent", "Velopack*", "vpk"]
     ignore:
-      # the apps target .NET 10: a major version of a .NET package is the next .NET's (System.Management 11 is a .NET 11 package), taken when the apps move
+      # the apps target .NET 11: a major version of a .NET package is the next .NET's (System.Management 12 is a .NET 12 package), taken when the apps move
       - dependency-name: "System.*"
         update-types: ["version-update:semver-major"]
       - dependency-name: "Microsoft.Extensions.*"

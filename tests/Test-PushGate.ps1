@@ -152,7 +152,7 @@ try {
     $ver = { param($n, $default) $m = [regex]::Match($coreProj, 'Include="' + [regex]::Escape($n) + '"\s+Version="([^"]+)"'); if ($m.Success) { $m.Groups[1].Value } else { $default } }
     $projText = @(
         '<Project Sdk="Microsoft.NET.Sdk">',
-        '  <PropertyGroup><TargetFramework>net10.0</TargetFramework><IsPackable>false</IsPackable><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>',
+        '  <PropertyGroup><TargetFramework>net11.0</TargetFramework><IsPackable>false</IsPackable><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>',
         '  <ItemGroup>',
         ('    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="' + (& $ver 'Microsoft.NET.Test.Sdk' '18.12.0') + '" />'),
         ('    <PackageReference Include="xunit" Version="' + (& $ver 'xunit' '2.9.3') + '" />'),

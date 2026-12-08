@@ -7,7 +7,7 @@
     <SgcRoot Condition="Exists('$(MSBuildThisFileDirectory)lib\sgc-shared\src\Sgc.Core\Sgc.Core.csproj')">$(MSBuildThisFileDirectory)lib\sgc-shared\</SgcRoot>
   </PropertyGroup>
   <PropertyGroup>
-    <TargetFramework>net10.0-windows</TargetFramework>
+    <TargetFramework>net11.0-windows</TargetFramework>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>

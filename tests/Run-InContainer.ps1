@@ -29,7 +29,7 @@ $sdk = Join-Path $env:LOCALAPPDATA 'Microsoft\dotnet'
 $stage = 'C:\ctest'   # Docker's daemon cannot see folders under AppData, so the SDK and packages are copied here once
 if (-not (Test-Path "$stage\dotnet\dotnet.exe")) { robocopy $sdk "$stage\dotnet" /E /NFL /NDL /NJH /NJS /NP | Out-Null }
 if (-not (Test-Path "$stage\packages")) { robocopy (Join-Path $env:USERPROFILE '.nuget\packages') "$stage\packages" /E /NFL /NDL /NJH /NJS /NP | Out-Null }
-$dll = "tests\$Project\bin\Release\net10.0-windows\$Project.dll"   # the build tests\check.ps1 makes and tests (sgc-shared#35)
+$dll = "tests\$Project\bin\Release\net11.0-windows\$Project.dll"   # the build tests\check.ps1 makes and tests (sgc-shared#35)
 $filterArg = if ($Filter) { "/TestCaseFilter:FullyQualifiedName~$Filter" } else { '' }
 docker run --rm --isolation=hyperv `
     -v "${repo}:${repo}" -v "${stage}\dotnet:C:\dotnet" -v "${stage}\packages:$env:USERPROFILE\.nuget\packages" `

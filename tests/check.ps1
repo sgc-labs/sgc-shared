@@ -216,7 +216,7 @@ if (Test-Path -LiteralPath (Join-Path $repo 'tests\Test-PushGate.ps1')) {   # in
 if (-not $NoSmoke) {
     foreach ($app in 'PuddleJumper.App') {
         if (-not (Test-Path -LiteralPath (Join-Path $repo "src\$app"))) { continue }   # another repository's app
-        $exe = Join-Path $repo "src\$app\bin\Release\net10.0-windows\$app.exe"   # the build step 1 made and tested
+        $exe = Join-Path $repo "src\$app\bin\Release\net11.0-windows\$app.exe"   # the build step 1 made and tested
         if (-not (Test-Path -LiteralPath $exe)) { Say $false "smoke $app`: no exe at $exe (build first)"; continue }
         $p = Start-Process -FilePath $exe -PassThru
         Start-Sleep -Seconds 6
