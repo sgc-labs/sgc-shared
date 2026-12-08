@@ -181,7 +181,7 @@ public static partial class SupportReport
         ElevatedWhy.ProgramNotAsBuilt => "a file Puddle Jumper needs was missing or had been changed.",
         ElevatedWhy.TorBridgeNotConfirmed => "Tor was set up on this PC and the warning about it was not confirmed.",
         ElevatedWhy.OtherProxy => "another program on this PC was already sharing in the same way.",
-        ElevatedWhy.SpeedLimitInTheWay => "a speed limit with Puddle Jumper's name was already in Windows.",
+        ElevatedWhy.SpeedLimitInTheWay => "a Windows speed limit named SgcLabs-SgcSnowflake was already there.",
         ElevatedWhy.NotThisProxy => "what was on this PC did not look like the Puddle Jumper this app sets up.",
         ElevatedWhy.ProxyBusy => "Puddle Jumper was starting or stopping.",
         ElevatedWhy.NoProxy => "Puddle Jumper was not set up on this PC.",
