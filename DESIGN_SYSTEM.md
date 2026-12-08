@@ -243,7 +243,7 @@ Checked on 8 Dec 2026 against the code and real screenshots. Each is to be fixed
 | 7 | Puddle Jumper Settings | The day box under "Limit data each month" is not on the number-box column; the two removal buttons are stacked at different widths; Settings has no band while the main window has (allowed by §5, Secondary, but check it reads as the same app). | minor |
 | 8 | Puddle Jumper main window | "Learn more" is left-aligned under a centred hero; the problem state has no button in the footer. | minor |
 | 9 | Contrast of `Border` | 1.23–1.41:1: decoration only by design; it must never become the edge of anything a person uses. | watch |
-| 10 | This document | Its token tables are copies. Add a test that reads `BrandLight.xaml`/`BrandDark.xaml` and fails when §2 differs (as `ContrastTableTests` does for Puddle Jumper's design document). | minor |
+| 10 | This document | Fixed (sgc-shared#52): its token tables are copies, and `DesignDocumentTokenTests` fails when §2.1 or §2.2 differs from the three token files. | done |
 | 11 | Chappa'ai and MALP word budgets, galleries, design documents | None exist yet. | major for their 0.9.0 |
 
 ## 14. How work is checked against this
