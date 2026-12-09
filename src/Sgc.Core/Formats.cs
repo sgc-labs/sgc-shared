@@ -24,11 +24,14 @@ public static class Formats
 {
     /// <summary>
     /// Ports Convert-Rate: bytes a second in the chosen unit. 'MB/s' and 'KB/s' are matched without
-    /// regard to case (PowerShell's -eq); anything else is megabits a second.
+    /// regard to case (PowerShell's -eq); anything else is megabits a second. In Automatic it is the family's
+    /// middle unit (MB/s for <see cref="RateUnits.AutoBytes"/>, Mbps for <see cref="RateUnits.AutoBits"/>): what a
+    /// figure with no stepping of its own, such as an alert level, is written in. Each stepped figure is <see cref="RateFigure"/>'s.
     /// </summary>
     public static double ConvertRate(double bytesPerSec, string? unit)
     {
-        if (string.Equals(unit, "MB/s", StringComparison.OrdinalIgnoreCase)) { return bytesPerSec / 1e6; }
+        if (string.Equals(unit, "MB/s", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(unit, RateUnits.AutoBytes, StringComparison.OrdinalIgnoreCase)) { return bytesPerSec / 1e6; }
         if (string.Equals(unit, "KB/s", StringComparison.OrdinalIgnoreCase)) { return bytesPerSec / 1e3; }
         return bytesPerSec * 8 / 1e6;
     }
