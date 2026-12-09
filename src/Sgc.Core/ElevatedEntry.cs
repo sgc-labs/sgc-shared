@@ -84,6 +84,17 @@ public sealed class NoLock : IDisposable
 /// <summary>The real process.</summary>
 public sealed class WindowsElevatedEnvironment : IElevatedEnvironment
 {
+    private readonly Func<string, string?> _lockFolderCheck;
+
+    /// <summary>The real process, with the real check of the helper's folder.</summary>
+    public WindowsElevatedEnvironment()
+        : this(AdminOnly.CheckChain)
+    {
+    }
+
+    /// <summary>For tests: the check <see cref="RemoveLockFiles"/> makes of the helper's folder.</summary>
+    internal WindowsElevatedEnvironment(Func<string, string?> lockFolderCheck) => _lockFolderCheck = lockFolderCheck;
+
     /// <inheritdoc />
     public string? SelfPath => Environment.ProcessPath;
 
@@ -129,7 +140,7 @@ public sealed class WindowsElevatedEnvironment : IElevatedEnvironment
     public IDisposable? TakeLock(string folder) => HelperLock.TryTake(folder);
 
     /// <inheritdoc />
-    public void RemoveLockFiles(string folder) => HelperLock.RemoveFiles(folder);
+    public void RemoveLockFiles(string folder) => HelperLock.RemoveFiles(folder, _lockFolderCheck);
 }
 
 /// <summary>

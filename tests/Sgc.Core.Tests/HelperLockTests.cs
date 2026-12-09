@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 SGC Labs contributors
+using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
 
 namespace Sgc.Core.Tests;
 
@@ -100,4 +102,40 @@ public sealed class HelperLockTests
         Assert.False(Directory.Exists(Support(folder)));
         Assert.Equal("kept", File.ReadAllText(target));
     }
+
+    [Fact]
+    public void ALockSomeoneOnlyLooksAtIsStillDeletedAtOnceSoTheNextHelperCanTakeOneAgain()
+    {
+        // every account may hold a handle that only looks at the lock (HelperLock.FileSddl): it does not keep a helper out, and it must not keep the
+        // name, or its folder, either (a classic delete leaves both until that handle closes, and the next open of the name is refused)
+        using TestFolder folder = new();
+        using (Take(folder)) { }
+        using SafeFileHandle looking = OpenToLookAt(LockFile(folder));
+        Assert.False(looking.IsInvalid, "no handle that only looks at the lock");
+        Remove(folder);
+        Assert.False(File.Exists(LockFile(folder)));
+        Assert.False(Directory.Exists(Support(folder)));
+        using HelperLock? again = Take(folder);
+        Assert.NotNull(again);
+    }
+
+    [Fact]
+    public void TheRealEnvironmentDeletesTheLockFilesWithTheRealCheck()
+    {
+        using TestFolder folder = new();
+        using (Take(folder)) { }
+        IElevatedEnvironment real = new WindowsElevatedEnvironment();
+        real.RemoveLockFiles(folder.Path);   // the real check: a folder in the profile is no administrator-only place
+        Assert.True(File.Exists(LockFile(folder)));
+        IElevatedEnvironment passing = new WindowsElevatedEnvironment(_ => null);
+        passing.RemoveLockFiles(folder.Path);
+        Assert.False(Directory.Exists(Support(folder)));
+    }
+
+    // READ_CONTROL | FILE_READ_ATTRIBUTES | SYNCHRONIZE, the most HelperLock.FileSddl gives other accounts, and no sharing at all
+    private static SafeFileHandle OpenToLookAt(string path) => CreateFile(path, 0x120080, 0, IntPtr.Zero, 3, 0, IntPtr.Zero);
+
+    [DllImport("kernel32.dll", EntryPoint = "CreateFileW", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern SafeFileHandle CreateFile(string name, uint access, uint share, IntPtr security, uint disposition, uint flags, IntPtr template);
 }

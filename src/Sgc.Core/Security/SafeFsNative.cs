@@ -94,6 +94,11 @@ public static partial class SafeFs
         [return: MarshalAs(UnmanagedType.Bool)]
         internal static extern bool SetDisposition(SafeFileHandle handle, int infoClass, ref byte deleteFile, uint length);
 
+        [DllImport("kernel32.dll", EntryPoint = "SetFileInformationByHandle", ExactSpelling = true, SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool SetDispositionEx(SafeFileHandle handle, int infoClass, ref uint flags, uint length);
+
         // The Win32 call refuses a rename that names its folder by handle (error 87); the native one takes it.
         [DllImport("ntdll.dll", ExactSpelling = true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
