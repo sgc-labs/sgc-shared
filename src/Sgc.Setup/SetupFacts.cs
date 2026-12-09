@@ -70,6 +70,12 @@ public sealed record SetupWords
     /// <summary>When Windows 10 is missing the updates the app needs.</summary>
     public required SetupPage WindowsUpdates { get; init; }
 
+    /// <summary>
+    /// When an earlier install by another installer is on the PC (<see cref="SetupFacts.EarlierUpgradeCodes"/>): what to do, and as <see cref="SetupPage.Primary"/> the
+    /// button that opens Windows' list of installed apps. Needed only by an app that names earlier upgrade codes.
+    /// </summary>
+    public SetupPage? RemoveEarlier { get; init; }
+
     /// <summary>The step shown under the progress bar while the files are made ready, before Windows starts changing the PC.</summary>
     public required string Preparing { get; init; }
 
@@ -94,4 +100,11 @@ public sealed record SetupWords
 /// <param name="Mark">Makes the app's mark for the band (a new one each time it is asked: a window is made again when the drawing fails).</param>
 /// <param name="Words">Every word the window shows.</param>
 /// <param name="ProgramPath">The app's program, relative to the 64-bit Program Files folder, such as <c>App\current\App.exe</c>: "Open" starts it.</param>
-public sealed record SetupFacts(string AppName, Func<FrameworkElement> Mark, SetupWords Words, string ProgramPath);
+public sealed record SetupFacts(string AppName, Func<FrameworkElement> Mark, SetupWords Words, string ProgramPath)
+{
+    /// <summary>
+    /// The upgrade codes of the app's earlier installers (another kind of installer, whose install this one cannot replace): while one of them has a product on the PC,
+    /// the setup asks for it to be removed first (<see cref="SetupRefusal.RemoveEarlier"/>, <see cref="SetupWords.RemoveEarlier"/>). Empty for an app that had none.
+    /// </summary>
+    public IReadOnlyList<string> EarlierUpgradeCodes { get; init; } = [];
+}

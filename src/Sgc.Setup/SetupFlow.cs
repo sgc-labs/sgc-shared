@@ -66,6 +66,9 @@ public enum SetupRefusal
 
     /// <summary>Windows 10 is missing the updates the app needs to start (<see cref="WindowsUpdates"/>).</summary>
     WindowsUpdates,
+
+    /// <summary>An earlier install of the app, by another installer (<see cref="SetupFacts.EarlierUpgradeCodes"/>), is on the PC and is removed first (<see cref="EarlierInstalls"/>).</summary>
+    RemoveEarlier,
 }
 
 /// <summary>What is known once Burn has looked at the PC.</summary>
@@ -74,7 +77,8 @@ public enum SetupRefusal
 /// <param name="OlderInstalled">An older version of the app is installed.</param>
 /// <param name="NewerInstalled">A newer version of the app is installed.</param>
 /// <param name="WindowsMissingUpdates">This PC is a Windows 10 without the updates the app needs.</param>
-public sealed record SetupDetection(LaunchAction Requested, bool ThisInstalled, bool OlderInstalled, bool NewerInstalled, bool WindowsMissingUpdates);
+/// <param name="EarlierInstalled">An earlier install of the app, made by another installer, is on the PC.</param>
+public sealed record SetupDetection(LaunchAction Requested, bool ThisInstalled, bool OlderInstalled, bool NewerInstalled, bool WindowsMissingUpdates, bool EarlierInstalled = false);
 
 /// <summary>The setup's decisions, apart from Burn and the window, so each is tested on its own.</summary>
 public static class SetupFlow
@@ -120,6 +124,7 @@ public static class SetupFlow
         ArgumentNullException.ThrowIfNull(found);
         if (job == SetupJob.Remove) { return SetupRefusal.None; }
         if (found.NewerInstalled && job is SetupJob.Install or SetupJob.Update) { return SetupRefusal.NewerInstalled; }
+        if (found.EarlierInstalled) { return SetupRefusal.RemoveEarlier; }   // two programs in one folder: whatever this run would do, that one goes first
         return found.WindowsMissingUpdates ? SetupRefusal.WindowsUpdates : SetupRefusal.None;
     }
 
@@ -136,7 +141,7 @@ public static class SetupFlow
     /// <param name="refusal">Why it was refused.</param>
     public static int ExitCodeFor(SetupRefusal refusal) => refusal switch
     {
-        SetupRefusal.NewerInstalled => NewerVersionInstalled,
+        SetupRefusal.NewerInstalled or SetupRefusal.RemoveEarlier => NewerVersionInstalled,   // "another version of this product is already installed"
         SetupRefusal.WindowsUpdates => WindowsTooOld,
         _ => 0,
     };

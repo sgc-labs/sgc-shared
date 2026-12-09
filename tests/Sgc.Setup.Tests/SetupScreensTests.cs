@@ -23,6 +23,7 @@ public sealed class SetupScreensTests
         Cancelled = Page("cancelled"),
         NewerInstalled = Page("newer"),
         WindowsUpdates = Page("updates"),
+        RemoveEarlier = Page("earlier") with { Primary = "open apps" },
         Preparing = "preparing",
         CancelButton = "cancel",
         CloseButton = "close",
@@ -139,6 +140,19 @@ public sealed class SetupScreensTests
             Assert.Equal(SummaryLevel.Problem, s.Level);
             Assert.Equal((SetupButton.Close, SetupButton.None), (s.Primary, s.Secondary));
         });
+    }
+
+    [Fact]
+    public void AnEarlierInstallIsRefusedWithAButtonThatOpensTheListWhereItIsRemoved()
+    {
+        SetupScreen s = SetupScreens.For(SetupStep.Refused, SetupJob.Install, SetupRefusal.RemoveEarlier, Words);
+        Assert.Equal("earlier", s.Page.Headline);
+        Assert.Equal(SummaryLevel.Problem, s.Level);
+        Assert.Equal((SetupButton.OpenAppsList, SetupButton.Close, SetupButton.None), (s.Primary, s.Secondary, s.Danger));
+        Assert.Equal("open apps", s.Label(SetupButton.OpenAppsList, Words));
+        // an app that names earlier upgrade codes must give the words, button and all: a screen without them is refused at once, not drawn blank
+        Assert.Throws<InvalidOperationException>(() => SetupScreens.For(SetupStep.Refused, SetupJob.Install, SetupRefusal.RemoveEarlier, Words with { RemoveEarlier = null }));
+        Assert.Throws<InvalidOperationException>(() => SetupScreens.For(SetupStep.Refused, SetupJob.Install, SetupRefusal.RemoveEarlier, Words with { RemoveEarlier = Page("earlier") with { Primary = "" } }));
     }
 
     [Fact]

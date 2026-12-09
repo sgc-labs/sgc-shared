@@ -8,8 +8,8 @@ namespace Sgc.Setup.Tests;
 /// <summary>What a run of the setup does and refuses, and what it tells whoever started it (issue #42).</summary>
 public sealed class SetupFlowTests
 {
-    private static SetupDetection Found(LaunchAction asked = LaunchAction.Install, bool same = false, bool older = false, bool newer = false, bool updates = false) =>
-        new(asked, same, older, newer, updates);
+    private static SetupDetection Found(LaunchAction asked = LaunchAction.Install, bool same = false, bool older = false, bool newer = false, bool updates = false, bool earlier = false) =>
+        new(asked, same, older, newer, updates, earlier);
 
     [Fact]
     public void ANewPcGetsAnInstallAnOlderVersionAnUpdateAndTheSameVersionARepair()
@@ -54,6 +54,32 @@ public sealed class SetupFlowTests
     }
 
     [Fact]
+    public void AnEarlierInstallByAnotherInstallerRefusesEverythingButARemoval()
+    {
+        foreach (SetupJob job in new[] { SetupJob.Install, SetupJob.Update, SetupJob.Repair })
+        {
+            Assert.Equal(SetupRefusal.RemoveEarlier, SetupFlow.RefusalFor(job, Found(earlier: true)));
+            Assert.Equal(SetupRefusal.RemoveEarlier, SetupFlow.RefusalFor(job, Found(earlier: true, updates: true)));   // it goes first: once removed, the updates are asked for
+        }
+        Assert.Equal(SetupRefusal.NewerInstalled, SetupFlow.RefusalFor(SetupJob.Install, Found(newer: true, earlier: true)));
+        Assert.Equal(SetupRefusal.None, SetupFlow.RefusalFor(SetupJob.Remove, Found(LaunchAction.Uninstall, earlier: true)));
+        Assert.Equal(SetupJob.Install, SetupFlow.JobFor(Found(earlier: true)));   // the job is still what this setup would do
+    }
+
+    [Fact]
+    public void AnEarlierInstallIsFoundByAnyOfItsUpgradeCodesAndNeverOnAGuess()
+    {
+        Dictionary<string, bool?> pc = new() { ["{A}"] = false, ["{B}"] = true, ["{C}"] = null };
+        Assert.True(EarlierInstalls.Any(["{A}", "{B}"], c => pc[c]));
+        Assert.False(EarlierInstalls.Any(["{A}", "{C}"], c => pc[c]));   // Windows Installer could not say: not refused
+        Assert.False(EarlierInstalls.Any([], c => throw new InvalidOperationException("never asked")));
+    }
+
+    [Fact]
+    public void WindowsInstallerSaysNoForAnUpgradeCodeNothingHas() =>
+        Assert.False(EarlierInstalls.AnyOnThisPc(["{3D8E1A52-5C1B-4F11-9E07-6C2A0B8F4D19}"]));   // made up for this test: no product on any PC has it
+
+    [Fact]
     public void EachJobAsksWindowsForItsOwnAction()
     {
         Assert.Equal(LaunchAction.Install, SetupFlow.ActionFor(SetupJob.Install));
@@ -67,6 +93,7 @@ public sealed class SetupFlowTests
     {
         Assert.Equal(1638, SetupFlow.ExitCodeFor(SetupRefusal.NewerInstalled));   // ERROR_PRODUCT_VERSION
         Assert.Equal(1150, SetupFlow.ExitCodeFor(SetupRefusal.WindowsUpdates));   // ERROR_OLD_WIN_VERSION
+        Assert.Equal(1638, SetupFlow.ExitCodeFor(SetupRefusal.RemoveEarlier));   // ERROR_PRODUCT_VERSION: another version of this product is installed
         Assert.Equal(0, SetupFlow.ExitCodeFor(SetupRefusal.None));
     }
 

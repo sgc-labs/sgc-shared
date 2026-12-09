@@ -35,6 +35,9 @@ public enum SetupButton
 
     /// <summary>Turns a Repair page into the Remove page, which asks first.</summary>
     AskRemove,
+
+    /// <summary>Opens Windows' list of installed apps, where an earlier install is removed (<see cref="SetupRefusal.RemoveEarlier"/>), and closes the window.</summary>
+    OpenAppsList,
 }
 
 /// <summary>
@@ -59,7 +62,7 @@ public sealed record SetupScreen(SetupStep Step, SetupJob Job, SummaryLevel Leve
         ArgumentNullException.ThrowIfNull(words);
         return button switch
         {
-            SetupButton.Go or SetupButton.Open => Page.Primary,
+            SetupButton.Go or SetupButton.Open or SetupButton.OpenAppsList => Page.Primary,
             SetupButton.Cancel => words.CancelButton,
             SetupButton.Close => words.CloseButton,
             SetupButton.AskRemove => words.RemoveButton,
@@ -93,10 +96,17 @@ public static class SetupScreens
                 job == SetupJob.Remove ? SetupButton.None : SetupButton.Close, SetupButton.None, string.Empty),
             SetupStep.Failed => new(step, job, SummaryLevel.Problem, WithCode(words.Failed[job], errorCode), false, SetupButton.Close, SetupButton.None, SetupButton.None, string.Empty),
             SetupStep.Cancelled => new(step, job, SummaryLevel.Paused, words.Cancelled, false, SetupButton.Close, SetupButton.None, SetupButton.None, string.Empty),
+            // the fix is a button (DESIGN_SYSTEM.md section 11): the list where the earlier install is removed, with Close beside it
+            SetupStep.Refused when refusal == SetupRefusal.RemoveEarlier => new(step, job, SummaryLevel.Problem, RemoveEarlierPage(words), false, SetupButton.OpenAppsList,
+                SetupButton.Close, SetupButton.None, string.Empty),
             _ => new(step, job, SummaryLevel.Problem, refusal == SetupRefusal.NewerInstalled ? words.NewerInstalled : words.WindowsUpdates, false, SetupButton.Close,
                 SetupButton.None, SetupButton.None, string.Empty),
         };
     }
+
+    private static SetupPage RemoveEarlierPage(SetupWords words) =>
+        words.RemoveEarlier is { Primary.Length: > 0 } page ? page
+            : throw new InvalidOperationException("An app that names earlier upgrade codes gives SetupWords.RemoveEarlier, with the words of its button as Primary.");
 
     private static SetupPage ReadyPage(SetupJob job, SetupWords words) => job switch
     {

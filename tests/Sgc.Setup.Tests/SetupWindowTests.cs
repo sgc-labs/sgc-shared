@@ -53,6 +53,7 @@ public sealed class SetupWindowTests
         Cancelled = Page("Nothing was changed"),
         NewerInstalled = Page("A newer Sample App is installed", "Nothing was changed."),
         WindowsUpdates = Page("Windows needs its updates first", "Install them, then try again."),
+        RemoveEarlier = Page("Remove the earlier Sample App first", "Then run this again.", primary: "Open installed apps"),
         Preparing = "Getting ready",
         CancelButton = "Cancel",
         CloseButton = "Close",
@@ -70,7 +71,7 @@ public sealed class SetupWindowTests
     // a stand-in mark: the library holds no app's mark
     private static readonly SetupFacts Facts = new(App, () => new Ellipse { Width = 28, Height = 28, Stroke = Brushes.SteelBlue, StrokeThickness = 3 }, Words, "Sample App\\SampleApp.exe");
 
-    /// <summary>Every screen the window can show: each step of each job, and both refusals.</summary>
+    /// <summary>Every screen the window can show: each step of each job, and every refusal.</summary>
     public static TheoryData<SetupStep, SetupJob, SetupRefusal> Screens()
     {
         TheoryData<SetupStep, SetupJob, SetupRefusal> all = [];
@@ -85,6 +86,7 @@ public sealed class SetupWindowTests
         all.Add(SetupStep.Cancelled, SetupJob.Install, SetupRefusal.None);
         all.Add(SetupStep.Refused, SetupJob.Install, SetupRefusal.NewerInstalled);
         all.Add(SetupStep.Refused, SetupJob.Install, SetupRefusal.WindowsUpdates);
+        all.Add(SetupStep.Refused, SetupJob.Install, SetupRefusal.RemoveEarlier);
         return all;
     }
 

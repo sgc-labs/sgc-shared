@@ -162,7 +162,7 @@ public sealed class SetupApplication : BootstrapperApplication
         if (args.Status < 0) { Finish(args.Status, false); return; }
         if (requested is LaunchAction.Help or LaunchAction.Unknown) { CloseWindow(); return; }
         if (requested is LaunchAction.Layout or LaunchAction.Cache) { _started = true; engine.Plan(requested, BundleScope.Default); return; }
-        SetupDetection found = new(requested, _thisInstalled, _older, _newer, WindowsUpdates.MissingOnThisPc());
+        SetupDetection found = new(requested, _thisInstalled, _older, _newer, WindowsUpdates.MissingOnThisPc(), EarlierInstalls.AnyOnThisPc(_facts.EarlierUpgradeCodes));
         _job = SetupFlow.JobFor(found);
         SetupRefusal refusal = SetupFlow.RefusalFor(_job, found);
         Log($"job {_job}, refusal {refusal}");
@@ -284,7 +284,21 @@ public sealed class SetupApplication : BootstrapperApplication
                 OpenApp();
                 CloseWindow();
                 break;
+            case SetupButton.OpenAppsList:
+                OpenAppsList();
+                CloseWindow();
+                break;
             default: CloseWindow(); break;
+        }
+    }
+
+    // Windows' Apps & features page (Microsoft Learn, "Launch the Windows Settings app": ms-settings:appsfeatures), where the earlier install is removed
+    private void OpenAppsList()
+    {
+        try { _ = Process.Start(new ProcessStartInfo("ms-settings:appsfeatures") { UseShellExecute = true }); }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            Log($"could not open the list of installed apps: {e.Message}");
         }
     }
 
