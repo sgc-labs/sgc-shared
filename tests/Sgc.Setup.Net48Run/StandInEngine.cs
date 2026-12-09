@@ -130,10 +130,12 @@ internal sealed class StandInEngine(bool installed) : IEngine, IDisposable
             _ = ApplyHold?.Wait(TimeSpan.FromSeconds(30));
             bool cancel = false;
             _ = s.OnApplyBegin(1, ref cancel);
-            if (!cancel) { _ = s.OnProgress(50, 50, ref cancel); }
+            if (!cancel && !RefuseElevation) { _ = s.OnProgress(50, 50, ref cancel); }
             BOOTSTRAPPER_APPLYCOMPLETE_ACTION action = BOOTSTRAPPER_APPLYCOMPLETE_ACTION.None;
             _ = Interlocked.Decrement(ref _applying);   // the job is over once Burn reports it: a quit from here on is in order
-            _ = s.OnApplyComplete(cancel ? unchecked((int)0x800704C7) : 0, ApplyRestart.None, BOOTSTRAPPER_APPLYCOMPLETE_ACTION.None, ref action);
+            // Burn 7.0.1 turns a refused permission prompt into ERROR_INSTALL_USEREXIT (src/burn/engine/elevation.cpp, ElevationElevate)
+            int status = RefuseElevation ? unchecked((int)0x80070642) : cancel ? unchecked((int)0x800704C7) : 0;
+            _ = s.OnApplyComplete(status, ApplyRestart.None, BOOTSTRAPPER_APPLYCOMPLETE_ACTION.None, ref action);
         });
     }
 
@@ -150,6 +152,9 @@ internal sealed class StandInEngine(bool installed) : IEngine, IDisposable
 
     /// <summary>Whether Burn refuses to plan, as when its pipe has failed.</summary>
     public bool PlanFails { get; set; }
+
+    /// <summary>Whether the person says no to Windows' permission prompt when the job begins, so the job ends with nothing done.</summary>
+    public bool RefuseElevation { get; set; }
 
     /// <summary>Whether the setup quit while a job Burn had accepted was still running: a setup must never do that.</summary>
     public bool QuitUnderJob { get; private set; }

@@ -565,7 +565,9 @@ public sealed class SetupApplication : BootstrapperApplication
             // with the window's end: WindowGone after this sees the code and ends the run; before this, the window is known to be gone here
             bool kept = !_started && _exit != Undecided;   // a cancel on Checking before detection failed: it stands
             if (!kept) { _exit = cancelled ? SetupFlow.Cancelled : SetupFlow.ExitCodeFor(status, restartRequired); }
-            close = kept || _quiet || _passive || _noScreens || _windowFailed || _window is null || !_started && status >= 0;
+            // a passive run shows its progress and closes itself, except when it was cancelled: someone pressed Cancel or said no to Windows' permission
+            // prompt (Burn's ERROR_INSTALL_USEREXIT), so someone is there, and a run that closed then would leave them thinking it was done
+            close = kept || _quiet || _passive && !cancelled || _noScreens || _windowFailed || _window is null || !_started && status >= 0;
         }
         TryLog($"finished: status 0x{status:X8}, restart {restartRequired}, cancelled {cancelled}");
         if (close) { CloseWindow(); return; }

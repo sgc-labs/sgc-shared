@@ -73,7 +73,9 @@ internal static class Program
     /// window's thread without its windows closing while a screen is on show (ready, done). <c>--end</c> ends the session at a point (ready, working) as WPF
     /// does when Windows ends it, by shutting the application down, which closes its windows; <c>--hold plan|apply</c> keeps Burn at that step until well after
     /// the window's thread has ended. <c>--plan-fails</c> has Burn refuse the plan. <c>--cancel-on-checking</c> presses Cancel on Checking and lets the window go
-    /// before Burn reports what it found; <c>--press</c> says yes on the Ready screen; <c>--cancel-then-go</c> presses Cancel and then Go there. Writes one line,
+    /// before Burn reports what it found; <c>--press</c> says yes on the Ready screen; <c>--cancel-then-go</c> presses Cancel and then Go there.
+    /// <c>--refuse-elevation</c> has the person say no to Windows' permission prompt as the job begins, and press Close on the last screen if one is shown;
+    /// the line then ends <c>page</c> or <c>no-page</c>, whether that screen was shown. Writes one line,
     /// what Burn would have seen: <c>quit &lt;code&gt; plan &lt;action&gt; apply &lt;handle|refused|none&gt; notices &lt;n&gt;</c> (refused: under no window, or one that was
     /// gone, which Burn refuses), and <c>under-job</c> after it if the setup quit while a job Burn had accepted was still running. Exit code 0 when the setup
     /// quit, 3 when it did not within a minute. <c>--release &lt;n|absent&gt;</c> plays the PC's .NET Framework <c>Release</c> value; with it the line also says
@@ -86,14 +88,14 @@ internal static class Program
     {
         if (args.Length < 4)
         {
-            Console.Error.WriteLine("Use: Sgc.Setup.Net48Run --setup <action> <display> installed|new [--fault <point>] [--end <point>] [--hold plan|apply] [--release <n|absent>] [--yes] [--plan-fails] [--notice-fails] [--press] [--cancel-then-go] [--cancel-on-checking]");
+            Console.Error.WriteLine("Use: Sgc.Setup.Net48Run --setup <action> <display> installed|new [--fault <point>] [--end <point>] [--hold plan|apply] [--release <n|absent>] [--yes] [--plan-fails] [--notice-fails] [--press] [--cancel-then-go] [--cancel-on-checking] [--refuse-elevation]");
             return 2;
         }
         LaunchAction action = (LaunchAction)Enum.Parse(typeof(LaunchAction), args[1]);
         Display display = (Display)Enum.Parse(typeof(Display), args[2]);
         bool installed = args[3] == "installed";
         string? fault = null, end = null, held = null, release = null;
-        bool yes = false, noticeFails = false, press = false, cancelThenGo = false, cancelOnChecking = false, planFails = false;
+        bool yes = false, noticeFails = false, press = false, cancelThenGo = false, cancelOnChecking = false, planFails = false, refuseElevation = false, page = false;
         for (int i = 4; i < args.Length; i++)
         {
             if (args[i] == "--fault" && i + 1 < args.Length) { fault = args[++i]; }
@@ -106,9 +108,10 @@ internal static class Program
             else if (args[i] == "--press") { press = true; }
             else if (args[i] == "--cancel-then-go") { cancelThenGo = true; }
             else if (args[i] == "--cancel-on-checking") { cancelOnChecking = true; }
+            else if (args[i] == "--refuse-elevation") { refuseElevation = true; }
             else { Console.Error.WriteLine("Unknown: " + args[i]); return 2; }
         }
-        using StandInEngine engine = new(installed) { PlanFails = planFails };
+        using StandInEngine engine = new(installed) { PlanFails = planFails, RefuseElevation = refuseElevation };
         using ManualResetEventSlim hold = new(false);
         if (held == "plan") { engine.PlanHold = hold; } else if (held == "apply") { engine.ApplyHold = hold; }   // Burn goes on once the session has ended
         SetupApplication setup = new(SampleSetup.Facts, engine, new StandInCommand(action, display));
@@ -154,6 +157,11 @@ internal static class Program
                 setup.Press(SetupButton.Go);
             }
             if (press && point == "ready") { setup.Press(SetupButton.Go); }   // the person says yes
+            if (refuseElevation && point == "done")
+            {
+                page = true;   // the last screen is on show: the person reads it and closes it
+                setup.Press(SetupButton.Close);
+            }
         };
         setup.Notice = (_, _) =>
         {
@@ -180,10 +188,11 @@ internal static class Program
         burn.Start();
         bool quit = engine.WaitForQuit(TimeSpan.FromMinutes(1));
         string apply = engine.Refused ? "refused" : engine.AppliedWith is null ? "none" : "handle";
-        Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "quit {0} plan {1} apply {2} notices {3}{4}{5}{6}",
+        Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "quit {0} plan {1} apply {2} notices {3}{4}{5}{6}{7}",
             engine.QuitWith?.ToString(CultureInfo.InvariantCulture) ?? "none", engine.Planned?.ToString() ?? "none", apply, notices, engine.QuitUnderJob ? " under-job" : string.Empty,
             release is null ? string.Empty : begun ? " window" : " no-window",
-            opened is null ? string.Empty : " opened " + opened));
+            opened is null ? string.Empty : " opened " + opened,
+            !refuseElevation ? string.Empty : page ? " page" : " no-page"));
         lock (engine.Log) { foreach (string line in engine.Log) { Console.Error.WriteLine(line); } }
         return quit ? 0 : 3;
     }

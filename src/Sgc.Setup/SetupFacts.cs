@@ -61,8 +61,14 @@ public sealed record SetupWords
     /// <summary>When a job did not finish. "{code}" in a "Learn more" paragraph is replaced with the error's number.</summary>
     public required IReadOnlyDictionary<SetupJob, SetupPage> Failed { get; init; }
 
-    /// <summary>When the person stopped it; nothing was changed.</summary>
+    /// <summary>When the person stopped an install, an update or a repair; nothing was changed.</summary>
     public required SetupPage Cancelled { get; init; }
+
+    /// <summary>
+    /// When the person stopped a removal, or refused Windows' permission prompt for it. The app is still on the PC, but what its own removal did before the
+    /// setup was started (or what the removal's own steps did before Burn rolled back the files) may not come back, so this never says nothing was changed.
+    /// </summary>
+    public required SetupPage RemoveCancelled { get; init; }
 
     /// <summary>When a newer version is installed.</summary>
     public required SetupPage NewerInstalled { get; init; }

@@ -21,6 +21,7 @@ public sealed class SetupScreensTests
         Done = Jobs("done"),
         Failed = Jobs("failed"),
         Cancelled = Page("cancelled"),
+        RemoveCancelled = Page("remove cancelled"),
         WindowFailed = Page("no window"),
         FrameworkNeeded = Page("no framework"),
         NewerInstalled = Page("newer"),
@@ -163,5 +164,22 @@ public sealed class SetupScreensTests
         SetupScreen s = SetupScreens.For(SetupStep.Cancelled, SetupJob.Install, SetupRefusal.None, Words);
         Assert.Equal("cancelled", s.Page.Headline);
         Assert.Equal(SetupButton.Close, s.Primary);
+    }
+
+    /// <summary>
+    /// A removal that was stopped (Cancel, or no to Windows' permission prompt) never says "nothing was changed": the app may have removed parts of itself
+    /// before it started the setup, and those stay removed. Every other job's cancel keeps its own page.
+    /// </summary>
+    [Fact]
+    public void ACancelledRemovalHasItsOwnPageNeverTheOneThatSaysNothingChanged()
+    {
+        SetupScreen removal = SetupScreens.For(SetupStep.Cancelled, SetupJob.Remove, SetupRefusal.None, Words);
+        Assert.Equal("remove cancelled", removal.Page.Headline);
+        Assert.Equal(SetupButton.Close, removal.Primary);
+        Assert.Equal(SetupButton.None, removal.Secondary);
+        foreach (SetupJob job in new[] { SetupJob.Install, SetupJob.Update, SetupJob.Repair })
+        {
+            Assert.Equal("cancelled", SetupScreens.For(SetupStep.Cancelled, job, SetupRefusal.None, Words).Page.Headline);
+        }
     }
 }

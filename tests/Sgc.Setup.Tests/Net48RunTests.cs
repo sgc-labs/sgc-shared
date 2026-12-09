@@ -136,6 +136,24 @@ public sealed class Net48RunTests
     }
 
     /// <summary>
+    /// The person says no to Windows' permission prompt (Burn ends the job with ERROR_INSTALL_USEREXIT, exit code 1602). Someone is there to read the outcome,
+    /// so even a passive run, which closes itself when its job is done or failed, shows its cancelled screen and waits for Close: an app that starts its own
+    /// removal passive (sgc-labs/PuddleJumper's "Remove Puddle Jumper") would otherwise end with no word that the app is still installed. A quiet run shows
+    /// nothing, as asked.
+    /// </summary>
+    [Theory]
+    [InlineData("Uninstall Passive installed --refuse-elevation", "quit 1602 plan Uninstall apply handle notices 0 page")]
+    [InlineData("Uninstall Full installed --press --refuse-elevation", "quit 1602 plan Uninstall apply handle notices 0 page")]
+    [InlineData("Install Passive new --refuse-elevation", "quit 1602 plan Install apply handle notices 0 page")]
+    [InlineData("Uninstall None installed --refuse-elevation", "quit 1602 plan Uninstall apply handle notices 0 no-page")]
+    public async Task ANoToWindowsPermissionPromptIsShownEvenInAPassiveRun(string how, string burnSaw)
+    {
+        (int code, string output, string errors) = await Run(TimeSpan.FromMinutes(2), ["--setup", .. how.Split(' ')]);
+        Assert.True(code == 0, $"the setup did not quit ({code}): {output}{errors}");
+        Assert.Equal(burnSaw, output.Trim());
+    }
+
+    /// <summary>
     /// On a PC without .NET Framework 4.8 (sgc-labs/PuddleJumper#130), played with its <c>Release</c> value (461814 is Windows 10 LTSC 1809's 4.7.2; none at all, as
     /// before any 4.5), the window's thread is never begun (no-window: its first point is never reached). An install, update or repair stops, changes nothing
     /// and quits with 1654: a quiet or passive run asks nothing, so nothing can hold it open; a run with the window asks once, in Windows' own message (No

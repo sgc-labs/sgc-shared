@@ -47,6 +47,7 @@ internal static class SampleSetup
         Done = Jobs(j => j == SetupJob.Remove ? Page("Sample App is removed", "Nothing it put on this PC is left.") : Page($"Sample App is {Past(j)}", "Open it to start.", primary: "Open Sample App")),
         Failed = Jobs(j => Page($"Sample App was not {Past(j)}", "Nothing on this PC was changed.", more: ["Windows stopped with error {code}."])),
         Cancelled = Page("Nothing was changed"),
+        RemoveCancelled = Page("Sample App was not removed", "Open it to check what it still does."),
         WindowFailed = Page("Sample App's setup could not open its window", "Nothing was changed."),
         FrameworkNeeded = Page("Sample App needs .NET Framework 4.8", "Open Microsoft's page to get it?"),
         NewerInstalled = Page("A newer Sample App is installed", "Nothing was changed."),
@@ -77,6 +78,7 @@ internal static class SampleSetup
             }
         }
         all.Add((SetupStep.Cancelled, SetupJob.Install, SetupRefusal.None));
+        all.Add((SetupStep.Cancelled, SetupJob.Remove, SetupRefusal.None));
         all.Add((SetupStep.Refused, SetupJob.Install, SetupRefusal.NewerInstalled));
         all.Add((SetupStep.Refused, SetupJob.Install, SetupRefusal.WindowsUpdates));
         all.Add((SetupStep.Refused, SetupJob.Install, SetupRefusal.RemoveEarlier));

@@ -95,7 +95,8 @@ public static class SetupScreens
             SetupStep.Done => new(step, job, SummaryLevel.Good, words.Done[job], false, job == SetupJob.Remove ? SetupButton.Close : SetupButton.Open,
                 job == SetupJob.Remove ? SetupButton.None : SetupButton.Close, SetupButton.None, string.Empty),
             SetupStep.Failed => new(step, job, SummaryLevel.Problem, WithCode(words.Failed[job], errorCode), false, SetupButton.Close, SetupButton.None, SetupButton.None, string.Empty),
-            SetupStep.Cancelled => new(step, job, SummaryLevel.Paused, words.Cancelled, false, SetupButton.Close, SetupButton.None, SetupButton.None, string.Empty),
+            // a removal stopped is not "nothing was changed": what the app's removal did before the setup started stays done
+            SetupStep.Cancelled => new(step, job, SummaryLevel.Paused, job == SetupJob.Remove ? words.RemoveCancelled : words.Cancelled, false, SetupButton.Close, SetupButton.None, SetupButton.None, string.Empty),
             // the fix is a button (DESIGN_SYSTEM.md section 11): the list where the earlier install is removed, with Close beside it
             SetupStep.Refused when refusal == SetupRefusal.RemoveEarlier => new(step, job, SummaryLevel.Problem, RemoveEarlierPage(words), false, SetupButton.OpenAppsList,
                 SetupButton.Close, SetupButton.None, string.Empty),
