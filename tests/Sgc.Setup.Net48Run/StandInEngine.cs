@@ -95,8 +95,18 @@ internal sealed class StandInEngine(bool installed) : IEngine, IDisposable
 
     public void Plan(LaunchAction action, BundleScope plannedScope)
     {
+        if (PlanFails)
+        {
+#pragma warning disable CA2201   // what the COM interop throws for Burn's failed HRESULT: the stand-in throws the same
+            throw new COMException("The plan was made to fail.", unchecked((int)0x80004005));
+#pragma warning restore CA2201
+        }
         Planned = action;
-        Later(s => s.OnPlanComplete(0));
+        Later(s =>
+        {
+            _ = PlanHold?.Wait(TimeSpan.FromSeconds(30));
+            _ = s.OnPlanComplete(0);
+        });
     }
 
     // as Burn 7.0.1 does (src/burn/engine/externalengine.cpp, ExternalEngineApply): no window, or one that is gone, is refused with E_INVALIDARG, which the
@@ -111,25 +121,41 @@ internal sealed class StandInEngine(bool installed) : IEngine, IDisposable
 #pragma warning restore CA2201
         }
         AppliedWith = hwndParent;
+        _ = Interlocked.Increment(ref _applying);
         Later(s =>
         {
+            // Burn asks at the start of the job, and at each progress report, whether to cancel: then it rolls back and ends with ERROR_CANCELLED
             _ = ApplyHold?.Wait(TimeSpan.FromSeconds(30));
-            // a progress report, where Burn hears a cancel: then it rolls back and ends with ERROR_CANCELLED (HRESULT_FROM_WIN32(1223))
             bool cancel = false;
-            _ = s.OnProgress(50, 50, ref cancel);
+            _ = s.OnApplyBegin(1, ref cancel);
+            if (!cancel) { _ = s.OnProgress(50, 50, ref cancel); }
             BOOTSTRAPPER_APPLYCOMPLETE_ACTION action = BOOTSTRAPPER_APPLYCOMPLETE_ACTION.None;
+            _ = Interlocked.Decrement(ref _applying);   // the job is over once Burn reports it: a quit from here on is in order
             _ = s.OnApplyComplete(cancel ? unchecked((int)0x800704C7) : 0, ApplyRestart.None, BOOTSTRAPPER_APPLYCOMPLETE_ACTION.None, ref action);
         });
     }
 
+    private int _applying;
+
     /// <summary>When set, the job waits for it before it reports progress, as a long one does, so a test can act while it runs.</summary>
     public ManualResetEventSlim? ApplyHold { get; set; }
+
+    /// <summary>When set, the plan waits for it before it is reported complete, so a test can act between the start and the apply.</summary>
+    public ManualResetEventSlim? PlanHold { get; set; }
+
+    /// <summary>Whether Burn refuses to plan, as when its pipe has failed.</summary>
+    public bool PlanFails { get; set; }
+
+    /// <summary>Whether the setup quit while a job Burn had accepted was still running: a setup must never do that.</summary>
+    public bool QuitUnderJob { get; private set; }
 
     public void Quit(int exitCode)
     {
         QuitWith = exitCode;
+        QuitUnderJob = Volatile.Read(ref _applying) > 0;
         _quit.Set();
     }
+
 
     void IEngine.Log(LogLevel level, string message)
     {

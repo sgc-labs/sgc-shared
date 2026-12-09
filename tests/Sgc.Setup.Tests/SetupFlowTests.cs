@@ -114,6 +114,8 @@ public sealed class SetupFlowTests
     {
         Assert.True(SetupFlow.WasCancelled(unchecked((int)0x80004004), cancelPressed: true));   // E_ABORT after the Cancel button
         Assert.True(SetupFlow.WasCancelled(unchecked((int)0x80070642), cancelPressed: false));
+        Assert.True(SetupFlow.WasCancelled(SetupFlow.CancelledStatus, cancelPressed: false));   // the status of a run cancelled before it applied
+        Assert.Equal(SetupFlow.Cancelled, SetupFlow.ExitCodeFor(SetupFlow.CancelledStatus, false));
         Assert.True(SetupFlow.WasCancelled(unchecked((int)0x800704C7), cancelPressed: false));
         Assert.False(SetupFlow.WasCancelled(unchecked((int)0x80070643), cancelPressed: false));
         Assert.False(SetupFlow.WasCancelled(0, cancelPressed: true));   // it finished before the press took

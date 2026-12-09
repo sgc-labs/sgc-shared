@@ -54,6 +54,8 @@ public sealed class SetupApplication : BootstrapperApplication
     private IntPtr _handle;
     private bool _quiet, _passive, _thisInstalled, _older, _newer;
     private bool _decisionMade;   // Decide has read the window's state, so the window's end is WindowGone's to act on (under _gate)
+    private volatile bool _noScreens;   // a layout or cache run: the window's screens are about installing, so none is shown
+    private bool _decidedWithoutWindow;   // Decide read that the window had already failed, and acts on that itself (under _gate)
     private volatile bool _decided;   // Decide has finished: anything it started is started
     private volatile bool _started;   // a job was asked of Burn: from now on the run ends through Finish
     private volatile bool _windowFailed;   // the window could not be made, or its thread has ended (under _gate)
@@ -231,7 +233,7 @@ public sealed class SetupApplication : BootstrapperApplication
         {
             if (_over.Task.IsCompleted) { return; }   // the run is over, and the window closed with it: that is no failure
             _windowFailed = true;
-            if (!_decisionMade || _quiet || _passive) { return; }   // Decide still to come, and it sees this; or the window was never asked for
+            if (!_decisionMade || _decidedWithoutWindow || _quiet || _passive || _noScreens) { return; }   // Decide still to come, or it knew and acts itself; or the window was never asked for
             if (_started) { close = _exit != Undecided; }   // a job that finished ends now with its code; one still running ends through Finish
             else if (_exit != Undecided) { close = true; }   // a refusal on show: its code stands
             else if (_job == _decidedJob && SetupFlow.GoesOnWithoutTheWindow(_job)) { goOn = true; }   // a removal, as Decide would have done without the window
@@ -291,7 +293,7 @@ public sealed class SetupApplication : BootstrapperApplication
         catch (Exception e)
         {
             TryLog("failed: " + e);
-            if (_exit == Undecided) { _exit = SetupFlow.InstallFailure; }   // what was decided stands: an install that finished stays finished
+            if (_exit == Undecided) { _exit = _cancel ? SetupFlow.Cancelled : SetupFlow.InstallFailure; }   // what was decided stands: an install that finished stays finished; a cancel stays one
             CloseWindow();
             if (e is OutOfMemoryException) { throw; }
         }
@@ -301,11 +303,29 @@ public sealed class SetupApplication : BootstrapperApplication
     private void Decide(int status)
     {
         Fault?.Invoke("detect");
-        if (_over.Task.IsCompleted) { TryLog("the run was ended while checking: nothing more is done"); return; }   // cancelled on Checking, before Burn finished
+        if (Ended()) { TryLog("the run was ended while checking: nothing more is done"); return; }   // cancelled on Checking, before Burn finished
         LaunchAction requested = _command?.Action ?? LaunchAction.Install;
-        if (status < 0) { Finish(status, false); return; }
-        if (requested is LaunchAction.Help or LaunchAction.Unknown) { _exit = 0; CloseWindow(); return; }
-        if (requested is LaunchAction.Layout or LaunchAction.Cache) { _started = true; engine.Plan(requested, BundleScope.Default); return; }
+        if (status < 0) { Finish(status, false); return; }   // Finish keeps a cancel that came first
+        if (requested is LaunchAction.Help or LaunchAction.Unknown)
+        {
+            lock (_gate) { if (_exit == Undecided) { _exit = 0; } }
+            CloseWindow();
+            return;
+        }
+        if (requested is LaunchAction.Layout or LaunchAction.Cache)
+        {
+            // copying the setup's files for later: the window's screens are about installing, so none is shown; Burn's own code ends the run
+            lock (_gate)
+            {
+                if (_over.Task.IsCompleted || _exit != Undecided) { return; }
+                _noScreens = true;
+                _started = true;
+            }
+            OnWindow(w => { w.MayClose = true; w.Hide(); });
+            TryLog($"{requested}: no screens, Burn's code ends the run");
+            engine.Plan(requested, BundleScope.Default);
+            return;
+        }
         SetupDetection found = new(requested, _thisInstalled, _older, _newer, WindowsUpdates.MissingOnThisPc(), EarlierInstalls.AnyOnThisPc(_facts.EarlierUpgradeCodes));
         _job = SetupFlow.JobFor(found);
         SetupRefusal refusal = SetupFlow.RefusalFor(_job, found);
@@ -313,8 +333,9 @@ public sealed class SetupApplication : BootstrapperApplication
         bool unseen = _quiet || _passive, failed;
         lock (_gate)
         {
-            if (_over.Task.IsCompleted) { return; }
+            if (_over.Task.IsCompleted || _exit != Undecided) { return; }   // cancelled while this was being worked out: the cancel stands
             failed = _windowFailed;   // from here on WindowGone sees this decision, and acts on the window's end itself
+            _decidedWithoutWindow = failed;
             _decidedJob = _job;
             if (refusal != SetupRefusal.None) { _exit = SetupFlow.ExitCodeFor(refusal); }
             _decisionMade = true;
@@ -340,6 +361,12 @@ public sealed class SetupApplication : BootstrapperApplication
         }
     }
 
+    // whether the run was ended (cancelled, or over) before a job started
+    private bool Ended()
+    {
+        lock (_gate) { return _over.Task.IsCompleted || !_started && _exit != Undecided; }
+    }
+
     // a job the person was to see, without the window to see it in: nothing is changed, and they are told so in Windows' own message
     private void StopWithoutTheWindow()
     {
@@ -354,6 +381,7 @@ public sealed class SetupApplication : BootstrapperApplication
     {
         lock (_gate)
         {
+            if (_started) { return; }   // started already
             if (_over.Task.IsCompleted || _exit != Undecided) { TryLog("the run was ended first: nothing is started"); return; }
             _started = true;
         }
@@ -374,6 +402,7 @@ public sealed class SetupApplication : BootstrapperApplication
         Guarded(() =>
         {
             if (status < 0) { Finish(status, false); return; }
+            if (_cancel) { TryLog("cancelled before the job was applied"); Finish(SetupFlow.CancelledStatus, false); return; }
             engine.Apply(Owner());
         });
     }
@@ -386,6 +415,22 @@ public sealed class SetupApplication : BootstrapperApplication
         IntPtr owner = HiddenOwner.Get();
         TryLog($"applies under a hidden window of its own: {(owner == IntPtr.Zero ? "it could not be made" : "made")}");
         return owner;
+    }
+
+    /// <inheritdoc />
+    protected override void OnApplyBegin(ApplyBeginEventArgs args)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+        base.OnApplyBegin(args);
+        args.Cancel |= _cancel;
+    }
+
+    /// <summary>Before Windows' administrator prompt: a cancel already asked for is passed on, so the prompt is not shown for a job the person stopped.</summary>
+    protected override void OnElevateBegin(ElevateBeginEventArgs args)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+        base.OnElevateBegin(args);
+        args.Cancel |= _cancel;
     }
 
     /// <inheritdoc />
@@ -459,8 +504,9 @@ public sealed class SetupApplication : BootstrapperApplication
         lock (_gate)
         {
             // with the window's end: WindowGone after this sees the code and ends the run; before this, the window is known to be gone here
-            _exit = cancelled ? SetupFlow.Cancelled : SetupFlow.ExitCodeFor(status, restartRequired);
-            close = _quiet || _passive || _windowFailed || _window is null || !_started && status >= 0;
+            bool kept = !_started && _exit != Undecided;   // a cancel on Checking before detection failed: it stands
+            if (!kept) { _exit = cancelled ? SetupFlow.Cancelled : SetupFlow.ExitCodeFor(status, restartRequired); }
+            close = kept || _quiet || _passive || _noScreens || _windowFailed || _window is null || !_started && status >= 0;
         }
         TryLog($"finished: status 0x{status:X8}, restart {restartRequired}, cancelled {cancelled}");
         if (close) { CloseWindow(); return; }

@@ -68,35 +68,45 @@ internal static class Program
     }
 
     /// <summary>
-    /// <c>--setup &lt;action&gt; &lt;display&gt; installed|new [--fault &lt;point&gt;] [--notice-fails] [--press]</c>: runs the setup itself (<see cref="SetupApplication"/>) with the
-    /// sample app's words against a stand-in for Burn (issue #64), on a thread of Burn's kind. <c>--fault</c> makes a failure at a point (application, window,
-    /// run, detect), or ends the window's thread without its windows closing while a screen is on show (ready, done); <c>--end</c> ends the session at a point
-    /// (ready, working) as WPF does when Windows ends it, by shutting the application down, which closes its windows; <c>--cancel-on-checking</c> presses
-    /// Cancel on Checking and lets the window go before Burn reports what it found; <c>--press</c> says yes on the Ready screen. Writes one line, what Burn
-    /// would have seen: <c>quit &lt;code&gt; plan &lt;action&gt; apply &lt;handle|refused|none&gt; notices &lt;n&gt;</c> (refused: under no window, or one that was gone,
-    /// which Burn refuses). Exit code 0 when the setup quit, 3 when it did not within a minute.
-    /// The program ends only once the setup's window thread has ended too, so a run that leaves it going never ends: the test waits on that.
+    /// <c>--setup &lt;action&gt; &lt;display&gt; installed|new [options]</c>: runs the setup itself (<see cref="SetupApplication"/>) with the sample app's words against a
+    /// stand-in for Burn (issue #64), on a thread of Burn's kind. <c>--fault</c> makes a failure at a point (application, window, run, detect), or ends the
+    /// window's thread without its windows closing while a screen is on show (ready, done). <c>--end</c> ends the session at a point (ready, working) as WPF
+    /// does when Windows ends it, by shutting the application down, which closes its windows; <c>--hold plan|apply</c> keeps Burn at that step until well after
+    /// the window's thread has ended. <c>--plan-fails</c> has Burn refuse the plan. <c>--cancel-on-checking</c> presses Cancel on Checking and lets the window go
+    /// before Burn reports what it found; <c>--press</c> says yes on the Ready screen; <c>--cancel-then-go</c> presses Cancel and then Go there. Writes one line,
+    /// what Burn would have seen: <c>quit &lt;code&gt; plan &lt;action&gt; apply &lt;handle|refused|none&gt; notices &lt;n&gt;</c> (refused: under no window, or one that was
+    /// gone, which Burn refuses), and <c>under-job</c> after it if the setup quit while a job Burn had accepted was still running. Exit code 0 when the setup
+    /// quit, 3 when it did not within a minute. The program ends only once the setup's window thread has ended too, so a run that leaves it going never ends:
+    /// the test waits on that.
     /// </summary>
+
     private static int RunSetup(string[] args)
     {
-        if (args.Length < 4) { Console.Error.WriteLine("Use: Sgc.Setup.Net48Run --setup <action> <display> installed|new [--fault <point>] [--end <point>] [--notice-fails] [--press] [--cancel-on-checking]"); return 2; }
+        if (args.Length < 4)
+        {
+            Console.Error.WriteLine("Use: Sgc.Setup.Net48Run --setup <action> <display> installed|new [--fault <point>] [--end <point>] [--hold plan|apply] [--plan-fails] [--notice-fails] [--press] [--cancel-then-go] [--cancel-on-checking]");
+            return 2;
+        }
         LaunchAction action = (LaunchAction)Enum.Parse(typeof(LaunchAction), args[1]);
         Display display = (Display)Enum.Parse(typeof(Display), args[2]);
         bool installed = args[3] == "installed";
-        string? fault = null, end = null;
-        bool noticeFails = false, press = false, cancelOnChecking = false;
+        string? fault = null, end = null, held = null;
+        bool noticeFails = false, press = false, cancelThenGo = false, cancelOnChecking = false, planFails = false;
         for (int i = 4; i < args.Length; i++)
         {
             if (args[i] == "--fault" && i + 1 < args.Length) { fault = args[++i]; }
             else if (args[i] == "--end" && i + 1 < args.Length) { end = args[++i]; }
+            else if (args[i] == "--hold" && i + 1 < args.Length) { held = args[++i]; }
+            else if (args[i] == "--plan-fails") { planFails = true; }
             else if (args[i] == "--notice-fails") { noticeFails = true; }
             else if (args[i] == "--press") { press = true; }
+            else if (args[i] == "--cancel-then-go") { cancelThenGo = true; }
             else if (args[i] == "--cancel-on-checking") { cancelOnChecking = true; }
             else { Console.Error.WriteLine("Unknown: " + args[i]); return 2; }
         }
-        using StandInEngine engine = new(installed);
+        using StandInEngine engine = new(installed) { PlanFails = planFails };
         using ManualResetEventSlim hold = new(false);
-        if (end == "working") { engine.ApplyHold = hold; }   // the job runs on until the session has ended
+        if (held == "plan") { engine.PlanHold = hold; } else if (held == "apply") { engine.ApplyHold = hold; }   // Burn goes on once the session has ended
         SetupApplication setup = new(SampleSetup.Facts, engine, new StandInCommand(action, display));
         int notices = 0;
         Dispatcher? window = null;
@@ -117,11 +127,23 @@ internal static class Program
             }
             if (point == end)
             {
-                // Windows ends the session: WPF answers it by shutting the application down, which closes every window over its Closing no
-                // the windows close as the dispatcher shuts down, after this returns: the job goes on once they have
-                Dispatcher.CurrentDispatcher.ShutdownFinished += (_, _) => hold.Set();
+                // Windows ends the session: WPF answers it by shutting the application down, which closes every window over its Closing no. Burn goes on only
+                // well after the window's thread has ended, so a setup that quit when its window closed would quit under the job, and be caught
+                Thread ended = Thread.CurrentThread;
+                Thread release = new(() =>
+                {
+                    _ = ended.Join(TimeSpan.FromSeconds(30));
+                    Thread.Sleep(500);
+                    hold.Set();
+                }) { IsBackground = true };
+                release.Start();
                 Application.Current.Shutdown();
                 return;
+            }
+            if (cancelThenGo && point == "ready")
+            {
+                setup.Press(SetupButton.Cancel);   // the person cancels, and Go is pressed after it (a second click as the window closes)
+                setup.Press(SetupButton.Go);
             }
             if (press && point == "ready") { setup.Press(SetupButton.Go); }   // the person says yes
         };
@@ -136,8 +158,8 @@ internal static class Program
         burn.Start();
         bool quit = engine.WaitForQuit(TimeSpan.FromMinutes(1));
         string apply = engine.Refused ? "refused" : engine.AppliedWith is null ? "none" : "handle";
-        Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "quit {0} plan {1} apply {2} notices {3}",
-            engine.QuitWith?.ToString(CultureInfo.InvariantCulture) ?? "none", engine.Planned?.ToString() ?? "none", apply, notices));
+        Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "quit {0} plan {1} apply {2} notices {3}{4}",
+            engine.QuitWith?.ToString(CultureInfo.InvariantCulture) ?? "none", engine.Planned?.ToString() ?? "none", apply, notices, engine.QuitUnderJob ? " under-job" : string.Empty));
         lock (engine.Log) { foreach (string line in engine.Log) { Console.Error.WriteLine(line); } }
         return quit ? 0 : 3;
     }

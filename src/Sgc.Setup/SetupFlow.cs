@@ -104,6 +104,9 @@ public static class SetupFlow
     /// <summary>Windows' code for an installer whose window could not be started (ERROR_INSTALL_UI_FAILURE): the run changed nothing (<see cref="GoesOnWithoutTheWindow"/>).</summary>
     public const int WindowFailed = 1621;
 
+    /// <summary>The status a run cancelled before Burn applied anything ends with: <see cref="Cancelled"/> as Burn gives it, an HRESULT (HRESULT_FROM_WIN32).</summary>
+    public const int CancelledStatus = unchecked((int)0x80070642);
+
     /// <summary>
     /// Whether a run the person can see goes on when the setup window could not be made: only a removal, so that Windows' list of installed apps can always take the
     /// app off. Any other job shows what it will do and waits for the person's yes, so without the window it changes nothing and ends with <see cref="WindowFailed"/>.
