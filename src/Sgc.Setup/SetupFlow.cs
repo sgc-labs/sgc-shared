@@ -121,6 +121,18 @@ public static class SetupFlow
     /// <param name="job">The job.</param>
     public static bool GoesOnWithoutTheWindow(SetupJob job) => job == SetupJob.Remove;
 
+    /// <summary>
+    /// Whether a product Burn found beside the setup's MSI is an earlier version that this install replaces, so the run is an update (<see cref="SetupDetection.OlderInstalled"/>).
+    /// Burn reports each installed product that the MSI's Upgrade table names (WiX's <c>msiengine.cpp</c>, <c>MsiEngineDetectPackage</c>): a row that is not detect-only
+    /// is a major upgrade, which <c>RemoveExistingProducts</c> removes inside the install (Microsoft Learn, "Upgrade table", "FindRelatedProducts action"). That is an
+    /// earlier version even when no earlier setup program is registered: one installed by another installer under an upgrade code the MSI takes over, or its MSI
+    /// alone. Windows Installer finds and removes only a product in the install's own context, and every setup of the family installs for the whole PC, so a
+    /// product installed for one person is not counted.
+    /// </summary>
+    /// <param name="operation">What Burn says the install does to the product.</param>
+    /// <param name="perMachine">Whether the product is installed for the whole PC.</param>
+    public static bool ReplacesEarlier(RelatedOperation operation, bool perMachine) => operation == RelatedOperation.MajorUpgrade && perMachine;
+
     /// <summary>The job a run does.</summary>
     /// <param name="found">What Burn found.</param>
     public static SetupJob JobFor(SetupDetection found)

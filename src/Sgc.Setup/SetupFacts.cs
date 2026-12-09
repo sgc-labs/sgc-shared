@@ -123,6 +123,7 @@ public sealed record SetupFacts(string AppName, Func<FrameworkElement> Mark, Set
     /// <summary>
     /// The upgrade codes of the app's earlier installers (another kind of installer, whose install this one cannot replace): while one of them has a product on the PC,
     /// the setup asks for it to be removed first (<see cref="SetupRefusal.RemoveEarlier"/>, <see cref="SetupWords.RemoveEarlier"/>). Empty for an app that had none.
+    /// An earlier installer whose product the app's MSI replaces through its Upgrade table is not listed here: that run is an update (<see cref="SetupFlow.ReplacesEarlier"/>).
     /// </summary>
     public IReadOnlyList<string> EarlierUpgradeCodes { get; init; } = [];
 }

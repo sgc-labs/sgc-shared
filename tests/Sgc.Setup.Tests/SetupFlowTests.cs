@@ -21,6 +21,21 @@ public sealed class SetupFlowTests
         Assert.Equal(SetupJob.Repair, SetupFlow.JobFor(Found(same: true, older: true)));   // this version is there: putting it right comes first
     }
 
+    // a product the MSI's Upgrade table replaces is an earlier version even with no earlier setup program registered (an app's earlier installer, under an
+    // upgrade code the MSI takes over): the run is an update. Only for the whole PC, the one context a per-machine install finds and removes
+    [Theory]
+    [InlineData(RelatedOperation.MajorUpgrade, true, true)]
+    [InlineData(RelatedOperation.MajorUpgrade, false, false)]
+    [InlineData(RelatedOperation.Downgrade, true, false)]   // a newer one, found by the detect-only row
+    [InlineData(RelatedOperation.None, true, false)]
+    [InlineData(RelatedOperation.MinorUpdate, true, false)]
+    [InlineData(RelatedOperation.Remove, true, false)]
+    public void AProductTheMsiReplacesForTheWholePcIsAnEarlierVersion(RelatedOperation operation, bool perMachine, bool earlier)
+    {
+        Assert.Equal(earlier, SetupFlow.ReplacesEarlier(operation, perMachine));
+        Assert.Equal(earlier ? SetupJob.Update : SetupJob.Install, SetupFlow.JobFor(Found(older: SetupFlow.ReplacesEarlier(operation, perMachine))));
+    }
+
     [Theory]
     [InlineData(LaunchAction.Uninstall)]
     [InlineData(LaunchAction.UnsafeUninstall)]

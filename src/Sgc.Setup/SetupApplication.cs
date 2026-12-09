@@ -317,6 +317,16 @@ public sealed class SetupApplication : BootstrapperApplication
     }
 
     /// <inheritdoc />
+    protected override void OnDetectRelatedMsiPackage(DetectRelatedMsiPackageEventArgs args)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+        base.OnDetectRelatedMsiPackage(args);
+        bool earlier = SetupFlow.ReplacesEarlier(args.Operation, args.PerMachine);
+        if (earlier) { _older = true; }
+        Log($"found {args.ProductCode} {args.Version} ({args.Operation}, {(args.PerMachine ? "for the whole PC" : "for one person")}){(earlier ? ": an earlier version this replaces" : "")}");
+    }
+
+    /// <inheritdoc />
     protected override void OnDetectComplete(DetectCompleteEventArgs args)
     {
         ArgumentNullException.ThrowIfNull(args);
