@@ -31,6 +31,7 @@ internal sealed class StandInEngine(bool installed) : IEngine, IDisposable
     public void Dispose()
     {
         _calls.CompleteAdding();
+        Accepted.Dispose();
         _quit.Dispose();
     }
 
@@ -122,6 +123,7 @@ internal sealed class StandInEngine(bool installed) : IEngine, IDisposable
         }
         AppliedWith = hwndParent;
         _ = Interlocked.Increment(ref _applying);
+        Accepted.Set();
         Later(s =>
         {
             // Burn asks at the start of the job, and at each progress report, whether to cancel: then it rolls back and ends with ERROR_CANCELLED
@@ -136,6 +138,9 @@ internal sealed class StandInEngine(bool installed) : IEngine, IDisposable
     }
 
     private int _applying;
+
+    /// <summary>Set once a job is accepted, so a test can act while it is known to be running.</summary>
+    public ManualResetEventSlim Accepted { get; } = new(false);
 
     /// <summary>When set, the job waits for it before it reports progress, as a long one does, so a test can act while it runs.</summary>
     public ManualResetEventSlim? ApplyHold { get; set; }

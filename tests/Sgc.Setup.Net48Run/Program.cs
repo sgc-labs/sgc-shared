@@ -137,6 +137,8 @@ internal static class Program
                     hold.Set();
                 }) { IsBackground = true };
                 release.Start();
+                // with the job held, the session ends while it runs: once Burn has accepted it (its plan needs nothing of this thread)
+                if (held == "apply") { _ = engine.Accepted.Wait(TimeSpan.FromSeconds(30)); }
                 Application.Current.Shutdown();
                 return;
             }
