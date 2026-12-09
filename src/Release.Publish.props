@@ -45,4 +45,15 @@
     </ItemGroup>
   </Target>
 
+  <!-- A setup program (src\Sgc.Setup) links WiX's WixToolset.BootstrapperApplicationApi.dll, which is under the Microsoft Reciprocal License. It stays a file
+       of its own beside the program, never merged into the one file, so the combination is the one the GPLv3 section 7 permission in every Sgc.Setup source
+       file covers (sgc-labs/PuddleJumper#109). mbanative.dll, its native half, is beside the program already as a native file. Programs without it are
+       unchanged. -->
+  <Target Name="SgcKeepWixApiBeside" AfterTargets="ComputeResolvedFilesToPublishList" Condition="'$(ReleasePublish)' == 'true'">
+    <ItemGroup>
+      <ResolvedFileToPublish Update="@(ResolvedFileToPublish)" ExcludeFromSingleFile="true"
+                             Condition="'%(Filename)%(Extension)' == 'WixToolset.BootstrapperApplicationApi.dll'" />
+    </ItemGroup>
+  </Target>
+
 </Project>

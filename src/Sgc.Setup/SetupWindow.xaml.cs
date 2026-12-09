@@ -45,6 +45,8 @@ public sealed partial class SetupWindow : Window
         ASecondary.Click += (_, _) => Press(_screen?.Secondary ?? SetupButton.None);
         ADanger.Click += (_, _) => Press(_screen?.Danger ?? SetupButton.None);
         Closing += OnClosing;
+        ScrollAccess.FitToScreen(this);   // never taller than the screen it is on (DESIGN_SYSTEM.md section 5): at large text the page scrolls and the footer stays in view
+        ScrollAccess.KeyboardReachable(AScroll, facts.AppName + " setup, scrolling text");   // and the keyboard can scroll it when there is something to scroll to
         Present(SetupScreens.For(SetupStep.Checking, SetupJob.Install, SetupRefusal.None, facts.Words));
     }
 

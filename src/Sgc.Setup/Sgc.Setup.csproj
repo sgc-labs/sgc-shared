@@ -13,7 +13,7 @@
 
   <ItemGroup>
     <!-- WiX's managed API for a setup window (WiX 7.0.1, the same release as the toolset that builds the setup .exe). It stays a file of its own beside the
-         setup program, never merged into it (the setup program's ExcludeFromSingleFile, Setup.targets). -->
+         setup program, never merged into it (SgcKeepWixApiBeside in ..\Release.Publish.props, which a setup program imports). -->
     <PackageReference Include="WixToolset.BootstrapperApplicationApi" Version="7.0.1" />
   </ItemGroup>
 
