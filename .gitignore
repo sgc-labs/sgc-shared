@@ -109,6 +109,13 @@ obj/
 !/tools/Invoke-AgyAudit.ps1
 !/tools/Test-ReleaseGate.ps1
 !/tools/Test-ReleaseHook.ps1
+# the installer lifecycle test and its record (sgc-labs/sgc-shared#69)
+!/tools/SgcLifecycle.psm1
+!/tools/Invoke-InstallerLifecycle.ps1
+!/tools/lifecycle/
+!/tools/lifecycle/**
+!/tests/Lifecycle.Tests.ps1
+!/tests/LifecycleTestSupport.ps1
 # independent audits: screenshots are made again for each run, and reports can describe weaknesses not fixed yet, so neither is committed
 /docs/audit/reports/
 /docs/audit/screenshots/

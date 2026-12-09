@@ -14,13 +14,18 @@ second audit.
 Three stages. Bump (a version change) and Build (a final release package is made) need the audit only: an installer can
 be tested only once it is built. Release (a tag, a GitHub release) needs the audit and the installer test. For -Stage
 Release, in a repository whose docs/audit/release-gate.json says it ships an installer, the newest lifecycle
-record covering the commit must also say that install, upgrade and uninstall passed (upgrade may be n/a only for a first
-release), and every file given with -Installer must have the SHA-256 that was tested.
+record covering the commit must also say PASS: install, repair, upgrade and uninstall passed (upgrade is n/a only when the
+app's docs/audit/lifecycle.json names no previous release), and every file given with -Installer must have the SHA-256 that
+was tested.
 
 The records are JSON files in <repo>/docs/audit/reports/ (git-ignored; this PC only), the main checkout's when this is a
-worktree. An audit record is written by Invoke-AgyAudit.ps1. A lifecycle record is written by the app's installer test:
-  { "kind": "lifecycle", "commit": "<full id>", "time": "<ISO 8601>", "install": "pass", "upgrade": "pass" | "n/a",
-    "uninstall": "pass", "windows": ["11", "10"], "installers": [ { "name": "<file>", "sha256": "<hex>" } ] }
+worktree. An audit record is written by Invoke-AgyAudit.ps1. A lifecycle record is written only by
+tools/Invoke-InstallerLifecycle.ps1 (docs/installer-lifecycle.md), beside the evidence folder it names:
+  { "kind": "lifecycle", "tool": "Invoke-InstallerLifecycle", "commit": "<full id>", "time": "<ISO 8601>", "verdict": "PASS",
+    "install": "pass", "repair": "pass", "upgrade": "pass" | "n/a", "uninstall": "pass", "windows": ["10", "11"],
+    "installers": [ { "name": "<file>", "sha256": "<hex>" } ], "evidence": "<folder>", "manifestSha256": "<hex>", "steps": [...] }
+The gate re-derives such a record from its evidence with tools/SgcLifecycle.psm1 (Test-LifecycleRecord) and refuses one that
+was written or changed by hand, or whose evidence, commit, config or version does not match it.
 
 docs/audit/release-gate.json (committed):
   { "versionFiles": ["Directory.Build.props"], "versionLine": "<regex a version line matches>", "installer": true }
@@ -157,10 +162,19 @@ if ($audit.verdict -eq 'PASS') {
 if ($Stage -eq 'Release' -and $config.installer -eq $true) {
     $life = $null
     foreach ($r in $records) { if ($r.kind -eq 'lifecycle' -and (Test-Covers ([string]$r.commit) $target)) { $life = $r; break } }
-    if (-not $life) { Write-Refusal "No installer test record covers ${short}: install, upgrade and uninstall must be run on the release installer first." }
+    if (-not $life) { Write-Refusal "No installer test record covers ${short}: run tools/Invoke-InstallerLifecycle.ps1 on the release installer first." }
     $lifeName = Split-Path -Leaf $life.File
-    if ($life.install -ne 'pass' -or $life.uninstall -ne 'pass' -or $life.upgrade -notin @('pass', 'n/a')) {
-        Write-Refusal "The newest installer test covering $short ($lifeName) says install $($life.install), upgrade $($life.upgrade), uninstall $($life.uninstall)."
+    # The record counts only as tools/Invoke-InstallerLifecycle.ps1 wrote it: re-derived from its evidence, for the commit's config.
+    $module = Join-Path $PSScriptRoot 'SgcLifecycle.psm1'
+    if (-not (Test-Path -LiteralPath $module)) { Write-Broken "$module is missing, so the installer test record cannot be checked." }
+    Import-Module $module -Force
+    # fails closed: a record the check cannot even read through is refused like a wrong one
+    $problems = try { @(Test-LifecycleRecord ([string]$life.File) $script:Root) } catch { @("it could not be checked ($($_.Exception.Message))") }
+    if ($problems.Count) {
+        Write-Refusal "The newest installer test record covering $short ($lifeName) is not what tools/Invoke-InstallerLifecycle.ps1 wrote from its evidence: $((@($problems | Select-Object -First 3)) -join '; ')$(if ($problems.Count -gt 3) { "; and $($problems.Count - 3) more" })."
+    }
+    if ($life.verdict -ne 'PASS' -or $life.install -ne 'pass' -or $life.repair -ne 'pass' -or $life.uninstall -ne 'pass' -or $life.upgrade -notin @('pass', 'n/a')) {
+        Write-Refusal "The newest installer test covering $short ($lifeName) says $($life.verdict): install $($life.install), repair $($life.repair), upgrade $($life.upgrade), uninstall $($life.uninstall)."
     }
     $tested = @($life.installers | ForEach-Object { ([string]$_.sha256).ToUpperInvariant() })
     foreach ($i in $Installer) {
@@ -168,8 +182,8 @@ if ($Stage -eq 'Release' -and $config.installer -eq $true) {
         $h = (Get-FileHash -LiteralPath $i -Algorithm SHA256).Hash.ToUpperInvariant()
         if ($tested -notcontains $h) { Write-Refusal "$(Split-Path -Leaf $i) is not the installer that was tested in $lifeName (its SHA-256 is not in the record)." }
     }
-    $upgradeNote = if ($life.upgrade -eq 'n/a') { ' (upgrade n/a: a first release)' } else { '' }
-    $auditSays += "; the installer test $lifeName passed install, upgrade and uninstall$upgradeNote"
+    $passed = if ($life.upgrade -eq 'n/a') { 'install, repair and uninstall (no previous release to upgrade from)' } else { 'install, repair, upgrade and uninstall' }
+    $auditSays += "; the installer test $lifeName passed $passed"
     if ($Installer.Count) { $auditSays += ", on these exact files" }
 }
 Write-Host "Release gate: PASS for $short ($Stage): $auditSays."

@@ -221,6 +221,15 @@ if (Test-Path -LiteralPath (Join-Path $repo 'tests\Test-PushGate.ps1')) {   # in
     $counts += "`nTest-PushGate.ps1: $last"
     foreach ($l in @($o | ForEach-Object { [string]$_ } | Where-Object { $_ -match '^\s*FAIL\s' } | Select-Object -First 20)) { '      ' + $l.Trim() }
 }
+if (Test-Path -LiteralPath (Join-Path $repo 'tests\Lifecycle.Tests.ps1')) {   # the installer lifecycle record and the gate's check of it (sgc-labs/sgc-shared#69)
+    $lifeTests = Join-Path $repo 'tests\Lifecycle.Tests.ps1'
+    $o = @(& (Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe') -NoProfile -ExecutionPolicy Bypass -Command "Import-Module Pester -MaximumVersion 4.99 -ErrorAction Stop; `$r = Invoke-Pester -Script '$lifeTests' -PassThru; 'Lifecycle: {0} passed, {1} failed' -f `$r.PassedCount, `$r.FailedCount; exit `$r.FailedCount" 2>&1 | ForEach-Object { [string]$_ })
+    $last = ($o | Where-Object { $_ -match '^Lifecycle: \d+ passed, \d+ failed' } | Select-Object -Last 1)
+    if (-not $last) { $last = 'did not run: ' + (($o | Select-Object -Last 3) -join ' ') }
+    Say ($LASTEXITCODE -eq 0 -and $last -match ', 0 failed') "Lifecycle.Tests.ps1: $($last -replace '^Lifecycle: ', '')"
+    $counts += "`nLifecycle.Tests.ps1: $($last -replace '^Lifecycle: ', '')"
+    foreach ($l in @($o | Where-Object { $_ -match '^\s*\[-\]' } | Select-Object -First 20)) { '      ' + $l.Trim() }
+}
 
 # 3. smoke runs
 # A program that crashed can still look running: Windows' error reporting holds it open for a while. Windows' Application log says whether

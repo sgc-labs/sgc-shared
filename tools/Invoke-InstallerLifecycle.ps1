@@ -1,0 +1,234 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 SGC Labs contributors
+<#
+.SYNOPSIS
+The installer test of a release (AGENTS.md section 7, sgc-labs/sgc-shared#69): runs one exact setup program through install,
+repair, update and removal in the family's test VMs, and writes the lifecycle record the release gate reads.
+
+.DESCRIPTION
+What it runs comes from the app's committed docs/audit/lifecycle.json at -Commit (which VMs, the setup's window and its
+buttons, the app's program, everything the app puts on a PC, and the last public release to update from); the version the
+installer must install comes from the version file committed at that commit. In each VM, by phase, each phase starting clean:
+
+  A  copy the installer in and check its SHA-256 inside the VM; check the VM is clean; install with the window; start the app;
+     repair with the window; remove with the window
+  B  install quietly; repair quietly; remove from Windows' Apps list (the window it opens)
+  C  install quietly; remove quietly (the Apps entry's own command, /quiet)
+  D  install the last public release; update it with the window; remove quietly                  (when lifecycle.json has previous)
+  E  install the last public release; update it quietly; remove from Windows' Apps list           (when lifecycle.json has previous)
+
+After every step the VM's state is taken: the Apps entries, the install and data folders, registry keys, Run values, the
+Package Cache, services, scheduled tasks, firewall rules, event sources, QoS policies, processes and the Windows Installer
+upgrade codes the app owns. A step passes only when its program ended by itself with 0 or 3010 and the state is what it should
+be: one Apps entry from the setup at the expected version and the app's program there after an install, a repair or an update
+(and nothing left of the previous release after an update), and nothing at all left after a removal. The app's processes are
+ended after each state is taken, so nothing shares from a VM.
+
+Everything the VMs wrote (the states, exit codes, the setup's own logs, every page of its window as a picture) is copied to
+<repo>/docs/audit/reports/<time>-lifecycle/ (the main checkout's, git-ignored), with run.json and manifest.json (the SHA-256 of
+every file), and the record beside it, <time>-lifecycle.json, is written from that evidence alone by tools/SgcLifecycle.psm1.
+The gate re-derives the record from the evidence with the same module and refuses one that does not match it, so a record is
+never written or changed by hand. A failed step makes the record FAIL; the record is written either way.
+
+In each VM it keeps UAC's two settings and the VM's reboot task as found, lets UAC elevate without a prompt for the run (the
+window steps are driven by UI Automation, which cannot reach a prompt on the secure desktop), and puts both back at the end. It
+leaves the app removed. The VMs are listed in tools/lifecycle/test-vms.json; each runs the family's guest agent (scripts put in
+C:\drop\sys run as SYSTEM, in C:\drop\user in the test account's session).
+
+Runs on the test PC, not elevated. Windows PowerShell 5.1 and PowerShell 7.
+Exit code: 0 the record says PASS, 1 it says FAIL, 2 the run could not be made (no record).
+
+.EXAMPLE
+powershell -NoProfile -ExecutionPolicy Bypass -File lib/sgc-shared/tools/Invoke-InstallerLifecycle.ps1 -Repo . -Installer artifacts/PuddleJumperSetup-0.9.0.exe
+#>
+param(
+    [Parameter(Mandatory)][string]$Repo,
+    [Parameter(Mandatory)][string]$Installer,
+    [string]$Commit = 'HEAD',
+    # the last public release, when it is already on this PC (its SHA-256 must be the one lifecycle.json names); otherwise it is downloaded
+    [string]$Previous = '',
+    # only these of the configured VMs (the record then says FAIL for the others: for trying the tool out, never for a release)
+    [string[]]$Vm = @(),
+    # where the evidence and the record go; by default the main checkout's docs/audit/reports
+    [string]$ReportsDir = ''
+)
+$ErrorActionPreference = 'Stop'
+Import-Module (Join-Path $PSScriptRoot 'SgcLifecycle.psm1') -Force
+$Vm = @($Vm | ForEach-Object { ([string]$_) -split '[;,]' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+function Stop-Run([string]$Why) { Write-Host "Installer lifecycle: could not be run. $Why"; exit 2 }
+function Say([string]$Text) { Write-Host ('{0:HH:mm:ss} {1}' -f (Get-Date), $Text) }
+
+# --- what is tested -------------------------------------------------------------------------------------------------------
+$top = @(& git -C $Repo rev-parse --show-toplevel 2>$null)
+if ($LASTEXITCODE -ne 0 -or -not $top.Count) { Stop-Run "$Repo is not a git repository." }
+$root = (Resolve-Path -LiteralPath $top[0].Trim()).ProviderPath
+$full = @(& git -C $root rev-parse --verify "$Commit^{commit}" 2>$null)
+if ($LASTEXITCODE -ne 0 -or -not $full.Count) { Stop-Run "$Commit is not a commit in $root." }
+$commitId = $full[0].Trim()
+$committed = Get-LifecycleCommittedConfig $root $commitId
+if ($committed -is [string]) { Stop-Run $committed }
+$config = $committed.Config
+if (-not (Test-Path -LiteralPath $Installer -PathType Leaf)) { Stop-Run "The installer $Installer does not exist." }
+$installerPath = (Resolve-Path -LiteralPath $Installer).ProviderPath
+$installerSha = Get-LifecycleSha256 $installerPath
+
+$prev = $null
+if ($config.PSObject.Properties.Name -contains 'previous' -and $null -ne $config.previous) {
+    $want = ([string]$config.previous.sha256).ToUpperInvariant()
+    if ($Previous) {
+        if (-not (Test-Path -LiteralPath $Previous -PathType Leaf)) { Stop-Run "The previous release $Previous does not exist." }
+        $prevPath = (Resolve-Path -LiteralPath $Previous).ProviderPath
+    } else {
+        $url = [string]$config.previous.url
+        if ($url -notmatch '^https://') { Stop-Run 'previous.url in docs/audit/lifecycle.json must be an https address.' }
+        $cache = Join-Path $env:LOCALAPPDATA "SGC Labs\lifecycle-cache\$want"
+        $prevPath = Join-Path $cache ([IO.Path]::GetFileName(([uri]$url).AbsolutePath))
+        if (-not (Test-Path -LiteralPath $prevPath)) {
+            New-Item -ItemType Directory -Force -Path $cache | Out-Null
+            Say "Downloading the previous release $url"
+            [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+            Invoke-WebRequest -Uri $url -OutFile "$prevPath.part" -UseBasicParsing
+            Move-Item -LiteralPath "$prevPath.part" -Destination $prevPath -Force
+        }
+    }
+    $prevSha = Get-LifecycleSha256 $prevPath
+    if ($prevSha -ne $want) { Stop-Run "The previous release $prevPath has SHA-256 $prevSha, not $want (docs/audit/lifecycle.json)." }
+    $prev = [pscustomobject]@{ path = $prevPath; name = [IO.Path]::GetFileName($prevPath); sha256 = $prevSha }
+}
+
+$table = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'lifecycle/test-vms.json') -Raw | ConvertFrom-Json).vms
+$configured = @($config.vms | ForEach-Object { [string]$_ })
+foreach ($n in $configured + $Vm) { if (-not @($table | Where-Object { $_.name -eq $n }).Count) { Stop-Run "$n is not a test VM in tools/lifecycle/test-vms.json." } }
+$toRun = @($configured | Where-Object { -not $Vm.Count -or $Vm -contains $_ })
+if (-not $toRun.Count) { Stop-Run 'No VM to run: -Vm names none of the VMs docs/audit/lifecycle.json lists.' }
+$allowed = (@($table | ForEach-Object { [string]$_.name }) -join ',')
+
+if (-not $ReportsDir) {
+    $common = @(& git -C $root rev-parse --path-format=absolute --git-common-dir 2>$null)
+    $main = if ($common.Count -and (Split-Path -Leaf $common[0].Trim()) -eq '.git') { Split-Path -Parent $common[0].Trim() } else { $root }
+    $ReportsDir = Join-Path $main 'docs/audit/reports'
+}
+New-Item -ItemType Directory -Force -Path $ReportsDir | Out-Null
+$stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+$evidence = Join-Path (Resolve-Path -LiteralPath $ReportsDir).ProviderPath "$stamp-lifecycle"
+New-Item -ItemType Directory -Path $evidence | Out-Null
+$runId = "$stamp-$($commitId.Substring(0, 9))"
+$utf8 = New-Object Text.UTF8Encoding $false
+$runInfo = [ordered]@{
+    tool = 'Invoke-InstallerLifecycle'; commit = $commitId; config = $committed.Text; expectedVersion = $committed.Version
+    installer = [ordered]@{ name = [IO.Path]::GetFileName($installerPath); sha256 = $installerSha }
+    previous = $(if ($prev) { [ordered]@{ name = $prev.name; sha256 = $prev.sha256 } } else { $null })
+    vms = @($toRun | ForEach-Object { [ordered]@{ name = $_ } })
+    started = (Get-Date).ToString('o'); finished = ''
+}
+Say "Testing $([IO.Path]::GetFileName($installerPath)) (SHA-256 $installerSha) for $($config.displayName) $($committed.Version) at $($commitId.Substring(0, 9)) in $($toRun -join ', ')."
+
+$plan = Get-LifecyclePlan $config
+$windowSeconds = if ($config.PSObject.Properties.Name -contains 'windowSeconds') { [int]$config.windowSeconds } else { 180 }
+$quietSeconds = if ($config.PSObject.Properties.Name -contains 'quietSeconds') { [int]$config.quietSeconds } else { 300 }
+
+# --- talking to a VM through its drop share and guest agent ------------------------------------------------------------------
+function Invoke-Guest($Machine, [string]$Drive, [ValidateSet('sys', 'user')][string]$Kind, [string]$Action, [string]$Step, [string]$Rules = '', [int]$Seconds = 120) {
+    $run = "C:\drop\lifecycle\$runId"
+    $q = { param($s) "'" + ([string]$s).Replace("'", "''") + "'" }
+    $code = "`$ErrorActionPreference = 'Stop'`r`n& $(& $q "$run\Lifecycle-Guest.ps1") -Action $(& $q $Action) -Run $(& $q $run) -Step $(& $q $Step) -Rules $(& $q $Rules) -Allowed $(& $q $allowed) -RebootTask $(& $q $Machine.rebootTask)`r`n"
+    $id = (Get-Date -Format 'yyyyMMdd-HHmmss-fff') + "-lifecycle-$Action"
+    # .NET does not know PowerShell drives: the share's own path
+    [IO.File]::WriteAllText((Get-PSDrive $Drive).Root + "\out\$id.part", $code, $utf8)
+    Move-Item -LiteralPath "${Drive}:\out\$id.part" -Destination "${Drive}:\$Kind\$id.ps1"
+    $done = "${Drive}:\out\$id.done.txt"; $until = (Get-Date).AddSeconds($Seconds + 120)
+    while (-not (Test-Path -LiteralPath $done)) {
+        if ((Get-Date) -ge $until) { throw "the VM's agent did not finish $Action ($Step) within $($Seconds + 120) s" }
+        Start-Sleep -Milliseconds 500
+    }
+    Start-Sleep -Milliseconds 200
+    $text = Get-Content -LiteralPath $done -Raw
+    Remove-Item -LiteralPath $done -Force -ErrorAction SilentlyContinue
+    $agent = Join-Path $script:VmEvidence 'agent'
+    New-Item -ItemType Directory -Force -Path $agent | Out-Null
+    [IO.File]::WriteAllText((Join-Path $agent "$id.txt"), [string]$text, $utf8)
+    $exit = if ([string]$text -match 'exit (-?\d+)\s*$') { [int]$Matches[1] } else { -1 }
+    if ($exit -ne 0) { Say "  $Action ($Step) in $($Machine.name): the guest script ended with $exit" }
+    return $exit
+}
+
+function Read-GuestState([string]$Drive, [string]$Step) {
+    $p = "${Drive}:\lifecycle\$runId\out\$Step.state.json"
+    if (-not (Test-Path -LiteralPath $p)) { return $null }
+    return (Get-Content -LiteralPath $p -Raw -Encoding UTF8 | ConvertFrom-Json)
+}
+
+# Makes the VM clean before a phase: a state is taken; if anything of the app is there, it is removed. Recorded, not judged.
+function Reset-Vm($Machine, [string]$Drive, [string]$Name) {
+    [void](Invoke-Guest $Machine $Drive 'sys' 'state' "$Name-check" '' 120)
+    $s = Read-GuestState $Drive "$Name-check"
+    if ($null -ne $s -and @(@($s.items) | Where-Object { $null -ne $_ }).Count -eq 0) { return }
+    Say "  $Name in $($Machine.name): removing what is left"
+    [void](Invoke-Guest $Machine $Drive 'sys' 'reset' $Name '' ($quietSeconds * 2))
+    [void](Invoke-Guest $Machine $Drive 'user' 'reset-user' "$Name-user" '' ($quietSeconds * 2))
+    [void](Invoke-Guest $Machine $Drive 'sys' 'state' "$Name-after" '' 120)
+}
+
+# --- each VM -------------------------------------------------------------------------------------------------------------------
+$runError = @()
+$i = 0
+foreach ($name in $toRun) {
+    $i++
+    $machine = @($table | Where-Object { $_.name -eq $name })[0]
+    $script:VmEvidence = Join-Path $evidence $name
+    New-Item -ItemType Directory -Force -Path $script:VmEvidence | Out-Null
+    $drive = "SGCL$i"
+    Say "$name ($($machine.address)), Windows $($machine.windows)"
+    $saved = Import-Clixml -LiteralPath ([string]$machine.credentialFile)
+    $cred = New-Object Management.Automation.PSCredential ([string]$machine.user), $saved.Password
+    try {
+        New-PSDrive -Name $drive -PSProvider FileSystem -Root "\\$($machine.address)\drop" -Credential $cred | Out-Null
+    } catch { $runError += "$name could not be reached: $($_.Exception.Message)"; Say "  $($runError[-1])"; continue }
+    $vmRun = "${drive}:\lifecycle\$runId"
+    try {
+        foreach ($d in @('sys', 'user', 'out')) { if (-not (Test-Path -LiteralPath "${drive}:\$d")) { throw "its drop share has no $d folder (is the guest agent set up?)" } }
+        New-Item -ItemType Directory -Force -Path "$vmRun\out\shots" | Out-Null
+        Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'lifecycle/Lifecycle-Guest.ps1') -Destination "$vmRun\Lifecycle-Guest.ps1"
+        [IO.File]::WriteAllText(((Get-PSDrive $drive).Root + "\lifecycle\$runId\config.json"), $committed.Text, $utf8)
+        $files = [ordered]@{ installer = $runInfo.installer.name; previous = $(if ($prev) { $prev.name } else { '' }) }
+        [IO.File]::WriteAllText(((Get-PSDrive $drive).Root + "\lifecycle\$runId\files.json"), ($files | ConvertTo-Json), $utf8)
+        Say '  copying the installer in'
+        Copy-Item -LiteralPath $installerPath -Destination "$vmRun\$($runInfo.installer.name)"
+        if ($prev) { Copy-Item -LiteralPath $prev.path -Destination "$vmRun\$($prev.name)" }
+
+        [void](Invoke-Guest $machine $drive 'sys' 'prepare' 'prepare' '' 120)
+        if (-not (Test-Path -LiteralPath "$vmRun\out\prepare.json")) { throw 'it could not be prepared' }
+        $phase = ''
+        foreach ($st in $plan) {
+            if ($st.Phase -ne $phase) {
+                $phase = $st.Phase
+                Reset-Vm $machine $drive "reset-$phase"
+            }
+            Say "  $($st.Id)"
+            $kind = if ($st.Action -in @('window-installer', 'window-apps', 'start-app')) { 'user' } elseif ($st.Action -eq 'previous-install' -and [string]$config.previous.session -eq 'user') { 'user' } else { 'sys' }
+            $limit = if ($kind -eq 'user' -and $st.Action -ne 'previous-install') { $windowSeconds } else { $quietSeconds }
+            if ($st.Action -ne 'state') { [void](Invoke-Guest $machine $drive $kind $st.Action $st.Id $st.Rules $limit) }
+            if ($st.Expect -notin @('hash', 'started')) { [void](Invoke-Guest $machine $drive 'sys' 'state' $st.Id '' 120) }
+        }
+        Reset-Vm $machine $drive 'reset-end'
+    } catch {
+        $runError += "$name stopped: $($_.Exception.Message)"
+        Say "  $($runError[-1])"
+    } finally {
+        try { [void](Invoke-Guest $machine $drive 'sys' 'restore' 'restore' '' 120) } catch { $runError += "$name was not put back as found: $($_.Exception.Message)"; Say "  $($runError[-1])" }
+        if (Test-Path -LiteralPath "$vmRun\out") { Copy-Item -Path "$vmRun\out\*" -Destination $script:VmEvidence -Recurse -Force }
+        Remove-Item -LiteralPath $vmRun -Recurse -Force -ErrorAction SilentlyContinue
+        Remove-PSDrive -Name $drive -Force -ErrorAction SilentlyContinue
+    }
+}
+
+$runInfo.finished = (Get-Date).ToString('o')
+$runInfo.problems = @($runError)
+[IO.File]::WriteAllText((Join-Path $evidence 'run.json'), (($runInfo | ConvertTo-Json -Depth 6) + "`n"), $utf8)
+$recordPath = New-LifecycleRecord $evidence
+$record = Get-Content -LiteralPath $recordPath -Raw | ConvertFrom-Json
+Say "Record: $recordPath"
+Say "Verdict: $($record.verdict) (install $($record.install), repair $($record.repair), upgrade $($record.upgrade), uninstall $($record.uninstall)); Windows $(@($record.windows) -join ', ')"
+foreach ($s in @($record.steps | Where-Object { $_.result -ne 'pass' })) { Say "  FAIL $($s.vm) $($s.step): $($s.why)" }
+foreach ($e in $runError) { Say "  $e" }
+if ($record.verdict -eq 'PASS') { exit 0 } else { exit 1 }

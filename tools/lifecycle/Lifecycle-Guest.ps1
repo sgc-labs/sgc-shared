@@ -1,0 +1,351 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 SGC Labs contributors
+<#
+Runs INSIDE a throwaway test VM only, put there by tools/Invoke-InstallerLifecycle.ps1 (sgc-labs/sgc-shared#69). One action per call;
+it writes what it saw to <Run>\out\ as JSON (and the setup's own logs and pictures), and the runner judges nothing here.
+
+  prepare           (as SYSTEM) checks this is a test VM; keeps UAC's two settings and the reboot task as found, in C:\drop\lifecycle-before.json,
+                    then lets UAC elevate without a prompt and turns the reboot task off for the run
+  restore           (as SYSTEM) puts both back as found
+  hash              (as SYSTEM) the SHA-256 of the installer, and of the previous release, as copied into the VM
+  state             (as SYSTEM) everything of the app on the PC (what docs/audit/lifecycle.json says it owns); then ends the app's processes
+  quiet-install, quiet-repair, quiet-remove, previous-install, reset   (as SYSTEM)
+  window-installer, window-apps, start-app, reset-user                  (in the signed-in person's session)
+
+Windows PowerShell 5.1 (what the VMs have).
+#>
+param(
+    [Parameter(Mandatory)][string]$Action,
+    [Parameter(Mandatory)][string]$Run,
+    [string]$Step = '',
+    [string]$Rules = '',
+    [string[]]$Allowed = @(),
+    [string]$RebootTask = ''
+)
+$ErrorActionPreference = 'Stop'
+$names = @($Allowed | ForEach-Object { ([string]$_) -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+if ($names -notcontains $env:COMPUTERNAME -or (Get-CimInstance Win32_ComputerSystem).Model -ne 'Virtual Machine') { throw 'Not a test VM.' }
+$out = Join-Path $Run 'out'
+New-Item -ItemType Directory -Force -Path $out | Out-Null
+$config = Get-Content -LiteralPath (Join-Path $Run 'config.json') -Raw | ConvertFrom-Json
+$files = Get-Content -LiteralPath (Join-Path $Run 'files.json') -Raw | ConvertFrom-Json
+$installer = Join-Path $Run ([string]$files.installer)
+$previous = if ($files.previous) { Join-Path $Run ([string]$files.previous) } else { '' }
+$windowSeconds = if ($config.PSObject.Properties.Name -contains 'windowSeconds') { [int]$config.windowSeconds } else { 180 }
+$quietSeconds = if ($config.PSObject.Properties.Name -contains 'quietSeconds') { [int]$config.quietSeconds } else { 300 }
+$utf8 = New-Object Text.UTF8Encoding $false
+function Save-Json([string]$Name, $Object) { [IO.File]::WriteAllText((Join-Path $out $Name), (($Object | ConvertTo-Json -Depth 8) + "`n"), $utf8) }
+function Get-Owns([string]$Name) { if ($null -ne $config.owns.PSObject.Properties[$Name]) { return $config.owns.$Name } return $null }
+$namePattern = [string](Get-Owns 'namePattern')
+$processPattern = [string](Get-Owns 'processPathPattern')
+$setupPattern = [string]$config.setupProcess
+$uninstallRoots = @('HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall')
+
+# Names only: in the person's session the service accounts' hives (S-1-5-18, -19, -20) cannot be opened, so Get-ChildItem fails there.
+function Get-UserSids { @([Microsoft.Win32.Registry]::Users.GetSubKeyNames() | Where-Object { $_ -match '^S-1-5-21-[\d-]+$' }) }
+
+function Get-AppsEntries {
+    $roots = @($uninstallRoots) + @(Get-UserSids | ForEach-Object { "Registry::HKEY_USERS\$_\Software\Microsoft\Windows\CurrentVersion\Uninstall" })
+    foreach ($r in $roots) {
+        foreach ($k in @(Get-ChildItem -LiteralPath $r -ErrorAction SilentlyContinue)) {
+            $p = Get-ItemProperty -LiteralPath $k.PSPath -ErrorAction SilentlyContinue
+            if (-not $p -or -not ($p.PSObject.Properties.Name -contains 'DisplayName')) { continue }
+            $n = [string]$p.DisplayName
+            if ($n -ne [string]$config.displayName -and -not ($namePattern -and $n -match $namePattern)) { continue }
+            $has = { param($x) $p.PSObject.Properties.Name -contains $x }
+            [pscustomobject]@{
+                name = $n; version = $(if (& $has 'DisplayVersion') { [string]$p.DisplayVersion } else { '' })
+                systemComponent = [bool]((& $has 'SystemComponent') -and [int]$p.SystemComponent -eq 1)
+                bundle = [bool](& $has 'BundleCachePath'); key = $k.Name; id = $k.PSChildName
+                uninstall = $(if (& $has 'UninstallString') { [string]$p.UninstallString } else { '' })
+            }
+        }
+    }
+}
+
+# An MSI upgrade code as Windows Installer keeps it in the registry ("packed": each part reversed).
+function ConvertTo-Packed([string]$Guid) {
+    $g = $Guid.Trim('{}').Replace('-', '').ToUpperInvariant()
+    $rev = { param($s) -join ($s.ToCharArray()[($s.Length - 1)..0]) }
+    $o = (& $rev $g.Substring(0, 8)) + (& $rev $g.Substring(8, 4)) + (& $rev $g.Substring(12, 4))
+    for ($i = 16; $i -lt 32; $i += 2) { $o += $g.Substring($i + 1, 1) + $g.Substring($i, 1) }
+    return $o
+}
+
+function Get-UpgradeCodes {
+    $codes = @(@(Get-Owns 'upgradeCodes') | Where-Object { $_ })
+    if ($config.PSObject.Properties.Name -contains 'previous' -and $config.previous) { $codes += [string]$config.previous.upgradeCode }
+    $wi = New-Object -ComObject WindowsInstaller.Installer
+    foreach ($c in ($codes | Select-Object -Unique)) {
+        $packed = ConvertTo-Packed $c
+        $where = @()
+        if (Test-Path -LiteralPath "HKLM:\SOFTWARE\Classes\Installer\UpgradeCodes\$packed") { $where += 'machine' }
+        foreach ($sid in Get-UserSids) { if (Test-Path -LiteralPath "Registry::HKEY_USERS\$sid\Software\Microsoft\Installer\UpgradeCodes\$packed") { $where += $sid } }
+        $products = @(@($wi.RelatedProducts($c)) | ForEach-Object { "$_ $($wi.ProductInfo($_, 'VersionString'))" })
+        [pscustomobject]@{ code = $c.ToUpperInvariant(); registered = [bool]($where.Count -or $products.Count); where = $where; products = $products }
+    }
+}
+
+function Get-AppProcesses {
+    @(Get-Process -ErrorAction SilentlyContinue | Where-Object {
+            $path = try { [string]$_.Path } catch { '' }
+            ($processPattern -and ($path -match $processPattern -or $_.Name -match $processPattern)) -and $path -notlike "$Run*"
+        })
+}
+function Stop-Setups { @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Name -match $setupPattern }) | ForEach-Object { Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue; "$($_.Name)($($_.Id))" } }
+
+function Get-State {
+    $items = New-Object System.Collections.Generic.List[object]
+    $add = { param($kind, $name) $items.Add([pscustomobject]@{ kind = $kind; name = [string]$name }) }
+    foreach ($p in @(Get-Owns 'paths')) { if ($p -and (Test-Path -LiteralPath ([Environment]::ExpandEnvironmentVariables($p)))) { & $add 'path' $p } }
+    $profiles = @(Get-ChildItem C:\Users -Directory -Force -ErrorAction SilentlyContinue | Where-Object { $_.Name -notin 'Public', 'Default', 'Default User', 'All Users' })
+    foreach ($u in $profiles) { foreach ($rel in @(Get-Owns 'userPaths')) { if ($rel -and (Test-Path -LiteralPath (Join-Path $u.FullName $rel))) { & $add 'userPath' (Join-Path $u.FullName $rel) } } }
+    foreach ($k in @(Get-Owns 'registry')) { if ($k -and (Test-Path -LiteralPath "Registry::$k")) { & $add 'registry' $k } }
+    $sids = Get-UserSids
+    foreach ($sid in $sids) { foreach ($k in @(Get-Owns 'userRegistry')) { if ($k -and (Test-Path -LiteralPath "Registry::HKEY_USERS\$sid\$k")) { & $add 'userRegistry' "HKU\$sid\$k" } } }
+    $runPattern = [string](Get-Owns 'runValuePattern')
+    if ($runPattern) {
+        $runKeys = @('HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run') + @($sids | ForEach-Object { "Registry::HKEY_USERS\$_\Software\Microsoft\Windows\CurrentVersion\Run" })
+        foreach ($rk in $runKeys) {
+            $v = Get-ItemProperty -LiteralPath $rk -ErrorAction SilentlyContinue
+            if ($v) { $v.PSObject.Properties | Where-Object { $_.Name -notlike 'PS*' -and ($_.Name -match $runPattern -or "$($_.Value)" -match $runPattern) } | ForEach-Object { & $add 'runValue' "$rk $($_.Name)" } }
+        }
+    }
+    $apps = @(Get-AppsEntries)
+    foreach ($a in $apps) { & $add 'appsEntry' "$($a.name) $($a.version) $($a.key)" }
+    $pc = [string](Get-Owns 'packageCachePattern')
+    if ($pc) {
+        foreach ($d in @(Get-ChildItem 'C:\ProgramData\Package Cache' -Directory -ErrorAction SilentlyContinue)) {
+            if (@(Get-ChildItem -LiteralPath $d.FullName -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -match $pc }).Count) { & $add 'packageCache' $d.FullName }
+        }
+    }
+    if ($namePattern) {
+        foreach ($s in @(Get-CimInstance Win32_Service | Where-Object { $_.Name -match $namePattern -or $_.DisplayName -match $namePattern -or ($processPattern -and [string]$_.PathName -match $processPattern) })) { & $add 'service' $s.Name }
+        foreach ($t in @(Get-ScheduledTask -ErrorAction SilentlyContinue | Where-Object { $_.TaskName -match $namePattern })) { & $add 'task' "$($t.TaskPath)$($t.TaskName)" }
+        foreach ($f in @(Get-NetFirewallRule -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -match $namePattern -or $_.Group -match $namePattern })) { & $add 'firewall' $f.DisplayName }
+        foreach ($e in @(Get-ChildItem HKLM:\SYSTEM\CurrentControlSet\Services\EventLog -Recurse -ErrorAction SilentlyContinue | Where-Object { $_.PSChildName -match $namePattern })) { & $add 'eventSource' $e.Name }
+        foreach ($q in @(Get-NetQosPolicy -PolicyStore ActiveStore -ErrorAction SilentlyContinue | Where-Object { $_.Name -match $namePattern })) { & $add 'qos' $q.Name }
+    }
+    $procs = @(Get-AppProcesses)
+    foreach ($p in $procs) { & $add 'process' "$($p.Name)($($p.Id))" }
+    $codes = @(Get-UpgradeCodes)
+    foreach ($c in $codes) { if ($c.registered) { & $add 'upgradeCode' "$($c.code) $($c.products -join ', ')" } }
+    $stopped = @($procs | ForEach-Object { Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue; "$($_.Name)($($_.Id))" })
+    [pscustomobject]@{
+        computer = $env:COMPUTERNAME; time = (Get-Date).ToString('o'); items = $items.ToArray(); appsEntries = $apps; upgradeCodes = $codes
+        program = [bool](Test-Path -LiteralPath ([string]$config.app.program)); stopped = $stopped
+    }
+}
+
+function Get-BundleUninstall {
+    $e = @(Get-AppsEntries | Where-Object { $_.name -eq [string]$config.displayName -and $_.bundle -and -not $_.systemComponent -and $_.uninstall }) | Select-Object -First 1
+    if (-not $e) { return $null }
+    $cmd = $e.uninstall.Trim()
+    if ($cmd.StartsWith('"')) { $end = $cmd.IndexOf('"', 1); $exe = $cmd.Substring(1, $end - 1); $rest = $cmd.Substring($end + 1).Trim() }
+    else { $sp = $cmd.IndexOf(' '); if ($sp -lt 0) { $exe = $cmd; $rest = '' } else { $exe = $cmd.Substring(0, $sp); $rest = $cmd.Substring($sp + 1).Trim() } }
+    return [pscustomobject]@{ exe = $exe; args = $rest; command = $cmd }
+}
+
+# Starts a program and waits for it within a time limit; a program still running then is ended, with every setup process.
+# -Elevate (in the person's session): through UAC, which prepare set to elevate without a prompt.
+function Invoke-Waited([string]$Exe, [string]$Arguments, [int]$Seconds, [switch]$Elevate) {
+    $t0 = Get-Date
+    $sp = @{ FilePath = $Exe; ArgumentList = $Arguments; PassThru = $true }
+    if ($Elevate) { $sp.Verb = 'RunAs' }
+    $p = Start-Process @sp
+    $null = $p.Handle
+    $done = $p.WaitForExit($Seconds * 1000)
+    $r = [ordered]@{ command = "`"$Exe`" $Arguments"; exitCode = $null; timedOut = -not $done; seconds = [math]::Round(((Get-Date) - $t0).TotalSeconds, 1); ended = @() }
+    if ($done) { $p.WaitForExit(); $r.exitCode = $p.ExitCode } else { try { $p.Kill() } catch { }; $r.ended = @(Stop-Setups) }
+    return $r
+}
+
+function Save-Run([hashtable]$Extra) {
+    $o = [ordered]@{ computer = $env:COMPUTERNAME; step = $Step; action = $Action; time = (Get-Date).ToString('o') }
+    foreach ($k in $Extra.Keys) { $o[$k] = $Extra[$k] }
+    Save-Json "$Step.run.json" ([pscustomobject]$o)
+}
+
+# The window driver (the person's session): presses the setup window's buttons by rule ('AutomationId=regex', once each), notes
+# each new page and every Windows message it shows, and takes a picture of each. Ends the setup if it is still running after the limit.
+function Invoke-Window([string]$Exe, [string]$Arguments, [string[]]$RuleList, [int]$Seconds) {
+    Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing, System.Windows.Forms
+    if (-not ('SgcLife.N' -as [type])) {
+        Add-Type -Namespace SgcLife -Name N -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetProcessDPIAware(); [DllImport("user32.dll")] public static extern int GetSystemMetrics(int i);'
+    }
+    [void][SgcLife.N]::SetProcessDPIAware()
+    $AE = [Windows.Automation.AutomationElement]; $T = [Windows.Automation.Condition]::TrueCondition
+    $shots = Join-Path $out 'shots'; New-Item -ItemType Directory -Force -Path $shots | Out-Null
+    $log = New-Object System.Collections.Generic.List[string]
+    $t0 = Get-Date
+    $say = { param($t) $log.Add(('{0,6:0.0}s {1}' -f ((Get-Date) - $t0).TotalSeconds, $t)) }
+    $script:shot = 0
+    $picture = {
+        param($what)
+        $script:shot++
+        $w = [SgcLife.N]::GetSystemMetrics(0); $h = [SgcLife.N]::GetSystemMetrics(1)
+        $b = New-Object Drawing.Bitmap $w, $h; $g = [Drawing.Graphics]::FromImage($b)
+        $f = ("$Step-{0:00}-$what.png" -f $script:shot) -replace '[^A-Za-z0-9.-]', '_'
+        try { $g.CopyFromScreen(0, 0, 0, 0, $b.Size); $b.Save((Join-Path $shots $f)); & $say "picture shots/$f" } catch { & $say "no picture: $($_.Exception.Message)" } finally { $g.Dispose(); $b.Dispose() }
+    }
+    $p = Start-Process -FilePath $Exe -ArgumentList $Arguments -PassThru
+    $null = $p.Handle
+    & $say "started `"$Exe`" $Arguments"
+    $seen = @{}; $pressed = New-Object System.Collections.Generic.List[string]; $next = 0; $until = $t0.AddSeconds($Seconds)
+    while (-not $p.HasExited -and (Get-Date) -lt $until) {
+        $ids = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Name -match $setupPattern } | ForEach-Object Id)
+        foreach ($w in $AE::RootElement.FindAll('Children', $T)) {
+            try {
+                $wc = $w.Current; if ($ids -notcontains $wc.ProcessId) { continue }
+                $all = @($w.FindAll('Descendants', $T))
+                $btns = @($all | Where-Object { $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Button' -and -not $_.Current.IsOffscreen })
+                $txt = (@($all | Where-Object { $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Text' -and -not $_.Current.IsOffscreen } | ForEach-Object { $_.Current.Name } | Where-Object { $_ } | Select-Object -First 8)) -join ' / '
+                $vis = (@($btns | ForEach-Object { "$($_.Current.AutomationId):$($_.Current.Name)$(if (-not $_.Current.IsEnabled) { '[off]' })" })) -join ' | '
+                $k = "$($wc.ClassName)|$($wc.Name)|$txt|$vis"
+                if (-not $seen[$k]) {
+                    $seen[$k] = 1
+                    $kind = if ($wc.ClassName -eq '#32770') { 'WINDOWS MESSAGE' } else { 'PAGE' }
+                    & $say "$kind '$($wc.Name)' text '$txt' buttons '$vis'"
+                    Start-Sleep -Milliseconds 700; & $picture ($(if ($kind -eq 'PAGE') { 'page' } else { 'message' }))
+                }
+                if ($wc.ClassName -eq '#32770') { continue }   # a Windows message is noted, never answered: the step then ends by its time limit
+                # The rules are pressed in their order, one each: the next only once the one before it was pressed.
+                if ($next -lt $RuleList.Count) {
+                    $r = $RuleList[$next]
+                    $id, $re = $r -split '=', 2
+                    $b = $btns | Where-Object { $_.Current.AutomationId -eq $id } | Select-Object -First 1
+                    if ($b -and $b.Current.IsEnabled -and $b.Current.Name -match $re) {
+                        $next++; $pressed.Add("$id '$($b.Current.Name)'"); Start-Sleep -Milliseconds 500
+                        $ip = $b.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern)
+                        $ps = [PowerShell]::Create(); [void]$ps.AddScript({ param($i) $i.Invoke() }).AddArgument($ip); [void]$ps.BeginInvoke()
+                        & $say "pressed $id '$($b.Current.Name)'"
+                    }
+                }
+            } catch { }
+        }
+        Start-Sleep -Milliseconds 250
+    }
+    $r = [ordered]@{ command = "`"$Exe`" $Arguments"; exitCode = $null; timedOut = -not $p.HasExited; seconds = [math]::Round(((Get-Date) - $t0).TotalSeconds, 1); ended = @() }
+    if ($p.HasExited) { $p.WaitForExit(); $r.exitCode = $p.ExitCode; & $say "ended with exit code $($p.ExitCode)" }
+    else { & $picture 'still-running'; try { $p.Kill() } catch { }; $r.ended = @(Stop-Setups); & $say "still running after $Seconds s: ended" }
+    $r.window = $log.ToArray()
+    $r.pressed = $pressed.ToArray()
+    return $r
+}
+
+$logPath = Join-Path $out "$Step.log"
+$ruleList = @()
+if ($Rules) { $ruleList = @($config.window.$Rules) }
+switch ($Action) {
+    'prepare' {
+        $keep = 'C:\drop\lifecycle-before.json'
+        $sys = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System'
+        if (-not (Test-Path -LiteralPath $keep)) {
+            $k = Get-ItemProperty -LiteralPath $sys
+            $task = if ($RebootTask) { Get-ScheduledTask -TaskName $RebootTask -ErrorAction SilentlyContinue } else { $null }
+            [IO.File]::WriteAllText($keep, (([ordered]@{ consent = [int]$k.ConsentPromptBehaviorAdmin; secureDesktop = [int]$k.PromptOnSecureDesktop; rebootTask = $RebootTask; rebootTaskEnabled = $(if ($task) { [string]$task.State -ne 'Disabled' } else { $null }) }) | ConvertTo-Json), $utf8)
+        }
+        Set-ItemProperty -LiteralPath $sys -Name ConsentPromptBehaviorAdmin -Value 0
+        Set-ItemProperty -LiteralPath $sys -Name PromptOnSecureDesktop -Value 0
+        if ($RebootTask -and (Get-ScheduledTask -TaskName $RebootTask -ErrorAction SilentlyContinue)) { Disable-ScheduledTask -TaskName $RebootTask | Out-Null }
+        $os = Get-CimInstance Win32_OperatingSystem
+        $build = [int]$os.BuildNumber
+        $ndp = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full' -ErrorAction SilentlyContinue
+        Save-Json 'prepare.json' ([pscustomobject]@{
+                computer = $env:COMPUTERNAME; time = (Get-Date).ToString('o'); windows = $(if ($build -ge 22000) { '11' } else { '10' })
+                caption = [string]$os.Caption; build = $build; version = [string]$os.Version
+                netFrameworkRelease = $(if ($ndp) { [int]$ndp.Release } else { 0 }); kept = (Get-Content -LiteralPath $keep -Raw | ConvertFrom-Json)
+            })
+        'prepared'
+    }
+    'restore' {
+        $keep = 'C:\drop\lifecycle-before.json'
+        if (Test-Path -LiteralPath $keep) {
+            $b = Get-Content -LiteralPath $keep -Raw | ConvertFrom-Json
+            $sys = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System'
+            Set-ItemProperty -LiteralPath $sys -Name ConsentPromptBehaviorAdmin -Value ([int]$b.consent)
+            Set-ItemProperty -LiteralPath $sys -Name PromptOnSecureDesktop -Value ([int]$b.secureDesktop)
+            if ($b.rebootTask -and $b.rebootTaskEnabled -eq $true) { Enable-ScheduledTask -TaskName ([string]$b.rebootTask) | Out-Null }
+            Remove-Item -LiteralPath $keep -Force
+            Save-Json 'restore.json' ([pscustomobject]@{ computer = $env:COMPUTERNAME; time = (Get-Date).ToString('o'); restored = $b })
+        }
+        'restored'
+    }
+    'hash' {
+        $h = [ordered]@{ installer = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash }
+        if ($previous) { $h.previous = (Get-FileHash -LiteralPath $previous -Algorithm SHA256).Hash }
+        Save-Run $h; 'hashed'
+    }
+    'state' { Save-Json "$Step.state.json" (Get-State); 'state taken' }
+    'quiet-install' { Save-Run (Invoke-Waited $installer "/quiet /norestart /log `"$logPath`"" $quietSeconds); 'done' }
+    'quiet-repair' { Save-Run (Invoke-Waited $installer "/repair /quiet /norestart /log `"$logPath`"" $quietSeconds); 'done' }
+    'quiet-remove' {
+        $u = Get-BundleUninstall
+        if (-not $u) { Save-Run @{ exitCode = $null; timedOut = $false; seconds = 0; error = "no Apps entry for $($config.displayName) from a setup program" } }
+        else { Save-Run (Invoke-Waited $u.exe "/uninstall /quiet /norestart /log `"$logPath`"" $quietSeconds) }
+        'done'
+    }
+    'previous-install' {
+        $elevate = -not ([Security.Principal.WindowsIdentity]::GetCurrent().IsSystem)
+        if ([string]$config.previous.kind -eq 'msi') { Save-Run (Invoke-Waited "$env:SystemRoot\System32\msiexec.exe" "/i `"$previous`" /qn /norestart /l*v `"$logPath`"" $quietSeconds -Elevate:$elevate) }
+        else { Save-Run (Invoke-Waited $previous "/quiet /norestart /log `"$logPath`"" $quietSeconds -Elevate:$elevate) }
+        'done'
+    }
+    'window-installer' { Save-Run (Invoke-Window $installer "/log `"$logPath`"" $ruleList $windowSeconds); 'done' }
+    'window-apps' {
+        $u = Get-BundleUninstall
+        if (-not $u) { Save-Run @{ exitCode = $null; timedOut = $false; seconds = 0; error = "no Apps entry for $($config.displayName) from a setup program"; window = @() } }
+        else { Save-Run (Invoke-Window $u.exe "$($u.args) /log `"$logPath`"" $ruleList $windowSeconds) }
+        'done'
+    }
+    'start-app' {
+        $exe = [string]$config.app.program
+        $wait = if ($config.app.PSObject.Properties.Name -contains 'startSeconds') { [int]$config.app.startSeconds } else { 10 }
+        if (-not (Test-Path -LiteralPath $exe)) { Save-Run @{ alive = $false; exitCode = $null; seconds = 0; error = "$exe is not there" } }
+        else {
+            $p = Start-Process -FilePath $exe -PassThru; $null = $p.Handle
+            Start-Sleep -Seconds $wait
+            $alive = -not $p.HasExited
+            $title = try { $p.Refresh(); [string]$p.MainWindowTitle } catch { '' }
+            Save-Run @{ alive = $alive; exitCode = $(if ($alive) { $null } else { $p.ExitCode }); seconds = $wait; mainWindowTitle = $title }
+            @(Get-AppProcesses) | ForEach-Object { Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue }
+        }
+        'done'
+    }
+    'reset' {
+        # Removes what an earlier failure left: the setup's own quiet removal, then every MSI product of the app's upgrade codes.
+        $did = @()
+        $did += @(Stop-Setups | ForEach-Object { "ended $_" })
+        @(Get-AppProcesses) | ForEach-Object { Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue; $did += "ended $($_.Name)" }
+        $u = Get-BundleUninstall
+        if ($u) { $r = Invoke-Waited $u.exe "/uninstall /quiet /norestart /log `"$logPath`"" $quietSeconds; $did += "setup removal: exit $($r.exitCode)$(if ($r.timedOut) { ' (timed out)' })" }
+        $wi = New-Object -ComObject WindowsInstaller.Installer
+        foreach ($c in @(Get-UpgradeCodes)) {
+            foreach ($pc in @($wi.RelatedProducts($c.code))) {
+                $r = Invoke-Waited "$env:SystemRoot\System32\msiexec.exe" "/x $pc /qn /norestart" $quietSeconds
+                $did += "msiexec /x $pc ($($c.code)): exit $($r.exitCode)"
+            }
+        }
+        # an MSI of the app's name from an older build, under an upgrade code no longer listed
+        foreach ($e in @(Get-AppsEntries | Where-Object { -not $_.bundle -and $_.id -match '^\{[0-9A-Fa-f-]{36}\}$' })) {
+            $pc = $e.id
+            $r = Invoke-Waited "$env:SystemRoot\System32\msiexec.exe" "/x $pc /qn /norestart" $quietSeconds
+            $did += "msiexec /x $pc ($($e.name) $($e.version)): exit $($r.exitCode)"
+        }
+        Save-Run @{ did = $did }
+        'done'
+    }
+    'reset-user' {
+        $did = @()
+        $wi = New-Object -ComObject WindowsInstaller.Installer
+        foreach ($c in @(Get-UpgradeCodes)) {
+            foreach ($pc in @($wi.RelatedProducts($c.code))) {
+                $r = Invoke-Waited "$env:SystemRoot\System32\msiexec.exe" "/x $pc /qn /norestart" $quietSeconds -Elevate
+                $did += "msiexec /x $pc ($($c.code)): exit $($r.exitCode)"
+            }
+        }
+        Save-Run @{ did = $did }
+        'done'
+    }
+    default { throw "Unknown action $Action." }
+}

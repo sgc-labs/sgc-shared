@@ -16,6 +16,6 @@ Run the pre-release gate for `$ARGUMENTS` on this repository, exactly as `AGENTS
    - the report's path;
    - each finding and what was done about it;
    - what changed;
-   - for an app, whether the installer lifecycle record exists for the exact installer to be published.
+   - for an app, whether the installer lifecycle record exists for the exact installer to be published (made by `<sgc-shared>/tools/Invoke-InstallerLifecycle.ps1 -Repo . -Installer <file>` in the test VMs; `docs/installer-lifecycle.md`).
 
 Then confirm the gate passes: `powershell -NoProfile -File <sgc-shared>/tools/Test-ReleaseGate.ps1 -Repo . -Stage Release` (with `-Installer <file>` for an app). Never tag, publish, bump or build a final package before it says PASS. Never write or edit an audit or lifecycle record by hand.

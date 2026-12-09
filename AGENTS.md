@@ -63,7 +63,7 @@ Before a version bump, a final release build, a tag, a GitHub release (draft or 
 3. Commit, then run `tools/Invoke-AgyAudit.ps1 -Repo <repo> -Release`: on a clean tree, the whole repository, the family mounted beside it, no added explanation.
 4. Fix every `BLOCKER` and `MAJOR`, audit again (within the two-cycle cap), and present the final verdict, the report's path and a short summary of what changed.
 
-An app's release also needs its installer test: install, upgrade and uninstall passed in the test virtual machines on the exact installer that will be published, recorded as a lifecycle record in `docs/audit/reports/`.
+An app's release also needs its installer test: install, repair, upgrade and uninstall passed in the test virtual machines on the exact installer that will be published, recorded as a lifecycle record in `docs/audit/reports/`. Only `tools/Invoke-InstallerLifecycle.ps1` writes that record, from the VMs' evidence (`docs/installer-lifecycle.md`); the app's `docs/audit/lifecycle.json` says what it tests.
 
 **Never** bump, build a final package, tag, publish or call a release ready while a `BLOCKER` or `MAJOR` is open. Disagreeing with a finding means stopping and putting both sides to the Product Owner, never skipping it.
 

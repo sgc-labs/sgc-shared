@@ -1,0 +1,300 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 SGC Labs contributors
+<#
+The installer lifecycle record (AGENTS.md section 7, sgc-labs/sgc-shared#69): the plan of a run, the judge of each step, the
+outcome, the evidence manifest, the record, and the check the release gate makes of a record. No VM access here: the runs are
+made by tools/Invoke-InstallerLifecycle.ps1, which writes its evidence and then calls New-LifecycleRecord. The record is a pure
+function of that evidence, so the gate (tools/Test-ReleaseGate.ps1) re-derives it with the same functions and refuses a record
+that does not match. This guards against mistakes and shortcuts (a record written by hand, edited, made for another commit,
+another config or another file); it cannot stop someone who fabricates the evidence on purpose.
+Windows PowerShell 5.1 and PowerShell 7.
+#>
+Set-StrictMode -Version 2.0
+
+$script:ToolName = 'Invoke-InstallerLifecycle'
+$script:RecordFormat = 1
+$script:GoodExit = @(0, 3010)
+
+# A file as committed at a commit, or $null. Lines joined with LF, trailing white space dropped, so both sides of a compare read it alike.
+function Get-LifecycleCommittedFile([string]$Root, [string]$Commit, [string]$Path) {
+    $out = @(& git -C $Root show "${Commit}:$($Path.Replace('\', '/'))" 2>$null | ForEach-Object { [string]$_ })
+    if ($LASTEXITCODE -ne 0) { return $null }
+    return (($out -join "`n").TrimEnd())
+}
+
+# The committed config of a commit and the version it builds: @{ Text; Config; Version } or a string that says what is wrong.
+function Get-LifecycleCommittedConfig([string]$Root, [string]$Commit) {
+    $text = Get-LifecycleCommittedFile $Root $Commit 'docs/audit/lifecycle.json'
+    if ($null -eq $text) { return "docs/audit/lifecycle.json is not committed at $Commit" }
+    try { $config = $text | ConvertFrom-Json } catch { return "docs/audit/lifecycle.json at $Commit is not valid JSON: $($_.Exception.Message)" }
+    foreach ($k in @('displayName', 'version', 'vms', 'setupProcess', 'window', 'app', 'owns')) {
+        if (-not ($config.PSObject.Properties.Name -contains $k)) { return "docs/audit/lifecycle.json at $Commit has no $k" }
+    }
+    $vf = Get-LifecycleCommittedFile $Root $Commit ([string]$config.version.file)
+    if ($null -eq $vf) { return "the version file $($config.version.file) is not committed at $Commit" }
+    $m = [regex]::Match($vf, [string]$config.version.pattern)
+    if (-not $m.Success -or $m.Groups.Count -lt 2) { return "the version pattern of docs/audit/lifecycle.json finds no version in $($config.version.file) at $Commit" }
+    return [pscustomobject]@{ Text = $text; Config = $config; Version = $m.Groups[1].Value.Trim() }
+}
+
+function Test-HasValue($Object, [string]$Name) {
+    return ($null -ne $Object -and $null -ne $Object.PSObject.Properties[$Name] -and $null -ne $Object.$Name)
+}
+
+# 0.8.0, 0.8.0.0 and 0.8.0-beta.2 name the same product version: Windows' Apps list and the MSI carry the numeric part only.
+function ConvertTo-LifecycleVersion([string]$Text) {
+    $core = ([string]$Text).Trim() -replace '[-+].*$', ''
+    $parts = @($core.Split('.') | Where-Object { $_ -ne '' })
+    if ($parts.Count -eq 0) { return $null }
+    while ($parts.Count -lt 4) { $parts += '0' }
+    $v = $null
+    if ([version]::TryParse(($parts[0..3] -join '.'), [ref]$v)) { return $v }
+    return $null
+}
+
+# The steps run in every VM, in phases. Each phase after the first starts from a clean VM: the runner removes what an earlier
+# failure left (a "reset", recorded and not judged), so one failure does not spoil the routes after it.
+function Get-LifecyclePlan($Config) {
+    $s = New-Object System.Collections.Generic.List[object]
+    $add = {
+        param($phase, $name, $category, $action, $rules, $expect)
+        $s.Add([pscustomobject]@{ Id = ('{0:00}-{1}' -f ($s.Count + 1), $name); Phase = $phase; Name = $name; Category = $category; Action = $action; Rules = $rules; Expect = $expect })
+    }
+    & $add 'A' 'copy' 'install' 'hash' '' 'hash'
+    & $add 'A' 'clean-start' 'install' 'state' '' 'clean'
+    & $add 'A' 'install-window' 'install' 'window-installer' 'install' 'installed'
+    if ((Test-HasValue $Config 'app') -and (Test-HasValue $Config.app 'program')) { & $add 'A' 'start-app' 'install' 'start-app' '' 'started' }
+    & $add 'A' 'repair-window' 'repair' 'window-installer' 'repair' 'installed'
+    & $add 'A' 'remove-window' 'uninstall' 'window-installer' 'remove' 'clean'
+    & $add 'B' 'install-quiet' 'install' 'quiet-install' '' 'installed'
+    & $add 'B' 'repair-quiet' 'repair' 'quiet-repair' '' 'installed'
+    & $add 'B' 'remove-apps' 'uninstall' 'window-apps' 'removeFromApps' 'clean'
+    & $add 'C' 'install-quiet' 'install' 'quiet-install' '' 'installed'
+    & $add 'C' 'remove-quiet' 'uninstall' 'quiet-remove' '' 'clean'
+    if (Test-HasValue $Config 'previous') {
+        & $add 'D' 'previous-install' 'upgrade' 'previous-install' '' 'previous'
+        & $add 'D' 'upgrade-window' 'upgrade' 'window-installer' 'update' 'upgraded'
+        & $add 'D' 'remove-quiet' 'uninstall' 'quiet-remove' '' 'clean'
+        & $add 'E' 'previous-install' 'upgrade' 'previous-install' '' 'previous'
+        & $add 'E' 'upgrade-quiet' 'upgrade' 'quiet-install' '' 'upgraded'
+        & $add 'E' 'remove-apps' 'uninstall' 'window-apps' 'removeFromApps' 'clean'
+    }
+    return $s.ToArray()
+}
+
+function Read-LifecycleJson([string]$Path) {
+    if (-not (Test-Path -LiteralPath $Path)) { return $null }
+    try { return (Get-Content -LiteralPath $Path -Raw -Encoding UTF8 | ConvertFrom-Json) } catch { return $null }
+}
+
+function Get-BundleEntry($State, $Config) {
+    return @(@($State.appsEntries) | Where-Object { $null -ne $_ -and [string]$_.name -eq [string]$Config.displayName -and $_.bundle -eq $true -and $_.systemComponent -ne $true })
+}
+
+function Test-UpgradeCodeRegistered($State, [string]$Code) {
+    foreach ($u in @($State.upgradeCodes)) { if ($null -ne $u -and ([string]$u.code).ToUpperInvariant() -eq $Code.ToUpperInvariant() -and $u.registered -eq $true) { return $true } }
+    return $false
+}
+
+# One step's result in one VM, from the files the VM wrote: pass, or fail with the reason.
+function Get-LifecycleStepResult($Step, $Run, $Config, [string]$VmDir, [string]$Vm) {
+    $fail = { param($why) [pscustomobject]@{ vm = $Vm; step = $Step.Id; category = $Step.Category; result = 'fail'; why = $why } }
+    $act = $null
+    if ($Step.Action -ne 'state') {
+        $act = Read-LifecycleJson (Join-Path $VmDir "$($Step.Id).run.json")
+        if ($null -eq $act) { return (& $fail 'not run') }
+        if ([string]$act.computer -ne $Vm) { return (& $fail "ran on $($act.computer), not $Vm") }
+    }
+    $state = $null
+    if ($Step.Expect -ne 'hash' -and $Step.Expect -ne 'started') {
+        $state = Read-LifecycleJson (Join-Path $VmDir "$($Step.Id).state.json")
+        if ($null -eq $state) { return (& $fail 'no state was taken after it') }
+        if ([string]$state.computer -ne $Vm) { return (& $fail "state taken on $($state.computer), not $Vm") }
+    }
+    if ($null -ne $act -and $Step.Action -ne 'hash' -and $Step.Action -ne 'start-app') {
+        if ((Test-HasValue $act 'error') -and [string]$act.error) { return (& $fail ([string]$act.error)) }
+        if ($act.timedOut -eq $true) {
+            # the last page or message the window showed, when it stopped on one no rule presses
+            $last = @(@($act.window) | Where-Object { [string]$_ -match " (PAGE|WINDOWS MESSAGE) '.*' text '(.*)' buttons " }) | Select-Object -Last 1
+            $on = if ($last -and [string]$last -match " text '(.*)' buttons ") { ", stopped on: $($Matches[1])" } else { '' }
+            return (& $fail "did not end within $($act.seconds) s$on")
+        }
+        if (-not (Test-HasValue $act 'exitCode') -or [string]$act.exitCode -notmatch '^-?\d+$') { return (& $fail 'it gave no exit code') }
+        if ($script:GoodExit -notcontains [int]$act.exitCode) { return (& $fail "exit code $($act.exitCode)") }
+    }
+    $expected = ConvertTo-LifecycleVersion ([string]$Run.expectedVersion)
+    switch ($Step.Expect) {
+        'hash' {
+            if (([string]$act.installer).ToUpperInvariant() -ne ([string]$Run.installer.sha256).ToUpperInvariant()) { return (& $fail "the installer in the VM has SHA-256 $($act.installer), not $($Run.installer.sha256)") }
+            if ((Test-HasValue $Run 'previous') -and ([string]$act.previous).ToUpperInvariant() -ne ([string]$Run.previous.sha256).ToUpperInvariant()) { return (& $fail "the previous release in the VM has SHA-256 $($act.previous), not $($Run.previous.sha256)") }
+        }
+        'clean' {
+            $left = @(@($state.items) | Where-Object { $null -ne $_ })
+            if ($left.Count) { return (& $fail ('left behind: ' + ((@($left | Select-Object -First 6 | ForEach-Object { "$($_.kind) $($_.name)" })) -join '; ') + $(if ($left.Count -gt 6) { "; and $($left.Count - 6) more" } else { '' }))) }
+        }
+        'started' {
+            if ($act.alive -ne $true) { return (& $fail "the app was not running $($act.seconds) s after it was started (exit code $($act.exitCode))") }
+        }
+        'previous' {
+            if (-not (Test-UpgradeCodeRegistered $state ([string]$Config.previous.upgradeCode))) { return (& $fail 'the previous release is not installed after it') }
+        }
+        default {
+            # installed, upgraded
+            $entries = @(Get-BundleEntry $state $Config)
+            if ($entries.Count -ne 1) { return (& $fail "$($entries.Count) Apps entries named $($Config.displayName) from a setup program, not 1") }
+            $have = ConvertTo-LifecycleVersion ([string]$entries[0].version)
+            if ($null -eq $have -or $null -eq $expected -or $have -ne $expected) { return (& $fail "the Apps entry says version $($entries[0].version), not $($Run.expectedVersion)") }
+            if ($state.program -ne $true) { return (& $fail "the app's program is not there: $($Config.app.program)") }
+            if ($Step.Expect -eq 'upgraded' -and (Test-UpgradeCodeRegistered $state ([string]$Config.previous.upgradeCode))) { return (& $fail 'the previous release is still installed beside it') }
+        }
+    }
+    return [pscustomobject]@{ vm = $Vm; step = $Step.Id; category = $Step.Category; result = 'pass'; why = '' }
+}
+
+# The outcome of a run, from its evidence folder: every configured VM, every planned step. A step with no evidence is a fail.
+function Get-LifecycleOutcome([string]$EvidenceDir, $Config, $Run) {
+    $plan = Get-LifecyclePlan $Config
+    $steps = New-Object System.Collections.Generic.List[object]
+    $windows = New-Object System.Collections.Generic.List[string]
+    $ranVms = @(@($Run.vms) | ForEach-Object { [string]$_.name })
+    foreach ($vm in @($Config.vms | ForEach-Object { [string]$_ })) {
+        $vmDir = Join-Path $EvidenceDir $vm
+        $prep = Read-LifecycleJson (Join-Path $vmDir 'prepare.json')
+        if ($ranVms -notcontains $vm -or $null -eq $prep -or [string]$prep.computer -ne $vm) {
+            foreach ($st in $plan) { $steps.Add([pscustomobject]@{ vm = $vm; step = $st.Id; category = $st.Category; result = 'fail'; why = 'the VM was not run' }) }
+            continue
+        }
+        $w = [string]$prep.windows
+        if ($w -and -not $windows.Contains($w)) { $windows.Add($w) }
+        foreach ($st in $plan) { $steps.Add((Get-LifecycleStepResult $st $Run $Config $vmDir $vm)) }
+    }
+    $judge = {
+        param($cat)
+        $mine = @($steps | Where-Object { $_.category -eq $cat })
+        if ($mine.Count -eq 0) { return 'fail' }
+        if (@($mine | Where-Object { $_.result -ne 'pass' }).Count) { return 'fail' }
+        return 'pass'
+    }
+    $install = & $judge 'install'; $repair = & $judge 'repair'; $uninstall = & $judge 'uninstall'
+    $upgrade = if (Test-HasValue $Config 'previous') { & $judge 'upgrade' } else { 'n/a' }
+    $verdict = if ($install -eq 'pass' -and $repair -eq 'pass' -and $uninstall -eq 'pass' -and $upgrade -in @('pass', 'n/a') -and @($Config.vms).Count -gt 0) { 'PASS' } else { 'FAIL' }
+    return [pscustomobject]@{
+        install = $install; repair = $repair; upgrade = $upgrade; uninstall = $uninstall; verdict = $verdict
+        windows = @($windows.ToArray() | Sort-Object); steps = $steps.ToArray()
+    }
+}
+
+function Get-LifecycleSha256([string]$Path) { return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToUpperInvariant() }
+
+# Every file of the evidence folder but the manifest, as a path relative to it with forward slashes, sorted ordinally.
+function Get-LifecycleEvidenceFiles([string]$EvidenceDir) {
+    $base = (Resolve-Path -LiteralPath $EvidenceDir).ProviderPath.TrimEnd('\') + '\'
+    $files = @(Get-ChildItem -LiteralPath $EvidenceDir -Recurse -File -Force | ForEach-Object { $_.FullName.Substring($base.Length).Replace('\', '/') } | Where-Object { $_ -ne 'manifest.json' })
+    [Array]::Sort($files, [StringComparer]::Ordinal)
+    return , $files
+}
+
+# manifest.json: the SHA-256 of every evidence file. Returns the manifest's own SHA-256, which the record carries.
+function Write-LifecycleManifest([string]$EvidenceDir) {
+    $list = @(foreach ($f in (Get-LifecycleEvidenceFiles $EvidenceDir)) { [pscustomobject]@{ path = $f; sha256 = (Get-LifecycleSha256 (Join-Path $EvidenceDir $f)) } })
+    $path = Join-Path $EvidenceDir 'manifest.json'
+    [IO.File]::WriteAllText($path, ((@{ files = $list } | ConvertTo-Json -Depth 5) + "`n"), (New-Object Text.UTF8Encoding $false))
+    return (Get-LifecycleSha256 $path)
+}
+
+# A time as UTC ISO 8601 to the second. PowerShell 7's ConvertFrom-Json turns such text into a DateTime and 5.1 keeps it as text:
+# both read back to the same string here.
+function ConvertTo-LifecycleTime($Value) {
+    if ($null -eq $Value -or [string]$Value -eq '') { return '' }
+    if ($Value -is [datetime]) { $utc = $Value.ToUniversalTime() }
+    else {
+        $o = [DateTimeOffset]::MinValue
+        if (-not [DateTimeOffset]::TryParse([string]$Value, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AssumeUniversal, [ref]$o)) { return [string]$Value }
+        $utc = $o.UtcDateTime
+    }
+    return $utc.ToString('yyyy-MM-ddTHH:mm:ssZ', [Globalization.CultureInfo]::InvariantCulture)
+}
+
+function ConvertTo-LifecycleRecordFields($Outcome, $Run, [string]$EvidenceName, [string]$ManifestSha) {
+    return [ordered]@{
+        kind = 'lifecycle'; format = $script:RecordFormat; tool = $script:ToolName
+        commit = [string]$Run.commit; time = (ConvertTo-LifecycleTime $Run.finished)
+        verdict = $Outcome.verdict; install = $Outcome.install; repair = $Outcome.repair; upgrade = $Outcome.upgrade; uninstall = $Outcome.uninstall
+        expectedVersion = [string]$Run.expectedVersion
+        windows = @($Outcome.windows); vms = @(@($Run.vms) | ForEach-Object { [string]$_.name })
+        installers = @([ordered]@{ name = [string]$Run.installer.name; sha256 = ([string]$Run.installer.sha256).ToUpperInvariant() })
+        evidence = $EvidenceName; manifestSha256 = $ManifestSha
+        steps = @($Outcome.steps | ForEach-Object { [ordered]@{ vm = $_.vm; step = $_.step; result = $_.result; why = $_.why } })
+    }
+}
+
+# Writes manifest.json in the evidence folder and the record beside the folder (<folder>.json). Returns the record's path.
+# Run only by tools/Invoke-InstallerLifecycle.ps1 on the evidence it collected (and by the tests, on evidence they make).
+function New-LifecycleRecord([string]$EvidenceDir) {
+    $dir = (Resolve-Path -LiteralPath $EvidenceDir).ProviderPath.TrimEnd('\')
+    $run = Read-LifecycleJson (Join-Path $dir 'run.json')
+    if ($null -eq $run) { throw "$dir has no readable run.json" }
+    $config = $run.config | ConvertFrom-Json
+    $outcome = Get-LifecycleOutcome $dir $config $run
+    $sha = Write-LifecycleManifest $dir
+    $record = ConvertTo-LifecycleRecordFields $outcome $run (Split-Path -Leaf $dir) $sha
+    $path = "$dir.json"
+    [IO.File]::WriteAllText($path, (($record | ConvertTo-Json -Depth 6) + "`n"), (New-Object Text.UTF8Encoding $false))
+    return $path
+}
+
+# What is wrong with a lifecycle record, as a list of sentences; empty when it is exactly what the tool writes from its evidence,
+# for the config and the version committed at its commit. The release gate counts a lifecycle record only when this is empty.
+function Test-LifecycleRecord([string]$RecordPath, [string]$Root) {
+    $problems = New-Object System.Collections.Generic.List[string]
+    $rec = Read-LifecycleJson $RecordPath
+    if ($null -eq $rec) { $problems.Add('it cannot be read'); return $problems.ToArray() }
+    if (-not (Test-HasValue $rec 'tool') -or [string]$rec.tool -ne $script:ToolName) { $problems.Add("it was not written by tools/$($script:ToolName).ps1"); return $problems.ToArray() }
+    $name = if (Test-HasValue $rec 'evidence') { [string]$rec.evidence } else { '' }
+    if ($name -notmatch '^[A-Za-z0-9._-]+$' -or $name -match '^\.+$') { $problems.Add('it names no evidence folder'); return $problems.ToArray() }
+    $recSha = if (Test-HasValue $rec 'manifestSha256') { ([string]$rec.manifestSha256).ToUpperInvariant() } else { '' }
+    $recCommit = if (Test-HasValue $rec 'commit') { [string]$rec.commit } else { '' }
+    $dir = Join-Path (Split-Path -Parent $RecordPath) $name
+    $manifest = Join-Path $dir 'manifest.json'
+    if (-not (Test-Path -LiteralPath $manifest)) { $problems.Add("its evidence folder $name (with manifest.json) is missing"); return $problems.ToArray() }
+    if ((Get-LifecycleSha256 $manifest) -ne $recSha) { $problems.Add("$name/manifest.json is not the one the record was written from") }
+    $m = Read-LifecycleJson $manifest
+    $listed = @{}
+    foreach ($f in @($(if (Test-HasValue $m 'files') { $m.files }))) {
+        if (-not (Test-HasValue $f 'path') -or -not (Test-HasValue $f 'sha256')) { $problems.Add("$name/manifest.json lists a file without its path or SHA-256"); continue }
+        $listed[[string]$f.path] = ([string]$f.sha256).ToUpperInvariant()
+    }
+    $present = Get-LifecycleEvidenceFiles $dir
+    foreach ($f in $present) {
+        if (-not $listed.ContainsKey($f)) { $problems.Add("$name/$f is not in the manifest") }
+        elseif ((Get-LifecycleSha256 (Join-Path $dir $f)) -ne $listed[$f]) { $problems.Add("$name/$f was changed after the run") }
+    }
+    foreach ($f in $listed.Keys) { if ($present -notcontains $f) { $problems.Add("$name/$f is missing") } }
+    if ($problems.Count) { return $problems.ToArray() }
+
+    $run = Read-LifecycleJson (Join-Path $dir 'run.json')
+    if ($null -eq $run) { $problems.Add("$name/run.json cannot be read"); return $problems.ToArray() }
+    if ([string]$run.commit -ne $recCommit) { $problems.Add("the record says commit $recCommit and the run was of $($run.commit)") }
+    if ([string]$run.tool -ne $script:ToolName) { $problems.Add("$name/run.json was not written by tools/$($script:ToolName).ps1") }
+    $committed = Get-LifecycleCommittedConfig $Root ([string]$run.commit)
+    if ($committed -is [string]) { $problems.Add($committed); return $problems.ToArray() }
+    if ($committed.Text -ne ([string]$run.config).TrimEnd()) { $problems.Add("the run did not use the docs/audit/lifecycle.json committed at $([string]$run.commit)") }
+    if ($committed.Version -ne [string]$run.expectedVersion) { $problems.Add("the run expected version $($run.expectedVersion), and $($committed.Config.version.file) at that commit says $($committed.Version)") }
+    if ($problems.Count) { return $problems.ToArray() }
+
+    $outcome = Get-LifecycleOutcome $dir $committed.Config $run
+    $want = ConvertTo-LifecycleRecordFields $outcome $run $name $recSha
+    foreach ($k in $want.Keys) {
+        $a = ConvertTo-Json -InputObject $want[$k] -Depth 6 -Compress
+        $b = if ($rec.PSObject.Properties.Name -contains $k) { ConvertTo-Json -InputObject $rec.$k -Depth 6 -Compress } else { '(none)' }
+        if ($k -eq 'time') { $b = if ($rec.PSObject.Properties.Name -contains $k) { ConvertTo-Json -InputObject (ConvertTo-LifecycleTime $rec.time) -Compress } else { '(none)' } }
+        if ($k -eq 'installers' -or $k -eq 'windows' -or $k -eq 'vms' -or $k -eq 'steps') {
+            $a = ConvertTo-Json -InputObject @($want[$k]) -Depth 6 -Compress
+            $b = if ($rec.PSObject.Properties.Name -contains $k) { ConvertTo-Json -InputObject @($rec.$k) -Depth 6 -Compress } else { '(none)' }
+        }
+        if ($a -ne $b) { $problems.Add("its $k is not what the evidence gives") }
+    }
+    return $problems.ToArray()
+}
+
+Export-ModuleMember -Function Get-LifecyclePlan, Get-LifecycleStepResult, Get-LifecycleOutcome, Write-LifecycleManifest, New-LifecycleRecord, Test-LifecycleRecord, Get-LifecycleCommittedConfig, Get-LifecycleCommittedFile, ConvertTo-LifecycleVersion, Get-LifecycleSha256

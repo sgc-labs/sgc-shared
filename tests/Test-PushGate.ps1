@@ -30,6 +30,11 @@ function Invoke-Push([string]$work, [string]$refspec) { $o = Invoke-G $work @('p
 # the pre-release gate's scripts: the library's own, or the library's copy an app pins
 $gateSrc = @((Join-Path $root 'tools\Test-ReleaseGate.ps1'), (Join-Path $root 'lib\sgc-shared\tools\Test-ReleaseGate.ps1')) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
 $hookSrc = @((Join-Path $root 'tools\Test-ReleaseHook.ps1'), (Join-Path $root 'lib\sgc-shared\tools\Test-ReleaseHook.ps1')) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+# the installer lifecycle record's module, and the stand-in evidence its tests make (sgc-labs/sgc-shared#69)
+$lifeModule = @((Join-Path $root 'tools\SgcLifecycle.psm1'), (Join-Path $root 'lib\sgc-shared\tools\SgcLifecycle.psm1')) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+$lifeSupport = @((Join-Path $root 'tests\LifecycleTestSupport.ps1'), (Join-Path $root 'lib\sgc-shared\tests\LifecycleTestSupport.ps1')) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+Import-Module $lifeModule -Force
+. $lifeSupport
 $ps51 = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'
 $script:RecordSeq = 0
 # a gate record as Invoke-AgyAudit.ps1 or an installer test writes it, each one newer than the last
@@ -37,9 +42,15 @@ function Save-GateRecord([string]$work, [string]$name, [hashtable]$r) {
     $script:RecordSeq++
     $dir = Join-Path $work 'docs\audit\reports'
     New-Item -ItemType Directory -Force -Path $dir | Out-Null
-    $r.time = ([datetime]'2026-01-01').AddMinutes($script:RecordSeq).ToString('o')
+    $r.time = ([datetime]'2026-01-01').AddMinutes($script:RecordSeq).ToString('yyyy-MM-ddTHH:mm:ssZ')
     if (-not $r.ContainsKey('report')) { $r.report = Join-Path $dir "$name.md" }
     [IO.File]::WriteAllText((Join-Path $dir "$name.json"), ($r | ConvertTo-Json -Depth 5))
+}
+# an installer test record as tools/Invoke-InstallerLifecycle.ps1 writes it, from stand-in evidence of a run (-Break: see LifecycleTestSupport.ps1)
+function Save-LifecycleRecord([string]$work, [string]$name, [string]$commit, [string]$installer, [hashtable]$break = @{}) {
+    $script:RecordSeq++
+    $finished = ([datetime]'2026-01-01').AddMinutes($script:RecordSeq).ToString('yyyy-MM-ddTHH:mm:ssZ')
+    [void](New-LifecycleTestEvidence -ReportsDir (Join-Path $work 'docs\audit\reports') -Root $work -Commit $commit -InstallerPath $installer -Break $break -Stamp $name -Finished $finished)
 }
 function Get-RemoteTip([string]$remote, [string]$branch) { $o = @(Invoke-G $remote @('rev-parse', '--verify', '-q', "refs/heads/$branch")); if ($script:GitCode -eq 0) { $o[0].Trim() } else { '' } }
 try {
@@ -447,6 +458,7 @@ try {
     [IO.File]::WriteAllText($props, (& $propsText '0.9.0'))
     [IO.File]::WriteAllText((Join-Path $g 'docs\audit\release-gate.json'), '{ "versionFiles": ["Directory.Build.props"], "versionLine": "<Version(Prefix|Suffix)?>", "installer": true }')
     [IO.File]::WriteAllText((Join-Path $g '.gitignore'), "/docs/audit/reports/`n/*.msi`n")
+    [IO.File]::WriteAllText((Join-Path $g 'docs\audit\lifecycle.json'), (New-LifecycleTestConfigText -Vms @('VM11', 'VM10')))
     [void](Invoke-G $g @('add', '-A')); [void](Invoke-G $g @('commit', '-q', '-m', 'feat: the app'))
     $g1 = @(Invoke-G $g @('rev-parse', 'HEAD'))[0].Trim()
     function Invoke-ReleaseGate([string[]]$a) {
@@ -490,12 +502,15 @@ try {
     $msi = Join-Path $g 'app.msi'; [IO.File]::WriteAllText($msi, 'the tested installer')
     $other = Join-Path $g 'other.msi'; [IO.File]::WriteAllText($other, 'an installer nobody tested')
     $sha = (Get-FileHash -LiteralPath $msi -Algorithm SHA256).Hash
-    Save-GateRecord $g 'e-life' @{ kind = 'lifecycle'; commit = $g2; install = 'pass'; upgrade = 'pass'; uninstall = 'pass'; windows = @('11', '10'); installers = @(@{ name = 'app.msi'; sha256 = $sha }) }
+    Save-LifecycleRecord $g 'e-life' $g2 $msi
     $r = Invoke-ReleaseGate @('-Stage', 'Release', '-Commit', $g2, '-Installer', $msi)
     Assert ($r.Code -eq 0 -and $r.Out -match 'exact files') "with the installer test passed, the tested installer may be released: $($r.Out)"
     $r = Invoke-ReleaseGate @('-Stage', 'Release', '-Commit', $g2, '-Installer', "$msi;$other")
     Assert ($r.Code -eq 1 -and $r.Out -match 'other\.msi is not the installer that was tested') 'an installer that was not tested is refused'
-    Save-GateRecord $g 'f-life' @{ kind = 'lifecycle'; commit = $g2; install = 'pass'; upgrade = 'pass'; uninstall = 'fail'; installers = @(@{ name = 'app.msi'; sha256 = $sha }) }
+    Save-GateRecord $g 'e-hand' @{ kind = 'lifecycle'; tool = 'Invoke-InstallerLifecycle'; commit = $g2; verdict = 'PASS'; install = 'pass'; repair = 'pass'; upgrade = 'pass'; uninstall = 'pass'; evidence = 'e-life-lifecycle'; installers = @(@{ name = 'app.msi'; sha256 = $sha }) }
+    $r = Invoke-ReleaseGate @('-Stage', 'Release', '-Commit', $g2, '-Installer', $msi)
+    Assert ($r.Code -eq 1 -and $r.Out -match 'is not what tools/Invoke-InstallerLifecycle.ps1 wrote') "a record written by hand is refused, even one that names real evidence: $($r.Out)"
+    Save-LifecycleRecord $g 'f-life' $g2 $msi @{ '06-remove-window' = 'leftover' }
     $r = Invoke-ReleaseGate @('-Stage', 'Release', '-Commit', $g2)
     Assert ($r.Code -eq 1 -and $r.Out -match 'uninstall fail') 'the newest installer test decides: a failed uninstall refuses'
     [void](Invoke-G $g @('tag', 'v0.9.1', $g2))
@@ -521,7 +536,7 @@ try {
     Assert ($r.Code -eq 2) 'the hook follows git -C to the repository it names'
     $r = Invoke-Hook @{ tool_name = 'Bash'; tool_input = @{ command = 'gh release create v0.9.1 --draft app.msi' }; cwd = $g }
     Assert ($r.Code -eq 2 -and $r.Out -match 'uninstall fail') 'the hook gates gh release create at the commit its tag names'
-    Save-GateRecord $g 'g-life' @{ kind = 'lifecycle'; commit = $g2; install = 'pass'; upgrade = 'n/a'; uninstall = 'pass'; installers = @(@{ name = 'app.msi'; sha256 = $sha }) }
+    Save-LifecycleRecord $g 'g-life' $g2 $msi
     $r = Invoke-Hook @{ tool_name = 'Bash'; tool_input = @{ command = 'gh release create v0.9.1 --draft app.msi' }; cwd = $g }
     Assert ($r.Code -eq 0) 'and lets it through once that commit and that installer passed'
     $r = Invoke-Hook @{ tool_name = 'Bash'; tool_input = @{ command = 'gh release create v0.9.1 --draft other.msi' }; cwd = $g }
