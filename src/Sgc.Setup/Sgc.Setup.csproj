@@ -4,7 +4,12 @@
        An app builds its own small setup program on this library and gives it its name, mark and words (SetupFacts); this library holds no app's name or mark.
        It links WixToolset.BootstrapperApplicationApi (MS-RL), so every source file compiled into a setup program carries the GPLv3 section 7 permission
        (sgc-labs/PuddleJumper#109; SetupLicenceTests checks it). -->
+  <!-- Built for .NET Framework 4.8 as well (issue #60): the setup program ships the 4.8 build, which Windows runs on the .NET Framework it already has, so the
+       setup program does not carry .NET with it. The .NET 11 build is what the tests run on. Compat\Net48.cs is Sgc.Shell's, compiled in again here for 4.8 only. -->
   <PropertyGroup>
+    <!-- Directory.Build.props names one framework; a project with two names none, or MSBuild builds only that one. -->
+    <TargetFramework></TargetFramework>
+    <TargetFrameworks>net11.0-windows;net48</TargetFrameworks>
     <UseWPF>true</UseWPF>
     <!-- WiX v7's packages refuse to build (WIX7015) until the Open Source Maintenance Fee EULA is accepted. The Product Owner accepted it on 9 Dec 2026
          (the project sells nothing, so no fee is due under its terms; the GPL check is on sgc-labs/PuddleJumper#109). -->
@@ -19,6 +24,10 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Sgc.Shell\Sgc.Shell.csproj" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
+    <Compile Include="..\Sgc.Shell\Compat\Net48.cs" Link="Compat\Net48.cs" />
   </ItemGroup>
 
   <ItemGroup>

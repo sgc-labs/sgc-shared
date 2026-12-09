@@ -35,7 +35,7 @@ namespace Sgc.Setup;
 public sealed class SetupApplication : BootstrapperApplication
 {
     private readonly SetupFacts _facts;
-    private readonly TaskCompletionSource _uiReady = new(TaskCreationOptions.RunContinuationsAsynchronously);   // not an event: nothing to dispose
+    private readonly TaskCompletionSource<bool> _uiReady = new(TaskCreationOptions.RunContinuationsAsynchronously);   // not an event: nothing to dispose; <bool>, the one form .NET Framework 4.8 has too
     private IBootstrapperCommand? _command;
     private Dispatcher? _ui;
     private SetupWindow? _window;
@@ -113,7 +113,7 @@ public sealed class SetupApplication : BootstrapperApplication
             _quiet = true;
             _handle = PlainHandle();
         }
-        _ = _uiReady.TrySetResult();
+        _ = _uiReady.TrySetResult(true);
         try { app.Run(); }
         finally { look?.Dispose(); }
     }

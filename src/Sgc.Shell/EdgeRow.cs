@@ -48,7 +48,7 @@ public sealed class EdgeRow : Panel
         if (shown.Length == 0) { _stacked = false; _lines = []; return new Size(0, 0); }
 
         UIElement first = shown[0];
-        UIElement[] rest = shown[1..];
+        UIElement[] rest = [.. shown.Skip(1)];
         double gap = Gap;
         double across = first.DesiredSize.Width + rest.Sum(c => gap + c.DesiredSize.Width);
         _stacked = !double.IsInfinity(availableSize.Width) && across > availableSize.Width + 0.01 && rest.Length > 0;

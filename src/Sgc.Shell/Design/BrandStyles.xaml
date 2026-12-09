@@ -318,7 +318,7 @@
                                                   shell:TextScale.Zoom="True" />
                                 <TextBlock x:Name="AName" Text="{TemplateBinding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                            FontFamily="{StaticResource Brand.Font.Display}" FontWeight="SemiBold" shell:TextScale.FontSize="{StaticResource Brand.Size.Title}" shell:TextScale.LineHeight="{StaticResource Brand.Line.Title}"
-                                           Foreground="{DynamicResource Brand.HeaderText}" AutomationProperties.HeadingLevel="Level1" />
+                                           Foreground="{DynamicResource Brand.HeaderText}" d:Heading.Level="1" />
                             </DockPanel>
                             <ContentPresenter Content="{TemplateBinding Actions}" VerticalAlignment="Center" />
                         </shell:EdgeRow>
@@ -361,7 +361,7 @@
                             <ContentPresenter Content="{TemplateBinding Mark}" Width="96" Height="96" HorizontalAlignment="Center" shell:TextScale.Zoom="True" />
                             <TextBlock x:Name="AName" Text="{TemplateBinding Title}" Margin="0,16,0,0" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"
                                        FontFamily="{StaticResource Brand.Font.Display}" FontWeight="SemiBold" shell:TextScale.FontSize="{StaticResource Brand.Size.Hero}" shell:TextScale.LineHeight="{StaticResource Brand.Line.Hero}"
-                                       Foreground="{DynamicResource Brand.HeaderText}" AutomationProperties.HeadingLevel="Level1" />
+                                       Foreground="{DynamicResource Brand.HeaderText}" d:Heading.Level="1" />
                             <ContentPresenter Content="{TemplateBinding Actions}" Margin="0,4,0,0" HorizontalAlignment="Center" TextElement.Foreground="{DynamicResource Brand.HeaderMuted}"
                                               shell:TextScale.FontSize="{StaticResource Brand.Size.Secondary}" />
                         </StackPanel>

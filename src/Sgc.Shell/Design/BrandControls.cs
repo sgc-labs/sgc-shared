@@ -351,7 +351,9 @@ public sealed class StatTile : HeaderedContentControl
         Loaded += (_, _) => ShowWholeFigure();
         SizeChanged += (_, _) => ShowWholeFigure();
         LostKeyboardFocus += (_, e) => { if (ReferenceEquals(e.OldFocus, this)) { ShowWholeFigure(losingFocus: true); } };   // a tab stop kept for the person who was on it ends when they leave
-        ToolTipService.SetShowsToolTipOnKeyboardFocus(this, true);
+#if NET
+        ToolTipService.SetShowsToolTipOnKeyboardFocus(this, true);   // .NET Framework 4.8 has no keyboard-focus tooltip (it came in 4.8.1); a setup window uses no figure (issue #60)
+#endif
     }
 
     /// <inheritdoc />

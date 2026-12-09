@@ -1,12 +1,25 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- The pieces every tray app of the family needs (issue #6): one copy at a time, and the tray icon with its health mark. -->
+  <!-- The pieces every tray app of the family needs (issue #6): one copy at a time, and the tray icon with its health mark.
+       It is also built for .NET Framework 4.8 (issue #60), for a setup window, which Windows runs on the .NET Framework it already has instead of carrying
+       .NET with it. That build holds only what a setup window uses: no tray, no charts or calendar, no elevated flow, and it takes SummaryLevel from Core's
+       source instead of referencing Core, which is .NET 11 only. Compat\Net48.cs supplies the few newer calls the shared code makes, for 4.8 only. -->
   <PropertyGroup>
+    <!-- Directory.Build.props names one framework; a project with two names none, or MSBuild builds only that one. -->
+    <TargetFramework></TargetFramework>
+    <TargetFrameworks>net11.0-windows;net48</TargetFrameworks>
     <UseWPF>true</UseWPF>
   </PropertyGroup>
 
-  <ItemGroup>
+  <ItemGroup Condition="'$(TargetFramework)' != 'net48'">
     <ProjectReference Include="..\Sgc.Core\Sgc.Core.csproj" />
+    <Compile Remove="Compat\Net48.cs" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
+    <Compile Remove="CalendarView.cs;MonthChartView.cs;HistoryPalette.cs;ElevatedFlow.cs;ProgressWindow.xaml.cs;TrayIconPainter.cs;TrayLook.cs;TrayMarkSet.cs;SingleInstance.cs" />
+    <Page Remove="ProgressWindow.xaml" />
+    <Compile Include="..\Sgc.Core\SummaryLevel.cs" Link="Core\SummaryLevel.cs" />
   </ItemGroup>
 
   <ItemGroup>

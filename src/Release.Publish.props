@@ -34,6 +34,17 @@
     <AppHostDotNetSearch>AppLocal</AppHostDotNetSearch>
   </PropertyGroup>
 
+  <!-- One runtime for an app and its elevated helper (issue #60): an app that sets SgcSharedRuntimeLayout=true in its own project files publishes the app
+       and the helper as ordinary self-contained programs, each a small .exe beside one shared copy of .NET and the libraries, all in the install folder,
+       instead of two single files that each carry .NET (about 55 MB less in a setup program). Everything else above holds: still self-contained, so
+       neither looks for .NET outside its own folder; nothing is ever unpacked anywhere else; not trimmed. The install folder is the security boundary
+       either way: only administrators can change it, and an app that opts in must check that of every file in the folder before it asks Windows to run
+       the helper as administrator. Off unless an app opts in, so every other program is published as before. -->
+  <PropertyGroup Condition="'$(ReleasePublish)' == 'true' And '$(SgcSharedRuntimeLayout)' == 'true'">
+    <PublishSingleFile>false</PublishSingleFile>
+    <EnableCompressionInSingleFile>false</EnableCompressionInSingleFile>
+  </PropertyGroup>
+
   <!-- .NET 11's WPF made DirectWriteForwarder.dll and System.Printing.dll mixed native and managed code, which cannot load from inside the one
        file: every WPF program published as one file ends at start with BadImageFormatException (dotnet/wpf#11842, open on 11.0.0; sgc-labs/sgc-shared#43).
        They stay beside the program instead, with ijwhost.dll that loads them, like the other native files: in the install folder, never unpacked

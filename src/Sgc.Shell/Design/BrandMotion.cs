@@ -10,7 +10,6 @@
 // permission to convey the resulting work. Corresponding Source for a non-source form of
 // such a combination shall include the source code for the parts of those libraries used
 // as well as that of the covered work.
-using System.Buffers.Binary;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Windows;
@@ -369,11 +368,11 @@ public static partial class BrandMotion
     /// -1 unknown). Anything else is "cannot say".
     /// </summary>
     /// <param name="record">The record's bytes.</param>
-    internal static SessionNow FromRecord(ReadOnlySpan<byte> record)
+    internal static SessionNow FromRecord(byte[] record)
     {
-        if (record.Length < RecordLength || BinaryPrimitives.ReadInt32LittleEndian(record) != 1) { return default; }
-        int state = BinaryPrimitives.ReadInt32LittleEndian(record[StateOffset..]);
-        int flags = BinaryPrimitives.ReadInt32LittleEndian(record[FlagsOffset..]);
+        if (record.Length < RecordLength || Int32At(record, 0) != 1) { return default; }
+        int state = Int32At(record, StateOffset);
+        int flags = Int32At(record, FlagsOffset);
         bool? locked = flags switch
         {
             SessionFlagLocked => true,
@@ -383,6 +382,9 @@ public static partial class BrandMotion
         bool? disconnected = state is >= StateActive and <= StateInit ? state == StateDisconnected : null;
         return new SessionNow(locked, disconnected);
     }
+
+    /// <summary>The 32-bit number at <paramref name="at"/>, least significant byte first, as Windows writes it (the same on .NET 11 and .NET Framework 4.8, issue #60).</summary>
+    private static int Int32At(byte[] record, int at) => record[at] | (record[at + 1] << 8) | (record[at + 2] << 16) | (record[at + 3] << 24);
 
     /// <summary>For the tests: lets go of the session and follows it again from the start, as when the app starts, so what is read first can be tested.</summary>
     internal static void WatchSessionAgain()

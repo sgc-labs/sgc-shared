@@ -33,7 +33,7 @@
         <ScrollViewer x:Name="AScroll" Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
             <!-- the page fades in and rises as the window opens (DESIGN_SYSTEM section 9.2); the footer stays still -->
             <StackPanel Margin="28,28,28,16" d:BrandMotion.Enters="True">
-                <TextBlock x:Name="AQuestion" Style="{DynamicResource Brand.Style.Text.Title}" AutomationProperties.HeadingLevel="Level1" />
+                <TextBlock x:Name="AQuestion" Style="{DynamicResource Brand.Style.Text.Title}" d:Heading.Level="1" />
                 <TextBlock x:Name="ALine" Style="{DynamicResource Brand.Style.Text.Body}" Margin="0,8,0,0" />
                 <d:Disclosure x:Name="AMore" Header="Learn more" Style="{DynamicResource Brand.Style.Disclosure}" Margin="0,8,0,0" AutomationProperties.Name="Learn more">
                     <TextBlock x:Name="AMoreText" Style="{DynamicResource Brand.Style.Text.Secondary}" />

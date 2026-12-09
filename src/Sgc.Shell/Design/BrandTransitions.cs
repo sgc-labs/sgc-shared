@@ -118,7 +118,7 @@ public static partial class BrandMotion
     }
 
     // a count of the changes of each property of each object, so that the end of a transition that a newer one replaced does nothing
-    private static readonly ConditionalWeakTable<DependencyObject, Dictionary<DependencyProperty, int>> s_turns = [];
+    private static readonly ConditionalWeakTable<DependencyObject, Dictionary<DependencyProperty, int>> s_turns = new();
 
     private static int NextTurn(DependencyObject target, DependencyProperty property)
     {

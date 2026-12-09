@@ -35,7 +35,7 @@ public static class ModalOwner
         internal bool RestoreFocus;   // a hold was taken from this window itself, not only because it is open under another
     }
 
-    private static readonly ConditionalWeakTable<Window, State> Held = [];
+    private static readonly ConditionalWeakTable<Window, State> Held = new();
 
     /// <summary>Whether a question, or a window waited for, is up over <paramref name="window"/> now.</summary>
     /// <param name="window">The window.</param>
