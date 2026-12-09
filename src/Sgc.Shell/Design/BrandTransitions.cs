@@ -59,11 +59,15 @@ public static partial class BrandMotion
     }
 
     /// <summary>
-    /// Whether a transition on <paramref name="element"/> should move: Windows allows motion and somebody can see it. A part of a control's template is judged by its control
-    /// (a part that is still collapsed, as Learn more's text is before it opens, is not seen itself).
+    /// Whether a transition on <paramref name="element"/> should move: Windows allows motion, the control has loaded, and somebody can see it. A part of a control's template
+    /// is judged by its control (a part that is still collapsed, as Learn more's text is before it opens, is not seen itself). A change made before the control has loaded
+    /// is how its window opens, not a change a person made, so it lands at once: a switch that is already on is drawn on, not switched on (sgc-labs/sgc-shared#56).
     /// </summary>
-    internal static bool Moves(FrameworkElement element) =>
-        !MotionPreference.PrefersStill() && IsSeen(element.TemplatedParent as FrameworkElement ?? element);
+    internal static bool Moves(FrameworkElement element)
+    {
+        FrameworkElement control = element.TemplatedParent as FrameworkElement ?? element;
+        return !MotionPreference.PrefersStill() && control.IsLoaded && IsSeen(control);
+    }
 
     /// <summary>
     /// One transition: <paramref name="property"/> eases to <paramref name="to"/> (from <paramref name="from"/>, or from wherever it is now) over <paramref name="duration"/>, once,
@@ -93,6 +97,18 @@ public static partial class BrandMotion
             ((IAnimatable)target).BeginAnimation(property, null);
             target.SetCurrentValue(property, to);
             done?.Invoke();
+            // a change made while the control's template is still being built can be undone by the template's own value for the property, set after it
+            // (the switch's track is Opacity="0" in its template): put it there again once the control has loaded, unless a newer change came first
+            FrameworkElement control = owner.TemplatedParent as FrameworkElement ?? owner;
+            if (!control.IsLoaded)
+            {
+                void Again(object sender, RoutedEventArgs e)
+                {
+                    control.Loaded -= Again;
+                    if (Turn(target, property) == turn) { target.SetCurrentValue(property, to); }
+                }
+                control.Loaded += Again;
+            }
             return;
         }
         DoubleAnimationUsingKeyFrames tween = Tween(to, duration, ease, from);

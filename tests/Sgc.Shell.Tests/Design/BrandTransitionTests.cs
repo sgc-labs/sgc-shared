@@ -216,6 +216,24 @@ public sealed partial class BrandTransitionTests
     });
 
     [Fact]
+    public void ASwitchThatIsAlreadyOnWhenItsWindowOpensIsDrawnOnAtOnce() => Sta.Run(() =>
+    {
+        // DESIGN_SYSTEM section 9.2: the knob slides when the switch is switched, not when a window opens on a setting that was already on
+        CheckBox toggle = new() { Content = "Share", IsChecked = true };
+        toggle.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Switch");
+        Window window = Shown(toggle, out IDisposable undo, still: false);
+        try
+        {
+            Ellipse knob = Part<Ellipse>(toggle, "AKnob");
+            Border on = Part<Border>(toggle, "ATrackOn");
+            Assert.Equal(1, on.Opacity);
+            Assert.Equal(19, Assert.IsType<TranslateTransform>(knob.RenderTransform).X);
+            Assert.False(on.HasAnimatedProperties || knob.RenderTransform.HasAnimatedProperties, "nothing moves as the window opens");
+        }
+        finally { window.Close(); undo.Dispose(); }
+    });
+
+    [Fact]
     public void TheSwitchLandsAtOnceWhenWindowsAsksForStillness() => Sta.Run(() =>
     {
         CheckBox toggle = new() { Content = "Share" };
