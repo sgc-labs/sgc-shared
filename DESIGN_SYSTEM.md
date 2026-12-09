@@ -127,6 +127,7 @@ Every top-level window of every app is one of three kinds. Nothing else.
 - **Footer bar:** every window that has buttons keeps them in a footer bar that is always in view; content scrolls above it. Buttons right-aligned, the safe or primary one rightmost, in a wrapping row.
 - **One primary button per window**, and it is the safe or expected choice. Removal is never primary.
 - **Size and place:** windows open at their designed size at 100%, grow with text size, stay within 92% of the screen they are on, and are pulled fully on-screen (`ScreenFollower`). Resizable windows have a sensible minimum; content reflows, never clips.
+- **Where windows reopen:** Primary and Secondary windows reopen where the person last left them, on that screen if it is still there, and a resizable one at the size they gave it; otherwise at their designed place and size. Wherever a window opens, all of it is on one screen, at that screen's scale. Questions and progress always open centred on the window that asked (on the screen when the app is in the tray). Built in `Sgc.Shell` (#58); until then every window opens at its designed place (§13).
 
 ## 6. Controls
 
@@ -246,6 +247,7 @@ Checked on 8 Dec 2026 against the code and real screenshots. Each is to be fixed
 | 9 | Contrast of `Border` | 1.23–1.41:1: decoration only by design; it must never become the edge of anything a person uses. | watch |
 | 10 | This document | Fixed (sgc-shared#52): its token tables are copies, and `DesignDocumentTokenTests` fails when §2.1 or §2.2 differs from the three token files. | done |
 | 11 | Chappa'ai and MALP word budgets, galleries, design documents | None exist yet. | major for their 0.9.0 |
+| 12 | Every app's windows | None remembers where it was left (§5, "Where windows reopen"): each opens centred on the screen or on its owner every time. Chappa'ai's desk widget is the one exception. Planned for 0.9.2 (sgc-shared#58). | minor |
 
 ## 14. How work is checked against this
 
