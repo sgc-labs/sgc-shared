@@ -93,7 +93,7 @@ func TestAHostileEnvironmentDoesNotReachTheHelper(t *testing.T) {
 	launcher, folder := build(t)
 	evil := t.TempDir()
 	out := filepath.Join(t.TempDir(), "what it got.txt")
-	cmd := exec.Command(launcher, out, "--pipe", "a b", "--op", `quo"ted\`, "")
+	cmd := exec.Command(launcher, "--pipe", out, "--pipe", "a b", "--op", `quo"ted\`, "")
 	cmd.Dir, cmd.Env = evil, hostile(evil)
 	err := cmd.Run()
 	if e, ok := err.(*exec.ExitError); !ok || e.ExitCode() != 37 {
@@ -125,7 +125,7 @@ func TestTheMitigationsSurviveAHostileCollector(t *testing.T) {
 	launcher, _ := build(t)
 	for i := range 20 {
 		out := filepath.Join(t.TempDir(), "got.txt")
-		cmd := exec.Command(launcher, out)
+		cmd := exec.Command(launcher, "--pipe", out)
 		cmd.Env = []string{`GOMEMLIMIT=1`, `GOGC=1`, `GODEBUG=clobberfree=1,gcstoptheworld=2`}
 		if code := exitCode(cmd.Run()); code != 37 {
 			t.Fatalf("run %d: exit code %d", i, code)
@@ -157,7 +157,7 @@ func TestTheHelperInheritsNoHandle(t *testing.T) {
 	}
 	heldBy := func(program string) bool {
 		out := filepath.Join(t.TempDir(), "got.txt")
-		cmd := exec.Command(program, out, "handle", strconv.Itoa(int(h)))
+		cmd := exec.Command(program, "--pipe", out, "handle", strconv.Itoa(int(h)))
 		cmd.SysProcAttr = &syscall.SysProcAttr{AdditionalInheritedHandles: []syscall.Handle{h}}
 		if code := exitCode(cmd.Run()); code != 37 {
 			t.Fatalf("%s: exit code %d", program, code)
@@ -187,7 +187,7 @@ type waiting struct {
 func startWaiting(t *testing.T, launcher string) *waiting {
 	t.Helper()
 	w := &waiting{out: filepath.Join(t.TempDir(), "got.txt")}
-	w.cmd = exec.Command(launcher, w.out, "wait")
+	w.cmd = exec.Command(launcher, "--pipe", w.out, "wait")
 	if err := w.cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -562,7 +562,7 @@ func TestALauncherThatCannotProtectTheHelperStartsNothing(t *testing.T) {
 // startOnAToken starts the launcher suspended, gives its token the permission list, lets it run and returns its exit code.
 func startOnAToken(t *testing.T, launcher, out, list string) int {
 	t.Helper()
-	cmd := exec.Command(launcher, out)
+	cmd := exec.Command(launcher, "--pipe", out)
 	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: 0x4} // CREATE_SUSPENDED
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
@@ -647,7 +647,7 @@ func TestNoHelperIsLeftWheneverTheLauncherIsEnded(t *testing.T) {
 	launcher, folder := build(t)
 	helper := filepath.Join(folder, "T.Elevated.Helper.exe")
 	t.Cleanup(func() { waitForProgramsOf(helper) }) // runs on failure too, before the test's folder is deleted
-	run := func(out string) *exec.Cmd { return exec.Command(launcher, out, "pause") }
+	run := func(out string) *exec.Cmd { return exec.Command(launcher, "--pipe", out, "pause") }
 	run(filepath.Join(t.TempDir(), "warm.txt")).Run()
 	began := time.Now()
 	run(filepath.Join(t.TempDir(), "timed.txt")).Run()
@@ -698,21 +698,54 @@ func TestAHelperThatCannotBeStartedIsNotTheHelpersOwnRefusal(t *testing.T) {
 	if err := os.WriteFile(helper, []byte("not a program"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if code := exitCode(exec.Command(launcher).Run()); code != 3 {
+	if code := exitCode(exec.Command(launcher, "--pipe").Run()); code != 3 {
 		t.Errorf("a file that is not a program: exit code %d", code)
 	}
 	if err := os.Remove(helper); err != nil {
 		t.Fatal(err)
 	}
-	if code := exitCode(exec.Command(launcher).Run()); code != 3 {
+	if code := exitCode(exec.Command(launcher, "--pipe").Run()); code != 3 {
 		t.Errorf("no helper: exit code %d", code)
+	}
+}
+
+func TestOnlyTheHelpersOwnFirstWordsStartIt(t *testing.T) {
+	for in, want := range map[string]bool{
+		` --pipe a --op b`: true, ` --remove-for-uninstall`: true, `	 --pipe`: true, ` --pipe`: true, ` --remove-for-uninstall extra`: true,
+		``: false, ` `: false, ` --depsfile C:\x\a.deps.json --pipe a`: false, ` --runtimeconfig x --pipe a`: false, ` --additionalprobingpath C:\x --pipe a`: false,
+		` "--pipe" a`: false, ` --pipe"" a`: false, ` --pipes a`: false, ` --PIPE a`: false, ` -pipe a`: false, ` x --pipe a`: false, ` --remove-for-uninstall2`: false,
+	} {
+		if got := helperWords(wide(in)); got != want {
+			t.Errorf("%q: %v, want %v", in, got, want)
+		}
+	}
+}
+
+// The .NET host reads --depsfile, --runtimeconfig and the like from the front of the helper's line
+// (sgc-labs/PuddleJumper#130): a line that does not start with the helper's own words starts nothing.
+func TestALineWithoutTheHelpersFirstWordStartsNothing(t *testing.T) {
+	launcher, _ := build(t)
+	for _, args := range [][]string{
+		{},
+		{"--depsfile", `C:\x\a.deps.json`, "--pipe", "a", "--op", "b"},
+		{"--runtimeconfig", `C:\x\a.runtimeconfig.json`, "--pipe", "a"},
+		{"--additionalprobingpath", `C:\x`, "--pipe", "a"},
+		{"x", "--pipe", "a"},
+	} {
+		out := filepath.Join(t.TempDir(), "got.txt")
+		if code := exitCode(exec.Command(launcher, append(args, out)...).Run()); code != 3 {
+			t.Errorf("%q: exit code %d", args, code)
+		}
+		if _, err := os.Stat(out); err == nil {
+			t.Errorf("%q: the helper ran", args)
+		}
 	}
 }
 
 // Started as the launcher (TestLibrariesComeFromSystem32AloneOnceItRuns), this test program
 // does what the launcher does, and ends with what happened to a library beside it.
 func TestMain(m *testing.M) {
-	if len(os.Args) == 3 && os.Args[2] == "as-the-launcher" {
+	if len(os.Args) == 4 && os.Args[3] == "as-the-launcher" {
 		load := kernel32.NewProc("LoadLibraryW")
 		name := append(wide("sgcprobe.dll"), 0)
 		before, _, _ := load.Call(uintptr(unsafe.Pointer(&name[0])))
@@ -746,7 +779,7 @@ func TestLibrariesComeFromSystem32AloneOnceItRuns(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if code := exitCode(exec.Command(launcher, filepath.Join(t.TempDir(), "got.txt"), "as-the-launcher").Run()); code != 73 {
+	if code := exitCode(exec.Command(launcher, "--pipe", filepath.Join(t.TempDir(), "got.txt"), "as-the-launcher").Run()); code != 73 {
 		t.Errorf("exit code %d (70: no library beside a program is ever loaded, 71: the helper did not run, 72: one was loaded after the launcher's start)", code)
 	}
 }

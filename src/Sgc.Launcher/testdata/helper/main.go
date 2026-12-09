@@ -39,6 +39,11 @@ func main() {
 		waitFor(os.Args[2], time.Minute)
 		return
 	}
+	// the launcher starts a helper only on a line that begins with one of its own first words, so the
+	// tests begin theirs with --pipe; the stand-in drops it, and the file to write is then first
+	if len(os.Args) > 1 && os.Args[1] == "--pipe" {
+		os.Args = append(os.Args[:1:1], os.Args[2:]...)
+	}
 	mode := ""
 	if len(os.Args) > 2 {
 		mode = os.Args[2]

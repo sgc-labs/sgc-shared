@@ -104,9 +104,13 @@ namespace System
             /// <summary>As .NET Core 2.0's: an ordinal comparison of the last character.</summary>
             public bool EndsWith(char value) => text.Length > 0 && text[text.Length - 1] == value;
 
-            /// <summary>As .NET Core 2.0's: every <paramref name="oldValue"/> found with <paramref name="comparisonType"/>, replaced, left to right.</summary>
+            /// <summary>
+            /// As .NET Core 2.0's for an ordinal comparison: every <paramref name="oldValue"/> found, replaced, left to right. Only ordinal comparisons: under a
+            /// culture's rules a match can be longer or shorter than <paramref name="oldValue"/>, which this does not measure, so any other comparison is refused.
+            /// </summary>
             public string Replace(string oldValue, string? newValue, StringComparison comparisonType)
             {
+                if (comparisonType is not (StringComparison.Ordinal or StringComparison.OrdinalIgnoreCase)) { throw new NotSupportedException("Only ordinal comparisons are supported on .NET Framework 4.8."); }
                 if (oldValue is null) { throw new ArgumentNullException(nameof(oldValue)); }
                 if (oldValue.Length == 0) { throw new ArgumentException("The value cannot be an empty string.", nameof(oldValue)); }
                 int at = text.IndexOf(oldValue, comparisonType);

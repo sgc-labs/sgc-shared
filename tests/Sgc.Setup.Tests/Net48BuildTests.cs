@@ -38,6 +38,9 @@ public sealed class Net48BuildTests
         ];
         string? found = places.FirstOrDefault(File.Exists);
         Assert.True(found is not null, $"no .NET Framework 4.8 build of {project}; the build makes one (TargetFrameworks). Looked in: " + string.Join("; ", places));
+        // what this reads is the 4.8 build as the last build of the solution left it: a test run of this project alone rebuilds only its .NET 11 build,
+        // so after a change, build the solution first (tests\check.ps1 does). An age check is no help: an incremental build that changes a file only
+        // the .NET 11 build compiles rightly leaves the 4.8 build older.
         return found!;
     }
 

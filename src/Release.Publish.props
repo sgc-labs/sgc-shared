@@ -34,12 +34,16 @@
     <AppHostDotNetSearch>AppLocal</AppHostDotNetSearch>
   </PropertyGroup>
 
-  <!-- One runtime for an app and its elevated helper (issue #60): an app that sets SgcSharedRuntimeLayout=true in its own project files publishes the app
-       and the helper as ordinary self-contained programs, each a small .exe beside one shared copy of .NET and the libraries, all in the install folder,
-       instead of two single files that each carry .NET (about 55 MB less in a setup program). Everything else above holds: still self-contained, so
-       neither looks for .NET outside its own folder; nothing is ever unpacked anywhere else; not trimmed. The install folder is the security boundary
-       either way: only administrators can change it, and an app that opts in must check that of every file in the folder before it asks Windows to run
-       the helper as administrator. Off unless an app opts in, so every other program is published as before. -->
+  <!-- One runtime for an app and its elevated helper (issue #60): an app that sets SgcSharedRuntimeLayout=true publishes the app and the helper as
+       ordinary self-contained programs, each a small .exe beside one shared copy of .NET and the libraries, all in the install folder, instead of two
+       single files that each carry .NET (sgc-labs/PuddleJumper#130: its setup program went from 154 MB to 61 MB with the 4.8 setup window). Set it
+       where this file sees it first, before the import: the app's own project file above its imports, and for a helper (which may hold no property of its
+       own) a PropertyGroup before Sgc.Elevated.props, or the command line. Everything else above holds: still self-contained, so the runtime settings name
+       the included .NET and no other, nothing is ever unpacked anywhere else, not trimmed. The install folder is the security boundary either way: only
+       administrators can change it, and an app that opts in must check that of every file in the folder before it asks Windows to run the helper as
+       administrator. The .NET host also reads options of its own (depsfile, runtimeconfig, additionalprobingpath) from the front of a program's command
+       line, which would let it load .NET from elsewhere: the launcher (src\Sgc.Launcher) starts the helper only on a line that begins with the helper's
+       own first word, where the host reads none. Off unless an app opts in, so every other program is published as before. -->
   <PropertyGroup Condition="'$(ReleasePublish)' == 'true' And '$(SgcSharedRuntimeLayout)' == 'true'">
     <PublishSingleFile>false</PublishSingleFile>
     <EnableCompressionInSingleFile>false</EnableCompressionInSingleFile>
@@ -47,10 +51,13 @@
 
   <!-- The shared layout ships the files a one-file program had beside it, and no new program: createdump.exe stays out. The runtime starts it only to write
        a crash dump when DOTNET_DbgEnableMiniDump asks for one (off by default; the runtime's "xplat-minidump-generation" design notes), and a helper that
-       runs as administrator must not write a file where a variable of the environment names. Nothing else uses it. -->
-  <Target Name="SgcLeaveOutCreateDump" AfterTargets="ComputeResolvedFilesToPublishList" Condition="'$(ReleasePublish)' == 'true' And '$(SgcSharedRuntimeLayout)' == 'true'">
+       runs as administrator must not write a file where a variable of the environment names. Nothing else uses it. It is taken out of the runtime pack's
+       assets as soon as they are resolved, so it is neither copied nor named in a program's .deps.json (a file named there and missing is one the host
+       would look for elsewhere). -->
+  <Target Name="SgcLeaveOutCreateDump" AfterTargets="ResolveRuntimePackAssets" Condition="'$(ReleasePublish)' == 'true' And '$(SgcSharedRuntimeLayout)' == 'true'">
     <ItemGroup>
-      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Filename)%(Extension)' == 'createdump.exe'" />
+      <RuntimePackAsset Remove="@(RuntimePackAsset)" Condition="'%(Filename)%(Extension)' == 'createdump.exe'" />
+      <ReferenceCopyLocalPaths Remove="@(ReferenceCopyLocalPaths)" Condition="'%(Filename)%(Extension)' == 'createdump.exe'" />
     </ItemGroup>
   </Target>
 

@@ -29,7 +29,8 @@
     <Description>The part of $(Product) that makes the few changes to this PC that need your approval. It has no window of its own.</Description>
   </PropertyGroup>
 
-  <!-- self-contained and single-file when published for an installer (-p:ReleasePublish=true); nothing changes otherwise -->
+  <!-- self-contained when published for an installer (-p:ReleasePublish=true): one file, or beside the app's one copy of .NET when the app sets
+       SgcSharedRuntimeLayout (in a PropertyGroup before this import, or on the command line); nothing changes otherwise -->
   <Import Project="$(MSBuildThisFileDirectory)Release.Publish.props" />
 
   <ItemGroup>
