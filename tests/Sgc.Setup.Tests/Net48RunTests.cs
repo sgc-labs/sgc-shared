@@ -31,6 +31,19 @@ public sealed class Net48RunTests
         return built[0];
     }
 
+    /// <summary>
+    /// The runner names Setup.App.config as every app's setup program does, and the .NET SDK keeps it as written: the built program starts on any .NET
+    /// Framework 4 (no sku), so where 4.8 is missing its own check speaks, never .NET's message.
+    /// </summary>
+    [Fact]
+    public void TheBuiltSetupProgramStartsOnAnyDotNetFramework4()
+    {
+        System.Xml.Linq.XDocument config = System.Xml.Linq.XDocument.Load(Runner() + ".config");
+        System.Xml.Linq.XElement runtime = Assert.Single(config.Descendants("supportedRuntime"));
+        Assert.Equal("v4.0", (string?)runtime.Attribute("version"));
+        Assert.Null(runtime.Attribute("sku"));
+    }
+
     // runs the runner with these arguments, within a time limit, and gives its exit code, what it wrote, and what it wrote as errors
     private static async Task<(int Code, string Output, string Errors)> Run(TimeSpan limit, params string[] args)
     {
@@ -115,6 +128,32 @@ public sealed class Net48RunTests
     [InlineData("Install None new", "quit 0 plan Install apply handle notices 0")]
 
     public async Task TheSetupFailsClosedWhereverItFails(string how, string burnSaw)
+    {
+        (int code, string output, string errors) = await Run(TimeSpan.FromMinutes(2), ["--setup", .. how.Split(' ')]);
+        Assert.True(code == 0, $"the setup did not quit ({code}): {output}{errors}");
+        Assert.Equal(burnSaw, output.Trim());
+    }
+
+    /// <summary>
+    /// On a PC without .NET Framework 4.8 (sgc-labs/PuddleJumper#130), played with its <c>Release</c> value (461814 is Windows 10 LTSC 1809's 4.7.2; none at all, as
+    /// before any 4.5), the window is never begun. An install, update or repair stops, changes nothing and quits with 1654: a quiet or passive run asks nothing,
+    /// so nothing can hold it open; a run with the window asks once, in Windows' own message, and a yes opens Microsoft's page. A question that fails still ends
+    /// the run the same way. A removal goes on without the window, as when its window fails, so the app can always be taken off. From 528040 (4.8) on, the setup
+    /// goes on as it always does.
+    /// </summary>
+    [Theory]
+    [InlineData("Install None new --release 461814", "quit 1654 plan none apply none notices 0 no-window")]
+    [InlineData("Install Passive new --release 461814", "quit 1654 plan none apply none notices 0 no-window")]
+    [InlineData("Uninstall None installed --release absent", "quit 0 plan Uninstall apply handle notices 0 no-window")]
+    [InlineData("Uninstall Full installed --release 461814", "quit 0 plan Uninstall apply handle notices 0 no-window")]
+    [InlineData("Repair Full installed --release 461814", "quit 1654 plan none apply none notices 1 no-window")]
+    [InlineData("Install None new --release 528039", "quit 1654 plan none apply none notices 0 no-window")]
+    [InlineData("Install Full new --release 461814", "quit 1654 plan none apply none notices 1 no-window")]
+    [InlineData("Install Full new --release absent --yes", "quit 1654 plan none apply none notices 1 no-window opened " + FrameworkCheck.DownloadPage)]
+    [InlineData("Install Full new --release 461814 --yes --notice-fails", "quit 1654 plan none apply none notices 1 no-window")]
+    [InlineData("Install None new --release 528040", "quit 0 plan Install apply handle notices 0 window")]
+    [InlineData("Install None new --release 533320", "quit 0 plan Install apply handle notices 0 window")]
+    public async Task WithoutDotNetFramework48TheSetupStopsBeforeItsWindowAndNeverWaits(string how, string burnSaw)
     {
         (int code, string output, string errors) = await Run(TimeSpan.FromMinutes(2), ["--setup", .. how.Split(' ')]);
         Assert.True(code == 0, $"the setup did not quit ({code}): {output}{errors}");

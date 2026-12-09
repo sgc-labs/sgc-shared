@@ -76,7 +76,9 @@ internal static class Program
     /// before Burn reports what it found; <c>--press</c> says yes on the Ready screen; <c>--cancel-then-go</c> presses Cancel and then Go there. Writes one line,
     /// what Burn would have seen: <c>quit &lt;code&gt; plan &lt;action&gt; apply &lt;handle|refused|none&gt; notices &lt;n&gt;</c> (refused: under no window, or one that was
     /// gone, which Burn refuses), and <c>under-job</c> after it if the setup quit while a job Burn had accepted was still running. Exit code 0 when the setup
-    /// quit, 3 when it did not within a minute. The program ends only once the setup's window thread has ended too, so a run that leaves it going never ends:
+    /// quit, 3 when it did not within a minute. <c>--release &lt;n|absent&gt;</c> plays the PC's .NET Framework <c>Release</c> value; with it the line also says
+    /// <c>window</c> or <c>no-window</c>, whether the window was begun; <c>--yes</c> answers yes to a question, and <c>opened &lt;page&gt;</c> ends the line when a page was opened.
+    /// Questions count among the notices. The program ends only once the setup's window thread has ended too, so a run that leaves it going never ends:
     /// the test waits on that.
     /// </summary>
 
@@ -84,19 +86,21 @@ internal static class Program
     {
         if (args.Length < 4)
         {
-            Console.Error.WriteLine("Use: Sgc.Setup.Net48Run --setup <action> <display> installed|new [--fault <point>] [--end <point>] [--hold plan|apply] [--plan-fails] [--notice-fails] [--press] [--cancel-then-go] [--cancel-on-checking]");
+            Console.Error.WriteLine("Use: Sgc.Setup.Net48Run --setup <action> <display> installed|new [--fault <point>] [--end <point>] [--hold plan|apply] [--release <n|absent>] [--yes] [--plan-fails] [--notice-fails] [--press] [--cancel-then-go] [--cancel-on-checking]");
             return 2;
         }
         LaunchAction action = (LaunchAction)Enum.Parse(typeof(LaunchAction), args[1]);
         Display display = (Display)Enum.Parse(typeof(Display), args[2]);
         bool installed = args[3] == "installed";
-        string? fault = null, end = null, held = null;
-        bool noticeFails = false, press = false, cancelThenGo = false, cancelOnChecking = false, planFails = false;
+        string? fault = null, end = null, held = null, release = null;
+        bool yes = false, noticeFails = false, press = false, cancelThenGo = false, cancelOnChecking = false, planFails = false;
         for (int i = 4; i < args.Length; i++)
         {
             if (args[i] == "--fault" && i + 1 < args.Length) { fault = args[++i]; }
             else if (args[i] == "--end" && i + 1 < args.Length) { end = args[++i]; }
             else if (args[i] == "--hold" && i + 1 < args.Length) { held = args[++i]; }
+            else if (args[i] == "--release" && i + 1 < args.Length) { release = args[++i]; }
+            else if (args[i] == "--yes") { yes = true; }
             else if (args[i] == "--plan-fails") { planFails = true; }
             else if (args[i] == "--notice-fails") { noticeFails = true; }
             else if (args[i] == "--press") { press = true; }
@@ -154,14 +158,30 @@ internal static class Program
             _ = Interlocked.Increment(ref notices);
             if (noticeFails) { throw new InvalidOperationException("the notice was made to fail"); }
         };
+        string? opened = null;
+        if (release is not null)
+        {
+            // the PC's .NET Framework played: "absent" for no Release value, else the value (461814 is Windows 10 LTSC 1809's 4.7.2)
+            int? value = release == "absent" ? null : int.Parse(release, CultureInfo.InvariantCulture);
+            setup.FrameworkRelease = () => value;
+        }
+        setup.Ask = (_, _) =>
+        {
+            _ = Interlocked.Increment(ref notices);
+            if (noticeFails) { throw new InvalidOperationException("the question was made to fail"); }
+            return yes;
+        };
+        setup.OpenPage = page => opened = page;
         engine.Serve(setup);
         Thread burn = new(setup.RunHere) { IsBackground = true, Name = "Stand-in for Burn's thread" };
         burn.SetApartmentState(ApartmentState.MTA);   // Burn's thread is not an STA one (SetupApplication)
         burn.Start();
         bool quit = engine.WaitForQuit(TimeSpan.FromMinutes(1));
         string apply = engine.Refused ? "refused" : engine.AppliedWith is null ? "none" : "handle";
-        Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "quit {0} plan {1} apply {2} notices {3}{4}",
-            engine.QuitWith?.ToString(CultureInfo.InvariantCulture) ?? "none", engine.Planned?.ToString() ?? "none", apply, notices, engine.QuitUnderJob ? " under-job" : string.Empty));
+        Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "quit {0} plan {1} apply {2} notices {3}{4}{5}{6}",
+            engine.QuitWith?.ToString(CultureInfo.InvariantCulture) ?? "none", engine.Planned?.ToString() ?? "none", apply, notices, engine.QuitUnderJob ? " under-job" : string.Empty,
+            release is null ? string.Empty : window is null ? " no-window" : " window",
+            opened is null ? string.Empty : " opened " + opened));
         lock (engine.Log) { foreach (string line in engine.Log) { Console.Error.WriteLine(line); } }
         return quit ? 0 : 3;
     }

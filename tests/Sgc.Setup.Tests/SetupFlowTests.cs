@@ -133,6 +133,45 @@ public sealed class SetupFlowTests
         Assert.Equal(1621, SetupFlow.WindowFailed);   // ERROR_INSTALL_UI_FAILURE
     }
 
+    /// <summary>
+    /// .NET Framework 4.8 is there from its Release value 528040 on (Microsoft Learn, "How to: Determine which .NET Framework versions are installed"); 4.7.2
+    /// (Windows 10 LTSC 1809), one less, or none at all is missing. A run without it ends with Windows' code for an app this Windows does not support.
+    /// </summary>
+    [Fact]
+    public void DotNetFramework48IsThereFromItsFirstReleaseValueOn()
+    {
+        Assert.True(FrameworkCheck.IsMissing(null));
+        Assert.True(FrameworkCheck.IsMissing(461814));
+        Assert.True(FrameworkCheck.IsMissing(528039));
+        Assert.False(FrameworkCheck.IsMissing(528040));
+        Assert.False(FrameworkCheck.IsMissing(533320));   // 4.8.1
+        Assert.Equal(1654, SetupFlow.FrameworkMissing);   // ERROR_INSTALL_REJECTED
+        Assert.False(FrameworkCheck.IsMissing(FrameworkCheck.ReadRelease()));   // the .NET 11 build is never a setup program: it has nothing to check
+    }
+
+    /// <summary>
+    /// The setup program's configuration names .NET Framework 4 and no sku, so where 4.8 is missing the program still starts and its own check speaks, never
+    /// .NET's message, which waits for an answer even in a quiet run.
+    /// </summary>
+    [Fact]
+    public void TheSetupProgramStartsOnAnyDotNetFramework4()
+    {
+        System.Xml.Linq.XDocument config = System.Xml.Linq.XDocument.Load(Repo.File("src/Sgc.Setup/Setup.App.config"));
+        System.Xml.Linq.XElement runtime = Assert.Single(config.Descendants("supportedRuntime"));
+        Assert.Equal("v4.0", (string?)runtime.Attribute("version"));
+        Assert.Null(runtime.Attribute("sku"));
+    }
+
+    /// <summary>The check comes before anything of the window: in the run, it is read and acted on before the window's thread is made.</summary>
+    [Fact]
+    public void TheFrameworkIsCheckedBeforeTheWindowIsBegun()
+    {
+        string run = File.ReadAllText(Repo.File("src/Sgc.Setup/SetupApplication.cs"));
+        int check = run.IndexOf("FrameworkCheck.IsMissing(release)", StringComparison.Ordinal);
+        int window = run.IndexOf("new(GuardedWindowThread)", StringComparison.Ordinal);
+        Assert.True(check > 0 && window > check, "the framework check is not before the window's thread");
+    }
+
     /// <summary>The run decides it from the job, before it asks Burn to plan anything: no other path in the run turns a failed window into a quiet run.</summary>
     [Fact]
     public void ARunWhoseWindowFailedNeverBecomesQuiet()

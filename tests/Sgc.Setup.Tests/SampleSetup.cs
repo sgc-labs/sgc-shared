@@ -48,6 +48,7 @@ internal static class SampleSetup
         Failed = Jobs(j => Page($"Sample App was not {Past(j)}", "Nothing on this PC was changed.", more: ["Windows stopped with error {code}."])),
         Cancelled = Page("Nothing was changed"),
         WindowFailed = Page("Sample App's setup could not open its window", "Nothing was changed."),
+        FrameworkNeeded = Page("Sample App needs .NET Framework 4.8", "Open Microsoft's page to get it?"),
         NewerInstalled = Page("A newer Sample App is installed", "Nothing was changed."),
         WindowsUpdates = Page("Windows needs its updates first", "Install them, then try again."),
         RemoveEarlier = Page("Remove the earlier Sample App first", "Then run this again.", primary: "Open installed apps"),

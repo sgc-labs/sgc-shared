@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 SGC Labs contributors
+using System.Collections.Immutable;
 using System.IO;
+using System.Reflection;
+using System.Reflection.Emit;
 using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
 using System.Runtime.Versioning;
 
@@ -66,6 +70,34 @@ public sealed class Net48BuildTests
         Assert.Equal(".NETFramework,Version=v4.8", framework);
     }
 
+    /// <summary>
+    /// The check for .NET Framework 4.8 (sgc-labs/PuddleJumper#130) runs where 4.8 is missing, so everything its code calls, reads or makes is in mscorlib, which
+    /// every .NET Framework 4 has, or in the check itself: nothing of WPF, of WiX or of any other library. Read from the IL of every method of the 4.8 build.
+    /// </summary>
+    [Fact]
+    public void TheFrameworkCheckNeedsOnlyWhatEveryDotNetFramework4Has()
+    {
+        using FileStream file = File.OpenRead(Built("Sgc.Setup"));
+        using PEReader pe = new(file);
+        MetadataReader md = pe.GetMetadataReader();
+        TypeDefinitionHandle check = md.TypeDefinitions.Single(h => md.GetString(md.GetTypeDefinition(h).Name) == nameof(FrameworkCheck));
+        HashSet<string> used = new(StringComparer.Ordinal);
+        int methods = 0;
+        foreach (MethodDefinitionHandle h in md.GetTypeDefinition(check).GetMethods())
+        {
+            MethodDefinition method = md.GetMethodDefinition(h);
+            if (method.RelativeVirtualAddress == 0) { continue; }
+            methods++;
+            foreach (EntityHandle token in Il.Tokens(pe.GetMethodBody(method.RelativeVirtualAddress).GetILBytes()!))
+            {
+                used.UnionWith(Il.Scopes(md, token, check));
+            }
+        }
+        Assert.True(methods >= 2, "the check's methods were not found");
+        Assert.Contains("mscorlib", used);   // the registry is read
+        Assert.True(used.IsSubsetOf(["mscorlib", "self"]), "the check uses " + string.Join(", ", used.Order(StringComparer.Ordinal)));
+    }
+
     private static string AttributeName(MetadataReader md, CustomAttribute a) => a.Constructor.Kind switch
     {
         HandleKind.MemberReference when md.GetMemberReference((MemberReferenceHandle)a.Constructor).Parent.Kind == HandleKind.TypeReference
@@ -74,6 +106,108 @@ public sealed class Net48BuildTests
     };
 
     private static string Full(MetadataReader md, TypeReference t) => md.GetString(t.Namespace) + "." + md.GetString(t.Name);
+
+    /// <summary>Reads what a method's IL names, and which assembly each named thing is in ("self" for the type being read).</summary>
+    private static class Il
+    {
+        private static readonly Dictionary<short, OpCode> Codes = typeof(OpCodes).GetFields(BindingFlags.Public | BindingFlags.Static)
+            .Select(f => (OpCode)f.GetValue(null)!).ToDictionary(o => o.Value);
+
+        /// <summary>Every type, method and field token in the IL, read instruction by instruction (ECMA-335, Partition III).</summary>
+        public static IEnumerable<EntityHandle> Tokens(byte[] il)
+        {
+            for (int i = 0; i < il.Length;)
+            {
+                bool two = il[i] == 0xFE;
+                short value = two ? unchecked((short)(0xFE00 | il[i + 1])) : il[i];
+                i += two ? 2 : 1;
+                OpCode op = Codes[value];
+                if (op.OperandType is OperandType.InlineField or OperandType.InlineMethod or OperandType.InlineTok or OperandType.InlineType)
+                {
+                    yield return MetadataTokens.EntityHandle(BitConverter.ToInt32(il, i));
+                }
+                i += op.OperandType switch
+                {
+                    OperandType.InlineNone => 0,
+                    OperandType.ShortInlineBrTarget or OperandType.ShortInlineI or OperandType.ShortInlineVar => 1,
+                    OperandType.InlineVar => 2,
+                    OperandType.InlineI8 or OperandType.InlineR => 8,
+                    OperandType.InlineSwitch => 4 + (4 * BitConverter.ToInt32(il, i)),
+                    _ => 4,
+                };
+            }
+        }
+
+        /// <summary>The assemblies a token's type, method or field, and its generic arguments, are in.</summary>
+        public static string[] Scopes(MetadataReader md, EntityHandle h, TypeDefinitionHandle self)
+        {
+            Assemblies of = new(self);
+            string found = h.Kind switch
+            {
+                HandleKind.TypeDefinition or HandleKind.TypeReference or HandleKind.TypeSpecification => of.Of(md, h),
+                HandleKind.MethodDefinition => of.Of(md, md.GetMethodDefinition((MethodDefinitionHandle)h).GetDeclaringType()),
+                HandleKind.FieldDefinition => of.Of(md, md.GetFieldDefinition((FieldDefinitionHandle)h).GetDeclaringType()),
+                HandleKind.MemberReference => string.Join("|", Scopes(md, md.GetMemberReference((MemberReferenceHandle)h).Parent, self)),
+                HandleKind.MethodSpecification => string.Join("|", Scopes(md, md.GetMethodSpecification((MethodSpecificationHandle)h).Method, self)
+                    .Concat(md.GetMethodSpecification((MethodSpecificationHandle)h).DecodeSignature(of, null))),
+                _ => "unknown " + h.Kind,
+            };
+            return found.Split('|', StringSplitOptions.RemoveEmptyEntries);
+        }
+
+        /// <summary>Decodes a signature into the assemblies its types are in, joined by "|".</summary>
+        private sealed class Assemblies(TypeDefinitionHandle self) : ISignatureTypeProvider<string, object?>
+        {
+            public string Of(MetadataReader md, EntityHandle h) => h.Kind switch
+            {
+                HandleKind.TypeDefinition => GetTypeFromDefinition(md, (TypeDefinitionHandle)h, 0),
+                HandleKind.TypeReference => GetTypeFromReference(md, (TypeReferenceHandle)h, 0),
+                HandleKind.TypeSpecification => GetTypeFromSpecification(md, null, (TypeSpecificationHandle)h, 0),
+                _ => "unknown " + h.Kind,
+            };
+
+            private static string Join(IEnumerable<string> parts) => string.Join("|", parts.Where(p => p.Length > 0));
+
+            public string GetArrayType(string elementType, ArrayShape shape) => elementType;
+
+            public string GetByReferenceType(string elementType) => elementType;
+
+            public string GetFunctionPointerType(MethodSignature<string> signature) => Join([signature.ReturnType, .. signature.ParameterTypes]);
+
+            public string GetGenericInstantiation(string genericType, ImmutableArray<string> typeArguments) => Join([genericType, .. typeArguments]);
+
+            public string GetGenericMethodParameter(object? genericContext, int index) => string.Empty;
+
+            public string GetGenericTypeParameter(object? genericContext, int index) => string.Empty;
+
+            public string GetModifiedType(string modifier, string unmodifiedType, bool isRequired) => Join([modifier, unmodifiedType]);
+
+            public string GetPinnedType(string elementType) => elementType;
+
+            public string GetPointerType(string elementType) => elementType;
+
+            public string GetPrimitiveType(PrimitiveTypeCode typeCode) => "mscorlib";
+
+            public string GetSZArrayType(string elementType) => elementType;
+
+            public string GetTypeFromDefinition(MetadataReader reader, TypeDefinitionHandle handle, byte rawTypeKind) =>
+                handle == self ? "self" : "Sgc.Setup:" + reader.GetString(reader.GetTypeDefinition(handle).Name);
+
+            public string GetTypeFromReference(MetadataReader reader, TypeReferenceHandle handle, byte rawTypeKind)
+            {
+                TypeReference t = reader.GetTypeReference(handle);
+                return t.ResolutionScope.Kind switch
+                {
+                    HandleKind.AssemblyReference => reader.GetString(reader.GetAssemblyReference((AssemblyReferenceHandle)t.ResolutionScope).Name),
+                    HandleKind.TypeReference => GetTypeFromReference(reader, (TypeReferenceHandle)t.ResolutionScope, rawTypeKind),
+                    _ => "Sgc.Setup:" + reader.GetString(t.Name),
+                };
+            }
+
+            public string GetTypeFromSpecification(MetadataReader reader, object? genericContext, TypeSpecificationHandle handle, byte rawTypeKind) =>
+                reader.GetTypeSpecification(handle).DecodeSignature(this, genericContext);
+        }
+    }
 
     /// <summary>Decodes an attribute whose only argument is a string.</summary>
     private sealed class StringOnly : ICustomAttributeTypeProvider<string>

@@ -60,6 +60,7 @@ public sealed class SetupApplication : BootstrapperApplication
     private volatile bool _started;   // a job was asked of Burn: from now on the run ends through Finish
     private volatile bool _windowFailed;   // the window could not be made, or its thread has ended (under _gate)
     private volatile bool _cancel;
+    private volatile bool _withoutWindow;   // .NET Framework 4.8 is missing and the run is a removal: the window is never begun
     private string _ourVersion = string.Empty;
     private volatile SetupJob _job;
     private SetupJob _decidedJob;   // the job detection decided on, before any button changed it
@@ -78,6 +79,21 @@ public sealed class SetupApplication : BootstrapperApplication
 
     /// <summary>How a person is told the window could not open: Windows' own message box, which needs nothing of WPF, since WPF may be what failed. For the tests, a stand-in.</summary>
     internal Action<string, string> Notice { get; set; } = (text, title) => _ = NativeMethods.MessageBoxW(IntPtr.Zero, text, title, NativeMethods.MessageBoxOkError);
+
+    /// <summary>
+    /// The PC's .NET Framework <c>Release</c> value, or null when there is none (<see cref="FrameworkCheck.ReadRelease"/>). For the tests, a stand-in, so a PC without
+    /// .NET Framework 4.8 can be played on one that has it.
+    /// </summary>
+    internal Func<int?> FrameworkRelease { get; set; } = FrameworkCheck.ReadRelease;
+
+    /// <summary>
+    /// How a person is asked a yes-or-no question before the window can be made: Windows' own message box, with Yes and No, which needs nothing of WPF. True for yes.
+    /// For the tests, a stand-in.
+    /// </summary>
+    internal Func<string, string, bool> Ask { get; set; } = (text, title) => NativeMethods.MessageBoxW(IntPtr.Zero, text, title, NativeMethods.MessageBoxYesNoWarning) == NativeMethods.IdYes;
+
+    /// <summary>Opens a web page in the person's browser. For the tests, a stand-in.</summary>
+    internal Action<string> OpenPage { get; set; } = page => Process.Start(new ProcessStartInfo(page) { UseShellExecute = true })?.Dispose();
 
     /// <summary>For the tests: runs the setup, as Burn's <c>Run</c> does.</summary>
     internal void RunHere() => Run();
@@ -111,6 +127,26 @@ public sealed class SetupApplication : BootstrapperApplication
             _passive = display == Display.Passive;
             _ourVersion = engine.GetVariableVersion("WixBundleVersion");
             Log($"display {display}, action {_command?.Action}, version {_ourVersion}");
+            // before anything of WPF: the window is built for .NET Framework 4.8, so without it the window is not begun (sgc-labs/PuddleJumper#130). A removal
+            // goes on without it, as it does when its window fails (SetupFlow.GoesOnWithoutTheWindow), so the app can always be taken off. Anything else stops,
+            // changing nothing: a quiet or passive run asks nothing, so nothing can hold it open, and only a run with the window says what is missing
+            int? release = FrameworkRelease();
+            if (FrameworkCheck.IsMissing(release))
+            {
+                string value = release is int r ? r.ToString(System.Globalization.CultureInfo.InvariantCulture) : "none";
+                if (_command?.Action is LaunchAction.Uninstall or LaunchAction.UnsafeUninstall)
+                {
+                    Log($".NET Framework 4.8 is missing (Release {value}): removes without the window");
+                    _withoutWindow = true;
+                }
+                else
+                {
+                    _exit = SetupFlow.FrameworkMissing;
+                    Log($".NET Framework 4.8 is missing (Release {value}): stops, nothing changed");
+                    if (display == Display.Full) { AskForFramework(); }
+                    return;   // the run quits with FrameworkMissing (finally)
+                }
+            }
             Thread ui = new(GuardedWindowThread) { Name = "Setup window", IsBackground = false };
             ui.SetApartmentState(ApartmentState.STA);
             ui.Start();
@@ -147,7 +183,11 @@ public sealed class SetupApplication : BootstrapperApplication
     private void GuardedWindowThread()
     {
 #pragma warning disable CA1031   // every exception, out of memory too: the point is to fail closed, not to keep going
-        try { WindowThread(); }
+        try
+        {
+            if (_withoutWindow) { TryLog("no window: .NET Framework 4.8 is missing"); }   // ends as a window that failed: a removal goes on under a hidden window of Windows' own
+            else { WindowThread(); }
+        }
         catch (Exception e) { TryLog("the window's thread failed: " + e); }
         finally
         {
@@ -365,6 +405,21 @@ public sealed class SetupApplication : BootstrapperApplication
     private bool Ended()
     {
         lock (_gate) { return _over.Task.IsCompleted || !_started && _exit != Undecided; }
+    }
+
+    // the PC lacks .NET Framework 4.8: the person is told so in Windows' own message, and a yes opens Microsoft's page for it. Whatever happens here, the run
+    // ends with FrameworkMissing
+    private void AskForFramework()
+    {
+        try
+        {
+            SetupPage say = _facts.Words.FrameworkNeeded;
+            if (Ask(say.Headline + Environment.NewLine + Environment.NewLine + say.Line, _facts.AppName)) { OpenPage(FrameworkCheck.DownloadPage); }
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            TryLog("the message about .NET Framework 4.8 failed: " + e);
+        }
     }
 
     // a job the person was to see, without the window to see it in: nothing is changed, and they are told so in Windows' own message
@@ -635,6 +690,8 @@ public sealed class SetupApplication : BootstrapperApplication
     private static class NativeMethods
     {
         internal const uint MessageBoxOkError = 0x00000010;   // MB_OK | MB_ICONERROR (Microsoft Learn, "MessageBoxW function")
+        internal const uint MessageBoxYesNoWarning = 0x00000034;   // MB_YESNO | MB_ICONWARNING (the same page)
+        internal const int IdYes = 6;   // IDYES, what MessageBoxW returns for Yes (the same page)
         internal const uint WsPopup = 0x80000000;   // WS_POPUP, without WS_VISIBLE: never shown (Microsoft Learn, "Window Styles")
 
         [StructLayout(LayoutKind.Sequential)]

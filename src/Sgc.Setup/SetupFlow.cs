@@ -104,6 +104,12 @@ public static class SetupFlow
     /// <summary>Windows' code for an installer whose window could not be started (ERROR_INSTALL_UI_FAILURE): the run changed nothing (<see cref="GoesOnWithoutTheWindow"/>).</summary>
     public const int WindowFailed = 1621;
 
+    /// <summary>
+    /// Windows' code for "The app that you are trying to run is not supported on this version of Windows." (ERROR_INSTALL_REJECTED, Microsoft Learn, "System Error
+    /// Codes (1300-1699)"): here, the PC lacks .NET Framework 4.8, which the setup window needs (<see cref="FrameworkCheck"/>). The run changed nothing.
+    /// </summary>
+    public const int FrameworkMissing = 1654;
+
     /// <summary>The status a run cancelled before Burn applied anything ends with: <see cref="Cancelled"/> as Burn gives it, an HRESULT (HRESULT_FROM_WIN32).</summary>
     public const int CancelledStatus = unchecked((int)0x80070642);
 

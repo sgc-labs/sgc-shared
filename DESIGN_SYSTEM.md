@@ -248,7 +248,7 @@ Checked on 8 Dec 2026 against the code and real screenshots. Each is to be fixed
 | 10 | This document | Fixed (sgc-shared#52): its token tables are copies, and `DesignDocumentTokenTests` fails when §2.1 or §2.2 differs from the three token files. | done |
 | 11 | Chappa'ai and MALP word budgets, galleries, design documents | None exist yet. | major for their 0.9.0 |
 | 12 | Every app's windows | None remembers where it was left (§5, "Where windows reopen"): each opens centred on the screen or on its owner every time. Chappa'ai's desk widget is the one exception. Planned for 0.9.2 (sgc-shared#58). | minor |
-| 13 | The setup window | It runs on .NET Framework 4.8, which Windows has built in, so the setup program carries no .NET (sgc-shared#60). WPF on 4.8 has no heading levels, so Narrator cannot move from heading to heading there (§12); every other name, role and announcement is as in the apps. Accepted by the Product Owner on 9 Dec 2026 (`docs/decisions.md`). | minor, accepted |
+| 13 | The setup window | It runs on .NET Framework 4.8, which Windows has built in, so the setup program carries no .NET (sgc-shared#60). WPF on 4.8 has no heading levels, so Narrator cannot move from heading to heading there (§12); every other name, role and announcement is as in the apps. Accepted by the Product Owner on 9 Dec 2026 (`docs/decisions.md`). Where 4.8 is missing (Windows 10 LTSC 1607 and 1809 may lack it), the setup changes nothing and says so in Windows' own message, not its window; a quiet run ends at once (`docs/decisions.md`, 9 Dec 2026). | minor, accepted |
 
 ## 14. How work is checked against this
 

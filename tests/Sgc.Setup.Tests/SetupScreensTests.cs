@@ -22,6 +22,7 @@ public sealed class SetupScreensTests
         Failed = Jobs("failed"),
         Cancelled = Page("cancelled"),
         WindowFailed = Page("no window"),
+        FrameworkNeeded = Page("no framework"),
         NewerInstalled = Page("newer"),
         WindowsUpdates = Page("updates"),
         RemoveEarlier = Page("earlier") with { Primary = "open apps" },

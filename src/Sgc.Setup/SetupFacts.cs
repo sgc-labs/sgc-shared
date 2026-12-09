@@ -82,6 +82,12 @@ public sealed record SetupWords
     /// </summary>
     public required SetupPage WindowFailed { get; init; }
 
+    /// <summary>
+    /// What Windows' own plain message says when the PC lacks .NET Framework 4.8 and an install, update or repair stops without changing anything (<see cref="SetupFlow.FrameworkMissing"/>):
+    /// the headline, and as the line a yes-or-no question whose yes opens Microsoft's page for it. Shown only in a run with the window; a quiet or passive run asks nothing.
+    /// </summary>
+    public required SetupPage FrameworkNeeded { get; init; }
+
     /// <summary>The step shown under the progress bar while the files are made ready, before Windows starts changing the PC.</summary>
     public required string Preparing { get; init; }
 
