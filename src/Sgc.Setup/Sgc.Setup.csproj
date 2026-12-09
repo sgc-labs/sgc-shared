@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The family's setup window (issue #42, DESIGN_SYSTEM.md section 10): the window a WiX setup .exe shows in place of WiX's own, with the family's look, for every app.
+       An app builds its own small setup program on this library and gives it its name, mark and words (SetupFacts); this library holds no app's name or mark.
+       It links WixToolset.BootstrapperApplicationApi (MS-RL), so every source file compiled into a setup program carries the GPLv3 section 7 permission
+       (sgc-labs/PuddleJumper#109; SetupLicenceTests checks it). -->
+  <PropertyGroup>
+    <UseWPF>true</UseWPF>
+    <!-- WiX v7's packages refuse to build (WIX7015) until the Open Source Maintenance Fee EULA is accepted. The Product Owner accepted it on 9 Dec 2026
+         (the project sells nothing, so no fee is due under its terms; the GPL check is on sgc-labs/PuddleJumper#109). -->
+    <AcceptEula>wix7</AcceptEula>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- WiX's managed API for a setup window (WiX 7.0.1, the same release as the toolset that builds the setup .exe). It stays a file of its own beside the
+         setup program, never merged into it (the setup program's ExcludeFromSingleFile, Setup.targets). -->
+    <PackageReference Include="WixToolset.BootstrapperApplicationApi" Version="7.0.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Sgc.Shell\Sgc.Shell.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Sgc.Setup.Tests" />
+  </ItemGroup>
+
+</Project>

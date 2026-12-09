@@ -1,0 +1,93 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 SGC Labs contributors
+using Sgc.Setup;
+using WixToolset.BootstrapperApplicationApi;
+
+namespace Sgc.Setup.Tests;
+
+/// <summary>What a run of the setup does and refuses, and what it tells whoever started it (issue #42).</summary>
+public sealed class SetupFlowTests
+{
+    private static SetupDetection Found(LaunchAction asked = LaunchAction.Install, bool same = false, bool older = false, bool newer = false, bool updates = false) =>
+        new(asked, same, older, newer, updates);
+
+    [Fact]
+    public void ANewPcGetsAnInstallAnOlderVersionAnUpdateAndTheSameVersionARepair()
+    {
+        Assert.Equal(SetupJob.Install, SetupFlow.JobFor(Found()));
+        Assert.Equal(SetupJob.Update, SetupFlow.JobFor(Found(older: true)));
+        Assert.Equal(SetupJob.Repair, SetupFlow.JobFor(Found(same: true)));
+        Assert.Equal(SetupJob.Repair, SetupFlow.JobFor(Found(same: true, older: true)));   // this version is there: putting it right comes first
+    }
+
+    [Theory]
+    [InlineData(LaunchAction.Uninstall)]
+    [InlineData(LaunchAction.UnsafeUninstall)]
+    public void WindowsAskingForARemovalGetsARemovalWhateverIsInstalled(LaunchAction asked)
+    {
+        Assert.Equal(SetupJob.Remove, SetupFlow.JobFor(Found(asked, same: true)));
+        Assert.Equal(SetupJob.Remove, SetupFlow.JobFor(Found(asked, newer: true)));
+    }
+
+    [Theory]
+    [InlineData(LaunchAction.Repair)]
+    [InlineData(LaunchAction.Modify)]
+    public void WindowsAskingForARepairOrAChangeGetsARepair(LaunchAction asked) => Assert.Equal(SetupJob.Repair, SetupFlow.JobFor(Found(asked, same: true)));
+
+    [Fact]
+    public void ANewerVersionInstalledRefusesAnInstallOrAnUpdateButNeverARemoval()
+    {
+        Assert.Equal(SetupRefusal.NewerInstalled, SetupFlow.RefusalFor(SetupJob.Install, Found(newer: true)));
+        Assert.Equal(SetupRefusal.NewerInstalled, SetupFlow.RefusalFor(SetupJob.Update, Found(older: true, newer: true)));
+        Assert.Equal(SetupRefusal.None, SetupFlow.RefusalFor(SetupJob.Remove, Found(LaunchAction.Uninstall, newer: true, updates: true)));
+        Assert.Equal(SetupRefusal.None, SetupFlow.RefusalFor(SetupJob.Install, Found()));
+    }
+
+    [Fact]
+    public void WindowsWithoutItsUpdatesRefusesEverythingButARemoval()
+    {
+        foreach (SetupJob job in new[] { SetupJob.Install, SetupJob.Update, SetupJob.Repair })
+        {
+            Assert.Equal(SetupRefusal.WindowsUpdates, SetupFlow.RefusalFor(job, Found(updates: true)));
+        }
+        Assert.Equal(SetupRefusal.None, SetupFlow.RefusalFor(SetupJob.Remove, Found(updates: true)));
+    }
+
+    [Fact]
+    public void EachJobAsksWindowsForItsOwnAction()
+    {
+        Assert.Equal(LaunchAction.Install, SetupFlow.ActionFor(SetupJob.Install));
+        Assert.Equal(LaunchAction.Install, SetupFlow.ActionFor(SetupJob.Update));   // an upgrade is an install that replaces the older bundle
+        Assert.Equal(LaunchAction.Repair, SetupFlow.ActionFor(SetupJob.Repair));
+        Assert.Equal(LaunchAction.Uninstall, SetupFlow.ActionFor(SetupJob.Remove));
+    }
+
+    [Fact]
+    public void ARefusalEndsWithTheWindowsInstallerCodeThatSaysWhy()
+    {
+        Assert.Equal(1638, SetupFlow.ExitCodeFor(SetupRefusal.NewerInstalled));   // ERROR_PRODUCT_VERSION
+        Assert.Equal(1150, SetupFlow.ExitCodeFor(SetupRefusal.WindowsUpdates));   // ERROR_OLD_WIN_VERSION
+        Assert.Equal(0, SetupFlow.ExitCodeFor(SetupRefusal.None));
+    }
+
+    [Theory]
+    [InlineData(0, false, 0)]
+    [InlineData(0, true, 3010)]                         // done, and Windows must restart
+    [InlineData(unchecked((int)0x80070642), false, 1602)]   // cancelled
+    [InlineData(unchecked((int)0x800704C7), false, 1223)]   // the permission prompt was refused
+    [InlineData(unchecked((int)0x80070643), false, 1603)]   // a fatal error during the install
+    [InlineData(unchecked((int)0x80070643), true, 3017)]    // failed, and a restart is needed
+    [InlineData(unchecked((int)0x80004005), false, unchecked((int)0x80004005))]   // not a Windows error: the status itself
+    public void AFinishedRunEndsWithACodeAnInstallerOrScriptUnderstands(int status, bool restart, int code) =>
+        Assert.Equal(code, SetupFlow.ExitCodeFor(status, restart));
+
+    [Fact]
+    public void ARunCountsAsCancelledWhenCancelWasPressedOrWindowsSaysItWas()
+    {
+        Assert.True(SetupFlow.WasCancelled(unchecked((int)0x80004004), cancelPressed: true));   // E_ABORT after the Cancel button
+        Assert.True(SetupFlow.WasCancelled(unchecked((int)0x80070642), cancelPressed: false));
+        Assert.True(SetupFlow.WasCancelled(unchecked((int)0x800704C7), cancelPressed: false));
+        Assert.False(SetupFlow.WasCancelled(unchecked((int)0x80070643), cancelPressed: false));
+        Assert.False(SetupFlow.WasCancelled(0, cancelPressed: true));   // it finished before the press took
+    }
+}

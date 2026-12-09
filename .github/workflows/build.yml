@@ -69,6 +69,9 @@ jobs:
       - name: Test Sgc.Shell.Tests (the shared WPF pieces, and the checks the apps run on what they built)
         if: ${{ !cancelled() }}
         run: dotnet test tests\Sgc.Shell.Tests\Sgc.Shell.Tests.csproj -c Release --no-build -m:1 --blame --logger trx --results-directory TestResults
+      - name: Test Sgc.Setup.Tests (the family's setup window)
+        if: ${{ !cancelled() }}
+        run: dotnet test tests\Sgc.Setup.Tests\Sgc.Setup.Tests.csproj -c Release --no-build -m:1 --blame --logger trx --results-directory TestResults
 
       - name: Personal-data check (generic rules; the private list stays on the owner's PC)
         if: ${{ !cancelled() }}

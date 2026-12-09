@@ -1,0 +1,162 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 SGC Labs contributors
+//
+// Additional permission under GNU GPL version 3 section 7
+//
+// If you modify this Program, or any covered work, by linking or combining it with
+// WixToolset.BootstrapperApplicationApi and mbanative.dll from the WiX Toolset (or
+// modified versions of those libraries), containing parts covered by the terms of the
+// Microsoft Reciprocal License (MS-RL), the licensors of this Program grant you additional
+// permission to convey the resulting work. Corresponding Source for a non-source form of
+// such a combination shall include the source code for the parts of those libraries used
+// as well as that of the covered work.
+using WixToolset.BootstrapperApplicationApi;
+
+namespace Sgc.Setup;
+
+/// <summary>What a run of the setup does to the PC.</summary>
+public enum SetupJob
+{
+    /// <summary>Puts the app on a PC that does not have it.</summary>
+    Install,
+
+    /// <summary>Replaces an older version with this one.</summary>
+    Update,
+
+    /// <summary>Puts this same version back as it should be.</summary>
+    Repair,
+
+    /// <summary>Takes the app off the PC.</summary>
+    Remove,
+}
+
+/// <summary>Where the window is in a run.</summary>
+public enum SetupStep
+{
+    /// <summary>Burn is looking at what is on the PC.</summary>
+    Checking,
+
+    /// <summary>Waiting for the person to say go.</summary>
+    Ready,
+
+    /// <summary>Installing, updating, repairing or removing.</summary>
+    Working,
+
+    /// <summary>The job is done.</summary>
+    Done,
+
+    /// <summary>The job did not finish; Windows put back what was there.</summary>
+    Failed,
+
+    /// <summary>The person stopped it, or said no to Windows' administrator prompt; nothing was changed.</summary>
+    Cancelled,
+
+    /// <summary>The setup will not run here (<see cref="SetupRefusal"/>).</summary>
+    Refused,
+}
+
+/// <summary>Why the setup will not run on this PC.</summary>
+public enum SetupRefusal
+{
+    /// <summary>It may run.</summary>
+    None,
+
+    /// <summary>A newer version is installed: this one would take the PC back.</summary>
+    NewerInstalled,
+
+    /// <summary>Windows 10 is missing the updates the app needs to start (<see cref="WindowsUpdates"/>).</summary>
+    WindowsUpdates,
+}
+
+/// <summary>What is known once Burn has looked at the PC.</summary>
+/// <param name="Requested">What the command line asked for (a double-click asks for Install; Windows' Apps list asks for Uninstall or Modify).</param>
+/// <param name="ThisInstalled">This bundle, this version, is installed.</param>
+/// <param name="OlderInstalled">An older version of the app is installed.</param>
+/// <param name="NewerInstalled">A newer version of the app is installed.</param>
+/// <param name="WindowsMissingUpdates">This PC is a Windows 10 without the updates the app needs.</param>
+public sealed record SetupDetection(LaunchAction Requested, bool ThisInstalled, bool OlderInstalled, bool NewerInstalled, bool WindowsMissingUpdates);
+
+/// <summary>The setup's decisions, apart from Burn and the window, so each is tested on its own.</summary>
+public static class SetupFlow
+{
+    /// <summary>Windows' code for a run that ended well and needs a restart to finish.</summary>
+    public const int RestartRequired = 3010;
+
+    /// <summary>Windows' code for a run the person cancelled (ERROR_INSTALL_USEREXIT).</summary>
+    public const int Cancelled = 1602;
+
+    /// <summary>Windows' code for "another version of this product is already installed" (ERROR_PRODUCT_VERSION): a newer one, which this will not replace.</summary>
+    public const int NewerVersionInstalled = 1638;
+
+    /// <summary>Windows' code for "the program requires a newer version of Windows" (ERROR_OLD_WIN_VERSION): here, Windows 10's updates.</summary>
+    public const int WindowsTooOld = 1150;
+
+    /// <summary>Windows' code for a failed install when nothing more is known (ERROR_INSTALL_FAILURE).</summary>
+    public const int InstallFailure = 1603;
+
+    /// <summary>The person said no at Windows' administrator prompt (ERROR_CANCELLED).</summary>
+    public const int PromptRefused = 1223;
+
+    /// <summary>The job a run does.</summary>
+    /// <param name="found">What Burn found.</param>
+    public static SetupJob JobFor(SetupDetection found)
+    {
+        ArgumentNullException.ThrowIfNull(found);
+        return found.Requested switch
+        {
+            LaunchAction.Uninstall or LaunchAction.UnsafeUninstall => SetupJob.Remove,
+            LaunchAction.Repair or LaunchAction.Modify => SetupJob.Repair,
+            _ when found.ThisInstalled => SetupJob.Repair,   // the same version run again: put it back as it should be (Remove is offered beside it)
+            _ when found.OlderInstalled => SetupJob.Update,
+            _ => SetupJob.Install,
+        };
+    }
+
+    /// <summary>Why a job will not run, or <see cref="SetupRefusal.None"/>. A removal is never refused: a person can always take the app off.</summary>
+    /// <param name="job">The job.</param>
+    /// <param name="found">What Burn found.</param>
+    public static SetupRefusal RefusalFor(SetupJob job, SetupDetection found)
+    {
+        ArgumentNullException.ThrowIfNull(found);
+        if (job == SetupJob.Remove) { return SetupRefusal.None; }
+        if (found.NewerInstalled && job is SetupJob.Install or SetupJob.Update) { return SetupRefusal.NewerInstalled; }
+        return found.WindowsMissingUpdates ? SetupRefusal.WindowsUpdates : SetupRefusal.None;
+    }
+
+    /// <summary>What Burn is asked to plan for a job.</summary>
+    /// <param name="job">The job.</param>
+    public static LaunchAction ActionFor(SetupJob job) => job switch
+    {
+        SetupJob.Remove => LaunchAction.Uninstall,
+        SetupJob.Repair => LaunchAction.Repair,
+        _ => LaunchAction.Install,
+    };
+
+    /// <summary>The code a refused run ends with.</summary>
+    /// <param name="refusal">Why it was refused.</param>
+    public static int ExitCodeFor(SetupRefusal refusal) => refusal switch
+    {
+        SetupRefusal.NewerInstalled => NewerVersionInstalled,
+        SetupRefusal.WindowsUpdates => WindowsTooOld,
+        _ => 0,
+    };
+
+    /// <summary>
+    /// The code a run that reached the end ends with, as WiX's own setup window gives it: 0, 3010 when Windows needs a restart, a Windows error's own number for a
+    /// Windows error (HRESULT 0x8007xxxx), else the HRESULT as it is.
+    /// </summary>
+    /// <param name="status">The HRESULT Burn gave the end of the run.</param>
+    /// <param name="restartRequired">Burn says Windows needs a restart to finish.</param>
+    public static int ExitCodeFor(int status, bool restartRequired)
+    {
+        if (restartRequired) { return status >= 0 ? RestartRequired : 3017; }   // ERROR_FAIL_REBOOT_REQUIRED
+        if (status >= 0) { return 0; }
+        return (status & 0x7FFF0000) == 0x00070000 ? status & 0xFFFF : status;   // FACILITY_WIN32: the Windows error's own number
+    }
+
+    /// <summary>Whether a run that ended with this status was stopped by the person (Cancel, or no at Windows' administrator prompt), so nothing was changed.</summary>
+    /// <param name="status">The HRESULT Burn gave the end of the run.</param>
+    /// <param name="cancelPressed">The person pressed Cancel during the run.</param>
+    public static bool WasCancelled(int status, bool cancelPressed) =>
+        status < 0 && (cancelPressed || ExitCodeFor(status, false) is Cancelled or PromptRefused);
+}

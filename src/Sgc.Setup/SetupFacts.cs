@@ -1,0 +1,97 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 SGC Labs contributors
+//
+// Additional permission under GNU GPL version 3 section 7
+//
+// If you modify this Program, or any covered work, by linking or combining it with
+// WixToolset.BootstrapperApplicationApi and mbanative.dll from the WiX Toolset (or
+// modified versions of those libraries), containing parts covered by the terms of the
+// Microsoft Reciprocal License (MS-RL), the licensors of this Program grant you additional
+// permission to convey the resulting work. Corresponding Source for a non-source form of
+// such a combination shall include the source code for the parts of those libraries used
+// as well as that of the covered work.
+using System.Windows;
+
+namespace Sgc.Setup;
+
+/// <summary>
+/// One page of the setup window, in the app's own words (DESIGN_SYSTEM.md sections 10 and 11): one statement, at most one short line, the facts that stay on show
+/// (an install's consent facts), and what "Learn more" holds.
+/// </summary>
+/// <param name="Headline">The page's one statement.</param>
+/// <param name="Line">One short line under it (eight words or fewer), or empty.</param>
+/// <param name="Facts">Short lines always on show under the statement; empty for none.</param>
+/// <param name="LearnMore">The paragraphs behind "Learn more"; empty for no "Learn more".</param>
+/// <param name="Primary">The words on the page's one primary button, or empty for none.</param>
+public sealed record SetupPage(string Headline, string Line, IReadOnlyList<string> Facts, IReadOnlyList<string> LearnMore, string Primary)
+{
+    /// <summary>A page of a statement and a line only.</summary>
+    /// <param name="headline">The statement.</param>
+    /// <param name="line">The line, or empty.</param>
+    public static SetupPage Plain(string headline, string line = "") => new(headline, line, [], [], string.Empty);
+}
+
+/// <summary>
+/// Every word the setup window shows, from the app: a page for each step of each job, the progress step names, and the buttons every page shares. The library
+/// holds none of an app's words; each app's own tests hold its pages to its word budget.
+/// </summary>
+public sealed record SetupWords
+{
+    /// <summary>While Burn looks at the PC (the shape-less ring and "Checking…").</summary>
+    public required SetupPage Checking { get; init; }
+
+    /// <summary>Before an install: the consent facts are on show.</summary>
+    public required SetupPage Install { get; init; }
+
+    /// <summary>Before an update over an older version.</summary>
+    public required SetupPage Update { get; init; }
+
+    /// <summary>Before a repair, when this version is run again. Its page also offers Remove (<see cref="RemoveButton"/>).</summary>
+    public required SetupPage Repair { get; init; }
+
+    /// <summary>Before a removal.</summary>
+    public required SetupPage Remove { get; init; }
+
+    /// <summary>While each job runs: the statement, and the step under the progress bar is <see cref="Preparing"/> then <see cref="SetupPage.Line"/>.</summary>
+    public required IReadOnlyDictionary<SetupJob, SetupPage> Working { get; init; }
+
+    /// <summary>When each job is done.</summary>
+    public required IReadOnlyDictionary<SetupJob, SetupPage> Done { get; init; }
+
+    /// <summary>When a job did not finish. "{code}" in a "Learn more" paragraph is replaced with the error's number.</summary>
+    public required IReadOnlyDictionary<SetupJob, SetupPage> Failed { get; init; }
+
+    /// <summary>When the person stopped it; nothing was changed.</summary>
+    public required SetupPage Cancelled { get; init; }
+
+    /// <summary>When a newer version is installed.</summary>
+    public required SetupPage NewerInstalled { get; init; }
+
+    /// <summary>When Windows 10 is missing the updates the app needs.</summary>
+    public required SetupPage WindowsUpdates { get; init; }
+
+    /// <summary>The step shown under the progress bar while the files are made ready, before Windows starts changing the PC.</summary>
+    public required string Preparing { get; init; }
+
+    /// <summary>The button that stops: before a job and while it runs.</summary>
+    public required string CancelButton { get; init; }
+
+    /// <summary>The button that closes the window once nothing more can be done.</summary>
+    public required string CloseButton { get; init; }
+
+    /// <summary>The removal button beside Repair, with its ellipsis: it asks first (the Remove page).</summary>
+    public required string RemoveButton { get; init; }
+
+    /// <summary>The words of the "Learn more" button.</summary>
+    public required string LearnMoreButton { get; init; }
+
+    /// <summary>What a screen reader hears as the window's state while it checks.</summary>
+    public required string CheckingStatus { get; init; }
+}
+
+/// <summary>What an app gives the family's setup window: its name, its mark, its words and where its program is once installed.</summary>
+/// <param name="AppName">The app's name, in the band and the window's title.</param>
+/// <param name="Mark">Makes the app's mark for the band (a new one each time it is asked: a window is made again when the drawing fails).</param>
+/// <param name="Words">Every word the window shows.</param>
+/// <param name="ProgramPath">The app's program, relative to the 64-bit Program Files folder, such as <c>App\current\App.exe</c>: "Open" starts it.</param>
+public sealed record SetupFacts(string AppName, Func<FrameworkElement> Mark, SetupWords Words, string ProgramPath);

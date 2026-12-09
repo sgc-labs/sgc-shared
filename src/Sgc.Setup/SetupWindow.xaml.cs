@@ -1,0 +1,138 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 SGC Labs contributors
+//
+// Additional permission under GNU GPL version 3 section 7
+//
+// If you modify this Program, or any covered work, by linking or combining it with
+// WixToolset.BootstrapperApplicationApi and mbanative.dll from the WiX Toolset (or
+// modified versions of those libraries), containing parts covered by the terms of the
+// Microsoft Reciprocal License (MS-RL), the licensors of this Program grant you additional
+// permission to convey the resulting work. Corresponding Source for a non-source form of
+// such a combination shall include the source code for the parts of those libraries used
+// as well as that of the covered work.
+using System.ComponentModel;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using Sgc.Core;
+using Sgc.Shell;
+
+namespace Sgc.Setup;
+
+/// <summary>
+/// The family's setup window (DESIGN_SYSTEM.md section 10). It draws the screen it is given (<see cref="Present"/>) and says which button was pressed
+/// (<see cref="Pressed"/>); what a run does is <see cref="SetupApplication"/>'s, and which screen comes when is <see cref="SetupScreens"/>'.
+/// </summary>
+public sealed partial class SetupWindow : Window
+{
+    private readonly SetupFacts _facts;
+    private SetupScreen? _screen;
+
+    /// <summary>Makes the window for an app, on the checking screen.</summary>
+    /// <param name="facts">The app's name, mark and words.</param>
+    public SetupWindow(SetupFacts facts)
+    {
+        ArgumentNullException.ThrowIfNull(facts);
+        _facts = facts;
+        BrandWindow.Prepare(this);
+        InitializeComponent();
+        Title = facts.AppName;
+        AHeader.Title = facts.AppName;
+        AHeader.Mark = facts.Mark();
+        AMore.Header = facts.Words.LearnMoreButton;
+        DialogLook.Follow(this, hideTitle: true);   // the band says the name; the title bar is coloured to match it, and again when Windows' colours change
+        APrimary.Click += (_, _) => Press(_screen?.Primary ?? SetupButton.None);
+        ASecondary.Click += (_, _) => Press(_screen?.Secondary ?? SetupButton.None);
+        ADanger.Click += (_, _) => Press(_screen?.Danger ?? SetupButton.None);
+        Closing += OnClosing;
+        Present(SetupScreens.For(SetupStep.Checking, SetupJob.Install, SetupRefusal.None, facts.Words));
+    }
+
+    /// <summary>A button was pressed, or the window's close box (as Cancel while a job runs, as Close otherwise).</summary>
+    public event Action<SetupButton>? Pressed;
+
+    /// <summary>The screen on show.</summary>
+    public SetupScreen Screen => _screen ?? throw new InvalidOperationException("No screen yet.");
+
+    /// <summary>The window may close: set once the run is over, so the close box closes instead of cancelling.</summary>
+    public bool MayClose { get; set; } = true;
+
+    /// <summary>Shows a screen. The ring locks in (DESIGN_SYSTEM.md section 9.3) when a job has just finished well, once.</summary>
+    /// <param name="screen">The screen.</param>
+    public void Present(SetupScreen screen)
+    {
+        ArgumentNullException.ThrowIfNull(screen);
+        SetupScreen? before = _screen;
+        _screen = screen;
+        SetupWords words = _facts.Words;
+        AHero.Level = screen.Level;
+        AHero.Headline = screen.Page.Headline;
+        AHero.Line = screen.ShowsProgress ? string.Empty : screen.Page.Line;   // while a job runs its line is the step under the bar
+        AHero.Status = screen.Status;
+        AFacts.ItemsSource = screen.Page.Facts;
+        AFacts.Visibility = screen.Page.Facts.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        AWorking.Visibility = screen.ShowsProgress ? Visibility.Visible : Visibility.Collapsed;
+        if (screen.ShowsProgress && before?.Step != SetupStep.Working)
+        {
+            ABar.Value = 0;
+            AStep.Text = words.Preparing;
+        }
+        AParagraphs.Children.Clear();
+        for (int i = 0; i < screen.Page.LearnMore.Count; i++)
+        {
+            TextBlock paragraph = DialogLook.Line(this, "Brand.Style.Text.Body", screen.Page.LearnMore[i], i == 0 ? 0 : 8);
+            paragraph.TextWrapping = TextWrapping.Wrap;
+            _ = AParagraphs.Children.Add(paragraph);
+        }
+        AMore.Visibility = screen.Page.LearnMore.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (before?.Page != screen.Page) { AMore.IsExpanded = false; }
+        Dress(APrimary, screen.Primary, screen, words);
+        Dress(ASecondary, screen.Secondary, screen, words);
+        Dress(ADanger, screen.Danger, screen, words);
+        MayClose = screen.Step != SetupStep.Working;
+        if (screen.Step == SetupStep.Done && before is { Step: not SetupStep.Done }) { _ = AHero.LockIn(); }   // the signature moment, once, when the job has just finished
+        if (before?.Step != screen.Step || before.Job != screen.Job) { FocusStart(screen); }
+    }
+
+    /// <summary>Moves the progress bar.</summary>
+    /// <param name="percent">0 to 100.</param>
+    public void Progress(int percent) => ABar.Value = Math.Clamp(percent, 0, 100);
+
+    /// <summary>Says which step of the job is running, under the progress bar.</summary>
+    /// <param name="step">The step's words.</param>
+    public void Step(string step) => AStep.Text = step;
+
+    private static void Dress(Button button, SetupButton what, SetupScreen screen, SetupWords words)
+    {
+        button.Visibility = what == SetupButton.None ? Visibility.Collapsed : Visibility.Visible;
+        button.Content = screen.Label(what, words);
+        AutomationProperties.SetName(button, screen.Label(what, words));
+        button.IsCancel = what is SetupButton.Cancel or SetupButton.Close;   // Esc is always the safe way out, whichever button carries it
+    }
+
+    // the keyboard starts on the safe choice (DESIGN_SYSTEM.md section 12): on Cancel before a removal (the primary button there), on the statement before
+    // any other job (Enter there does nothing), on the primary button once there is nothing left to decide
+    private void FocusStart(SetupScreen screen)
+    {
+        UIElement target = screen.Step switch
+        {
+            SetupStep.Ready when screen.Job == SetupJob.Remove => APrimary,
+            SetupStep.Checking or SetupStep.Ready or SetupStep.Working => AHero,
+            _ => APrimary,
+        };
+        if (IsLoaded) { _ = target.Focus(); } else { Loaded += (_, _) => target.Focus(); }
+    }
+
+    private void Press(SetupButton button)
+    {
+        if (button != SetupButton.None) { Pressed?.Invoke(button); }
+    }
+
+    // the close box: while a job runs it asks the job to stop and the window stays until the job says it has; at any other time it closes, as Close does
+    private void OnClosing(object? sender, CancelEventArgs e)
+    {
+        if (MayClose) { return; }
+        e.Cancel = true;
+        Press(SetupButton.Cancel);
+    }
+}

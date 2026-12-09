@@ -1,0 +1,111 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 SGC Labs contributors
+//
+// Additional permission under GNU GPL version 3 section 7
+//
+// If you modify this Program, or any covered work, by linking or combining it with
+// WixToolset.BootstrapperApplicationApi and mbanative.dll from the WiX Toolset (or
+// modified versions of those libraries), containing parts covered by the terms of the
+// Microsoft Reciprocal License (MS-RL), the licensors of this Program grant you additional
+// permission to convey the resulting work. Corresponding Source for a non-source form of
+// such a combination shall include the source code for the parts of those libraries used
+// as well as that of the covered work.
+using System.Globalization;
+using Sgc.Core;
+
+namespace Sgc.Setup;
+
+/// <summary>What a button of the setup window does.</summary>
+public enum SetupButton
+{
+    /// <summary>No button.</summary>
+    None,
+
+    /// <summary>Starts the job the page offers.</summary>
+    Go,
+
+    /// <summary>Stops: closes the window before a job, or cancels the job while it runs.</summary>
+    Cancel,
+
+    /// <summary>Closes the window.</summary>
+    Close,
+
+    /// <summary>Starts the app that was just installed, and closes the window.</summary>
+    Open,
+
+    /// <summary>Turns a Repair page into the Remove page, which asks first.</summary>
+    AskRemove,
+}
+
+/// <summary>
+/// One screen of the setup window, worked out from the step, the job and the app's words: the window draws it and nothing else (DESIGN_SYSTEM.md section 10).
+/// </summary>
+/// <param name="Step">Where the run is.</param>
+/// <param name="Job">What the run does.</param>
+/// <param name="Level">The state the hero shows: the ring before and during a job (and while checking, with no shape), Good when done, Problem when it failed.</param>
+/// <param name="Page">The words.</param>
+/// <param name="ShowsProgress">The progress bar and the step under it are on show.</param>
+/// <param name="Primary">The one primary button, rightmost.</param>
+/// <param name="Secondary">The button left of it (Cancel or Close), or none.</param>
+/// <param name="Danger">The quiet removal button at the left of the footer, or none.</param>
+/// <param name="Status">What a screen reader hears as the hero's state; empty for the level's own words.</param>
+public sealed record SetupScreen(SetupStep Step, SetupJob Job, SummaryLevel Level, SetupPage Page, bool ShowsProgress, SetupButton Primary, SetupButton Secondary, SetupButton Danger, string Status)
+{
+    /// <summary>The words on a button.</summary>
+    /// <param name="button">The button.</param>
+    /// <param name="words">The app's words.</param>
+    public string Label(SetupButton button, SetupWords words)
+    {
+        ArgumentNullException.ThrowIfNull(words);
+        return button switch
+        {
+            SetupButton.Go or SetupButton.Open => Page.Primary,
+            SetupButton.Cancel => words.CancelButton,
+            SetupButton.Close => words.CloseButton,
+            SetupButton.AskRemove => words.RemoveButton,
+            _ => string.Empty,
+        };
+    }
+}
+
+/// <summary>Which screen the setup window shows, for every step of every job.</summary>
+public static class SetupScreens
+{
+    /// <summary>The screen for a step.</summary>
+    /// <param name="step">Where the run is.</param>
+    /// <param name="job">What the run does.</param>
+    /// <param name="refusal">Why it will not run, for <see cref="SetupStep.Refused"/>.</param>
+    /// <param name="words">The app's words.</param>
+    /// <param name="errorCode">The error's number, for <see cref="SetupStep.Failed"/>.</param>
+    public static SetupScreen For(SetupStep step, SetupJob job, SetupRefusal refusal, SetupWords words, int errorCode = 0)
+    {
+        ArgumentNullException.ThrowIfNull(words);
+        return step switch
+        {
+            SetupStep.Checking => new(step, job, SummaryLevel.Paused, words.Checking, false, SetupButton.None, SetupButton.Cancel, SetupButton.None, words.CheckingStatus),
+            // removal is never the primary button (DESIGN_SYSTEM.md section 5): before a removal, Cancel is, and Remove sits beside it as the family's question window has it
+            SetupStep.Ready when job == SetupJob.Remove => new(step, job, SummaryLevel.Paused, words.Remove, false, SetupButton.Cancel, SetupButton.Go, SetupButton.None, string.Empty),
+            SetupStep.Ready => new(step, job, SummaryLevel.Paused, ReadyPage(job, words), false, SetupButton.Go, SetupButton.Cancel,
+                job == SetupJob.Repair ? SetupButton.AskRemove : SetupButton.None, string.Empty),
+            SetupStep.Working => new(step, job, SummaryLevel.Paused, words.Working[job], true, SetupButton.None, SetupButton.Cancel, SetupButton.None, string.Empty),
+            // an app is opened after an install, an update or a repair; nothing is left to open after a removal
+            SetupStep.Done => new(step, job, SummaryLevel.Good, words.Done[job], false, job == SetupJob.Remove ? SetupButton.Close : SetupButton.Open,
+                job == SetupJob.Remove ? SetupButton.None : SetupButton.Close, SetupButton.None, string.Empty),
+            SetupStep.Failed => new(step, job, SummaryLevel.Problem, WithCode(words.Failed[job], errorCode), false, SetupButton.Close, SetupButton.None, SetupButton.None, string.Empty),
+            SetupStep.Cancelled => new(step, job, SummaryLevel.Paused, words.Cancelled, false, SetupButton.Close, SetupButton.None, SetupButton.None, string.Empty),
+            _ => new(step, job, SummaryLevel.Problem, refusal == SetupRefusal.NewerInstalled ? words.NewerInstalled : words.WindowsUpdates, false, SetupButton.Close,
+                SetupButton.None, SetupButton.None, string.Empty),
+        };
+    }
+
+    private static SetupPage ReadyPage(SetupJob job, SetupWords words) => job switch
+    {
+        SetupJob.Update => words.Update,
+        SetupJob.Repair => words.Repair,
+        SetupJob.Remove => words.Remove,
+        _ => words.Install,
+    };
+
+    private static SetupPage WithCode(SetupPage page, int code) =>
+        page with { LearnMore = [.. page.LearnMore.Select(p => p.Replace("{code}", code.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal))] };
+}

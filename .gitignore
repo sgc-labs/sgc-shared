@@ -62,6 +62,8 @@
 !/tests/Sgc.TestSupport/**
 !/tests/Sgc.Shell.Tests/
 !/tests/Sgc.Shell.Tests/**
+!/tests/Sgc.Setup.Tests/
+!/tests/Sgc.Setup.Tests/**
 
 # the .exe (issue sgc-labs/Chappaai#40): the solution and its projects; build output never
 !/Sgc.sln
