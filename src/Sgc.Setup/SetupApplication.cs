@@ -41,6 +41,7 @@ public sealed class SetupApplication : BootstrapperApplication
     private SetupWindow? _window;
     private IntPtr _handle;
     private bool _quiet, _passive, _thisInstalled, _older, _newer, _started;
+    private volatile bool _windowFailed;
     private volatile bool _cancel;
     private string _ourVersion = string.Empty;
     private SetupJob _job;
@@ -107,10 +108,11 @@ public sealed class SetupApplication : BootstrapperApplication
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
-            // the window could not be made: the run goes on without it, so a removal from Windows' Apps list still removes (issue #42, the crash case)
+            // the window could not be made: a removal goes on without it, so Windows' Apps list can still take the app off (issue #42, the crash case); any other
+            // job a person asked for stops before it changes anything, since the window is where they see what it does and say yes (OnDetectComplete)
             Log("the window could not be made: " + e);
             _window = null;
-            _quiet = true;
+            _windowFailed = true;
             _handle = PlainHandle();
         }
         _ = _uiReady.TrySetResult(true);
@@ -166,13 +168,27 @@ public sealed class SetupApplication : BootstrapperApplication
         _job = SetupFlow.JobFor(found);
         SetupRefusal refusal = SetupFlow.RefusalFor(_job, found);
         Log($"job {_job}, refusal {refusal}");
+        bool unseen = _quiet || _passive;
+        if (_windowFailed && !unseen)
+        {
+            if (!SetupFlow.GoesOnWithoutTheWindow(_job))
+            {
+                _exit = SetupFlow.WindowFailed;
+                Log("no window: stops, nothing changed");
+                SetupPage say = _facts.Words.WindowFailed;
+                _ = MessageBox.Show(say.Headline + Environment.NewLine + Environment.NewLine + say.Line, _facts.AppName, MessageBoxButton.OK, MessageBoxImage.Error);
+                CloseWindow();
+                return;
+            }
+            unseen = true;   // a removal, from Windows' list of installed apps: it goes on without the window
+        }
         if (refusal != SetupRefusal.None)
         {
             _exit = SetupFlow.ExitCodeFor(refusal);
-            if (_quiet || _passive) { CloseWindow(); } else { OnWindow(w => w.Present(SetupScreens.For(SetupStep.Refused, _job, refusal, _facts.Words))); }
+            if (unseen) { CloseWindow(); } else { OnWindow(w => w.Present(SetupScreens.For(SetupStep.Refused, _job, refusal, _facts.Words))); }
             return;
         }
-        if (_quiet || _passive) { Begin(); } else { OnWindow(w => w.Present(SetupScreens.For(SetupStep.Ready, _job, SetupRefusal.None, _facts.Words))); }
+        if (unseen) { Begin(); } else { OnWindow(w => w.Present(SetupScreens.For(SetupStep.Ready, _job, SetupRefusal.None, _facts.Words))); }
     }
 
     private void Begin()
@@ -258,7 +274,7 @@ public sealed class SetupApplication : BootstrapperApplication
         bool cancelled = SetupFlow.WasCancelled(status, _cancel);
         _exit = cancelled ? SetupFlow.Cancelled : SetupFlow.ExitCodeFor(status, restartRequired);
         Log($"finished: status 0x{status:X8}, restart {restartRequired}, cancelled {cancelled}");
-        if (_quiet || _passive || !_started && status >= 0) { CloseWindow(); return; }
+        if (_quiet || _passive || _windowFailed || !_started && status >= 0) { CloseWindow(); return; }
         SetupStep step = cancelled ? SetupStep.Cancelled : status >= 0 ? SetupStep.Done : SetupStep.Failed;
         OnWindow(w => w.Present(SetupScreens.For(step, _job, SetupRefusal.None, _facts.Words, _exit)));
     }

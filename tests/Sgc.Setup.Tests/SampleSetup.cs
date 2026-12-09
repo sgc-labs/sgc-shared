@@ -1,0 +1,90 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 SGC Labs contributors
+//
+// Additional permission under GNU GPL version 3 section 7
+//
+// If you modify this Program, or any covered work, by linking or combining it with
+// WixToolset.BootstrapperApplicationApi and mbanative.dll from the WiX Toolset (or
+// modified versions of those libraries), containing parts covered by the terms of the
+// Microsoft Reciprocal License (MS-RL), the licensors of this Program grant you additional
+// permission to convey the resulting work. Corresponding Source for a non-source form of
+// such a combination shall include the source code for the parts of those libraries used
+// as well as that of the covered work.
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Windows.Media;
+using System.Windows.Shapes;
+
+namespace Sgc.Setup.Tests;
+
+/// <summary>
+/// A sample app's setup words and the list of every screen, shared by the setup window's tests (.NET 11) and the .NET Framework 4.8 run of the same window
+/// (tests\Sgc.Setup.Net48Run, which compiles this file too: so it is written for both).
+/// </summary>
+internal static class SampleSetup
+{
+    public const string App = "Sample App";
+
+    public static SetupPage Page(string headline, string line = "", string[]? facts = null, string[]? more = null, string primary = "") =>
+        new(headline, line, facts ?? [], more ?? [], primary);
+
+#pragma warning disable CA2263 // the generic overload is not in .NET Framework 4.8, which compiles this file too
+    private static readonly SetupJob[] AllJobs = (SetupJob[])Enum.GetValues(typeof(SetupJob));
+#pragma warning restore CA2263
+
+    // sample words of the length an app's are, so the pictures show the window as a person sees it: one statement, a short line, the facts, Learn more
+    public static readonly SetupWords Words = new()
+    {
+        Checking = Page("Checking this PC"),
+        Install = Page("Install Sample App?", "It is for everyone who uses this PC.",
+            ["Sample App does one useful thing on this PC.", "It reads nothing of yours.", "Nothing changes until you start it."],
+            ["Sample App is free software under the GNU General Public License, version 3 or later.", "Removing it later removes everything it put on this PC."], "Install"),
+        Update = Page("Update Sample App?", "Sample App closes while it updates.", more: ["Your settings are kept."], primary: "Update"),
+        Repair = Page("Sample App is installed", "Repair puts back any missing files.", primary: "Repair"),
+        Remove = Page("Remove Sample App?", "Everything it put on this PC goes too.", primary: "Remove"),
+        Working = Jobs(j => Page($"{Verb(j)} Sample App", $"{Verb(j)} files")),
+        Done = Jobs(j => j == SetupJob.Remove ? Page("Sample App is removed", "Nothing it put on this PC is left.") : Page($"Sample App is {Past(j)}", "Open it to start.", primary: "Open Sample App")),
+        Failed = Jobs(j => Page($"Sample App was not {Past(j)}", "Nothing on this PC was changed.", more: ["Windows stopped with error {code}."])),
+        Cancelled = Page("Nothing was changed"),
+        WindowFailed = Page("Sample App's setup could not open its window", "Nothing was changed."),
+        NewerInstalled = Page("A newer Sample App is installed", "Nothing was changed."),
+        WindowsUpdates = Page("Windows needs its updates first", "Install them, then try again."),
+        RemoveEarlier = Page("Remove the earlier Sample App first", "Then run this again.", primary: "Open installed apps"),
+        Preparing = "Getting ready",
+        CancelButton = "Cancel",
+        CloseButton = "Close",
+        RemoveButton = "Remove Sample App…",
+        LearnMoreButton = "Learn more",
+        CheckingStatus = "Checking…",
+    };
+
+    // a stand-in mark: the library holds no app's mark
+    public static readonly SetupFacts Facts = new(App, () => new Ellipse { Width = 28, Height = 28, Stroke = Brushes.SteelBlue, StrokeThickness = 3 }, Words, @"Sample App\SampleApp.exe");
+
+    /// <summary>Every screen the window can show: each step of each job, and every refusal.</summary>
+    public static IReadOnlyList<(SetupStep Step, SetupJob Job, SetupRefusal Refusal)> Screens { get; } = AllScreens();
+
+    private static List<(SetupStep, SetupJob, SetupRefusal)> AllScreens()
+    {
+        List<(SetupStep, SetupJob, SetupRefusal)> all = [(SetupStep.Checking, SetupJob.Install, SetupRefusal.None)];
+        foreach (SetupJob job in AllJobs)
+        {
+            foreach (SetupStep step in new[] { SetupStep.Ready, SetupStep.Working, SetupStep.Done, SetupStep.Failed })
+            {
+                all.Add((step, job, SetupRefusal.None));
+            }
+        }
+        all.Add((SetupStep.Cancelled, SetupJob.Install, SetupRefusal.None));
+        all.Add((SetupStep.Refused, SetupJob.Install, SetupRefusal.NewerInstalled));
+        all.Add((SetupStep.Refused, SetupJob.Install, SetupRefusal.WindowsUpdates));
+        all.Add((SetupStep.Refused, SetupJob.Install, SetupRefusal.RemoveEarlier));
+        return all;
+    }
+
+    private static Dictionary<SetupJob, SetupPage> Jobs(Func<SetupJob, SetupPage> page) => AllJobs.ToDictionary(j => j, page);
+
+    private static string Verb(SetupJob job) => job switch { SetupJob.Install => "Installing", SetupJob.Update => "Updating", SetupJob.Repair => "Repairing", _ => "Removing" };
+
+    private static string Past(SetupJob job) => job switch { SetupJob.Install => "installed", SetupJob.Update => "updated", SetupJob.Repair => "repaired", _ => "removed" };
+}

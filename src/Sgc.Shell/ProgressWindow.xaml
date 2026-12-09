@@ -34,7 +34,7 @@
                 <d:StatusHero x:Name="AHero" Style="{DynamicResource Brand.Style.Hero}" Margin="0,0,0,24" Visibility="Collapsed" />
                 <TextBlock x:Name="ASay" Style="{DynamicResource Brand.Style.Text.Subtitle}" AutomationProperties.LiveSetting="Polite" />
                 <!-- A reason too long to be on show (ElevatedProgressModel.Detail): the line above is the short one, and the whole reason is here, closed until opened. -->
-                <d:Disclosure x:Name="AMore" Header="Learn more" Style="{DynamicResource Brand.Style.Disclosure}" Margin="0,12,0,0" HorizontalAlignment="Center"
+                <d:Disclosure x:Name="AMore" Header="Learn more" Style="{DynamicResource Brand.Style.Disclosure}" Margin="0,12,0,0" HorizontalContentAlignment="Center"
                           AutomationProperties.Name="Learn more" Visibility="Collapsed">
                     <TextBlock x:Name="AWhy" Style="{DynamicResource Brand.Style.Text.Body}" TextAlignment="Center" HorizontalAlignment="Center" />
                 </d:Disclosure>

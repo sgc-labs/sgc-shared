@@ -318,4 +318,40 @@ public sealed class DisclosureTests
         }
         finally { window.Close(); }
     });
+
+    /// <summary>
+    /// Under a centred statement (the main window, About, the setup window, the helper's progress) the header is centred, and opening it moves it not at
+    /// all: it stays under the pointer that pressed it. By default it sits at the left, as before.
+    /// </summary>
+    [Theory]
+    [InlineData(HorizontalAlignment.Center)]
+    [InlineData(HorizontalAlignment.Left)]
+    public void OpeningItLeavesTheHeaderWhereItWas(HorizontalAlignment header) => Sta.Run(() =>
+    {
+        Disclosure more = new()
+        {
+            Header = "Learn more",
+            Content = new TextBlock { Text = "A line of text that is a good deal wider than the header above it, as Learn more's text always is.", TextWrapping = TextWrapping.Wrap },
+        };
+        if (header == HorizontalAlignment.Center) { more.HorizontalContentAlignment = HorizontalAlignment.Center; }
+        StackPanel panel = new() { Width = 400 };
+        _ = panel.Children.Add(new TextBlock { Text = "One statement", HorizontalAlignment = HorizontalAlignment.Center });
+        _ = panel.Children.Add(more);
+        Window window = new() { Content = panel, SizeToContent = SizeToContent.WidthAndHeight, ShowInTaskbar = false };
+        BrandTheme.Use(window, BrandMode.Light);
+        more.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Disclosure");
+        try
+        {
+            Looks.ShowOutOfSight(window);
+            ToggleButton h = (ToggleButton)more.Template.FindName("AHeader", more);
+            Point Where() => h.TransformToAncestor(panel).Transform(new Point(0, 0));
+            Point closed = Where();
+            double middle = (panel.ActualWidth - h.ActualWidth) / 2;
+            Assert.Equal(header == HorizontalAlignment.Center ? middle : 0, closed.X, 0.5);
+            more.IsExpanded = true;
+            window.UpdateLayout();
+            Assert.Equal(closed, Where());
+        }
+        finally { window.Close(); }
+    });
 }

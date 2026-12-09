@@ -32,61 +32,16 @@ namespace Sgc.Setup.Tests;
 [Trait("Screen", "Size")]
 public sealed class SetupWindowTests
 {
-    private const string App = "Sample App";
+    // the sample app's words and mark, and the list of screens, are SampleSetup's: the .NET Framework 4.8 run of this window uses the same (Net48RunTests)
+    private static SetupWords Words => SampleSetup.Words;
 
-    private static SetupPage Page(string headline, string line = "", string[]? facts = null, string[]? more = null, string primary = "") =>
-        new(headline, line, facts ?? [], more ?? [], primary);
-
-    // sample words of the length an app's are, so the pictures show the window as a person sees it: one statement, a short line, the facts, Learn more
-    private static readonly SetupWords Words = new()
-    {
-        Checking = Page("Checking this PC"),
-        Install = Page("Install Sample App?", "It is for everyone who uses this PC.",
-            ["Sample App does one useful thing on this PC.", "It reads nothing of yours.", "Nothing changes until you start it."],
-            ["Sample App is free software under the GNU General Public License, version 3 or later.", "Removing it later removes everything it put on this PC."], "Install"),
-        Update = Page("Update Sample App?", "Sample App closes while it updates.", more: ["Your settings are kept."], primary: "Update"),
-        Repair = Page("Sample App is installed", "Repair puts back any missing files.", primary: "Repair"),
-        Remove = Page("Remove Sample App?", "Everything it put on this PC goes too.", primary: "Remove"),
-        Working = Jobs(j => Page($"{Verb(j)} Sample App", $"{Verb(j)} files")),
-        Done = Jobs(j => j == SetupJob.Remove ? Page("Sample App is removed", "Nothing it put on this PC is left.") : Page($"Sample App is {Past(j)}", "Open it to start.", primary: "Open Sample App")),
-        Failed = Jobs(j => Page($"Sample App was not {Past(j)}", "Nothing on this PC was changed.", more: ["Windows stopped with error {code}."])),
-        Cancelled = Page("Nothing was changed"),
-        NewerInstalled = Page("A newer Sample App is installed", "Nothing was changed."),
-        WindowsUpdates = Page("Windows needs its updates first", "Install them, then try again."),
-        RemoveEarlier = Page("Remove the earlier Sample App first", "Then run this again.", primary: "Open installed apps"),
-        Preparing = "Getting ready",
-        CancelButton = "Cancel",
-        CloseButton = "Close",
-        RemoveButton = "Remove Sample App…",
-        LearnMoreButton = "Learn more",
-        CheckingStatus = "Checking…",
-    };
-
-    private static Dictionary<SetupJob, SetupPage> Jobs(Func<SetupJob, SetupPage> page) => Enum.GetValues<SetupJob>().ToDictionary(j => j, page);
-
-    private static string Verb(SetupJob job) => job switch { SetupJob.Install => "Installing", SetupJob.Update => "Updating", SetupJob.Repair => "Repairing", _ => "Removing" };
-
-    private static string Past(SetupJob job) => job switch { SetupJob.Install => "installed", SetupJob.Update => "updated", SetupJob.Repair => "repaired", _ => "removed" };
-
-    // a stand-in mark: the library holds no app's mark
-    private static readonly SetupFacts Facts = new(App, () => new Ellipse { Width = 28, Height = 28, Stroke = Brushes.SteelBlue, StrokeThickness = 3 }, Words, "Sample App\\SampleApp.exe");
+    private static SetupFacts Facts => SampleSetup.Facts;
 
     /// <summary>Every screen the window can show: each step of each job, and every refusal.</summary>
     public static TheoryData<SetupStep, SetupJob, SetupRefusal> Screens()
     {
         TheoryData<SetupStep, SetupJob, SetupRefusal> all = [];
-        all.Add(SetupStep.Checking, SetupJob.Install, SetupRefusal.None);
-        foreach (SetupJob job in Enum.GetValues<SetupJob>())
-        {
-            foreach (SetupStep step in new[] { SetupStep.Ready, SetupStep.Working, SetupStep.Done, SetupStep.Failed })
-            {
-                all.Add(step, job, SetupRefusal.None);
-            }
-        }
-        all.Add(SetupStep.Cancelled, SetupJob.Install, SetupRefusal.None);
-        all.Add(SetupStep.Refused, SetupJob.Install, SetupRefusal.NewerInstalled);
-        all.Add(SetupStep.Refused, SetupJob.Install, SetupRefusal.WindowsUpdates);
-        all.Add(SetupStep.Refused, SetupJob.Install, SetupRefusal.RemoveEarlier);
+        foreach ((SetupStep step, SetupJob job, SetupRefusal refusal) in SampleSetup.Screens) { all.Add(step, job, refusal); }
         return all;
     }
 
@@ -110,7 +65,7 @@ public sealed class SetupWindowTests
         SetupWindow w = Shown(step, job, refusal);
         try
         {
-            Assert.Equal(App, w.AHeader.Title);
+            Assert.Equal(SampleSetup.App, w.AHeader.Title);
             Assert.NotNull(w.AHeader.Mark);
             Assert.False(string.IsNullOrWhiteSpace(w.AHero.Headline));
             Size client = Looks.ClientSize(w);

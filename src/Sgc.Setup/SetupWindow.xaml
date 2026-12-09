@@ -34,7 +34,7 @@
         <ScrollViewer x:Name="AScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
             <StackPanel Margin="28,24,28,16">
                 <d:StatusHero x:Name="AHero" Style="{DynamicResource Brand.Style.Hero}" Focusable="True" KeyboardNavigation.IsTabStop="False"
-                              FocusVisualStyle="{DynamicResource Brand.Style.FocusVisual}" d:Heading.Level="1" />
+                              FocusVisualStyle="{DynamicResource Brand.Style.FocusVisual}" d:Heading.Level="2" />
                 <!-- the facts that stay on show (an install's consent facts), one short line each, centred under the centred statement as everything on the page is (the main window, issue sgc-labs/PuddleJumper#119) -->
                 <ItemsControl x:Name="AFacts" Margin="0,16,0,0" Focusable="False">
                     <ItemsControl.ItemTemplate>
@@ -48,7 +48,7 @@
                     <ProgressBar x:Name="ABar" Style="{DynamicResource Brand.Style.ProgressBar}" Minimum="0" Maximum="100" />
                     <TextBlock x:Name="AStep" Style="{DynamicResource Brand.Style.Text.Subtitle}" Margin="0,12,0,0" TextWrapping="Wrap" TextAlignment="Center" AutomationProperties.LiveSetting="Polite" />
                 </StackPanel>
-                <d:Disclosure x:Name="AMore" Style="{DynamicResource Brand.Style.Disclosure}" Margin="0,16,0,0" HorizontalAlignment="Center">
+                <d:Disclosure x:Name="AMore" Style="{DynamicResource Brand.Style.Disclosure}" Margin="0,16,0,0" HorizontalContentAlignment="Center">
                     <StackPanel x:Name="AParagraphs" />
                 </d:Disclosure>
             </StackPanel>

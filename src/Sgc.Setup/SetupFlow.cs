@@ -101,6 +101,17 @@ public static class SetupFlow
     /// <summary>The person said no at Windows' administrator prompt (ERROR_CANCELLED).</summary>
     public const int PromptRefused = 1223;
 
+    /// <summary>Windows' code for an installer whose window could not be started (ERROR_INSTALL_UI_FAILURE): the run changed nothing (<see cref="GoesOnWithoutTheWindow"/>).</summary>
+    public const int WindowFailed = 1621;
+
+    /// <summary>
+    /// Whether a run the person can see goes on when the setup window could not be made: only a removal, so that Windows' list of installed apps can always take the
+    /// app off. Any other job shows what it will do and waits for the person's yes, so without the window it changes nothing and ends with <see cref="WindowFailed"/>.
+    /// A run asked to be quiet or passive goes on as asked, window or not.
+    /// </summary>
+    /// <param name="job">The job.</param>
+    public static bool GoesOnWithoutTheWindow(SetupJob job) => job == SetupJob.Remove;
+
     /// <summary>The job a run does.</summary>
     /// <param name="found">What Burn found.</param>
     public static SetupJob JobFor(SetupDetection found)

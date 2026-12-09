@@ -640,11 +640,16 @@
         <!-- the header is the one stop and the one element a reader finds (see Disclosure): the expander around it takes the keyboard in no way -->
         <Setter Property="IsTabStop" Value="False" />
         <Setter Property="Focusable" Value="False" />
+        <!-- where the header sits across the Learn more: at its left, or in its middle under a centred statement. A centred one is stretched to the width
+             of what is above it and centres only its header (HorizontalContentAlignment="Center"), so opening it widens nothing and the header stays
+             where the pointer is -->
+        <Setter Property="HorizontalContentAlignment" Value="Left" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Expander">
                     <StackPanel>
                         <d:DisclosureHeader x:Name="AHeader" Style="{StaticResource Brand.Style.DisclosureHeader}" Content="{TemplateBinding Header}"
+                                      HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                                       IsChecked="{Binding IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}" />
                         <ContentPresenter x:Name="AContent" Margin="0,4,0,0" Visibility="Collapsed" />
                     </StackPanel>

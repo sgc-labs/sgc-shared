@@ -8,7 +8,7 @@ using System.Runtime.Versioning;
 namespace Sgc.Setup.Tests;
 
 /// <summary>
-/// The setup window ships built for .NET Framework 4.8 (issue #60), which Windows 10 2004 and later and Windows 11 have built in, so a setup program carries no .NET.
+/// The setup window ships built for .NET Framework 4.8 (issue #60), which Windows 10 1903 and later and Windows 11 have built in, so a setup program carries no .NET.
 /// These tests run on .NET 11 and read the 4.8 build the same build made: it must be a 4.8 assembly that needs nothing Windows does not have, besides WiX's API
 /// that ships beside it. A new reference (a NuGet package such as System.Memory, or Sgc.Core, which is .NET 11 only) fails here before it fails on a person's PC.
 /// </summary>

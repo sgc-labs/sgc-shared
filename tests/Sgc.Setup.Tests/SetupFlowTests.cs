@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 SGC Labs contributors
+using System.IO;
 using Sgc.Setup;
 using WixToolset.BootstrapperApplicationApi;
 
@@ -116,5 +117,26 @@ public sealed class SetupFlowTests
         Assert.True(SetupFlow.WasCancelled(unchecked((int)0x800704C7), cancelPressed: false));
         Assert.False(SetupFlow.WasCancelled(unchecked((int)0x80070643), cancelPressed: false));
         Assert.False(SetupFlow.WasCancelled(0, cancelPressed: true));   // it finished before the press took
+    }
+
+    /// <summary>
+    /// When the window cannot be made, only a removal goes on (Windows' list of installed apps can always take the app off); an install, update or repair shows its
+    /// facts and waits for a yes, so without the window it changes nothing, and ends with Windows' code for an installer whose window failed.
+    /// </summary>
+    [Fact]
+    public void WithoutItsWindowOnlyARemovalGoesOn()
+    {
+        Assert.True(SetupFlow.GoesOnWithoutTheWindow(SetupJob.Remove));
+        Assert.All(Enum.GetValues<SetupJob>().Where(j => j != SetupJob.Remove), j => Assert.False(SetupFlow.GoesOnWithoutTheWindow(j)));
+        Assert.Equal(1621, SetupFlow.WindowFailed);   // ERROR_INSTALL_UI_FAILURE
+    }
+
+    /// <summary>The run decides it from the job, before it asks Burn to plan anything: no other path in the run turns a failed window into a quiet run.</summary>
+    [Fact]
+    public void ARunWhoseWindowFailedNeverBecomesQuiet()
+    {
+        string run = File.ReadAllText(Repo.File("src/Sgc.Setup/SetupApplication.cs"));
+        Assert.DoesNotContain("_quiet = true", run, StringComparison.Ordinal);
+        Assert.Contains("SetupFlow.GoesOnWithoutTheWindow(_job)", run, StringComparison.Ordinal);
     }
 }

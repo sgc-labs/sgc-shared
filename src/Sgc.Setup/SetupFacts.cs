@@ -76,6 +76,12 @@ public sealed record SetupWords
     /// </summary>
     public SetupPage? RemoveEarlier { get; init; }
 
+    /// <summary>
+    /// What Windows' own plain message says when the setup window could not be made and the run stops without changing anything (<see cref="SetupFlow.WindowFailed"/>):
+    /// the headline and the line, nothing else.
+    /// </summary>
+    public required SetupPage WindowFailed { get; init; }
+
     /// <summary>The step shown under the progress bar while the files are made ready, before Windows starts changing the PC.</summary>
     public required string Preparing { get; init; }
 
