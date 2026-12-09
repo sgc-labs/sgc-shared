@@ -11,7 +11,9 @@
 // such a combination shall include the source code for the parts of those libraries used
 // as well as that of the covered work.
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using System.Security;
 using System.Threading;
 using WixToolset.BootstrapperApplicationApi;
@@ -19,13 +21,26 @@ using WixToolset.BootstrapperApplicationApi;
 namespace Sgc.Setup.Net48Run;
 
 /// <summary>
-/// A stand-in for Burn, WiX's engine, for running <see cref="SetupApplication"/> in this process (issue #64): it calls the setup back as Burn does, on a thread of
-/// its own, through <see cref="IBootstrapperApplication"/>, and every step it is asked for succeeds. It changes nothing on the PC and records what it was asked:
+/// A stand-in for Burn, WiX's engine, for running <see cref="SetupApplication"/> in this process (issue #64): it calls the setup back as Burn does, one call at a
+/// time on one thread of its own, through <see cref="IBootstrapperApplication"/>; it refuses to apply under no window or one that is gone, as Burn does; and
+/// every other step it is asked for succeeds. It changes nothing on the PC and records what it was asked:
 /// what was planned, the window handle it was given to apply with, and the code the setup quit with.
 /// </summary>
 internal sealed class StandInEngine(bool installed) : IEngine, IDisposable
 {
-    public void Dispose() => _quit.Dispose();
+    public void Dispose()
+    {
+        _calls.CompleteAdding();
+        _quit.Dispose();
+    }
+
+    /// <summary>Whether the setup asked to apply under no window, or one that was gone, which Burn refuses.</summary>
+    public bool Refused { get; private set; }
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsWindow(IntPtr hWnd);
 
     private readonly ManualResetEventSlim _quit = new(false);
     private IBootstrapperApplication? _setup;
@@ -48,12 +63,25 @@ internal sealed class StandInEngine(bool installed) : IEngine, IDisposable
     /// <summary>Waits for the setup to quit, for at most this long; false when it did not.</summary>
     public bool WaitForQuit(TimeSpan limit) => _quit.Wait(limit);
 
-    // Burn's callbacks come on its own thread, never on the thread that asked
+    private readonly BlockingCollection<Action<IBootstrapperApplication>> _calls = [];
+    private Thread? _pump;
+
+    // Burn's callbacks come one at a time, in order, on its own thread, never on the thread that asked
     private void Later(Action<IBootstrapperApplication> call)
     {
         IBootstrapperApplication setup = _setup ?? throw new InvalidOperationException("No setup to call back.");
-        Thread thread = new(() => call(setup)) { IsBackground = true, Name = "Stand-in engine" };
-        thread.Start();
+        lock (_calls)
+        {
+            _pump ??= StartPump(setup);
+        }
+        _calls.Add(call);
+    }
+
+    private Thread StartPump(IBootstrapperApplication setup)
+    {
+        Thread pump = new(() => { foreach (Action<IBootstrapperApplication> call in _calls.GetConsumingEnumerable()) { call(setup); } }) { IsBackground = true, Name = "Stand-in engine" };
+        pump.Start();
+        return pump;
     }
 
     public void Detect() => Detect(IntPtr.Zero);
@@ -71,8 +99,17 @@ internal sealed class StandInEngine(bool installed) : IEngine, IDisposable
         Later(s => s.OnPlanComplete(0));
     }
 
+    // as Burn 7.0.1 does (src/burn/engine/externalengine.cpp, ExternalEngineApply): no window, or one that is gone, is refused with E_INVALIDARG, which the
+    // managed interface throws
     public void Apply(IntPtr hwndParent)
     {
+        if (hwndParent == IntPtr.Zero || !IsWindow(hwndParent))
+        {
+            Refused = true;
+#pragma warning disable CA2201   // what the COM interop throws for Burn's failed HRESULT: the stand-in throws the same
+            throw new COMException(hwndParent == IntPtr.Zero ? "BA passed NULL hwndParent to Apply." : "BA passed invalid hwndParent to Apply.", unchecked((int)0x80070057));
+#pragma warning restore CA2201
+        }
         AppliedWith = hwndParent;
         Later(s =>
         {

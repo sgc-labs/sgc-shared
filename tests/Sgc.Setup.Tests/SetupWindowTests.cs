@@ -183,6 +183,19 @@ public sealed class SetupWindowTests
     });
 
     [Fact]
+    public void WhatLearnMoreOpensIsSecondaryTextAsInTheRestOfTheFamily() => Sta.Run(() =>
+    {
+        SetupWindow w = Shown(SetupStep.Ready, SetupJob.Install, SetupRefusal.None);
+        try
+        {
+            TextBlock[] paragraphs = [.. w.AParagraphs.Children.OfType<TextBlock>()];
+            Assert.NotEmpty(paragraphs);
+            Assert.All(paragraphs, p => Assert.Same(w.FindResource("Brand.Style.Text.Secondary"), p.Style));   // DESIGN_SYSTEM section 3
+        }
+        finally { w.MayClose = true; w.Close(); }
+    });
+
+    [Fact]
     public void AtTheBiggestTextInANarrowWindowTheFooterButtonsWrapAndNeverTouch() => Sta.Run(() =>
     {
         using IDisposable text = TextScale.Force(225);

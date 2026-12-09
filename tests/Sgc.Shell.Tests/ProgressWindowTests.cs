@@ -359,6 +359,7 @@ public sealed class ProgressWindowTests
         Assert.False(longOne.AMore.IsExpanded);
         Assert.False(longOne.AWhy.IsVisible);                           // closed: not on show
         Assert.Equal(whole, longOne.AWhy.Text);                         // and all of it is behind it
+        Assert.Same(Resolved(longOne, "Brand.Style.Text.Secondary"), longOne.AWhy.Style);   // what Learn more opens is secondary text (DESIGN_SYSTEM section 3)
         longOne.AMore.IsExpanded = true;
         longOne.UpdateLayout();
         Assert.True(longOne.AWhy.IsVisible);

@@ -76,18 +76,28 @@ public sealed class Net48RunTests
 
     /// <summary>
     /// The setup fails closed (issue #64): wherever the window or the setup fails, Burn is told a failure, never success, and the program ends. Burn takes a setup
-    /// that ends without quitting as a success (exit code 0), so a crash must never get that far. Run with a stand-in for Burn on .NET Framework 4.8, as it ships.
-    /// A removal goes on without its window: the person asked for it, and nothing about it needs the window.
+    /// that ends without quitting as a success (exit code 0), so a crash must never get that far. Run with a stand-in for Burn on .NET Framework 4.8, as it ships,
+    /// which refuses to apply under no window or one that is gone, as Burn does. A removal goes on without its window, under a hidden one of Windows' own: the
+    /// person asked for it, and nothing about it needs the window. A quiet or passive run goes on as asked, window or not. When the window's thread ends while a
+    /// screen is on show (ready, done), as when Windows ends the session, the run still ends, with the code of what happened.
     /// </summary>
     [Theory]
     [InlineData("Install Full new --fault application", "quit 1621 plan none apply none notices 1")]
     [InlineData("Install Full new --fault window", "quit 1621 plan none apply none notices 1")]
     [InlineData("Install Full new --fault run", "quit 1621 plan none apply none notices 1")]
     [InlineData("Install Full new --fault window --notice-fails", "quit 1621 plan none apply none notices 1")]
+    [InlineData("Install Full new --fault ready", "quit 1621 plan none apply none notices 1")]
+    [InlineData("Install Full new --press --fault done", "quit 0 plan Install apply handle notices 0")]
+    [InlineData("Uninstall Full installed --fault application", "quit 0 plan Uninstall apply handle notices 0")]
     [InlineData("Uninstall Full installed --fault window", "quit 0 plan Uninstall apply handle notices 0")]
-    [InlineData("Uninstall Full installed --fault application", "quit 0 plan Uninstall apply zero notices 0")]
+    [InlineData("Uninstall Full installed --fault run", "quit 0 plan Uninstall apply handle notices 0")]
+    [InlineData("Uninstall Full installed --fault ready", "quit 0 plan Uninstall apply handle notices 0")]
     [InlineData("Install None new --fault detect", "quit 1603 plan none apply none notices 0")]
+    [InlineData("Install None new --fault application", "quit 0 plan Install apply handle notices 0")]
+    [InlineData("Uninstall None installed --fault application", "quit 0 plan Uninstall apply handle notices 0")]
+    [InlineData("Repair Passive installed --fault run", "quit 0 plan Repair apply handle notices 0")]
     [InlineData("Install None new", "quit 0 plan Install apply handle notices 0")]
+
     public async Task TheSetupFailsClosedWhereverItFails(string how, string burnSaw)
     {
         (int code, string output, string errors) = await Run(TimeSpan.FromMinutes(2), ["--setup", .. how.Split(' ')]);

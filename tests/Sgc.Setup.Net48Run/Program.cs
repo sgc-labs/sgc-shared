@@ -68,29 +68,41 @@ internal static class Program
     }
 
     /// <summary>
-    /// <c>--setup &lt;action&gt; &lt;display&gt; installed|new [--fault &lt;point&gt;] [--notice-fails]</c>: runs the setup itself (<see cref="SetupApplication"/>) with the sample
-    /// app's words against a stand-in for Burn (issue #64), on a thread of Burn's kind, with a failure made at a point if asked. Writes one line, what Burn would
-    /// have seen: <c>quit &lt;code&gt; plan &lt;action&gt; apply &lt;handle|zero|none&gt; notices &lt;n&gt;</c>. Exit code 0 when the setup quit, 3 when it did not within a minute.
+    /// <c>--setup &lt;action&gt; &lt;display&gt; installed|new [--fault &lt;point&gt;] [--notice-fails] [--press]</c>: runs the setup itself (<see cref="SetupApplication"/>) with the
+    /// sample app's words against a stand-in for Burn (issue #64), on a thread of Burn's kind. <c>--fault</c> makes a failure at a point (application, window,
+    /// run, detect), or ends the window's thread while a screen is on show (ready, done); <c>--press</c> says yes on the Ready screen. Writes one line, what Burn
+    /// would have seen: <c>quit &lt;code&gt; plan &lt;action&gt; apply &lt;handle|refused|none&gt; notices &lt;n&gt;</c> (refused: under no window, or one that was gone,
+    /// which Burn refuses). Exit code 0 when the setup quit, 3 when it did not within a minute.
     /// The program ends only once the setup's window thread has ended too, so a run that leaves it going never ends: the test waits on that.
     /// </summary>
     private static int RunSetup(string[] args)
     {
-        if (args.Length < 4) { Console.Error.WriteLine("Use: Sgc.Setup.Net48Run --setup <action> <display> installed|new [--fault <point>] [--notice-fails]"); return 2; }
+        if (args.Length < 4) { Console.Error.WriteLine("Use: Sgc.Setup.Net48Run --setup <action> <display> installed|new [--fault <point>] [--notice-fails] [--press]"); return 2; }
         LaunchAction action = (LaunchAction)Enum.Parse(typeof(LaunchAction), args[1]);
         Display display = (Display)Enum.Parse(typeof(Display), args[2]);
         bool installed = args[3] == "installed";
         string? fault = null;
-        bool noticeFails = false;
+        bool noticeFails = false, press = false;
         for (int i = 4; i < args.Length; i++)
         {
             if (args[i] == "--fault" && i + 1 < args.Length) { fault = args[++i]; }
             else if (args[i] == "--notice-fails") { noticeFails = true; }
+            else if (args[i] == "--press") { press = true; }
             else { Console.Error.WriteLine("Unknown: " + args[i]); return 2; }
         }
         using StandInEngine engine = new(installed);
         SetupApplication setup = new(SampleSetup.Facts, engine, new StandInCommand(action, display));
         int notices = 0;
-        setup.Fault = point => { if (point == fault) { throw new InvalidOperationException("made to fail at " + point); } };
+        setup.Fault = point =>
+        {
+            if (point == fault)
+            {
+                // on a screen on show, the window's thread ends there, as when Windows ends the session; anywhere else, that point fails
+                if (point is "ready" or "done") { Dispatcher.CurrentDispatcher.InvokeShutdown(); return; }
+                throw new InvalidOperationException("made to fail at " + point);
+            }
+            if (press && point == "ready") { setup.Press(SetupButton.Go); }   // the person says yes
+        };
         setup.Notice = (_, _) =>
         {
             _ = Interlocked.Increment(ref notices);
@@ -101,12 +113,13 @@ internal static class Program
         burn.SetApartmentState(ApartmentState.MTA);   // Burn's thread is not an STA one (SetupApplication)
         burn.Start();
         bool quit = engine.WaitForQuit(TimeSpan.FromMinutes(1));
-        string apply = engine.AppliedWith is not { } handle ? "none" : handle == IntPtr.Zero ? "zero" : "handle";
+        string apply = engine.Refused ? "refused" : engine.AppliedWith is null ? "none" : "handle";
         Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "quit {0} plan {1} apply {2} notices {3}",
             engine.QuitWith?.ToString(CultureInfo.InvariantCulture) ?? "none", engine.Planned?.ToString() ?? "none", apply, notices));
         lock (engine.Log) { foreach (string line in engine.Log) { Console.Error.WriteLine(line); } }
         return quit ? 0 : 3;
     }
+
 
     private static SetupFacts AppFacts(string program, string type)
     {

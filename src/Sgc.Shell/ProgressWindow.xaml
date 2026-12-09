@@ -36,7 +36,7 @@
                 <!-- A reason too long to be on show (ElevatedProgressModel.Detail): the line above is the short one, and the whole reason is here, closed until opened. -->
                 <d:Disclosure x:Name="AMore" Header="Learn more" Style="{DynamicResource Brand.Style.Disclosure}" Margin="0,12,0,0" HorizontalContentAlignment="Center"
                           AutomationProperties.Name="Learn more" Visibility="Collapsed">
-                    <TextBlock x:Name="AWhy" Style="{DynamicResource Brand.Style.Text.Body}" TextAlignment="Center" HorizontalAlignment="Center" />
+                    <TextBlock x:Name="AWhy" Style="{DynamicResource Brand.Style.Text.Secondary}" TextAlignment="Center" HorizontalAlignment="Center" />
                 </d:Disclosure>
                 <ProgressBar x:Name="ABar" Style="{DynamicResource Brand.Style.ProgressBar}" Margin="0,16,0,0" AutomationProperties.Name="Progress" />
             </StackPanel>
