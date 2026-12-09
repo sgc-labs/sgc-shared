@@ -60,6 +60,8 @@
 !/tests/Sgc.Core.Tests/**
 !/tests/Sgc.TestSupport/
 !/tests/Sgc.TestSupport/**
+!/tests/Sgc.Setup.Net48Run/
+!/tests/Sgc.Setup.Net48Run/**
 !/tests/Sgc.Shell.Tests/
 !/tests/Sgc.Shell.Tests/**
 !/tests/Sgc.Setup.Tests/

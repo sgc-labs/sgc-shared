@@ -143,6 +143,16 @@ else {
 # before: sgc-shared#27), then test that build, as the Build does (sgc-shared#35: a test that behaved differently under #if DEBUG passed here and failed there)
 $sln = @(Get-ChildItem -LiteralPath $repo -Filter '*.sln' -File)
 if ($sln.Count -ne 1) { throw "Expected one solution (*.sln) in $repo, found $($sln.Count)." }
+# every project the solution builds is committed whole, in this repository or in the library it pins: a project left out by an ignore rule builds here,
+# from the working folder, and fails only in GitHub's Build (sgc-shared#63)
+$notCommitted = @(foreach ($m in [regex]::Matches((Get-Content -LiteralPath $sln[0].FullName -Raw), '(?m)^Project\("[^"]+"\) = "[^"]+", "([^"]+\.csproj)"')) {
+    $dir = Split-Path -Parent (Join-Path $repo $m.Groups[1].Value)
+    if (-not (Test-Path -LiteralPath $dir -PathType Container)) { $m.Groups[1].Value; continue }
+    # the project's own files that git does not have, ignored or untracked, apart from what the build makes (bin, obj)
+    @(& git -C $dir ls-files --others -- . 2>$null) | ForEach-Object { [string]$_ } | Where-Object { $_ -notmatch '(^|/)(bin|obj)/' } |
+        ForEach-Object { Join-Path (Split-Path -Leaf $dir) $_ }
+})
+Say ($notCommitted.Count -eq 0) ('every project the solution builds is committed whole' + $(if ($notCommitted.Count) { ': not committed: ' + (($notCommitted | Select-Object -First 5) -join ', ') }))
 $build = @(& $dotnet build $sln[0].FullName -c Release -warnaserror --nologo -v:minimal 2>&1 | ForEach-Object { [string]$_ })
 $built = ($LASTEXITCODE -eq 0)
 # a failed build is one FAIL: the tests are not run on an old build, as the Build runs none either

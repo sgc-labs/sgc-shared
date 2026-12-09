@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The setup window as the setup program ships it, run on .NET Framework 4.8 (sgc-labs/PuddleJumper#130, sgc-shared#60): every screen of every job in the
+       light, dark and high contrast sets, drawn at 100% and 150%. Net48RunTests runs it with the sample words; an app's tools\Update-AuditScreens.ps1 runs it
+       with that app's own setup program (the app option, Program.cs) to draw its setup pictures. A test program, never shipped. -->
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <UseWPF>true</UseWPF>
+    <PlatformTarget>x64</PlatformTarget>
+    <IsPackable>false</IsPackable>
+    <!-- the setup window's WiX package needs the same acceptance as the library (src/Sgc.Setup/Sgc.Setup.csproj says when and by whom) -->
+    <AcceptEula>wix7</AcceptEula>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Sgc.Setup\Sgc.Setup.csproj" />
+    <ProjectReference Include="..\..\src\Sgc.Shell\Sgc.Shell.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Sgc.Setup.Tests\SampleSetup.cs" Link="SampleSetup.cs" />
+    <!-- the family's few newer calls, for 4.8 only (as the setup programs compile it) -->
+    <Compile Include="..\..\src\Sgc.Shell\Compat\Net48.cs" Link="Compat\Net48.cs" />
+  </ItemGroup>
+
+</Project>
