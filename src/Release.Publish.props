@@ -37,8 +37,8 @@
   <!-- One runtime for an app and its elevated helper (issue #60): an app that sets SgcSharedRuntimeLayout=true publishes the app and the helper as
        ordinary self-contained programs, each a small .exe beside one shared copy of .NET and the libraries, all in the install folder, instead of two
        single files that each carry .NET (sgc-labs/PuddleJumper#130: its setup program went from 154 MB to 61 MB with the 4.8 setup window). Set it
-       where this file sees it first, before the import: the app's own project file above its imports, and for a helper (which may hold no property of its
-       own) a PropertyGroup before Sgc.Elevated.props, or the command line. Everything else above holds: still self-contained, so the runtime settings name
+       where this file sees it first, before the import: the app's Directory.Build.props (Puddle Jumper's sets it for its app and its helper by project
+       name), or the command line. Not in a helper's own project file, which holds no property (ElevatedHelperProject). Everything else above holds: still self-contained, so the runtime settings name
        the included .NET and no other, nothing is ever unpacked anywhere else, not trimmed. The install folder is the security boundary either way: only
        administrators can change it, and an app that opts in must check that of every file in the folder before it asks Windows to run the helper as
        administrator. The .NET host also reads options of its own (depsfile, runtimeconfig, additionalprobingpath) from the front of a program's command
