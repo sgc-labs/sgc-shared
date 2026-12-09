@@ -43,8 +43,28 @@ public sealed class SingleInstanceTests
         SingleInstance? first = SingleInstance.TryAcquire(name, () => { });
         Assert.NotNull(first);
         first.Dispose();
+        first.Dispose();   // twice is harmless
         using SingleInstance? again = SingleInstance.TryAcquire(name, () => { });
         Assert.NotNull(again);
+    }
+
+    [Fact]
+    public void ACopyThatLetsGoWhileAnotherStillHasTheLockOpenLeavesItFreeForTheNext()
+    {
+        // a copy handing over to a new version lets go while a second copy, between opening the lock and giving up, still has it open (#120's hand-over)
+        string name = Name();
+        SingleInstance? first = SingleInstance.TryAcquire(name, () => { });
+        Assert.NotNull(first);
+        using Mutex lingering = Mutex.OpenExisting(@"Local\" + name);
+        first.Dispose();
+        SingleInstance? next = null;
+        Thread other = new(() => next = SingleInstance.TryAcquire(name, () => { }));   // the next copy: another thread, as the lock's owner is a thread
+        other.Start();
+        Assert.True(other.Join(Late));
+        Assert.NotNull(next);
+        Thread release = new(() => next!.Dispose());
+        release.Start();
+        Assert.True(release.Join(Late));
     }
 
     [Fact]

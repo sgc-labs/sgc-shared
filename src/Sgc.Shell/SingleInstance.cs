@@ -13,9 +13,12 @@ public sealed class SingleInstance : IDisposable
     private readonly EventWaitHandle? _show;
     private readonly RegisteredWaitHandle? _wait;
 
-    private SingleInstance(Mutex? held, EventWaitHandle? show, RegisteredWaitHandle? wait)
+    private readonly string? _name;
+    private int _disposed;
+
+    private SingleInstance(Mutex? held, EventWaitHandle? show, RegisteredWaitHandle? wait, string? name)
     {
-        (_lock, _show, _wait) = (held, show, wait);
+        (_lock, _show, _wait, _name) = (held, show, wait, name);
     }
 
     /// <summary>
@@ -33,6 +36,9 @@ public sealed class SingleInstance : IDisposable
         bool first = true;
         try { held = new Mutex(initiallyOwned: true, lockName, out first); }
         catch (Exception e) when (e is UnauthorizedAccessException or WaitHandleCannotBeOpenedException) { held = null; first = true; }
+        // it exists but nobody holds it (a copy let go while another still had it open): it is ours. Not when this program holds it already: a mutex lets the thread
+        // that owns it take it again, so the wait would say yes to a second copy in the same program
+        if (!first && held is not null && !HeldHere(lockName) && Take(held)) { first = true; }
         if (!first)
         {
             held?.Dispose();
@@ -48,14 +54,40 @@ public sealed class SingleInstance : IDisposable
             wait = ThreadPool.RegisterWaitForSingleObject(show, (_, _) => onShowRequested(), null, Timeout.Infinite, executeOnlyOnce: false);
         }
         catch (Exception e) when (e is UnauthorizedAccessException or WaitHandleCannotBeOpenedException) { /* a second copy then just exits without waking this one */ }
-        return new SingleInstance(held, show, wait);
+        if (held is not null) { lock (s_heldHere) { _ = s_heldHere.Add(lockName); } }
+        return new SingleInstance(held, show, wait, held is null ? null : lockName);
     }
 
-    /// <summary>Lets go of the lock and stops listening.</summary>
+    private static readonly HashSet<string> s_heldHere = new(StringComparer.OrdinalIgnoreCase);   // the locks this program holds (Windows' names are not case sensitive)
+
+    private static bool HeldHere(string lockName)
+    {
+        lock (s_heldHere) { return s_heldHere.Contains(lockName); }
+    }
+
+    /// <summary>Takes a lock that exists, if nobody holds it now. One a copy left without letting go (it ended) is taken too: Windows hands it over as abandoned.</summary>
+    private static bool Take(Mutex existing)
+    {
+        try { return existing.WaitOne(0); }
+        catch (AbandonedMutexException) { return true; }
+    }
+
+    /// <summary>
+    /// Lets go of the lock and stops listening. The lock is released before its handle is closed: closing a handle does not release a mutex its thread owns, so
+    /// while any other handle keeps the lock alive (a second copy between opening it and giving up) a copy started next would find it still held and exit. Call it on
+    /// the thread that took the lock; from another thread only the handle is closed (Windows releases the lock when that thread ends).
+    /// </summary>
     public void Dispose()
     {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) { return; }   // once: the lock cannot be released after its handle is closed
         _ = _wait?.Unregister(null);
         _show?.Dispose();
-        _lock?.Dispose();
+        if (_lock is not null)
+        {
+            try { _lock.ReleaseMutex(); }
+            catch (ApplicationException) { /* not the thread that took it, or already released: closing the handle is all that is left */ }
+            _lock.Dispose();
+            lock (s_heldHere) { _ = s_heldHere.Remove(_name!); }
+        }
     }
 }
