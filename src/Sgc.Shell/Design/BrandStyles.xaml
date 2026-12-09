@@ -548,7 +548,8 @@
                         <Border x:Name="ABox" Background="{DynamicResource Brand.Card}" BorderBrush="{DynamicResource Brand.BorderControl}" BorderThickness="1"
                                 CornerRadius="{StaticResource Brand.Radius.Control}" />
                         <Border x:Name="AFocus" BorderBrush="{DynamicResource Brand.Focus}" BorderThickness="2" CornerRadius="{StaticResource Brand.Radius.Control}" Visibility="Collapsed" />
-                        <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" Focusable="False" VerticalAlignment="Center"
+                        <!-- No margin here: WPF hands the box's Padding to this ScrollViewer, whose template puts it round the text (sgc-labs/sgc-shared#55) -->
+                        <ScrollViewer x:Name="PART_ContentHost" Focusable="False" VerticalAlignment="Center"
                                       HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden" />
                     </Grid>
                     <ControlTemplate.Triggers>
