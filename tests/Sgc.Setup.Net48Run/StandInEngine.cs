@@ -113,10 +113,17 @@ internal sealed class StandInEngine(bool installed) : IEngine, IDisposable
         AppliedWith = hwndParent;
         Later(s =>
         {
+            _ = ApplyHold?.Wait(TimeSpan.FromSeconds(30));
+            // a progress report, where Burn hears a cancel: then it rolls back and ends with ERROR_CANCELLED (HRESULT_FROM_WIN32(1223))
+            bool cancel = false;
+            _ = s.OnProgress(50, 50, ref cancel);
             BOOTSTRAPPER_APPLYCOMPLETE_ACTION action = BOOTSTRAPPER_APPLYCOMPLETE_ACTION.None;
-            _ = s.OnApplyComplete(0, ApplyRestart.None, BOOTSTRAPPER_APPLYCOMPLETE_ACTION.None, ref action);
+            _ = s.OnApplyComplete(cancel ? unchecked((int)0x800704C7) : 0, ApplyRestart.None, BOOTSTRAPPER_APPLYCOMPLETE_ACTION.None, ref action);
         });
     }
+
+    /// <summary>When set, the job waits for it before it reports progress, as a long one does, so a test can act while it runs.</summary>
+    public ManualResetEventSlim? ApplyHold { get; set; }
 
     public void Quit(int exitCode)
     {

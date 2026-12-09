@@ -53,7 +53,8 @@ public sealed class SetupApplication : BootstrapperApplication
     private volatile SetupWindow? _window;
     private IntPtr _handle;
     private bool _quiet, _passive, _thisInstalled, _older, _newer;
-    private volatile bool _decided;   // what detection found has been acted on (under _gate)
+    private bool _decisionMade;   // Decide has read the window's state, so the window's end is WindowGone's to act on (under _gate)
+    private volatile bool _decided;   // Decide has finished: anything it started is started
     private volatile bool _started;   // a job was asked of Burn: from now on the run ends through Finish
     private volatile bool _windowFailed;   // the window could not be made, or its thread has ended (under _gate)
     private volatile bool _cancel;
@@ -68,7 +69,7 @@ public sealed class SetupApplication : BootstrapperApplication
     internal SetupApplication(SetupFacts facts, IEngine engine, IBootstrapperCommand command) : this(facts) => OnCreate(new CreateEventArgs(engine, command));   // as Burn starts it
 
     /// <summary>
-    /// For the tests: called at named points (application, window, run, detect on their threads; ready and done on the window's thread, as those screens are
+    /// For the tests: called at named points (application, window, run, detect on their threads; ready, working and done on the window's thread, as those screens are
     /// shown) where a test makes something happen; null in a real run.
     /// </summary>
     internal Action<string>? Fault { get; set; }
@@ -203,13 +204,21 @@ public sealed class SetupApplication : BootstrapperApplication
     {
         if (_window is null) { return; }
         _window = null;
-        if (!_started)
+        CancelOrClose();
+    }
+
+    // Cancel, the close box or Windows closing the window: before a job starts, the run ends, cancelled (or with the refusal on show); while one runs, Burn is
+    // asked to cancel, at its next progress report, and rolls back what it did, and the run ends through Finish; after it finished, its code stands. Under _gate
+    // with Begin, so a job is never started after the run was cancelled, and a cancel never quits under a job that has started
+    private void CancelOrClose()
+    {
+        bool close = true;
+        lock (_gate)
         {
-            if (_exit == Undecided) { _exit = SetupFlow.Cancelled; }
-            CloseWindow();
+            if (!_started) { if (_exit == Undecided) { _exit = SetupFlow.Cancelled; } }
+            else if (_exit == Undecided) { _cancel = true; close = false; }
         }
-        else if (_exit == Undecided) { _cancel = true; }   // Burn is told at its next progress report and rolls back what it did; OnApplyComplete then ends the run
-        else { CloseWindow(); }   // the job had finished: its code stands
+        if (close) { CloseWindow(); }
     }
 
     // the window's thread has ended, for whatever reason: failed, shut down by Windows, or after CloseWindow. Whatever the run was waiting on the window for
@@ -220,8 +229,9 @@ public sealed class SetupApplication : BootstrapperApplication
         bool goOn = false, stop = false, close = false;
         lock (_gate)
         {
+            if (_over.Task.IsCompleted) { return; }   // the run is over, and the window closed with it: that is no failure
             _windowFailed = true;
-            if (_over.Task.IsCompleted || !_decided || _quiet || _passive) { return; }   // over already; Decide still to come, and it sees this; or the window was never asked for
+            if (!_decisionMade || _quiet || _passive) { return; }   // Decide still to come, and it sees this; or the window was never asked for
             if (_started) { close = _exit != Undecided; }   // a job that finished ends now with its code; one still running ends through Finish
             else if (_exit != Undecided) { close = true; }   // a refusal on show: its code stands
             else if (_job == _decidedJob && SetupFlow.GoesOnWithoutTheWindow(_job)) { goOn = true; }   // a removal, as Decide would have done without the window
@@ -291,6 +301,7 @@ public sealed class SetupApplication : BootstrapperApplication
     private void Decide(int status)
     {
         Fault?.Invoke("detect");
+        if (_over.Task.IsCompleted) { TryLog("the run was ended while checking: nothing more is done"); return; }   // cancelled on Checking, before Burn finished
         LaunchAction requested = _command?.Action ?? LaunchAction.Install;
         if (status < 0) { Finish(status, false); return; }
         if (requested is LaunchAction.Help or LaunchAction.Unknown) { _exit = 0; CloseWindow(); return; }
@@ -302,10 +313,11 @@ public sealed class SetupApplication : BootstrapperApplication
         bool unseen = _quiet || _passive, failed;
         lock (_gate)
         {
+            if (_over.Task.IsCompleted) { return; }
             failed = _windowFailed;   // from here on WindowGone sees this decision, and acts on the window's end itself
             _decidedJob = _job;
             if (refusal != SetupRefusal.None) { _exit = SetupFlow.ExitCodeFor(refusal); }
-            _decided = true;
+            _decisionMade = true;
         }
         if (failed && !unseen)
         {
@@ -340,8 +352,16 @@ public sealed class SetupApplication : BootstrapperApplication
 
     private void Begin()
     {
-        _started = true;
-        OnWindow(w => w.Present(SetupScreens.For(SetupStep.Working, _job, SetupRefusal.None, _facts.Words)));
+        lock (_gate)
+        {
+            if (_over.Task.IsCompleted || _exit != Undecided) { TryLog("the run was ended first: nothing is started"); return; }
+            _started = true;
+        }
+        OnWindow(w =>
+        {
+            w.Present(SetupScreens.For(SetupStep.Working, _job, SetupRefusal.None, _facts.Words));
+            Fault?.Invoke("working");
+        });
         engine.Plan(SetupFlow.ActionFor(_job), BundleScope.Default);
     }
 
@@ -458,18 +478,12 @@ public sealed class SetupApplication : BootstrapperApplication
     {
         switch (button)
         {
-            case SetupButton.Go: Begin(); break;
+            case SetupButton.Go: Guarded(Begin); break;   // Burn refusing the plan ends the run, never leaves it on Working
             case SetupButton.AskRemove:
                 _job = SetupJob.Remove;
                 _window?.Present(SetupScreens.For(SetupStep.Ready, _job, SetupRefusal.None, _facts.Words));
                 break;
-            case SetupButton.Cancel when _started && _exit == Undecided:
-                _cancel = true;   // Burn is told at its next progress report, and rolls back what it did; the run ends through Finish
-                break;
-            case SetupButton.Cancel:
-                if (!_started && _exit == Undecided) { _exit = SetupFlow.Cancelled; }
-                CloseWindow();
-                break;
+            case SetupButton.Cancel: CancelOrClose(); break;
             case SetupButton.Open:
                 OpenApp();
                 CloseWindow();

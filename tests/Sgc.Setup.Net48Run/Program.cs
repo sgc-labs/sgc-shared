@@ -70,36 +70,58 @@ internal static class Program
     /// <summary>
     /// <c>--setup &lt;action&gt; &lt;display&gt; installed|new [--fault &lt;point&gt;] [--notice-fails] [--press]</c>: runs the setup itself (<see cref="SetupApplication"/>) with the
     /// sample app's words against a stand-in for Burn (issue #64), on a thread of Burn's kind. <c>--fault</c> makes a failure at a point (application, window,
-    /// run, detect), or ends the window's thread while a screen is on show (ready, done); <c>--press</c> says yes on the Ready screen. Writes one line, what Burn
+    /// run, detect), or ends the window's thread without its windows closing while a screen is on show (ready, done); <c>--end</c> ends the session at a point
+    /// (ready, working) as WPF does when Windows ends it, by shutting the application down, which closes its windows; <c>--cancel-on-checking</c> presses
+    /// Cancel on Checking and lets the window go before Burn reports what it found; <c>--press</c> says yes on the Ready screen. Writes one line, what Burn
     /// would have seen: <c>quit &lt;code&gt; plan &lt;action&gt; apply &lt;handle|refused|none&gt; notices &lt;n&gt;</c> (refused: under no window, or one that was gone,
     /// which Burn refuses). Exit code 0 when the setup quit, 3 when it did not within a minute.
     /// The program ends only once the setup's window thread has ended too, so a run that leaves it going never ends: the test waits on that.
     /// </summary>
     private static int RunSetup(string[] args)
     {
-        if (args.Length < 4) { Console.Error.WriteLine("Use: Sgc.Setup.Net48Run --setup <action> <display> installed|new [--fault <point>] [--notice-fails] [--press]"); return 2; }
+        if (args.Length < 4) { Console.Error.WriteLine("Use: Sgc.Setup.Net48Run --setup <action> <display> installed|new [--fault <point>] [--end <point>] [--notice-fails] [--press] [--cancel-on-checking]"); return 2; }
         LaunchAction action = (LaunchAction)Enum.Parse(typeof(LaunchAction), args[1]);
         Display display = (Display)Enum.Parse(typeof(Display), args[2]);
         bool installed = args[3] == "installed";
-        string? fault = null;
-        bool noticeFails = false, press = false;
+        string? fault = null, end = null;
+        bool noticeFails = false, press = false, cancelOnChecking = false;
         for (int i = 4; i < args.Length; i++)
         {
             if (args[i] == "--fault" && i + 1 < args.Length) { fault = args[++i]; }
+            else if (args[i] == "--end" && i + 1 < args.Length) { end = args[++i]; }
             else if (args[i] == "--notice-fails") { noticeFails = true; }
             else if (args[i] == "--press") { press = true; }
+            else if (args[i] == "--cancel-on-checking") { cancelOnChecking = true; }
             else { Console.Error.WriteLine("Unknown: " + args[i]); return 2; }
         }
         using StandInEngine engine = new(installed);
+        using ManualResetEventSlim hold = new(false);
+        if (end == "working") { engine.ApplyHold = hold; }   // the job runs on until the session has ended
         SetupApplication setup = new(SampleSetup.Facts, engine, new StandInCommand(action, display));
         int notices = 0;
+        Dispatcher? window = null;
         setup.Fault = point =>
         {
+            if (point == "window") { window = Dispatcher.CurrentDispatcher; }
+            if (cancelOnChecking && point == "detect" && window is { } ui)
+            {
+                // the person cancels on Checking, and the window has gone, before Burn reports what it found
+                ui.Invoke(() => setup.Press(SetupButton.Cancel));
+                _ = ui.Thread.Join(TimeSpan.FromSeconds(30));
+            }
             if (point == fault)
             {
-                // on a screen on show, the window's thread ends there, as when Windows ends the session; anywhere else, that point fails
+                // on a screen on show, the window's thread ends there without its windows closing; anywhere else, that point fails
                 if (point is "ready" or "done") { Dispatcher.CurrentDispatcher.InvokeShutdown(); return; }
                 throw new InvalidOperationException("made to fail at " + point);
+            }
+            if (point == end)
+            {
+                // Windows ends the session: WPF answers it by shutting the application down, which closes every window over its Closing no
+                // the windows close as the dispatcher shuts down, after this returns: the job goes on once they have
+                Dispatcher.CurrentDispatcher.ShutdownFinished += (_, _) => hold.Set();
+                Application.Current.Shutdown();
+                return;
             }
             if (press && point == "ready") { setup.Press(SetupButton.Go); }   // the person says yes
         };
