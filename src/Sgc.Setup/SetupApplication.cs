@@ -66,7 +66,11 @@ public sealed class SetupApplication : BootstrapperApplication
     private SetupJob _decidedJob;   // the job detection decided on, before any button changed it
     private volatile int _exit = Undecided;
 
-    private SetupApplication(SetupFacts facts) => _facts = facts;
+    private SetupApplication(SetupFacts facts)
+    {
+        _facts = facts;
+        OpenPage = page => ShellOpen.Start(page, TryLog);
+    }
 
     /// <summary>For the tests (tests/Sgc.Setup.Net48Run): the setup with a stand-in for Burn's engine and command line, run in this process.</summary>
     internal SetupApplication(SetupFacts facts, IEngine engine, IBootstrapperCommand command) : this(facts) => OnCreate(new CreateEventArgs(engine, command));   // as Burn starts it
@@ -92,8 +96,8 @@ public sealed class SetupApplication : BootstrapperApplication
     /// </summary>
     internal Func<string, string, bool> Ask { get; set; } = (text, title) => NativeMethods.MessageBoxW(IntPtr.Zero, text, title, NativeMethods.MessageBoxYesNoWarningNoFirst) == NativeMethods.IdYes;
 
-    /// <summary>Opens a web page in the person's browser. For the tests, a stand-in.</summary>
-    internal Action<string> OpenPage { get; set; } = page => Process.Start(new ProcessStartInfo(page) { UseShellExecute = true })?.Dispose();
+    /// <summary>Opens a web page in the person's browser, as the person signed in, never with the setup's own rights (<see cref="ShellOpen"/>). For the tests, a stand-in.</summary>
+    internal Action<string> OpenPage { get; set; }
 
     /// <summary>For the tests: runs the setup, as Burn's <c>Run</c> does.</summary>
     internal void RunHere() => Run();
@@ -598,25 +602,11 @@ public sealed class SetupApplication : BootstrapperApplication
     }
 
     // Windows' Apps & features page (Microsoft Learn, "Launch the Windows Settings app": ms-settings:appsfeatures), where the earlier install is removed
-    private void OpenAppsList()
-    {
-        try { _ = Process.Start(new ProcessStartInfo("ms-settings:appsfeatures") { UseShellExecute = true }); }
-        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
-        {
-            TryLog($"could not open the list of installed apps: {e.Message}");
-        }
-    }
+    private void OpenAppsList() => ShellOpen.Start("ms-settings:appsfeatures", TryLog);
 
-    // the app that was just installed, started as the person who ran the setup (the window's process is never the elevated one)
-    private void OpenApp()
-    {
-        string program = System.IO.Path.Combine(engine.FormatString("[ProgramFiles64Folder]"), _facts.ProgramPath);
-        try { _ = Process.Start(new ProcessStartInfo(program) { UseShellExecute = true }); }
-        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or System.IO.FileNotFoundException)
-        {
-            TryLog($"could not open {program}: {e.Message}");
-        }
-    }
+    // the app that was just installed, started as the person signed in: the window's process is elevated when the setup .exe was started as administrator,
+    // so the start goes through the desktop's shell then (ShellOpen), never with the setup's rights
+    private void OpenApp() => ShellOpen.Start(System.IO.Path.Combine(engine.FormatString("[ProgramFiles64Folder]"), _facts.ProgramPath), TryLog);
 
     private void OnWindow(Action<SetupWindow> act)
     {
