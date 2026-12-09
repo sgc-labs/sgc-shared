@@ -111,6 +111,30 @@ public sealed class BrandControlTests
     });
 
     [Fact]
+    public void TheDisclosureChevronGrowsWithTheTextAndStillTurns() => Sta.Run(() =>
+    {
+        Disclosure learn = new() { Header = "Learn more", Content = new TextBlock { Text = "More." } };
+        learn.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Disclosure");
+        Border host = Host(learn);
+        DisclosureHeader header = (DisclosureHeader)learn.Template.FindName("AHeader", learn);
+        header.ApplyTemplate();
+        FrameworkElement chevron = (FrameworkElement)header.Template.FindName("AChevron", header);
+        double Width()
+        {
+            host.UpdateLayout();
+            return chevron.TransformToAncestor(host).TransformBounds(new Rect(chevron.RenderSize)).Width;
+        }
+        double at100 = Width();
+        Assert.True(at100 > 8);
+        using (TextScale.Force(225)) { Assert.Equal(at100 * 2.25, Width(), 0.5); }     // the drawing grows with the words (sgc-labs/PuddleJumper#130)
+        using (TextScale.Force(150)) { Assert.Equal(at100 * 1.5, Width(), 0.5); }
+        // the turn is the chevron's own render transform, so it composes with the zoom around it
+        BrandMotion.SetTurned(chevron, true);
+        Assert.IsType<RotateTransform>(chevron.RenderTransform);
+        Assert.IsType<ScaleTransform>(((FrameworkElement)chevron.Parent).LayoutTransform);
+    });
+
+    [Fact]
     public void TheEmblemGrowsWithTheTextButNeverPastOneAndAHalfTimes() => Sta.Run(() =>
     {
         StatusHero hero = new() { Level = SummaryLevel.Good, Headline = "Ready to share" };
