@@ -150,6 +150,7 @@ public static partial class ElevatedEntry
         }
 
         ISupportLog log = NoSupportLog.Instance;
+        bool taken = false;
         try
         {
             log = job.KeepsSupportLog() ? env.OpenExistingSupportLog(folder) : NoSupportLog.Instance;   // only a log that is already there: nothing is made for a removal
@@ -159,6 +160,7 @@ public static partial class ElevatedEntry
                 log.Refused(SupportRefusal.Busy);   // another helper is at work: it is not interrupted, and nothing is changed
                 return ElevatedHost.Worked;
             }
+            taken = true;
             Task wholeRun = Task.Delay(job.Whole, CancellationToken.None);   // counted from here, so ending the app is inside the whole run's time too (issue sgc-labs/Chappaai#303)
             job.EndApp(Path.Combine(folder, appExeName));   // first, before anything is removed: the lock is ours, so this is the one run that may; never throws
             job.RemoveStartEntries(Path.Combine(folder, appExeName));   // once the app is ended, so it cannot write the value again; never throws (issue sgc-labs/Chappaai#310)
@@ -190,6 +192,16 @@ public static partial class ElevatedEntry
         finally
         {
             (log as IDisposable)?.Dispose();
+            if (taken)
+            {
+                // The lock was ours and is let go (the using above has ended), and the log is closed: the lock's files are deleted, so the app's removal
+                // leaves nothing behind. The installer's list of files is made before this helper runs, so it cannot name a lock this run made (sgc-labs/sgc-shared#67).
+                try { env.RemoveLockFiles(folder); }
+                catch (Exception)
+                {
+                    // the removal of the app goes on whatever is left
+                }
+            }
         }
     }
 }

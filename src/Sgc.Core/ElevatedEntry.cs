@@ -55,6 +55,14 @@ public interface IElevatedEnvironment
     /// helper holds it. Nothing is locked by default. The real one throws when the lock cannot be made or opened for any other reason.
     /// </summary>
     IDisposable? TakeLock(string folder) => NoLock.Instance;
+
+    /// <summary>
+    /// At the app's removal, after this helper has let go of the lock it took: deletes the lock's files, and the support folder when nothing else is
+    /// in it (<see cref="HelperLock.RemoveFiles(string)"/>, sgc-labs/sgc-shared#67). Nothing by default. The real one never throws.
+    /// </summary>
+    void RemoveLockFiles(string folder)
+    {
+    }
 }
 
 /// <summary>A lock that holds nothing (for an environment that has no files to lock).</summary>
@@ -119,6 +127,9 @@ public sealed class WindowsElevatedEnvironment : IElevatedEnvironment
 
     /// <inheritdoc />
     public IDisposable? TakeLock(string folder) => HelperLock.TryTake(folder);
+
+    /// <inheritdoc />
+    public void RemoveLockFiles(string folder) => HelperLock.RemoveFiles(folder);
 }
 
 /// <summary>

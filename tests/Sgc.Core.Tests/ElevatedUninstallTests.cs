@@ -67,6 +67,16 @@ public sealed class ElevatedUninstallTests
             return Busy ? null : new Released(this);
         }
 
+        public List<string> LockFilesRemoved { get; } = [];
+
+        public bool RemovalThrows { get; set; }
+
+        public void RemoveLockFiles(string folder)
+        {
+            LockFilesRemoved.Add($"{folder}, locks released {LocksReleased}, log closed {(Log as RecordingLog)?.Closed}");
+            if (RemovalThrows) { throw new IOException("the support folder is in use"); }
+        }
+
         private sealed class Released(Env env) : IDisposable
         {
             public void Dispose() => env.LocksReleased++;
@@ -315,9 +325,13 @@ public sealed class ElevatedUninstallTests
         await finished.Task.WaitAsync(TimeSpan.FromSeconds(45));   // the removal it left behind still ends on its own
     }
 
-    private sealed class RecordingLog : ISupportLog
+    private sealed class RecordingLog : ISupportLog, IDisposable
     {
         public List<string> Lines { get; } = [];
+
+        public bool Closed { get; private set; }
+
+        public void Dispose() => Closed = true;
 
         public void RunStarted(SupportOp op) => Lines.Add("start " + op);
 
@@ -411,6 +425,51 @@ public sealed class ElevatedUninstallTests
         Assert.Equal(ElevatedHost.Worked, await RunAsync(Uninstall, new Env(), throwing));
         Assert.Equal(["plan 0", "do"], log);
         Assert.Null(Job().StartEntry);   // an app with no such value (Chappa'ai's helper) gives none, and nothing is looked at
+    }
+
+    [Fact]
+    public async Task OnceTheLockIsLetGoAndTheLogClosedTheLockFilesAreDeletedOnceWhateverTheRemovalDid()
+    {
+        foreach (Func<IElevatedOperation> make in new Func<IElevatedOperation>[]
+        {
+            () => new Op([]),
+            () => new Op([], _ => throw new IOException("the folder is in use")),
+            () => new RefusingOp(),
+            () => throw new InvalidOperationException("the job could not make its operation"),
+        })
+        {
+            Env env = new() { Log = new RecordingLog() };
+            Assert.Equal(ElevatedHost.Worked, await RunAsync(Uninstall, env, Job(make)));
+            Assert.Equal([Folder + ", locks released 1, log closed True"], env.LockFilesRemoved);   // after both: the lock is ours to delete only once it is let go
+        }
+    }
+
+    [Fact]
+    public async Task TheLockFilesAreDeletedAfterARunCutShortByTheWholeRunsTimeAndADeletionThatThrowsNeverFailsTheRemoval()
+    {
+        TaskCompletionSource never = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        Env late = new();
+        Assert.Equal(ElevatedHost.Worked, await RunAsync(Uninstall, late, Job(() => new Op([], _ => never.Task), whole: TimeSpan.FromMilliseconds(300))));
+        Assert.Single(late.LockFilesRemoved);
+        never.SetResult();
+
+        Env throwing = new() { RemovalThrows = true };
+        Assert.Equal(ElevatedHost.Worked, await RunAsync(Uninstall, throwing, Job()));
+        Assert.Single(throwing.LockFilesRemoved);
+    }
+
+    [Fact]
+    public async Task AHelperThatDidNotTakeTheLockNeverDeletesItsFiles()
+    {
+        Env busy = new() { Busy = true };
+        Assert.Equal(ElevatedHost.Worked, await RunAsync(Uninstall, busy, Job()));
+        Assert.Empty(busy.LockFilesRemoved);   // another helper holds them
+
+        foreach (Env refused in new[] { new Env { IsAdministrator = false, UserSid = Me }, new Env { Problem = "folder others can change" } })
+        {
+            Assert.Equal(ElevatedHost.Refused, await RunAsync(Uninstall, refused, Job()));
+            Assert.Empty(refused.LockFilesRemoved);   // a refused helper changes nothing
+        }
     }
 
     [Fact]

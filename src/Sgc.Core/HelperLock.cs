@@ -19,7 +19,8 @@ namespace Sgc.Core;
 /// (two signed-in accounts, or a program of the person's and the person) cannot change the proxy at once, with one's checks passing just before
 /// the other's change. It is a file, <c>support\helper.lock</c> in the helper's own administrator-only folder, opened with no sharing: a second
 /// helper cannot open it while the first holds it. A <c>Global\</c> mutex was not used, because any account can create a mutex of that name first
-/// and keep every helper out for as long as it likes. Closing the process (or killing it) frees the lock, so nothing is left to clean up.
+/// and keep every helper out for as long as it likes. Closing the process (or killing it) frees the lock. The file itself stays for the next helper,
+/// except at the app's removal: the removal step deletes it once it has let go (<see cref="RemoveFiles(string)"/>, sgc-labs/sgc-shared#67).
 /// </summary>
 public sealed class HelperLock : IDisposable
 {
@@ -84,6 +85,44 @@ public sealed class HelperLock : IDisposable
             file?.Dispose();
             folder.Dispose();
             throw;
+        }
+    }
+
+    /// <summary>
+    /// At the app's removal, once this helper has let go of the lock (sgc-labs/sgc-shared#67): deletes the lock file and the support log's guard
+    /// (<see cref="SupportLogStore.GuardName"/>) from the support folder, then the support folder itself if nothing else is in it. Each is deleted by
+    /// name relative to its folder's handle, and a link is deleted as a link, never followed. A file another helper holds is left as it is (it cannot be
+    /// opened to delete), and so is the support log: the installer's own list removes a log that was there before. Never throws: what cannot be
+    /// deleted is left.
+    /// </summary>
+    /// <param name="helperFolder">The helper's own folder (a full path, already checked to be administrator-only).</param>
+    public static void RemoveFiles(string helperFolder) => RemoveFiles(helperFolder, AdminOnly.CheckChain);
+
+    internal static void RemoveFiles(string helperFolder, Func<string, string?> check)
+    {
+        try
+        {
+            if (string.IsNullOrEmpty(helperFolder) || !Path.IsPathFullyQualified(helperFolder) || check(helperFolder) is not null) { return; }
+            using SafeNode root = SafeFs.OpenRoot(helperFolder, directory: true);
+            using (SafeNode folder = SafeFs.OpenChild(root, SupportLogStore.FolderName, directory: true))
+            {
+                TryDelete(folder, FileName);
+                TryDelete(folder, SupportLogStore.GuardName);
+            }
+            TryDelete(root, SupportLogStore.FolderName);   // a folder is deleted only when it is empty: one with the log (or a held lock) in it stays
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            // no support folder, or it cannot be opened: nothing to delete
+        }
+    }
+
+    private static void TryDelete(SafeNode parent, string name)
+    {
+        try { SafeFs.DeleteChild(parent, name); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // not there, held by another helper, or (the folder) not empty: left as it is
         }
     }
 
