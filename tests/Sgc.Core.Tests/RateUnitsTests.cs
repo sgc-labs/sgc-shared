@@ -119,7 +119,7 @@ public sealed class RateUnitsTests : IDisposable
     [InlineData(9999, "9,999")]
     [InlineData(9999.4, "9,999")]
     [InlineData(9999.5, "9,999")]                    // the most shown: only ever kept in the top unit
-    [InlineData(12345, "9,999")]                     // the most shown, while it waits to step up
+    [InlineData(12345, "9,999")]                     // the most shown: only in the top unit, which has none above it
     [InlineData(double.PositiveInfinity, "9,999")]
     public void FiguresHaveThreeSignificantFigures(double value, string expected) => Assert.Equal(expected, RateUnits.FormatFigure(value));
 

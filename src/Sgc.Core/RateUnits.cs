@@ -44,8 +44,14 @@ public sealed record RateShow(string Text, string Unit, string Words)
 public sealed record RateScale(double Max, double Value, string Unit, string Words, double Divisor, string Label);
 
 /// <summary>
-/// The Automatic speed unit (sgc-labs/sgc-shared#13), ported from Chappaai.ps1 (Get-UnitFamily, Get-UnitDivisor,
-/// Get-AutoLabel, Get-UnitWords, Get-UnitLabelNow, Format-Figure and Get-AutoScale) so the C# apps share one copy.
+/// The Automatic speed unit (sgc-labs/sgc-shared#13), based on Chappaai.ps1 (Get-UnitFamily, Get-UnitDivisor,
+/// Get-AutoLabel, Get-UnitWords, Get-UnitLabelNow, Format-Figure, Get-AutoScale, Step-RateUnit, Get-RateShow and
+/// Get-FigureUnit) so the C# apps share one copy. It differs from the PowerShell on purpose: a figure steps up from
+/// what prints as 1,000 (999.5), not from 1,000; one that would print past 9,999 below the top unit, or as 0.00 above
+/// zero, picks its unit outright; zeros that last <see cref="AutoRateUnit.UpSeconds"/> in a row reset the time towards
+/// a step up; before any reading the unit is the smallest, where Get-FigureUnit gives the middle one; and a fixed
+/// unit's label is written as Mbps, MB/s or KB/s whatever its case (<see cref="LabelNow"/>). The graph's scale is the
+/// same as Get-AutoScale's: its comment's "1 to 999" is at most 500 in practice, as here.
 /// A Units setting is one of the fixed units (Mbps, MB/s, KB/s) or Automatic in bits or bytes; in Automatic each
 /// figure steps on its own (<see cref="AutoRateUnit"/>, <see cref="RateFigure"/>). Level 0, 1 and 2 are the
 /// kilo, mega and giga units of a family. Units are decimal (1 kbps is 1,000 bits a second, 1 KB/s 1,000 bytes),
@@ -198,7 +204,7 @@ public static class RateUnits
 }
 
 /// <summary>
-/// The stepping of one figure in Automatic (Step-RateUnit in Chappaai.ps1). Up one unit once the figure has printed
+/// The stepping of one figure in Automatic (based on Step-RateUnit in Chappaai.ps1; how it differs is in <see cref="RateUnits"/>). Up one unit once the figure has printed
 /// 1,000 or more in its unit for <see cref="UpSeconds"/> in a row; down one once it has read below 0.9 (900 of the
 /// smaller unit) for <see cref="DownSeconds"/> in a row. The gap between the two (hysteresis) and the longer hold
 /// on the way down mean a speed hovering at a boundary keeps one unit, and a short spike or dip moves nothing.
@@ -314,8 +320,8 @@ public sealed class AutoRateUnit
 /// <summary>
 /// One speed figure on screen (download, upload, relay in, relay out: each keeps its own, so a fast download never
 /// forces upload into 0.02 Mbps). Gives the text, unit and spoken unit for each reading under any Units setting:
-/// a fixed unit as <see cref="Formats.FormatRateFine"/> writes it, Automatic stepped on its own (Get-RateShow and
-/// Get-FigureUnit in Chappaai.ps1). When the setting moves into Automatic or to the other family, the stepping
+/// a fixed unit as <see cref="Formats.FormatRateFine"/> writes it, Automatic stepped on its own (based on Get-RateShow
+/// and Get-FigureUnit in Chappaai.ps1). When the setting moves into Automatic or to the other family, the stepping
 /// starts afresh and the next reading above zero picks its unit outright.
 /// </summary>
 public sealed class RateFigure
