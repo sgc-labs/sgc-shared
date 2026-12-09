@@ -45,6 +45,15 @@
     <EnableCompressionInSingleFile>false</EnableCompressionInSingleFile>
   </PropertyGroup>
 
+  <!-- The shared layout ships the files a one-file program had beside it, and no new program: createdump.exe stays out. The runtime starts it only to write
+       a crash dump when DOTNET_DbgEnableMiniDump asks for one (off by default; the runtime's "xplat-minidump-generation" design notes), and a helper that
+       runs as administrator must not write a file where a variable of the environment names. Nothing else uses it. -->
+  <Target Name="SgcLeaveOutCreateDump" AfterTargets="ComputeResolvedFilesToPublishList" Condition="'$(ReleasePublish)' == 'true' And '$(SgcSharedRuntimeLayout)' == 'true'">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Filename)%(Extension)' == 'createdump.exe'" />
+    </ItemGroup>
+  </Target>
+
   <!-- .NET 11's WPF made DirectWriteForwarder.dll and System.Printing.dll mixed native and managed code, which cannot load from inside the one
        file: every WPF program published as one file ends at start with BadImageFormatException (dotnet/wpf#11842, open on 11.0.0; sgc-labs/sgc-shared#43).
        They stay beside the program instead, with ijwhost.dll that loads them, like the other native files: in the install folder, never unpacked
