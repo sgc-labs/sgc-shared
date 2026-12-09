@@ -105,7 +105,6 @@ public sealed class RateUnitsTests : IDisposable
     [InlineData(-5, "0")]
     [InlineData(double.NaN, "0")]
     [InlineData(double.NegativeInfinity, "0")]
-    [InlineData(0.001, "0.00")]
     [InlineData(0.005, "0.01")]                      // halves round away from zero
     [InlineData(1.234, "1.23")]
     [InlineData(9.994, "9.99")]
@@ -118,9 +117,27 @@ public sealed class RateUnitsTests : IDisposable
     [InlineData(999.5, "1,000")]
     [InlineData(5432.1, "5,432")]
     [InlineData(9999, "9,999")]
+    [InlineData(9999.4, "9,999")]
+    [InlineData(9999.5, "9,999")]                    // the most shown: only ever kept in the top unit
     [InlineData(12345, "9,999")]                     // the most shown, while it waits to step up
     [InlineData(double.PositiveInfinity, "9,999")]
     public void FiguresHaveThreeSignificantFigures(double value, string expected) => Assert.Equal(expected, RateUnits.FormatFigure(value));
+
+    [Theory]
+    [InlineData(0.001)]
+    [InlineData(0.004999)]
+    [InlineData(1e-300)]
+    public void AFigureTooSmallForItsUnitIsZeroPointZeroZero(double value) => Assert.Equal("0.00", RateUnits.FormatFigure(value));
+
+    [Fact]
+    public void EveryEdgeIsDecidedOnWhatIsPrinted()
+    {
+        // the double just under each edge prints as the edge, so it takes the edge's form: never "10.00", "100.0" or "1,000.0"
+        Assert.Equal("10.0", RateUnits.FormatFigure(Math.BitDecrement(9.995)));
+        Assert.Equal("100", RateUnits.FormatFigure(Math.BitDecrement(99.95)));
+        Assert.Equal("1,000", RateUnits.FormatFigure(Math.BitDecrement(999.5)));
+        Assert.Equal("0.01", RateUnits.FormatFigure(Math.BitDecrement(0.005)));
+    }
 
     [Fact]
     public void NoFigureIsWiderThanTheWidest()
@@ -149,26 +166,31 @@ public sealed class RateUnitsTests : IDisposable
     }
 
     [Fact]
-    public void TheWidestLabelOfEachFamily()
+    public void EachFamilyGivesAllThreeLabelsToMeasure()
     {
-        Assert.Equal(4, RateUnits.WidestLabel(RateFamily.Bits).Length);
-        Assert.Equal(4, RateUnits.WidestLabel(RateFamily.Bytes).Length);
+        // no label is the widest by its length (kbps is narrower than Mbps in Segoe UI): the box measures all three
+        Assert.Equal(["kbps", "Mbps", "Gbps"], RateUnits.Labels(RateFamily.Bits));
+        Assert.Equal(["KB/s", "MB/s", "GB/s"], RateUnits.Labels(RateFamily.Bytes));
         foreach (RateFamily f in new[] { RateFamily.Bits, RateFamily.Bytes })
         {
-            for (int lv = 0; lv <= RateUnits.TopLevel; lv++) { Assert.True(RateUnits.Label(f, lv).Length <= RateUnits.WidestLabel(f).Length); }
+            for (int lv = 0; lv <= RateUnits.TopLevel; lv++) { Assert.Equal(RateUnits.Label(f, lv), RateUnits.Labels(f)[lv]); }
         }
+        Assert.Throws<NotSupportedException>(() => ((IList<string>)RateUnits.Labels(RateFamily.Bits))[0] = "x");
     }
 
     // ---- the first reading picks outright ----
 
     [Theory]
     [InlineData(500 * Kbps, 0)]
-    [InlineData(999.9 * Kbps, 0)]
+    [InlineData(999.4 * Kbps, 0)]
+    [InlineData(999.5 * Kbps, 1)]                    // prints as 1,000 kbps, so it is 1.00 Mbps
     [InlineData(1 * Mbps, 1)]
     [InlineData(999 * Mbps, 1)]
+    [InlineData(999.5 * Mbps, 2)]
     [InlineData(1 * Gbps, 2)]
     [InlineData(1e15, 2)]
     [InlineData(1, 0)]                               // under 1 kbps: the smallest
+    [InlineData(1e-300, 0)]
     public void TheFirstReadingPicksTheUnitOutright(double bytesPerSec, int level)
     {
         var a = new AutoRateUnit(RateFamily.Bits);
@@ -180,12 +202,12 @@ public sealed class RateUnitsTests : IDisposable
     public void ALaunchZeroPicksNoUnit()
     {
         var a = new AutoRateUnit(RateFamily.Bits);
-        Assert.Equal("Mbps", a.Unit);                // not read at all: the middle unit
+        Assert.Equal("kbps", a.Unit);                // not read at all: the smallest
         Assert.False(a.HasRead);
         Assert.Equal(-1, a.Read(0));
         Assert.Equal(-1, a.Read(0));
         Assert.True(a.HasRead);
-        Assert.Equal("kbps", a.Unit);                // read as zero so far: the smallest
+        Assert.Equal("kbps", a.Unit);                // read as zero so far: the same unit, so nothing changes
         Assert.Equal(1, a.Read(50 * Mbps));          // the first reading above zero picks outright
         Assert.Equal("Mbps", a.Unit);
     }
@@ -244,6 +266,31 @@ public sealed class RateUnitsTests : IDisposable
     }
 
     [Fact]
+    public void ZerosLongerThanTheUpTimeStartTheCountAgain()
+    {
+        var a = Started(500 * Kbps, 0);
+        a.Read(1200 * Kbps);
+        a.Read(1200 * Kbps);
+        for (int i = 0; i < 3; i++) { Assert.Equal(0, a.Read(0)); }    // a pause, not a dropped sample
+        Assert.Equal(0, a.Read(1200 * Kbps));
+        Assert.Equal(0, a.Read(1200 * Kbps));
+        Assert.Equal(1, a.Read(1200 * Kbps));        // three seconds of its own
+
+        var b = Started(500 * Kbps, 0);
+        b.Read(1200 * Kbps);
+        b.Read(1200 * Kbps);
+        for (int i = 0; i < 3600; i++) { b.Read(0); }
+        Assert.Equal(0, b.Read(1200 * Kbps));        // two seconds an hour ago do not count
+
+        var c = Started(500 * Kbps, 0);
+        c.Read(1200 * Kbps);
+        c.Read(1200 * Kbps);
+        Assert.Equal(0, c.Read(0, 0.5));
+        Assert.Equal(0, c.Read(0, 2.0));             // 2.5 s of zeros: still a gap, the time is kept
+        Assert.Equal(1, c.Read(1200 * Kbps));
+    }
+
+    [Fact]
     public void HoveringAtTheUpBoundaryKeepsOneUnit()
     {
         var a = Started(500 * Kbps, 0);
@@ -266,11 +313,45 @@ public sealed class RateUnitsTests : IDisposable
     }
 
     [Fact]
+    public void AFigureTooLargeForItsUnitPicksOutright()
+    {
+        // 50 Mbps would print as 50,000 kbps: it cannot wait at "9,999"
+        var a = Started(3 * Kbps, 0);
+        Assert.Equal(1, a.Read(50 * Mbps, 0.5));
+        var b = Started(500 * Kbps, 0);
+        Assert.Equal(2, b.Read(2 * Gbps));           // straight to the unit it reads in
+        var c = Started(500 * Kbps, 0);
+        Assert.Equal(0, c.Read(9999.4 * Kbps));      // prints as 9,999: true, so it waits
+        Assert.Equal(1, c.Read(9999.5 * Kbps));
+    }
+
+    [Fact]
+    public void AFigureTooLargeForItsUnitStaysWhenItFallsBack()
+    {
+        var a = Started(500 * Kbps, 0);
+        Assert.Equal(1, a.Read(20 * Mbps));          // a one-second burst picks Mbps
+        for (int i = 0; i < 9; i++) { Assert.Equal(1, a.Read(500 * Kbps)); }
+        Assert.Equal(0, a.Read(500 * Kbps));         // and the ten-second hold brings it back, once
+    }
+
+    [Fact]
+    public void AFigureTooSmallForItsUnitPicksOutright()
+    {
+        var a = Started(50 * Mbps, 1);
+        Assert.Equal(0, a.Read(3 * Kbps));           // would print as 0.00 Mbps
+        var b = Started(5 * Gbps, 2);
+        Assert.Equal(1, b.Read(4 * Mbps));           // 0.004 Gbps: 4.00 Mbps
+        var c = Started(50 * Mbps, 1);
+        Assert.Equal(1, c.Read(0.005 * Mbps));       // prints as 0.01: true, so it waits
+        Assert.Equal(1, c.Read(0));                  // an exact zero is "0", which is true too
+    }
+
+    [Fact]
     public void StepsUpOneUnitAtATime()
     {
         var a = Started(500 * Kbps, 0);
-        int[] levels = Enumerable.Range(0, 6).Select(_ => a.Read(2 * Gbps)).ToArray();
-        Assert.Equal([0, 0, 1, 1, 1, 2], levels);
+        int[] levels = Enumerable.Range(0, 6).Select(_ => a.Read(5000 * Kbps)).ToArray();
+        Assert.Equal([0, 0, 1, 1, 1, 1], levels);
     }
 
     [Fact]
@@ -353,15 +434,16 @@ public sealed class RateUnitsTests : IDisposable
     }
 
     [Fact]
-    public void AReadingThatIsNotANumberOrBelowZeroIsAZero()
+    public void AReadingThatIsNotAFiniteNumberOrBelowZeroIsAZero()
     {
         var a = new AutoRateUnit(RateFamily.Bytes);
         Assert.Equal(-1, a.Read(double.NaN));
         Assert.Equal(-1, a.Read(-500));
+        Assert.Equal(-1, a.Read(double.PositiveInfinity));
         Assert.Equal("KB/s", a.Unit);
 
         var b = Started(50 * Mbps, 1);
-        for (int i = 0; i < 10; i++) { b.Read(i % 2 == 0 ? double.NaN : -1); }
+        for (int i = 0; i < 10; i++) { b.Read(i % 3 == 0 ? double.NaN : i % 3 == 1 ? -1 : double.PositiveInfinity); }
         Assert.Equal(0, b.Level);                    // counted as zeros towards the step down
     }
 
@@ -389,6 +471,33 @@ public sealed class RateUnitsTests : IDisposable
         Assert.Equal(Formats.FormatRateFine(3926, "MB/s"), f.Read(3926, "MB/s").Text);
     }
 
+    [Theory]
+    [InlineData(double.NaN)]
+    [InlineData(-5e6)]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(double.NegativeInfinity)]
+    public void AFixedUnitShowsABadReadingAsZero(double bytesPerSec)
+    {
+        var f = new RateFigure();
+        Assert.Equal(new RateShow("0.0", "Mbps", "megabits a second"), f.Read(bytesPerSec, "Mbps"));
+        Assert.Equal("0.0 kilobytes a second", f.Read(bytesPerSec, "KB/s").Spoken);
+        Assert.Equal(new RateShow("0", "kbps", "kilobits a second"), new RateFigure().Read(bytesPerSec, "Auto-bits"));
+    }
+
+    [Theory]
+    [InlineData("Mbps", "Mbps", 8)]
+    [InlineData("MB/s", "MB/s", 1)]
+    [InlineData("KB/s", "KB/s", 1000)]
+    [InlineData("", "Mbps", 8)]
+    [InlineData("Auto-bits", "Mbps", 8)]
+    [InlineData("Auto-bytes", "MB/s", 1)]            // megabytes, labelled MB/s: never Mbps
+    public void EveryLabelIsTheUnitConvertRateWrites(string unit, string label, double perMegabyte)
+    {
+        Assert.Equal(perMegabyte, Formats.ConvertRate(1e6, unit));
+        Assert.Equal(label, RateUnits.LabelNow(unit));
+        if (!RateUnits.IsAutomatic(unit)) { Assert.Equal(label, new RateFigure().Read(1e6, unit).Unit); }
+    }
+
     [Fact]
     public void AutomaticShowsEachFigureInItsOwnUnit()
     {
@@ -401,23 +510,39 @@ public sealed class RateUnitsTests : IDisposable
     }
 
     [Fact]
-    public void ALaunchZeroShowsZeroInTheSmallestUnit()
+    public void ALaunchShowsOneUnitUntilAReadingPicks()
     {
         var f = new RateFigure();
-        Assert.Equal("Mbps", f.UnitNow("Auto-bits"));
+        Assert.Equal("kbps", f.UnitNow("Auto-bits"));
         Assert.Equal(new RateShow("0", "kbps", "kilobits a second"), f.Read(0, "Auto-bits"));
         Assert.Equal("kbps", f.UnitNow("Auto-bits"));
+        Assert.Equal("Mbps", f.Read(12.3 * Mbps, "Auto-bits").Unit);   // the one change: the first real reading
+        Assert.Equal("KB/s", new RateFigure().UnitNow("Auto-bytes"));
     }
 
     [Fact]
-    public void WhileWaitingToStepUpTheFigureIsWhole()
+    public void WhileWaitingToStepUpTheFigureIsWholeAndTrue()
     {
         var f = new RateFigure();
         f.Read(500 * Kbps, "Auto-bits");
         Assert.Equal("1,234", f.Read(1234 * Kbps, "Auto-bits").Text);
-        Assert.Equal("9,999", f.Read(20000 * Kbps, "Auto-bits").Text);
-        RateShow stepped = f.Read(20000 * Kbps, "Auto-bits");
-        Assert.Equal(new RateShow("20.0", "Mbps", "megabits a second"), stepped);
+        Assert.Equal("9,999", f.Read(9999 * Kbps, "Auto-bits").Text);
+        Assert.Equal(new RateShow("20.0", "Mbps", "megabits a second"), f.Read(20000 * Kbps, "Auto-bits"));   // never "9,999 kbps"
+    }
+
+    [Fact]
+    public void ATransferFromIdleShowsItsSpeedAtOnce()
+    {
+        var f = new RateFigure();
+        f.Read(3 * Kbps, "Auto-bits");
+        Assert.Equal(new RateShow("50.0", "Mbps", "megabits a second"), f.Read(50 * Mbps, "Auto-bits", 0.5));
+        Assert.Equal("2,000 megabits a second", f.Read(2 * Gbps, "Auto-bits").Spoken);   // true in Mbps, so it waits
+        Assert.Equal(new RateShow("3.00", "kbps", "kilobits a second"), f.Read(3 * Kbps, "Auto-bits"));   // never "0.00 Mbps"
+
+        var g = new RateFigure();
+        g.Read(5e6, "Auto-bytes");
+        Assert.Equal(new RateShow("4.00", "KB/s", "kilobytes a second"), g.Read(4000, "Auto-bytes"));   // never "0.00 MB/s"
+        Assert.Equal(new RateShow("0.00", "KB/s", "kilobytes a second"), new RateFigure().Read(4, "Auto-bytes"));   // the smallest unit: nothing smaller to step to
     }
 
     [Fact]
@@ -425,7 +550,7 @@ public sealed class RateUnitsTests : IDisposable
     {
         var f = new RateFigure();
         f.Read(50 * Mbps, "Auto-bits");
-        Assert.Equal("MB/s", f.UnitNow("Auto-bytes"));                     // not read in bytes yet: the middle unit
+        Assert.Equal("KB/s", f.UnitNow("Auto-bytes"));                     // not read in bytes yet: the smallest unit
         Assert.Equal(new RateShow("500", "KB/s", "kilobytes a second"), f.Read(500_000, "Auto-bytes"));   // picked outright
         Assert.Equal("Mbps", f.Read(1e6, "Mbps").Unit);
         Assert.Equal(new RateShow("2.00", "GB/s", "gigabytes a second"), f.Read(2e9, "Auto-bytes"));     // fixed and back: picked again
@@ -442,8 +567,29 @@ public sealed class RateUnitsTests : IDisposable
         var g = new RateFigure();
         g.Read(500 * Kbps, "Auto-bits");
         Assert.Equal("kbps", g.ReadAll([1200 * Kbps, 1200 * Kbps], "Auto-bits").Unit);   // two seconds only
-        Assert.Equal("0", new RateFigure().ReadAll([], "Auto-bits").Text);
+        Assert.Equal(new RateShow("0", "kbps", "kilobits a second"), new RateFigure().ReadAll([], "Auto-bits"));
+        Assert.Equal(new RateShow("0.0", "MB/s", "megabytes a second"), new RateFigure().ReadAll([], "MB/s"));
     }
+
+    [Fact]
+    public void AnEmptyBacklogChangesNothing()
+    {
+        var f = new RateFigure();
+        RateShow shown = f.Read(50 * Mbps, "Auto-bits");
+        Assert.Equal(shown, f.ReadAll([], "Auto-bits"));                     // as it was: no zero is made up
+        Assert.Equal("Mbps", f.UnitNow("Auto-bits"));
+        Assert.Equal("50.0", f.Read(50 * Mbps, "Auto-bits").Text);
+
+        var g = new RateFigure();
+        Assert.Equal("0", g.ReadAll([], "Auto-bits").Text);
+        Assert.Equal("12.3 Mbps", Shown(g.Read(12.3 * Mbps, "Auto-bits")));      // nothing read, so the next reading still picks outright
+
+        var h = new RateFigure();
+        h.Read(50 * Mbps, "Auto-bits");
+        Assert.Equal(new RateShow("0", "KB/s", "kilobytes a second"), h.ReadAll([], "Auto-bytes"));   // another setting: not the old figure
+    }
+
+    private static string Shown(RateShow s) => s.Text + " " + s.Unit;
 
     [Fact]
     public void ResetLetsTheNextReadingPickOutright()
@@ -451,7 +597,7 @@ public sealed class RateUnitsTests : IDisposable
         var f = new RateFigure();
         f.Read(50 * Mbps, "Auto-bits");
         f.Reset();
-        Assert.Equal("Mbps", f.UnitNow("Auto-bits"));
+        Assert.Equal("kbps", f.UnitNow("Auto-bits"));
         Assert.Equal("kbps", f.Read(300 * Kbps, "Auto-bits").Unit);
     }
 
@@ -475,9 +621,17 @@ public sealed class RateUnitsTests : IDisposable
     }
 
     [Fact]
+    public void AScaleInTheTopUnitGoesPast500()
+    {
+        RateScale s = RateUnits.Scale(900 * Gbps, RateFamily.Bits);
+        Assert.Equal("max 2,000 Gbps", s.Label);
+        Assert.Equal(2000, s.Value);
+    }
+
+    [Fact]
     public void AScaleWithNoPeakIsOneOfTheSmallestUnit()
     {
-        foreach (double peak in new[] { 0.0, -5.0, double.NaN, double.PositiveInfinity })
+        foreach (double peak in new[] { 0.0, -5.0, double.NaN, double.PositiveInfinity, 1, 50, 0.8 * Kbps })
         {
             RateScale s = RateUnits.Scale(peak, RateFamily.Bits);
             Assert.Equal("max 1.0 kbps", s.Label);
