@@ -13,7 +13,7 @@
     <AcceptEula>wix7</AcceptEula>
   </PropertyGroup>
 
-  <!-- built as every app's setup program is, so it starts on any .NET Framework 4 and the setup's own check decides (src\Sgc.SetupProgram.props) -->
+  <!-- built as every app's setup program is, so its configuration names .NET Framework 4 and no sku and the setup's own check decides (src\Sgc.SetupProgram.props) -->
   <Import Project="$(SgcRoot)src\Sgc.SetupProgram.props" />
 
   <ItemGroup>

@@ -36,13 +36,13 @@ public static class SetupProgramConfig
         return problems;
     }
 
-    /// <summary>The configuration at this path lets the setup program start on any .NET Framework 4.</summary>
-    public static void AssertStartsOnAnyDotNetFramework4(string configPath)
+    /// <summary>The configuration at this path names .NET Framework 4 (v4.0) and no sku, which is what lets a setup program start where 4.8 is missing.</summary>
+    public static void AssertNamesDotNetFramework4AndNoSku(string configPath)
     {
         IReadOnlyList<string> problems = Problems(configPath);
         Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
     }
 
-    /// <summary>The built setup program at this path (its <c>.exe</c>) starts on any .NET Framework 4: its <c>.exe.config</c> beside it says so.</summary>
-    public static void AssertBuiltProgramStartsOnAnyDotNetFramework4(string exePath) => AssertStartsOnAnyDotNetFramework4(exePath + ".config");
+    /// <summary>The configuration beside the built setup program at this path (its <c>.exe</c>, so its <c>.exe.config</c>) names .NET Framework 4 and no sku.</summary>
+    public static void AssertBuiltProgramNamesDotNetFramework4AndNoSku(string exePath) => AssertNamesDotNetFramework4AndNoSku(exePath + ".config");
 }

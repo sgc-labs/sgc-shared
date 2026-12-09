@@ -154,7 +154,7 @@ public sealed class SetupFlowTests
     /// start and its own check speak, never .NET's message, which waits for an answer even in a quiet run. The built program is checked too (Net48RunTests).
     /// </summary>
     [Fact]
-    public void TheSetupProgramStartsOnAnyDotNetFramework4() => SetupProgramConfig.AssertStartsOnAnyDotNetFramework4(Repo.File("src/Sgc.Setup/Setup.App.config"));
+    public void TheSharedSetupConfigNamesDotNetFramework4AndNoSku() => SetupProgramConfig.AssertNamesDotNetFramework4AndNoSku(Repo.File("src/Sgc.Setup/Setup.App.config"));
 
     /// <summary>
     /// The question about .NET Framework 4.8 is Windows' own message with Yes and No, a warning's icon, and No as the default button (MB_DEFBUTTON2): Enter

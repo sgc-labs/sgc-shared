@@ -33,15 +33,16 @@ public sealed class Net48RunTests
 
     /// <summary>
     /// The runner is built with the shared props, as every app's setup program is (src/Sgc.SetupProgram.props), and the .NET SDK keeps the shared file as
-    /// written: the configuration beside every built runner starts on any .NET Framework 4 (no sku), so where 4.8 is missing its own check speaks, never .NET's
-    /// message. That the build refuses one with a sku is SetupProgramTests.
+    /// written: the configuration beside every built runner names .NET Framework 4 (v4.0) and no sku. That is all this proves: that such a program then starts on
+    /// 4.6.2 or 4.7.2, where its own check speaks and .NET's message never shows, is proven only on the Windows 10 LTSC 1809 test machine
+    /// (sgc-labs/PuddleJumper#117). That the build refuses one with a sku is SetupProgramTests.
     /// </summary>
     [Fact]
-    public void TheBuiltSetupProgramStartsOnAnyDotNetFramework4()
+    public void TheBuiltSetupProgramsConfigNamesNoSku()
     {
         string[] built = [.. Directory.EnumerateFiles(Repo.File("tests/Sgc.Setup.Net48Run/bin"), "Sgc.Setup.Net48Run.exe", SearchOption.AllDirectories)];
         Assert.Contains(Runner(), built);
-        Assert.All(built, SetupProgramConfig.AssertBuiltProgramStartsOnAnyDotNetFramework4);
+        Assert.All(built, SetupProgramConfig.AssertBuiltProgramNamesDotNetFramework4AndNoSku);
     }
 
     // runs the runner with these arguments, within a time limit, and gives its exit code, what it wrote, and what it wrote as errors

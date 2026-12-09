@@ -65,21 +65,25 @@ public sealed class SetupProgramTests
             string path = Path.Combine(folder, "Setup.exe.config");
             if (config is not null) { File.WriteAllText(path, config); }
             Assert.Contains(SetupProgramConfig.Problems(path), p => p.Contains(problem, StringComparison.Ordinal));
-            Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => SetupProgramConfig.AssertStartsOnAnyDotNetFramework4(path));
+            Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => SetupProgramConfig.AssertNamesDotNetFramework4AndNoSku(path));
         }
         finally { Directory.Delete(folder, recursive: true); }
     }
 
     /// <summary>
-    /// The build itself refuses a configuration that would ship with a sku, or without v4.0: the runner's own check target, run by MSBuild on a stand-in output
-    /// folder, fails on each, and passes on the shared file.
+    /// The build and the publish each refuse a configuration that would ship with a sku, or without v4.0: the runner's own check targets, run by MSBuild on a
+    /// stand-in output folder and a stand-in publish folder, fail on each, and pass on the shared file.
     /// </summary>
     [Theory]
-    [InlineData("""<configuration><startup><supportedRuntime version="v4.0" sku=".NETFramework,Version=v4.8" /></startup></configuration>""", "names the sku")]
-    [InlineData("""<configuration></configuration>""", "must name one supportedRuntime")]
-    [InlineData(null, "has no configuration file")]
-    [InlineData("shared", null)]
-    public void TheBuildRefusesAConfigWithASku(string? config, string? error)
+    [InlineData("SgcCheckSetupProgramConfig", "OutDir", """<configuration><startup><supportedRuntime version="v4.0" sku=".NETFramework,Version=v4.8" /></startup></configuration>""", "names the sku")]
+    [InlineData("SgcCheckSetupProgramConfig", "OutDir", """<configuration></configuration>""", "must name one supportedRuntime")]
+    [InlineData("SgcCheckSetupProgramConfig", "OutDir", null, "has no configuration file")]
+    [InlineData("SgcCheckSetupProgramConfig", "OutDir", "shared", null)]
+    [InlineData("SgcCheckPublishedSetupProgramConfig", "PublishDir", """<configuration><startup><supportedRuntime version="v4.0" sku=".NETFramework,Version=v4.8" /></startup></configuration>""", "names the sku")]
+    [InlineData("SgcCheckPublishedSetupProgramConfig", "PublishDir", """<configuration></configuration>""", "must name one supportedRuntime")]
+    [InlineData("SgcCheckPublishedSetupProgramConfig", "PublishDir", null, "has no configuration file")]
+    [InlineData("SgcCheckPublishedSetupProgramConfig", "PublishDir", "shared", null)]
+    public void TheBuildAndThePublishRefuseAConfigWithASku(string target, string folderProperty, string? config, string? error)
     {
         string folder = Directory.CreateTempSubdirectory("sgc-setup-build-").FullName;
         try
@@ -87,14 +91,50 @@ public sealed class SetupProgramTests
             string path = Path.Combine(folder, "Sgc.Setup.Net48Run.exe.config");
             if (config == "shared") { File.Copy(Repo.File("src/Sgc.Setup/Setup.App.config"), path); }
             else if (config is not null) { File.WriteAllText(path, config); }
-            DotnetResult result = Dotnet.Run(["msbuild", Repo.File(Runner), "-nologo", "-v:m", "-p:TargetFramework=net48", "-t:SgcCheckSetupProgramConfig",
-                "-p:OutDir=" + folder + Path.DirectorySeparatorChar]);
+            DotnetResult result = Dotnet.Run(["msbuild", Repo.File(Runner), "-nologo", "-v:m", "-p:TargetFramework=net48", "-t:" + target,
+                $"-p:{folderProperty}={folder}{Path.DirectorySeparatorChar}"]);
             if (error is null) { Assert.True(result.ExitCode == 0, result.Output); }
             else
             {
                 Assert.NotEqual(0, result.ExitCode);
                 Assert.Contains(error, result.Output, StringComparison.Ordinal);
             }
+        }
+        finally { Directory.Delete(folder, recursive: true); }
+    }
+
+    /// <summary>
+    /// Whatever a setup program's project says, the props give it the shared file: a stand-in setup project (its own folder, .NET Framework 4.8, importing the
+    /// props) that sets its own AppConfig, or has an App.config beside it, or is given one on the command line, still has the shared file as the configuration
+    /// its build copies (AppConfigWithTargetPath, made by PrepareForBuild). Without the props, the same project keeps its own: the check sees a difference.
+    /// </summary>
+    [Theory]
+    [InlineData("property", true)]
+    [InlineData("file", true)]
+    [InlineData("command line", true)]
+    [InlineData("file", false)]
+    public void WhateverTheProjectSaysItsBuildTakesTheSharedConfig(string own, bool imports)
+    {
+        string folder = Directory.CreateTempSubdirectory("sgc-setup-own-config-").FullName;
+        try
+        {
+            string config = """<configuration><startup><supportedRuntime version="v4.0" sku=".NETFramework,Version=v4.8" /></startup></configuration>""";
+            string name = own == "file" ? "App.config" : "own.config";
+            File.WriteAllText(Path.Combine(folder, name), config);
+            string property = own == "property" ? "<PropertyGroup><AppConfig>own.config</AppConfig></PropertyGroup>" : string.Empty;
+            string import = imports ? $"""<Import Project="{Repo.File("src/Sgc.SetupProgram.props")}" />""" : string.Empty;
+            File.WriteAllText(Path.Combine(folder, "Setup.csproj"),
+                $"""<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net48</TargetFramework><OutputType>Exe</OutputType></PropertyGroup>{property}{import}</Project>""");
+            List<string> args = ["msbuild", Path.Combine(folder, "Setup.csproj"), "-nologo", "-restore", "-t:PrepareForBuild", "-getItem:AppConfigWithTargetPath"];
+            if (own == "command line") { args.Add("-p:AppConfig=own.config"); }
+            DotnetResult result = Dotnet.Run(args);
+            Assert.True(result.ExitCode == 0, result.Output);
+            using System.Text.Json.JsonDocument json = System.Text.Json.JsonDocument.Parse(result.Output);
+            System.Text.Json.JsonElement[] items = [.. json.RootElement.GetProperty("Items").GetProperty("AppConfigWithTargetPath").EnumerateArray()];
+            string taken = Assert.Single(items).GetProperty("FullPath").GetString()!;
+            string shared = Path.GetFullPath(Repo.File("src/Sgc.Setup/Setup.App.config"));
+            if (imports) { Assert.Equal(shared, taken, ignoreCase: true); }
+            else { Assert.Equal(Path.Combine(folder, name), taken, ignoreCase: true); }
         }
         finally { Directory.Delete(folder, recursive: true); }
     }
