@@ -190,15 +190,26 @@ public static class Looks
         return target.IsKeyboardFocused;
     }
 
+    /// <summary>
+    /// The size of the window's client area: its content's root, which the window lays out to the room inside Windows' frame. The window's own RenderSize
+    /// is the whole window, frame and all, so a picture of that size had a strip of backdrop at the right and the bottom (sgc-labs/sgc-shared#57).
+    /// </summary>
+    public static Size ClientSize(Window window)
+    {
+        ArgumentNullException.ThrowIfNull(window);
+        return VisualTreeHelper.GetChildrenCount(window) > 0 && VisualTreeHelper.GetChild(window, 0) is UIElement root ? root.RenderSize : window.RenderSize;
+    }
+
     /// <summary>A picture of the window's client area at a display scale (1.25 is 125%), as a device-sized bitmap.</summary>
     /// <param name="window">The window, shown.</param>
     /// <param name="scale">1 for 100%, 1.5 for 150%.</param>
     /// <param name="backdrop">What is behind it: the Fluent window paints nothing of its own (Windows draws its Mica backdrop behind it), so this stands in.</param>
     public static BitmapSource Picture(Window window, double scale, Color backdrop)
     {
-        Size size = window.RenderSize;
-        int w = (int)Math.Ceiling(size.Width * scale);
-        int h = (int)Math.Ceiling(size.Height * scale);
+        Size size = ClientSize(window);
+        // whole device pixels the window covers: a client area of a fractional size (a frame measured at another DPI) leaves its last pixel part backdrop
+        int w = (int)Math.Floor(size.Width * scale);
+        int h = (int)Math.Floor(size.Height * scale);
         RenderTargetBitmap bitmap = new(w, h, 96 * scale, 96 * scale, PixelFormats.Pbgra32);
         DrawingVisual behind = new();
         using (DrawingContext dc = behind.RenderOpen()) { dc.DrawRectangle(new SolidColorBrush(backdrop), null, new Rect(size)); }
