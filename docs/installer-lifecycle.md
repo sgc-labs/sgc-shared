@@ -22,6 +22,12 @@ powershell -NoProfile -ExecutionPolicy Bypass -File lib/sgc-shared/tools/Invoke-
 
 Exit code: **0** the record says PASS, **1** it says FAIL, **2** the run could not be made (nothing was tested, no record).
 
+A record re-derives only with the `tools/SgcLifecycle.psm1` it was written with. After the library's judge changes (a
+submodule bump), run the test again: the gate refuses an older record the new judge would read differently.
+
+When `lifecycle.json` names no `previous` and an earlier release is already tagged, the run warns at the start: the gate
+will refuse its record unless the Product Owner signs it off (see below).
+
 ## The app's settings: `docs/audit/lifecycle.json`
 
 Committed in each app that ships an installer (`"installer": true` in `docs/audit/release-gate.json`).
@@ -33,7 +39,7 @@ Committed in each app that ships an installer (`"installer": true` in `docs/audi
 | `vms` | the test VMs the release must pass in, by name from `tools/lifecycle/test-vms.json` |
 | `setupProcess` | a regular expression matching the setup program's process names (its window is found by them) |
 | `window.install`, `.repair`, `.update`, `.remove`, `.removeFromApps` | the buttons pressed in the setup window, in order, as `<AutomationId>=<regex of its name>` (`APrimary`, `ASecondary`, `ADanger`): what a person would press for that job, ending with the button that closes the window |
-| `app.program`, `app.startSeconds` | the app's program, started after the first install; it must still be running after this many seconds (default 10) |
+| `app.program`, `app.startSeconds` | the app's program, started after the first install; it must still be running after this many seconds (default 10). It is also what each repair must put back (see below) |
 | `owns` | everything the app may put on a PC, all of which must be gone after a removal: `paths` (files and folders), `userPaths` (under each user profile), `registry`, `userRegistry` (under each user's hive), `runValuePattern` (Run values), `namePattern` (services, scheduled tasks, firewall rules, event sources, QoS policies, Apps entries), `processPathPattern` (running programs), `packageCachePattern` (the Package Cache), `upgradeCodes` (the MSI's Windows Installer upgrade codes) |
 | `previous` | the last public release, when there is one: `version`, `kind` (`msi` or `exe`), `url` (https), `sha256`, `upgradeCode`, `session` (`sys` or `user`) |
 | `windowSeconds`, `quietSeconds` | how long a window job and a quiet job may take (defaults 180 and 300) |
@@ -51,12 +57,18 @@ failure) is removed first, recorded and not judged, so one failure does not spoi
 | D | install the previous release; update it with the window; remove quietly (only with `previous`) |
 | E | install the previous release; update it quietly; remove from Windows' Apps list (only with `previous`) |
 
-After every step the VM's state is taken: the Apps entries, everything in `owns`, the Windows Installer upgrade codes and the
-app's processes (which are then ended, so nothing shares from a VM). A step passes only when:
+Before each repair (when `app.program` is set) the app is damaged: its processes are ended and `app.program` is deleted,
+so the repair has something to put back. After every step the VM's state is taken: the Apps entries, everything in `owns`,
+the Windows Installer upgrade codes and their products, and the app's processes (which are then ended, so nothing shares
+from a VM). A step passes only when:
 
 - its program ended by itself with exit code 0 or 3010;
-- after an install, a repair or an update: exactly one Apps entry named `displayName` from a setup program, at the version
-  in the version file, and `app.program` is there; after an update, nothing of the previous release is registered;
+- a window step pressed every button its `window` rules name (a window that closed by itself before them fails);
+- a repair was tried on the damaged app: the damage was done in that VM and `app.program` was really removed;
+- the VM read its state in full (a part it could not read, such as a refused registry key, fails the step);
+- after an install, a repair or an update: exactly one entry of the app in Windows' Apps list, the setup's, named
+  `displayName`, at the version in the version file (and with its suffix, when the entry shows one), and `app.program` is
+  there; after an update, no product of the previous release's upgrade code is at any other version;
 - after a removal: nothing in `owns` is left.
 
 The verdict is PASS only when every planned step passed in every configured VM: install, repair and uninstall pass, and
@@ -68,8 +80,11 @@ The VMs are the family's throwaway test VMs (`tools/lifecycle/test-vms.json`), r
 agent: a script put in `C:\drop\sys` runs as SYSTEM, one in `C:\drop\user` in the test account's session. For the run it
 lets UAC elevate without a prompt (the window steps are driven by UI Automation, which cannot reach a prompt on the secure
 desktop) and pauses the VM's reboot task; it keeps both settings as found and puts them back at the end, even after a
-failure. It leaves the app removed. Hyper-V checkpoints are not used (they need elevation on the test PC): the run cleans the
-VM itself, before each phase and at the end.
+failure (it warns when the VM has no such reboot task). It leaves the app removed. Hyper-V checkpoints are not used (they
+need elevation on the test PC): the run cleans the VM itself, before each phase and at the end.
+
+One run at a time in a VM: a run makes `lifecycle.lock` in the VM's drop share and leaves out a VM that already has one
+(the record then fails that VM). A run that was killed leaves its lock; remove it by hand once no run is going.
 
 ## The record
 
@@ -91,12 +106,17 @@ A failed step makes the record FAIL, and the record is written either way. Repor
 ## How the gate checks it
 
 `tools/Test-ReleaseGate.ps1 -Stage Release` (the push hook for tags, the Claude Code hook for releases) takes the newest
-lifecycle record covering the commit and, with `Test-LifecycleRecord`:
+lifecycle record of that exact commit (a record of an earlier commit tested another build, even when only the version
+changed since) and, with `Test-LifecycleRecord`:
 
 - checks that `manifest.json` is the one the record names and that every evidence file is listed, unchanged and present;
 - checks that `run.json` used the `lifecycle.json` committed at that commit and expected the version its version file says;
 - works the record out again from the evidence and refuses it if any field differs;
-- then needs PASS, and every `-Installer` file to have the SHA-256 that was tested.
+- then needs PASS, and every `-Installer` file to have the SHA-256 that was tested;
+- needs the record to cover every Windows the app ships for: `installerWindows` in `release-gate.json` (`["10", "11"]`
+  when it names none);
+- takes upgrade `n/a` only for a first release: when a release is tagged before the commit, the record must have tested
+  the upgrade from it, unless the Product Owner's sign-off is recorded beside the record as `<record>.approved.md`.
 
 A record that cannot be checked counts as a refusal. This stops mistakes: a record written or edited by hand, evidence
 changed after the run, a test of another commit, config or installer. It does not stop forgery: someone who writes fake

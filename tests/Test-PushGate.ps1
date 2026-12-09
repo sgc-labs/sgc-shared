@@ -538,7 +538,7 @@ try {
     Assert ($r.Code -eq 2 -and $r.Out -match 'uninstall fail') 'the hook gates gh release create at the commit its tag names'
     Save-LifecycleRecord $g 'g-life' $g2 $msi
     $r = Invoke-Hook @{ tool_name = 'Bash'; tool_input = @{ command = 'gh release create v0.9.1 --draft app.msi' }; cwd = $g }
-    Assert ($r.Code -eq 0) 'and lets it through once that commit and that installer passed'
+    Assert ($r.Code -eq 0) "and lets it through once that commit and that installer passed: $($r.Out)"
     $r = Invoke-Hook @{ tool_name = 'Bash'; tool_input = @{ command = 'gh release create v0.9.1 --draft other.msi' }; cwd = $g }
     Assert ($r.Code -eq 2 -and $r.Out -match 'not the installer that was tested') 'but not with an installer that was not tested'
     $r = Invoke-Hook @{ tool_name = 'Edit'; tool_input = @{ file_path = $props; old_string = '<VersionPrefix>0.9.1</VersionPrefix>'; new_string = '<VersionPrefix>0.9.2</VersionPrefix>' }; cwd = $g }

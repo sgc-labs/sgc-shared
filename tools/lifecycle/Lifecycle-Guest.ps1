@@ -8,7 +8,8 @@ it writes what it saw to <Run>\out\ as JSON (and the setup's own logs and pictur
                     then lets UAC elevate without a prompt and turns the reboot task off for the run
   restore           (as SYSTEM) puts both back as found
   hash              (as SYSTEM) the SHA-256 of the installer, and of the previous release, as copied into the VM
-  state             (as SYSTEM) everything of the app on the PC (what docs/audit/lifecycle.json says it owns); then ends the app's processes
+  state             (as SYSTEM) everything of the app on the PC (what docs/audit/lifecycle.json says it owns), and any look it could not make; then ends the app's processes
+  damage            (as SYSTEM) before a repair: ends the app and deletes its program (app.program), so the repair must put it back
   quiet-install, quiet-repair, quiet-remove, previous-install, reset   (as SYSTEM)
   window-installer, window-apps, start-app, reset-user                  (in the signed-in person's session)
 
@@ -96,9 +97,12 @@ function Stop-Setups { @(Get-Process -ErrorAction SilentlyContinue | Where-Objec
 
 function Get-State {
     $items = New-Object System.Collections.Generic.List[object]
+    $errors = New-Object System.Collections.Generic.List[string]
     $add = { param($kind, $name) $items.Add([pscustomobject]@{ kind = $kind; name = [string]$name }) }
+    # a look that fails is noted, so a step is never judged clean on a look the VM could not make; a key or folder that is simply not there is no error
+    $note = { param($what, $errs) foreach ($e in @($errs)) { if ($e -and -not ($e -is [Management.Automation.ErrorRecord] -and [string]$e.CategoryInfo.Category -eq 'ObjectNotFound')) { $errors.Add("$($what): $(if ($e -is [Management.Automation.ErrorRecord]) { $e.Exception.Message } else { [string]$e })") } } }
     foreach ($p in @(Get-Owns 'paths')) { if ($p -and (Test-Path -LiteralPath ([Environment]::ExpandEnvironmentVariables($p)))) { & $add 'path' $p } }
-    $profiles = @(Get-ChildItem C:\Users -Directory -Force -ErrorAction SilentlyContinue | Where-Object { $_.Name -notin 'Public', 'Default', 'Default User', 'All Users' })
+    $profiles = @(Get-ChildItem C:\Users -Directory -Force -ErrorAction SilentlyContinue -ErrorVariable ev | Where-Object { $_.Name -notin 'Public', 'Default', 'Default User', 'All Users' }); & $note 'profiles' $ev
     foreach ($u in $profiles) { foreach ($rel in @(Get-Owns 'userPaths')) { if ($rel -and (Test-Path -LiteralPath (Join-Path $u.FullName $rel))) { & $add 'userPath' (Join-Path $u.FullName $rel) } } }
     foreach ($k in @(Get-Owns 'registry')) { if ($k -and (Test-Path -LiteralPath "Registry::$k")) { & $add 'registry' $k } }
     $sids = Get-UserSids
@@ -107,33 +111,44 @@ function Get-State {
     if ($runPattern) {
         $runKeys = @('HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run') + @($sids | ForEach-Object { "Registry::HKEY_USERS\$_\Software\Microsoft\Windows\CurrentVersion\Run" })
         foreach ($rk in $runKeys) {
-            $v = Get-ItemProperty -LiteralPath $rk -ErrorAction SilentlyContinue
+            $v = Get-ItemProperty -LiteralPath $rk -ErrorAction SilentlyContinue -ErrorVariable ev; & $note "run key $rk" $ev
             if ($v) { $v.PSObject.Properties | Where-Object { $_.Name -notlike 'PS*' -and ($_.Name -match $runPattern -or "$($_.Value)" -match $runPattern) } | ForEach-Object { & $add 'runValue' "$rk $($_.Name)" } }
         }
     }
     $apps = @(Get-AppsEntries)
     foreach ($a in $apps) { & $add 'appsEntry' "$($a.name) $($a.version) $($a.key)" }
     $pc = [string](Get-Owns 'packageCachePattern')
-    if ($pc) {
-        foreach ($d in @(Get-ChildItem 'C:\ProgramData\Package Cache' -Directory -ErrorAction SilentlyContinue)) {
-            if (@(Get-ChildItem -LiteralPath $d.FullName -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -match $pc }).Count) { & $add 'packageCache' $d.FullName }
+    $cache = 'C:\ProgramData\Package Cache'
+    if ($pc -and (Test-Path -LiteralPath $cache)) {
+        foreach ($d in @(Get-ChildItem -LiteralPath $cache -Directory -Force -ErrorAction SilentlyContinue -ErrorVariable ev)) {
+            if (@(Get-ChildItem -LiteralPath $d.FullName -Recurse -File -Force -ErrorAction SilentlyContinue -ErrorVariable ev2 | Where-Object { $_.Name -match $pc }).Count) { & $add 'packageCache' $d.FullName }
+            & $note "package cache $($d.Name)" $ev2
         }
+        & $note 'package cache' $ev
     }
     if ($namePattern) {
-        foreach ($s in @(Get-CimInstance Win32_Service | Where-Object { $_.Name -match $namePattern -or $_.DisplayName -match $namePattern -or ($processPattern -and [string]$_.PathName -match $processPattern) })) { & $add 'service' $s.Name }
-        foreach ($t in @(Get-ScheduledTask -ErrorAction SilentlyContinue | Where-Object { $_.TaskName -match $namePattern })) { & $add 'task' "$($t.TaskPath)$($t.TaskName)" }
-        foreach ($f in @(Get-NetFirewallRule -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -match $namePattern -or $_.Group -match $namePattern })) { & $add 'firewall' $f.DisplayName }
-        foreach ($e in @(Get-ChildItem HKLM:\SYSTEM\CurrentControlSet\Services\EventLog -Recurse -ErrorAction SilentlyContinue | Where-Object { $_.PSChildName -match $namePattern })) { & $add 'eventSource' $e.Name }
-        foreach ($q in @(Get-NetQosPolicy -PolicyStore ActiveStore -ErrorAction SilentlyContinue | Where-Object { $_.Name -match $namePattern })) { & $add 'qos' $q.Name }
+        try { foreach ($s in @(Get-CimInstance Win32_Service | Where-Object { $_.Name -match $namePattern -or $_.DisplayName -match $namePattern -or ($processPattern -and [string]$_.PathName -match $processPattern) })) { & $add 'service' $s.Name } } catch { & $note 'services' $_ }
+        try { foreach ($t in @(Get-ScheduledTask -ErrorAction Stop | Where-Object { $_.TaskName -match $namePattern })) { & $add 'task' "$($t.TaskPath)$($t.TaskName)" } } catch { & $note 'scheduled tasks' $_ }
+        try { foreach ($f in @(Get-NetFirewallRule -ErrorAction Stop | Where-Object { $_.DisplayName -match $namePattern -or $_.Group -match $namePattern })) { & $add 'firewall' $f.DisplayName } } catch { & $note 'firewall rules' $_ }
+        # an event source is a key under its log; a log a look is refused on is noted, except Security, where no app writes a source
+        foreach ($log in @(Get-ChildItem -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Services\EventLog' -ErrorAction SilentlyContinue -ErrorVariable ev)) {
+            if ($log.PSChildName -match $namePattern) { & $add 'eventSource' $log.Name }
+            foreach ($e in @(Get-ChildItem -LiteralPath $log.PSPath -ErrorAction SilentlyContinue -ErrorVariable ev2 | Where-Object { $_.PSChildName -match $namePattern })) { & $add 'eventSource' $e.Name }
+            if ($log.PSChildName -ne 'Security') { & $note "event log $($log.PSChildName)" $ev2 }
+        }
+        & $note 'event logs' $ev
+        try { foreach ($q in @(Get-NetQosPolicy -PolicyStore ActiveStore -ErrorAction Stop | Where-Object { $_.Name -match $namePattern })) { & $add 'qos' $q.Name } } catch { & $note 'QoS policies' $_ }
     }
     $procs = @(Get-AppProcesses)
     foreach ($p in $procs) { & $add 'process' "$($p.Name)($($p.Id))" }
-    $codes = @(Get-UpgradeCodes)
+    $codes = @()
+    try { $codes = @(Get-UpgradeCodes) } catch { & $note 'upgrade codes' $_ }
     foreach ($c in $codes) { if ($c.registered) { & $add 'upgradeCode' "$($c.code) $($c.products -join ', ')" } }
     $stopped = @($procs | ForEach-Object { Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue; "$($_.Name)($($_.Id))" })
+    $program = if ($config.app.PSObject.Properties.Name -contains 'program' -and [string]$config.app.program) { [bool](Test-Path -LiteralPath ([string]$config.app.program)) } else { $null }
     [pscustomobject]@{
         computer = $env:COMPUTERNAME; time = (Get-Date).ToString('o'); items = $items.ToArray(); appsEntries = $apps; upgradeCodes = $codes
-        program = [bool](Test-Path -LiteralPath ([string]$config.app.program)); stopped = $stopped
+        program = $program; stopped = $stopped; errors = $errors.ToArray()
     }
 }
 
@@ -255,6 +270,7 @@ switch ($Action) {
                 computer = $env:COMPUTERNAME; time = (Get-Date).ToString('o'); windows = $(if ($build -ge 22000) { '11' } else { '10' })
                 caption = [string]$os.Caption; build = $build; version = [string]$os.Version
                 netFrameworkRelease = $(if ($ndp) { [int]$ndp.Release } else { 0 }); kept = (Get-Content -LiteralPath $keep -Raw | ConvertFrom-Json)
+                rebootTaskFound = $(if ($RebootTask) { [bool](Get-ScheduledTask -TaskName $RebootTask -ErrorAction SilentlyContinue) } else { $null })
             })
         'prepared'
     }
@@ -277,6 +293,15 @@ switch ($Action) {
         Save-Run $h; 'hashed'
     }
     'state' { Save-Json "$Step.state.json" (Get-State); 'state taken' }
+    'damage' {
+        # before a repair: the app's program is taken away, so the repair is seen to put it back
+        $exe = [string]$config.app.program
+        $err = ''
+        @(Get-AppProcesses) | ForEach-Object { Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue }
+        try { if (Test-Path -LiteralPath $exe) { Remove-Item -LiteralPath $exe -Force -ErrorAction Stop } } catch { $err = $_.Exception.Message }
+        Save-Json "$Step.damage.json" ([pscustomobject]@{ computer = $env:COMPUTERNAME; time = (Get-Date).ToString('o'); program = $exe; removed = -not (Test-Path -LiteralPath $exe); error = $err })
+        'damaged'
+    }
     'quiet-install' { Save-Run (Invoke-Waited $installer "/quiet /norestart /log `"$logPath`"" $quietSeconds); 'done' }
     'quiet-repair' { Save-Run (Invoke-Waited $installer "/repair /quiet /norestart /log `"$logPath`"" $quietSeconds); 'done' }
     'quiet-remove' {

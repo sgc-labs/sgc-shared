@@ -49,6 +49,15 @@ try {
             (ConvertTo-LifecycleVersion '0.9.0-beta.2') | Should Be (ConvertTo-LifecycleVersion '0.9.0.0')
             (ConvertTo-LifecycleVersion '0.9.0') | Should Be ([version]'0.9.0.0')
         }
+        It 'takes an Apps entry''s suffix only when it matches the expected one' {
+            $m = Get-Module SgcLifecycle
+            (& $m { Test-LifecycleVersionMatch '0.9.0' '0.9.0-beta.2' }) | Should Be $true
+            (& $m { Test-LifecycleVersionMatch '0.9.0.0' '0.9.0' }) | Should Be $true
+            (& $m { Test-LifecycleVersionMatch '0.9.0-beta.2' '0.9.0-beta.2' }) | Should Be $true
+            (& $m { Test-LifecycleVersionMatch '0.9.0-beta.1' '0.9.0-beta.2' }) | Should Be $false
+            (& $m { Test-LifecycleVersionMatch '0.9.0-beta.1' '0.9.0' }) | Should Be $false
+            (& $m { Test-LifecycleVersionMatch '0.9.1' '0.9.0' }) | Should Be $false
+        }
     }
 
     Describe 'The record from a run where everything passed' {
@@ -129,6 +138,45 @@ try {
             $rec.verdict | Should Be 'FAIL'
             @($rec.steps | Where-Object { $_.vm -eq 'VM10' -and $_.why -eq 'the VM was not run' }).Count | Should Be 11
         }
+        It 'fails a window step whose window ended before every button its rules name was pressed' {
+            $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break @{ '03-install-window' = 'unpressed' })
+            $rec.install | Should Be 'fail'
+            (Get-Step $rec 'VM11' '03-install-window').why | Should Be 'the window ended before its button ASecondary=^Close$ was pressed'
+        }
+        It 'fails a repair that was not tried on a damaged app' {
+            $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break @{ '08-repair-quiet' = 'undamaged' })
+            $rec.repair | Should Be 'fail'
+            (Get-Step $rec 'VM10' '08-repair-quiet').why | Should Be 'the app was not damaged before the repair'
+        }
+        It 'fails a repair whose damage could not be done' {
+            $path = New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup
+            $dmg = Join-Path ($path -replace '\.json$', '') 'VM11\05-repair-window.damage.json'
+            [IO.File]::WriteAllText($dmg, '{ "computer": "VM11", "removed": false, "error": "the file is in use" }')
+            $rec = Read-Record (New-LifecycleRecord ($path -replace '\.json$', ''))
+            (Get-Step $rec 'VM11' '05-repair-window').why | Should Be "the app's program could not be removed before the repair: the file is in use"
+        }
+        It 'fails a step whose state the VM could not read in full, even when what it read was clean' {
+            $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break @{ '11-remove-quiet' = 'stateerror' })
+            $rec.uninstall | Should Be 'fail'
+            (Get-Step $rec 'VM11' '11-remove-quiet').why | Should Be 'the state could not be read in full: services: Access is denied'
+        }
+        It 'fails an install that leaves a second entry of the app in the Apps list' {
+            $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break @{ '07-install-quiet' = 'twoentries' })
+            $rec.install | Should Be 'fail'
+            (Get-Step $rec 'VM11' '07-install-quiet').why | Should Be "2 entries of the app in Windows' Apps list, not 1: Test App 0.9.0; Test App 0.8.0"
+        }
+        It 'fails when the installer in the VM is not the one tested' {
+            $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break @{ '01-copy' = 'hash' })
+            $rec.verdict | Should Be 'FAIL'
+            (Get-Step $rec 'VM11' '01-copy').why | Should Match '^the installer in the VM has SHA-256 (CD){32}, not '
+        }
+        It 'fails a step whose evidence says it ran on another computer' {
+            $path = New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup
+            $run = Join-Path ($path -replace '\.json$', '') 'VM11\07-install-quiet.run.json'
+            [IO.File]::WriteAllText($run, ([IO.File]::ReadAllText($run) -replace '"computer":\s*"VM11"', '"computer": "VM10"'))
+            $rec = Read-Record (New-LifecycleRecord ($path -replace '\.json$', ''))
+            (Get-Step $rec 'VM11' '07-install-quiet').why | Should Be 'ran on VM10, not VM11'
+        }
         It 'still writes a record the gate can trust, which says FAIL' {
             $path = New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break @{ '06-remove-window' = 'leftover' }
             @(Test-LifecycleRecord $path $repo).Count | Should Be 0
@@ -148,6 +196,20 @@ try {
         It 'fails when the upgrade leaves another version' {
             $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break @{ '13-upgrade-window' = 'version' })
             "$($rec.verdict) $($rec.upgrade)" | Should Be 'FAIL fail'
+        }
+        It 'fails when the previous release is still installed beside the new one' {
+            $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break @{ '16-upgrade-quiet' = 'oldproduct' })
+            "$($rec.verdict) $($rec.upgrade)" | Should Be 'FAIL fail'
+            (Get-Step $rec 'VM11' '16-upgrade-quiet').why | Should Be 'the previous release is still installed beside it: {77777777-0000-0000-0000-000000000000} 0.8.0'
+        }
+        It 'reads what an upgrade code says is left after an upgrade' {
+            $m = Get-Module SgcLifecycle
+            $code = '{99999999-8888-7777-6666-555555555555}'
+            $st = { param($products) [pscustomobject]@{ upgradeCodes = @([pscustomobject]@{ code = $code.ToLowerInvariant(); registered = $true; products = $products }) } }
+            (& $m { param($s, $c) Get-UpgradeLeftover $s $c ([version]'0.9.0.0') } (& $st @('{A} 0.9.0')) $code) | Should Be ''
+            (& $m { param($s, $c) Get-UpgradeLeftover $s $c ([version]'0.9.0.0') } (& $st @()) $code) | Should Be "the previous release's upgrade code is still registered, with no product"
+            (& $m { param($s, $c) Get-UpgradeLeftover $s $c ([version]'0.9.0.0') } (& $st @('{A} 0.9.0', '{B} 0.8.0')) $code) | Should Be 'the previous release is still installed beside it: {B} 0.8.0'
+            (& $m { param($s, $c) Get-UpgradeLeftover $s $c ([version]'0.9.0.0') } ([pscustomobject]@{ upgradeCodes = @() }) $code) | Should Be ''
         }
         It 'fails when the previous release was not installed first' {
             $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break @{ '15-previous-install' = 'exit' })
@@ -231,6 +293,46 @@ try {
             $r.Code | Should Be 1
             $r.Out | Should Match 'is missing'
         }
+        It 'refuses a record of an earlier commit, even when only the version changed since' {
+            [void](& $new)
+            [IO.File]::WriteAllText((Join-Path $repo 'Directory.Build.props'), "<Project>`n  <PropertyGroup>`n    <VersionPrefix>0.9.1</VersionPrefix>`n  </PropertyGroup>`n</Project>`n")
+            & git -C $repo commit -q -a -m 'chore: 0.9.1' 2>$null
+            try {
+                Save-AuditRecord $repo (@(& git -C $repo rev-parse HEAD)[0].Trim())
+                $r = Invoke-Gate $repo @($setup)
+                $r.Code | Should Be 1
+                $r.Out | Should Match 'No installer test record is of'
+            } finally { & git -C $repo reset -q --hard $commit 2>$null }
+        }
+        It 'refuses a record that did not test every Windows the app ships for' {
+            [void](& $new)
+            $cfg = Join-Path $repo 'docs\audit\release-gate.json'
+            $was = [IO.File]::ReadAllText($cfg)
+            try {
+                [IO.File]::WriteAllText($cfg, '{ "versionFiles": ["Directory.Build.props"], "versionLine": "<Version(Prefix|Suffix)?>", "installer": true, "installerWindows": ["10", "11", "12"] }')
+                $r = Invoke-Gate $repo @($setup)
+                $r.Code | Should Be 1
+                $r.Out | Should Match 'ran on Windows 10 and 11 only, not on Windows 12'
+            } finally { [IO.File]::WriteAllText($cfg, $was) }
+        }
+        It 'refuses a record that tested no upgrade when an earlier release is tagged, unless it is signed off' {
+            $path = & $new
+            & git -C $repo -c tag.gpgsign=false tag v0.8.0 "$commit~0" 2>$null
+            & git -C $repo commit -q --allow-empty -m 'feat: after the tag' 2>$null
+            try {
+                $head = @(& git -C $repo rev-parse HEAD)[0].Trim()
+                $d = Reset-Reports $repo
+                Save-AuditRecord $repo $head
+                $path = New-LifecycleTestEvidence -ReportsDir $d -Root $repo -Commit $head -InstallerPath $setup
+                $r = Invoke-Gate $repo @($setup)
+                $r.Code | Should Be 1
+                $r.Out | Should Match 'tested no upgrade, and an earlier release is tagged \(v0\.8\.0\)'
+                [IO.File]::WriteAllText(($path -replace '\.json$', '.approved.md'), "Signed off: no upgrade from v0.8.0.`n")
+                $r = Invoke-Gate $repo @($setup)
+                $r.Code | Should Be 0
+                $r.Out | Should Match 'no upgrade, signed off by the Product Owner'
+            } finally { & git -C $repo tag -d v0.8.0 2>$null | Out-Null; & git -C $repo reset -q --hard $commit 2>$null }
+        }
         It 'finds no config at a commit that has none committed' {
             $empty = Join-Path $base 'empty'
             New-Item -ItemType Directory -Force -Path $empty | Out-Null
@@ -238,6 +340,37 @@ try {
             & git -C $empty -c user.name=Test -c user.email=t -c commit.gpgsign=false commit -q --allow-empty -m 'feat: nothing' 2>$null
             $c = @(& git -C $empty rev-parse HEAD)[0].Trim()
             (Get-LifecycleCommittedConfig $empty $c) | Should Match 'is not committed at'
+        }
+    }
+
+    Describe 'The runner and the guest script' {
+        $runner = Join-Path (Split-Path -Parent $module) 'Invoke-InstallerLifecycle.ps1'
+        $guest = Join-Path (Split-Path -Parent $module) 'lifecycle\Lifecycle-Guest.ps1'
+        $repo = Join-Path $base 'runner'
+        [void](New-LifecycleTestRepo $repo)
+        $setup = New-TestInstaller $repo 'TestAppSetup.exe' 'the tested installer'
+        $run = { param([string[]]$a) $o = @(& $ps51 -NoProfile -ExecutionPolicy Bypass -File $runner -Repo $repo @a 2>&1 | ForEach-Object { [string]$_ }); [pscustomobject]@{ Code = $LASTEXITCODE; Out = ($o -join ' ') } }
+        It 'writes no record and exits 2 when the installer is missing' {
+            $r = & $run @('-Installer', (Join-Path $repo 'nothing.exe'), '-ReportsDir', (Join-Path $base 'runner-reports'))
+            $r.Code | Should Be 2
+            $r.Out | Should Match 'could not be run\. The installer .*nothing\.exe does not exist'
+            Test-Path -LiteralPath (Join-Path $base 'runner-reports') | Should Be $false
+        }
+        It 'writes no record and exits 2 for a VM that is not a test VM' {
+            $r = & $run @('-Installer', $setup, '-ReportsDir', (Join-Path $base 'runner-reports'))
+            $r.Code | Should Be 2
+            $r.Out | Should Match 'could not be run\. VM11 is not a test VM'
+        }
+        $tokens = $null; $errs = $null
+        $ast = [Management.Automation.Language.Parser]::ParseFile($guest, [ref]$tokens, [ref]$errs)
+        It 'parses' {
+            @($errs).Count | Should Be 0
+        }
+        It 'packs an upgrade code the way Windows Installer keeps it' {
+            $fn = $ast.Find({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'ConvertTo-Packed' }, $true)
+            $fn | Should Not BeNullOrEmpty
+            $sb = [scriptblock]::Create($fn.Extent.Text + "`nConvertTo-Packed '{12345678-9ABC-DEF0-1234-56789ABCDEF0}'")
+            (& $sb) | Should Be '87654321CBA90FED21436587A9CBED0F'
         }
     }
 

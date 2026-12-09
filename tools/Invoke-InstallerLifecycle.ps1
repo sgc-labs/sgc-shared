@@ -19,10 +19,12 @@ installer must install comes from the version file committed at that commit. In 
 
 After every step the VM's state is taken: the Apps entries, the install and data folders, registry keys, Run values, the
 Package Cache, services, scheduled tasks, firewall rules, event sources, QoS policies, processes and the Windows Installer
-upgrade codes the app owns. A step passes only when its program ended by itself with 0 or 3010 and the state is what it should
-be: one Apps entry from the setup at the expected version and the app's program there after an install, a repair or an update
-(and nothing left of the previous release after an update), and nothing at all left after a removal. The app's processes are
-ended after each state is taken, so nothing shares from a VM.
+upgrade codes the app owns. Before each repair the app is damaged: its program (lifecycle.json app.program) is deleted, so
+the repair must put it back. A step passes only when its program ended by itself with 0 or 3010, a window step pressed every
+button its rules name, and the state was read in full and is what it should be: after an install, a repair or an update, one
+entry of the app in Windows' Apps list, the setup's, at the expected version (and suffix, when the entry carries one) and the
+app's program there (and after an update no product of the previous release's upgrade code at another version); after a
+removal, nothing at all. The app's processes are ended after each state is taken, so nothing shares from a VM.
 
 Everything the VMs wrote (the states, exit codes, the setup's own logs, every page of its window as a picture) is copied to
 <repo>/docs/audit/reports/<time>-lifecycle/ (the main checkout's, git-ignored), with run.json and manifest.json (the SHA-256 of
@@ -30,13 +32,17 @@ every file), and the record beside it, <time>-lifecycle.json, is written from th
 The gate re-derives the record from the evidence with the same module and refuses one that does not match it, so a record is
 never written or changed by hand. A failed step makes the record FAIL; the record is written either way.
 
+One run at a time in a VM: a run makes <drop>\lifecycle.lock and refuses a VM that has one (a run that was killed leaves it,
+to be removed by hand once no run is going).
+
 In each VM it keeps UAC's two settings and the VM's reboot task as found, lets UAC elevate without a prompt for the run (the
 window steps are driven by UI Automation, which cannot reach a prompt on the secure desktop), and puts both back at the end. It
 leaves the app removed. The VMs are listed in tools/lifecycle/test-vms.json; each runs the family's guest agent (scripts put in
 C:\drop\sys run as SYSTEM, in C:\drop\user in the test account's session).
 
 Runs on the test PC, not elevated. Windows PowerShell 5.1 and PowerShell 7.
-Exit code: 0 the record says PASS, 1 it says FAIL, 2 the run could not be made (no record).
+Exit code: 0 the record says PASS, 1 it says FAIL, 2 the run could not be made (no record). A record re-derives only with the
+tools/SgcLifecycle.psm1 it was written with: after the library's judge changes, run the test again.
 
 .EXAMPLE
 powershell -NoProfile -ExecutionPolicy Bypass -File lib/sgc-shared/tools/Invoke-InstallerLifecycle.ps1 -Repo . -Installer artifacts/PuddleJumperSetup-0.9.0.exe
@@ -57,6 +63,8 @@ Import-Module (Join-Path $PSScriptRoot 'SgcLifecycle.psm1') -Force
 $Vm = @($Vm | ForEach-Object { ([string]$_) -split '[;,]' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 function Stop-Run([string]$Why) { Write-Host "Installer lifecycle: could not be run. $Why"; exit 2 }
 function Say([string]$Text) { Write-Host ('{0:HH:mm:ss} {1}' -f (Get-Date), $Text) }
+# anything unforeseen outside a VM's own steps: no record, exit 2 (never 1, which says a record was written and says FAIL)
+trap { Write-Host "Installer lifecycle: could not be run. $($_.Exception.Message)"; exit 2 }
 
 # --- what is tested -------------------------------------------------------------------------------------------------------
 $top = @(& git -C $Repo rev-parse --show-toplevel 2>$null)
@@ -94,6 +102,12 @@ if ($config.PSObject.Properties.Name -contains 'previous' -and $null -ne $config
     $prevSha = Get-LifecycleSha256 $prevPath
     if ($prevSha -ne $want) { Stop-Run "The previous release $prevPath has SHA-256 $prevSha, not $want (docs/audit/lifecycle.json)." }
     $prev = [pscustomobject]@{ path = $prevPath; name = [IO.Path]::GetFileName($prevPath); sha256 = $prevSha }
+} else {
+    # with no previous release the record's upgrade is n/a, which the release gate takes only for a first release
+    $tags = @(& git -C $root tag --merged $commitId 2>$null | Where-Object { $_ -match '(^|[-_/])v?\d+\.\d+' })
+    $here = @(& git -C $root tag --points-at $commitId 2>$null)
+    $tags = @($tags | Where-Object { $here -notcontains $_ })
+    if ($tags.Count) { Say "Warning: docs/audit/lifecycle.json names no previous release, and $($tags[-1]) is tagged before this commit: the release gate refuses a record that tested no upgrade then, unless the Product Owner signs it off." }
 }
 
 $table = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'lifecycle/test-vms.json') -Raw | ConvertFrom-Json).vms
@@ -179,11 +193,23 @@ foreach ($name in $toRun) {
     New-Item -ItemType Directory -Force -Path $script:VmEvidence | Out-Null
     $drive = "SGCL$i"
     Say "$name ($($machine.address)), Windows $($machine.windows)"
-    $saved = Import-Clixml -LiteralPath ([string]$machine.credentialFile)
-    $cred = New-Object Management.Automation.PSCredential ([string]$machine.user), $saved.Password
     try {
+        $saved = Import-Clixml -LiteralPath ([string]$machine.credentialFile)
+        $cred = New-Object Management.Automation.PSCredential ([string]$machine.user), $saved.Password
         New-PSDrive -Name $drive -PSProvider FileSystem -Root "\\$($machine.address)\drop" -Credential $cred | Out-Null
     } catch { $runError += "$name could not be reached: $($_.Exception.Message)"; Say "  $($runError[-1])"; continue }
+    # one run at a time in a VM: the lock is made only if there is none, and removed only by the run that made it
+    $lock = (Get-PSDrive $drive).Root + '\lifecycle.lock'
+    try {
+        $fs = [IO.File]::Open($lock, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write)
+        try { $b = $utf8.GetBytes("$runId $((Get-Date).ToString('o'))`n"); $fs.Write($b, 0, $b.Length) } finally { $fs.Dispose() }
+    } catch {
+        $age = try { '{0:0} min old' -f ((Get-Date) - (Get-Item -LiteralPath $lock).LastWriteTime).TotalMinutes } catch { 'of unknown age' }
+        $runError += "$name is in use by another run (its lock $lock is $age; remove it only when no run is going)"
+        Say "  $($runError[-1])"
+        Remove-PSDrive -Name $drive -Force -ErrorAction SilentlyContinue
+        continue
+    }
     $vmRun = "${drive}:\lifecycle\$runId"
     try {
         foreach ($d in @('sys', 'user', 'out')) { if (-not (Test-Path -LiteralPath "${drive}:\$d")) { throw "its drop share has no $d folder (is the guest agent set up?)" } }
@@ -198,6 +224,9 @@ foreach ($name in $toRun) {
 
         [void](Invoke-Guest $machine $drive 'sys' 'prepare' 'prepare' '' 120)
         if (-not (Test-Path -LiteralPath "$vmRun\out\prepare.json")) { throw 'it could not be prepared' }
+        $prep = Get-Content -LiteralPath "$vmRun\out\prepare.json" -Raw -Encoding UTF8 | ConvertFrom-Json
+        if ($prep.PSObject.Properties.Name -contains 'rebootTaskFound' -and $prep.rebootTaskFound -eq $false) { Say "  Warning: $name has no task $($machine.rebootTask) (tools/lifecycle/test-vms.json): nothing was turned off, so a reboot may cut the run short" }
+        $hasProgram = $config.PSObject.Properties.Name -contains 'app' -and $config.app.PSObject.Properties.Name -contains 'program' -and [string]$config.app.program
         $phase = ''
         foreach ($st in $plan) {
             if ($st.Phase -ne $phase) {
@@ -207,6 +236,8 @@ foreach ($name in $toRun) {
             Say "  $($st.Id)"
             $kind = if ($st.Action -in @('window-installer', 'window-apps', 'start-app')) { 'user' } elseif ($st.Action -eq 'previous-install' -and [string]$config.previous.session -eq 'user') { 'user' } else { 'sys' }
             $limit = if ($kind -eq 'user' -and $st.Action -ne 'previous-install') { $windowSeconds } else { $quietSeconds }
+            # a repair is tried on a damaged app: its program is taken away first, and the repair must put it back
+            if ($st.Category -eq 'repair' -and $hasProgram) { [void](Invoke-Guest $machine $drive 'sys' 'damage' $st.Id '' 120) }
             if ($st.Action -ne 'state') { [void](Invoke-Guest $machine $drive $kind $st.Action $st.Id $st.Rules $limit) }
             if ($st.Expect -notin @('hash', 'started')) { [void](Invoke-Guest $machine $drive 'sys' 'state' $st.Id '' 120) }
         }
@@ -218,6 +249,8 @@ foreach ($name in $toRun) {
         try { [void](Invoke-Guest $machine $drive 'sys' 'restore' 'restore' '' 120) } catch { $runError += "$name was not put back as found: $($_.Exception.Message)"; Say "  $($runError[-1])" }
         if (Test-Path -LiteralPath "$vmRun\out") { Copy-Item -Path "$vmRun\out\*" -Destination $script:VmEvidence -Recurse -Force }
         Remove-Item -LiteralPath $vmRun -Recurse -Force -ErrorAction SilentlyContinue
+        $mine = try { ([IO.File]::ReadAllText($lock)).StartsWith("$runId ") } catch { $false }
+        if ($mine) { Remove-Item -LiteralPath $lock -Force -ErrorAction SilentlyContinue }
         Remove-PSDrive -Name $drive -Force -ErrorAction SilentlyContinue
     }
 }

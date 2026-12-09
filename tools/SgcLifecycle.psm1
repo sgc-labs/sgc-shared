@@ -91,9 +91,38 @@ function Get-BundleEntry($State, $Config) {
     return @(@($State.appsEntries) | Where-Object { $null -ne $_ -and [string]$_.name -eq [string]$Config.displayName -and $_.bundle -eq $true -and $_.systemComponent -ne $true })
 }
 
+# The Apps entries a person sees (not marked as a part of another product).
+function Get-VisibleEntry($State) {
+    return @(@($State.appsEntries) | Where-Object { $null -ne $_ -and $_.systemComponent -ne $true })
+}
+
 function Test-UpgradeCodeRegistered($State, [string]$Code) {
     foreach ($u in @($State.upgradeCodes)) { if ($null -ne $u -and ([string]$u.code).ToUpperInvariant() -eq $Code.ToUpperInvariant() -and $u.registered -eq $true) { return $true } }
     return $false
+}
+
+# What is wrong with the products registered under an upgrade code after an upgrade to $Expected, or '' when nothing is: each
+# product ("{code} version") must be the new version, and a code registered with no product at all is something left behind.
+function Get-UpgradeLeftover($State, [string]$Code, $Expected) {
+    foreach ($u in @($State.upgradeCodes)) {
+        if ($null -eq $u -or ([string]$u.code).ToUpperInvariant() -ne $Code.ToUpperInvariant() -or $u.registered -ne $true) { continue }
+        $products = @(@($u.products) | Where-Object { $null -ne $_ -and [string]$_ -ne '' })
+        if ($products.Count -eq 0) { return "the previous release's upgrade code is still registered, with no product" }
+        foreach ($p in $products) {
+            $v = ConvertTo-LifecycleVersion (([string]$p).Trim() -split ' ')[-1]
+            if ($null -eq $v -or $v -ne $Expected) { return "the previous release is still installed beside it: $p" }
+        }
+    }
+    return ''
+}
+
+# An Apps entry's version is the expected one when the numbers match and, if the entry carries a suffix (-beta.2), so does the suffix.
+function Test-LifecycleVersionMatch([string]$Have, [string]$Want) {
+    $h = ConvertTo-LifecycleVersion $Have; $w = ConvertTo-LifecycleVersion $Want
+    if ($null -eq $h -or $null -eq $w -or $h -ne $w) { return $false }
+    $hs = [regex]::Match($Have.Trim(), '[-+].*$').Value
+    if ($hs -and $hs -ne [regex]::Match($Want.Trim(), '[-+].*$').Value) { return $false }
+    return $true
 }
 
 # One step's result in one VM, from the files the VM wrote: pass, or fail with the reason.
@@ -110,6 +139,17 @@ function Get-LifecycleStepResult($Step, $Run, $Config, [string]$VmDir, [string]$
         $state = Read-LifecycleJson (Join-Path $VmDir "$($Step.Id).state.json")
         if ($null -eq $state) { return (& $fail 'no state was taken after it') }
         if ([string]$state.computer -ne $Vm) { return (& $fail "state taken on $($state.computer), not $Vm") }
+        # a look the VM could not make is not a clean look
+        $errs = @(@($(if (Test-HasValue $state 'errors') { $state.errors })) | Where-Object { $null -ne $_ -and [string]$_ -ne '' })
+        if ($errs.Count) { return (& $fail ('the state could not be read in full: ' + ((@($errs | Select-Object -First 3)) -join '; '))) }
+    }
+    $hasProgram = (Test-HasValue $Config 'app') -and (Test-HasValue $Config.app 'program') -and [string]$Config.app.program
+    if ($Step.Category -eq 'repair' -and $hasProgram) {
+        # a repair is judged on an app that was damaged first: the runner removes its program, the repair must put it back
+        $dmg = Read-LifecycleJson (Join-Path $VmDir "$($Step.Id).damage.json")
+        if ($null -eq $dmg) { return (& $fail 'the app was not damaged before the repair') }
+        if ([string]$dmg.computer -ne $Vm) { return (& $fail "the damage was done on $($dmg.computer), not $Vm") }
+        if ($dmg.removed -ne $true) { return (& $fail "the app's program could not be removed before the repair$(if ((Test-HasValue $dmg 'error') -and [string]$dmg.error) { ": $($dmg.error)" })") }
     }
     if ($null -ne $act -and $Step.Action -ne 'hash' -and $Step.Action -ne 'start-app') {
         if ((Test-HasValue $act 'error') -and [string]$act.error) { return (& $fail ([string]$act.error)) }
@@ -121,6 +161,12 @@ function Get-LifecycleStepResult($Step, $Run, $Config, [string]$VmDir, [string]$
         }
         if (-not (Test-HasValue $act 'exitCode') -or [string]$act.exitCode -notmatch '^-?\d+$') { return (& $fail 'it gave no exit code') }
         if ($script:GoodExit -notcontains [int]$act.exitCode) { return (& $fail "exit code $($act.exitCode)") }
+        if ($Step.Action -in @('window-installer', 'window-apps')) {
+            # every button the rules name was pressed: a window that ended on its own before them did not do what the step asks
+            $rules = @(@($(if ((Test-HasValue $Config 'window') -and (Test-HasValue $Config.window $Step.Rules)) { $Config.window.$($Step.Rules) })) | Where-Object { $_ })
+            $pressed = @(@($(if (Test-HasValue $act 'pressed') { $act.pressed })) | Where-Object { $_ })
+            if ($pressed.Count -lt $rules.Count) { return (& $fail "the window ended before its button $($rules[$pressed.Count]) was pressed") }
+        }
     }
     $expected = ConvertTo-LifecycleVersion ([string]$Run.expectedVersion)
     switch ($Step.Expect) {
@@ -142,10 +188,14 @@ function Get-LifecycleStepResult($Step, $Run, $Config, [string]$VmDir, [string]$
             # installed, upgraded
             $entries = @(Get-BundleEntry $state $Config)
             if ($entries.Count -ne 1) { return (& $fail "$($entries.Count) Apps entries named $($Config.displayName) from a setup program, not 1") }
-            $have = ConvertTo-LifecycleVersion ([string]$entries[0].version)
-            if ($null -eq $have -or $null -eq $expected -or $have -ne $expected) { return (& $fail "the Apps entry says version $($entries[0].version), not $($Run.expectedVersion)") }
-            if ($state.program -ne $true) { return (& $fail "the app's program is not there: $($Config.app.program)") }
-            if ($Step.Expect -eq 'upgraded' -and (Test-UpgradeCodeRegistered $state ([string]$Config.previous.upgradeCode))) { return (& $fail 'the previous release is still installed beside it') }
+            $visible = @(Get-VisibleEntry $state)
+            if ($visible.Count -ne 1) { return (& $fail ("$($visible.Count) entries of the app in Windows' Apps list, not 1: " + ((@($visible | ForEach-Object { "$($_.name) $($_.version)" })) -join '; '))) }
+            if (-not (Test-LifecycleVersionMatch ([string]$entries[0].version) ([string]$Run.expectedVersion))) { return (& $fail "the Apps entry says version $($entries[0].version), not $($Run.expectedVersion)") }
+            if ($hasProgram -and $state.program -ne $true) { return (& $fail "the app's program is not there: $($Config.app.program)") }
+            if ($Step.Expect -eq 'upgraded') {
+                $left = Get-UpgradeLeftover $state ([string]$Config.previous.upgradeCode) $expected
+                if ($left) { return (& $fail $left) }
+            }
         }
     }
     return [pscustomobject]@{ vm = $Vm; step = $Step.Id; category = $Step.Category; result = 'pass'; why = '' }

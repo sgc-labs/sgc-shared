@@ -25,7 +25,10 @@ function New-LifecycleTestConfigText([switch]$Previous, [string[]]$Vms = @('VM11
 # Writes <ReportsDir>\<Stamp>-lifecycle\ as the runner would after a run of every step in every VM, then the record with
 # New-LifecycleRecord. -Break: step id (for example '06-remove-window') -> 'leftover' (something stays after it), 'exit'
 # (it ended with 1603), 'missing' (no file of it), 'version' (the Apps entry says another version), 'stuck' (its window stayed on
-# a page no rule presses until the time limit). Returns the record's path.
+# a page no rule presses until the time limit), 'unpressed' (its window ended by itself after one button), 'undamaged' (no damage
+# before a repair), 'stateerror' (the VM could not read part of its state), 'twoentries' (a second Apps entry of the app beside
+# the setup's), 'oldproduct' (the previous release's product is still registered at its own version), 'hash' (the installer in
+# the VM had another SHA-256). Returns the record's path.
 function New-LifecycleTestEvidence {
     param(
         [string]$ReportsDir, [string]$Root, [string]$Commit, [string]$InstallerPath,
@@ -42,6 +45,7 @@ function New-LifecycleTestEvidence {
     $save = { param($path, $obj) [IO.File]::WriteAllText($path, (($obj | ConvertTo-Json -Depth 8) + "`n"), $utf8) }
     $sha = Get-LifecycleSha256 $InstallerPath
     $hasPrev = $config.PSObject.Properties.Name -contains 'previous' -and $null -ne $config.previous
+    $hasProgram = $config.PSObject.Properties.Name -contains 'app' -and $config.app.PSObject.Properties.Name -contains 'program' -and [string]$config.app.program
     & $save (Join-Path $dir 'run.json') ([ordered]@{
             tool = 'Invoke-InstallerLifecycle'; commit = $Commit; config = $committed.Text; expectedVersion = $committed.Version
             installer = [ordered]@{ name = (Split-Path -Leaf $InstallerPath); sha256 = $sha }
@@ -57,19 +61,28 @@ function New-LifecycleTestEvidence {
         foreach ($st in (Get-LifecyclePlan $config)) {
             $how = [string]$Break[$st.Id]
             if ($how -eq 'missing') { continue }
-            $empty = [ordered]@{ computer = $vm; items = @(); appsEntries = @(); upgradeCodes = @(); program = $false }
+            $empty = [ordered]@{ computer = $vm; items = @(); appsEntries = @(); upgradeCodes = @(); program = $false; errors = @() }
             $state = $empty
             switch ($st.Expect) {
-                'installed' { $state = [ordered]@{ computer = $vm; items = @([ordered]@{ kind = 'path'; name = 'C:\Program Files\Test App' }); appsEntries = @([ordered]@{ name = 'Test App'; version = $committed.Version; bundle = $true; systemComponent = $false }); upgradeCodes = @(); program = $true } }
-                'upgraded' { $state = [ordered]@{ computer = $vm; items = @([ordered]@{ kind = 'path'; name = 'C:\Program Files\Test App' }); appsEntries = @([ordered]@{ name = 'Test App'; version = $committed.Version; bundle = $true; systemComponent = $false }); upgradeCodes = @(); program = $true } }
-                'previous' { $state = [ordered]@{ computer = $vm; items = @([ordered]@{ kind = 'upgradeCode'; name = [string]$config.previous.upgradeCode }); appsEntries = @(); upgradeCodes = @([ordered]@{ code = [string]$config.previous.upgradeCode; registered = $true }); program = $false } }
+                'installed' { $state = [ordered]@{ computer = $vm; items = @([ordered]@{ kind = 'path'; name = 'C:\Program Files\Test App' }); appsEntries = @([ordered]@{ name = 'Test App'; version = $committed.Version; bundle = $true; systemComponent = $false }, [ordered]@{ name = 'Test App'; version = $committed.Version; bundle = $false; systemComponent = $true }); upgradeCodes = @(); program = $true; errors = @() } }
+                'upgraded' { $state = [ordered]@{ computer = $vm; items = @([ordered]@{ kind = 'path'; name = 'C:\Program Files\Test App' }); appsEntries = @([ordered]@{ name = 'Test App'; version = $committed.Version; bundle = $true; systemComponent = $false }); upgradeCodes = @(); program = $true; errors = @() } }
+                'previous' { $state = [ordered]@{ computer = $vm; items = @([ordered]@{ kind = 'upgradeCode'; name = [string]$config.previous.upgradeCode }); appsEntries = @(); upgradeCodes = @([ordered]@{ code = [string]$config.previous.upgradeCode; registered = $true; products = @('{77777777-0000-0000-0000-000000000000} 0.8.0') }); program = $false; errors = @() } }
             }
+            if ($how -eq 'stateerror') { $state.errors = @('services: Access is denied') }
+            if ($how -eq 'twoentries') { $state.appsEntries = @($state.appsEntries) + @([ordered]@{ name = 'Test App'; version = '0.8.0'; bundle = $false; systemComponent = $false }) }
+            if ($how -eq 'oldproduct') { $state.upgradeCodes = @([ordered]@{ code = [string]$config.previous.upgradeCode; registered = $true; products = @('{77777777-0000-0000-0000-000000000000} 0.8.0') }) }
+            if ($st.Category -eq 'repair' -and $hasProgram -and $how -ne 'undamaged') { & $save (Join-Path $vd "$($st.Id).damage.json") ([ordered]@{ computer = $vm; time = '2026-01-01T00:10:00.0000000+00:00'; program = [string]$config.app.program; removed = $true; error = $null }) }
             if ($how -eq 'leftover') { $state.items = @([ordered]@{ kind = 'path'; name = 'C:\Program Files\Test App' }) }
             if ($how -eq 'version' -and @($state.appsEntries).Count) { $state.appsEntries[0].version = '0.0.1' }
             if ($st.Action -ne 'state') {
                 $act = [ordered]@{ computer = $vm; step = $st.Id; action = $st.Action; exitCode = $(if ($how -eq 'exit') { 1603 } else { 0 }); timedOut = $false; seconds = 12.5 }
+                if ($st.Action -in @('window-installer', 'window-apps')) {
+                    $rules = @($config.window.$($st.Rules))
+                    $act.pressed = @($rules | ForEach-Object { "$(($_ -split '=')[0]) '$((($_ -split '=', 2)[1]) -replace '[\^$]', '')'" })
+                    if ($how -eq 'unpressed') { $act.pressed = @($act.pressed | Select-Object -First 1) }
+                }
                 if ($how -eq 'stuck') { $act.exitCode = $null; $act.timedOut = $true; $act.seconds = 180.3; $act.window = @("   1.2s PAGE 'Test App' text 'Another version is installed. / Close' buttons 'ASecondary:Close'", ' 180.3s still running after 180 s: ended') }
-                if ($st.Action -eq 'hash') { $act = [ordered]@{ computer = $vm; step = $st.Id; action = 'hash'; installer = $sha }; if ($hasPrev) { $act.previous = [string]$config.previous.sha256 } }
+                if ($st.Action -eq 'hash') { $act = [ordered]@{ computer = $vm; step = $st.Id; action = 'hash'; installer = $(if ($how -eq 'hash') { 'CD' * 32 } else { $sha }) }; if ($hasPrev) { $act.previous = [string]$config.previous.sha256 } }
                 if ($st.Action -eq 'start-app') { $act = [ordered]@{ computer = $vm; step = $st.Id; action = 'start-app'; alive = $true; exitCode = $null; seconds = 5 } }
                 & $save (Join-Path $vd "$($st.Id).run.json") $act
                 [IO.File]::WriteAllText((Join-Path $vd "$($st.Id).log"), "a setup log`r`n", $utf8)

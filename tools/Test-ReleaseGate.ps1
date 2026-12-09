@@ -14,9 +14,11 @@ second audit.
 Three stages. Bump (a version change) and Build (a final release package is made) need the audit only: an installer can
 be tested only once it is built. Release (a tag, a GitHub release) needs the audit and the installer test. For -Stage
 Release, in a repository whose docs/audit/release-gate.json says it ships an installer, the newest lifecycle
-record covering the commit must also say PASS: install, repair, upgrade and uninstall passed (upgrade is n/a only when the
-app's docs/audit/lifecycle.json names no previous release), and every file given with -Installer must have the SHA-256 that
-was tested.
+record of that very commit (not of an earlier one) must also say PASS: install, repair, upgrade and uninstall passed, on
+every Windows the app ships for (installerWindows, "10" and "11" when it names none). Upgrade is n/a only when the app's
+docs/audit/lifecycle.json names no previous release, and then only when no earlier release is tagged, or the Product
+Owner's sign-off is recorded beside the record as <record>.approved.md. Every file given with -Installer must have the
+SHA-256 that was tested.
 
 The records are JSON files in <repo>/docs/audit/reports/ (git-ignored; this PC only), the main checkout's when this is a
 worktree. An audit record is written by Invoke-AgyAudit.ps1. A lifecycle record is written only by
@@ -28,7 +30,8 @@ The gate re-derives such a record from its evidence with tools/SgcLifecycle.psm1
 was written or changed by hand, or whose evidence, commit, config or version does not match it.
 
 docs/audit/release-gate.json (committed):
-  { "versionFiles": ["Directory.Build.props"], "versionLine": "<regex a version line matches>", "installer": true }
+  { "versionFiles": ["Directory.Build.props"], "versionLine": "<regex a version line matches>", "installer": true,
+    "installerWindows": ["10", "11"] }
 
 Called by .githooks/pre-commit (-StagedBump), .githooks/pre-push (tags) and the Claude Code hook
 (tools/Test-ReleaseHook.ps1). Windows PowerShell 5.1 and PowerShell 7.
@@ -160,9 +163,11 @@ if ($audit.verdict -eq 'PASS') {
 }
 
 if ($Stage -eq 'Release' -and $config.installer -eq $true) {
+    # The installer test must be of this very commit: a record of an earlier commit tested another build, even when only the
+    # version lines changed since (the installer to publish is built from this commit, and its version is in it).
     $life = $null
-    foreach ($r in $records) { if ($r.kind -eq 'lifecycle' -and (Test-Covers ([string]$r.commit) $target)) { $life = $r; break } }
-    if (-not $life) { Write-Refusal "No installer test record covers ${short}: run tools/Invoke-InstallerLifecycle.ps1 on the release installer first." }
+    foreach ($r in $records) { if ($r.kind -eq 'lifecycle' -and [string]$r.commit -eq $target) { $life = $r; break } }
+    if (-not $life) { Write-Refusal "No installer test record is of ${short}: run tools/Invoke-InstallerLifecycle.ps1 on the release installer built from it first." }
     $lifeName = Split-Path -Leaf $life.File
     # The record counts only as tools/Invoke-InstallerLifecycle.ps1 wrote it: re-derived from its evidence, for the commit's config.
     $module = Join-Path $PSScriptRoot 'SgcLifecycle.psm1'
@@ -171,10 +176,27 @@ if ($Stage -eq 'Release' -and $config.installer -eq $true) {
     # fails closed: a record the check cannot even read through is refused like a wrong one
     $problems = try { @(Test-LifecycleRecord ([string]$life.File) $script:Root) } catch { @("it could not be checked ($($_.Exception.Message))") }
     if ($problems.Count) {
-        Write-Refusal "The newest installer test record covering $short ($lifeName) is not what tools/Invoke-InstallerLifecycle.ps1 wrote from its evidence: $((@($problems | Select-Object -First 3)) -join '; ')$(if ($problems.Count -gt 3) { "; and $($problems.Count - 3) more" })."
+        Write-Refusal "The newest installer test record of $short ($lifeName) is not what tools/Invoke-InstallerLifecycle.ps1 wrote from its evidence: $((@($problems | Select-Object -First 3)) -join '; ')$(if ($problems.Count -gt 3) { "; and $($problems.Count - 3) more" })."
     }
     if ($life.verdict -ne 'PASS' -or $life.install -ne 'pass' -or $life.repair -ne 'pass' -or $life.uninstall -ne 'pass' -or $life.upgrade -notin @('pass', 'n/a')) {
-        Write-Refusal "The newest installer test covering $short ($lifeName) says $($life.verdict): install $($life.install), repair $($life.repair), upgrade $($life.upgrade), uninstall $($life.uninstall)."
+        Write-Refusal "The newest installer test of $short ($lifeName) says $($life.verdict): install $($life.install), repair $($life.repair), upgrade $($life.upgrade), uninstall $($life.uninstall)."
+    }
+    # every Windows the app ships for was tested (release-gate.json installerWindows; Windows 10 and 11 when it names none)
+    $wantWindows = @(if ($config.PSObject.Properties.Name -contains 'installerWindows') { @($config.installerWindows | ForEach-Object { [string]$_ }) } else { @('10', '11') })
+    $haveWindows = @($life.windows | ForEach-Object { [string]$_ })
+    $missing = @($wantWindows | Where-Object { $haveWindows -notcontains $_ })
+    if ($missing.Count) { Write-Refusal "The installer test of $short ($lifeName) ran on Windows $($haveWindows -join ' and ') only, not on Windows $($missing -join ' and ')." }
+    # upgrade n/a: only for a first release. When an earlier release is tagged, the test must upgrade from it (lifecycle.json
+    # previous), unless the Product Owner signed off the record without it, in <record>.approved.md.
+    $lifeApproval = ([string]$life.File) -replace '\.json$', '.approved.md'
+    if ($life.upgrade -eq 'n/a') {
+        # Invoke-Git returns its lines as one array: take it whole, then filter its lines
+        $merged = Invoke-Git @('tag', '--merged', $target)
+        $onTarget = Invoke-Git @('tag', '--points-at', $target)
+        $earlier = @(@($merged) | Where-Object { $_ -match '(^|[-_/])v?\d+\.\d+' -and @($onTarget) -notcontains $_ })
+        if ($earlier.Count -and -not (Test-Path -LiteralPath $lifeApproval)) {
+            Write-Refusal "The installer test of $short ($lifeName) tested no upgrade, and an earlier release is tagged ($($earlier[-1])): name it as previous in docs/audit/lifecycle.json, or record the Product Owner's sign-off in $(Split-Path -Leaf $lifeApproval)."
+        }
     }
     $tested = @($life.installers | ForEach-Object { ([string]$_.sha256).ToUpperInvariant() })
     foreach ($i in $Installer) {
@@ -182,8 +204,8 @@ if ($Stage -eq 'Release' -and $config.installer -eq $true) {
         $h = (Get-FileHash -LiteralPath $i -Algorithm SHA256).Hash.ToUpperInvariant()
         if ($tested -notcontains $h) { Write-Refusal "$(Split-Path -Leaf $i) is not the installer that was tested in $lifeName (its SHA-256 is not in the record)." }
     }
-    $passed = if ($life.upgrade -eq 'n/a') { 'install, repair and uninstall (no previous release to upgrade from)' } else { 'install, repair, upgrade and uninstall' }
-    $auditSays += "; the installer test $lifeName passed $passed"
+    $passed = if ($life.upgrade -ne 'n/a') { 'install, repair, upgrade and uninstall' } elseif (Test-Path -LiteralPath $lifeApproval) { "install, repair and uninstall (no upgrade, signed off by the Product Owner in $(Split-Path -Leaf $lifeApproval))" } else { 'install, repair and uninstall (no earlier release to upgrade from)' }
+    $auditSays += "; the installer test $lifeName passed $passed on Windows $($haveWindows -join ' and ')"
     if ($Installer.Count) { $auditSays += ", on these exact files" }
 }
 Write-Host "Release gate: PASS for $short ($Stage): $auditSays."
