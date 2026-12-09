@@ -6,6 +6,8 @@ The shared library of SGC Labs' Windows apps. It is not an app and has no downlo
 |---|---|
 | `Sgc.Core` | Settings, the support log, the elevated-helper protocol and runner, folder and file safety, the privacy switch and the meter code |
 | `Sgc.Shell` | The WPF pieces the apps share: the design tokens and styles, dialogs, the progress window, text size and contrast, the tray |
+| `Sgc.Setup` | The setup window: the family's own window for an app's setup program (WiX), from install to removal |
+| `Sgc.Launcher` | The elevated launcher (Go, `sgc-launcher.exe`): what Windows' administrator prompt starts, which then starts an app's helper |
 | `Sgc.TestSupport` | Checks each app runs on what it builds |
 
 The apps are Chappa'ai (a Tor relay for Windows), MALP (a network meter) and Puddle Jumper (helps people get past internet
