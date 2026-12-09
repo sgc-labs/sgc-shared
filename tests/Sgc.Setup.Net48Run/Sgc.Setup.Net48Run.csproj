@@ -20,8 +20,7 @@
 
   <ItemGroup>
     <Compile Include="..\Sgc.Setup.Tests\SampleSetup.cs" Link="SampleSetup.cs" />
-    <!-- the family's few newer calls, for 4.8 only (as the setup programs compile it) -->
-    <Compile Include="..\..\src\Sgc.Shell\Compat\Net48.cs" Link="Compat\Net48.cs" />
+    <Compile Include="..\Sgc.TestSupport\ContrastStandIn.cs" Link="ContrastStandIn.cs" />
   </ItemGroup>
 
 </Project>

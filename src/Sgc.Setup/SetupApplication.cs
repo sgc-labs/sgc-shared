@@ -11,6 +11,7 @@
 // such a combination shall include the source code for the parts of those libraries used
 // as well as that of the covered work.
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
@@ -31,11 +32,19 @@ namespace Sgc.Setup;
 /// failed with RPC_E_CHANGED_MODE), so the window runs on a thread of its own; and Burn will not apply without a window handle, so the window is made, and
 /// its handle taken, in a quiet run too, where it is never shown.
 /// </para>
+/// <para>
+/// It fails closed (issue #64). Burn ends a run with the code this class gives it when it quits, and with 0, success, if this program ends without quitting, so:
+/// every failure of the window's thread is caught on that thread, before WPF is touched; the run starts undecided and ends with a failure unless something
+/// decided it; it always quits; and nothing waits on a window that is gone. A window that fails stops every job but a removal (<see cref="SetupFlow.GoesOnWithoutTheWindow"/>).
+/// </para>
 /// </summary>
 public sealed class SetupApplication : BootstrapperApplication
 {
+    private const int Undecided = int.MinValue;   // no code a run ends with: Burn's are HRESULTs and Windows' error numbers, never this one
     private readonly SetupFacts _facts;
     private readonly TaskCompletionSource<bool> _uiReady = new(TaskCreationOptions.RunContinuationsAsynchronously);   // not an event: nothing to dispose; <bool>, the one form .NET Framework 4.8 has too
+    private readonly TaskCompletionSource<bool> _over = new(TaskCreationOptions.RunContinuationsAsynchronously);   // the run is over: CloseWindow was called
+    private volatile bool _decided;   // what detection found has been acted on
     private IBootstrapperCommand? _command;
     private Dispatcher? _ui;
     private SetupWindow? _window;
@@ -45,9 +54,21 @@ public sealed class SetupApplication : BootstrapperApplication
     private volatile bool _cancel;
     private string _ourVersion = string.Empty;
     private SetupJob _job;
-    private int _exit;
+    private volatile int _exit = Undecided;
 
     private SetupApplication(SetupFacts facts) => _facts = facts;
+
+    /// <summary>For the tests (tests/Sgc.Setup.Net48Run): the setup with a stand-in for Burn's engine and command line, run in this process.</summary>
+    internal SetupApplication(SetupFacts facts, IEngine engine, IBootstrapperCommand command) : this(facts) => OnCreate(new CreateEventArgs(engine, command));   // as Burn starts it
+
+    /// <summary>For the tests: called with a point's name (application, window, run, detect) where a failure is to be made; null in a real run.</summary>
+    internal Action<string>? Fault { get; set; }
+
+    /// <summary>How a person is told the window could not open: Windows' own message box, which needs nothing of WPF, since WPF may be what failed. For the tests, a stand-in.</summary>
+    internal Action<string, string> Notice { get; set; } = (text, title) => _ = NativeMethods.MessageBoxW(IntPtr.Zero, text, title, NativeMethods.MessageBoxOkError);
+
+    /// <summary>For the tests: runs the setup, as Burn's <c>Run</c> does.</summary>
+    internal void RunHere() => Run();
 
     /// <summary>Runs the setup for an app: the whole of its setup program's <c>Main</c>, which must not be <c>[STAThread]</c>.</summary>
     /// <param name="facts">The app's name, mark and words.</param>
@@ -68,55 +89,100 @@ public sealed class SetupApplication : BootstrapperApplication
     /// <inheritdoc />
     protected override void Run()
     {
-        Display display = _command?.Display ?? Display.Full;
-        _quiet = display is not (Display.Full or Display.Passive);
-        _passive = display == Display.Passive;
-        _ourVersion = engine.GetVariableVersion("WixBundleVersion");
-        Log($"display {display}, action {_command?.Action}, version {_ourVersion}");
-        Thread ui = new(WindowThread) { Name = "Setup window", IsBackground = false };
-        ui.SetApartmentState(ApartmentState.STA);
-        ui.Start();
-        _uiReady.Task.Wait();
-        engine.Detect();
-        ui.Join();
-        Log($"ends with {_exit}");
-        engine.Quit(_exit);
+        try
+        {
+            Display display = _command?.Display ?? Display.Full;
+            _quiet = display is not (Display.Full or Display.Passive);
+            _passive = display == Display.Passive;
+            _ourVersion = engine.GetVariableVersion("WixBundleVersion");
+            Log($"display {display}, action {_command?.Action}, version {_ourVersion}");
+            Thread ui = new(GuardedWindowThread) { Name = "Setup window", IsBackground = false };
+            ui.SetApartmentState(ApartmentState.STA);
+            ui.Start();
+            _uiReady.Task.Wait();
+            try { engine.Detect(); }
+            catch
+            {
+                CloseWindow();   // the window's thread ends, so this program can end after it quits
+                throw;
+            }
+            // until the run is over (CloseWindow), or nothing more can happen: the window's thread is gone, what was found is decided, and nothing was started,
+            // so nobody is left to press a button. A removal that goes on without the window started, and ends through Finish
+            while (!_over.Task.Wait(250))
+            {
+                if (!ui.IsAlive && _decided && !_started) { TryLog("the window is gone and nothing was started"); break; }
+            }
+            _ = ui.Join(TimeSpan.FromSeconds(30));   // the window closing; the code to quit with is known either way
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            TryLog("the run failed: " + e);
+        }
+        finally
+        {
+            // a run nothing decided failed: never success (issue #64)
+            int exit = _exit != Undecided ? _exit : _windowFailed ? SetupFlow.WindowFailed : SetupFlow.InstallFailure;
+            TryLog($"ends with {exit}");
+            engine.Quit(exit);
+        }
     }
 
+    // every failure of the window's thread ends here, on that thread: an exception left on a thread would end this program, which Burn takes for success.
+    // Nothing of WPF is named in this method, so WPF itself failing to load (when WindowThread is compiled) is caught here too
+    private void GuardedWindowThread()
+    {
+#pragma warning disable CA1031   // every exception, out of memory too: the point is to fail closed, not to keep going
+        try { WindowThread(); }
+        catch (Exception e)
+        {
+            _windowFailed = true;
+            TryLog("the window's thread failed: " + e);
+        }
+#pragma warning restore CA1031
+        finally { _ = _uiReady.TrySetResult(true); }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]   // compiled on its own, inside GuardedWindowThread's try
     private void WindowThread()
     {
+        Fault?.Invoke("application");
         Application app = new() { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         _ui = Dispatcher.CurrentDispatcher;
         app.DispatcherUnhandledException += OnWindowFailure;
         IDisposable? look = null;
         try
         {
-            app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Sgc.Shell;component/Design/Brand.xaml") });
-            TextScale.Watch();
-            look = BrandTheme.FollowWhile(app.Resources);
-            _window = new SetupWindow(_facts);
-            _window.Pressed += OnPressed;
-            _window.Closed += (_, _) =>
+            try
             {
-                bool byPerson = _window is not null;   // CloseWindow lets go of the window before it closes it
+                app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Sgc.Shell;component/Design/Brand.xaml") });
+                TextScale.Watch();
+                look = BrandTheme.FollowWhile(app.Resources);
+                Fault?.Invoke("window");
+                _window = new SetupWindow(_facts);
+                _window.Pressed += OnPressed;
+                _window.Closed += (_, _) =>
+                {
+                    bool byPerson = _window is not null;   // CloseWindow lets go of the window before it closes it
+                    _window = null;
+                    if (byPerson && !_started && _exit == Undecided) { _exit = SetupFlow.Cancelled; }
+                    CloseWindow();
+                };
+                _handle = new WindowInteropHelper(_window).EnsureHandle();   // Burn applies only with a window, shown or not
+                if (!_quiet) { _window.Show(); }
+            }
+            catch (Exception e) when (e is not OutOfMemoryException)
+            {
+                // the window could not be made: a removal goes on without it, so Windows' Apps list can still take the app off (issue #42, the crash case); any other
+                // job a person asked for stops before it changes anything, since the window is where they see what it does and say yes (OnDetectComplete)
+                TryLog("the window could not be made: " + e);
                 _window = null;
-                if (byPerson && !_started && _exit == 0) { _exit = SetupFlow.Cancelled; }
-                CloseWindow();
-            };
-            _handle = new WindowInteropHelper(_window).EnsureHandle();   // Burn applies only with a window, shown or not
-            if (!_quiet) { _window.Show(); }
+                _windowFailed = true;
+                _handle = PlainHandle();
+            }
+            _ = _uiReady.TrySetResult(true);
+            Fault?.Invoke("run");
+            app.Run();
         }
-        catch (Exception e) when (e is not OutOfMemoryException)
-        {
-            // the window could not be made: a removal goes on without it, so Windows' Apps list can still take the app off (issue #42, the crash case); any other
-            // job a person asked for stops before it changes anything, since the window is where they see what it does and say yes (OnDetectComplete)
-            Log("the window could not be made: " + e);
-            _window = null;
-            _windowFailed = true;
-            _handle = PlainHandle();
-        }
-        _ = _uiReady.TrySetResult(true);
-        try { app.Run(); }
         finally { look?.Dispose(); }
     }
 
@@ -160,9 +226,31 @@ public sealed class SetupApplication : BootstrapperApplication
     {
         ArgumentNullException.ThrowIfNull(args);
         base.OnDetectComplete(args);
+        Guarded(() =>
+        {
+            try { Decide(args.Status); }
+            finally { _decided = true; }
+        });
+    }
+
+    // a failure in what Burn calls ends the run as a failure: nobody waits on a window, shown or not, that will never be told to close
+    private void Guarded(Action act)
+    {
+        try { act(); }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            TryLog("failed: " + e);
+            if (_exit == Undecided) { _exit = SetupFlow.InstallFailure; }   // what was decided stands: an install that finished stays finished
+            CloseWindow();
+        }
+    }
+
+    private void Decide(int status)
+    {
+        Fault?.Invoke("detect");
         LaunchAction requested = _command?.Action ?? LaunchAction.Install;
-        if (args.Status < 0) { Finish(args.Status, false); return; }
-        if (requested is LaunchAction.Help or LaunchAction.Unknown) { CloseWindow(); return; }
+        if (status < 0) { Finish(status, false); return; }
+        if (requested is LaunchAction.Help or LaunchAction.Unknown) { _exit = 0; CloseWindow(); return; }
         if (requested is LaunchAction.Layout or LaunchAction.Cache) { _started = true; engine.Plan(requested, BundleScope.Default); return; }
         SetupDetection found = new(requested, _thisInstalled, _older, _newer, WindowsUpdates.MissingOnThisPc(), EarlierInstalls.AnyOnThisPc(_facts.EarlierUpgradeCodes));
         _job = SetupFlow.JobFor(found);
@@ -176,8 +264,8 @@ public sealed class SetupApplication : BootstrapperApplication
                 _exit = SetupFlow.WindowFailed;
                 Log("no window: stops, nothing changed");
                 SetupPage say = _facts.Words.WindowFailed;
-                _ = MessageBox.Show(say.Headline + Environment.NewLine + Environment.NewLine + say.Line, _facts.AppName, MessageBoxButton.OK, MessageBoxImage.Error);
-                CloseWindow();
+                try { Notice(say.Headline + Environment.NewLine + Environment.NewLine + say.Line, _facts.AppName); }
+                finally { CloseWindow(); }
                 return;
             }
             unseen = true;   // a removal, from Windows' list of installed apps: it goes on without the window
@@ -203,8 +291,12 @@ public sealed class SetupApplication : BootstrapperApplication
     {
         ArgumentNullException.ThrowIfNull(args);
         base.OnPlanComplete(args);
-        if (args.Status < 0) { Finish(args.Status, false); return; }
-        engine.Apply(_handle);
+        int status = args.Status;
+        Guarded(() =>
+        {
+            if (status < 0) { Finish(status, false); return; }
+            engine.Apply(_handle);
+        });
     }
 
     /// <inheritdoc />
@@ -266,7 +358,9 @@ public sealed class SetupApplication : BootstrapperApplication
     {
         ArgumentNullException.ThrowIfNull(args);
         base.OnApplyComplete(args);
-        Finish(args.Status, args.Restart == ApplyRestart.RestartRequired);
+        int status = args.Status;
+        bool restart = args.Restart == ApplyRestart.RestartRequired;
+        Guarded(() => Finish(status, restart));
     }
 
     private void Finish(int status, bool restartRequired)
@@ -335,8 +429,10 @@ public sealed class SetupApplication : BootstrapperApplication
         _ = _ui.BeginInvoke(() => { if (_window is { } w) { act(w); } });
     }
 
+    // the end of the run, whatever ended it: Run quits after it
     private void CloseWindow()
     {
+        _ = _over.TrySetResult(true);
         if (_ui is null) { return; }
         _ = _ui.BeginInvoke(() =>
         {
@@ -351,4 +447,22 @@ public sealed class SetupApplication : BootstrapperApplication
     }
 
     private void Log(string message) => engine.Log(LogLevel.Standard, "Setup window: " + message);
+
+    // for what is written while something is failing: a log that fails too must not turn a failure into an exception nobody catches
+    private void TryLog(string message)
+    {
+#pragma warning disable CA1031   // nothing a failed log line could do is worth more than the failure being handled
+        try { Log(message); }
+        catch (Exception) { }
+#pragma warning restore CA1031
+    }
+
+    private static class NativeMethods
+    {
+        internal const uint MessageBoxOkError = 0x00000010;   // MB_OK | MB_ICONERROR (Microsoft Learn, "MessageBoxW function")
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        internal static extern int MessageBoxW(IntPtr hWnd, string lpText, string lpCaption, uint uType);
+    }
 }

@@ -19,6 +19,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="clr-namespace:Sgc.Shell.Design;assembly=Sgc.Shell"
+        xmlns:shell="clr-namespace:Sgc.Shell;assembly=Sgc.Shell"
         Width="520" SizeToContent="Height" MinWidth="400" MinHeight="300"
         Style="{DynamicResource Brand.Style.Window}"
         WindowStartupLocation="CenterScreen" ResizeMode="CanMinimize">
@@ -55,11 +56,11 @@
         </ScrollViewer>
 
         <Border Grid.Row="2" Style="{DynamicResource Brand.Style.FooterBar}">
-            <WrapPanel HorizontalAlignment="Right">
-                <Button x:Name="ADanger" Style="{DynamicResource Brand.Style.Button.QuietDanger}" Margin="0,0,8,0" Visibility="Collapsed" />
-                <Button x:Name="ASecondary" Style="{DynamicResource Brand.Style.Button.Secondary}" Margin="0,0,8,0" />
+            <shell:ButtonRow x:Name="AButtons">
+                <Button x:Name="ADanger" Style="{DynamicResource Brand.Style.Button.QuietDanger}" Visibility="Collapsed" />
+                <Button x:Name="ASecondary" Style="{DynamicResource Brand.Style.Button.Secondary}" />
                 <Button x:Name="APrimary" Style="{DynamicResource Brand.Style.Button.Primary}" />
-            </WrapPanel>
+            </shell:ButtonRow>
         </Border>
     </Grid>
 </Window>

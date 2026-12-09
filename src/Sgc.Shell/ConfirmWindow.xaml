@@ -14,6 +14,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="clr-namespace:Sgc.Shell.Design"
+        xmlns:shell="clr-namespace:Sgc.Shell"
         Title="Confirm" Width="460" SizeToContent="Height" MinWidth="380" MinHeight="170"
         Style="{DynamicResource Brand.Style.Window}"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False" ResizeMode="NoResize"
@@ -42,10 +43,10 @@
         </ScrollViewer>
 
         <Border Grid.Row="1" Style="{DynamicResource Brand.Style.FooterBar}">
-            <WrapPanel HorizontalAlignment="Right">
-                <Button x:Name="AYes" Style="{DynamicResource Brand.Style.Button.Secondary}" Margin="0,0,8,0" />
+            <shell:ButtonRow>
+                <Button x:Name="AYes" Style="{DynamicResource Brand.Style.Button.Secondary}" />
                 <Button x:Name="ANo" Style="{DynamicResource Brand.Style.Button.Primary}" IsDefault="True" IsCancel="True" />
-            </WrapPanel>
+            </shell:ButtonRow>
         </Border>
     </Grid>
 </Window>

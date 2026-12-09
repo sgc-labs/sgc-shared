@@ -22,37 +22,76 @@ namespace Sgc.Setup.Tests;
 /// </summary>
 public sealed class Net48RunTests
 {
-    [Fact]
-    public async Task TheSetupWindowRunsOnDotNetFramework48AndShowsEveryScreenInEverySet()
+    // the runner, as the solution built it (the newest, if more than one configuration is built)
+    private static string Runner()
     {
         string[] built = [.. Directory.EnumerateFiles(Repo.File("tests/Sgc.Setup.Net48Run/bin"), "Sgc.Setup.Net48Run.exe", SearchOption.AllDirectories)
             .OrderByDescending(File.GetLastWriteTimeUtc)];
-        Assert.True(built.Length > 0, "Sgc.Setup.Net48Run is not built: build the solution (tests\\check.ps1 does)");
+        Assert.True(built.Length > 0, "Sgc.Setup.Net48Run is not built: build the solution (tests/check.ps1 does)");
+        return built[0];
+    }
+
+    // runs the runner with these arguments, within a time limit, and gives its exit code, what it wrote, and what it wrote as errors
+    private static async Task<(int Code, string Output, string Errors)> Run(TimeSpan limit, params string[] args)
+    {
+        ProcessStartInfo start = new(Runner()) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
+        foreach (string a in args) { start.ArgumentList.Add(a); }
+        using Process run = Process.Start(start)!;
+        Task<string> output = run.StandardOutput.ReadToEndAsync(), errors = run.StandardError.ReadToEndAsync();
+        using CancellationTokenSource stop = new(limit);
+        try { await run.WaitForExitAsync(stop.Token); }
+        catch (OperationCanceledException)
+        {
+            run.Kill(entireProcessTree: true);
+            Assert.Fail($"the 4.8 run ({string.Join(' ', args)}) did not end in {limit.TotalSeconds} seconds: it was left running");
+        }
+        return (run.ExitCode, await output, await errors);
+    }
+
+    [Fact]
+    public async Task TheSetupWindowRunsOnDotNetFramework48AndShowsEveryScreenInEverySet()
+    {
         string folder = Path.Combine(Path.GetTempPath(), "sgc-net48-run-" + Guid.NewGuid().ToString("N"));
         try
         {
-            ProcessStartInfo start = new(built[0]) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
-            start.ArgumentList.Add("--out");
-            start.ArgumentList.Add(folder);
-            using Process run = Process.Start(start)!;
-            Task<string> output = run.StandardOutput.ReadToEndAsync(), errors = run.StandardError.ReadToEndAsync();
-            using CancellationTokenSource limit = new(TimeSpan.FromMinutes(3));
-            try { await run.WaitForExitAsync(limit.Token); }
-            catch (OperationCanceledException)
-            {
-                run.Kill();
-                Assert.Fail("the 4.8 run did not end in 3 minutes");
-            }
-            string said = await output + await errors;
-            Assert.True(run.ExitCode == 0, $"the 4.8 run ended with {run.ExitCode}: {said}");
-            Assert.StartsWith(".NET Framework 4.8", said, StringComparison.Ordinal);
+            (int code, string output, string errors) = await Run(TimeSpan.FromMinutes(4), "--out", folder);
+            Assert.True(code == 0, $"the 4.8 run ended with {code}: {output}{errors}");
+            Assert.StartsWith(".NET Framework 4.8", output, StringComparison.Ordinal);
             int screens = SampleSetup.Screens.Count * 3;
-            Assert.Contains($"drew {screens} screens", said, StringComparison.Ordinal);
-            Assert.Equal(screens * 2, Directory.GetFiles(folder, "*.png").Length);   // each at 100% and 150%
+            Assert.Contains($"drew {screens} screens", output, StringComparison.Ordinal);
+            Assert.Contains("drew 9 more at 225% text or with Learn more open", output, StringComparison.Ordinal);   // in each set: Ready to install and to repair at 225% text, and Learn more open
+            Assert.Equal((screens * 2) + (3 * (2 + 2)), Directory.GetFiles(folder, "*.png").Length);   // each screen at 100% and 150%; the 225% ones at 100%; Learn more open at both
+            foreach (string set in new[] { "light", "dark", "high-contrast" })
+            {
+                Assert.True(File.Exists(Path.Combine(folder, $"setup-ready-install-{set}-225.png")));
+                Assert.True(File.Exists(Path.Combine(folder, $"setup-ready-repair-{set}-225.png")));
+                Assert.True(File.Exists(Path.Combine(folder, $"setup-ready-install-{set}-open-150.png")));
+            }
         }
         finally
         {
             if (Directory.Exists(folder)) { Directory.Delete(folder, recursive: true); }
         }
+    }
+
+    /// <summary>
+    /// The setup fails closed (issue #64): wherever the window or the setup fails, Burn is told a failure, never success, and the program ends. Burn takes a setup
+    /// that ends without quitting as a success (exit code 0), so a crash must never get that far. Run with a stand-in for Burn on .NET Framework 4.8, as it ships.
+    /// A removal goes on without its window: the person asked for it, and nothing about it needs the window.
+    /// </summary>
+    [Theory]
+    [InlineData("Install Full new --fault application", "quit 1621 plan none apply none notices 1")]
+    [InlineData("Install Full new --fault window", "quit 1621 plan none apply none notices 1")]
+    [InlineData("Install Full new --fault run", "quit 1621 plan none apply none notices 1")]
+    [InlineData("Install Full new --fault window --notice-fails", "quit 1621 plan none apply none notices 1")]
+    [InlineData("Uninstall Full installed --fault window", "quit 0 plan Uninstall apply handle notices 0")]
+    [InlineData("Uninstall Full installed --fault application", "quit 0 plan Uninstall apply zero notices 0")]
+    [InlineData("Install None new --fault detect", "quit 1603 plan none apply none notices 0")]
+    [InlineData("Install None new", "quit 0 plan Install apply handle notices 0")]
+    public async Task TheSetupFailsClosedWhereverItFails(string how, string burnSaw)
+    {
+        (int code, string output, string errors) = await Run(TimeSpan.FromMinutes(2), ["--setup", .. how.Split(' ')]);
+        Assert.True(code == 0, $"the setup did not quit ({code}): {output}{errors}");
+        Assert.Equal(burnSaw, output.Trim());
     }
 }

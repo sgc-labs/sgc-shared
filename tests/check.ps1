@@ -294,8 +294,12 @@ if ($Publish) {
             $p = Start-Process -FilePath $exe -ArgumentList '--tray' -PassThru
             Start-Sleep -Seconds 6
             $up = -not $p.HasExited
-            $crashed = Test-CrashedSince $exe $started   # one file with .NET inside: no coreclr.dll to look for, so the log tells a crash held open from a running app
-            Say ($up -and -not $crashed) "smoke published PuddleJumper.App --tray: still running after 6 s$(if (-not $up) { ' (exit code 0x{0:X})' -f $p.ExitCode } elseif ($crashed) { ', but it crashed (Windows'' Application log)' })"
+            $crashed = Test-CrashedSince $exe $started   # the log tells a crash held open (Windows Error Reporting) from a running app
+            # the app runs on the .NET the layout carries beside it (sgc-labs/PuddleJumper#130), not on one installed on this PC: its runtime is loaded from that folder
+            $runtime = ''
+            if ($up) { try { $runtime = @($p.Modules | Where-Object { $_.ModuleName -eq 'coreclr.dll' } | ForEach-Object { $_.FileName })[0] } catch { } }
+            $own = [bool]$runtime -and ([System.IO.Path]::GetDirectoryName($runtime) -eq [System.IO.Path]::GetFullPath($out).TrimEnd('\', '/'))
+            Say ($up -and -not $crashed -and $own) "smoke published PuddleJumper.App --tray: still running after 6 s$(if (-not $up) { ' (exit code 0x{0:X})' -f $p.ExitCode } elseif ($crashed) { ', but it crashed (Windows'' Application log)' } elseif (-not $own) { ', but not on the .NET beside it (coreclr.dll: ' + $(if ($runtime) { $runtime } else { 'not loaded' }) + ')' } else { ', on the .NET beside it' })"
             if ($up) { try { $p.Kill() } catch { } }
         }
         foreach ($helper in @('PuddleJumper.Elevated.Helper.exe', 'PuddleJumper.Elevated.exe' | ForEach-Object { Join-Path $out $_ } | Where-Object { Test-Path -LiteralPath $_ })) {

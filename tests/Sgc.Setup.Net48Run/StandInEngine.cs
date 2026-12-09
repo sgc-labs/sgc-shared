@@ -1,0 +1,145 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 SGC Labs contributors
+//
+// Additional permission under GNU GPL version 3 section 7
+//
+// If you modify this Program, or any covered work, by linking or combining it with
+// WixToolset.BootstrapperApplicationApi and mbanative.dll from the WiX Toolset (or
+// modified versions of those libraries), containing parts covered by the terms of the
+// Microsoft Reciprocal License (MS-RL), the licensors of this Program grant you additional
+// permission to convey the resulting work. Corresponding Source for a non-source form of
+// such a combination shall include the source code for the parts of those libraries used
+// as well as that of the covered work.
+using System;
+using System.Collections.Generic;
+using System.Security;
+using System.Threading;
+using WixToolset.BootstrapperApplicationApi;
+
+namespace Sgc.Setup.Net48Run;
+
+/// <summary>
+/// A stand-in for Burn, WiX's engine, for running <see cref="SetupApplication"/> in this process (issue #64): it calls the setup back as Burn does, on a thread of
+/// its own, through <see cref="IBootstrapperApplication"/>, and every step it is asked for succeeds. It changes nothing on the PC and records what it was asked:
+/// what was planned, the window handle it was given to apply with, and the code the setup quit with.
+/// </summary>
+internal sealed class StandInEngine(bool installed) : IEngine, IDisposable
+{
+    public void Dispose() => _quit.Dispose();
+
+    private readonly ManualResetEventSlim _quit = new(false);
+    private IBootstrapperApplication? _setup;
+
+    /// <summary>What the setup asked to be planned, or null.</summary>
+    public LaunchAction? Planned { get; private set; }
+
+    /// <summary>The window handle the setup applied with, or null when it did not apply.</summary>
+    public IntPtr? AppliedWith { get; private set; }
+
+    /// <summary>The code the setup quit with, or null.</summary>
+    public int? QuitWith { get; private set; }
+
+    /// <summary>What the setup wrote to the log.</summary>
+    public List<string> Log { get; } = [];
+
+    /// <summary>The setup the engine calls back.</summary>
+    public void Serve(IBootstrapperApplication setup) => _setup = setup;
+
+    /// <summary>Waits for the setup to quit, for at most this long; false when it did not.</summary>
+    public bool WaitForQuit(TimeSpan limit) => _quit.Wait(limit);
+
+    // Burn's callbacks come on its own thread, never on the thread that asked
+    private void Later(Action<IBootstrapperApplication> call)
+    {
+        IBootstrapperApplication setup = _setup ?? throw new InvalidOperationException("No setup to call back.");
+        Thread thread = new(() => call(setup)) { IsBackground = true, Name = "Stand-in engine" };
+        thread.Start();
+    }
+
+    public void Detect() => Detect(IntPtr.Zero);
+
+    public void Detect(IntPtr hwndParent) => Later(s =>
+    {
+        bool cancel = false;
+        _ = s.OnDetectBegin(false, installed ? RegistrationType.Full : RegistrationType.None, 1, ref cancel);
+        _ = s.OnDetectComplete(0, false);
+    });
+
+    public void Plan(LaunchAction action, BundleScope plannedScope)
+    {
+        Planned = action;
+        Later(s => s.OnPlanComplete(0));
+    }
+
+    public void Apply(IntPtr hwndParent)
+    {
+        AppliedWith = hwndParent;
+        Later(s =>
+        {
+            BOOTSTRAPPER_APPLYCOMPLETE_ACTION action = BOOTSTRAPPER_APPLYCOMPLETE_ACTION.None;
+            _ = s.OnApplyComplete(0, ApplyRestart.None, BOOTSTRAPPER_APPLYCOMPLETE_ACTION.None, ref action);
+        });
+    }
+
+    public void Quit(int exitCode)
+    {
+        QuitWith = exitCode;
+        _quit.Set();
+    }
+
+    void IEngine.Log(LogLevel level, string message)
+    {
+        lock (Log) { Log.Add(message); }
+    }
+
+    public string GetVariableVersion(string name) => name == "WixBundleVersion" ? "1.0.0" : string.Empty;
+
+    public int CompareVersions(string version1, string version2) => string.CompareOrdinal(version1, version2);
+
+    public string FormatString(string format) => format;
+
+    public bool ContainsVariable(string name) => false;
+
+    // nothing else is asked of Burn by the setup; a call to one of these is a change the stand-in does not know, and says so
+    public void CloseSplashScreen() => throw Unknown();
+    public bool Elevate(IntPtr hwndParent) => throw Unknown();
+    public int PackageCount => 1;
+    public string EscapeString(string input) => throw Unknown();
+    public bool EvaluateCondition(string condition) => throw Unknown();
+    public long GetVariableNumeric(string name) => throw Unknown();
+    public SecureString GetVariableSecureString(string name) => throw Unknown();
+    public string GetVariableString(string name) => throw Unknown();
+    public string GetRelatedBundleVariable(string bundleId, string name) => throw Unknown();
+    public void LaunchApprovedExe(IntPtr hwndParent, string approvedExeForElevationId, string arguments) => throw Unknown();
+    public void LaunchApprovedExe(IntPtr hwndParent, string approvedExeForElevationId, string arguments, int waitForInputIdleTimeout) => throw Unknown();
+    public void SetUpdate(string localSource, string downloadSource, long size, UpdateHashType hashType, string hash, string updatePackageId) => throw Unknown();
+    public void SetUpdateSource(string url, string authorizationHeader) => throw Unknown();
+    public void SetLocalSource(string packageOrContainerId, string payloadId, string path) => throw Unknown();
+    public void SetDownloadSource(string packageOrContainerId, string payloadId, string url, string user, string password, string authorizationHeader) => throw Unknown();
+    public void SetVariableNumeric(string name, long value) => throw Unknown();
+    public void SetVariableString(string name, SecureString value, bool formatted) => throw Unknown();
+    public void SetVariableString(string name, string value, bool formatted) => throw Unknown();
+    public void SetVariableVersion(string name, string value) => throw Unknown();
+    public int SendEmbeddedError(int errorCode, string message, int uiHint) => throw Unknown();
+    public int SendEmbeddedProgress(int progressPercentage, int overallPercentage) => throw Unknown();
+
+    private static NotSupportedException Unknown() => new("The stand-in engine does not do this; the setup asked for something new.");
+}
+
+/// <summary>The command line Burn gives the setup: the action and how much is shown.</summary>
+internal sealed class StandInCommand(LaunchAction action, Display display) : IBootstrapperCommand
+{
+    public LaunchAction Action => action;
+    public Display Display => display;
+    public BundleScope Scope => BundleScope.Default;
+    public string CommandLine => string.Empty;
+    public int CmdShow => 1;   // SW_SHOWNORMAL
+    public ResumeType Resume => ResumeType.None;
+    public IntPtr SplashScreen => IntPtr.Zero;
+    public RelationType Relation => RelationType.None;
+    public bool Passthrough => false;
+    public string LayoutDirectory => string.Empty;
+    public string BootstrapperWorkingFolder => string.Empty;
+    public string BootstrapperApplicationDataPath => string.Empty;
+    public IMbaCommand ParseCommandLine() => throw new NotSupportedException("The setup does not read its command line.");
+}

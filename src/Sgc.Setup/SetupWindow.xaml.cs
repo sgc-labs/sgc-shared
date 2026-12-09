@@ -27,6 +27,7 @@ public sealed partial class SetupWindow : Window
 {
     private readonly SetupFacts _facts;
     private SetupScreen? _screen;
+    private UIElement? _focusOnLoad;
 
     /// <summary>Makes the window for an app, on the checking screen.</summary>
     /// <param name="facts">The app's name, mark and words.</param>
@@ -40,7 +41,14 @@ public sealed partial class SetupWindow : Window
         AHeader.Title = facts.AppName;
         AHeader.Mark = facts.Mark();
         AMore.Header = facts.Words.LearnMoreButton;
-        DialogLook.Follow(this, hideTitle: true);   // the band says the name; the title bar is coloured to match it, and again when Windows' colours change
+        // the band says the name; the title bar is coloured to match it, and again when Windows' colours change, and the mark is drawn again then, since an app's
+        // mark draws its high contrast edge or not when it is made (as every branded window of the apps does)
+        DialogLook.Follow(this, hideTitle: true, () => AHeader.Mark = _facts.Mark());
+        Loaded += (_, _) =>
+        {
+            if (_focusOnLoad is { } target) { _ = target.Focus(); }
+            _focusOnLoad = null;
+        };
         APrimary.Click += (_, _) => Press(_screen?.Primary ?? SetupButton.None);
         ASecondary.Click += (_, _) => Press(_screen?.Secondary ?? SetupButton.None);
         ADanger.Click += (_, _) => Press(_screen?.Danger ?? SetupButton.None);
@@ -82,7 +90,8 @@ public sealed partial class SetupWindow : Window
         AParagraphs.Children.Clear();
         for (int i = 0; i < screen.Page.LearnMore.Count; i++)
         {
-            TextBlock paragraph = DialogLook.Line(this, "Brand.Style.Text.Body", screen.Page.LearnMore[i], i == 0 ? 0 : 8);
+            // what opens is secondary text, as in every Learn more of the family; the consent facts stay on show above it, in Body
+            TextBlock paragraph = DialogLook.Line(this, "Brand.Style.Text.Secondary", screen.Page.LearnMore[i], i == 0 ? 0 : 8);
             paragraph.TextWrapping = TextWrapping.Wrap;
             _ = AParagraphs.Children.Add(paragraph);
         }
@@ -122,7 +131,7 @@ public sealed partial class SetupWindow : Window
             SetupStep.Checking or SetupStep.Ready or SetupStep.Working => AHero,
             _ => APrimary,
         };
-        if (IsLoaded) { _ = target.Focus(); } else { Loaded += (_, _) => target.Focus(); }
+        if (IsLoaded) { _ = target.Focus(); } else { _focusOnLoad = target; }   // the last screen's start, once, when the window has loaded
     }
 
     private void Press(SetupButton button)

@@ -149,12 +149,21 @@ public sealed class SetupWindowTests
             foreach (BrandMode mode in new[] { BrandMode.Light, BrandMode.Dark, BrandMode.HighContrast })
             {
                 BrandTheme.Reader = () => mode;
+                bool high = mode == BrandMode.HighContrast;
+                using IDisposable contrast = Contrast.Force(high);   // as if Windows were in high contrast, for what asks (the mark's edge)
                 foreach (object[] row in Screens())
                 {
                     (SetupStep step, SetupJob job, SetupRefusal refusal) = ((SetupStep)row[0], (SetupJob)row[1], (SetupRefusal)row[2]);
                     SetupWindow w = Shown(step, job, refusal);
                     try
                     {
+                        if (high)
+                        {
+                            // a real contrast theme cannot be switched on from a test: the stand-in gives the system colour keys "High contrast black"'s colours
+                            ContrastStandIn.Set(w.Resources, on: true);
+                            Looks.Settle(w);
+                            Assert.Equal(Colors.Black, Assert.IsType<SolidColorBrush>(w.TryFindResource("Brand.Window")).Color);
+                        }
                         BitmapSource at100 = Looks.Picture(w, 1, Colors.Magenta);
                         Looks.Pixels pixels = new(at100);
                         Assert.Equal(0, pixels.Count(Colors.Magenta));   // the window paints all of itself, in every set
@@ -171,6 +180,36 @@ public sealed class SetupWindowTests
             }
         }
         finally { BrandTheme.Reader = was; }
+    });
+
+    [Fact]
+    public void AtTheBiggestTextInANarrowWindowTheFooterButtonsWrapAndNeverTouch() => Sta.Run(() =>
+    {
+        using IDisposable text = TextScale.Force(225);
+        SetupWindow w = Shown(SetupStep.Ready, SetupJob.Repair, SetupRefusal.None);   // three buttons: remove, cancel, repair
+        try
+        {
+            w.SizeToContent = SizeToContent.Manual;
+            w.Width = 420;
+            Looks.Settle(w);
+            Assert.IsType<ButtonRow>(w.APrimary.Parent);
+            Rect[] boxes = [.. new[] { w.ADanger, w.ASecondary, w.APrimary }.Where(b => b.IsVisible).Select(b => Box(w, b))];
+            Assert.Equal(3, boxes.Length);
+            Assert.True(boxes.Select(b => b.Top).Distinct().Count() > 1, "the buttons did not wrap in a narrow window");
+            for (int i = 0; i < boxes.Length; i++)
+            {
+                for (int j = i + 1; j < boxes.Length; j++)
+                {
+                    Rect a = boxes[i], b = boxes[j];
+                    double across = Math.Max(b.Left - a.Right, a.Left - b.Right), down = Math.Max(b.Top - a.Bottom, a.Top - b.Bottom);
+                    Assert.True(across >= 7.5 || down >= 7.5, $"two footer buttons are closer than 8 px: {a} and {b}");
+                }
+            }
+            Rect row = Box(w, (FrameworkElement)w.APrimary.Parent);
+            Assert.True(boxes.All(b => b.Left >= row.Left - 0.5 && b.Right <= row.Right + 0.5), "a button runs off the footer");
+            Assert.Equal(boxes.Max(b => b.Right), Box(w, w.APrimary).Right, 1);   // the primary one is still at the end
+        }
+        finally { w.MayClose = true; w.Close(); }
     });
 
     private static string Slug(BrandMode mode) => mode switch { BrandMode.Light => "light", BrandMode.Dark => "dark", _ => "high-contrast" };

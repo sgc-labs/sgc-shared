@@ -98,7 +98,7 @@ Segoe UI Variable (Text and Display) on Windows 11, Segoe UI on Windows 10. No o
 | `Title` | 20 / 26 | Semibold | a dialog's question, a window's title |
 | `Subtitle` | 16 / 22 | Semibold | a step in progress |
 | `Body` | 14 / 20 | Regular | what a person reads first |
-| `Secondary` | 13 / 18 | Regular | notes, units |
+| `Secondary` | 13 / 18 | Regular | notes, units, what Learn more opens |
 | `Caption` | 12 / 16 | Regular | timestamps, legal lines |
 | `Section` | 13 / 18 | Semibold | a group's small heading |
 
@@ -124,14 +124,14 @@ Every top-level window of every app is one of three kinds. Nothing else.
 | **Question / progress** | confirm dialogs, the elevated helper's progress | branded title bar showing the window's name, the question or step, one line, Learn more, footer bar |
 
 - **Title bar:** `BrandTitleBar.Apply` colours it with `Header` so it reads as part of the band (Windows 11). Windows draws its buttons. Above a band it draws no title and no icon, on every Windows and in high contrast, so the band says the name once. On Windows 10 it is Windows' own dark title bar (see gaps, §13).
-- **Footer bar:** every window that has buttons keeps them in a footer bar that is always in view; content scrolls above it. Buttons right-aligned, the safe or primary one rightmost, in a wrapping row.
+- **Footer bar:** every window that has buttons keeps them in a footer bar that is always in view; content scrolls above it. Buttons right-aligned, the safe or primary one rightmost, in a wrapping row (`ButtonRow`), 8 px apart across and down, so wrapped buttons never touch.
 - **One primary button per window**, and it is the safe or expected choice. Removal is never primary.
 - **Size and place:** windows open at their designed size at 100%, grow with text size, stay within 92% of the screen they are on, and are pulled fully on-screen (`ScreenFollower`). Resizable windows have a sensible minimum; content reflows, never clips.
 - **Where windows reopen:** Primary and Secondary windows reopen where the person last left them, on that screen if it is still there, and a resizable one at the size they gave it; otherwise at their designed place and size. Wherever a window opens, all of it is on one screen, at that screen's scale. Questions and progress always open centred on the window that asked (on the screen when the app is in the tray). Built in `Sgc.Shell` (#58); until then every window opens at its designed place (§13).
 
 ## 6. Controls
 
-Only the family's controls, from `Sgc.Shell`: window, band, banner (About), status hero, stat tile, card, primary/secondary/quiet/quiet-danger/header buttons, switch (never a bare check box), number box, progress bar, disclosure ("Learn more"), info glyph, footer bar, divider, menu. An app that needs a control the family lacks adds it to `Sgc.Shell` with tests and gallery pictures first; it never styles one inside an app.
+Only the family's controls, from `Sgc.Shell`: window, band, banner (About), status hero, stat tile, card, primary/secondary/quiet/quiet-danger/header buttons, switch (never a bare check box), number box, progress bar, disclosure ("Learn more"), info glyph, footer bar and its button row, divider, menu. An app that needs a control the family lacks adds it to `Sgc.Shell` with tests and gallery pictures first; it never styles one inside an app.
 
 Every control: an accessible name, help text where its label is not enough, a visible 2 px focus ring, keyboard reachable in reading order, works at 225% text and in high contrast.
 

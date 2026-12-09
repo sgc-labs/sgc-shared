@@ -15,13 +15,17 @@ using System.Globalization;
 using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Sgc.Setup.Tests;
+using Sgc.Shell;
 using Sgc.Shell.Design;
+using Sgc.TestSupport;
+using WixToolset.BootstrapperApplicationApi;
 
 namespace Sgc.Setup.Net48Run;
 
@@ -43,6 +47,7 @@ internal static class Program
         SetupFacts facts = SampleSetup.Facts;
         try
         {
+            if (args.Length > 0 && args[0] == "--setup") { return RunSetup(args); }
             for (int i = 0; i < args.Length; i++)
             {
                 if (args[i] == "--out" && i + 1 < args.Length) { folder = args[++i]; }
@@ -60,6 +65,47 @@ internal static class Program
             Console.Error.WriteLine(e);
             return 1;
         }
+    }
+
+    /// <summary>
+    /// <c>--setup &lt;action&gt; &lt;display&gt; installed|new [--fault &lt;point&gt;] [--notice-fails]</c>: runs the setup itself (<see cref="SetupApplication"/>) with the sample
+    /// app's words against a stand-in for Burn (issue #64), on a thread of Burn's kind, with a failure made at a point if asked. Writes one line, what Burn would
+    /// have seen: <c>quit &lt;code&gt; plan &lt;action&gt; apply &lt;handle|zero|none&gt; notices &lt;n&gt;</c>. Exit code 0 when the setup quit, 3 when it did not within a minute.
+    /// The program ends only once the setup's window thread has ended too, so a run that leaves it going never ends: the test waits on that.
+    /// </summary>
+    private static int RunSetup(string[] args)
+    {
+        if (args.Length < 4) { Console.Error.WriteLine("Use: Sgc.Setup.Net48Run --setup <action> <display> installed|new [--fault <point>] [--notice-fails]"); return 2; }
+        LaunchAction action = (LaunchAction)Enum.Parse(typeof(LaunchAction), args[1]);
+        Display display = (Display)Enum.Parse(typeof(Display), args[2]);
+        bool installed = args[3] == "installed";
+        string? fault = null;
+        bool noticeFails = false;
+        for (int i = 4; i < args.Length; i++)
+        {
+            if (args[i] == "--fault" && i + 1 < args.Length) { fault = args[++i]; }
+            else if (args[i] == "--notice-fails") { noticeFails = true; }
+            else { Console.Error.WriteLine("Unknown: " + args[i]); return 2; }
+        }
+        using StandInEngine engine = new(installed);
+        SetupApplication setup = new(SampleSetup.Facts, engine, new StandInCommand(action, display));
+        int notices = 0;
+        setup.Fault = point => { if (point == fault) { throw new InvalidOperationException("made to fail at " + point); } };
+        setup.Notice = (_, _) =>
+        {
+            _ = Interlocked.Increment(ref notices);
+            if (noticeFails) { throw new InvalidOperationException("the notice was made to fail"); }
+        };
+        engine.Serve(setup);
+        Thread burn = new(setup.RunHere) { IsBackground = true, Name = "Stand-in for Burn's thread" };
+        burn.SetApartmentState(ApartmentState.MTA);   // Burn's thread is not an STA one (SetupApplication)
+        burn.Start();
+        bool quit = engine.WaitForQuit(TimeSpan.FromMinutes(1));
+        string apply = engine.AppliedWith is not { } handle ? "none" : handle == IntPtr.Zero ? "zero" : "handle";
+        Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "quit {0} plan {1} apply {2} notices {3}",
+            engine.QuitWith?.ToString(CultureInfo.InvariantCulture) ?? "none", engine.Planned?.ToString() ?? "none", apply, notices));
+        lock (engine.Log) { foreach (string line in engine.Log) { Console.Error.WriteLine(line); } }
+        return quit ? 0 : 3;
     }
 
     private static SetupFacts AppFacts(string program, string type)
@@ -81,45 +127,73 @@ internal static class Program
         }
         Application app = new() { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Sgc.Shell;component/Design/Brand.xaml") });
-        int drawn = 0;
+        int drawn = 0, more = 0;
+        using IDisposable still = MotionPreference.Force(still: true);   // every change lands at once, so what is drawn is the screen at rest
         foreach (BrandMode mode in new[] { BrandMode.Light, BrandMode.Dark, BrandMode.HighContrast })
         {
+            // high contrast is drawn with a stand-in for Windows' "High contrast black" (a real one cannot be switched on from a program), as if Windows were in it
+            bool high = mode == BrandMode.HighContrast;
+            ContrastStandIn.Set(app.Resources, high);
+            using IDisposable contrast = Contrast.Force(high);
             _ = BrandTheme.Swap(app.Resources, mode);
             foreach ((SetupStep step, SetupJob job, SetupRefusal refusal) in SampleSetup.Screens)
             {
                 if (refusal == SetupRefusal.RemoveEarlier && facts.Words.RemoveEarlier is null) { continue; }   // only an app with an earlier installer has this screen
-                SetupWindow w = new(facts) { ShowInTaskbar = false, ShowActivated = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -32000, Top = -32000 };
-                try
-                {
-                    w.Present(SetupScreens.For(step, job, refusal, facts.Words, 1603));
-                    if (step == SetupStep.Working) { w.Progress(40); w.Step(facts.Words.Working[job].Line); }
-                    w.Show();
-                    w.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);   // loaded, laid out and drawn once
-                    string name = ("setup-" + step + "-" + (refusal == SetupRefusal.None ? job.ToString() : refusal.ToString()) + "-" + Slug(mode)).ToLowerInvariant();
-                    Check(w, name);
-                    BitmapSource at100 = Picture(w, 1), at150 = Picture(w, 1.5);
-                    if (at150.PixelWidth < at100.PixelWidth * 1.45) { throw new InvalidOperationException($"{name}: the 150% picture is not drawn larger."); }
-                    if (folder is not null)
-                    {
-                        Save(at100, Path.Combine(folder, name + ".png"));
-                        Save(at150, Path.Combine(folder, name + "-150.png"));
-                    }
-                    drawn++;
-                }
-                finally
-                {
-                    w.MayClose = true;
-                    w.Close();
-                }
+                Shoot(facts, mode, step, job, refusal, folder, "", [1, 1.5], null);
+                drawn++;
             }
+            // the biggest text Windows offers, on the screens with the most words; and Learn more open, what it says on show
+            foreach (SetupJob job in new[] { SetupJob.Install, SetupJob.Repair })
+            {
+                using IDisposable text = TextScale.Force(225);
+                Shoot(facts, mode, SetupStep.Ready, job, SetupRefusal.None, folder, "-225", [1], null);
+                more++;
+            }
+            Shoot(facts, mode, SetupStep.Ready, SetupJob.Install, SetupRefusal.None, folder, "-open", [1, 1.5], w => ((Disclosure)w.FindName("AMore")).IsExpanded = true);
+            more++;
         }
         Console.WriteLine("drew " + drawn.ToString(CultureInfo.InvariantCulture) + " screens");
+        Console.WriteLine("drew " + more.ToString(CultureInfo.InvariantCulture) + " more at 225% text or with Learn more open");
         return 0;
     }
 
-    // the screen is on show as it should be: the band, the statement, and its primary button with the page's words when it has one
-    private static void Check(SetupWindow w, string name)
+    // one screen in one set, checked, and drawn at each display scale
+    private static void Shoot(SetupFacts facts, BrandMode mode, SetupStep step, SetupJob job, SetupRefusal refusal, string? folder, string kind, double[] scales, Action<SetupWindow>? change)
     {
+        SetupWindow w = new(facts) { ShowInTaskbar = false, ShowActivated = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -32000, Top = -32000 };
+        try
+        {
+            w.Present(SetupScreens.For(step, job, refusal, facts.Words, 1603));
+            if (step == SetupStep.Working) { w.Progress(40); w.Step(facts.Words.Working[job].Line); }
+            w.Show();
+            change?.Invoke(w);
+            w.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);   // loaded, laid out and drawn once
+            string name = ("setup-" + step + "-" + (refusal == SetupRefusal.None ? job.ToString() : refusal.ToString()) + "-" + Slug(mode)).ToLowerInvariant() + kind;
+            Check(w, name, mode);
+            BitmapSource? first = null;
+            foreach (double scale in scales)
+            {
+                BitmapSource picture = Picture(w, scale);
+                if (first is null) { first = picture; }
+                else if (picture.PixelWidth < first.PixelWidth * scale * 0.97) { throw new InvalidOperationException($"{name}: the {scale * 100}% picture is not drawn larger."); }
+                if (folder is not null) { Save(picture, Path.Combine(folder, name + (scale == 1 ? "" : "-" + (scale * 100).ToString(CultureInfo.InvariantCulture)) + ".png")); }
+            }
+        }
+        finally
+        {
+            w.MayClose = true;
+            w.Close();
+        }
+    }
+
+    // the screen is on show as it should be: the band, the statement, and its primary button with the page's words when it has one
+    private static void Check(SetupWindow w, string name, BrandMode mode)
+    {
+        // high contrast drawn as high contrast: the page is the stand-in's black, not whatever this PC's own colours are
+        if (mode == BrandMode.HighContrast && (w.TryFindResource("Brand.Window") is not SolidColorBrush { Color: var page } || page != Colors.Black))
+        {
+            throw new InvalidOperationException($"{name}: the high contrast set does not draw with the stand-in's colours.");
+        }
         FrameworkElement hero = (FrameworkElement)w.FindName("AHero"), header = (FrameworkElement)w.FindName("AHeader");
         if (hero.ActualHeight <= 0 || header.ActualHeight <= 0) { throw new InvalidOperationException($"{name}: the band or the statement is not laid out."); }
         if (w.Screen.Primary != SetupButton.None)

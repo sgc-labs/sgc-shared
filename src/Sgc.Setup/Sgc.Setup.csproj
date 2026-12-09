@@ -32,6 +32,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Sgc.Setup.Tests" />
+    <InternalsVisibleTo Include="Sgc.Setup.Net48Run" />
   </ItemGroup>
 
 </Project>

@@ -134,7 +134,8 @@ public sealed class ConfirmWindowTests
         Assert.Same(w.TryFindResource("Brand.Style.Button.Secondary"), w.AYes.Style);
         Assert.Equal(new Thickness(0, 8, 0, 0), w.ALine.Margin);                       // on the 4 px grid
         Assert.Equal(new Thickness(0, 8, 0, 0), w.AMore.Margin);
-        Assert.Equal(new Thickness(0, 0, 8, 0), w.AYes.Margin);
+        Assert.Equal(new Thickness(0), w.AYes.Margin);                                 // the gap is the footer row's, across and down (#64)
+        Assert.Equal(8, Assert.IsType<ButtonRow>(w.AYes.Parent).Gap);
         w.Close();
     });
 

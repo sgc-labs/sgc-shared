@@ -163,7 +163,7 @@ public sealed class ProgressWindowTests
         Assert.Same(Resolved(w, "Brand.Style.Button.Primary"), w.AFix.Style);
         Assert.Same(Resolved(w, "Brand.Style.Button.Secondary"), w.AClose.Style);
         Assert.True(w.AFix.IsVisible && w.AClose.IsVisible);
-        var row = Assert.IsType<System.Windows.Controls.WrapPanel>(w.AFix.Parent);       // the buttons wrap when the text is large, never run off the window
+        var row = Assert.IsType<ButtonRow>(w.AFix.Parent);       // the buttons wrap when the text is large, never run off the window
         w.UpdateLayout();
         Assert.True(row.Children.IndexOf(w.AClose) < row.Children.IndexOf(w.AFix));      // the primary one is rightmost (DESIGN_SYSTEM section 5)
         Assert.True(w.AFix.TranslatePoint(new Point(0, 0), row).X > w.AClose.TranslatePoint(new Point(0, 0), row).X);

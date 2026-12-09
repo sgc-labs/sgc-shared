@@ -45,12 +45,12 @@
             <!-- A refusal the person can fix has one button for the fix, the primary one, rightmost (Enter presses it); Close is still there, beside it
                  and secondary, and Esc presses it. Close on its own is the window's one expected choice, so it is primary then (DESIGN_SYSTEM section 5,
                  sgc-labs/sgc-shared#48). The buttons wrap rather than run off the window when the text is large. -->
-            <WrapPanel HorizontalAlignment="Right">
+            <shell:ButtonRow>
                 <Button x:Name="AClose" Content="Close" Style="{DynamicResource Brand.Style.Button.Primary}" Visibility="Collapsed"
                         IsDefault="True" IsCancel="True" AutomationProperties.HelpText="Closes this window." />
-                <Button x:Name="AFix" Content="Fix it" Style="{DynamicResource Brand.Style.Button.Primary}" Margin="8,0,0,0" Visibility="Collapsed"
+                <Button x:Name="AFix" Content="Fix it" Style="{DynamicResource Brand.Style.Button.Primary}" Visibility="Collapsed"
                         AutomationProperties.HelpText="Fixes what the message says." />
-            </WrapPanel>
+            </shell:ButtonRow>
         </Border>
     </Grid>
 </Window>
