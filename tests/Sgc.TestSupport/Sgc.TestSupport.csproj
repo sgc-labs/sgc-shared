@@ -2,7 +2,7 @@
 
   <!-- Helpers the test projects share (issue #6): single-threaded-apartment runner and dispatcher pump for WPF tests, how a window is shown and looked at (Looks),
        the checkout's files (Repo), and the checks every app's and the shared library's own tests run on what they built (BuildOutputCheck, OwnBuildOutput,
-       BuiltOutput, ProgramManifest, ElevatedHelperChecks, AssetOwnershipRules, Dotnet). Not a test project. It belongs to the shared library when the repositories split (sgc-labs/Chappaai#208). -->
+       BuiltOutput, ProgramManifest, ElevatedHelperChecks, AssetOwnershipRules, SetupProgramConfig, SetupProgramProject, Dotnet). Not a test project. It belongs to the shared library when the repositories split (sgc-labs/Chappaai#208). -->
   <PropertyGroup>
     <IsPackable>false</IsPackable>
     <IsTestProject>false</IsTestProject>   <!-- the xunit package makes the SDK think so; dotnet test must not run it -->

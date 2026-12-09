@@ -17,7 +17,7 @@ using Microsoft.Win32;
 namespace Sgc.Setup;
 
 /// <summary>
-/// Whether this PC has the .NET Framework the setup window is built for (4.8), checked by the setup program itself before anything of WPF is touched
+/// Whether this PC has the .NET Framework the setup window is built for (4.8), checked by the setup program itself before the window's thread is begun
 /// (sgc-labs/PuddleJumper#130). The setup program's configuration names no version (<c>supportedRuntime</c> without <c>sku</c>), so on a PC with an older
 /// .NET Framework 4 it still starts, and this check, not .NET's own message, says what is missing: .NET's message could hold a quiet run open with nobody to answer it.
 /// It uses only what every .NET Framework 4 has (the registry, in mscorlib), so it runs where 4.8 is missing.
@@ -38,8 +38,10 @@ internal static class FrameworkCheck
     internal static bool IsMissing(int? release) => release is not >= MinimumRelease;
 
     /// <summary>
-    /// The <c>Release</c> value under <c>HKLM\SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full</c>, read in the 64-bit view (where .NET Framework writes it on
-    /// 64-bit Windows, whatever the reader's bitness), or null when there is none. On .NET 11 it is not read: that build is never a setup program, and has nothing to check.
+    /// The <c>Release</c> value under <c>HKLM\SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full</c>, read in the 64-bit view, or null when there is none. That
+    /// view is 64-bit Windows' own, whatever this program's bitness, and on 32-bit Windows it is the 32-bit view (Microsoft Learn, "RegistryView Enum", read 9 Dec
+    /// 2026). Learn's "Determine which .NET Framework versions are installed" reads the same key, and notes that a 32-bit program on 64-bit Windows sees it under
+    /// WOW6432Node. On .NET 11 it is not read: that build is never a setup program, and has nothing to check.
     /// </summary>
     internal static int? ReadRelease()
     {

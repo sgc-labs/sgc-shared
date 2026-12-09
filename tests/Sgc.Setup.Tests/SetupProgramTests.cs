@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 SGC Labs contributors
+using System.IO;
+using System.Xml.Linq;
+
+namespace Sgc.Setup.Tests;
+
+/// <summary>
+/// Every setup program takes its .NET Framework configuration from the library (src/Sgc.SetupProgram.props, sgc-labs/PuddleJumper#130): .NET Framework 4 with
+/// no sku, so where 4.8 is missing the setup's own check speaks, never .NET's message, which waits for an answer even in a quiet run. The props give it the
+/// shared file and fail the build that would ship one with a sku; these tests prove that on the library's own setup program, the 4.8 runner, and prove the
+/// checks every app's tests run (SetupProgramConfig, SetupProgramProject in Sgc.TestSupport) catch what they are for.
+/// </summary>
+public sealed class SetupProgramTests
+{
+    private const string Runner = "tests/Sgc.Setup.Net48Run/Sgc.Setup.Net48Run.csproj";
+
+    [Fact]
+    public void TheLibrarysSetupProgramTakesTheSharedConfig()
+    {
+        SetupProgramProject.AssertEverySetupProgramTakesTheSharedConfig();
+        Assert.Contains(SetupProgramProject.SetupPrograms(), p => Path.GetFileName(p) == "Sgc.Setup.Net48Run.csproj");
+        Assert.DoesNotContain(SetupProgramProject.SetupPrograms(), p => Path.GetFileName(p) == "Sgc.Setup.Tests.csproj");   // the .NET 11 tests are not a setup program
+    }
+
+    /// <summary>
+    /// The props set the shared file for .NET Framework builds only, before PrepareForBuild reads it, and check what ships after it is copied beside the built
+    /// program and beside the published one.
+    /// </summary>
+    [Fact]
+    public void TheSharedPropsGiveTheSharedConfigAndCheckWhatShips()
+    {
+        XDocument props = XDocument.Load(Repo.File("src/Sgc.SetupProgram.props"));
+        XElement[] targets = [.. props.Root!.Elements("Target")];
+        Assert.Equal(["SgcSetupProgramConfig", "SgcCheckSetupProgramConfig", "SgcCheckPublishedSetupProgramConfig"], targets.Select(t => (string?)t.Attribute("Name")));
+        Assert.All(targets, t => Assert.Equal("'$(TargetFrameworkIdentifier)' == '.NETFramework'", (string?)t.Attribute("Condition")));
+        Assert.Equal("PrepareForBuild", (string?)targets[0].Attribute("BeforeTargets"));
+        Assert.Equal(@"$(MSBuildThisFileDirectory)Sgc.Setup\Setup.App.config", targets[0].Descendants("AppConfig").Single().Value);
+        Assert.True(File.Exists(Repo.File("src/Sgc.Setup/Setup.App.config")));
+        Assert.Equal("CopyFilesToOutputDirectory", (string?)targets[1].Attribute("AfterTargets"));
+        Assert.Equal("CopyFilesToPublishDirectory", (string?)targets[2].Attribute("AfterTargets"));
+        Assert.StartsWith("$(OutDir)", targets[1].Descendants("_SgcSetupProgramConfig").Single().Value, StringComparison.Ordinal);
+        Assert.StartsWith("$(PublishDir)", targets[2].Descendants("_SgcSetupProgramConfig").Single().Value, StringComparison.Ordinal);
+        foreach (XElement check in targets[1..])
+        {
+            Assert.Equal(3, check.Elements("Error").Count());   // missing, not one v4.0, a sku
+            Assert.Contains(check.Elements("XmlPeek"), p => ((string?)p.Attribute("Query"))!.EndsWith("supportedRuntime/@sku", StringComparison.Ordinal));
+        }
+    }
+
+    [Theory]
+    [InlineData("""<configuration><startup><supportedRuntime version="v4.0" sku=".NETFramework,Version=v4.8" /></startup></configuration>""", "names the sku '.NETFramework,Version=v4.8'")]
+    [InlineData("""<configuration><startup><supportedRuntime version="v4.0" sku=".NETFramework,Version=v4.7.2" /></startup></configuration>""", "names the sku")]
+    [InlineData("""<configuration></configuration>""", "names 0 supportedRuntime")]
+    [InlineData("""<configuration><startup><supportedRuntime version="v4.0" /><supportedRuntime version="v2.0.50727" /></startup></configuration>""", "names 2 supportedRuntime")]
+    [InlineData("""<configuration><startup><supportedRuntime version="v2.0.50727" /></startup></configuration>""", "not v4.0")]
+    [InlineData("""<settings><startup><supportedRuntime version="v4.0" /></startup></settings>""", "is not a configuration")]
+    [InlineData("""<configuration><startup>""", "is not XML")]
+    [InlineData(null, "is missing")]
+    public void TheConfigCheckCatchesWhatWouldStopTheProgram(string? config, string problem)
+    {
+        string folder = Directory.CreateTempSubdirectory("sgc-setup-config-").FullName;
+        try
+        {
+            string path = Path.Combine(folder, "Setup.exe.config");
+            if (config is not null) { File.WriteAllText(path, config); }
+            Assert.Contains(SetupProgramConfig.Problems(path), p => p.Contains(problem, StringComparison.Ordinal));
+            Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => SetupProgramConfig.AssertStartsOnAnyDotNetFramework4(path));
+        }
+        finally { Directory.Delete(folder, recursive: true); }
+    }
+
+    /// <summary>
+    /// The build itself refuses a configuration that would ship with a sku, or without v4.0: the runner's own check target, run by MSBuild on a stand-in output
+    /// folder, fails on each, and passes on the shared file.
+    /// </summary>
+    [Theory]
+    [InlineData("""<configuration><startup><supportedRuntime version="v4.0" sku=".NETFramework,Version=v4.8" /></startup></configuration>""", "names the sku")]
+    [InlineData("""<configuration></configuration>""", "must name one supportedRuntime")]
+    [InlineData(null, "has no configuration file")]
+    [InlineData("shared", null)]
+    public void TheBuildRefusesAConfigWithASku(string? config, string? error)
+    {
+        string folder = Directory.CreateTempSubdirectory("sgc-setup-build-").FullName;
+        try
+        {
+            string path = Path.Combine(folder, "Sgc.Setup.Net48Run.exe.config");
+            if (config == "shared") { File.Copy(Repo.File("src/Sgc.Setup/Setup.App.config"), path); }
+            else if (config is not null) { File.WriteAllText(path, config); }
+            DotnetResult result = Dotnet.Run(["msbuild", Repo.File(Runner), "-nologo", "-v:m", "-p:TargetFramework=net48", "-t:SgcCheckSetupProgramConfig",
+                "-p:OutDir=" + folder + Path.DirectorySeparatorChar]);
+            if (error is null) { Assert.True(result.ExitCode == 0, result.Output); }
+            else
+            {
+                Assert.NotEqual(0, result.ExitCode);
+                Assert.Contains(error, result.Output, StringComparison.Ordinal);
+            }
+        }
+        finally { Directory.Delete(folder, recursive: true); }
+    }
+}

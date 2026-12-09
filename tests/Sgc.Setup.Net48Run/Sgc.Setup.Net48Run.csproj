@@ -11,9 +11,10 @@
     <IsPackable>false</IsPackable>
     <!-- the setup window's WiX package needs the same acceptance as the library (src/Sgc.Setup/Sgc.Setup.csproj says when and by whom) -->
     <AcceptEula>wix7</AcceptEula>
-    <!-- starts as the setup program does, on any .NET Framework 4, so its own check speaks (Setup.App.config) -->
-    <AppConfig>$(SgcRoot)src\Sgc.Setup\Setup.App.config</AppConfig>
   </PropertyGroup>
+
+  <!-- built as every app's setup program is, so it starts on any .NET Framework 4 and the setup's own check decides (src\Sgc.SetupProgram.props) -->
+  <Import Project="$(SgcRoot)src\Sgc.SetupProgram.props" />
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Sgc.Setup\Sgc.Setup.csproj" />

@@ -1,0 +1,71 @@
+<Project>
+
+  <!-- SPDX-License-Identifier: GPL-3.0-or-later
+       Copyright (C) 2026 SGC Labs contributors -->
+
+  <!-- What every app's setup program shares for its .NET Framework 4.8 build (sgc-labs/PuddleJumper#130): its configuration file, and a build that refuses one
+       that names a version. An app's setup project imports it as $(SgcRoot)src\Sgc.SetupProgram.props and sets no AppConfig and no App.config of its own; each
+       app's tests check that (SetupProgramProject in Sgc.TestSupport), and the library's own runner (tests\Sgc.Setup.Net48Run) is built with it.
+
+       Why: the configuration names .NET Framework 4 with no sku (src\Sgc.Setup\Setup.App.config), so on a PC with an older .NET Framework 4 (Windows 10 LTSC
+       1607 and 1809 may have 4.6.2 or 4.7.2) the program still starts and the setup's own check (src\Sgc.Setup\FrameworkCheck.cs) decides what happens. With the
+       sku the .NET SDK writes on its own (".NETFramework,Version=v4.8"), .NET would show its own message there instead, which waits for an answer, and Burn waits
+       on the setup program without a time limit, so a quiet run would never end (Microsoft Learn, "How to: Configure an app to support .NET Framework 4 or later
+       versions" and "<supportedRuntime> element").
+
+       How, as the SDK's own targets read it (SDK 11.0.100, read 9 Dec 2026):
+       - PrepareForBuild (Microsoft.Common.CurrentVersion.targets) makes AppConfigWithTargetPath from $(AppConfig) when it is set, and only otherwise looks for
+         an App.config among the project's files. Every use of $(AppConfig) is inside a target, so it is set here in a target that runs before PrepareForBuild,
+         for .NET Framework builds only, whatever the project's file order. It replaces any AppConfig of the project's own, and one given on the command line
+         too (the build log shows the reassignment; tried 9 Dec 2026 with SDK 11.0.100).
+       - GenerateSupportedRuntime (Microsoft.NET.GenerateSupportedRuntime.targets) writes the copy that ships, $(TargetFileName).config, and keeps a
+         supportedRuntime already in the file as it is written (dotnet/sdk, WriteAppConfigWithSupportedRuntime). -->
+  <Target Name="SgcSetupProgramConfig" BeforeTargets="PrepareForBuild" Condition="'$(TargetFrameworkIdentifier)' == '.NETFramework'">
+    <PropertyGroup>
+      <AppConfig>$(MSBuildThisFileDirectory)Sgc.Setup\Setup.App.config</AppConfig>
+    </PropertyGroup>
+  </Target>
+
+  <!-- The configuration that ships, beside the built program and beside the published one, must name .NET Framework 4 (v4.0) and no sku: a build that would
+       ship one that waits on .NET's message fails here, before any test or package. The two targets are the same check on two files (a property set in a
+       target is not seen by a target it calls, so the check is written out in each). -->
+  <Target Name="SgcCheckSetupProgramConfig" AfterTargets="CopyFilesToOutputDirectory" Condition="'$(TargetFrameworkIdentifier)' == '.NETFramework'">
+    <PropertyGroup>
+      <_SgcSetupProgramConfig>$(OutDir)$(TargetFileName).config</_SgcSetupProgramConfig>
+    </PropertyGroup>
+    <ItemGroup>
+      <_SgcSetupProgramRuntime Remove="@(_SgcSetupProgramRuntime)" />
+      <_SgcSetupProgramSku Remove="@(_SgcSetupProgramSku)" />
+    </ItemGroup>
+    <Error Condition="!Exists('$(_SgcSetupProgramConfig)')" Text="The setup program has no configuration file ($(_SgcSetupProgramConfig)): it must ship the shared one (src/Sgc.SetupProgram.props)." />
+    <XmlPeek XmlInputPath="$(_SgcSetupProgramConfig)" Query="/configuration/startup/supportedRuntime/@version">
+      <Output TaskParameter="Result" ItemName="_SgcSetupProgramRuntime" />
+    </XmlPeek>
+    <XmlPeek XmlInputPath="$(_SgcSetupProgramConfig)" Query="/configuration/startup/supportedRuntime/@sku">
+      <Output TaskParameter="Result" ItemName="_SgcSetupProgramSku" />
+    </XmlPeek>
+    <Error Condition="'@(_SgcSetupProgramRuntime)' != 'v4.0'" Text="The setup program's configuration ($(_SgcSetupProgramConfig)) must name one supportedRuntime, v4.0, and names '@(_SgcSetupProgramRuntime)' (src/Sgc.SetupProgram.props)." />
+    <Error Condition="'@(_SgcSetupProgramSku)' != ''" Text="The setup program's configuration ($(_SgcSetupProgramConfig)) names the sku '@(_SgcSetupProgramSku)': on a PC without that version, .NET Framework shows its own message, which waits for an answer even in a quiet run. It must name none (src/Sgc.SetupProgram.props)." />
+  </Target>
+
+  <Target Name="SgcCheckPublishedSetupProgramConfig" AfterTargets="CopyFilesToPublishDirectory" Condition="'$(TargetFrameworkIdentifier)' == '.NETFramework'">
+    <PropertyGroup>
+      <_SgcSetupProgramConfig>$(PublishDir)$(TargetFileName).config</_SgcSetupProgramConfig>
+    </PropertyGroup>
+    <ItemGroup>
+      <!-- the build's check may have run first in this same build: its items would be read with these -->
+      <_SgcSetupProgramRuntime Remove="@(_SgcSetupProgramRuntime)" />
+      <_SgcSetupProgramSku Remove="@(_SgcSetupProgramSku)" />
+    </ItemGroup>
+    <Error Condition="!Exists('$(_SgcSetupProgramConfig)')" Text="The setup program has no configuration file ($(_SgcSetupProgramConfig)): it must ship the shared one (src/Sgc.SetupProgram.props)." />
+    <XmlPeek XmlInputPath="$(_SgcSetupProgramConfig)" Query="/configuration/startup/supportedRuntime/@version">
+      <Output TaskParameter="Result" ItemName="_SgcSetupProgramRuntime" />
+    </XmlPeek>
+    <XmlPeek XmlInputPath="$(_SgcSetupProgramConfig)" Query="/configuration/startup/supportedRuntime/@sku">
+      <Output TaskParameter="Result" ItemName="_SgcSetupProgramSku" />
+    </XmlPeek>
+    <Error Condition="'@(_SgcSetupProgramRuntime)' != 'v4.0'" Text="The setup program's configuration ($(_SgcSetupProgramConfig)) must name one supportedRuntime, v4.0, and names '@(_SgcSetupProgramRuntime)' (src/Sgc.SetupProgram.props)." />
+    <Error Condition="'@(_SgcSetupProgramSku)' != ''" Text="The setup program's configuration ($(_SgcSetupProgramConfig)) names the sku '@(_SgcSetupProgramSku)': on a PC without that version, .NET Framework shows its own message, which waits for an answer even in a quiet run. It must name none (src/Sgc.SetupProgram.props)." />
+  </Target>
+
+</Project>

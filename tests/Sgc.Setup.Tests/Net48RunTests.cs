@@ -32,16 +32,16 @@ public sealed class Net48RunTests
     }
 
     /// <summary>
-    /// The runner names Setup.App.config as every app's setup program does, and the .NET SDK keeps it as written: the built program starts on any .NET
-    /// Framework 4 (no sku), so where 4.8 is missing its own check speaks, never .NET's message.
+    /// The runner is built with the shared props, as every app's setup program is (src/Sgc.SetupProgram.props), and the .NET SDK keeps the shared file as
+    /// written: the configuration beside every built runner starts on any .NET Framework 4 (no sku), so where 4.8 is missing its own check speaks, never .NET's
+    /// message. That the build refuses one with a sku is SetupProgramTests.
     /// </summary>
     [Fact]
     public void TheBuiltSetupProgramStartsOnAnyDotNetFramework4()
     {
-        System.Xml.Linq.XDocument config = System.Xml.Linq.XDocument.Load(Runner() + ".config");
-        System.Xml.Linq.XElement runtime = Assert.Single(config.Descendants("supportedRuntime"));
-        Assert.Equal("v4.0", (string?)runtime.Attribute("version"));
-        Assert.Null(runtime.Attribute("sku"));
+        string[] built = [.. Directory.EnumerateFiles(Repo.File("tests/Sgc.Setup.Net48Run/bin"), "Sgc.Setup.Net48Run.exe", SearchOption.AllDirectories)];
+        Assert.Contains(Runner(), built);
+        Assert.All(built, SetupProgramConfig.AssertBuiltProgramStartsOnAnyDotNetFramework4);
     }
 
     // runs the runner with these arguments, within a time limit, and gives its exit code, what it wrote, and what it wrote as errors
@@ -136,10 +136,12 @@ public sealed class Net48RunTests
 
     /// <summary>
     /// On a PC without .NET Framework 4.8 (sgc-labs/PuddleJumper#130), played with its <c>Release</c> value (461814 is Windows 10 LTSC 1809's 4.7.2; none at all, as
-    /// before any 4.5), the window is never begun. An install, update or repair stops, changes nothing and quits with 1654: a quiet or passive run asks nothing,
-    /// so nothing can hold it open; a run with the window asks once, in Windows' own message, and a yes opens Microsoft's page. A question that fails still ends
+    /// before any 4.5), the window's thread is never begun (no-window: its first point is never reached). An install, update or repair stops, changes nothing
+    /// and quits with 1654: a quiet or passive run asks nothing, so nothing can hold it open; a run with the window asks once, in Windows' own message (No
+    /// first), and a yes opens Microsoft's page. A question that fails still ends
     /// the run the same way. A removal goes on without the window, as when its window fails, so the app can always be taken off. From 528040 (4.8) on, the setup
-    /// goes on as it always does.
+    /// goes on as it always does. The value is played here, on 4.8; a real PC with 4.6.2 or 4.7.2 is proven only on the Windows 10 LTSC 1809 test machine
+    /// (sgc-labs/PuddleJumper#117).
     /// </summary>
     [Theory]
     [InlineData("Install None new --release 461814", "quit 1654 plan none apply none notices 0 no-window")]

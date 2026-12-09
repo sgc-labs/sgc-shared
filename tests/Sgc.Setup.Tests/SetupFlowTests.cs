@@ -150,26 +150,29 @@ public sealed class SetupFlowTests
     }
 
     /// <summary>
-    /// The setup program's configuration names .NET Framework 4 and no sku, so where 4.8 is missing the program still starts and its own check speaks, never
-    /// .NET's message, which waits for an answer even in a quiet run.
+    /// The configuration every setup program is given (src/Sgc.SetupProgram.props) names .NET Framework 4 and no sku, so where 4.8 is missing the program can
+    /// start and its own check speak, never .NET's message, which waits for an answer even in a quiet run. The built program is checked too (Net48RunTests).
     /// </summary>
     [Fact]
-    public void TheSetupProgramStartsOnAnyDotNetFramework4()
-    {
-        System.Xml.Linq.XDocument config = System.Xml.Linq.XDocument.Load(Repo.File("src/Sgc.Setup/Setup.App.config"));
-        System.Xml.Linq.XElement runtime = Assert.Single(config.Descendants("supportedRuntime"));
-        Assert.Equal("v4.0", (string?)runtime.Attribute("version"));
-        Assert.Null(runtime.Attribute("sku"));
-    }
+    public void TheSetupProgramStartsOnAnyDotNetFramework4() => SetupProgramConfig.AssertStartsOnAnyDotNetFramework4(Repo.File("src/Sgc.Setup/Setup.App.config"));
 
-    /// <summary>The check comes before anything of the window: in the run, it is read and acted on before the window's thread is made.</summary>
+    /// <summary>
+    /// The question about .NET Framework 4.8 is Windows' own message with Yes and No, a warning's icon, and No as the default button (MB_DEFBUTTON2): Enter
+    /// never opens a page the person did not choose (DESIGN_SYSTEM.md section 12, focus on the safe choice). Values from Microsoft Learn, "MessageBoxW function".
+    /// That the window is never begun without 4.8 is proven by running it (Net48RunTests, no-window).
+    /// </summary>
     [Fact]
-    public void TheFrameworkIsCheckedBeforeTheWindowIsBegun()
+    public void TheQuestionAboutTheFrameworkHasNoAsItsDefault()
     {
+        Type native = typeof(SetupApplication).GetNestedType("NativeMethods", System.Reflection.BindingFlags.NonPublic)!;
+        uint flags = (uint)native.GetField("MessageBoxYesNoWarningNoFirst", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!
+            .GetRawConstantValue()!;
+        Assert.Equal(0x4u, flags & 0xFu);   // MB_YESNO
+        Assert.Equal(0x30u, flags & 0xF0u);   // MB_ICONWARNING
+        Assert.Equal(0x100u, flags & 0xF00u);   // MB_DEFBUTTON2: the second button, No
+        Assert.Equal(0u, flags & ~0xFFFu);   // nothing else: no system modality, no top-most, no service notification
         string run = File.ReadAllText(Repo.File("src/Sgc.Setup/SetupApplication.cs"));
-        int check = run.IndexOf("FrameworkCheck.IsMissing(release)", StringComparison.Ordinal);
-        int window = run.IndexOf("new(GuardedWindowThread)", StringComparison.Ordinal);
-        Assert.True(check > 0 && window > check, "the framework check is not before the window's thread");
+        Assert.Contains("NativeMethods.MessageBoxYesNoWarningNoFirst) == NativeMethods.IdYes", run, StringComparison.Ordinal);   // the question uses it
     }
 
     /// <summary>The run decides it from the job, before it asks Burn to plan anything: no other path in the run turns a failed window into a quiet run.</summary>

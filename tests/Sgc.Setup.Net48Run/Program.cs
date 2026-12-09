@@ -77,7 +77,7 @@ internal static class Program
     /// what Burn would have seen: <c>quit &lt;code&gt; plan &lt;action&gt; apply &lt;handle|refused|none&gt; notices &lt;n&gt;</c> (refused: under no window, or one that was
     /// gone, which Burn refuses), and <c>under-job</c> after it if the setup quit while a job Burn had accepted was still running. Exit code 0 when the setup
     /// quit, 3 when it did not within a minute. <c>--release &lt;n|absent&gt;</c> plays the PC's .NET Framework <c>Release</c> value; with it the line also says
-    /// <c>window</c> or <c>no-window</c>, whether the window was begun; <c>--yes</c> answers yes to a question, and <c>opened &lt;page&gt;</c> ends the line when a page was opened.
+    /// <c>window</c> or <c>no-window</c>, whether the window's thread was begun at all (its first point, application, was reached); <c>--yes</c> answers yes to a question, and <c>opened &lt;page&gt;</c> ends the line when a page was opened.
     /// Questions count among the notices. The program ends only once the setup's window thread has ended too, so a run that leaves it going never ends:
     /// the test waits on that.
     /// </summary>
@@ -114,8 +114,10 @@ internal static class Program
         SetupApplication setup = new(SampleSetup.Facts, engine, new StandInCommand(action, display));
         int notices = 0;
         Dispatcher? window = null;
+        bool begun = false;
         setup.Fault = point =>
         {
+            if (point == "application") { begun = true; }   // the first thing the window's thread does, before anything of WPF is made
             if (point == "window") { window = Dispatcher.CurrentDispatcher; }
             if (cancelOnChecking && point == "detect" && window is { } ui)
             {
@@ -180,7 +182,7 @@ internal static class Program
         string apply = engine.Refused ? "refused" : engine.AppliedWith is null ? "none" : "handle";
         Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "quit {0} plan {1} apply {2} notices {3}{4}{5}{6}",
             engine.QuitWith?.ToString(CultureInfo.InvariantCulture) ?? "none", engine.Planned?.ToString() ?? "none", apply, notices, engine.QuitUnderJob ? " under-job" : string.Empty,
-            release is null ? string.Empty : window is null ? " no-window" : " window",
+            release is null ? string.Empty : begun ? " window" : " no-window",
             opened is null ? string.Empty : " opened " + opened));
         lock (engine.Log) { foreach (string line in engine.Log) { Console.Error.WriteLine(line); } }
         return quit ? 0 : 3;

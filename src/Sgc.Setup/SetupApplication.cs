@@ -90,7 +90,7 @@ public sealed class SetupApplication : BootstrapperApplication
     /// How a person is asked a yes-or-no question before the window can be made: Windows' own message box, with Yes and No, which needs nothing of WPF. True for yes.
     /// For the tests, a stand-in.
     /// </summary>
-    internal Func<string, string, bool> Ask { get; set; } = (text, title) => NativeMethods.MessageBoxW(IntPtr.Zero, text, title, NativeMethods.MessageBoxYesNoWarning) == NativeMethods.IdYes;
+    internal Func<string, string, bool> Ask { get; set; } = (text, title) => NativeMethods.MessageBoxW(IntPtr.Zero, text, title, NativeMethods.MessageBoxYesNoWarningNoFirst) == NativeMethods.IdYes;
 
     /// <summary>Opens a web page in the person's browser. For the tests, a stand-in.</summary>
     internal Action<string> OpenPage { get; set; } = page => Process.Start(new ProcessStartInfo(page) { UseShellExecute = true })?.Dispose();
@@ -127,7 +127,7 @@ public sealed class SetupApplication : BootstrapperApplication
             _passive = display == Display.Passive;
             _ourVersion = engine.GetVariableVersion("WixBundleVersion");
             Log($"display {display}, action {_command?.Action}, version {_ourVersion}");
-            // before anything of WPF: the window is built for .NET Framework 4.8, so without it the window is not begun (sgc-labs/PuddleJumper#130). A removal
+            // before the window's thread is begun: the window is built for .NET Framework 4.8, so without it the window is not begun (sgc-labs/PuddleJumper#130). A removal
             // goes on without it, as it does when its window fails (SetupFlow.GoesOnWithoutTheWindow), so the app can always be taken off. Anything else stops,
             // changing nothing: a quiet or passive run asks nothing, so nothing can hold it open, and only a run with the window says what is missing
             int? release = FrameworkRelease();
@@ -690,7 +690,7 @@ public sealed class SetupApplication : BootstrapperApplication
     private static class NativeMethods
     {
         internal const uint MessageBoxOkError = 0x00000010;   // MB_OK | MB_ICONERROR (Microsoft Learn, "MessageBoxW function")
-        internal const uint MessageBoxYesNoWarning = 0x00000034;   // MB_YESNO | MB_ICONWARNING (the same page)
+        internal const uint MessageBoxYesNoWarningNoFirst = 0x00000134;   // MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2: No is the default, the safe choice (the same page)
         internal const int IdYes = 6;   // IDYES, what MessageBoxW returns for Yes (the same page)
         internal const uint WsPopup = 0x80000000;   // WS_POPUP, without WS_VISIBLE: never shown (Microsoft Learn, "Window Styles")
 

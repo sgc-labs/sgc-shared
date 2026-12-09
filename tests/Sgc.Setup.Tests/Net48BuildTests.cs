@@ -71,11 +71,13 @@ public sealed class Net48BuildTests
     }
 
     /// <summary>
-    /// The check for .NET Framework 4.8 (sgc-labs/PuddleJumper#130) runs where 4.8 is missing, so everything its code calls, reads or makes is in mscorlib, which
-    /// every .NET Framework 4 has, or in the check itself: nothing of WPF, of WiX or of any other library. Read from the IL of every method of the 4.8 build.
+    /// The check for .NET Framework 4.8 (sgc-labs/PuddleJumper#130) itself names nothing outside mscorlib: everything its code calls, reads or makes is in
+    /// mscorlib or in the check, never WPF, WiX or another library. Read from the IL of every method of the 4.8 build. This is all it proves. Whether the whole
+    /// path to the check (the app's Main, the setup's facts, the setup's own start, WiX's start of it) and the removal without the window run on 4.6.2 and 4.7.2
+    /// is proven only on the Windows 10 LTSC 1809 test machine (sgc-labs/PuddleJumper#117).
     /// </summary>
     [Fact]
-    public void TheFrameworkCheckNeedsOnlyWhatEveryDotNetFramework4Has()
+    public void TheFrameworkCheckCallsOnlyMscorlib()
     {
         using FileStream file = File.OpenRead(Built("Sgc.Setup"));
         using PEReader pe = new(file);
