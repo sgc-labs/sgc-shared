@@ -3,8 +3,9 @@
 # LifecycleTestSupport.ps1 - stand-in evidence of an installer lifecycle run, made the way the test VMs write it (sgc-labs/sgc-shared#69),
 # for tests\Lifecycle.Tests.ps1 and tests\Test-PushGate.ps1. Dot-source it after importing tools\SgcLifecycle.psm1. No VM is touched.
 
-# docs/audit/lifecycle.json for a stand-in app: two VMs, and a previous release when -Previous is given.
-function New-LifecycleTestConfigText([switch]$Previous, [string[]]$Vms = @('VM11', 'VM10')) {
+# docs/audit/lifecycle.json for a stand-in app: two VMs, and a previous release when -Previous is given (-PreviousOpen: one the
+# person opens first, which leaves a folder in their profile).
+function New-LifecycleTestConfigText([switch]$Previous, [switch]$PreviousOpen, [string[]]$Vms = @('VM11', 'VM10')) {
     $c = [ordered]@{
         displayName = 'Test App'
         version = [ordered]@{ file = 'Directory.Build.props'; pattern = '<VersionPrefix>([^<]+)</VersionPrefix>' }
@@ -19,6 +20,11 @@ function New-LifecycleTestConfigText([switch]$Previous, [string[]]$Vms = @('VM11
         owns = [ordered]@{ paths = @('C:\Program Files\Test App'); namePattern = 'Test App'; upgradeCodes = @('{11111111-2222-3333-4444-555555555555}') }
     }
     if ($Previous) { $c.previous = [ordered]@{ version = '0.8.0'; kind = 'msi'; url = 'https://example.invalid/TestApp-0.8.0.msi'; sha256 = ('AB' * 32); upgradeCode = '{99999999-8888-7777-6666-555555555555}'; session = 'sys' } }
+    if ($PreviousOpen) {
+        if (-not $c.Contains('previous')) { throw '-PreviousOpen needs -Previous' }
+        $c.previous.open = 'C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Test App.lnk'
+        $c.previous.userPaths = @('AppData\Local\TestApp', 'AppData\Local\velopack\velopack_TestApp.log')
+    }
     return (($c | ConvertTo-Json -Depth 6) + "`n")
 }
 
@@ -28,7 +34,8 @@ function New-LifecycleTestConfigText([switch]$Previous, [string[]]$Vms = @('VM11
 # a page no rule presses until the time limit), 'unpressed' (its window ended by itself after one button), 'undamaged' (no damage
 # before a repair), 'stateerror' (the VM could not read part of its state), 'twoentries' (a second Apps entry of the app beside
 # the setup's), 'oldproduct' (the previous release's product is still registered at its own version), 'hash' (the installer in
-# the VM had another SHA-256). Returns the record's path.
+# the VM had another SHA-256), 'leftbehind' (after an update, the previous release's folder is still in a profile), 'unopened'
+# (the previous release was not running after it was opened), 'nothingleft' (opening it left nothing in the profile). Returns the record's path.
 function New-LifecycleTestEvidence {
     param(
         [string]$ReportsDir, [string]$Root, [string]$Commit, [string]$InstallerPath,
@@ -66,8 +73,11 @@ function New-LifecycleTestEvidence {
             switch ($st.Expect) {
                 'installed' { $state = [ordered]@{ computer = $vm; items = @([ordered]@{ kind = 'path'; name = 'C:\Program Files\Test App' }); appsEntries = @([ordered]@{ name = 'Test App'; version = $committed.Version; bundle = $true; systemComponent = $false }, [ordered]@{ name = 'Test App'; version = $committed.Version; bundle = $false; systemComponent = $true }); upgradeCodes = @(); program = $true; errors = @() } }
                 'upgraded' { $state = [ordered]@{ computer = $vm; items = @([ordered]@{ kind = 'path'; name = 'C:\Program Files\Test App' }); appsEntries = @([ordered]@{ name = 'Test App'; version = $committed.Version; bundle = $true; systemComponent = $false }); upgradeCodes = @(); program = $true; errors = @() } }
-                'previous' { $state = [ordered]@{ computer = $vm; items = @([ordered]@{ kind = 'upgradeCode'; name = [string]$config.previous.upgradeCode }); appsEntries = @(); upgradeCodes = @([ordered]@{ code = [string]$config.previous.upgradeCode; registered = $true; products = @('{77777777-0000-0000-0000-000000000000} 0.8.0') }); program = $false; errors = @() } }
+                { $_ -in @('previous', 'opened') } { $state = [ordered]@{ computer = $vm; items = @([ordered]@{ kind = 'upgradeCode'; name = [string]$config.previous.upgradeCode }); appsEntries = @(); upgradeCodes = @([ordered]@{ code = [string]$config.previous.upgradeCode; registered = $true; products = @('{77777777-0000-0000-0000-000000000000} 0.8.0') }); program = $false; errors = @() } }
             }
+            $opened = @(@($(if ($hasPrev -and $config.previous.PSObject.Properties.Name -contains 'userPaths') { $config.previous.userPaths })) | ForEach-Object { "C:\Users\<you>\$_" })
+            if ($st.Expect -eq 'opened' -and $how -ne 'nothingleft') { $state.previousLeft = $opened }
+            if ($how -eq 'leftbehind') { $state.previousLeft = @($opened | Select-Object -First 1) }
             if ($how -eq 'stateerror') { $state.errors = @('services: Access is denied') }
             if ($how -eq 'twoentries') { $state.appsEntries = @($state.appsEntries) + @([ordered]@{ name = 'Test App'; version = '0.8.0'; bundle = $false; systemComponent = $false }) }
             if ($how -eq 'oldproduct') { $state.upgradeCodes = @([ordered]@{ code = [string]$config.previous.upgradeCode; registered = $true; products = @('{77777777-0000-0000-0000-000000000000} 0.8.0') }) }
@@ -84,6 +94,7 @@ function New-LifecycleTestEvidence {
                 if ($how -eq 'stuck') { $act.exitCode = $null; $act.timedOut = $true; $act.seconds = 180.3; $act.window = @("   1.2s PAGE 'Test App' text 'Another version is installed. / Close' buttons 'ASecondary:Close'", ' 180.3s still running after 180 s: ended') }
                 if ($st.Action -eq 'hash') { $act = [ordered]@{ computer = $vm; step = $st.Id; action = 'hash'; installer = $(if ($how -eq 'hash') { 'CD' * 32 } else { $sha }) }; if ($hasPrev) { $act.previous = [string]$config.previous.sha256 } }
                 if ($st.Action -eq 'start-app') { $act = [ordered]@{ computer = $vm; step = $st.Id; action = 'start-app'; alive = $true; exitCode = $null; seconds = 5 } }
+                if ($st.Action -eq 'previous-open') { $act = [ordered]@{ computer = $vm; step = $st.Id; action = 'previous-open'; alive = ($how -ne 'unopened'); seconds = 20; processes = @('TestApp(42)') } }
                 & $save (Join-Path $vd "$($st.Id).run.json") $act
                 [IO.File]::WriteAllText((Join-Path $vd "$($st.Id).log"), "a setup log`r`n", $utf8)
             }
@@ -94,12 +105,12 @@ function New-LifecycleTestEvidence {
 }
 
 # A stand-in app repository with the gate's and the lifecycle config committed. Returns the commit.
-function New-LifecycleTestRepo([string]$Path, [string]$Version = '0.9.0', [switch]$Previous) {
+function New-LifecycleTestRepo([string]$Path, [string]$Version = '0.9.0', [switch]$Previous, [switch]$PreviousOpen) {
     New-Item -ItemType Directory -Force -Path (Join-Path $Path 'docs\audit') | Out-Null
     & git -C $Path init -q -b main 2>$null
     foreach ($kv in @(@('user.name', 'Test'), @('user.email', 'lifecycle-test'), @('commit.gpgsign', 'false'), @('core.hooksPath', '.git/no-hooks'), @('core.autocrlf', 'false'))) { & git -C $Path config $kv[0] $kv[1] }
     [IO.File]::WriteAllText((Join-Path $Path 'Directory.Build.props'), "<Project>`n  <PropertyGroup>`n    <VersionPrefix>$Version</VersionPrefix>`n  </PropertyGroup>`n</Project>`n")
-    [IO.File]::WriteAllText((Join-Path $Path 'docs\audit\lifecycle.json'), (New-LifecycleTestConfigText -Previous:$Previous))
+    [IO.File]::WriteAllText((Join-Path $Path 'docs\audit\lifecycle.json'), (New-LifecycleTestConfigText -Previous:($Previous -or $PreviousOpen) -PreviousOpen:$PreviousOpen))
     [IO.File]::WriteAllText((Join-Path $Path 'docs\audit\release-gate.json'), '{ "versionFiles": ["Directory.Build.props"], "versionLine": "<Version(Prefix|Suffix)?>", "installer": true }')
     [IO.File]::WriteAllText((Join-Path $Path '.gitignore'), "/docs/audit/reports/`n/*.exe`n")
     & git -C $Path add -A 2>$null

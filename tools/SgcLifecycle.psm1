@@ -73,6 +73,8 @@ function Get-LifecyclePlan($Config) {
     & $add 'C' 'remove-quiet' 'uninstall' 'quiet-remove' '' 'clean'
     if (Test-HasValue $Config 'previous') {
         & $add 'D' 'previous-install' 'upgrade' 'previous-install' '' 'previous'
+        # the previous release opened by the person first, when what that leaves in their profile is for the update to remove (previous.open, previous.userPaths)
+        if ((Test-HasValue $Config.previous 'open') -and [string]$Config.previous.open) { & $add 'D' 'previous-open' 'upgrade' 'previous-open' '' 'opened' }
         & $add 'D' 'upgrade-window' 'upgrade' 'window-installer' 'update' 'upgraded'
         & $add 'D' 'remove-quiet' 'uninstall' 'quiet-remove' '' 'clean'
         & $add 'E' 'previous-install' 'upgrade' 'previous-install' '' 'previous'
@@ -116,6 +118,17 @@ function Get-UpgradeLeftover($State, [string]$Code, $Expected) {
     return ''
 }
 
+# What the previous release leaves in a person's profile when it is opened (previous.userPaths, relative to the profile), and what of it
+# a state found in any profile (state.previousLeft, full paths).
+function Get-PreviousUserPaths($Config) {
+    if (-not (Test-HasValue $Config 'previous') -or $null -eq $Config.previous -or -not (Test-HasValue $Config.previous 'userPaths')) { return @() }
+    return @(@($Config.previous.userPaths) | Where-Object { $null -ne $_ -and [string]$_ -ne '' } | ForEach-Object { [string]$_ })
+}
+function Get-PreviousLeft($State) {
+    if (-not (Test-HasValue $State 'previousLeft')) { return @() }
+    return @(@($State.previousLeft) | Where-Object { $null -ne $_ -and [string]$_ -ne '' })
+}
+
 # An Apps entry's version is the expected one when the numbers match and, if the entry carries a suffix (-beta.2), so does the suffix.
 function Test-LifecycleVersionMatch([string]$Have, [string]$Want) {
     $h = ConvertTo-LifecycleVersion $Have; $w = ConvertTo-LifecycleVersion $Want
@@ -151,7 +164,7 @@ function Get-LifecycleStepResult($Step, $Run, $Config, [string]$VmDir, [string]$
         if ([string]$dmg.computer -ne $Vm) { return (& $fail "the damage was done on $($dmg.computer), not $Vm") }
         if ($dmg.removed -ne $true) { return (& $fail "the app's program could not be removed before the repair$(if ((Test-HasValue $dmg 'error') -and [string]$dmg.error) { ": $($dmg.error)" })") }
     }
-    if ($null -ne $act -and $Step.Action -ne 'hash' -and $Step.Action -ne 'start-app') {
+    if ($null -ne $act -and $Step.Action -notin @('hash', 'start-app', 'previous-open')) {
         if ((Test-HasValue $act 'error') -and [string]$act.error) { return (& $fail ([string]$act.error)) }
         if ($act.timedOut -eq $true) {
             # the last page or message the window showed, when it stopped on one no rule presses
@@ -184,6 +197,16 @@ function Get-LifecycleStepResult($Step, $Run, $Config, [string]$VmDir, [string]$
         'previous' {
             if (-not (Test-UpgradeCodeRegistered $state ([string]$Config.previous.upgradeCode))) { return (& $fail 'the previous release is not installed after it') }
         }
+        'opened' {
+            # the previous release ran as the person, and left in their profile what the update is then judged on removing
+            if ((Test-HasValue $act 'error') -and [string]$act.error) { return (& $fail ([string]$act.error)) }
+            if ($act.alive -ne $true) { return (& $fail "the previous release was not running $($act.seconds) s after it was opened") }
+            if (-not (Test-UpgradeCodeRegistered $state ([string]$Config.previous.upgradeCode))) { return (& $fail 'the previous release is not installed after it was opened') }
+            $found = @(Get-PreviousLeft $state)
+            foreach ($rel in @(Get-PreviousUserPaths $Config)) {
+                if (-not @($found | Where-Object { ([string]$_).EndsWith('\' + $rel, [StringComparison]::OrdinalIgnoreCase) }).Count) { return (& $fail "opening the previous release left no $rel, so the update's removal of it is not tested") }
+            }
+        }
         default {
             # installed, upgraded
             $entries = @(Get-BundleEntry $state $Config)
@@ -195,6 +218,10 @@ function Get-LifecycleStepResult($Step, $Run, $Config, [string]$VmDir, [string]$
             if ($Step.Expect -eq 'upgraded') {
                 $left = Get-UpgradeLeftover $state ([string]$Config.previous.upgradeCode) $expected
                 if ($left) { return (& $fail $left) }
+                if (@(Get-PreviousUserPaths $Config).Count) {
+                    $kept = @(Get-PreviousLeft $state)
+                    if ($kept.Count) { return (& $fail ('the previous release left in a person''s profile: ' + ((@($kept | Select-Object -First 4)) -join '; '))) }
+                }
             }
         }
     }

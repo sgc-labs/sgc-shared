@@ -234,7 +234,7 @@ foreach ($name in $toRun) {
                 Reset-Vm $machine $drive "reset-$phase"
             }
             Say "  $($st.Id)"
-            $kind = if ($st.Action -in @('window-installer', 'window-apps', 'start-app')) { 'user' } elseif ($st.Action -eq 'previous-install' -and [string]$config.previous.session -eq 'user') { 'user' } else { 'sys' }
+            $kind = if ($st.Action -in @('window-installer', 'window-apps', 'start-app', 'previous-open')) { 'user' } elseif ($st.Action -eq 'previous-install' -and [string]$config.previous.session -eq 'user') { 'user' } else { 'sys' }
             $limit = if ($kind -eq 'user' -and $st.Action -ne 'previous-install') { $windowSeconds } else { $quietSeconds }
             # a repair is tried on a damaged app: its program is taken away first, and the repair must put it back
             if ($st.Category -eq 'repair' -and $hasProgram) { [void](Invoke-Guest $machine $drive 'sys' 'damage' $st.Id '' 120) }

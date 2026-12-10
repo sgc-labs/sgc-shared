@@ -217,6 +217,35 @@ try {
         }
     }
 
+    Describe 'The update from a previous release the person opened' {
+        $repo = Join-Path $base 'upgrade-open'
+        $commit = New-LifecycleTestRepo $repo -PreviousOpen
+        $setup = New-TestInstaller $repo 'TestAppSetup.exe' 'the tested installer'
+        It 'opens the previous release in the person''s session before the update by the window, which removes what it left' {
+            $cfg = (New-LifecycleTestConfigText -Previous -PreviousOpen) | ConvertFrom-Json
+            (@(Get-LifecyclePlan $cfg | Select-Object -Skip 11 | ForEach-Object { $_.Id }) -join ' ') | Should Be '12-previous-install 13-previous-open 14-upgrade-window 15-remove-quiet 16-previous-install 17-upgrade-quiet 18-remove-apps'
+        }
+        It 'passes when the updates remove what the opened release left' {
+            $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup)
+            "$($rec.verdict) $($rec.upgrade)" | Should Be 'PASS pass'
+        }
+        It 'fails when an update leaves the previous release''s folder in a profile' {
+            $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break @{ '14-upgrade-window' = 'leftbehind' })
+            "$($rec.verdict) $($rec.upgrade)" | Should Be 'FAIL fail'
+            (Get-Step $rec 'VM11' '14-upgrade-window').why | Should Be 'the previous release left in a person''s profile: C:\Users\<you>\AppData\Local\TestApp'
+        }
+        It 'fails when the previous release was not running after it was opened' {
+            $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break @{ '13-previous-open' = 'unopened' })
+            $rec.upgrade | Should Be 'fail'
+            (Get-Step $rec 'VM11' '13-previous-open').why | Should Be 'the previous release was not running 20 s after it was opened'
+        }
+        It 'fails when opening the previous release left nothing to remove, so the removal is untested' {
+            $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break @{ '13-previous-open' = 'nothingleft' })
+            $rec.upgrade | Should Be 'fail'
+            (Get-Step $rec 'VM11' '13-previous-open').why | Should Be 'opening the previous release left no AppData\Local\TestApp, so the update''s removal of it is not tested'
+        }
+    }
+
     Describe 'The release gate' {
         $repo = Join-Path $base 'gate'
         $commit = New-LifecycleTestRepo $repo

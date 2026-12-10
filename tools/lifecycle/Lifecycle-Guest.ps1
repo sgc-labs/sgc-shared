@@ -11,7 +11,7 @@ it writes what it saw to <Run>\out\ as JSON (and the setup's own logs and pictur
   state             (as SYSTEM) everything of the app on the PC (what docs/audit/lifecycle.json says it owns), and any look it could not make; then ends the app's processes
   damage            (as SYSTEM) before a repair: ends the app and deletes its program (app.program), so the repair must put it back
   quiet-install, quiet-repair, quiet-remove, previous-install, reset   (as SYSTEM)
-  window-installer, window-apps, start-app, reset-user                  (in the signed-in person's session)
+  window-installer, window-apps, start-app, previous-open, reset-user   (in the signed-in person's session)
 
 Windows PowerShell 5.1 (what the VMs have).
 #>
@@ -104,6 +104,8 @@ function Get-State {
     foreach ($p in @(Get-Owns 'paths')) { if ($p -and (Test-Path -LiteralPath ([Environment]::ExpandEnvironmentVariables($p)))) { & $add 'path' $p } }
     $profiles = @(Get-ChildItem C:\Users -Directory -Force -ErrorAction SilentlyContinue -ErrorVariable ev | Where-Object { $_.Name -notin 'Public', 'Default', 'Default User', 'All Users' }); & $note 'profiles' $ev
     foreach ($u in $profiles) { foreach ($rel in @(Get-Owns 'userPaths')) { if ($rel -and (Test-Path -LiteralPath (Join-Path $u.FullName $rel))) { & $add 'userPath' (Join-Path $u.FullName $rel) } } }
+    # what the previous release leaves in a profile when it is opened, judged on its own after an update
+    $previousLeft = @(foreach ($u in $profiles) { foreach ($rel in @(Get-PreviousUserPaths)) { if (Test-Path -LiteralPath (Join-Path $u.FullName $rel)) { Join-Path $u.FullName $rel } } })
     foreach ($k in @(Get-Owns 'registry')) { if ($k -and (Test-Path -LiteralPath "Registry::$k")) { & $add 'registry' $k } }
     $sids = Get-UserSids
     foreach ($sid in $sids) { foreach ($k in @(Get-Owns 'userRegistry')) { if ($k -and (Test-Path -LiteralPath "Registry::HKEY_USERS\$sid\$k")) { & $add 'userRegistry' "HKU\$sid\$k" } } }
@@ -148,8 +150,13 @@ function Get-State {
     $program = if ($config.app.PSObject.Properties.Name -contains 'program' -and [string]$config.app.program) { [bool](Test-Path -LiteralPath ([string]$config.app.program)) } else { $null }
     [pscustomobject]@{
         computer = $env:COMPUTERNAME; time = (Get-Date).ToString('o'); items = $items.ToArray(); appsEntries = $apps; upgradeCodes = $codes
-        program = $program; stopped = $stopped; errors = $errors.ToArray()
+        program = $program; stopped = $stopped; errors = $errors.ToArray(); previousLeft = $previousLeft
     }
+}
+
+function Get-PreviousUserPaths {
+    if (-not ($config.PSObject.Properties.Name -contains 'previous') -or -not $config.previous -or -not ($config.previous.PSObject.Properties.Name -contains 'userPaths')) { return @() }
+    return @(@($config.previous.userPaths) | Where-Object { $_ } | ForEach-Object { [string]$_ })
 }
 
 function Get-BundleUninstall {
@@ -337,8 +344,23 @@ switch ($Action) {
         }
         'done'
     }
+    'previous-open' {
+        # the previous release opened as the person opens it (its shortcut), so it leaves in their profile what it leaves; then it is closed
+        $open = [string]$config.previous.open
+        $wait = if ($config.previous.PSObject.Properties.Name -contains 'openSeconds') { [int]$config.previous.openSeconds } else { 20 }
+        if (-not (Test-Path -LiteralPath $open)) { Save-Run @{ alive = $false; seconds = 0; error = "$open is not there" } }
+        else {
+            Start-Process -FilePath $open
+            Start-Sleep -Seconds $wait
+            $procs = @(Get-AppProcesses)
+            Save-Run @{ alive = [bool]$procs.Count; seconds = $wait; processes = @($procs | ForEach-Object { "$($_.Name)($($_.Id))" }) }
+            $procs | ForEach-Object { Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue }
+        }
+        'done'
+    }
     'reset' {
-        # Removes what an earlier failure left: the setup's own quiet removal, then every MSI product of the app's upgrade codes.
+        # Removes what an earlier failure left: the setup's own quiet removal, then every MSI product of the app's upgrade codes,
+        # then what the previous release left in a profile when it was opened (previous.userPaths; a throwaway test VM only, checked above).
         $did = @()
         $did += @(Stop-Setups | ForEach-Object { "ended $_" })
         @(Get-AppProcesses) | ForEach-Object { Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue; $did += "ended $($_.Name)" }
@@ -356,6 +378,12 @@ switch ($Action) {
             $pc = $e.id
             $r = Invoke-Waited "$env:SystemRoot\System32\msiexec.exe" "/x $pc /qn /norestart" $quietSeconds
             $did += "msiexec /x $pc ($($e.name) $($e.version)): exit $($r.exitCode)"
+        }
+        foreach ($u in @(Get-ChildItem C:\Users -Directory -Force -ErrorAction SilentlyContinue | Where-Object { $_.Name -notin 'Public', 'Default', 'Default User', 'All Users' })) {
+            foreach ($rel in @(Get-PreviousUserPaths)) {
+                $p = Join-Path $u.FullName $rel
+                if (Test-Path -LiteralPath $p) { try { Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction Stop; $did += "removed $p" } catch { $did += "could not remove $p`: $($_.Exception.Message)" } }
+            }
         }
         Save-Run @{ did = $did }
         'done'
