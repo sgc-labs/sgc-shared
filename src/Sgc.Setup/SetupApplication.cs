@@ -545,8 +545,10 @@ public sealed class SetupApplication : BootstrapperApplication
     }
 
     /// <summary>
-    /// The app's own files are in use (the app is open while it is updated or removed): Windows' Restart Manager closes it, as WiX's own window does in a quiet run
-    /// (IDOK), so no restart is needed. "Open" on the last page starts it again.
+    /// The app's own files are in use (the app is open while it is updated or removed). The window answers OK and closes nothing itself: an answer here cannot
+    /// end a copy in another session, nor any copy in a quiet run or a run as the system. Each app's MSI closes its own app before its files are replaced
+    /// (WiX's util:CloseApplication). What to answer to each files-in-use message is sgc-labs/sgc-shared#70.
+    /// "Open" on the last page starts the app again.
     /// </summary>
     protected override void OnExecuteFilesInUse(ExecuteFilesInUseEventArgs args)
     {
