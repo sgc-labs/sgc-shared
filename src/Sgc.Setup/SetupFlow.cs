@@ -195,7 +195,7 @@ public static class SetupFlow
     /// What the window answers when Windows Installer says that files it must replace or remove are in use. Burn hands the answer to Windows Installer as it is
     /// (WiX v7.0.1, <c>apply.cpp</c>, <c>MsiExecuteMessageHandler</c>). The window closes nothing and asks nothing: the app's MSI closes its own app itself, with
     /// WiX's <c>util:CloseApplication</c>, in every session and in every kind of run, quiet and as the system included, after this message (sent at
-    /// <c>InstallValidate</c>) and before files are replaced or removed (Puddle Jumper's MSI does; every app's MSI is to, <c>docs/decisions.md</c>, 11 Dec 2026). So to both messages the window answers Ignore, go on (Microsoft Learn, "Using Restart Manager with an External UI": to
+    /// <c>InstallValidate</c>) and before files are replaced or removed (one app's MSI does today; every app's MSI is to, <c>docs/decisions.md</c>, 11 Dec 2026). So to both messages the window answers Ignore, go on (Microsoft Learn, "Using Restart Manager with an External UI": to
     /// <c>INSTALLMESSAGE_RMFILESINUSE</c>, IDIGNORE goes on without Restart Manager closing anything, where IDOK would have Restart Manager close and later restart
     /// the programs holding the files; "Returning Values from an External User Interface Handler": to <c>INSTALLMESSAGE_FILESINUSE</c>, IDIGNORE goes on). Microsoft
     /// Learn says a restart is then needed; Windows Installer reports one only when a file is still in use when it is replaced, and the run then ends with 3010
