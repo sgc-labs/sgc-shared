@@ -272,10 +272,34 @@ try {
             $p = Join-Path $d 'a.log'
             [IO.File]::WriteAllText($p, "MSI (s) (A8:4C): RESTART MANAGER: Session opened.`r`nScheduling file 'C:\x.msi' for deletion during post-install cleanup (not post-reboot).`r`n", [Text.Encoding]::Unicode)
             Find-LifecycleInUseLine $p | Should Be ''
-            [IO.File]::WriteAllText($p, "MSI (s) (A8:4C): RESTART MANAGER: Successfully shut down all applications in the service's session that held files in use.`r`n", [Text.Encoding]::Unicode)
-            Find-LifecycleInUseLine $p | Should Match 'held files in use'
             [IO.File]::WriteAllText($p, "MSI (s) (A8:4C): RESTART MANAGER: Previously shut down applications have been restarted.`r`n", [Text.Encoding]::Unicode)
             Find-LifecycleInUseLine $p | Should Match 'have been restarted'
+        }
+        It 'passes over the line Windows Installer logs when told to go on with files in use, and still fails the ones that show a restart' {
+            # the text as sgc-labs/PuddleJumper#139 reports it, from a quiet update whose window told Windows Installer to go on (the
+            # prefix before it is made up, as are the other lines here)
+            $d = Join-Path $base 'open-logs'; New-Item -ItemType Directory -Force -Path $d | Out-Null
+            $p = Join-Path $d 'goon.log'
+            $goOn = 'MSI (s) (D4:5C) [10:41:07:012]: RESTART MANAGER: The user chose to go on with the installation, although a reboot will be required.'
+            [IO.File]::WriteAllText($p, "$goOn`r`n", [Text.Encoding]::Unicode)
+            Find-LifecycleInUseLine $p | Should Be ''
+            [IO.File]::WriteAllText($p, "$goOn`r`nMSI (s) (D4:5C) [10:41:09:100]: Info 1903.Scheduling reboot operation: Deleting file C:\Config.Msi\1a2b3c.rbf. Must reboot to complete operation.`r`n", [Text.Encoding]::Unicode)
+            Find-LifecycleInUseLine $p | Should Match 'Info 1903\.'
+            [IO.File]::WriteAllText($p, "$goOn`r`nProperty(S): ReplacedInUseFiles = 1`r`n", [Text.Encoding]::Unicode)
+            Find-LifecycleInUseLine $p | Should Match 'ReplacedInUseFiles'
+            # only that exact text: any other Restart Manager line about a reboot is still counted
+            [IO.File]::WriteAllText($p, "MSI (s) (D4:5C): RESTART MANAGER: Did detect that a critical application holds file[s] in use, so a reboot will be necessary.`r`n", [Text.Encoding]::Unicode)
+            Find-LifecycleInUseLine $p | Should Match 'reboot will be necessary'
+        }
+        It 'fails Restart Manager closing the app, as the IDOK answer did in the update with the window of 10 Dec 2026, a second closer beside the MSI''s' {
+            # the two lines exactly as that run's Windows Installer log has them (PJTEST, 0.9.0 to 0.9.1, sgc-labs/PuddleJumper#139):
+            # a run like it fails this judge on purpose
+            $d = Join-Path $base 'open-logs'; New-Item -ItemType Directory -Force -Path $d | Out-Null
+            $p = Join-Path $d 'rm.log'
+            [IO.File]::WriteAllText($p, "MSI (s) (00:70) [11:20:54:359]: RESTART MANAGER: Successfully shut down all applications in the service's session that held files in use.`r`n", [Text.Encoding]::Unicode)
+            Find-LifecycleInUseLine $p | Should Match 'held files in use'
+            [IO.File]::WriteAllText($p, "MSI (c) (38:F4) [11:20:54:360]: RESTART MANAGER: Successfully shut down all applications that held files in use.`r`n", [Text.Encoding]::Unicode)
+            Find-LifecycleInUseLine $p | Should Match 'held files in use'
         }
         It 'fails a job after which a copy opened before it is still running' {
             $rec = & $run @{ '27-upgrade-window' = 'stillopen' }
@@ -338,6 +362,11 @@ try {
         It 'fails when the previous release is gone after the cancel' {
             $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break @{ '37-cancel-update' = 'gone' })
             (Get-Step $rec 'VM11' '37-cancel-update').why | Should Be 'the previous release is not installed after the update was cancelled'
+        }
+        It 'fails when the update ended cancelled but the Apps list has the new release' {
+            $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break @{ '37-cancel-update' = 'newentry' })
+            (Get-Step $rec 'VM11' '37-cancel-update').why | Should Be 'the update was cancelled, but the Apps list has Test App 0.9.0'
+            $rec.upgrade | Should Be 'fail'
         }
         It 'refuses window.cancelUpdate without app.openBefore' {
             $bad = Join-Path $base 'cancel-bad'

@@ -30,7 +30,8 @@ installer must install comes from the version file committed at that commit. In 
 With app.openBefore the app is opened in the signed-in session (and with app.otherSession a second copy in session 0 as well)
 just before each job of phases G, H and I and left running. Such a job passes only when it ended with exactly 0 (3010 asks for
 a restart), every copy opened before it is gone afterwards, and the Windows Installer logs it wrote (<step>_*.log) say nothing
-of files in use or of a restart scheduled; and then as any other job.
+of a file still in use, a restart, or Restart Manager closing programs (docs/installer-lifecycle.md names the lines, and the one
+"go on" line passed over); and then as any other job.
 
 After every step the VM's state is taken: the Apps entries, the install and data folders, registry keys, Run values, the
 Package Cache, services, scheduled tasks, firewall rules, event sources, QoS policies, processes and the Windows Installer

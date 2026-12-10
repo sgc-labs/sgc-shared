@@ -153,15 +153,28 @@ function Test-LifecycleOtherSession($Config) {
     return [bool]((Test-LifecycleOpenBefore $Config) -and (Test-HasValue $Config.app 'otherSession') -and $Config.app.otherSession -eq $true)
 }
 
-# The lines of a Windows Installer log that say files were in use or a restart was scheduled (Microsoft Learn: Windows
-# Installer error messages 1603, 1902 and 1903; the Restart Manager's own lines; the ReplacedInUseFiles property). Lines that
-# only look alike are not counted: "Scheduling file ... for deletion during post-install cleanup (not post-reboot)",
-# MsiSystemRebootPending, REBOOT=ReallySuppress, the CheckRebootRequired custom action, "RESTART MANAGER: Session opened."
+# The lines of a Windows Installer log that say a file was still in use when it was replaced or removed, a restart was
+# scheduled, or Restart Manager closed or restarted programs (Microsoft Learn: Windows Installer error messages 1603, 1902 and
+# 1903; the Restart Manager's own lines; the ReplacedInUseFiles property). Restart Manager closing programs ("Successfully shut
+# down all applications ... that held files in use", seen in an update with the window on 10 Dec 2026, sgc-labs/PuddleJumper#139)
+# is a failure on purpose: it is the IDOK answer the setup window no longer gives, a second closer beside the MSI's own
+# (docs/decisions.md, 11 Dec 2026). Lines that only look alike are not counted: "Scheduling file ... for deletion during
+# post-install cleanup (not post-reboot)", MsiSystemRebootPending, REBOOT=ReallySuppress, the CheckRebootRequired custom action,
+# "RESTART MANAGER: Session opened." and "Session closed.".
 $script:InUsePatterns = @(
     'Info 1603\.', 'is being held in use',
     'Info 190[23]\.', 'Scheduling (reboot|restart) operation',
     'RESTART MANAGER: .*(held files in use|holds file\[s\] in use|reboot will be (required|necessary)|applications have been restarted)',
     'ReplacedInUseFiles'
+)
+# Lines the patterns above would count that belong to the designed path, passed over. Windows Installer logged this one when the
+# setup window told it to go on with files in use (an OK to the older files-in-use message, in a quiet update reported in
+# sgc-labs/PuddleJumper#139; its log was not kept), and the designed answer, IDIGNORE, means the same: go on, closing nothing
+# (Microsoft Learn, "Using Restart Manager with an External UI"). It records the answer to a message sent at InstallValidate,
+# before files are replaced (Microsoft Learn, "FilesInUse Dialog"), and only predicts a restart: the MSI's own step may still close the app first. Whether one was really needed shows in what is still failed: exit code 3010, Info 1903 or
+# 1902, ReplacedInUseFiles, a copy still running.
+$script:InUsePassOver = @(
+    'RESTART MANAGER: The user chose to go on with the installation, although a reboot will be required\.\s*$'
 )
 
 # A setup log as text: Windows Installer writes its verbose logs in UTF-16 with a byte order mark, Burn in UTF-8 or ANSI.
@@ -175,6 +188,7 @@ function Read-LifecycleLog([string]$Path) {
 # The first line of a log that says files were in use or a restart was scheduled, or ''.
 function Find-LifecycleInUseLine([string]$Path) {
     foreach ($line in ((Read-LifecycleLog $Path) -split "`r?`n")) {
+        if (@($script:InUsePassOver | Where-Object { $line -match $_ }).Count) { continue }
         foreach ($p in $script:InUsePatterns) {
             if ($line -match $p) { $t = $line.Trim(); if ($t.Length -gt 200) { $t = $t.Substring(0, 200) + '...' }; return $t }
         }

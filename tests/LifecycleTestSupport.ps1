@@ -56,7 +56,8 @@ function New-LifecycleTestConfigText([switch]$Previous, [switch]$PreviousOpen, [
 # open: on an opening, 'notopen' (the app was not running after it), 'noother' (no second copy ran in session 0); on the job after
 # it, 'stillopen' (the copy opened before it is still running), 'otherstillopen' (the second copy is), 'restart' (it ended with 3010), 'inuse' (its Windows Installer log
 # says a file was in use), 'scheduled' (its log says a restart was scheduled), 'nolog' (it left no Windows Installer log); on the
-# cancelled update, 'finished' (it finished before the cancel landed), 'gone' (the previous release is not installed after it).
+# cancelled update, 'finished' (it finished before the cancel landed), 'gone' (the previous release is not installed after it),
+# 'newentry' (it ended cancelled, but the Apps list has the new release).
 # Returns the record's path.
 function New-LifecycleTestEvidence {
     param(
@@ -140,6 +141,8 @@ function New-LifecycleTestEvidence {
                     # the update finished before the cancel landed: the new release is installed and the window ended with 0
                     if ($how -eq 'gone') { $state.upgradeCodes = @() }
                     if ($how -eq 'finished') { $act.exitCode = 0; $state.appsEntries = @([ordered]@{ name = 'Test App'; version = $committed.Version; bundle = $true; systemComponent = $false }) }
+                    # it ended cancelled with the previous release still there, but the new release stayed in the Apps list
+                    if ($how -eq 'newentry') { $state.appsEntries = @([ordered]@{ name = 'Test App'; version = $committed.Version; bundle = $true; systemComponent = $false }) }
                 }
                 if ($st.Open) {
                     if ($how -eq 'restart') { $act.exitCode = 3010 }

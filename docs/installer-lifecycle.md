@@ -41,9 +41,9 @@ Committed in each app that ships an installer (`"installer": true` in `docs/audi
 | `window.install`, `.repair`, `.update`, `.remove`, `.removeFromApps` | the buttons pressed in the setup window, in order, as `<AutomationId>=<regex of its name>` (`APrimary`, `ASecondary`, `ADanger`): what a person would press for that job, ending with the button that closes the window |
 | `window.cancelUpdate` | when set (it needs `app.openBefore` and `previous`), phase J: the buttons that start an update and cancel it while it runs, such as `["APrimary=^Update$", "working:ASecondary=^Cancel$", "APrimary=^Close$"]`. A rule that starts with `working:` is pressed only while the window's progress bar (`ABar`) is on show, so the Cancel lands in the middle of the job and not on the page before it |
 | `app.program`, `app.startSeconds` | the app's program, started after the first install; it must still be running after this many seconds (default 10). It is also what each repair must put back (see below) |
-| `app.openBefore` | `true`: phases G, H and I, where the app is open when each update, repair and removal starts (needs `app.program` and `owns.processPathPattern`) |
+| `app.openBefore` | `true`: phases G, H and I, where the app is open when each update, repair and removal starts (needs `app.program` and `owns.processPathPattern`, which must match the program's process name as well as its path: a copy left running after Windows Installer moved its file aside no longer matches by path) |
 | `app.otherSession` | `true`: before each of those jobs a second copy is also opened as SYSTEM, in session 0 (needs `app.openBefore`). This is another session, not a second signed-in person; an app that allows one copy per PC may close it at once, and then the opening fails |
-| `owns` | everything the app may put on a PC, all of which must be gone after a removal: `paths` (files and folders), `userPaths` (under each user profile), `registry`, `userRegistry` (under each user's hive), `runValuePattern` (Run values), `namePattern` (services, scheduled tasks, firewall rules, event sources, QoS policies, Apps entries), `processPathPattern` (running programs), `packageCachePattern` (the Package Cache), `upgradeCodes` (the MSI's Windows Installer upgrade codes) |
+| `owns` | everything the app may put on a PC, all of which must be gone after a removal: `paths` (files and folders), `userPaths` (under each user profile), `registry`, `userRegistry` (under each user's hive), `runValuePattern` (Run values), `namePattern` (services, scheduled tasks, firewall rules, event sources, QoS policies, Apps entries), `processPathPattern` (running programs, matched against each one's path and its process name, so it must match both), `packageCachePattern` (the Package Cache), `upgradeCodes` (the MSI's Windows Installer upgrade codes) |
 | `previous` | the last public release, when there is one: `version`, `kind` (`msi` or `exe`), `url` (https), `sha256`, `upgradeCode`, `session` (`sys` or `user`); and, when the previous release leaves things in a person's profile once it is opened that the update must remove, `open` (what the person opens, such as its Start menu shortcut), `openSeconds` (default 20) and `userPaths` (those things, under the profile) |
 | `sharing` | when the app sets up a sharing program of its own (phase F): `block` (that program's path; a firewall rule must block it before sharing is set up), `processPattern` (the app's process names), `rules` (the app's buttons that set sharing up, as in `window`), `endTitle` (a regular expression matching the title of the app's window once setting up ends, done or not), `doneTitle` (the part of it that means done), `close` (the AutomationId of the button that closes that window), `expect` (what setting up must have put on the PC, as `<kind>=<regex>`, such as `service=^MySharing$`), `services` (the sharing program's services, stopped and deleted when a phase starts clean) |
 | `windowSeconds`, `quietSeconds` | how long a window job and a quiet job may take (defaults 180 and 300) |
@@ -99,10 +99,17 @@ from a VM). A step passes only when:
   `app.otherSession`, in session 0 too);
 - after a job done with the app open: its exit code is exactly 0 (3010, a restart needed, fails); it was opened just
   before; none of the processes the openings recorded is still running; and it left a Windows Installer log
-  (`<step>_*.log`, which Burn writes beside its own) with no line about files in use or a restart: `Info 1603`,
-  `Info 1902`, `Info 1903`, "is being held in use", "Scheduling reboot operation", `ReplacedInUseFiles`, or a Restart
-  Manager line saying files are held in use or a restart will be needed. After an update, the version check above shows
-  the new release is the one installed;
+  (`<step>_*.log`, which Burn writes beside its own) with no line that shows a file still in use, a restart, or a second
+  closer: `Info 1603`, `Info 1902`, `Info 1903`, "is being held in use", "Scheduling reboot operation",
+  `ReplacedInUseFiles`, or a Restart Manager line saying it shut down programs that held files in use, that they were
+  restarted, that a program holds files in use, or that a reboot will be required or necessary. One line is passed over,
+  because it is the designed path: "RESTART MANAGER: The user chose to go on with the installation, although a reboot will
+  be required.", which Windows Installer logs when the setup window tells it to go on (`docs/decisions.md`, 11 Dec 2026). It
+  only predicts a restart; a real one still fails the job by its exit code (3010), `Info 1903` or `ReplacedInUseFiles`, and a
+  copy left running fails it as above. Restart Manager shutting programs down fails on purpose: it is a second closer beside
+  the MSI's own, which the setup window's answer no longer asks for, so a run made with the earlier answer (the update with
+  the window of 10 Dec 2026, sgc-labs/PuddleJumper#139) fails this judge. After an update, the version check above shows the
+  new release is the one installed;
 - after the cancelled update: its exit code is exactly 1602 (cancelled; 0 means it finished before the Cancel landed),
   every button of `window.cancelUpdate` was pressed, the previous release is still installed, and Windows' Apps list has no
   entry of the app at the new version.
@@ -116,9 +123,18 @@ The tests in `tests/Lifecycle.Tests.ps1` check the plan and the judge on made-up
 installer behaves; only a run in the VMs does. In particular, until an app's run has passed with them:
 
 - whether the app, open during an update, a repair or a removal, is closed and the job ends with 0 and no restart: this
-  depends on the app and on how its setup closes it (Windows Restart Manager, sgc-labs/sgc-shared#70);
+  depends on the app and on its MSI's own closing step (`docs/decisions.md`, 11 Dec 2026; sgc-labs/sgc-shared#70);
 - what the setup window does where Windows Installer reports files in use: the window answers by itself, and only a log of
   a real run shows which answer it gave;
+- the "go on" answer (IDIGNORE) itself: no kept log shows it yet. In particular, which lines Windows Installer then logs
+  (the one line passed over above is known only from sgc-labs/PuddleJumper#139, whose log was not kept, and came from an
+  OK to the older message), and whether a run that gets the Restart Manager message ends with 0 or with 3010, since
+  Microsoft Learn says a restart will be required after IDIGNORE. Any other Restart Manager line about held files or a
+  reboot fails the job until it is looked at;
+- in a major upgrade, that the open app is closed before its files are touched: in the kept quiet update of 10 Dec 2026
+  (sgc-labs/PuddleJumper#139) Windows Installer removed the previous release (`RemoveExistingProducts`), its program
+  included, before the MSI's closing step ran and found the app still running. The job still ended with 0 and no copy was
+  left, but the order is the app's MSI's to settle, and only a run shows it;
 - the second copy in session 0: whether the app's one-copy lock lets it run, and whether it is closed with the other. A
   second signed-in person (two people on one PC, each with the app open) is not tested: the VMs have one test account;
 - the cancelled update: whether the Cancel lands while the update runs (a fast update may finish first, and the step
