@@ -14,6 +14,7 @@ Set-StrictMode -Version 2.0
 $script:ToolName = 'Invoke-InstallerLifecycle'
 $script:RecordFormat = 1
 $script:GoodExit = @(0, 3010)
+$script:Cancelled = 1602   # ERROR_INSTALL_USEREXIT: the setup window's exit code when the person cancels (Sgc.Setup SetupFlow.Cancelled)
 
 # A file as committed at a commit, or $null. Lines joined with LF, trailing white space dropped, so both sides of a compare read it alike.
 function Get-LifecycleCommittedFile([string]$Root, [string]$Commit, [string]$Path) {
@@ -37,6 +38,16 @@ function Get-LifecycleCommittedConfig([string]$Root, [string]$Commit) {
             if ($null -eq $v -or $null -eq $v.Value -or -not @(@($v.Value) | Where-Object { [string]$_ -ne '' }).Count) { return "sharing in docs/audit/lifecycle.json at $Commit has no $k" }
         }
         if (-not ($config.app.PSObject.Properties.Name -contains 'program') -or -not [string]$config.app.program) { return "sharing in docs/audit/lifecycle.json at $Commit needs app.program, the app that sets it up" }
+    }
+    foreach ($k in @('openBefore', 'otherSession')) {
+        if (-not ((Test-HasValue $config.app $k) -and $config.app.$k -eq $true)) { continue }
+        # the app is opened by app.program and its copies are found by owns.processPathPattern: without them nothing would be open
+        if (-not (Test-HasValue $config.app 'program') -or -not [string]$config.app.program) { return "app.$k in docs/audit/lifecycle.json at $Commit needs app.program" }
+        if (-not (Test-HasValue $config.owns 'processPathPattern') -or -not [string]$config.owns.processPathPattern) { return "app.$k in docs/audit/lifecycle.json at $Commit needs owns.processPathPattern" }
+        if ($k -eq 'otherSession' -and -not ((Test-HasValue $config.app 'openBefore') -and $config.app.openBefore -eq $true)) { return "app.otherSession in docs/audit/lifecycle.json at $Commit needs app.openBefore" }
+    }
+    if ((Test-HasValue $config 'window') -and (Test-HasValue $config.window 'cancelUpdate') -and -not ((Test-LifecycleOpenBefore $config) -and (Test-HasValue $config 'previous') -and $config.previous)) {
+        return "window.cancelUpdate in docs/audit/lifecycle.json at $Commit needs app.openBefore and previous"
     }
     $vf = Get-LifecycleCommittedFile $Root $Commit ([string]$config.version.file)
     if ($null -eq $vf) { return "the version file $($config.version.file) is not committed at $Commit" }
@@ -64,9 +75,22 @@ function ConvertTo-LifecycleVersion([string]$Text) {
 # failure left (a "reset", recorded and not judged), so one failure does not spoil the routes after it.
 function Get-LifecyclePlan($Config) {
     $s = New-Object System.Collections.Generic.List[object]
+    $hasProgram = [bool]((Test-HasValue $Config 'app') -and (Test-HasValue $Config.app 'program') -and [string]$Config.app.program)
+    # Open: the step is done with the app running, opened by the step OpenedBy just before it. Damage: the app's program is
+    # deleted before the step (a repair), so the repair must put it back; never with the app open, whose program is in use.
     $add = {
-        param($phase, $name, $category, $action, $rules, $expect)
-        $s.Add([pscustomobject]@{ Id = ('{0:00}-{1}' -f ($s.Count + 1), $name); Phase = $phase; Name = $name; Category = $category; Action = $action; Rules = $rules; Expect = $expect })
+        param($phase, $name, $category, $action, $rules, $expect, $openedBy = '')
+        $s.Add([pscustomobject]@{
+                Id = ('{0:00}-{1}' -f ($s.Count + 1), $name); Phase = $phase; Name = $name; Category = $category; Action = $action; Rules = $rules; Expect = $expect
+                Open = [bool]$openedBy; OpenedBy = [string]$openedBy; Damage = ($category -eq 'repair' -and $hasProgram -and -not $openedBy -and $action -ne 'open-app')
+            })
+    }
+    # the app opened as the person opens it (the previous release's, with $which 'previous'), then the job done with it open;
+    # the opening is judged with the job it comes before
+    $withOpen = {
+        param($phase, $name, $category, $action, $rules, $expect, $which = '')
+        & $add $phase 'open-app' $category 'open-app' $which 'running'
+        & $add $phase $name $category $action $rules $expect $s[$s.Count - 1].Id
     }
     & $add 'A' 'copy' 'install' 'hash' '' 'hash'
     & $add 'A' 'clean-start' 'install' 'state' '' 'clean'
@@ -96,7 +120,92 @@ function Get-LifecyclePlan($Config) {
         & $add 'F' 'set-up-sharing' 'uninstall' 'set-up-sharing' '' 'shared'
         & $add 'F' 'remove-apps' 'uninstall' 'window-apps' 'removeFromApps' 'clean'
     }
+    if (Test-LifecycleOpenBefore $Config) {
+        # each job done with the app open, as a person leaves it open (sgc-labs/sgc-shared#71, sgc-labs/PuddleJumper#139): the
+        # setup must close it, with no files in use and no restart
+        & $add 'G' 'install-quiet' 'install' 'quiet-install' '' 'installed'
+        & $withOpen 'G' 'repair-window' 'repair' 'window-installer' 'repair' 'installed'
+        & $withOpen 'G' 'repair-quiet' 'repair' 'quiet-repair' '' 'installed'
+        & $withOpen 'G' 'remove-apps' 'uninstall' 'window-apps' 'removeFromApps' 'clean'
+        if (Test-HasValue $Config 'previous') {
+            & $add 'H' 'previous-install' 'upgrade' 'previous-install' '' 'previous'
+            & $withOpen 'H' 'upgrade-window' 'upgrade' 'window-installer' 'update' 'upgraded' 'previous'
+            & $withOpen 'H' 'remove-quiet' 'uninstall' 'quiet-remove' '' 'clean'
+            & $add 'I' 'previous-install' 'upgrade' 'previous-install' '' 'previous'
+            & $withOpen 'I' 'upgrade-quiet' 'upgrade' 'quiet-install' '' 'upgraded' 'previous'
+            & $withOpen 'I' 'remove-window' 'uninstall' 'window-installer' 'remove' 'clean'
+            if (Test-HasValue $Config.window 'cancelUpdate') {
+                # an update by the window cancelled while it runs (window.cancelUpdate): it ends cancelled and the previous release stays
+                & $add 'J' 'previous-install' 'upgrade' 'previous-install' '' 'previous'
+                & $withOpen 'J' 'cancel-update' 'upgrade' 'window-installer' 'cancelUpdate' 'cancelled' 'previous'
+            }
+        }
+    }
     return $s.ToArray()
+}
+
+# app.openBefore: the jobs are also done with the app open (phases G, H and I); app.otherSession: with a second copy open in
+# another session too. Both need app.program.
+function Test-LifecycleOpenBefore($Config) {
+    return [bool]((Test-HasValue $Config 'app') -and (Test-HasValue $Config.app 'program') -and [string]$Config.app.program -and (Test-HasValue $Config.app 'openBefore') -and $Config.app.openBefore -eq $true)
+}
+function Test-LifecycleOtherSession($Config) {
+    return [bool]((Test-LifecycleOpenBefore $Config) -and (Test-HasValue $Config.app 'otherSession') -and $Config.app.otherSession -eq $true)
+}
+
+# The lines of a Windows Installer log that say files were in use or a restart was scheduled (Microsoft Learn: Windows
+# Installer error messages 1603, 1902 and 1903; the Restart Manager's own lines; the ReplacedInUseFiles property). Lines that
+# only look alike are not counted: "Scheduling file ... for deletion during post-install cleanup (not post-reboot)",
+# MsiSystemRebootPending, REBOOT=ReallySuppress, the CheckRebootRequired custom action, "RESTART MANAGER: Session opened."
+$script:InUsePatterns = @(
+    'Info 1603\.', 'is being held in use',
+    'Info 190[23]\.', 'Scheduling (reboot|restart) operation',
+    'RESTART MANAGER: .*(held files in use|holds file\[s\] in use|reboot will be (required|necessary)|applications have been restarted)',
+    'ReplacedInUseFiles'
+)
+
+# A setup log as text: Windows Installer writes its verbose logs in UTF-16 with a byte order mark, Burn in UTF-8 or ANSI.
+function Read-LifecycleLog([string]$Path) {
+    $b = [IO.File]::ReadAllBytes($Path)
+    if ($b.Length -ge 2 -and $b[0] -eq 0xFF -and $b[1] -eq 0xFE) { return [Text.Encoding]::Unicode.GetString($b, 2, $b.Length - 2) }
+    if ($b.Length -ge 3 -and $b[0] -eq 0xEF -and $b[1] -eq 0xBB -and $b[2] -eq 0xBF) { return [Text.Encoding]::UTF8.GetString($b, 3, $b.Length - 3) }
+    return [Text.Encoding]::UTF8.GetString($b)
+}
+
+# The first line of a log that says files were in use or a restart was scheduled, or ''.
+function Find-LifecycleInUseLine([string]$Path) {
+    foreach ($line in ((Read-LifecycleLog $Path) -split "`r?`n")) {
+        foreach ($p in $script:InUsePatterns) {
+            if ($line -match $p) { $t = $line.Trim(); if ($t.Length -gt 200) { $t = $t.Substring(0, 200) + '...' }; return $t }
+        }
+    }
+    return ''
+}
+
+# The processes an opening step left running ("Name(Id)"), from its evidence.
+function Get-OpenedProcesses($Evidence) {
+    if ($null -eq $Evidence -or -not (Test-HasValue $Evidence 'processes')) { return @() }
+    return @(@($Evidence.processes) | Where-Object { $null -ne $_ -and [string]$_ -ne '' } | ForEach-Object { [string]$_ })
+}
+
+# What is wrong with a job done with the app open, or '': exit code 0 (3010 asks for a restart), every copy opened before it
+# gone after it, and the Windows Installer logs it wrote (<step>_*.log, beside the setup's own <step>.log) free of files in use
+# and of a scheduled restart.
+function Get-OpenStepProblem($Step, $Act, $State, $Config, [string]$VmDir) {
+    if ([string]$Act.exitCode -ne '0') { return "exit code $($Act.exitCode) with the app open, not 0" }
+    $was = @(Get-OpenedProcesses (Read-LifecycleJson (Join-Path $VmDir "$($Step.OpenedBy).run.json")))
+    if (Test-LifecycleOtherSession $Config) { $was += @(Get-OpenedProcesses (Read-LifecycleJson (Join-Path $VmDir "$($Step.OpenedBy).other.json"))) }
+    if (-not $was.Count) { return 'the app was not running before it, so it was not tried with the app open' }
+    $now = @(@($State.items) | Where-Object { $null -ne $_ -and [string]$_.kind -eq 'process' } | ForEach-Object { [string]$_.name })
+    $still = @($was | Where-Object { $now -contains $_ })
+    if ($still.Count) { return "the app was still running after it: $($still -join '; ')" }
+    $logs = @(Get-ChildItem -LiteralPath $VmDir -Filter "$($Step.Id)_*.log" -File -ErrorAction SilentlyContinue | Sort-Object Name)
+    if (-not $logs.Count) { return "it left no Windows Installer log ($($Step.Id)_*.log), so files in use were not checked" }
+    foreach ($l in $logs) {
+        $hit = Find-LifecycleInUseLine $l.FullName
+        if ($hit) { return "files in use or a restart, in $($l.Name): $hit" }
+    }
+    return ''
 }
 
 # The buttons a step's rules name: the app's own for setting up sharing (sharing.rules), the setup window's otherwise (window.<rules>).
@@ -179,7 +288,7 @@ function Get-LifecycleStepResult($Step, $Run, $Config, [string]$VmDir, [string]$
         if ([string]$act.computer -ne $Vm) { return (& $fail "ran on $($act.computer), not $Vm") }
     }
     $state = $null
-    if ($Step.Expect -ne 'hash' -and $Step.Expect -ne 'started') {
+    if ($Step.Expect -notin @('hash', 'started', 'running')) {
         $state = Read-LifecycleJson (Join-Path $VmDir "$($Step.Id).state.json")
         if ($null -eq $state) { return (& $fail 'no state was taken after it') }
         if ([string]$state.computer -ne $Vm) { return (& $fail "state taken on $($state.computer), not $Vm") }
@@ -188,14 +297,14 @@ function Get-LifecycleStepResult($Step, $Run, $Config, [string]$VmDir, [string]$
         if ($errs.Count) { return (& $fail ('the state could not be read in full: ' + ((@($errs | Select-Object -First 3)) -join '; '))) }
     }
     $hasProgram = (Test-HasValue $Config 'app') -and (Test-HasValue $Config.app 'program') -and [string]$Config.app.program
-    if ($Step.Category -eq 'repair' -and $hasProgram) {
+    if ((Test-HasValue $Step 'Damage') -and $Step.Damage -eq $true) {
         # a repair is judged on an app that was damaged first: the runner removes its program, the repair must put it back
         $dmg = Read-LifecycleJson (Join-Path $VmDir "$($Step.Id).damage.json")
         if ($null -eq $dmg) { return (& $fail 'the app was not damaged before the repair') }
         if ([string]$dmg.computer -ne $Vm) { return (& $fail "the damage was done on $($dmg.computer), not $Vm") }
         if ($dmg.removed -ne $true) { return (& $fail "the app's program could not be removed before the repair$(if ((Test-HasValue $dmg 'error') -and [string]$dmg.error) { ": $($dmg.error)" })") }
     }
-    if ($null -ne $act -and $Step.Action -notin @('hash', 'start-app', 'previous-open', 'set-up-sharing')) {
+    if ($null -ne $act -and $Step.Action -notin @('hash', 'start-app', 'previous-open', 'set-up-sharing', 'open-app')) {
         if ((Test-HasValue $act 'error') -and [string]$act.error) { return (& $fail ([string]$act.error)) }
         if ($act.timedOut -eq $true) {
             # the last page or message the window showed, when it stopped on one no rule presses
@@ -204,12 +313,20 @@ function Get-LifecycleStepResult($Step, $Run, $Config, [string]$VmDir, [string]$
             return (& $fail "did not end within $($act.seconds) s$on")
         }
         if (-not (Test-HasValue $act 'exitCode') -or [string]$act.exitCode -notmatch '^-?\d+$') { return (& $fail 'it gave no exit code') }
-        if ($script:GoodExit -notcontains [int]$act.exitCode) { return (& $fail "exit code $($act.exitCode)") }
+        if ($Step.Expect -eq 'cancelled') {
+            # Windows' code for a job the person cancelled (ERROR_INSTALL_USEREXIT); 0 means the update finished before the cancel
+            if ([int]$act.exitCode -ne $script:Cancelled) { return (& $fail "exit code $($act.exitCode), not $script:Cancelled (cancelled)") }
+        } elseif ($script:GoodExit -notcontains [int]$act.exitCode) { return (& $fail "exit code $($act.exitCode)") }
         if ($Step.Action -in @('window-installer', 'window-apps')) {
             # every button the rules name was pressed: a window that ended on its own before them did not do what the step asks
             $rules = @(Get-LifecycleStepRules $Config $Step)
             $pressed = @(@($(if (Test-HasValue $act 'pressed') { $act.pressed })) | Where-Object { $_ })
             if ($pressed.Count -lt $rules.Count) { return (& $fail "the window ended before its button $($rules[$pressed.Count]) was pressed") }
+        }
+        # (a cancelled update may end before the app was closed, or roll back after: what its window then offers is sgc-labs/sgc-shared#72)
+        if ((Test-HasValue $Step 'Open') -and $Step.Open -eq $true -and $Step.Expect -ne 'cancelled') {
+            $why = Get-OpenStepProblem $Step $act $state $Config $VmDir
+            if ($why) { return (& $fail $why) }
         }
     }
     $expected = ConvertTo-LifecycleVersion ([string]$Run.expectedVersion)
@@ -242,8 +359,26 @@ function Get-LifecycleStepResult($Step, $Run, $Config, [string]$VmDir, [string]$
         'started' {
             if ($act.alive -ne $true) { return (& $fail "the app was not running $($act.seconds) s after it was started (exit code $($act.exitCode))") }
         }
+        'running' {
+            # the app opened before a job and left running for it (and a second copy in another session, with app.otherSession)
+            if ((Test-HasValue $act 'error') -and [string]$act.error) { return (& $fail ([string]$act.error)) }
+            if ($act.alive -ne $true -or -not @(Get-OpenedProcesses $act).Count) { return (& $fail "the app was not running $($act.seconds) s after it was opened") }
+            if (Test-LifecycleOtherSession $Config) {
+                $other = Read-LifecycleJson (Join-Path $VmDir "$($Step.Id).other.json")
+                if ($null -eq $other) { return (& $fail 'no second copy was started in another session') }
+                if ([string]$other.computer -ne $Vm) { return (& $fail "the second copy was started on $($other.computer), not $Vm") }
+                if ((Test-HasValue $other 'error') -and [string]$other.error) { return (& $fail "the second copy in another session: $($other.error)") }
+                if ($other.alive -ne $true -or -not @(Get-OpenedProcesses $other).Count) { return (& $fail "the second copy in another session was not running $($other.seconds) s after it was started") }
+            }
+        }
         'previous' {
             if (-not (Test-UpgradeCodeRegistered $state ([string]$Config.previous.upgradeCode))) { return (& $fail 'the previous release is not installed after it') }
+        }
+        'cancelled' {
+            # the update was undone: the previous release is still installed, and the new one is not
+            if (-not (Test-UpgradeCodeRegistered $state ([string]$Config.previous.upgradeCode))) { return (& $fail 'the previous release is not installed after the update was cancelled') }
+            $new = @(Get-BundleEntry $state $Config | Where-Object { Test-LifecycleVersionMatch ([string]$_.version) ([string]$Run.expectedVersion) })
+            if ($new.Count) { return (& $fail "the update was cancelled, but the Apps list has $($Config.displayName) $($new[0].version)") }
         }
         'opened' {
             # the previous release ran as the person, and left in their profile what the update is then judged on removing
@@ -422,4 +557,4 @@ function Test-LifecycleRecord([string]$RecordPath, [string]$Root) {
     return $problems.ToArray()
 }
 
-Export-ModuleMember -Function Get-LifecyclePlan, Get-LifecycleStepRules,Get-LifecycleStepResult, Get-LifecycleOutcome, Write-LifecycleManifest, New-LifecycleRecord, Test-LifecycleRecord, Get-LifecycleCommittedConfig, Get-LifecycleCommittedFile, ConvertTo-LifecycleVersion, Get-LifecycleSha256
+Export-ModuleMember -Function Get-LifecyclePlan, Test-LifecycleOpenBefore, Test-LifecycleOtherSession, Find-LifecycleInUseLine, Get-LifecycleStepRules,Get-LifecycleStepResult, Get-LifecycleOutcome, Write-LifecycleManifest, New-LifecycleRecord, Test-LifecycleRecord, Get-LifecycleCommittedConfig, Get-LifecycleCommittedFile, ConvertTo-LifecycleVersion, Get-LifecycleSha256

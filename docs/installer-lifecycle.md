@@ -39,7 +39,10 @@ Committed in each app that ships an installer (`"installer": true` in `docs/audi
 | `vms` | the test VMs the release must pass in, by name from `tools/lifecycle/test-vms.json` |
 | `setupProcess` | a regular expression matching the setup program's process names (its window is found by them) |
 | `window.install`, `.repair`, `.update`, `.remove`, `.removeFromApps` | the buttons pressed in the setup window, in order, as `<AutomationId>=<regex of its name>` (`APrimary`, `ASecondary`, `ADanger`): what a person would press for that job, ending with the button that closes the window |
+| `window.cancelUpdate` | when set (it needs `app.openBefore` and `previous`), phase J: the buttons that start an update and cancel it while it runs, such as `["APrimary=^Update$", "working:ASecondary=^Cancel$", "APrimary=^Close$"]`. A rule that starts with `working:` is pressed only while the window's progress bar (`ABar`) is on show, so the Cancel lands in the middle of the job and not on the page before it |
 | `app.program`, `app.startSeconds` | the app's program, started after the first install; it must still be running after this many seconds (default 10). It is also what each repair must put back (see below) |
+| `app.openBefore` | `true`: phases G, H and I, where the app is open when each update, repair and removal starts (needs `app.program` and `owns.processPathPattern`) |
+| `app.otherSession` | `true`: before each of those jobs a second copy is also opened as SYSTEM, in session 0 (needs `app.openBefore`). This is another session, not a second signed-in person; an app that allows one copy per PC may close it at once, and then the opening fails |
 | `owns` | everything the app may put on a PC, all of which must be gone after a removal: `paths` (files and folders), `userPaths` (under each user profile), `registry`, `userRegistry` (under each user's hive), `runValuePattern` (Run values), `namePattern` (services, scheduled tasks, firewall rules, event sources, QoS policies, Apps entries), `processPathPattern` (running programs), `packageCachePattern` (the Package Cache), `upgradeCodes` (the MSI's Windows Installer upgrade codes) |
 | `previous` | the last public release, when there is one: `version`, `kind` (`msi` or `exe`), `url` (https), `sha256`, `upgradeCode`, `session` (`sys` or `user`); and, when the previous release leaves things in a person's profile once it is opened that the update must remove, `open` (what the person opens, such as its Start menu shortcut), `openSeconds` (default 20) and `userPaths` (those things, under the profile) |
 | `sharing` | when the app sets up a sharing program of its own (phase F): `block` (that program's path; a firewall rule must block it before sharing is set up), `processPattern` (the app's process names), `rules` (the app's buttons that set sharing up, as in `window`), `endTitle` (a regular expression matching the title of the app's window once setting up ends, done or not), `doneTitle` (the part of it that means done), `close` (the AutomationId of the button that closes that window), `expect` (what setting up must have put on the PC, as `<kind>=<regex>`, such as `service=^MySharing$`), `services` (the sharing program's services, stopped and deleted when a phase starts clean) |
@@ -58,6 +61,13 @@ failure, and anything of `previous.userPaths` in a profile) is removed first, re
 | D | install the previous release; open it as the signed-in person, then close it (only with `previous.open`); update it with the window; remove quietly (only with `previous`) |
 | E | install the previous release; update it quietly; remove from Windows' Apps list (only with `previous`) |
 | F | install quietly; set up sharing as a person does, by the app's own buttons (`sharing.rules`) in the signed-in person's session; remove from Windows' Apps list (only with `sharing`) |
+| G | install quietly; open the app, then repair with the window; open it, then repair quietly; open it, then remove from Windows' Apps list (only with `app.openBefore`) |
+| H | install the previous release; open it (by `previous.open` when set, otherwise `app.program`), then update with the window; open the app, then remove quietly (only with `app.openBefore` and `previous`) |
+| I | install the previous release; open it, then update quietly; open the app, then remove with the window (only with `app.openBefore` and `previous`) |
+| J | install the previous release; open it, then start an update with the window and cancel it while it runs (only with `window.cancelUpdate`) |
+
+"Open" is done as the signed-in person, who leaves the app running; with `app.otherSession` a second copy is then opened as
+SYSTEM in session 0. Each opening records the app's processes in its own session, by name and process id.
 
 Sharing is set up only once the VM has checked, as SYSTEM and just before, that an enabled Windows Firewall rule blocks
 `sharing.block` from sending anything (outbound, to any address, on any network, any protocol, every profile); without one
@@ -66,7 +76,8 @@ counts as something the app left). Sharing is never left on: the step ends the a
 `sharing.services` stopped and deleted.
 
 Before each repair (when `app.program` is set) the app is damaged: its processes are ended and `app.program` is deleted,
-so the repair has something to put back. After every step the VM's state is taken: the Apps entries, everything in `owns`,
+so the repair has something to put back. A repair done with the app open (phase G) is not damaged: the open app is what it
+meets. After every step the VM's state is taken: the Apps entries, everything in `owns`,
 the Windows Installer upgrade codes and their products, and the app's processes (which are then ended, so nothing shares
 from a VM). A step passes only when:
 
@@ -83,10 +94,36 @@ from a VM). A step passes only when:
 - after sharing is set up: the block was checked in that VM, every button of `sharing.rules` was pressed, the app's window
   title then matched `sharing.doneTitle`, and everything in `sharing.expect` is there (otherwise the removal of it would go
   untested);
-- after a removal: nothing in `owns` is left.
+- after a removal: nothing in `owns` is left;
+- after an opening: it read no error, and the app was running in that session `app.startSeconds` later (with
+  `app.otherSession`, in session 0 too);
+- after a job done with the app open: its exit code is exactly 0 (3010, a restart needed, fails); it was opened just
+  before; none of the processes the openings recorded is still running; and it left a Windows Installer log
+  (`<step>_*.log`, which Burn writes beside its own) with no line about files in use or a restart: `Info 1603`,
+  `Info 1902`, `Info 1903`, "is being held in use", "Scheduling reboot operation", `ReplacedInUseFiles`, or a Restart
+  Manager line saying files are held in use or a restart will be needed. After an update, the version check above shows
+  the new release is the one installed;
+- after the cancelled update: its exit code is exactly 1602 (cancelled; 0 means it finished before the Cancel landed),
+  every button of `window.cancelUpdate` was pressed, the previous release is still installed, and Windows' Apps list has no
+  entry of the app at the new version.
 
 The verdict is PASS only when every planned step passed in every configured VM: install, repair and uninstall pass, and
 upgrade passes (or is n/a when `lifecycle.json` has no `previous`). A step without evidence fails.
+
+### What only a VM run shows
+
+The tests in `tests/Lifecycle.Tests.ps1` check the plan and the judge on made-up evidence. They do not show that a real
+installer behaves; only a run in the VMs does. In particular, until an app's run has passed with them:
+
+- whether the app, open during an update, a repair or a removal, is closed and the job ends with 0 and no restart: this
+  depends on the app and on how its setup closes it (Windows Restart Manager, sgc-labs/sgc-shared#70);
+- what the setup window does where Windows Installer reports files in use: the window answers by itself, and only a log of
+  a real run shows which answer it gave;
+- the second copy in session 0: whether the app's one-copy lock lets it run, and whether it is closed with the other. A
+  second signed-in person (two people on one PC, each with the app open) is not tested: the VMs have one test account;
+- the cancelled update: whether the Cancel lands while the update runs (a fast update may finish first, and the step
+  fails), and what the window then says and offers (sgc-labs/sgc-shared#72);
+- that a process id recorded at an opening was not reused by another program of the app before the state was taken.
 
 ### What it does to a VM
 

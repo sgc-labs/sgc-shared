@@ -11,6 +11,8 @@ it writes what it saw to <Run>\out\ as JSON (and the setup's own logs and pictur
   state             (as SYSTEM) everything of the app on the PC (what docs/audit/lifecycle.json says it owns), and any look it could not make; then ends the app's processes
   damage            (as SYSTEM) before a repair: ends the app and deletes its program (app.program), so the repair must put it back
   sharing-guard     (as SYSTEM) whether a firewall rule blocks the sharing program (lifecycle.json sharing.block) from the internet
+  open-app          (the signed-in person's session) before a job done with the app open: opens it and leaves it running
+  open-other        (as SYSTEM) the same, a second copy in session 0 (lifecycle.json app.otherSession)
   quiet-install, quiet-repair, quiet-remove, previous-install, reset   (as SYSTEM)
   window-installer, window-apps, start-app, previous-open, set-up-sharing, reset-user   (in the signed-in person's session)
 
@@ -249,11 +251,16 @@ function Invoke-Window([string]$Exe, [string]$Arguments, [string[]]$RuleList, [i
                 }
                 if ($wc.ClassName -eq '#32770') { continue }   # a Windows message is noted, never answered: the step then ends by its time limit
                 # The rules are pressed in their order, one each: the next only once the one before it was pressed.
+                # A rule that starts with 'working:' waits for the job to be running: the setup window's progress bar (ABar) on show,
+                # so a Cancel lands in the middle of the job, not on the page before it, which has a Cancel too.
                 if ($next -lt $RuleList.Count) {
                     $r = $RuleList[$next]
+                    $working = $r.StartsWith('working:')
+                    if ($working) { $r = $r.Substring(8) }
                     $id, $re = $r -split '=', 2
                     $b = $btns | Where-Object { $_.Current.AutomationId -eq $id } | Select-Object -First 1
-                    if ($b -and $b.Current.IsEnabled -and $b.Current.Name -match $re) {
+                    $ready = -not $working -or @($all | Where-Object { $_.Current.AutomationId -eq 'ABar' -and -not $_.Current.IsOffscreen }).Count
+                    if ($b -and $ready -and $b.Current.IsEnabled -and $b.Current.Name -match $re) {
                         $next++; $pressed.Add("$id '$($b.Current.Name)'"); Start-Sleep -Milliseconds 500
                         $ip = $b.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern)
                         $ps = [PowerShell]::Create(); [void]$ps.AddScript({ param($i) $i.Invoke() }).AddArgument($ip); [void]$ps.BeginInvoke()
@@ -398,6 +405,27 @@ switch ($Action) {
             Save-Run (Invoke-Window ([string]$config.app.program) '' @($s.rules) $windowSeconds ([string]$s.processPattern) ([string]$s.endTitle) $close)
         }
         'done'
+    }
+    { $_ -in @('open-app', 'open-other') } {
+        # before a job done with the app open (app.openBefore): open-app (the person's session) opens it as the person does, the
+        # previous release by its shortcut (previous.open) when -Rules is 'previous'; open-other (as SYSTEM, app.otherSession) opens a
+        # second copy in session 0. Both leave it running and save what runs in their own session as "Name(Id)".
+        $target = if ($Action -eq 'open-app' -and $Rules -eq 'previous' -and $config.previous.PSObject.Properties.Name -contains 'open' -and [string]$config.previous.open) { [string]$config.previous.open } else { [string]$config.app.program }
+        $wait = if ($config.app.PSObject.Properties.Name -contains 'startSeconds') { [int]$config.app.startSeconds } else { 10 }
+        $session = (Get-Process -Id $PID).SessionId
+        $o = @{ target = $target; session = $session; seconds = 0; alive = $false; processes = @(); error = '' }
+        if (-not (Test-Path -LiteralPath $target)) { $o.error = "$target is not there" }
+        else {
+            try {
+                Start-Process -FilePath $target
+                Start-Sleep -Seconds $wait
+                $procs = @(Get-AppProcesses | Where-Object { $_.SessionId -eq $session })
+                $o.seconds = $wait; $o.alive = [bool]$procs.Count; $o.processes = @($procs | ForEach-Object { "$($_.Name)($($_.Id))" })
+            } catch { $o.error = $_.Exception.Message }
+        }
+        if ($Action -eq 'open-app') { Save-Run $o }
+        else { $o.computer = $env:COMPUTERNAME; $o.time = (Get-Date).ToString('o'); Save-Json "$Step.other.json" ([pscustomobject]$o) }
+        'opened'
     }
     'previous-open' {
         # the previous release opened as the person opens it (its shortcut), so it leaves in their profile what it leaves; then it is closed

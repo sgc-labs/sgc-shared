@@ -4,8 +4,10 @@
 # for tests\Lifecycle.Tests.ps1 and tests\Test-PushGate.ps1. Dot-source it after importing tools\SgcLifecycle.psm1. No VM is touched.
 
 # docs/audit/lifecycle.json for a stand-in app: two VMs, and a previous release when -Previous is given (-PreviousOpen: one the
-# person opens first, which leaves a folder in their profile). -Sharing: the app sets up sharing (the phase F test).
-function New-LifecycleTestConfigText([switch]$Previous, [switch]$PreviousOpen, [switch]$Sharing, [string[]]$Vms = @('VM11', 'VM10')) {
+# person opens first, which leaves a folder in their profile). -Sharing: the app sets up sharing (the phase F test). -OpenBefore:
+# the jobs are also done with the app open (phases G, H, I); -OtherSession: with a second copy open in session 0 as well;
+# -CancelUpdate: an update by the window cancelled while it runs (phase J).
+function New-LifecycleTestConfigText([switch]$Previous, [switch]$PreviousOpen, [switch]$Sharing, [switch]$OpenBefore, [switch]$OtherSession, [switch]$CancelUpdate, [string[]]$Vms = @('VM11', 'VM10')) {
     $c = [ordered]@{
         displayName = 'Test App'
         version = [ordered]@{ file = 'Directory.Build.props'; pattern = '<VersionPrefix>([^<]+)</VersionPrefix>' }
@@ -19,7 +21,13 @@ function New-LifecycleTestConfigText([switch]$Previous, [switch]$PreviousOpen, [
         app = [ordered]@{ program = 'C:\Program Files\Test App\TestApp.exe'; startSeconds = 5 }
         owns = [ordered]@{ paths = @('C:\Program Files\Test App'); namePattern = 'Test App'; upgradeCodes = @('{11111111-2222-3333-4444-555555555555}') }
     }
-    if ($Previous) { $c.previous = [ordered]@{ version = '0.8.0'; kind = 'msi'; url = 'https://example.invalid/TestApp-0.8.0.msi'; sha256 = ('AB' * 32); upgradeCode = '{99999999-8888-7777-6666-555555555555}'; session = 'sys' } }
+    if ($OpenBefore -or $OtherSession) {
+        $c.app.openBefore = $true
+        if ($OtherSession) { $c.app.otherSession = $true }
+        $c.owns.processPathPattern = 'Test App'
+    }
+    if ($CancelUpdate) { $c.window.cancelUpdate = @('APrimary=^Update$', 'working:ASecondary=^Cancel$', 'APrimary=^Close$') }
+    if ($Previous) { $c.previous =[ordered]@{ version = '0.8.0'; kind = 'msi'; url = 'https://example.invalid/TestApp-0.8.0.msi'; sha256 = ('AB' * 32); upgradeCode = '{99999999-8888-7777-6666-555555555555}'; session = 'sys' } }
     if ($PreviousOpen) {
         if (-not $c.Contains('previous')) { throw '-PreviousOpen needs -Previous' }
         $c.previous.open = 'C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Test App.lnk'
@@ -44,7 +52,12 @@ function New-LifecycleTestConfigText([switch]$Previous, [switch]$PreviousOpen, [
 # the VM had another SHA-256), 'leftbehind' (after an update, the previous release's folder is still in a profile), 'unopened'
 # (the previous release was not running after it was opened), 'nothingleft' (opening it left nothing in the profile), 'unguarded'
 # (no firewall rule was seen to block the sharing program, so it was not set up), 'failedsetup' (the app's window said setting up
-# sharing did not finish), 'noservice' (sharing was said to be set up but its service is not there). Returns the record's path.
+# sharing did not finish), 'noservice' (sharing was said to be set up but its service is not there). For the phases with the app
+# open: on an opening, 'notopen' (the app was not running after it), 'noother' (no second copy ran in session 0); on the job after
+# it, 'stillopen' (the copy opened before it is still running), 'otherstillopen' (the second copy is), 'restart' (it ended with 3010), 'inuse' (its Windows Installer log
+# says a file was in use), 'scheduled' (its log says a restart was scheduled), 'nolog' (it left no Windows Installer log); on the
+# cancelled update, 'finished' (it finished before the cancel landed), 'gone' (the previous release is not installed after it).
+# Returns the record's path.
 function New-LifecycleTestEvidence {
     param(
         [string]$ReportsDir, [string]$Root, [string]$Commit, [string]$InstallerPath,
@@ -61,7 +74,6 @@ function New-LifecycleTestEvidence {
     $save = { param($path, $obj) [IO.File]::WriteAllText($path, (($obj | ConvertTo-Json -Depth 8) + "`n"), $utf8) }
     $sha = Get-LifecycleSha256 $InstallerPath
     $hasPrev = $config.PSObject.Properties.Name -contains 'previous' -and $null -ne $config.previous
-    $hasProgram = $config.PSObject.Properties.Name -contains 'app' -and $config.app.PSObject.Properties.Name -contains 'program' -and [string]$config.app.program
     & $save (Join-Path $dir 'run.json') ([ordered]@{
             tool = 'Invoke-InstallerLifecycle'; commit = $Commit; config = $committed.Text; expectedVersion = $committed.Version
             installer = [ordered]@{ name = (Split-Path -Leaf $InstallerPath); sha256 = $sha }
@@ -83,7 +95,7 @@ function New-LifecycleTestEvidence {
                 'installed' { $state = [ordered]@{ computer = $vm; items = @([ordered]@{ kind = 'path'; name = 'C:\Program Files\Test App' }); appsEntries = @([ordered]@{ name = 'Test App'; version = $committed.Version; bundle = $true; systemComponent = $false }, [ordered]@{ name = 'Test App'; version = $committed.Version; bundle = $false; systemComponent = $true }); upgradeCodes = @(); program = $true; errors = @() } }
                 'upgraded' { $state = [ordered]@{ computer = $vm; items = @([ordered]@{ kind = 'path'; name = 'C:\Program Files\Test App' }); appsEntries = @([ordered]@{ name = 'Test App'; version = $committed.Version; bundle = $true; systemComponent = $false }); upgradeCodes = @(); program = $true; errors = @() } }
                 'shared' { $state = [ordered]@{ computer = $vm; items = @([ordered]@{ kind = 'path'; name = 'C:\Program Files\Test App' }, [ordered]@{ kind = 'service'; name = 'TestShare' }, [ordered]@{ kind = 'firewall'; name = 'Test App sharing' }); appsEntries = @(); upgradeCodes = @(); program = $true; errors = @() } }
-                { $_ -in @('previous', 'opened') } { $state = [ordered]@{ computer = $vm; items = @([ordered]@{ kind = 'upgradeCode'; name = [string]$config.previous.upgradeCode }); appsEntries = @(); upgradeCodes = @([ordered]@{ code = [string]$config.previous.upgradeCode; registered = $true; products = @('{77777777-0000-0000-0000-000000000000} 0.8.0') }); program = $false; errors = @() } }
+                { $_ -in @('previous', 'opened', 'cancelled') } { $state = [ordered]@{ computer = $vm; items = @([ordered]@{ kind = 'upgradeCode'; name = [string]$config.previous.upgradeCode }); appsEntries = @(); upgradeCodes = @([ordered]@{ code = [string]$config.previous.upgradeCode; registered = $true; products = @('{77777777-0000-0000-0000-000000000000} 0.8.0') }); program = $false; errors = @() } }
             }
             $opened = @(@($(if ($hasPrev -and $config.previous.PSObject.Properties.Name -contains 'userPaths') { $config.previous.userPaths })) | ForEach-Object { "C:\Users\<you>\$_" })
             if ($st.Expect -eq 'opened' -and $how -ne 'nothingleft') { $state.previousLeft = $opened }
@@ -91,7 +103,7 @@ function New-LifecycleTestEvidence {
             if ($how -eq 'stateerror') { $state.errors = @('services: Access is denied') }
             if ($how -eq 'twoentries') { $state.appsEntries = @($state.appsEntries) + @([ordered]@{ name = 'Test App'; version = '0.8.0'; bundle = $false; systemComponent = $false }) }
             if ($how -eq 'oldproduct') { $state.upgradeCodes = @([ordered]@{ code = [string]$config.previous.upgradeCode; registered = $true; products = @('{77777777-0000-0000-0000-000000000000} 0.8.0') }) }
-            if ($st.Category -eq 'repair' -and $hasProgram -and $how -ne 'undamaged') { & $save (Join-Path $vd "$($st.Id).damage.json") ([ordered]@{ computer = $vm; time = '2026-01-01T00:10:00.0000000+00:00'; program = [string]$config.app.program; removed = $true; error = $null }) }
+            if ($st.Damage -and $how -ne 'undamaged') { & $save (Join-Path $vd "$($st.Id).damage.json") ([ordered]@{ computer = $vm; time = '2026-01-01T00:10:00.0000000+00:00'; program = [string]$config.app.program; removed = $true; error = $null }) }
             if ($how -eq 'leftover') { $state.items = @([ordered]@{ kind = 'path'; name = 'C:\Program Files\Test App' }) }
             if ($how -eq 'version' -and @($state.appsEntries).Count) { $state.appsEntries[0].version = '0.0.1' }
             if ($st.Action -ne 'state') {
@@ -115,22 +127,54 @@ function New-LifecycleTestEvidence {
                     if ($how -eq 'noservice') { $state.items = @($state.items | Where-Object { $_.kind -ne 'service' }) }
                 }
                 if ($st.Action -eq 'previous-open') { $act = [ordered]@{ computer = $vm; step = $st.Id; action = 'previous-open'; alive = ($how -ne 'unopened'); seconds = 20; processes = @('TestApp(42)') } }
+                if ($st.Action -eq 'open-app') {
+                    # the app left running for the job after it, and with app.otherSession a second copy in session 0
+                    $open = $how -ne 'notopen'
+                    $act = [ordered]@{ computer = $vm; step = $st.Id; action = 'open-app'; target = [string]$config.app.program; session = 1; alive = $open; seconds = 5; processes = @($(if ($open) { "TestApp($(4200 + $st.Id.Substring(0, 2)))" })); error = '' }
+                    if ($config.app.PSObject.Properties.Name -contains 'otherSession' -and $config.app.otherSession -eq $true -and $how -ne 'noother') {
+                        & $save (Join-Path $vd "$($st.Id).other.json") ([ordered]@{ computer = $vm; time = '2026-01-01T00:15:00.0000000+00:00'; target = [string]$config.app.program; session = 0; alive = $true; seconds = 5; processes = @("TestApp($(5100 + $st.Id.Substring(0, 2)))"); error = '' })
+                    }
+                }
+                if ($st.Expect -eq 'cancelled') {
+                    $act.exitCode = 1602
+                    # the update finished before the cancel landed: the new release is installed and the window ended with 0
+                    if ($how -eq 'gone') { $state.upgradeCodes = @() }
+                    if ($how -eq 'finished') { $act.exitCode = 0; $state.appsEntries = @([ordered]@{ name = 'Test App'; version = $committed.Version; bundle = $true; systemComponent = $false }) }
+                }
+                if ($st.Open) {
+                    if ($how -eq 'restart') { $act.exitCode = 3010 }
+                    if ($how -eq 'stillopen') { $state.items = @($state.items) + @([ordered]@{ kind = 'process'; name = "TestApp($(4200 + $st.OpenedBy.Substring(0, 2)))" }) }
+                    if ($how -eq 'otherstillopen') { $state.items = @($state.items) + @([ordered]@{ kind = 'process'; name = "TestApp($(5100 + $st.OpenedBy.Substring(0, 2)))" }) }
+                    # the Windows Installer log Burn writes beside its own, in UTF-16 as Windows Installer does; the lines that only
+                    # look like files in use or a restart are there to be passed over
+                    $msiLog = @(
+                        '=== Verbose logging started: 1/1/2026  0:12:00  Build type: SHIP UNICODE 5.00.10011.00  Calling process: C:\Windows\system32\msiexec.exe ==='
+                        'MSI (s) (A8:4C) [00:12:01:000]: RESTART MANAGER: Session opened.'
+                        'MSI (s) (A8:4C) [00:12:01:010]: Scheduling file ''C:\ProgramData\Package Cache\TestApp.msi'' for deletion during post-install cleanup (not post-reboot).'
+                        'Property(S): MsiSystemRebootPending = 0'
+                        'Property(S): REBOOT = ReallySuppress'
+                        'MSI (s) (A8:4C) [00:12:02:000]: Doing action: Wix4CheckRebootRequired_X64'
+                    )
+                    if ($how -eq 'inuse') { $msiLog += 'MSI (s) (A8:4C) [00:12:01:500]: Info 1603. The file C:\Program Files\Test App\TestApp.exe is being held in use by the following process: Name: TestApp, Id: 4242, Window Title: ''Test App''.' }
+                    if ($how -eq 'scheduled') { $msiLog += 'MSI (s) (A8:4C) [00:12:01:600]: Info 1903.Scheduling reboot operation: Deleting file C:\Config.Msi\1a2b3c.rbf. Must reboot to complete operation.' }
+                    if ($how -ne 'nolog') { [IO.File]::WriteAllText((Join-Path $vd "$($st.Id)_000_TestApp.msi.log"), (($msiLog -join "`r`n") + "`r`n"), [Text.Encoding]::Unicode) }
+                }
                 & $save (Join-Path $vd "$($st.Id).run.json") $act
                 [IO.File]::WriteAllText((Join-Path $vd "$($st.Id).log"), "a setup log`r`n", $utf8)
             }
-            if ($st.Expect -notin @('hash', 'started')) { & $save (Join-Path $vd "$($st.Id).state.json") $state }
+            if ($st.Expect -notin @('hash', 'started', 'running')) { & $save (Join-Path $vd "$($st.Id).state.json") $state }
         }
     }
     return (New-LifecycleRecord $dir)
 }
 
 # A stand-in app repository with the gate's and the lifecycle config committed. Returns the commit.
-function New-LifecycleTestRepo([string]$Path, [string]$Version = '0.9.0', [switch]$Previous, [switch]$PreviousOpen, [switch]$Sharing) {
+function New-LifecycleTestRepo([string]$Path, [string]$Version = '0.9.0', [switch]$Previous, [switch]$PreviousOpen, [switch]$Sharing, [switch]$OpenBefore, [switch]$OtherSession, [switch]$CancelUpdate) {
     New-Item -ItemType Directory -Force -Path (Join-Path $Path 'docs\audit') | Out-Null
     & git -C $Path init -q -b main 2>$null
     foreach ($kv in @(@('user.name', 'Test'), @('user.email', 'lifecycle-test'), @('commit.gpgsign', 'false'), @('core.hooksPath', '.git/no-hooks'), @('core.autocrlf', 'false'))) { & git -C $Path config $kv[0] $kv[1] }
     [IO.File]::WriteAllText((Join-Path $Path 'Directory.Build.props'), "<Project>`n  <PropertyGroup>`n    <VersionPrefix>$Version</VersionPrefix>`n  </PropertyGroup>`n</Project>`n")
-    [IO.File]::WriteAllText((Join-Path $Path 'docs\audit\lifecycle.json'), (New-LifecycleTestConfigText -Previous:($Previous -or $PreviousOpen) -PreviousOpen:$PreviousOpen -Sharing:$Sharing))
+    [IO.File]::WriteAllText((Join-Path $Path 'docs\audit\lifecycle.json'), (New-LifecycleTestConfigText -Previous:($Previous -or $PreviousOpen) -PreviousOpen:$PreviousOpen -Sharing:$Sharing -OpenBefore:$OpenBefore -OtherSession:$OtherSession -CancelUpdate:$CancelUpdate))
     [IO.File]::WriteAllText((Join-Path $Path 'docs\audit\release-gate.json'), '{ "versionFiles": ["Directory.Build.props"], "versionLine": "<Version(Prefix|Suffix)?>", "installer": true }')
     [IO.File]::WriteAllText((Join-Path $Path '.gitignore'), "/docs/audit/reports/`n/*.exe`n")
     & git -C $Path add -A 2>$null

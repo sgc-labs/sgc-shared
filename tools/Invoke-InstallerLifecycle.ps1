@@ -18,6 +18,19 @@ installer must install comes from the version file committed at that commit. In 
   E  install the last public release; update it quietly; remove from Windows' Apps list           (when lifecycle.json has previous)
   F  install quietly; set up sharing with the app's own buttons, only once a firewall rule is seen to block the sharing program
      from the internet; remove from Windows' Apps list: nothing sharing put on the PC may stay       (when lifecycle.json has sharing)
+  G  install quietly; open the app, repair with the window; open it, repair quietly; open it, remove from Windows' Apps list
+                                                                                               (when lifecycle.json has app.openBefore)
+  H  install the last public release; open it, update with the window; open the app, remove quietly
+  I  install the last public release; open it, update quietly; open the app, remove with the window
+                                                                    (when lifecycle.json has app.openBefore and previous)
+  J  install the last public release; open it, start an update with the window and cancel it while it runs: it must end
+     with 1602 (cancelled), the last public release still installed and no Apps entry at the new version
+                                                                        (when lifecycle.json has window.cancelUpdate)
+
+With app.openBefore the app is opened in the signed-in session (and with app.otherSession a second copy in session 0 as well)
+just before each job of phases G, H and I and left running. Such a job passes only when it ended with exactly 0 (3010 asks for
+a restart), every copy opened before it is gone afterwards, and the Windows Installer logs it wrote (<step>_*.log) say nothing
+of files in use or of a restart scheduled; and then as any other job.
 
 After every step the VM's state is taken: the Apps entries, the install and data folders, registry keys, Run values, the
 Package Cache, services, scheduled tasks, firewall rules, event sources, QoS policies, processes and the Windows Installer
@@ -228,7 +241,7 @@ foreach ($name in $toRun) {
         if (-not (Test-Path -LiteralPath "$vmRun\out\prepare.json")) { throw 'it could not be prepared' }
         $prep = Get-Content -LiteralPath "$vmRun\out\prepare.json" -Raw -Encoding UTF8 | ConvertFrom-Json
         if ($prep.PSObject.Properties.Name -contains 'rebootTaskFound' -and $prep.rebootTaskFound -eq $false) { Say "  Warning: $name has no task $($machine.rebootTask) (tools/lifecycle/test-vms.json): nothing was turned off, so a reboot may cut the run short" }
-        $hasProgram = $config.PSObject.Properties.Name -contains 'app' -and $config.app.PSObject.Properties.Name -contains 'program' -and [string]$config.app.program
+        $otherSession = Test-LifecycleOtherSession $config
         $phase = ''
         foreach ($st in $plan) {
             if ($st.Phase -ne $phase) {
@@ -236,14 +249,17 @@ foreach ($name in $toRun) {
                 Reset-Vm $machine $drive "reset-$phase"
             }
             Say "  $($st.Id)"
-            $kind = if ($st.Action -in @('window-installer', 'window-apps', 'start-app', 'previous-open', 'set-up-sharing')) { 'user' } elseif ($st.Action -eq 'previous-install' -and [string]$config.previous.session -eq 'user') { 'user' } else { 'sys' }
-            $limit = if ($kind -eq 'user' -and $st.Action -ne 'previous-install') { $windowSeconds } else { $quietSeconds }
-            # a repair is tried on a damaged app: its program is taken away first, and the repair must put it back
-            if ($st.Category -eq 'repair' -and $hasProgram) { [void](Invoke-Guest $machine $drive 'sys' 'damage' $st.Id '' 120) }
+            $kind = if ($st.Action -in @('window-installer', 'window-apps', 'start-app', 'previous-open', 'set-up-sharing', 'open-app')) { 'user' } elseif ($st.Action -eq 'previous-install' -and [string]$config.previous.session -eq 'user') { 'user' } else { 'sys' }
+            $limit = if ($kind -eq 'user' -and $st.Action -notin @('previous-install', 'open-app')) { $windowSeconds } else { $quietSeconds }
+            # a repair is tried on a damaged app: its program is taken away first, and the repair must put it back (not with the app open)
+            if ($st.Damage -eq $true) { [void](Invoke-Guest $machine $drive 'sys' 'damage' $st.Id '' 120) }
             # sharing is set up only once a firewall rule is seen to block its program from the internet (the guest refuses otherwise)
             if ($st.Action -eq 'set-up-sharing') { [void](Invoke-Guest $machine $drive 'sys' 'sharing-guard' $st.Id '' 120) }
             if ($st.Action -ne 'state') { [void](Invoke-Guest $machine $drive $kind $st.Action $st.Id $st.Rules $limit) }
-            if ($st.Expect -notin @('hash', 'started')) { [void](Invoke-Guest $machine $drive 'sys' 'state' $st.Id '' 120) }
+            # the second copy, in session 0, opened with the first and left running for the job after it
+            if ($st.Action -eq 'open-app' -and $otherSession) { [void](Invoke-Guest $machine $drive 'sys' 'open-other' $st.Id '' $quietSeconds) }
+            # no state after an opening: taking a state ends the app's processes, and the job after it is to find them running
+            if ($st.Expect -notin @('hash', 'started', 'running')) { [void](Invoke-Guest $machine $drive 'sys' 'state' $st.Id '' 120) }
         }
         Reset-Vm $machine $drive 'reset-end'
     } catch {

@@ -246,6 +246,139 @@ try {
         }
     }
 
+    Describe 'Each job done with the app open' {
+        $repo = Join-Path $base 'open-before'
+        $commit = New-LifecycleTestRepo $repo -Previous -OpenBefore
+        $setup = New-TestInstaller $repo 'TestAppSetup.exe' 'the tested installer'
+        $run = { param($break) Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break $break) }
+        It 'opens the app before each repair, update and removal, and does not damage it for a repair while it is open' {
+            $cfg = (New-LifecycleTestConfigText -Previous -OpenBefore) | ConvertFrom-Json
+            $plan = @(Get-LifecyclePlan $cfg)
+            (@($plan | Select-Object -Skip 17 | ForEach-Object { $_.Id }) -join ' ') | Should Be '18-install-quiet 19-open-app 20-repair-window 21-open-app 22-repair-quiet 23-open-app 24-remove-apps 25-previous-install 26-open-app 27-upgrade-window 28-open-app 29-remove-quiet 30-previous-install 31-open-app 32-upgrade-quiet 33-open-app 34-remove-window'
+            (@($plan | Where-Object { $_.Open } | ForEach-Object { "$($_.Id)<$($_.OpenedBy)" }) -join ' ') | Should Be '20-repair-window<19-open-app 22-repair-quiet<21-open-app 24-remove-apps<23-open-app 27-upgrade-window<26-open-app 29-remove-quiet<28-open-app 32-upgrade-quiet<31-open-app 34-remove-window<33-open-app'
+            (@($plan | Where-Object { $_.Damage } | ForEach-Object { $_.Id }) -join ' ') | Should Be '05-repair-window 08-repair-quiet'
+            (@($plan | Where-Object { $_.Action -eq 'open-app' } | ForEach-Object { "$($_.Category):$($_.Rules)" }) -join ' ') | Should Be 'repair: repair: uninstall: upgrade:previous uninstall: upgrade:previous uninstall:'
+        }
+        It 'adds nothing when the config does not ask for it' {
+            @(Get-LifecyclePlan ((New-LifecycleTestConfigText -Previous) | ConvertFrom-Json)).Count | Should Be 17
+        }
+        It 'passes when every copy was closed, with exit code 0, and no file was in use' {
+            $rec = & $run @{}
+            "$($rec.verdict) $($rec.install) $($rec.repair) $($rec.upgrade) $($rec.uninstall)" | Should Be 'PASS pass pass pass pass'
+            @($rec.steps).Count | Should Be 68
+        }
+        It 'reads the Windows Installer log in UTF-16 and passes over the lines that only look like files in use' {
+            $d = Join-Path $base 'open-logs'; New-Item -ItemType Directory -Force -Path $d | Out-Null
+            $p = Join-Path $d 'a.log'
+            [IO.File]::WriteAllText($p, "MSI (s) (A8:4C): RESTART MANAGER: Session opened.`r`nScheduling file 'C:\x.msi' for deletion during post-install cleanup (not post-reboot).`r`n", [Text.Encoding]::Unicode)
+            Find-LifecycleInUseLine $p | Should Be ''
+            [IO.File]::WriteAllText($p, "MSI (s) (A8:4C): RESTART MANAGER: Successfully shut down all applications in the service's session that held files in use.`r`n", [Text.Encoding]::Unicode)
+            Find-LifecycleInUseLine $p | Should Match 'held files in use'
+            [IO.File]::WriteAllText($p, "MSI (s) (A8:4C): RESTART MANAGER: Previously shut down applications have been restarted.`r`n", [Text.Encoding]::Unicode)
+            Find-LifecycleInUseLine $p | Should Match 'have been restarted'
+        }
+        It 'fails a job after which a copy opened before it is still running' {
+            $rec = & $run @{ '27-upgrade-window' = 'stillopen' }
+            "$($rec.verdict) $($rec.upgrade)" | Should Be 'FAIL fail'
+            (Get-Step $rec 'VM11' '27-upgrade-window').why | Should Be 'the app was still running after it: TestApp(4226)'
+        }
+        It 'fails a job with the app open that asks for a restart' {
+            $rec = & $run @{ '22-repair-quiet' = 'restart' }
+            (Get-Step $rec 'VM10' '22-repair-quiet').why | Should Be 'exit code 3010 with the app open, not 0'
+            $rec.repair | Should Be 'fail'
+        }
+        It 'fails a job whose Windows Installer log says a file was in use' {
+            $rec = & $run @{ '24-remove-apps' = 'inuse' }
+            "$($rec.verdict) $($rec.uninstall)" | Should Be 'FAIL fail'
+            (Get-Step $rec 'VM11' '24-remove-apps').why | Should Match '^files in use or a restart, in 24-remove-apps_000_TestApp\.msi\.log: .*Info 1603\. The file C:\\Program Files\\Test App\\TestApp\.exe is being held in use'
+        }
+        It 'fails a job whose Windows Installer log says a restart was scheduled' {
+            $rec = & $run @{ '32-upgrade-quiet' = 'scheduled' }
+            (Get-Step $rec 'VM11' '32-upgrade-quiet').why | Should Match 'Info 1903\.Scheduling reboot operation'
+        }
+        It 'fails a job that left no Windows Installer log, so files in use were not checked' {
+            $rec = & $run @{ '34-remove-window' = 'nolog' }
+            (Get-Step $rec 'VM11' '34-remove-window').why | Should Be 'it left no Windows Installer log (34-remove-window_*.log), so files in use were not checked'
+        }
+        It 'fails the opening, and the job after it, when the app was not running' {
+            $rec = & $run @{ '19-open-app' = 'notopen' }
+            (Get-Step $rec 'VM11' '19-open-app').why | Should Be 'the app was not running 5 s after it was opened'
+            (Get-Step $rec 'VM11' '20-repair-window').why | Should Be 'the app was not running before it, so it was not tried with the app open'
+            $rec.repair | Should Be 'fail'
+        }
+        It 'refuses app.openBefore without the pattern its copies are found by' {
+            $bad = Join-Path $base 'open-bad'
+            [void](New-LifecycleTestRepo $bad -OpenBefore)
+            $c = Get-Content -LiteralPath (Join-Path $bad 'docs\audit\lifecycle.json') -Raw | ConvertFrom-Json
+            $c.owns.PSObject.Properties.Remove('processPathPattern')
+            [IO.File]::WriteAllText((Join-Path $bad 'docs\audit\lifecycle.json'), ($c | ConvertTo-Json -Depth 6))
+            & git -C $bad commit -q -a -m 'fix: no pattern' 2>$null
+            (Get-LifecycleCommittedConfig $bad (@(& git -C $bad rev-parse HEAD)[0].Trim())) | Should Match 'app\.openBefore in docs/audit/lifecycle\.json at [0-9a-f]+ needs owns\.processPathPattern'
+        }
+    }
+
+    Describe 'An update cancelled while it runs, with the previous release open' {
+        $repo = Join-Path $base 'cancel-update'
+        $commit = New-LifecycleTestRepo $repo -Previous -OpenBefore -CancelUpdate
+        $setup = New-TestInstaller $repo 'TestAppSetup.exe' 'the tested installer'
+        It 'installs the previous release, opens it, and cancels the update by the window' {
+            $cfg = (New-LifecycleTestConfigText -Previous -OpenBefore -CancelUpdate) | ConvertFrom-Json
+            (@(Get-LifecyclePlan $cfg | Select-Object -Skip 34 | ForEach-Object { "$($_.Id):$($_.Expect)" }) -join ' ') | Should Be '35-previous-install:previous 36-open-app:running 37-cancel-update:cancelled'
+            (@(Get-LifecycleStepRules $cfg (@(Get-LifecyclePlan $cfg)[36])) -join ' ') | Should Be 'APrimary=^Update$ working:ASecondary=^Cancel$ APrimary=^Close$'
+        }
+        It 'passes when it ended cancelled and the previous release is still installed' {
+            $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup)
+            "$($rec.verdict) $($rec.upgrade)" | Should Be 'PASS pass'
+        }
+        It 'fails when the update finished before the cancel' {
+            $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break @{ '37-cancel-update' = 'finished' })
+            (Get-Step $rec 'VM11' '37-cancel-update').why | Should Be 'exit code 0, not 1602 (cancelled)'
+            $rec.upgrade | Should Be 'fail'
+        }
+        It 'fails when the previous release is gone after the cancel' {
+            $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break @{ '37-cancel-update' = 'gone' })
+            (Get-Step $rec 'VM11' '37-cancel-update').why | Should Be 'the previous release is not installed after the update was cancelled'
+        }
+        It 'refuses window.cancelUpdate without app.openBefore' {
+            $bad = Join-Path $base 'cancel-bad'
+            [void](New-LifecycleTestRepo $bad -Previous -OpenBefore -CancelUpdate)
+            $c = Get-Content -LiteralPath (Join-Path $bad 'docs\audit\lifecycle.json') -Raw | ConvertFrom-Json
+            $c.app.PSObject.Properties.Remove('openBefore')
+            [IO.File]::WriteAllText((Join-Path $bad 'docs\audit\lifecycle.json'), ($c | ConvertTo-Json -Depth 6))
+            & git -C $bad commit -q -a -m 'fix: no openBefore' 2>$null
+            (Get-LifecycleCommittedConfig $bad (@(& git -C $bad rev-parse HEAD)[0].Trim())) | Should Match 'window\.cancelUpdate in docs/audit/lifecycle\.json at [0-9a-f]+ needs app\.openBefore and previous'
+        }
+    }
+
+    Describe 'Each job done with a second copy open in another session' {
+        $repo = Join-Path $base 'open-other'
+        $commit = New-LifecycleTestRepo $repo -OtherSession
+        $setup = New-TestInstaller $repo 'TestAppSetup.exe' 'the tested installer'
+        It 'passes when both copies were closed' {
+            $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup)
+            $rec.verdict | Should Be 'PASS'
+        }
+        It 'fails the opening when the second copy did not run' {
+            $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break @{ '15-open-app' = 'noother' })
+            (Get-Step $rec 'VM10' '15-open-app').why | Should Be 'no second copy was started in another session'
+        }
+        It 'fails a job after which the second copy is still running' {
+            $cfg = (New-LifecycleTestConfigText -OtherSession) | ConvertFrom-Json
+            "$((@(Get-LifecyclePlan $cfg)[15]).Id)<$((@(Get-LifecyclePlan $cfg)[15]).OpenedBy)" | Should Be '16-repair-quiet<15-open-app'
+            $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break @{ '16-repair-quiet' = 'otherstillopen' })
+            (Get-Step $rec 'VM11' '16-repair-quiet').why | Should Be 'the app was still running after it: TestApp(5115)'
+        }
+        It 'refuses app.otherSession without app.openBefore' {
+            $bad = Join-Path $base 'other-bad'
+            [void](New-LifecycleTestRepo $bad -OtherSession)
+            $c = Get-Content -LiteralPath (Join-Path $bad 'docs\audit\lifecycle.json') -Raw | ConvertFrom-Json
+            $c.app.PSObject.Properties.Remove('openBefore')
+            [IO.File]::WriteAllText((Join-Path $bad 'docs\audit\lifecycle.json'), ($c | ConvertTo-Json -Depth 6))
+            & git -C $bad commit -q -a -m 'fix: no openBefore' 2>$null
+            (Get-LifecycleCommittedConfig $bad (@(& git -C $bad rev-parse HEAD)[0].Trim())) | Should Match 'app\.otherSession in docs/audit/lifecycle\.json at [0-9a-f]+ needs app\.openBefore'
+        }
+    }
+
     Describe 'Sharing set up, then the app removed from the Apps list' {
         $repo = Join-Path $base 'sharing'
         $commit = New-LifecycleTestRepo $repo -Sharing
