@@ -205,8 +205,8 @@ public sealed class SetupFlowTests
     /// After Cancel, Cancel, so a press during the run still stops it here.
     /// </summary>
     [Theory]
-    [InlineData(FilesInUseType.Msi)]   // INSTALLMESSAGE_FILESINUSE, the one Puddle Jumper's runs have shown
-    [InlineData(FilesInUseType.MsiRm)]   // INSTALLMESSAGE_RMFILESINUSE
+    [InlineData(FilesInUseType.Msi)]   // INSTALLMESSAGE_FILESINUSE, seen in Puddle Jumper's quiet runs
+    [InlineData(FilesInUseType.MsiRm)]   // INSTALLMESSAGE_RMFILESINUSE, seen in its update with the window
     [InlineData(FilesInUseType.Netfx)]   // no package of the family sends it
     public void FilesInUseAreAnsweredGoOnOrCancelAfterCancel(FilesInUseType source)
     {
