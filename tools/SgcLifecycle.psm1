@@ -170,11 +170,14 @@ $script:InUsePatterns = @(
 # Lines the patterns above would count that belong to the designed path, passed over. Windows Installer logged this one when the
 # setup window told it to go on with files in use (an OK to the older files-in-use message, in a quiet update reported in
 # sgc-labs/PuddleJumper#139; its log was not kept), and the designed answer, IDIGNORE, means the same: go on, closing nothing
-# (Microsoft Learn, "Using Restart Manager with an External UI"). It records the answer to a message sent at InstallValidate,
-# before files are replaced (Microsoft Learn, "FilesInUse Dialog"), and only predicts a restart: the MSI's own step may still close the app first. Whether one was really needed shows in what is still failed: exit code 3010, Info 1903 or
-# 1902, ReplacedInUseFiles, a copy still running.
+# (Microsoft Learn, "Using Restart Manager with an External UI"). It records the answer to a message sent at InstallValidate
+# (Microsoft Learn, "FilesInUse Dialog"), and it only predicts a restart: the MSI's own closing step comes later and may still
+# close the app (in a major upgrade, after the previous release's files were removed; docs/decisions.md, 11 Dec 2026). Whether a
+# restart was really needed shows in what is still failed: exit code 3010, Info 1902 or 1903, ReplacedInUseFiles, a copy still
+# running. Matched case-sensitively against the whole line, with Windows Installer's prefix as the kept logs of 10 Dec 2026 have it
+# ("MSI (s) (00:70) [11:20:54:359]: RESTART MANAGER: ..."), so a line that only ends with this text is still judged.
 $script:InUsePassOver = @(
-    'RESTART MANAGER: The user chose to go on with the installation, although a reboot will be required\.\s*$'
+    '^MSI \([sc]\) \([^)]*\) \[[^\]]*\]: RESTART MANAGER: The user chose to go on with the installation, although a reboot will be required\.\s*$'
 )
 
 # A setup log as text: Windows Installer writes its verbose logs in UTF-16 with a byte order mark, Burn in UTF-8 or ANSI.
@@ -188,7 +191,7 @@ function Read-LifecycleLog([string]$Path) {
 # The first line of a log that says files were in use or a restart was scheduled, or ''.
 function Find-LifecycleInUseLine([string]$Path) {
     foreach ($line in ((Read-LifecycleLog $Path) -split "`r?`n")) {
-        if (@($script:InUsePassOver | Where-Object { $line -match $_ }).Count) { continue }
+        if (@($script:InUsePassOver | Where-Object { $line -cmatch $_ }).Count) { continue }
         foreach ($p in $script:InUsePatterns) {
             if ($line -match $p) { $t = $line.Trim(); if ($t.Length -gt 200) { $t = $t.Substring(0, 200) + '...' }; return $t }
         }

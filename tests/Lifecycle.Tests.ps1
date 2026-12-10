@@ -291,6 +291,23 @@ try {
             [IO.File]::WriteAllText($p, "MSI (s) (D4:5C): RESTART MANAGER: Did detect that a critical application holds file[s] in use, so a reboot will be necessary.`r`n", [Text.Encoding]::Unicode)
             Find-LifecycleInUseLine $p | Should Match 'reboot will be necessary'
         }
+        It 'still fails a line that only ends with the go-on text, or has it in another case' {
+            # the pass-over is matched against the whole line and its case, so a line that counts keeps counting whatever follows it
+            $d = Join-Path $base 'open-logs'; New-Item -ItemType Directory -Force -Path $d | Out-Null
+            $p = Join-Path $d 'goon-tail.log'
+            $tail = 'RESTART MANAGER: The user chose to go on with the installation, although a reboot will be required.'
+            $cases = @(
+                @("MSI (s) (D4:5C) [10:41:09:100]: Info 1903.Scheduling reboot operation: Deleting file x. $tail", 'Info 1903\.'),
+                @("MSI (s) (D4:5C) [10:41:09:100]: Info 1603.The file x is being held in use. $tail", 'Info 1603\.'),
+                @("MSI (s) (00:70) [11:20:54:359]: RESTART MANAGER: Successfully shut down all applications that held files in use. $tail", 'held files in use'),
+                @("$tail", 'reboot will be required'),
+                @("MSI (s) (D4:5C) [10:41:07:012]: restart manager: the user chose to go on with the installation, although a reboot will be required.", 'reboot will be required')
+            )
+            foreach ($c in $cases) {
+                [IO.File]::WriteAllText($p, "$($c[0])`r`n", [Text.Encoding]::Unicode)
+                Find-LifecycleInUseLine $p | Should Match $c[1]
+            }
+        }
         It 'fails Restart Manager closing the app, as the IDOK answer did in the update with the window of 10 Dec 2026, a second closer beside the MSI''s' {
             # the two lines exactly as that run's Windows Installer log has them (PJTEST, 0.9.0 to 0.9.1, sgc-labs/PuddleJumper#139):
             # a run like it fails this judge on purpose
