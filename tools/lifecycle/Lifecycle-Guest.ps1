@@ -10,8 +10,9 @@ it writes what it saw to <Run>\out\ as JSON (and the setup's own logs and pictur
   hash              (as SYSTEM) the SHA-256 of the installer, and of the previous release, as copied into the VM
   state             (as SYSTEM) everything of the app on the PC (what docs/audit/lifecycle.json says it owns), and any look it could not make; then ends the app's processes
   damage            (as SYSTEM) before a repair: ends the app and deletes its program (app.program), so the repair must put it back
+  sharing-guard     (as SYSTEM) whether a firewall rule blocks the sharing program (lifecycle.json sharing.block) from the internet
   quiet-install, quiet-repair, quiet-remove, previous-install, reset   (as SYSTEM)
-  window-installer, window-apps, start-app, previous-open, reset-user   (in the signed-in person's session)
+  window-installer, window-apps, start-app, previous-open, set-up-sharing, reset-user   (in the signed-in person's session)
 
 Windows PowerShell 5.1 (what the VMs have).
 #>
@@ -190,7 +191,9 @@ function Save-Run([hashtable]$Extra) {
 
 # The window driver (the person's session): presses the setup window's buttons by rule ('AutomationId=regex', once each), notes
 # each new page and every Windows message it shows, and takes a picture of each. Ends the setup if it is still running after the limit.
-function Invoke-Window([string]$Exe, [string]$Arguments, [string[]]$RuleList, [int]$Seconds) {
+# -EndTitle (an app, which keeps running): the windows are those of the processes -Windows names; once every rule was pressed, the
+# run ends at the first of them whose title matches -EndTitle, after pressing its -CloseId button; then the app's processes are ended.
+function Invoke-Window([string]$Exe, [string]$Arguments, [string[]]$RuleList, [int]$Seconds, [string]$Windows = $setupPattern, [string]$EndTitle = '', [string]$CloseId = '') {
     Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing, System.Windows.Forms
     if (-not ('SgcLife.N' -as [type])) {
         Add-Type -Namespace SgcLife -Name N -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetProcessDPIAware(); [DllImport("user32.dll")] public static extern int GetSystemMetrics(int i);'
@@ -210,16 +213,30 @@ function Invoke-Window([string]$Exe, [string]$Arguments, [string[]]$RuleList, [i
         $f = ("$Step-{0:00}-$what.png" -f $script:shot) -replace '[^A-Za-z0-9.-]', '_'
         try { $g.CopyFromScreen(0, 0, 0, 0, $b.Size); $b.Save((Join-Path $shots $f)); & $say "picture shots/$f" } catch { & $say "no picture: $($_.Exception.Message)" } finally { $g.Dispose(); $b.Dispose() }
     }
-    $p = Start-Process -FilePath $Exe -ArgumentList $Arguments -PassThru
+    $sp = @{ FilePath = $Exe; PassThru = $true }
+    if ($Arguments) { $sp.ArgumentList = $Arguments }
+    $p = Start-Process @sp
     $null = $p.Handle
     & $say "started `"$Exe`" $Arguments"
-    $seen = @{}; $pressed = New-Object System.Collections.Generic.List[string]; $next = 0; $until = $t0.AddSeconds($Seconds)
-    while (-not $p.HasExited -and (Get-Date) -lt $until) {
-        $ids = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Name -match $setupPattern } | ForEach-Object Id)
+    $seen = @{}; $pressed = New-Object System.Collections.Generic.List[string]; $next = 0; $until = $t0.AddSeconds($Seconds); $ended = ''
+    # a setup ends when its process does; an app (which may hand over to a copy already running) when its window says so
+    while (($EndTitle -or -not $p.HasExited) -and -not $ended -and (Get-Date) -lt $until) {
+        $ids = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Name -match $Windows } | ForEach-Object Id)
         foreach ($w in $AE::RootElement.FindAll('Children', $T)) {
             try {
                 $wc = $w.Current; if ($ids -notcontains $wc.ProcessId) { continue }
                 $all = @($w.FindAll('Descendants', $T))
+                if ($EndTitle -and $next -ge $RuleList.Count) {
+                    # UI Automation lists a window another one owns (a progress dialog) inside its owner, so both are looked at
+                    $end = @(@($w) + @($all | Where-Object { $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Window' }) | Where-Object { [string]$_.Current.Name -match $EndTitle }) | Select-Object -First 1
+                    if ($end) {
+                        $ended = [string]$end.Current.Name
+                        & $say "ended on '$ended'"; Start-Sleep -Milliseconds 700; & $picture 'end'
+                        $c = if ($CloseId) { @($end.FindAll('Descendants', $T) | Where-Object { $_.Current.AutomationId -eq $CloseId -and $_.Current.IsEnabled }) | Select-Object -First 1 } else { $null }
+                        if ($c) { $c.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); & $say "pressed $CloseId '$($c.Current.Name)'" }
+                        break
+                    }
+                }
                 $btns = @($all | Where-Object { $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Button' -and -not $_.Current.IsOffscreen })
                 $txt = (@($all | Where-Object { $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Text' -and -not $_.Current.IsOffscreen } | ForEach-Object { $_.Current.Name } | Where-Object { $_ } | Select-Object -First 8)) -join ' / '
                 $vis = (@($btns | ForEach-Object { "$($_.Current.AutomationId):$($_.Current.Name)$(if (-not $_.Current.IsEnabled) { '[off]' })" })) -join ' | '
@@ -246,6 +263,15 @@ function Invoke-Window([string]$Exe, [string]$Arguments, [string[]]$RuleList, [i
             } catch { }
         }
         Start-Sleep -Milliseconds 250
+    }
+    if ($EndTitle) {
+        $r = [ordered]@{ command = "`"$Exe`" $Arguments"; endTitle = $ended; timedOut = -not $ended; seconds = [math]::Round(((Get-Date) - $t0).TotalSeconds, 1) }
+        if (-not $ended) { & $picture 'not-ended'; & $say "no window said it ended after $Seconds s" }
+        Start-Sleep -Seconds 2
+        $r.ended = @(@(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Name -match $Windows }) | ForEach-Object { Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue; "$($_.Name)($($_.Id))" })
+        $r.window = $log.ToArray()
+        $r.pressed = $pressed.ToArray()
+        return $r
     }
     $r = [ordered]@{ command = "`"$Exe`" $Arguments"; exitCode = $null; timedOut = -not $p.HasExited; seconds = [math]::Round(((Get-Date) - $t0).TotalSeconds, 1); ended = @() }
     if ($p.HasExited) { $p.WaitForExit(); $r.exitCode = $p.ExitCode; & $say "ended with exit code $($p.ExitCode)" }
@@ -344,6 +370,35 @@ switch ($Action) {
         }
         'done'
     }
+    'sharing-guard' {
+        # (as SYSTEM, which can read the firewall) before sharing is set up: an enabled Windows Firewall rule must block the sharing
+        # program (sharing.block) from sending anything, to any address, on any network, so nothing is shared from the VM
+        $block = [Environment]::ExpandEnvironmentVariables([string]$config.sharing.block)
+        $found = @(); $err = ''
+        try {
+            foreach ($f in @(Get-NetFirewallApplicationFilter -ErrorAction Stop | Where-Object { [Environment]::ExpandEnvironmentVariables([string]$_.Program) -eq $block })) {
+                $r = $f | Get-NetFirewallRule
+                if ([string]$r.Enabled -ne 'True' -or [string]$r.Direction -ne 'Outbound' -or [string]$r.Action -ne 'Block') { continue }
+                $ad = $r | Get-NetFirewallAddressFilter; $if = $r | Get-NetFirewallInterfaceFilter; $pf = $r | Get-NetFirewallPortFilter; $it = $r | Get-NetFirewallInterfaceTypeFilter
+                $any = { param($v) (@($v) -join ',') -eq 'Any' }
+                if ((& $any $ad.RemoteAddress) -and (& $any $ad.LocalAddress) -and (& $any $if.InterfaceAlias) -and (& $any $pf.Protocol) -and [string]$it.InterfaceType -eq 'Any' -and [string]$r.Profile -eq 'Any') { $found += [string]$r.DisplayName }
+            }
+        } catch { $err = $_.Exception.Message }
+        Save-Json "$Step.guard.json" ([pscustomobject]@{ computer = $env:COMPUTERNAME; time = (Get-Date).ToString('o'); program = $block; ok = [bool]($found.Count -and -not $err); rules = $found; error = $err })
+        'guarded'
+    }
+    'set-up-sharing' {
+        # (the person's session) sharing set up as a person does: the app started and its buttons pressed (sharing.rules), until one of
+        # its windows says it is done or did not finish (sharing.endTitle). Never without the guard's word, just before, in this run.
+        $g = try { Get-Content -LiteralPath (Join-Path $out "$Step.guard.json") -Raw | ConvertFrom-Json } catch { $null }
+        if (-not $g -or $g.ok -ne $true) { Save-Run @{ error = 'sharing was not set up: no firewall rule was seen to block the sharing program first'; pressed = @(); window = @() } }
+        else {
+            $s = $config.sharing
+            $close = if ($s.PSObject.Properties.Name -contains 'close') { [string]$s.close } else { '' }
+            Save-Run (Invoke-Window ([string]$config.app.program) '' @($s.rules) $windowSeconds ([string]$s.processPattern) ([string]$s.endTitle) $close)
+        }
+        'done'
+    }
     'previous-open' {
         # the previous release opened as the person opens it (its shortcut), so it leaves in their profile what it leaves; then it is closed
         $open = [string]$config.previous.open
@@ -378,6 +433,16 @@ switch ($Action) {
             $pc = $e.id
             $r = Invoke-Waited "$env:SystemRoot\System32\msiexec.exe" "/x $pc /qn /norestart" $quietSeconds
             $did += "msiexec /x $pc ($($e.name) $($e.version)): exit $($r.exitCode)"
+        }
+        # sharing never stays on after a failure: its own services (sharing.services) are stopped and deleted
+        if ($config.PSObject.Properties.Name -contains 'sharing' -and $config.sharing -and $config.sharing.PSObject.Properties.Name -contains 'services') {
+            foreach ($n in @($config.sharing.services | Where-Object { $_ })) {
+                if (Get-Service -Name $n -ErrorAction SilentlyContinue) {
+                    Stop-Service -Name $n -Force -ErrorAction SilentlyContinue
+                    $o = & "$env:SystemRoot\System32\sc.exe" delete $n 2>&1
+                    $did += "deleted the service $n (sc.exe exit $LASTEXITCODE)"
+                }
+            }
         }
         foreach ($u in @(Get-ChildItem C:\Users -Directory -Force -ErrorAction SilentlyContinue | Where-Object { $_.Name -notin 'Public', 'Default', 'Default User', 'All Users' })) {
             foreach ($rel in @(Get-PreviousUserPaths)) {

@@ -30,6 +30,14 @@ function Get-LifecycleCommittedConfig([string]$Root, [string]$Commit) {
     foreach ($k in @('displayName', 'version', 'vms', 'setupProcess', 'window', 'app', 'owns')) {
         if (-not ($config.PSObject.Properties.Name -contains $k)) { return "docs/audit/lifecycle.json at $Commit has no $k" }
     }
+    if ($config.PSObject.Properties.Name -contains 'sharing' -and $null -ne $config.sharing) {
+        # the sharing phase is judged on all of these: a part left out would let it pass on less than it says
+        foreach ($k in @('block', 'processPattern', 'rules', 'endTitle', 'doneTitle', 'expect')) {
+            $v = $config.sharing.PSObject.Properties[$k]
+            if ($null -eq $v -or $null -eq $v.Value -or -not @(@($v.Value) | Where-Object { [string]$_ -ne '' }).Count) { return "sharing in docs/audit/lifecycle.json at $Commit has no $k" }
+        }
+        if (-not ($config.app.PSObject.Properties.Name -contains 'program') -or -not [string]$config.app.program) { return "sharing in docs/audit/lifecycle.json at $Commit needs app.program, the app that sets it up" }
+    }
     $vf = Get-LifecycleCommittedFile $Root $Commit ([string]$config.version.file)
     if ($null -eq $vf) { return "the version file $($config.version.file) is not committed at $Commit" }
     $m = [regex]::Match($vf, [string]$config.version.pattern)
@@ -81,7 +89,30 @@ function Get-LifecyclePlan($Config) {
         & $add 'E' 'upgrade-quiet' 'upgrade' 'quiet-install' '' 'upgraded'
         & $add 'E' 'remove-apps' 'uninstall' 'window-apps' 'removeFromApps' 'clean'
     }
+    if (Test-HasValue $Config 'sharing') {
+        # sharing set up as a person sets it up (its buttons in the app), then the app removed from Windows' Apps list: nothing of
+        # what sharing put on the PC may stay (sgc-labs/PuddleJumper#140). Only with the sharing program blocked from the internet.
+        & $add 'F' 'install-quiet' 'install' 'quiet-install' '' 'installed'
+        & $add 'F' 'set-up-sharing' 'uninstall' 'set-up-sharing' '' 'shared'
+        & $add 'F' 'remove-apps' 'uninstall' 'window-apps' 'removeFromApps' 'clean'
+    }
     return $s.ToArray()
+}
+
+# The buttons a step's rules name: the app's own for setting up sharing (sharing.rules), the setup window's otherwise (window.<rules>).
+function Get-LifecycleStepRules($Config, $Step) {
+    if ($Step.Action -eq 'set-up-sharing') { return @(@($(if ((Test-HasValue $Config 'sharing') -and (Test-HasValue $Config.sharing 'rules')) { $Config.sharing.rules })) | Where-Object { $_ }) }
+    return @(@($(if ((Test-HasValue $Config 'window') -and $Step.Rules -and (Test-HasValue $Config.window $Step.Rules)) { $Config.window.$($Step.Rules) })) | Where-Object { $_ })
+}
+
+# What the state after setting up sharing must hold (sharing.expect, each 'kind=regex', for example 'service=^MySharing$'), and what of it is missing.
+function Get-SharingMissing($State, $Config) {
+    $missing = @()
+    foreach ($e in @(@($(if (Test-HasValue $Config.sharing 'expect') { $Config.sharing.expect })) | Where-Object { $_ })) {
+        $kind, $re = ([string]$e) -split '=', 2
+        if (-not @(@($State.items) | Where-Object { $null -ne $_ -and [string]$_.kind -eq $kind -and [string]$_.name -match $re }).Count) { $missing += "$kind $re" }
+    }
+    return $missing
 }
 
 function Read-LifecycleJson([string]$Path) {
@@ -164,7 +195,7 @@ function Get-LifecycleStepResult($Step, $Run, $Config, [string]$VmDir, [string]$
         if ([string]$dmg.computer -ne $Vm) { return (& $fail "the damage was done on $($dmg.computer), not $Vm") }
         if ($dmg.removed -ne $true) { return (& $fail "the app's program could not be removed before the repair$(if ((Test-HasValue $dmg 'error') -and [string]$dmg.error) { ": $($dmg.error)" })") }
     }
-    if ($null -ne $act -and $Step.Action -notin @('hash', 'start-app', 'previous-open')) {
+    if ($null -ne $act -and $Step.Action -notin @('hash', 'start-app', 'previous-open', 'set-up-sharing')) {
         if ((Test-HasValue $act 'error') -and [string]$act.error) { return (& $fail ([string]$act.error)) }
         if ($act.timedOut -eq $true) {
             # the last page or message the window showed, when it stopped on one no rule presses
@@ -176,7 +207,7 @@ function Get-LifecycleStepResult($Step, $Run, $Config, [string]$VmDir, [string]$
         if ($script:GoodExit -notcontains [int]$act.exitCode) { return (& $fail "exit code $($act.exitCode)") }
         if ($Step.Action -in @('window-installer', 'window-apps')) {
             # every button the rules name was pressed: a window that ended on its own before them did not do what the step asks
-            $rules = @(@($(if ((Test-HasValue $Config 'window') -and (Test-HasValue $Config.window $Step.Rules)) { $Config.window.$($Step.Rules) })) | Where-Object { $_ })
+            $rules = @(Get-LifecycleStepRules $Config $Step)
             $pressed = @(@($(if (Test-HasValue $act 'pressed') { $act.pressed })) | Where-Object { $_ })
             if ($pressed.Count -lt $rules.Count) { return (& $fail "the window ended before its button $($rules[$pressed.Count]) was pressed") }
         }
@@ -190,6 +221,23 @@ function Get-LifecycleStepResult($Step, $Run, $Config, [string]$VmDir, [string]$
         'clean' {
             $left = @(@($state.items) | Where-Object { $null -ne $_ })
             if ($left.Count) { return (& $fail ('left behind: ' + ((@($left | Select-Object -First 6 | ForEach-Object { "$($_.kind) $($_.name)" })) -join '; ') + $(if ($left.Count -gt 6) { "; and $($left.Count - 6) more" } else { '' }))) }
+        }
+        'shared' {
+            # sharing was set up only with its program blocked from the internet (the guard, as SYSTEM, just before), by the app's
+            # own buttons, and the app's window said it was done; then what sharing put on the PC is there to be removed
+            $guard = Read-LifecycleJson (Join-Path $VmDir "$($Step.Id).guard.json")
+            if ($null -eq $guard) { return (& $fail 'the sharing program was not checked to be blocked from the internet first') }
+            if ([string]$guard.computer -ne $Vm) { return (& $fail "the block was checked on $($guard.computer), not $Vm") }
+            if ($guard.ok -ne $true) { return (& $fail "no firewall rule blocked the sharing program $($guard.program) from the internet, so sharing was not set up") }
+            if ((Test-HasValue $act 'error') -and [string]$act.error) { return (& $fail ([string]$act.error)) }
+            $rules = @(Get-LifecycleStepRules $Config $Step)
+            $pressed = @(@($(if (Test-HasValue $act 'pressed') { $act.pressed })) | Where-Object { $_ })
+            if ($pressed.Count -lt $rules.Count) { return (& $fail "the app's button $($rules[$pressed.Count]) was not pressed") }
+            $end = if (Test-HasValue $act 'endTitle') { [string]$act.endTitle } else { '' }
+            if (-not $end) { return (& $fail "setting up sharing did not end within $($act.seconds) s") }
+            if ($end -notmatch [string]$Config.sharing.doneTitle) { return (& $fail "setting up sharing did not finish: the app's window said '$end'") }
+            $missing = @(Get-SharingMissing $state $Config)
+            if ($missing.Count) { return (& $fail ('after setting up sharing there was no ' + ($missing -join '; no '))) }
         }
         'started' {
             if ($act.alive -ne $true) { return (& $fail "the app was not running $($act.seconds) s after it was started (exit code $($act.exitCode))") }
@@ -374,4 +422,4 @@ function Test-LifecycleRecord([string]$RecordPath, [string]$Root) {
     return $problems.ToArray()
 }
 
-Export-ModuleMember -Function Get-LifecyclePlan, Get-LifecycleStepResult, Get-LifecycleOutcome, Write-LifecycleManifest, New-LifecycleRecord, Test-LifecycleRecord, Get-LifecycleCommittedConfig, Get-LifecycleCommittedFile, ConvertTo-LifecycleVersion, Get-LifecycleSha256
+Export-ModuleMember -Function Get-LifecyclePlan, Get-LifecycleStepRules,Get-LifecycleStepResult, Get-LifecycleOutcome, Write-LifecycleManifest, New-LifecycleRecord, Test-LifecycleRecord, Get-LifecycleCommittedConfig, Get-LifecycleCommittedFile, ConvertTo-LifecycleVersion, Get-LifecycleSha256

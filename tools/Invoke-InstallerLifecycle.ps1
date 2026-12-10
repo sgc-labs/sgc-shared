@@ -16,6 +16,8 @@ installer must install comes from the version file committed at that commit. In 
   C  install quietly; remove quietly (the Apps entry's own command, /quiet)
   D  install the last public release; update it with the window; remove quietly                  (when lifecycle.json has previous)
   E  install the last public release; update it quietly; remove from Windows' Apps list           (when lifecycle.json has previous)
+  F  install quietly; set up sharing with the app's own buttons, only once a firewall rule is seen to block the sharing program
+     from the internet; remove from Windows' Apps list: nothing sharing put on the PC may stay       (when lifecycle.json has sharing)
 
 After every step the VM's state is taken: the Apps entries, the install and data folders, registry keys, Run values, the
 Package Cache, services, scheduled tasks, firewall rules, event sources, QoS policies, processes and the Windows Installer
@@ -234,10 +236,12 @@ foreach ($name in $toRun) {
                 Reset-Vm $machine $drive "reset-$phase"
             }
             Say "  $($st.Id)"
-            $kind = if ($st.Action -in @('window-installer', 'window-apps', 'start-app', 'previous-open')) { 'user' } elseif ($st.Action -eq 'previous-install' -and [string]$config.previous.session -eq 'user') { 'user' } else { 'sys' }
+            $kind = if ($st.Action -in @('window-installer', 'window-apps', 'start-app', 'previous-open', 'set-up-sharing')) { 'user' } elseif ($st.Action -eq 'previous-install' -and [string]$config.previous.session -eq 'user') { 'user' } else { 'sys' }
             $limit = if ($kind -eq 'user' -and $st.Action -ne 'previous-install') { $windowSeconds } else { $quietSeconds }
             # a repair is tried on a damaged app: its program is taken away first, and the repair must put it back
             if ($st.Category -eq 'repair' -and $hasProgram) { [void](Invoke-Guest $machine $drive 'sys' 'damage' $st.Id '' 120) }
+            # sharing is set up only once a firewall rule is seen to block its program from the internet (the guest refuses otherwise)
+            if ($st.Action -eq 'set-up-sharing') { [void](Invoke-Guest $machine $drive 'sys' 'sharing-guard' $st.Id '' 120) }
             if ($st.Action -ne 'state') { [void](Invoke-Guest $machine $drive $kind $st.Action $st.Id $st.Rules $limit) }
             if ($st.Expect -notin @('hash', 'started')) { [void](Invoke-Guest $machine $drive 'sys' 'state' $st.Id '' 120) }
         }

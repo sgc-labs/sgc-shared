@@ -246,6 +246,47 @@ try {
         }
     }
 
+    Describe 'Sharing set up, then the app removed from the Apps list' {
+        $repo = Join-Path $base 'sharing'
+        $commit = New-LifecycleTestRepo $repo -Sharing
+        $setup = New-TestInstaller $repo 'TestAppSetup.exe' 'the tested installer'
+        It 'installs quietly, sets up sharing by the app''s buttons and removes the app from the Apps list' {
+            $cfg = (New-LifecycleTestConfigText -Sharing) | ConvertFrom-Json
+            (@(Get-LifecyclePlan $cfg | Select-Object -Skip 11 | ForEach-Object { "$($_.Id):$($_.Expect)" }) -join ' ') | Should Be '12-install-quiet:installed 13-set-up-sharing:shared 14-remove-apps:clean'
+            (@(Get-LifecycleStepRules $cfg (@(Get-LifecyclePlan $cfg)[12])) -join ' ') | Should Be 'AAction=^Set up ASetUp=^Set up$'
+        }
+        It 'passes when sharing was set up behind the block and nothing of it stays after the removal' {
+            $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup)
+            "$($rec.verdict) $($rec.uninstall)" | Should Be 'PASS pass'
+        }
+        It 'fails when no firewall rule was seen to block the sharing program' {
+            $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break @{ '13-set-up-sharing' = 'unguarded' })
+            $rec.verdict | Should Be 'FAIL'
+            (Get-Step $rec 'VM11' '13-set-up-sharing').why | Should Be 'no firewall rule blocked the sharing program C:\ProgramData\Test App\share.exe from the internet, so sharing was not set up'
+        }
+        It 'fails when the app''s window said setting up sharing did not finish' {
+            $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break @{ '13-set-up-sharing' = 'failedsetup' })
+            (Get-Step $rec 'VM11' '13-set-up-sharing').why | Should Be 'setting up sharing did not finish: the app''s window said ''Test App: It did not finish'''
+        }
+        It 'fails when what sharing puts on the PC is not there, so its removal is not tested' {
+            $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break @{ '13-set-up-sharing' = 'noservice' })
+            (Get-Step $rec 'VM11' '13-set-up-sharing').why | Should Be 'after setting up sharing there was no service ^TestShare$'
+        }
+        It 'fails when the removal leaves the sharing program''s service' {
+            $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break @{ '14-remove-apps' = 'leftover' })
+            "$($rec.verdict) $($rec.uninstall)" | Should Be 'FAIL fail'
+        }
+        It 'refuses a sharing config that leaves out what it is judged on' {
+            $bad = Join-Path $base 'sharing-bad'
+            [void](New-LifecycleTestRepo $bad -Sharing)
+            $c = Get-Content -LiteralPath (Join-Path $bad 'docs\audit\lifecycle.json') -Raw | ConvertFrom-Json
+            $c.sharing.PSObject.Properties.Remove('block')
+            [IO.File]::WriteAllText((Join-Path $bad 'docs\audit\lifecycle.json'), ($c | ConvertTo-Json -Depth 6))
+            & git -C $bad commit -q -a -m 'fix: no block' 2>$null
+            (Get-LifecycleCommittedConfig $bad (@(& git -C $bad rev-parse HEAD)[0].Trim())) | Should Match 'sharing in docs/audit/lifecycle\.json at [0-9a-f]+ has no block'
+        }
+    }
+
     Describe 'The release gate' {
         $repo = Join-Path $base 'gate'
         $commit = New-LifecycleTestRepo $repo

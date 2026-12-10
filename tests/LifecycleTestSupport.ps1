@@ -4,8 +4,8 @@
 # for tests\Lifecycle.Tests.ps1 and tests\Test-PushGate.ps1. Dot-source it after importing tools\SgcLifecycle.psm1. No VM is touched.
 
 # docs/audit/lifecycle.json for a stand-in app: two VMs, and a previous release when -Previous is given (-PreviousOpen: one the
-# person opens first, which leaves a folder in their profile).
-function New-LifecycleTestConfigText([switch]$Previous, [switch]$PreviousOpen, [string[]]$Vms = @('VM11', 'VM10')) {
+# person opens first, which leaves a folder in their profile). -Sharing: the app sets up sharing (the phase F test).
+function New-LifecycleTestConfigText([switch]$Previous, [switch]$PreviousOpen, [switch]$Sharing, [string[]]$Vms = @('VM11', 'VM10')) {
     $c = [ordered]@{
         displayName = 'Test App'
         version = [ordered]@{ file = 'Directory.Build.props'; pattern = '<VersionPrefix>([^<]+)</VersionPrefix>' }
@@ -25,6 +25,13 @@ function New-LifecycleTestConfigText([switch]$Previous, [switch]$PreviousOpen, [
         $c.previous.open = 'C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Test App.lnk'
         $c.previous.userPaths = @('AppData\Local\TestApp', 'AppData\Local\velopack\velopack_TestApp.log')
     }
+    if ($Sharing) {
+        $c.sharing = [ordered]@{
+            block = 'C:\ProgramData\Test App\share.exe'; processPattern = '^TestApp$'; rules = @('AAction=^Set up', 'ASetUp=^Set up$')
+            endTitle = ': (Done|It did not finish)$'; doneTitle = ': Done$'; close = 'AClose'
+            expect = @('service=^TestShare$', 'firewall=^Test App sharing$'); services = @('TestShare')
+        }
+    }
     return (($c | ConvertTo-Json -Depth 6) + "`n")
 }
 
@@ -35,7 +42,9 @@ function New-LifecycleTestConfigText([switch]$Previous, [switch]$PreviousOpen, [
 # before a repair), 'stateerror' (the VM could not read part of its state), 'twoentries' (a second Apps entry of the app beside
 # the setup's), 'oldproduct' (the previous release's product is still registered at its own version), 'hash' (the installer in
 # the VM had another SHA-256), 'leftbehind' (after an update, the previous release's folder is still in a profile), 'unopened'
-# (the previous release was not running after it was opened), 'nothingleft' (opening it left nothing in the profile). Returns the record's path.
+# (the previous release was not running after it was opened), 'nothingleft' (opening it left nothing in the profile), 'unguarded'
+# (no firewall rule was seen to block the sharing program, so it was not set up), 'failedsetup' (the app's window said setting up
+# sharing did not finish), 'noservice' (sharing was said to be set up but its service is not there). Returns the record's path.
 function New-LifecycleTestEvidence {
     param(
         [string]$ReportsDir, [string]$Root, [string]$Commit, [string]$InstallerPath,
@@ -73,6 +82,7 @@ function New-LifecycleTestEvidence {
             switch ($st.Expect) {
                 'installed' { $state = [ordered]@{ computer = $vm; items = @([ordered]@{ kind = 'path'; name = 'C:\Program Files\Test App' }); appsEntries = @([ordered]@{ name = 'Test App'; version = $committed.Version; bundle = $true; systemComponent = $false }, [ordered]@{ name = 'Test App'; version = $committed.Version; bundle = $false; systemComponent = $true }); upgradeCodes = @(); program = $true; errors = @() } }
                 'upgraded' { $state = [ordered]@{ computer = $vm; items = @([ordered]@{ kind = 'path'; name = 'C:\Program Files\Test App' }); appsEntries = @([ordered]@{ name = 'Test App'; version = $committed.Version; bundle = $true; systemComponent = $false }); upgradeCodes = @(); program = $true; errors = @() } }
+                'shared' { $state = [ordered]@{ computer = $vm; items = @([ordered]@{ kind = 'path'; name = 'C:\Program Files\Test App' }, [ordered]@{ kind = 'service'; name = 'TestShare' }, [ordered]@{ kind = 'firewall'; name = 'Test App sharing' }); appsEntries = @(); upgradeCodes = @(); program = $true; errors = @() } }
                 { $_ -in @('previous', 'opened') } { $state = [ordered]@{ computer = $vm; items = @([ordered]@{ kind = 'upgradeCode'; name = [string]$config.previous.upgradeCode }); appsEntries = @(); upgradeCodes = @([ordered]@{ code = [string]$config.previous.upgradeCode; registered = $true; products = @('{77777777-0000-0000-0000-000000000000} 0.8.0') }); program = $false; errors = @() } }
             }
             $opened = @(@($(if ($hasPrev -and $config.previous.PSObject.Properties.Name -contains 'userPaths') { $config.previous.userPaths })) | ForEach-Object { "C:\Users\<you>\$_" })
@@ -94,6 +104,16 @@ function New-LifecycleTestEvidence {
                 if ($how -eq 'stuck') { $act.exitCode = $null; $act.timedOut = $true; $act.seconds = 180.3; $act.window = @("   1.2s PAGE 'Test App' text 'Another version is installed. / Close' buttons 'ASecondary:Close'", ' 180.3s still running after 180 s: ended') }
                 if ($st.Action -eq 'hash') { $act = [ordered]@{ computer = $vm; step = $st.Id; action = 'hash'; installer = $(if ($how -eq 'hash') { 'CD' * 32 } else { $sha }) }; if ($hasPrev) { $act.previous = [string]$config.previous.sha256 } }
                 if ($st.Action -eq 'start-app') { $act = [ordered]@{ computer = $vm; step = $st.Id; action = 'start-app'; alive = $true; exitCode = $null; seconds = 5 } }
+                if ($st.Action -eq 'set-up-sharing') {
+                    $guarded = $how -ne 'unguarded'
+                    & $save (Join-Path $vd "$($st.Id).guard.json") ([ordered]@{ computer = $vm; time = '2026-01-01T00:20:00.0000000+00:00'; program = [string]$config.sharing.block; ok = $guarded; rules = @($(if ($guarded) { 'BLOCK test sharing' })); error = '' })
+                    $act = [ordered]@{ computer = $vm; step = $st.Id; action = 'set-up-sharing'; seconds = 9.5; timedOut = $false; ended = @('TestApp(42)') }
+                    if ($guarded) {
+                        $act.endTitle = $(if ($how -eq 'failedsetup') { 'Test App: It did not finish' } else { 'Test App: Done' })
+                        $act.pressed = @("AAction 'Set up Test App on this PC'", "ASetUp 'Set up'")
+                    } else { $act.error = 'sharing was not set up: no firewall rule was seen to block the sharing program first'; $act.pressed = @() }
+                    if ($how -eq 'noservice') { $state.items = @($state.items | Where-Object { $_.kind -ne 'service' }) }
+                }
                 if ($st.Action -eq 'previous-open') { $act = [ordered]@{ computer = $vm; step = $st.Id; action = 'previous-open'; alive = ($how -ne 'unopened'); seconds = 20; processes = @('TestApp(42)') } }
                 & $save (Join-Path $vd "$($st.Id).run.json") $act
                 [IO.File]::WriteAllText((Join-Path $vd "$($st.Id).log"), "a setup log`r`n", $utf8)
@@ -105,12 +125,12 @@ function New-LifecycleTestEvidence {
 }
 
 # A stand-in app repository with the gate's and the lifecycle config committed. Returns the commit.
-function New-LifecycleTestRepo([string]$Path, [string]$Version = '0.9.0', [switch]$Previous, [switch]$PreviousOpen) {
+function New-LifecycleTestRepo([string]$Path, [string]$Version = '0.9.0', [switch]$Previous, [switch]$PreviousOpen, [switch]$Sharing) {
     New-Item -ItemType Directory -Force -Path (Join-Path $Path 'docs\audit') | Out-Null
     & git -C $Path init -q -b main 2>$null
     foreach ($kv in @(@('user.name', 'Test'), @('user.email', 'lifecycle-test'), @('commit.gpgsign', 'false'), @('core.hooksPath', '.git/no-hooks'), @('core.autocrlf', 'false'))) { & git -C $Path config $kv[0] $kv[1] }
     [IO.File]::WriteAllText((Join-Path $Path 'Directory.Build.props'), "<Project>`n  <PropertyGroup>`n    <VersionPrefix>$Version</VersionPrefix>`n  </PropertyGroup>`n</Project>`n")
-    [IO.File]::WriteAllText((Join-Path $Path 'docs\audit\lifecycle.json'), (New-LifecycleTestConfigText -Previous:($Previous -or $PreviousOpen) -PreviousOpen:$PreviousOpen))
+    [IO.File]::WriteAllText((Join-Path $Path 'docs\audit\lifecycle.json'), (New-LifecycleTestConfigText -Previous:($Previous -or $PreviousOpen) -PreviousOpen:$PreviousOpen -Sharing:$Sharing))
     [IO.File]::WriteAllText((Join-Path $Path 'docs\audit\release-gate.json'), '{ "versionFiles": ["Directory.Build.props"], "versionLine": "<Version(Prefix|Suffix)?>", "installer": true }')
     [IO.File]::WriteAllText((Join-Path $Path '.gitignore'), "/docs/audit/reports/`n/*.exe`n")
     & git -C $Path add -A 2>$null

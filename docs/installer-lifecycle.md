@@ -42,6 +42,7 @@ Committed in each app that ships an installer (`"installer": true` in `docs/audi
 | `app.program`, `app.startSeconds` | the app's program, started after the first install; it must still be running after this many seconds (default 10). It is also what each repair must put back (see below) |
 | `owns` | everything the app may put on a PC, all of which must be gone after a removal: `paths` (files and folders), `userPaths` (under each user profile), `registry`, `userRegistry` (under each user's hive), `runValuePattern` (Run values), `namePattern` (services, scheduled tasks, firewall rules, event sources, QoS policies, Apps entries), `processPathPattern` (running programs), `packageCachePattern` (the Package Cache), `upgradeCodes` (the MSI's Windows Installer upgrade codes) |
 | `previous` | the last public release, when there is one: `version`, `kind` (`msi` or `exe`), `url` (https), `sha256`, `upgradeCode`, `session` (`sys` or `user`); and, when the previous release leaves things in a person's profile once it is opened that the update must remove, `open` (what the person opens, such as its Start menu shortcut), `openSeconds` (default 20) and `userPaths` (those things, under the profile) |
+| `sharing` | when the app sets up a sharing program of its own (phase F): `block` (that program's path; a firewall rule must block it before sharing is set up), `processPattern` (the app's process names), `rules` (the app's buttons that set sharing up, as in `window`), `endTitle` (a regular expression matching the title of the app's window once setting up ends, done or not), `doneTitle` (the part of it that means done), `close` (the AutomationId of the button that closes that window), `expect` (what setting up must have put on the PC, as `<kind>=<regex>`, such as `service=^MySharing$`), `services` (the sharing program's services, stopped and deleted when a phase starts clean) |
 | `windowSeconds`, `quietSeconds` | how long a window job and a quiet job may take (defaults 180 and 300) |
 
 ## What it does
@@ -56,6 +57,13 @@ failure, and anything of `previous.userPaths` in a profile) is removed first, re
 | C | install quietly; remove quietly (the Apps entry's own command with `/quiet`) |
 | D | install the previous release; open it as the signed-in person, then close it (only with `previous.open`); update it with the window; remove quietly (only with `previous`) |
 | E | install the previous release; update it quietly; remove from Windows' Apps list (only with `previous`) |
+| F | install quietly; set up sharing as a person does, by the app's own buttons (`sharing.rules`) in the signed-in person's session; remove from Windows' Apps list (only with `sharing`) |
+
+Sharing is set up only once the VM has checked, as SYSTEM and just before, that an enabled Windows Firewall rule blocks
+`sharing.block` from sending anything (outbound, to any address, on any network, any protocol, every profile); without one
+the step does nothing and fails. The test VMs keep such a rule of their own (matched by program, not name, so it never
+counts as something the app left). Sharing is never left on: the step ends the app's processes, and every phase starts with
+`sharing.services` stopped and deleted.
 
 Before each repair (when `app.program` is set) the app is damaged: its processes are ended and `app.program` is deleted,
 so the repair has something to put back. After every step the VM's state is taken: the Apps entries, everything in `owns`,
@@ -72,6 +80,9 @@ from a VM). A step passes only when:
   `previous.userPaths` is left in any profile;
 - after the previous release is opened: it was running `openSeconds` later, it is still installed, and every one of
   `previous.userPaths` is in a profile (otherwise the update's removal of them would go untested);
+- after sharing is set up: the block was checked in that VM, every button of `sharing.rules` was pressed, the app's window
+  title then matched `sharing.doneTitle`, and everything in `sharing.expect` is there (otherwise the removal of it would go
+  untested);
 - after a removal: nothing in `owns` is left.
 
 The verdict is PASS only when every planned step passed in every configured VM: install, repair and uninstall pass, and
