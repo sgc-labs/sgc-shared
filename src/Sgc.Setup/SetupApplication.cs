@@ -548,8 +548,8 @@ public sealed class SetupApplication : BootstrapperApplication
     /// Files the MSI must replace or remove are in use, most often because the app is open while it is updated, repaired or removed. The window closes nothing
     /// and asks nothing: it answers Ignore, go on, to both of Windows Installer's messages, or Cancel once Cancel was pressed (<see cref="SetupFlow.FilesInUseAnswer"/>).
     /// An answer here could not end a copy in another session, nor any copy in a quiet run or a run as the system, so the app's MSI closes its own app itself
-    /// (WiX's util:CloseApplication), after this message and before its files are replaced or removed: one app's MSI does today, and every app's MSI is to
-    /// (docs/decisions.md, 11 Dec 2026). "Open" on the last page starts the app again.
+    /// (WiX's util:CloseApplication), after this message; in a major upgrade, after the previous release's removal. One app's MSI does today, and every app's
+    /// MSI is to (docs/decisions.md, 11 Dec 2026). "Open" on the last page starts the app again.
     /// </summary>
     protected override void OnExecuteFilesInUse(ExecuteFilesInUseEventArgs args)
     {
