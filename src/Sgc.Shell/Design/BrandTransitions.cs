@@ -367,6 +367,8 @@ public static partial class BrandMotion
 
     // ---- the status hero (section 9.2): the old state fades out while the new one fades in ----
 
+    private static readonly ConditionalWeakTable<Image, Image> s_unshown = new();   // ghosts whose picture has not been drawn on screen yet
+
     /// <summary>
     /// Called as the hero's state changes, before its template redraws it: a picture of the emblem as it was (<paramref name="face"/>) is laid over it in <paramref name="ghost"/>
     /// and fades out over <see cref="Fast"/> with <see cref="EaseExit"/>, while the new shape (<paramref name="marks"/>) fades in over <see cref="Normal"/> with <see cref="EaseEnter"/>.
@@ -375,6 +377,12 @@ public static partial class BrandMotion
     internal static void Crossfade(FrameworkElement face, Image ghost, FrameworkElement marks)
     {
         if (!Moves(face) || face.ActualWidth <= 0 || face.ActualHeight <= 0 || PresentationSource.FromVisual(face) is not { CompositionTarget: { } target, RootVisual: { } root }) { return; }
+        // two changes at once (the level and the checking ring): nothing has been drawn since the picture was taken, so it is still what the person saw last, and a
+        // second picture would catch the new marks at nothing; the next frame drawn ends that
+        if (s_unshown.TryGetValue(ghost, out _) && ghost.Visibility == Visibility.Visible) { return; }
+        s_unshown.Remove(ghost);
+        s_unshown.Add(ghost, ghost);
+        _ = ghost.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Render, new Action(() => s_unshown.Remove(ghost)));
         // drawn at the screen's own pixels, through every zoom on the way, so the picture is as sharp as what it covers
         Rect onScreen = face.TransformToAncestor(root).TransformBounds(new Rect(0, 0, face.ActualWidth, face.ActualHeight));
         double scale = onScreen.Width / face.ActualWidth * target.TransformToDevice.M11;

@@ -54,4 +54,8 @@
 
     <!-- the smallest a control is, so a finger or a tremor can hit it -->
     <sys:Double x:Key="Brand.Size.Control">36</sys:Double>
+
+    <!-- the app's mark in a window's band, and in the setup window's band, where it is the first thing a person sees of the app (DESIGN_SYSTEM section 1.1) -->
+    <sys:Double x:Key="Brand.Size.Mark">36</sys:Double>
+    <sys:Double x:Key="Brand.Size.Mark.Setup">48</sys:Double>
 </ResourceDictionary>

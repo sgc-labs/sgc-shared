@@ -302,6 +302,7 @@
     <Style x:Key="Brand.Style.Header" TargetType="d:BrandHeader">
         <Setter Property="IsTabStop" Value="False" />
         <Setter Property="Focusable" Value="False" />
+        <Setter Property="MarkSize" Value="{StaticResource Brand.Size.Mark}" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="d:BrandHeader">
@@ -314,7 +315,7 @@
                              no room the links go on the line below, still at the end, and wrap: nothing runs off the window -->
                         <shell:EdgeRow Margin="28,16,16,16" Gap="8">
                             <DockPanel LastChildFill="True">
-                                <ContentPresenter x:Name="AMark" DockPanel.Dock="Left" Content="{TemplateBinding Mark}" Width="36" Height="36" Margin="0,0,12,0" VerticalAlignment="Center"
+                                <ContentPresenter x:Name="AMark" DockPanel.Dock="Left" Content="{TemplateBinding Mark}" Width="{TemplateBinding MarkSize}" Height="{TemplateBinding MarkSize}" Margin="0,0,12,0" VerticalAlignment="Center"
                                                   shell:TextScale.Zoom="True" />
                                 <TextBlock x:Name="AName" Text="{TemplateBinding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                            FontFamily="{StaticResource Brand.Font.Display}" FontWeight="SemiBold" shell:TextScale.FontSize="{StaticResource Brand.Size.Title}" shell:TextScale.LineHeight="{StaticResource Brand.Line.Title}"
@@ -334,6 +335,10 @@
         </Setter>
     </Style>
 
+    <!-- the same band for the setup window, the first thing a person sees of the app: the mark larger than in any app window's band (DESIGN_SYSTEM section 1.1) -->
+    <Style x:Key="Brand.Style.Header.Setup" TargetType="d:BrandHeader" BasedOn="{StaticResource Brand.Style.Header}">
+        <Setter Property="MarkSize" Value="{StaticResource Brand.Size.Mark.Setup}" />
+    </Style>
 
     <!-- the same band, large and centred, for About: the mark, the name, and what the app puts under it (the version) -->
     <Style x:Key="Brand.Style.Banner" TargetType="d:BrandHeader">
@@ -439,6 +444,16 @@
                             <Setter TargetName="AHalo" Property="Fill" Value="{DynamicResource Brand.ProblemTint}" />
                             <Setter TargetName="AShapeProblem" Property="Visibility" Value="Visible" />
                             <Setter TargetName="AShapePaused" Property="Visibility" Value="Collapsed" />
+                        </Trigger>
+                        <!-- checking: the shape-less ring, in the quiet grey, whatever the level (DESIGN_SYSTEM section 12); last, so it wins over the level -->
+                        <Trigger Property="Checking" Value="True">
+                            <Setter TargetName="AHalo" Property="Fill" Value="{DynamicResource Brand.PausedTint}" />
+                            <Setter TargetName="AEmblemRing" Property="Stroke" Value="{DynamicResource Brand.Paused}" />
+                            <Setter TargetName="AEmblemRing" Property="Visibility" Value="Visible" />
+                            <Setter TargetName="AShapeGood" Property="Visibility" Value="Collapsed" />
+                            <Setter TargetName="AShapePaused" Property="Visibility" Value="Collapsed" />
+                            <Setter TargetName="AShapeWarning" Property="Visibility" Value="Collapsed" />
+                            <Setter TargetName="AShapeProblem" Property="Visibility" Value="Collapsed" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>

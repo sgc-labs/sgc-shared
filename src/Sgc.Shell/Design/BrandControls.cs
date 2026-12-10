@@ -49,6 +49,21 @@ public sealed class BrandHeader : Control
     public static readonly DependencyProperty ShowNameProperty =
         DependencyProperty.Register(nameof(ShowName), typeof(bool), typeof(BrandHeader), new PropertyMetadata(true));
 
+    /// <summary>
+    /// The side of the square the band gives the app's mark, at 100% text, before it grows with the text. Set by the style from a token, never by an app:
+    /// <c>Brand.Size.Mark</c> in <c>Brand.Style.Header</c>, the larger <c>Brand.Size.Mark.Setup</c> in <c>Brand.Style.Header.Setup</c> (DESIGN_SYSTEM section 1.1).
+    /// The mark fills the square, so an app's mark is made without a size of its own.
+    /// </summary>
+    public static readonly DependencyProperty MarkSizeProperty =
+        DependencyProperty.Register(nameof(MarkSize), typeof(double), typeof(BrandHeader), new PropertyMetadata(double.NaN));
+
+    /// <summary>The side of the square the band gives the app's mark.</summary>
+    public double MarkSize
+    {
+        get => (double)GetValue(MarkSizeProperty);
+        set => SetValue(MarkSizeProperty, value);
+    }
+
     /// <summary>Whether the band draws the app's name.</summary>
     public bool ShowName
     {
@@ -82,6 +97,8 @@ public sealed class BrandHeader : Control
 /// The one large, calm statement a window makes (issue #4): a state emblem (a shape as well as a colour: circle, ring, triangle or diamond, as in the
 /// tray), a headline and at most one short line. A screen reader is told the headline, the line and the level, and again when they change.
 /// Style: <c>Brand.Hero</c>. While <see cref="SummaryLevel.Good"/> the emblem's halo breathes slowly, unless Windows' animation settings are off.
+/// While <see cref="Checking"/> the state is not known yet: the emblem is the shape-less ring, still, and the words say what is being looked at
+/// (DESIGN_SYSTEM section 12), whatever the level.
 /// </summary>
 public sealed class StatusHero : Control
 {
@@ -107,6 +124,13 @@ public sealed class StatusHero : Control
     /// </summary>
     public static readonly DependencyProperty StatusProperty =
         DependencyProperty.Register(nameof(Status), typeof(string), typeof(StatusHero), new PropertyMetadata(string.Empty, OnChanged));
+
+    /// <summary>
+    /// Set while the state is still being found out (DESIGN_SYSTEM section 12): the emblem is a ring with no state shape in it, which neither breathes nor locks in, and
+    /// a screen reader hears "Checking" unless <see cref="Status"/> says otherwise. It is not a fifth state: the level is kept, and shown again when checking ends.
+    /// </summary>
+    public static readonly DependencyProperty CheckingProperty =
+        DependencyProperty.Register(nameof(Checking), typeof(bool), typeof(StatusHero), new PropertyMetadata(false, OnChanged));
 
     static StatusHero() => AutomationProperties.LiveSettingProperty.OverrideMetadata(typeof(StatusHero), new FrameworkPropertyMetadata(AutomationLiveSetting.Polite));
 
@@ -145,6 +169,16 @@ public sealed class StatusHero : Control
         set => SetValue(StatusProperty, value);
     }
 
+    /// <summary>Whether the state is still being found out.</summary>
+    public bool Checking
+    {
+        get => (bool)GetValue(CheckingProperty);
+        set => SetValue(CheckingProperty, value);
+    }
+
+    /// <summary>What a screen reader hears as the status while <see cref="Checking"/>, when the window gives no words of its own.</summary>
+    public const string CheckingName = "Checking";
+
     /// <summary>The level in words, which is what a screen reader hears as the control's status (the shape is a picture it cannot see).</summary>
     /// <param name="level">The level.</param>
     public static string LevelName(SummaryLevel level) => level switch
@@ -165,7 +199,7 @@ public sealed class StatusHero : Control
     /// <param name="e">The change.</param>
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
     {
-        if (e.Property == LevelProperty && !Equals(e.OldValue, e.NewValue)
+        if ((e.Property == LevelProperty || e.Property == CheckingProperty) && !Equals(e.OldValue, e.NewValue)
             && GetTemplateChild("AFace") is FrameworkElement face && GetTemplateChild("AGhost") is Image ghost && GetTemplateChild("AMarks") is FrameworkElement marks)
         {
             BrandMotion.Crossfade(face, ghost, marks);
@@ -177,15 +211,15 @@ public sealed class StatusHero : Control
     /// The signature moment (DESIGN_SYSTEM.md section 9.3): the ring of a good state locks in, drawn round from the top as it turns into place, over about a second, once. Call it
     /// when the state has just become good because of something that happened while the window was open (sharing connecting), never for the state a window opens on: only the app
     /// knows which is which. Nothing happens when the level is not good, when Windows asks for stillness or when nobody can see it; a moment missed is not played later. It
-    /// never holds anything up: the level, the words and the window's buttons are what they are while it plays.
+    /// never holds anything up: the level, the words and the window's buttons are what they are while it plays. Nothing happens while <see cref="Checking"/> either.
     /// </summary>
     /// <returns>True when it plays.</returns>
-    public bool LockIn() => Level == SummaryLevel.Good && GetTemplateChild("AEmblemRing") is System.Windows.Shapes.Shape ring && BrandMotion.LockIn(ring);
+    public bool LockIn() => Level == SummaryLevel.Good && !Checking && GetTemplateChild("AEmblemRing") is System.Windows.Shapes.Shape ring && BrandMotion.LockIn(ring);
 
     private static void OnChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         StatusHero hero = (StatusHero)d;
-        if (e.Property == LevelProperty) { hero.Breathes = hero.Level == SummaryLevel.Good; }
+        if (e.Property == LevelProperty || e.Property == CheckingProperty) { hero.Breathes = hero.Level == SummaryLevel.Good && !hero.Checking; }
         if (hero._quiet || hero._announcing || !hero.IsVisible) { return; }   // not while it is not on screen: a window that is built, or hidden, says nothing
         hero.ScheduleAnnouncement();
     }
@@ -240,7 +274,7 @@ public sealed class StatusHero : Control
     private string? _announced;
 
     /// <summary>The level, the headline and the line with every number in them made the same, so a change of count alone is not a change.</summary>
-    private string AnnouncementKey() => Level + "|" + Digits.Replace(Headline, "#") + "|" + Digits.Replace(Line, "#");
+    private string AnnouncementKey() => (Checking ? CheckingName : Level.ToString()) + "|" + Digits.Replace(Headline, "#") + "|" + Digits.Replace(Line, "#");
 
     private static readonly System.Text.RegularExpressions.Regex Digits = new("[0-9]+", System.Text.RegularExpressions.RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
 
@@ -256,7 +290,7 @@ public sealed class StatusHero : Control
 
         private static bool EndsASentence(string text) => text.EndsWith('.') || text.EndsWith('…') || text.EndsWith('!') || text.EndsWith('?');
 
-        protected override string GetItemStatusCore() => owner.Status.Length == 0 ? LevelName(owner.Level) : owner.Status;
+        protected override string GetItemStatusCore() => owner.Status.Length > 0 ? owner.Status : owner.Checking ? CheckingName : LevelName(owner.Level);
 
         protected override bool IsContentElementCore() => true;
 

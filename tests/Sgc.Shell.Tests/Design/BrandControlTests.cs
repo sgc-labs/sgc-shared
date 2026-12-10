@@ -5,6 +5,7 @@ using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Shapes;
 using Sgc.Core;
 using Sgc.Shell.Design;
 using Sgc.TestSupport;
@@ -176,6 +177,67 @@ public sealed class BrandControlTests
         Assert.False(hero.Breathes);
     });
 
+    [Theory]
+    [InlineData(SummaryLevel.Good, "AShapeGood")]
+    [InlineData(SummaryLevel.Paused, "AShapePaused")]
+    [InlineData(SummaryLevel.Warning, "AShapeWarning")]
+    [InlineData(SummaryLevel.Problem, "AShapeProblem")]
+    public void WhileCheckingTheEmblemIsTheQuietRingWithNoStateShapeWhateverTheLevelAndTheWordsStay(SummaryLevel level, string shape) => Sta.Run(() =>
+    {
+        // DESIGN_SYSTEM section 12: checking is the shape-less ring and "Checking…", never a spinner and never a state's shape before the state is known
+        StatusHero hero = new() { Level = level, Checking = true, Headline = "Checking…" };
+        hero.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Hero");
+        Border host = Host(hero);
+        Shape ring = (Shape)hero.Template.FindName("AEmblemRing", hero);
+        Shape halo = (Shape)hero.Template.FindName("AHalo", hero);
+        TextBlock headline = (TextBlock)hero.Template.FindName("AHeadline", hero);
+        string[] shapes = ["AShapeGood", "AShapePaused", "AShapeWarning", "AShapeProblem"];
+        Color Of(Brush brush) => ((SolidColorBrush)brush).Color;
+        Color Token(string key) => ((SolidColorBrush)host.FindResource(key)).Color;
+
+        Assert.Equal(Visibility.Visible, ring.Visibility);
+        Assert.True(ring.ActualWidth > 0);
+        Assert.Equal(Token("Brand.Paused"), Of(ring.Stroke));       // the quiet grey: the blue ring is the working state's alone (section 2.3)
+        Assert.Equal(Token("Brand.PausedTint"), Of(halo.Fill));
+        Assert.All(shapes, s => Assert.Equal(Visibility.Collapsed, ((UIElement)hero.Template.FindName(s, hero)).Visibility));
+        Assert.Equal(Visibility.Visible, headline.Visibility);
+        Assert.Equal("Checking…", headline.Text);
+        Assert.False(hero.Breathes);                                 // still: no loop while checking (sections 9.4 and 12)
+        Assert.False(hero.LockIn());
+
+        hero.Checking = false;                                       // the state is known: its own shape, and the level it kept
+        host.UpdateLayout();
+        Assert.Equal(Visibility.Visible, ((UIElement)hero.Template.FindName(shape, hero)).Visibility);
+        Assert.Equal(level == SummaryLevel.Good, ring.Visibility == Visibility.Visible);
+        if (level == SummaryLevel.Good) { Assert.Equal(Token("Brand.Blue"), Of(ring.Stroke)); }
+        Assert.Equal(level == SummaryLevel.Good, hero.Breathes);
+    });
+
+    [Fact]
+    public void WhileCheckingAScreenReaderHearsCheckingOrTheWindowsOwnWordsAndIsToldWhenItEnds() => Sta.Run(() =>
+    {
+        Sta.UseDispatcherContext();
+        StatusHero hero = new() { Level = SummaryLevel.Paused, Checking = true, Headline = "Checking this PC…" };
+        hero.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Hero");
+        Window window = new() { Content = hero, Width = 300, Height = 300 };
+        BrandTheme.Use(window, BrandMode.Light);
+        Looks.ShowOutOfSight(window);
+        AutomationPeer peer = UIElementAutomationPeer.CreatePeerForElement(hero);
+        Assert.Equal("Checking this PC…", peer.GetName());
+        Assert.Equal(StatusHero.CheckingName, peer.GetItemStatus());   // not "Not helping right now": nothing is known yet
+        hero.Status = "Checking…";
+        Assert.Equal("Checking…", peer.GetItemStatus());
+        hero.Status = string.Empty;
+        List<UIElement> heard = [];
+        using IDisposable watch = LiveRegion.Watch(heard);
+        hero.Checking = false;                                          // the same words, but the state is now known: that is news
+        Assert.True(Sta.Until(() => heard.Count == 1));
+        Assert.Equal(StatusHero.LevelName(SummaryLevel.Paused), peer.GetItemStatus());
+        hero.Checking = true;
+        Assert.True(Sta.Until(() => heard.Count == 2));
+        window.Close();
+    });
+
     [Fact]
     public void ATileIsReadFigureFirstThenWhatItCounts() => Sta.Run(() =>
     {
@@ -196,7 +258,39 @@ public sealed class BrandControlTests
     });
 
     [Theory]
+    [InlineData("Brand.Style.Header", "Brand.Size.Mark")]
+    [InlineData("Brand.Style.Header.Setup", "Brand.Size.Mark.Setup")]
+    public void TheBandGivesTheMarkItsTokensSquareWhichGrowsWithTheTextAndTheSetupBandGivesItTheLargerOne(string style, string size) => Sta.Run(() =>
+    {
+        // DESIGN_SYSTEM section 1.1: the setup window is the first thing a person sees, so its band carries the mark larger; the rest of the band is the same
+        Viewbox mark = new() { Child = new System.Windows.Shapes.Ellipse { Width = 10, Height = 10, Stroke = Brushes.Gray } };   // made without a size, as an app's is
+        BrandHeader header = new() { Title = "Sample App", Mark = mark };
+        header.SetResourceReference(FrameworkElement.StyleProperty, style);
+        Border host = Host(header);
+        double token = (double)host.FindResource(size);
+        Assert.Equal(token, header.MarkSize);
+        Rect Placed()
+        {
+            host.UpdateLayout();
+            return mark.TransformToAncestor(host).TransformBounds(new Rect(mark.RenderSize));
+        }
+        Assert.Equal(new Size(token, token), Placed().Size);                    // the mark fills its square
+        using (TextScale.Force(225))
+        {
+            Rect big = Placed();
+            Assert.Equal(token * 2.25, big.Width, 0.5);                          // and grows with the name beside it
+            TextBlock name = (TextBlock)header.Template.FindName("AName", header);
+            Rect words = name.TransformToAncestor(host).TransformBounds(new Rect(name.RenderSize));
+            Assert.True(big.Top >= 0 && big.Bottom <= header.ActualHeight - 3, "the mark is inside the band, above its hairline");
+            Assert.True(Math.Abs(((big.Top + big.Bottom) / 2) - ((words.Top + words.Bottom) / 2)) <= 1, "the name sits on the mark's middle");
+        }
+        Assert.Equal(36, (double)host.FindResource("Brand.Size.Mark"));        // the app windows' bands, as they were
+        Assert.True((double)host.FindResource("Brand.Size.Mark.Setup") > (double)host.FindResource("Brand.Size.Mark"));
+    });
+
+    [Theory]
     [InlineData("Brand.Style.Header")]
+    [InlineData("Brand.Style.Header.Setup")]
     [InlineData("Brand.Style.Banner")]
     public void OnEveryWindowsTheBandSaysTheNameAndKeepsItsMarkAndLinks(string style) => Sta.Run(() =>
     {

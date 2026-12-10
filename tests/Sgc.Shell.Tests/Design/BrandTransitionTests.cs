@@ -275,6 +275,27 @@ public sealed partial class BrandTransitionTests
     });
 
     [Fact]
+    public void CheckingEndingInANewLevelFadesFromTheCheckingRingOnceNotFromAHalfDrawnEmblem() => Sta.Run(() =>
+    {
+        StatusHero hero = new() { Level = SummaryLevel.Paused, Checking = true, Headline = "Checking…" };
+        hero.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Hero");
+        Window window = Shown(hero, out IDisposable undo, still: false);
+        try
+        {
+            Image ghost = Part<Image>(hero, "AGhost");
+            hero.Checking = false;                // the run ended before it began: both change at once, as the setup window sets them
+            ImageSource? picture = ghost.Source;
+            Assert.NotNull(picture);
+            hero.Level = SummaryLevel.Problem;
+            Assert.Same(picture, ghost.Source);   // the picture is still the checking ring the person saw, not the marks caught at nothing
+            window.UpdateLayout();
+            Assert.True(Part<FrameworkElement>(hero, "AShapeProblem").IsVisible);
+            Assert.True(Sta.Until(() => ghost.Visibility == Visibility.Collapsed && Part<FrameworkElement>(hero, "AMarks").Opacity == 1), "and it fades as one change");
+        }
+        finally { window.Close(); undo.Dispose(); }
+    });
+
+    [Fact]
     public void TheHeroChangesWithNoPictureWhenWindowsAsksForStillness() => Sta.Run(() =>
     {
         StatusHero hero = new() { Level = SummaryLevel.Paused, Headline = "Paused" };

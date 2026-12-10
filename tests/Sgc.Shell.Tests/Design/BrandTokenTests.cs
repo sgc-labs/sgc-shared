@@ -119,7 +119,7 @@ public sealed partial class BrandTokenTests
         ["DangerText"] = ["Window", "Card", "Well"],     // the outline of a removal button (its label is checked as text as well); Well when hovered
         ["Focus"] = ["Window", "Card"],
         ["FocusOnHeader"] = ["Header"],
-        ["Paused"] = ["Window", "Card"],                 // the hero's shapes
+        ["Paused"] = ["Window", "Card"],                 // the hero's shapes, and its ring while checking (on the card's edge, over the window)
         ["Warning"] = ["Window", "Card"],
         ["Problem"] = ["Window", "Card"],
     };
