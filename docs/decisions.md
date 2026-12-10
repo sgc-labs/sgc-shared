@@ -2,6 +2,18 @@
 
 The family's design and architecture decisions, newest first. Each says what was decided, by whom, and why. A decision here is changed only by a newer one below the date it replaces.
 
+## 11 Dec 2026
+
+**The setup window answers "go on" when files are in use, and each app's MSI closes its own app** (developer's call; sgc-labs/sgc-shared#70, after sgc-labs/PuddleJumper#139). Windows Installer tells the setup window at `InstallValidate` that files it must replace or remove are in use, by one of two messages: the older `INSTALLMESSAGE_FILESINUSE`, or `INSTALLMESSAGE_RMFILESINUSE` when Restart Manager could close the programs holding them. Burn hands the window's answer to Windows Installer as it is (WiX v7.0.1, `src/burn/engine/apply.cpp`, `MsiExecuteMessageHandler`). The window answered OK and logged "closing them"; nothing was closed, and only the older message was seen in Puddle Jumper's runs.
+
+What follows from it:
+- To both messages the window answers IDIGNORE: go on, closing nothing (`SetupFlow.FilesInUseAnswer`). After Cancel is pressed it answers IDCANCEL, which ends the install as a cancel does at any other step.
+- What closes the app is the app's own MSI, with WiX's `util:CloseApplication`, after this message and before files are replaced or removed, in every session and every kind of run, quiet and as the system included. Puddle Jumper's MSI does (its `docs/packaging-puddle-jumper.md`, "Closing an open app"). Chappa'ai's and MALP's MSIs, when they are made, take the same step for their own programs and the same check of the built MSI.
+- Windows Installer reports a restart only when a file is still in use when it is replaced; the run then ends with 3010 (`SetupFlow.ExitCodeFor`). The window's last page does not yet say that a restart is needed.
+- Rejected: IDOK to the Restart Manager message. Restart Manager would close, and later restart, the programs holding the files: a second closer beside the MSI's, which acts only when that message comes and, from a window, cannot reach a copy in another session or a quiet run as the system. Also rejected: asking the person (a files-in-use page): a quiet run cannot ask, and the MSI closes the app either way.
+- Checked against Microsoft Learn ("Using Restart Manager with an External UI", "Returning Values from an External User Interface Handler", "FilesInUse Dialog", "MsiRMFilesInUse Dialog") and WiX's source at v7.0.1 (`apply.cpp`; `wiutil.cpp`, which asks for both messages; `msiengine.cpp`, which runs every MSI package with no Windows Installer UI of its own). PowerToys' setup answers IDIGNORE in the same place (`installer/PowerToysSetupVNext/SilentFilesInUseBA`).
+- Not yet shown in a virtual machine: the installer lifecycle test opens the app before update, repair and removal and checks the MSI log for files-in-use and restart lines (`docs/installer-lifecycle.md`, sgc-labs/sgc-shared#71).
+
 ## 10 Dec 2026
 
 **An update from a Velopack release removes, from the person's own profile, exactly the copy that release left there** (developer's call; sgc-labs/PuddleJumper#141). Puddle Jumper's public 0.8.0 beta was a Velopack MSI. Once a person opened it, it left `%LOCALAPPDATA%\PuddleJumper` (Velopack's `Update.exe` and an empty `packages` folder) and `%LOCALAPPDATA%\velopack\velopack_PuddleJumper.log`, and neither the 0.9.0 update nor its removal took them away (seen on the Windows 10 test VM, 10 Dec 2026). An app names its earlier Velopack id in `SetupFacts.EarlierVelopackAppId`; after a finished, uncancelled job with the setup window, `VelopackLeftovers.RemoveForThisPerson` removes them.

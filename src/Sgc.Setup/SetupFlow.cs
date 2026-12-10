@@ -191,6 +191,26 @@ public static class SetupFlow
         return (status & 0x7FFF0000) == 0x00070000 ? status & 0xFFFF : status;   // FACILITY_WIN32: the Windows error's own number
     }
 
+    /// <summary>
+    /// What the window answers when Windows Installer says that files it must replace or remove are in use. Burn hands the answer to Windows Installer as it is
+    /// (WiX v7.0.1, <c>apply.cpp</c>, <c>MsiExecuteMessageHandler</c>). The window closes nothing and asks nothing: the app's MSI closes its own app itself, with
+    /// WiX's <c>util:CloseApplication</c>, in every session and in every kind of run, quiet and as the system included, after this message (sent at
+    /// <c>InstallValidate</c>) and before files are replaced or removed (Puddle Jumper's MSI does; every app's MSI is to, <c>docs/decisions.md</c>, 11 Dec 2026). So to both messages the window answers Ignore, go on (Microsoft Learn, "Using Restart Manager with an External UI": to
+    /// <c>INSTALLMESSAGE_RMFILESINUSE</c>, IDIGNORE goes on without Restart Manager closing anything, where IDOK would have Restart Manager close and later restart
+    /// the programs holding the files; "Returning Values from an External User Interface Handler": to <c>INSTALLMESSAGE_FILESINUSE</c>, IDIGNORE goes on). Microsoft
+    /// Learn says a restart is then needed; Windows Installer reports one only when a file is still in use when it is replaced, and the run then ends with 3010
+    /// (<see cref="ExitCodeFor(int, bool)"/>). After Cancel is pressed the answer is Cancel, which ends the install as Cancel does at any other step.
+    /// </summary>
+    /// <param name="source">Which message it is: Windows Installer's older one (<see cref="FilesInUseType.Msi"/>), its Restart Manager one
+    /// (<see cref="FilesInUseType.MsiRm"/>), or the .NET Framework installer's (<see cref="FilesInUseType.Netfx"/>), which no package of the family sends and gets
+    /// the same answer.</param>
+    /// <param name="cancelPressed">The person pressed Cancel during the run.</param>
+    public static Result FilesInUseAnswer(FilesInUseType source, bool cancelPressed)
+    {
+        _ = source;   // one answer to each message: the MSI does the closing, whichever message came
+        return cancelPressed ? Result.Cancel : Result.Ignore;
+    }
+
     /// <summary>Whether a run that ended with this status was stopped by the person (Cancel, or no at Windows' administrator prompt), so nothing was changed.</summary>
     /// <param name="status">The HRESULT Burn gave the end of the run.</param>
     /// <param name="cancelPressed">The person pressed Cancel during the run.</param>

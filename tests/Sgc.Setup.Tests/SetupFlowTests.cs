@@ -198,4 +198,32 @@ public sealed class SetupFlowTests
         Assert.DoesNotContain("_quiet = true", run, StringComparison.Ordinal);
         Assert.Contains("SetupFlow.GoesOnWithoutTheWindow(_job)", run, StringComparison.Ordinal);
     }
+
+    /// <summary>
+    /// Files in use (issue #70): the app's MSI closes its own app, so the window answers Ignore, go on, to each message. Never OK: to the Restart Manager message
+    /// OK has Restart Manager close and later restart programs, a second closer beside the MSI's (Microsoft Learn, "Using Restart Manager with an External UI").
+    /// After Cancel, Cancel, so a press during the run still stops it here.
+    /// </summary>
+    [Theory]
+    [InlineData(FilesInUseType.Msi)]   // INSTALLMESSAGE_FILESINUSE, the one Puddle Jumper's runs have shown
+    [InlineData(FilesInUseType.MsiRm)]   // INSTALLMESSAGE_RMFILESINUSE
+    [InlineData(FilesInUseType.Netfx)]   // no package of the family sends it
+    public void FilesInUseAreAnsweredGoOnOrCancelAfterCancel(FilesInUseType source)
+    {
+        Assert.Equal(Result.Ignore, SetupFlow.FilesInUseAnswer(source, cancelPressed: false));
+        Assert.Equal(Result.Cancel, SetupFlow.FilesInUseAnswer(source, cancelPressed: true));
+        Assert.Equal(5, (int)Result.Ignore);   // IDIGNORE, as Burn hands it to Windows Installer
+        Assert.Equal(2, (int)Result.Cancel);   // IDCANCEL
+    }
+
+    /// <summary>The run gives Windows Installer exactly that answer, and nothing in the run answers OK or says it closes anything.</summary>
+    [Fact]
+    public void TheRunAnswersFilesInUseWithTheDecidedAnswer()
+    {
+        string run = File.ReadAllText(Repo.File("src/Sgc.Setup/SetupApplication.cs"));
+        Assert.Contains("Result answer = SetupFlow.FilesInUseAnswer(args.Source, _cancel);", run, StringComparison.Ordinal);
+        Assert.Contains("args.Result = answer;", run, StringComparison.Ordinal);
+        Assert.DoesNotContain("Result.Ok", run, StringComparison.Ordinal);
+        Assert.DoesNotContain("closing them", run, StringComparison.Ordinal);
+    }
 }
