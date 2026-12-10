@@ -126,4 +126,11 @@ public sealed record SetupFacts(string AppName, Func<FrameworkElement> Mark, Set
     /// An earlier installer whose product the app's MSI replaces through its Upgrade table is not listed here: that run is an update (<see cref="SetupFlow.ReplacesEarlier"/>).
     /// </summary>
     public IReadOnlyList<string> EarlierUpgradeCodes { get; init; } = [];
+
+    /// <summary>
+    /// The Velopack app id of an earlier release installed per machine with Velopack, or null for an app that had none. Opening that release left a copy of
+    /// Velopack's <c>Update.exe</c> and its log in the person's profile; after an install, update, repair or removal that succeeded, the setup removes exactly
+    /// those from the profile of the person who ran it (<see cref="VelopackLeftovers"/>).
+    /// </summary>
+    public string? EarlierVelopackAppId { get; init; }
 }

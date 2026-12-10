@@ -582,6 +582,8 @@ public sealed class SetupApplication : BootstrapperApplication
             close = kept || _quiet || _passive && !cancelled || _noScreens || _windowFailed || _window is null || !_started && status >= 0;
         }
         TryLog($"finished: status 0x{status:X8}, restart {restartRequired}, cancelled {cancelled}");
+        // what an earlier Velopack release left in the person's own profile, once a job has changed the PC as asked (never as SYSTEM or elevated: VelopackLeftovers)
+        if (_started && !_noScreens && !cancelled && status >= 0 && _facts.EarlierVelopackAppId is { } velopackId) { _ = VelopackLeftovers.RemoveForThisPerson(velopackId, TryLog); }
         if (close) { CloseWindow(); return; }
         SetupStep step = cancelled ? SetupStep.Cancelled : status >= 0 ? SetupStep.Done : SetupStep.Failed;
         int exit = _exit;
