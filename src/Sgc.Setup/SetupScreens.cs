@@ -45,7 +45,7 @@ public enum SetupButton
 /// </summary>
 /// <param name="Step">Where the run is.</param>
 /// <param name="Job">What the run does.</param>
-/// <param name="Level">The state the hero shows: the ring before and during a job (and while checking, with no shape), Good when done, Problem when it failed.</param>
+/// <param name="Level">The state the hero shows: the ring before and during a job, Good when done, Problem when it failed. While checking it is kept but not drawn (<see cref="Checking"/>).</param>
 /// <param name="Page">The words.</param>
 /// <param name="ShowsProgress">The progress bar and the step under it are on show.</param>
 /// <param name="Primary">The one primary button, rightmost.</param>
@@ -54,6 +54,11 @@ public enum SetupButton
 /// <param name="Status">What a screen reader hears as the hero's state; empty for the level's own words.</param>
 public sealed record SetupScreen(SetupStep Step, SetupJob Job, SummaryLevel Level, SetupPage Page, bool ShowsProgress, SetupButton Primary, SetupButton Secondary, SetupButton Danger, string Status)
 {
+    /// <summary>
+    /// While the setup looks at the PC the state is not known yet: the hero draws the shape-less ring and the words say "Checking" (DESIGN_SYSTEM.md section 12), whatever <see cref="Level"/> holds.
+    /// </summary>
+    public bool Checking => Step == SetupStep.Checking;
+
     /// <summary>The words on a button.</summary>
     /// <param name="button">The button.</param>
     /// <param name="words">The app's words.</param>

@@ -46,6 +46,11 @@ public sealed class SetupScreensTests
         Assert.Equal(SummaryLevel.Paused, s.Level);
         Assert.Equal("checking status", s.Status);
         Assert.Equal((SetupButton.None, SetupButton.Cancel, SetupButton.None), (s.Primary, s.Secondary, s.Danger));
+        Assert.True(s.Checking);   // the hero draws the ring with no shape in it, whatever the level
+        foreach (SetupStep step in Enum.GetValues<SetupStep>().Where(x => x != SetupStep.Checking))
+        {
+            Assert.False(SetupScreens.For(step, SetupJob.Install, SetupRefusal.RemoveEarlier, Words, 1603).Checking);   // and only while checking
+        }
     }
 
     [Fact]

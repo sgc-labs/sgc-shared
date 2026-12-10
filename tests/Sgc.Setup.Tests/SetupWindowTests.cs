@@ -68,6 +68,7 @@ public sealed class SetupWindowTests
             Assert.Equal(SampleSetup.App, w.AHeader.Title);
             Assert.NotNull(w.AHeader.Mark);
             Assert.False(string.IsNullOrWhiteSpace(w.AHero.Headline));
+            Assert.Equal(step == SetupStep.Checking, w.AHero.Checking);   // the shape-less ring while it checks (DESIGN_SYSTEM.md section 12), a state's shape after
             Size client = Looks.ClientSize(w);
             Button[] shown = [.. new[] { w.ADanger, w.ASecondary, w.APrimary }.Where(b => b.Visibility == Visibility.Visible)];
             Assert.NotEmpty(shown);

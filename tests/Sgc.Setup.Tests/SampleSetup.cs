@@ -13,6 +13,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Shapes;
 
@@ -36,7 +37,7 @@ internal static class SampleSetup
     // sample words of the length an app's are, so the pictures show the window as a person sees it: one statement, a short line, the facts, Learn more
     public static readonly SetupWords Words = new()
     {
-        Checking = Page("Checking this PC"),
+        Checking = Page("Checking this PC…"),
         Install = Page("Install Sample App?", "It is for everyone who uses this PC.",
             ["Sample App does one useful thing on this PC.", "It reads nothing of yours.", "Nothing changes until you start it."],
             ["Sample App is free software under the GNU General Public License, version 3 or later.", "Removing it later removes everything it put on this PC."], "Install"),
@@ -62,7 +63,7 @@ internal static class SampleSetup
     };
 
     // a stand-in mark: the library holds no app's mark
-    public static readonly SetupFacts Facts = new(App, () => new Ellipse { Width = 28, Height = 28, Stroke = Brushes.SteelBlue, StrokeThickness = 3 }, Words, @"Sample App\SampleApp.exe");
+    public static readonly SetupFacts Facts = new(App, () => new Viewbox { Child = new Ellipse { Width = 28, Height = 28, Stroke = Brushes.SteelBlue, StrokeThickness = 3 } }, Words, @"Sample App\SampleApp.exe");
 
     /// <summary>Every screen the window can show: each step of each job, and every refusal.</summary>
     public static IReadOnlyList<(SetupStep Step, SetupJob Job, SetupRefusal Refusal)> Screens { get; } = AllScreens();

@@ -37,7 +37,7 @@ The apps and their installers look custom-made and expensive, with a restrained 
 - **The ring is the family's motif.** Every mark is built on one (§7). It is the working emblem (§2.3), the About window's moving mark (§9.4), the tray mark, and the shape progress and arrival take: the signature moment is the ring locking in (§9.3).
 - **Instrument-grade detail.** Hairlines sit on whole device pixels at every scale; one stroke weight per size; figures are tabular; shapes are centred optically, not just by their boxes; nothing is approximate.
 - **Our own glyphs.** The few glyphs the family uses (the info glyph, the disclosure chevron) are drawn for it, in the ring's stroke weight, instead of taken from a system icon font. Windows' title bar buttons stay Windows'.
-- **The installer is the showpiece.** It is the first thing a person sees, so it carries the mark at its largest and the ring locking in when the install is done (§10).
+- **The installer is the showpiece.** It is the first thing a person sees, so its band carries the mark larger than any app window's band does (48 px, `Brand.Size.Mark.Setup`, against 36, `Brand.Size.Mark`; both grow with text size), and the ring locks in when the install is done (§10). The largest mark of all stays the About window's moving one (§9.4).
 
 The full set is for 1.0.0 (sgc-labs/Chappaai#268). The installer's part comes in 0.9.0, with the setup window (sgc-labs/PuddleJumper#109, #42). Until each piece ships, the section it replaces (§7 glyphs) stands as written. Type stays Segoe UI (§3): a display typeface was tried and not adopted (`docs/decisions.md`, 9 Dec 2026).
 
@@ -205,7 +205,7 @@ Every motion, everyday, signature or loop, follows the same rules:
 The installer is the first screen a person sees, so it is held to the same bar as the app.
 
 - **One download per release:** a setup `.exe` (WiX v7 bundle) carrying the MSI. Its window is the family's own (`sgc-shared` setup window, WPF, the same tokens and controls): a **Primary** window with the band, the app's mark and name, the hairline, one statement, one line, Learn more, and a footer with Cancel and the one primary button.
-- **Steps:** Install (with the consent facts on show), progress (the hairline bar, the step in `Subtitle`), done (state shape Good, the ring locking in as the signature moment (§9.3), "Open <App>" primary), failed (Problem shape, what was changed, what to do next). Remove and repair use the same window and words.
+- **Steps:** checking (the shape-less ring and "Checking this PC…", §12, while the window learns what is installed), Install (with the consent facts on show), progress (the hairline bar, the step in `Subtitle`), done (state shape Good, the ring locking in as the signature moment (§9.3), "Open <App>" primary), failed (Problem shape, what was changed, what to do next). Remove and repair use the same window and words.
 - **Forbidden on any installer screen:** the words "Wizard", "Setup Wizard", "Readme Information", "Please read the following information", "Click Next to continue"; stock WiX banners or bitmaps; a licence page that blocks installing (GPL-3.0 section 9: a person need not accept the licence to receive or run the program, so the licence is one click away, not a gate); Times or Tahoma text.
 - **Until the setup window ships,** the MSI's stock pages carry the app's own art (`assets/logo-<app>/installer/banner` 493×58 and `dialog` 493×312) and words from the app's word budget. This is a stopgap, not the standard.
 - **Teardown:** removal from the app and from Windows' Apps list removes everything the app put on the PC, says so first, and leaves nothing behind.
@@ -227,7 +227,7 @@ The installer is the first screen a person sees, so it is held to the same bar a
 - **DPI:** correct at 100, 125, 150, 175, 200 and 225% scaling and at 225% text size; per-monitor DPI aware; no bitmap scaled up; tray maps per size.
 - **Themes:** light, dark and high contrast (any Windows contrast theme) followed live.
 - **Keyboard and screen reader:** every action by keyboard; focus starts on the safe choice; a state change is announced once, politely; errors in a read-only, assertive live text box.
-- **States every window designs for:** checking/loading (the shape-less ring and "Checking…", never a spinner), empty (what it is and the one action to start), working, paused, warning, problem (what is wrong in one line and a button that fixes it, or says what to do), and offline/no permission. A state without a designed screen is a bug.
+- **States every window designs for:** checking/loading (the status hero's `Checking`: the shape-less ring, still, and words ending in an ellipsis, "Checking…" or "Checking this PC…", on show and told to a screen reader; never a spinner), empty (what it is and the one action to start), working, paused, warning, problem (what is wrong in one line and a button that fixes it, or says what to do), and offline/no permission. A state without a designed screen is a bug.
 - **Pictures for review:** every UI change comes with gallery or real-window pictures in light, dark and high contrast, at 100% and 150% (and 225% text for text-heavy windows), before it is called done.
 
 ## 13. Where the family falls short today

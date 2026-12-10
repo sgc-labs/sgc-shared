@@ -115,7 +115,8 @@ public sealed record SetupWords
 
 /// <summary>What an app gives the family's setup window: its name, its mark, its words and where its program is once installed.</summary>
 /// <param name="AppName">The app's name, in the band and the window's title.</param>
-/// <param name="Mark">Makes the app's mark for the band (a new one each time it is asked: a window is made again when the drawing fails).</param>
+/// <param name="Mark">Makes the app's mark for the band (a new one each time it is asked: a window is made again when the drawing fails), with no size of its own: it fills the
+/// larger square the setup window's band gives it (<c>Brand.Size.Mark.Setup</c>, DESIGN_SYSTEM.md section 1.1).</param>
 /// <param name="Words">Every word the window shows.</param>
 /// <param name="ProgramPath">The app's program, relative to the 64-bit Program Files folder, such as <c>App\current\App.exe</c>: "Open" starts it.</param>
 public sealed record SetupFacts(string AppName, Func<FrameworkElement> Mark, SetupWords Words, string ProgramPath)

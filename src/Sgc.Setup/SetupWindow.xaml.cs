@@ -75,6 +75,7 @@ public sealed partial class SetupWindow : Window
         SetupScreen? before = _screen;
         _screen = screen;
         SetupWords words = _facts.Words;
+        AHero.Checking = screen.Checking;
         AHero.Level = screen.Level;
         AHero.Headline = screen.Page.Headline;
         AHero.Line = screen.ShowsProgress ? string.Empty : screen.Page.Line;   // while a job runs its line is the step under the bar
