@@ -13,10 +13,12 @@
 using System.Globalization;
 using System.IO;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
+using Sgc.Core;
 using Sgc.Shell;
 using Sgc.Shell.Design;
 
@@ -97,6 +99,80 @@ public sealed class SetupWindowTests
         finally { w.MayClose = true; w.Close(); }
     });
 
+    /// <summary>An update or a repair cancelled or failed once Windows began changing the PC, with the app's program there to open and without it (sgc-labs/sgc-shared#72).</summary>
+    public static TheoryData<SetupStep, SetupJob, bool> BegunScreens()
+    {
+        TheoryData<SetupStep, SetupJob, bool> all = [];
+        foreach ((SetupStep step, SetupJob job, bool there) in SampleSetup.BegunScreens) { all.Add(step, job, there); }
+        return all;
+    }
+
+    private static SetupWindow ShownBegun(SetupStep step, SetupJob job, bool programThere)
+    {
+        SetupWindow w = new(Facts);
+        w.Present(SetupScreens.For(step, job, SetupRefusal.None, Words, 1603, begun: true, programThere: programThere));
+        Looks.ShowOutOfSight(w);
+        Looks.Settle(w);
+        return w;
+    }
+
+    [Theory]
+    [MemberData(nameof(BegunScreens))]
+    public void OnceWindowsBeganChangingThePcTheStoppedPageOffersToOpenTheAppWhenItIsThere(SetupStep step, SetupJob job, bool programThere) => Sta.Run(() =>
+    {
+        SetupWindow w = ShownBegun(step, job, programThere);
+        try
+        {
+            Assert.Equal((step == SetupStep.Failed ? Words.FailedMidJob : Words.CancelledMidJob)[job].Headline, w.AHero.Headline);
+            Assert.Equal(step == SetupStep.Failed ? SummaryLevel.Problem : SummaryLevel.Paused, w.AHero.Level);
+            Assert.Equal(Visibility.Visible, w.APrimary.Visibility);
+            Assert.Equal(Visibility.Collapsed, w.ADanger.Visibility);
+            if (programThere)
+            {
+                // Open is the primary button, rightmost, named for a screen reader by its words; Close beside it
+                Assert.Equal("Open Sample App", w.APrimary.Content);
+                Assert.Equal("Open Sample App", AutomationProperties.GetName(w.APrimary));
+                Assert.Equal(Visibility.Visible, w.ASecondary.Visibility);
+                Assert.Equal(Words.CloseButton, w.ASecondary.Content);
+                Assert.True(Box(w, w.APrimary).Left > Box(w, w.ASecondary).Right, $"{step} {job}: Open is not to the right of Close");
+            }
+            else
+            {
+                Assert.Equal(Words.CloseButton, w.APrimary.Content);
+                Assert.Equal(Visibility.Collapsed, w.ASecondary.Visibility);
+            }
+            Size client = Looks.ClientSize(w);
+            foreach (Button b in new[] { w.ASecondary, w.APrimary }.Where(b => b.Visibility == Visibility.Visible))
+            {
+                Rect box = Box(w, b);
+                Assert.True(box.Left >= 0 && box.Right <= client.Width + 0.5 && box.Bottom <= client.Height + 0.5, $"{step} {job}: \"{b.Content}\" is not inside the window");
+            }
+        }
+        finally { w.MayClose = true; w.Close(); }
+    });
+
+    [Fact]
+    public void AtTheLargestTextTheStoppedPageWithOpenKeepsBothButtonsInView() => Sta.Run(() =>
+    {
+        using (TextScale.Force(225))
+        {
+            SetupWindow w = ShownBegun(SetupStep.Failed, SetupJob.Update, programThere: true);
+            try
+            {
+                w.AMore.IsExpanded = true;
+                Looks.Settle(w);
+                Size client = Looks.ClientSize(w);
+                foreach (Button b in new[] { w.ASecondary, w.APrimary })
+                {
+                    Rect box = Box(w, b);
+                    Assert.True(box.Left >= 0 && box.Right <= client.Width + 0.5 && box.Bottom <= client.Height + 0.5, $"at 225%: \"{b.Content}\" is out of the window ({box}, client {client})");
+                    Assert.True(b.ActualWidth + b.Margin.Left + b.Margin.Right + 0.5 >= b.DesiredSize.Width, $"at 225%: \"{b.Content}\" is cut off");
+                }
+            }
+            finally { w.MayClose = true; w.Close(); }
+        }
+    });
+
     [Theory]
     [InlineData(SetupStep.Ready, SetupJob.Install)]
     [InlineData(SetupStep.Ready, SetupJob.Repair)]
@@ -171,6 +247,28 @@ public sealed class SetupWindowTests
                         if (folder is null) { continue; }
                         string name = string.Create(CultureInfo.InvariantCulture,
                             $"setup-{step}-{(refusal == SetupRefusal.None ? job.ToString() : refusal.ToString())}-{Slug(mode)}").ToLowerInvariant();
+                        Save(at100, System.IO.Path.Combine(folder, name + ".png"));
+                        BitmapSource at150 = Looks.Picture(w, 1.5, Colors.Magenta);
+                        Assert.True(at150.PixelWidth >= at100.PixelWidth * 1.45, $"{name}: the 150% picture is not drawn larger");
+                        Save(at150, System.IO.Path.Combine(folder, name + "-150.png"));
+                    }
+                    finally { w.MayClose = true; w.Close(); }
+                }
+                foreach ((SetupStep step, SetupJob job, bool there) in SampleSetup.BegunScreens)
+                {
+                    SetupWindow w = ShownBegun(step, job, there);
+                    try
+                    {
+                        if (high)
+                        {
+                            ContrastStandIn.Set(w.Resources, on: true);
+                            Looks.Settle(w);
+                            Assert.Equal(Colors.Black, Assert.IsType<SolidColorBrush>(w.TryFindResource("Brand.Window")).Color);
+                        }
+                        BitmapSource at100 = Looks.Picture(w, 1, Colors.Magenta);
+                        Assert.Equal(0, new Looks.Pixels(at100).Count(Colors.Magenta));
+                        if (folder is null) { continue; }
+                        string name = SampleSetup.BegunName(step, job, there) + "-" + Slug(mode).ToLowerInvariant();
                         Save(at100, System.IO.Path.Combine(folder, name + ".png"));
                         BitmapSource at150 = Looks.Picture(w, 1.5, Colors.Magenta);
                         Assert.True(at150.PixelWidth >= at100.PixelWidth * 1.45, $"{name}: the 150% picture is not drawn larger");

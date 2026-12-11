@@ -13,6 +13,7 @@
 using System;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -80,6 +81,9 @@ internal static class Program
     /// gone, which Burn refuses), and <c>under-job</c> after it if the setup quit while a job Burn had accepted was still running. Exit code 0 when the setup
     /// quit, 3 when it did not within a minute. <c>--release &lt;n|absent&gt;</c> plays the PC's .NET Framework <c>Release</c> value; with it the line also says
     /// <c>window</c> or <c>no-window</c>, whether the window's thread was begun at all (its first point, application, was reached); <c>--yes</c> answers yes to a question, and <c>opened &lt;page&gt;</c> ends the line when a page was opened.
+    /// <c>--job-ends cancelled|failed</c> has the job's package begin to run, so Windows has begun changing the PC, and then end that way and roll back;
+    /// <c>--program-there</c> has the app's program there to open. With either, Close is pressed on the last screen, and the line ends
+    /// <c>last &lt;step&gt; &lt;primary button&gt; "&lt;statement&gt;"</c> (sgc-labs/sgc-shared#72).
     /// Questions count among the notices. The program ends only once the setup's window thread has ended too, so a run that leaves it going never ends:
     /// the test waits on that.
     /// </summary>
@@ -88,14 +92,14 @@ internal static class Program
     {
         if (args.Length < 4)
         {
-            Console.Error.WriteLine("Use: Sgc.Setup.Net48Run --setup <action> <display> installed|new [--fault <point>] [--end <point>] [--hold plan|apply] [--release <n|absent>] [--yes] [--plan-fails] [--notice-fails] [--press] [--cancel-then-go] [--cancel-on-checking] [--refuse-elevation]");
+            Console.Error.WriteLine("Use: Sgc.Setup.Net48Run --setup <action> <display> installed|new [--fault <point>] [--end <point>] [--hold plan|apply] [--release <n|absent>] [--yes] [--plan-fails] [--notice-fails] [--press] [--cancel-then-go] [--cancel-on-checking] [--refuse-elevation] [--job-ends cancelled|failed] [--program-there]");
             return 2;
         }
         LaunchAction action = (LaunchAction)Enum.Parse(typeof(LaunchAction), args[1]);
         Display display = (Display)Enum.Parse(typeof(Display), args[2]);
         bool installed = args[3] == "installed";
-        string? fault = null, end = null, held = null, release = null;
-        bool yes = false, noticeFails = false, press = false, cancelThenGo = false, cancelOnChecking = false, planFails = false, refuseElevation = false, page = false;
+        string? fault = null, end = null, held = null, release = null, jobEnds = null, last = null;
+        bool yes = false, noticeFails = false, press = false, cancelThenGo = false, cancelOnChecking = false, planFails = false, refuseElevation = false, page = false, programThere = false;
         for (int i = 4; i < args.Length; i++)
         {
             if (args[i] == "--fault" && i + 1 < args.Length) { fault = args[++i]; }
@@ -109,9 +113,12 @@ internal static class Program
             else if (args[i] == "--cancel-then-go") { cancelThenGo = true; }
             else if (args[i] == "--cancel-on-checking") { cancelOnChecking = true; }
             else if (args[i] == "--refuse-elevation") { refuseElevation = true; }
+            else if (args[i] == "--job-ends" && i + 1 < args.Length) { jobEnds = args[++i]; }
+            else if (args[i] == "--program-there") { programThere = true; }
             else { Console.Error.WriteLine("Unknown: " + args[i]); return 2; }
         }
-        using StandInEngine engine = new(installed) { PlanFails = planFails, RefuseElevation = refuseElevation };
+        bool reads = jobEnds is not null || programThere;   // the last screen is read: its step and its primary button
+        using StandInEngine engine = new(installed) { PlanFails = planFails, RefuseElevation = refuseElevation, JobEnds = jobEnds };
         using ManualResetEventSlim hold = new(false);
         if (held == "plan") { engine.PlanHold = hold; } else if (held == "apply") { engine.ApplyHold = hold; }   // Burn goes on once the session has ended
         SetupApplication setup = new(SampleSetup.Facts, engine, new StandInCommand(action, display));
@@ -157,9 +164,13 @@ internal static class Program
                 setup.Press(SetupButton.Go);
             }
             if (press && point == "ready") { setup.Press(SetupButton.Go); }   // the person says yes
-            if (refuseElevation && point == "done")
+            if ((refuseElevation || reads) && point == "done")
             {
-                page = true;   // the last screen is on show: the person reads it and closes it
+                page = true;   // the last screen is on show: the person reads it and closes it (never Open: that would start a program)
+                if (Application.Current.Windows.OfType<SetupWindow>().FirstOrDefault() is { } shown)
+                {
+                    last = shown.Screen.Step + " " + shown.Screen.Primary + " \"" + shown.Screen.Page.Headline + "\"";
+                }
                 setup.Press(SetupButton.Close);
             }
         };
@@ -182,17 +193,20 @@ internal static class Program
             return yes;
         };
         setup.OpenPage = page => opened = page;
+        // the app's program is there to open, or not: never this PC's own files (the stand-in's folders are not Windows')
+        setup.ProgramThere = path => programThere && path.EndsWith(SampleSetup.Facts.ProgramPath, StringComparison.Ordinal);
         engine.Serve(setup);
         Thread burn = new(setup.RunHere) { IsBackground = true, Name = "Stand-in for Burn's thread" };
         burn.SetApartmentState(ApartmentState.MTA);   // Burn's thread is not an STA one (SetupApplication)
         burn.Start();
         bool quit = engine.WaitForQuit(TimeSpan.FromMinutes(1));
         string apply = engine.Refused ? "refused" : engine.AppliedWith is null ? "none" : "handle";
-        Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "quit {0} plan {1} apply {2} notices {3}{4}{5}{6}{7}",
+        Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "quit {0} plan {1} apply {2} notices {3}{4}{5}{6}{7}{8}",
             engine.QuitWith?.ToString(CultureInfo.InvariantCulture) ?? "none", engine.Planned?.ToString() ?? "none", apply, notices, engine.QuitUnderJob ? " under-job" : string.Empty,
             release is null ? string.Empty : begun ? " window" : " no-window",
             opened is null ? string.Empty : " opened " + opened,
-            !refuseElevation ? string.Empty : page ? " page" : " no-page"));
+            !refuseElevation ? string.Empty : page ? " page" : " no-page",
+            !reads ? string.Empty : " last " + (last ?? "none")));
         lock (engine.Log) { foreach (string line in engine.Log) { Console.Error.WriteLine(line); } }
         return quit ? 0 : 3;
     }
@@ -232,6 +246,12 @@ internal static class Program
                 Shoot(facts, mode, step, job, refusal, folder, "", [1, 1.5], null);
                 drawn++;
             }
+            // an update or a repair stopped once Windows began changing the PC (sgc-labs/sgc-shared#72)
+            foreach ((SetupStep step, SetupJob job, bool there) in SampleSetup.BegunScreens)
+            {
+                Shoot(facts, mode, step, job, SetupRefusal.None, folder, "", [1, 1.5], null, begun: true, programThere: there);
+                drawn++;
+            }
             // the biggest text Windows offers, on the screens with the most words; and Learn more open, what it says on show
             foreach (SetupJob job in new[] { SetupJob.Install, SetupJob.Repair })
             {
@@ -248,17 +268,19 @@ internal static class Program
     }
 
     // one screen in one set, checked, and drawn at each display scale
-    private static void Shoot(SetupFacts facts, BrandMode mode, SetupStep step, SetupJob job, SetupRefusal refusal, string? folder, string kind, double[] scales, Action<SetupWindow>? change)
+    private static void Shoot(SetupFacts facts, BrandMode mode, SetupStep step, SetupJob job, SetupRefusal refusal, string? folder, string kind, double[] scales, Action<SetupWindow>? change,
+        bool begun = false, bool programThere = false)
     {
         SetupWindow w = new(facts) { ShowInTaskbar = false, ShowActivated = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -32000, Top = -32000 };
         try
         {
-            w.Present(SetupScreens.For(step, job, refusal, facts.Words, 1603));
+            w.Present(SetupScreens.For(step, job, refusal, facts.Words, 1603, begun, programThere));
             if (step == SetupStep.Working) { w.Progress(40); w.Step(facts.Words.Working[job].Line); }
             w.Show();
             change?.Invoke(w);
             w.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);   // loaded, laid out and drawn once
-            string name = ("setup-" + step + "-" + (refusal == SetupRefusal.None ? job.ToString() : refusal.ToString()) + "-" + Slug(mode)).ToLowerInvariant() + kind;
+            string name = (begun ? SampleSetup.BegunName(step, job, programThere) + "-" + Slug(mode)
+                : ("setup-" + step + "-" + (refusal == SetupRefusal.None ? job.ToString() : refusal.ToString()) + "-" + Slug(mode))).ToLowerInvariant() + kind;
             Check(w, name, mode);
             BitmapSource? first = null;
             foreach (double scale in scales)

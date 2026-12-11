@@ -58,11 +58,29 @@ public sealed record SetupWords
     /// <summary>When each job is done.</summary>
     public required IReadOnlyDictionary<SetupJob, SetupPage> Done { get; init; }
 
-    /// <summary>When a job did not finish. "{code}" in a "Learn more" paragraph is replaced with the error's number.</summary>
+    /// <summary>
+    /// When a job did not finish before Windows began changing the PC (and every failed install or removal). "{code}" in a "Learn more" paragraph is replaced
+    /// with the error's number.
+    /// </summary>
     public required IReadOnlyDictionary<SetupJob, SetupPage> Failed { get; init; }
 
-    /// <summary>When the person stopped an install, an update or a repair; nothing was changed.</summary>
+    /// <summary>When the person stopped an install, or an update or a repair before Windows began changing the PC (no to Windows' permission prompt, or Cancel while it got ready); nothing was changed.</summary>
     public required SetupPage Cancelled { get; init; }
+
+    /// <summary>
+    /// When the person stopped an update or a repair once Windows began changing the PC, keyed by <see cref="SetupJob.Update"/> and <see cref="SetupJob.Repair"/>
+    /// (sgc-labs/sgc-shared#72). Windows put back the version that was there, but the app's own installer may have closed the app on the way, and the setup
+    /// cannot tell whether it was open: so this never says nothing was changed, and never that the app was closed for certain. <see cref="SetupPage.Primary"/>
+    /// is the words of the Open button ("Open &lt;App&gt;"), offered when the app's program is there to open; without it the page offers only Close, so its
+    /// words must not send the person to open the app.
+    /// </summary>
+    public required IReadOnlyDictionary<SetupJob, SetupPage> CancelledMidJob { get; init; }
+
+    /// <summary>
+    /// When an update or a repair failed once Windows began changing the PC, keyed as <see cref="CancelledMidJob"/> and held to the same rules. "{code}" in a
+    /// "Learn more" paragraph is replaced with the error's number.
+    /// </summary>
+    public required IReadOnlyDictionary<SetupJob, SetupPage> FailedMidJob { get; init; }
 
     /// <summary>
     /// When the person stopped a removal, or refused Windows' permission prompt for it. The app is still on the PC, but what its own removal did before the

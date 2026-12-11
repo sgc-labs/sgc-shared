@@ -30,7 +30,7 @@ public enum SetupButton
     /// <summary>Closes the window.</summary>
     Close,
 
-    /// <summary>Starts the app that was just installed, and closes the window.</summary>
+    /// <summary>Starts the app that was just installed, or that an update or a repair stopped part way may have closed, and closes the window.</summary>
     Open,
 
     /// <summary>Turns a Repair page into the Remove page, which asks first.</summary>
@@ -85,9 +85,27 @@ public static class SetupScreens
     /// <param name="refusal">Why it will not run, for <see cref="SetupStep.Refused"/>.</param>
     /// <param name="words">The app's words.</param>
     /// <param name="errorCode">The error's number, for <see cref="SetupStep.Failed"/>.</param>
-    public static SetupScreen For(SetupStep step, SetupJob job, SetupRefusal refusal, SetupWords words, int errorCode = 0)
+    /// <param name="begun">
+    /// Whether Windows began changing the PC (a package began to run) before the run was cancelled or failed. Once it has, an update's or a repair's own
+    /// installer may have closed the app, so their pages are <see cref="SetupWords.CancelledMidJob"/> and <see cref="SetupWords.FailedMidJob"/>.
+    /// </param>
+    /// <param name="programThere">Whether the app's program is there to open, for those pages: with it they offer Open as the primary button, Close beside it.</param>
+    public static SetupScreen For(SetupStep step, SetupJob job, SetupRefusal refusal, SetupWords words, int errorCode = 0, bool begun = false, bool programThere = false)
     {
         ArgumentNullException.ThrowIfNull(words);
+        // an update or a repair stopped once Windows began changing the PC: the app may have been closed, so the page says so and opens it again when it can
+        // (sgc-labs/sgc-shared#72); an install closes no app of its own, and a removal leaves none to open
+        if (begun && step is (SetupStep.Cancelled or SetupStep.Failed) && job is (SetupJob.Update or SetupJob.Repair))
+        {
+            bool failed = step == SetupStep.Failed;
+            SetupPage page = (failed ? words.FailedMidJob : words.CancelledMidJob)[job];
+            if (programThere && page.Primary.Length == 0)
+            {
+                throw new InvalidOperationException($"SetupWords.{(failed ? nameof(SetupWords.FailedMidJob) : nameof(SetupWords.CancelledMidJob))}[{job}] needs the words of its Open button as Primary.");
+            }
+            return new(step, job, failed ? SummaryLevel.Problem : SummaryLevel.Paused, failed ? WithCode(page, errorCode) : page, false,
+                programThere ? SetupButton.Open : SetupButton.Close, programThere ? SetupButton.Close : SetupButton.None, SetupButton.None, string.Empty);
+        }
         return step switch
         {
             SetupStep.Checking => new(step, job, SummaryLevel.Paused, words.Checking, false, SetupButton.None, SetupButton.Cancel, SetupButton.None, words.CheckingStatus),

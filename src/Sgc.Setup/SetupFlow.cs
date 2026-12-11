@@ -45,10 +45,13 @@ public enum SetupStep
     /// <summary>The job is done.</summary>
     Done,
 
-    /// <summary>The job did not finish; Windows put back what was there.</summary>
+    /// <summary>The job did not finish; Windows put back what was there, though an update's or a repair's own installer may have closed the app first.</summary>
     Failed,
 
-    /// <summary>The person stopped it, or said no to Windows' administrator prompt; nothing was changed.</summary>
+    /// <summary>
+    /// The person stopped it, or said no to Windows' administrator prompt. Before Windows began changing the PC nothing was changed; once it had, Windows put
+    /// back what was there, though an update's or a repair's own installer may have closed the app first.
+    /// </summary>
     Cancelled,
 
     /// <summary>The setup will not run here (<see cref="SetupRefusal"/>).</summary>

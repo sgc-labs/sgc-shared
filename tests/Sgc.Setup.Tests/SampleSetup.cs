@@ -48,6 +48,9 @@ internal static class SampleSetup
         Done = Jobs(j => j == SetupJob.Remove ? Page("Sample App is removed", "Nothing it put on this PC is left.") : Page($"Sample App is {Past(j)}", "Open it to start.", primary: "Open Sample App")),
         Failed = Jobs(j => Page($"Sample App was not {Past(j)}", "Nothing on this PC was changed.", more: ["Windows stopped with error {code}."])),
         Cancelled = Page("Nothing was changed"),
+        // once Windows began changing the PC, Sample App's installer may have closed it: these never say nothing was changed, and offer to open it again
+        CancelledMidJob = Jobs(j => Page($"The {Noun(j)} was stopped", "Sample App may have been closed.", more: ["The version you had is still installed."], primary: "Open Sample App")),
+        FailedMidJob = Jobs(j => Page($"Sample App was not {Past(j)}", "Sample App may have been closed.", more: ["Windows stopped with error {code}."], primary: "Open Sample App")),
         RemoveCancelled = Page("Sample App was not removed", "Open it to check what it still does."),
         WindowFailed = Page("Sample App's setup could not open its window", "Nothing was changed."),
         FrameworkNeeded = Page("Sample App needs .NET Framework 4.8", "Open Microsoft's page to get it?"),
@@ -86,9 +89,29 @@ internal static class SampleSetup
         return all;
     }
 
+    /// <summary>
+    /// The screens of an update or a repair cancelled or failed once Windows began changing the PC (sgc-labs/sgc-shared#72): with the app's program there to
+    /// open, and without it.
+    /// </summary>
+    public static IReadOnlyList<(SetupStep Step, SetupJob Job, bool ProgramThere)> BegunScreens { get; } =
+    [
+        (SetupStep.Cancelled, SetupJob.Update, true),
+        (SetupStep.Cancelled, SetupJob.Repair, true),
+        (SetupStep.Failed, SetupJob.Update, true),
+        (SetupStep.Failed, SetupJob.Repair, true),
+        (SetupStep.Cancelled, SetupJob.Update, false),
+        (SetupStep.Failed, SetupJob.Repair, false),
+    ];
+
+    /// <summary>A begun screen's name in the pictures: <c>setup-{step}-{job}-begun</c>, and <c>-open</c> after it when it offers to open the app.</summary>
+    public static string BegunName(SetupStep step, SetupJob job, bool programThere) =>
+        ("setup-" + step + "-" + job + "-begun" + (programThere ? "-open" : "")).ToLowerInvariant();
+
     private static Dictionary<SetupJob, SetupPage> Jobs(Func<SetupJob, SetupPage> page) => AllJobs.ToDictionary(j => j, page);
 
     private static string Verb(SetupJob job) => job switch { SetupJob.Install => "Installing", SetupJob.Update => "Updating", SetupJob.Repair => "Repairing", _ => "Removing" };
+
+    private static string Noun(SetupJob job) => job switch { SetupJob.Install => "install", SetupJob.Update => "update", SetupJob.Repair => "repair", _ => "removal" };
 
     private static string Past(SetupJob job) => job switch { SetupJob.Install => "installed", SetupJob.Update => "updated", SetupJob.Repair => "repaired", _ => "removed" };
 }

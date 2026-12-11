@@ -60,6 +60,7 @@ public sealed class SetupApplication : BootstrapperApplication
     private volatile bool _started;   // a job was asked of Burn: from now on the run ends through Finish
     private volatile bool _windowFailed;   // the window could not be made, or its thread has ended (under _gate)
     private volatile bool _cancel;
+    private volatile bool _changeBegan;   // Burn began running a package: Windows began changing the PC, and an app's MSI may have closed the app
     private volatile bool _withoutWindow;   // .NET Framework 4.8 is missing and the run is a removal: the window is never begun
     private string _ourVersion = string.Empty;
     private volatile SetupJob _job;
@@ -98,6 +99,9 @@ public sealed class SetupApplication : BootstrapperApplication
 
     /// <summary>Opens a web page in the person's browser, as the person signed in, never with the setup's own rights (<see cref="ShellOpen"/>). For the tests, a stand-in.</summary>
     internal Action<string> OpenPage { get; set; }
+
+    /// <summary>Whether a file is there: whether the app's program is there to open once a job ends (<see cref="System.IO.File.Exists"/>). For the tests, a stand-in.</summary>
+    internal Func<string, bool> ProgramThere { get; set; } = System.IO.File.Exists;
 
     /// <summary>For the tests: runs the setup, as Burn's <c>Run</c> does.</summary>
     internal void RunHere() => Run();
@@ -516,6 +520,21 @@ public sealed class SetupApplication : BootstrapperApplication
         OnWindow(w => w.Step(_facts.Words.Working[_job].Line));
     }
 
+    /// <summary>
+    /// Burn begins running a package (or rolling one back): from here Windows is changing the PC, and an update's or a repair's MSI may close the app
+    /// (util:CloseApplication runs inside the MSI). A no to Windows' permission prompt, or a cancel while the files are made ready, comes before this, so then
+    /// nothing was closed (sgc-labs/sgc-shared#72).
+    /// </summary>
+    protected override void OnExecutePackageBegin(ExecutePackageBeginEventArgs args)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+        base.OnExecutePackageBegin(args);
+        // a cancel already asked for stops the package before it runs, so then nothing has begun; a rollback follows a package that ran
+        args.Cancel |= _cancel;
+        if (!args.Cancel || !args.ShouldExecute) { _changeBegan = true; }
+        TryLog($"package {args.PackageId}: {(args.Cancel && args.ShouldExecute ? "cancelled before it runs" : args.ShouldExecute ? "runs" : "rolls back")} ({args.Action})");
+    }
+
     /// <inheritdoc />
     protected override void OnCacheAcquireProgress(CacheAcquireProgressEventArgs args)
     {
@@ -549,7 +568,8 @@ public sealed class SetupApplication : BootstrapperApplication
     /// and asks nothing: it answers Ignore, go on, to both of Windows Installer's messages, or Cancel once Cancel was pressed (<see cref="SetupFlow.FilesInUseAnswer"/>).
     /// An answer here could not end a copy in another session, nor any copy in a quiet run or a run as the system, so the app's MSI closes its own app itself
     /// (WiX's util:CloseApplication), after this message; in a major upgrade, after the previous release's removal. One app's MSI does today, and every app's
-    /// MSI is to (docs/decisions.md, 11 Dec 2026). "Open" on the last page starts the app again.
+    /// MSI is to (docs/decisions.md, 11 Dec 2026). "Open" on the last page starts the app again: when the job is done, and when an update or a repair was
+    /// cancelled or failed once it began and the app's program is there (sgc-labs/sgc-shared#72).
     /// </summary>
     protected override void OnExecuteFilesInUse(ExecuteFilesInUseEventArgs args)
     {
@@ -589,9 +609,15 @@ public sealed class SetupApplication : BootstrapperApplication
         if (close) { CloseWindow(); return; }
         SetupStep step = cancelled ? SetupStep.Cancelled : status >= 0 ? SetupStep.Done : SetupStep.Failed;
         int exit = _exit;
+        // once Windows began changing the PC, an update or a repair may have closed the app: its page offers to open it again when its program is there
+        // (sgc-labs/sgc-shared#72), looked for after Windows put back what was there
+        bool begun = _changeBegan;
+        SetupJob job = _job;
+        bool programThere = begun && step != SetupStep.Done && job is (SetupJob.Update or SetupJob.Repair) && ProgramThere(ProgramFile);
+        TryLog($"Windows began changing the PC: {begun}; the program is there to open: {programThere}");
         OnWindow(w =>
         {
-            w.Present(SetupScreens.For(step, _job, SetupRefusal.None, _facts.Words, exit));
+            w.Present(SetupScreens.For(step, job, SetupRefusal.None, _facts.Words, exit, begun, programThere));
             Fault?.Invoke("done");
         });
     }
@@ -624,7 +650,10 @@ public sealed class SetupApplication : BootstrapperApplication
 
     // the app that was just installed, started as the person signed in: the window's process is elevated when the setup .exe was started as administrator,
     // so the start goes through the desktop's shell then (ShellOpen), never with the setup's rights
-    private void OpenApp() => ShellOpen.Start(System.IO.Path.Combine(engine.FormatString("[ProgramFiles64Folder]"), _facts.ProgramPath), TryLog);
+    private void OpenApp() => ShellOpen.Start(ProgramFile, TryLog);
+
+    // where the app's program is installed
+    private string ProgramFile => System.IO.Path.Combine(engine.FormatString("[ProgramFiles64Folder]"), _facts.ProgramPath);
 
     private void OnWindow(Action<SetupWindow> act)
     {

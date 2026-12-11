@@ -21,6 +21,8 @@ public sealed class SetupScreensTests
         Done = Jobs("done"),
         Failed = Jobs("failed"),
         Cancelled = Page("cancelled"),
+        CancelledMidJob = Jobs("cancelled mid"),
+        FailedMidJob = Jobs("failed mid"),
         RemoveCancelled = Page("remove cancelled"),
         WindowFailed = Page("no window"),
         FrameworkNeeded = Page("no framework"),
@@ -186,5 +188,111 @@ public sealed class SetupScreensTests
         {
             Assert.Equal("cancelled", SetupScreens.For(SetupStep.Cancelled, job, SetupRefusal.None, Words).Page.Headline);
         }
+    }
+
+    /// <summary>
+    /// Once Windows began changing the PC in an update or a repair, the app's own installer may have closed the app (sgc-labs/sgc-shared#72): a cancel or a
+    /// failure from then on has its own page, never the one that says nothing was changed, and offers to open the app again, as the primary button with Close
+    /// beside it, when its program is there to open.
+    /// </summary>
+    [Fact]
+    public void AnUpdateOrRepairStoppedOnceWindowsBeganChangingThePcHasItsOwnPageAndOpensTheApp()
+    {
+        foreach (SetupJob job in new[] { SetupJob.Update, SetupJob.Repair })
+        {
+            SetupScreen cancelled = SetupScreens.For(SetupStep.Cancelled, job, SetupRefusal.None, Words, begun: true, programThere: true);
+            Assert.Equal($"cancelled mid {job}", cancelled.Page.Headline);
+            Assert.Equal(SummaryLevel.Paused, cancelled.Level);
+            Assert.Equal((SetupButton.Open, SetupButton.Close, SetupButton.None), (cancelled.Primary, cancelled.Secondary, cancelled.Danger));
+            Assert.Equal($"cancelled mid {job} go", cancelled.Label(SetupButton.Open, Words));
+
+            SetupScreen failed = SetupScreens.For(SetupStep.Failed, job, SetupRefusal.None, Words, 1603, begun: true, programThere: true);
+            Assert.Equal($"failed mid {job}", failed.Page.Headline);
+            Assert.Equal(SummaryLevel.Problem, failed.Level);
+            Assert.Equal([$"failed mid {job} more, code 1603"], failed.Page.LearnMore);   // its code is in Learn more, as on every failed page
+            Assert.Equal((SetupButton.Open, SetupButton.Close, SetupButton.None), (failed.Primary, failed.Secondary, failed.Danger));
+            Assert.Equal($"failed mid {job} go", failed.Label(SetupButton.Open, Words));
+        }
+    }
+
+    /// <summary>When the app's program is not there to open (an earlier release kept it elsewhere), the same page offers only Close.</summary>
+    [Fact]
+    public void WithoutTheProgramThereThePageAfterWindowsBeganChangingOffersOnlyClose()
+    {
+        foreach (SetupJob job in new[] { SetupJob.Update, SetupJob.Repair })
+        {
+            foreach (SetupStep step in new[] { SetupStep.Cancelled, SetupStep.Failed })
+            {
+                SetupScreen s = SetupScreens.For(step, job, SetupRefusal.None, Words, 1603, begun: true, programThere: false);
+                Assert.Equal($"{(step == SetupStep.Cancelled ? "cancelled" : "failed")} mid {job}", s.Page.Headline);
+                Assert.Equal((SetupButton.Close, SetupButton.None, SetupButton.None), (s.Primary, s.Secondary, s.Danger));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Before Windows began changing the PC (no to Windows' permission prompt, or Cancel while the files were made ready) nothing was closed and nothing was
+    /// changed: the pages that say so stand, with only Close, whether or not the program is there.
+    /// </summary>
+    [Fact]
+    public void BeforeWindowsBeganChangingThePcTheCancelledAndFailedPagesStand()
+    {
+        foreach (SetupJob job in new[] { SetupJob.Update, SetupJob.Repair })
+        {
+            SetupScreen cancelled = SetupScreens.For(SetupStep.Cancelled, job, SetupRefusal.None, Words, begun: false, programThere: true);
+            Assert.Equal("cancelled", cancelled.Page.Headline);
+            Assert.Equal((SetupButton.Close, SetupButton.None), (cancelled.Primary, cancelled.Secondary));
+            SetupScreen failed = SetupScreens.For(SetupStep.Failed, job, SetupRefusal.None, Words, 1603, begun: false, programThere: true);
+            Assert.Equal($"failed {job}", failed.Page.Headline);
+            Assert.Equal((SetupButton.Close, SetupButton.None), (failed.Primary, failed.Secondary));
+        }
+    }
+
+    /// <summary>An install closes no app of its own and a removal leaves none to open: theirs keep their pages, with only Close.</summary>
+    [Fact]
+    public void AnInstallOrARemovalKeepsItsPagesOnceWindowsBeganChanging()
+    {
+        Assert.Equal("cancelled", SetupScreens.For(SetupStep.Cancelled, SetupJob.Install, SetupRefusal.None, Words, begun: true, programThere: true).Page.Headline);
+        Assert.Equal("remove cancelled", SetupScreens.For(SetupStep.Cancelled, SetupJob.Remove, SetupRefusal.None, Words, begun: true, programThere: true).Page.Headline);
+        foreach (SetupJob job in new[] { SetupJob.Install, SetupJob.Remove })
+        {
+            Assert.Equal($"failed {job}", SetupScreens.For(SetupStep.Failed, job, SetupRefusal.None, Words, 1603, begun: true, programThere: true).Page.Headline);
+            foreach (SetupStep step in new[] { SetupStep.Cancelled, SetupStep.Failed })
+            {
+                SetupScreen s = SetupScreens.For(step, job, SetupRefusal.None, Words, 1603, begun: true, programThere: true);
+                Assert.Equal((SetupButton.Close, SetupButton.None), (s.Primary, s.Secondary));
+            }
+        }
+    }
+
+    /// <summary>
+    /// The sample's pages after Windows began changing keep the voice (DESIGN_SYSTEM.md section 11): one statement, a line of eight words or fewer, and never
+    /// the claim that nothing was changed, which is no longer known to be true.
+    /// </summary>
+    [Fact]
+    public void TheSamplePagesAfterWindowsBeganChangingKeepTheVoiceAndNeverSayNothingWasChanged()
+    {
+        foreach (SetupJob job in new[] { SetupJob.Update, SetupJob.Repair })
+        {
+            foreach (SetupPage page in new[] { SampleSetup.Words.CancelledMidJob[job], SampleSetup.Words.FailedMidJob[job] })
+            {
+                Assert.InRange(page.Line.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length, 1, 8);
+                Assert.Equal("Open Sample App", page.Primary);
+                foreach (string text in new[] { page.Headline, page.Line }.Concat(page.Facts).Concat(page.LearnMore))
+                {
+                    Assert.DoesNotContain("nothing", text, StringComparison.OrdinalIgnoreCase);
+                    Assert.DoesNotContain("!", text, StringComparison.Ordinal);
+                }
+            }
+        }
+    }
+
+    /// <summary>An app whose page after Windows began changing has no words for its Open button is refused at once, not drawn with a blank button.</summary>
+    [Fact]
+    public void APageThatOpensTheAppWithoutTheWordsOfItsButtonIsRefused()
+    {
+        SetupWords blank = Words with { CancelledMidJob = new Dictionary<SetupJob, SetupPage> { [SetupJob.Update] = Page("cancelled mid Update") with { Primary = "" } } };
+        Assert.Throws<InvalidOperationException>(() => SetupScreens.For(SetupStep.Cancelled, SetupJob.Update, SetupRefusal.None, blank, begun: true, programThere: true));
+        Assert.Equal(SetupButton.Close, SetupScreens.For(SetupStep.Cancelled, SetupJob.Update, SetupRefusal.None, blank, begun: true, programThere: false).Primary);   // no button, no words needed
     }
 }

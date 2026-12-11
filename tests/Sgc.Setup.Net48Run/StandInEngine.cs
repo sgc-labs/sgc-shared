@@ -131,10 +131,17 @@ internal sealed class StandInEngine(bool installed) : IEngine, IDisposable
             bool cancel = false;
             _ = s.OnApplyBegin(1, ref cancel);
             if (!cancel && !RefuseElevation) { _ = s.OnProgress(50, 50, ref cancel); }
+            if (!cancel && !RefuseElevation && JobEnds is not null)
+            {
+                // the package runs, then Windows Installer stops it (the person's Cancel: ERROR_INSTALL_USEREXIT; a failure: ERROR_INSTALL_FAILURE) and rolls it back
+                _ = s.OnExecutePackageBegin("SamplePackage", true, ActionState.Repair, INSTALLUILEVEL.None, false, ref cancel);
+                _ = s.OnExecutePackageBegin("SamplePackage", false, ActionState.Repair, INSTALLUILEVEL.None, false, ref cancel);
+            }
             BOOTSTRAPPER_APPLYCOMPLETE_ACTION action = BOOTSTRAPPER_APPLYCOMPLETE_ACTION.None;
             _ = Interlocked.Decrement(ref _applying);   // the job is over once Burn reports it: a quit from here on is in order
             // Burn 7.0.1 turns a refused permission prompt into ERROR_INSTALL_USEREXIT (src/burn/engine/elevation.cpp, ElevationElevate)
-            int status = RefuseElevation ? unchecked((int)0x80070642) : cancel ? unchecked((int)0x800704C7) : 0;
+            int status = RefuseElevation || JobEnds == "cancelled" ? unchecked((int)0x80070642) : JobEnds == "failed" ? unchecked((int)0x80070643)
+                : cancel ? unchecked((int)0x800704C7) : 0;
             _ = s.OnApplyComplete(status, ApplyRestart.None, BOOTSTRAPPER_APPLYCOMPLETE_ACTION.None, ref action);
         });
     }
@@ -155,6 +162,9 @@ internal sealed class StandInEngine(bool installed) : IEngine, IDisposable
 
     /// <summary>Whether the person says no to Windows' permission prompt when the job begins, so the job ends with nothing done.</summary>
     public bool RefuseElevation { get; set; }
+
+    /// <summary>"cancelled" or "failed": the job's package begins to run, so Windows has begun changing the PC, and then ends that way and is rolled back.</summary>
+    public string? JobEnds { get; set; }
 
     /// <summary>Whether the setup quit while a job Burn had accepted was still running: a setup must never do that.</summary>
     public bool QuitUnderJob { get; private set; }

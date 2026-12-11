@@ -2,6 +2,14 @@
 
 The family's design and architecture decisions, newest first. Each says what was decided, by whom, and why. A decision here is changed only by a newer one below the date it replaces.
 
+## 12 Dec 2026
+
+**An update or a repair stopped once Windows began changing the PC has its own words, and offers to open the app** (the Product Owner's direction, built as the developer's call; sgc-labs/sgc-shared#72). Since each app's MSI closes its own app (11 Dec, below), an update or a repair that is cancelled or fails after its package began may have closed the app, and Windows Installer's rollback does not start it again. The cancelled page said "Nothing was changed" and offered only Close.
+- The setup window marks the point where Burn begins running a package (`OnExecutePackageBegin`, not cancelled before it runs). Before it (a no to Windows' permission prompt, a cancel while files are made ready) nothing was closed and the existing cancelled and failed pages stand. After it, an update's or a repair's cancelled and failed pages come from two new required word sets, `CancelledMidJob` and `FailedMidJob`. An install and a removal keep their pages: an install had no app to close, and a removal has its own words.
+- The window cannot know whether the app was open when the job began, so these words say it "may have been closed"; they never say nothing was changed.
+- "Open <App>" is their primary button, with Close beside it, only when the app's program is at its installed path once Burn has rolled back (`ProgramFiles64Folder` and `SetupFacts.ProgramPath`, the file Done's Open starts). Where the version put back has no program there (Puddle Jumper's 0.8.0 beta, installed per user), the page offers only Close, so its words must not send the person to open the app. A page with Open and no words for it is refused.
+- Each app adds the two word sets at its submodule bump; until then its setup does not build.
+
 ## 11 Dec 2026
 
 **Checking is a way the status hero is drawn, not a fifth state; the setup window's band carries a larger mark** (developer's call, sgc-labs/sgc-shared#65).

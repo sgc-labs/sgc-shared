@@ -71,7 +71,7 @@ public sealed class Net48RunTests
             (int code, string output, string errors) = await Run(TimeSpan.FromMinutes(4), "--out", folder);
             Assert.True(code == 0, $"the 4.8 run ended with {code}: {output}{errors}");
             Assert.StartsWith(".NET Framework 4.8", output, StringComparison.Ordinal);
-            int screens = SampleSetup.Screens.Count * 3;
+            int screens = (SampleSetup.Screens.Count + SampleSetup.BegunScreens.Count) * 3;
             Assert.Contains($"drew {screens} screens", output, StringComparison.Ordinal);
             Assert.Contains("drew 9 more at 225% text or with Learn more open", output, StringComparison.Ordinal);   // in each set: Ready to install and to repair at 225% text, and Learn more open
             Assert.Equal((screens * 2) + (3 * (2 + 2)), Directory.GetFiles(folder, "*.png").Length);   // each screen at 100% and 150%; the 225% ones at 100%; Learn more open at both
@@ -147,6 +147,25 @@ public sealed class Net48RunTests
     [InlineData("Install Passive new --refuse-elevation", "quit 1602 plan Install apply handle notices 0 page")]
     [InlineData("Uninstall None installed --refuse-elevation", "quit 1602 plan Uninstall apply handle notices 0 no-page")]
     public async Task ANoToWindowsPermissionPromptIsShownEvenInAPassiveRun(string how, string burnSaw)
+    {
+        (int code, string output, string errors) = await Run(TimeSpan.FromMinutes(2), ["--setup", .. how.Split(' ')]);
+        Assert.True(code == 0, $"the setup did not quit ({code}): {output}{errors}");
+        Assert.Equal(burnSaw, output.Trim());
+    }
+
+    /// <summary>
+    /// An update or a repair stopped once Windows began changing the PC (sgc-labs/sgc-shared#72): the app's installer may have closed the app, so the last
+    /// page has its own words and, when the app's program is there, "Open" as its primary button (the run presses Close: Open would start a program). A no to
+    /// Windows' permission prompt comes before anything changed, so its page stands; an install and a removal keep their pages.
+    /// </summary>
+    [Theory]
+    [InlineData("Repair Full installed --press --job-ends cancelled --program-there", "quit 1602 plan Repair apply handle notices 0 last Cancelled Open \"The repair was stopped\"")]
+    [InlineData("Repair Full installed --press --job-ends failed --program-there", "quit 1603 plan Repair apply handle notices 0 last Failed Open \"Sample App was not repaired\"")]
+    [InlineData("Repair Full installed --press --job-ends cancelled", "quit 1602 plan Repair apply handle notices 0 last Cancelled Close \"The repair was stopped\"")]
+    [InlineData("Repair Full installed --press --refuse-elevation --program-there", "quit 1602 plan Repair apply handle notices 0 page last Cancelled Close \"Nothing was changed\"")]
+    [InlineData("Install Full new --press --job-ends cancelled --program-there", "quit 1602 plan Install apply handle notices 0 last Cancelled Close \"Nothing was changed\"")]
+    [InlineData("Uninstall Full installed --press --job-ends failed --program-there", "quit 1603 plan Uninstall apply handle notices 0 last Failed Close \"Sample App was not removed\"")]
+    public async Task AnUpdateOrRepairStoppedOnceWindowsBeganChangingThePcOffersToOpenTheApp(string how, string burnSaw)
     {
         (int code, string output, string errors) = await Run(TimeSpan.FromMinutes(2), ["--setup", .. how.Split(' ')]);
         Assert.True(code == 0, $"the setup did not quit ({code}): {output}{errors}");
