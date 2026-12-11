@@ -221,6 +221,13 @@ if (Test-Path -LiteralPath (Join-Path $repo 'tests\Test-PushGate.ps1')) {   # in
     $counts += "`nTest-PushGate.ps1: $last"
     foreach ($l in @($o | ForEach-Object { [string]$_ } | Where-Object { $_ -match '^\s*FAIL\s' } | Select-Object -First 20)) { '      ' + $l.Trim() }
 }
+if (Test-Path -LiteralPath (Join-Path $repo 'tests\Test-AuditAttestation.ps1')) {   # the server-side release check and its starter (sgc-labs/sgc-shared#79); in every repository, like the push gate
+    $o = & (Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe') -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'tests\Test-AuditAttestation.ps1') 2>&1
+    $last = ($o | ForEach-Object { [string]$_ } | Where-Object { $_ -match '\d+ passed, \d+ failed' } | Select-Object -Last 1)
+    Say ($LASTEXITCODE -eq 0) "Test-AuditAttestation.ps1: $last"
+    $counts += "`nTest-AuditAttestation.ps1: $last"
+    foreach ($l in @($o | ForEach-Object { [string]$_ } | Where-Object { $_ -match '^\s*FAIL\s' } | Select-Object -First 20)) { '      ' + $l.Trim() }
+}
 if (Test-Path -LiteralPath (Join-Path $repo 'tests\Lifecycle.Tests.ps1')) {   # the installer lifecycle record and the gate's check of it (sgc-labs/sgc-shared#69)
     $lifeTests = Join-Path $repo 'tests\Lifecycle.Tests.ps1'
     $o = @(& (Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe') -NoProfile -ExecutionPolicy Bypass -Command "Import-Module Pester -MaximumVersion 4.99 -ErrorAction Stop; `$r = Invoke-Pester -Script '$lifeTests' -PassThru; 'Lifecycle: {0} passed, {1} failed' -f `$r.PassedCount, `$r.FailedCount; exit `$r.FailedCount" 2>&1 | ForEach-Object { [string]$_ })

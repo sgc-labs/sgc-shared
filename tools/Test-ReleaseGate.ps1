@@ -46,7 +46,9 @@ param(
     [string]$Commit = 'HEAD',
     [string[]]$Installer = @(),
     # pre-commit: passes at once unless the staged change alters a version line; if it does, HEAD is gated at -Stage Bump
-    [switch]$StagedBump
+    [switch]$StagedBump,
+    # on a pass, writes { commit, audited, verdict } here: what tools/Start-ReleaseAttestation.ps1 hands the Audit workflow (tools/Test-AuditAttestation.ps1)
+    [string]$AttestationFile = ''
 )
 $ErrorActionPreference = 'Stop'
 # powershell -File passes a list as one string, so several installers come as one argument separated by ;
@@ -207,6 +209,10 @@ if ($Stage -eq 'Release' -and $config.installer -eq $true) {
     $passed = if ($life.upgrade -ne 'n/a') { 'install, repair, upgrade and uninstall' } elseif (Test-Path -LiteralPath $lifeApproval) { "install, repair and uninstall (no upgrade, signed off by the Product Owner in $(Split-Path -Leaf $lifeApproval))" } else { 'install, repair and uninstall (no earlier release to upgrade from)' }
     $auditSays += "; the installer test $lifeName passed $passed on Windows $($haveWindows -join ' and ')"
     if ($Installer.Count) { $auditSays += ", on these exact files" }
+}
+if ($AttestationFile) {
+    $verdictWord = if ($audit.verdict -eq 'PASS') { 'PASS' } else { 'SIGNED-OFF' }
+    [IO.File]::WriteAllText($AttestationFile, ([ordered]@{ commit = $target; audited = ([string]$audit.commit).ToLowerInvariant(); verdict = $verdictWord } | ConvertTo-Json -Compress))
 }
 Write-Host "Release gate: PASS for $short ($Stage): $auditSays."
 exit 0

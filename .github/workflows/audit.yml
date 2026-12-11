@@ -1,0 +1,64 @@
+# The server-side half of the pre-release gate (AGENTS.md section 7; sgc-labs/sgc-shared#79).
+# A repository ruleset on release tags ("release tags: only on an audited commit") requires a passing `audit` check from GitHub Actions on the tagged
+# commit. This workflow is the only thing that makes that check. It runs only when started by hand (workflow_dispatch), by
+# tools/Start-ReleaseAttestation.ps1, after the local gate (tools/Test-ReleaseGate.ps1) has passed on the developer's PC: it is never run by a push or a
+# pull request, so an ordinary commit has no `audit` check and cannot be tagged.
+# It cannot see the audit (the records stay on the PC, on purpose). It re-checks what the repository can show: the commit is the one checked out, the audited
+# commit is that commit or an ancestor, only version lines changed since, and the verdict is PASS or SIGNED-OFF (tools/Test-AuditAttestation.ps1).
+# The three inputs come from the job's environment, never pasted into a script. Every action is pinned to a full commit, and the token can only read.
+# This file is the same in every repository of the family (tools/Sync-Shared.ps1 keeps the copies equal); an app has the library as lib/sgc-shared.
+
+name: Audit
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: 'The commit to be released (40 hex digits): must be the tip of the branch this runs on'
+        required: true
+        type: string
+      audited:
+        description: 'The commit the release audit covered (40 hex digits): the same commit, or an ancestor from which only version lines changed'
+        required: true
+        type: string
+      verdict:
+        description: 'PASS, or SIGNED-OFF when the Product Owner signed off a failing audit'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: audit-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    name: audit
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the whole history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Fetch the shared library (lib/sgc-shared, read only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -f .gitmodules ]; then git submodule update --init --recursive; fi
+
+      - name: Check the commit against the audited commit
+        shell: pwsh
+        env:
+          INPUT_COMMIT: ${{ inputs.commit }}
+          INPUT_AUDITED: ${{ inputs.audited }}
+          INPUT_VERDICT: ${{ inputs.verdict }}
+        run: |
+          $script = @('tools/Test-AuditAttestation.ps1', 'lib/sgc-shared/tools/Test-AuditAttestation.ps1') | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+          if (-not $script) { Write-Host 'tools/Test-AuditAttestation.ps1 is missing.'; exit 1 }
+          & $script -Repo . -Commit $env:INPUT_COMMIT -Audited $env:INPUT_AUDITED -Verdict $env:INPUT_VERDICT
+          exit $LASTEXITCODE
