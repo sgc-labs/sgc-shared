@@ -49,6 +49,14 @@ function Get-LifecycleCommittedConfig([string]$Root, [string]$Commit) {
     if ((Test-HasValue $config 'window') -and (Test-HasValue $config.window 'cancelUpdate') -and -not ((Test-LifecycleOpenBefore $config) -and (Test-HasValue $config 'previous') -and $config.previous)) {
         return "window.cancelUpdate in docs/audit/lifecycle.json at $Commit needs app.openBefore and previous"
     }
+    if ((Test-HasValue $config 'previous') -and $null -ne $config.previous.PSObject.Properties['userPathsKeptByQuiet']) {
+        # a quiet update may then leave previous.userPaths, and only those: it needs them, and the opening that makes them, so the
+        # update by the window is still judged on removing them
+        if ($config.previous.userPathsKeptByQuiet -isnot [bool]) { return "previous.userPathsKeptByQuiet in docs/audit/lifecycle.json at $Commit is not true or false" }
+        if ($config.previous.userPathsKeptByQuiet -and (-not ((Test-HasValue $config.previous 'open') -and [string]$config.previous.open) -or -not @(Get-PreviousUserPaths $config).Count)) {
+            return "previous.userPathsKeptByQuiet in docs/audit/lifecycle.json at $Commit needs previous.open and previous.userPaths"
+        }
+    }
     $vf = Get-LifecycleCommittedFile $Root $Commit ([string]$config.version.file)
     if ($null -eq $vf) { return "the version file $($config.version.file) is not committed at $Commit" }
     $m = [regex]::Match($vf, [string]$config.version.pattern)
@@ -179,6 +187,26 @@ $script:InUsePatterns = @(
 $script:InUsePassOver = @(
     '^MSI \([sc]\) \([^)]*\) \[[^\]]*\]: RESTART MANAGER: The user chose to go on with the installation, although a reboot will be required\.\s*$'
 )
+# Restart Manager's prediction when a program it may not shut down (one it counts as critical, such as a copy running as SYSTEM in
+# session 0) holds a file the job will touch. It too is logged at InstallValidate, before the MSI's own closing step, so on its own
+# it says what might be needed, not what was: in the kept logs of 11 Dec 2026 (PJTEST and PJTEST10, a repair, an update and two
+# removals with the app open in sessions 1 and 0) the job then ended with 0, Burn said "restart: None", and no copy was left.
+# It is passed over only when the job proves no restart was needed (Get-OpenStepProblem): exit code 0; the setup's own log
+# (<step>.log, Burn's) says "Apply complete, result: 0x0, restart: None" and "Exit code: 0x0, restarting: No", and nowhere that a
+# restart is required or was begun; no process of the app was running after the job (none in the state, none the state-taker had
+# to stop: a copy started again by Restart Manager has a new process id); and the state was read in full. Every other line above
+# still counts beside it: Info 1902 or 1903, ReplacedInUseFiles, "Scheduling reboot operation", Restart Manager shutting
+# programs down or restarting them. Matched like the line above: whole, in its case, with Windows Installer's prefix.
+$script:InUseCritical = '^MSI \([sc]\) \([^)]*\) \[[^\]]*\]: RESTART MANAGER: Did detect that a critical application holds file\[s\] in use, so a reboot will be necessary\.\s*$'
+# The lines of the setup's own log (Burn's) that say a restart is required or was begun (BOOTSTRAPPER_APPLY_RESTART Required or
+# Initiated; the setup window's own "restart True"). "restart: None", "restart initiated: No" and "restarting: No" do not count.
+$script:BurnRestartPatterns = @(
+    '\brestart: (Required|Initiated)\b', 'restarting: Yes', 'restart initiated: Yes', 'ba requested restart:\s+Yes', 'Setup window: finished: .*\brestart True\b'
+)
+# The lines of the setup's own log that must be there for the job to count as needing no restart.
+$script:BurnNoRestartProof = @(
+    '\bi399: Apply complete, result: 0x0, restart: None, ', '\bi007: Exit code: 0x0, restarting: No\b'
+)
 
 # A setup log as text: Windows Installer writes its verbose logs in UTF-16 with a byte order mark, Burn in UTF-8 or ANSI.
 function Read-LifecycleLog([string]$Path) {
@@ -188,10 +216,12 @@ function Read-LifecycleLog([string]$Path) {
     return [Text.Encoding]::UTF8.GetString($b)
 }
 
-# The first line of a log that says files were in use or a restart was scheduled, or ''.
-function Find-LifecycleInUseLine([string]$Path) {
+# The first line of a log that says files were in use or a restart was scheduled, or ''. -NoRestartProven: the job proved no
+# restart was needed (see $script:InUseCritical), so Restart Manager's critical-application prediction is passed over too.
+function Find-LifecycleInUseLine([string]$Path, [switch]$NoRestartProven) {
     foreach ($line in ((Read-LifecycleLog $Path) -split "`r?`n")) {
         if (@($script:InUsePassOver | Where-Object { $line -cmatch $_ }).Count) { continue }
+        if ($NoRestartProven -and $line -cmatch $script:InUseCritical) { continue }
         foreach ($p in $script:InUsePatterns) {
             if ($line -match $p) { $t = $line.Trim(); if ($t.Length -gt 200) { $t = $t.Substring(0, 200) + '...' }; return $t }
         }
@@ -206,8 +236,8 @@ function Get-OpenedProcesses($Evidence) {
 }
 
 # What is wrong with a job done with the app open, or '': exit code 0 (3010 asks for a restart), every copy opened before it
-# gone after it, and the Windows Installer logs it wrote (<step>_*.log, beside the setup's own <step>.log) free of files in use
-# and of a scheduled restart.
+# gone after it, the setup's own log (<step>.log) saying no restart is required, and the Windows Installer logs it wrote
+# (<step>_*.log, beside the setup's own) free of files in use and of a scheduled restart.
 function Get-OpenStepProblem($Step, $Act, $State, $Config, [string]$VmDir) {
     if ([string]$Act.exitCode -ne '0') { return "exit code $($Act.exitCode) with the app open, not 0" }
     $was = @(Get-OpenedProcesses (Read-LifecycleJson (Join-Path $VmDir "$($Step.OpenedBy).run.json")))
@@ -216,10 +246,23 @@ function Get-OpenStepProblem($Step, $Act, $State, $Config, [string]$VmDir) {
     $now = @(@($State.items) | Where-Object { $null -ne $_ -and [string]$_.kind -eq 'process' } | ForEach-Object { [string]$_.name })
     $still = @($was | Where-Object { $now -contains $_ })
     if ($still.Count) { return "the app was still running after it: $($still -join '; ')" }
+    # the setup's own log: a restart it says is required or begun fails the job, whatever its exit code
+    $burnPath = Join-Path $VmDir "$($Step.Id).log"
+    if (-not (Test-Path -LiteralPath $burnPath -PathType Leaf)) { return "it left no setup log ($($Step.Id).log), so a restart was not checked" }
+    $burn = @((Read-LifecycleLog $burnPath) -split "`r?`n")
+    foreach ($line in $burn) {
+        if (@($script:BurnRestartPatterns | Where-Object { $line -match $_ }).Count) { $t = $line.Trim(); if ($t.Length -gt 200) { $t = $t.Substring(0, 200) + '...' }; return "a restart, in $($Step.Id).log: $t" }
+    }
+    # what proves no restart was needed, for Restart Manager's critical-application prediction (see $script:InUseCritical)
+    $stopped = @(@($(if (Test-HasValue $State 'stopped') { $State.stopped })) | Where-Object { $null -ne $_ -and [string]$_ -ne '' })
+    $errs = @(@($(if (Test-HasValue $State 'errors') { $State.errors })) | Where-Object { $null -ne $_ -and [string]$_ -ne '' })
+    $burnSaysNone = $true
+    foreach ($p in $script:BurnNoRestartProof) { if (-not @($burn | Where-Object { $_ -cmatch $p }).Count) { $burnSaysNone = $false } }
+    $proven = ([string]$Act.exitCode -eq '0') -and $burnSaysNone -and -not $now.Count -and -not $stopped.Count -and -not $errs.Count
     $logs = @(Get-ChildItem -LiteralPath $VmDir -Filter "$($Step.Id)_*.log" -File -ErrorAction SilentlyContinue | Sort-Object Name)
     if (-not $logs.Count) { return "it left no Windows Installer log ($($Step.Id)_*.log), so files in use were not checked" }
     foreach ($l in $logs) {
-        $hit = Find-LifecycleInUseLine $l.FullName
+        $hit = Find-LifecycleInUseLine $l.FullName -NoRestartProven:$proven
         if ($hit) { return "files in use or a restart, in $($l.Name): $hit" }
     }
     return ''
@@ -280,6 +323,10 @@ function Get-UpgradeLeftover($State, [string]$Code, $Expected) {
 function Get-PreviousUserPaths($Config) {
     if (-not (Test-HasValue $Config 'previous') -or $null -eq $Config.previous -or -not (Test-HasValue $Config.previous 'userPaths')) { return @() }
     return @(@($Config.previous.userPaths) | Where-Object { $null -ne $_ -and [string]$_ -ne '' } | ForEach-Object { [string]$_ })
+}
+# previous.userPathsKeptByQuiet is true: a quiet update deliberately leaves previous.userPaths in the profile (docs/decisions.md).
+function Test-PreviousKeptByQuiet($Config) {
+    return [bool]((Test-HasValue $Config 'previous') -and (Test-HasValue $Config.previous 'userPathsKeptByQuiet') -and $Config.previous.userPathsKeptByQuiet -eq $true)
 }
 function Get-PreviousLeft($State) {
     if (-not (Test-HasValue $State 'previousLeft')) { return @() }
@@ -418,9 +465,16 @@ function Get-LifecycleStepResult($Step, $Run, $Config, [string]$VmDir, [string]$
             if ($Step.Expect -eq 'upgraded') {
                 $left = Get-UpgradeLeftover $state ([string]$Config.previous.upgradeCode) $expected
                 if ($left) { return (& $fail $left) }
-                if (@(Get-PreviousUserPaths $Config).Count) {
+                $rels = @(Get-PreviousUserPaths $Config)
+                if ($rels.Count) {
                     $kept = @(Get-PreviousLeft $state)
-                    if ($kept.Count) { return (& $fail ('the previous release left in a person''s profile: ' + ((@($kept | Select-Object -First 4)) -join '; '))) }
+                    if ($Step.Action -eq 'quiet-install' -and (Test-PreviousKeptByQuiet $Config)) {
+                        # previous.userPathsKeptByQuiet: a quiet update (as SYSTEM or an administrator) leaves the previous release's
+                        # per-user copy by design (docs/decisions.md; sgc-labs/PuddleJumper#141), but only that: each thing left must be one
+                        # of previous.userPaths, directly in a profile. The update by the window, run as the person, must still remove them.
+                        $extra = @($kept | Where-Object { $k = [string]$_; -not @($rels | Where-Object { $k -match ('^[A-Za-z]:\\Users\\[^\\]+\\' + [regex]::Escape($_) + '$') }).Count })
+                        if ($extra.Count) { return (& $fail ('the previous release left in a person''s profile more than previous.userPaths: ' + ((@($extra | Select-Object -First 4)) -join '; '))) }
+                    } elseif ($kept.Count) { return (& $fail ('the previous release left in a person''s profile: ' + ((@($kept | Select-Object -First 4)) -join '; '))) }
                 }
             }
         }

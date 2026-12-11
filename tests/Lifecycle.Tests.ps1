@@ -244,6 +244,67 @@ try {
             $rec.upgrade | Should Be 'fail'
             (Get-Step $rec 'VM11' '13-previous-open').why | Should Be 'opening the previous release left no AppData\Local\TestApp, so the update''s removal of it is not tested'
         }
+        It 'fails a quiet update that leaves what the opened release left, when the config does not say it keeps it' {
+            $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break @{ '17-upgrade-quiet' = 'keptbyquiet' })
+            "$($rec.verdict) $($rec.upgrade)" | Should Be 'FAIL fail'
+            (Get-Step $rec 'VM11' '17-upgrade-quiet').why | Should Be 'the previous release left in a person''s profile: C:\Users\<you>\AppData\Local\TestApp; C:\Users\<you>\AppData\Local\velopack\velopack_TestApp.log'
+        }
+    }
+
+    Describe 'A quiet update that keeps the previous release''s per-user copy (previous.userPathsKeptByQuiet)' {
+        # docs/decisions.md: only the setup window run as the person removes the previous release's per-user copy; a quiet run, as
+        # SYSTEM or an administrator, removes nothing in a profile (sgc-labs/PuddleJumper#141)
+        $repo = Join-Path $base 'upgrade-kept'
+        $commit = New-LifecycleTestRepo $repo -PreviousOpen -OpenBefore -KeptByQuiet
+        $setup = New-TestInstaller $repo 'TestAppSetup.exe' 'the tested installer'
+        $run = { param($break) Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break $break) }
+        It 'has the quiet updates and the updates by the window it judges' {
+            $cfg = (New-LifecycleTestConfigText -Previous -PreviousOpen -OpenBefore -KeptByQuiet) | ConvertFrom-Json
+            (@(Get-LifecyclePlan $cfg | Where-Object { $_.Expect -eq 'upgraded' } | ForEach-Object { "$($_.Id):$($_.Action)" }) -join ' ') | Should Be '14-upgrade-window:window-installer 17-upgrade-quiet:quiet-install 28-upgrade-window:window-installer 33-upgrade-quiet:quiet-install'
+        }
+        It 'passes when the quiet updates leave exactly previous.userPaths, and the updates by the window remove them' {
+            $rec = & $run @{ '17-upgrade-quiet' = 'keptbyquiet'; '33-upgrade-quiet' = 'keptbyquiet' }
+            "$($rec.verdict) $($rec.upgrade)" | Should Be 'PASS pass'
+        }
+        It 'passes when a quiet update leaves nothing' {
+            $rec = & $run @{}
+            "$($rec.verdict) $($rec.upgrade)" | Should Be 'PASS pass'
+        }
+        It 'fails a quiet update that leaves anything besides previous.userPaths' {
+            $rec = & $run @{ '33-upgrade-quiet' = 'keptextra' }
+            "$($rec.verdict) $($rec.upgrade)" | Should Be 'FAIL fail'
+            (Get-Step $rec 'VM11' '33-upgrade-quiet').why | Should Be 'the previous release left in a person''s profile more than previous.userPaths: C:\Users\<you>\AppData\Roaming\TestApp'
+        }
+        It 'fails a quiet update that leaves one of previous.userPaths outside a profile' {
+            $rec = & $run @{ '17-upgrade-quiet' = 'keptelsewhere' }
+            (Get-Step $rec 'VM11' '17-upgrade-quiet').why | Should Be 'the previous release left in a person''s profile more than previous.userPaths: D:\Backup\AppData\Local\TestApp'
+        }
+        It 'still fails an update by the window that leaves them' {
+            foreach ($id in @('14-upgrade-window', '28-upgrade-window')) {
+                $rec = & $run @{ $id = 'keptbyquiet' }
+                "$($rec.verdict) $($rec.upgrade)" | Should Be 'FAIL fail'
+                (Get-Step $rec 'VM11' $id).why | Should Be 'the previous release left in a person''s profile: C:\Users\<you>\AppData\Local\TestApp; C:\Users\<you>\AppData\Local\velopack\velopack_TestApp.log'
+            }
+        }
+        It 'refuses the field when it is not true or false, or without previous.open and previous.userPaths' {
+            $bad = Join-Path $base 'kept-bad'
+            [void](New-LifecycleTestRepo $bad -PreviousOpen -KeptByQuiet)
+            $path = Join-Path $bad 'docs\audit\lifecycle.json'
+            $c = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json
+            $c.previous.userPathsKeptByQuiet = 'yes'
+            [IO.File]::WriteAllText($path, ($c | ConvertTo-Json -Depth 6)); & git -C $bad commit -q -a -m 'fix: a word' 2>$null
+            (Get-LifecycleCommittedConfig $bad (@(& git -C $bad rev-parse HEAD)[0].Trim())) | Should Match 'previous\.userPathsKeptByQuiet in docs/audit/lifecycle\.json at [0-9a-f]+ is not true or false'
+            $c.previous.userPathsKeptByQuiet = $true
+            $c.previous.PSObject.Properties.Remove('open')
+            [IO.File]::WriteAllText($path, ($c | ConvertTo-Json -Depth 6)); & git -C $bad commit -q -a -m 'fix: no open' 2>$null
+            (Get-LifecycleCommittedConfig $bad (@(& git -C $bad rev-parse HEAD)[0].Trim())) | Should Match 'previous\.userPathsKeptByQuiet in docs/audit/lifecycle\.json at [0-9a-f]+ needs previous\.open and previous\.userPaths'
+            $c.previous | Add-Member -NotePropertyName open -NotePropertyValue 'C:\x.lnk'; $c.previous.userPaths = @()
+            [IO.File]::WriteAllText($path, ($c | ConvertTo-Json -Depth 6)); & git -C $bad commit -q -a -m 'fix: no paths' 2>$null
+            (Get-LifecycleCommittedConfig $bad (@(& git -C $bad rev-parse HEAD)[0].Trim())) | Should Match 'needs previous\.open and previous\.userPaths'
+            $c.previous.userPaths = @('AppData\Local\TestApp'); $c.previous.userPathsKeptByQuiet = $false
+            [IO.File]::WriteAllText($path, ($c | ConvertTo-Json -Depth 6)); & git -C $bad commit -q -a -m 'fix: off' 2>$null
+            (Get-LifecycleCommittedConfig $bad (@(& git -C $bad rev-parse HEAD)[0].Trim())).Config.previous.userPathsKeptByQuiet | Should Be $false
+        }
     }
 
     Describe 'Each job done with the app open' {
@@ -336,6 +397,68 @@ try {
         It 'fails a job whose Windows Installer log says a restart was scheduled' {
             $rec = & $run @{ '32-upgrade-quiet' = 'scheduled' }
             (Get-Step $rec 'VM11' '32-upgrade-quiet').why | Should Match 'Info 1903\.Scheduling reboot operation'
+        }
+        It 'passes Restart Manager''s critical-application prediction only when the job proves no restart was needed' {
+            # the line as the kept logs of 11 Dec 2026 have it (PJTEST, step 24): logged at InstallValidate, before the MSI's own
+            # closing step; the job then ended with 0, restart: None, and no copy left
+            foreach ($id in @('20-repair-window', '22-repair-quiet', '24-remove-apps', '27-upgrade-window', '29-remove-quiet', '32-upgrade-quiet', '34-remove-window')) {
+                $rec = & $run @{ $id = 'critical' }
+                "$id $($rec.verdict)" | Should Be "$id PASS"
+            }
+            $rec = & $run @{ '27-upgrade-window' = 'criticalgoon' }
+            $rec.verdict | Should Be 'PASS'
+        }
+        It 'still fails the critical-application line with exit code 3010' {
+            $rec = & $run @{ '20-repair-window' = 'critical3010' }
+            (Get-Step $rec 'VM11' '20-repair-window').why | Should Be 'exit code 3010 with the app open, not 0'
+        }
+        It 'still fails the critical-application line with Info 1903' {
+            $rec = & $run @{ '24-remove-apps' = 'critical1903' }
+            (Get-Step $rec 'VM11' '24-remove-apps').why | Should Match 'Info 1903\.Scheduling reboot operation'
+        }
+        It 'still fails the critical-application line with the copy opened before it still running' {
+            $rec = & $run @{ '27-upgrade-window' = 'criticalstill' }
+            (Get-Step $rec 'VM11' '27-upgrade-window').why | Should Be 'the app was still running after it: TestApp(4226)'
+        }
+        It 'still fails the critical-application line when a copy of the app was running after it, even one opened again' {
+            $rec = & $run @{ '34-remove-window' = 'criticalrestarted' }
+            (Get-Step $rec 'VM11' '34-remove-window').why | Should Match 'critical application holds file\[s\] in use, so a reboot will be necessary'
+        }
+        It 'still fails the critical-application line when the setup''s log does not show restart: None' {
+            $rec = & $run @{ '24-remove-apps' = 'criticalnoburn' }
+            (Get-Step $rec 'VM11' '24-remove-apps').why | Should Match 'critical application holds file\[s\] in use, so a reboot will be necessary'
+        }
+        It 'fails a job with the app open whose setup log says a restart is required, with or without the critical line' {
+            $rec = & $run @{ '22-repair-quiet' = 'restartrequired' }
+            (Get-Step $rec 'VM11' '22-repair-quiet').why | Should Match '^a restart, in 22-repair-quiet\.log: .*i319: Applied execute package: TestApp\.msi, result: 0x0, restart: Required'
+            $rec.repair | Should Be 'fail'
+            $rec = & $run @{ '32-upgrade-quiet' = 'criticalrequired' }
+            (Get-Step $rec 'VM11' '32-upgrade-quiet').why | Should Match '^a restart, in 32-upgrade-quiet\.log: '
+        }
+        It 'fails a job with the app open that left no setup log, so a restart was not checked' {
+            $rec = & $run @{ '29-remove-quiet' = 'noburnlog' }
+            (Get-Step $rec 'VM11' '29-remove-quiet').why | Should Be 'it left no setup log (29-remove-quiet.log), so a restart was not checked'
+        }
+        It 'passes over the critical-application line only when asked to, whole and in its case, and never another line' {
+            $d = Join-Path $base 'open-logs'; New-Item -ItemType Directory -Force -Path $d | Out-Null
+            $p = Join-Path $d 'critical.log'
+            $line = 'MSI (s) (68:98) [16:13:55:745]: RESTART MANAGER: Did detect that a critical application holds file[s] in use, so a reboot will be necessary.'
+            [IO.File]::WriteAllText($p, "$line`r`n", [Text.Encoding]::Unicode)
+            Find-LifecycleInUseLine $p | Should Match 'reboot will be necessary'
+            Find-LifecycleInUseLine $p -NoRestartProven | Should Be ''
+            $cases = @(
+                @("$line`r`nMSI (s) (68:98) [16:13:56:000]: Info 1903.Scheduling reboot operation: Deleting file x.", 'Info 1903\.'),
+                @("$line`r`nProperty(S): ReplacedInUseFiles = 1", 'ReplacedInUseFiles'),
+                @("$line`r`nMSI (s) (68:98) [16:13:56:000]: RESTART MANAGER: Successfully shut down all applications that held files in use.", 'held files in use'),
+                @("MSI (s) (68:98) [16:13:56:000]: Info 1603.The file x is being held in use. RESTART MANAGER: Did detect that a critical application holds file[s] in use, so a reboot will be necessary.", 'Info 1603\.'),
+                @('RESTART MANAGER: Did detect that a critical application holds file[s] in use, so a reboot will be necessary.', 'reboot will be necessary'),
+                @('MSI (s) (68:98) [16:13:55:745]: restart manager: did detect that a critical application holds file[s] in use, so a reboot will be necessary.', 'reboot will be necessary'),
+                @('MSI (s) (68:98) [16:13:55:745]: RESTART MANAGER: Did detect that an application holds file[s] in use, so a reboot will be necessary.', 'reboot will be necessary')
+            )
+            foreach ($c in $cases) {
+                [IO.File]::WriteAllText($p, "$($c[0])`r`n", [Text.Encoding]::Unicode)
+                Find-LifecycleInUseLine $p -NoRestartProven | Should Match $c[1]
+            }
         }
         It 'fails a job that left no Windows Installer log, so files in use were not checked' {
             $rec = & $run @{ '34-remove-window' = 'nolog' }

@@ -6,8 +6,9 @@
 # docs/audit/lifecycle.json for a stand-in app: two VMs, and a previous release when -Previous is given (-PreviousOpen: one the
 # person opens first, which leaves a folder in their profile). -Sharing: the app sets up sharing (the phase F test). -OpenBefore:
 # the jobs are also done with the app open (phases G, H, I); -OtherSession: with a second copy open in session 0 as well;
-# -CancelUpdate: an update by the window cancelled while it runs (phase J).
-function New-LifecycleTestConfigText([switch]$Previous, [switch]$PreviousOpen, [switch]$Sharing, [switch]$OpenBefore, [switch]$OtherSession, [switch]$CancelUpdate, [string[]]$Vms = @('VM11', 'VM10')) {
+# -CancelUpdate: an update by the window cancelled while it runs (phase J); -KeptByQuiet: previous.userPathsKeptByQuiet, a quiet
+# update leaves what the opened previous release put in the profile (needs -PreviousOpen).
+function New-LifecycleTestConfigText([switch]$Previous, [switch]$PreviousOpen, [switch]$Sharing, [switch]$OpenBefore, [switch]$OtherSession, [switch]$CancelUpdate, [switch]$KeptByQuiet, [string[]]$Vms = @('VM11', 'VM10')) {
     $c = [ordered]@{
         displayName = 'Test App'
         version = [ordered]@{ file = 'Directory.Build.props'; pattern = '<VersionPrefix>([^<]+)</VersionPrefix>' }
@@ -33,6 +34,10 @@ function New-LifecycleTestConfigText([switch]$Previous, [switch]$PreviousOpen, [
         $c.previous.open = 'C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Test App.lnk'
         $c.previous.userPaths = @('AppData\Local\TestApp', 'AppData\Local\velopack\velopack_TestApp.log')
     }
+    if ($KeptByQuiet) {
+        if (-not $PreviousOpen) { throw '-KeptByQuiet needs -PreviousOpen' }
+        $c.previous.userPathsKeptByQuiet = $true
+    }
     if ($Sharing) {
         $c.sharing = [ordered]@{
             block = 'C:\ProgramData\Test App\share.exe'; processPattern = '^TestApp$'; rules = @('AAction=^Set up', 'ASetUp=^Set up$')
@@ -55,7 +60,14 @@ function New-LifecycleTestConfigText([switch]$Previous, [switch]$PreviousOpen, [
 # sharing did not finish), 'noservice' (sharing was said to be set up but its service is not there). For the phases with the app
 # open: on an opening, 'notopen' (the app was not running after it), 'noother' (no second copy ran in session 0); on the job after
 # it, 'stillopen' (the copy opened before it is still running), 'otherstillopen' (the second copy is), 'restart' (it ended with 3010), 'inuse' (its Windows Installer log
-# says a file was in use), 'scheduled' (its log says a restart was scheduled), 'nolog' (it left no Windows Installer log); on the
+# says a file was in use), 'scheduled' (its log says a restart was scheduled), 'nolog' (it left no Windows Installer log),
+# 'noburnlog' (it left no setup log), 'restartrequired' (the setup's log says restart: Required), and with Restart Manager's line
+# "a critical application holds file[s] in use" in its Windows Installer log: 'critical' (nothing else: no restart was needed),
+# 'criticalgoon' (with the go-on line too), 'critical3010' (it ended with 3010), 'critical1903' (with Info 1903),
+# 'criticalstill' (the copy opened before it is still running), 'criticalrestarted' (a copy with a new process id was running after
+# it), 'criticalrequired' (the setup's log says restart: Required), 'criticalnoburn' (the setup's log has no restart lines). After an
+# update: 'keptbyquiet' (every one of previous.userPaths left in a profile), 'keptextra' (those and another path),
+# 'keptelsewhere' (one of them outside a profile). On the
 # cancelled update, 'finished' (it finished before the cancel landed), 'gone' (the previous release is not installed after it),
 # 'newentry' (it ended cancelled, but the Apps list has the new release).
 # Returns the record's path.
@@ -101,6 +113,9 @@ function New-LifecycleTestEvidence {
             $opened = @(@($(if ($hasPrev -and $config.previous.PSObject.Properties.Name -contains 'userPaths') { $config.previous.userPaths })) | ForEach-Object { "C:\Users\<you>\$_" })
             if ($st.Expect -eq 'opened' -and $how -ne 'nothingleft') { $state.previousLeft = $opened }
             if ($how -eq 'leftbehind') { $state.previousLeft = @($opened | Select-Object -First 1) }
+            if ($how -eq 'keptbyquiet') { $state.previousLeft = @($opened) }
+            if ($how -eq 'keptextra') { $state.previousLeft = @($opened) + @('C:\Users\<you>\AppData\Roaming\TestApp') }
+            if ($how -eq 'keptelsewhere') { $state.previousLeft = @('D:\Backup\AppData\Local\TestApp') }
             if ($how -eq 'stateerror') { $state.errors = @('services: Access is denied') }
             if ($how -eq 'twoentries') { $state.appsEntries = @($state.appsEntries) + @([ordered]@{ name = 'Test App'; version = '0.8.0'; bundle = $false; systemComponent = $false }) }
             if ($how -eq 'oldproduct') { $state.upgradeCodes = @([ordered]@{ code = [string]$config.previous.upgradeCode; registered = $true; products = @('{77777777-0000-0000-0000-000000000000} 0.8.0') }) }
@@ -144,9 +159,24 @@ function New-LifecycleTestEvidence {
                     # it ended cancelled with the previous release still there, but the new release stayed in the Apps list
                     if ($how -eq 'newentry') { $state.appsEntries = @([ordered]@{ name = 'Test App'; version = $committed.Version; bundle = $true; systemComponent = $false }) }
                 }
+                # the setup's own log (Burn's), with the lines that say whether it asked for a restart, as the kept logs of 11 Dec 2026 have them
+                $burnRestart = $(if ($how -in @('restartrequired', 'criticalrequired')) { 'Required' } else { 'None' })
+                $burnLog = @(
+                    "[0F00:0F04][2026-01-01T00:12:00]i001: Burn v7.0.0.0, Windows v10.0 x64 (Build 22631: Service Pack 0), path: C:\Windows\Temp\{12345678-0000-0000-0000-000000000000}\.cr\TestAppSetup.exe"
+                    "[0F00:0F08][2026-01-01T00:12:05]i319: Applied execute package: TestApp.msi, result: 0x0, restart: $burnRestart"
+                    '[0F00:0F0C][2026-01-01T00:12:05]i000: Setup window: finished: status 0x00000000, restart False, cancelled False'
+                    "[0F00:0F08][2026-01-01T00:12:05]i399: Apply complete, result: 0x0, restart: $burnRestart, ba requested restart:  No"
+                    '[0F00:0F08][2026-01-01T00:12:06]i007: Exit code: 0x0, restarting: No'
+                )
+                if ($how -eq 'criticalnoburn') { $burnLog = @('a setup log') }
+                $critical = $how -like 'critical*'
                 if ($st.Open) {
-                    if ($how -eq 'restart') { $act.exitCode = 3010 }
-                    if ($how -eq 'stillopen') { $state.items = @($state.items) + @([ordered]@{ kind = 'process'; name = "TestApp($(4200 + $st.OpenedBy.Substring(0, 2)))" }) }
+                    if ($how -in @('restart', 'critical3010')) { $act.exitCode = 3010 }
+                    if ($how -in @('stillopen', 'criticalstill')) { $state.items = @($state.items) + @([ordered]@{ kind = 'process'; name = "TestApp($(4200 + $st.OpenedBy.Substring(0, 2)))" }) }
+                    if ($how -eq 'criticalrestarted') {
+                        # a copy started again after the job (a new process id), which the state-taker then stopped
+                        $state.items = @($state.items) + @([ordered]@{ kind = 'process'; name = 'TestApp(9999)' }); $state.stopped = @('TestApp(9999)')
+                    }
                     if ($how -eq 'otherstillopen') { $state.items = @($state.items) + @([ordered]@{ kind = 'process'; name = "TestApp($(5100 + $st.OpenedBy.Substring(0, 2)))" }) }
                     # the Windows Installer log Burn writes beside its own, in UTF-16 as Windows Installer does; the lines that only
                     # look like files in use or a restart are there to be passed over
@@ -159,11 +189,14 @@ function New-LifecycleTestEvidence {
                         'MSI (s) (A8:4C) [00:12:02:000]: Doing action: Wix4CheckRebootRequired_X64'
                     )
                     if ($how -eq 'inuse') { $msiLog += 'MSI (s) (A8:4C) [00:12:01:500]: Info 1603. The file C:\Program Files\Test App\TestApp.exe is being held in use by the following process: Name: TestApp, Id: 4242, Window Title: ''Test App''.' }
-                    if ($how -eq 'scheduled') { $msiLog += 'MSI (s) (A8:4C) [00:12:01:600]: Info 1903.Scheduling reboot operation: Deleting file C:\Config.Msi\1a2b3c.rbf. Must reboot to complete operation.' }
+                    # Restart Manager's prediction at InstallValidate, as the kept logs of 11 Dec 2026 have it (PJTEST, step 24)
+                    if ($critical) { $msiLog += 'MSI (s) (68:98) [00:12:01:400]: RESTART MANAGER: Did detect that a critical application holds file[s] in use, so a reboot will be necessary.' }
+                    if ($how -eq 'criticalgoon') { $msiLog += 'MSI (s) (68:AC) [00:12:01:410]: RESTART MANAGER: The user chose to go on with the installation, although a reboot will be required.' }
+                    if ($how -in @('scheduled', 'critical1903')) { $msiLog += 'MSI (s) (A8:4C) [00:12:01:600]: Info 1903.Scheduling reboot operation: Deleting file C:\Config.Msi\1a2b3c.rbf. Must reboot to complete operation.' }
                     if ($how -ne 'nolog') { [IO.File]::WriteAllText((Join-Path $vd "$($st.Id)_000_TestApp.msi.log"), (($msiLog -join "`r`n") + "`r`n"), [Text.Encoding]::Unicode) }
                 }
                 & $save (Join-Path $vd "$($st.Id).run.json") $act
-                [IO.File]::WriteAllText((Join-Path $vd "$($st.Id).log"), "a setup log`r`n", $utf8)
+                if ($how -ne 'noburnlog') { [IO.File]::WriteAllText((Join-Path $vd "$($st.Id).log"), (($burnLog -join "`r`n") + "`r`n"), $utf8) }
             }
             if ($st.Expect -notin @('hash', 'started', 'running')) { & $save (Join-Path $vd "$($st.Id).state.json") $state }
         }
@@ -172,12 +205,12 @@ function New-LifecycleTestEvidence {
 }
 
 # A stand-in app repository with the gate's and the lifecycle config committed. Returns the commit.
-function New-LifecycleTestRepo([string]$Path, [string]$Version = '0.9.0', [switch]$Previous, [switch]$PreviousOpen, [switch]$Sharing, [switch]$OpenBefore, [switch]$OtherSession, [switch]$CancelUpdate) {
+function New-LifecycleTestRepo([string]$Path, [string]$Version = '0.9.0', [switch]$Previous, [switch]$PreviousOpen, [switch]$Sharing, [switch]$OpenBefore, [switch]$OtherSession, [switch]$CancelUpdate, [switch]$KeptByQuiet) {
     New-Item -ItemType Directory -Force -Path (Join-Path $Path 'docs\audit') | Out-Null
     & git -C $Path init -q -b main 2>$null
     foreach ($kv in @(@('user.name', 'Test'), @('user.email', 'lifecycle-test'), @('commit.gpgsign', 'false'), @('core.hooksPath', '.git/no-hooks'), @('core.autocrlf', 'false'))) { & git -C $Path config $kv[0] $kv[1] }
     [IO.File]::WriteAllText((Join-Path $Path 'Directory.Build.props'), "<Project>`n  <PropertyGroup>`n    <VersionPrefix>$Version</VersionPrefix>`n  </PropertyGroup>`n</Project>`n")
-    [IO.File]::WriteAllText((Join-Path $Path 'docs\audit\lifecycle.json'), (New-LifecycleTestConfigText -Previous:($Previous -or $PreviousOpen) -PreviousOpen:$PreviousOpen -Sharing:$Sharing -OpenBefore:$OpenBefore -OtherSession:$OtherSession -CancelUpdate:$CancelUpdate))
+    [IO.File]::WriteAllText((Join-Path $Path 'docs\audit\lifecycle.json'), (New-LifecycleTestConfigText -Previous:($Previous -or $PreviousOpen) -PreviousOpen:$PreviousOpen -Sharing:$Sharing -OpenBefore:$OpenBefore -OtherSession:$OtherSession -CancelUpdate:$CancelUpdate -KeptByQuiet:$KeptByQuiet))
     [IO.File]::WriteAllText((Join-Path $Path 'docs\audit\release-gate.json'), '{ "versionFiles": ["Directory.Build.props"], "versionLine": "<Version(Prefix|Suffix)?>", "installer": true }')
     [IO.File]::WriteAllText((Join-Path $Path '.gitignore'), "/docs/audit/reports/`n/*.exe`n")
     & git -C $Path add -A 2>$null
