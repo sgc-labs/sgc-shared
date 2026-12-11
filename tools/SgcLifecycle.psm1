@@ -470,8 +470,8 @@ function Get-LifecycleStepResult($Step, $Run, $Config, [string]$VmDir, [string]$
                     $kept = @(Get-PreviousLeft $state)
                     if ($Step.Action -eq 'quiet-install' -and (Test-PreviousKeptByQuiet $Config)) {
                         # previous.userPathsKeptByQuiet: a quiet update (as SYSTEM or an administrator) leaves the previous release's
-                        # per-user copy by design (docs/decisions.md; sgc-labs/PuddleJumper#141), but only that: each thing left must be one
-                        # of previous.userPaths, directly in a profile. The update by the window, run as the person, must still remove them.
+                        # per-user copy by design (docs/decisions.md; sgc-labs/PuddleJumper#141). The guest reports only what it was told to look for
+                        # (previous.userPaths), so this holds anything else out only if a guest ever reports more. The update by the window, run as the person, must still remove them.
                         $extra = @($kept | Where-Object { $k = [string]$_; -not @($rels | Where-Object { $k -match ('^[A-Za-z]:\\Users\\[^\\]+\\' + [regex]::Escape($_) + '$') }).Count })
                         if ($extra.Count) { return (& $fail ('the previous release left in a person''s profile more than previous.userPaths: ' + ((@($extra | Select-Object -First 4)) -join '; '))) }
                     } elseif ($kept.Count) { return (& $fail ('the previous release left in a person''s profile: ' + ((@($kept | Select-Object -First 4)) -join '; '))) }

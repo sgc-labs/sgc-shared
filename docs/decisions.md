@@ -10,6 +10,12 @@ The family's design and architecture decisions, newest first. Each says what was
 - "Open <App>" is their primary button, with Close beside it, only when the app's program is at its installed path once Burn has rolled back (`ProgramFiles64Folder` and `SetupFacts.ProgramPath`, the file Done's Open starts). Where the version put back has no program there (Puddle Jumper's 0.8.0 beta, installed per user), the page offers only Close, so its words must not send the person to open the app. A page with Open and no words for it is refused.
 - Each app adds the two word sets at its submodule bump; until then its setup does not build.
 
+**The lifecycle test judges Restart Manager's critical-application line by what the job did, and shows the "go on" exit code** (developer's call; sgc-labs/sgc-shared#71, after the run of 11 Dec 2026). This replaces what the 11 Dec entry below says the test passes over and fails.
+- Restart Manager logs its prediction at `InstallValidate`, before the MSI's own closing step runs: "Did detect that a critical application holds file[s] in use, so a reboot will be necessary". In the kept logs of 11 Dec (a repair, an update and two removals, with the app open in sessions 1 and 0) the job then ended with 0, Burn said "restart: None", and no copy was left. The prediction was wrong, so failing on it alone failed good jobs.
+- The test now passes that line over only when the job proves no restart was needed: exit code 0; the setup's own log says "Apply complete, result: 0x0, restart: None" and "Exit code: 0x0, restarting: No", and nowhere that a restart is required or begun; no process of the app is left; and the state was read in full. Every other in-use line (Info 1902 and 1903, replaced in-use files, a scheduled reboot, Restart Manager shutting programs down or restarting them) still fails the job.
+- So the 11 Dec entry's "It passes over the one 'go on' line above, known only from PuddleJumper#139" is no longer the whole of what it passes over, and "Whether an IDIGNORE run with the Restart Manager message ends with 0 is not yet shown" is shown: the exit code in the kept runs of 11 Dec was 0.
+- A quiet update may leave the previous release's per-user copy (`previous.userPathsKeptByQuiet`, `docs/installer-lifecycle.md`); an update with the window must still remove it.
+
 ## 11 Dec 2026
 
 **Checking is a way the status hero is drawn, not a fifth state; the setup window's band carries a larger mark** (developer's call, sgc-labs/sgc-shared#65).
