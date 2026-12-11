@@ -8,15 +8,16 @@ Audit workflow, whose passing `audit` check on that commit is what GitHub's tag 
 .DESCRIPTION
 The audit and installer-test records stay on this PC. This script is the one step that carries "the gate passed" to GitHub:
 
-  1. the commit must be the tip of origin/main (the workflow runs on main, and checks out the commit it is run for);
+  1. the commit must be the tip of origin/main;
   2. tools/Test-ReleaseGate.ps1 -Stage Release must pass for it (the installers named with -Installer are checked by SHA-256 too);
-  3. only then `gh workflow run audit.yml --ref main` is called with the commit, the audited commit and the verdict, and the run is watched;
+  3. only then the commit is pushed to a branch named attest/<audited commit>-<verdict>, which starts the Audit workflow (a hand-started
+     workflow_dispatch check was tried and the tag rule did not accept it; a push-started one is accepted), and the run is watched;
   4. the workflow re-checks what a repository can show (tools/Test-AuditAttestation.ps1): same commit, audited commit an ancestor, only
-     version lines changed since.
+     version lines changed since. When it passes, the attest branch is deleted; the check stays on the commit.
 
-Nothing here can be made to pass by editing a file: the audit evidence is read by the gate, and the workflow's inputs come from the gate.
-A person with administrator rights on the repository can still start the workflow by hand with other inputs; that is a visible act the
-rules forbid (AGENTS.md section 7), and the gate stays the authority on this PC.
+Nothing here can be made to pass by editing a file: the audit evidence is read by the gate, and the branch name comes from the gate.
+A person with push rights can still push such a branch by hand with other values; that is a visible act the rules forbid (AGENTS.md
+section 7), the server script refuses what it can see is wrong, and the gate stays the authority on this PC.
 
 Windows PowerShell 5.1 and PowerShell 7. Exit code: 0 the audit check passed on GitHub (or, with -NoWait, the workflow was started), 1 refused or failed.
 
@@ -78,16 +79,25 @@ try {
 if ([string]$att.commit -ne $target) { Stop-Here 'The gate named another commit than the one asked for.' }
 
 # 3. start the workflow, and watch it
+$attest = "attest/$($att.audited)-$($att.verdict)"
+function Remove-AttestBranch {
+    [void](Invoke-Git @('ls-remote', '--exit-code', '--heads', 'origin', "refs/heads/$attest"))
+    if ($script:GitCode -eq 0) { [void](Invoke-Git @('push', '--quiet', 'origin', '--delete', $attest)) }
+}
 $started = [datetime]::UtcNow.AddMinutes(-1)
-& $Gh workflow run $Workflow --ref $Branch -f "commit=$($att.commit)" -f "audited=$($att.audited)" -f "verdict=$($att.verdict)"
-if ($LASTEXITCODE -ne 0) { Stop-Here "gh could not start $Workflow (exit $LASTEXITCODE)." }
-Write-Host "Release attestation: started $Workflow for $short (audited $(([string]$att.audited).Substring(0, 9)), $($att.verdict))."
+# a branch that already exists would not start the workflow again: the old one is removed first (a check already on the commit stays)
+Remove-AttestBranch
+[void](Invoke-Git @('ls-remote', '--exit-code', '--heads', 'origin', "refs/heads/$attest"))
+if ($script:GitCode -eq 0) { Stop-Here "$attest already exists on origin and could not be removed, so pushing it again would start nothing." }
+[void](Invoke-Git @('push', '--quiet', 'origin', "${target}:refs/heads/$attest"))
+if ($script:GitCode -ne 0) { Stop-Here "git could not push $attest to origin (exit $($script:GitCode))." }
+Write-Host "Release attestation: pushed $attest for $short (audited $(([string]$att.audited).Substring(0, 9)), $($att.verdict)); the $Workflow workflow checks it."
 if ($NoWait) { exit 0 }
 
 $runId = $null
 for ($i = 0; $i -lt 30 -and -not $runId; $i++) {
     if ($i) { Start-Sleep -Seconds 4 }
-    $json = (& $Gh run list --workflow $Workflow --branch $Branch --event workflow_dispatch --limit 10 --json databaseId,headSha,createdAt 2>$null) -join "`n"
+    $json = (& $Gh run list --workflow $Workflow --branch $attest --event push --limit 10 --json databaseId,headSha,createdAt 2>$null) -join "`n"
     if ($LASTEXITCODE -ne 0 -or -not $json) { continue }
     foreach ($r in @($json | ConvertFrom-Json)) {
         if ([string]$r.headSha -eq $target -and [datetime]::Parse([string]$r.createdAt, [Globalization.CultureInfo]::InvariantCulture).ToUniversalTime() -ge $started) { $runId = $r.databaseId; break }
@@ -96,5 +106,6 @@ for ($i = 0; $i -lt 30 -and -not $runId; $i++) {
 if (-not $runId) { Stop-Here "The $Workflow run for $short did not appear on GitHub in two minutes." }
 & $Gh run watch "$runId" --exit-status | Out-Null
 if ($LASTEXITCODE -ne 0) { Stop-Here "The $Workflow run $runId did not pass; see it on GitHub." }
+Remove-AttestBranch
 Write-Host "Release attestation: the audit check passed on $short (run $runId). The release tag may now be made."
 exit 0

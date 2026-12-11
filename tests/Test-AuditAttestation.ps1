@@ -179,19 +179,27 @@ try {
         # the starter
         New-Remote $w
         $r = Invoke-Start $sh $w @('-NoWait')
-        Assert ($r.Code -eq 0 -and $r.Log -match "workflow run audit\.yml --ref main -f commit=$B -f audited=$A -f verdict=PASS") "$($sh.Name): the starter dispatches the workflow with the gate's three values ($($r.Out) | $($r.Log))"
-        $started = [datetime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ')
+        $bareRepo = $w + '.git'
+        $attBranch = "attest/$A-PASS"
+        $pushed = @(& git -C $bareRepo rev-parse --verify -q "refs/heads/$attBranch" 2>$null)
+        Assert ($r.Code -eq 0 -and $pushed.Count -eq 1 -and ([string]$pushed[0]).Trim() -eq $B) "$($sh.Name): the starter pushes the commit to attest/<audited>-PASS, which starts the workflow ($($r.Out))"
+        $other = @(& git -C $bareRepo branch --list 'attest/*' 2>$null)
+        Assert ($other.Count -eq 1) "$($sh.Name): only the one attest branch exists"
         [IO.File]::WriteAllText($env:FAKE_LIST, "[{`"databaseId`":77,`"headSha`":`"$B`",`"createdAt`":`"2999-01-01T00:00:00Z`"}]")
         $r = Invoke-Start $sh $w @()
-        Assert ($r.Code -eq 0 -and $r.Log -match 'run watch 77' -and $r.Out -match 'audit check passed') "$($sh.Name): the starter waits for the run and reports the audit check passed ($($r.Out))"
+        $left = @(& git -C $bareRepo branch --list 'attest/*' 2>$null)
+        Assert ($r.Code -eq 0 -and $r.Log -match "run list --workflow audit\.yml --branch $([regex]::Escape($attBranch)) --event push" -and $r.Log -match 'run watch 77' -and $r.Out -match 'audit check passed') "$($sh.Name): the starter waits for the push-started run and reports the audit check passed ($($r.Out) | $($r.Log))"
+        Assert ($left.Count -eq 0) "$($sh.Name): the attest branch is removed once the check passed"
         $env:FAKE_WATCH_EXIT = '1'
         $r = Invoke-Start $sh $w @()
         $env:FAKE_WATCH_EXIT = '0'
         Assert ($r.Code -ne 0) "$($sh.Name): a run that did not pass fails the starter"
-        $env:FAKE_RUN_EXIT = '1'
+        # a remote that refuses the push
+        $hook = Join-Path $bareRepo 'hooks\pre-receive'
+        [IO.File]::WriteAllText($hook, "#!/bin/sh`nexit 1`n")
         $r = Invoke-Start $sh $w @('-NoWait')
-        $env:FAKE_RUN_EXIT = '0'
-        Assert ($r.Code -ne 0) "$($sh.Name): a workflow that cannot be started fails the starter"
+        Remove-Item -LiteralPath $hook -Force -ErrorAction SilentlyContinue
+        Assert ($r.Code -ne 0) "$($sh.Name): an attest branch that cannot be pushed fails the starter"
         # a commit that is not the tip of origin/main
         Save-File $w 'src\app.txt' "later`n"
         [void](Save-Commit $w 'unpushed')
