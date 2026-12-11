@@ -287,6 +287,15 @@ public sealed class SetupScreensTests
         }
     }
 
+    /// <summary>Words missing a page for an update or a repair stopped once Windows began changing, or one without the words of its Open button, are refused when the setup is built.</summary>
+    [Fact]
+    public void MidJobWordsThatWouldFailLaterAreRefusedWhenTheSetupIsBuilt()
+    {
+        SetupScreens.CheckMidJobWords(SampleSetup.Words);
+        Assert.Throws<InvalidOperationException>(() => SetupScreens.CheckMidJobWords(Words with { CancelledMidJob = new Dictionary<SetupJob, SetupPage> { [SetupJob.Update] = Page("cancelled mid Update") } }));   // no Repair page
+        Assert.Throws<InvalidOperationException>(() => SetupScreens.CheckMidJobWords(Words with { FailedMidJob = new Dictionary<SetupJob, SetupPage> { [SetupJob.Update] = Page("x") with { Primary = "" }, [SetupJob.Repair] = Page("y") } }));
+    }
+
     /// <summary>An app whose page after Windows began changing has no words for its Open button is refused at once, not drawn with a blank button.</summary>
     [Fact]
     public void APageThatOpensTheAppWithoutTheWordsOfItsButtonIsRefused()

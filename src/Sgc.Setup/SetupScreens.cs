@@ -79,6 +79,30 @@ public sealed record SetupScreen(SetupStep Step, SetupJob Job, SummaryLevel Leve
 /// <summary>Which screen the setup window shows, for every step of every job.</summary>
 public static class SetupScreens
 {
+    /// <summary>
+    /// Refuses at once, when the setup is built, words that would fail on the window's thread later: the pages for an update or a repair stopped once Windows
+    /// began changing the PC must exist for both jobs and have the words of the Open button as Primary, so a page is never missing, or drawn with a blank button.
+    /// </summary>
+    /// <param name="words">The app's words.</param>
+    public static void CheckMidJobWords(SetupWords words)
+    {
+        ArgumentNullException.ThrowIfNull(words);
+        foreach ((string name, IReadOnlyDictionary<SetupJob, SetupPage> pages) in new[] { (nameof(SetupWords.CancelledMidJob), words.CancelledMidJob), (nameof(SetupWords.FailedMidJob), words.FailedMidJob) })
+        {
+            foreach (SetupJob job in new[] { SetupJob.Update, SetupJob.Repair })
+            {
+                if (pages is null || !pages.TryGetValue(job, out SetupPage? page) || page is null)
+                {
+                    throw new InvalidOperationException($"SetupWords.{name} has no page for {job}.");
+                }
+                if (page.Primary.Length == 0)
+                {
+                    throw new InvalidOperationException($"SetupWords.{name}[{job}] needs the words of its Open button as Primary.");
+                }
+            }
+        }
+    }
+
     /// <summary>The screen for a step.</summary>
     /// <param name="step">Where the run is.</param>
     /// <param name="job">What the run does.</param>

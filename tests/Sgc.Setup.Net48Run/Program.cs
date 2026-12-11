@@ -92,14 +92,14 @@ internal static class Program
     {
         if (args.Length < 4)
         {
-            Console.Error.WriteLine("Use: Sgc.Setup.Net48Run --setup <action> <display> installed|new [--fault <point>] [--end <point>] [--hold plan|apply] [--release <n|absent>] [--yes] [--plan-fails] [--notice-fails] [--press] [--cancel-then-go] [--cancel-on-checking] [--refuse-elevation] [--job-ends cancelled|failed] [--program-there]");
+            Console.Error.WriteLine("Use: Sgc.Setup.Net48Run --setup <action> <display> installed|new [--fault <point>] [--end <point>] [--hold plan|apply] [--release <n|absent>] [--yes] [--plan-fails] [--notice-fails] [--press] [--cancel-then-go] [--cancel-on-checking] [--refuse-elevation] [--job-ends cancelled|failed] [--cancel-before-rollback] [--program-there]");
             return 2;
         }
         LaunchAction action = (LaunchAction)Enum.Parse(typeof(LaunchAction), args[1]);
         Display display = (Display)Enum.Parse(typeof(Display), args[2]);
         bool installed = args[3] == "installed";
         string? fault = null, end = null, held = null, release = null, jobEnds = null, last = null;
-        bool yes = false, noticeFails = false, press = false, cancelThenGo = false, cancelOnChecking = false, planFails = false, refuseElevation = false, page = false, programThere = false;
+        bool yes = false, noticeFails = false, press = false, cancelThenGo = false, cancelOnChecking = false, planFails = false, refuseElevation = false, page = false, programThere = false, cancelBeforeRollback = false;
         for (int i = 4; i < args.Length; i++)
         {
             if (args[i] == "--fault" && i + 1 < args.Length) { fault = args[++i]; }
@@ -114,6 +114,7 @@ internal static class Program
             else if (args[i] == "--cancel-on-checking") { cancelOnChecking = true; }
             else if (args[i] == "--refuse-elevation") { refuseElevation = true; }
             else if (args[i] == "--job-ends" && i + 1 < args.Length) { jobEnds = args[++i]; }
+            else if (args[i] == "--cancel-before-rollback") { cancelBeforeRollback = true; }
             else if (args[i] == "--program-there") { programThere = true; }
             else { Console.Error.WriteLine("Unknown: " + args[i]); return 2; }
         }
@@ -195,18 +196,20 @@ internal static class Program
         setup.OpenPage = page => opened = page;
         // the app's program is there to open, or not: never this PC's own files (the stand-in's folders are not Windows')
         setup.ProgramThere = path => programThere && path.EndsWith(SampleSetup.Facts.ProgramPath, StringComparison.Ordinal);
+        if (cancelBeforeRollback) { engine.BeforeRollback = () => setup.Press(SetupButton.Cancel); }   // the person's Cancel lands during the job, before Burn rolls back
         engine.Serve(setup);
         Thread burn = new(setup.RunHere) { IsBackground = true, Name = "Stand-in for Burn's thread" };
         burn.SetApartmentState(ApartmentState.MTA);   // Burn's thread is not an STA one (SetupApplication)
         burn.Start();
         bool quit = engine.WaitForQuit(TimeSpan.FromMinutes(1));
         string apply = engine.Refused ? "refused" : engine.AppliedWith is null ? "none" : "handle";
-        Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "quit {0} plan {1} apply {2} notices {3}{4}{5}{6}{7}{8}",
+        Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "quit {0} plan {1} apply {2} notices {3}{4}{5}{6}{7}{8}{9}",
             engine.QuitWith?.ToString(CultureInfo.InvariantCulture) ?? "none", engine.Planned?.ToString() ?? "none", apply, notices, engine.QuitUnderJob ? " under-job" : string.Empty,
             release is null ? string.Empty : begun ? " window" : " no-window",
             opened is null ? string.Empty : " opened " + opened,
             !refuseElevation ? string.Empty : page ? " page" : " no-page",
-            !reads ? string.Empty : " last " + (last ?? "none")));
+            !reads ? string.Empty : " last " + (last ?? "none"),
+            !cancelBeforeRollback ? string.Empty : " rollback-cancel " + (engine.RollbackCancelled?.ToString() ?? "none")));
         lock (engine.Log) { foreach (string line in engine.Log) { Console.Error.WriteLine(line); } }
         return quit ? 0 : 3;
     }

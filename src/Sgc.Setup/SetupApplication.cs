@@ -69,6 +69,8 @@ public sealed class SetupApplication : BootstrapperApplication
 
     private SetupApplication(SetupFacts facts)
     {
+        ArgumentNullException.ThrowIfNull(facts);
+        SetupScreens.CheckMidJobWords(facts.Words);   // a missing page would otherwise fail later, on the window's thread, and leave the progress page on show
         _facts = facts;
         OpenPage = page => ShellOpen.Start(page, TryLog);
     }
@@ -529,8 +531,9 @@ public sealed class SetupApplication : BootstrapperApplication
     {
         ArgumentNullException.ThrowIfNull(args);
         base.OnExecutePackageBegin(args);
-        // a cancel already asked for stops the package before it runs, so then nothing has begun; a rollback follows a package that ran
-        args.Cancel |= _cancel;
+        // a cancel already asked for stops the package before it runs, so then nothing has begun; a rollback follows a package that ran, and is never
+        // cancelled: answering it with a cancel would skip the rollback and leave the PC half-changed
+        if (args.ShouldExecute) { args.Cancel |= _cancel; }
         if (!args.Cancel || !args.ShouldExecute) { _changeBegan = true; }
         TryLog($"package {args.PackageId}: {(args.Cancel && args.ShouldExecute ? "cancelled before it runs" : args.ShouldExecute ? "runs" : "rolls back")} ({args.Action})");
     }

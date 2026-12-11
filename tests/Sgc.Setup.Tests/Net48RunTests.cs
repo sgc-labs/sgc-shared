@@ -154,6 +154,20 @@ public sealed class Net48RunTests
     }
 
     /// <summary>
+    /// The person's Cancel lands while the job runs: Burn then rolls the package back, and asks at the rollback whether to cancel. The answer must be no, or the
+    /// rollback is skipped and the PC is left half-changed (found by the API review of sgc-labs/sgc-shared#72's words).
+    /// </summary>
+    [Theory]
+    [InlineData("Repair Full installed --press --job-ends cancelled --cancel-before-rollback --program-there")]
+    [InlineData("Repair Full installed --press --job-ends failed --cancel-before-rollback")]
+    public async Task ACancelDuringTheJobNeverCancelsTheRollback(string how)
+    {
+        (int code, string output, string errors) = await Run(TimeSpan.FromMinutes(2), ["--setup", .. how.Split(' ')]);
+        Assert.True(code == 0, $"the setup did not quit ({code}): {output}{errors}");
+        Assert.EndsWith(" rollback-cancel False", output.Trim());
+    }
+
+    /// <summary>
     /// An update or a repair stopped once Windows began changing the PC (sgc-labs/sgc-shared#72): the app's installer may have closed the app, so the last
     /// page has its own words and, when the app's program is there, "Open" as its primary button (the run presses Close: Open would start a program). A no to
     /// Windows' permission prompt comes before anything changed, so its page stands; an install and a removal keep their pages.

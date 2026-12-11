@@ -135,7 +135,10 @@ internal sealed class StandInEngine(bool installed) : IEngine, IDisposable
             {
                 // the package runs, then Windows Installer stops it (the person's Cancel: ERROR_INSTALL_USEREXIT; a failure: ERROR_INSTALL_FAILURE) and rolls it back
                 _ = s.OnExecutePackageBegin("SamplePackage", true, ActionState.Repair, INSTALLUILEVEL.None, false, ref cancel);
-                _ = s.OnExecutePackageBegin("SamplePackage", false, ActionState.Repair, INSTALLUILEVEL.None, false, ref cancel);
+                BeforeRollback?.Invoke();
+                bool rollbackCancel = false;
+                _ = s.OnExecutePackageBegin("SamplePackage", false, ActionState.Repair, INSTALLUILEVEL.None, false, ref rollbackCancel);
+                RollbackCancelled = rollbackCancel;
             }
             BOOTSTRAPPER_APPLYCOMPLETE_ACTION action = BOOTSTRAPPER_APPLYCOMPLETE_ACTION.None;
             _ = Interlocked.Decrement(ref _applying);   // the job is over once Burn reports it: a quit from here on is in order
@@ -165,6 +168,12 @@ internal sealed class StandInEngine(bool installed) : IEngine, IDisposable
 
     /// <summary>"cancelled" or "failed": the job's package begins to run, so Windows has begun changing the PC, and then ends that way and is rolled back.</summary>
     public string? JobEnds { get; set; }
+
+    /// <summary>Run just before Burn rolls the package back, as the person's Cancel can land at any time during the job.</summary>
+    public Action? BeforeRollback { get; set; }
+
+    /// <summary>What the setup answered when Burn asked, as it rolled the package back, whether to cancel: a rollback must never be cancelled, or the PC is left half-changed.</summary>
+    public bool? RollbackCancelled { get; private set; }
 
     /// <summary>Whether the setup quit while a job Burn had accepted was still running: a setup must never do that.</summary>
     public bool QuitUnderJob { get; private set; }
