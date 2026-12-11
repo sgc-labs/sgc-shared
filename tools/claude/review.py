@@ -28,6 +28,11 @@ import time
 import anthropic
 from anthropic import beta_tool
 
+# The launcher runs this with -I (isolated: the script's own folder is NOT on the path), so the
+# tools folder, which holds cachediag.py beside this file, is added by name. Only that folder.
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import cachediag  # noqa: E402
+
 # Prices per million tokens: input, output, cache read, cache write (5-minute). Only for the
 # estimate printed at the end; the Console's usage page is the real bill.
 PRICES = {
@@ -224,6 +229,34 @@ def make_tools(repo: pathlib.Path, base: str):
     return [list_files, read_file, read_file_at_base, search]
 
 
+def run_turns(runner):
+    """Drive the reviewer's loop. Returns (token totals, last message or None, cache tally).
+    After each response the runner is pointed at it, so the next request carries the chain of
+    cache diagnostics (cachediag.py)."""
+    used = {"in": 0, "out": 0, "cr": 0, "cw": 0}
+    tally = cachediag.Tally()
+    last = None
+    for message in runner:
+        last = message
+        u = message.usage
+        used["in"] += u.input_tokens or 0
+        used["out"] += u.output_tokens or 0
+        used["cr"] += u.cache_read_input_tokens or 0
+        used["cw"] += u.cache_creation_input_tokens or 0
+        tally.add(message)
+        for block in message.content:
+            if block.type == "tool_use":
+                args = ", ".join(f"{k}={str(v)[:60]!r}" for k, v in block.input.items())
+                print(f"  {block.name}({args})", file=sys.stderr, flush=True)
+        cachediag.chain(runner, message)
+    return used, last, tally
+
+
+def cache_notes(tally) -> list[str]:
+    """What the report's footer says about the cache; empty when it behaved."""
+    return tally.lines()
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--repo", required=True)
@@ -280,25 +313,14 @@ def main() -> int:
         tools=make_tools(repo, merge_base),
         output_config={"effort": a.effort},
         cache_control={"type": "ephemeral"},
+        diagnostics=cachediag.first_turn(),
         max_iterations=a.max_iterations,
         betas=["server-side-fallback-2026-07-01"],
         fallbacks="default",
     )
 
-    used = {"in": 0, "out": 0, "cr": 0, "cw": 0}
     started = time.monotonic()
-    last = None
-    for message in runner:
-        last = message
-        u = message.usage
-        used["in"] += u.input_tokens or 0
-        used["out"] += u.output_tokens or 0
-        used["cr"] += u.cache_read_input_tokens or 0
-        used["cw"] += u.cache_creation_input_tokens or 0
-        for block in message.content:
-            if block.type == "tool_use":
-                args = ", ".join(f"{k}={str(v)[:60]!r}" for k, v in block.input.items())
-                print(f"  {block.name}({args})", file=sys.stderr, flush=True)
+    used, last, tally = run_turns(runner)
 
     if last is None:
         print("No answer came back.", file=sys.stderr)
@@ -321,6 +343,7 @@ def main() -> int:
         f"\n\n---\nReviewed {merge_base[:12]}..{head[:12]} in {repo.name} with {last.model}, effort {a.effort}, "
         f"in {minutes:.1f} min. Tokens: {used['in']:,} in, {used['cr']:,} cache read, {used['cw']:,} cache write, "
         f"{used['out']:,} out; about ${cost:.{2 if cost >= 0.1 else 3}f} of API credit."
+        + "".join(f"\nCache: {line}" for line in cache_notes(tally))
         + ("\nNote: the working tree had uncommitted changes; only the commits were reviewed." if dirty else "")
         + "\nCheck each finding against the code before acting on it.\n"
     )

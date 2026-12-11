@@ -112,3 +112,12 @@ Each script prints an estimate, worked out on your PC from the token counts. The
 
 - A review of a 36-line change on Sonnet at `low` effort: about $0.03. Opus costs twice as much per token as Sonnet, and higher effort reads more, so a real Opus review at `high` effort costs several times that.
 - A `wording` batch of one 6 KB file on Sonnet at `low` effort: under one cent. A `wording` batch over Chappa'ai covers about 110 files, many of them larger.
+
+## Cache diagnostics
+
+The report's last lines say how the prompt cache behaved, so a silent regression in how a prompt is built shows up as a line, not as a bigger bill.
+
+- **Review** (`Invoke-ClaudeReview.ps1`) opts in to the API's cache diagnostics on every request, chained to the previous response (`cachediag.py`; docs: platform.claude.com, "Cache diagnostics"). When a request misses the cache because the model, the system prompt, the tools or an earlier message changed, the footer names which and about how many tokens. It also says so when no request read from the cache and no reason was given. Nothing is printed when the cache worked.
+- **Bulk** (`Invoke-ClaudeBulk.ps1`) cannot chain: a batch's requests are all made before any response exists to point at. It only prints a note when a batch of two or more requests read nothing from the cache. Caching in a batch is best-effort, so that note is a prompt to look, not a fault.
+
+`test_cachediag.py` runs both against a fake local API (no network, no credit): `& "$HOME\.sgc-labs\claude-venv\Scripts\python.exe" tools\claude\test_cachediag.py`. Run it, and `test_fence.py`, after changing these scripts.

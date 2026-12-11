@@ -45,6 +45,8 @@
 !/tools/claude/worker.py
 !/tools/claude/worker-rules.md
 !/tools/claude/test_fence.py
+!/tools/claude/cachediag.py
+!/tools/claude/test_cachediag.py
 
 !/tests/
 /tests/*

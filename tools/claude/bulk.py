@@ -32,6 +32,11 @@ import anthropic
 from anthropic.types.message_create_params import MessageCreateParamsNonStreaming
 from anthropic.types.messages.batch_create_params import Request
 
+# The launcher runs this with -I (isolated: the script's own folder is NOT on the path), so the
+# tools folder, which holds cachediag.py beside this file, is added by name. Only that folder.
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import cachediag  # noqa: E402
+
 HOME = pathlib.Path.home() / ".sgc-labs"
 STATE = HOME / "batches"
 REPORTS = HOME / "reports"
@@ -234,6 +239,13 @@ def submit(a) -> int:
     return 0
 
 
+def cache_notes(succeeded: int, used: list[int]) -> list[str]:
+    """The standing cache check for a batch. A batch cannot carry cache diagnostics (every request
+    is made before any response id exists to chain to), so the usage totals are all there is.
+    `used` is [input, output, cache read, cache write]."""
+    return cachediag.batch_lines(succeeded, used[2], used[3])
+
+
 def collect(a) -> int:
     client = anthropic.Anthropic(max_retries=4)
     meta_file = STATE / f"{a.batch_id}.json"
@@ -252,6 +264,7 @@ def collect(a) -> int:
 
     p_in, p_out, p_cr, p_cw = PRICES.get(meta["model"], PRICES["claude-sonnet-5-5"])
     used = [0, 0, 0, 0]
+    succeeded = 0
     rows: dict[str, dict] = {}
     problems: list[str] = []
     for r in client.messages.batches.results(a.batch_id):
@@ -260,6 +273,7 @@ def collect(a) -> int:
             problems.append(f"{name}: {r.result.type}")
             continue
         msg = r.result.message
+        succeeded += 1
         u = msg.usage
         used[0] += u.input_tokens or 0
         used[1] += u.output_tokens or 0
@@ -312,6 +326,7 @@ def collect(a) -> int:
         lines.append("")
     lines.append(f"---\nTokens: {used[0]:,} in, {used[2]:,} cache read, {used[3]:,} cache write, {used[1]:,} out; "
                  f"about ${cost:.{2 if cost >= 0.1 else 3}f} of API credit (batch price).")
+    lines += [f"Cache: {line}" for line in cache_notes(succeeded, used)]
 
     REPORTS.mkdir(parents=True, exist_ok=True)
     out = pathlib.Path(a.out) if a.out else REPORTS / f"{meta['job']}-{meta['repo']}-{a.batch_id[-8:]}.md"
