@@ -191,7 +191,7 @@ public static partial class SupportReport
         ElevatedWhy.ProgramNotAsBuilt => $"a file {AppIdentity.Name} needs was missing or had been changed.",
         ElevatedWhy.TorBridgeNotConfirmed => "Tor was set up on this PC and the warning about it was not confirmed.",
         ElevatedWhy.OtherProxy => "another program on this PC was already sharing in the same way.",
-        ElevatedWhy.SpeedLimitInTheWay => "a Windows speed limit named SgcLabs-SgcSnowflake was already there.",
+        ElevatedWhy.SpeedLimitInTheWay => AppIdentity.Fill("a Windows speed limit named " + AppIdentity.SpeedLimitPlaceholder + " was already there."),
         ElevatedWhy.NotThisProxy => $"what was on this PC did not look like the {AppIdentity.Name} this app sets up.",
         ElevatedWhy.ProxyBusy => $"{AppIdentity.Name} was starting or stopping.",
         ElevatedWhy.NoProxy => $"{AppIdentity.Name} was not set up on this PC.",

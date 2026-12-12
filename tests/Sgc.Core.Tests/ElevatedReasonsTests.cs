@@ -332,4 +332,35 @@ public sealed class ElevatedReasonsTests
             foreach (string jargon in new[] { "exception", "service", "elevat" }) { Assert.DoesNotContain(jargon, sentence, StringComparison.OrdinalIgnoreCase); }
         }
     }
+
+    [Fact]
+    public void TheSpeedLimitIsNamedByTheAppAndTheLibraryNamesNone()
+    {
+        // sgc-labs/sgc-shared#85: the app gives the name of its speed limit as it gives its own name; the sentences read as they did with it
+        Assert.Equal("SgcLabs-SampleProxy", AppIdentity.SpeedLimitName);   // as TestInit sets it
+        Assert.Equal("A Windows speed limit named SgcLabs-SampleProxy is already there, so nothing was changed.", ElevatedReasons.Say(ElevatedWhy.SpeedLimitInTheWay));
+        Assert.Equal("Nothing was changed. A speed limit named SgcLabs-SampleProxy is in the way.", ElevatedReasons.OnShow(ElevatedWhy.SpeedLimitInTheWay));
+        Assert.Equal("a Windows speed limit named SgcLabs-SampleProxy was already there (speed-limit-in-the-way).", SupportReport.Say(ElevatedWhy.SpeedLimitInTheWay));
+        foreach (ElevatedWhy why in ElevatedReasons.All)
+        {
+            foreach (string text in new[] { ElevatedReasons.Say(why), ElevatedReasons.OnShow(why), SupportReport.Say(why) })
+            {
+                Assert.DoesNotContain("{", text, StringComparison.Ordinal);   // every slot filled
+                Assert.DoesNotContain("Snowflake", text, StringComparison.Ordinal);   // no app's own name for a part of it
+            }
+        }
+    }
+
+    [Fact]
+    public void UntilTheAppNamesItsSpeedLimitTheSentenceSaysItIsTheNameTheAppUses()
+    {
+        Assert.Equal("A Windows speed limit with the name Sample App uses is already there, so nothing was changed.",
+            AppIdentity.Fill("A Windows speed limit named {limit} is already there, so nothing was changed.", "Sample App", string.Empty));
+        Assert.Equal("Nothing was changed. A speed limit with the name Sample App uses is in the way.",
+            AppIdentity.Fill("Nothing was changed. A speed limit named {limit} is in the way.", "Sample App", string.Empty));
+        Assert.Equal("A speed limit named Limit-1 for Sample App.", AppIdentity.Fill("A speed limit named {limit} for {app}.", "Sample App", "Limit-1"));
+        Assert.Throws<ArgumentException>(() => AppIdentity.SpeedLimitName = " ");
+        Assert.Throws<ArgumentNullException>(() => AppIdentity.SpeedLimitName = null!);
+        Assert.Equal("SgcLabs-SampleProxy", AppIdentity.SpeedLimitName);   // a refused name changes nothing
+    }
 }
