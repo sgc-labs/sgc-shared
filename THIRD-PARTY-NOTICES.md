@@ -6,7 +6,7 @@ parts carry third-party code into the apps built on it:
 | Part | Third-party code | Licence |
 |---|---|---|
 | `Sgc.Setup` (the setup window) | `WixToolset.BootstrapperApplicationApi` 7.0.1, from the WiX Toolset: its `WixToolset.BootstrapperApplicationApi.dll` and `mbanative.dll` run beside an app's setup window, each a file of its own | Microsoft Reciprocal License (MS-RL); source at https://github.com/wixtoolset/wix/tree/v7.0.1 |
-| `Sgc.Launcher` (the elevated launcher, `sgc-launcher.exe`) | Built with Go 1.27.4: Go's runtime and part of its standard library, and no other module | BSD-3-Clause, Copyright 2009 The Go Authors |
+| `Sgc.Launcher` (the elevated launcher, `sgc-launcher.exe`) | Built with Go 1.27.5: Go's runtime and part of its standard library, and no other module | BSD-3-Clause, Copyright 2009 The Go Authors |
 
 `Sgc.Core` and `Sgc.Shell` contain no third-party code and bring no third-party package. The test projects use xunit, coverlet and the
 .NET test SDK, which are used to build and test and are not shipped. The developer tools in `tools/claude` install two Python packages

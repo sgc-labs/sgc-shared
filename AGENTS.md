@@ -53,6 +53,7 @@ At every real milestone (a shared component change, a UI update, an installer bu
 - Push only after the repository's full local check (`tests/check.ps1`) passes on that exact commit.
 - Every source file starts with `SPDX-License-Identifier: GPL-3.0-or-later` and `Copyright (C) 2026 SGC Labs contributors`.
 - Never write the owner's personal details into committed files or issues; never bypass the personal-data pre-commit check.
+- **What checks the work changes only with the Product Owner's yes,** asked before the change: workflows, the release gate, hooks, agent settings, repository security settings and rules, this file included.
 
 ## 7. Pre-release gate (non-negotiable)
 

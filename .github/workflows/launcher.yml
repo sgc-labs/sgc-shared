@@ -1,6 +1,6 @@
 # Builds the elevated launcher (src\Sgc.Launcher, issue sgc-labs/Chappaai#183) on GitHub's Windows machines and
 # fails unless two builds give the same bytes and those bytes match src\Sgc.Launcher\SHA256SUMS.
-# src\Sgc.Launcher\build.ps1 does all of it: it downloads Go 1.27.4 from go.dev (which sends it on
+# src\Sgc.Launcher\build.ps1 does all of it: it downloads Go 1.27.5 from go.dev (which sends it on
 # from dl.google.com), checks the zip against the SHA-256 pinned in the script, builds twice with
 # no modules, and runs go vet and the tests, which start the launcher with a hostile environment.
 # Every action is pinned to a full commit, not a tag. No secrets are used, and the token can only read.
@@ -17,6 +17,9 @@ on:
       - 'src/Sgc.Launcher/**'
       - '.github/workflows/launcher.yml'
   workflow_dispatch:
+  # weekly, so a security hole published after the last push still shows
+  schedule:
+    - cron: '23 4 * * 1'
 
 permissions:
   contents: read
