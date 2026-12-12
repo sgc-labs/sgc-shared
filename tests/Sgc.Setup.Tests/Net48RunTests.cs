@@ -197,6 +197,23 @@ public sealed class Net48RunTests
     }
 
     /// <summary>
+    /// The setup ends the app's open copies, at the app's program, once and just before the package runs (sgc-labs/PuddleJumper#147): an update from a release
+    /// whose installer has no closing step removes that release's program before any step of the new MSI. Never at a rollback, nor when nothing is to change:
+    /// a no to Windows' permission prompt, or a cancel before the package runs, leaves the app open, as "Nothing was changed" says.
+    /// </summary>
+    [Theory]
+    [InlineData("Repair Full installed --press --job-ends cancelled --program-there --closes", "quit 1602 plan Repair apply handle notices 0 last Cancelled Open \"The repair was stopped\" closes 1")]
+    [InlineData("Uninstall None installed --job-ends failed --closes", "quit 1603 plan Uninstall apply handle notices 0 last none closes 1")]
+    [InlineData("Repair Full installed --press --refuse-elevation --closes", "quit 1602 plan Repair apply handle notices 0 page closes 0")]
+    [InlineData("Repair Full installed --press --job-ends cancelled --cancel-before-package --closes", "quit 1602 plan Repair apply handle notices 0 last Cancelled Close \"Nothing was changed\" closes 0")]
+    public async Task TheAppIsClosedJustBeforeItsPackageRuns(string how, string burnSaw)
+    {
+        (int code, string output, string errors) = await Run(TimeSpan.FromMinutes(2), ["--setup", .. how.Split(' ')]);
+        Assert.True(code == 0, $"the setup did not quit ({code}): {output}{errors}");
+        Assert.Equal(burnSaw, output.Trim());
+    }
+
+    /// <summary>
     /// On a PC without .NET Framework 4.8 (sgc-labs/PuddleJumper#130), played with its <c>Release</c> value (461814 is Windows 10 LTSC 1809's 4.7.2; none at all, as
     /// before any 4.5), the window's thread is never begun (no-window: its first point is never reached). An install, update or repair stops, changes nothing
     /// and quits with 1654: a quiet or passive run asks nothing, so nothing can hold it open; a run with the window asks once, in Windows' own message (No

@@ -25,8 +25,8 @@ namespace Sgc.Setup;
 
 /// <summary>
 /// The family's setup program inside a WiX setup .exe (issue #42): Burn, WiX's engine, finds what is on the PC, installs and removes; this class answers it and
-/// drives <see cref="SetupWindow"/>. The window is a face only: everything that changes the PC is in the app's MSI, so a quiet run (<c>/quiet</c>, as winget
-/// uses) does the same as a run with the window.
+/// drives <see cref="SetupWindow"/>. The window is a face only: everything that changes the PC is in the app's MSI, but for ending the app's open copies just
+/// before it runs (<see cref="CloseTheApp"/>), which is done in every run, so a quiet run (<c>/quiet</c>, as winget uses) does the same as a run with the window.
 /// <para>
 /// Learned in the feasibility test (8 Dec 2026, issue #42): the program's <c>Main</c> must not be <c>[STAThread]</c> (Burn's thread is not one, and WPF on it
 /// failed with RPC_E_CHANGED_MODE), so the window runs on a thread of its own; and Burn will not apply without a window handle (WiX 7.0.1,
@@ -104,6 +104,12 @@ public sealed class SetupApplication : BootstrapperApplication
 
     /// <summary>Whether a file is there: whether the app's program is there to open once a job ends (<see cref="System.IO.File.Exists"/>). For the tests, a stand-in.</summary>
     internal Func<string, bool> ProgramThere { get; set; } = System.IO.File.Exists;
+
+    /// <summary>
+    /// Ends every running copy of the program at the given path that this process may end, and says how many it ended (<see cref="Sgc.Core.InstalledAppEnder"/>,
+    /// at most 10 seconds in all). For the tests, a stand-in.
+    /// </summary>
+    internal Func<string, int> EndApp { get; set; } = path => new Sgc.Core.InstalledAppEnder(new Sgc.Core.WindowsProcessTable()).EndRunning(path, TimeSpan.FromSeconds(10));
 
     /// <summary>For the tests: runs the setup, as Burn's <c>Run</c> does.</summary>
     internal void RunHere() => Run();
@@ -523,9 +529,9 @@ public sealed class SetupApplication : BootstrapperApplication
     }
 
     /// <summary>
-    /// Burn begins running a package (or rolling one back): from here Windows is changing the PC, and an update's or a repair's MSI may close the app
-    /// (util:CloseApplication runs inside the MSI). A no to Windows' permission prompt, or a cancel while the files are made ready, comes before this, so then
-    /// nothing was closed (sgc-labs/sgc-shared#72).
+    /// Burn begins running a package (or rolling one back): from here Windows is changing the PC. Before a package runs, the setup ends the copies of the app
+    /// that are open from where it is installed (<see cref="CloseTheApp"/>), and the app's MSI may close what is left (util:CloseApplication runs inside the
+    /// MSI). A no to Windows' permission prompt, or a cancel while the files are made ready, comes before this, so then nothing was closed (sgc-labs/sgc-shared#72).
     /// </summary>
     protected override void OnExecutePackageBegin(ExecutePackageBeginEventArgs args)
     {
@@ -536,6 +542,30 @@ public sealed class SetupApplication : BootstrapperApplication
         if (args.ShouldExecute) { args.Cancel |= _cancel; }
         if (!args.Cancel || !args.ShouldExecute) { _changeBegan = true; }
         TryLog($"package {args.PackageId}: {(args.Cancel && args.ShouldExecute ? "cancelled before it runs" : args.ShouldExecute ? "runs" : "rolls back")} ({args.Action})");
+        if (args.ShouldExecute && !args.Cancel) { CloseTheApp(); }
+    }
+
+    /// <summary>
+    /// Ends the app's open copies before its package runs (sgc-labs/PuddleJumper#147). An update from an earlier release removes that release's files inside
+    /// Windows Installer's RemoveExistingProducts, which a major upgrade scheduled after InstallInitialize runs at once, before any step of the new MSI's own
+    /// script (deferred, as util:CloseApplication's ending step is): only something that runs before the package can close the app before the earlier
+    /// program is removed. So it is done here, for every job, by the app's exact path (<see cref="Sgc.Core.InstalledAppEnder"/>): every copy this process
+    /// may end, which is every copy in a quiet run as the system, and the person's own copies otherwise; a copy it may not end (another account's) is left
+    /// to the app's MSI. Its windows are not asked to close first: the family's apps keep running on Windows' request to close for an installer
+    /// (WM_QUERYENDSESSION with ENDSESSION_CLOSEAPP; they mark only a real sign-out), and the copy is ended in any case. Nothing here fails the job.
+    /// </summary>
+    private void CloseTheApp()
+    {
+        try
+        {
+            string program = ProgramFile;
+            int ended = EndApp(program);
+            TryLog($"ended {ended} open {(ended == 1 ? "copy" : "copies")} of {program} before the package runs");
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            TryLog("ending the open app before the package runs failed: " + e);
+        }
     }
 
     /// <inheritdoc />
@@ -572,9 +602,9 @@ public sealed class SetupApplication : BootstrapperApplication
     /// <summary>
     /// Files the MSI must replace or remove are in use, most often because the app is open while it is updated, repaired or removed. The window closes nothing
     /// and asks nothing: it answers Ignore, go on, to both of Windows Installer's messages, or Cancel once Cancel was pressed (<see cref="SetupFlow.FilesInUseAnswer"/>).
-    /// An answer here could not end a copy in another session, nor any copy in a quiet run or a run as the system, so the app's MSI closes its own app itself
-    /// (WiX's util:CloseApplication), after this message; in a major upgrade, after the previous release's removal. One app's MSI does today, and every app's
-    /// MSI is to (docs/decisions.md, 11 Dec 2026). "Open" on the last page starts the app again: when the job is done, and when an update or a repair was
+    /// The setup has already ended the copies it may end (<see cref="CloseTheApp"/>); an answer here could not end a copy in another session either, so the
+    /// app's MSI closes what is left itself (WiX's util:CloseApplication), after this message; in a major upgrade, after the previous release's removal. One
+    /// app's MSI does today, and every app's MSI is to (docs/decisions.md, 11 Dec 2026). "Open" on the last page starts the app again: when the job is done, and when an update or a repair was
     /// cancelled or failed once it began and the app's program is there (sgc-labs/sgc-shared#72).
     /// </summary>
     protected override void OnExecuteFilesInUse(ExecuteFilesInUseEventArgs args)

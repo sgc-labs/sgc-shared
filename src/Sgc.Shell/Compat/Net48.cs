@@ -93,6 +93,23 @@ namespace System
             public static double Clamp(double value, double min, double max) => min > max ? throw new ArgumentException("min is above max.", nameof(min)) : value < min ? min : value > max ? max : value;
         }
 
+        extension(System.IO.Path)
+        {
+            /// <summary>
+            /// As .NET Core 2.1's on Windows: true for a path fixed to one drive or share (<c>C:\…</c>, <c>\\server\…</c>, <c>\\?\…</c>), false for one that
+            /// depends on the current folder or drive (<c>C:x</c>, <c>\x</c>, <c>x</c>).
+            /// </summary>
+            public static bool IsPathFullyQualified(string path)
+            {
+                if (path is null) { throw new ArgumentNullException(nameof(path)); }
+                if (path.Length < 2) { return false; }
+                if (IsSeparator(path[0])) { return path[1] == '?' || IsSeparator(path[1]); }
+                return path.Length >= 3 && path[1] == ':' && IsSeparator(path[2]) && (path[0] is >= 'A' and <= 'Z' or >= 'a' and <= 'z');
+            }
+        }
+
+        private static bool IsSeparator(char c) => c is '/' or '\\';
+
         extension(Enum)
         {
             /// <summary>As .NET 5's.</summary>

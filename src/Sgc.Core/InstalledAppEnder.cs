@@ -11,12 +11,16 @@
 // such a combination shall include the source code for the parts of those libraries used
 // as well as that of the covered work.
 using System.Diagnostics;
+using System.IO;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 
 namespace Sgc.Core;
 
-/// <summary>Ends the installed app that a silent removal finds still open (issue sgc-labs/PuddleJumper#25).</summary>
+/// <summary>
+/// Ends the installed app that a silent removal finds still open (issue sgc-labs/PuddleJumper#25), and the copies the setup window ends before the app's
+/// package runs (sgc-labs/PuddleJumper#147; compiled into its .NET Framework 4.8 build as source).
+/// </summary>
 public interface IInstalledAppEnder
 {
     /// <summary>

@@ -31,6 +31,9 @@
     <!-- the one copy of the earlier Velopack release's clean-up, which the apps also call at start (sgc-labs/PuddleJumper#142); the .NET 11 build has it from
          Sgc.Core through Sgc.Shell, and this build, like Sgc.Shell's own 4.8 build, takes Core's source because Core is .NET 11 only -->
     <Compile Include="..\Sgc.Core\VelopackLeftovers.cs" Link="Core\VelopackLeftovers.cs" />
+    <!-- the one way the family ends a running copy of an installed app, by its exact path, which the setup uses before the app's package runs
+         (sgc-labs/PuddleJumper#147); taken as source for the same reason -->
+    <Compile Include="..\Sgc.Core\InstalledAppEnder.cs" Link="Core\InstalledAppEnder.cs" />
   </ItemGroup>
 
   <ItemGroup>

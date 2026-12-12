@@ -83,7 +83,10 @@ internal static class Program
     /// <c>window</c> or <c>no-window</c>, whether the window's thread was begun at all (its first point, application, was reached); <c>--yes</c> answers yes to a question, and <c>opened &lt;page&gt;</c> ends the line when a page was opened.
     /// <c>--job-ends cancelled|failed</c> has the job's package begin to run, so Windows has begun changing the PC, and then end that way and roll back;
     /// <c>--program-there</c> has the app's program there to open. With either, Close is pressed on the last screen, and the line ends
-    /// <c>last &lt;step&gt; &lt;primary button&gt; "&lt;statement&gt;"</c> (sgc-labs/sgc-shared#72).
+    /// <c>last &lt;step&gt; &lt;primary button&gt; "&lt;statement&gt;"</c> (sgc-labs/sgc-shared#72). <c>--closes</c> ends the line <c>closes &lt;n&gt;</c>, how often the setup
+    /// ended the app's open copies before a package ran (the family's ender over a stand-in list: no process is touched), with <c>elsewhere</c> after it if
+    /// once not at the app's program, or not exactly its one copy there
+    /// (sgc-labs/PuddleJumper#147); <c>--cancel-before-package</c> presses Cancel while the files are made ready, just before the package would run.
     /// Questions count among the notices. The program ends only once the setup's window thread has ended too, so a run that leaves it going never ends:
     /// the test waits on that.
     /// </summary>
@@ -92,14 +95,14 @@ internal static class Program
     {
         if (args.Length < 4)
         {
-            Console.Error.WriteLine("Use: Sgc.Setup.Net48Run --setup <action> <display> installed|new [--fault <point>] [--end <point>] [--hold plan|apply] [--release <n|absent>] [--yes] [--plan-fails] [--notice-fails] [--press] [--cancel-then-go] [--cancel-on-checking] [--refuse-elevation] [--job-ends cancelled|failed] [--cancel-before-rollback] [--program-there]");
+            Console.Error.WriteLine("Use: Sgc.Setup.Net48Run --setup <action> <display> installed|new [--fault <point>] [--end <point>] [--hold plan|apply] [--release <n|absent>] [--yes] [--plan-fails] [--notice-fails] [--press] [--cancel-then-go] [--cancel-on-checking] [--refuse-elevation] [--job-ends cancelled|failed] [--cancel-before-rollback] [--cancel-before-package] [--program-there] [--closes]");
             return 2;
         }
         LaunchAction action = (LaunchAction)Enum.Parse(typeof(LaunchAction), args[1]);
         Display display = (Display)Enum.Parse(typeof(Display), args[2]);
         bool installed = args[3] == "installed";
         string? fault = null, end = null, held = null, release = null, jobEnds = null, last = null;
-        bool yes = false, noticeFails = false, press = false, cancelThenGo = false, cancelOnChecking = false, planFails = false, refuseElevation = false, page = false, programThere = false, cancelBeforeRollback = false;
+        bool yes = false, noticeFails = false, press = false, cancelThenGo = false, cancelOnChecking = false, planFails = false, refuseElevation = false, page = false, programThere = false, cancelBeforeRollback = false, closes = false, cancelBeforePackage = false;
         for (int i = 4; i < args.Length; i++)
         {
             if (args[i] == "--fault" && i + 1 < args.Length) { fault = args[++i]; }
@@ -116,6 +119,8 @@ internal static class Program
             else if (args[i] == "--job-ends" && i + 1 < args.Length) { jobEnds = args[++i]; }
             else if (args[i] == "--cancel-before-rollback") { cancelBeforeRollback = true; }
             else if (args[i] == "--program-there") { programThere = true; }
+            else if (args[i] == "--closes") { closes = true; }
+            else if (args[i] == "--cancel-before-package") { cancelBeforePackage = true; }
             else { Console.Error.WriteLine("Unknown: " + args[i]); return 2; }
         }
         bool reads = jobEnds is not null || programThere;   // the last screen is read: its step and its primary button
@@ -197,23 +202,53 @@ internal static class Program
         // the app's program is there to open, or not: never this PC's own files (the stand-in's folders are not Windows')
         setup.ProgramThere = path => programThere && path.EndsWith(SampleSetup.Facts.ProgramPath, StringComparison.Ordinal);
         if (cancelBeforeRollback) { engine.BeforeRollback = () => setup.Press(SetupButton.Cancel); }   // the person's Cancel lands during the job, before Burn rolls back
+        if (cancelBeforePackage) { engine.BeforePackage = () => setup.Press(SetupButton.Cancel); }   // or while the files are made ready, before the package runs
+        // the app's open copies are ended before its package runs (sgc-labs/PuddleJumper#147): never this PC's own processes, only which program, and how often
+        int endCalls = 0;
+        bool endedTheProgram = true;
+        setup.EndApp = path =>
+        {
+            _ = Interlocked.Increment(ref endCalls);
+            // the family's ender itself, as built for 4.8, over a stand-in list of processes: one copy at the program (in other capitals), one elsewhere
+            int ended = new Sgc.Core.InstalledAppEnder(new StandInProcesses(path)).EndRunning(path, TimeSpan.FromSeconds(10));
+            endedTheProgram &= path.EndsWith("\\" + SampleSetup.Facts.ProgramPath, StringComparison.Ordinal) && ended == 1;
+            return ended;
+        };
         engine.Serve(setup);
         Thread burn = new(setup.RunHere) { IsBackground = true, Name = "Stand-in for Burn's thread" };
         burn.SetApartmentState(ApartmentState.MTA);   // Burn's thread is not an STA one (SetupApplication)
         burn.Start();
         bool quit = engine.WaitForQuit(TimeSpan.FromMinutes(1));
         string apply = engine.Refused ? "refused" : engine.AppliedWith is null ? "none" : "handle";
-        Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "quit {0} plan {1} apply {2} notices {3}{4}{5}{6}{7}{8}{9}",
+        Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "quit {0} plan {1} apply {2} notices {3}{4}{5}{6}{7}{8}{9}{10}",
             engine.QuitWith?.ToString(CultureInfo.InvariantCulture) ?? "none", engine.Planned?.ToString() ?? "none", apply, notices, engine.QuitUnderJob ? " under-job" : string.Empty,
             release is null ? string.Empty : begun ? " window" : " no-window",
             opened is null ? string.Empty : " opened " + opened,
             !refuseElevation ? string.Empty : page ? " page" : " no-page",
             !reads ? string.Empty : " last " + (last ?? "none"),
-            !cancelBeforeRollback ? string.Empty : " rollback-cancel " + (engine.RollbackCancelled?.ToString() ?? "none")));
+            !cancelBeforeRollback ? string.Empty : " rollback-cancel " + (engine.RollbackCancelled?.ToString() ?? "none"),
+            !closes ? string.Empty : " closes " + endCalls.ToString(CultureInfo.InvariantCulture) + (endCalls > 0 && !endedTheProgram ? " elsewhere" : string.Empty)));
         lock (engine.Log) { foreach (string line in engine.Log) { Console.Error.WriteLine(line); } }
         return quit ? 0 : 3;
     }
 
+
+    /// <summary>Two processes named as the app's program: one running it (its path in capitals), one running a program of that name in another folder.</summary>
+    private sealed class StandInProcesses(string program) : Sgc.Core.IProcessTable
+    {
+        public System.Collections.Generic.IReadOnlyList<int> IdsNamed(string imageName) => [1, 2];
+
+        public Sgc.Core.IOpenedProcess? Open(int id) =>
+            new Opened(id == 1 ? program.ToUpperInvariant() : Path.Combine(Path.GetTempPath(), Path.GetFileName(program)));
+
+        private sealed class Opened(string path) : Sgc.Core.IOpenedProcess
+        {
+            public string? ImagePath => path;
+            public bool Terminate() => true;
+            public bool WaitForExit(TimeSpan span) => true;
+            public void Dispose() { }
+        }
+    }
 
     private static SetupFacts AppFacts(string program, string type)
     {

@@ -133,12 +133,17 @@ internal sealed class StandInEngine(bool installed) : IEngine, IDisposable
             if (!cancel && !RefuseElevation) { _ = s.OnProgress(50, 50, ref cancel); }
             if (!cancel && !RefuseElevation && JobEnds is not null)
             {
-                // the package runs, then Windows Installer stops it (the person's Cancel: ERROR_INSTALL_USEREXIT; a failure: ERROR_INSTALL_FAILURE) and rolls it back
+                // the package runs, then Windows Installer stops it (the person's Cancel: ERROR_INSTALL_USEREXIT; a failure: ERROR_INSTALL_FAILURE) and rolls it back;
+                // a package cancelled as it begins is not run, so nothing is rolled back
+                BeforePackage?.Invoke();
                 _ = s.OnExecutePackageBegin("SamplePackage", true, ActionState.Repair, INSTALLUILEVEL.None, false, ref cancel);
-                BeforeRollback?.Invoke();
-                bool rollbackCancel = false;
-                _ = s.OnExecutePackageBegin("SamplePackage", false, ActionState.Repair, INSTALLUILEVEL.None, false, ref rollbackCancel);
-                RollbackCancelled = rollbackCancel;
+                if (!cancel)
+                {
+                    BeforeRollback?.Invoke();
+                    bool rollbackCancel = false;
+                    _ = s.OnExecutePackageBegin("SamplePackage", false, ActionState.Repair, INSTALLUILEVEL.None, false, ref rollbackCancel);
+                    RollbackCancelled = rollbackCancel;
+                }
             }
             BOOTSTRAPPER_APPLYCOMPLETE_ACTION action = BOOTSTRAPPER_APPLYCOMPLETE_ACTION.None;
             _ = Interlocked.Decrement(ref _applying);   // the job is over once Burn reports it: a quit from here on is in order
@@ -169,6 +174,9 @@ internal sealed class StandInEngine(bool installed) : IEngine, IDisposable
     /// <summary>"cancelled" or "failed": the job's package begins to run, so Windows has begun changing the PC, and then ends that way and is rolled back.</summary>
     public string? JobEnds { get; set; }
 
+    /// <summary>Run just before Burn begins the package, as the person's Cancel can land while the files are made ready.</summary>
+    public Action? BeforePackage { get; set; }
+
     /// <summary>Run just before Burn rolls the package back, as the person's Cancel can land at any time during the job.</summary>
     public Action? BeforeRollback { get; set; }
 
@@ -195,7 +203,8 @@ internal sealed class StandInEngine(bool installed) : IEngine, IDisposable
 
     public int CompareVersions(string version1, string version2) => string.CompareOrdinal(version1, version2);
 
-    public string FormatString(string format) => format;
+    // Burn's folder variables end with a backslash; the stand-in's is the usual one, never looked at on this PC (the setup's look at it is a stand-in too)
+    public string FormatString(string format) => format.Replace("[ProgramFiles64Folder]", @"C:\Program Files\");
 
     public bool ContainsVariable(string name) => false;
 
