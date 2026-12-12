@@ -87,18 +87,23 @@ public static class SetupScreens
     public static void CheckMidJobWords(SetupWords words)
     {
         ArgumentNullException.ThrowIfNull(words);
-        foreach ((string name, IReadOnlyDictionary<SetupJob, SetupPage> pages) in new[] { (nameof(SetupWords.CancelledMidJob), words.CancelledMidJob), (nameof(SetupWords.FailedMidJob), words.FailedMidJob) })
+        // No tuples here: this runs in the constructor, before the framework check, and System.ValueTuple is not in .NET Framework 4.6.2's mscorlib
+        // (Windows 10 1607 LTSB), so a tuple would end the run with a TypeLoadException instead of the check's quiet answer. Net48BuildTests holds it.
+        CheckMidJobPages(nameof(SetupWords.CancelledMidJob), words.CancelledMidJob);
+        CheckMidJobPages(nameof(SetupWords.FailedMidJob), words.FailedMidJob);
+    }
+
+    private static void CheckMidJobPages(string name, IReadOnlyDictionary<SetupJob, SetupPage>? pages)
+    {
+        foreach (SetupJob job in new[] { SetupJob.Update, SetupJob.Repair })
         {
-            foreach (SetupJob job in new[] { SetupJob.Update, SetupJob.Repair })
+            if (pages is null || !pages.TryGetValue(job, out SetupPage? page) || page is null)
             {
-                if (pages is null || !pages.TryGetValue(job, out SetupPage? page) || page is null)
-                {
-                    throw new InvalidOperationException($"SetupWords.{name} has no page for {job}.");
-                }
-                if (page.Primary.Length == 0)
-                {
-                    throw new InvalidOperationException($"SetupWords.{name}[{job}] needs the words of its Open button as Primary.");
-                }
+                throw new InvalidOperationException($"SetupWords.{name} has no page for {job}.");
+            }
+            if (page.Primary.Length == 0)
+            {
+                throw new InvalidOperationException($"SetupWords.{name}[{job}] needs the words of its Open button as Primary.");
             }
         }
     }

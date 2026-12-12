@@ -553,6 +553,9 @@ public sealed class SetupApplication : BootstrapperApplication
         base.OnProgress(args);
         int percent = args.OverallPercentage;
         OnWindow(w => w.Progress(percent));
+        // during a rollback Burn itself ignores this cancel, and that of the execute progress and files-in-use answers below (WiX 7.0.1, src/burn/engine:
+        // bacallback.cpp FilterExecuteResult logs MSG_APPLY_CANCEL_IGNORED_DURING_ROLLBACK; apply.cpp passes the execute answers through
+        // BootstrapperApplicationCheckExecuteResult, which turns a cancel in rollback into no action), so a rollback always runs to its end
         args.Cancel |= _cancel;
     }
 

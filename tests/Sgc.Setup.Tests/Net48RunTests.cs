@@ -22,13 +22,19 @@ namespace Sgc.Setup.Tests;
 /// </summary>
 public sealed class Net48RunTests
 {
-    // the runner, as the solution built it (the newest, if more than one configuration is built)
+#if DEBUG
+    private const string Configuration = "Debug";
+#else
+    private const string Configuration = "Release";
+#endif
+
+    // the runner as the solution built it in this tests' configuration, never the other configuration's or a publish folder's: tests/check.ps1 builds both,
+    // one after the other, so the newest across all of bin could be the one these tests were not built with
     private static string Runner()
     {
-        string[] built = [.. Directory.EnumerateFiles(Repo.File("tests/Sgc.Setup.Net48Run/bin"), "Sgc.Setup.Net48Run.exe", SearchOption.AllDirectories)
-            .OrderByDescending(File.GetLastWriteTimeUtc)];
-        Assert.True(built.Length > 0, "Sgc.Setup.Net48Run is not built: build the solution (tests/check.ps1 does)");
-        return built[0];
+        string runner = Path.Combine(Repo.File("tests/Sgc.Setup.Net48Run/bin"), Configuration, "net48", "Sgc.Setup.Net48Run.exe");
+        Assert.True(File.Exists(runner), $"Sgc.Setup.Net48Run is not built in {Configuration} ({runner}): build the solution (tests/check.ps1 does)");
+        return runner;
     }
 
     /// <summary>

@@ -100,6 +100,24 @@ public sealed class Net48BuildTests
         Assert.True(used.IsSubsetOf(["mscorlib", "self"]), "the check uses " + string.Join(", ", used.Order(StringComparer.Ordinal)));
     }
 
+    /// <summary>
+    /// The setup's library names no tuple type. The setup's config takes any 4.x runtime, so on a PC with only .NET Framework 4.6.2 (Windows 10 1607 LTSB) its
+    /// code up to the framework check, and the removal without the window, run there. System.ValueTuple and TupleElementNamesAttribute are in mscorlib only
+    /// from 4.7, so a method that names one throws a TypeLoadException when it is compiled, and the run ends in a crash instead of the check's quiet answer.
+    /// Read from the 4.8 build's type references, so it holds for every method, not only those a test reaches.
+    /// </summary>
+    [Fact]
+    public void TheSetupLibraryNamesNoTupleTypeThatOlderFrameworksLack()
+    {
+        using FileStream file = File.OpenRead(Built("Sgc.Setup"));
+        using PEReader pe = new(file);
+        MetadataReader md = pe.GetMetadataReader();
+        string[] named = [.. md.TypeReferences.Select(h => Full(md, md.GetTypeReference(h)))];
+        Assert.Contains("System.Object", named);   // the references were read
+        string[] tuples = [.. named.Where(n => n.StartsWith("System.ValueTuple", StringComparison.Ordinal) || n.EndsWith(".TupleElementNamesAttribute", StringComparison.Ordinal))];
+        Assert.True(tuples.Length == 0, "Sgc.Setup (4.8) names " + string.Join(", ", tuples) + ", which .NET Framework 4.6.2 lacks");
+    }
+
     private static string AttributeName(MetadataReader md, CustomAttribute a) => a.Constructor.Kind switch
     {
         HandleKind.MemberReference when md.GetMemberReference((MemberReferenceHandle)a.Constructor).Parent.Kind == HandleKind.TypeReference
