@@ -1,10 +1,10 @@
 ---
-description: Roles, quality bar, suite-wide unification, research discipline, the independent audit and the pre-release gate for all work on the SGC Labs family (Puddle Jumper, Chappa'ai, MALP, sgc-shared). Read with DESIGN_SYSTEM.md before any work.
+description: Roles, quality bar, suite-wide unification, research discipline, the independent audit and the pre-release gate for all work on the SGC Labs family (Puddle Jumper, Chappa'ai, MALP, sgc-shared). Read DESIGN_SYSTEM.md before any UI, wording, installer or documentation work.
 ---
 
 # Working on the SGC Labs family
 
-These rules hold in every session, for every agent, in every repository of the family: `sgc-shared` (this one), `PuddleJumper`, `Chappaai` and `MALP`. Read `DESIGN_SYSTEM.md` (in this repository; `lib/sgc-shared/DESIGN_SYSTEM.md` from an app) before any work. It is binding.
+These rules hold in every session, for every agent, in every repository of the family: `sgc-shared` (this one), `PuddleJumper`, `Chappaai` and `MALP`. Read `DESIGN_SYSTEM.md` (in this repository; `lib/sgc-shared/DESIGN_SYSTEM.md` from an app) before any window, wording, installer, icon, tray, motion or documentation work. It is binding.
 
 ## 1. Roles and decisions
 
