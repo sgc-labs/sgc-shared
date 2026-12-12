@@ -641,3 +641,26 @@ public sealed class InfoGlyphButton : ToggleButton
         }
     }
 }
+
+/// <summary>
+/// The small state shape beside a line of words (sgc-labs/sgc-shared#88): the same four shapes as the tray and the large state emblem, at the size of a line of text
+/// and growing with the text, so a state is never told by colour alone. A diamond for a problem, a ring for a note such as "nothing was changed", a disc for good and
+/// a triangle for a warning. It is a picture beside words that say the same thing, so it is not in what a screen reader sees and takes no keyboard.
+/// Style: <c>Brand.Style.StateMark</c>.
+/// </summary>
+public sealed class StateMark : Control
+{
+    /// <summary>Which shape it shows.</summary>
+    public static readonly DependencyProperty LevelProperty =
+        DependencyProperty.Register(nameof(Level), typeof(SummaryLevel), typeof(StateMark), new PropertyMetadata(SummaryLevel.Paused));
+
+    /// <summary>Which shape it shows: a ring (<see cref="SummaryLevel.Paused"/>) unless set.</summary>
+    public SummaryLevel Level
+    {
+        get => (SummaryLevel)GetValue(LevelProperty);
+        set => SetValue(LevelProperty, value);
+    }
+
+    /// <summary>No peer: the words beside it say the state, and a shape with no name would only be noise to a screen reader.</summary>
+    protected override AutomationPeer? OnCreateAutomationPeer() => null;
+}

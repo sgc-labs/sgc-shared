@@ -278,6 +278,59 @@
         </Setter>
     </Style>
 
+    <!-- ===== notice: one line and at most one button, in a quiet box, shown only while something waits for the person (sgc-labs/sgc-shared#88) =====
+         Flat, unlike a card: it is a word in passing, not a group of choices. The content is the app's (an EdgeRow of the line and its button, as a rule). -->
+    <Style x:Key="Brand.Style.Notice" TargetType="ContentControl">
+        <Setter Property="Padding" Value="16,12" />
+        <Setter Property="IsTabStop" Value="False" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ContentControl">
+                    <Border Background="{DynamicResource Brand.Card}" BorderBrush="{DynamicResource Brand.BorderControl}" BorderThickness="1"
+                            CornerRadius="{StaticResource Brand.Radius.Control}" Padding="{TemplateBinding Padding}">
+                        <ContentPresenter />
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ===== state mark: the state's shape at the size of a line of text, beside the words that say it (sgc-labs/sgc-shared#88) =====
+         The tray's and the emblem's four shapes: a diamond for a problem, a ring for a note (the default), a disc for good, a triangle for a warning. It grows with the text. -->
+    <Style x:Key="Brand.Style.StateMark" TargetType="d:StateMark">
+        <Setter Property="IsTabStop" Value="False" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="d:StateMark">
+                    <Grid Width="18" Height="18" shell:TextScale.Zoom="True">
+                        <Polygon x:Name="AProblem" Points="9,1 17,9 9,17 1,9" Fill="{DynamicResource Brand.Problem}" Stroke="{DynamicResource Brand.Problem}" StrokeThickness="1"
+                                 Visibility="Collapsed" />
+                        <Ellipse x:Name="APaused" Width="16" Height="16" Stroke="{DynamicResource Brand.Paused}" StrokeThickness="3" />
+                        <Ellipse x:Name="AGood" Width="16" Height="16" Fill="{DynamicResource Brand.Good}" Visibility="Collapsed" />
+                        <Polygon x:Name="AWarning" Points="9,2 17,16 1,16" Fill="{DynamicResource Brand.Warning}" Stroke="{DynamicResource Brand.Warning}" StrokeThickness="1"
+                                 StrokeLineJoin="Round" Visibility="Collapsed" />
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="Level" Value="Problem">
+                            <Setter TargetName="AProblem" Property="Visibility" Value="Visible" />
+                            <Setter TargetName="APaused" Property="Visibility" Value="Collapsed" />
+                        </Trigger>
+                        <Trigger Property="Level" Value="Good">
+                            <Setter TargetName="AGood" Property="Visibility" Value="Visible" />
+                            <Setter TargetName="APaused" Property="Visibility" Value="Collapsed" />
+                        </Trigger>
+                        <Trigger Property="Level" Value="Warning">
+                            <Setter TargetName="AWarning" Property="Visibility" Value="Visible" />
+                            <Setter TargetName="APaused" Property="Visibility" Value="Collapsed" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- the bar at the foot of a dialog that holds its buttons -->
     <Style x:Key="Brand.Style.FooterBar" TargetType="Border">
         <Setter Property="Background" Value="{DynamicResource Brand.Card}" />

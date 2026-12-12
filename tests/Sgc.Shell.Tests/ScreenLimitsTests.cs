@@ -106,6 +106,7 @@ public sealed class ScreenLimitsTests
         "Sgc.Shell.Tests/Design/DisclosureRevealTests.cs",
         "Sgc.Shell.Tests/Design/DisclosureTests.cs",
         "Sgc.Shell.Tests/Design/HeroPictureTests.cs",
+        "Sgc.Shell.Tests/Design/NoticePictureTests.cs",
         "Sgc.Shell.Tests/Design/TextBoxPaddingTests.cs",
         "Sgc.Shell.Tests/HistoryViewsTests.cs",
         "Sgc.Shell.Tests/LooksPictureTests.cs",

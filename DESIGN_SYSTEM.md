@@ -131,7 +131,7 @@ Every top-level window of every app is one of three kinds. Nothing else.
 
 ## 6. Controls
 
-Only the family's controls, from `Sgc.Shell`: window, band, banner (About), status hero, stat tile, card, primary/secondary/quiet/quiet-danger/header buttons, switch (never a bare check box), number box, progress bar, disclosure ("Learn more"), info glyph, footer bar and its button row, divider, menu. An app that needs a control the family lacks adds it to `Sgc.Shell` with tests and gallery pictures first; it never styles one inside an app.
+Only the family's controls, from `Sgc.Shell`: window, band, banner (About), status hero, stat tile, card, notice, state mark, primary/secondary/quiet/quiet-danger/header buttons, switch (never a bare check box), number box, progress bar, disclosure ("Learn more"), info glyph, footer bar and its button row, divider, menu. An app that needs a control the family lacks adds it to `Sgc.Shell` with tests and gallery pictures first; it never styles one inside an app.
 
 Every control: an accessible name, help text where its label is not enough, a visible 2 px focus ring, keyboard reachable in reading order, works at 225% text and in high contrast.
 
