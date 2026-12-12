@@ -232,20 +232,16 @@ The installer is the first screen a person sees, so it is held to the same bar a
 
 ## 13. Where the family falls short today
 
-Checked on 8 Dec 2026 against the code and real screenshots. Each is to be fixed or decided; none is accepted as the standard.
+Checked on 8 Dec 2026 against the code and real screenshots, and each row again as it changed. Each is to be fixed or decided; none is accepted as the standard. A fixed row is removed, and its number is not reused: rows 3 and 4 (the stock installer pages and the empty setup band, replaced by the family's setup window, `src/Sgc.Setup`), 5 (tray badge colours, sgc-shared#49) and 10 (this document's token tables, now held by `DesignDocumentTokenTests`, sgc-shared#52) were fixed.
 
 | # | Where | Gap | Severity |
 |---|---|---|---|
 | 1 | Chappa'ai (`src/Chappaai.App`) and MALP (`src/MALP.App`) | The C# apps are empty Visual Studio templates (`Title="MainWindow"`, 800×450, no style). Neither uses the family's tokens, theme, title bar or controls. | blocker for their 0.9.0 |
 | 2 | Chappa'ai today (`Chappaai.ps1`) | The shipped UI is eight inline-XAML windows in PowerShell with hard-coded colours, several off the palette (`#E6E9EC`, `#C9CED3`, `#E6E9ED`, `#FFE2B0`, `#000000`), a WinForms tray icon and `MessageBox` dialogs. | major (replaced by the C# app) |
-| 3 | Puddle Jumper installer (0.9.108) | Stock WixUI pages: "Welcome to the Puddle Jumper Setup Wizard", "Readme Information / Please read the following information before continuing", a GPL acceptance page, stock layout and type. Breaks §10 everywhere but the art. | major (WiX setup window: PuddleJumper#109, sgc-shared#42) |
-| 4 | Setup window trial | The band is empty (no mark, no name) and the window has the generic icon. | major before it ships |
-| 5 | Tray badge | Fixed (sgc-shared#49): the badge takes the light set's state colours, checked against the tokens. | done |
 | 6 | Title bar on Windows 10 | `BrandTitleBar` needs Windows 11 (build 22000+) to colour the title bar. On Windows 10 it is Windows' own dark one, without title or icon (sgc-shared#48), a shade apart from the band. | minor |
 | 7 | Puddle Jumper Settings | The day box under "Limit data each month" is not on the number-box column; the two removal buttons are stacked at different widths; Settings has no band while the main window has (allowed by §5, Secondary, but check it reads as the same app). | minor |
 | 8 | Puddle Jumper main window | "Learn more" is left-aligned under a centred hero; the problem state has no button in the footer. | minor |
 | 9 | Contrast of `Border` | 1.23–1.41:1: decoration only by design; it must never become the edge of anything a person uses. | watch |
-| 10 | This document | Fixed (sgc-shared#52): its token tables are copies, and `DesignDocumentTokenTests` fails when §2.1 or §2.2 differs from the three token files. | done |
 | 11 | Chappa'ai and MALP word budgets, galleries, design documents | None exist yet. | major for their 0.9.0 |
 | 12 | Every app's windows | None remembers where it was left (§5, "Where windows reopen"): each opens centred on the screen or on its owner every time. Chappa'ai's desk widget is the one exception. Planned for 0.9.2 (sgc-shared#58). | minor |
 | 13 | The setup window | It runs on .NET Framework 4.8, which Windows has built in, so the setup program carries no .NET (sgc-shared#60). WPF on 4.8 has no heading levels, so Narrator cannot move from heading to heading there (§12); every other name, role and announcement is as in the apps. Accepted by the Product Owner on 9 Dec 2026 (`docs/decisions.md`). Where 4.8 is missing (Windows 10 LTSC 1607 and 1809 may lack it), the window is not begun: an install, update or repair changes nothing and ends with 1654; a run with the window asks in Windows' own message, No first, whether to open Microsoft's 4.8 page; a quiet or passive run shows nothing; a removal goes on without the window (`docs/decisions.md`, 9 Dec 2026). Not yet proven on the Windows 10 LTSC 1809 test machine (sgc-labs/PuddleJumper#117). | heading levels: minor, accepted; the 4.8 check: accepted by the Product Owner on 10 Dec 2026, unproven until sgc-labs/PuddleJumper#117 |
