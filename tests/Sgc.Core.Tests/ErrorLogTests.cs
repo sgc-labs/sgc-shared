@@ -129,24 +129,41 @@ public sealed class ErrorLogTests : IDisposable
     }
 
     [Fact]
-    public void AppFolderIsChappaaiUnderAppData()
+    public void AppFolderIsTheNameTheAppGivesUnderAppData()
     {
+        // sgc-labs/sgc-shared#86: the app names its folder; the library names none
         string? appData = Environment.GetEnvironmentVariable("APPDATA");
         Assert.False(string.IsNullOrEmpty(appData), "APPDATA is not set, so this test cannot check the app's folder");
-        Assert.Equal(Path.Combine(appData, "Chappaai"), ErrorLog.DefaultAppDir);
-        Assert.True(Path.IsPathRooted(ErrorLog.DefaultAppDir));
+        Assert.Equal(Path.Combine(appData, "SampleApp"), ErrorLog.AppDirFor("SampleApp"));
+        Assert.True(Path.IsPathRooted(ErrorLog.AppDirFor("SampleApp")));
     }
 
     [Fact]
     public void AppFolderIsNeverARelativePath()
     {
-        Assert.Equal(@"E:\Roaming\Chappaai", ErrorLog.AppDirFrom(@"E:\Roaming", @"D:\other"));
-        Assert.Equal(@"D:\other\Chappaai", ErrorLog.AppDirFrom("", @"D:\other"));     // no APPDATA: Windows' Roaming folder
-        Assert.Equal(@"D:\other\Chappaai", ErrorLog.AppDirFrom(null, @"D:\other"));
-        Assert.Equal("", ErrorLog.AppDirFrom(null, ""));                            // no profile folder at all
-        Assert.Equal("", ErrorLog.AppDirFrom("", null));
-        Assert.Equal("", ErrorLog.AppDirFrom("Roaming", @"D:\other"));              // a relative APPDATA
-        Assert.Equal("", ErrorLog.AppDirFrom(@"\Roaming", @"D:\other"));            // no drive
+        Assert.Equal(@"E:\Roaming\SampleApp", ErrorLog.AppDirFrom(@"E:\Roaming", @"D:\other", "SampleApp"));
+        Assert.Equal(@"D:\other\SampleApp", ErrorLog.AppDirFrom("", @"D:\other", "SampleApp"));     // no APPDATA: Windows' Roaming folder
+        Assert.Equal(@"D:\other\SampleApp", ErrorLog.AppDirFrom(null, @"D:\other", "SampleApp"));
+        Assert.Equal("", ErrorLog.AppDirFrom(null, "", "SampleApp"));                            // no profile folder at all
+        Assert.Equal("", ErrorLog.AppDirFrom("", null, "SampleApp"));
+        Assert.Equal("", ErrorLog.AppDirFrom("Roaming", @"D:\other", "SampleApp"));              // a relative APPDATA
+        Assert.Equal("", ErrorLog.AppDirFrom(@"\Roaming", @"D:\other", "SampleApp"));            // no drive
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData(".")]
+    [InlineData("..")]
+    [InlineData(@"..\Other")]
+    [InlineData("Sample/App")]
+    [InlineData(@"C:\Elsewhere")]
+    [InlineData(" SampleApp")]
+    [InlineData("Sample:App")]
+    public void AFolderNameThatIsNotOnePlainFolderIsRefused(string folderName)
+    {
+        Assert.ThrowsAny<ArgumentException>(() => ErrorLog.AppDirFrom(@"E:\Roaming", @"D:\other", folderName));
+        Assert.ThrowsAny<ArgumentException>(() => ErrorLog.AppDirFor(folderName));
     }
 
     [Fact]

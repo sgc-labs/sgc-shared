@@ -63,23 +63,28 @@ public sealed class ErrorLog
     }
 
     /// <summary>
-    /// Ports $script:AppDir: the Chappaai folder under %APPDATA%. Read from the APPDATA variable as
-    /// the widget reads it; Windows' own Roaming folder if the variable is not set. Empty when
-    /// neither gives a full path (an account with no profile folder, say), where the widget cannot
-    /// write the log either; an <see cref="ErrorLog"/> on an empty folder writes no file.
+    /// Ports $script:AppDir: the app's own folder under %APPDATA%, by the name the app gives (sgc-labs/sgc-shared#86: the library names no app). Read from the
+    /// APPDATA variable as the widget reads it; Windows' own Roaming folder if the variable is not set. Empty when neither gives a full path (an account with no
+    /// profile folder, say), where the widget cannot write the log either; an <see cref="ErrorLog"/> on an empty folder writes no file.
     /// </summary>
-    public static string DefaultAppDir =>
+    /// <param name="folderName">The app's folder under %APPDATA%: one plain folder name, never a path.</param>
+    public static string AppDirFor(string folderName) =>
         AppDirFrom(Environment.GetEnvironmentVariable("APPDATA"),
-                   Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData));
+                   Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), folderName);
 
     /// <summary>
-    /// The Chappaai folder under <paramref name="appData"/>, or under <paramref name="roaming"/> when
+    /// The app's folder <paramref name="folderName"/> under <paramref name="appData"/>, or under <paramref name="roaming"/> when
     /// that is empty; empty when the folder chosen is not a full path.
     /// </summary>
-    internal static string AppDirFrom(string? appData, string? roaming)
+    internal static string AppDirFrom(string? appData, string? roaming, string folderName)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(folderName);
+        if (folderName is "." or ".." || folderName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || folderName.Trim() != folderName)
+        {
+            throw new ArgumentException("The folder name must be one plain folder name, not a path.", nameof(folderName));
+        }
         string? folder = string.IsNullOrEmpty(appData) ? roaming : appData;
-        return !string.IsNullOrEmpty(folder) && Path.IsPathFullyQualified(folder) ? Path.Combine(folder, "Chappaai") : "";
+        return !string.IsNullOrEmpty(folder) && Path.IsPathFullyQualified(folder) ? Path.Combine(folder, folderName) : "";
     }
 
     /// <summary>The folder errors.log goes in; nothing is written unless it is a full path.</summary>
