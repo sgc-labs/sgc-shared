@@ -39,7 +39,8 @@ Committed in each app that ships an installer (`"installer": true` in `docs/audi
 | `vms` | the test VMs the release must pass in, by name from `tools/lifecycle/test-vms.json` |
 | `setupProcess` | a regular expression matching the setup program's process names (its window is found by them) |
 | `window.install`, `.repair`, `.update`, `.remove`, `.removeFromApps` | the buttons pressed in the setup window, in order, as `<AutomationId>=<regex of its name>` (`APrimary`, `ASecondary`, `ADanger`): what a person would press for that job, ending with the button that closes the window |
-| `window.cancelUpdate` | when set (it needs `app.openBefore` and `previous`), phase J: the buttons that start an update and cancel it while it runs, such as `["APrimary=^Update$", "working:ASecondary=^Cancel$", "APrimary=^Close$"]`. A rule that starts with `working:` is pressed only while the window's progress bar (`ABar`) is on show, so the Cancel lands in the middle of the job and not on the page before it |
+| `window.cancelUpdate` | when set (it needs `app.openBefore` and `previous`), phase J: the buttons that start an update and cancel it while it runs, such as `["APrimary=^Update$", "working:ASecondary=^Cancel$", "APrimary\|ASecondary=^Close$"]`. A rule that starts with `working:` is pressed only while the window's progress bar (`ABar`) is on show, so the Cancel lands in the middle of the job and not on the page before it. Ids joined by `\|` are alternatives: the first enabled button among them whose name matches is pressed (a cancel that lands before the job began ends on a page whose Close is another button than one that lands after) |
+| `window.updateOpen` | when set (it needs `app.openBefore` and `previous`, and must end with the Open button, such as `["APrimary=^Update$", "APrimary=^Open$"]`): the update with the window in phase H, done with the app open, ends with the finished page's Open button instead of `window.update`, and the copy it starts is judged (see below) |
 | `app.program`, `app.startSeconds` | the app's program, started after the first install; it must still be running after this many seconds (default 10). It is also what each repair must put back (see below) |
 | `app.openBefore` | `true`: phases G, H and I, where the app is open when each update, repair and removal starts (needs `app.program` and `owns.processPathPattern`, which must match the program's process name as well as its path: a copy left running after Windows Installer moved its file aside no longer matches by path) |
 | `app.otherSession` | `true`: before each of those jobs a second copy is also opened as SYSTEM, in session 0 (needs `app.openBefore`). This is another session, not a second signed-in person; an app that allows one copy per PC may close it at once, and then the opening fails |
@@ -120,10 +121,25 @@ from a VM). A step passes only when:
   whole, in their case, with Windows Installer's prefix. Restart Manager shutting programs down fails on purpose: it is a second closer beside
   the MSI's own, which the setup window's answer no longer asks for, so a run made with the earlier answer (the update with
   the window of 10 Dec 2026, sgc-labs/PuddleJumper#139) fails this judge. After an update, the version check above shows the
-  new release is the one installed;
+  new release is the one installed. No process of the app is running after the job at all, opened before it or started
+  again;
+- after a job done with the app open, also (sgc-labs/sgc-shared#71): each copy the opening recorded ended before Windows
+  Installer first removed or replaced `app.program` (the first `Executing op: FileRemove(...)` or `FileCopy(...)` line
+  naming its file in the job's Windows Installer logs, which for an update from a release with other component ids is in the
+  previous release's own removal). The job's own script holds each copy from before the setup starts and reads when it
+  ended; both times are the VM's clock. A job with no such line fails, as does one where that time was not recorded. A
+  setup window runs as the person and may not hold the copy in session 0 (`app.otherSession`): in a window job that copy is
+  judged only on being gone after it. And no entry the job added to Windows' pending file renames
+  (`PendingFileRenameOperations`, read before and after it) names a file of the app (`owns.paths`,
+  `owns.processPathPattern`); a setup engine's own temporary file elsewhere is passed over;
+- after the update with `window.updateOpen`: the Open button started a new copy of `app.program` in the person's session,
+  whose file version is the new release's and whose program (by SHA-256) is not the one the open copy ran before the update.
+  The job's script ends that copy once it has read it;
 - after the cancelled update: its exit code is exactly 1602 (cancelled; 0 means it finished before the Cancel landed),
   every button of `window.cancelUpdate` was pressed, the previous release is still installed, and Windows' Apps list has no
-  entry of the app at the new version.
+  entry of the app at the new version. When the open copy ended, it ended before Windows Installer touched `app.program`,
+  and the cancel left no file of the app in the pending file renames. A cancel that lands before Windows Installer touched
+  the program leaves the app running, which passes.
 
 The verdict is PASS only when every planned step passed in every configured VM: install, repair and uninstall pass, and
 upgrade passes (or is n/a when `lifecycle.json` has no `previous`). A step without evidence fails.
@@ -144,7 +160,10 @@ installer behaves; only a run in the VMs does. In particular, until an app's run
 - in a major upgrade, that the open app is closed before its files are touched: in the kept quiet update of 10 Dec 2026
   (sgc-labs/PuddleJumper#139) Windows Installer removed the previous release (`RemoveExistingProducts`), its program
   included, before the MSI's closing step ran and found the app still running. The job still ended with 0 and no copy was
-  left, but the order is the app's MSI's to settle, and only a run shows it;
+  left, but the order is the app's MSI's to settle, and only a run shows it. The judge now fails such a run (the copy must
+  end before the first line that removes or replaces the program). The update tested is from the previous release named in
+  `previous`; an update between two releases that both close the app themselves is tested only once such a previous
+  release is published;
 - the second copy in session 0: whether the app's one-copy lock lets it run, and whether it is closed with the other. A
   second signed-in person (two people on one PC, each with the app open) is not tested: the VMs have one test account;
 - the cancelled update: whether the Cancel lands while the update runs (a fast update may finish first, and the step

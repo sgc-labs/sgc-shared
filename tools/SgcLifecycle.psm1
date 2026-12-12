@@ -46,8 +46,14 @@ function Get-LifecycleCommittedConfig([string]$Root, [string]$Commit) {
         if (-not (Test-HasValue $config.owns 'processPathPattern') -or -not [string]$config.owns.processPathPattern) { return "app.$k in docs/audit/lifecycle.json at $Commit needs owns.processPathPattern" }
         if ($k -eq 'otherSession' -and -not ((Test-HasValue $config.app 'openBefore') -and $config.app.openBefore -eq $true)) { return "app.otherSession in docs/audit/lifecycle.json at $Commit needs app.openBefore" }
     }
-    if ((Test-HasValue $config 'window') -and (Test-HasValue $config.window 'cancelUpdate') -and -not ((Test-LifecycleOpenBefore $config) -and (Test-HasValue $config 'previous') -and $config.previous)) {
-        return "window.cancelUpdate in docs/audit/lifecycle.json at $Commit needs app.openBefore and previous"
+    foreach ($k in @('cancelUpdate', 'updateOpen')) {
+        if ((Test-HasValue $config 'window') -and (Test-HasValue $config.window $k) -and -not ((Test-LifecycleOpenBefore $config) -and (Test-HasValue $config 'previous') -and $config.previous)) {
+            return "window.$k in docs/audit/lifecycle.json at $Commit needs app.openBefore and previous"
+        }
+    }
+    if ((Test-HasValue $config 'window') -and (Test-HasValue $config.window 'updateOpen') -and [string](@($config.window.updateOpen)[-1]) -notmatch '=\^?Open\$?$') {
+        # the copy the Open button starts is what the step is judged on: a rule list that ends on another button would leave it unchecked
+        return "window.updateOpen in docs/audit/lifecycle.json at $Commit does not end with the Open button"
     }
     if ((Test-HasValue $config 'previous') -and $null -ne $config.previous.PSObject.Properties['userPathsKeptByQuiet']) {
         # a quiet update may then leave previous.userPaths, and only those: it needs them, and the opening that makes them, so the
@@ -137,7 +143,9 @@ function Get-LifecyclePlan($Config) {
         & $withOpen 'G' 'remove-apps' 'uninstall' 'window-apps' 'removeFromApps' 'clean'
         if (Test-HasValue $Config 'previous') {
             & $add 'H' 'previous-install' 'upgrade' 'previous-install' '' 'previous'
-            & $withOpen 'H' 'upgrade-window' 'upgrade' 'window-installer' 'update' 'upgraded' 'previous'
+            # with window.updateOpen, the update by the window ends on its Open button, and the copy that starts must be the new release
+            $updateRules = if (Test-HasValue $Config.window 'updateOpen') { 'updateOpen' } else { 'update' }
+            & $withOpen 'H' 'upgrade-window' 'upgrade' 'window-installer' $updateRules 'upgraded' 'previous'
             & $withOpen 'H' 'remove-quiet' 'uninstall' 'quiet-remove' '' 'clean'
             & $add 'I' 'previous-install' 'upgrade' 'previous-install' '' 'previous'
             & $withOpen 'I' 'upgrade-quiet' 'upgrade' 'quiet-install' '' 'upgraded' 'previous'
@@ -238,7 +246,7 @@ function Get-OpenedProcesses($Evidence) {
 # What is wrong with a job done with the app open, or '': exit code 0 (3010 asks for a restart), every copy opened before it
 # gone after it, the setup's own log (<step>.log) saying no restart is required, and the Windows Installer logs it wrote
 # (<step>_*.log, beside the setup's own) free of files in use and of a scheduled restart.
-function Get-OpenStepProblem($Step, $Act, $State, $Config, [string]$VmDir) {
+function Get-OpenStepProblem($Step, $Act, $State, $Config, [string]$VmDir, $Run = $null) {
     if ([string]$Act.exitCode -ne '0') { return "exit code $($Act.exitCode) with the app open, not 0" }
     $was = @(Get-OpenedProcesses (Read-LifecycleJson (Join-Path $VmDir "$($Step.OpenedBy).run.json")))
     if (Test-LifecycleOtherSession $Config) { $was += @(Get-OpenedProcesses (Read-LifecycleJson (Join-Path $VmDir "$($Step.OpenedBy).other.json"))) }
@@ -246,6 +254,8 @@ function Get-OpenStepProblem($Step, $Act, $State, $Config, [string]$VmDir) {
     $now = @(@($State.items) | Where-Object { $null -ne $_ -and [string]$_.kind -eq 'process' } | ForEach-Object { [string]$_.name })
     $still = @($was | Where-Object { $now -contains $_ })
     if ($still.Count) { return "the app was still running after it: $($still -join '; ')" }
+    # a copy started again (by Restart Manager, with a new process id) is left running too
+    if ($now.Count) { return "a copy of the app was running after it: $($now -join '; ')" }
     # the setup's own log: a restart it says is required or begun fails the job, whatever its exit code
     $burnPath = Join-Path $VmDir "$($Step.Id).log"
     if (-not (Test-Path -LiteralPath $burnPath -PathType Leaf)) { return "it left no setup log ($($Step.Id).log), so a restart was not checked" }
@@ -264,6 +274,99 @@ function Get-OpenStepProblem($Step, $Act, $State, $Config, [string]$VmDir) {
     foreach ($l in $logs) {
         $hit = Find-LifecycleInUseLine $l.FullName -NoRestartProven:$proven
         if ($hit) { return "files in use or a restart, in $($l.Name): $hit" }
+    }
+    $why = Get-OpenTimingProblem $Step $Act $Config $VmDir
+    if ($why) { return $why }
+    $why = Get-PendingRenameProblem $Act $Config
+    if ($why) { return $why }
+    if ($Step.Rules -eq 'updateOpen') { return (Get-UpdateOpenProblem $Act $Config $Run $was) }
+    return ''
+}
+
+# The first line of a step's Windows Installer logs (<step>_*.log) that removes or replaces the app's program: Windows Installer's
+# "Executing op: FileRemove(...)" or "FileCopy(...)" naming its file (FileName= or DestName=, the long name after a short one and
+# '|'), logged as the script runs it. Its time of day (ms) and where it is, or $null when no log has one.
+function Find-LifecycleProgramOp($Config, [string]$VmDir, [string]$StepId) {
+    $name = [IO.Path]::GetFileName([string]$Config.app.program)
+    $re = '^MSI \(s\) \([^)]*\) \[(\d\d):(\d\d):(\d\d):(\d\d\d)\]: Executing op: (FileRemove|FileCopy)\(.*\b(FileName|DestName)=([^,|]*\|)?' + [regex]::Escape($name) + ','
+    $first = $null
+    foreach ($l in @(Get-ChildItem -LiteralPath $VmDir -Filter "${StepId}_*.log" -File -ErrorAction SilentlyContinue | Sort-Object Name)) {
+        foreach ($line in ((Read-LifecycleLog $l.FullName) -split "`r?`n")) {
+            $m = [regex]::Match($line, $re)
+            if (-not $m.Success) { continue }
+            $ms = (([int]$m.Groups[1].Value * 60 + [int]$m.Groups[2].Value) * 60 + [int]$m.Groups[3].Value) * 1000 + [int]$m.Groups[4].Value
+            if ($null -eq $first -or $ms -lt $first.Ms) {
+                $first = [pscustomobject]@{ Ms = $ms; Clock = '{0}:{1}:{2}.{3}' -f $m.Groups[1].Value, $m.Groups[2].Value, $m.Groups[3].Value, $m.Groups[4].Value; Op = $m.Groups[5].Value; Log = $l.Name }
+            }
+            break
+        }
+    }
+    return $first
+}
+
+# What is wrong with when the open copies ended, or '': each copy the opening recorded (its exits, read by the job's own script
+# through a handle it held from before the setup started) ended before Windows Installer first removed or replaced the app's
+# program. The person's setup window runs as them and cannot hold a copy running as SYSTEM in session 0 (app.otherSession):
+# that copy is judged only on being gone after the job. -OpOptional: a job with no such line (an update cancelled before it
+# changed the program) is not judged on timing.
+function Get-OpenTimingProblem($Step, $Act, $Config, [string]$VmDir, [switch]$OpOptional) {
+    $name = [IO.Path]::GetFileName([string]$Config.app.program)
+    if (-not (Test-HasValue $Act 'exits')) { return 'when the open copies ended was not recorded' }
+    $exits = @(@($Act.exits) | Where-Object { $null -ne $_ })
+    if (-not $exits.Count) { return 'when the open copies ended was not recorded' }
+    $op = Find-LifecycleProgramOp $Config $VmDir ([string]$Step.Id)
+    if ($null -eq $op) {
+        if ($OpOptional) { return '' }
+        return "no line of its Windows Installer logs removes or replaces $name, so when the app was closed was not checked"
+    }
+    $asPerson = $Step.Action -in @('window-installer', 'window-apps')
+    foreach ($e in $exits) {
+        $clock = if (Test-HasValue $e 'exitClock') { [string]$e.exitClock } else { '' }
+        $err = if (Test-HasValue $e 'error') { [string]$e.error } else { '' }
+        if (-not $clock) {
+            if ([string]$e.from -eq 'other' -and $asPerson -and $err -ne 'still running') { continue }
+            return "the end of $($e.process) was not seen: $err"
+        }
+        $m = [regex]::Match($clock, '^(\d\d):(\d\d):(\d\d)\.(\d\d\d)$')
+        if (-not $m.Success) { return "the end of $($e.process) was recorded as '$clock', not a time of day" }
+        $ms = (([int]$m.Groups[1].Value * 60 + [int]$m.Groups[2].Value) * 60 + [int]$m.Groups[3].Value) * 1000 + [int]$m.Groups[4].Value
+        # both are times of day on the VM's clock: a difference over 12 hours is across midnight
+        $d = $op.Ms - $ms
+        if ($d -gt 43200000) { $d -= 86400000 } elseif ($d -le -43200000) { $d += 86400000 }
+        if ($d -le 0) { return "$($e.process) ended at $clock, not before Windows Installer's $($op.Op) of $name at $($op.Clock) (in $($op.Log))" }
+    }
+    return ''
+}
+
+# What is wrong with Windows' pending file renames after a job done with the app open, or '': no entry the job added (after, not
+# before) names a file of the app (owns.paths, owns.processPathPattern). A setup engine's own temporary file elsewhere is not the app's.
+function Get-PendingRenameProblem($Act, $Config) {
+    if (-not (Test-HasValue $Act 'pendingRenames') -or -not (Test-HasValue $Act.pendingRenames 'after')) { return "Windows' pending file renames were not read around it" }
+    $before = @(@($(if (Test-HasValue $Act.pendingRenames 'before') { $Act.pendingRenames.before })) | Where-Object { $_ } | ForEach-Object { [string]$_ })
+    $new = @(@($Act.pendingRenames.after) | Where-Object { $_ } | ForEach-Object { [string]$_ } | Where-Object { $before -notcontains $_ })
+    $pattern = if ((Test-HasValue $Config 'owns') -and (Test-HasValue $Config.owns 'processPathPattern')) { [string]$Config.owns.processPathPattern } else { '' }
+    $roots = @(@($(if ((Test-HasValue $Config 'owns') -and (Test-HasValue $Config.owns 'paths')) { $Config.owns.paths })) | Where-Object { $_ } | ForEach-Object { [string]$_ })
+    $hits = @($new | Where-Object {
+            $p = $_.TrimStart('!'); if ($p.StartsWith('\??\')) { $p = $p.Substring(4) }
+            ($pattern -and $p -match $pattern) -or @($roots | Where-Object { $p.StartsWith($_, [StringComparison]::OrdinalIgnoreCase) }).Count
+        })
+    if ($hits.Count) { return "it left Windows a file of the app to replace or delete at the next restart: $((@($hits | Select-Object -First 3)) -join '; ')" }
+    return ''
+}
+
+# What is wrong with the copy the finished page's Open button started (window.updateOpen), or '': a new copy (not one opened
+# before the job) of app.program, whose program is the release just installed: its version and not the previous release's file.
+function Get-UpdateOpenProblem($Act, $Config, $Run, [string[]]$Was) {
+    $program = [string]$Config.app.program
+    $after = @(@($(if (Test-HasValue $Act 'openedAfter') { $Act.openedAfter })) | Where-Object { $null -ne $_ })
+    $new = @($after | Where-Object { ([string]$_.path).Equals($program, [StringComparison]::OrdinalIgnoreCase) -and $Was -notcontains [string]$_.process })
+    if (-not $new.Count) { return "the finished page's Open button started no copy of $program" }
+    $want = ConvertTo-LifecycleVersion ([string]$Run.expectedVersion)
+    $before = if (Test-HasValue $Act 'programBefore') { [string]$Act.programBefore } else { '' }
+    foreach ($n in $new) {
+        if ((ConvertTo-LifecycleVersion ([string]$n.fileVersion)) -ne $want) { return "the Open button started $program version $($n.fileVersion), not $($Run.expectedVersion)" }
+        if (-not [string]$n.sha256 -or -not $before) { return "the Open button's copy was not compared with the previous release's program" }
+        if ([string]$n.sha256 -eq $before) { return "the Open button started the previous release's program, not the new one" }
     }
     return ''
 }
@@ -389,7 +492,14 @@ function Get-LifecycleStepResult($Step, $Run, $Config, [string]$VmDir, [string]$
         }
         # (a cancelled update may end before the app was closed, or roll back after: what its window then offers is sgc-labs/sgc-shared#72)
         if ((Test-HasValue $Step 'Open') -and $Step.Open -eq $true -and $Step.Expect -ne 'cancelled') {
-            $why = Get-OpenStepProblem $Step $act $state $Config $VmDir
+            $why = Get-OpenStepProblem $Step $act $state $Config $VmDir $Run
+            if ($why) { return (& $fail $why) }
+        }
+        if ((Test-HasValue $Step 'Open') -and $Step.Open -eq $true -and $Step.Expect -eq 'cancelled') {
+            # cancelled with the app open: whatever the update had begun, the app was closed before its program was touched and
+            # nothing of it was left for a restart
+            $why = Get-OpenTimingProblem $Step $act $Config $VmDir -OpOptional
+            if (-not $why) { $why = Get-PendingRenameProblem $act $Config }
             if ($why) { return (& $fail $why) }
         }
     }
@@ -628,4 +738,4 @@ function Test-LifecycleRecord([string]$RecordPath, [string]$Root) {
     return $problems.ToArray()
 }
 
-Export-ModuleMember -Function Get-LifecyclePlan, Test-LifecycleOpenBefore, Test-LifecycleOtherSession, Find-LifecycleInUseLine, Get-LifecycleStepRules,Get-LifecycleStepResult, Get-LifecycleOutcome, Write-LifecycleManifest, New-LifecycleRecord, Test-LifecycleRecord, Get-LifecycleCommittedConfig, Get-LifecycleCommittedFile, ConvertTo-LifecycleVersion, Get-LifecycleSha256
+Export-ModuleMember -Function Get-LifecyclePlan, Test-LifecycleOpenBefore, Test-LifecycleOtherSession, Find-LifecycleInUseLine, Find-LifecycleProgramOp, Get-OpenTimingProblem, Get-LifecycleStepRules,Get-LifecycleStepResult, Get-LifecycleOutcome, Write-LifecycleManifest, New-LifecycleRecord, Test-LifecycleRecord, Get-LifecycleCommittedConfig, Get-LifecycleCommittedFile, ConvertTo-LifecycleVersion, Get-LifecycleSha256

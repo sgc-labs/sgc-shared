@@ -158,10 +158,10 @@ $windowSeconds = if ($config.PSObject.Properties.Name -contains 'windowSeconds')
 $quietSeconds = if ($config.PSObject.Properties.Name -contains 'quietSeconds') { [int]$config.quietSeconds } else { 300 }
 
 # --- talking to a VM through its drop share and guest agent ------------------------------------------------------------------
-function Invoke-Guest($Machine, [string]$Drive, [ValidateSet('sys', 'user')][string]$Kind, [string]$Action, [string]$Step, [string]$Rules = '', [int]$Seconds = 120) {
+function Invoke-Guest($Machine, [string]$Drive, [ValidateSet('sys', 'user')][string]$Kind, [string]$Action, [string]$Step, [string]$Rules = '', [int]$Seconds = 120, [string]$Opened = '') {
     $run = "C:\drop\lifecycle\$runId"
     $q = { param($s) "'" + ([string]$s).Replace("'", "''") + "'" }
-    $code = "`$ErrorActionPreference = 'Stop'`r`n& $(& $q "$run\Lifecycle-Guest.ps1") -Action $(& $q $Action) -Run $(& $q $run) -Step $(& $q $Step) -Rules $(& $q $Rules) -Allowed $(& $q $allowed) -RebootTask $(& $q $Machine.rebootTask)`r`n"
+    $code = "`$ErrorActionPreference = 'Stop'`r`n& $(& $q "$run\Lifecycle-Guest.ps1") -Action $(& $q $Action) -Run $(& $q $run) -Step $(& $q $Step) -Rules $(& $q $Rules) -Allowed $(& $q $allowed) -RebootTask $(& $q $Machine.rebootTask) -Opened $(& $q $Opened)`r`n"
     $id = (Get-Date -Format 'yyyyMMdd-HHmmss-fff') + "-lifecycle-$Action"
     # .NET does not know PowerShell drives: the share's own path
     [IO.File]::WriteAllText((Get-PSDrive $Drive).Root + "\out\$id.part", $code, $utf8)
@@ -256,7 +256,7 @@ foreach ($name in $toRun) {
             if ($st.Damage -eq $true) { [void](Invoke-Guest $machine $drive 'sys' 'damage' $st.Id '' 120) }
             # sharing is set up only once a firewall rule is seen to block its program from the internet (the guest refuses otherwise)
             if ($st.Action -eq 'set-up-sharing') { [void](Invoke-Guest $machine $drive 'sys' 'sharing-guard' $st.Id '' 120) }
-            if ($st.Action -ne 'state') { [void](Invoke-Guest $machine $drive $kind $st.Action $st.Id $st.Rules $limit) }
+            if ($st.Action -ne 'state') { [void](Invoke-Guest $machine $drive $kind $st.Action $st.Id $st.Rules $limit $st.OpenedBy) }
             # the second copy, in session 0, opened with the first and left running for the job after it
             if ($st.Action -eq 'open-app' -and $otherSession) { [void](Invoke-Guest $machine $drive 'sys' 'open-other' $st.Id '' $quietSeconds) }
             # no state after an opening: taking a state ends the app's processes, and the job after it is to find them running

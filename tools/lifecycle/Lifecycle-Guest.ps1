@@ -16,6 +16,9 @@ it writes what it saw to <Run>\out\ as JSON (and the setup's own logs and pictur
   quiet-install, quiet-repair, quiet-remove, previous-install, reset   (as SYSTEM)
   window-installer, window-apps, start-app, previous-open, set-up-sharing, reset-user   (in the signed-in person's session)
 
+A job done with the app open (-Opened, the step that opened it) also records when each copy that opening recorded ended, and
+Windows' pending file renames before and after it (sgc-labs/sgc-shared#71).
+
 Windows PowerShell 5.1 (what the VMs have).
 #>
 param(
@@ -24,7 +27,8 @@ param(
     [string]$Step = '',
     [string]$Rules = '',
     [string[]]$Allowed = @(),
-    [string]$RebootTask = ''
+    [string]$RebootTask = '',
+    [string]$Opened = ''
 )
 $ErrorActionPreference = 'Stop'
 $names = @($Allowed | ForEach-Object { ([string]$_) -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
@@ -188,7 +192,82 @@ function Invoke-Waited([string]$Exe, [string]$Arguments, [int]$Seconds, [switch]
 function Save-Run([hashtable]$Extra) {
     $o = [ordered]@{ computer = $env:COMPUTERNAME; step = $Step; action = $Action; time = (Get-Date).ToString('o') }
     foreach ($k in $Extra.Keys) { $o[$k] = $Extra[$k] }
+    if ($null -ne $script:watched) {
+        $o.exits = @(Get-Exits $script:watched)
+        $o.pendingRenames = [ordered]@{ before = $script:renamesBefore; after = (Get-PendingRenames) }
+        $o.programBefore = $script:programBefore
+    }
     Save-Json "$Step.run.json" ([pscustomobject]$o)
+}
+
+# A time of day as the evidence keeps it: text PowerShell 7's ConvertFrom-Json leaves as text, to the millisecond, on the VM's clock
+# (the clock Windows Installer's log lines carry).
+function Get-Clock([datetime]$Time) { $Time.ToString('HH:mm:ss.fff', [Globalization.CultureInfo]::InvariantCulture) }
+
+function Get-ProgramHash([string]$Path) {
+    if (-not $Path -or -not (Test-Path -LiteralPath $Path -PathType Leaf)) { return '' }
+    try { return [string](Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash } catch { return '' }
+}
+
+# Windows' pending file renames (Microsoft Learn, MoveFileEx with MOVEFILE_DELAY_UNTIL_REBOOT): each entry as written, in order.
+function Get-PendingRenames {
+    $v = Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager' -ErrorAction SilentlyContinue
+    $o = @()
+    foreach ($n in @('PendingFileRenameOperations', 'PendingFileRenameOperations2')) {
+        if ($v -and $v.PSObject.Properties.Name -contains $n) { $o += @(@($v.$n) | Where-Object { $_ } | ForEach-Object { [string]$_ }) }
+    }
+    return , $o
+}
+
+# Before a job done with the app open: each copy the opening (-Opened) recorded, held by a handle so the time it ended can be read
+# after the job (from = run: the person's copy; other: the copy in session 0). A copy this account may not open is noted with why.
+function Get-Watched {
+    $list = @()
+    foreach ($from in @('run', 'other')) {
+        $p = Join-Path $out "$Opened.$from.json"
+        if (-not (Test-Path -LiteralPath $p)) { continue }
+        $o = Get-Content -LiteralPath $p -Raw | ConvertFrom-Json
+        foreach ($name in @($o.processes)) {
+            if ([string]$name -notmatch '^(.+)\((\d+)\)$') { continue }
+            $want = $Matches[1]; $id = [int]$Matches[2]
+            $w = [pscustomobject]@{ process = [string]$name; from = $from; proc = $null; error = '' }
+            try {
+                $pr = Get-Process -Id $id -ErrorAction Stop
+                if ($pr.Name -ne $want) { throw "process $id is now $($pr.Name)" }
+                $null = $pr.Handle
+                $w.proc = $pr
+            } catch { $w.error = $_.Exception.Message }
+            $list += $w
+        }
+    }
+    return , $list
+}
+
+# After the job: when each watched copy ended (exitClock), or why that is not known.
+function Get-Exits($Watched) {
+    foreach ($w in @($Watched)) {
+        $clock = ''; $err = [string]$w.error
+        if ($w.proc) { try { if ($w.proc.HasExited) { $clock = Get-Clock $w.proc.ExitTime } else { $err = 'still running' } } catch { $err = $_.Exception.Message } }
+        [pscustomobject]@{ process = $w.process; from = $w.from; exitClock = $clock; error = $err }
+    }
+}
+
+# After an update with the window that ended with its Open button (window.updateOpen): the app's copies then running in this
+# session, each with its program, that program's file version and when it started; the new ones are then ended, so nothing
+# shares from the VM (a copy that was open before the job is left for the state to find).
+function Get-AppAfter {
+    $wait = if ($config.app.PSObject.Properties.Name -contains 'startSeconds') { [int]$config.app.startSeconds } else { 10 }
+    Start-Sleep -Seconds $wait
+    $session = (Get-Process -Id $PID).SessionId
+    $before = @(@($script:watched) | ForEach-Object { $_.process })
+    foreach ($p in @(Get-AppProcesses | Where-Object { $_.SessionId -eq $session })) {
+        $path = try { [string]$p.Path } catch { '' }
+        $version = try { [string](Get-Item -LiteralPath $path).VersionInfo.FileVersion } catch { '' }
+        $start = try { Get-Clock $p.StartTime } catch { '' }
+        $name = "$($p.Name)($($p.Id))"
+        [pscustomobject]@{ process = $name; path = $path; fileVersion = $version; sha256 = (Get-ProgramHash $path); startClock = $start }
+        if ($before -notcontains $name) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
+    }
 }
 
 # The window driver (the person's session): presses the setup window's buttons by rule ('AutomationId=regex', once each), notes
@@ -253,14 +332,16 @@ function Invoke-Window([string]$Exe, [string]$Arguments, [string[]]$RuleList, [i
                 # The rules are pressed in their order, one each: the next only once the one before it was pressed.
                 # A rule that starts with 'working:' waits for the job to be running: the setup window's progress bar (ABar) on show,
                 # so a Cancel lands in the middle of the job, not on the page before it, which has a Cancel too.
+                # Ids joined by '|' are alternatives: the first button among them whose words match is pressed.
                 if ($next -lt $RuleList.Count) {
                     $r = $RuleList[$next]
                     $working = $r.StartsWith('working:')
                     if ($working) { $r = $r.Substring(8) }
-                    $id, $re = $r -split '=', 2
-                    $b = $btns | Where-Object { $_.Current.AutomationId -eq $id } | Select-Object -First 1
+                    $idList, $re = $r -split '=', 2
+                    $b = $btns | Where-Object { ($idList -split '\|') -contains $_.Current.AutomationId -and $_.Current.IsEnabled -and $_.Current.Name -match $re } | Select-Object -First 1
                     $ready = -not $working -or @($all | Where-Object { $_.Current.AutomationId -eq 'ABar' -and -not $_.Current.IsOffscreen }).Count
-                    if ($b -and $ready -and $b.Current.IsEnabled -and $b.Current.Name -match $re) {
+                    if ($b -and $ready) {
+                        $id = [string]$b.Current.AutomationId
                         $next++; $pressed.Add("$id '$($b.Current.Name)'"); Start-Sleep -Milliseconds 500
                         $ip = $b.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern)
                         $ps = [PowerShell]::Create(); [void]$ps.AddScript({ param($i) $i.Invoke() }).AddArgument($ip); [void]$ps.BeginInvoke()
@@ -291,6 +372,12 @@ function Invoke-Window([string]$Exe, [string]$Arguments, [string[]]$RuleList, [i
 $logPath = Join-Path $out "$Step.log"
 $ruleList = @()
 if ($Rules) { $ruleList = @($config.window.$Rules) }
+$script:watched = $null; $script:renamesBefore = @(); $script:programBefore = ''
+if ($Opened) {
+    $script:watched = Get-Watched; $script:renamesBefore = Get-PendingRenames
+    # the program the open copies run, so the copy the finished page's Open button starts is seen to be the new one (window.updateOpen)
+    $script:programBefore = Get-ProgramHash ([string]$config.app.program)
+}
 switch ($Action) {
     'prepare' {
         $keep = 'C:\drop\lifecycle-before.json'
@@ -356,7 +443,11 @@ switch ($Action) {
         else { Save-Run (Invoke-Waited $previous "/quiet /norestart /log `"$logPath`"" $quietSeconds -Elevate:$elevate) }
         'done'
     }
-    'window-installer' { Save-Run (Invoke-Window $installer "/log `"$logPath`"" $ruleList $windowSeconds); 'done' }
+    'window-installer' {
+        $r = Invoke-Window $installer "/log `"$logPath`"" $ruleList $windowSeconds
+        if ($Rules -eq 'updateOpen') { $r.openedAfter = @(Get-AppAfter) }
+        Save-Run $r; 'done'
+    }
     'window-apps' {
         $u = Get-BundleUninstall
         if (-not $u) { Save-Run @{ exitCode = $null; timedOut = $false; seconds = 0; error = "no Apps entry for $($config.displayName) from a setup program"; window = @() } }
