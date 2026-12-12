@@ -27,7 +27,8 @@ namespace Sgc.Core;
 /// <c>%LOCALAPPDATA%\velopack\velopack_&lt;app id&gt;.log</c>. Removing the MSI leaves all three.
 /// <para>
 /// Only that exact layout is removed: the folder holding nothing but Velopack's own <c>Update.exe</c> (by its version information) and, if there, an empty
-/// <c>packages</c> folder; and that one log, then the <c>velopack</c> folder only if nothing else is in it (other Velopack apps share it). Anything else, or a link
+/// <c>packages</c> folder, or what is left of that once <c>Update.exe</c> is gone (an earlier run ended part-way: only the empty <c>packages</c> folder, or nothing);
+/// and that one log, then the <c>velopack</c> folder only if nothing else is in it (other Velopack apps share it). Anything else, or a link
 /// anywhere on the way, and the folder is left as it is. Nothing is ever removed with a recursive delete.
 /// </para>
 /// <para>
@@ -118,7 +119,9 @@ public static class VelopackLeftovers
         string update = Path.Combine(folder, UpdateExe);
         string packages = Path.Combine(folder, Packages);
         bool onlyOurs = entries.All(e => string.Equals(e, update, StringComparison.OrdinalIgnoreCase) || string.Equals(e, packages, StringComparison.OrdinalIgnoreCase));
-        if (!onlyOurs || !IsRealFile(update) || !isVelopack(update))
+        bool hasUpdate = entries.Any(e => string.Equals(e, update, StringComparison.OrdinalIgnoreCase));
+        // Update.exe may already be gone: an earlier run that was ended, or could not remove packages, after deleting it leaves the rest to finish now
+        if (!onlyOurs || (hasUpdate && (!IsRealFile(update) || !isVelopack(update))))
         {
             log($"earlier per-user copy: {folder} holds more than Velopack's Update.exe and an empty packages folder, left");
             return;
@@ -129,8 +132,7 @@ public static class VelopackLeftovers
             log($"earlier per-user copy: {packages} is not an empty folder, left");
             return;
         }
-        File.Delete(update);
-        removed.Add(update);
+        if (hasUpdate) { File.Delete(update); removed.Add(update); }
         if (hasPackages) { Directory.Delete(packages, recursive: false); removed.Add(packages); }
         Directory.Delete(folder, recursive: false);   // fails, and so leaves it, if anything came into it meanwhile
         removed.Add(folder);

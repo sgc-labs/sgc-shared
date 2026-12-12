@@ -74,11 +74,55 @@ public sealed class VelopackLeftoversTests : IDisposable
     }
 
     [Fact]
-    public void AFolderWithoutUpdateExeIsLeft()
+    public void WhatAnEndedRunLeftIsFinishedLater()
     {
+        // an earlier run removed Update.exe and then was ended, or could not remove packages: the next run removes the rest
         Directory.CreateDirectory(Packages);
-        Remove();
+        Assert.Equal([Packages, Folder], Remove());
+        Assert.False(Directory.Exists(Folder));
+    }
+
+    [Fact]
+    public void AnEmptyAppFolderIsRemoved()
+    {
+        Directory.CreateDirectory(Folder);
+        Assert.Equal([Folder], Remove());
+        Assert.True(Directory.Exists(_root));
+    }
+
+    [Theory]
+    [InlineData("packages\\PuddleJumper-0.8.0-full.nupkg")]
+    [InlineData("data.json")]
+    public void WithoutUpdateExeAnythingMoreStillKeepsTheFolderWhole(string extra)
+    {
+        string path = Path.Combine(Folder, extra);
+        Directory.CreateDirectory(Packages);
+        File.WriteAllText(path, "the person's");
+        Assert.Empty(Remove());
+        Assert.True(File.Exists(path));
         Assert.True(Directory.Exists(Packages));
+    }
+
+    [Fact]
+    public void WithoutUpdateExeALinkedPackagesFolderIsNeverFollowed()
+    {
+        Directory.CreateDirectory(Folder);
+        string target = Path.Combine(_root, "elsewhere");
+        Directory.CreateDirectory(target);
+        Assert.True(Junction(Packages, target));
+        Assert.Empty(Remove());
+        Assert.True(Directory.Exists(Packages));
+        Assert.True(Directory.Exists(target));
+    }
+
+    [Fact]
+    public void AnotherFolderOfTheSameNameElsewhereIsNeverLookedAt()
+    {
+        // only the app's own folder in the profile folder: an empty folder of that name one level down stays
+        string nested = Path.Combine(_root, "Other", Id);
+        Directory.CreateDirectory(nested);
+        Assert.Empty(Remove());
+        Assert.True(Directory.Exists(nested));
     }
 
     [Theory]
