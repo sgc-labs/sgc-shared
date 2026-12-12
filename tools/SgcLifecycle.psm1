@@ -307,8 +307,9 @@ function Find-LifecycleProgramOp($Config, [string]$VmDir, [string]$StepId) {
 # What is wrong with when the open copies ended, or '': each copy the opening recorded (its exits, read by the job's own script
 # through a handle it held from before the setup started) ended before Windows Installer first removed or replaced the app's
 # program. The person's setup window runs as them and cannot hold a copy running as SYSTEM in session 0 (app.otherSession):
-# that copy is judged only on being gone after the job. -OpOptional: a job with no such line (an update cancelled before it
-# changed the program) is not judged on timing.
+# that copy is judged only on being gone after the job; after a cancelled window job it may still run (the MSI's closing step,
+# the only one that reaches it, never ran, and the rollback put back the file it runs from). -OpOptional: a job with no such
+# line (an update cancelled before it changed the program) is not judged on timing.
 function Get-OpenTimingProblem($Step, $Act, $Config, [string]$VmDir, [switch]$OpOptional) {
     $name = [IO.Path]::GetFileName([string]$Config.app.program)
     if (-not (Test-HasValue $Act 'exits')) { return 'when the open copies ended was not recorded' }
@@ -320,11 +321,12 @@ function Get-OpenTimingProblem($Step, $Act, $Config, [string]$VmDir, [switch]$Op
         return "no line of its Windows Installer logs removes or replaces $name, so when the app was closed was not checked"
     }
     $asPerson = $Step.Action -in @('window-installer', 'window-apps')
+    $cancelled = (Test-HasValue $Step 'Expect') -and [string]$Step.Expect -eq 'cancelled'
     foreach ($e in $exits) {
         $clock = if (Test-HasValue $e 'exitClock') { [string]$e.exitClock } else { '' }
         $err = if (Test-HasValue $e 'error') { [string]$e.error } else { '' }
         if (-not $clock) {
-            if ([string]$e.from -eq 'other' -and $asPerson -and $err -ne 'still running') { continue }
+            if ([string]$e.from -eq 'other' -and $asPerson -and ($cancelled -or $err -ne 'still running')) { continue }
             return "the end of $($e.process) was not seen: $err"
         }
         $m = [regex]::Match($clock, '^(\d\d):(\d\d):(\d\d)\.(\d\d\d)$')

@@ -512,6 +512,13 @@ try {
             Get-OpenTimingProblem $step ([pscustomobject]@{ exits = @([pscustomobject]@{ process = 'TestApp(1)'; from = 'run'; exitClock = '23:59:59.900'; error = '' }) }) $cfg $d | Should Be ''
             Get-OpenTimingProblem $step ([pscustomobject]@{ exits = @([pscustomobject]@{ process = 'TestApp(1)'; from = 'run'; exitClock = '00:00:00.150'; error = '' }) }) $cfg $d | Should Match '^TestApp\(1\) ended at 00:00:00\.150, not before'
             Get-OpenTimingProblem $step ([pscustomobject]@{ exits = @([pscustomobject]@{ process = 'TestApp(1)'; from = 'run'; exitClock = ''; error = 'still running' }) }) $cfg $d | Should Be 'the end of TestApp(1) was not seen: still running'
+            # the copy in session 0 after a window job: still running fails, unless the update was cancelled; the person's copy always counts
+            $other = [pscustomobject]@{ exits = @([pscustomobject]@{ process = 'TestApp(2)'; from = 'other'; exitClock = ''; error = 'still running' }) }
+            $window = [pscustomobject]@{ Id = '05-x'; Action = 'window-installer'; Expect = 'upgraded' }
+            Get-OpenTimingProblem $window $other $cfg $d | Should Be 'the end of TestApp(2) was not seen: still running'
+            $cancel = [pscustomobject]@{ Id = '05-x'; Action = 'window-installer'; Expect = 'cancelled' }
+            Get-OpenTimingProblem $cancel $other $cfg $d | Should Be ''
+            Get-OpenTimingProblem $cancel ([pscustomobject]@{ exits = @([pscustomobject]@{ process = 'TestApp(1)'; from = 'run'; exitClock = ''; error = 'still running' }) }) $cfg $d | Should Be 'the end of TestApp(1) was not seen: still running'
         }
     }
 

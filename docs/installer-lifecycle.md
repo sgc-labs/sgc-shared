@@ -40,7 +40,7 @@ Committed in each app that ships an installer (`"installer": true` in `docs/audi
 | `setupProcess` | a regular expression matching the setup program's process names (its window is found by them) |
 | `window.install`, `.repair`, `.update`, `.remove`, `.removeFromApps` | the buttons pressed in the setup window, in order, as `<AutomationId>=<regex of its name>` (`APrimary`, `ASecondary`, `ADanger`): what a person would press for that job, ending with the button that closes the window |
 | `window.cancelUpdate` | when set (it needs `app.openBefore` and `previous`), phase J: the buttons that start an update and cancel it while it runs, such as `["APrimary=^Update$", "working:ASecondary=^Cancel$", "APrimary\|ASecondary=^Close$"]`. A rule that starts with `working:` is pressed only while the window's progress bar (`ABar`) is on show, so the Cancel lands in the middle of the job and not on the page before it. Ids joined by `\|` are alternatives: the first enabled button among them whose name matches is pressed (a cancel that lands before the job began ends on a page whose Close is another button than one that lands after) |
-| `window.updateOpen` | when set (it needs `app.openBefore` and `previous`, and must end with the Open button, such as `["APrimary=^Update$", "APrimary=^Open$"]`): the update with the window in phase H, done with the app open, ends with the finished page's Open button instead of `window.update`, and the copy it starts is judged (see below) |
+| `window.updateOpen` | when set (it needs `app.openBefore` and `previous`, and must end with the Open button, such as `["APrimary=^Update$", "APrimary=^Open"]`, for a button named "Open" and the app's name): the update with the window in phase H, done with the app open, ends with the finished page's Open button instead of `window.update`, and the copy it starts is judged (see below) |
 | `app.program`, `app.startSeconds` | the app's program, started after the first install; it must still be running after this many seconds (default 10). It is also what each repair must put back (see below) |
 | `app.openBefore` | `true`: phases G, H and I, where the app is open when each update, repair and removal starts (needs `app.program` and `owns.processPathPattern`, which must match the program's process name as well as its path: a copy left running after Windows Installer moved its file aside no longer matches by path) |
 | `app.otherSession` | `true`: before each of those jobs a second copy is also opened as SYSTEM, in session 0 (needs `app.openBefore`). This is another session, not a second signed-in person; an app that allows one copy per PC may close it at once, and then the opening fails |
@@ -139,7 +139,8 @@ from a VM). A step passes only when:
   every button of `window.cancelUpdate` was pressed, the previous release is still installed, and Windows' Apps list has no
   entry of the app at the new version. When the open copy ended, it ended before Windows Installer touched `app.program`,
   and the cancel left no file of the app in the pending file renames. A cancel that lands before Windows Installer touched
-  the program leaves the app running, which passes.
+  the program leaves the app running, which passes, and so does the copy in session 0 (`app.otherSession`) after any cancel:
+  the setup window cannot end it, the MSI's closing step that can never ran, and the rollback put back the file it runs from.
 
 The verdict is PASS only when every planned step passed in every configured VM: install, repair and uninstall pass, and
 upgrade passes (or is n/a when `lifecycle.json` has no `previous`). A step without evidence fails.
