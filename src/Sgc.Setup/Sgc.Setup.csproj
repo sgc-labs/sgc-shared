@@ -28,6 +28,9 @@
 
   <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
     <Compile Include="..\Sgc.Shell\Compat\Net48.cs" Link="Compat\Net48.cs" />
+    <!-- the one copy of the earlier Velopack release's clean-up, which the apps also call at start (sgc-labs/PuddleJumper#142); the .NET 11 build has it from
+         Sgc.Core through Sgc.Shell, and this build, like Sgc.Shell's own 4.8 build, takes Core's source because Core is .NET 11 only -->
+    <Compile Include="..\Sgc.Core\VelopackLeftovers.cs" Link="Core\VelopackLeftovers.cs" />
   </ItemGroup>
 
   <ItemGroup>

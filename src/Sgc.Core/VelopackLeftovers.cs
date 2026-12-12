@@ -15,10 +15,13 @@ using System.IO;
 using System.Security.Principal;
 using System.Text.RegularExpressions;
 
-namespace Sgc.Setup;
+namespace Sgc.Core;
 
 /// <summary>
-/// What an earlier release made with Velopack left in the profile of a person who opened it (<see cref="SetupFacts.EarlierVelopackAppId"/>, sgc-labs/PuddleJumper#141).
+/// What an earlier release made with Velopack left in the profile of a person who opened it (the setup window's <c>SetupFacts.EarlierVelopackAppId</c>,
+/// sgc-labs/PuddleJumper#141). Two places call it: the setup window, after a finished job, for the person who ran it; and the installed app, at each start,
+/// for whoever opens it (sgc-labs/PuddleJumper#142), so every person on the PC who still uses the app is covered with their own rights. It is here, in Sgc.Core,
+/// so both use one copy: the apps reference this library, and the setup window's .NET Framework 4.8 build compiles this file in from its source (Sgc.Setup.csproj).
 /// A per-machine Velopack install starts its app through <c>Update.exe start</c>, which finds its own folder in Program Files read-only and falls back to
 /// <c>%LOCALAPPDATA%\&lt;app id&gt;</c>: it copies <c>Update.exe</c> there, makes an empty <c>packages</c> folder, and writes
 /// <c>%LOCALAPPDATA%\velopack\velopack_&lt;app id&gt;.log</c>. Removing the MSI leaves all three.
@@ -28,7 +31,7 @@ namespace Sgc.Setup;
 /// anywhere on the way, and the folder is left as it is. Nothing is ever removed with a recursive delete.
 /// </para>
 /// <para>
-/// It runs only as the person who started the setup, with that person's own rights: never as SYSTEM and never elevated, so it never deletes in a folder a less
+/// It runs only as the person whose profile it is, with that person's own rights: never as SYSTEM and never elevated, so it never deletes in a folder a less
 /// trusted program could have pointed somewhere else (Microsoft Learn, "Symbolic link and junction attacks"). A run as SYSTEM or as administrator leaves it.
 /// </para>
 /// </summary>
@@ -52,7 +55,7 @@ public static class VelopackLeftovers
             using WindowsIdentity me = WindowsIdentity.GetCurrent();
             if (me.IsSystem || new WindowsPrincipal(me).IsInRole(WindowsBuiltInRole.Administrator))
             {
-                log("earlier per-user copy: not looked for (the setup runs as SYSTEM or as administrator, not as the person)");
+                log("earlier per-user copy: not looked for (this program runs as SYSTEM or as administrator, not as the person)");
                 return [];
             }
             return RemoveFrom(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify), appId, log);

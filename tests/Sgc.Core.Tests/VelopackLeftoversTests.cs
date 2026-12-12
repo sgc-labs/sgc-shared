@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 SGC Labs contributors
 using System.Diagnostics;
-using System.IO;
-using Sgc.Setup;
 
-namespace Sgc.Setup.Tests;
+namespace Sgc.Core.Tests;
 
 /// <summary>
 /// What a per-machine Velopack release leaves in a person's profile when it is opened (sgc-labs/PuddleJumper#141): only that exact layout is removed, never
