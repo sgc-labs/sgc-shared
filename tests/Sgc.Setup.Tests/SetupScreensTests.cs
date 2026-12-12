@@ -24,6 +24,7 @@ public sealed class SetupScreensTests
         CancelledMidJob = Jobs("cancelled mid"),
         FailedMidJob = Jobs("failed mid"),
         RemoveCancelled = Page("remove cancelled"),
+        RemoveBlocked = Page("remove blocked"),
         WindowFailed = Page("no window"),
         FrameworkNeeded = Page("no framework"),
         NewerInstalled = Page("newer"),
@@ -188,6 +189,29 @@ public sealed class SetupScreensTests
         {
             Assert.Equal("cancelled", SetupScreens.For(SetupStep.Cancelled, job, SetupRefusal.None, Words).Page.Headline);
         }
+    }
+
+    /// <summary>
+    /// A removal Windows refused its permission (1260, before any package ran) changed nothing and has its own page, a problem with its code in Learn more and
+    /// only Close (sgc-labs/PuddleJumper#151). Any other code, a refusal once Windows began, and every other job keep the failed page; a no at the prompt (a
+    /// cancel) keeps the stopped removal's page.
+    /// </summary>
+    [Fact]
+    public void ARemovalWindowsRefusedItsPermissionHasItsOwnPage()
+    {
+        SetupScreen s = SetupScreens.For(SetupStep.Failed, SetupJob.Remove, SetupRefusal.None, Words, SetupFlow.PermissionBlocked);
+        Assert.Equal("remove blocked", s.Page.Headline);
+        Assert.Equal(SummaryLevel.Problem, s.Level);
+        Assert.Equal(["remove blocked more, code 1260"], s.Page.LearnMore);
+        Assert.Equal((SetupButton.Close, SetupButton.None, SetupButton.None), (s.Primary, s.Secondary, s.Danger));
+        Assert.Equal(1260, SetupFlow.ExitCodeFor(unchecked((int)0x800704EC), false));   // the status the engine ends with when it cannot elevate: 0x800704ec
+        Assert.Equal("failed Remove", SetupScreens.For(SetupStep.Failed, SetupJob.Remove, SetupRefusal.None, Words, 1603).Page.Headline);
+        Assert.Equal("failed Remove", SetupScreens.For(SetupStep.Failed, SetupJob.Remove, SetupRefusal.None, Words, 1260, begun: true).Page.Headline);
+        foreach (SetupJob job in new[] { SetupJob.Install, SetupJob.Update, SetupJob.Repair })
+        {
+            Assert.Equal($"failed {job}", SetupScreens.For(SetupStep.Failed, job, SetupRefusal.None, Words, 1260).Page.Headline);
+        }
+        Assert.Equal("remove cancelled", SetupScreens.For(SetupStep.Cancelled, SetupJob.Remove, SetupRefusal.None, Words, 1260).Page.Headline);
     }
 
     /// <summary>

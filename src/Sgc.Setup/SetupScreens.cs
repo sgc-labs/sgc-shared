@@ -146,6 +146,9 @@ public static class SetupScreens
             // an app is opened after an install, an update or a repair; nothing is left to open after a removal
             SetupStep.Done => new(step, job, SummaryLevel.Good, words.Done[job], false, job == SetupJob.Remove ? SetupButton.Close : SetupButton.Open,
                 job == SetupJob.Remove ? SetupButton.None : SetupButton.Close, SetupButton.None, string.Empty),
+            // a removal Windows refused its permission before anything ran changed nothing, and says so (sgc-labs/PuddleJumper#151)
+            SetupStep.Failed when job == SetupJob.Remove && !begun && errorCode == SetupFlow.PermissionBlocked =>
+                new(step, job, SummaryLevel.Problem, WithCode(words.RemoveBlocked, errorCode), false, SetupButton.Close, SetupButton.None, SetupButton.None, string.Empty),
             SetupStep.Failed => new(step, job, SummaryLevel.Problem, WithCode(words.Failed[job], errorCode), false, SetupButton.Close, SetupButton.None, SetupButton.None, string.Empty),
             // a removal stopped is not "nothing was changed": what the app's removal did before the setup started stays done
             SetupStep.Cancelled => new(step, job, SummaryLevel.Paused, job == SetupJob.Remove ? words.RemoveCancelled : words.Cancelled, false, SetupButton.Close, SetupButton.None, SetupButton.None, string.Empty),

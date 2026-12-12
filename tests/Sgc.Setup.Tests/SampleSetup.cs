@@ -52,6 +52,7 @@ internal static class SampleSetup
         CancelledMidJob = Jobs(j => Page($"The {Noun(j)} was stopped", "Sample App may have been closed.", more: ["The version you had is still installed."], primary: "Open Sample App")),
         FailedMidJob = Jobs(j => Page($"Sample App was not {Past(j)}", "Sample App may have been closed.", more: ["Windows stopped with error {code}."], primary: "Open Sample App")),
         RemoveCancelled = Page("Sample App was not removed", "Open it to check what it still does."),
+        RemoveBlocked = Page("Sample App was not removed", "Nothing on this PC was changed.", more: ["Windows did not give the permission it needs (error {code}). Ask an administrator of this PC to remove it."]),
         WindowFailed = Page("Sample App's setup could not open its window", "Nothing was changed."),
         FrameworkNeeded = Page("Sample App needs .NET Framework 4.8", "Open Microsoft's page to get it?"),
         NewerInstalled = Page("A newer Sample App is installed", "Nothing was changed."),

@@ -255,6 +255,9 @@ internal static class Program
                 Shoot(facts, mode, step, job, SetupRefusal.None, folder, "", [1, 1.5], null, begun: true, programThere: there);
                 drawn++;
             }
+            // a removal Windows refused its permission (sgc-labs/PuddleJumper#151)
+            Shoot(facts, mode, SetupStep.Failed, SetupJob.Remove, SetupRefusal.None, folder, "-blocked", [1, 1.5], null, code: SetupFlow.PermissionBlocked);
+            drawn++;
             // the biggest text Windows offers, on the screens with the most words; and Learn more open, what it says on show
             foreach (SetupJob job in new[] { SetupJob.Install, SetupJob.Repair })
             {
@@ -272,12 +275,12 @@ internal static class Program
 
     // one screen in one set, checked, and drawn at each display scale
     private static void Shoot(SetupFacts facts, BrandMode mode, SetupStep step, SetupJob job, SetupRefusal refusal, string? folder, string kind, double[] scales, Action<SetupWindow>? change,
-        bool begun = false, bool programThere = false)
+        bool begun = false, bool programThere = false, int code = 1603)
     {
         SetupWindow w = new(facts) { ShowInTaskbar = false, ShowActivated = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -32000, Top = -32000 };
         try
         {
-            w.Present(SetupScreens.For(step, job, refusal, facts.Words, 1603, begun, programThere));
+            w.Present(SetupScreens.For(step, job, refusal, facts.Words, code, begun, programThere));
             if (step == SetupStep.Working) { w.Progress(40); w.Step(facts.Words.Working[job].Line); }
             w.Show();
             change?.Invoke(w);

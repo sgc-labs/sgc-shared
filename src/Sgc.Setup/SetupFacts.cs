@@ -59,7 +59,8 @@ public sealed record SetupWords
     public required IReadOnlyDictionary<SetupJob, SetupPage> Done { get; init; }
 
     /// <summary>
-    /// When a job did not finish before Windows began changing the PC (and every failed install or removal). "{code}" in a "Learn more" paragraph is replaced
+    /// When a job did not finish before Windows began changing the PC (and every failed install or removal, but a removal Windows refused its permission,
+    /// <see cref="RemoveBlocked"/>). "{code}" in a "Learn more" paragraph is replaced
     /// with the error's number.
     /// </summary>
     public required IReadOnlyDictionary<SetupJob, SetupPage> Failed { get; init; }
@@ -87,6 +88,14 @@ public sealed record SetupWords
     /// setup was started (or what the removal's own steps did before Burn rolled back the files) may not come back, so this never says nothing was changed.
     /// </summary>
     public required SetupPage RemoveCancelled { get; init; }
+
+    /// <summary>
+    /// When Windows refused a removal the administrator's permission it needs, before any package ran (<see cref="SetupFlow.PermissionBlocked"/>). Nothing was
+    /// changed: the setup ran nothing, and an app's own removal could not have run first, as the family's elevated helper asks the same person's permission
+    /// from the same Windows (the "runas" verb), which a PC that refuses every request refuses too, and the app starts the setup only once its own removal is
+    /// done. "{code}" in a "Learn more" paragraph is replaced with the error's number.
+    /// </summary>
+    public required SetupPage RemoveBlocked { get; init; }
 
     /// <summary>When a newer version is installed.</summary>
     public required SetupPage NewerInstalled { get; init; }

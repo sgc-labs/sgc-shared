@@ -104,6 +104,13 @@ public static class SetupFlow
     /// <summary>The person said no at Windows' administrator prompt (ERROR_CANCELLED).</summary>
     public const int PromptRefused = 1223;
 
+    /// <summary>
+    /// Windows' code for "This program is blocked by group policy" (ERROR_ACCESS_DISABLED_BY_POLICY, Microsoft Learn, "System Error Codes (1000-1299)"): Burn
+    /// could not start its administrator part, as on a standard account where this PC's settings refuse every request for an administrator's permission. It
+    /// comes before any package runs (sgc-labs/PuddleJumper#151).
+    /// </summary>
+    public const int PermissionBlocked = 1260;
+
     /// <summary>Windows' code for an installer whose window could not be started (ERROR_INSTALL_UI_FAILURE): the run changed nothing (<see cref="GoesOnWithoutTheWindow"/>).</summary>
     public const int WindowFailed = 1621;
 
