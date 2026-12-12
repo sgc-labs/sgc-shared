@@ -24,7 +24,7 @@ public sealed class SetupScreensTests
         CancelledMidJob = Jobs("cancelled mid"),
         FailedMidJob = Jobs("failed mid"),
         RemoveCancelled = Page("remove cancelled"),
-        RemoveBlocked = Page("remove blocked"),
+        Blocked = Jobs("blocked"),
         WindowFailed = Page("no window"),
         FrameworkNeeded = Page("no framework"),
         NewerInstalled = Page("newer"),
@@ -192,26 +192,37 @@ public sealed class SetupScreensTests
     }
 
     /// <summary>
-    /// A removal Windows refused its permission (1260, before any package ran) changed nothing and has its own page, a problem with its code in Learn more and
-    /// only Close (sgc-labs/PuddleJumper#151). Any other code, a refusal once Windows began, and every other job keep the failed page; a no at the prompt (a
-    /// cancel) keeps the stopped removal's page.
+    /// A job Windows refused its permission (1260, before any package ran) changed nothing and has its own page, a problem with its code in Learn more and
+    /// only Close (sgc-labs/PuddleJumper#151, #155). Any other code and a refusal once Windows began keep the failed pages; a no at the prompt (a cancel)
+    /// keeps the stopped job's page.
     /// </summary>
-    [Fact]
-    public void ARemovalWindowsRefusedItsPermissionHasItsOwnPage()
+    [Theory]
+    [InlineData(SetupJob.Install)]
+    [InlineData(SetupJob.Update)]
+    [InlineData(SetupJob.Repair)]
+    [InlineData(SetupJob.Remove)]
+    public void AJobWindowsRefusedItsPermissionHasItsOwnPage(SetupJob job)
     {
-        SetupScreen s = SetupScreens.For(SetupStep.Failed, SetupJob.Remove, SetupRefusal.None, Words, SetupFlow.PermissionBlocked);
-        Assert.Equal("remove blocked", s.Page.Headline);
+        SetupScreen s = SetupScreens.For(SetupStep.Failed, job, SetupRefusal.None, Words, SetupFlow.PermissionBlocked);
+        Assert.Equal($"blocked {job}", s.Page.Headline);
         Assert.Equal(SummaryLevel.Problem, s.Level);
-        Assert.Equal(["remove blocked more, code 1260"], s.Page.LearnMore);
+        Assert.Equal([$"blocked {job} more, code 1260"], s.Page.LearnMore);
         Assert.Equal((SetupButton.Close, SetupButton.None, SetupButton.None), (s.Primary, s.Secondary, s.Danger));
         Assert.Equal(1260, SetupFlow.ExitCodeFor(unchecked((int)0x800704EC), false));   // the status the engine ends with when it cannot elevate: 0x800704ec
-        Assert.Equal("failed Remove", SetupScreens.For(SetupStep.Failed, SetupJob.Remove, SetupRefusal.None, Words, 1603).Page.Headline);
-        Assert.Equal("failed Remove", SetupScreens.For(SetupStep.Failed, SetupJob.Remove, SetupRefusal.None, Words, 1260, begun: true).Page.Headline);
-        foreach (SetupJob job in new[] { SetupJob.Install, SetupJob.Update, SetupJob.Repair })
-        {
-            Assert.Equal($"failed {job}", SetupScreens.For(SetupStep.Failed, job, SetupRefusal.None, Words, 1260).Page.Headline);
-        }
-        Assert.Equal("remove cancelled", SetupScreens.For(SetupStep.Cancelled, SetupJob.Remove, SetupRefusal.None, Words, 1260).Page.Headline);
+        Assert.Equal($"failed {job}", SetupScreens.For(SetupStep.Failed, job, SetupRefusal.None, Words, 1603).Page.Headline);
+        string begun = job is SetupJob.Update or SetupJob.Repair ? $"failed mid {job}" : $"failed {job}";
+        Assert.Equal(begun, SetupScreens.For(SetupStep.Failed, job, SetupRefusal.None, Words, 1260, begun: true).Page.Headline);
+        Assert.Equal(job == SetupJob.Remove ? "remove cancelled" : "cancelled", SetupScreens.For(SetupStep.Cancelled, job, SetupRefusal.None, Words, 1260).Page.Headline);
+    }
+
+    /// <summary>Words missing a job's blocked page are refused when the setup is built, not after a failure, on the window's thread.</summary>
+    [Fact]
+    public void ABlockedPageMissingForAJobIsRefused()
+    {
+        Dictionary<SetupJob, SetupPage> pages = new(Words.Blocked);
+        pages.Remove(SetupJob.Repair);
+        InvalidOperationException e = Assert.Throws<InvalidOperationException>(() => SetupScreens.CheckMidJobWords(Words with { Blocked = pages }));
+        Assert.Equal("SetupWords.Blocked has no page for Repair.", e.Message);
     }
 
     /// <summary>

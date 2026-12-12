@@ -81,7 +81,8 @@ public static class SetupScreens
 {
     /// <summary>
     /// Refuses at once, when the setup is built, words that would fail on the window's thread later: the pages for an update or a repair stopped once Windows
-    /// began changing the PC must exist for both jobs and have the words of the Open button as Primary, so a page is never missing, or drawn with a blank button.
+    /// began changing the PC must exist for both jobs and have the words of the Open button as Primary, so a page is never missing, or drawn with a blank button,
+    /// and <see cref="SetupWords.Blocked"/> must have a page for every job.
     /// </summary>
     /// <param name="words">The app's words.</param>
     public static void CheckMidJobWords(SetupWords words)
@@ -91,6 +92,13 @@ public static class SetupScreens
         // (Windows 10 1607 LTSB), so a tuple would end the run with a TypeLoadException instead of the check's quiet answer. Net48BuildTests holds it.
         CheckMidJobPages(nameof(SetupWords.CancelledMidJob), words.CancelledMidJob);
         CheckMidJobPages(nameof(SetupWords.FailedMidJob), words.FailedMidJob);
+        foreach (SetupJob job in new[] { SetupJob.Install, SetupJob.Update, SetupJob.Repair, SetupJob.Remove })
+        {
+            if (words.Blocked is null || !words.Blocked.TryGetValue(job, out SetupPage? page) || page is null)
+            {
+                throw new InvalidOperationException($"SetupWords.{nameof(SetupWords.Blocked)} has no page for {job}.");
+            }
+        }
     }
 
     private static void CheckMidJobPages(string name, IReadOnlyDictionary<SetupJob, SetupPage>? pages)
@@ -146,9 +154,9 @@ public static class SetupScreens
             // an app is opened after an install, an update or a repair; nothing is left to open after a removal
             SetupStep.Done => new(step, job, SummaryLevel.Good, words.Done[job], false, job == SetupJob.Remove ? SetupButton.Close : SetupButton.Open,
                 job == SetupJob.Remove ? SetupButton.None : SetupButton.Close, SetupButton.None, string.Empty),
-            // a removal Windows refused its permission before anything ran changed nothing, and says so (sgc-labs/PuddleJumper#151)
-            SetupStep.Failed when job == SetupJob.Remove && !begun && errorCode == SetupFlow.PermissionBlocked =>
-                new(step, job, SummaryLevel.Problem, WithCode(words.RemoveBlocked, errorCode), false, SetupButton.Close, SetupButton.None, SetupButton.None, string.Empty),
+            // a job Windows refused its permission before anything ran changed nothing, and says so: a restart would not help (sgc-labs/PuddleJumper#151, #155)
+            SetupStep.Failed when !begun && errorCode == SetupFlow.PermissionBlocked =>
+                new(step, job, SummaryLevel.Problem, WithCode(words.Blocked[job], errorCode), false, SetupButton.Close, SetupButton.None, SetupButton.None, string.Empty),
             SetupStep.Failed => new(step, job, SummaryLevel.Problem, WithCode(words.Failed[job], errorCode), false, SetupButton.Close, SetupButton.None, SetupButton.None, string.Empty),
             // a removal stopped is not "nothing was changed": what the app's removal did before the setup started stays done
             SetupStep.Cancelled => new(step, job, SummaryLevel.Paused, job == SetupJob.Remove ? words.RemoveCancelled : words.Cancelled, false, SetupButton.Close, SetupButton.None, SetupButton.None, string.Empty),

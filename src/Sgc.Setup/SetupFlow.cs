@@ -107,7 +107,7 @@ public static class SetupFlow
     /// <summary>
     /// Windows' code for "This program is blocked by group policy" (ERROR_ACCESS_DISABLED_BY_POLICY, Microsoft Learn, "System Error Codes (1000-1299)"): Burn
     /// could not start its administrator part, as on a standard account where this PC's settings refuse every request for an administrator's permission. It
-    /// comes before any package runs (sgc-labs/PuddleJumper#151).
+    /// comes before any package runs (sgc-labs/PuddleJumper#151, #155).
     /// </summary>
     public const int PermissionBlocked = 1260;
 

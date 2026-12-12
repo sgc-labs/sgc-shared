@@ -59,9 +59,8 @@ public sealed record SetupWords
     public required IReadOnlyDictionary<SetupJob, SetupPage> Done { get; init; }
 
     /// <summary>
-    /// When a job did not finish before Windows began changing the PC (and every failed install or removal, but a removal Windows refused its permission,
-    /// <see cref="RemoveBlocked"/>). "{code}" in a "Learn more" paragraph is replaced
-    /// with the error's number.
+    /// When a job did not finish before Windows began changing the PC (and every failed install or removal), but for a job Windows refused its permission
+    /// (<see cref="Blocked"/>). "{code}" in a "Learn more" paragraph is replaced with the error's number.
     /// </summary>
     public required IReadOnlyDictionary<SetupJob, SetupPage> Failed { get; init; }
 
@@ -90,12 +89,13 @@ public sealed record SetupWords
     public required SetupPage RemoveCancelled { get; init; }
 
     /// <summary>
-    /// When Windows refused a removal the administrator's permission it needs, before any package ran (<see cref="SetupFlow.PermissionBlocked"/>). Nothing was
-    /// changed: the setup ran nothing, and an app's own removal could not have run first, as the family's elevated helper asks the same person's permission
-    /// from the same Windows (the "runas" verb), which a PC that refuses every request refuses too, and the app starts the setup only once its own removal is
-    /// done. "{code}" in a "Learn more" paragraph is replaced with the error's number.
+    /// When Windows refused a job the administrator's permission it needs, before any package ran (<see cref="SetupFlow.PermissionBlocked"/>), keyed by every
+    /// <see cref="SetupJob"/>. Nothing was changed, as the setup ran nothing. For a removal an app starts after its own removal steps, that holds only where
+    /// those steps could not have run either, as with the family's elevated helper: it asks the same person's permission from the same Windows (the "runas"
+    /// verb), which a PC that refuses every request refuses too, and the app starts the setup only once its own removal is done. A restart does not change the
+    /// PC's settings, so these pages do not ask for one. "{code}" in a "Learn more" paragraph is replaced with the error's number.
     /// </summary>
-    public required SetupPage RemoveBlocked { get; init; }
+    public required IReadOnlyDictionary<SetupJob, SetupPage> Blocked { get; init; }
 
     /// <summary>When a newer version is installed.</summary>
     public required SetupPage NewerInstalled { get; init; }

@@ -276,24 +276,27 @@ public sealed class SetupWindowTests
                     }
                     finally { w.MayClose = true; w.Close(); }
                 }
-                // a removal Windows refused its permission (sgc-labs/PuddleJumper#151): its own page, a problem with only Close
-                SetupWindow blocked = new(Facts);
-                try
+                // a job Windows refused its permission (sgc-labs/PuddleJumper#151, #155): its own page, a problem with only Close
+                foreach (SetupJob job in new[] { SetupJob.Install, SetupJob.Update, SetupJob.Repair, SetupJob.Remove })
                 {
-                    blocked.Present(SetupScreens.For(SetupStep.Failed, SetupJob.Remove, SetupRefusal.None, Words, SetupFlow.PermissionBlocked));
-                    Looks.ShowOutOfSight(blocked);
-                    if (high) { ContrastStandIn.Set(blocked.Resources, on: true); }
-                    Looks.Settle(blocked);
-                    Assert.Equal(Words.RemoveBlocked.Headline, blocked.AHero.Headline);
-                    Assert.Equal(Words.CloseButton, blocked.APrimary.Content);
-                    BitmapSource at100 = Looks.Picture(blocked, 1, Colors.Magenta);
-                    Assert.Equal(0, new Looks.Pixels(at100).Count(Colors.Magenta));
-                    if (folder is null) { continue; }
-                    string name = "setup-failed-remove-" + Slug(mode).ToLowerInvariant() + "-blocked";
-                    Save(at100, System.IO.Path.Combine(folder, name + ".png"));
-                    Save(Looks.Picture(blocked, 1.5, Colors.Magenta), System.IO.Path.Combine(folder, name + "-150.png"));
+                    SetupWindow blocked = new(Facts);
+                    try
+                    {
+                        blocked.Present(SetupScreens.For(SetupStep.Failed, job, SetupRefusal.None, Words, SetupFlow.PermissionBlocked));
+                        Looks.ShowOutOfSight(blocked);
+                        if (high) { ContrastStandIn.Set(blocked.Resources, on: true); }
+                        Looks.Settle(blocked);
+                        Assert.Equal(Words.Blocked[job].Headline, blocked.AHero.Headline);
+                        Assert.Equal(Words.CloseButton, blocked.APrimary.Content);
+                        BitmapSource at100 = Looks.Picture(blocked, 1, Colors.Magenta);
+                        Assert.Equal(0, new Looks.Pixels(at100).Count(Colors.Magenta));
+                        if (folder is null) { continue; }
+                        string name = "setup-failed-" + job.ToString().ToLowerInvariant() + "-" + Slug(mode).ToLowerInvariant() + "-blocked";
+                        Save(at100, System.IO.Path.Combine(folder, name + ".png"));
+                        Save(Looks.Picture(blocked, 1.5, Colors.Magenta), System.IO.Path.Combine(folder, name + "-150.png"));
+                    }
+                    finally { blocked.MayClose = true; blocked.Close(); }
                 }
-                finally { blocked.MayClose = true; blocked.Close(); }
             }
         }
         finally { BrandTheme.Reader = was; }

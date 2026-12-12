@@ -77,7 +77,7 @@ public sealed class Net48RunTests
             (int code, string output, string errors) = await Run(TimeSpan.FromMinutes(4), "--out", folder);
             Assert.True(code == 0, $"the 4.8 run ended with {code}: {output}{errors}");
             Assert.StartsWith(".NET Framework 4.8", output, StringComparison.Ordinal);
-            int screens = (SampleSetup.Screens.Count + SampleSetup.BegunScreens.Count + 1) * 3;   // and the removal Windows refused its permission, in each set
+            int screens = (SampleSetup.Screens.Count + SampleSetup.BegunScreens.Count + 4) * 3;   // and each job Windows refused its permission, in each set
             Assert.Contains($"drew {screens} screens", output, StringComparison.Ordinal);
             Assert.Contains("drew 9 more at 225% text or with Learn more open", output, StringComparison.Ordinal);   // in each set: Ready to install and to repair at 225% text, and Learn more open
             Assert.Equal((screens * 2) + (3 * (2 + 2)), Directory.GetFiles(folder, "*.png").Length);   // each screen at 100% and 150%; the 225% ones at 100%; Learn more open at both
@@ -86,7 +86,10 @@ public sealed class Net48RunTests
                 Assert.True(File.Exists(Path.Combine(folder, $"setup-ready-install-{set}-225.png")));
                 Assert.True(File.Exists(Path.Combine(folder, $"setup-ready-repair-{set}-225.png")));
                 Assert.True(File.Exists(Path.Combine(folder, $"setup-ready-install-{set}-open-150.png")));
-                Assert.True(File.Exists(Path.Combine(folder, $"setup-failed-remove-{set}-blocked-150.png")));
+                foreach (string job in new[] { "install", "update", "repair", "remove" })
+                {
+                    Assert.True(File.Exists(Path.Combine(folder, $"setup-failed-{job}-{set}-blocked-150.png")));
+                }
             }
         }
         finally

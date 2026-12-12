@@ -255,9 +255,12 @@ internal static class Program
                 Shoot(facts, mode, step, job, SetupRefusal.None, folder, "", [1, 1.5], null, begun: true, programThere: there);
                 drawn++;
             }
-            // a removal Windows refused its permission (sgc-labs/PuddleJumper#151)
-            Shoot(facts, mode, SetupStep.Failed, SetupJob.Remove, SetupRefusal.None, folder, "-blocked", [1, 1.5], null, code: SetupFlow.PermissionBlocked);
-            drawn++;
+            // a job Windows refused its permission (sgc-labs/PuddleJumper#151, #155)
+            foreach (SetupJob job in new[] { SetupJob.Install, SetupJob.Update, SetupJob.Repair, SetupJob.Remove })
+            {
+                Shoot(facts, mode, SetupStep.Failed, job, SetupRefusal.None, folder, "-blocked", [1, 1.5], null, code: SetupFlow.PermissionBlocked);
+                drawn++;
+            }
             // the biggest text Windows offers, on the screens with the most words; and Learn more open, what it says on show
             foreach (SetupJob job in new[] { SetupJob.Install, SetupJob.Repair })
             {
