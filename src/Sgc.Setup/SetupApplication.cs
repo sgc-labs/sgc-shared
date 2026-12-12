@@ -621,9 +621,11 @@ public sealed class SetupApplication : BootstrapperApplication
         SetupJob job = _job;
         bool programThere = begun && step != SetupStep.Done && job is (SetupJob.Update or SetupJob.Repair) && ProgramThere(ProgramFile);
         TryLog($"Windows began changing the PC: {begun}; the program is there to open: {programThere}");
+        // where the app is, said on the page after an install, an update or a repair (sgc-labs/PuddleJumper#160): the folder Windows gives the setup, not one typed into the words
+        string installFolder = step == SetupStep.Done && job != SetupJob.Remove ? InstallFolder : string.Empty;
         OnWindow(w =>
         {
-            w.Present(SetupScreens.For(step, job, SetupRefusal.None, _facts.Words, exit, begun, programThere));
+            w.Present(SetupScreens.For(step, job, SetupRefusal.None, _facts.Words, exit, begun, programThere, installFolder));
             Fault?.Invoke("done");
         });
     }
@@ -660,6 +662,9 @@ public sealed class SetupApplication : BootstrapperApplication
 
     // where the app's program is installed
     private string ProgramFile => System.IO.Path.Combine(engine.FormatString("[ProgramFiles64Folder]"), _facts.ProgramPath);
+
+    // the folder the app is installed in, in the same Program Files folder
+    private string InstallFolder => _facts.InstallFolderIn(engine.FormatString("[ProgramFiles64Folder]"));
 
     private void OnWindow(Action<SetupWindow> act)
     {

@@ -50,7 +50,9 @@ public sealed class SetupWindowTests
     private static SetupWindow Shown(SetupStep step, SetupJob job, SetupRefusal refusal)
     {
         SetupWindow w = new(Facts);
-        w.Present(SetupScreens.For(step, job, refusal, Words, 1603));
+        // the folder the real setup gives a finished install, update or repair (SetupApplication), so the pictures show the line that says where the app is
+        string folder = step == SetupStep.Done && job != SetupJob.Remove ? Facts.InstallFolderIn(@"C:\Program Files\") : "";
+        w.Present(SetupScreens.For(step, job, refusal, Words, 1603, installFolder: folder));
         if (step == SetupStep.Working) { w.Progress(40); w.Step(Words.Working[job].Line); }
         Looks.ShowOutOfSight(w);
         Looks.Settle(w);
@@ -215,6 +217,39 @@ public sealed class SetupWindowTests
         }
         finally { w.MayClose = true; w.Close(); }
     });
+
+    [Fact]
+    public void TheWheelOverAnyPartOfThePageScrollsIt() => Sta.Run(() =>
+    {
+        using IDisposable screen = ScrollAccess.UseWorkArea(_ => new Rect(-10000, -10000, 1200, 330));   // small enough that the page scrolls
+        SetupWindow w = Shown(SetupStep.Ready, SetupJob.Install, SetupRefusal.None);
+        try
+        {
+            w.AMore.IsExpanded = true;
+            Looks.Settle(w);
+            Assert.True(w.AScroll.ScrollableHeight > 0);
+            // the statement, a fact, the margin beside it and the Learn more: what is under each point is what Windows gives the wheel to, and the page must move
+            Point[] points = [Centre(w, w.AHero), Centre(w, w.AFacts), new(6, Centre(w, w.AFacts).Y), Centre(w, w.AMore)];
+            foreach (Point at in points)
+            {
+                w.AScroll.ScrollToTop();
+                Looks.Settle(w);
+                if (w.InputHitTest(at) is not UIElement under) { Assert.Fail($"nothing at {at} takes the mouse"); return; }
+                under.RaiseEvent(new System.Windows.Input.MouseWheelEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0, -120) { RoutedEvent = UIElement.MouseWheelEvent });
+                Looks.Settle(w);
+                Assert.True(w.AScroll.VerticalOffset > 0, $"the wheel over {under.GetType().Name} at {at} did not scroll the page");
+            }
+        }
+        finally { w.MayClose = true; w.Close(); }
+    });
+
+    // the middle of an element, in the window's coordinates, kept inside the part of the page that is in view
+    private static Point Centre(SetupWindow w, FrameworkElement e)
+    {
+        Rect box = Box(w, e);
+        Rect view = Box(w, w.AScroll);
+        return new Point(box.Left + (box.Width / 2), Math.Clamp(box.Top + Math.Min(box.Height / 2, 10), view.Top + 1, view.Bottom - 1));
+    }
 
     [Fact]
     public void ThePicturesOfEveryScreenInEverySetAt100And150() => Sta.Run(() =>

@@ -64,6 +64,7 @@ internal static class SampleSetup
         RemoveButton = "Remove Sample App…",
         LearnMoreButton = "Learn more",
         CheckingStatus = "Checking…",
+        InstalledIn = "Installed in {folder}",
     };
 
     // a stand-in mark: the library holds no app's mark

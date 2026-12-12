@@ -283,7 +283,9 @@ internal static class Program
         SetupWindow w = new(facts) { ShowInTaskbar = false, ShowActivated = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -32000, Top = -32000 };
         try
         {
-            w.Present(SetupScreens.For(step, job, refusal, facts.Words, code, begun, programThere));
+            // the page after an install, an update or a repair says where the app is: the folder in the usual Program Files folder, as most PCs have it
+            string installFolder = step == SetupStep.Done && job != SetupJob.Remove ? facts.InstallFolderIn(@"C:\Program Files\") : "";
+            w.Present(SetupScreens.For(step, job, refusal, facts.Words, code, begun, programThere, installFolder));
             if (step == SetupStep.Working) { w.Progress(40); w.Step(facts.Words.Working[job].Line); }
             w.Show();
             change?.Invoke(w);

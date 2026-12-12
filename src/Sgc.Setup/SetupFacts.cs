@@ -138,6 +138,12 @@ public sealed record SetupWords
 
     /// <summary>What a screen reader hears as the window's state while it checks.</summary>
     public required string CheckingStatus { get; init; }
+
+    /// <summary>
+    /// Where the app is, said on the page after an install, an update or a repair as the first fact under the statement (sgc-labs/PuddleJumper#160), such as
+    /// "Installed in {folder}": <c>{folder}</c> is replaced with the folder the setup put it in (<see cref="SetupFacts.InstallFolderIn"/>), never a folder typed into the words.
+    /// </summary>
+    public required string InstalledIn { get; init; }
 }
 
 /// <summary>What an app gives the family's setup window: its name, its mark, its words and where its program is once installed.</summary>
@@ -145,9 +151,22 @@ public sealed record SetupWords
 /// <param name="Mark">Makes the app's mark for the band (a new one each time it is asked: a window is made again when the drawing fails), with no size of its own: it fills the
 /// larger square the setup window's band gives it (<c>Brand.Size.Mark.Setup</c>, DESIGN_SYSTEM.md section 1.1).</param>
 /// <param name="Words">Every word the window shows.</param>
-/// <param name="ProgramPath">The app's program, relative to the 64-bit Program Files folder, such as <c>App\current\App.exe</c>: "Open" starts it.</param>
+/// <param name="ProgramPath">The app's program, relative to the 64-bit Program Files folder, such as <c>App\current\App.exe</c>: "Open" starts it. Its first folder is the
+/// folder the app's installer installs into (<see cref="InstallFolderIn"/>).</param>
 public sealed record SetupFacts(string AppName, Func<FrameworkElement> Mark, SetupWords Words, string ProgramPath)
 {
+    /// <summary>
+    /// The folder the app is installed in, in the given Program Files folder: the first folder of <see cref="ProgramPath"/> (<c>App\current\App.exe</c> is installed in
+    /// <c>Program Files\App</c>). The setup passes the 64-bit Program Files folder Windows gives it, so the page says where the files are on this PC.
+    /// </summary>
+    /// <param name="programFiles">The 64-bit Program Files folder, such as <c>C:\Program Files\</c>.</param>
+    public string InstallFolderIn(string programFiles)
+    {
+        ArgumentNullException.ThrowIfNull(programFiles);
+        string top = ProgramPath.Split(['\\', '/'], 2)[0];
+        return System.IO.Path.Combine(programFiles, top);
+    }
+
     /// <summary>
     /// The upgrade codes of the app's earlier installers (another kind of installer, whose install this one cannot replace): while one of them has a product on the PC,
     /// the setup asks for it to be removed first (<see cref="SetupRefusal.RemoveEarlier"/>, <see cref="SetupWords.RemoveEarlier"/>). Empty for an app that had none.

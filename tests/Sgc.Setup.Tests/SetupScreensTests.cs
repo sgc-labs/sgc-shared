@@ -36,6 +36,7 @@ public sealed class SetupScreensTests
         RemoveButton = "remove…",
         LearnMoreButton = "learn more",
         CheckingStatus = "checking status",
+        InstalledIn = "in {folder}",
     };
 
     private static Dictionary<SetupJob, SetupPage> Jobs(string name) => Enum.GetValues<SetupJob>().ToDictionary(j => j, j => Page($"{name} {j}"));
@@ -127,6 +128,47 @@ public sealed class SetupScreensTests
                 Assert.Equal($"done {job} go", s.Label(SetupButton.Open, Words));
             }
         }
+    }
+
+    [Fact]
+    public void DoneSaysWhereTheAppIsFirstAmongItsFactsExceptAfterARemoval()
+    {
+        const string folder = @"D:\Programs\Sample";
+        foreach (SetupJob job in AllJobs)
+        {
+            SetupScreen s = SetupScreens.For(SetupStep.Done, job, SetupRefusal.None, Words, installFolder: folder);
+            if (job == SetupJob.Remove)
+            {
+                Assert.Equal(Words.Done[job].Facts, s.Page.Facts);   // nothing is left there to point at
+            }
+            else
+            {
+                Assert.Equal([@"in D:\Programs\Sample", .. Words.Done[job].Facts], s.Page.Facts);
+                Assert.Equal(Words.Done[job].Headline, s.Page.Headline);
+                Assert.Equal(Words.Done[job].Line, s.Page.Line);
+            }
+            Assert.Equal(Words.Done[job].Facts, SetupScreens.For(SetupStep.Done, job, SetupRefusal.None, Words).Page.Facts);   // no folder given, none said
+        }
+        // and only when it is done: no other step says it, whatever is passed
+        foreach (SetupStep step in Enum.GetValues<SetupStep>().Where(st => st != SetupStep.Done))
+        {
+            Assert.DoesNotContain(SetupScreens.For(step, SetupJob.Install, SetupRefusal.None, Words, 1603, installFolder: folder).Page.Facts, f => f.Contains(folder, StringComparison.Ordinal));
+        }
+    }
+
+    [Theory]
+    [InlineData(@"Sample App\SampleApp.exe", @"C:\Program Files\", @"C:\Program Files\Sample App")]
+    [InlineData(@"App\current\App.exe", @"C:\Program Files\", @"C:\Program Files\App")]
+    [InlineData(@"App\current\App.exe", @"E:\Programme", @"E:\Programme\App")]   // as Windows gives it with no slash at the end, or another drive
+    public void TheInstallFolderIsTheFirstFolderOfTheProgramInProgramFiles(string programPath, string programFiles, string folder) =>
+        Assert.Equal(folder, (SampleSetup.Facts with { ProgramPath = programPath }).InstallFolderIn(programFiles));
+
+    [Fact]
+    public void WordsWithNoPlaceForTheFolderAreRefusedWhenTheSetupIsBuilt()
+    {
+        SetupScreens.CheckMidJobWords(Words);
+        InvalidOperationException e = Assert.Throws<InvalidOperationException>(() => SetupScreens.CheckMidJobWords(Words with { InstalledIn = "Installed" }));
+        Assert.Contains(nameof(SetupWords.InstalledIn), e.Message, StringComparison.Ordinal);
     }
 
     [Fact]

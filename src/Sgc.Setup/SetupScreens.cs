@@ -82,7 +82,8 @@ public static class SetupScreens
     /// <summary>
     /// Refuses at once, when the setup is built, words that would fail on the window's thread later: the pages for an update or a repair stopped once Windows
     /// began changing the PC must exist for both jobs and have the words of the Open button as Primary, so a page is never missing, or drawn with a blank button,
-    /// and <see cref="SetupWords.Blocked"/> must have a page for every job.
+    /// and <see cref="SetupWords.Blocked"/> must have a page for every job. <see cref="SetupWords.InstalledIn"/> must have <c>{folder}</c> in it, or the page would say
+    /// "Installed in" and no folder.
     /// </summary>
     /// <param name="words">The app's words.</param>
     public static void CheckMidJobWords(SetupWords words)
@@ -98,6 +99,10 @@ public static class SetupScreens
             {
                 throw new InvalidOperationException($"SetupWords.{nameof(SetupWords.Blocked)} has no page for {job}.");
             }
+        }
+        if (words.InstalledIn is null || words.InstalledIn.IndexOf("{folder}", StringComparison.Ordinal) < 0)
+        {
+            throw new InvalidOperationException($"SetupWords.{nameof(SetupWords.InstalledIn)} needs {{folder}} where the folder goes.");
         }
     }
 
@@ -127,7 +132,12 @@ public static class SetupScreens
     /// installer may have closed the app, so their pages are <see cref="SetupWords.CancelledMidJob"/> and <see cref="SetupWords.FailedMidJob"/>.
     /// </param>
     /// <param name="programThere">Whether the app's program is there to open, for those pages: with it they offer Open as the primary button, Close beside it.</param>
-    public static SetupScreen For(SetupStep step, SetupJob job, SetupRefusal refusal, SetupWords words, int errorCode = 0, bool begun = false, bool programThere = false)
+    /// <param name="installFolder">
+    /// The folder the app is in, for <see cref="SetupStep.Done"/> after an install, an update or a repair: the page says it first among its facts, in
+    /// <see cref="SetupWords.InstalledIn"/> (sgc-labs/PuddleJumper#160). Empty says nothing; nothing is said after a removal.
+    /// </param>
+    public static SetupScreen For(SetupStep step, SetupJob job, SetupRefusal refusal, SetupWords words, int errorCode = 0, bool begun = false, bool programThere = false,
+        string installFolder = "")
     {
         ArgumentNullException.ThrowIfNull(words);
         // an update or a repair stopped once Windows began changing the PC: the app may have been closed, so the page says so and opens it again when it can
@@ -152,7 +162,7 @@ public static class SetupScreens
                 job == SetupJob.Repair ? SetupButton.AskRemove : SetupButton.None, string.Empty),
             SetupStep.Working => new(step, job, SummaryLevel.Paused, words.Working[job], true, SetupButton.None, SetupButton.Cancel, SetupButton.None, string.Empty),
             // an app is opened after an install, an update or a repair; nothing is left to open after a removal
-            SetupStep.Done => new(step, job, SummaryLevel.Good, words.Done[job], false, job == SetupJob.Remove ? SetupButton.Close : SetupButton.Open,
+            SetupStep.Done => new(step, job, SummaryLevel.Good, DonePage(job, words, installFolder), false, job == SetupJob.Remove ? SetupButton.Close : SetupButton.Open,
                 job == SetupJob.Remove ? SetupButton.None : SetupButton.Close, SetupButton.None, string.Empty),
             // a job Windows refused its permission before anything ran changed nothing, and says so: a restart would not help (sgc-labs/PuddleJumper#151, #155)
             SetupStep.Failed when !begun && errorCode == SetupFlow.PermissionBlocked =>
@@ -166,6 +176,14 @@ public static class SetupScreens
             _ => new(step, job, SummaryLevel.Problem, refusal == SetupRefusal.NewerInstalled ? words.NewerInstalled : words.WindowsUpdates, false, SetupButton.Close,
                 SetupButton.None, SetupButton.None, string.Empty),
         };
+    }
+
+    // where the app is, first among the facts under the statement; a removal leaves nothing there to point at
+    private static SetupPage DonePage(SetupJob job, SetupWords words, string installFolder)
+    {
+        SetupPage page = words.Done[job];
+        if (job == SetupJob.Remove || string.IsNullOrWhiteSpace(installFolder)) { return page; }
+        return page with { Facts = [words.InstalledIn.Replace("{folder}", installFolder, StringComparison.Ordinal), .. page.Facts] };
     }
 
     private static SetupPage RemoveEarlierPage(SetupWords words) =>
