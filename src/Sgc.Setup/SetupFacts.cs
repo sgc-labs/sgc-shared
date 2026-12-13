@@ -173,7 +173,7 @@ public sealed record SetupWords
 
     /// <summary>
     /// The line in place of a page's own when the thing its button opens could not be opened (the app, or a Settings page): the window then stays, with only Close.
-    /// Eight words or fewer, such as "{name} could not be opened.": <c>{name}</c> is replaced with the app's name or <see cref="SettingsName"/>.
+    /// Eight words or fewer, saying what to do, such as "Open {name} from the Start menu.": <c>{name}</c> is replaced with the app's name or <see cref="SettingsName"/>.
     /// </summary>
     public required string NotOpened { get; init; }
 

@@ -78,7 +78,8 @@ public static class UnelevatedShell
 
     /// <summary>
     /// Starts <paramref name="target"/> (a program by its full path, a web address or a Settings page) as the person signed in. Blocks for up to
-    /// <see cref="Wait"/>, so a window's thread calls it from another thread. Never throws for a start that could not be done: the result says so.
+    /// <see cref="Wait"/> when this process is elevated and the shell is slow: a window that shows it is waiting calls it
+    /// from another thread. Never throws for a start that could not be done: the result says so.
     /// </summary>
     /// <param name="target">What to start or open.</param>
     /// <param name="arguments">For a program, its command line after its name, already quoted.</param>
@@ -244,9 +245,18 @@ internal sealed class DesktopShell : IDesktopShell
 
     /// <inheritdoc />
     public void Execute(object shell, string file, string arguments, string directory) =>
-        // IShellDispatch2.ShellExecute(File, Arguments, Directory, Operation, Show) (Microsoft Learn, "Shell.ShellExecute method")
-        _ = shell.GetType().InvokeMember("ShellExecute", BindingFlags.InvokeMethod, null, shell, [file, arguments, directory, "open", ShowNormal],
-            CultureInfo.InvariantCulture);
+        // IShellDispatch2.ShellExecute(File, Arguments, Directory, Operation, Show) (Microsoft Learn, "Shell.ShellExecute method"), bound early so that its
+        // HRESULT is seen
+        ThrowUnlessStarted(((IShellDispatch2)shell).ShellExecute(file, arguments, directory, "open", ShowNormal));
+
+    /// <summary>
+    /// Throws unless the shell's answer is <c>S_OK</c>. It answers <c>S_FALSE</c> for a start it did not make, which WiX's <c>ShelExecUnelevated</c>
+    /// (dutil, shelutil.cpp) reads as a failure, and which a late-bound call would take for success.
+    /// </summary>
+    internal static void ThrowUnlessStarted(int hresult)
+    {
+        if (hresult != 0) { throw new InvalidOperationException(string.Format(CultureInfo.InvariantCulture, "the shell did not start it (0x{0:X8})", hresult)); }
+    }
 
     /// <inheritdoc />
     public void Release(object shell) => ReleaseIfCom(shell);
@@ -268,6 +278,40 @@ internal sealed class DesktopShell : IDesktopShell
     [DllImport("ole32.dll", ExactSpelling = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern int CoAllowSetForegroundWindow([MarshalAs(UnmanagedType.IUnknown)] object unknown, IntPtr reserved);
+
+    // shldisp.h: IShellDispatch2 (dual), which begins with IShellDispatch's methods. Only ShellExecute is called.
+    [ComImport, Guid("A4C6892C-3BA9-11D2-9DEA-00C04FB16162"), InterfaceType(ComInterfaceType.InterfaceIsDual)]
+    internal interface IShellDispatch2
+    {
+        void Application();
+        void Parent();
+        void NameSpace();
+        void BrowseForFolder();
+        void Windows();
+        void Open();
+        void Explore();
+        void MinimizeAll();
+        void UndoMinimizeAll();
+        void FileRun();
+        void CascadeWindows();
+        void TileVertically();
+        void TileHorizontally();
+        void ShutdownWindows();
+        void Suspend();
+        void EjectPC();
+        void SetTime();
+        void TrayProperties();
+        void Help();
+        void FindFiles();
+        void FindComputer();
+        void RefreshMenu();
+        void ControlPanelItem();
+        void IsRestricted();
+
+        [PreserveSig]
+        int ShellExecute([MarshalAs(UnmanagedType.BStr)] string file, [MarshalAs(UnmanagedType.Struct)] object arguments,
+            [MarshalAs(UnmanagedType.Struct)] object directory, [MarshalAs(UnmanagedType.Struct)] object operation, [MarshalAs(UnmanagedType.Struct)] object show);
+    }
 
     // exdisp.h: IShellWindows (dual). Only FindWindowSW is called; the slots before it hold its place in the table.
     [ComImport, Guid("85CB6900-4D95-11CF-960C-0080C7F4EE85"), InterfaceType(ComInterfaceType.InterfaceIsDual)]

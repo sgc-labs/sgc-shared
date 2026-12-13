@@ -187,20 +187,31 @@ public sealed class UnelevatedShellTests
     }
 
     [Fact]
+    public void OnlySOkFromTheShellCountsAsStarted()
+    {
+        DesktopShell.ThrowUnlessStarted(0);
+        Assert.Throws<InvalidOperationException>(() => DesktopShell.ThrowUnlessStarted(1));   // S_FALSE: the shell did not start it
+        Assert.Throws<InvalidOperationException>(() => DesktopShell.ThrowUnlessStarted(unchecked((int)0x80004005)));
+    }
+
+    [Fact]
     public void TheRealDesktopShellIsFoundWhenExplorerRuns()
     {
         if (System.Diagnostics.Process.GetProcessesByName("explorer").Length == 0) { return; }   // a session with no desktop shell (a build server's)
         string? found = null;
         Thread sta = new(() =>
         {
-            // the real chain, up to the shell object: nothing is started
+            // the real chain, up to the shell object
             object? shell = DesktopShell.Instance.Find();
-            found = shell?.GetType().Name ?? "none";
+            found = shell is DesktopShell.IShellDispatch2 ? "shell" : "none";
             if (shell is not null) { DesktopShell.Instance.Release(shell); }
         });
         sta.SetApartmentState(ApartmentState.STA);
         sta.Start();
         Assert.True(sta.Join(TimeSpan.FromSeconds(30)));
-        Assert.NotEqual("none", found);
+        Assert.Equal("shell", found);
+        // and it takes a start: rundll32 with nothing to run ends at once and shows nothing
+        ShellStartResult result = UnelevatedShell.ThroughDesktop(Path.Combine(Environment.SystemDirectory, "rundll32.exe"), "", "");
+        Assert.Equal(ShellStartOutcome.Started, result.Outcome);
     }
 }
