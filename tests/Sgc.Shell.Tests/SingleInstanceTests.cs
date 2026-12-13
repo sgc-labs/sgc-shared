@@ -37,6 +37,24 @@ public sealed class SingleInstanceTests
     }
 
     [Fact]
+    public void ASecondCopyThatArrivesBeforeTheFirstListensStillWakesIt()
+    {
+        string name = Name();
+        using ManualResetEventSlim woken = new();
+        bool secondGotNone = false;
+        using SingleInstance? first = SingleInstance.TryAcquire(name, woken.Set, () =>
+        {
+            // the lock is taken and the first copy is not listening yet: the second copy comes now, on a thread of its own
+            Thread second = new(() => secondGotNone = SingleInstance.TryAcquire(name, () => { }) is null);
+            second.Start();
+            Assert.True(second.Join(Late));
+        });
+        Assert.NotNull(first);
+        Assert.True(secondGotNone);
+        Assert.True(woken.Wait(Late), "the signal waited for the first copy to listen");
+    }
+
+    [Fact]
     public void AfterTheFirstCopyEndsANewOneGetsTheLock()
     {
         string name = Name();

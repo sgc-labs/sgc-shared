@@ -36,12 +36,20 @@ public sealed class SingleInstance : IDisposable
     /// </summary>
     /// <param name="name">The app's name, letters and digits.</param>
     /// <param name="onShowRequested">Called (on a pool thread) when a second copy asks this one to show itself; marshal to the UI thread.</param>
-    public static SingleInstance? TryAcquire(string name, Action onShowRequested)
+    public static SingleInstance? TryAcquire(string name, Action onShowRequested) => TryAcquire(name, onShowRequested, locked: null);
+
+    /// <summary>The same, with a test's look at the moment the lock is taken and the copy is not yet listening.</summary>
+    internal static SingleInstance? TryAcquire(string name, Action onShowRequested, Action? locked)
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
         ArgumentNullException.ThrowIfNull(onShowRequested);
         string lockName = @"Local\" + name;
         string showName = lockName + ".Show";
+        // the signal is made (or opened) before the lock is tried: a second copy can then never find the lock held with nothing to signal, and a signal sent
+        // before the first copy listens waits for it
+        EventWaitHandle? show = null;
+        try { show = new EventWaitHandle(false, EventResetMode.AutoReset, showName); }
+        catch (Exception e) when (e is UnauthorizedAccessException or WaitHandleCannotBeOpenedException) { /* a second copy then just exits without waking the first */ }
         Mutex? held = null;
         bool first = true;
         try { held = new Mutex(initiallyOwned: true, lockName, out first); }
@@ -52,18 +60,12 @@ public sealed class SingleInstance : IDisposable
         if (!first)
         {
             held?.Dispose();
-            try { using EventWaitHandle other = EventWaitHandle.OpenExisting(showName); _ = other.Set(); }
-            catch (Exception e) when (e is WaitHandleCannotBeOpenedException or UnauthorizedAccessException) { /* the first copy is not listening yet */ }
+            _ = show?.Set();
+            show?.Dispose();
             return null;
         }
-        EventWaitHandle? show = null;
-        RegisteredWaitHandle? wait = null;
-        try
-        {
-            show = new EventWaitHandle(false, EventResetMode.AutoReset, showName);
-            wait = ThreadPool.RegisterWaitForSingleObject(show, (_, _) => onShowRequested(), null, Timeout.Infinite, executeOnlyOnce: false);
-        }
-        catch (Exception e) when (e is UnauthorizedAccessException or WaitHandleCannotBeOpenedException) { /* a second copy then just exits without waking this one */ }
+        locked?.Invoke();
+        RegisteredWaitHandle? wait = show is null ? null : ThreadPool.RegisterWaitForSingleObject(show, (_, _) => onShowRequested(), null, Timeout.Infinite, executeOnlyOnce: false);
         if (held is not null) { lock (s_heldHere) { _ = s_heldHere.Add(lockName); } }
         return new SingleInstance(held, show, wait, held is null ? null : lockName);
     }
