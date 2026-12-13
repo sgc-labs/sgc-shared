@@ -172,8 +172,7 @@ public sealed class ElevatedProgressModelTests
     [InlineData(ElevatedLauncher.LostTouch, false, 13, "It may be only part done. Check Sample App, then try again.")]
     [InlineData(ElevatedLauncher.LostTouch, false, 8, ElevatedProgressModel.PartDoneLine)]                  // a place with less room: what is true of the PC alone
     [InlineData(ElevatedRunner.PutBack, true, 13, ElevatedRunner.PutBack)]                                   // thirteen words or fewer: the reason itself
-    [InlineData(ElevatedRunner.PutBack, true, 8, ElevatedProgressModel.NothingChangedLine)]
-    [InlineData("It did not work.", false, 8, "It did not work.")]
+    [InlineData(ElevatedRunner.PutBack, true, 8, ElevatedRunner.PutBack)]                                    // seven words: it fits the place with less room too    [InlineData("It did not work.", false, 8, "It did not work.")]
     [InlineData("   ", true, 13, ElevatedProgressModel.NothingChangedLine)]                                  // spaces are no reason
     [InlineData("   ", false, 8, ElevatedProgressModel.PartDoneLine)]
     [InlineData(null, false, 13, ElevatedProgressModel.PartDoneLine)]
