@@ -107,6 +107,17 @@ public sealed partial class SetupWindow : Window
         if (before?.Step != screen.Step || before.Job != screen.Job) { FocusStart(screen); }
     }
 
+    /// <summary>
+    /// While something a button asked for is being opened, the buttons wait: they are off, so a second press asks for nothing twice, and the window still
+    /// answers (it moves, redraws and closes). Once they are back, the keyboard is on the primary button, as the pressed one may have been taken away.
+    /// </summary>
+    /// <param name="waiting">True while it is being opened.</param>
+    public void Waiting(bool waiting)
+    {
+        APrimary.IsEnabled = ASecondary.IsEnabled = ADanger.IsEnabled = !waiting;
+        if (!waiting && IsLoaded) { _ = APrimary.Focus(); }
+    }
+
     /// <summary>Moves the progress bar.</summary>
     /// <param name="percent">0 to 100.</param>
     public void Progress(int percent) => ABar.Value = Math.Clamp(percent, 0, 100);

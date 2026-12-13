@@ -72,6 +72,9 @@ internal static class SampleSetup
         GoHelp = "Windows asks for your permission next.",
         CheckingStatus = "Checking…",
         InstalledIn = "Installed in {folder}",
+        NotOpened = "{name} could not be opened.",
+        NotOpenedYet = "{name} has not opened yet.",
+        SettingsName = "Settings",
     };
 
     // a stand-in mark: the library holds no app's mark

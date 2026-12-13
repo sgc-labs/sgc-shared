@@ -170,6 +170,21 @@ public sealed record SetupWords
     /// "Installed in {folder}": <c>{folder}</c> is replaced with the folder the setup put it in (<see cref="SetupFacts.InstallFolderIn"/>), never a folder typed into the words.
     /// </summary>
     public required string InstalledIn { get; init; }
+
+    /// <summary>
+    /// The line in place of a page's own when the thing its button opens could not be opened (the app, or a Settings page): the window then stays, with only Close.
+    /// Eight words or fewer, such as "{name} could not be opened.": <c>{name}</c> is replaced with the app's name or <see cref="SettingsName"/>.
+    /// </summary>
+    public required string NotOpened { get; init; }
+
+    /// <summary>
+    /// The same, when Windows had not answered by the time the setup stopped waiting, so it may still open afterwards: the line must stay true either way, such as
+    /// "{name} has not opened yet.". <c>{name}</c> as in <see cref="NotOpened"/>.
+    /// </summary>
+    public required string NotOpenedYet { get; init; }
+
+    /// <summary>The name of Windows' Settings, in <see cref="NotOpened"/> and <see cref="NotOpenedYet"/> for the buttons that open a page of it.</summary>
+    public required string SettingsName { get; init; }
 }
 
 /// <summary>What an app gives the family's setup window: its name, its mark, its words and where its program is once installed.</summary>

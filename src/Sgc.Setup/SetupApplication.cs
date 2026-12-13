@@ -72,7 +72,6 @@ public sealed class SetupApplication : BootstrapperApplication
         ArgumentNullException.ThrowIfNull(facts);
         SetupScreens.CheckMidJobWords(facts.Words);   // a missing page would otherwise fail later, on the window's thread, and leave the progress page on show
         _facts = facts;
-        OpenPage = page => ShellOpen.Start(page, TryLog);
     }
 
     /// <summary>For the tests (tests/Sgc.Setup.Net48Run): the setup with a stand-in for Burn's engine and command line, run in this process.</summary>
@@ -99,8 +98,11 @@ public sealed class SetupApplication : BootstrapperApplication
     /// </summary>
     internal Func<string, string, bool> Ask { get; set; } = (text, title) => NativeMethods.MessageBoxW(IntPtr.Zero, text, title, NativeMethods.MessageBoxYesNoWarningNoFirst) == NativeMethods.IdYes;
 
-    /// <summary>Opens a web page in the person's browser, as the person signed in, never with the setup's own rights (<see cref="ShellOpen"/>). For the tests, a stand-in.</summary>
-    internal Action<string> OpenPage { get; set; }
+    /// <summary>
+    /// Starts a program, or opens a web page or a Settings page, as the person signed in, never with the setup's own rights, and says what became of it
+    /// (<see cref="Sgc.Core.UnelevatedShell.Open"/>, which waits at most <see cref="Sgc.Core.UnelevatedShell.Wait"/>). For the tests, a stand-in.
+    /// </summary>
+    internal Func<string, Sgc.Core.ShellStartResult> OpenAsThePerson { get; set; } = target => Sgc.Core.UnelevatedShell.Open(target);
 
     /// <summary>Whether a file is there: whether the app's program is there to open once a job ends (<see cref="System.IO.File.Exists"/>). For the tests, a stand-in.</summary>
     internal Func<string, bool> ProgramThere { get; set; } = System.IO.File.Exists;
@@ -441,7 +443,7 @@ public sealed class SetupApplication : BootstrapperApplication
         try
         {
             SetupPage say = _facts.Words.FrameworkNeeded;
-            if (Ask(say.Headline + Environment.NewLine + Environment.NewLine + say.Line, _facts.AppName)) { OpenPage(FrameworkCheck.DownloadPage); }
+            if (Ask(say.Headline + Environment.NewLine + Environment.NewLine + say.Line, _facts.AppName)) { _ = Opened(FrameworkCheck.DownloadPage); }
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
@@ -675,28 +677,49 @@ public sealed class SetupApplication : BootstrapperApplication
                 _window?.Present(SetupScreens.For(SetupStep.Ready, _job, SetupRefusal.None, _facts.Words));
                 break;
             case SetupButton.Cancel: CancelOrClose(); break;
-            case SetupButton.Open:
-                OpenApp();
-                CloseWindow();
-                break;
-            case SetupButton.OpenAppsList:
-                OpenAppsList();
-                CloseWindow();
-                break;
-            case SetupButton.OpenWindowsUpdate:
-                ShellOpen.Start(WindowsUpdates.SettingsPage, TryLog);
-                CloseWindow();
-                break;
+            // the app that was just installed: the window's process is elevated when the setup .exe was started as administrator, so it is started as the person
+            // signed in (UnelevatedShell), never with the setup's rights
+            case SetupButton.Open: OpenThenClose(ProgramFile, _facts.AppName); break;
+            case SetupButton.OpenAppsList: OpenThenClose(AppsListPage, _facts.Words.SettingsName); break;
+            case SetupButton.OpenWindowsUpdate: OpenThenClose(WindowsUpdates.SettingsPage, _facts.Words.SettingsName); break;
             default: CloseWindow(); break;
         }
     }
 
     // Windows' Apps & features page (Microsoft Learn, "Launch the Windows Settings app": ms-settings:appsfeatures), where the earlier install is removed
-    private void OpenAppsList() => ShellOpen.Start("ms-settings:appsfeatures", TryLog);
+    private const string AppsListPage = "ms-settings:appsfeatures";
 
-    // the app that was just installed, started as the person signed in: the window's process is elevated when the setup .exe was started as administrator,
-    // so the start goes through the desktop's shell then (ShellOpen), never with the setup's rights
-    private void OpenApp() => ShellOpen.Start(ProgramFile, TryLog);
+    // Opens it off the window's thread, which keeps answering while the buttons wait, and closes the window only once it has started. When it could not be
+    // opened, or Windows had not answered in time, the window stays and says so, with Close: a window that closed would leave the person waiting for nothing
+    private void OpenThenClose(string target, string name)
+    {
+        if (_window is not { } window || _ui is not { } ui) { CloseWindow(); return; }
+        window.Waiting(true);
+        _ = Task.Run(() =>
+        {
+            Sgc.Core.ShellStartResult result = Opened(target);
+            _ = ui.BeginInvoke(() =>
+            {
+                if (_window is not { } w) { return; }   // closed while it waited
+                if (result.Started) { CloseWindow(); return; }
+                w.Present(SetupScreens.NotOpened(w.Screen, name, result.Outcome == Sgc.Core.ShellStartOutcome.TimedOut, _facts.Words));
+                w.Waiting(false);
+                Fault?.Invoke("not-opened");
+            });
+        });
+    }
+
+    // starts it as the person signed in, and writes what became of it in the log; never throws
+    private Sgc.Core.ShellStartResult Opened(string target)
+    {
+        Sgc.Core.ShellStartResult result;
+#pragma warning disable CA1031   // a stand-in that fails is a start that did not happen, never an exception on a thread nobody waits on
+        try { result = OpenAsThePerson(target); }
+        catch (Exception e) when (e is not OutOfMemoryException) { result = new(Sgc.Core.ShellStartOutcome.Refused, $"did not start {target}: {e.GetType().Name}: {e.Message}"); }
+#pragma warning restore CA1031
+        TryLog($"open as the person signed in: {result.Outcome}: {result.Detail}");
+        return result;
+    }
 
     // where the app's program is installed
     private string ProgramFile => System.IO.Path.Combine(engine.FormatString("[ProgramFiles64Folder]"), _facts.ProgramPath);

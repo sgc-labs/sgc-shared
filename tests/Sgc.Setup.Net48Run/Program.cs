@@ -87,6 +87,9 @@ internal static class Program
     /// ended the app's open copies before a package ran (the family's ender over a stand-in list: no process is touched), with <c>elsewhere</c> after it if
     /// once not at the app's program, or not exactly its one copy there
     /// (sgc-labs/PuddleJumper#147); <c>--cancel-before-package</c> presses Cancel while the files are made ready, just before the package would run.
+    /// <c>--open started|refused|no-desktop|no-answer|timed-out</c> has a stand-in start (nothing is started) give that outcome and presses Open, not Close, on the
+    /// last screen; the line then ends <c>stayed &lt;step&gt; &lt;primary&gt; &lt;secondary&gt; "&lt;line&gt;"</c>, the screen the window stayed on before Close was
+    /// pressed there, or <c>stayed none</c> when it closed.
     /// Questions count among the notices. The program ends only once the setup's window thread has ended too, so a run that leaves it going never ends:
     /// the test waits on that.
     /// </summary>
@@ -95,13 +98,13 @@ internal static class Program
     {
         if (args.Length < 4)
         {
-            Console.Error.WriteLine("Use: Sgc.Setup.Net48Run --setup <action> <display> installed|new [--fault <point>] [--end <point>] [--hold plan|apply] [--release <n|absent>] [--yes] [--plan-fails] [--notice-fails] [--press] [--cancel-then-go] [--cancel-on-checking] [--refuse-elevation] [--job-ends cancelled|failed] [--cancel-before-rollback] [--cancel-before-package] [--program-there] [--closes]");
+            Console.Error.WriteLine("Use: Sgc.Setup.Net48Run --setup <action> <display> installed|new [--fault <point>] [--end <point>] [--hold plan|apply] [--release <n|absent>] [--yes] [--plan-fails] [--notice-fails] [--press] [--cancel-then-go] [--cancel-on-checking] [--refuse-elevation] [--job-ends cancelled|failed] [--cancel-before-rollback] [--cancel-before-package] [--program-there] [--closes] [--open started|refused|no-desktop|no-answer|timed-out]");
             return 2;
         }
         LaunchAction action = (LaunchAction)Enum.Parse(typeof(LaunchAction), args[1]);
         Display display = (Display)Enum.Parse(typeof(Display), args[2]);
         bool installed = args[3] == "installed";
-        string? fault = null, end = null, held = null, release = null, jobEnds = null, last = null;
+        string? fault = null, end = null, held = null, release = null, jobEnds = null, last = null, open = null, stayed = null;
         bool yes = false, noticeFails = false, press = false, cancelThenGo = false, cancelOnChecking = false, planFails = false, refuseElevation = false, page = false, programThere = false, cancelBeforeRollback = false, closes = false, cancelBeforePackage = false;
         for (int i = 4; i < args.Length; i++)
         {
@@ -121,9 +124,10 @@ internal static class Program
             else if (args[i] == "--program-there") { programThere = true; }
             else if (args[i] == "--closes") { closes = true; }
             else if (args[i] == "--cancel-before-package") { cancelBeforePackage = true; }
+            else if (args[i] == "--open" && i + 1 < args.Length) { open = args[++i]; }
             else { Console.Error.WriteLine("Unknown: " + args[i]); return 2; }
         }
-        bool reads = jobEnds is not null || programThere;   // the last screen is read: its step and its primary button
+        bool reads = jobEnds is not null || programThere || open is not null;   // the last screen is read: its step and its primary button
         using StandInEngine engine = new(installed) { PlanFails = planFails, RefuseElevation = refuseElevation, JobEnds = jobEnds };
         using ManualResetEventSlim hold = new(false);
         if (held == "plan") { engine.PlanHold = hold; } else if (held == "apply") { engine.ApplyHold = hold; }   // Burn goes on once the session has ended
@@ -172,10 +176,19 @@ internal static class Program
             if (press && point == "ready") { setup.Press(SetupButton.Go); }   // the person says yes
             if ((refuseElevation || reads) && point == "done")
             {
-                page = true;   // the last screen is on show: the person reads it and closes it (never Open: that would start a program)
+                page = true;   // the last screen is on show: the person reads it and closes it, or with --open presses Open (a stand-in start: no program runs)
                 if (Application.Current.Windows.OfType<SetupWindow>().FirstOrDefault() is { } shown)
                 {
                     last = shown.Screen.Step + " " + shown.Screen.Primary + " \"" + shown.Screen.Page.Headline + "\"";
+                }
+                setup.Press(open is null ? SetupButton.Close : SetupButton.Open);
+            }
+            if (point == "not-opened")
+            {
+                // the window stayed, saying what could not be opened: the person reads it and closes it
+                if (Application.Current.Windows.OfType<SetupWindow>().FirstOrDefault() is { } shown)
+                {
+                    stayed = shown.Screen.Step + " " + shown.Screen.Primary + " " + shown.Screen.Secondary + " \"" + shown.Screen.Page.Line + "\"";
                 }
                 setup.Press(SetupButton.Close);
             }
@@ -198,7 +211,21 @@ internal static class Program
             if (noticeFails) { throw new InvalidOperationException("the question was made to fail"); }
             return yes;
         };
-        setup.OpenPage = page => opened = page;
+        // what was opened, and what became of it: started unless --open says otherwise (nothing is started either way)
+        Sgc.Core.ShellStartOutcome outcome = open switch
+        {
+            null or "started" => Sgc.Core.ShellStartOutcome.Started,
+            "refused" => Sgc.Core.ShellStartOutcome.Refused,
+            "no-desktop" => Sgc.Core.ShellStartOutcome.NoDesktopShell,
+            "no-answer" => Sgc.Core.ShellStartOutcome.NoAnswer,
+            "timed-out" => Sgc.Core.ShellStartOutcome.TimedOut,
+            _ => throw new ArgumentException("Unknown --open: " + open),
+        };
+        setup.OpenAsThePerson = target =>
+        {
+            opened = target;
+            return new Sgc.Core.ShellStartResult(outcome, "stand-in");
+        };
         // the app's program is there to open, or not: never this PC's own files (the stand-in's folders are not Windows')
         setup.ProgramThere = path => programThere && path.EndsWith(SampleSetup.Facts.ProgramPath, StringComparison.Ordinal);
         if (cancelBeforeRollback) { engine.BeforeRollback = () => setup.Press(SetupButton.Cancel); }   // the person's Cancel lands during the job, before Burn rolls back
@@ -220,14 +247,15 @@ internal static class Program
         burn.Start();
         bool quit = engine.WaitForQuit(TimeSpan.FromMinutes(1));
         string apply = engine.Refused ? "refused" : engine.AppliedWith is null ? "none" : "handle";
-        Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "quit {0} plan {1} apply {2} notices {3}{4}{5}{6}{7}{8}{9}{10}",
+        Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "quit {0} plan {1} apply {2} notices {3}{4}{5}{6}{7}{8}{9}{10}{11}",
             engine.QuitWith?.ToString(CultureInfo.InvariantCulture) ?? "none", engine.Planned?.ToString() ?? "none", apply, notices, engine.QuitUnderJob ? " under-job" : string.Empty,
             release is null ? string.Empty : begun ? " window" : " no-window",
             opened is null ? string.Empty : " opened " + opened,
             !refuseElevation ? string.Empty : page ? " page" : " no-page",
             !reads ? string.Empty : " last " + (last ?? "none"),
             !cancelBeforeRollback ? string.Empty : " rollback-cancel " + (engine.RollbackCancelled?.ToString() ?? "none"),
-            !closes ? string.Empty : " closes " + endCalls.ToString(CultureInfo.InvariantCulture) + (endCalls > 0 && !endedTheProgram ? " elsewhere" : string.Empty)));
+            !closes ? string.Empty : " closes " + endCalls.ToString(CultureInfo.InvariantCulture) + (endCalls > 0 && !endedTheProgram ? " elsewhere" : string.Empty),
+            open is null ? string.Empty : " stayed " + (stayed ?? "none")));
         lock (engine.Log) { foreach (string line in engine.Log) { Console.Error.WriteLine(line); } }
         return quit ? 0 : 3;
     }
@@ -269,7 +297,7 @@ internal static class Program
         }
         Application app = new() { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Sgc.Shell;component/Design/Brand.xaml") });
-        int drawn = 0, more = 0;
+        int drawn = 0, more = 0, notOpened = 0;
         using IDisposable still = MotionPreference.Force(still: true);   // every change lands at once, so what is drawn is the screen at rest
         foreach (BrandMode mode in new[] { BrandMode.Light, BrandMode.Dark, BrandMode.HighContrast })
         {
@@ -312,9 +340,15 @@ internal static class Program
             }
             Shoot(facts, mode, SetupStep.Ready, SetupJob.Install, SetupRefusal.None, folder, "-open", [1, 1.5], w => ((Disclosure)w.FindName("AMore")).IsExpanded = true);
             more++;
+            // what its button opens could not be opened, or had not opened when the setup stopped waiting: the window stays and says so (sgc-labs/PuddleJumper#183)
+            Shoot(facts, mode, SetupStep.Done, SetupJob.Install, SetupRefusal.None, folder, "-not-opened", [1, 1.5], w => NotOpened(w, facts, facts.AppName, false));
+            Shoot(facts, mode, SetupStep.Done, SetupJob.Install, SetupRefusal.None, folder, "-not-opened-yet", [1, 1.5], w => NotOpened(w, facts, facts.AppName, true));
+            Shoot(facts, mode, SetupStep.Refused, SetupJob.Install, SetupRefusal.WindowsUpdates, folder, "-not-opened", [1, 1.5], w => NotOpened(w, facts, facts.Words.SettingsName, false));
+            notOpened += 3;
         }
         Console.WriteLine("drew " + drawn.ToString(CultureInfo.InvariantCulture) + " screens");
         Console.WriteLine("drew " + more.ToString(CultureInfo.InvariantCulture) + " more at 225% text or with Learn more open");
+        Console.WriteLine("drew " + notOpened.ToString(CultureInfo.InvariantCulture) + " where what a button opens was not opened");
         return 0;
     }
 
@@ -349,6 +383,14 @@ internal static class Program
             w.MayClose = true;
             w.Close();
         }
+    }
+
+    // the screen the window stays on when what its button opens was not opened, as the setup shows it after the buttons waited
+    private static void NotOpened(SetupWindow w, SetupFacts facts, string name, bool timedOut)
+    {
+        w.Waiting(true);
+        w.Present(SetupScreens.NotOpened(w.Screen, name, timedOut, facts.Words));
+        w.Waiting(false);
     }
 
     // the screen is on show as it should be: the band, the statement, and its primary button with the page's words when it has one

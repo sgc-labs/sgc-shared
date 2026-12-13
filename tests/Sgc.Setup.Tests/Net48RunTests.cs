@@ -80,9 +80,14 @@ public sealed class Net48RunTests
             int screens = (SampleSetup.Screens.Count + SampleSetup.BegunScreens.Count + SampleSetup.RemovalScreens.Count + 4 + 4) * 3;   // and each job Windows refused its permission, and each needing a restart, in each set
             Assert.Contains($"drew {screens} screens", output, StringComparison.Ordinal);
             Assert.Contains("drew 9 more at 225% text or with Learn more open", output, StringComparison.Ordinal);   // in each set: Ready to install and to repair at 225% text, and Learn more open
-            Assert.Equal((screens * 2) + (3 * (2 + 2)), Directory.GetFiles(folder, "*.png").Length);   // each screen at 100% and 150%; the 225% ones at 100%; Learn more open at both
+            Assert.Contains("drew 9 where what a button opens was not opened", output, StringComparison.Ordinal);   // in each set: the app not opened, not opened yet, Settings not opened
+            // each screen at 100% and 150%; the 225% ones at 100%; Learn more open at both; the three not opened at both
+            Assert.Equal((screens * 2) + (3 * (2 + 2)) + (3 * 3 * 2), Directory.GetFiles(folder, "*.png").Length);
             foreach (string set in new[] { "light", "dark", "high-contrast" })
             {
+                Assert.True(File.Exists(Path.Combine(folder, $"setup-done-install-{set}-not-opened.png")));
+                Assert.True(File.Exists(Path.Combine(folder, $"setup-done-install-{set}-not-opened-yet-150.png")));
+                Assert.True(File.Exists(Path.Combine(folder, $"setup-refused-windowsupdates-{set}-not-opened-150.png")));
                 Assert.True(File.Exists(Path.Combine(folder, $"setup-ready-install-{set}-225.png")));
                 Assert.True(File.Exists(Path.Combine(folder, $"setup-ready-repair-{set}-225.png")));
                 Assert.True(File.Exists(Path.Combine(folder, $"setup-ready-install-{set}-open-150.png")));
@@ -216,6 +221,27 @@ public sealed class Net48RunTests
         (int code, string output, string errors) = await Run(TimeSpan.FromMinutes(2), ["--setup", .. how.Split(' ')]);
         Assert.True(code == 0, $"the setup did not quit ({code}): {output}{errors}");
         Assert.Equal(burnSaw, output.Trim());
+    }
+
+    /// <summary>
+    /// Open, on the last page, starts the app as the person signed in (sgc-labs/PuddleJumper#183; here a stand-in start, so nothing runs). The window closes
+    /// only once it has started. When it could not be, or Windows had not answered when the setup stopped waiting, the window stays on the same page and says
+    /// so, in words that stay true if the app opens afterwards, with only Close; the run ends as the job did, whatever became of the start.
+    /// </summary>
+    [Theory]
+    [InlineData("started", "stayed none")]
+    [InlineData("refused", "stayed Done Close None \"Sample App could not be opened.\"")]
+    [InlineData("no-desktop", "stayed Done Close None \"Sample App could not be opened.\"")]
+    [InlineData("no-answer", "stayed Done Close None \"Sample App could not be opened.\"")]
+    [InlineData("timed-out", "stayed Done Close None \"Sample App has not opened yet.\"")]
+    public async Task TheWindowClosesOnlyOnceTheAppHasStartedAndOtherwiseStaysAndSaysSo(string outcome, string stayed)
+    {
+        (int code, string output, string errors) = await Run(TimeSpan.FromMinutes(2), "--setup", "Install", "Full", "new", "--press", "--open", outcome);
+        Assert.True(code == 0, $"the setup did not quit ({code}): {output}{errors}");
+        string line = output.Trim();
+        Assert.StartsWith("quit 0 plan Install apply handle notices 0 opened ", line, StringComparison.Ordinal);
+        Assert.Contains(@"\" + SampleSetup.Facts.ProgramPath + " last Done Open ", line, StringComparison.Ordinal);   // the app's program, from the page that offered Open
+        Assert.EndsWith(" " + stayed, line, StringComparison.Ordinal);
     }
 
     /// <summary>

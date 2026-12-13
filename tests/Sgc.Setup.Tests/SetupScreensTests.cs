@@ -40,6 +40,9 @@ public sealed class SetupScreensTests
         LearnMoreButton = "learn more",
         CheckingStatus = "checking status",
         InstalledIn = "in {folder}",
+        NotOpened = "{name} not opened",
+        NotOpenedYet = "{name} not opened yet",
+        SettingsName = "settings",
     };
 
     private static Dictionary<SetupJob, SetupPage> Jobs(string name) => Enum.GetValues<SetupJob>().ToDictionary(j => j, j => Page($"{name} {j}"));
@@ -239,6 +242,35 @@ public sealed class SetupScreensTests
         SetupScreens.CheckMidJobWords(Words);
         InvalidOperationException e = Assert.Throws<InvalidOperationException>(() => SetupScreens.CheckMidJobWords(Words with { InstalledIn = "Installed" }));
         Assert.Contains(nameof(SetupWords.InstalledIn), e.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void WordsThatCannotSayWhatWasNotOpenedAreRefusedWhenTheSetupIsBuilt()
+    {
+        Assert.Contains(nameof(SetupWords.NotOpened), Assert.Throws<InvalidOperationException>(() => SetupScreens.CheckMidJobWords(Words with { NotOpened = "not opened" })).Message, StringComparison.Ordinal);
+        Assert.Contains(nameof(SetupWords.NotOpenedYet), Assert.Throws<InvalidOperationException>(() => SetupScreens.CheckMidJobWords(Words with { NotOpenedYet = null! })).Message, StringComparison.Ordinal);
+        Assert.Contains(nameof(SetupWords.SettingsName), Assert.Throws<InvalidOperationException>(() => SetupScreens.CheckMidJobWords(Words with { SettingsName = " " })).Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(SetupStep.Done, SetupJob.Install, SetupRefusal.None, false, "Sample not opened")]
+    [InlineData(SetupStep.Done, SetupJob.Repair, SetupRefusal.None, true, "Sample not opened yet")]
+    [InlineData(SetupStep.Refused, SetupJob.Install, SetupRefusal.WindowsUpdates, false, "settings not opened")]
+    [InlineData(SetupStep.Refused, SetupJob.Install, SetupRefusal.RemoveEarlier, true, "settings not opened yet")]
+    [InlineData(SetupStep.Failed, SetupJob.Update, SetupRefusal.None, false, "Sample not opened")]
+    public void WhatCouldNotBeOpenedKeepsThePageAndItsStateSaysSoAndOffersOnlyClose(SetupStep step, SetupJob job, SetupRefusal refusal, bool timedOut, string line)
+    {
+        SetupScreen before = SetupScreens.For(step, job, refusal, Words, 1603, begun: step == SetupStep.Failed, programThere: true, installFolder: @"C:\Program Files\Sample");
+        string name = refusal == SetupRefusal.None ? "Sample" : Words.SettingsName;
+        SetupScreen after = SetupScreens.NotOpened(before, name, timedOut, Words);
+        Assert.Equal(line, after.Page.Line);
+        Assert.Equal((SetupButton.Close, SetupButton.None, SetupButton.None), (after.Primary, after.Secondary, after.Danger));
+        // the job's result has not changed: the same step, state, statement, facts and Learn more
+        Assert.Equal((before.Step, before.Job, before.Level, before.Status, before.Page.Headline), (after.Step, after.Job, after.Level, after.Status, after.Page.Headline));
+        Assert.Equal(before.Page.Facts, after.Page.Facts);
+        Assert.Equal(before.Page.LearnMore, after.Page.LearnMore);
+        Assert.False(after.ShowsProgress);
+        Assert.Equal(Words.CloseButton, after.Label(after.Primary, Words));
     }
 
     [Fact]

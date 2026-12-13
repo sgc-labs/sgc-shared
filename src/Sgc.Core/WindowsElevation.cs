@@ -10,9 +10,7 @@
 // permission to convey the resulting work. Corresponding Source for a non-source form of
 // such a combination shall include the source code for the parts of those libraries used
 // as well as that of the covered work.
-using System.Runtime.InteropServices;
 using Microsoft.Win32;
-using Microsoft.Win32.SafeHandles;
 
 namespace Sgc.Core;
 
@@ -25,9 +23,7 @@ namespace Sgc.Core;
 /// </summary>
 public static class WindowsElevation
 {
-    private const int TokenElevationType = 18, TokenElevation = 20;
-    private const int TypeDefault = 1;   // 2 is a full token and 3 the limited half of an administrator's pair: both can approve for themselves
-    private const uint TokenQuery = 0x8;
+    private const int TypeDefault = ProcessToken.TypeDefault;   // 2 is a full token and 3 the limited half of an administrator's pair: both can approve for themselves
 
     /// <summary>
     /// False when the app's account is a standard account (no administrator rights to give: its token is neither elevated nor the limited half of an
@@ -66,45 +62,6 @@ public static class WindowsElevation
         }
     }
 
-    private static (int Type, bool Elevated)? ElevationOfThisProcess
-    {
-        get
-        {
-            if (!OpenProcessToken(GetCurrentProcess(), TokenQuery, out SafeAccessTokenHandle token)) { return null; }
-            using (token)
-            {
-                if (!QueryInt(token, TokenElevationType, out int type) || !QueryInt(token, TokenElevation, out int elevated)) { return null; }
-                return (type, elevated != 0);
-            }
-        }
-    }
-
-    private static bool QueryInt(SafeAccessTokenHandle token, int information, out int value)
-    {
-        IntPtr buffer = Marshal.AllocHGlobal(sizeof(int));
-        try
-        {
-            if (!GetTokenInformation(token, information, buffer, sizeof(int), out _)) { value = 0; return false; }
-            value = Marshal.ReadInt32(buffer);
-            return true;
-        }
-        finally
-        {
-            Marshal.FreeHGlobal(buffer);
-        }
-    }
-
-    [DllImport("kernel32.dll", ExactSpelling = true)]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    private static extern IntPtr GetCurrentProcess();
-
-    [DllImport("advapi32.dll", ExactSpelling = true, SetLastError = true)]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool OpenProcessToken(IntPtr process, uint access, out SafeAccessTokenHandle token);
-
-    [DllImport("advapi32.dll", ExactSpelling = true, SetLastError = true)]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool GetTokenInformation(SafeAccessTokenHandle token, int information, IntPtr buffer, int length, out int needed);
+    // the family's one reader of the token (ProcessToken), in the form the rule above takes
+    private static (int Type, bool Elevated)? ElevationOfThisProcess => ProcessToken.OfThisProcess() is { } token ? (token.ElevationType, token.Elevated) : null;
 }

@@ -30,16 +30,19 @@ public enum SetupButton
     /// <summary>Closes the window.</summary>
     Close,
 
-    /// <summary>Starts the app that was just installed, or that a job stopped part way may have closed, and closes the window.</summary>
+    /// <summary>
+    /// Starts the app that was just installed, or that a job stopped part way may have closed, as the person signed in, and closes the window once it has started;
+    /// when it could not, the window stays and says so (<see cref="SetupScreens.NotOpened"/>).
+    /// </summary>
     Open,
 
     /// <summary>Turns a Repair page into the Remove page, which asks first.</summary>
     AskRemove,
 
-    /// <summary>Opens Windows' list of installed apps, where an earlier install is removed (<see cref="SetupRefusal.RemoveEarlier"/>), and closes the window.</summary>
+    /// <summary>Opens Windows' list of installed apps, where an earlier install is removed (<see cref="SetupRefusal.RemoveEarlier"/>), and closes the window as <see cref="Open"/> does.</summary>
     OpenAppsList,
 
-    /// <summary>Opens Windows Update in Windows' Settings, where the updates the app needs are installed (<see cref="SetupRefusal.WindowsUpdates"/>), and closes the window.</summary>
+    /// <summary>Opens Windows Update in Windows' Settings, where the updates the app needs are installed (<see cref="SetupRefusal.WindowsUpdates"/>), and closes the window as <see cref="Open"/> does.</summary>
     OpenWindowsUpdate,
 }
 
@@ -108,7 +111,8 @@ public static class SetupScreens
     /// Refuses at once, when the setup is built, words that would fail on the window's thread later: the pages for an update or a repair stopped once Windows
     /// began changing the PC must exist for both jobs and have the words of the Open button as Primary, so a page is never missing, or drawn with a blank button,
     /// and <see cref="SetupWords.Blocked"/> and <see cref="SetupWords.RestartNeeded"/> must have a page for every job. <see cref="SetupWords.RemoveStoppedWithoutApp"/> must be given. <see cref="SetupWords.InstalledIn"/> must have <c>{folder}</c> in it, or the page would say
-    /// "Installed in" and no folder. <see cref="SetupWords.WindowsUpdates"/> must have the words of its Windows Update button as Primary.
+    /// "Installed in" and no folder. <see cref="SetupWords.NotOpened"/> and <see cref="SetupWords.NotOpenedYet"/> must have <c>{name}</c> in them, and
+    /// <see cref="SetupWords.SettingsName"/> must be given. <see cref="SetupWords.WindowsUpdates"/> must have the words of its Windows Update button as Primary.
     /// </summary>
     /// <param name="words">The app's words.</param>
     public static void CheckMidJobWords(SetupWords words)
@@ -137,7 +141,22 @@ public static class SetupScreens
         {
             throw new InvalidOperationException($"SetupWords.{nameof(SetupWords.InstalledIn)} needs {{folder}} where the folder goes.");
         }
+        CheckNameLine(nameof(SetupWords.NotOpened), words.NotOpened);
+        CheckNameLine(nameof(SetupWords.NotOpenedYet), words.NotOpenedYet);
+        if (string.IsNullOrWhiteSpace(words.SettingsName))
+        {
+            throw new InvalidOperationException($"SetupWords.{nameof(SetupWords.SettingsName)} is missing.");
+        }
         _ = WindowsUpdatesPage(words);
+    }
+
+    // a line that names what could not be opened: without {name} it would not say what
+    private static void CheckNameLine(string name, string? line)
+    {
+        if (line is null || line.IndexOf("{name}", StringComparison.Ordinal) < 0)
+        {
+            throw new InvalidOperationException($"SetupWords.{name} needs {{name}} where the name goes.");
+        }
     }
 
     private static void CheckMidJobPages(string name, IReadOnlyDictionary<SetupJob, SetupPage>? pages)
@@ -236,6 +255,31 @@ public static class SetupScreens
                 SetupButton.Close, SetupButton.None, RefusedStatus),
             _ => new(step, job, SummaryLevel.Problem, refusal == SetupRefusal.WindowsTooOld ? words.WindowsTooOld : words.NewerInstalled, false, SetupButton.Close,
                 SetupButton.None, SetupButton.None, RefusedStatus),
+        };
+    }
+
+    /// <summary>
+    /// The screen on show once its Open button, or a button that opens a page of Settings, could not open what it opens: the same page, with
+    /// <see cref="SetupWords.NotOpened"/> (or <see cref="SetupWords.NotOpenedYet"/> when Windows had not answered in time) in place of its line and only Close.
+    /// The state stays what it was: the job's result has not changed.
+    /// </summary>
+    /// <param name="screen">The screen on show.</param>
+    /// <param name="name">What could not be opened: the app's name, or <see cref="SetupWords.SettingsName"/>.</param>
+    /// <param name="timedOut">Windows had not answered in time, so it may still open.</param>
+    /// <param name="words">The app's words.</param>
+    public static SetupScreen NotOpened(SetupScreen screen, string name, bool timedOut, SetupWords words)
+    {
+        ArgumentNullException.ThrowIfNull(screen);
+        ArgumentNullException.ThrowIfNull(name);
+        ArgumentNullException.ThrowIfNull(words);
+        string line = (timedOut ? words.NotOpenedYet : words.NotOpened).Replace("{name}", name, StringComparison.Ordinal);
+        return screen with
+        {
+            Page = screen.Page with { Line = line },
+            ShowsProgress = false,
+            Primary = SetupButton.Close,
+            Secondary = SetupButton.None,
+            Danger = SetupButton.None,
         };
     }
 

@@ -34,6 +34,10 @@
     <!-- the one way the family ends a running copy of an installed app, by its exact path, which the setup uses before the app's package runs
          (sgc-labs/PuddleJumper#147); taken as source for the same reason -->
     <Compile Include="..\Sgc.Core\InstalledAppEnder.cs" Link="Core\InstalledAppEnder.cs" />
+    <!-- the one way the family starts a program or opens a page as the person signed in, never with the setup's administrator rights, and the one reader
+         of the token that decides it (sgc-labs/PuddleJumper#183); taken as source for the same reason -->
+    <Compile Include="..\Sgc.Core\UnelevatedShell.cs" Link="Core\UnelevatedShell.cs" />
+    <Compile Include="..\Sgc.Core\ProcessToken.cs" Link="Core\ProcessToken.cs" />
   </ItemGroup>
 
   <ItemGroup>
