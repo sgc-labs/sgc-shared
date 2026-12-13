@@ -2,6 +2,14 @@
 
 The family's design and architecture decisions, newest first. Each says what was decided, by whom, and why. A decision here is changed only by a newer one below the date it replaces.
 
+## 14 Dec 2026
+
+**The page for a job that needs a restart has Close only, an exception to "every fix is a button"** (developer's call; sgc-labs/sgc-shared#94). Its one fix is restarting the PC, and the setup window could offer it: WiX's own setup window has a Restart button, and Burn restarts the PC when the window asks it to. It is left out.
+- A restart ends every program on the PC, with whatever unsaved work is in them. When to do that is the person's choice, made where they already make it, in Windows' own Restart, not with a button pressed at the end of an installer they may have started from an app's own Remove button.
+- The page is rare by design. The setup window and each app's MSI end the app's open copies before its package runs (13 and 11 Dec, below), so Windows asks for a restart only when something else holds the app's files, and the installer test fails any job that needs one (12 Dec, below). A button that shuts the PC down would be the one path of the setup that no test in the virtual machines can follow.
+- The page says the job is not finished until the restart, never that it is done, and a passive run stays open on it, so the person is not left thinking otherwise. The exit code stays 3010; 1641 (the installer began a restart) is never given.
+- Considered and not taken: "Restart now" as the primary button with Close beside it. To be reconsidered only if the page is seen in use, with a VM run of Burn's restart first.
+
 ## 13 Dec 2026
 
 **The setup refuses a Windows older than build 14393 (Windows 10 1607), and a passive run stays open on a failure** (developer's call; sgc-labs/sgc-shared#89). .NET 11 lists 1607 as the oldest Windows 10 it runs on, so an app installed below it would never start; the refusal has its own page and exit code 1150, as missing updates do, and only a removal passes it. A passive run (an app's own "Remove" button, `/passive`) closed on every result but a cancel, which left a failed removal with no page; it now closes only when its job is done. Unattended runs use `/quiet`.
