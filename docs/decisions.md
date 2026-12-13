@@ -4,6 +4,11 @@ The family's design and architecture decisions, newest first. Each says what was
 
 ## 14 Dec 2026
 
+**Every setup screen says its state to a screen reader in the setup's own words, and a running job has the shape-less ring** (developer's call). The setup window's hero draws the states `SummaryLevel` has, so with no words of its own a screen reader was told an app's state ("Not helping right now") on a setup page, and a running job drew the shape of "paused".
+- `SetupScreens` gives each screen its status: Ready, In progress, Finished, Restart needed, Stopped, Not finished, Cannot continue, and each app's own word while checking.
+- A running job is drawn with the quiet shape-less ring that checking uses: the state is not known until the job ends. The progress bar and the step's words say what is happening.
+- A removal that stopped or failed when the app's program is not there has Close only, so its line comes from `SetupWords.RemoveStoppedWithoutApp` and does not send the person to open the app.
+
 **The page for a job that needs a restart has Close only, an exception to "every fix is a button"** (developer's call; sgc-labs/sgc-shared#94). Its one fix is restarting the PC, and the setup window could offer it: WiX's own setup window has a Restart button, and Burn restarts the PC when the window asks it to. It is left out.
 - A restart ends every program on the PC, with whatever unsaved work is in them. When to do that is the person's choice, made where they already make it, in Windows' own Restart, not with a button pressed at the end of an installer they may have started from an app's own Remove button.
 - The page is rare by design. The setup window and each app's MSI end the app's open copies before its package runs (13 and 11 Dec, below), so Windows asks for a restart only when something else holds the app's files, and the installer test fails any job that needs one (12 Dec, below). A button that shuts the PC down would be the one path of the setup that no test in the virtual machines can follow.

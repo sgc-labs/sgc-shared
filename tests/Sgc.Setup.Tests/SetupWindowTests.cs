@@ -14,6 +14,7 @@ using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -72,7 +73,10 @@ public sealed class SetupWindowTests
             Assert.Equal(SampleSetup.App, w.AHeader.Title);
             Assert.NotNull(w.AHeader.Mark);
             Assert.False(string.IsNullOrWhiteSpace(w.AHero.Headline));
-            Assert.Equal(step == SetupStep.Checking, w.AHero.Checking);   // the shape-less ring while it checks (DESIGN_SYSTEM.md section 12), a state's shape after
+            Assert.Equal(step is SetupStep.Checking or SetupStep.Working, w.AHero.Checking);   // the shape-less ring while it checks or works (DESIGN_SYSTEM.md section 12), a state's shape otherwise
+            // what a screen reader hears as the state is the setup's own words, never an app's "Working" or "Not helping right now"
+            Assert.False(string.IsNullOrWhiteSpace(w.AHero.Status));
+            Assert.Equal(w.AHero.Status, UIElementAutomationPeer.CreatePeerForElement(w.AHero).GetItemStatus());
             Size client = Looks.ClientSize(w);
             Button[] shown = [.. new[] { w.ADanger, w.ASecondary, w.APrimary }.Where(b => b.Visibility == Visibility.Visible)];
             Assert.NotEmpty(shown);
@@ -208,6 +212,23 @@ public sealed class SetupWindowTests
                 Rect box = Box(w, b);
                 Assert.True(box.Left >= 0 && box.Right <= client.Width + 0.5 && box.Bottom <= client.Height + 0.5, $"{step} {job}: \"{b.Content}\" is not inside the window");
             }
+        }
+        finally { w.MayClose = true; w.Close(); }
+    });
+
+    [Theory]
+    [InlineData(SetupStep.Cancelled)]
+    [InlineData(SetupStep.Failed)]
+    public void AStoppedOrFailedRemovalOffersToOpenTheAppBesideClose(SetupStep step) => Sta.Run(() =>
+    {
+        SetupWindow w = ShownBegun(step, SetupJob.Remove, programThere: true);
+        try
+        {
+            Assert.Equal("Open Sample App", w.APrimary.Content);
+            Assert.Equal(Visibility.Visible, w.ASecondary.Visibility);
+            Assert.Equal(Words.CloseButton, w.ASecondary.Content);
+            Assert.True(Box(w, w.APrimary).Left > Box(w, w.ASecondary).Right, $"{step}: Open is not to the right of Close");
+            Assert.True(Box(w, w.APrimary).Right <= Looks.ClientSize(w).Width + 0.5, $"{step}: Open is not inside the window");
         }
         finally { w.MayClose = true; w.Close(); }
     });
@@ -348,7 +369,7 @@ public sealed class SetupWindowTests
                     }
                     finally { w.MayClose = true; w.Close(); }
                 }
-                foreach ((SetupStep step, SetupJob job, bool there) in SampleSetup.BegunScreens)
+                foreach ((SetupStep step, SetupJob job, bool there) in SampleSetup.BegunScreens.Concat(SampleSetup.RemovalScreens))
                 {
                     SetupWindow w = ShownBegun(step, job, there);
                     try

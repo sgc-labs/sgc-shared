@@ -97,6 +97,12 @@ public sealed record SetupWords
     public required SetupPage RemoveCancelled { get; init; }
 
     /// <summary>
+    /// The line of a stopped or failed removal's page when the app's program is not there to open, in place of the page's own line: the page then has only Close,
+    /// so this must not send the person to open the app. Empty for no line.
+    /// </summary>
+    public required string RemoveStoppedWithoutApp { get; init; }
+
+    /// <summary>
     /// When Windows refused a job the administrator's permission it needs, before any package ran (<see cref="SetupFlow.PermissionBlocked"/>), keyed by every
     /// <see cref="SetupJob"/>. Nothing was changed, as the setup ran nothing. For a removal an app starts after its own removal steps, that holds only where
     /// those steps could not have run either, as with the family's elevated helper: it asks the same person's permission from the same Windows (the "runas"

@@ -285,7 +285,8 @@ internal static class Program
                 drawn++;
             }
             // an update or a repair stopped once Windows began changing the PC (sgc-labs/sgc-shared#72)
-            foreach ((SetupStep step, SetupJob job, bool there) in SampleSetup.BegunScreens)
+            // and a stopped or failed removal with the app there to open
+            foreach ((SetupStep step, SetupJob job, bool there) in SampleSetup.BegunScreens.Concat(SampleSetup.RemovalScreens))
             {
                 Shoot(facts, mode, step, job, SetupRefusal.None, folder, "", [1, 1.5], null, begun: true, programThere: there);
                 drawn++;

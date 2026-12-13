@@ -48,12 +48,15 @@ internal static class SampleSetup
         Done = Jobs(j => j == SetupJob.Remove ? Page("Sample App is removed", "Nothing it put on this PC is left.") : Page($"Sample App is {Past(j)}", "Open it to start.", primary: "Open Sample App")),
         // a job Windows finishes only with a restart: nothing to open yet, only Close
         RestartNeeded = Jobs(j => Page($"Restart this PC to finish the {Noun(j)}", j == SetupJob.Remove ? "" : "Then open Sample App.")),
-        Failed = Jobs(j => Page($"Sample App was not {Past(j)}", "Nothing on this PC was changed.", more: ["Windows stopped with error {code}."])),
+        Failed = Jobs(j => j == SetupJob.Remove
+            ? Page("Sample App was not removed", "Open it to check what it still does.", more: ["Windows stopped with error {code}."], primary: "Open Sample App")
+            : Page($"Sample App was not {Past(j)}", "Nothing on this PC was changed.", more: ["Windows stopped with error {code}."])),
         Cancelled = Page("Nothing was changed"),
         // once Windows began changing the PC, Sample App's installer may have closed it: these never say nothing was changed, and offer to open it again
         CancelledMidJob = Jobs(j => Page($"The {Noun(j)} was stopped", "Sample App may have been closed.", more: ["The version you had is still installed."], primary: "Open Sample App")),
         FailedMidJob = Jobs(j => Page($"Sample App was not {Past(j)}", "Sample App may have been closed.", more: ["Windows stopped with error {code}."], primary: "Open Sample App")),
-        RemoveCancelled = Page("Sample App was not removed", "Open it to check what it still does."),
+        RemoveCancelled = Page("Sample App was not removed", "Open it to check what it still does.", primary: "Open Sample App"),
+        RemoveStoppedWithoutApp = "It may have stopped working.",
         Blocked = Jobs(j => Page($"Sample App was not {Past(j)}", "Nothing on this PC was changed.", more: ["Windows did not give the permission it needs (error {code}). Ask an administrator of this PC."])),
         WindowFailed = Page("Sample App's setup could not open its window", "Nothing was changed."),
         FrameworkNeeded = Page("Sample App needs .NET Framework 4.8", "Open Microsoft's page to get it?"),
@@ -108,6 +111,13 @@ internal static class SampleSetup
         (SetupStep.Failed, SetupJob.Repair, true),
         (SetupStep.Cancelled, SetupJob.Update, false),
         (SetupStep.Failed, SetupJob.Repair, false),
+    ];
+
+    /// <summary>A stopped or failed removal with the app's program there to open (the plain screens of <see cref="Screens"/> are those without it).</summary>
+    public static IReadOnlyList<(SetupStep Step, SetupJob Job, bool ProgramThere)> RemovalScreens { get; } =
+    [
+        (SetupStep.Cancelled, SetupJob.Remove, true),
+        (SetupStep.Failed, SetupJob.Remove, true),
     ];
 
     /// <summary>A begun screen's name in the pictures: <c>setup-{step}-{job}-begun</c>, and <c>-open</c> after it when it offers to open the app.</summary>

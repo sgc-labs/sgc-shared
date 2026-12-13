@@ -54,13 +54,14 @@ public enum SetupButton
 /// <param name="Primary">The one primary button, rightmost.</param>
 /// <param name="Secondary">The button left of it (Cancel or Close), or none.</param>
 /// <param name="Danger">The quiet removal button at the left of the footer, or none.</param>
-/// <param name="Status">What a screen reader hears as the hero's state; empty for the level's own words.</param>
+/// <param name="Status">What a screen reader hears as the hero's state: every screen gives one, as the level's own words are about an app at work, not its setup.</param>
 public sealed record SetupScreen(SetupStep Step, SetupJob Job, SummaryLevel Level, SetupPage Page, bool ShowsProgress, SetupButton Primary, SetupButton Secondary, SetupButton Danger, string Status)
 {
     /// <summary>
-    /// While the setup looks at the PC the state is not known yet: the hero draws the shape-less ring and the words say "Checking" (DESIGN_SYSTEM.md section 12), whatever <see cref="Level"/> holds.
+    /// While the setup looks at the PC, and while a job runs, there is no state to show: the hero draws the shape-less ring, still (DESIGN_SYSTEM.md section 12),
+    /// whatever <see cref="Level"/> holds. A state's shape would say something untrue, as the waiting one means off or not started.
     /// </summary>
-    public bool Checking => Step == SetupStep.Checking;
+    public bool Checking => Step is SetupStep.Checking or SetupStep.Working;
 
     /// <summary>The words on a button.</summary>
     /// <param name="button">The button.</param>
@@ -82,10 +83,31 @@ public sealed record SetupScreen(SetupStep Step, SetupJob Job, SummaryLevel Leve
 /// <summary>Which screen the setup window shows, for every step of every job.</summary>
 public static class SetupScreens
 {
+    /// <summary>What a screen reader hears as the state of a page that offers a job.</summary>
+    public const string ReadyStatus = "Ready";
+
+    /// <summary>The state while a job runs.</summary>
+    public const string WorkingStatus = "In progress";
+
+    /// <summary>The state of a job that ended well.</summary>
+    public const string FinishedStatus = "Finished";
+
+    /// <summary>The state of a job that Windows finishes only with a restart.</summary>
+    public const string RestartStatus = "Restart needed";
+
+    /// <summary>The state of a job the person stopped.</summary>
+    public const string StoppedStatus = "Stopped";
+
+    /// <summary>The state of a job that failed, or that Windows refused its permission.</summary>
+    public const string NotFinishedStatus = "Not finished";
+
+    /// <summary>The state of a run the setup will not do on this PC.</summary>
+    public const string RefusedStatus = "Cannot continue";
+
     /// <summary>
     /// Refuses at once, when the setup is built, words that would fail on the window's thread later: the pages for an update or a repair stopped once Windows
     /// began changing the PC must exist for both jobs and have the words of the Open button as Primary, so a page is never missing, or drawn with a blank button,
-    /// and <see cref="SetupWords.Blocked"/> and <see cref="SetupWords.RestartNeeded"/> must have a page for every job. <see cref="SetupWords.InstalledIn"/> must have <c>{folder}</c> in it, or the page would say
+    /// and <see cref="SetupWords.Blocked"/> and <see cref="SetupWords.RestartNeeded"/> must have a page for every job. <see cref="SetupWords.RemoveStoppedWithoutApp"/> must be given. <see cref="SetupWords.InstalledIn"/> must have <c>{folder}</c> in it, or the page would say
     /// "Installed in" and no folder. <see cref="SetupWords.WindowsUpdates"/> must have the words of its Windows Update button as Primary.
     /// </summary>
     /// <param name="words">The app's words.</param>
@@ -106,6 +128,10 @@ public static class SetupScreens
             {
                 throw new InvalidOperationException($"SetupWords.{nameof(SetupWords.RestartNeeded)} has no page for {job}.");
             }
+        }
+        if (words.RemoveStoppedWithoutApp is null)
+        {
+            throw new InvalidOperationException($"SetupWords.{nameof(SetupWords.RemoveStoppedWithoutApp)} is missing.");
         }
         if (words.InstalledIn is null || words.InstalledIn.IndexOf("{folder}", StringComparison.Ordinal) < 0)
         {
@@ -139,7 +165,10 @@ public static class SetupScreens
     /// Whether Windows began changing the PC (a package began to run) before the run was cancelled or failed. Once it has, an update's or a repair's own
     /// installer may have closed the app, so their pages are <see cref="SetupWords.CancelledMidJob"/> and <see cref="SetupWords.FailedMidJob"/>.
     /// </param>
-    /// <param name="programThere">Whether the app's program is there to open, for those pages and for a stopped or failed removal's: with it they offer Open as the primary button, Close beside it.</param>
+    /// <param name="programThere">
+    /// Whether the app's program is there to open, for those pages and for a stopped or failed removal's: with it they offer Open as the primary button, Close beside it.
+    /// Without it a removal's page has only Close, and <see cref="SetupWords.RemoveStoppedWithoutApp"/> in place of its line, which asks for the app to be opened.
+    /// </param>
     /// <param name="installFolder">
     /// The folder the app is in, for <see cref="SetupStep.Done"/> after an install, an update or a repair: the page says it first among its facts, in
     /// <see cref="SetupWords.InstalledIn"/> (sgc-labs/PuddleJumper#160). Empty says nothing; nothing is said after a removal.
@@ -154,7 +183,7 @@ public static class SetupScreens
         ArgumentNullException.ThrowIfNull(words);
         if (step == SetupStep.Done && restartRequired)
         {
-            return new(step, job, SummaryLevel.Paused, words.RestartNeeded[job], false, SetupButton.Close, SetupButton.None, SetupButton.None, string.Empty);
+            return new(step, job, SummaryLevel.Paused, words.RestartNeeded[job], false, SetupButton.Close, SetupButton.None, SetupButton.None, RestartStatus);
         }
         // an update or a repair stopped once Windows began changing the PC: the app may have been closed, so the page says so and opens it again when it can
         // (sgc-labs/sgc-shared#72); an install closes no app of its own, and a removal leaves none to open
@@ -167,44 +196,46 @@ public static class SetupScreens
                 throw new InvalidOperationException($"SetupWords.{(failed ? nameof(SetupWords.FailedMidJob) : nameof(SetupWords.CancelledMidJob))}[{job}] needs the words of its Open button as Primary.");
             }
             return new(step, job, failed ? SummaryLevel.Problem : SummaryLevel.Paused, failed ? WithCode(page, errorCode) : page, false,
-                programThere ? SetupButton.Open : SetupButton.Close, programThere ? SetupButton.Close : SetupButton.None, SetupButton.None, string.Empty);
+                programThere ? SetupButton.Open : SetupButton.Close, programThere ? SetupButton.Close : SetupButton.None, SetupButton.None, failed ? NotFinishedStatus : StoppedStatus);
         }
-        // a stopped or failed removal leaves the app where it was, closed perhaps: its page opens it when the words give that button and the program is there
-        if (job == SetupJob.Remove && programThere && (step == SetupStep.Cancelled || step == SetupStep.Failed && (begun || errorCode != SetupFlow.PermissionBlocked)))
+        // a stopped or failed removal leaves the app where it was, closed perhaps: its page opens it when the words give that button and the program is there,
+        // and never asks for it to be opened when there is no button to do that with
+        if (job == SetupJob.Remove && (step == SetupStep.Cancelled || step == SetupStep.Failed && (begun || errorCode != SetupFlow.PermissionBlocked)))
         {
             bool failed = step == SetupStep.Failed;
             SetupPage page = failed ? words.Failed[job] : words.RemoveCancelled;
             if (page.Primary.Length > 0)
             {
+                if (!programThere) { page = page with { Line = words.RemoveStoppedWithoutApp }; }
                 return new(step, job, failed ? SummaryLevel.Problem : SummaryLevel.Paused, failed ? WithCode(page, errorCode) : page, false,
-                    SetupButton.Open, SetupButton.Close, SetupButton.None, string.Empty);
+                    programThere ? SetupButton.Open : SetupButton.Close, programThere ? SetupButton.Close : SetupButton.None, SetupButton.None, failed ? NotFinishedStatus : StoppedStatus);
             }
         }
         return step switch
         {
             SetupStep.Checking => new(step, job, SummaryLevel.Paused, words.Checking, false, SetupButton.None, SetupButton.Cancel, SetupButton.None, words.CheckingStatus),
             // removal is never the primary button (DESIGN_SYSTEM.md section 5): before a removal, Cancel is, and Remove sits beside it as the family's question window has it
-            SetupStep.Ready when job == SetupJob.Remove => new(step, job, SummaryLevel.Paused, words.Remove, false, SetupButton.Cancel, SetupButton.Go, SetupButton.None, string.Empty),
+            SetupStep.Ready when job == SetupJob.Remove => new(step, job, SummaryLevel.Paused, words.Remove, false, SetupButton.Cancel, SetupButton.Go, SetupButton.None, ReadyStatus),
             SetupStep.Ready => new(step, job, SummaryLevel.Paused, ReadyPage(job, words), false, SetupButton.Go, SetupButton.Cancel,
-                job == SetupJob.Repair ? SetupButton.AskRemove : SetupButton.None, string.Empty),
-            SetupStep.Working => new(step, job, SummaryLevel.Paused, words.Working[job], true, SetupButton.None, SetupButton.Cancel, SetupButton.None, string.Empty),
+                job == SetupJob.Repair ? SetupButton.AskRemove : SetupButton.None, ReadyStatus),
+            SetupStep.Working => new(step, job, SummaryLevel.Paused, words.Working[job], true, SetupButton.None, SetupButton.Cancel, SetupButton.None, WorkingStatus),
             // an app is opened after an install, an update or a repair; nothing is left to open after a removal
             SetupStep.Done => new(step, job, SummaryLevel.Good, DonePage(job, words, installFolder), false, job == SetupJob.Remove ? SetupButton.Close : SetupButton.Open,
-                job == SetupJob.Remove ? SetupButton.None : SetupButton.Close, SetupButton.None, string.Empty),
+                job == SetupJob.Remove ? SetupButton.None : SetupButton.Close, SetupButton.None, FinishedStatus),
             // a job Windows refused its permission before anything ran changed nothing, and says so: a restart would not help (sgc-labs/PuddleJumper#151, #155)
             SetupStep.Failed when !begun && errorCode == SetupFlow.PermissionBlocked =>
-                new(step, job, SummaryLevel.Problem, WithCode(words.Blocked[job], errorCode), false, SetupButton.Close, SetupButton.None, SetupButton.None, string.Empty),
-            SetupStep.Failed => new(step, job, SummaryLevel.Problem, WithCode(words.Failed[job], errorCode), false, SetupButton.Close, SetupButton.None, SetupButton.None, string.Empty),
+                new(step, job, SummaryLevel.Problem, WithCode(words.Blocked[job], errorCode), false, SetupButton.Close, SetupButton.None, SetupButton.None, NotFinishedStatus),
+            SetupStep.Failed => new(step, job, SummaryLevel.Problem, WithCode(words.Failed[job], errorCode), false, SetupButton.Close, SetupButton.None, SetupButton.None, NotFinishedStatus),
             // a removal stopped is not "nothing was changed": what the app's removal did before the setup started stays done
-            SetupStep.Cancelled => new(step, job, SummaryLevel.Paused, job == SetupJob.Remove ? words.RemoveCancelled : words.Cancelled, false, SetupButton.Close, SetupButton.None, SetupButton.None, string.Empty),
+            SetupStep.Cancelled => new(step, job, SummaryLevel.Paused, job == SetupJob.Remove ? words.RemoveCancelled : words.Cancelled, false, SetupButton.Close, SetupButton.None, SetupButton.None, StoppedStatus),
             // the fix is a button (DESIGN_SYSTEM.md section 11): the list where the earlier install is removed, with Close beside it
             SetupStep.Refused when refusal == SetupRefusal.RemoveEarlier => new(step, job, SummaryLevel.Problem, RemoveEarlierPage(words), false, SetupButton.OpenAppsList,
-                SetupButton.Close, SetupButton.None, string.Empty),
+                SetupButton.Close, SetupButton.None, RefusedStatus),
             // the same for missing updates: Windows Update, with Close beside it
             SetupStep.Refused when refusal == SetupRefusal.WindowsUpdates => new(step, job, SummaryLevel.Problem, WindowsUpdatesPage(words), false, SetupButton.OpenWindowsUpdate,
-                SetupButton.Close, SetupButton.None, string.Empty),
+                SetupButton.Close, SetupButton.None, RefusedStatus),
             _ => new(step, job, SummaryLevel.Problem, refusal == SetupRefusal.WindowsTooOld ? words.WindowsTooOld : words.NewerInstalled, false, SetupButton.Close,
-                SetupButton.None, SetupButton.None, string.Empty),
+                SetupButton.None, SetupButton.None, RefusedStatus),
         };
     }
 

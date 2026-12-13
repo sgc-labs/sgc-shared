@@ -25,6 +25,7 @@ public sealed class SetupScreensTests
         CancelledMidJob = Jobs("cancelled mid"),
         FailedMidJob = Jobs("failed mid"),
         RemoveCancelled = Page("remove cancelled"),
+        RemoveStoppedWithoutApp = "stopped without the app",
         Blocked = Jobs("blocked"),
         WindowFailed = Page("no window"),
         FrameworkNeeded = Page("no framework"),
@@ -53,10 +54,77 @@ public sealed class SetupScreensTests
         Assert.Equal("checking status", s.Status);
         Assert.Equal((SetupButton.None, SetupButton.Cancel, SetupButton.None), (s.Primary, s.Secondary, s.Danger));
         Assert.True(s.Checking);   // the hero draws the ring with no shape in it, whatever the level
-        foreach (SetupStep step in Enum.GetValues<SetupStep>().Where(x => x != SetupStep.Checking))
+    }
+
+    private static readonly bool[] NoYes = [false, true];
+    private static readonly int[] SomeCodes = [0, 1603, SetupFlow.PermissionBlocked];
+
+    /// <summary>
+    /// The shape-less ring is for the look at the PC and for a running job, where there is no state to show: the waiting shape means off or not started, which a job
+    /// under way is not.
+    /// </summary>
+    [Fact]
+    public void TheShapelessRingIsShownWhileCheckingAndWhileAJobRunsAndAtNoOtherStep()
+    {
+        foreach (SetupStep step in Enum.GetValues<SetupStep>())
         {
-            Assert.False(SetupScreens.For(step, SetupJob.Install, SetupRefusal.RemoveEarlier, Words, 1603).Checking);   // and only while checking
+            foreach (SetupJob job in AllJobs)
+            {
+                Assert.Equal(step is SetupStep.Checking or SetupStep.Working, SetupScreens.For(step, job, SetupRefusal.RemoveEarlier, Words, 1603).Checking);
+            }
         }
+    }
+
+    /// <summary>
+    /// A screen reader hears each screen's state in the setup's own words. A hero with none says the level's words, which are about an app at work ("Not helping
+    /// right now" over a finished job's question), so no screen may be without one.
+    /// </summary>
+    [Fact]
+    public void EveryScreenTellsAScreenReaderItsOwnState()
+    {
+        foreach (SetupStep step in Enum.GetValues<SetupStep>())
+        {
+            foreach (SetupJob job in AllJobs)
+            {
+                foreach (SetupRefusal refusal in Enum.GetValues<SetupRefusal>())
+                {
+                    foreach ((bool begun, bool there, bool restart, int code) in from begun in NoYes
+                             from there in NoYes
+                             from restart in NoYes
+                             from code in SomeCodes
+                             select (begun, there, restart, code))
+                    {
+                        string status = SetupScreens.For(step, job, refusal, Words, code, begun, there, restartRequired: restart).Status;
+                        Assert.False(string.IsNullOrWhiteSpace(status), $"{step} {job} {refusal} begun={begun} there={there} restart={restart} code={code}: no status");
+                    }
+                }
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(SetupStep.Ready, SetupScreens.ReadyStatus)]
+    [InlineData(SetupStep.Working, SetupScreens.WorkingStatus)]
+    [InlineData(SetupStep.Done, SetupScreens.FinishedStatus)]
+    [InlineData(SetupStep.Failed, SetupScreens.NotFinishedStatus)]
+    [InlineData(SetupStep.Cancelled, SetupScreens.StoppedStatus)]
+    public void TheStateSaidIsTheStepsOwn(SetupStep step, string status)
+    {
+        foreach (SetupJob job in AllJobs)
+        {
+            foreach (bool begun in new[] { false, true })
+            {
+                Assert.Equal(status, SetupScreens.For(step, job, SetupRefusal.None, Words, 1603, begun, programThere: true).Status);
+            }
+        }
+    }
+
+    [Fact]
+    public void ARefusalAndARestartSayTheirOwnState()
+    {
+        Assert.All(Enum.GetValues<SetupRefusal>().Where(r => r != SetupRefusal.None),
+            r => Assert.Equal(SetupScreens.RefusedStatus, SetupScreens.For(SetupStep.Refused, SetupJob.Install, r, Words).Status));
+        Assert.Equal(SetupScreens.RestartStatus, SetupScreens.For(SetupStep.Done, SetupJob.Install, SetupRefusal.None, Words, restartRequired: true).Status);
     }
 
     [Fact]
@@ -405,6 +473,47 @@ public sealed class SetupScreensTests
         Assert.Equal((SetupButton.Close, "blocked Remove"), (blocked.Primary, blocked.Page.Headline));
         SetupScreen silent = SetupScreens.For(SetupStep.Cancelled, SetupJob.Remove, SetupRefusal.None, Words with { RemoveCancelled = Page("x") with { Primary = string.Empty } }, programThere: true);
         Assert.Equal((SetupButton.Close, SetupButton.None), (silent.Primary, silent.Secondary));
+    }
+
+    /// <summary>With no program there, a removal's page has only Close, so its line is the one that does not ask for the app to be opened.</summary>
+    [Fact]
+    public void AStoppedOrFailedRemovalWithNoProgramThereDoesNotAskForTheAppToBeOpened()
+    {
+        foreach (bool begun in new[] { false, true })
+        {
+            foreach (SetupStep step in new[] { SetupStep.Cancelled, SetupStep.Failed })
+            {
+                SetupScreen gone = SetupScreens.For(step, SetupJob.Remove, SetupRefusal.None, Words, 1603, begun, programThere: false);
+                Assert.Equal("stopped without the app", gone.Page.Line);
+                Assert.Equal(step == SetupStep.Cancelled ? "remove cancelled" : "failed Remove", gone.Page.Headline);
+                Assert.Equal(step == SetupStep.Cancelled ? SetupScreens.StoppedStatus : SetupScreens.NotFinishedStatus, gone.Status);
+                SetupScreen there = SetupScreens.For(step, SetupJob.Remove, SetupRefusal.None, Words, 1603, begun, programThere: true);
+                Assert.NotEqual("stopped without the app", there.Page.Line);
+                if (step == SetupStep.Failed) { Assert.Equal(["failed Remove more, code 1603"], gone.Page.LearnMore); }   // its code is in Learn more either way
+            }
+        }
+    }
+
+    /// <summary>No screen with only Close asks, in its headline or line, for the app to be opened: there is no button for it.</summary>
+    [Fact]
+    public void NoSampleRemovalPageWithOnlyCloseAsksForTheAppToBeOpened()
+    {
+        foreach (SetupStep step in new[] { SetupStep.Cancelled, SetupStep.Failed })
+        {
+            foreach (bool there in new[] { false, true })
+            {
+                SetupScreen s = SetupScreens.For(step, SetupJob.Remove, SetupRefusal.None, SampleSetup.Words, 1603, begun: true, programThere: there);
+                Assert.Equal(there ? SetupButton.Open : SetupButton.Close, s.Primary);
+                Assert.Equal(there, s.Page.Line.StartsWith("Open ", StringComparison.Ordinal));
+            }
+        }
+    }
+
+    [Fact]
+    public void WordsWithoutTheLineForARemovalWithNoProgramAreRefused()
+    {
+        InvalidOperationException e = Assert.Throws<InvalidOperationException>(() => SetupScreens.CheckMidJobWords(Words with { RemoveStoppedWithoutApp = null! }));
+        Assert.Contains(nameof(SetupWords.RemoveStoppedWithoutApp), e.Message, StringComparison.Ordinal);
     }
 
     /// <summary>An install closes no app of its own and has none to open: its pages keep only Close.</summary>
