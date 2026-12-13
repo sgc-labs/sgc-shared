@@ -44,6 +44,9 @@ public sealed class ElevatedProgressModelTests
             { ElevatedLauncher.AdministratorProtection, true, ElevatedWhy.None },
             { ElevatedLauncher.NotProtected, true, ElevatedWhy.None },
             { ElevatedLauncher.NotProtectedButInstalled, true, ElevatedWhy.None },
+            { ElevatedLauncher.UnsupportedAccount, true, ElevatedWhy.None },
+            { ElevatedLauncher.RefusedAfterApproval, true, ElevatedWhy.None },
+            { ElevatedLauncher.DidNotStart, true, ElevatedWhy.None },
             { "It did not finish. Try again; " + ElevatedRunner.TroubleshootingAdvice, false, ElevatedWhy.None },   // ElevatedFlow.DidNotFinish (Sgc.Shell)
         };
         foreach (ElevatedWhy why in ElevatedReasons.All.Where(w => ElevatedProgressModel.Words(ElevatedReasons.Say(w)) > ElevatedProgressModel.MostWordsOnShow)) { all.Add(ElevatedReasons.Say(why), true, why); }
