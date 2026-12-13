@@ -467,12 +467,30 @@ try {
     }
     $r = Invoke-ReleaseGate @('-Stage', 'Bump')
     Assert ($r.Code -eq 1 -and $r.Out -match 'No release audit covers') 'with no release audit the gate refuses'
-    Save-GateRecord $g 'a-fail' @{ kind = 'audit'; commit = $g1; release = $true; clean = $true; verdict = 'FAIL' }
+    # a FAIL report as Invoke-AgyAudit.ps1 writes it: the runner's header, then agy's verdict and findings by severity
+    $failReport = Join-Path $g 'docs\audit\reports\a-fail.md'
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $failReport) | Out-Null
+    [IO.File]::WriteAllText($failReport, "# Audit of gate, 1 Jan 2026 00:00`n`n- Tool: agy`n- Folders:`n- gate at commit $($g1.Substring(0, 9)) (committed files only), in the folder gate`n`n---`n``FAIL```n`n## BLOCKER`n`n### 1. The window clips`n- **Category:** Visual Craft`n`n## MAJOR`n`n### 2. The wording is wrong`n- **Category:** Wording`n`n## MINOR`n`nNo findings`n")
+    $failHash = (Get-FileHash -LiteralPath $failReport -Algorithm SHA256).Hash.ToLowerInvariant()
+    Save-GateRecord $g 'a-fail' @{ kind = 'audit'; repo = 'gate'; commit = $g1; release = $true; clean = $true; verdict = 'FAIL'; reportSha256 = $failHash }
     $r = Invoke-ReleaseGate @('-Stage', 'Bump')
     Assert ($r.Code -eq 1 -and $r.Out -match 'says FAIL') 'an audit that says FAIL refuses'
-    [IO.File]::WriteAllText((Join-Path $g 'docs\audit\reports\a-fail.approved.md'), "The Product Owner signed off the disputed finding.`n")
+    $failApproval = Join-Path $g 'docs\audit\reports\a-fail.approved.md'
+    [IO.File]::WriteAllText($failApproval, "The Product Owner signed off the disputed finding.`n")
     $r = Invoke-ReleaseGate @('-Stage', 'Bump')
-    Assert ($r.Code -eq 0 -and $r.Out -match 'signed off') 'with the Product Owner''s sign-off beside the report it passes, and says so'
+    Assert ($r.Code -eq 1 -and $r.Out -match 'BLOCKER 1 \(The window clips\)' -and $r.Out -match 'MAJOR 2 \(The wording is wrong\)' -and $r.Out -match "Report SHA-256: $failHash" -and $r.Out -match 'Signed off: MAJOR 4') "a sign-off in words alone covers no finding: it refuses, lists the findings not signed off and shows the form: $($r.Out)"
+    [IO.File]::WriteAllText($failApproval, "The Product Owner accepts the wording.`n`nReport SHA-256: $failHash`nSigned off: MAJOR 2`n")
+    $r = Invoke-ReleaseGate @('-Stage', 'Bump')
+    Assert ($r.Code -eq 1 -and $r.Out -match 'Not signed off: BLOCKER 1 \(The window clips\)\.' -and $r.Out -notmatch 'Not signed off:[^.]*MAJOR 2') "a sign-off that names some findings covers only those: $($r.Out)"
+    [IO.File]::WriteAllText($failApproval, "The Product Owner accepts both.`n`nReport SHA-256: $failHash`nSigned off: BLOCKER 1`nSigned off: MAJOR 2`n")
+    $r = Invoke-ReleaseGate @('-Stage', 'Bump')
+    Assert ($r.Code -eq 0 -and $r.Out -match 'signed off' -and $r.Out -match 'BLOCKER 1, MAJOR 2') "with the Product Owner's sign-off naming every BLOCKER and MAJOR it passes, and says so: $($r.Out)"
+    $att = Join-Path $tmp 'gate-att.json'
+    $r = Invoke-ReleaseGate @('-Stage', 'Bump', '-AttestationFile', $att)
+    Assert ($r.Code -eq 0 -and (Get-Content -LiteralPath $att -Raw) -match '"verdict":"SIGNED-OFF"') 'a signed-off audit is attested as SIGNED-OFF'
+    [IO.File]::AppendAllText($failReport, "`nedited`n")
+    $r = Invoke-ReleaseGate @('-Stage', 'Bump')
+    Assert ($r.Code -eq 1 -and $r.Out -match 'changed since its record') "a report edited after its record was written refuses: $($r.Out)"
     Save-GateRecord $g 'b-minor' @{ kind = 'audit'; commit = $g1; release = $true; clean = $true; verdict = 'PASS WITH MINOR FIXES' }
     $r = Invoke-ReleaseGate @('-Stage', 'Bump')
     Assert ($r.Code -eq 1 -and $r.Out -match 'PASS WITH MINOR FIXES') 'the newest audit decides: PASS WITH MINOR FIXES without a sign-off refuses'

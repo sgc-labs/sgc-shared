@@ -6,7 +6,11 @@ The pre-release gate in code (AGENTS.md section 7): says whether a commit may ha
 
 .DESCRIPTION
 A commit passes when the newest release audit that covers it (made by tools/Invoke-AgyAudit.ps1 -Release) says PASS, or
-says PASS WITH MINOR FIXES or FAIL and the Product Owner's sign-off is recorded beside its report, as <report>.approved.md.
+says PASS WITH MINOR FIXES or FAIL and the Product Owner's sign-off recorded beside its report, as <report>.approved.md,
+names every BLOCKER and MAJOR in it. A sign-off covers only the findings it names, each on a line of its own beside the
+Product Owner's words ("Signed off: MAJOR 4"), and names the report by its SHA-256 ("Report SHA-256: <hex>"), which must
+also be the one in the audit record; tools/SgcAudit.psm1 (Test-AuditSignOff) reads the report and the sign-off and refuses
+anything it cannot read with certainty.
 An audit covers a commit when it was made on a clean tree at that commit, or at an earlier commit from which only version
 lines in the repository's version files have changed: so the audit comes before the version bump, and the bump needs no
 second audit.
@@ -56,7 +60,7 @@ $Installer = @($Installer | ForEach-Object { ([string]$_) -split ';' } | ForEach
 
 function Write-Refusal([string]$Why) {
     Write-Host "Release gate: REFUSED. $Why"
-    Write-Host 'The pre-release gate (AGENTS.md section 7): refresh the screenshots, run tools/Invoke-AgyAudit.ps1 -Repo <repo> -Release, fix every BLOCKER and MAJOR and audit again. A finding the Product Owner signs off is recorded in <report>.approved.md, in their words.'
+    Write-Host 'The pre-release gate (AGENTS.md section 7): refresh the screenshots, run tools/Invoke-AgyAudit.ps1 -Repo <repo> -Release, fix every BLOCKER and MAJOR and audit again. A finding the Product Owner signs off is recorded in <report>.approved.md, in their words, and named there on a line of its own (Signed off: MAJOR 4).'
     exit 1
 }
 function Write-Broken([string]$Why) { Write-Host "Release gate: could not be checked, so REFUSED. $Why"; exit 2 }
@@ -155,13 +159,25 @@ foreach ($r in $records) {
 }
 if (-not $audit) { Write-Refusal "No release audit covers $short (none made on a clean tree at it, or at an earlier commit that differs from it only in version lines)." }
 $reportName = Split-Path -Leaf ([string]$audit.report)
-$approval = ([string]$audit.report) -replace '\.md$', '.approved.md'
 if ($audit.verdict -eq 'PASS') {
     $auditSays = "the release audit $reportName says PASS"
-} elseif ($audit.verdict -in @('PASS WITH MINOR FIXES', 'FAIL') -and (Test-Path -LiteralPath $approval)) {
-    $auditSays = "the release audit $reportName says $($audit.verdict), signed off by the Product Owner in $(Split-Path -Leaf $approval)"
+} elseif ($audit.verdict -in @('PASS WITH MINOR FIXES', 'FAIL')) {
+    # the sign-off covers only the findings it names (tools/SgcAudit.psm1, the one reader of verdicts and sign-offs)
+    $auditModule = Join-Path $PSScriptRoot 'SgcAudit.psm1'
+    if (-not (Test-Path -LiteralPath $auditModule)) { Write-Broken "$auditModule is missing, so the sign-off cannot be checked." }
+    Import-Module $auditModule -Force
+    # fails closed: a sign-off the check cannot even read through is refused like a missing one
+    $signOff = try { Test-AuditSignOff $audit } catch { [pscustomobject]@{ Passed = $false; Problems = @("it could not be checked ($($_.Exception.Message))"); Unnamed = @(); Approval = ''; ReportSha256 = '' } }
+    if (-not $signOff.Passed) {
+        $approvalName = if ($signOff.Approval) { Split-Path -Leaf $signOff.Approval } else { '<report>.approved.md' }
+        $why = "The newest release audit covering $short says $($audit.verdict) ($($audit.report)), and the Product Owner's sign-off does not cover it: $(@($signOff.Problems) -join '; ')."
+        if (@($signOff.Unnamed).Count) { $why += " Not signed off: $(@($signOff.Unnamed) -join '; ')." }
+        $why += " A sign-off covers only the findings it names: in $approvalName, beside the Product Owner's words, each on a line of its own, 'Report SHA-256: $(if ($signOff.ReportSha256) { $signOff.ReportSha256 } else { '<the report file''s SHA-256>' })' once, and 'Signed off: MAJOR 4' for each BLOCKER and MAJOR they sign off (the severity and number the report heads it with)."
+        Write-Refusal $why
+    }
+    $auditSays = "the release audit $reportName says $($audit.verdict), signed off by the Product Owner in $(Split-Path -Leaf $signOff.Approval) finding by finding ($(if (@($signOff.Named).Count) { @($signOff.Named) -join ', ' } else { 'no BLOCKER or MAJOR in it' }))"
 } else {
-    Write-Refusal "The newest release audit covering $short says $($audit.verdict) ($($audit.report)), and no sign-off by the Product Owner is recorded beside it."
+    Write-Refusal "The newest release audit covering $short says $($audit.verdict) ($($audit.report)), which neither passes nor can be signed off."
 }
 
 if ($Stage -eq 'Release' -and $config.installer -eq $true) {

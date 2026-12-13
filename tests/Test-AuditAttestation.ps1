@@ -133,8 +133,9 @@ try {
         New-Item -ItemType Directory -Force -Path $dir | Out-Null
         $name = "audit-$verdict-" + $commit.Substring(0, 8)
         $report = Join-Path $dir "$name.md"
-        [IO.File]::WriteAllText($report, "report`n")
-        $rec = [ordered]@{ kind = 'audit'; release = $true; clean = $true; commit = $commit; time = '2026-01-01T00:00:00Z'; verdict = $verdict; report = $report }
+        # as Invoke-AgyAudit.ps1 writes it: the runner's header, then agy's verdict and findings by severity
+        [IO.File]::WriteAllText($report, "# Audit`n`n- Folders:`n- repo at commit $($commit.Substring(0, 9)) (committed files only), in the folder repo`n`n---`n$verdict`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`n### 1. A finding`n`n## MINOR`n`nNo findings`n")
+        $rec = [ordered]@{ kind = 'audit'; repo = 'repo'; release = $true; clean = $true; commit = $commit; time = '2026-01-01T00:00:00Z'; verdict = $verdict; report = $report; reportSha256 = (Get-FileHash -LiteralPath $report -Algorithm SHA256).Hash.ToLowerInvariant() }
         [IO.File]::WriteAllText((Join-Path $dir "$name.json"), ($rec | ConvertTo-Json))
         return $report
     }
@@ -173,8 +174,12 @@ try {
         Assert ($LASTEXITCODE -ne 0 -and -not (Test-Path -LiteralPath $att2)) "$($sh.Name): a failing audit without sign-off passes nothing and writes no attestation"
         [IO.File]::WriteAllText(($rep -replace '\.md$', '.approved.md'), "approved`n")
         [void](& $sh.Exe -NoProfile -ExecutionPolicy Bypass -File $gateScript -Repo $w2 -Stage Release -Commit $A2 -AttestationFile $att2 2>&1)
+        Assert ($LASTEXITCODE -ne 0 -and -not (Test-Path -LiteralPath $att2)) "$($sh.Name): a sign-off that names no finding passes nothing and writes no attestation"
+        $repHash = (Get-FileHash -LiteralPath $rep -Algorithm SHA256).Hash.ToLowerInvariant()
+        [IO.File]::WriteAllText(($rep -replace '\.md$', '.approved.md'), "approved`n`nReport SHA-256: $repHash`nSigned off: MAJOR 1`n")
+        [void](& $sh.Exe -NoProfile -ExecutionPolicy Bypass -File $gateScript -Repo $w2 -Stage Release -Commit $A2 -AttestationFile $att2 2>&1)
         $j2 = if (Test-Path -LiteralPath $att2) { Get-Content -LiteralPath $att2 -Raw | ConvertFrom-Json } else { $null }
-        Assert ($LASTEXITCODE -eq 0 -and $j2 -and $j2.verdict -eq 'SIGNED-OFF') "$($sh.Name): a signed-off failing audit is attested as SIGNED-OFF"
+        Assert ($LASTEXITCODE -eq 0 -and $j2 -and $j2.verdict -eq 'SIGNED-OFF') "$($sh.Name): a failing audit whose sign-off names every BLOCKER and MAJOR is attested as SIGNED-OFF"
 
         # the starter
         New-Remote $w

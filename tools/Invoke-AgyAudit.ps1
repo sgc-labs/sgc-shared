@@ -42,7 +42,8 @@ three release audits run between two releases (the first and two fix-and-audit-a
 -OwnerApprovedExtraCycle, given only on the Product Owner's word.
 
 Every finished run also writes <report>.json beside the report: the commit, whether the tree was clean, whether it was a
-release audit, and the verdict.
+release audit, the verdict (read by tools/SgcAudit.psm1, as the gate reads it) and the report's SHA-256 (reportSha256),
+which a sign-off of the report names.
 
 .EXAMPLE
 pwsh -File lib/sgc-shared/tools/Invoke-AgyAudit.ps1 -Repo . -Base origin/main -AddDir lib/sgc-shared
@@ -238,12 +239,14 @@ try {
     Write-Host "Verdict: $verdict"
     if ($code -ne 0) { exit 2 }
     # the record the release gate reads (tools/Test-ReleaseGate.ps1): only for a finished run
-    $word = 'UNKNOWN'
-    foreach ($line in @($body -split "`n" | Where-Object { $_.Trim() } | Select-Object -First 5)) { if ($line -match '\b(PASS WITH MINOR FIXES|PASS|FAIL)\b') { $word = $Matches[1]; break } }
+    # the verdict, read as the gate reads it (tools/SgcAudit.psm1); the report's SHA-256 binds a sign-off to this very report
+    Import-Module (Join-Path $PSScriptRoot 'SgcAudit.psm1') -Force
+    $word = Get-AuditVerdict $body
     $stillClean = $isClean -and ((git -C $repoPath rev-parse HEAD).Trim() -eq $repoHead)
     $record = [ordered]@{
         kind = 'audit'; repo = $repoName; commit = $repoHead; clean = $stillClean; release = [bool]$Release
         mode = $(if ($Baseline) { 'baseline' } else { "diff from $Base" }); verdict = $word; report = $report
+        reportSha256 = (Get-FileHash -LiteralPath $report -Algorithm SHA256).Hash.ToLowerInvariant()
         time = (Get-Date).ToString('o'); screenshots = $images.Count; mounted = @($commits)
     }
     Set-Content -LiteralPath ($report -replace '\.md$', '.json') -Value ($record | ConvertTo-Json -Depth 4) -Encoding utf8NoBOM
