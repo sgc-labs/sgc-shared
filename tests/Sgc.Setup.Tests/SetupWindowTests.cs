@@ -91,7 +91,7 @@ public sealed class SetupWindowTests
                 Assert.True(Math.Abs(((more.Left + more.Right) / 2) - middle) <= 1, $"{step} {job}: Learn more is not centred under the statement ({more}, middle {middle})");
             }
             Assert.Equal(TextAlignment.Center, w.AStep.TextAlignment);
-            foreach (TextBlock fact in Looks.Walk(w.AFacts).OfType<TextBlock>()) { Assert.Equal(TextAlignment.Center, fact.TextAlignment); }
+            foreach (TextBlock fact in Tree.Descendants<TextBlock>(w.AFacts)) { Assert.Equal(TextAlignment.Center, fact.TextAlignment); }
             // a screen with something to decide or open has its one primary button, rightmost; while it checks or works there is only Cancel
             bool decides = step is not (SetupStep.Checking or SetupStep.Working);
             Assert.Equal(decides ? Visibility.Visible : Visibility.Collapsed, w.APrimary.Visibility);
@@ -99,6 +99,65 @@ public sealed class SetupWindowTests
             Assert.Equal(shown.Max(b => Box(w, b).Right), Box(w, rightmost).Right);
         }
         finally { w.MayClose = true; w.Close(); }
+    });
+
+    [Theory]
+    [InlineData(SetupJob.Install)]
+    [InlineData(SetupJob.Update)]
+    [InlineData(SetupJob.Repair)]
+    [InlineData(SetupJob.Remove)]
+    public void TheButtonThatStartsAJobSaysWhatComesNextAndAnEllipsisIsNotSpoken(SetupJob job) => Sta.Run(() =>
+    {
+        SetupWindow w = Shown(SetupStep.Ready, job, SetupRefusal.None);
+        try
+        {
+            // removal is never the primary button: on its question Remove sits beside Cancel
+            Button go = job == SetupJob.Remove ? w.ASecondary : w.APrimary;
+            Assert.Equal(Words.GoHelp, AutomationProperties.GetHelpText(go));
+            foreach (Button other in new[] { w.APrimary, w.ASecondary, w.ADanger }.Where(b => b != go)) { Assert.Equal(string.Empty, AutomationProperties.GetHelpText(other)); }
+            if (w.ADanger.Visibility == Visibility.Visible)
+            {
+                // "Remove Sample App…" on the page, "Remove Sample App" to a screen reader
+                Assert.Equal(Words.RemoveButton, w.ADanger.Content);
+                Assert.Equal("Remove Sample App", AutomationProperties.GetName(w.ADanger));
+            }
+        }
+        finally { w.MayClose = true; w.Close(); }
+    });
+
+    [Theory]
+    [InlineData("Remove Sample App…", "Remove Sample App")]
+    [InlineData("Remove Sample App...", "Remove Sample App")]
+    [InlineData("Remove Sample App …", "Remove Sample App")]
+    [InlineData("Install", "Install")]
+    [InlineData("Wait… then go", "Wait… then go")]
+    public void ASpokenNameLeavesOutOnlyATrailingEllipsis(string label, string spoken) => Assert.Equal(spoken, SetupWindow.SpokenName(label));
+
+    [Theory]
+    [InlineData(SetupJob.Install)]
+    [InlineData(SetupJob.Update)]
+    [InlineData(SetupJob.Repair)]
+    public void AFinishedJobsFactsAreQuieterThanItsLineAndAnInstallsConsentFactsAreNot(SetupJob job) => Sta.Run(() =>
+    {
+        SetupWindow done = Shown(SetupStep.Done, job, SetupRefusal.None);
+        Style secondary = (Style)done.FindResource("Brand.Style.Text.Secondary");
+        try
+        {
+            TextBlock[] facts = [.. Tree.Descendants<TextBlock>(done.AFacts)];
+            Assert.NotEmpty(facts);   // where the app is
+            Assert.All(facts, f => Assert.Same(secondary, f.Style));
+        }
+        finally { done.MayClose = true; done.Close(); }
+        if (job != SetupJob.Install) { return; }
+        SetupWindow ready = Shown(SetupStep.Ready, job, SetupRefusal.None);
+        Style body = (Style)ready.FindResource("Brand.Style.Text.Body");   // each window has the family's styles of its own
+        try
+        {
+            TextBlock[] facts = [.. Tree.Descendants<TextBlock>(ready.AFacts)];
+            Assert.NotEmpty(facts);
+            Assert.All(facts, f => Assert.Same(body, f.Style));
+        }
+        finally { ready.MayClose = true; ready.Close(); }
     });
 
     /// <summary>An update or a repair cancelled or failed once Windows began changing the PC, with the app's program there to open and without it (sgc-labs/sgc-shared#72).</summary>

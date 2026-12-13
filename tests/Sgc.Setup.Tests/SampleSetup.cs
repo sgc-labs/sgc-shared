@@ -66,6 +66,7 @@ internal static class SampleSetup
         CloseButton = "Close",
         RemoveButton = "Remove Sample App…",
         LearnMoreButton = "Learn more",
+        GoHelp = "Windows asks for your permission next.",
         CheckingStatus = "Checking…",
         InstalledIn = "Installed in {folder}",
     };

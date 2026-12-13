@@ -150,6 +150,12 @@ public sealed record SetupWords
     /// <summary>The words of the "Learn more" button.</summary>
     public required string LearnMoreButton { get; init; }
 
+    /// <summary>
+    /// What a screen reader hears after the name of the button that starts a job (Install, Update, Repair, Remove), such as that Windows asks for permission next; empty for
+    /// nothing more than the name.
+    /// </summary>
+    public string GoHelp { get; init; } = string.Empty;
+
     /// <summary>What a screen reader hears as the window's state while it checks.</summary>
     public required string CheckingStatus { get; init; }
 

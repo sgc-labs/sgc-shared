@@ -80,6 +80,7 @@ public sealed partial class SetupWindow : Window
         AHero.Headline = screen.Page.Headline;
         AHero.Line = screen.ShowsProgress ? string.Empty : screen.Page.Line;   // while a job runs its line is the step under the bar
         AHero.Status = screen.Status;
+        AFacts.ItemTemplate = (DataTemplate)FindResource(screen.Step == SetupStep.Done ? "ADoneFact" : "AFact");
         AFacts.ItemsSource = screen.Page.Facts;
         AFacts.Visibility = screen.Page.Facts.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         AWorking.Visibility = screen.ShowsProgress ? Visibility.Visible : Visibility.Collapsed;
@@ -117,9 +118,23 @@ public sealed partial class SetupWindow : Window
     private static void Dress(Button button, SetupButton what, SetupScreen screen, SetupWords words)
     {
         button.Visibility = what == SetupButton.None ? Visibility.Collapsed : Visibility.Visible;
-        button.Content = screen.Label(what, words);
-        AutomationProperties.SetName(button, screen.Label(what, words));
+        string label = screen.Label(what, words);
+        button.Content = label;
+        AutomationProperties.SetName(button, SpokenName(label));   // the ellipsis is for the eye: a screen reader says the words
+        AutomationProperties.SetHelpText(button, what == SetupButton.Go ? words.GoHelp : string.Empty);
         button.IsCancel = what is SetupButton.Cancel or SetupButton.Close;   // Esc is always the safe way out, whichever button carries it
+    }
+
+    /// <summary>A button's words without a trailing ellipsis ("…" or "..."), as its name for a screen reader.</summary>
+    /// <param name="label">The words on the button.</param>
+    internal static string SpokenName(string label)
+    {
+        string name = label.TrimEnd();
+        foreach (string dots in new[] { "…", "..." })
+        {
+            if (name.EndsWith(dots, StringComparison.Ordinal)) { return name.Substring(0, name.Length - dots.Length).TrimEnd(); }
+        }
+        return name;
     }
 
     // the keyboard starts on the safe choice (DESIGN_SYSTEM.md section 12): on Cancel before a removal (the primary button there), on the statement before

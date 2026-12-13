@@ -23,6 +23,14 @@
         Width="520" SizeToContent="Height" MinWidth="400" MinHeight="300"
         Style="{DynamicResource Brand.Style.Window}"
         WindowStartupLocation="CenterScreen" ResizeMode="CanMinimize">
+    <Window.Resources>
+        <DataTemplate x:Key="AFact">
+            <TextBlock Text="{Binding}" Style="{DynamicResource Brand.Style.Text.Body}" TextWrapping="Wrap" TextAlignment="Center" Margin="0,0,0,8" />
+        </DataTemplate>
+        <DataTemplate x:Key="ADoneFact">
+            <TextBlock Text="{Binding}" Style="{DynamicResource Brand.Style.Text.Secondary}" TextWrapping="Wrap" TextAlignment="Center" Margin="0,0,0,8" />
+        </DataTemplate>
+    </Window.Resources>
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -36,14 +44,9 @@
             <StackPanel Margin="28,24,28,16">
                 <d:StatusHero x:Name="AHero" Style="{DynamicResource Brand.Style.Hero}" Focusable="True" KeyboardNavigation.IsTabStop="False"
                               FocusVisualStyle="{DynamicResource Brand.Style.FocusVisual}" d:Heading.Level="2" />
-                <!-- the facts that stay on show (an install's consent facts), one short line each, centred under the centred statement as everything on the page is (the main window, issue sgc-labs/PuddleJumper#119) -->
-                <ItemsControl x:Name="AFacts" Margin="0,16,0,0" Focusable="False">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <TextBlock Text="{Binding}" Style="{DynamicResource Brand.Style.Text.Body}" TextWrapping="Wrap" TextAlignment="Center" Margin="0,0,0,8" />
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
+                <!-- the facts that stay on show, one short line each, centred under the centred statement as everything on the page is (the main window, issue sgc-labs/PuddleJumper#119):
+                     an install's consent facts in Body, a finished job's (where the app is) in Secondary, quieter than the line above them -->
+                <ItemsControl x:Name="AFacts" Margin="0,16,0,0" Focusable="False" ItemTemplate="{StaticResource AFact}" />
                 <!-- while a job runs: the hairline bar and the step under it -->
                 <StackPanel x:Name="AWorking" Margin="0,8,0,0" Visibility="Collapsed">
                     <ProgressBar x:Name="ABar" Style="{DynamicResource Brand.Style.ProgressBar}" Minimum="0" Maximum="100" />
