@@ -46,6 +46,8 @@ internal static class SampleSetup
         Remove = Page("Remove Sample App?", "Everything it put on this PC goes too.", primary: "Remove"),
         Working = Jobs(j => Page($"{Verb(j)} Sample App", $"{Verb(j)} files")),
         Done = Jobs(j => j == SetupJob.Remove ? Page("Sample App is removed", "Nothing it put on this PC is left.") : Page($"Sample App is {Past(j)}", "Open it to start.", primary: "Open Sample App")),
+        // a job Windows finishes only with a restart: nothing to open yet, only Close
+        RestartNeeded = Jobs(j => Page($"Restart this PC to finish the {Noun(j)}", j == SetupJob.Remove ? "" : "Then open Sample App.")),
         Failed = Jobs(j => Page($"Sample App was not {Past(j)}", "Nothing on this PC was changed.", more: ["Windows stopped with error {code}."])),
         Cancelled = Page("Nothing was changed"),
         // once Windows began changing the PC, Sample App's installer may have closed it: these never say nothing was changed, and offer to open it again

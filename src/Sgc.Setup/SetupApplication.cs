@@ -639,8 +639,9 @@ public sealed class SetupApplication : BootstrapperApplication
             if (!kept) { _exit = cancelled ? SetupFlow.Cancelled : SetupFlow.ExitCodeFor(status, restartRequired); }
             // a passive run shows its progress and closes itself when its job is done. It stays open on what did not go as asked: a cancel (someone pressed
             // Cancel or said no to Windows' permission prompt, Burn's ERROR_INSTALL_USEREXIT, so someone is there) and a failure, which a window that just
-            // closed would leave the person taking for done: an app that starts its own removal passive would end with no word that it is still installed
-            close = kept || _quiet || _passive && !cancelled && status >= 0 || _noScreens || _windowFailed || _window is null || !_started && status >= 0;
+            // closed would leave the person taking for done: an app that starts its own removal passive would end with no word that it is still installed.
+            // It stays open too on a job that needs a restart to finish (SetupFlow.PassiveCloses)
+            close = kept || _quiet || _passive && SetupFlow.PassiveCloses(cancelled, status, restartRequired) || _noScreens || _windowFailed || _window is null || !_started && status >= 0;
         }
         TryLog($"finished: status 0x{status:X8}, restart {restartRequired}, cancelled {cancelled}");
         // what an earlier Velopack release left in the person's own profile, once a job has changed the PC as asked (never as SYSTEM or elevated: VelopackLeftovers)
@@ -658,7 +659,7 @@ public sealed class SetupApplication : BootstrapperApplication
         string installFolder = step == SetupStep.Done && job != SetupJob.Remove ? InstallFolder : string.Empty;
         OnWindow(w =>
         {
-            w.Present(SetupScreens.For(step, job, SetupRefusal.None, _facts.Words, exit, begun, programThere, installFolder));
+            w.Present(SetupScreens.For(step, job, SetupRefusal.None, _facts.Words, exit, begun, programThere, installFolder, restartRequired));
             Fault?.Invoke("done");
         });
     }

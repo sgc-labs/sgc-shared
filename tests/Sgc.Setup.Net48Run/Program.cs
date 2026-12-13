@@ -296,6 +296,12 @@ internal static class Program
                 Shoot(facts, mode, SetupStep.Failed, job, SetupRefusal.None, folder, "-blocked", [1, 1.5], null, code: SetupFlow.PermissionBlocked);
                 drawn++;
             }
+            // a job that needs a restart to finish
+            foreach (SetupJob job in new[] { SetupJob.Install, SetupJob.Update, SetupJob.Repair, SetupJob.Remove })
+            {
+                Shoot(facts, mode, SetupStep.Done, job, SetupRefusal.None, folder, "-restart", [1, 1.5], null, code: SetupFlow.RestartRequired, restartRequired: true);
+                drawn++;
+            }
             // the biggest text Windows offers, on the screens with the most words; and Learn more open, what it says on show
             foreach (SetupJob job in new[] { SetupJob.Install, SetupJob.Repair })
             {
@@ -313,14 +319,14 @@ internal static class Program
 
     // one screen in one set, checked, and drawn at each display scale
     private static void Shoot(SetupFacts facts, BrandMode mode, SetupStep step, SetupJob job, SetupRefusal refusal, string? folder, string kind, double[] scales, Action<SetupWindow>? change,
-        bool begun = false, bool programThere = false, int code = 1603)
+        bool begun = false, bool programThere = false, int code = 1603, bool restartRequired = false)
     {
         SetupWindow w = new(facts) { ShowInTaskbar = false, ShowActivated = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -32000, Top = -32000 };
         try
         {
             // the page after an install, an update or a repair says where the app is: the folder in the usual Program Files folder, as most PCs have it
             string installFolder = step == SetupStep.Done && job != SetupJob.Remove ? facts.InstallFolderIn(@"C:\Program Files\") : "";
-            w.Present(SetupScreens.For(step, job, refusal, facts.Words, code, begun, programThere, installFolder));
+            w.Present(SetupScreens.For(step, job, refusal, facts.Words, code, begun, programThere, installFolder, restartRequired));
             if (step == SetupStep.Working) { w.Progress(40); w.Step(facts.Words.Working[job].Line); }
             w.Show();
             change?.Invoke(w);

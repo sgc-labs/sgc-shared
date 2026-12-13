@@ -208,6 +208,15 @@ public static class SetupFlow
     }
 
     /// <summary>
+    /// Whether a passive run's window closes by itself at the end: only when the job was done as asked. It stays open on a cancel, a failure, and a job that
+    /// needs a restart to finish (its page asks for the restart), each of which a window that just closed would leave the person taking for done.
+    /// </summary>
+    /// <param name="cancelled">The run was cancelled.</param>
+    /// <param name="status">The HRESULT Burn gave the end of the run.</param>
+    /// <param name="restartRequired">Burn says Windows needs a restart to finish.</param>
+    public static bool PassiveCloses(bool cancelled, int status, bool restartRequired) => !cancelled && status >= 0 && !restartRequired;
+
+    /// <summary>
     /// What the window answers when Windows Installer says that files it must replace or remove are in use. Burn hands the answer to Windows Installer as it is
     /// (WiX v7.0.1, <c>apply.cpp</c>, <c>MsiExecuteMessageHandler</c>). The window closes nothing and asks nothing: the app's MSI closes its own app itself, with
     /// WiX's <c>util:CloseApplication</c>, in every session and in every kind of run, quiet and as the system included, after this message (sent at

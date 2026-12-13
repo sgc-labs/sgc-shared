@@ -85,7 +85,7 @@ public static class SetupScreens
     /// <summary>
     /// Refuses at once, when the setup is built, words that would fail on the window's thread later: the pages for an update or a repair stopped once Windows
     /// began changing the PC must exist for both jobs and have the words of the Open button as Primary, so a page is never missing, or drawn with a blank button,
-    /// and <see cref="SetupWords.Blocked"/> must have a page for every job. <see cref="SetupWords.InstalledIn"/> must have <c>{folder}</c> in it, or the page would say
+    /// and <see cref="SetupWords.Blocked"/> and <see cref="SetupWords.RestartNeeded"/> must have a page for every job. <see cref="SetupWords.InstalledIn"/> must have <c>{folder}</c> in it, or the page would say
     /// "Installed in" and no folder. <see cref="SetupWords.WindowsUpdates"/> must have the words of its Windows Update button as Primary.
     /// </summary>
     /// <param name="words">The app's words.</param>
@@ -101,6 +101,10 @@ public static class SetupScreens
             if (words.Blocked is null || !words.Blocked.TryGetValue(job, out SetupPage? page) || page is null)
             {
                 throw new InvalidOperationException($"SetupWords.{nameof(SetupWords.Blocked)} has no page for {job}.");
+            }
+            if (words.RestartNeeded is null || !words.RestartNeeded.TryGetValue(job, out SetupPage? restart) || restart is null)
+            {
+                throw new InvalidOperationException($"SetupWords.{nameof(SetupWords.RestartNeeded)} has no page for {job}.");
             }
         }
         if (words.InstalledIn is null || words.InstalledIn.IndexOf("{folder}", StringComparison.Ordinal) < 0)
@@ -140,10 +144,18 @@ public static class SetupScreens
     /// The folder the app is in, for <see cref="SetupStep.Done"/> after an install, an update or a repair: the page says it first among its facts, in
     /// <see cref="SetupWords.InstalledIn"/> (sgc-labs/PuddleJumper#160). Empty says nothing; nothing is said after a removal.
     /// </param>
+    /// <param name="restartRequired">
+    /// Whether Windows must restart the PC to finish a <see cref="SetupStep.Done"/> job: its page is then <see cref="SetupWords.RestartNeeded"/>, at the waiting
+    /// level, with only Close (some of the app's files change only with the restart, so the app is not offered).
+    /// </param>
     public static SetupScreen For(SetupStep step, SetupJob job, SetupRefusal refusal, SetupWords words, int errorCode = 0, bool begun = false, bool programThere = false,
-        string installFolder = "")
+        string installFolder = "", bool restartRequired = false)
     {
         ArgumentNullException.ThrowIfNull(words);
+        if (step == SetupStep.Done && restartRequired)
+        {
+            return new(step, job, SummaryLevel.Paused, words.RestartNeeded[job], false, SetupButton.Close, SetupButton.None, SetupButton.None, string.Empty);
+        }
         // an update or a repair stopped once Windows began changing the PC: the app may have been closed, so the page says so and opens it again when it can
         // (sgc-labs/sgc-shared#72); an install closes no app of its own, and a removal leaves none to open
         if (begun && step is (SetupStep.Cancelled or SetupStep.Failed) && job is (SetupJob.Update or SetupJob.Repair))

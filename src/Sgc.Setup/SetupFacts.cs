@@ -59,6 +59,13 @@ public sealed record SetupWords
     public required IReadOnlyDictionary<SetupJob, SetupPage> Done { get; init; }
 
     /// <summary>
+    /// When a job ended well but Windows must restart the PC to finish it (Burn's <c>ApplyRestart.RestartRequired</c>, exit code 3010), keyed by every
+    /// <see cref="SetupJob"/>. Some of the app's files are replaced or removed only by the restart, so the page never says the job is done and never offers to
+    /// open the app: it has only Close. The setup never restarts the PC itself (exit code 1641 is never given), so the words ask the person to restart it.
+    /// </summary>
+    public required IReadOnlyDictionary<SetupJob, SetupPage> RestartNeeded { get; init; }
+
+    /// <summary>
     /// When a job did not finish before Windows began changing the PC (and every failed install or removal), but for a job Windows refused its permission
     /// (<see cref="Blocked"/>). "{code}" in a "Learn more" paragraph is replaced with the error's number.
     /// </summary>

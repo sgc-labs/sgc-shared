@@ -332,6 +332,29 @@ public sealed class SetupWindowTests
                     }
                     finally { blocked.MayClose = true; blocked.Close(); }
                 }
+                // a job that needs a restart to finish: its own waiting page, with only Close
+                foreach (SetupJob job in new[] { SetupJob.Install, SetupJob.Update, SetupJob.Repair, SetupJob.Remove })
+                {
+                    SetupWindow restart = new(Facts);
+                    try
+                    {
+                        restart.Present(SetupScreens.For(SetupStep.Done, job, SetupRefusal.None, Words, SetupFlow.RestartRequired, restartRequired: true));
+                        Looks.ShowOutOfSight(restart);
+                        if (high) { ContrastStandIn.Set(restart.Resources, on: true); }
+                        Looks.Settle(restart);
+                        Assert.Equal(Words.RestartNeeded[job].Headline, restart.AHero.Headline);
+                        Assert.Equal(SummaryLevel.Paused, restart.AHero.Level);
+                        Assert.Equal(Words.CloseButton, restart.APrimary.Content);
+                        Assert.Equal(Visibility.Collapsed, restart.ASecondary.Visibility);
+                        BitmapSource at100 = Looks.Picture(restart, 1, Colors.Magenta);
+                        Assert.Equal(0, new Looks.Pixels(at100).Count(Colors.Magenta));
+                        if (folder is null) { continue; }
+                        string name = "setup-done-" + job.ToString().ToLowerInvariant() + "-" + Slug(mode).ToLowerInvariant() + "-restart";
+                        Save(at100, System.IO.Path.Combine(folder, name + ".png"));
+                        Save(Looks.Picture(restart, 1.5, Colors.Magenta), System.IO.Path.Combine(folder, name + "-150.png"));
+                    }
+                    finally { restart.MayClose = true; restart.Close(); }
+                }
             }
         }
         finally { BrandTheme.Reader = was; }

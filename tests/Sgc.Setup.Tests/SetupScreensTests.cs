@@ -19,6 +19,7 @@ public sealed class SetupScreensTests
         Remove = Page("remove"),
         Working = Jobs("working"),
         Done = Jobs("done"),
+        RestartNeeded = Jobs("restart"),
         Failed = Jobs("failed"),
         Cancelled = Page("cancelled"),
         CancelledMidJob = Jobs("cancelled mid"),
@@ -284,6 +285,48 @@ public sealed class SetupScreensTests
         InvalidOperationException e = Assert.Throws<InvalidOperationException>(() => SetupScreens.CheckMidJobWords(Words with { Blocked = pages }));
         Assert.Equal("SetupWords.Blocked has no page for Repair.", e.Message);
     }
+
+    /// <summary>
+    /// A job Windows finishes only with a restart is not shown as done: its own page, waiting rather than good (no LockIn), nothing to open, only Close,
+    /// whatever folder or program is passed; and the run still ends with 3010.
+    /// </summary>
+    [Fact]
+    public void AJobThatNeedsARestartToFinishHasItsOwnWaitingPageWithOnlyClose()
+    {
+        foreach (SetupJob job in AllJobs)
+        {
+            SetupScreen s = SetupScreens.For(SetupStep.Done, job, SetupRefusal.None, Words, SetupFlow.RestartRequired, programThere: true,
+                installFolder: @"C:\Program Files\Sample", restartRequired: true);
+            Assert.Equal($"restart {job}", s.Page.Headline);
+            Assert.Equal(Words.RestartNeeded[job], s.Page);
+            Assert.Equal(SummaryLevel.Paused, s.Level);
+            Assert.Equal((SetupButton.Close, SetupButton.None, SetupButton.None), (s.Primary, s.Secondary, s.Danger));
+            Assert.Equal(SummaryLevel.Good, SetupScreens.For(SetupStep.Done, job, SetupRefusal.None, Words).Level);   // without it, done as before
+        }
+        // only a job that ended well: a failure or a cancel keeps its own page
+        Assert.Equal("failed Install", SetupScreens.For(SetupStep.Failed, SetupJob.Install, SetupRefusal.None, Words, 3017, restartRequired: true).Page.Headline);
+        Assert.Equal("cancelled", SetupScreens.For(SetupStep.Cancelled, SetupJob.Install, SetupRefusal.None, Words, restartRequired: true).Page.Headline);
+        Assert.Equal(SetupFlow.RestartRequired, SetupFlow.ExitCodeFor(0, true));
+    }
+
+    /// <summary>Words missing a job's restart page are refused when the setup is built.</summary>
+    [Fact]
+    public void ARestartPageMissingForAJobIsRefused()
+    {
+        Dictionary<SetupJob, SetupPage> pages = new(Words.RestartNeeded);
+        pages.Remove(SetupJob.Remove);
+        InvalidOperationException e = Assert.Throws<InvalidOperationException>(() => SetupScreens.CheckMidJobWords(Words with { RestartNeeded = pages }));
+        Assert.Equal("SetupWords.RestartNeeded has no page for Remove.", e.Message);
+    }
+
+    /// <summary>A passive run closes by itself only on a job done as asked: never on a cancel, a failure or a job that needs a restart to finish.</summary>
+    [Theory]
+    [InlineData(false, 0, false, true)]
+    [InlineData(false, 0, true, false)]
+    [InlineData(true, 0, false, false)]
+    [InlineData(false, unchecked((int)0x80070643), false, false)]
+    public void APassiveRunClosesItselfOnlyOnAJobDoneAsAsked(bool cancelled, int status, bool restartRequired, bool closes) =>
+        Assert.Equal(closes, SetupFlow.PassiveCloses(cancelled, status, restartRequired));
 
     /// <summary>
     /// Once Windows began changing the PC in an update or a repair, the app's own installer may have closed the app (sgc-labs/sgc-shared#72): a cancel or a
