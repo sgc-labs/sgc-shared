@@ -25,7 +25,9 @@ public sealed partial class GridAndScaleTests
         ["Path#AChevron.Margin=8,2,0,0"] = "the disclosure's chevron: 8 px from its words, 2 px down so it sits on their middle, not their top",
         ["Ellipse#APlate.Margin=6"] = "the info glyph's round plate, inset in its 44 px target",
         ["Ellipse#ARing.Margin=6"] = "the info glyph's focus ring, on the plate's edge",
-        ["new Thickness(1)"] = "the 2 px seam between two days of the calendar, part of the calendar's picture",
+        ["Border#APlate.Margin=3"] = "the scroll thumb: 6 px drawn in the middle of its 12 px bar ((12 - 6) / 2)",
+        ["Setter#APlate.Margin=2"] = "the scroll thumb under the pointer or dragged: 8 px of its 12 px bar",
+        ["new Thickness(1)"] ="the 2 px seam between two days of the calendar, part of the calendar's picture",
     };
 
     /// <summary>Text drawn at a size of its own, and why.</summary>

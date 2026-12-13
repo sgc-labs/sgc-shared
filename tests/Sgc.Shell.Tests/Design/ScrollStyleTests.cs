@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 SGC Labs contributors
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Sgc.Shell.Design;
+using Sgc.TestSupport;
+
+namespace Sgc.Shell.Tests.Design;
+
+/// <summary>The family's scroll area (sgc-labs/sgc-shared#73), drawn in a real window in every set at 100% and 150%, with the pictures written for the gallery.</summary>
+public sealed class ScrollStyleTests
+{
+    private static readonly BrandMode[] Modes = [BrandMode.Light, BrandMode.Dark, BrandMode.HighContrast];
+    private static readonly double[] Scales = [1.0, 1.5];
+
+    private static (Window Window, ScrollViewer Viewer) Build(BrandMode mode, int lines)
+    {
+        TextBlock text = new() { Text = string.Join("\n", Enumerable.Range(1, lines).Select(n => $"Line {n}")), Margin = new Thickness(16) };
+        text.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Text.Body");
+        ScrollViewer viewer = new() { Content = text, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        viewer.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.ScrollViewer");
+        Window window = new() { Content = viewer, Width = 320, Height = 200, WindowStyle = WindowStyle.None, ShowInTaskbar = false };
+        BrandTheme.Use(window, mode);
+        window.SetResourceReference(Control.BackgroundProperty, "Brand.Window");
+        return (window, viewer);
+    }
+
+    private static ScrollBar Bar(ScrollViewer viewer) => (ScrollBar)viewer.Template.FindName("PART_VerticalScrollBar", viewer);
+
+    [Fact]
+    public void TheThumbIsOnTheFamilysTokenInEverySetAndScrollsAndThePicturesAreWritten() => Sta.Run(() =>
+    {
+        string? dir = Environment.GetEnvironmentVariable("SGC_LOOKS_DIR") is { Length: > 0 } d ? d : null;   // set it to look at the pictures: nothing is written otherwise
+        foreach (BrandMode mode in Modes)
+        {
+            (Window window, ScrollViewer viewer) = Build(mode, 200);
+            Looks.ShowOutOfSight(window);
+            try
+            {
+                ScrollBar bar = Bar(viewer);
+                Assert.Equal(Visibility.Visible, bar.Visibility);
+                Assert.Equal(12, bar.ActualWidth, 3);
+                Track track = (Track)bar.Template.FindName("PART_Track", bar);
+                Assert.True(track.Thumb.ActualHeight >= 24, $"{mode}: a long page leaves a thumb of {track.Thumb.ActualHeight:0.#}");
+                Assert.NotNull(viewer.FocusVisualStyle);
+                Color back = ((SolidColorBrush)window.FindResource("Brand.Window")).Color;
+                foreach (double scale in Scales)
+                {
+                    BitmapSource picture = Looks.Picture(window, scale, back);
+                    Point at = track.Thumb.TransformToAncestor(viewer).Transform(new Point(track.Thumb.ActualWidth / 2, track.Thumb.ActualHeight / 2));
+                    int x = (int)(at.X * scale), y = (int)(at.Y * scale);
+                    Assert.True(new Looks.Pixels(picture).NotBackground(back, x - 1, y - 1, x + 1, y + 1) > 0, $"{mode} at {scale:0.#}: no thumb is drawn");
+                    if (dir is null) { continue; }
+                    PngBitmapEncoder png = new();
+                    png.Frames.Add(BitmapFrame.Create(picture));
+                    using FileStream file = File.Create(Path.Combine(dir, $"scroll-area-{mode.ToString().ToLowerInvariant()}-{scale * 100:0}.png"));
+                    png.Save(file);
+                }
+                viewer.ScrollToEnd();
+                viewer.UpdateLayout();
+                Assert.Equal(viewer.ScrollableHeight, bar.Value, 3);
+            }
+            finally
+            {
+                window.Close();
+            }
+        }
+    });
+
+    [Fact]
+    public void NoBarIsDrawnWhileEverythingFits() => Sta.Run(() =>
+    {
+        (Window window, ScrollViewer viewer) = Build(BrandMode.Light, 2);
+        Looks.ShowOutOfSight(window);
+        try
+        {
+            Assert.NotEqual(Visibility.Visible, Bar(viewer).Visibility);
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+}

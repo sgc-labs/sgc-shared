@@ -32,7 +32,7 @@
 
         <d:BrandHeader x:Name="AHeader" Grid.Row="0" Style="{DynamicResource Brand.Style.Header.Setup}" />
 
-        <ScrollViewer x:Name="AScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+        <ScrollViewer x:Name="AScroll" Style="{DynamicResource Brand.Style.ScrollViewer}" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
             <StackPanel Margin="28,24,28,16">
                 <d:StatusHero x:Name="AHero" Style="{DynamicResource Brand.Style.Hero}" Focusable="True" KeyboardNavigation.IsTabStop="False"
                               FocusVisualStyle="{DynamicResource Brand.Style.FocusVisual}" d:Heading.Level="2" />
