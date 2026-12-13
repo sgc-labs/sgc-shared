@@ -108,7 +108,7 @@ Rules: sentence case everywhere; no all capitals; no italics; no underline excep
 
 - **Grid:** 4 px. Spacing tokens `Brand.Space.1`–`7` = 4, 8, 12, 16, 24, 32, 48. No other spacing value. A control's own inner geometry (where a switch's knob sits, a ring's inset, a 2 px optical nudge) is not spacing; each case is named, with its reason, in `GridAndScaleTests`, which fails on any other value off the grid.
 - **Gutter:** 28 px each side of a window (`Brand.Gutter`); 20 px inside a card's rows; 16 px around the footer's buttons.
-- **Control height:** 36 px minimum (`Brand.Size.Control`); touch targets 44 px for glyph buttons.
+- **Control height:** 36 px minimum (`Brand.Size.Control`), the band's links included; "Learn more", a link in secondary type inside the text, 32 px; touch targets 44 px for glyph buttons.
 - **Alignment:** within a card, labels share one left edge, number boxes share one left edge, units share one left edge, glyphs share one right edge. Nested options indent by one `Space.5` (24 px) and keep their own boxes on the same column as the parent's.
 - **Radius:** 6 small (tooltip), 8 control, 12 card/tile/menu, pill for switches. Nothing else.
 - **Elevation:** 0 page; 1 card (1 px `Border` + soft shadow, opacity 0.10 light / 0.35 dark / 0 high contrast); 2 menu/tooltip. Windows draw their own shadow.
@@ -214,7 +214,7 @@ The installer is the first screen a person sees, so it is held to the same bar a
 ## 11. Voice
 
 - **Who reads it:** a beginner. Every fix is a button; never tell a person to start a service, open a file, edit a setting by hand or run a command.
-- **Say what, not why.** One statement per window, then at most one short line (eight words or fewer) that says what to do or what happens next. Reasons, history and detail go behind a closed "Learn more" or an info glyph.
+- **Say what, not why.** One statement per window, then at most one short line (eight words or fewer) that says what to do or what happens next. Reasons, history and detail go behind a closed "Learn more" or an info glyph. One exception: a question that asks a person to agree to something (remove, delete, replace, take a risk) states on its line every fact they must know before agreeing, whole, even past eight words (`ConfirmCopy`); its window's word budget still holds.
 - **Word budgets:** each window has a hard budget of words on show, tested (`WordBudgetTests` in Puddle Jumper; Chappa'ai and MALP get their own). Consent facts are never cut to meet a budget.
 - **No jargon:** broker, bridge (except where a fact is only about bridges), NAT, proxy, service, host, daemon, registry, port forwarding. Say "relay" for Chappa'ai's Tor relay.
 - **Honest:** every sentence is true to the code; nothing claims what has not been checked.

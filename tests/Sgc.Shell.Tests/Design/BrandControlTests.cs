@@ -313,6 +313,49 @@ public sealed class BrandControlTests
         }
     });
 
+    /// <summary>DESIGN_SYSTEM.md section 4: the band's links are controls, 36 px tall at least, like every other button.</summary>
+    [Fact]
+    public void TheBandsLinksAreAsTallAsEveryOtherControl() => Sta.Run(() =>
+    {
+        Button link = new() { Content = "Settings" };
+        link.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Button.Header");
+        BrandHeader header = new() { Title = "Sample App", Actions = link };
+        header.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Header");
+        _ = Host(header);
+        Assert.Equal(36, (double)link.FindResource("Brand.Size.Control"));
+        Assert.Equal(36, link.MinHeight);
+        Assert.True(link.ActualHeight >= 36);
+    });
+
+    /// <summary>DESIGN_SYSTEM.md section 5, content reflows and never clips: in a narrow window with big text the band's name goes onto a second line beside the mark, whole.</summary>
+    [Fact]
+    public void InANarrowBandWithBigTextTheNameWrapsWholeAndIsNeverCutShort() => Sta.Run(() =>
+    {
+        using IDisposable colourable = BrandTitleBar.Watch([]);
+        using (TextScale.Force(225))
+        {
+            Button settings = new() { Content = "Settings" };
+            BrandHeader header = new() { Title = "Puddle Jumper Sample", Mark = new Border { Width = 24, Height = 24 }, Actions = settings };
+            header.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Header");
+            Window window = new() { Content = new StackPanel { Children = { header } }, Title = "Sample App", Width = 300, Height = 400, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -5000, Top = -5000 };
+            BrandTheme.Use(window, BrandMode.Light);
+            try
+            {
+                window.Show();
+                header.ApplyTemplate();
+                window.UpdateLayout();
+                TextBlock name = Assert.IsType<TextBlock>(header.Template.FindName("AName", header));
+                Assert.Equal(TextTrimming.None, name.TextTrimming);
+                Assert.Equal(TextWrapping.Wrap, name.TextWrapping);
+                double oneLine = name.FontSize * 1.6;
+                Assert.True(name.ActualHeight > oneLine, $"the name stayed on one line ({name.ActualHeight:0} px at {name.FontSize:0} px text)");
+                Rect words = name.TransformToAncestor(header).TransformBounds(new Rect(name.RenderSize));
+                Assert.True(words.Right <= header.ActualWidth + 0.5, "the name runs past the band");
+            }
+            finally { window.Close(); }
+        }
+    });
+
     [Theory]
     [InlineData("Brand.Style.Header")]
     [InlineData("Brand.Style.Banner")]

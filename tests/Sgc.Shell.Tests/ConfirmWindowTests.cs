@@ -85,9 +85,61 @@ public sealed class ConfirmWindowTests
         Assert.Equal(Visibility.Collapsed, w.AQuestion.Visibility);
         Assert.Equal("It could not be opened.", w.ALine.Text);   // said whole, nothing behind Learn more
         Assert.Equal(Visibility.Collapsed, w.AMore.Visibility);
-        Assert.Equal("OK", w.ANo.Content);
+        Assert.Equal("Close", w.ANo.Content);                    // a verb, never "OK" (DESIGN_SYSTEM.md section 11)
+        Assert.Equal(ConfirmWindow.CloseLabel, w.ANo.Content);
         Assert.True(w.ANo.IsDefault && w.ANo.IsCancel);
         w.Close();
+    });
+
+    /// <summary>A notice with a fix (DESIGN_SYSTEM.md section 11, every fix is a button): its statement is the title, the fix is the main button and has Enter and the keyboard, Close keeps Esc.</summary>
+    [Fact]
+    public void ANoticeWithAFixHasItsStatementAndTheFixAsTheMainButton() => Sta.Run(() =>
+    {
+        ConfirmWindow w = ConfirmWindow.Notice(App, "It was not removed", "Remove it from Windows' list of apps.", "Open installed apps");
+        Assert.True(w.IsNotice);
+        Assert.Equal("It was not removed", w.AQuestion.Text);
+        Assert.Equal(Visibility.Visible, w.AQuestion.Visibility);
+        Assert.Equal(AutomationHeadingLevel.Level1, AutomationProperties.GetHeadingLevel(w.AQuestion));
+        Assert.Equal("Remove it from Windows' list of apps.", w.ALine.Text);
+        Assert.Equal(Visibility.Visible, w.AYes.Visibility);
+        Assert.Equal("Open installed apps", w.AYes.Content);
+        Assert.Equal("Close", w.ANo.Content);
+        Assert.Same(w.TryFindResource("Brand.Style.Button.Primary"), w.AYes.Style);
+        Assert.Same(w.TryFindResource("Brand.Style.Button.Secondary"), w.ANo.Style);
+        Assert.True(w.AYes.IsDefault && !w.AYes.IsCancel);
+        Assert.True(w.ANo.IsCancel && !w.ANo.IsDefault);
+        Assert.Equal(ConfirmWindow.FixesHelp, AutomationProperties.GetHelpText(w.AYes));
+        Assert.Equal(ConfirmWindow.ClosesNoticeHelp, AutomationProperties.GetHelpText(w.ANo));
+        Assert.Equal("It was not removed Remove it from Windows' list of apps.", w.Copy.Spoken);
+        Looks.ShowOutOfSight(w);
+        Assert.Same(w.AYes, Looks.Focused(w));
+        Click(w.AYes);
+        Assert.True(w.Chosen);
+        ConfirmWindow escaped = ConfirmWindow.Notice(App, "It was not removed", "Remove it from Windows' list of apps.", "Open installed apps");
+        Assert.True(Looks.DialogEndedByKey(escaped, Looks.Esc));
+        Assert.False(escaped.Chosen);                            // Esc is Close
+        ConfirmWindow entered = ConfirmWindow.Notice(App, "It was not removed", "Remove it from Windows' list of apps.", "Open installed apps");
+        Assert.True(Looks.DialogEndedByKey(entered, Looks.Enter));
+        Assert.True(entered.Chosen);                             // Enter is the fix
+        ConfirmWindow plain = ConfirmWindow.Notice(App, "It was not removed", "Open it to check.", null);
+        Assert.Equal(Visibility.Collapsed, plain.AYes.Visibility);
+        Assert.True(plain.ANo.IsDefault && plain.ANo.IsCancel);
+        plain.Close();
+        Assert.Throws<ArgumentException>(() => ConfirmWindow.Notice(App, "Stated", "Said.", " "));
+    });
+
+    /// <summary>A question whose yes removes something wears the quiet-danger button for it, as a removal does wherever else it is offered; the safe button stays the main one.</summary>
+    [Fact]
+    public void AQuestionThatRemovesShowsItsYesAsADangerButton() => Sta.Run(() =>
+    {
+        ConfirmWindow removes = new(App, Asks("Remove it?", "Remove sharing", "Keep it") with { Removes = true });
+        Assert.Same(removes.TryFindResource("Brand.Style.Button.QuietDanger"), removes.AYes.Style);
+        Assert.Same(removes.TryFindResource("Brand.Style.Button.Primary"), removes.ANo.Style);
+        Assert.True(removes.ANo.IsDefault && removes.ANo.IsCancel);
+        removes.Close();
+        ConfirmWindow keeps = new(App, Asks("Update it?", "Update", "Not now"));
+        Assert.Same(keeps.TryFindResource("Brand.Style.Button.Secondary"), keeps.AYes.Style);
+        keeps.Close();
     });
 
     [Fact]

@@ -25,7 +25,9 @@ namespace Sgc.Shell;
 /// <param name="Yes">What the button that goes ahead says it does.</param>
 /// <param name="No">What the button that changes nothing says.</param>
 /// <param name="NoHelp">What a screen reader says the "no" button does, when that is not "Changes nothing." (a button that keeps something while the rest still goes ahead).</param>
-public sealed record ConfirmCopy(string Question, string Line, string More, string Yes, string No, string? NoHelp = null)
+/// <param name="Removes">True when going ahead removes or deletes something: the button that goes ahead is then the quiet-danger one, as a removal button is wherever
+/// else it is offered (<c>DESIGN_SYSTEM.md</c> section 2, <c>DangerText</c>: removal buttons).</param>
+public sealed record ConfirmCopy(string Question, string Line, string More, string Yes, string No, string? NoHelp = null, bool Removes = false)
 {
     /// <summary>What a screen reader is given as the window's description, and the question's name: the question and its line, so that what is being agreed to is heard before a button is pressed.</summary>
     public string Spoken => string.Join(" ", new[] { Question, Line }.Where(part => !string.IsNullOrWhiteSpace(part)));

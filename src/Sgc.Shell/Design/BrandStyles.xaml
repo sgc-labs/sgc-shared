@@ -243,7 +243,7 @@
         <Setter Property="FontWeight" Value="Normal" />
         <Setter Property="Padding" Value="12,4" />
         <Setter Property="MinWidth" Value="0" />
-        <Setter Property="MinHeight" Value="32" />
+        <Setter Property="MinHeight" Value="{StaticResource Brand.Size.Control}" />
         <Setter Property="d:BrandMotion.HoverFill" Value="{DynamicResource Brand.HeaderHover}" />
         <Style.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
@@ -370,7 +370,8 @@
                             <DockPanel LastChildFill="True">
                                 <ContentPresenter x:Name="AMark" DockPanel.Dock="Left" Content="{TemplateBinding Mark}" Width="{TemplateBinding MarkSize}" Height="{TemplateBinding MarkSize}" Margin="0,0,12,0" VerticalAlignment="Center"
                                                   shell:TextScale.Zoom="True" />
-                                <TextBlock x:Name="AName" Text="{TemplateBinding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                <!-- the name wraps beside the mark when the window is narrow and the text big, never cut short (DESIGN_SYSTEM.md section 5) -->
+                                <TextBlock x:Name="AName" Text="{TemplateBinding Title}" VerticalAlignment="Center" TextWrapping="Wrap"
                                            FontFamily="{StaticResource Brand.Font.Display}" FontWeight="SemiBold" shell:TextScale.FontSize="{StaticResource Brand.Size.Title}" shell:TextScale.LineHeight="{StaticResource Brand.Line.Title}"
                                            Foreground="{DynamicResource Brand.HeaderText}" d:Heading.Level="1" />
                             </DockPanel>
@@ -674,6 +675,7 @@
         <Setter Property="Foreground" Value="{DynamicResource Brand.AccentText}" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="shell:TextScale.FontSize" Value="{StaticResource Brand.Size.Secondary}" />
+        <!-- a link in the text, in secondary type, not a button: 32 px (DESIGN_SYSTEM.md section 4) -->
         <Setter Property="MinHeight" Value="32" />
         <Setter Property="HorizontalAlignment" Value="Left" />
         <Setter Property="Template">

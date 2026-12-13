@@ -13,19 +13,20 @@
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Input;
 
 namespace Sgc.Shell;
 
 /// <summary>
-/// A question with two buttons that say what they do, or a notice with one (issues sgc-labs/Chappaai#196 and sgc-labs/PuddleJumper#24): the question, one line that says
+/// A question with two buttons that say what they do, or a notice with Close and, when there is a fix, a button that does it (issues sgc-labs/Chappaai#196 and sgc-labs/PuddleJumper#24): the question, one line that says
 /// what happens, Learn more for the rest (<see cref="ConfirmCopy"/>). It is an app window rather than Windows' message box so that it follows Windows' Text size like
 /// every other window of the app. The button that changes nothing is the main one and has the keyboard, and Enter and Esc both press it, as in the message box it
 /// replaces; going ahead takes a click or Tab and Space. Its title is the app's name, which the app passes in.
 /// </summary>
 public partial class ConfirmWindow : Window
 {
-    /// <summary>The label of a notice's one button.</summary>
-    public const string OkLabel = "OK";
+    /// <summary>The label of the button that closes a notice: a verb, as every button's (<c>DESIGN_SYSTEM.md</c> section 11).</summary>
+    public const string CloseLabel = "Close";
 
     /// <summary>What a screen reader says the button that goes ahead does.</summary>
     public const string GoesAheadHelp = "Goes ahead.";
@@ -57,6 +58,7 @@ public partial class ConfirmWindow : Window
         AMore.Visibility = string.IsNullOrWhiteSpace(copy.More) ? Visibility.Collapsed : Visibility.Visible;
         AYes.Content = copy.Yes;
         ANo.Content = copy.No;
+        if (copy.Removes) { AYes.SetResourceReference(StyleProperty, "Brand.Style.Button.QuietDanger"); }   // a removal looks like one wherever it is offered
         AutomationProperties.SetName(AYes, copy.Yes);
         AutomationProperties.SetName(ANo, copy.No);
         // The question and its line are the window's description and are announced as it opens (Loaded below); each button says only what it does, short, so a person who moves between the two is not read
@@ -94,20 +96,46 @@ public partial class ConfirmWindow : Window
     /// <summary>True once the person chose the button that goes ahead (also when the window was not shown as a dialog, as in a test).</summary>
     public bool Chosen { get; private set; }
 
-    /// <summary>A notice has one button, which closes it.</summary>
+    /// <summary>A notice tells the person something; its Close button closes it, and its one other button, when it has one, is the fix.</summary>
     public bool IsNotice { get; private init; }
 
     /// <summary>Builds a notice: a sentence and one button that closes it.</summary>
     /// <param name="appName">The app's name, which is the window's title.</param>
     /// <param name="text">What to tell the person.</param>
-    public static ConfirmWindow Notice(string appName, string text)
+    public static ConfirmWindow Notice(string appName, string text) => Notice(appName, string.Empty, text, null);
+
+    /// <summary>
+    /// Builds a notice with a statement line (what happened, in the title's place), the sentence under it and, when there is a fix, a button that does it
+    /// (<c>DESIGN_SYSTEM.md</c> section 11: every fix is a button). The fix is then the main button and has the keyboard; Close beside it closes the notice, and Esc
+    /// presses Close. <see cref="Chosen"/> says whether the fix was pressed.
+    /// </summary>
+    /// <param name="appName">The app's name, which is the window's title.</param>
+    /// <param name="statement">What happened, in a few words; empty for none.</param>
+    /// <param name="text">What to tell the person.</param>
+    /// <param name="fix">The label of the button that does the fix, a verb (for example "Open installed apps"); null for none.</param>
+    public static ConfirmWindow Notice(string appName, string statement, string text, string? fix)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
-        ConfirmWindow w = new(appName, new ConfirmCopy(string.Empty, text, string.Empty, OkLabel, OkLabel)) { IsNotice = true };
-        w.AYes.Visibility = Visibility.Collapsed;
+        if (fix is not null) { ArgumentException.ThrowIfNullOrWhiteSpace(fix); }
+        ConfirmWindow w = new(appName, new ConfirmCopy(statement ?? string.Empty, text, string.Empty, fix ?? CloseLabel, CloseLabel)) { IsNotice = true };
         AutomationProperties.SetHelpText(w.ANo, ClosesNoticeHelp);
+        if (fix is null)
+        {
+            w.AYes.Visibility = Visibility.Collapsed;
+            return w;
+        }
+        // the fix is the main button, and Enter presses it; Close stays the way out, by Esc as well
+        w.AYes.SetResourceReference(StyleProperty, "Brand.Style.Button.Primary");
+        w.ANo.SetResourceReference(StyleProperty, "Brand.Style.Button.Secondary");
+        w.ANo.IsDefault = false;
+        w.AYes.IsDefault = true;
+        AutomationProperties.SetHelpText(w.AYes, FixesHelp);
+        FocusManager.SetFocusedElement(w, w.AYes);
         return w;
     }
+
+    /// <summary>What a screen reader says a notice's fix button does.</summary>
+    public const string FixesHelp = "Does the fix, then closes this message.";
 
     /// <summary>Asks the question and returns whether the person chose to go ahead. Closing it any other way is no.</summary>
     /// <param name="appName">The app's name, which is the window's title.</param>
@@ -124,11 +152,20 @@ public partial class ConfirmWindow : Window
     /// <param name="appName">The app's name, which is the window's title.</param>
     /// <param name="owner">The window it belongs to, or null.</param>
     /// <param name="text">What to tell them.</param>
-    public static void Tell(string appName, Window? owner, string text)
+    public static void Tell(string appName, Window? owner, string text) => _ = Tell(appName, owner, string.Empty, text, null);
+
+    /// <summary>Tells the person something, with a statement line and, when there is one, a button for the fix; returns whether the fix was chosen.</summary>
+    /// <param name="appName">The app's name, which is the window's title.</param>
+    /// <param name="owner">The window it belongs to, or null.</param>
+    /// <param name="statement">What happened, in a few words; empty for none.</param>
+    /// <param name="text">What to tell them.</param>
+    /// <param name="fix">The fix button's label, or null for Close alone.</param>
+    public static bool Tell(string appName, Window? owner, string statement, string text, string? fix)
     {
-        ConfirmWindow w = Notice(appName, text);
+        ConfirmWindow w = Notice(appName, statement, text, fix);
         w.Owner = owner is { IsVisible: true } ? owner : null;
         using (ModalOwner.Hold(w.Owner)) { _ = w.ShowDialog(); }
+        return w.Chosen;
     }
 
     private void Choose()
