@@ -18,6 +18,9 @@ namespace Sgc.Shell;
 /// <summary>
 /// What an app does around one run of its elevated helper: shows the progress window, passes the helper's progress to it on the
 /// window's thread, and ends it with what the run came to. A run the person declined at the approval prompt just closes it.
+/// The window is shown without blocking, but it behaves as a dialog of the app's windows for as long as it is open: the owner and every other window of the app are held
+/// (<see cref="ModalOwner.Hold"/>) from before it shows until it closes, so nothing under it can start a second run, take the keyboard from it or close while it says how
+/// the run ended; and it cannot be closed itself until the run has ended.
 /// </summary>
 public static class ElevatedFlow
 {
@@ -27,24 +30,32 @@ public static class ElevatedFlow
     /// <param name="cancel">Cancelled when the app is closing.</param>
     /// <param name="appName">The app's name, which is the window's title (so the person knows whose window it is); the plain "Working" when omitted.</param>
     /// <param name="onFix">What the button for a refusal's fix does (the window closes first); without it a refusal shows no button.</param>
-    /// <returns>What the run came to.</returns>
+    /// <returns>
+    /// What the run came to, as soon as it has ended, while the window may still be on screen saying so. The app's windows stay held until the person closes it, so a caller
+    /// that re-enables its own buttons then is still under it.
+    /// </returns>
     public static async Task<ElevatedOutcome> RunAsync(Window? owner, Func<Action<ElevatedProgress>, CancellationToken, Task<ElevatedOutcome>> run, CancellationToken cancel, string? appName = null, Action<ElevatedFix>? onFix = null)
     {
         ArgumentNullException.ThrowIfNull(run);
         ProgressWindow? window = null;
+        IDisposable? held = null;
         bool asked = false;   // set the moment before the helper is asked to do anything: before that, nothing can have been changed
         ElevatedOutcome outcome;
         try
         {
             window = MakeWindow(appName);
+            held = ModalOwner.Hold(owner);   // the window about to show is not visible yet, so it is not held with them
+            IDisposable release = held;
+            window.Closed += (_, _) => release.Dispose();   // however it closes, the app's windows come back
             if (owner is { IsVisible: true }) { window.Owner = owner; }
+            window.HeldOpen = true;
             window.Show();
             asked = true;
             outcome = await run(p => window.Dispatcher.Invoke(() => window.Step(p)), cancel);
         }
         catch (OperationCanceledException)
         {
-            window?.Close();
+            CloseNow(window, held);
             throw;
         }
         catch (Exception)
@@ -53,27 +64,44 @@ public static class ElevatedFlow
             // load) means the helper was never asked, so nothing was changed. Once it was asked, a run that threw (the pipe broke, say) may have changed things: only "try again" is true.
             ElevatedResult result = asked ? new ElevatedResult(false, DidNotFinish, Undone: false) : new ElevatedResult(false, ElevatedRunner.CouldNotGoAhead, Undone: true);
             ElevatedOutcome failed = new(result, Declined: false);
-            if (window is { IsVisible: true }) { Finish(window, failed, onFix); }
-            else { window?.Close(); }
+            if (window is { IsVisible: true }) { Finish(window, failed, onFix, held); }
+            else { CloseNow(window, held); }
             return failed;
         }
         // The run is over and its outcome is known: a window that then fails to show it changes nothing about what the run came to, so that outcome is what is handed back.
-        if (outcome.Declined) { window.Close(); }
-        else { Finish(window, outcome, onFix); }
+        if (outcome.Declined) { CloseNow(window, held); }
+        else { Finish(window, outcome, onFix, held); }
         return outcome;
+    }
+
+    /// <summary>Closes the window from here (a run cancelled, declined or never started, or a window that could not show how it ended), and gives the app's windows back.</summary>
+    private static void CloseNow(ProgressWindow? window, IDisposable? held)
+    {
+        try
+        {
+            if (window is not null)
+            {
+                window.HeldOpen = false;
+                window.Close();
+            }
+        }
+        catch (InvalidOperationException) { /* already closing */ }
+        finally { held?.Dispose(); }   // a window never shown raises no Closed; giving back twice is harmless
     }
 
     /// <summary>What a run that threw after the helper was asked says: not what was or was not changed, because that is not known.</summary>
     public const string DidNotFinish = "It did not finish. Try again; " + ElevatedRunner.TroubleshootingAdvice;
 
-    private static void Finish(ProgressWindow window, ElevatedOutcome outcome, Action<ElevatedFix>? onFix)
+    private static void Finish(ProgressWindow window, ElevatedOutcome outcome, Action<ElevatedFix>? onFix, IDisposable? held)
     {
-        try { ShowEnd(window, outcome, onFix); }
+        try
+        {
+            ShowEnd(window, outcome, onFix);
+            window.HeldOpen = false;   // it has ended: Close, Esc and the title bar close it now
+        }
         catch (Exception)
         {
-            // the window could not say how it ended: it is closed rather than left saying "working"
-            try { window.Close(); }
-            catch (InvalidOperationException) { /* already closing */ }
+            CloseNow(window, held);   // the window could not say how it ended: it is closed rather than left saying "working"
         }
     }
 

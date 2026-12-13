@@ -27,6 +27,62 @@ public sealed class ElevatedFlowTests
     });
 
     [Fact]
+    public void TheOwnerIsHeldFromTheStartOfARunUntilItsWindowIsClosedAndTheWindowCannotBeClosedMidRun() => Sta.Run(() =>
+    {
+        Sta.UseDispatcherContext();
+        System.Windows.Window owner = new() { Content = new System.Windows.Controls.Button { Content = "Start" }, Width = 240, Height = 160, ShowInTaskbar = false };
+        owner.Show();
+        Func<string?, ProgressWindow> real = ElevatedFlow.MakeWindow;
+        ProgressWindow? made = null;
+        TaskCompletionSource<ElevatedOutcome> ends = new();
+        try
+        {
+            ElevatedFlow.MakeWindow = name => made = real(name);
+            Task<ElevatedOutcome> flow = ElevatedFlow.RunAsync(owner, (_, _) => ends.Task, CancellationToken.None, "App");
+            Assert.True(Sta.Until(() => made is { IsVisible: true }));
+            Assert.True(ModalOwner.IsHeld(owner));                                    // nothing under it can start a second run or take the keyboard
+            Assert.False(((System.Windows.UIElement)owner.Content).IsEnabled);
+            made!.Close();                                                            // Alt+F4 or the title bar's Close, mid-run
+            Assert.True(made.IsVisible, "a window showing a run that has not ended must not close");
+            ends.SetResult(Done());
+            Assert.True(Sta.Until(() => flow.IsCompleted));                           // the outcome is handed back as soon as the run ends ...
+            Assert.True(made.IsVisible);
+            Assert.True(ModalOwner.IsHeld(owner));                                    // ... while the window still says how it ended, over a held owner
+            made.Close();
+            Assert.False(made.IsVisible);
+            Assert.False(ModalOwner.IsHeld(owner));
+            Assert.True(((System.Windows.UIElement)owner.Content).IsEnabled);
+        }
+        finally
+        {
+            ElevatedFlow.MakeWindow = real;
+            owner.Close();
+        }
+    });
+
+    [Fact]
+    public void ADeclinedOrCancelledRunGivesTheOwnerBackAtOnce() => Sta.Run(() =>
+    {
+        Sta.UseDispatcherContext();
+        System.Windows.Window owner = new() { Content = new System.Windows.Controls.Button { Content = "Start" }, Width = 240, Height = 160, ShowInTaskbar = false };
+        owner.Show();
+        try
+        {
+            Task<ElevatedOutcome> declined = ElevatedFlow.RunAsync(owner, (_, _) => Task.FromResult(new ElevatedOutcome(new ElevatedResult(false, ElevatedLauncher.NothingChanged, true), Declined: true)), CancellationToken.None);
+            Assert.True(Sta.Until(() => declined.IsCompleted));
+            Assert.False(ModalOwner.IsHeld(owner));
+            using CancellationTokenSource cancel = new();
+            Task<ElevatedOutcome> cancelled = ElevatedFlow.RunAsync(owner, async (_, c) => { await Task.Delay(Timeout.Infinite, c); return Done(); }, cancel.Token);
+            Assert.True(Sta.Until(() => ModalOwner.IsHeld(owner)));
+            cancel.Cancel();
+            Assert.True(Sta.Until(() => cancelled.IsCompleted));
+            Assert.False(ModalOwner.IsHeld(owner));                                   // the app closing mid-run closes the window, which it is allowed to
+            Assert.DoesNotContain(owner.OwnedWindows.OfType<ProgressWindow>(), w => w.IsVisible);
+        }
+        finally { owner.Close(); }
+    });
+
+    [Fact]
     public void ADeclinedRunClosesTheWindowAndSaysSo() => Sta.Run(() =>
     {
         Sta.UseDispatcherContext();

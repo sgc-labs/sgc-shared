@@ -159,6 +159,20 @@ public partial class ProgressWindow : Window
         _following = BrandTheme.FollowWhile(_ownLook ? Resources : null, mode => BrandTitleBar.Apply(this, mode));
     }
 
+    /// <summary>
+    /// While true, the window refuses to close (Alt+F4, the title bar's Close): it is showing a run that has not ended, and closing it would lose the one place that says how
+    /// it ends. <see cref="ElevatedFlow"/> sets it for the length of a run; a window made on its own (a picture, a test) closes as any window does.
+    /// </summary>
+    internal bool HeldOpen { get; set; }
+
+    /// <inheritdoc />
+    protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+        if (HeldOpen && !_model.Finished) { e.Cancel = true; }
+        base.OnClosing(e);
+    }
+
     /// <inheritdoc />
     protected override void OnClosed(EventArgs e)
     {
