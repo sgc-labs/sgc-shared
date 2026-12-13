@@ -28,23 +28,53 @@ public sealed class MenuTicks : IMultiValueConverter
     /// <summary>The one converter the menu item's template uses.</summary>
     public static readonly MenuTicks Instance = new();
 
-    /// <summary>Whether <paramref name="item"/>, or any item beside it in its menu, can be ticked.</summary>
+    [ThreadStatic] static bool _refreshing;
+
+    /// <summary>
+    /// Whether <paramref name="item"/>, or any item beside it in its menu, can be ticked or is ticked. A menu that marks the current choice with
+    /// <see cref="MenuItem.IsChecked"/> and leaves <see cref="MenuItem.IsCheckable"/> off (a click does not untick it) still shows its tick.
+    /// </summary>
     /// <param name="item">The menu item.</param>
     public static bool HasColumn(MenuItem? item)
     {
         if (item is null) { return false; }
-        if (item.IsCheckable) { return true; }
+        if (Ticks(item)) { return true; }
         ItemsControl? menu = ItemsControl.ItemsControlFromItemContainer(item);
-        return menu is not null && menu.Items.OfType<MenuItem>().Any(i => i.IsCheckable);
+        return menu is not null && menu.Items.OfType<MenuItem>().Any(Ticks);
     }
 
-    /// <summary>Visible for an item whose menu has a tick, otherwise collapsed.</summary>
-    /// <param name="values">The item, then its IsCheckable (there only so a change to it asks again).</param>
+    static bool Ticks(MenuItem item) => item.IsCheckable || item.IsChecked;
+
+    /// <summary>
+    /// Visible for an item whose menu has a tick, otherwise collapsed. Each call also asks the item's neighbours again, so a tick that moves, or an
+    /// entry added later, leaves every label in the menu lined up.
+    /// </summary>
+    /// <param name="values">The item, then its IsCheckable and IsChecked (there only so a change to either asks again).</param>
     /// <param name="targetType">Visibility.</param>
     /// <param name="parameter">Not used.</param>
     /// <param name="culture">Not used.</param>
-    public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture) =>
-        HasColumn(values is { Length: > 0 } ? values[0] as MenuItem : null) ? Visibility.Visible : Visibility.Collapsed;
+    public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
+    {
+        MenuItem? item = values is { Length: > 0 } ? values[0] as MenuItem : null;
+        bool column = HasColumn(item);
+        if (item is not null && !_refreshing) { AskNeighbours(item); }
+        return column ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    static void AskNeighbours(MenuItem item)
+    {
+        if (ItemsControl.ItemsControlFromItemContainer(item) is not ItemsControl menu) { return; }
+        _refreshing = true;
+        try
+        {
+            foreach (MenuItem other in menu.Items.OfType<MenuItem>())
+            {
+                if (ReferenceEquals(other, item) || other.Template?.FindName("ATickColumn", other) is not FrameworkElement column) { continue; }
+                BindingOperations.GetMultiBindingExpression(column, UIElement.VisibilityProperty)?.UpdateTarget();
+            }
+        }
+        finally { _refreshing = false; }
+    }
 
     /// <inheritdoc />
     public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture) => throw new NotSupportedException();

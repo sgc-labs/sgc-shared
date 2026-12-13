@@ -927,12 +927,13 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <!-- the tick and the column it sits in grow with the text, so the tick is in proportion to the item at 225 percent; a menu with nothing to tick
-                                 has no column, so its words start at the plate's padding (MenuTicks) -->
+                                 (nothing tickable and nothing ticked) has no column, so its words start at the plate's padding (MenuTicks) -->
                             <Border x:Name="ATickColumn" shell:TextScale.Width="24">
                                 <Border.Visibility>
                                     <MultiBinding Converter="{x:Static d:MenuTicks.Instance}">
                                         <Binding RelativeSource="{RelativeSource TemplatedParent}" />
                                         <Binding Path="IsCheckable" RelativeSource="{RelativeSource TemplatedParent}" />
+                                        <Binding Path="IsChecked" RelativeSource="{RelativeSource TemplatedParent}" />
                                     </MultiBinding>
                                 </Border.Visibility>
                                 <TextBlock x:Name="ATick" Text="&#xE73E;" FontFamily="{StaticResource Brand.Font.Icon}" shell:TextScale.FontSize="{StaticResource Brand.Size.Secondary}" VerticalAlignment="Center"

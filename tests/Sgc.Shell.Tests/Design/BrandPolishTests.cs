@@ -516,4 +516,37 @@ public sealed class BrandPolishTests
         Assert.Equal(Visibility.Visible, Column(other).Visibility);
         Assert.Equal(WordsLeft(other), WordsLeft(plain), 0.5);
     });
+
+    [Fact]
+    public void AChoiceTickedButNotTickableByAClickKeepsItsTickAndEveryLabelStaysLinedUpWhenTheTickMoves() => Sta.Run(() =>
+    {
+        MenuItem first = new() { Header = "First choice", IsChecked = true };   // the current choice: a click does not untick it
+        MenuItem second = new() { Header = "Second choice" };
+        MenuItem added = new() { Header = "Added later" };
+        foreach (MenuItem m in new[] { first, second, added }) { m.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.MenuItem"); }
+        Menu menu = new() { Items = { first, second } };
+        _ = Host(BrandMode.Light, 400, menu);
+        static FrameworkElement Column(MenuItem item) => (FrameworkElement)item.Template.FindName("ATickColumn", item);
+        static TextBlock Tick(MenuItem item) => (TextBlock)item.Template.FindName("ATick", item);
+
+        Assert.False(first.IsCheckable);
+        Assert.Equal(Visibility.Visible, Column(first).Visibility);
+        Assert.Equal(Visibility.Visible, Tick(first).Visibility);
+        Assert.True(Tick(first).ActualWidth > 0);   // drawn, not only set: its column is there
+        Assert.Equal(Visibility.Visible, Column(second).Visibility);
+
+        first.IsChecked = false;   // the tick moves, one change at a time
+        second.IsChecked = true;
+        Assert.Equal(Visibility.Visible, Column(first).Visibility);
+        Assert.Equal(Visibility.Visible, Column(second).Visibility);
+        menu.UpdateLayout();
+        Assert.True(Tick(second).ActualWidth > 0);
+
+        menu.Items.Add(added);
+        menu.UpdateLayout();
+        Assert.Equal(Visibility.Visible, Column(added).Visibility);
+
+        second.IsChecked = false;   // nothing ticked or tickable now: no column anywhere
+        foreach (MenuItem m in new[] { first, second, added }) { Assert.Equal(Visibility.Collapsed, Column(m).Visibility); }
+    });
 }
