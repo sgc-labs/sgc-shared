@@ -54,13 +54,13 @@ public interface IProcessTable
 }
 
 /// <summary>
-/// Ends the installed app a silent removal finds open (issue sgc-labs/PuddleJumper#25): with Windows Installer's quiet removal nobody is asked to close it, and an app
-/// left running keeps running without its files. Only a process whose full image path is exactly <c>appPath</c> is ended (compared with no regard to
+/// Ends the installed app's open copies: the family's setup calls it just before the app's package runs (sgc-labs/PuddleJumper#147), and a quiet removal by
+/// Windows Installer, where nobody is asked to close it (issue sgc-labs/PuddleJumper#25), finds what is left. An app left running keeps running without its files. Only a process whose full image path is exactly <c>appPath</c> is ended (compared with no regard to
 /// capitals, after both are made full paths), so a copy of the app in another folder, another program with the same file name and every other process are
 /// left alone. The path is read from the process's own handle, and that same handle ends it, so a process id handed on to another program between
 /// the look and the end cannot be the one ended. No request to close a window is sent first: a window in another person's session cannot be reached
-/// from the account Windows Installer runs this as, and the app is being removed in any case; a removal by hand has already been offered the choice
-/// to close it by Windows Installer, and finds nothing here. Everything is bounded by a limit and nothing it meets fails the removal.
+/// from the account Windows Installer runs this as, and the app is being replaced or removed in any case. Everything is bounded by a limit and nothing it meets
+/// fails the job.
 /// </summary>
 public sealed class InstalledAppEnder(IProcessTable processes, Func<TimeSpan>? elapsed = null) : IInstalledAppEnder
 {

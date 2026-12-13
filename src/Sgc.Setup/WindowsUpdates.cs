@@ -36,19 +36,37 @@ public static class WindowsUpdates
     /// <summary>Where Windows keeps its build (<c>CurrentBuildNumber</c>, text) and update number (<c>UBR</c>, a number), under HKEY_LOCAL_MACHINE.</summary>
     public const string RegistryKey = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion";
 
+    /// <summary>
+    /// The first build the family's apps start on: Windows 10 version 1607 and Windows Server 2016. .NET 11's list of supported Windows (dotnet/core,
+    /// release-notes/11.0/supported-os.md, read 13 Dec 2026) names nothing older, and Windows 8.1 not at all.
+    /// </summary>
+    public const int FirstSupportedBuild = 14393;
+
+    /// <summary>Windows Update in Windows' Settings (Microsoft Learn, "Launch the Windows Settings app": ms-settings:windowsupdate).</summary>
+    public const string SettingsPage = "ms-settings:windowsupdate";
+
     /// <summary>Whether a Windows with this build and update number lacks the fix. Null is a value Windows did not give, and passes.</summary>
     /// <param name="build">The build, such as 19045.</param>
     /// <param name="update">The update number, such as 6456.</param>
     public static bool Missing(int? build, int? update) => build is >= FirstBuild and <= LastBuild && update is { } u && u < FirstFixedUpdate;
 
+    /// <summary>Whether a Windows with this build is older than any the apps start on (<see cref="FirstSupportedBuild"/>). Null is a value Windows did not give, and passes.</summary>
+    /// <param name="build">The build, such as 9600 (Windows 8.1).</param>
+    public static bool TooOld(int? build) => build is { } b && b < FirstSupportedBuild;
+
     /// <summary>Whether this PC lacks the fix, from the 64-bit registry as it is.</summary>
-    public static bool MissingOnThisPc()
+    public static bool MissingOnThisPc() => Read((build, update) => Missing(build, update));
+
+    /// <summary>Whether this PC's Windows is older than any the apps start on, from the 64-bit registry as it is.</summary>
+    public static bool TooOldOnThisPc() => Read((build, _) => TooOld(build));
+
+    private static bool Read(Func<int?, int?, bool> judge)
     {
         try
         {
             using RegistryKey root = Microsoft.Win32.RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
             using RegistryKey? key = root.OpenSubKey(RegistryKey);
-            return Missing(Number(key?.GetValue("CurrentBuildNumber")), Number(key?.GetValue("UBR")));
+            return judge(Number(key?.GetValue("CurrentBuildNumber")), Number(key?.GetValue("UBR")));
         }
         catch (Exception e) when (e is System.Security.SecurityException or System.IO.IOException or UnauthorizedAccessException)
         {

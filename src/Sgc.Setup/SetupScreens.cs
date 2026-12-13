@@ -38,6 +38,9 @@ public enum SetupButton
 
     /// <summary>Opens Windows' list of installed apps, where an earlier install is removed (<see cref="SetupRefusal.RemoveEarlier"/>), and closes the window.</summary>
     OpenAppsList,
+
+    /// <summary>Opens Windows Update in Windows' Settings, where the updates the app needs are installed (<see cref="SetupRefusal.WindowsUpdates"/>), and closes the window.</summary>
+    OpenWindowsUpdate,
 }
 
 /// <summary>
@@ -67,7 +70,7 @@ public sealed record SetupScreen(SetupStep Step, SetupJob Job, SummaryLevel Leve
         ArgumentNullException.ThrowIfNull(words);
         return button switch
         {
-            SetupButton.Go or SetupButton.Open or SetupButton.OpenAppsList => Page.Primary,
+            SetupButton.Go or SetupButton.Open or SetupButton.OpenAppsList or SetupButton.OpenWindowsUpdate => Page.Primary,
             SetupButton.Cancel => words.CancelButton,
             SetupButton.Close => words.CloseButton,
             SetupButton.AskRemove => words.RemoveButton,
@@ -83,7 +86,7 @@ public static class SetupScreens
     /// Refuses at once, when the setup is built, words that would fail on the window's thread later: the pages for an update or a repair stopped once Windows
     /// began changing the PC must exist for both jobs and have the words of the Open button as Primary, so a page is never missing, or drawn with a blank button,
     /// and <see cref="SetupWords.Blocked"/> must have a page for every job. <see cref="SetupWords.InstalledIn"/> must have <c>{folder}</c> in it, or the page would say
-    /// "Installed in" and no folder.
+    /// "Installed in" and no folder. <see cref="SetupWords.WindowsUpdates"/> must have the words of its Windows Update button as Primary.
     /// </summary>
     /// <param name="words">The app's words.</param>
     public static void CheckMidJobWords(SetupWords words)
@@ -104,6 +107,7 @@ public static class SetupScreens
         {
             throw new InvalidOperationException($"SetupWords.{nameof(SetupWords.InstalledIn)} needs {{folder}} where the folder goes.");
         }
+        _ = WindowsUpdatesPage(words);
     }
 
     private static void CheckMidJobPages(string name, IReadOnlyDictionary<SetupJob, SetupPage>? pages)
@@ -173,10 +177,17 @@ public static class SetupScreens
             // the fix is a button (DESIGN_SYSTEM.md section 11): the list where the earlier install is removed, with Close beside it
             SetupStep.Refused when refusal == SetupRefusal.RemoveEarlier => new(step, job, SummaryLevel.Problem, RemoveEarlierPage(words), false, SetupButton.OpenAppsList,
                 SetupButton.Close, SetupButton.None, string.Empty),
-            _ => new(step, job, SummaryLevel.Problem, refusal == SetupRefusal.NewerInstalled ? words.NewerInstalled : words.WindowsUpdates, false, SetupButton.Close,
+            // the same for missing updates: Windows Update, with Close beside it
+            SetupStep.Refused when refusal == SetupRefusal.WindowsUpdates => new(step, job, SummaryLevel.Problem, WindowsUpdatesPage(words), false, SetupButton.OpenWindowsUpdate,
+                SetupButton.Close, SetupButton.None, string.Empty),
+            _ => new(step, job, SummaryLevel.Problem, refusal == SetupRefusal.WindowsTooOld ? words.WindowsTooOld : words.NewerInstalled, false, SetupButton.Close,
                 SetupButton.None, SetupButton.None, string.Empty),
         };
     }
+
+    private static SetupPage WindowsUpdatesPage(SetupWords words) =>
+        words.WindowsUpdates is { Primary.Length: > 0 } page ? page
+            : throw new InvalidOperationException("SetupWords.WindowsUpdates needs the words of its Windows Update button as Primary.");
 
     // where the app is, first among the facts under the statement; a removal leaves nothing there to point at
     private static SetupPage DonePage(SetupJob job, SetupWords words, string installFolder)

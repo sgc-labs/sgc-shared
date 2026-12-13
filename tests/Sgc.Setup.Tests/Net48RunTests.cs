@@ -147,16 +147,18 @@ public sealed class Net48RunTests
 
     /// <summary>
     /// The person says no to Windows' permission prompt (Burn ends the job with ERROR_INSTALL_USEREXIT, exit code 1602). Someone is there to read the outcome,
-    /// so even a passive run, which closes itself when its job is done or failed, shows its cancelled screen and waits for Close: an app that starts its own
-    /// removal passive (sgc-labs/PuddleJumper's "Remove Puddle Jumper") would otherwise end with no word that the app is still installed. A quiet run shows
-    /// nothing, as asked.
+    /// so even a passive run, which closes itself only when its job is done, shows its cancelled screen and waits for Close: an app that starts its own
+    /// removal passive (sgc-labs/PuddleJumper's "Remove Puddle Jumper") would otherwise end with no word that the app is still installed. A failed job is
+    /// shown the same way. A quiet run shows nothing, as asked.
     /// </summary>
     [Theory]
     [InlineData("Uninstall Passive installed --refuse-elevation", "quit 1602 plan Uninstall apply handle notices 0 page")]
+    [InlineData("Uninstall Passive installed --job-ends failed", "quit 1603 plan Uninstall apply handle notices 0 last Failed Close \"Sample App was not removed\"")]
+    [InlineData("Install Passive new --job-ends failed", "quit 1603 plan Install apply handle notices 0 last Failed Close \"Sample App was not installed\"")]
     [InlineData("Uninstall Full installed --press --refuse-elevation", "quit 1602 plan Uninstall apply handle notices 0 page")]
     [InlineData("Install Passive new --refuse-elevation", "quit 1602 plan Install apply handle notices 0 page")]
     [InlineData("Uninstall None installed --refuse-elevation", "quit 1602 plan Uninstall apply handle notices 0 no-page")]
-    public async Task ANoToWindowsPermissionPromptIsShownEvenInAPassiveRun(string how, string burnSaw)
+    public async Task ANoToWindowsPermissionPromptOrAFailureIsShownEvenInAPassiveRun(string how, string burnSaw)
     {
         (int code, string output, string errors) = await Run(TimeSpan.FromMinutes(2), ["--setup", .. how.Split(' ')]);
         Assert.True(code == 0, $"the setup did not quit ({code}): {output}{errors}");

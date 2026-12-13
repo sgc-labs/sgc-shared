@@ -29,6 +29,7 @@ public sealed class SetupScreensTests
         FrameworkNeeded = Page("no framework"),
         NewerInstalled = Page("newer"),
         WindowsUpdates = Page("updates"),
+        WindowsTooOld = Page("too old"),
         RemoveEarlier = Page("earlier") with { Primary = "open apps" },
         Preparing = "preparing",
         CancelButton = "cancel",
@@ -181,18 +182,35 @@ public sealed class SetupScreensTests
         Assert.Equal(["failed Update more, code {code}"], Words.Failed[SetupJob.Update].LearnMore);   // the words themselves are not changed
     }
 
+    /// <summary>A refusal no button of the setup can fix (a newer version installed, a Windows older than any the app starts on) says which one and offers only Close.</summary>
     [Fact]
-    public void ARefusalSaysWhichOneAndOffersOnlyClose()
+    public void ARefusalWithNoFixSaysWhichOneAndOffersOnlyClose()
     {
         SetupScreen newer = SetupScreens.For(SetupStep.Refused, SetupJob.Install, SetupRefusal.NewerInstalled, Words);
-        SetupScreen updates = SetupScreens.For(SetupStep.Refused, SetupJob.Install, SetupRefusal.WindowsUpdates, Words);
+        SetupScreen old = SetupScreens.For(SetupStep.Refused, SetupJob.Update, SetupRefusal.WindowsTooOld, Words);
         Assert.Equal("newer", newer.Page.Headline);
-        Assert.Equal("updates", updates.Page.Headline);
-        Assert.All(new[] { newer, updates }, s =>
+        Assert.Equal("too old", old.Page.Headline);
+        Assert.All(new[] { newer, old }, s =>
         {
             Assert.Equal(SummaryLevel.Problem, s.Level);
             Assert.Equal((SetupButton.Close, SetupButton.None), (s.Primary, s.Secondary));
         });
+    }
+
+    /// <summary>Missing Windows updates are refused with the fix as a button (DESIGN_SYSTEM.md section 11): Windows Update, with Close beside it.</summary>
+    [Fact]
+    public void MissingUpdatesAreRefusedWithAButtonThatOpensWindowsUpdate()
+    {
+        SetupScreen s = SetupScreens.For(SetupStep.Refused, SetupJob.Install, SetupRefusal.WindowsUpdates, Words);
+        Assert.Equal("updates", s.Page.Headline);
+        Assert.Equal(SummaryLevel.Problem, s.Level);
+        Assert.Equal((SetupButton.OpenWindowsUpdate, SetupButton.Close, SetupButton.None), (s.Primary, s.Secondary, s.Danger));
+        Assert.Equal("updates go", s.Label(SetupButton.OpenWindowsUpdate, Words));
+        Assert.Equal("ms-settings:windowsupdate", WindowsUpdates.SettingsPage);
+        // words without the button's label are refused when the setup is built, not drawn with a blank button
+        SetupWords blank = Words with { WindowsUpdates = Page("updates") with { Primary = "" } };
+        Assert.Throws<InvalidOperationException>(() => SetupScreens.CheckMidJobWords(blank));
+        Assert.Throws<InvalidOperationException>(() => SetupScreens.For(SetupStep.Refused, SetupJob.Install, SetupRefusal.WindowsUpdates, blank));
     }
 
     [Fact]

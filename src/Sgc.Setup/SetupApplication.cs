@@ -392,7 +392,8 @@ public sealed class SetupApplication : BootstrapperApplication
             engine.Plan(requested, BundleScope.Default);
             return;
         }
-        SetupDetection found = new(requested, _thisInstalled, _older, _newer, WindowsUpdates.MissingOnThisPc(), EarlierInstalls.AnyOnThisPc(_facts.EarlierUpgradeCodes));
+        SetupDetection found = new(requested, _thisInstalled, _older, _newer, WindowsUpdates.MissingOnThisPc(), EarlierInstalls.AnyOnThisPc(_facts.EarlierUpgradeCodes),
+            WindowsUpdates.TooOldOnThisPc());
         _job = SetupFlow.JobFor(found);
         SetupRefusal refusal = SetupFlow.RefusalFor(_job, found);
         Log($"job {_job}, refusal {refusal}");
@@ -551,8 +552,9 @@ public sealed class SetupApplication : BootstrapperApplication
     /// script (deferred, as util:CloseApplication's ending step is): only something that runs before the package can close the app before the earlier
     /// program is removed. So it is done here, for every job, by the app's exact path (<see cref="Sgc.Core.InstalledAppEnder"/>): every copy this process
     /// may end, which is every copy in a quiet run as the system, and the person's own copies otherwise; a copy it may not end (another account's) is left
-    /// to the app's MSI. Its windows are not asked to close first: the family's apps keep running on Windows' request to close for an installer
-    /// (WM_QUERYENDSESSION with ENDSESSION_CLOSEAPP; they mark only a real sign-out), and the copy is ended in any case. Nothing here fails the job.
+    /// to the app's MSI. Its windows are not asked to close first: the copy is ended in any case, and an ask would add nothing (a WPF app that does not
+    /// cancel <c>SessionEnding</c> shuts down at Windows' request to close for an installer, WM_QUERYENDSESSION with ENDSESSION_CLOSEAPP, as the app's MSI
+    /// relies on: dotnet/wpf, <c>Application.WmQueryEndSession</c>, read 13 Dec 2026). Nothing here fails the job.
     /// </summary>
     private void CloseTheApp()
     {
@@ -635,9 +637,10 @@ public sealed class SetupApplication : BootstrapperApplication
             // with the window's end: WindowGone after this sees the code and ends the run; before this, the window is known to be gone here
             bool kept = !_started && _exit != Undecided;   // a cancel on Checking before detection failed: it stands
             if (!kept) { _exit = cancelled ? SetupFlow.Cancelled : SetupFlow.ExitCodeFor(status, restartRequired); }
-            // a passive run shows its progress and closes itself, except when it was cancelled: someone pressed Cancel or said no to Windows' permission
-            // prompt (Burn's ERROR_INSTALL_USEREXIT), so someone is there, and a run that closed then would leave them thinking it was done
-            close = kept || _quiet || _passive && !cancelled || _noScreens || _windowFailed || _window is null || !_started && status >= 0;
+            // a passive run shows its progress and closes itself when its job is done. It stays open on what did not go as asked: a cancel (someone pressed
+            // Cancel or said no to Windows' permission prompt, Burn's ERROR_INSTALL_USEREXIT, so someone is there) and a failure, which a window that just
+            // closed would leave the person taking for done: an app that starts its own removal passive would end with no word that it is still installed
+            close = kept || _quiet || _passive && !cancelled && status >= 0 || _noScreens || _windowFailed || _window is null || !_started && status >= 0;
         }
         TryLog($"finished: status 0x{status:X8}, restart {restartRequired}, cancelled {cancelled}");
         // what an earlier Velopack release left in the person's own profile, once a job has changed the PC as asked (never as SYSTEM or elevated: VelopackLeftovers)
@@ -677,6 +680,10 @@ public sealed class SetupApplication : BootstrapperApplication
                 break;
             case SetupButton.OpenAppsList:
                 OpenAppsList();
+                CloseWindow();
+                break;
+            case SetupButton.OpenWindowsUpdate:
+                ShellOpen.Start(WindowsUpdates.SettingsPage, TryLog);
                 CloseWindow();
                 break;
             default: CloseWindow(); break;

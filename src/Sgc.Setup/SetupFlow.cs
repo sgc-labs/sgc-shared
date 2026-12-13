@@ -72,6 +72,9 @@ public enum SetupRefusal
 
     /// <summary>An earlier install of the app, by another installer (<see cref="SetupFacts.EarlierUpgradeCodes"/>), is on the PC and is removed first (<see cref="EarlierInstalls"/>).</summary>
     RemoveEarlier,
+
+    /// <summary>Windows is older than any the app starts on (<see cref="WindowsUpdates.FirstSupportedBuild"/>): no update of it helps.</summary>
+    WindowsTooOld,
 }
 
 /// <summary>What is known once Burn has looked at the PC.</summary>
@@ -81,7 +84,9 @@ public enum SetupRefusal
 /// <param name="NewerInstalled">A newer version of the app is installed.</param>
 /// <param name="WindowsMissingUpdates">This PC is a Windows 10 without the updates the app needs.</param>
 /// <param name="EarlierInstalled">An earlier install of the app, made by another installer, is on the PC.</param>
-public sealed record SetupDetection(LaunchAction Requested, bool ThisInstalled, bool OlderInstalled, bool NewerInstalled, bool WindowsMissingUpdates, bool EarlierInstalled = false);
+/// <param name="WindowsTooOld">This PC's Windows is older than any the app starts on.</param>
+public sealed record SetupDetection(LaunchAction Requested, bool ThisInstalled, bool OlderInstalled, bool NewerInstalled, bool WindowsMissingUpdates, bool EarlierInstalled = false,
+    bool WindowsTooOld = false);
 
 /// <summary>The setup's decisions, apart from Burn and the window, so each is tested on its own.</summary>
 public static class SetupFlow
@@ -95,7 +100,7 @@ public static class SetupFlow
     /// <summary>Windows' code for "another version of this product is already installed" (ERROR_PRODUCT_VERSION): a newer one, which this will not replace.</summary>
     public const int NewerVersionInstalled = 1638;
 
-    /// <summary>Windows' code for "the program requires a newer version of Windows" (ERROR_OLD_WIN_VERSION): here, Windows 10's updates.</summary>
+    /// <summary>Windows' code for "the program requires a newer version of Windows" (ERROR_OLD_WIN_VERSION): here, Windows 10's updates, or a Windows older than 10 version 1607.</summary>
     public const int WindowsTooOld = 1150;
 
     /// <summary>Windows' code for a failed install when nothing more is known (ERROR_INSTALL_FAILURE).</summary>
@@ -165,6 +170,7 @@ public static class SetupFlow
     {
         ArgumentNullException.ThrowIfNull(found);
         if (job == SetupJob.Remove) { return SetupRefusal.None; }
+        if (found.WindowsTooOld) { return SetupRefusal.WindowsTooOld; }   // nothing else this run could do would start
         if (found.NewerInstalled && job is SetupJob.Install or SetupJob.Update) { return SetupRefusal.NewerInstalled; }
         if (found.EarlierInstalled) { return SetupRefusal.RemoveEarlier; }   // two programs in one folder: whatever this run would do, that one goes first
         return found.WindowsMissingUpdates ? SetupRefusal.WindowsUpdates : SetupRefusal.None;
@@ -184,7 +190,7 @@ public static class SetupFlow
     public static int ExitCodeFor(SetupRefusal refusal) => refusal switch
     {
         SetupRefusal.NewerInstalled or SetupRefusal.RemoveEarlier => NewerVersionInstalled,   // "another version of this product is already installed"
-        SetupRefusal.WindowsUpdates => WindowsTooOld,
+        SetupRefusal.WindowsUpdates or SetupRefusal.WindowsTooOld => WindowsTooOld,
         _ => 0,
     };
 

@@ -100,8 +100,14 @@ public sealed record SetupWords
     /// <summary>When a newer version is installed.</summary>
     public required SetupPage NewerInstalled { get; init; }
 
-    /// <summary>When Windows 10 is missing the updates the app needs.</summary>
+    /// <summary>
+    /// When Windows 10 is missing the updates the app needs, with as <see cref="SetupPage.Primary"/> the words of the button that opens Windows Update
+    /// (the fix is a button: DESIGN_SYSTEM.md section 11).
+    /// </summary>
     public required SetupPage WindowsUpdates { get; init; }
+
+    /// <summary>When Windows is older than any the app starts on (<see cref="Sgc.Setup.WindowsUpdates.FirstSupportedBuild"/>). No update helps, so it has no button of its own.</summary>
+    public required SetupPage WindowsTooOld { get; init; }
 
     /// <summary>
     /// When an earlier install by another installer is on the PC (<see cref="SetupFacts.EarlierUpgradeCodes"/>): what to do, and as <see cref="SetupPage.Primary"/> the

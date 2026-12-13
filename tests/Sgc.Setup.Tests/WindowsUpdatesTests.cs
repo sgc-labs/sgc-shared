@@ -16,7 +16,7 @@ public sealed class WindowsUpdatesTests
     [InlineData(19045, 999, true)]     // as text "999" sorts after "5007": the reason this is a number
     [InlineData(19045, 5007, false)]
     [InlineData(19045, 6456, false)]
-    [InlineData(19040, 1, false)]      // older Windows 10 is refused by the bundle's condition, not here
+    [InlineData(19040, 1, false)]      // another Windows 10 is not missing these (a Windows older than 1607 is refused as too old)
     [InlineData(19046, 1, false)]
     [InlineData(22631, 1, false)]      // Windows 11
     [InlineData(19045, null, false)]   // the update cannot be read: not refused for it
@@ -24,6 +24,21 @@ public sealed class WindowsUpdatesTests
     public void OnlyWindows10WithAnUpdateBelowTheFirstFixedOneIsMissingThem(int? build, int? update, bool missing) =>
         Assert.Equal(missing, WindowsUpdates.Missing(build, update));
 
+    /// <summary>Nothing older than Windows 10 version 1607 (build 14393), the oldest .NET 11 lists, is started on: Windows 8.1 (9600) and Windows 10 1507 and 1511 are refused.</summary>
+    [Theory]
+    [InlineData(9600, true)]
+    [InlineData(10240, true)]
+    [InlineData(10586, true)]
+    [InlineData(14393, false)]
+    [InlineData(17763, false)]
+    [InlineData(26100, false)]
+    [InlineData(null, false)]          // the build cannot be read: not refused for it
+    public void OnlyAWindowsOlderThan1607IsTooOld(int? build, bool tooOld) => Assert.Equal(tooOld, WindowsUpdates.TooOld(build));
+
     [Fact]
-    public void ThisPcCanBeRead() => _ = WindowsUpdates.MissingOnThisPc();   // never throws, whatever the registry holds
+    public void ThisPcCanBeRead()   // never throws, whatever the registry holds; this PC runs the tests, so it is not too old
+    {
+        _ = WindowsUpdates.MissingOnThisPc();
+        Assert.False(WindowsUpdates.TooOldOnThisPc());
+    }
 }
