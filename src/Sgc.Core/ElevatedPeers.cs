@@ -97,7 +97,7 @@ public sealed partial class AppPeerRule(string appFolder, string appExeName, str
 
     internal static bool IsRealUser(string? sid, Func<string, bool> translates, TimeSpan within)
     {
-        if (sid is null || !UserSidShape().IsMatch(sid)) { return false; }
+        if (!HasUserSidShape(sid)) { return false; }
         try { return TimeLimit.TryRun(() => translates(sid), within, CancellationToken.None, out bool known) && known; }
         catch (Exception e) when (e is not OutOfMemoryException) { return false; }   // the lookup itself failed: not known
     }
@@ -107,6 +107,13 @@ public sealed partial class AppPeerRule(string appFolder, string appExeName, str
         try { return new SecurityIdentifier(sid).Translate(typeof(NTAccount)) is not null; }
         catch (Exception e) when (e is IdentityNotMappedException or SystemException) { return false; }   // a SID Windows has no account for
     }
+
+    /// <summary>
+    /// True when the account has the shape the helper acts for (S-1-5-21 and four numbers: a local, Microsoft or domain account), the first half of
+    /// <see cref="IsRealUser(string?)"/>. The app asks it of its own account before Windows' approval prompt, so an account the helper would refuse is told so
+    /// without a prompt for nothing (one rule, so the two can never differ).
+    /// </summary>
+    public static bool HasUserSidShape([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? sid) => sid is not null && UserSidShape().IsMatch(sid);
 
     [GeneratedRegex(@"^S-1-5-21(-[0-9]{1,10}){4}\z", RegexOptions.CultureInvariant)]
     private static partial Regex UserSidShape();

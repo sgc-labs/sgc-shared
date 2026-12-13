@@ -104,6 +104,8 @@ public sealed class ElevatedProgressModel
             ElevatedLauncher.AdministratorProtection => consequence + " This change cannot be made with Windows' Administrator protection on.",
             ElevatedLauncher.NotProtected => consequence + " Install the app with its installer first.",
             ElevatedLauncher.NotProtectedButInstalled => consequence + " Open the installed copy instead.",
+            ElevatedLauncher.UnsupportedAccount => consequence + " Sign in to a local or Microsoft account, then try again.",
+            ElevatedLauncher.DidNotStart => consequence + " Try again.",
             _ => null,
         };
     }

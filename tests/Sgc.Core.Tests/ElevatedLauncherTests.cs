@@ -480,7 +480,7 @@ public sealed class ElevatedLauncherTests
     [Fact]
     public void EveryLauncherSentenceIsPlainHasANextStepAndFitsTheMessageRules()
     {
-        string[] sentences = [ElevatedLauncher.NotProtected, ElevatedLauncher.NotProtectedButInstalled, ElevatedLauncher.NeedsAdministrator, ElevatedLauncher.AdministratorProtection, ElevatedLauncher.NoAnswer, ElevatedLauncher.NotTheHelper, ElevatedLauncher.LostTouch,
+        string[] sentences = [ElevatedLauncher.NotProtected, ElevatedLauncher.NotProtectedButInstalled, ElevatedLauncher.NeedsAdministrator, ElevatedLauncher.AdministratorProtection, ElevatedLauncher.UnsupportedAccount, ElevatedLauncher.RefusedAfterApproval, ElevatedLauncher.DidNotStart, ElevatedLauncher.NoAnswer, ElevatedLauncher.NotTheHelper, ElevatedLauncher.LostTouch,
             ElevatedRunner.PutBack, ElevatedRunner.NotAllPutBack, ElevatedRunner.Stopped, ElevatedRunner.StoppedNotAllPutBack, ElevatedRunner.CouldNotGoAhead, ElevatedRunner.CouldNotFinish, ElevatedRunner.NotUnderstood];
         foreach (string s in sentences)
         {
@@ -500,7 +500,10 @@ public sealed class ElevatedLauncherTests
         {
             Assert.DoesNotContain(never, ElevatedLauncher.AdministratorProtection, StringComparison.OrdinalIgnoreCase);
         }
-        foreach (string s in new[] { ElevatedLauncher.NoAnswer, ElevatedLauncher.NotTheHelper, ElevatedRunner.PutBack, ElevatedRunner.CouldNotGoAhead }) { Assert.Contains("Try again", s, StringComparison.Ordinal); }
+        foreach (string s in new[] { ElevatedLauncher.NoAnswer, ElevatedLauncher.NotTheHelper, ElevatedLauncher.DidNotStart, ElevatedRunner.PutBack, ElevatedRunner.CouldNotGoAhead }) { Assert.Contains("Try again", s, StringComparison.Ordinal); }
+        Assert.DoesNotContain("again", ElevatedLauncher.RefusedAfterApproval, StringComparison.OrdinalIgnoreCase);   // the same account would be refused the same way
+        Assert.Contains("Sign in to a local or Microsoft account", ElevatedLauncher.UnsupportedAccount, StringComparison.Ordinal);
+        Assert.DoesNotContain("yet", ElevatedLauncher.UnsupportedAccount, StringComparison.OrdinalIgnoreCase);   // no promise of support not decided
         Assert.DoesNotContain("Run it again", ElevatedRunner.CouldNotFinish, StringComparison.Ordinal);   // it named no button
         Assert.Contains("same button", ElevatedRunner.CouldNotFinish, StringComparison.Ordinal);
     }
@@ -540,6 +543,128 @@ public sealed class ElevatedLauncherTests
                 await Task.Delay(TimeSpan.FromSeconds(20), CancellationToken.None);
             }, CancellationToken.None);
             return Task.FromResult(true);
+        }
+    }
+
+    /// <summary>Stands in for a helper Windows approved that ends before it connects, with this exit code.</summary>
+    private sealed class EndsAtOnceStarter(int code) : IHelperStarter
+    {
+        private readonly TaskCompletionSource<int> _exited = new();
+
+        public int? StartedProcessId => Started;
+
+        public Task<int>? Exited => _exited.Task;
+
+        public Task<bool> StartAsync(string exePath, string pipeName, string operation, CancellationToken cancel)
+        {
+            _exited.SetResult(code);
+            return Task.FromResult(true);
+        }
+    }
+
+    [Theory]
+    [InlineData(ElevatedHost.Refused, ElevatedLauncher.RefusedAfterApproval)]
+    [InlineData(3, ElevatedLauncher.DidNotStart)]          // the launcher could not start the helper (src/Sgc.Launcher, cannotStart)
+    [InlineData(ElevatedHost.Worked, ElevatedLauncher.DidNotStart)]
+    [InlineData(-1, ElevatedLauncher.DidNotStart)]         // the code could not be read
+    public async Task AHelperThatEndsBeforeItConnectsIsSaidAtOnceAndTruly(int code, string sentence)
+    {
+        System.Diagnostics.Stopwatch took = System.Diagnostics.Stopwatch.StartNew();
+        ElevatedOutcome o = await ElevatedLauncher.RunAsync("helper.exe", "fake-op", NoArgs, new EndsAtOnceStarter(code), _ => { }, CancellationToken.None, checkFolder: _ => null, peers: HelperPeers,
+            canApproveItself: () => true, administratorProtection: () => false);
+        Assert.Equal(sentence, o.Result.Reason);
+        Assert.True(o.Result.Undone);   // no request was sent
+        Assert.False(o.Declined);
+        Assert.True(took.Elapsed < TimeSpan.FromSeconds(10), $"took {took.Elapsed}: the launcher waited for a connection that could not come");
+    }
+
+    [Fact]
+    public async Task AHelperThatConnectsIsNotTakenForOneThatEndedEvenIfItEndsLater()
+    {
+        // the in-process helper connects and answers; its exit is only known after
+        TaskCompletionSource<int> ends = new();
+        InProcessStarterWithExit starter = new(Ops([]), ends.Task);
+        ElevatedOutcome o = await ElevatedLauncher.RunAsync("helper.exe", "fake-op", NoArgs, starter, _ => { }, CancellationToken.None, checkFolder: _ => null, peers: HelperPeers, canApproveItself: () => true, administratorProtection: () => false);
+        ends.SetResult(ElevatedHost.Worked);
+        Assert.True(o.Result.Done);
+    }
+
+    private sealed class InProcessStarterWithExit(IReadOnlyDictionary<string, IElevatedOperation> operations, Task<int> exited) : IHelperStarter
+    {
+        public int? StartedProcessId => Started;
+
+        public Task<int>? Exited => exited;
+
+        public Task<bool> StartAsync(string exePath, string pipeName, string operation, CancellationToken cancel)
+        {
+            _ = Task.Run(() => ElevatedHost.RunAsync(pipeName, operations, operation, new AnyPeerRule(), cancel), cancel);
+            return Task.FromResult(true);
+        }
+    }
+
+    [Theory]
+    [InlineData("S-1-12-1-1234567890-1234567890-1234567890-1234567890")]   // a work or school account through Microsoft Entra
+    [InlineData("S-1-5-18")]
+    [InlineData(null)]
+    public async Task AnAccountTheHelperWouldRefuseIsToldSoAndNoPromptIsShown(string? sid)
+    {
+        InProcessStarter starter = new(Ops([]));
+        ElevatedOutcome o = await ElevatedLauncher.RunAsync("helper.exe", "fake-op", NoArgs, starter, _ => { }, CancellationToken.None, checkFolder: _ => null, peers: HelperPeers,
+            canApproveItself: () => true, administratorProtection: () => false, userSid: () => sid);
+        Assert.Equal(ElevatedLauncher.UnsupportedAccount, o.Result.Reason);
+        Assert.True(o.Result.Undone);
+        Assert.Null(starter.ExePath);   // Windows' prompt was never started
+    }
+
+    [Theory]
+    [InlineData("S-1-5-21-1-2-3-1001", true)]
+    [InlineData("S-1-5-21-1234567890-1234567890-1234567890-1001", true)]
+    [InlineData("S-1-5-21-1-2-3", false)]
+    [InlineData("S-1-5-21-1-2-3-4-5", false)]
+    [InlineData("S-1-5-21-12345678901-2-3-4", false)]
+    [InlineData("S-1-12-1-1-2-3-4", false)]
+    [InlineData("S-1-5-21-1-2-3-1001\n", false)]
+    [InlineData("", false)]
+    [InlineData(null, false)]
+    public void TheAppAsksItsAccountTheHelpersOwnQuestion(string? sid, bool shape)
+    {
+        Assert.Equal(shape, AppPeerRule.HasUserSidShape(sid));
+        Assert.Equal(shape, AppPeerRule.IsRealUser(sid, _ => true, TimeSpan.FromSeconds(5)));   // the helper's rule is that shape and an account Windows knows
+        Assert.True(AppPeerRule.HasUserSidShape(System.Security.Principal.WindowsIdentity.GetCurrent().User?.Value), "the account the tests run as");
+    }
+
+    [Fact]
+    public async Task TheRealStarterSeesTheStartedProcessEndWithItsCode()
+    {
+        // a harmless program started without the shell stands in for the one Windows' prompt starts
+        System.Diagnostics.Process started = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/d /c exit 2") { UseShellExecute = false, CreateNoWindow = true })!;
+        using RunAsHelperStarter starter = new();
+        starter.Hold(started);
+        Assert.NotNull(starter.Exited);
+        Assert.Equal(2, await starter.Exited!.WaitAsync(TimeSpan.FromSeconds(30)));
+        starter.Hold(null);
+        Assert.Null(starter.Exited);   // let go of with the handle
+    }
+
+    [Fact]
+    public void LettingGoOfAProcessStillRunningStopsTheWaitAndLeavesTheProcessAlone()
+    {
+        System.Diagnostics.Process started = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "PING.EXE"), "-n 30 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true })!;
+        int id = started.Id;
+        try
+        {
+            RunAsHelperStarter starter = new();
+            starter.Hold(started);
+            Task<int> exited = starter.Exited!;
+            starter.Dispose();
+            Assert.False(exited.IsCompleted);
+            Assert.False(System.Diagnostics.Process.GetProcessById(id).HasExited);
+        }
+        finally
+        {
+            using System.Diagnostics.Process again = System.Diagnostics.Process.GetProcessById(id);
+            again.Kill();
+            again.WaitForExit(10_000);
         }
     }
 
