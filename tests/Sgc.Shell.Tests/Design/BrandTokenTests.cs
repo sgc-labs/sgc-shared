@@ -187,6 +187,20 @@ public sealed partial class BrandTokenTests
     });
 
     [Theory]
+    [InlineData("Brand.Blue")]
+    [InlineData("Brand.Orange")]
+    public void InHighContrastTheBrandColoursAreTheTextColourNotTheHighlight(string token) => Sta.Run(() =>
+    {
+        // the highlight colour is for what is selected or has the keyboard; the working emblem's ring is neither
+        Border host = new();
+        host.Resources[SystemColors.WindowColorKey] = Colors.Black;   // a stand-in for Windows' "High contrast black"
+        host.Resources[SystemColors.WindowTextColorKey] = Colors.White;
+        host.Resources[SystemColors.HighlightColorKey] = Color.FromRgb(0x1A, 0xEB, 0xFF);
+        BrandTheme.Use(host, BrandMode.HighContrast);
+        Assert.Equal(Colors.White, ((SolidColorBrush)host.FindResource(token)).Color);
+    });
+
+    [Theory]
     [InlineData("Brand.Style.Button.Primary")]
     [InlineData("Brand.Style.Button.Secondary")]
     [InlineData("Brand.Style.Button.Quiet")]

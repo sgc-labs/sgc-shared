@@ -62,9 +62,9 @@
     <SolidColorBrush x:Key="Brand.WarningTint" Color="Transparent" />
     <SolidColorBrush x:Key="Brand.ProblemTint" Color="Transparent" />
 
-    <!-- no brand colours: the hairline is one line in the text colour -->
-    <SolidColorBrush x:Key="Brand.Blue" Color="{DynamicResource {x:Static SystemColors.HighlightColorKey}}" />
-    <SolidColorBrush x:Key="Brand.Orange" Color="{DynamicResource {x:Static SystemColors.HighlightColorKey}}" />
+    <!-- no brand colours: the hairline is one line and the working emblem's ring one stroke, both in the text colour (the highlight colour means selection and focus) -->
+    <SolidColorBrush x:Key="Brand.Blue" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
+    <SolidColorBrush x:Key="Brand.Orange" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
     <SolidColorBrush x:Key="Brand.Hairline" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
     <SolidColorBrush x:Key="Brand.Star" Color="Transparent" />
 
