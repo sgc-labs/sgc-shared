@@ -155,9 +155,14 @@ function Get-State {
     foreach ($c in $codes) { if ($c.registered) { & $add 'upgradeCode' "$($c.code) $($c.products -join ', ')" } }
     $stopped = @($procs | ForEach-Object { Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue; "$($_.Name)($($_.Id))" })
     $program = if ($config.app.PSObject.Properties.Name -contains 'program' -and [string]$config.app.program) { [bool](Test-Path -LiteralPath ([string]$config.app.program)) } else { $null }
+    # the log the app's helper writes (sharing.supportLog, sgc-labs/sgc-shared#103): only looked for, never made here
+    $supportLog = $null
+    if ($config.PSObject.Properties.Name -contains 'sharing' -and $null -ne $config.sharing -and $config.sharing.PSObject.Properties.Name -contains 'supportLog' -and [string]$config.sharing.supportLog) {
+        $supportLog = [bool](Test-Path -LiteralPath ([string]$config.sharing.supportLog) -PathType Leaf)
+    }
     [pscustomobject]@{
         computer = $env:COMPUTERNAME; time = (Get-Date).ToString('o'); items = $items.ToArray(); appsEntries = $apps; upgradeCodes = $codes
-        program = $program; stopped = $stopped; errors = $errors.ToArray(); previousLeft = $previousLeft
+        program = $program; stopped = $stopped; errors = $errors.ToArray(); previousLeft = $previousLeft; supportLog = $supportLog
     }
 }
 

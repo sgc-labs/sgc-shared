@@ -33,10 +33,16 @@ function Get-LifecycleCommittedConfig([string]$Root, [string]$Commit) {
     }
     if ($config.PSObject.Properties.Name -contains 'sharing' -and $null -ne $config.sharing) {
         # the sharing phase is judged on all of these: a part left out would let it pass on less than it says
-        foreach ($k in @('block', 'processPattern', 'rules', 'endTitle', 'doneTitle', 'expect')) {
+        foreach ($k in @('block', 'processPattern', 'rules', 'endTitle', 'doneTitle', 'expect', 'supportLog')) {
             $v = $config.sharing.PSObject.Properties[$k]
             if ($null -eq $v -or $null -eq $v.Value -or -not @(@($v.Value) | Where-Object { [string]$_ -ne '' }).Count) { return "sharing in docs/audit/lifecycle.json at $Commit has no $k" }
         }
+        # the log the helper writes, looked for after sharing is set up and after the removal (sgc-labs/sgc-shared#103): a full
+        # path inside what the app owns, so a removal that leaves it can never pass the clean check either
+        $log = [string]$config.sharing.supportLog
+        if ($config.sharing.supportLog -isnot [string] -or $log -notmatch '^[A-Za-z]:\\[^\\]') { return "sharing.supportLog in docs/audit/lifecycle.json at $Commit is not a full path" }
+        $inside = @(@($(if (Test-HasValue $config.owns 'paths') { $config.owns.paths })) | Where-Object { $o = ([string]$_).TrimEnd('\'); $o -and $log.StartsWith($o + '\', [StringComparison]::OrdinalIgnoreCase) })
+        if (-not $inside.Count) { return "sharing.supportLog in docs/audit/lifecycle.json at $Commit is not inside one of owns.paths" }
         if (-not ($config.app.PSObject.Properties.Name -contains 'program') -or -not [string]$config.app.program) { return "sharing in docs/audit/lifecycle.json at $Commit needs app.program, the app that sets it up" }
     }
     foreach ($k in @('openBefore', 'otherSession')) {
@@ -512,6 +518,11 @@ function Get-LifecycleStepResult($Step, $Run, $Config, [string]$VmDir, [string]$
             if ((Test-HasValue $Run 'previous') -and ([string]$act.previous).ToUpperInvariant() -ne ([string]$Run.previous.sha256).ToUpperInvariant()) { return (& $fail "the previous release in the VM has SHA-256 $($act.previous), not $($Run.previous.sha256)") }
         }
         'clean' {
+            if ($Step.Phase -eq 'F' -and (Test-HasValue $Config 'sharing')) {
+                # the support log set-up-sharing found must be gone too, looked for by itself (sgc-labs/sgc-shared#103)
+                if (-not (Test-HasValue $state 'supportLog') -or $state.supportLog -isnot [bool]) { return (& $fail "the support log at $($Config.sharing.supportLog) was not looked for after the removal") }
+                if ($state.supportLog) { return (& $fail "left behind: the support log at $($Config.sharing.supportLog)") }
+            }
             $left = @(@($state.items) | Where-Object { $null -ne $_ })
             if ($left.Count) { return (& $fail ('left behind: ' + ((@($left | Select-Object -First 6 | ForEach-Object { "$($_.kind) $($_.name)" })) -join '; ') + $(if ($left.Count -gt 6) { "; and $($left.Count - 6) more" } else { '' }))) }
         }
@@ -531,6 +542,8 @@ function Get-LifecycleStepResult($Step, $Run, $Config, [string]$VmDir, [string]$
             if ($end -notmatch [string]$Config.sharing.doneTitle) { return (& $fail "setting up sharing did not finish: the app's window said '$end'") }
             $missing = @(Get-SharingMissing $state $Config)
             if ($missing.Count) { return (& $fail ('after setting up sharing there was no ' + ($missing -join '; no '))) }
+            # the log the helper wrote while setting up sharing, nothing planted: without it the removal's check of it proves nothing
+            if (-not (Test-HasValue $state 'supportLog') -or $state.supportLog -ne $true) { return (& $fail "after setting up sharing there was no support log at $($Config.sharing.supportLog), so its removal is not tested") }
         }
         'started' {
             if ($act.alive -ne $true) { return (& $fail "the app was not running $($act.seconds) s after it was started (exit code $($act.exitCode))") }

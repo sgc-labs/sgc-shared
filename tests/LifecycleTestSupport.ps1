@@ -45,6 +45,7 @@ function New-LifecycleTestConfigText([switch]$Previous, [switch]$PreviousOpen, [
             block = 'C:\ProgramData\Test App\share.exe'; processPattern = '^TestApp$'; rules = @('AAction=^Set up', 'ASetUp=^Set up$')
             endTitle = ': (Done|It did not finish)$'; doneTitle = ': Done$'; close = 'AClose'
             expect = @('service=^TestShare$', 'firewall=^Test App sharing$'); services = @('TestShare')
+            supportLog = 'C:\Program Files\Test App\current\support\support.log'
         }
     }
     return (($c | ConvertTo-Json -Depth 6) + "`n")
@@ -59,7 +60,8 @@ function New-LifecycleTestConfigText([switch]$Previous, [switch]$PreviousOpen, [
 # the VM had another SHA-256), 'leftbehind' (after an update, the previous release's folder is still in a profile), 'unopened'
 # (the previous release was not running after it was opened), 'nothingleft' (opening it left nothing in the profile), 'unguarded'
 # (no firewall rule was seen to block the sharing program, so it was not set up), 'failedsetup' (the app's window said setting up
-# sharing did not finish), 'noservice' (sharing was said to be set up but its service is not there). For the phases with the app
+# sharing did not finish), 'noservice' (sharing was said to be set up but its service is not there); with sharing, 'nolog' (the
+# support log is not there), 'logleft' (it is), 'lognotlooked' (the state does not say). For the phases with the app
 # open: on an opening, 'notopen' (the app was not running after it), 'noother' (no second copy ran in session 0); on the job after
 # it, 'stillopen' (the copy opened before it is still running), 'otherstillopen' (the second copy is), 'restart' (it ended with 3010), 'inuse' (its Windows Installer log
 # says a file was in use), 'scheduled' (its log says a restart was scheduled), 'nolog' (it left no Windows Installer log),
@@ -129,6 +131,13 @@ function New-LifecycleTestEvidence {
             if ($how -eq 'oldproduct') { $state.upgradeCodes = @([ordered]@{ code = [string]$config.previous.upgradeCode; registered = $true; products = @('{77777777-0000-0000-0000-000000000000} 0.8.0') }) }
             if ($st.Damage -and $how -ne 'undamaged') { & $save (Join-Path $vd "$($st.Id).damage.json") ([ordered]@{ computer = $vm; time = '2026-01-01T00:10:00.0000000+00:00'; program = [string]$config.app.program; removed = $true; error = $null }) }
             if ($how -eq 'leftover') { $state.items = @([ordered]@{ kind = 'path'; name = 'C:\Program Files\Test App' }) }
+            if ($config.PSObject.Properties.Name -contains 'sharing' -and $null -ne $config.sharing) {
+                # whether the support log the helper writes is there (sharing.supportLog): after setting up sharing, then gone
+                $state.supportLog = $st.Expect -eq 'shared'
+                if ($how -eq 'nolog') { $state.supportLog = $false }
+                if ($how -eq 'logleft') { $state.supportLog = $true }
+                if ($how -eq 'lognotlooked') { $state.Remove('supportLog') }
+            }
             if ($how -eq 'version' -and @($state.appsEntries).Count) { $state.appsEntries[0].version = '0.0.1' }
             if ($st.Action -ne 'state') {
                 $act = [ordered]@{ computer = $vm; step = $st.Id; action = $st.Action; exitCode = $(if ($how -eq 'exit') { 1603 } else { 0 }); timedOut = $false; seconds = 12.5 }

@@ -17,7 +17,8 @@ installer must install comes from the version file committed at that commit. In 
   D  install the last public release; update it with the window; remove quietly                  (when lifecycle.json has previous)
   E  install the last public release; update it quietly; remove from Windows' Apps list           (when lifecycle.json has previous)
   F  install quietly; set up sharing with the app's own buttons, only once a firewall rule is seen to block the sharing program
-     from the internet; remove from Windows' Apps list: nothing sharing put on the PC may stay       (when lifecycle.json has sharing)
+     from the internet; remove from Windows' Apps list: nothing sharing put on the PC may stay, and the support log the app's
+     helper wrote (sharing.supportLog), there after setting up, must be gone                       (when lifecycle.json has sharing)
   G  install quietly; open the app, repair with the window; open it, repair quietly; open it, remove from Windows' Apps list
                                                                                                (when lifecycle.json has app.openBefore)
   H  install the last public release; open it, update with the window; open the app, remove quietly

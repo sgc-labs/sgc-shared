@@ -675,6 +675,29 @@ try {
             $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break @{ '14-remove-apps' = 'leftover' })
             "$($rec.verdict) $($rec.uninstall)" | Should Be 'FAIL fail'
         }
+        It 'fails when the helper wrote no support log while sharing was set up, so its removal is not tested (sgc-labs/sgc-shared#103)' {
+            $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break @{ '13-set-up-sharing' = 'nolog' })
+            "$($rec.verdict) $($rec.uninstall)" | Should Be 'FAIL fail'
+            (Get-Step $rec 'VM11' '13-set-up-sharing').why | Should Be 'after setting up sharing there was no support log at C:\Program Files\Test App\current\support\support.log, so its removal is not tested'
+        }
+        It 'fails when the state after setting up sharing does not say whether the support log is there' {
+            $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break @{ '13-set-up-sharing' = 'lognotlooked' })
+            (Get-Step $rec 'VM11' '13-set-up-sharing').why | Should Be 'after setting up sharing there was no support log at C:\Program Files\Test App\current\support\support.log, so its removal is not tested'
+        }
+        It 'fails when the removal leaves the support log' {
+            $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break @{ '14-remove-apps' = 'logleft' })
+            "$($rec.verdict) $($rec.uninstall)" | Should Be 'FAIL fail'
+            (Get-Step $rec 'VM11' '14-remove-apps').why | Should Be 'left behind: the support log at C:\Program Files\Test App\current\support\support.log'
+        }
+        It 'fails when the support log was not looked for after the removal' {
+            $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break @{ '14-remove-apps' = 'lognotlooked' })
+            "$($rec.verdict) $($rec.uninstall)" | Should Be 'FAIL fail'
+            (Get-Step $rec 'VM11' '14-remove-apps').why | Should Be 'the support log at C:\Program Files\Test App\current\support\support.log was not looked for after the removal'
+        }
+        It 'judges the support log only on the sharing phase''s removal' {
+            $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break @{ '06-remove-window' = 'lognotlooked' })
+            "$($rec.verdict) $($rec.uninstall)" | Should Be 'PASS pass'
+        }
         It 'refuses a sharing config that leaves out what it is judged on' {
             $bad = Join-Path $base 'sharing-bad'
             [void](New-LifecycleTestRepo $bad -Sharing)
@@ -683,6 +706,24 @@ try {
             [IO.File]::WriteAllText((Join-Path $bad 'docs\audit\lifecycle.json'), ($c | ConvertTo-Json -Depth 6))
             & git -C $bad commit -q -a -m 'fix: no block' 2>$null
             (Get-LifecycleCommittedConfig $bad (@(& git -C $bad rev-parse HEAD)[0].Trim())) | Should Match 'sharing in docs/audit/lifecycle\.json at [0-9a-f]+ has no block'
+        }
+        It 'refuses a sharing config without a support log inside what the app owns, as a full path' {
+            $bad = Join-Path $base 'sharing-log'
+            [void](New-LifecycleTestRepo $bad -Sharing)
+            $file = Join-Path $bad 'docs\audit\lifecycle.json'
+            $try = {
+                param($value)
+                $c = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json
+                if ($null -eq $value) { $c.sharing.PSObject.Properties.Remove('supportLog') } else { $c.sharing | Add-Member -NotePropertyName supportLog -NotePropertyValue $value -Force }
+                [IO.File]::WriteAllText($file, ($c | ConvertTo-Json -Depth 6))
+                & git -C $bad commit -q -a -m 'fix: support log' 2>$null
+                Get-LifecycleCommittedConfig $bad (@(& git -C $bad rev-parse HEAD)[0].Trim())
+            }
+            (& $try $null) | Should Match 'sharing in docs/audit/lifecycle\.json at [0-9a-f]+ has no supportLog'
+            (& $try 'current\support\support.log') | Should Match 'sharing\.supportLog in docs/audit/lifecycle\.json at [0-9a-f]+ is not a full path'
+            (& $try 'C:\Program Files\Test App Data\support.log') | Should Match 'sharing\.supportLog in docs/audit/lifecycle\.json at [0-9a-f]+ is not inside one of owns\.paths'
+            (& $try 'C:\ProgramData\support.log') | Should Match 'is not inside one of owns\.paths'
+            (& $try 'c:\program files\test app\current\support\support.log').Config.sharing.supportLog | Should Be 'c:\program files\test app\current\support\support.log'
         }
     }
 
