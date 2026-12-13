@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 SGC Labs contributors
 # AuditSignOff.Tests.ps1 - Pester tests of tools\SgcAudit.psm1: the verdict of an audit report, the reading of its findings, and
-# whether the Product Owner's sign-off (<report>.approved.md) names every BLOCKER and MAJOR (what tools\Test-ReleaseGate.ps1
-# asks of a FAIL or PASS WITH MINOR FIXES release audit). Every refusal is tested beside the pass. Made-up reports in the formats
+# whether a release audit may pass (what tools\Test-ReleaseGate.ps1 asks of it): a PASS whose report lists no BLOCKER or MAJOR,
+# or a report whose BLOCKER and MAJOR findings the Product Owner's sign-off (<report>.approved.md) all names, whatever its
+# verdict. Every refusal is tested beside the pass. Made-up reports in the formats
 # agy really writes (docs\audit\agy-audit-prompt.md); nothing outside a temporary folder is touched.
 #   powershell -NoProfile -Command "Import-Module Pester -MaximumVersion 4.99; Invoke-Pester tests\AuditSignOff.Tests.ps1"
 $root = Split-Path -Parent $PSScriptRoot
@@ -74,6 +75,13 @@ Describe 'Get-AuditVerdict' {
         @{ Body = '# PASS'; Expected = 'PASS' }
         @{ Body = "I read the repository.`n`nFAIL (2 BLOCKER, 3 MAJOR)"; Expected = 'FAIL' }
         @{ Body = "FAIL`n`n## BLOCKER`n`nFAIL"; Expected = 'FAIL' }
+        @{ Body = 'fail'; Expected = 'FAIL' }
+        @{ Body = 'PASS With Minor Fixes'; Expected = 'PASS WITH MINOR FIXES' }
+        @{ Body = '**Verdict:** PASS with minor fixes'; Expected = 'PASS WITH MINOR FIXES' }
+        @{ Body = 'Final verdict: FAIL'; Expected = 'FAIL' }
+        @{ Body = '- **Audit result** - FAIL (BLOCKER: 1, MAJOR: 2).'; Expected = 'FAIL' }
+        @{ Body = '> **Verdict:** PASS (no BLOCKER, no MAJOR, 2 MINOR)'; Expected = 'PASS' }
+        @{ Body = "PASS`n`nThe repository is in good order."; Expected = 'PASS' }
     ) {
         param($Body, $Expected)
         Get-AuditVerdict $Body | Should Be $Expected
@@ -83,7 +91,15 @@ Describe 'Get-AuditVerdict' {
         @{ Why = 'two lines giving different verdicts'; Body = "PASS`nFAIL" }
         @{ Why = 'a verdict that is not at the start of its line'; Body = 'The result is PASS' }
         @{ Why = 'a verdict after the first five lines'; Body = "a`nb`nc`nd`ne`nFAIL" }
-        @{ Why = 'a verdict in lower case'; Body = 'fail' }
+        @{ Why = 'a verdict that is not one of the three'; Body = 'PASSED' }
+        @{ Why = 'PASS WITH MINOR FIXES in brackets'; Body = 'PASS (WITH MINOR FIXES)' }
+        @{ Why = 'PASS with other fixes'; Body = 'PASS WITH FIXES' }
+        @{ Why = 'PASS WITH MINOR FIX'; Body = 'PASS WITH MINOR FIX' }
+        @{ Why = 'PASS with a condition'; Body = 'PASS (conditional on the 2 MAJOR findings below)' }
+        @{ Why = 'PASS with a mark and a note'; Body = 'PASS* (see BLOCKER 1)' }
+        @{ Why = 'PASS followed by other words'; Body = 'Verdict: PASS, with minor fixes required' }
+        @{ Why = 'a FAIL, then a line that starts with PASS'; Body = "**Audit result: FAIL**`nPASS is not possible while the BLOCKER below stands." }
+        @{ Why = 'a FAIL, then PASS as a label'; Body = "Result: FAIL`nPASS criteria: no BLOCKER and no MAJOR." }
         @{ Why = 'no verdict'; Body = 'error: quota exhausted' }
         @{ Why = 'an empty body'; Body = '' }
     ) {
@@ -113,10 +129,28 @@ Describe 'Read-AuditReport: what agy really writes' {
         Get-Problems $p | Should Be ''
         Get-Ids $p | Should Be ''
     }
-    It 'accepts counts that match, sub-headings inside a finding, a trailing summary and headings in a code block' {
-        $p = New-Report ("FAIL (1 BLOCKER, 1 MAJOR)`n`n## BLOCKER (1)`n`n### 1. One`n#### Evidence`n``````text`n## MAJOR`n### 9. not a heading`n```````n`n## MAJOR`n`n### 2. Two`n- **Severity:** MAJOR`n`n## MINOR`n`nNo findings`n`n## Summary`n`nOne blocker and 1 MAJOR; no other issues.`n")
+    It 'accepts counts that match, sub-headings inside a finding, a trailing summary and code blocks' {
+        $p = New-Report ("FAIL (1 BLOCKER, 1 MAJOR)`n`n## BLOCKER (1)`n`n### 1. One`n#### Evidence`n``````text`n## Notes`nanything at all`n```````n`n## MAJOR`n`n### 2. Two`n- **Severity:** MAJOR`n~~~`n# comment`n~~~`n`n## MINOR`n`nNo findings`n`n## Summary`n`nOne blocker and 1 MAJOR; no other issues.`n")
         Get-Problems $p | Should Be ''
         Get-Ids $p | Should Be 'BLOCKER 1, MAJOR 2'
+    }
+    It 'reads past a code block by the CommonMark rule: <Why>' -TestCases @(
+        @{ Why = 'a four-backtick fence holding a three-backtick line'; Block = "````````md`n```````n````````" }
+        @{ Why = 'a backtick fence holding a ~~~ line'; Block = "``````ps1`n~~~`n``````" }
+        @{ Why = 'a tilde fence holding a backtick line'; Block = "~~~`n``````text`n~~~~" }
+        @{ Why = 'a prose line that starts with inline triple backticks'; Block = "``````On=1`````` is set in the file." }
+        @{ Why = 'an indented fence closed by a longer one'; Block = "  ``````text`n  x`n  ````````" }
+        @{ Why = 'a backtick line indented four spaces, which is code and opens no fence'; Block = "`n    ``````text" }
+    ) {
+        param($Why, $Block)
+        $p = New-Report "FAIL`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`n### 1. One`n$Block`n`n### 2. Two`ntext`n"
+        Get-Problems $p | Should Be ''
+        Get-Ids $p | Should Be 'MAJOR 1, MAJOR 2'
+    }
+    It 'accepts numbered steps and bold labels inside a finding, as real reports write them' {
+        $p = New-Report "FAIL`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`n### 1. One`n- **Steps:**`n1. Open the window.`n2. Press Tab twice.`n  1. **Keyboard focus:** moves to the hidden pane.`n  2. **Expected:** it stays.`n**Concrete fix:** set the tab order. Use ``<!-- -->`` in XAML.`n"
+        Get-Problems $p | Should Be ''
+        Get-Ids $p | Should Be 'MAJOR 1'
     }
     It 'accepts the words major and blocker in ordinary sentences inside a BLOCKER or MAJOR finding' {
         $p = New-Report "FAIL`n`n## BLOCKER`n`n### 1. A major redesign`nThis was MINOR in the last audit and is a blocker now.`n`n## MAJOR`n`nNo findings`n"
@@ -144,6 +178,18 @@ Describe 'Read-AuditReport: what it cannot read with certainty' {
         @{ Why = 'a summary count that does not match'; Body = "FAIL`n`n## BLOCKER`n`n### 1. One`n`n## MAJOR`n`nNo findings`n`n## Summary`n`nTwo blockers remain.`n"; Says = 'it counts 2 BLOCKER, and 1 are listed' }
         @{ Why = 'a mention of a severity outside a finding that is not a count'; Body = "FAIL`n`n## BLOCKER`n`n### 1. One`n`n## MAJOR`n`nNo findings`n`n## Summary`n`nThe blocker in the installer is the worst.`n"; Says = 'mentions blocker outside a finding' }
         @{ Why = 'a FAIL with no BLOCKER or MAJOR'; Body = "FAIL`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings`n`n## MINOR`n`n### 1. Small`n"; Says = 'says FAIL and lists no BLOCKER or MAJOR' }
+        @{ Why = 'a report that ends inside a code block'; Body = "FAIL`n`n## BLOCKER`n`n### 1. One`n``````text`n`n## MAJOR`n`nNo findings`n"; Says = 'ends inside a code block' }
+        @{ Why = 'a report whose four-backtick fence a three-backtick line does not close'; Body = "FAIL`n`n## BLOCKER`n`n### 1. One`n`````````n```````n`n## MAJOR`n`nNo findings`n"; Says = 'ends inside a code block' }
+        @{ Why = 'a report whose fence a line indented four spaces does not close'; Body = "FAIL`n`n## BLOCKER`n`n### 1. One`n``````text`n    ```````n`n## MAJOR`n`nNo findings`n"; Says = 'ends inside a code block' }
+        @{ Why = 'a severity heading in a code block'; Body = "FAIL`n`n## BLOCKER`n`n### 1. One`n``````md`n## MAJOR`n```````n`n## MAJOR`n`nNo findings`n"; Says = "a line in a code block shaped like a severity or finding heading: '## MAJOR'" }
+        @{ Why = 'a finding heading in a code block'; Body = "FAIL`n`n## BLOCKER`n`n### 1. One`n~~~`n   ### 2. Two`n~~~`n`n## MAJOR`n`nNo findings`n"; Says = "shaped like a severity or finding heading: '### 2. Two'" }
+        @{ Why = 'an HTML comment'; Body = "FAIL`n`n## BLOCKER`n`n### 1. One`n<!--`n### 2. Hidden`n-->`n`n## MAJOR`n`nNo findings`n"; Says = 'has an HTML comment' }
+        @{ Why = 'an indented heading in a MAJOR finding'; Body = "FAIL`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`n### 1. One`n ### 2. Two`n"; Says = "indented heading in its MAJOR section: '### 2. Two'" }
+        @{ Why = 'a heading indented by a tab in a MAJOR finding'; Body = "FAIL`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`n### 1. One`n`t# Two`n"; Says = 'indented heading in its MAJOR section' }
+        @{ Why = 'an indented heading outside any section'; Body = "FAIL`n`n  ## MAJOR`n`n## BLOCKER`n`n### 1. One`n`n## MAJOR`n`nNo findings`n"; Says = "indented heading: '## MAJOR'" }
+        @{ Why = 'a bold numbered title in a MAJOR finding'; Body = "FAIL`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`n### 1. One`ntext`n**2. Second, in bold**`nmore`n"; Says = "reads as the title of another finding, not as a heading: '**2. Second, in bold**'" }
+        @{ Why = 'a list item with a bold title in a BLOCKER finding'; Body = "FAIL`n`n## BLOCKER`n`n### 1. One`n2. **Second as a list item**`n`n## MAJOR`n`nNo findings`n"; Says = "reads as the title of another finding, not as a heading: '2. **Second as a list item**'" }
+        @{ Why = 'a severity heading deeper than its section'; Body = "FAIL`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`n### 1. One`n#### Minor`n### 2. Two`n"; Says = "MINOR heading inside its MAJOR section, in finding MAJOR 1: '#### Minor'" }
     ) {
         param($Why, $Body, $Says)
         Get-Problems (New-Report $Body) | Should Match ([regex]::Escape($Says))
@@ -199,7 +245,11 @@ Describe 'Test-AuditSignOff: a sign-off covers only the findings it names' {
         @{ Why = 'a finding the report does not have'; Text = "Report SHA-256: {hash}`nSigned off: BLOCKER 1`nSigned off: BLOCKER 2`nSigned off: MAJOR 3`nSigned off: MAJOR 9"; Says = 'names MAJOR 9, which the report does not have'; Unnamed = '' }
         @{ Why = 'a finding named under the wrong severity'; Text = "Report SHA-256: {hash}`nSigned off: BLOCKER 1`nSigned off: BLOCKER 2`nSigned off: BLOCKER 3"; Says = 'names BLOCKER 3, which the report does not have'; Unnamed = 'MAJOR 3 (Scroll viewer is unstyled)' }
         @{ Why = 'a finding named twice'; Text = "Report SHA-256: {hash}`nSigned off: BLOCKER 1`nSigned off: BLOCKER 2`nSigned off: MAJOR 3`nSigned off: MAJOR 3"; Says = 'names MAJOR 3 twice'; Unnamed = '' }
-        @{ Why = 'a Signed off line in lower case'; Text = "Report SHA-256: {hash}`nSigned off: BLOCKER 1`nSigned off: BLOCKER 2`nSigned off: major 3"; Says = "not in the form 'Signed off: MAJOR 4': 'Signed off: major 3'"; Unnamed = 'MAJOR 3 (Scroll viewer is unstyled)' }
+        @{ Why = 'a Signed off line in lower case'; Text = "Report SHA-256: {hash}`nSigned off: BLOCKER 1`nSigned off: BLOCKER 2`nSigned off: major 3"; Says = "not in the form 'Signed off: MAJOR <number>': 'Signed off: major 3'"; Unnamed = 'MAJOR 3 (Scroll viewer is unstyled)' }
+        @{ Why = 'the example line copied from the refusal'; Text = "Report SHA-256: {hash}`nSigned off: BLOCKER 1`nSigned off: BLOCKER 2`nSigned off: MAJOR <number>"; Says = "not in the form 'Signed off: MAJOR <number>': 'Signed off: MAJOR <number>'"; Unnamed = 'MAJOR 3 (Scroll viewer is unstyled)' }
+        @{ Why = 'a Signed off line hidden in an HTML comment'; Text = "Report SHA-256: {hash}`nSigned off: BLOCKER 1`nSigned off: MAJOR 3`n<!--`nSigned off: BLOCKER 2`n-->"; Says = "Signed off or Report SHA-256 line inside an HTML comment, where it is hidden: 'Signed off: BLOCKER 2'"; Unnamed = 'BLOCKER 2 (Restart outcomes are hidden)' }
+        @{ Why = 'a sign-off whose every line is in one HTML comment'; Text = "<!-- Report SHA-256: {hash}`nSigned off: BLOCKER 1`nSigned off: BLOCKER 2`nSigned off: MAJOR 3 -->"; Says = 'inside an HTML comment'; Unnamed = 'BLOCKER 1 (Modeless window allows focus theft); BLOCKER 2 (Restart outcomes are hidden); MAJOR 3 (Scroll viewer is unstyled)' }
+        @{ Why = 'a Report SHA-256 hidden in an HTML comment beside a visible one'; Text = "Report SHA-256: {hash}`n<!-- Report SHA-256: {hash} -->`nSigned off: BLOCKER 1`nSigned off: BLOCKER 2`nSigned off: MAJOR 3"; Says = 'inside an HTML comment'; Unnamed = '' }
         @{ Why = 'several findings on one Signed off line'; Text = "Report SHA-256: {hash}`nSigned off: BLOCKER 1, BLOCKER 2, MAJOR 3"; Says = 'not in the form'; Unnamed = 'BLOCKER 1 (Modeless window allows focus theft); BLOCKER 2 (Restart outcomes are hidden); MAJOR 3 (Scroll viewer is unstyled)' }
         @{ Why = 'an indented Signed off line'; Text = "Report SHA-256: {hash}`nSigned off: BLOCKER 1`nSigned off: BLOCKER 2`n    Signed off: MAJOR 3"; Says = 'not in the form'; Unnamed = 'MAJOR 3 (Scroll viewer is unstyled)' }
         @{ Why = 'a Signed off line that is not followed by a finding'; Text = "Report SHA-256: {hash}`nSigned off: BLOCKER 1`nSigned off: BLOCKER 2`nSigned off: MAJOR 3`nSigned off: no upgrade from v0.8.0."; Says = "'Signed off: no upgrade from v0.8.0.'"; Unnamed = '' }
@@ -248,8 +298,8 @@ Describe 'Test-AuditSignOff: a sign-off covers only the findings it names' {
         @{ Why = 'a record whose verdict differs from the report'; Verdict = 'PASS WITH MINOR FIXES'; Change = @{}; Says = 'the report says FAIL and its record says PASS WITH MINOR FIXES' }
         @{ Why = 'a record of another commit'; Verdict = 'FAIL'; Change = @{ commit = '0123456789abcdef0123456789abcdef01234567' }; Says = 'the report is of commit abcdef012' }
         @{ Why = 'a record of another repository'; Verdict = 'FAIL'; Change = @{ repo = 'Other' }; Says = 'the report is of App, and its record of Other' }
-        @{ Why = 'a PASS record, which no sign-off covers'; Verdict = 'PASS'; Change = @{}; Says = 'which no sign-off covers' }
-        @{ Why = 'an UNKNOWN record'; Verdict = 'UNKNOWN'; Change = @{}; Says = 'which no sign-off covers' }
+        @{ Why = 'a PASS record of a FAIL report'; Verdict = 'PASS'; Change = @{}; Says = 'the report says FAIL and its record says PASS' }
+        @{ Why = 'an UNKNOWN record'; Verdict = 'UNKNOWN'; Change = @{}; Says = 'neither passes nor can be signed off' }
         @{ Why = 'a record whose report is missing'; Verdict = 'FAIL'; Change = @{ report = 'C:\nowhere\none.md' }; Says = 'does not exist' }
     ) {
         param($Why, $Verdict, $Change, $Says)
@@ -273,6 +323,69 @@ Describe 'Test-AuditSignOff: a sign-off covers only the findings it names' {
         $s = Test-AuditSignOff (New-Record $b)
         $s.Passed | Should Be $false
         @($s.Problems) -join ' | ' | Should Match 'is of another report'
+    }
+}
+
+# a clean PASS as the audit prompt asks for it: the verdict, then every severity with "No findings" or its findings
+$CleanPass = "**Verdict:** PASS`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings`n`n## MINOR`n`n### 1. Spacing is uneven`n- **Category:** Visual Craft`n- **Exact location:** ``About.xaml:9```n`n## Summary`n`nNo blocker and no major findings.`n"
+
+Describe 'Test-AuditSignOff: a PASS passes only when its report lists no BLOCKER or MAJOR' {
+    It 'passes a clean PASS with no sign-off' {
+        $p = New-Report $CleanPass
+        $s = Test-AuditSignOff (New-Record $p 'PASS')
+        @($s.Problems) -join ' | ' | Should Be ''
+        $s.Passed | Should Be $true
+        $s.SignOffNeeded | Should Be $false
+    }
+    It 'passes a clean PASS whose MINOR section says it has none' {
+        $p = New-Report "PASS`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings`n`n## MINOR`n`nNo findings`n"
+        (Test-AuditSignOff (New-Record $p 'PASS')).Passed | Should Be $true
+    }
+    It 'refuses a PASS that lists a <Severity> without a sign-off, and passes it once the sign-off names it' -TestCases @(
+        @{ Severity = 'MAJOR'; Body = "PASS`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`n### 1. Big`n"; Id = 'MAJOR 1'; Title = 'Big' }
+        @{ Severity = 'BLOCKER'; Body = "PASS`n`n## BLOCKER`n`n### 1. Crash on start`n`n## MAJOR`n`nNo findings`n"; Id = 'BLOCKER 1'; Title = 'Crash on start' }
+    ) {
+        param($Severity, $Body, $Id, $Title)
+        $p = New-Report $Body
+        $s = Test-AuditSignOff (New-Record $p 'PASS')
+        $s.Passed | Should Be $false
+        $s.SignOffNeeded | Should Be $true
+        @($s.Problems) -join ' | ' | Should Match 'no sign-off is recorded beside it'
+        @($s.Unnamed) -join '; ' | Should Be "$Id ($Title)"
+        Set-SignOff $p "Accepted for this release.`nReport SHA-256: $(Get-Hash $p)`n"
+        (Test-AuditSignOff (New-Record $p 'PASS')).Passed | Should Be $false
+        Set-SignOff $p "Accepted for this release.`nReport SHA-256: $(Get-Hash $p)`nSigned off: $Id`n"
+        $s = Test-AuditSignOff (New-Record $p 'PASS')
+        @($s.Problems) -join ' | ' | Should Be ''
+        $s.Passed | Should Be $true
+        $s.SignOffNeeded | Should Be $true
+    }
+    It 'refuses a clean PASS <Why>, with no sign-off asked for' -TestCases @(
+        @{ Why = 'whose report changed since its record was written'; Change = @{}; Edit = $true; Says = 'changed since its record was written' }
+        @{ Why = 'whose record has no reportSha256'; Change = @{ reportSha256 = $null }; Edit = $false; Says = 'has no reportSha256' }
+        @{ Why = 'whose report is missing'; Change = @{ report = 'C:\nowhere\none.md' }; Edit = $false; Says = 'does not exist' }
+        @{ Why = 'of another commit'; Change = @{ commit = '0123456789abcdef0123456789abcdef01234567' }; Edit = $false; Says = 'the report is of commit abcdef012' }
+    ) {
+        param($Why, $Change, $Edit, $Says)
+        $p = New-Report $CleanPass
+        $rec = New-Record $p 'PASS' $Change
+        if ($Edit) { [IO.File]::AppendAllText($p, "`nOne more line.`n") }
+        $s = Test-AuditSignOff $rec
+        $s.Passed | Should Be $false
+        $s.SignOffNeeded | Should Be $false
+        @($s.Problems) -join ' | ' | Should Match ([regex]::Escape($Says))
+    }
+    It 'refuses a PASS whose report cannot be read with certainty: <Why>' -TestCases @(
+        @{ Why = 'a MAJOR hidden in a code block that never closes'; Body = "PASS`n`n## BLOCKER`n`nNo findings`n`n``````text`n## MAJOR`n### 1. Big`n" }
+        @{ Why = 'no MAJOR section'; Body = "PASS`n`n## BLOCKER`n`nNo findings`n" }
+        @{ Why = 'a MAJOR in an HTML comment'; Body = "PASS`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings`n<!-- ### 1. Big -->`n" }
+        @{ Why = 'a verdict that is PASS with other words'; Body = "PASS with minor fixes to come`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings`n" }
+    ) {
+        param($Why, $Body)
+        $p = New-Report $Body
+        $s = Test-AuditSignOff (New-Record $p 'PASS')
+        $s.Passed | Should Be $false
+        @($s.Problems) -join ' | ' | Should Match 'cannot be read with certainty'
     }
 }
 

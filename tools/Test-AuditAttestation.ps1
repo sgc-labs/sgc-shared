@@ -16,7 +16,8 @@ runs. It cannot read the audit, so it checks only what a repository can show:
   - the audited commit is that commit or an ancestor of it;
   - since the audit, only version lines of the version files have changed, by the list in docs/audit/release-gate.json as it was AT the
     audited commit (a later edit of that file cannot widen what counts as a version line);
-  - the verdict is PASS, or SIGNED-OFF (the audit did not pass and the Product Owner's sign-off is recorded beside it, as the local gate checks).
+  - the verdict is PASS (the audit passed and its report lists no BLOCKER or MAJOR), or SIGNED-OFF (the audit did not pass, or passed
+    and listed a BLOCKER or MAJOR, and the Product Owner's sign-off naming every one is recorded beside it, as the local gate checks).
 
 GitHub's tag rule (ruleset "release tags: only on an audited commit") then refuses any v* tag, and any published release, on a commit
 without a passing `audit` check from GitHub Actions. This script does not replace the local gate: it is the lock on the door the local

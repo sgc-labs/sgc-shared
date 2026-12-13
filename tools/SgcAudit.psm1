@@ -2,43 +2,107 @@
 # Copyright (C) 2026 SGC Labs contributors
 <#
 The one reader of release-audit verdicts and of the Product Owner's sign-off of an audit (AGENTS.md sections 5 and 7), used by
-tools/Invoke-AgyAudit.ps1 (the verdict it records) and tools/Test-ReleaseGate.ps1 (whether a FAIL or PASS WITH MINOR FIXES is
-signed off). Windows PowerShell 5.1 and PowerShell 7.
+tools/Invoke-AgyAudit.ps1 (the verdict it records) and tools/Test-ReleaseGate.ps1 (whether a release audit's report may pass:
+a PASS that lists no BLOCKER or MAJOR, or any verdict whose BLOCKER and MAJOR findings are all signed off). Windows PowerShell
+5.1 and PowerShell 7.
 
 A sign-off covers only the findings it names. Beside the Product Owner's words, <report>.approved.md holds, each on a line of its
-own, at the start of the line and outside any code block:
+own, at the start of the line, outside any code block and outside any HTML comment:
     Report SHA-256: <the report file's SHA-256>
-    Signed off: MAJOR 4
-one "Signed off:" line for each finding it covers, by the severity and number the report heads it with (### 4. under ## MAJOR).
-A FAIL or PASS WITH MINOR FIXES audit is signed off only when every BLOCKER and MAJOR of its report is named. Everything fails
-closed: a report whose verdict, sections or findings cannot be read with certainty, a severity or count the reading cannot
-account for, a duplicate finding, a sign-off naming a finding the report does not have, a malformed "Signed off:" line, a
-report changed since its record was written, or a record or report of another commit.
+    Signed off: <severity> <number>
+one "Signed off:" line for each finding it covers, by the severity and number the report heads it with (### 4. under ## MAJOR
+is "Signed off: MAJOR" and then 4). A FAIL or PASS WITH MINOR FIXES audit is signed off only when every BLOCKER and MAJOR of its
+report is named; a PASS audit needs no sign-off when its report lists no BLOCKER or MAJOR, and otherwise the same one. Everything
+fails closed: a report whose verdict, sections, findings or code blocks cannot be read with certainty, a severity or count the
+reading cannot account for, a duplicate finding, a sign-off naming a finding the report does not have, a malformed "Signed off:"
+line or one hidden in an HTML comment, a report changed since its record was written, or a record or report of another commit.
 #>
 Set-StrictMode -Version 2
 
-$script:Verdicts = 'PASS WITH MINOR FIXES|PASS|FAIL'
 $script:NumberWords = @{ 'no' = 0; 'zero' = 0; 'none' = 0; 'one' = 1; 'two' = 2; 'three' = 3; 'four' = 4; 'five' = 5; 'six' = 6; 'seven' = 7; 'eight' = 8; 'nine' = 9; 'ten' = 10; 'eleven' = 11; 'twelve' = 12 }
+$script:CountWords = 'no|zero|none|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve'
+# a heading's plain text that opens a severity section ("MAJOR", "Major findings (2)"), and one that heads a numbered finding
+$script:SeverityHeading = '^(?i)(blocker|major|minor)s?(?:\s+(?:findings?|issues?))?(?:\s*[(\[]\s*(\d+)\s*[)\]])?$'
+$script:FindingHeading = '^(?i:finding\s+)?#?(\d+)\s*[.):]?\s+(\S.*)$'
+# a line that reads as the title of a finding without being a heading: "**2. Title**", "2. **Title**"
+$script:TitleLine = '^\s{0,3}(?:\*\*\s*(?i:finding\s+)?#?\d+\s*[.):]?\s+.*\S\s*\*\*|\d+[.)]\s+\*\*.*\S\*\*\s*:?)\s*$'
 
 # A heading's or line's words without Markdown emphasis or code marks.
 function ConvertTo-PlainText([string]$Text) {
     return ($Text -replace '[*`]', '' -replace '\s+', ' ').Trim()
 }
 
+# The plain text of a heading line (up to three spaces before the #, as CommonMark allows), or $null when it is not one.
+function Get-HeadingText([string]$Line) {
+    if ($Line -match '^ {0,3}#{1,6}(?:\s+(.*?))?\s*#*\s*$') { return ((ConvertTo-PlainText ([string]$Matches[1])) -replace '[:.]+$', '') }
+    return $null
+}
+
 <#
-The verdict of an audit report's body (what agy wrote, without the runner's header): among its first five non-empty lines, the
-line that starts with PASS, PASS WITH MINOR FIXES or FAIL (after Markdown marks and a "Verdict:" label). UNKNOWN when no line
-does, when two lines give different verdicts, or when the verdict line names a second verdict.
+Where a Markdown text's code blocks and HTML comments are, by the CommonMark rules: a fence opens with three or more backticks
+(and an info string without a backtick) or three or more tildes, indented at most three spaces, and closes only with a line of
+the same character, at least as long, indented at most three spaces, and nothing after it. Returns Kind (one entry per line: '' for Markdown, 'fence' for a fence line or a line inside one,
+'comment' for a line with or inside an HTML comment), OpenFence and OpenComment (the text ends inside one).
+#>
+function Get-MarkdownRegions([string[]]$Lines) {
+    $kind = New-Object 'string[]' $Lines.Count
+    $fenceChar = ''; $fenceLength = 0; $inComment = $false
+    for ($i = 0; $i -lt $Lines.Count; $i++) {
+        $line = $Lines[$i]
+        $kind[$i] = ''
+        if ($fenceChar) {
+            $kind[$i] = 'fence'
+            if ($line -match '^ {0,3}(`{3,}|~{3,})[ \t]*$' -and ([string]$Matches[1][0]) -eq $fenceChar -and $Matches[1].Length -ge $fenceLength) { $fenceChar = '' }
+            continue
+        }
+        if ($inComment) {
+            $kind[$i] = 'comment'
+            if ($line.Contains('-->')) { $inComment = $false }
+            continue
+        }
+        if ($line -match '^ {0,3}(`{3,})[^`]*$' -or $line -match '^ {0,3}(~{3,})') {
+            $fenceChar = [string]$Matches[1][0]; $fenceLength = $Matches[1].Length; $kind[$i] = 'fence'
+            continue
+        }
+        # an HTML comment outside inline code ("`<!-- x -->`" shows the text, so it hides nothing)
+        $shown = $line -replace '(`+)[^`].*?\1', ''
+        $at = $shown.IndexOf('<!--')
+        if ($at -ge 0) {
+            $kind[$i] = 'comment'
+            if ($shown.IndexOf('-->', $at + 4) -lt 0) { $inComment = $true }
+        }
+    }
+    return [pscustomobject]@{ Kind = $kind; OpenFence = [bool]$fenceChar; OpenComment = $inComment }
+}
+
+<#
+The verdict of an audit report's body (what agy wrote, without the runner's header), as docs/audit/agy-audit-prompt.md asks for
+it: PASS, PASS WITH MINOR FIXES or FAIL. Read from the first five non-empty lines above the first severity heading. A line counts
+when, after Markdown marks and at most one label ("Verdict:", "Audit result -"), it is exactly one of the three verdicts, in any
+case, followed by nothing but counts of findings ("(2 BLOCKER, 3 MAJOR)"). UNKNOWN when no line does, when two lines give
+different verdicts, or when any of those lines names PASS or FAIL in any other way ("PASS with fixes", "PASS criteria: ...").
 #>
 function Get-AuditVerdict([string]$Body) {
-    $found = @()
-    foreach ($line in @(($Body -split "`r?`n") | Where-Object { $_.Trim() } | Select-Object -First 5)) {
-        $plain = (ConvertTo-PlainText $line) -replace '^[#>\s]+', '' -replace '^(?i:(overall\s+)?verdict)\s*[:=\-]?\s*', ''
-        if ($plain -cmatch "^($script:Verdicts)\b(.*)$") {
-            $word = $Matches[1]; $rest = $Matches[2]
-            if ($rest -cmatch '\b(PASS|FAIL)\b') { return 'UNKNOWN' }
-            $found += $word
+    $found = @(); $seen = 0
+    foreach ($line in @($Body -split "`r?`n")) {
+        if (-not $line.Trim()) { continue }
+        $heading = Get-HeadingText $line
+        if ($null -ne $heading -and $heading -match $script:SeverityHeading) { break }
+        if (++$seen -gt 5) { break }
+        $plain = (($line -replace '[*`_]', '' -replace '\s+', ' ').Trim() -replace '^[#>\s]+', '' -replace '^[-+]\s+', '').Trim()
+        if ($plain -notmatch '(?i)\b(pass|fail)\b') { continue }
+        # one label of up to four words, without a verdict in it, before a colon, an equals sign or a dash
+        if ($plain -match '^((?:[A-Za-z][A-Za-z0-9''/-]*\s+){0,3}[A-Za-z][A-Za-z0-9''/-]*)\s*(?:[:=]|\s[-–—]|[–—])\s*(.*)$' -and $Matches[1] -notmatch '(?i)\b(pass|fail)\b') {
+            $plain = $Matches[2]
         }
+        if ($plain -notmatch '^(?i)(pass\s+with\s+minor\s+fixes|pass|fail)\b(.*)$') { return 'UNKNOWN' }
+        $word = ($Matches[1] -replace '\s+', ' ').ToUpperInvariant(); $tail = $Matches[2]
+        # what may follow: counts of findings, and the marks between them
+        $tail = $tail -replace "(?i)\b(\d+|$script:CountWords)\s+(blockers?|majors?|minors?|findings?|issues?)\b", ' '
+        $tail = $tail -replace '(?i)\b(blockers?|majors?|minors?)\s*[:=]\s*\d+\b', ' '
+        $tail = $tail -replace '(?i)\band\b', ' '
+        if ($tail -notmatch '^[\s,;:()\[\].\-–—]*$') { return 'UNKNOWN' }
+        $found += $word
     }
     $distinct = @($found | Select-Object -Unique)
     if ($distinct.Count -ne 1) { return 'UNKNOWN' }
@@ -48,9 +112,8 @@ function Get-AuditVerdict([string]$Body) {
 # Every BLOCKER or MAJOR word in text outside a finding must be part of a count ("2 BLOCKER", "MAJOR: 3", "no major"): those counts
 # are returned in $Counts; any other mention is returned as a problem.
 function Test-SeverityMentions([string]$Line, [hashtable]$Counts, [Collections.Generic.List[string]]$Problems) {
-    $words = 'no|zero|none|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve'
     $covered = @()
-    foreach ($m in [regex]::Matches($Line, "(?i)\b(\d+|$words)\s+(blocker|major)s?\b")) {
+    foreach ($m in [regex]::Matches($Line, "(?i)\b(\d+|$script:CountWords)\s+(blocker|major)s?\b")) {
         $n = $m.Groups[1].Value.ToLowerInvariant()
         $value = if ($n -match '^\d+$') { [int]$n } else { $script:NumberWords[$n] }
         $Counts[$m.Groups[2].Value.ToUpperInvariant()] += @($value); $covered += , @($m.Index, ($m.Index + $m.Length))
@@ -88,24 +151,46 @@ function Read-AuditReport([string]$Path) {
     $result.Verdict = Get-AuditVerdict ($body -join "`n")
     if ($result.Verdict -eq 'UNKNOWN') { $problems.Add('its verdict is not one clear PASS, PASS WITH MINOR FIXES or FAIL in its first lines') }
 
+    $regions = Get-MarkdownRegions $body
+    if ($regions.OpenFence) { $problems.Add('it ends inside a code block (a ``` or ~~~ fence that is never closed), so what follows the fence cannot be told') }
     $sections = @{}          # severity -> @{ Level; Empty; Claimed }
     $claims = @{ BLOCKER = @(); MAJOR = @() }
-    $section = $null; $finding = $null; $inFence = $false
-    foreach ($line in $body) {
-        if ($line -match '^\s*(```|~~~)') { $inFence = -not $inFence }
-        $heading = if (-not $inFence -and $line -match '^(#{1,6})\s+(.*?)\s*#*\s*$') { $Matches } else { $null }
+    $section = $null; $finding = $null
+    for ($i = 0; $i -lt $body.Count; $i++) {
+        $line = $body[$i]
+        if ($regions.Kind[$i] -eq 'comment') {
+            $problems.Add("it has an HTML comment, whose text is hidden when the report is shown: '$($line.Trim())'"); continue
+        }
+        if ($regions.Kind[$i] -eq 'fence') {
+            # a code block may show any text, but not text a reader of the report could take for a severity or a finding
+            $inner = Get-HeadingText $line.TrimStart()
+            if ($null -ne $inner -and ($inner -match $script:SeverityHeading -or $inner -match $script:FindingHeading)) {
+                $problems.Add("it has a line in a code block shaped like a severity or finding heading: '$($line.Trim())'")
+            }
+            continue
+        }
+        $serious = $section -and $section.Severity -ne 'MINOR'
+        if ($line -match '^[ \t]+#{1,6}\s+\S' -and ($serious -or $line -match '^ {1,3}#')) {
+            $problems.Add("it has an indented heading$(if ($section) { " in its $($section.Severity) section" }): '$($line.Trim())'")
+        }
+        $heading = if ($line -match '^(#{1,6})\s+(.*?)\s*#*\s*$') { $Matches } else { $null }
         if ($heading) {
             $level = $heading[1].Length; $text = ConvertTo-PlainText $heading[2]
             $plain = $text -replace '[:.]+$', ''
-            if ($plain -match '^(?i)(blocker|major|minor)s?(?:\s+(?:findings?|issues?))?(?:\s*[(\[]\s*(\d+)\s*[)\]])?$') {
+            if ($plain -match $script:SeverityHeading) {
                 $sev = $Matches[1].ToUpperInvariant()
-                if ($sections.ContainsKey($sev)) { $problems.Add("it has two $sev sections") }
                 $claimed = if ($Matches[2]) { [int]$Matches[2] } else { -1 }
+                if ($section -and $level -gt $section.Level) {
+                    # a severity heading below a section's own level reads as part of that section, not as a section of its own
+                    $problems.Add("it has a $sev heading inside its $($section.Severity) section$(if ($finding) { ", in finding $($finding.Id)" }): '$($line.Trim())'")
+                    continue
+                }
+                if ($sections.ContainsKey($sev)) { $problems.Add("it has two $sev sections") }
                 $section = @{ Severity = $sev; Level = $level; Empty = $false; Claimed = $claimed; Found = 0 }
                 $sections[$sev] = $section; $finding = $null
                 continue
             }
-            if ($text -match '^(?i:finding\s+)?#?(\d+)\s*[.):]?\s+(\S.*)$') {
+            if ($text -match $script:FindingHeading) {
                 $num = [int]$Matches[1]; $title = $Matches[2]
                 if (-not $section) { $problems.Add("the numbered heading '$text' is not under a BLOCKER, MAJOR or MINOR heading"); $finding = $null; continue }
                 $id = "$($section.Severity) $num"
@@ -130,6 +215,9 @@ function Read-AuditReport([string]$Path) {
             }
             if ($finding.Severity -eq 'MINOR' -and $line -cmatch '\b(BLOCKER|MAJOR)\b') {
                 $problems.Add("finding $($finding.Id), under MINOR, says $($Matches[1]): '$($line.Trim())'")
+            }
+            if ($finding.Severity -ne 'MINOR' -and -not $heading -and $line -match $script:TitleLine) {
+                $problems.Add("finding $($finding.Id) has a line that reads as the title of another finding, not as a heading: '$($line.Trim())'")
             }
             continue
         }
@@ -162,23 +250,26 @@ function Read-AuditReport([string]$Path) {
 }
 
 <#
-Whether a release audit record that says FAIL or PASS WITH MINOR FIXES is signed off by the Product Owner, finding by finding.
-$Record is the audit record Invoke-AgyAudit.ps1 wrote (report, reportSha256, verdict, repo, commit). Returns Passed, Problems,
-Unnamed (the BLOCKER and MAJOR findings the sign-off does not name, as "MAJOR 4 (title)"), Named, Approval (the sign-off's
-path) and ReportSha256 (the report file's, for the form).
+Whether a release audit record may pass, finding by finding. $Record is the audit record Invoke-AgyAudit.ps1 wrote (report,
+reportSha256, verdict, repo, commit). A PASS whose report lists no BLOCKER or MAJOR needs no sign-off (SignOffNeeded is false); a
+PASS that lists one, a PASS WITH MINOR FIXES and a FAIL need the Product Owner's sign-off naming every BLOCKER and MAJOR. Returns
+Passed, SignOffNeeded, Problems, Unnamed (the BLOCKER and MAJOR findings the sign-off does not name, as "MAJOR 4 (title)"), Named,
+Approval (the sign-off's path) and ReportSha256 (the report file's, for the form).
 #>
 function Test-AuditSignOff($Record) {
     $problems = New-Object 'Collections.Generic.List[string]'
-    $out = [pscustomobject]@{ Passed = $false; Problems = $problems; Unnamed = @(); Named = @(); Approval = ''; ReportSha256 = '' }
+    $out = [pscustomobject]@{ Passed = $false; SignOffNeeded = $true; Problems = $problems; Unnamed = @(); Named = @(); Approval = ''; ReportSha256 = '' }
     $reportPath = [string]$Record.report
     $verdict = [string]$Record.verdict
-    if ($verdict -notin @('FAIL', 'PASS WITH MINOR FIXES')) { $problems.Add("its verdict is $verdict, which no sign-off covers"); return $out }
+    if ($verdict -cnotin @('FAIL', 'PASS WITH MINOR FIXES', 'PASS')) { $problems.Add("its verdict is $verdict, which neither passes nor can be signed off"); return $out }
+    # a PASS needs a sign-off only once its report is found to list a BLOCKER or MAJOR
+    $out.SignOffNeeded = ($verdict -ne 'PASS')
     if (-not $reportPath -or -not (Test-Path -LiteralPath $reportPath -PathType Leaf)) { $problems.Add("its report $reportPath does not exist"); return $out }
     $out.Approval = $reportPath -replace '\.md$', '.approved.md'
     $hash = (Get-FileHash -LiteralPath $reportPath -Algorithm SHA256).Hash.ToLowerInvariant()
     $out.ReportSha256 = $hash
     $recorded = if ($Record.PSObject.Properties.Name -contains 'reportSha256') { ([string]$Record.reportSha256).ToLowerInvariant() } else { '' }
-    if (-not $recorded) { $problems.Add('its record has no reportSha256 (written by Invoke-AgyAudit.ps1 since the sign-off names findings), so the report cannot be shown unchanged: audit again') }
+    if (-not $recorded) { $problems.Add('its record has no reportSha256 (written by Invoke-AgyAudit.ps1 since the gate reads the report), so the report cannot be shown unchanged: audit again') }
     elseif ($recorded -ne $hash) { $problems.Add('the report has changed since its record was written') }
 
     $report = Read-AuditReport $reportPath
@@ -189,23 +280,36 @@ function Test-AuditSignOff($Record) {
     if ($report.Repo -and $Record.PSObject.Properties.Name -contains 'repo' -and [string]$Record.repo -and $report.Repo -ne [string]$Record.repo) { $problems.Add("the report is of $($report.Repo), and its record of $($Record.repo)") }
 
     $needed = @($report.Findings | Where-Object { $_.Severity -ne 'MINOR' })
+    if ($verdict -eq 'PASS' -and $needed.Count -eq 0) {
+        # a clean PASS: nothing to sign off, as long as the report reads with certainty and is the one recorded
+        $out.Passed = ($problems.Count -eq 0)
+        return $out
+    }
+    $out.SignOffNeeded = $true
     if (-not (Test-Path -LiteralPath $out.Approval -PathType Leaf)) {
         $problems.Add("no sign-off is recorded beside it ($(Split-Path -Leaf $out.Approval))")
         $out.Unnamed = @($needed | ForEach-Object { "$($_.Id) ($($_.Title))" })
         return $out
     }
     $named = New-Object 'Collections.Generic.List[string]'
-    $hashes = @(); $inFence = $false
-    foreach ($line in @([IO.File]::ReadAllText($out.Approval) -split "`r?`n")) {
-        if ($line -match '^\s*(```|~~~)') { $inFence = -not $inFence; continue }
-        if ($inFence) { continue }
+    $hashes = @()
+    $signLines = @([IO.File]::ReadAllText($out.Approval) -split "`r?`n")
+    $regions = Get-MarkdownRegions $signLines
+    for ($i = 0; $i -lt $signLines.Count; $i++) {
+        $line = $signLines[$i]
+        if ($regions.Kind[$i] -eq 'fence') { continue }
+        if ($regions.Kind[$i] -eq 'comment') {
+            # hidden when the sign-off is shown: it must not name anything there
+            if ($line -match '(?i)signed\s*off|report\s*sha') { $problems.Add("the sign-off has a Signed off or Report SHA-256 line inside an HTML comment, where it is hidden: '$($line.Trim())'") }
+            continue
+        }
         $l = $line.TrimEnd()
         if ($l -cmatch '^Signed off: (BLOCKER|MAJOR|MINOR) (\d+)$') {
             $id = "$($Matches[1]) $([int]$Matches[2])"
             if ($named.Contains($id)) { $problems.Add("the sign-off names $id twice") } else { $named.Add($id) }
             continue
         }
-        if ($l -match '^\s*(?i:signed off)\b') { $problems.Add("the sign-off has a line that is not in the form 'Signed off: MAJOR 4': '$($l.Trim())'"); continue }
+        if ($l -match '^\s*(?i:signed off)\b') { $problems.Add("the sign-off has a line that is not in the form 'Signed off: MAJOR <number>': '$($l.Trim())'"); continue }
         if ($l -cmatch '^Report SHA-256: ([0-9a-fA-F]{64})$') { $hashes += $Matches[1].ToLowerInvariant(); continue }
         if ($l -match '^\s*(?i:report sha-?256)\b') { $problems.Add("the sign-off has a line that is not in the form 'Report SHA-256: <64 hex digits>': '$($l.Trim())'") }
     }

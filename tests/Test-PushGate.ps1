@@ -46,6 +46,13 @@ function Save-GateRecord([string]$work, [string]$name, [hashtable]$r) {
     if (-not $r.ContainsKey('report')) { $r.report = Join-Path $dir "$name.md" }
     [IO.File]::WriteAllText((Join-Path $dir "$name.json"), ($r | ConvertTo-Json -Depth 5))
 }
+# a release audit report as Invoke-AgyAudit.ps1 writes it (header, ---, agy's body), clean PASS unless a body is given; returns its SHA-256
+function Save-GateReport([string]$work, [string]$name, [string]$commit, [string]$body = "PASS`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings`n`n## MINOR`n`nNo findings`n") {
+    $path = Join-Path $work "docs\audit\reports\$name.md"
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $path) | Out-Null
+    [IO.File]::WriteAllText($path, "# Audit of gate, 1 Jan 2026 00:00`n`n- Tool: agy`n- Folders:`n- gate at commit $($commit.Substring(0, 9)) (committed files only), in the folder gate`n`n---`n" + $body)
+    return (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
+}
 # an installer test record as tools/Invoke-InstallerLifecycle.ps1 writes it, from stand-in evidence of a run (-Break: see LifecycleTestSupport.ps1)
 function Save-LifecycleRecord([string]$work, [string]$name, [string]$commit, [string]$installer, [hashtable]$break = @{}) {
     $script:RecordSeq++
@@ -113,10 +120,12 @@ try {
     Assert ($r.Code -ne 0 -and $r.Out -match 'Test-ReleaseGate') 'a tag is refused while the pre-release gate script is missing'
     New-Item -ItemType Directory -Force -Path (Join-Path $work 'tools'), (Join-Path $work 'docs\audit') | Out-Null
     Copy-Item -LiteralPath $gateSrc -Destination (Join-Path $work 'tools\Test-ReleaseGate.ps1')
+    Copy-Item -LiteralPath (Join-Path (Split-Path -Parent $gateSrc) 'SgcAudit.psm1') -Destination (Join-Path $work 'tools\SgcAudit.psm1')   # the reader of the audit report, beside the gate as in every repository
     [IO.File]::WriteAllText((Join-Path $work 'docs\audit\release-gate.json'), '{ "versionFiles": ["Directory.Build.props"], "versionLine": "<Version(Prefix|Suffix)?>", "installer": false }')
     $r = Invoke-Push $work 'HEAD:refs/tags/v0'
     Assert ($r.Code -ne 0 -and $r.Out -match 'No release audit covers') "a tag on a commit with no release audit is refused: $($r.Out)"
-    Save-GateRecord $work 'tag-audit' @{ kind = 'audit'; commit = $f1; release = $true; clean = $true; verdict = 'PASS' }
+    $tagHash = Save-GateReport $work 'tag-audit' $f1
+    Save-GateRecord $work 'tag-audit' @{ kind = 'audit'; commit = $f1; release = $true; clean = $true; verdict = 'PASS'; reportSha256 = $tagHash }
     $r = Invoke-Push $work 'HEAD:refs/tags/v0'
     Assert ($r.Code -eq 0 -and $r.Out -match 'Release gate: PASS') "a tag on a commit that passed the release audit goes through: $($r.Out)"
     $r = Invoke-Push $work ':refs/tags/v0'
@@ -478,7 +487,7 @@ try {
     $failApproval = Join-Path $g 'docs\audit\reports\a-fail.approved.md'
     [IO.File]::WriteAllText($failApproval, "The Product Owner signed off the disputed finding.`n")
     $r = Invoke-ReleaseGate @('-Stage', 'Bump')
-    Assert ($r.Code -eq 1 -and $r.Out -match 'BLOCKER 1 \(The window clips\)' -and $r.Out -match 'MAJOR 2 \(The wording is wrong\)' -and $r.Out -match "Report SHA-256: $failHash" -and $r.Out -match 'Signed off: MAJOR 4') "a sign-off in words alone covers no finding: it refuses, lists the findings not signed off and shows the form: $($r.Out)"
+    Assert ($r.Code -eq 1 -and $r.Out -match 'BLOCKER 1 \(The window clips\)' -and $r.Out -match 'MAJOR 2 \(The wording is wrong\)' -and $r.Out -match "Report SHA-256: $failHash" -and $r.Out -match 'Signed off: MAJOR <number>') "a sign-off in words alone covers no finding: it refuses, lists the findings not signed off and shows the form: $($r.Out)"
     [IO.File]::WriteAllText($failApproval, "The Product Owner accepts the wording.`n`nReport SHA-256: $failHash`nSigned off: MAJOR 2`n")
     $r = Invoke-ReleaseGate @('-Stage', 'Bump')
     Assert ($r.Code -eq 1 -and $r.Out -match 'Not signed off: BLOCKER 1 \(The window clips\)\.' -and $r.Out -notmatch 'Not signed off:[^.]*MAJOR 2') "a sign-off that names some findings covers only those: $($r.Out)"
@@ -498,9 +507,32 @@ try {
     Save-GateRecord $g 'c-plain' @{ kind = 'audit'; commit = $g1; release = $false; clean = $true; verdict = 'PASS' }
     $r = Invoke-ReleaseGate @('-Stage', 'Bump')
     Assert ($r.Code -eq 1) 'an audit of a dirty tree, or one that was not a release audit, does not count'
-    Save-GateRecord $g 'd-pass' @{ kind = 'audit'; commit = $g1; release = $true; clean = $true; verdict = 'PASS' }
+    # a PASS is read too: one that lists a BLOCKER or MAJOR needs the same sign-off, naming it
+    $majorHash = Save-GateReport $g 'd-major' $g1 "PASS`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`n### 1. The dialog clips`n- **Category:** Visual Craft`n`n## MINOR`n`nNo findings`n"
+    Save-GateRecord $g 'd-major' @{ kind = 'audit'; repo = 'gate'; commit = $g1; release = $true; clean = $true; verdict = 'PASS'; reportSha256 = $majorHash }
     $r = Invoke-ReleaseGate @('-Stage', 'Bump')
-    Assert ($r.Code -eq 0 -and $r.Out -match 'd-pass\.md says PASS') "a newer PASS passes the bump stage: $($r.Out)"
+    Assert ($r.Code -eq 1 -and $r.Out -match 'says PASS' -and $r.Out -match 'Not signed off: MAJOR 1 \(The dialog clips\)') "a PASS that lists a MAJOR refuses without a sign-off naming it: $($r.Out)"
+    [IO.File]::WriteAllText((Join-Path $g 'docs\audit\reports\d-major.approved.md'), "The Product Owner accepts the clipping for now.`n`nReport SHA-256: $majorHash`nSigned off: MAJOR 1`n")
+    $r = Invoke-ReleaseGate @('-Stage', 'Bump', '-AttestationFile', $att)
+    Assert ($r.Code -eq 0 -and $r.Out -match 'd-major\.md says PASS, signed off' -and (Get-Content -LiteralPath $att -Raw) -match '"verdict":"SIGNED-OFF"') "a PASS whose MAJOR is signed off by name passes, and is attested as SIGNED-OFF, not PASS: $($r.Out)"
+    [void](Save-GateReport $g 'd-nohash' $g1)
+    Save-GateRecord $g 'd-nohash' @{ kind = 'audit'; repo = 'gate'; commit = $g1; release = $true; clean = $true; verdict = 'PASS' }
+    $r = Invoke-ReleaseGate @('-Stage', 'Bump')
+    Assert ($r.Code -eq 1 -and $r.Out -match 'cannot be taken as a pass' -and $r.Out -match 'no reportSha256') "a clean PASS whose record has no reportSha256 refuses: $($r.Out)"
+    $openHash = Save-GateReport $g 'd-open' $g1 "PASS`n`n## BLOCKER`n`nNo findings`n`n``````text`n## MAJOR`n### 1. Hidden`n"
+    Save-GateRecord $g 'd-open' @{ kind = 'audit'; repo = 'gate'; commit = $g1; release = $true; clean = $true; verdict = 'PASS'; reportSha256 = $openHash }
+    $r = Invoke-ReleaseGate @('-Stage', 'Bump')
+    Assert ($r.Code -eq 1 -and $r.Out -match 'cannot be read with certainty' -and $r.Out -match 'ends inside a code block') "a PASS whose report cannot be read with certainty refuses: $($r.Out)"
+    $passHash = Save-GateReport $g 'd-pass' $g1
+    Save-GateRecord $g 'd-pass' @{ kind = 'audit'; repo = 'gate'; commit = $g1; release = $true; clean = $true; verdict = 'PASS'; reportSha256 = $passHash }
+    $r = Invoke-ReleaseGate @('-Stage', 'Bump', '-AttestationFile', $att)
+    Assert ($r.Code -eq 0 -and $r.Out -match 'd-pass\.md says PASS and lists no BLOCKER or MAJOR' -and (Get-Content -LiteralPath $att -Raw) -match '"verdict":"PASS"') "a newer clean PASS passes the bump stage with no sign-off, and is attested as PASS: $($r.Out)"
+    [IO.File]::AppendAllText((Join-Path $g 'docs\audit\reports\d-pass.md'), "`n## MAJOR`n`n### 1. Added later`n")
+    $r = Invoke-ReleaseGate @('-Stage', 'Bump')
+    Assert ($r.Code -eq 1 -and $r.Out -match 'changed since its record') "a clean PASS report edited after its record was written refuses: $($r.Out)"
+    [IO.File]::WriteAllText((Join-Path $g 'docs\audit\reports\d-pass.md'), ([IO.File]::ReadAllText((Join-Path $g 'docs\audit\reports\d-pass.md')) -replace "`n## MAJOR`n`n### 1\. Added later`n$", ''))
+    $r = Invoke-ReleaseGate @('-Stage', 'Bump')
+    Assert ($r.Code -eq 0) "and passes again once the report is as recorded: $($r.Out)"
 
     # the bump itself, and the commit hook that watches for one (run as git runs it: from the top of the work tree)
     function Invoke-StagedGate { Push-Location -LiteralPath $g; try { Invoke-ReleaseGate @('-StagedBump') } finally { Pop-Location } }
