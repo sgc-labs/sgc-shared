@@ -89,11 +89,12 @@ public sealed class HelperLock : IDisposable
     }
 
     /// <summary>
-    /// At the app's removal, once this helper has let go of the lock (sgc-labs/sgc-shared#67): deletes the lock file and the support log's guard
-    /// (<see cref="SupportLogStore.GuardName"/>) from the support folder, then the support folder itself if nothing else is in it. Each is deleted by
-    /// name relative to its folder's handle, and a link is deleted as a link, never followed. A file another helper holds is left as it is (it cannot be
-    /// opened to delete), and so is the support log: the installer's own list removes a log that was there before. Never throws: what cannot be
-    /// deleted is left.
+    /// At the app's complete removal, once this helper has let go of the lock (sgc-labs/sgc-shared#67) and closed the support log: deletes the lock file,
+    /// the support log (<see cref="SupportLogStore.FileName"/>) and its guard (<see cref="SupportLogStore.GuardName"/>) from the support folder, then the
+    /// support folder itself if nothing else is in it. The installer's own list names only the lock, so an update, whose removal of the version before runs
+    /// that list too, keeps the log; only this, run by the complete removal alone, deletes it. Each is deleted by name relative to its folder's handle, and a
+    /// link is deleted as a link, never followed. A file another helper holds is left as it is (it cannot be opened to delete), and so is anything else in
+    /// the folder. Never throws: what cannot be deleted is left.
     /// </summary>
     /// <param name="helperFolder">The helper's own folder (a full path, already checked to be administrator-only).</param>
     public static void RemoveFiles(string helperFolder) => RemoveFiles(helperFolder, AdminOnly.CheckChain);
@@ -107,6 +108,7 @@ public sealed class HelperLock : IDisposable
             using (SafeNode folder = SafeFs.OpenChild(root, SupportLogStore.FolderName, directory: true))
             {
                 TryDelete(folder, FileName);
+                TryDelete(folder, SupportLogStore.FileName);
                 TryDelete(folder, SupportLogStore.GuardName);
             }
             TryDelete(root, SupportLogStore.FolderName);   // a folder is deleted only when it is empty: one with the log (or a held lock) in it stays

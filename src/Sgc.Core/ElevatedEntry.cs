@@ -57,8 +57,8 @@ public interface IElevatedEnvironment
     IDisposable? TakeLock(string folder) => NoLock.Instance;
 
     /// <summary>
-    /// At the app's removal, after this helper has let go of the lock it took: deletes the lock's files, and the support folder when nothing else is
-    /// in it (<see cref="HelperLock.RemoveFiles(string)"/>, sgc-labs/sgc-shared#67). Nothing by default. The real one never throws.
+    /// At the app's removal, after this helper has let go of the lock it took and closed the log: deletes the lock's files and the support log, and the
+    /// support folder when nothing else is in it (<see cref="HelperLock.RemoveFiles(string)"/>, sgc-labs/sgc-shared#67). Nothing by default. The real one never throws.
     /// </summary>
     void RemoveLockFiles(string folder)
     {

@@ -47,14 +47,44 @@ public sealed class HelperLockTests
     }
 
     [Fact]
-    public void TheSupportLogAndAnythingElseInTheFolderAreLeftAndSoIsTheFolder()
+    public void TheSupportLogGoesTooButAnythingElseInTheFolderIsLeftAndSoIsTheFolder()
     {
+        // the installer's own list names only the lock, so an update keeps the log: the complete removal's helper is what deletes it
         using TestFolder folder = new();
         using (Take(folder)) { }
         string log = folder.MakeFile(Path.Combine(SupportLogStore.FolderName, SupportLogStore.FileName), "a line");
+        string other = folder.MakeFile(Path.Combine(SupportLogStore.FolderName, "support.log.1"), "kept");
+        string beside = folder.MakeFile(SupportLogStore.FileName, "beside");   // the same name outside the support folder
         Remove(folder);
         Assert.False(File.Exists(LockFile(folder)));
-        Assert.Equal("a line", File.ReadAllText(log));   // the installer's own list removes a log that was there before the removal began
+        Assert.False(File.Exists(log));
+        Assert.Equal("kept", File.ReadAllText(other));   // only the names it knows
+        Assert.Equal("beside", File.ReadAllText(beside));
+        Assert.True(Directory.Exists(Support(folder)));   // not empty, so it stays
+    }
+
+    [Fact]
+    public void ALockLogAndGuardAloneAreAllDeletedWithTheirFolder()
+    {
+        using TestFolder folder = new();
+        using (Take(folder)) { }
+        _ = folder.MakeFile(Path.Combine(SupportLogStore.FolderName, SupportLogStore.FileName), "a line");
+        _ = folder.MakeFile(Path.Combine(SupportLogStore.FolderName, SupportLogStore.GuardName), "");
+        Remove(folder);
+        Assert.False(Directory.Exists(Support(folder)));
+        Assert.True(Directory.Exists(folder.Path));
+    }
+
+    [SymlinkFact]
+    public void ASupportLogThatIsALinkIsDeletedAsALinkAndWhatItPointsAtIsKept()
+    {
+        using TestFolder folder = new();
+        string target = folder.MakeFile("target", "kept");
+        Directory.CreateDirectory(Support(folder));
+        File.CreateSymbolicLink(folder.Combine(SupportLogStore.FolderName, SupportLogStore.FileName), target);
+        Remove(folder);
+        Assert.False(Directory.Exists(Support(folder)));
+        Assert.Equal("kept", File.ReadAllText(target));
     }
 
     [Fact]
