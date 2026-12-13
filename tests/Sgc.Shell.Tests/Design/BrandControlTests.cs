@@ -257,6 +257,19 @@ public sealed class BrandControlTests
         Assert.Equal("5 connections, Today, 350 KB", UIElementAutomationPeer.CreatePeerForElement(tile).GetName());
     });
 
+    [Fact]
+    public void TheAboutBannerGivesTheMarkItsOwnTokensSquare() => Sta.Run(() =>
+    {
+        BrandHeader header = new() { Title = "Sample App", Mark = new Viewbox() };
+        header.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Banner");
+        Border host = Host(header);
+        host.UpdateLayout();
+        double token = (double)host.FindResource("Brand.Size.Mark.About");
+        FrameworkElement presented = (FrameworkElement)VisualTreeHelper.GetParent((DependencyObject)header.Mark);
+        Assert.Equal((token, token), (presented.Width, presented.Height));
+        Assert.True(token > (double)host.FindResource("Brand.Size.Mark.Setup"), "the largest mark of all");
+    });
+
     [Theory]
     [InlineData("Brand.Style.Header", "Brand.Size.Mark")]
     [InlineData("Brand.Style.Header.Setup", "Brand.Size.Mark.Setup")]

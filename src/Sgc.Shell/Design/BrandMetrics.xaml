@@ -58,4 +58,5 @@
     <!-- the app's mark in a window's band, and in the setup window's band, where it is the first thing a person sees of the app (DESIGN_SYSTEM section 1.1) -->
     <sys:Double x:Key="Brand.Size.Mark">36</sys:Double>
     <sys:Double x:Key="Brand.Size.Mark.Setup">48</sys:Double>
+    <sys:Double x:Key="Brand.Size.Mark.About">96</sys:Double>
 </ResourceDictionary>

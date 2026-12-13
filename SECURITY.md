@@ -1,12 +1,12 @@
 # Security
 
-This library runs inside apps on people's own PCs, and holds the code that asks Windows for administrator permission and checks folders and files before they are trusted. A mistake in it matters, so please tell us about one.
+This library runs inside apps on people's own PCs, and holds the code that asks Windows for administrator permission and checks folders and files before they are trusted. A mistake in it matters, so tell us about one.
 
 ## How to report a problem
 
-Use GitHub's private reporting: open the **Security** tab of this repository and choose **Report a vulnerability**. Only the maintainers can read it. Please do not open a public issue for a security problem.
+Use GitHub's private reporting: open the **Security** tab of this repository and choose **Report a vulnerability**. Only the maintainers can read it. Do not open a public issue for a security problem.
 
-A good report says which version, what you did, what you expected and what happened instead. You do not need to write an exploit. Please leave out anything personal.
+A good report says which version, what you did, what you expected and what happened instead. You do not need to write an exploit. Leave out anything personal.
 
 ## What to expect
 
