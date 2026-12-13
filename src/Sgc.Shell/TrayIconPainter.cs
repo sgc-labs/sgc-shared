@@ -23,7 +23,8 @@ namespace Sgc.Shell;
 /// Windows shows (16, 20, 24 or 32 pixels at 100%, 125%, 150% and 200% scaling), written pixel for pixel so no edge is blurred by
 /// Windows shrinking a larger picture; the badge is drawn smoothly on top, on a white disc (the system's window colour in high
 /// contrast) so it can be told from the mark on a dark or a light taskbar. The badge's colour is never the only signal: each level
-/// has its own shape, and the tooltip says the same in words.
+/// has its own shape, and the tooltip says the same in words. While an app is still checking it has no state to show,
+/// and the mark is drawn alone, with no badge (DESIGN_SYSTEM section 12: checking has no state shape).
 /// </summary>
 public static class TrayIconPainter
 {
@@ -56,7 +57,12 @@ public static class TrayIconPainter
     /// shape as well as its own colour, so the states can be told apart without seeing colour: a filled circle for working, a
     /// ring for paused, a triangle for a warning, a diamond for a problem.
     /// </summary>
-    public static BitmapSource Render(TrayMarkSet marks, SummaryLevel level, TrayLook look)
+    public static BitmapSource Render(TrayMarkSet marks, SummaryLevel level, TrayLook look) => Picture(marks, level, look);
+
+    /// <summary>The mark alone, with no badge: for while the app is still checking and has no state to show.</summary>
+    public static BitmapSource Render(TrayMarkSet marks, TrayLook look) => Picture(marks, null, look);
+
+    private static BitmapSource Picture(TrayMarkSet marks, SummaryLevel? level, TrayLook look)
     {
         ArgumentNullException.ThrowIfNull(marks);
         int size = look.Size;
@@ -93,9 +99,9 @@ public static class TrayIconPainter
         }
 
         Color disc = look.HighContrast ? look.Window : Colors.White;
-        Color ink = look.HighContrast ? look.Text : DotColour(level);
+        Color ink = look.HighContrast ? look.Text : DotColour(level ?? SummaryLevel.Paused);
         double scale = 16.0 / size;
-        for (int y = 0; y < size; y++)
+        for (int y = 0; y < size && level is not null; y++)
         {
             for (int x = 0; x < size; x++)
             {
@@ -108,7 +114,7 @@ public static class TrayIconPainter
                         double gx = (x + ((i + 0.5) / Samples)) * scale - BadgeCentre;
                         double gy = (y + ((j + 0.5) / Samples)) * scale - BadgeCentre;
                         if ((gx * gx) + (gy * gy) <= DiscRadius * DiscRadius) { hitsDisc++; }
-                        if (InShape(level, gx, gy, RingWidth)) { hitsShape++; }
+                        if (InShape(level.Value, gx, gy, RingWidth)) { hitsShape++; }
                     }
                 }
                 int at = (y * size + x) * 4;
@@ -135,10 +141,15 @@ public static class TrayIconPainter
     /// The same picture as a Windows icon. The tray library cannot take a bitmap drawn in memory (it crashed the app at start),
     /// nor one with no file address, so the icon is handed over whole. It owns its handle; make a few, once.
     /// </summary>
-    public static System.Drawing.Icon RenderIcon(TrayMarkSet marks, SummaryLevel level, TrayLook look)
+    public static System.Drawing.Icon RenderIcon(TrayMarkSet marks, SummaryLevel level, TrayLook look) => ToIcon(Render(marks, level, look));
+
+    /// <summary>The mark alone, with no badge, as a Windows icon (<see cref="Render(TrayMarkSet, TrayLook)"/>).</summary>
+    public static System.Drawing.Icon RenderIcon(TrayMarkSet marks, TrayLook look) => ToIcon(Render(marks, look));
+
+    private static System.Drawing.Icon ToIcon(BitmapSource picture)
     {
         PngBitmapEncoder encoder = new();
-        encoder.Frames.Add(BitmapFrame.Create(Render(marks, level, look)));
+        encoder.Frames.Add(BitmapFrame.Create(picture));
         using MemoryStream stream = new();
         encoder.Save(stream);
         stream.Position = 0;

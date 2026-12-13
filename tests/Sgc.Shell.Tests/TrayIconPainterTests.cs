@@ -81,4 +81,19 @@ public sealed class TrayIconPainterTests
         Assert.True(Math.Abs(mx - want) < 0.05 && Math.Abs(my - want) < 0.05, $"{size} px: the ring's centre is at {mx:0.00},{my:0.00}, wanted {want:0.00}");
         Assert.True(Math.Abs(vx - vy) < 0.01 * vx, $"{size} px: the ring is {vx:0.0} wide and {vy:0.0} high (spread)");
     });
+
+    [Fact]
+    public void WhileCheckingTheMarkIsDrawnAloneWithNoBadge() => Sta.Run(() =>
+    {
+        // the badge's ring means paused: while the app is still checking it has no state to show, so there is no disc and no shape
+        TrayMarkSet marks = OneMap((_, y) => y < InkRows);
+        TrayLook look = new(false, false, Colors.White, Colors.Black, MapSize);
+        double[] alone = Alpha(TrayIconPainter.Render(marks, look));
+        for (int i = InkRows * MapSize; i < alone.Length; i++) { Assert.Equal(0, alone[i]); }
+        double[] badged = Alpha(TrayIconPainter.Render(marks, SummaryLevel.Paused, look));
+        Assert.Equal(1, badged[(18 * MapSize) + 14], 3);   // on the badge: the same place is empty without one
+        for (int i = 0; i < InkRows * MapSize; i++) { Assert.Equal(badged[i], alone[i]); }
+        using System.Drawing.Icon icon = TrayIconPainter.RenderIcon(marks, look);
+        Assert.Equal(MapSize, icon.Width);
+    });
 }

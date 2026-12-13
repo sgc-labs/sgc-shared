@@ -527,7 +527,7 @@
                     <Border Background="{DynamicResource Brand.Card}" BorderBrush="{DynamicResource Brand.Border}" BorderThickness="1"
                             CornerRadius="{StaticResource Brand.Radius.Card}" Padding="20,16,20,16">
                         <StackPanel>
-                            <TextBlock Text="{TemplateBinding Header}" Style="{StaticResource Brand.Style.Text.Caption}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            <TextBlock Text="{TemplateBinding Header}" Style="{StaticResource Brand.Style.Text.Section}" TextWrapping="Wrap" />
                             <!-- a figure too big for the tile (four digits at 225 percent text in a narrow window) is drawn smaller, down to half its size; beyond that it is cut short with an ellipsis,
                                  never wrapped (two lines read as two numbers); the whole figure is in the tile's accessible name, and in a tooltip the tile shows (and takes the keyboard for) while the figure is cut -->
                             <d:FigureFit x:Name="AFit" MinScale="0.5" HorizontalAlignment="Left" Margin="0,4,0,0">
