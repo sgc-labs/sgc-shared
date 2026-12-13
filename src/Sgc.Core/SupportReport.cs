@@ -192,7 +192,7 @@ public static partial class SupportReport
         ElevatedWhy.TorBridgeNotConfirmed => "Tor was set up on this PC and the warning about it was not confirmed.",
         ElevatedWhy.OtherProxy => "another program on this PC was already sharing in the same way.",
         ElevatedWhy.SpeedLimitInTheWay => AppIdentity.Fill("a Windows speed limit named " + AppIdentity.SpeedLimitPlaceholder + " was already there."),
-        ElevatedWhy.NotThisProxy => $"what was on this PC did not look like the {AppIdentity.Name} this app sets up.",
+        ElevatedWhy.NotThisProxy => $"the sharing on this PC did not look like {AppIdentity.Name}'s.",
         ElevatedWhy.ProxyBusy => $"{AppIdentity.Name} was starting or stopping.",
         ElevatedWhy.NoProxy => $"{AppIdentity.Name} was not set up on this PC.",
         ElevatedWhy.ListsMissing => "the list of countries that comes with the app was missing or not usable.",
