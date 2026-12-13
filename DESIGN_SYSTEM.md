@@ -43,7 +43,7 @@ The full set is for 1.0.0 (sgc-labs/Chappaai#268). The installer's part comes in
 
 ## 2. Colour
 
-All colour comes from tokens (`Brand.<Name>`), referenced as `DynamicResource`. **No colour literal appears in any app's XAML or C#**, except the mark's own pixel maps in `assets/logo-<app>/`. Three sets with identical keys: light, dark, high contrast. `BrandTheme.Follow` swaps them live.
+All colour comes from tokens (`Brand.<Name>`), referenced as `DynamicResource`. **No colour literal appears in any app's XAML or C#**, except the mark's own pixel maps in `assets/logo-<app>/` and the code that draws the mark from the files there, held to them by a test. Three sets with identical keys: light, dark, high contrast. `BrandTheme.Follow` swaps them live.
 
 ### 2.1 Core tokens
 
