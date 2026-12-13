@@ -85,6 +85,7 @@ public sealed record SetupWords
     /// <summary>
     /// When the person stopped a removal, or refused Windows' permission prompt for it. The app is still on the PC, but what its own removal did before the
     /// setup was started (or what the removal's own steps did before Burn rolled back the files) may not come back, so this never says nothing was changed.
+    /// <see cref="SetupPage.Primary"/>, here and in the removal's <see cref="Failed"/> page, is the words of an Open button, offered when the app's program is there.
     /// </summary>
     public required SetupPage RemoveCancelled { get; init; }
 

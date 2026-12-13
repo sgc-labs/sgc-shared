@@ -343,13 +343,33 @@ public sealed class SetupScreensTests
         }
     }
 
-    /// <summary>An install closes no app of its own and a removal leaves none to open: theirs keep their pages, with only Close.</summary>
+    /// <summary>A stopped or failed removal opens the app again when its words give the button and the program is there; refused its permission outright, it closed nothing.</summary>
     [Fact]
-    public void AnInstallOrARemovalKeepsItsPagesOnceWindowsBeganChanging()
+    public void AStoppedOrFailedRemovalOpensTheAppWhenItsWordsGiveTheButton()
+    {
+        foreach (bool begun in new[] { false, true })
+        {
+            foreach (SetupStep step in new[] { SetupStep.Cancelled, SetupStep.Failed })
+            {
+                SetupScreen s = SetupScreens.For(step, SetupJob.Remove, SetupRefusal.None, Words, 1603, begun, programThere: true);
+                Assert.Equal((SetupButton.Open, SetupButton.Close), (s.Primary, s.Secondary));
+                Assert.Equal(step == SetupStep.Cancelled ? "remove cancelled" : "failed Remove", s.Page.Headline);
+                SetupScreen gone = SetupScreens.For(step, SetupJob.Remove, SetupRefusal.None, Words, 1603, begun, programThere: false);
+                Assert.Equal((SetupButton.Close, SetupButton.None), (gone.Primary, gone.Secondary));
+            }
+        }
+        SetupScreen blocked = SetupScreens.For(SetupStep.Failed, SetupJob.Remove, SetupRefusal.None, Words, SetupFlow.PermissionBlocked, begun: false, programThere: true);
+        Assert.Equal((SetupButton.Close, "blocked Remove"), (blocked.Primary, blocked.Page.Headline));
+        SetupScreen silent = SetupScreens.For(SetupStep.Cancelled, SetupJob.Remove, SetupRefusal.None, Words with { RemoveCancelled = Page("x") with { Primary = string.Empty } }, programThere: true);
+        Assert.Equal((SetupButton.Close, SetupButton.None), (silent.Primary, silent.Secondary));
+    }
+
+    /// <summary>An install closes no app of its own and has none to open: its pages keep only Close.</summary>
+    [Fact]
+    public void AnInstallKeepsItsPagesOnceWindowsBeganChanging()
     {
         Assert.Equal("cancelled", SetupScreens.For(SetupStep.Cancelled, SetupJob.Install, SetupRefusal.None, Words, begun: true, programThere: true).Page.Headline);
-        Assert.Equal("remove cancelled", SetupScreens.For(SetupStep.Cancelled, SetupJob.Remove, SetupRefusal.None, Words, begun: true, programThere: true).Page.Headline);
-        foreach (SetupJob job in new[] { SetupJob.Install, SetupJob.Remove })
+        foreach (SetupJob job in new[] { SetupJob.Install })
         {
             Assert.Equal($"failed {job}", SetupScreens.For(SetupStep.Failed, job, SetupRefusal.None, Words, 1603, begun: true, programThere: true).Page.Headline);
             foreach (SetupStep step in new[] { SetupStep.Cancelled, SetupStep.Failed })

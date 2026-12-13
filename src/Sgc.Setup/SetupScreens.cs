@@ -30,7 +30,7 @@ public enum SetupButton
     /// <summary>Closes the window.</summary>
     Close,
 
-    /// <summary>Starts the app that was just installed, or that an update or a repair stopped part way may have closed, and closes the window.</summary>
+    /// <summary>Starts the app that was just installed, or that a job stopped part way may have closed, and closes the window.</summary>
     Open,
 
     /// <summary>Turns a Repair page into the Remove page, which asks first.</summary>
@@ -135,7 +135,7 @@ public static class SetupScreens
     /// Whether Windows began changing the PC (a package began to run) before the run was cancelled or failed. Once it has, an update's or a repair's own
     /// installer may have closed the app, so their pages are <see cref="SetupWords.CancelledMidJob"/> and <see cref="SetupWords.FailedMidJob"/>.
     /// </param>
-    /// <param name="programThere">Whether the app's program is there to open, for those pages: with it they offer Open as the primary button, Close beside it.</param>
+    /// <param name="programThere">Whether the app's program is there to open, for those pages and for a stopped or failed removal's: with it they offer Open as the primary button, Close beside it.</param>
     /// <param name="installFolder">
     /// The folder the app is in, for <see cref="SetupStep.Done"/> after an install, an update or a repair: the page says it first among its facts, in
     /// <see cref="SetupWords.InstalledIn"/> (sgc-labs/PuddleJumper#160). Empty says nothing; nothing is said after a removal.
@@ -156,6 +156,17 @@ public static class SetupScreens
             }
             return new(step, job, failed ? SummaryLevel.Problem : SummaryLevel.Paused, failed ? WithCode(page, errorCode) : page, false,
                 programThere ? SetupButton.Open : SetupButton.Close, programThere ? SetupButton.Close : SetupButton.None, SetupButton.None, string.Empty);
+        }
+        // a stopped or failed removal leaves the app where it was, closed perhaps: its page opens it when the words give that button and the program is there
+        if (job == SetupJob.Remove && programThere && (step == SetupStep.Cancelled || step == SetupStep.Failed && (begun || errorCode != SetupFlow.PermissionBlocked)))
+        {
+            bool failed = step == SetupStep.Failed;
+            SetupPage page = failed ? words.Failed[job] : words.RemoveCancelled;
+            if (page.Primary.Length > 0)
+            {
+                return new(step, job, failed ? SummaryLevel.Problem : SummaryLevel.Paused, failed ? WithCode(page, errorCode) : page, false,
+                    SetupButton.Open, SetupButton.Close, SetupButton.None, string.Empty);
+            }
         }
         return step switch
         {

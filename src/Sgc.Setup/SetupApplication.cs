@@ -606,7 +606,7 @@ public sealed class SetupApplication : BootstrapperApplication
     /// and asks nothing: it answers Ignore, go on, to both of Windows Installer's messages, or Cancel once Cancel was pressed (<see cref="SetupFlow.FilesInUseAnswer"/>).
     /// The setup has already ended the copies it may end (<see cref="CloseTheApp"/>); an answer here could not end a copy in another session either, so the
     /// app's MSI closes what is left itself (WiX's util:CloseApplication), after this message; in a major upgrade, after the previous release's removal. One
-    /// app's MSI does today, and every app's MSI is to (docs/decisions.md, 11 Dec 2026). "Open" on the last page starts the app again: when the job is done, and when an update or a repair was
+    /// app's MSI does today, and every app's MSI is to (docs/decisions.md, 11 Dec 2026). "Open" on the last page starts the app again: when the job is done, when a removal was stopped or failed, and when an update or a repair was
     /// cancelled or failed once it began and the app's program is there (sgc-labs/sgc-shared#72).
     /// </summary>
     protected override void OnExecuteFilesInUse(ExecuteFilesInUseEventArgs args)
@@ -649,10 +649,10 @@ public sealed class SetupApplication : BootstrapperApplication
         SetupStep step = cancelled ? SetupStep.Cancelled : status >= 0 ? SetupStep.Done : SetupStep.Failed;
         int exit = _exit;
         // once Windows began changing the PC, an update or a repair may have closed the app: its page offers to open it again when its program is there
-        // (sgc-labs/sgc-shared#72), looked for after Windows put back what was there
+        // (sgc-labs/sgc-shared#72), and so does a stopped or failed removal's; looked for after Windows put back what was there
         bool begun = _changeBegan;
         SetupJob job = _job;
-        bool programThere = begun && step != SetupStep.Done && job is (SetupJob.Update or SetupJob.Repair) && ProgramThere(ProgramFile);
+        bool programThere = step != SetupStep.Done && (job == SetupJob.Remove || begun && job is (SetupJob.Update or SetupJob.Repair)) && ProgramThere(ProgramFile);
         TryLog($"Windows began changing the PC: {begun}; the program is there to open: {programThere}");
         // where the app is, said on the page after an install, an update or a repair (sgc-labs/PuddleJumper#160): the folder Windows gives the setup, not one typed into the words
         string installFolder = step == SetupStep.Done && job != SetupJob.Remove ? InstallFolder : string.Empty;
