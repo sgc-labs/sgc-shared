@@ -57,6 +57,33 @@ public sealed class TextScaleGrowthTests
         w.Close();
     });
 
+    [Theory]
+    [InlineData(2000, 1400, 150)]
+    [InlineData(2000, 1400, 225)]
+    [InlineData(500, 1400, 225)]   // a narrow screen: the smallest width is held to 92% of it, and the width is never under it
+    public void TheSmallestWidthGrowsWithTheTextAndComesBack(double width, double height, int percent) => Sta.Run(() =>
+    {
+        using IDisposable area = ScrollAccess.UseWorkArea(_ => new Rect(-10000, -10000, width, height));
+        Window w = Grower();
+        Assert.Equal(380, w.MinWidth);
+        using (TextScale.Force(percent))
+        {
+            double growth = TextScale.GrowthFor(percent / 100.0);
+            double least = Math.Min(380 * growth, width * 0.92);
+            Assert.Equal(least, w.MinWidth, 0.5);
+            Assert.True(w.Width >= w.MinWidth - 0.5, $"{w.Width} is under its smallest width {w.MinWidth}");
+            w.Width = 100;   // dragged as small as it goes
+            Assert.Equal(least, w.ActualWidth, 1.0);
+            using (TextScale.Force(100))
+            {
+                Assert.Equal(380, w.MinWidth, 0.5);   // not the clamped width divided by the growth
+                Assert.Equal(380, w.ActualWidth, 1.0);
+            }
+        }
+        Assert.Equal(380, w.MinWidth, 0.5);
+        w.Close();
+    });
+
     [Fact]
     public void AWindowThatStartsAtBigTextIsHeldToTheScreenAndComesBackToItsDesign() => Sta.Run(() =>
     {

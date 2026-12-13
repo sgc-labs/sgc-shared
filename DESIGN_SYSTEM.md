@@ -109,7 +109,7 @@ Rules: sentence case everywhere; no all capitals; no italics; no underline excep
 - **Grid:** 4 px. Spacing tokens `Brand.Space.1`–`7` = 4, 8, 12, 16, 24, 32, 48. No other spacing value. A control's own inner geometry (where a switch's knob sits, a ring's inset, a 2 px optical nudge) is not spacing; each case is named, with its reason, in `GridAndScaleTests`, which fails on any other value off the grid.
 - **Gutter:** 28 px each side of a window (`Brand.Gutter`); 20 px inside a card's rows; 16 px around the footer's buttons.
 - **Control height:** 36 px minimum (`Brand.Size.Control`), the band's links included; "Learn more", a link in secondary type inside the text, 32 px; touch targets 44 px for glyph buttons.
-- **Alignment:** within a card, labels share one left edge, number boxes share one left edge, units share one left edge, glyphs share one right edge. Nested options indent by one `Space.5` (24 px) and keep their own boxes on the same column as the parent's.
+- **Alignment:** within a card, labels share one left edge, number boxes share one left edge, units share one left edge, glyphs share one right edge. A nested option's words start where its parent switch's words start (past the switch and its gap, at every text size), and its own box sits on the parent's column.
 - **Radius:** 6 small (tooltip), 8 control, 12 card/tile/menu, pill for switches. Nothing else.
 - **Elevation:** 0 page; 1 card (1 px `Border` + soft shadow, opacity 0.10 light / 0.35 dark / 0 high contrast); 2 menu/tooltip. Windows draw their own shadow.
 
@@ -126,7 +126,7 @@ Every top-level window of every app is one of three kinds. Nothing else.
 - **Title bar:** `BrandTitleBar.Apply` colours it with `Header` so it reads as part of the band (Windows 11). Windows draws its buttons. Above a band it draws no title and no icon, on every Windows and in high contrast, so the band says the name once. On Windows 10 it is Windows' own dark title bar (see gaps, §13).
 - **Footer bar:** every window that has buttons keeps them in a footer bar that is always in view; content scrolls above it. Buttons right-aligned, the safe or primary one rightmost, in a wrapping row (`ButtonRow`), 8 px apart across and down, so wrapped buttons never touch.
 - **One primary button per window**, and it is the safe or expected choice. Removal is never primary.
-- **Size and place:** windows open at their designed size at 100%, grow with text size, stay within 92% of the screen they are on, and are pulled fully on-screen (`ScreenFollower`). Resizable windows have a sensible minimum; content reflows, never clips.
+- **Size and place:** windows open at their designed size at 100%, grow with text size, stay within 92% of the screen they are on, and are pulled fully on-screen (`ScreenFollower`). Resizable windows have a sensible minimum, which grows with text size too; content reflows, never clips.
 - **Where windows reopen:** Primary and Secondary windows reopen where the person last left them, on that screen if it is still there, and a resizable one at the size they gave it; otherwise at their designed place and size. Wherever a window opens, all of it is on one screen, at that screen's scale. Questions and progress always open centred on the window that asked (on the screen when the app is in the tray). Built in `Sgc.Shell` (#58); until then every window opens at its designed place (§13).
 
 ## 6. Controls
@@ -232,15 +232,13 @@ The installer is the first screen a person sees, so it is held to the same bar a
 
 ## 13. Where the family falls short today
 
-Checked on 8 Dec 2026 against the code and real screenshots, and each row again as it changed. Each is to be fixed or decided; none is accepted as the standard. A fixed row is removed, and its number is not reused: rows 3 and 4 (the stock installer pages and the empty setup band, replaced by the family's setup window, `src/Sgc.Setup`), 5 (tray badge colours, sgc-shared#49) and 10 (this document's token tables, now held by `DesignDocumentTokenTests`, sgc-shared#52) were fixed.
+Checked on 8 Dec 2026 against the code and real screenshots, and each row again as it changed. Each is to be fixed or decided; none is accepted as the standard. A fixed row is removed, and its number is not reused: rows 3 and 4 (the stock installer pages and the empty setup band, replaced by the family's setup window, `src/Sgc.Setup`), 5 (tray badge colours, sgc-shared#49), 7 and 8 (Puddle Jumper's Settings and main window: the day box is on the number-box column, the removal buttons share one width, Learn more is centred and the problem state has its footer button, sgc-labs/PuddleJumper#119; a Settings window without a band is allowed by §5) and 10 (this document's token tables, now held by `DesignDocumentTokenTests`, sgc-shared#52) were fixed.
 
 | # | Where | Gap | Severity |
 |---|---|---|---|
 | 1 | Chappa'ai (`src/Chappaai.App`) and MALP (`src/MALP.App`) | The C# apps are empty Visual Studio templates (`Title="MainWindow"`, 800×450, no style). Neither uses the family's tokens, theme, title bar or controls. | blocker for their 0.9.0 |
 | 2 | Chappa'ai today (`Chappaai.ps1`) | The shipped UI is eight inline-XAML windows in PowerShell with hard-coded colours, several off the palette (`#E6E9EC`, `#C9CED3`, `#E6E9ED`, `#FFE2B0`, `#000000`), a WinForms tray icon and `MessageBox` dialogs. | major (replaced by the C# app) |
 | 6 | Title bar on Windows 10 | `BrandTitleBar` needs Windows 11 (build 22000+) to colour the title bar. On Windows 10 it is Windows' own dark one, without title or icon (sgc-shared#48), a shade apart from the band. | minor |
-| 7 | Puddle Jumper Settings | The day box under "Limit data each month" is not on the number-box column; the two removal buttons are stacked at different widths; Settings has no band while the main window has (allowed by §5, Secondary, but check it reads as the same app). | minor |
-| 8 | Puddle Jumper main window | "Learn more" is left-aligned under a centred hero; the problem state has no button in the footer. | minor |
 | 9 | Contrast of `Border` | 1.23–1.41:1: decoration only by design; it must never become the edge of anything a person uses. | watch |
 | 11 | Chappa'ai and MALP word budgets, galleries, design documents | None exist yet. | major for their 0.9.0 |
 | 12 | Every app's windows | None remembers where it was left (§5, "Where windows reopen"): each opens centred on the screen or on its owner every time. Chappa'ai's desk widget is the one exception. Planned for 0.9.2 (sgc-shared#58). | minor |

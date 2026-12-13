@@ -207,6 +207,12 @@ public static class Looks
     public static BitmapSource Picture(Window window, double scale, Color backdrop)
     {
         Size size = ClientSize(window);
+        // the window is drawn from its own corner, so its content's root must sit there: a root drawn further in would put a strip of backdrop on two sides of the picture
+        if (VisualTreeHelper.GetChildrenCount(window) > 0 && VisualTreeHelper.GetChild(window, 0) is Visual root && root.TransformToAncestor(window).Transform(new Point(0, 0)) is { } at
+            && (Math.Abs(at.X) > 0.5 || Math.Abs(at.Y) > 0.5))
+        {
+            throw new InvalidOperationException($"the window's content starts at {at.X:0.#}, {at.Y:0.#}, not at its corner: the picture would show backdrop beside it");
+        }
         // whole device pixels the window covers: a client area of a fractional size (a frame measured at another DPI) leaves its last pixel part backdrop
         int w = (int)Math.Floor(size.Width * scale);
         int h = (int)Math.Floor(size.Height * scale);

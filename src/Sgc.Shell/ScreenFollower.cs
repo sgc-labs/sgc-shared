@@ -28,7 +28,7 @@ namespace Sgc.Shell;
 /// Every time that area may have changed, in this order:
 /// </para>
 /// <list type="number">
-/// <item><description><b>Size.</b> A window that grows with the text size works out its Width, Height and MinHeight from the size it was designed at, held to 92% of the area.
+/// <item><description><b>Size.</b> A window that grows with the text size works out its Width, Height, MinWidth and MinHeight from the size it was designed at, held to 92% of the area.
 /// This is the only place a window's own size is set, and it never moves the window.</description></item>
 /// <item><description><b>Limit.</b> MaxHeight and MaxWidth are the area's height and width, both ways (a bigger screen raises them again), never below the window's own minimums, and
 /// never above a maximum the window was designed with. The window is never taller or wider than the screen it is on, whatever size was asked for.</description></item>

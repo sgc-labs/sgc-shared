@@ -551,7 +551,8 @@
         <Setter Property="shell:TextScale.FontSize" Value="{StaticResource Brand.Size.Body}" />
         <Setter Property="Foreground" Value="{DynamicResource Brand.Text}" />
         <Setter Property="FocusVisualStyle" Value="{StaticResource Brand.Style.FocusVisual}" />
-        <Setter Property="MinHeight" Value="36" />
+        <!-- as tall as an info glyph at every text size, so a row that ends in a switch is as tall as one that ends in a glyph -->
+        <Setter Property="shell:TextScale.MinHeight" Value="44" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="CheckBox">
@@ -608,7 +609,8 @@
         <Setter Property="SelectionTextBrush" Value="{DynamicResource Brand.OnAccent}" />
         <Setter Property="SelectionOpacity" Value="1" />
         <Setter Property="Padding" Value="12,4" />
-        <Setter Property="MinHeight" Value="{StaticResource Brand.Size.Control}" />
+        <!-- the control height at 100%, and in proportion to the text above it (as its width is, where a window sets one with TextScale.Width) -->
+        <Setter Property="shell:TextScale.MinHeight" Value="{StaticResource Brand.Size.Control}" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
         <Setter Property="Template">
@@ -924,8 +926,15 @@
                                 <ColumnDefinition Width="*" MinWidth="160" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <!-- the tick and the column it sits in grow with the text, so the tick is in proportion to the item at 225 percent -->
-                            <Border shell:TextScale.Width="24">
+                            <!-- the tick and the column it sits in grow with the text, so the tick is in proportion to the item at 225 percent; a menu with nothing to tick
+                                 has no column, so its words start at the plate's padding (MenuTicks) -->
+                            <Border x:Name="ATickColumn" shell:TextScale.Width="24">
+                                <Border.Visibility>
+                                    <MultiBinding Converter="{x:Static d:MenuTicks.Instance}">
+                                        <Binding RelativeSource="{RelativeSource TemplatedParent}" />
+                                        <Binding Path="IsCheckable" RelativeSource="{RelativeSource TemplatedParent}" />
+                                    </MultiBinding>
+                                </Border.Visibility>
                                 <TextBlock x:Name="ATick" Text="&#xE73E;" FontFamily="{StaticResource Brand.Font.Icon}" shell:TextScale.FontSize="{StaticResource Brand.Size.Secondary}" VerticalAlignment="Center"
                                            Foreground="{DynamicResource Brand.AccentText}" Visibility="Collapsed" />
                             </Border>
@@ -950,8 +959,9 @@
         </Setter>
     </Style>
 
+    <!-- starts and ends where the items' words do: the plate's 4 px inset and its 12 px padding -->
     <Style x:Key="Brand.Style.MenuSeparator" TargetType="Separator">
-        <Setter Property="Margin" Value="12,4" />
+        <Setter Property="Margin" Value="16,4" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Separator">

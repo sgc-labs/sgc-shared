@@ -64,6 +64,10 @@ public static class TextScale
     public static readonly DependencyProperty WidthProperty =
         DependencyProperty.RegisterAttached("Width", typeof(double), typeof(TextScale), new PropertyMetadata(0.0, OnWidthChanged));
 
+    /// <summary>Set to a smallest height for a control that sits in a row of text (a switch, a text box): taller when Windows' Text size is bigger, so rows stay one height.</summary>
+    public static readonly DependencyProperty MinHeightProperty =
+        DependencyProperty.RegisterAttached("MinHeight", typeof(double), typeof(TextScale), new PropertyMetadata(0.0, OnMinHeightChanged));
+
     /// <summary>Set to true on a shape or picture that sits beside text and should stay in proportion to it (the state mark by the headline).</summary>
     public static readonly DependencyProperty ZoomProperty =
         DependencyProperty.RegisterAttached("Zoom", typeof(bool), typeof(TextScale), new PropertyMetadata(false, OnZoomChanged));
@@ -208,6 +212,23 @@ public static class TextScale
         return (double)element.GetValue(WidthProperty);
     }
 
+    /// <summary>Makes the element at least <paramref name="height"/> tall at 100%.</summary>
+    /// <param name="element">The element.</param>
+    /// <param name="height">The smallest height at 100%.</param>
+    public static void SetMinHeight(DependencyObject element, double height)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        element.SetValue(MinHeightProperty, height);
+    }
+
+    /// <summary>The smallest height at 100%, or 0.</summary>
+    /// <param name="element">The element.</param>
+    public static double GetMinHeight(DependencyObject element)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        return (double)element.GetValue(MinHeightProperty);
+    }
+
     /// <summary>Makes the element stay in proportion to the text (or not).</summary>
     /// <param name="element">The element.</param>
     /// <param name="value">True to follow the text size.</param>
@@ -297,6 +318,9 @@ public static class TextScale
 
     private static void OnWidthChanged(DependencyObject element, DependencyPropertyChangedEventArgs e) =>
         Bind(element, FrameworkElement.WidthProperty, (double)e.NewValue);
+
+    private static void OnMinHeightChanged(DependencyObject element, DependencyPropertyChangedEventArgs e) =>
+        Bind(element, FrameworkElement.MinHeightProperty, (double)e.NewValue);
 
     private static void OnZoomChanged(DependencyObject element, DependencyPropertyChangedEventArgs e) => Zoom(element, (bool)e.NewValue);
 
@@ -396,6 +420,7 @@ public static class TextScale
     private sealed class Grower
     {
         private readonly Window _window;
+        private readonly Designed _minWidth = new();
         private readonly Designed _minHeight = new();
         private readonly Designed _width = new();
         private readonly Designed _height = new();
@@ -434,19 +459,25 @@ public static class TextScale
             double most = Math.Max(0, ScreenShare * area.Height);
             double widest = Math.Max(0, ScreenShare * area.Width);
             // each size is worked out from the size the window was designed at, not from the last answer, which a clamp to a small screen may have cut;
-            // all three are worked out before any is set (a minimum above the height makes the window raise its height by itself)
+            // all four are worked out before any is set (a minimum above the width or height makes the window raise it by itself); the minimums grow with the text
+            // too, so a window made as small as it goes still holds its bigger words
+            double minWidth = _minWidth.At(_window.MinWidth, _applied, growth, v => Math.Min(v, widest), chosen: true);
             double minHeight = _minHeight.At(_window.MinHeight, _applied, growth, v => Math.Min(v, most), chosen: true);
-            double width = _width.At(_window.Width, _applied, growth, v => Math.Clamp(v, _window.MinWidth, Math.Max(_window.MinWidth, widest)), chosen: !Designed.Is(_window.Width, suggested?.Width));
+            double width = _width.At(_window.Width, _applied, growth, v => Math.Clamp(v, minWidth, Math.Max(minWidth, widest)), chosen: !Designed.Is(_window.Width, suggested?.Width));
             double height = _height.At(_window.Height, _applied, growth, v => Math.Clamp(v, minHeight, Math.Max(minHeight, most)), chosen: !Designed.Is(_window.Height, suggested?.Height));
-            if (!double.IsNaN(_window.Width)) { _window.Width = width; }
+            // growing, each size is set before its minimum; shrinking, after it (so the old minimum never holds the new size up)
             if (growth > _applied)
             {
+                if (!double.IsNaN(_window.Width)) { _window.Width = width; }
                 if (!double.IsNaN(_window.Height)) { _window.Height = height; }
+                _window.MinWidth = minWidth;
                 _window.MinHeight = minHeight;
             }
             else
             {
+                _window.MinWidth = minWidth;
                 _window.MinHeight = minHeight;
+                if (!double.IsNaN(_window.Width)) { _window.Width = width; }
                 if (!double.IsNaN(_window.Height)) { _window.Height = height; }
             }
             _applied = growth;

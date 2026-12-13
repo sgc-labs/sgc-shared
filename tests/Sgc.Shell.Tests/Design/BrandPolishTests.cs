@@ -457,7 +457,7 @@ public sealed class BrandPolishTests
     {
         using (TextScale.Force(percent))
         {
-            MenuItem item = new() { Header = "Start when I sign in", IsCheckable = true, IsChecked = true };
+            MenuItem item = new() { Header = "Ticked entry", IsCheckable = true, IsChecked = true };
             item.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.MenuItem");
             _ = Host(BrandMode.Light, 400, new Menu { Items = { item } });
             TextBlock tick = (TextBlock)item.Template.FindName("ATick", item);
@@ -465,5 +465,55 @@ public sealed class BrandPolishTests
             Assert.Equal(column, ((FrameworkElement)tick.Parent).Width, 0.01);
             Assert.Equal(Visibility.Visible, tick.Visibility);
         }
+    });
+
+    // ---- the apps' tests find a scroll area without the family's style ----
+
+    [Fact]
+    public void TheTreeWalkFindsABareScrollAreaButNotAStyledOneOrOneInsideAControl() => Sta.Run(() =>
+    {
+        ScrollViewer bare = new() { Name = "ABare", Content = new TextBlock { Text = "Words" } };
+        ScrollViewer styled = new() { Content = new TextBlock { Text = "Words" } };
+        styled.SetResourceReference(FrameworkElement.StyleProperty, Tree.ScrollStyle);
+        TextBox box = new() { Text = "10" };   // its template holds a scroll area of its own
+        box.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.TextBox");
+        Border host = Host(BrandMode.Light, 300, bare, styled, box);
+        Assert.Equal(["ABare"], Tree.UnstyledScrollAreas(host));
+        Assert.Equal(3, Tree.Descendants<ScrollViewer>(host).Count());
+    });
+
+    // ---- a menu with nothing to tick has no tick column, and its divider lines up with the words ----
+
+    [Fact]
+    public void AMenuOfPlainCommandsHasNoTickColumnAndOneWithATickKeepsItForEveryEntry() => Sta.Run(() =>
+    {
+        static (MenuItem Plain, MenuItem Other, Separator Line) Make(bool ticked)
+        {
+            MenuItem plain = new() { Header = "Open" };
+            MenuItem other = new() { Header = "Second entry", IsCheckable = ticked };
+            Separator line = new();
+            plain.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.MenuItem");
+            other.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.MenuItem");
+            line.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.MenuSeparator");
+            _ = Host(BrandMode.Light, 400, new Menu { Items = { plain, line, other } });
+            return (plain, other, line);
+        }
+        static FrameworkElement Column(MenuItem item) => (FrameworkElement)item.Template.FindName("ATickColumn", item);
+        static double WordsLeft(MenuItem item)
+        {
+            ContentPresenter words = Tree.Descendants<ContentPresenter>(item).First(p => p.ContentSource == "Header");
+            return words.TransformToAncestor(item).Transform(new Point(0, 0)).X;
+        }
+
+        (MenuItem plain, MenuItem other, Separator line) = Make(ticked: false);
+        Assert.Equal(Visibility.Collapsed, Column(plain).Visibility);
+        Assert.Equal(Visibility.Collapsed, Column(other).Visibility);
+        Assert.Equal(line.Margin.Left, WordsLeft(plain), 0.5);   // the divider starts where the words do
+        Assert.Equal(line.Margin.Left, line.Margin.Right);   // and ends as far in as they start
+
+        (plain, other, _) = Make(ticked: true);
+        Assert.Equal(Visibility.Visible, Column(plain).Visibility);   // the plain entry keeps the column, so the labels line up
+        Assert.Equal(Visibility.Visible, Column(other).Visibility);
+        Assert.Equal(WordsLeft(other), WordsLeft(plain), 0.5);
     });
 }

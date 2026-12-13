@@ -135,6 +135,28 @@ public sealed class BrandControlTests
         Assert.IsType<ScaleTransform>(((FrameworkElement)chevron.Parent).LayoutTransform);
     });
 
+    [Theory]
+    [InlineData(100)]
+    [InlineData(150)]
+    [InlineData(225)]
+    public void ASwitchIsAsTallAsAnInfoGlyphAndATextBoxKeepsTheControlHeightInProportionAtEveryTextSize(int percent) => Sta.Run(() =>
+    {
+        using IDisposable size = TextScale.Force(percent);
+        double factor = percent / 100.0;
+        CheckBox toggle = new() { Content = "Pause on battery" };
+        toggle.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Switch");
+        System.Windows.Controls.Primitives.ToggleButton glyph = new();
+        glyph.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.InfoGlyph");
+        TextBox box = new() { Text = "10" };
+        box.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.TextBox");
+        Border host = Host(toggle, glyph, box);
+        host.UpdateLayout();
+        Assert.Equal(44 * factor, toggle.MinHeight, 0.01);
+        Assert.Equal(glyph.ActualHeight, toggle.ActualHeight, 0.5);   // a row that ends in a switch is as tall as one that ends in a glyph
+        Assert.Equal(36 * factor, box.MinHeight, 0.01);
+        Assert.Equal(36 * factor, box.ActualHeight, 0.5);
+    });
+
     [Fact]
     public void TheEmblemGrowsWithTheTextButNeverPastOneAndAHalfTimes() => Sta.Run(() =>
     {
