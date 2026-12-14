@@ -218,14 +218,17 @@ public sealed class SetupChoiceTests : IDisposable
     public void TheSameArgumentsForOnAndOffAreRefusedAsTheSetupStarts() =>
         Assert.Throws<InvalidOperationException>(() => (SampleSetup.Choice with { OffArguments = SampleSetup.Choice.OnArguments }).Check());
 
-    // a choice the program carries out is never written by setup itself: the program is started as the person, and waited for until it says so
+    // "on" for a choice the program carries out is never written by setup itself, nor anything by a setup that may not write as the person: the program is
+    // started as them, and waited for until it says so
     [Theory]
-    [InlineData(true, "--start=on")]
-    [InlineData(false, "--start=off")]
-    public void AChoiceTheProgramCarriesOutIsAlwaysSavedByTheProgram(bool on, string arguments)
+    [InlineData(true, true, "--start=on")]
+    [InlineData(true, false, "--start=on")]
+    [InlineData(false, false, "--start=off")]
+    public void AChoiceTheProgramCarriesOutIsSavedByTheProgram(bool on, bool mayWrite, string arguments)
     {
         SetupChoice choice = SampleSetup.StartChoice with { Key = _root + @"\Family\App" };
-        using RegistryKey own = Registry.CurrentUser.CreateSubKey(_root);
+        using RegistryKey made0 = Registry.CurrentUser.CreateSubKey(_root);
+        RegistryKey? own = mayWrite ? Registry.CurrentUser : null;
         Assert.Null(PersonChoice.Stands(Registry.CurrentUser, choice));   // nothing is saved until the program says so
         Assert.True(PersonChoice.Read(Registry.CurrentUser, choice));   // and it is offered ticked
         List<string> started = [];
@@ -240,6 +243,76 @@ public sealed class SetupChoiceTests : IDisposable
         Assert.Equal([arguments], started);
         Assert.Equal(on, PersonChoice.Stands(Registry.CurrentUser, choice));
         Assert.Equal(on, PersonChoice.Read(Registry.CurrentUser, choice));
+    }
+
+    // "off" is kept by a setup that runs as the person, so that it holds whatever becomes of the program: not started, not there yet, or the PC to restart first
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void OffIsKeptByASetupThatMayWriteItAndNothingIsStarted(bool restartRequired)
+    {
+        using RegistryKey user = Registry.CurrentUser.CreateSubKey(_root);
+        SetupChoice choice = SampleSetup.StartChoice with { RunValue = "SampleApp" };
+
+        (bool saved, _) = PersonChoice.Save(choice, on: false, restartRequired, user, _ => throw new InvalidOperationException("nothing is to be started"),
+            () => PersonChoice.Stands(user, choice), TimeSpan.Zero);
+
+        Assert.True(saved);
+        Assert.False(PersonChoice.Read(user, choice));
+    }
+
+    // a Run value left from before is the program's to take away: "off" is kept at once, and not reported saved until the value is gone
+    [Fact]
+    public void OffWithARunValueLeftIsKeptAndStillAsksTheProgram()
+    {
+        using RegistryKey user = Registry.CurrentUser.CreateSubKey(_root);
+        SetupChoice choice = SampleSetup.StartChoice with { RunValue = "SampleApp" };
+        using (RegistryKey run = user.CreateSubKey(PersonChoice.RunKey)) { run.SetValue("SampleApp", "app.exe --tray"); }
+        List<string> started = [];
+
+        (bool saved, _) = PersonChoice.Save(choice, on: false, restartRequired: false, user, a =>
+        {
+            started.Add(a);
+            return new ShellStartResult(ShellStartOutcome.Refused, "what happened");
+        }, () => PersonChoice.Stands(user, choice), TimeSpan.Zero);
+
+        Assert.False(saved);
+        Assert.Equal([choice.OffArguments], started);
+        Assert.False(PersonChoice.Read(user, choice));
+    }
+
+    // a reinstall can find the choice's own "on" left from before, with no Run value: that is not the program's answer
+    [Fact]
+    public void ALeftoverOnIsNotTakenAsDoneUntilTheRunValueIsThere()
+    {
+        // a hive of the test's own: nothing is written to the account's real Run key
+        using RegistryKey user = Registry.CurrentUser.CreateSubKey(_root);
+        SetupChoice choice = SampleSetup.StartChoice with { RunValue = "SampleApp" };
+        choice.Check();
+        using (RegistryKey saved = user.CreateSubKey(choice.Key)) { saved.SetValue(choice.Value, 1, RegistryValueKind.DWord); }
+        Assert.Null(PersonChoice.Stands(user, choice));
+        Assert.True(PersonChoice.Read(user, choice));
+        using (RegistryKey run = user.CreateSubKey(PersonChoice.RunKey)) { run.SetValue("SampleApp", "app.exe --tray"); }
+        Assert.True(PersonChoice.Stands(user, choice));
+    }
+
+    [Fact]
+    public void OffStandsOnlyOnceTheRunValueIsGone()
+    {
+        using RegistryKey user = Registry.CurrentUser.CreateSubKey(_root);
+        SetupChoice choice = SampleSetup.StartChoice with { RunValue = "SampleApp" };
+        using (RegistryKey saved = user.CreateSubKey(choice.Key)) { saved.SetValue(choice.Value, 0, RegistryValueKind.DWord); }
+        using (RegistryKey run = user.CreateSubKey(PersonChoice.RunKey)) { run.SetValue("SampleApp", "app.exe --tray"); }
+        Assert.Null(PersonChoice.Stands(user, choice));
+        using (RegistryKey run = user.CreateSubKey(PersonChoice.RunKey)) { run.DeleteValue("SampleApp"); }
+        Assert.False(PersonChoice.Stands(user, choice));
+    }
+
+    [Fact]
+    public void ARunValueThatIsBlankOrNotTheProgramsIsRefusedAsTheSetupStarts()
+    {
+        Assert.Throws<InvalidOperationException>(() => (SampleSetup.StartChoice with { RunValue = " " }).Check());
+        Assert.Throws<InvalidOperationException>(() => (SampleSetup.Choice with { RunValue = "SampleApp" }).Check());
     }
 
     [Fact]

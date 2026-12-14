@@ -39,10 +39,17 @@ public sealed record SetupChoice
 
     /// <summary>
     /// For a choice that is more than a value the app reads: turning it on is something the installed program does, such as opening when the person signs in.
-    /// Setup then never writes the value itself. When it changed, and on every first install where it stands ticked, setup starts the program with the
-    /// choice's arguments, and the program does it and writes the value: 1 for on, 0 for off.
+    /// Setup never writes "on" itself. When it changed, and on every first install where it stands ticked, setup starts the program with the choice's
+    /// arguments, and the program does it and writes the value: 1 for on, 0 for off. "Off" a setup that runs as the person, without administrator rights,
+    /// writes itself first, so that it holds even if the program cannot be started.
     /// </summary>
     public bool DoneByProgram { get; init; }
+
+    /// <summary>
+    /// For a <see cref="DoneByProgram"/> choice that opens the program when the person signs in: the name of its value in their Run key. The choice's own value
+    /// can be left from an earlier install while the Run value is not, so "on" is saved only once this one is there too. Null when there is none.
+    /// </summary>
+    public string? RunValue { get; init; }
 
     /// <summary>The key under the person's HKEY_CURRENT_USER, such as <c>Software\SGC Labs\App</c>.</summary>
     public required string Key { get; init; }
@@ -73,6 +80,7 @@ public sealed record SetupChoice
         string[] parts = Key.Split('\\');
         bool blank = parts.Length < 2;   // a key of the app's own, never one directly under HKEY_CURRENT_USER: an empty one is removed as the choice is saved
         foreach (string part in parts) { blank |= string.IsNullOrWhiteSpace(part); }
+        if (RunValue is not null && (string.IsNullOrWhiteSpace(RunValue) || !DoneByProgram)) { throw new InvalidOperationException("SetupChoice.RunValue names a value the program writes, or is null."); }
         if (Line is null) { throw new InvalidOperationException("SetupChoice.Line may be empty, not null."); }
         if (blank) { throw new InvalidOperationException("SetupChoice.Key must be a registry key's path under HKEY_CURRENT_USER, of two parts or more, none blank."); }
         if (string.Equals(OnArguments, OffArguments, StringComparison.Ordinal)) { throw new InvalidOperationException("SetupChoice.OnArguments and OffArguments must differ."); }
@@ -116,21 +124,28 @@ internal static class PersonChoice
         return key?.GetValue(choice.Value) is not int value || value != 0;
     }
 
+    /// <summary>The person's Run key: what Windows starts when they sign in.</summary>
+    internal const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+
     /// <summary>
     /// What a save is confirmed by: as <see cref="Read(RegistryKey, SetupChoice)"/>, except that a choice the program carries out
-    /// (<see cref="SetupChoice.DoneByProgram"/>) is not taken as done until the program has written it, on as well as off.
+    /// (<see cref="SetupChoice.DoneByProgram"/>) is not taken as done until it has been written, on as well as off, and one with a
+    /// <see cref="SetupChoice.RunValue"/> is on only once that value is in the person's Run key, and off only once it is gone.
     /// </summary>
     internal static bool? Stands(RegistryKey user, SetupChoice choice)
     {
         using RegistryKey? key = user.OpenSubKey(choice.Key);
-        if (key?.GetValue(choice.Value) is int value) { return value != 0; }
-        return choice.DoneByProgram ? null : true;
+        if (key?.GetValue(choice.Value) is not int value) { return choice.DoneByProgram ? null : true; }
+        bool on = value != 0;
+        if (choice.RunValue is null) { return on; }
+        using RegistryKey? run = user.OpenSubKey(RunKey);
+        return (run?.GetValue(choice.RunValue) is not null) == on ? on : null;
     }
 
     /// <summary>
     /// Saves the choice for the person signed in, and says whether that was done, with words for the log. A setup that runs as them, without administrator rights,
-    /// writes the value itself, unless the choice is one the program carries out. Any other setup starts the installed <paramref name="program"/> as them, through the desktop's shell, with the choice's
-    /// arguments: an elevated process writes nothing where a person can plant a registry link, and nothing into another account's part of the registry.
+    /// writes the value itself, unless the choice is one the program carries out, of which it writes only "off" (<see cref="SetupChoice.DoneByProgram"/>). Otherwise
+    /// it starts the installed <paramref name="program"/> as them, through the desktop's shell, with the choice's arguments: an elevated process writes nothing where a person can plant a registry link, and nothing into another account's part of the registry.
     /// Windows says only that the program was asked to start, so the choice is then read until it stands as chosen. The start and that wait together are
     /// given <see cref="SaveWait"/>; after a start that itself took as long, the choice is read once.
     /// </summary>
@@ -156,10 +171,11 @@ internal static class PersonChoice
     internal static ChoiceSave Save(SetupChoice choice, bool on, bool restartRequired, RegistryKey? own, Func<string, ShellStartResult> asThePerson,
         Func<bool?> read, TimeSpan wait)
     {
-        if (own is not null && !choice.DoneByProgram)
+        if (own is not null && (!choice.DoneByProgram || !on))
         {
             Write(own, choice, on);
-            return new(true, "saved");
+            // for a choice the program carries out, "off" is done by this alone, unless a Run value is left for the program to take away
+            if (!choice.DoneByProgram || read() == false) { return new(true, "saved"); }
         }
         if (restartRequired) { return new(false, "not saved: the PC must restart before the program can save it"); }
         Stopwatch waited = Stopwatch.StartNew();   // one limit for the start and for what follows it: the setup window is waiting
