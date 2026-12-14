@@ -123,7 +123,7 @@ try {
     $gateScript = Join-Path $toolsDir 'Test-ReleaseGate.ps1'
     $startScript = Join-Path $toolsDir 'Start-ReleaseAttestation.ps1'
     $fakeGh = Join-Path $tmp 'gh.cmd'
-    [IO.File]::WriteAllText($fakeGh, "@echo off`r`necho %*>>`"%FAKE_LOG%`"`r`nif `"%1`"==`"run`" if `"%2`"==`"list`" (type `"%FAKE_LIST%`" & exit /b 0)`r`nif `"%1`"==`"run`" if `"%2`"==`"watch`" exit /b %FAKE_WATCH_EXIT%`r`nexit /b %FAKE_RUN_EXIT%`r`n")
+    [IO.File]::WriteAllText($fakeGh, "@echo off`r`necho %*>>`"%FAKE_LOG%`"`r`nif defined FAKE_NOISE echo a notice from gh 1>&2`r`nif `"%1`"==`"run`" if `"%2`"==`"list`" (type `"%FAKE_LIST%`" & exit /b 0)`r`nif `"%1`"==`"run`" if `"%2`"==`"watch`" exit /b %FAKE_WATCH_EXIT%`r`nexit /b %FAKE_RUN_EXIT%`r`n")
     $env:FAKE_LOG = Join-Path $tmp 'gh.log'
     $env:FAKE_LIST = Join-Path $tmp 'list.json'
     $env:FAKE_WATCH_EXIT = '0'
@@ -211,13 +211,31 @@ try {
         $env:FAKE_WATCH_EXIT = '1'
         $r = Invoke-Start $sh $w @()
         $env:FAKE_WATCH_EXIT = '0'
-        Assert ($r.Code -ne 0) "$($sh.Name): a run that did not pass fails the starter"
+        $left = @(& git -C $bareRepo branch --list 'attest/*' 2>$null)
+        Assert ($r.Code -ne 0 -and $r.Out -match 'run 77 did not pass' -and $r.Out -notmatch 'audit check passed') "$($sh.Name): a run that did not pass fails the starter ($($r.Out))"
+        Assert ($left.Count -eq 0) "$($sh.Name): and its attest branch is removed too"
+        # git and gh that write to their error streams on work that succeeded (sgc-labs/sgc-shared#113): a server's "remote:" lines, a notice from gh
+        $hook = Join-Path $bareRepo 'hooks\pre-receive'
+        [IO.File]::WriteAllText($hook, "#!/bin/sh`necho 'a note from the server' >&2`nexit 0`n")
+        $env:FAKE_NOISE = '1'
+        $r = Invoke-Start $sh $w @()
+        Remove-Item Env:\FAKE_NOISE
+        $left = @(& git -C $bareRepo branch --list 'attest/*' 2>$null)
+        Assert ($r.Code -eq 0 -and $r.Out -match 'audit check passed' -and $r.Out -notmatch 'REFUSED') "$($sh.Name): lines on an error stream do not make a failure of a push and a run that succeeded ($($r.Out))"
+        Assert ($left.Count -eq 0) "$($sh.Name): and the attest branch is removed"
+        $env:FAKE_NOISE = '1'
+        $env:FAKE_WATCH_EXIT = '1'
+        $r = Invoke-Start $sh $w @()
+        $env:FAKE_WATCH_EXIT = '0'
+        Remove-Item Env:\FAKE_NOISE
+        Remove-Item -LiteralPath $hook -Force -ErrorAction SilentlyContinue
+        Assert ($r.Code -ne 0 -and $r.Out -match 'did not pass') "$($sh.Name): nor do they make a pass of a run that failed ($($r.Out))"
         # a remote that refuses the push
         $hook = Join-Path $bareRepo 'hooks\pre-receive'
-        [IO.File]::WriteAllText($hook, "#!/bin/sh`nexit 1`n")
+        [IO.File]::WriteAllText($hook, "#!/bin/sh`necho 'the server says no' >&2`nexit 1`n")
         $r = Invoke-Start $sh $w @('-NoWait')
         Remove-Item -LiteralPath $hook -Force -ErrorAction SilentlyContinue
-        Assert ($r.Code -ne 0) "$($sh.Name): an attest branch that cannot be pushed fails the starter"
+        Assert ($r.Code -ne 0 -and $r.Out -match 'could not push' -and $r.Log -eq '') "$($sh.Name): an attest branch that cannot be pushed fails the starter ($($r.Out))"
         # a commit that is not the tip of origin/main
         Save-File $w 'src\app.txt' "later`n"
         [void](Save-Commit $w 'unpushed')

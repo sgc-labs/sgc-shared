@@ -38,13 +38,20 @@ $ErrorActionPreference = 'Stop'
 $Installer = @($Installer | ForEach-Object { ([string]$_) -split ';' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 
 function Stop-Here([string]$Why) { Write-Host "Release attestation: REFUSED. $Why"; exit 1 }
+# Windows PowerShell turns a program's redirected error stream into errors, which 'Stop' makes fatal, and git writes "remote:" lines there on a push that
+# worked. So git, gh and the gate are judged by their exit codes alone; a program that did not run at all reads as failed.
+function Invoke-Program([scriptblock]$Call) {
+    $ErrorActionPreference = 'Continue'
+    $global:LASTEXITCODE = 1
+    & $Call
+}
 function Invoke-Git([string[]]$GitArgs) {
-    $out = @(& git -C $script:Root @GitArgs 2>$null | ForEach-Object { [string]$_ })
+    $out = @(Invoke-Program { & git -C $script:Root @GitArgs 2>$null } | ForEach-Object { [string]$_ })
     $script:GitCode = $LASTEXITCODE
     return , $out
 }
 
-$top = @(& git -C $Repo rev-parse --show-toplevel 2>$null)
+$top = @(Invoke-Program { & git -C $Repo rev-parse --show-toplevel 2>$null })
 if ($LASTEXITCODE -ne 0 -or $top.Count -eq 0) { Stop-Here "$Repo is not a git repository." }
 $script:Root = ([string]$top[0]).Trim()
 $resolved = Invoke-Git @('rev-parse', '--verify', '-q', "$Commit^{commit}")
@@ -68,7 +75,7 @@ try {
     $shell = (Get-Process -Id $PID).Path
     $gateArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $gate, '-Repo', $script:Root, '-Stage', 'Release', '-Commit', $target, '-AttestationFile', $attFile)
     if ($Installer.Count) { $gateArgs += @('-Installer', ($Installer -join ';')) }
-    $gateOut = @(& $shell @gateArgs 2>&1 | ForEach-Object { [string]$_ })
+    $gateOut = @(Invoke-Program { & $shell @gateArgs 2>&1 } | ForEach-Object { [string]$_ })
     $gateCode = $LASTEXITCODE
     $gateOut | ForEach-Object { Write-Host $_ }
     if ($gateCode -ne 0 -or -not (Test-Path -LiteralPath $attFile)) { Stop-Here "The release gate did not pass for $short (exit $gateCode), so GitHub is not told it did." }
@@ -94,18 +101,26 @@ if ($script:GitCode -ne 0) { Stop-Here "git could not push $attest to origin (ex
 Write-Host "Release attestation: pushed $attest for $short (audited $(([string]$att.audited).Substring(0, 9)), $($att.verdict)); the $Workflow workflow checks it."
 if ($NoWait) { exit 0 }
 
+# from here the temporary branch goes, whatever happens; the run and its check stay on GitHub
+$why = ''
 $runId = $null
-for ($i = 0; $i -lt 30 -and -not $runId; $i++) {
-    if ($i) { Start-Sleep -Seconds 4 }
-    $json = (& $Gh run list --workflow $Workflow --branch $attest --event push --limit 10 --json databaseId,headSha,createdAt 2>$null) -join "`n"
-    if ($LASTEXITCODE -ne 0 -or -not $json) { continue }
-    foreach ($r in @($json | ConvertFrom-Json)) {
-        if ([string]$r.headSha -eq $target -and [datetime]::Parse([string]$r.createdAt, [Globalization.CultureInfo]::InvariantCulture).ToUniversalTime() -ge $started) { $runId = $r.databaseId; break }
+try {
+    for ($i = 0; $i -lt 30 -and -not $runId; $i++) {
+        if ($i) { Start-Sleep -Seconds 4 }
+        $json = (Invoke-Program { & $Gh run list --workflow $Workflow --branch $attest --event push --limit 10 --json databaseId,headSha,createdAt 2>$null }) -join "`n"
+        if ($LASTEXITCODE -ne 0 -or -not $json) { continue }
+        foreach ($r in @($json | ConvertFrom-Json)) {
+            if ([string]$r.headSha -eq $target -and [datetime]::Parse([string]$r.createdAt, [Globalization.CultureInfo]::InvariantCulture).ToUniversalTime() -ge $started) { $runId = $r.databaseId; break }
+        }
     }
+    if (-not $runId) { $why = "The $Workflow run for $short did not appear on GitHub in two minutes." }
+    else {
+        Invoke-Program { & $Gh run watch "$runId" --exit-status } | Out-Null
+        if ($LASTEXITCODE -ne 0) { $why = "The $Workflow run $runId did not pass; see it on GitHub." }
+    }
+} finally {
+    Remove-AttestBranch
 }
-if (-not $runId) { Stop-Here "The $Workflow run for $short did not appear on GitHub in two minutes." }
-& $Gh run watch "$runId" --exit-status | Out-Null
-if ($LASTEXITCODE -ne 0) { Stop-Here "The $Workflow run $runId did not pass; see it on GitHub." }
-Remove-AttestBranch
+if ($why) { Stop-Here $why }
 Write-Host "Release attestation: the audit check passed on $short (run $runId). The release tag may now be made."
 exit 0
