@@ -256,6 +256,12 @@
         </Style.Triggers>
     </Style>
 
+    <!-- a small button on the dark band, for something to press there and then (About, under the version): the header link with an edge and full-strength words, so it reads as a button -->
+    <Style x:Key="Brand.Style.Button.Header.Edged" TargetType="Button" BasedOn="{StaticResource Brand.Style.Button.Header}">
+        <Setter Property="Foreground" Value="{DynamicResource Brand.HeaderText}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Brand.HeaderMuted}" />
+    </Style>
+
     <!-- ===== card: the surface things sit on, with a one pixel edge and a soft shadow (none in high contrast) ===== -->
     <Style x:Key="Brand.Style.Card" TargetType="ContentControl">
         <Setter Property="Padding" Value="20" />

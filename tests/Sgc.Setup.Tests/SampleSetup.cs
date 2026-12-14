@@ -80,6 +80,21 @@ internal static class SampleSetup
     // a stand-in mark: the library holds no app's mark
     public static readonly SetupFacts Facts = new(App, () => new Viewbox { Child = new Ellipse { Width = 28, Height = 28, Stroke = Brushes.SteelBlue, StrokeThickness = 3 } }, Words, @"Sample App\SampleApp.exe");
 
+    // something the person may turn off before a first install (SetupChoice); no test reads or writes it under this PC's own names
+    public static readonly SetupChoice Choice = new()
+    {
+        Label = "Check for news",
+        Line = "Asks the sample site once a day.",
+        Key = @"Software\SGC Labs Tests\Sample App",
+        Value = "CheckForNews",
+        OnArguments = "--news=on",
+        OffArguments = "--news=off",
+        NotSaved = "Set Check for news in Settings.",
+    };
+
+    // the same app, offering that choice
+    public static readonly SetupFacts ChoiceFacts = Facts with { Choice = Choice };
+
     /// <summary>Every screen the window can show: each step of each job, and every refusal.</summary>
     public static IReadOnlyList<(SetupStep Step, SetupJob Job, SetupRefusal Refusal)> Screens { get; } = AllScreens();
 

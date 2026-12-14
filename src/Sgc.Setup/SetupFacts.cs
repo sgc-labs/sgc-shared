@@ -221,4 +221,10 @@ public sealed record SetupFacts(string AppName, Func<FrameworkElement> Mark, Set
     /// those from the profile of the person who ran it (<see cref="Sgc.Core.VelopackLeftovers"/>; an app can do the same at its own start for whoever opens it).
     /// </summary>
     public string? EarlierVelopackAppId { get; init; }
+
+    /// <summary>
+    /// One thing the person may turn off before a first install (a switch, on unless they turned it off); null for an app with nothing of the
+    /// kind. See <see cref="SetupChoice"/>.
+    /// </summary>
+    public SetupChoice? Choice { get; init; }
 }

@@ -28,6 +28,7 @@ public sealed partial class SetupWindow : Window
     private readonly SetupFacts _facts;
     private SetupScreen? _screen;
     private UIElement? _focusOnLoad;
+    private bool _offered, _notSaved;
 
     /// <summary>Makes the window for an app, on the checking screen.</summary>
     /// <param name="facts">The app's name, mark and words.</param>
@@ -42,6 +43,14 @@ public sealed partial class SetupWindow : Window
         AHeader.Title = facts.AppName;
         AHeader.Mark = facts.Mark();
         AMore.Header = facts.Words.LearnMoreButton;
+        if (facts.Choice is { } choice)
+        {
+            AChoiceLabel.Text = choice.Label;
+            AChoiceLine.Text = choice.Line;
+            AutomationProperties.SetName(ASwitch, choice.Label);
+            AutomationProperties.SetHelpText(ASwitch, choice.Line);   // a screen reader says the line with the switch
+            ANotSavedLine.Text = choice.NotSaved;
+        }
         // the band says the name; the title bar is coloured to match it, and again when Windows' colours change, and the mark is drawn again then, since an app's
         // mark draws its high contrast edge or not when it is made (as every branded window of the apps does)
         DialogLook.Follow(this, hideTitle: true, () => AHeader.Mark = _facts.Mark());
@@ -67,6 +76,36 @@ public sealed partial class SetupWindow : Window
 
     /// <summary>The window may close: set once the run is over, so the close box closes instead of cancelling.</summary>
     public bool MayClose { get; set; } = true;
+
+    /// <summary>Where the switch of <see cref="SetupFacts.Choice"/> stands; null when the window does not offer it.</summary>
+    public bool? Choice => _offered ? ASwitch.IsChecked == true : null;
+
+    /// <summary>
+    /// Offers the switch on the page before a first install, standing as the person last chose. Null offers nothing, as does an app with no
+    /// <see cref="SetupFacts.Choice"/>.
+    /// </summary>
+    /// <param name="on">The person's choice so far.</param>
+    public void Offer(bool? on)
+    {
+        _offered = on is not null && _facts.Choice is not null;
+        ASwitch.IsChecked = on == true;
+        ShowChoice();
+    }
+
+    /// <summary>Says on the last page that the choice of <see cref="SetupFacts.Choice"/> could not be saved, and where to set it instead.</summary>
+    public void SayNotSaved()
+    {
+        _notSaved = _facts.Choice is not null;
+        ShowChoice();
+    }
+
+    private void ShowChoice()
+    {
+        AChoice.Visibility = _offered && _screen is { Step: SetupStep.Ready, Job: SetupJob.Install } ? Visibility.Visible : Visibility.Collapsed;
+        bool say = _notSaved && _screen is { Step: SetupStep.Done };
+        ANotSaved.Visibility = say ? Visibility.Visible : Visibility.Collapsed;
+        if (say) { AHero.More = [.. _screen!.Page.Facts, _facts.Choice!.NotSaved]; }   // heard with the statement
+    }
 
     /// <summary>Shows a screen. The ring locks in (DESIGN_SYSTEM.md section 9.3) when a job has just finished well, once.</summary>
     /// <param name="screen">The screen.</param>
@@ -100,6 +139,7 @@ public sealed partial class SetupWindow : Window
             _ = AParagraphs.Children.Add(paragraph);
         }
         AMore.Visibility = screen.Page.LearnMore.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        ShowChoice();
         if (before?.Page != screen.Page) { AMore.IsExpanded = false; }
         Dress(APrimary, screen.Primary, screen, words);
         Dress(ASecondary, screen.Secondary, screen, words);

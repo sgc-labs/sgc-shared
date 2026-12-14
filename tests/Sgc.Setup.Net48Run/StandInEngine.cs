@@ -24,9 +24,10 @@ namespace Sgc.Setup.Net48Run;
 /// A stand-in for Burn, WiX's engine, for running <see cref="SetupApplication"/> in this process (issue #64): it calls the setup back as Burn does, one call at a
 /// time on one thread of its own, through <see cref="IBootstrapperApplication"/>; it refuses to apply under no window or one that is gone, as Burn does; and
 /// every other step it is asked for succeeds. It changes nothing on the PC and records what it was asked:
-/// what was planned, the window handle it was given to apply with, and the code the setup quit with.
+/// what was planned, the window handle it was given to apply with, and the code the setup quit with. <c>olderVersion</c> is an earlier version Burn finds
+/// installed, so the run is an update.
 /// </summary>
-internal sealed class StandInEngine(bool installed) : IEngine, IDisposable
+internal sealed class StandInEngine(bool installed, string? olderVersion = null) : IEngine, IDisposable
 {
     public void Dispose()
     {
@@ -91,6 +92,7 @@ internal sealed class StandInEngine(bool installed) : IEngine, IDisposable
     {
         bool cancel = false;
         _ = s.OnDetectBegin(false, installed ? RegistrationType.Full : RegistrationType.None, 1, ref cancel);
+        if (olderVersion is { } older) { _ = s.OnDetectRelatedBundle("{00000000-0000-0000-0000-000000000000}", RelationType.Upgrade, "", true, older, false, ref cancel); }
         _ = s.OnDetectComplete(0, false);
     });
 

@@ -64,6 +64,28 @@ public sealed class BrandPolishTests
         else { Assert.Equal(Colors.Transparent, border.Color); }
     });
 
+    [Theory]
+    [InlineData(BrandMode.Light)]
+    [InlineData(BrandMode.Dark)]
+    [InlineData(BrandMode.HighContrast)]
+    public void TheEdgedButtonOnTheDarkBandCanBeSeenAsAButtonInEverySet(BrandMode mode) => Sta.Run(() =>
+    {
+        Button button = new() { Content = "Get version 1.2.3" };
+        button.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Button.Header.Edged");
+        Border host = Host(mode, 300, button);
+        SolidColorBrush edge = Assert.IsType<SolidColorBrush>(button.BorderBrush);
+        SolidColorBrush label = Assert.IsType<SolidColorBrush>(button.Foreground);
+        SolidColorBrush band = Assert.IsType<SolidColorBrush>(host.FindResource("Brand.Header"));
+        Assert.Equal(1, button.BorderThickness.Left);
+        Assert.Same(host.FindResource("Brand.Style.FocusVisual.OnHeader"), button.FocusVisualStyle);
+        if (mode == BrandMode.HighContrast) { Assert.Equal(SystemColors.WindowTextColor, edge.Color); Assert.Equal(SystemColors.WindowTextColor, label.Color); }
+        else
+        {
+            Assert.True(BrandContrast.Ratio(edge.Color, band.Color) >= BrandContrast.Shape, $"{mode}: the edge {edge.Color} on the band {band.Color}");
+            Assert.True(BrandContrast.Ratio(label.Color, band.Color) >= BrandContrast.Text, $"{mode}: the words {label.Color} on the band {band.Color}");
+        }
+    });
+
     // ---- a removal button is told apart by an outline, not by its colour alone (sgc-labs/Chappaai#261) ----
 
     [Theory]

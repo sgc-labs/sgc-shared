@@ -64,6 +64,7 @@ public sealed class SetupApplication : BootstrapperApplication
     private volatile bool _withoutWindow;   // .NET Framework 4.8 is missing and the run is a removal: the window is never begun
     private string _ourVersion = string.Empty;
     private volatile SetupJob _job;
+    private bool? _shownChoice, _wantedChoice;   // SetupFacts.Choice: as the page showed it, and as it stood when the person said go
     private SetupJob _decidedJob;   // the job detection decided on, before any button changed it
     private volatile int _exit = Undecided;
 
@@ -112,6 +113,18 @@ public sealed class SetupApplication : BootstrapperApplication
     /// at most 10 seconds in all). For the tests, a stand-in.
     /// </summary>
     internal Func<string, int> EndApp { get; set; } = path => new Sgc.Core.InstalledAppEnder(new Sgc.Core.WindowsProcessTable()).EndRunning(path, TimeSpan.FromSeconds(10));
+
+    /// <summary>The person's <see cref="SetupChoice"/> as it stands, or null when Windows will not say (<see cref="PersonChoice.Read(SetupChoice)"/>). For the tests, a stand-in.</summary>
+    internal Func<SetupChoice, bool?> ReadChoice { get; set; } = PersonChoice.Read;
+
+    /// <summary>
+    /// Saves the person's <see cref="SetupChoice"/>: the choice, what they chose, the installed program and whether a restart is needed; answers whether it was
+    /// saved, with words for the log (<see cref="PersonChoice.Save"/>). For the tests, a stand-in.
+    /// </summary>
+    internal Func<SetupChoice, bool, string, bool, ChoiceSave> SaveChoice { get; set; } = PersonChoice.Save;
+
+    /// <summary>For the tests: given the window once it is made and before it is shown, so that a test run can keep it off every screen.</summary>
+    internal Action<SetupWindow>? BeforeShow { get; set; }
 
     /// <summary>For the tests: runs the setup, as Burn's <c>Run</c> does.</summary>
     internal void RunHere() => Run();
@@ -241,6 +254,7 @@ public sealed class SetupApplication : BootstrapperApplication
                 window.Closed += (_, _) => OnClosed();
                 _handle = new WindowInteropHelper(window).EnsureHandle();   // Burn applies only with a window, shown or not
                 _window = window;
+                BeforeShow?.Invoke(window);
                 if (!_quiet) { window.Show(); }
             }
             catch (Exception e) when (e is not OutOfMemoryException)
@@ -422,11 +436,43 @@ public sealed class SetupApplication : BootstrapperApplication
         if (unseen) { Begin(); }
         else
         {
+            _shownChoice = StandingChoice();
             OnWindow(w =>
             {
+                w.Offer(_shownChoice);
                 w.Present(SetupScreens.For(SetupStep.Ready, _job, SetupRefusal.None, _facts.Words));
                 Fault?.Invoke("ready");
             });
+        }
+    }
+
+    // the person's choice as it stands, to show on the page before the job; null when there is none to offer. A choice that cannot be read never stops a setup
+    private bool? StandingChoice()
+    {
+        if (_facts.Choice is not { } choice || _job != SetupJob.Install) { return null; }   // asked once: an update or a repair leaves it alone
+        try { return ReadChoice(choice); }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            TryLog("the person's choice could not be read, so none is offered: " + e);
+            return null;
+        }
+    }
+
+    // only what the person changed: an untouched switch, and every quiet or passive run (which offers none), leaves what they chose before as it is.
+    // False when they changed it and it could not be saved
+    private bool SavedTheChoice(bool restartRequired)
+    {
+        if (_facts.Choice is not { } choice || _wantedChoice is not { } wanted || wanted == _shownChoice) { return true; }
+        try
+        {
+            ChoiceSave save = SaveChoice(choice, wanted, ProgramFile, restartRequired);
+            TryLog($"{choice.Value} to be {(wanted ? "on" : "off")}: {save.Said}");
+            return save.Saved;
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            TryLog("the person's choice could not be saved: " + e);
+            return false;
         }
     }
 
@@ -648,6 +694,8 @@ public sealed class SetupApplication : BootstrapperApplication
         TryLog($"finished: status 0x{status:X8}, restart {restartRequired}, cancelled {cancelled}");
         // what an earlier Velopack release left in the person's own profile, once a job has changed the PC as asked (never as SYSTEM or elevated: VelopackLeftovers)
         if (_started && !_noScreens && !cancelled && status >= 0 && _facts.EarlierVelopackAppId is { } velopackId) { _ = Sgc.Core.VelopackLeftovers.RemoveForThisPerson(velopackId, TryLog); }
+        // saved before the last page is shown, so that closing it cannot end the setup with the choice unsaved, and so that the page can say when it was not
+        bool notSaved = _started && !_noScreens && !cancelled && status >= 0 && _job != SetupJob.Remove && !SavedTheChoice(restartRequired);
         if (close) { CloseWindow(); return; }
         SetupStep step = cancelled ? SetupStep.Cancelled : status >= 0 ? SetupStep.Done : SetupStep.Failed;
         int exit = _exit;
@@ -662,6 +710,7 @@ public sealed class SetupApplication : BootstrapperApplication
         OnWindow(w =>
         {
             w.Present(SetupScreens.For(step, job, SetupRefusal.None, _facts.Words, exit, begun, programThere, installFolder, restartRequired));
+            if (notSaved) { w.SayNotSaved(); }
             Fault?.Invoke("done");
         });
     }
@@ -671,7 +720,10 @@ public sealed class SetupApplication : BootstrapperApplication
     {
         switch (button)
         {
-            case SetupButton.Go: Guarded(Begin); break;   // Burn refusing the plan ends the run, never leaves it on Working
+            case SetupButton.Go:
+                _wantedChoice = _window?.Choice;   // the switch as it stood when the person said go
+                Guarded(Begin);   // Burn refusing the plan ends the run, never leaves it on Working
+                break;
             case SetupButton.AskRemove:
                 _job = SetupJob.Remove;
                 _window?.Present(SetupScreens.For(SetupStep.Ready, _job, SetupRefusal.None, _facts.Words));

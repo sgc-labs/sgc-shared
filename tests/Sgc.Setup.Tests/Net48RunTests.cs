@@ -245,6 +245,37 @@ public sealed class Net48RunTests
     }
 
     /// <summary>
+    /// What the person may turn off before a first install (<see cref="SetupChoice"/>): its Ready page shows their choice as it is; an update, a repair and a
+    /// removal neither read nor show it. It is saved only when they changed it and the job ended well. A quiet or passive run has no page, so it neither reads nor saves it: a silent
+    /// install changes nothing. When Windows will not say what they chose, nothing is offered and nothing is saved. Run with a stand-in for the choice.
+    /// </summary>
+    [Theory]
+    [InlineData("Install Full new --choice on --press", "shown read 1 saved none")]
+    [InlineData("Install Full new --choice on --flip --press", "shown read 1 saved off")]
+    [InlineData("Install Full new --choice off --flip --press", "shown read 1 saved on")]
+    [InlineData("Install Full older --choice off --flip --press", "hidden read 0 saved none")]
+    [InlineData("Install Full installed --choice off --flip --press", "hidden read 0 saved none")]
+    [InlineData("Repair Full installed --choice off --flip --press", "hidden read 0 saved none")]
+    [InlineData("Install Full new --choice unknown --flip --press", "hidden read 1 saved none")]
+    [InlineData("Uninstall Full installed --choice off --flip --press", "hidden read 0 saved none")]
+    [InlineData("Install Full new --choice on --flip --press --job-ends failed", "shown read 1 saved none")]
+    [InlineData("Install Full new --choice on --flip --press --job-ends cancelled", "shown read 1 saved none")]
+    [InlineData("Install Full new --choice on --flip --press --refuse-elevation", "shown read 1 saved none")]
+    [InlineData("Install Full new --choice on --flip --end ready", "shown read 1 saved none")]
+    [InlineData("Install None new --choice off", "hidden read 0 saved none")]
+    [InlineData("Install Passive new --choice off", "hidden read 0 saved none")]
+    [InlineData("Repair Passive installed --choice on", "hidden read 0 saved none")]
+    [InlineData("Uninstall None installed --choice off", "hidden read 0 saved none")]
+    [InlineData("Install Full new --choice on --flip --press --save-fails", "shown read 1 saved off told")]
+    [InlineData("Install Full new --choice on --press --save-fails", "shown read 1 saved none")]
+    public async Task WhatThePersonMayTurnOffIsShownAsItStandsAndSavedOnlyWhenTheyChangedIt(string how, string choice)
+    {
+        (int code, string output, string errors) = await Run(TimeSpan.FromMinutes(2), ["--setup", .. how.Split(' ')]);
+        Assert.True(code == 0, $"the setup did not quit ({code}): {output}{errors}");
+        Assert.EndsWith(" choice " + choice, output.Trim(), StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// On a PC without .NET Framework 4.8 (sgc-labs/PuddleJumper#130), played with its <c>Release</c> value (461814 is Windows 10 LTSC 1809's 4.7.2; none at all, as
     /// before any 4.5), the window's thread is never begun (no-window: its first point is never reached). An install, update or repair stops, changes nothing
     /// and quits with 1654: a quiet or passive run asks nothing, so nothing can hold it open; a run with the window asks once, in Windows' own message (No

@@ -69,7 +69,7 @@ internal static class Program
     }
 
     /// <summary>
-    /// <c>--setup &lt;action&gt; &lt;display&gt; installed|new [options]</c>: runs the setup itself (<see cref="SetupApplication"/>) with the sample app's words against a
+    /// <c>--setup &lt;action&gt; &lt;display&gt; installed|new|older [options]</c>: runs the setup itself (<see cref="SetupApplication"/>) with the sample app's words against a
     /// stand-in for Burn (issue #64), on a thread of Burn's kind. <c>--fault</c> makes a failure at a point (application, window, run, detect), or ends the
     /// window's thread without its windows closing while a screen is on show (ready, done). <c>--end</c> ends the session at a point (ready, working) as WPF
     /// does when Windows ends it, by shutting the application down, which closes its windows; <c>--hold plan|apply</c> keeps Burn at that step until well after
@@ -90,6 +90,10 @@ internal static class Program
     /// <c>--open started|refused|no-desktop|no-answer|timed-out</c> has a stand-in start (nothing is started) give that outcome and presses Open, not Close, on the
     /// last screen; the line then ends <c>stayed &lt;step&gt; &lt;primary&gt; &lt;secondary&gt; "&lt;line&gt;"</c>, the screen the window stayed on before Close was
     /// pressed there, or <c>stayed none</c> when it closed.
+    /// <c>--choice on|off|unknown</c> gives the sample app a <see cref="SetupChoice"/> that the person last left on or off, or that Windows will not tell (nothing
+    /// of this PC's is read or written), and <c>--flip</c> turns its switch over on the Ready screen; Close is pressed on the last screen if one is shown, and the
+    /// line then ends <c>choice shown|hidden read &lt;n&gt; saved none|on|off</c>. <c>--save-fails</c> has that save fail, and <c>told</c> ends the line when the last
+    /// screen says so. The window is made off every screen and takes no keyboard: nothing shows on the PC the tests run on.
     /// Questions count among the notices. The program ends only once the setup's window thread has ended too, so a run that leaves it going never ends:
     /// the test waits on that.
     /// </summary>
@@ -98,13 +102,16 @@ internal static class Program
     {
         if (args.Length < 4)
         {
-            Console.Error.WriteLine("Use: Sgc.Setup.Net48Run --setup <action> <display> installed|new [--fault <point>] [--end <point>] [--hold plan|apply] [--release <n|absent>] [--yes] [--plan-fails] [--notice-fails] [--press] [--cancel-then-go] [--cancel-on-checking] [--refuse-elevation] [--job-ends cancelled|failed] [--cancel-before-rollback] [--cancel-before-package] [--program-there] [--closes] [--open started|refused|no-desktop|no-answer|timed-out]");
+            Console.Error.WriteLine("Use: Sgc.Setup.Net48Run --setup <action> <display> installed|new|older [--fault <point>] [--end <point>] [--hold plan|apply] [--release <n|absent>] [--yes] [--plan-fails] [--notice-fails] [--press] [--cancel-then-go] [--cancel-on-checking] [--refuse-elevation] [--job-ends cancelled|failed] [--cancel-before-rollback] [--cancel-before-package] [--program-there] [--closes] [--open started|refused|no-desktop|no-answer|timed-out] [--choice on|off|unknown] [--flip] [--save-fails]");
             return 2;
         }
         LaunchAction action = (LaunchAction)Enum.Parse(typeof(LaunchAction), args[1]);
         Display display = (Display)Enum.Parse(typeof(Display), args[2]);
         bool installed = args[3] == "installed";
-        string? fault = null, end = null, held = null, release = null, jobEnds = null, last = null, open = null, stayed = null;
+        string? fault = null, end = null, held = null, release = null, jobEnds = null, last = null, open = null, stayed = null, choice = null;
+        bool flip = false, choiceShown = false, saveFails = false, told = false;
+        int choiceReads = 0;
+        string saved = "none";
         bool yes = false, noticeFails = false, press = false, cancelThenGo = false, cancelOnChecking = false, planFails = false, refuseElevation = false, page = false, programThere = false, cancelBeforeRollback = false, closes = false, cancelBeforePackage = false;
         for (int i = 4; i < args.Length; i++)
         {
@@ -125,13 +132,33 @@ internal static class Program
             else if (args[i] == "--closes") { closes = true; }
             else if (args[i] == "--cancel-before-package") { cancelBeforePackage = true; }
             else if (args[i] == "--open" && i + 1 < args.Length) { open = args[++i]; }
+            else if (args[i] == "--choice" && i + 1 < args.Length) { choice = args[++i]; }
+            else if (args[i] == "--flip") { flip = true; }
+            else if (args[i] == "--save-fails") { saveFails = true; }
             else { Console.Error.WriteLine("Unknown: " + args[i]); return 2; }
         }
         bool reads = jobEnds is not null || programThere || open is not null;   // the last screen is read: its step and its primary button
-        using StandInEngine engine = new(installed) { PlanFails = planFails, RefuseElevation = refuseElevation, JobEnds = jobEnds };
+        using StandInEngine engine = new(installed, args[3] == "older" ? "0.9.0" : null) { PlanFails = planFails, RefuseElevation = refuseElevation, JobEnds = jobEnds };
         using ManualResetEventSlim hold = new(false);
         if (held == "plan") { engine.PlanHold = hold; } else if (held == "apply") { engine.ApplyHold = hold; }   // Burn goes on once the session has ended
-        SetupApplication setup = new(SampleSetup.Facts, engine, new StandInCommand(action, display));
+        SetupApplication setup = new(choice is null ? SampleSetup.Facts : SampleSetup.ChoiceFacts, engine, new StandInCommand(action, display));
+        // the person's choice is played, and what would be saved only noted: nothing of this PC's is read or written
+        setup.ReadChoice = asked =>
+        {
+            _ = Interlocked.Increment(ref choiceReads);
+            return choice switch { "on" => true, "off" => false, "unknown" => null, _ => throw new ArgumentException("Unknown --choice: " + choice) };
+        };
+        setup.SaveChoice = (_, on, program, _) =>
+        {
+            saved = program.EndsWith("\\" + SampleSetup.Facts.ProgramPath, StringComparison.Ordinal) ? on ? "on" : "off" : "for another program: " + program;
+            return new ChoiceSave(!saveFails, "stand-in");
+        };
+        setup.BeforeShow = w =>
+        {
+            w.WindowStartupLocation = WindowStartupLocation.Manual;
+            (w.Left, w.Top) = (-32000, -32000);
+            (w.ShowActivated, w.ShowInTaskbar) = (false, false);
+        };
         int notices = 0;
         Dispatcher? window = null;
         bool begun = false;
@@ -150,6 +177,13 @@ internal static class Program
                 // on a screen on show, the window's thread ends there without its windows closing; anywhere else, that point fails
                 if (point is "ready" or "done") { Dispatcher.CurrentDispatcher.InvokeShutdown(); return; }
                 throw new InvalidOperationException("made to fail at " + point);
+            }
+            // the switch is looked at, and turned over, before anything else happens on the Ready screen, so an end of the session there comes after it
+            if (choice is not null && point == "ready" && Application.Current.Windows.OfType<SetupWindow>().FirstOrDefault() is { } ready)
+            {
+                CheckBox box = (CheckBox)ready.FindName("ASwitch");
+                choiceShown = ((FrameworkElement)ready.FindName("AChoice")).Visibility == Visibility.Visible;
+                if (flip) { box.IsChecked = box.IsChecked != true; }   // the person turns it over before saying yes
             }
             if (point == end)
             {
@@ -174,7 +208,11 @@ internal static class Program
                 setup.Press(SetupButton.Go);
             }
             if (press && point == "ready") { setup.Press(SetupButton.Go); }   // the person says yes
-            if ((refuseElevation || reads) && point == "done")
+            if (choice is not null && point == "done" && Application.Current.Windows.OfType<SetupWindow>().FirstOrDefault() is { } finished)
+            {
+                told = ((FrameworkElement)finished.FindName("ANotSaved")).Visibility == Visibility.Visible;
+            }
+            if ((refuseElevation || reads || choice is not null) && point == "done")
             {
                 page = true;   // the last screen is on show: the person reads it and closes it, or with --open presses Open (a stand-in start: no program runs)
                 if (Application.Current.Windows.OfType<SetupWindow>().FirstOrDefault() is { } shown)
@@ -247,7 +285,7 @@ internal static class Program
         burn.Start();
         bool quit = engine.WaitForQuit(TimeSpan.FromMinutes(1));
         string apply = engine.Refused ? "refused" : engine.AppliedWith is null ? "none" : "handle";
-        Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "quit {0} plan {1} apply {2} notices {3}{4}{5}{6}{7}{8}{9}{10}{11}",
+        Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "quit {0} plan {1} apply {2} notices {3}{4}{5}{6}{7}{8}{9}{10}{11}{12}",
             engine.QuitWith?.ToString(CultureInfo.InvariantCulture) ?? "none", engine.Planned?.ToString() ?? "none", apply, notices, engine.QuitUnderJob ? " under-job" : string.Empty,
             release is null ? string.Empty : begun ? " window" : " no-window",
             opened is null ? string.Empty : " opened " + opened,
@@ -255,7 +293,8 @@ internal static class Program
             !reads ? string.Empty : " last " + (last ?? "none"),
             !cancelBeforeRollback ? string.Empty : " rollback-cancel " + (engine.RollbackCancelled?.ToString() ?? "none"),
             !closes ? string.Empty : " closes " + endCalls.ToString(CultureInfo.InvariantCulture) + (endCalls > 0 && !endedTheProgram ? " elsewhere" : string.Empty),
-            open is null ? string.Empty : " stayed " + (stayed ?? "none")));
+            open is null ? string.Empty : " stayed " + (stayed ?? "none"),
+            choice is null ? string.Empty : " choice " + (choiceShown ? "shown" : "hidden") + " read " + choiceReads.ToString(CultureInfo.InvariantCulture) + " saved " + saved + (told ? " told" : string.Empty)));
         lock (engine.Log) { foreach (string line in engine.Log) { Console.Error.WriteLine(line); } }
         return quit ? 0 : 3;
     }
@@ -340,6 +379,11 @@ internal static class Program
             }
             Shoot(facts, mode, SetupStep.Ready, SetupJob.Install, SetupRefusal.None, folder, "-open", [1, 1.5], w => ((Disclosure)w.FindName("AMore")).IsExpanded = true);
             more++;
+            if (facts.Choice is not null)
+            {
+                Shoot(facts, mode, SetupStep.Done, SetupJob.Install, SetupRefusal.None, folder, "-not-saved", [1, 1.5], w => w.SayNotSaved());
+                more++;
+            }
             // what its button opens could not be opened, or had not opened when the setup stopped waiting: the window stays and says so (sgc-labs/PuddleJumper#183)
             Shoot(facts, mode, SetupStep.Done, SetupJob.Install, SetupRefusal.None, folder, "-not-opened", [1, 1.5], w => NotOpened(w, facts, facts.AppName, false));
             Shoot(facts, mode, SetupStep.Done, SetupJob.Install, SetupRefusal.None, folder, "-not-opened-yet", [1, 1.5], w => NotOpened(w, facts, facts.AppName, true));
@@ -361,6 +405,7 @@ internal static class Program
         {
             // the page after an install, an update or a repair says where the app is: the folder in the usual Program Files folder, as most PCs have it
             string installFolder = step == SetupStep.Done && job != SetupJob.Remove ? facts.InstallFolderIn(@"C:\Program Files\") : "";
+            if (facts.Choice is not null) { w.Offer(true); }
             w.Present(SetupScreens.For(step, job, refusal, facts.Words, code, begun, programThere, installFolder, restartRequired));
             if (step == SetupStep.Working) { w.Progress(40); w.Step(facts.Words.Working[job].Line); }
             w.Show();
