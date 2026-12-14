@@ -129,6 +129,23 @@ public sealed class SetupWindowTests
         finally { w.MayClose = true; w.Close(); }
     });
 
+    [Fact]
+    public void RemoveWearsTheQuietDangerLookOnTheRemovalQuestionOnly() => Sta.Run(() =>
+    {
+        SetupWindow w = Shown(SetupStep.Ready, SetupJob.Remove, SetupRefusal.None);
+        try
+        {
+            Assert.Same(w.FindResource("Brand.Style.Button.QuietDanger"), w.ASecondary.Style);
+            Assert.Same(w.FindResource("Brand.Style.Button.Primary"), w.APrimary.Style);   // Cancel, the safe choice
+            // the same window goes on to other screens: the button that stands there next is a plain one again
+            w.Present(SetupScreens.For(SetupStep.Working, SetupJob.Remove, SetupRefusal.None, Words, 0));
+            Assert.Same(w.FindResource("Brand.Style.Button.Secondary"), w.ASecondary.Style);
+            w.Present(SetupScreens.For(SetupStep.Ready, SetupJob.Repair, SetupRefusal.None, Words, 0));
+            Assert.Same(w.FindResource("Brand.Style.Button.Secondary"), w.ASecondary.Style);
+        }
+        finally { w.MayClose = true; w.Close(); }
+    });
+
     [Theory]
     [InlineData("Remove Sample App…", "Remove Sample App")]
     [InlineData("Remove Sample App...", "Remove Sample App")]

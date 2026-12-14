@@ -101,6 +101,8 @@ public sealed partial class SetupWindow : Window
         if (before?.Page != screen.Page) { AMore.IsExpanded = false; }
         Dress(APrimary, screen.Primary, screen, words);
         Dress(ASecondary, screen.Secondary, screen, words);
+        // on the removal question Remove sits where a plain button would, so there it wears the quiet danger look, as the confirmation window's removal does
+        ASecondary.SetResourceReference(StyleProperty, screen is { Job: SetupJob.Remove, Secondary: SetupButton.Go } ? "Brand.Style.Button.QuietDanger" : "Brand.Style.Button.Secondary");
         Dress(ADanger, screen.Danger, screen, words);
         MayClose = screen.Step != SetupStep.Working;
         if (screen.Step == SetupStep.Done && before is { Step: not SetupStep.Done }) { _ = AHero.LockIn(); }   // the signature moment, once, when the job has just finished
