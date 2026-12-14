@@ -144,6 +144,7 @@ public sealed partial class BrandTransitionTests
         {
             Brush resting = button.Background;
             Assert.NotNull(BrandMotion.GetHoverFill(button));
+            Assert.NotNull(BrandMotion.GetPressFill(button));   // a press shows as well as a hover, on the dark band too
             Border hover = Part<Border>(button, "AHover");
             Assert.Equal(0, hover.Opacity);
             BrandMotion.SetLit(hover, true);   // as the pointer comes over it

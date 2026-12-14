@@ -10,10 +10,12 @@
 // permission to convey the resulting work. Corresponding Source for a non-source form of
 // such a combination shall include the source code for the parts of those libraries used
 // as well as that of the covered work.
+using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Security;
 using System.Security.Principal;
+using System.Threading;
 using Microsoft.Win32;
 using Sgc.Core;
 
@@ -51,6 +53,20 @@ public sealed record SetupChoice
 
     /// <summary>One short line (eight words or fewer) for the last page when the choice could not be saved: where to set it instead.</summary>
     public required string NotSaved { get; init; }
+
+    // a wrong one is a mistake in the app's setup program, found as it starts and not on the last page of a person's install. No tuples and no
+    // newer helpers: this runs in the setup's constructor, on .NET Framework 4.6.2 too
+    internal void Check()
+    {
+        foreach (string? said in new[] { Label, Line, Value, OnArguments, OffArguments, NotSaved, Key })
+        {
+            if (string.IsNullOrWhiteSpace(said)) { throw new InvalidOperationException("SetupChoice has a blank part."); }
+        }
+        foreach (string part in Key.Split('\\'))
+        {
+            if (part.Length == 0) { throw new InvalidOperationException("SetupChoice.Key must be a registry key's path under HKEY_CURRENT_USER, with no empty part."); }
+        }
+    }
 }
 
 /// <summary>What became of a save of a <see cref="SetupChoice"/>: whether it was saved, and words for the log. Not a tuple: .NET Framework 4.6.2 has none.</summary>
@@ -79,6 +95,9 @@ internal static class PersonChoice
         }
     }
 
+    /// <summary>How long a save by the installed program is waited for before it is taken as not done.</summary>
+    internal static readonly TimeSpan SaveWait = TimeSpan.FromSeconds(10);
+
     /// <summary>The rule of <see cref="Read(SetupChoice)"/>, on the person's part of the registry.</summary>
     internal static bool Read(RegistryKey user, SetupChoice choice)
     {
@@ -90,6 +109,7 @@ internal static class PersonChoice
     /// Saves the choice for the person signed in, and says whether that was done, with words for the log. A setup that runs as them, without administrator rights,
     /// writes the value itself. Any other setup starts the installed <paramref name="program"/> as them, through the desktop's shell, with the choice's
     /// arguments: an elevated process writes nothing where a person can plant a registry link, and nothing into another account's part of the registry.
+    /// Windows says only that the program was asked to start, so the choice is then read until it stands as chosen, for at most <see cref="SaveWait"/>.
     /// </summary>
     /// <param name="choice">The choice.</param>
     /// <param name="on">What the person chose.</param>
@@ -100,14 +120,16 @@ internal static class PersonChoice
         using WindowsIdentity runsAs = WindowsIdentity.GetCurrent();
         bool itself = ProcessToken.OfThisProcess() is { Elevated: false } && SignedIn() is { } person && runsAs.User is { } own && person.Equals(own);
         return Save(choice, on, restartRequired, itself ? Registry.CurrentUser : null,
-            arguments => UnelevatedShell.ThroughDesktop(program, arguments, string.Empty));
+            arguments => UnelevatedShell.ThroughDesktopUnseen(program, arguments), () => Read(choice), SaveWait);
     }
 
     /// <summary>
     /// The rule of <see cref="Save(SetupChoice, bool, string, bool)"/>. <paramref name="own"/> is the person's part of the registry when the setup may write it
-    /// itself, null when it may not; <paramref name="asThePerson"/> starts the installed program as them with these arguments.
+    /// itself, null when it may not; <paramref name="asThePerson"/> starts the installed program as them with these arguments; <paramref name="read"/> is
+    /// their choice as it stands, asked until it is <paramref name="on"/> or <paramref name="wait"/> has passed.
     /// </summary>
-    internal static ChoiceSave Save(SetupChoice choice, bool on, bool restartRequired, RegistryKey? own, Func<string, ShellStartResult> asThePerson)
+    internal static ChoiceSave Save(SetupChoice choice, bool on, bool restartRequired, RegistryKey? own, Func<string, ShellStartResult> asThePerson,
+        Func<bool?> read, TimeSpan wait)
     {
         if (own is not null)
         {
@@ -115,9 +137,17 @@ internal static class PersonChoice
             return new(true, "saved");
         }
         if (restartRequired) { return new(false, "not saved: the PC must restart before the program can save it"); }
-        // only a start that is known to have happened counts: one with no answer in time may never run
         ShellStartResult start = asThePerson(on ? choice.OnArguments : choice.OffArguments);
-        return new(start.Started, start.Detail);
+        // a start with no answer in time may still run; one that was refused will not
+        if (start.Outcome is not (ShellStartOutcome.Started or ShellStartOutcome.TimedOut)) { return new(false, start.Detail); }
+        // the shell's yes is for the start, not for what the program then does: only the value standing as chosen is a save
+        Stopwatch waited = Stopwatch.StartNew();
+        while (read() != on)
+        {
+            if (waited.Elapsed >= wait) { return new(false, "not saved: " + start.Detail + ", and the choice did not change"); }
+            Thread.Sleep(100);
+        }
+        return new(true, start.Detail + ", and the choice stands");
     }
 
     /// <summary>The direct write. On leaves nothing behind: the value goes, and its key and the key above it when they are empty.</summary>
@@ -135,7 +165,9 @@ internal static class PersonChoice
             key.DeleteValue(choice.Value, throwOnMissingValue: false);
         }
         DeleteIfEmpty(user, choice.Key);
-        if (Path.GetDirectoryName(choice.Key) is { Length: > 0 } family && family.Split('\\').Length > 1) { DeleteIfEmpty(user, family); }
+        // the key above it too, but never one directly under HKEY_CURRENT_USER, such as Software
+        int last = choice.Key.LastIndexOf('\\');
+        if (last > 0 && choice.Key.LastIndexOf('\\', last - 1) > 0) { DeleteIfEmpty(user, choice.Key.Substring(0, last)); }
     }
 
     private static void DeleteIfEmpty(RegistryKey user, string path)

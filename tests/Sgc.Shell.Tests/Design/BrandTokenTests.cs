@@ -206,6 +206,8 @@ public sealed partial class BrandTokenTests
     [InlineData("Brand.Style.Button.Secondary")]
     [InlineData("Brand.Style.Button.Quiet")]
     [InlineData("Brand.Style.Button.QuietDanger")]
+    [InlineData("Brand.Style.Button.Header")]
+    [InlineData("Brand.Style.Button.Header.Edged")]
     [InlineData("Brand.Style.TextBox")]
     public void InHighContrastAControlThatIsOffHasItsEdgeInWindowsDisabledColour(string style) => Sta.Run(() =>
     {

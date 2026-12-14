@@ -87,40 +87,66 @@ public sealed class SetupChoiceTests : IDisposable
         SetupChoice choice = SampleSetup.Choice with { Key = @"Family\App" };
         PersonChoice.Write(own, choice, !on);
 
-        (bool saved, string said) = PersonChoice.Save(choice, on, restartRequired: false, own, _ => throw new InvalidOperationException("nothing is to be started"));
+        (bool saved, string said) = PersonChoice.Save(choice, on, restartRequired: false, own, _ => throw new InvalidOperationException("nothing is to be started"),
+            () => throw new InvalidOperationException("nothing is to be read"), TimeSpan.Zero);
 
         Assert.True(saved);
         Assert.Equal("saved", said);
         Assert.Equal(on, PersonChoice.Read(own, choice));
     }
 
-    // elevated, or run as another account: the setup writes no registry itself, and the installed program saves it as the person
+    // elevated, or run as another account: the setup writes no registry itself, and the installed program saves it as the person. The shell's yes is for
+    // the start only, so it is a save once the choice stands as chosen
     [Theory]
     [InlineData(true, "--news=on")]
     [InlineData(false, "--news=off")]
-    public void AnyOtherSetupHasTheProgramSaveItAsThePerson(bool on, string arguments)
+    public void AnyOtherSetupHasTheProgramSaveItAsThePersonAndWaitsForIt(bool on, string arguments)
     {
         List<string> started = [];
+        int reads = 0;
         (bool saved, string said) = PersonChoice.Save(Choice, on, restartRequired: false, own: null, a =>
         {
             started.Add(a);
             return new ShellStartResult(ShellStartOutcome.Started, "started as the person");
-        });
+        }, () => ++reads < 3 ? !on : on, TimeSpan.FromSeconds(30));
         Assert.Equal([arguments], started);
+        Assert.Equal(3, reads);
         Assert.True(saved);
-        Assert.Equal("started as the person", said);
+        Assert.StartsWith("started as the person", said, StringComparison.Ordinal);
         Assert.False(There(_root));
     }
 
-    // a start that failed, or that was not answered in time and so may never happen, is not a save: the last page then says where to set it
+    // a program that started and saved nothing, or a choice that can no longer be read: the last page then says where to set it
+    [Theory]
+    [InlineData(ShellStartOutcome.Started, true)]
+    [InlineData(ShellStartOutcome.Started, null)]
+    [InlineData(ShellStartOutcome.TimedOut, true)]
+    public void AProgramThatDoesNotSaveItIsNotASave(ShellStartOutcome outcome, bool? stands)
+    {
+        (bool saved, string said) = PersonChoice.Save(Choice, on: false, restartRequired: false, own: null, _ => new ShellStartResult(outcome, "what happened"),
+            () => stands, TimeSpan.FromMilliseconds(250));
+        Assert.False(saved);
+        Assert.StartsWith("not saved: what happened", said, StringComparison.Ordinal);
+    }
+
+    // no answer to the start in time, and it ran all the same
+    [Fact]
+    public void AStartAnsweredTooLateIsASaveOnceTheChoiceStands()
+    {
+        (bool saved, _) = PersonChoice.Save(Choice, on: false, restartRequired: false, own: null, _ => new ShellStartResult(ShellStartOutcome.TimedOut, "late"),
+            () => false, TimeSpan.FromSeconds(30));
+        Assert.True(saved);
+    }
+
+    // a start that was refused, or never handed over, will not run: nothing is waited for
     [Theory]
     [InlineData(ShellStartOutcome.NoDesktopShell)]
     [InlineData(ShellStartOutcome.Refused)]
     [InlineData(ShellStartOutcome.NoAnswer)]
-    [InlineData(ShellStartOutcome.TimedOut)]
-    public void AStartThatIsNotKnownToHaveHappenedIsNotASave(ShellStartOutcome outcome)
+    public void AStartThatDidNotHappenIsNotASave(ShellStartOutcome outcome)
     {
-        (bool saved, string said) = PersonChoice.Save(Choice, on: false, restartRequired: false, own: null, _ => new ShellStartResult(outcome, "what happened"));
+        (bool saved, string said) = PersonChoice.Save(Choice, on: false, restartRequired: false, own: null, _ => new ShellStartResult(outcome, "what happened"),
+            () => throw new InvalidOperationException("nothing is to be read"), TimeSpan.Zero);
         Assert.False(saved);
         Assert.Equal("what happened", said);
     }
@@ -128,11 +154,20 @@ public sealed class SetupChoiceTests : IDisposable
     [Fact]
     public void WhenARestartIsStillNeededNoProgramIsStarted()
     {
-        (bool saved, string said) = PersonChoice.Save(Choice, on: false, restartRequired: true, own: null, _ => throw new InvalidOperationException("nothing is to be started"));
+        (bool saved, string said) = PersonChoice.Save(Choice, on: false, restartRequired: true, own: null, _ => throw new InvalidOperationException("nothing is to be started"),
+            () => throw new InvalidOperationException("nothing is to be read"), TimeSpan.Zero);
         Assert.False(saved);
         Assert.StartsWith("not saved", said, StringComparison.Ordinal);
         Assert.False(There(_root));
     }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(@"Software\\App")]
+    [InlineData(@"\Software\App")]
+    [InlineData(@"Software\App\")]
+    public void AKeyThatIsNoPathIsRefusedAsTheSetupStarts(string key) =>
+        Assert.Throws<InvalidOperationException>(() => (SampleSetup.Choice with { Key = key }).Check());
 
     [Fact]
     public void WhoIsSignedInIsTheAccountOfTheSessionOrUnknown()
@@ -189,14 +224,24 @@ public sealed class SetupChoiceTests : IDisposable
             Assert.Equal(SampleSetup.Choice.Label, w.AChoiceLabel.Text);
             Assert.Equal(SampleSetup.Choice.Label, UIElementAutomationPeer.CreatePeerForElement(w.ASwitch).GetName());
             Assert.Equal(SampleSetup.Choice.Line, w.AChoiceLine.Text);
-            // down with the buttons, above them, and its two lines start at the same place
+            // the last thing on the page, above the buttons, and its two lines start at the same place
             Rect label = w.AChoiceLabel.TransformToAncestor(w).TransformBounds(new Rect(w.AChoiceLabel.RenderSize));
             Rect line = w.AChoiceLine.TransformToAncestor(w).TransformBounds(new Rect(w.AChoiceLine.RenderSize));
             Rect go = w.APrimary.TransformToAncestor(w).TransformBounds(new Rect(w.APrimary.RenderSize));
-            Rect page = w.AScroll.TransformToAncestor(w).TransformBounds(new Rect(w.AScroll.RenderSize));
+            Rect more = w.AMore.TransformToAncestor(w).TransformBounds(new Rect(w.AMore.RenderSize));
             Assert.Equal(label.Left, line.Left, 1.0);
-            Assert.True(label.Top >= page.Bottom && line.Bottom <= go.Top, $"the switch is not between the page {page} and the buttons {go}: {label}, {line}");
+            Assert.True(label.Top >= more.Bottom && line.Bottom <= go.Top, $"the switch is not between the page's words {more} and the buttons {go}: {label}, {line}");
+            // all in view, so the switch and the buttons are one bar, with one line above it
+            Assert.Equal(0, w.AScroll.ScrollableHeight, 1.0);
+            Assert.Equal(new Thickness(1, 1, 1, 1).Top, w.AChoice.BorderThickness.Top);
+            Assert.Equal(new Thickness(0), w.AFooter.BorderThickness);
             Assert.Equal(SampleSetup.Choice.Line, AutomationProperties.GetHelpText(w.ASwitch));
+            // the switch's words are heard with it and not found a second time beside it, and pointing at them finds the switch
+            List<string> walked = SetupWindowTests.Walked(UIElementAutomationPeer.CreatePeerForElement(w));
+            _ = Assert.Single(walked, n => n == SampleSetup.Choice.Label);
+            Assert.DoesNotContain(SampleSetup.Choice.Line, walked);
+            Point middle = w.AChoiceLine.PointToScreen(new Point(w.AChoiceLine.ActualWidth / 2, w.AChoiceLine.ActualHeight / 2));
+            Assert.Same(UIElementAutomationPeer.CreatePeerForElement(w.ASwitch), UIElementAutomationPeer.CreatePeerForElement(w.AChoiceText).GetPeerFromPoint(middle));
             w.ASwitch.IsChecked = !on;
             Assert.Equal(!on, w.Choice);
         }
@@ -213,6 +258,7 @@ public sealed class SetupChoiceTests : IDisposable
         {
             Assert.False(w.AChoice.IsVisible);
             Assert.Null(w.Choice);
+            Assert.Equal(1, w.AFooter.BorderThickness.Top);
         }
         finally { Close(w); }
     });
@@ -231,6 +277,10 @@ public sealed class SetupChoiceTests : IDisposable
             Assert.False(w.AChoice.IsVisible);
             Assert.Equal(SampleSetup.Choice.NotSaved, w.ANotSavedLine.Text);
             Assert.Contains(SampleSetup.Choice.NotSaved, UIElementAutomationPeer.CreatePeerForElement(w.AHero).GetName(), StringComparison.Ordinal);
+            // heard there only, and pointing at the line finds the statement
+            Assert.DoesNotContain(SampleSetup.Choice.NotSaved, SetupWindowTests.Walked(UIElementAutomationPeer.CreatePeerForElement(w)));
+            Point middle = w.ANotSavedLine.PointToScreen(new Point(w.ANotSavedLine.ActualWidth / 2, w.ANotSavedLine.ActualHeight / 2));
+            Assert.Same(UIElementAutomationPeer.CreatePeerForElement(w.AHero), UIElementAutomationPeer.CreatePeerForElement(w.ANotSaved).GetPeerFromPoint(middle));
 
             // and on the page that asks for a restart, the other way the last page can look
             w.Present(SetupScreens.For(SetupStep.Done, SetupJob.Install, SetupRefusal.None, SampleSetup.ChoiceFacts.Words, 3010, restartRequired: true));
@@ -256,6 +306,31 @@ public sealed class SetupChoiceTests : IDisposable
             }
             Rect go = w.APrimary.TransformToAncestor(w).TransformBounds(new Rect(w.APrimary.RenderSize));
             Assert.True(go.Bottom <= client.Height, $"the button is below the window: {go} in {client}");
+        }
+        finally { Close(w); }
+    });
+
+    // a short screen with the largest text: the switch scrolls with the page, so the page keeps its room and the buttons their own line
+    [Fact]
+    public void OnAShortScreenTheSwitchScrollsWithThePageAndTheButtonsStayInView() => Sta.Run(() =>
+    {
+        using IDisposable text = TextScale.Force(225);
+        using IDisposable screen = ScrollAccess.UseWorkArea(_ => new Rect(-10000, -10000, 1200, 520));
+        SetupWindow w = Shown(SampleSetup.ChoiceFacts, SetupStep.Ready, SetupJob.Install, SetupRefusal.None, offer: true);
+        try
+        {
+            Assert.True(w.AScroll.ScrollableHeight > 1, "nothing to scroll: the screen is not short enough for this test");
+            Assert.True(w.AScroll.ViewportHeight >= 120, $"the page has only {w.AScroll.ViewportHeight} to be read in");
+            Assert.Equal(1, w.AFooter.BorderThickness.Top);
+            Size client = Looks.ClientSize(w);
+            Rect go = w.APrimary.TransformToAncestor(w).TransformBounds(new Rect(w.APrimary.RenderSize));
+            Assert.True(go.Bottom <= client.Height, $"the button is below the window: {go} in {client}");
+
+            _ = w.ASwitch.Focus();
+            w.ASwitch.BringIntoView();
+            Looks.Settle(w);
+            Rect box = w.ASwitch.TransformToAncestor(w.AScroll).TransformBounds(new Rect(w.ASwitch.RenderSize));
+            Assert.True(box.Bottom > 0 && box.Top < w.AScroll.ViewportHeight, $"the switch cannot be scrolled to: {box}");
         }
         finally { Close(w); }
     });

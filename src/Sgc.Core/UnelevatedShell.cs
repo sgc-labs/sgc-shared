@@ -96,6 +96,15 @@ public static class UnelevatedShell
     public static ShellStartResult ThroughDesktop(string program, string arguments, string directory) =>
         Start(program, arguments, directory, true, DesktopShell.Instance, PlainStart, Wait);
 
+    /// <summary>
+    /// As <see cref="ThroughDesktop"/>, for a program that is to show nothing: it is asked to start with no window, and this process keeps its right to be
+    /// in front, so the window that asked stays there.
+    /// </summary>
+    /// <param name="program">The program, by its full path.</param>
+    /// <param name="arguments">Its command line after its name, already quoted.</param>
+    public static ShellStartResult ThroughDesktopUnseen(string program, string arguments) =>
+        Start(program, arguments, null, true, DesktopShell.Instance, PlainStart, Wait, unseen: true);
+
     /// <summary>The rule: the desktop's shell is used unless the token is known not to be elevated.</summary>
     internal static bool MustUseDesktop(ProcessToken? token) => token is not { Elevated: false };
 
@@ -113,7 +122,7 @@ public static class UnelevatedShell
 
     /// <summary>The start itself, with its parts given, for the tests.</summary>
     internal static ShellStartResult Start(string target, string arguments, string? directory, bool elevated, IDesktopShell desktop,
-        Action<string, string, string> plain, TimeSpan wait)
+        Action<string, string, string> plain, TimeSpan wait, bool unseen = false)
     {
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(arguments);
@@ -121,7 +130,7 @@ public static class UnelevatedShell
         ArgumentNullException.ThrowIfNull(plain);
         string folder = DirectoryFor(target, directory);
         Request request = new();
-        Thread worker = new(() => request.Finish(Run(target, arguments, folder, elevated, desktop, plain, request)))
+        Thread worker = new(() => request.Finish(Run(target, arguments, folder, elevated, desktop, plain, request, unseen)))
         {
             IsBackground = true,   // a start that never comes back never keeps the process alive
             Name = "Sgc.Core.UnelevatedShell",
@@ -137,7 +146,7 @@ public static class UnelevatedShell
 
     // on the worker
     private static ShellStartResult Run(string target, string arguments, string folder, bool elevated, IDesktopShell desktop, Action<string, string, string> plain,
-        Request request)
+        Request request, bool unseen)
     {
         try
         {
@@ -150,9 +159,9 @@ public static class UnelevatedShell
             if (desktop.Find() is not { } shell) { return new ShellStartResult(ShellStartOutcome.NoDesktopShell, $"did not start {target}: no desktop shell to start it"); }
             try
             {
-                desktop.AllowForeground(shell);
+                if (!unseen) { desktop.AllowForeground(shell); }
                 if (!request.HandOver()) { return Late(target); }
-                desktop.Execute(shell, target, arguments, folder);
+                desktop.Execute(shell, target, arguments, folder, unseen);
                 return new ShellStartResult(ShellStartOutcome.Started, $"started {target} through the desktop's shell");
             }
             finally { desktop.Release(shell); }
@@ -201,8 +210,8 @@ internal interface IDesktopShell
     /// <summary>Lets the shell bring the window it starts to the front. Its answer is not needed.</summary>
     void AllowForeground(object shell);
 
-    /// <summary>Asks the shell to start <paramref name="file"/>. Throws when it refuses.</summary>
-    void Execute(object shell, string file, string arguments, string directory);
+    /// <summary>Asks the shell to start <paramref name="file"/>, with no window when <paramref name="unseen"/>. Throws when it refuses.</summary>
+    void Execute(object shell, string file, string arguments, string directory, bool unseen);
 
     /// <summary>Lets go of the shell object.</summary>
     void Release(object shell);
@@ -214,7 +223,7 @@ internal sealed class DesktopShell : IDesktopShell
     /// <summary>The one instance.</summary>
     public static readonly DesktopShell Instance = new();
 
-    private const int ShowNormal = 1;   // SW_SHOWNORMAL
+    private const int ShowNormal = 1, Hidden = 0;   // SW_SHOWNORMAL, SW_HIDE
 
     /// <inheritdoc />
     public object? Find()
@@ -244,10 +253,10 @@ internal sealed class DesktopShell : IDesktopShell
     public void AllowForeground(object shell) => _ = CoAllowSetForegroundWindow(shell, IntPtr.Zero);
 
     /// <inheritdoc />
-    public void Execute(object shell, string file, string arguments, string directory) =>
+    public void Execute(object shell, string file, string arguments, string directory, bool unseen) =>
         // IShellDispatch2.ShellExecute(File, Arguments, Directory, Operation, Show) (Microsoft Learn, "Shell.ShellExecute method"), bound early so that its
         // HRESULT is seen
-        ThrowUnlessStarted(((IShellDispatch2)shell).ShellExecute(file, arguments, directory, "open", ShowNormal));
+        ThrowUnlessStarted(((IShellDispatch2)shell).ShellExecute(file, arguments, directory, "open", unseen ? Hidden : ShowNormal));
 
     /// <summary>
     /// Throws unless the shell's answer is <c>S_OK</c>. It answers <c>S_FALSE</c> for a start it did not make, which WiX's <c>ShelExecUnelevated</c>

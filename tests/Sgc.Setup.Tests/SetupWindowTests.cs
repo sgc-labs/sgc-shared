@@ -156,7 +156,7 @@ public sealed class SetupWindowTests
     });
 
     // every name a screen reader can walk to from here
-    private static List<string> Walked(AutomationPeer peer)
+    internal static List<string> Walked(AutomationPeer peer)
     {
         List<string> names = [peer.GetName()];
         foreach (AutomationPeer child in peer.GetChildren() ?? []) { names.AddRange(Walked(child)); }
@@ -485,6 +485,31 @@ public sealed class SetupWindowTests
                         Save(Looks.Picture(restart, 1.5, Colors.Magenta), System.IO.Path.Combine(folder, name + "-150.png"));
                     }
                     finally { restart.MayClose = true; restart.Close(); }
+                }
+                // the switch of SetupFacts.Choice: the page before a first install, at the largest text too, and the last page when it could not be saved
+                foreach ((SetupStep step, int size) in new[] { (SetupStep.Ready, 100), (SetupStep.Ready, 225), (SetupStep.Done, 100) })
+                {
+                    using IDisposable text = TextScale.Force(size);
+                    SetupWindow choice = new(SampleSetup.ChoiceFacts);
+                    try
+                    {
+                        bool done = step == SetupStep.Done;
+                        choice.Present(SetupScreens.For(step, SetupJob.Install, SetupRefusal.None, Words, 0, installFolder: done ? Facts.InstallFolderIn(@"C:\Program Files\") : ""));
+                        choice.Offer(true);
+                        if (done) { choice.SayNotSaved(); }
+                        Looks.ShowOutOfSight(choice);
+                        if (high) { ContrastStandIn.Set(choice.Resources, on: true); }
+                        Looks.Settle(choice);
+                        Assert.True((done ? choice.ANotSaved : (FrameworkElement)choice.ASwitch).IsVisible);
+                        BitmapSource at100 = Looks.Picture(choice, 1, Colors.Magenta);
+                        Assert.Equal(0, new Looks.Pixels(at100).Count(Colors.Magenta));
+                        if (folder is null) { continue; }
+                        string name = "setup-" + step.ToString().ToLowerInvariant() + "-install-" + Slug(mode) + (done ? "-choice-not-saved" : "-choice")
+                            + (size == 100 ? "" : "-text" + size.ToString(CultureInfo.InvariantCulture));
+                        Save(at100, System.IO.Path.Combine(folder, name + ".png"));
+                        Save(Looks.Picture(choice, 1.5, Colors.Magenta), System.IO.Path.Combine(folder, name + "-150.png"));
+                    }
+                    finally { choice.MayClose = true; choice.Close(); }
                 }
             }
         }

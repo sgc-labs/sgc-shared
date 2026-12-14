@@ -33,9 +33,9 @@ public sealed class UnelevatedShellTests
 
         public void AllowForeground(object shell) => Calls.Enqueue("allow " + (shell == Shell));
 
-        public void Execute(object shell, string file, string arguments, string directory)
+        public void Execute(object shell, string file, string arguments, string directory, bool unseen)
         {
-            Calls.Enqueue($"execute {file}|{arguments}|{directory}");
+            Calls.Enqueue($"execute {file}|{arguments}|{directory}" + (unseen ? "|unseen" : string.Empty));
             HoldExecute?.Wait(TimeSpan.FromSeconds(30));
             if (Refuses is { } e) { throw e; }
         }

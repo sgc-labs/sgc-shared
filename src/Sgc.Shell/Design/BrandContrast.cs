@@ -52,6 +52,7 @@ public static class BrandContrast
         new("HeaderText", "Header", Text, "the name in the brand header"),
         new("HeaderMuted", "Header", Text, "header links"),
         new("HeaderText", "HeaderHover", Text, "a header link, hovered"),
+        new("HeaderText", "HeaderPressed", Text, "a header link, pressed"),
         new("AccentText", "Well", Text, "quiet buttons, Learn more and the info glyph, hovered"),
         new("DangerText", "Well", Text, "removal buttons, hovered"),
         new("Text", "Pressed", Text, "secondary button label, pressed"),

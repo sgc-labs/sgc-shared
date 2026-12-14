@@ -246,12 +246,17 @@
         <Setter Property="MinWidth" Value="0" />
         <Setter Property="MinHeight" Value="{StaticResource Brand.Size.Control}" />
         <Setter Property="d:BrandMotion.HoverFill" Value="{DynamicResource Brand.HeaderHover}" />
+        <Setter Property="d:BrandMotion.PressFill" Value="{DynamicResource Brand.HeaderPressed}" />
         <Style.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
                 <Setter Property="Foreground" Value="{DynamicResource Brand.HeaderText}" />
             </Trigger>
             <Trigger Property="IsPressed" Value="True">
                 <Setter Property="Foreground" Value="{DynamicResource Brand.HeaderText}" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Foreground" Value="{DynamicResource Brand.TextDisabled}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource Brand.RingDisabled}" />
             </Trigger>
         </Style.Triggers>
     </Style>
@@ -260,6 +265,11 @@
     <Style x:Key="Brand.Style.Button.Header.Edged" TargetType="Button" BasedOn="{StaticResource Brand.Style.Button.Header}">
         <Setter Property="Foreground" Value="{DynamicResource Brand.HeaderText}" />
         <Setter Property="BorderBrush" Value="{DynamicResource Brand.HeaderMuted}" />
+        <Style.Triggers>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="BorderBrush" Value="{DynamicResource Brand.TextDisabled}" />   <!-- off: the edge is the colour of the words it goes round -->
+            </Trigger>
+        </Style.Triggers>
     </Style>
 
     <!-- ===== card: the surface things sit on, with a one pixel edge and a soft shadow (none in high contrast) ===== -->

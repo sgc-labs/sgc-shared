@@ -40,6 +40,8 @@ public sealed partial class SetupWindow : Window
         InitializeComponent();
         Title = facts.AppName;
         ASaid.SaidBy = AHero;
+        ANotSaved.SaidBy = AHero;
+        AChoiceText.SaidBy = ASwitch;
         AHeader.Title = facts.AppName;
         AHeader.Mark = facts.Mark();
         AMore.Header = facts.Words.LearnMoreButton;
@@ -65,6 +67,7 @@ public sealed partial class SetupWindow : Window
         Closing += OnClosing;
         ScrollAccess.FitToScreen(this);   // never taller than the screen it is on (DESIGN_SYSTEM.md section 5): at large text the page scrolls and the footer stays in view
         ScrollAccess.KeyboardReachable(AScroll, facts.AppName + " setup, scrolling text");   // and the keyboard can scroll it when there is something to scroll to
+        AScroll.ScrollChanged += (_, _) => DrawFooterLine();
         Present(SetupScreens.For(SetupStep.Checking, SetupJob.Install, SetupRefusal.None, facts.Words));
     }
 
@@ -104,7 +107,18 @@ public sealed partial class SetupWindow : Window
         AChoice.Visibility = _offered && _screen is { Step: SetupStep.Ready, Job: SetupJob.Install } ? Visibility.Visible : Visibility.Collapsed;
         bool say = _notSaved && _screen is { Step: SetupStep.Done };
         ANotSaved.Visibility = say ? Visibility.Visible : Visibility.Collapsed;
+        ANotSaved.Margin = new Thickness(0, ASaid.Visibility == Visibility.Visible ? 8 : 16, 0, 0);   // 16 units either way: a fact has 8 below it
         if (say) { AHero.More = [.. _screen!.Page.Facts, _facts.Choice!.NotSaved]; }   // heard with the statement
+        DrawFooterLine();
+    }
+
+    // The switch wears the footer's look at the foot of the page. While the whole page is in view the two are one bar with one line above it; while the page
+    // scrolls, or there is no switch, the buttons have their own line. Asked of how much is out of view, not of the scroll bar, which comes and goes while a
+    // layout settles; a unit or less is nothing to scroll to (ScrollAccess)
+    private void DrawFooterLine()
+    {
+        if (AChoice.Visibility == Visibility.Visible && AScroll.ScrollableHeight <= 1) { AFooter.BorderThickness = new Thickness(0); }
+        else { AFooter.ClearValue(Border.BorderThicknessProperty); }
     }
 
     /// <summary>Shows a screen. The ring locks in (DESIGN_SYSTEM.md section 9.3) when a job has just finished well, once.</summary>

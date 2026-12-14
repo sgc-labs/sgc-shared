@@ -35,6 +35,13 @@ public sealed class HeaderButtonPictureTests
             Looks.ShowOutOfSight(window);
             try
             {
+                if (mode == BrandMode.HighContrast)
+                {
+                    // a real contrast theme cannot be switched on from a test: the stand-in gives the system colour keys "High contrast black"'s colours
+                    ContrastStandIn.Set(window.Resources, on: true);
+                    Looks.Settle(window);
+                    Assert.Equal(Colors.Black, ((SolidColorBrush)window.FindResource("Brand.Header")).Color);
+                }
                 Color back = ((SolidColorBrush)window.FindResource("Brand.Header")).Color;
                 foreach (double scale in Scales)
                 {

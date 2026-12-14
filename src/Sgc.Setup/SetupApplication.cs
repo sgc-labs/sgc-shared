@@ -72,6 +72,7 @@ public sealed class SetupApplication : BootstrapperApplication
     {
         ArgumentNullException.ThrowIfNull(facts);
         SetupScreens.CheckMidJobWords(facts.Words);   // a missing page would otherwise fail later, on the window's thread, and leave the progress page on show
+        facts.Choice?.Check();
         _facts = facts;
     }
 
@@ -312,7 +313,7 @@ public sealed class SetupApplication : BootstrapperApplication
             else { stop = true; }
         }
         if (close) { CloseWindow(); }
-        else if (goOn) { TryLog("the window is gone: the removal goes on without it"); Guarded(Begin); }
+        else if (goOn) { TryLog("the window is gone: the removal goes on without it"); Guarded(() => Begin()); }
         else if (stop) { Guarded(StopWithoutTheWindow); }
     }
 
@@ -507,13 +508,15 @@ public sealed class SetupApplication : BootstrapperApplication
         finally { CloseWindow(); }
     }
 
-    private void Begin()
+    // wanted: the switch of SetupFacts.Choice as it stood when the person said go; kept only by the go that starts the job
+    private void Begin(bool? wanted = null)
     {
         lock (_gate)
         {
             if (_started) { return; }   // started already
             if (_over.Task.IsCompleted || _exit != Undecided) { TryLog("the run was ended first: nothing is started"); return; }
             _started = true;
+            _wantedChoice = wanted;
         }
         OnWindow(w =>
         {
@@ -721,8 +724,8 @@ public sealed class SetupApplication : BootstrapperApplication
         switch (button)
         {
             case SetupButton.Go:
-                _wantedChoice = _window?.Choice;   // the switch as it stood when the person said go
-                Guarded(Begin);   // Burn refusing the plan ends the run, never leaves it on Working
+                bool? wanted = _window?.Choice;
+                Guarded(() => Begin(wanted));   // Burn refusing the plan ends the run, never leaves it on Working
                 break;
             case SetupButton.AskRemove:
                 _job = SetupJob.Remove;

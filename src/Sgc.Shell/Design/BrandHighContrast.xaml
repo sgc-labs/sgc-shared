@@ -23,6 +23,7 @@
     <SolidColorBrush x:Key="Brand.Header" Color="{DynamicResource {x:Static SystemColors.WindowColorKey}}" />
     <SolidColorBrush x:Key="Brand.HeaderRim" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
     <SolidColorBrush x:Key="Brand.HeaderHover" Color="{DynamicResource {x:Static SystemColors.WindowColorKey}}" />
+    <SolidColorBrush x:Key="Brand.HeaderPressed" Color="{DynamicResource {x:Static SystemColors.WindowColorKey}}" />
 
     <!-- text -->
     <SolidColorBrush x:Key="Brand.Text" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
