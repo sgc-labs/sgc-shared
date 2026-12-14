@@ -557,6 +557,19 @@ try {
     Assert ($r.Code -eq 0 -and $r.Out -match 'exact files') "with the installer test passed, the tested installer may be released: $($r.Out)"
     $r = Invoke-ReleaseGate @('-Stage', 'Release', '-Commit', $g2, '-Installer', "$msi;$other")
     Assert ($r.Code -eq 1 -and $r.Out -match 'other\.msi is not the installer that was tested') 'an installer that was not tested is refused'
+    # PowerShell 7's module folders inherited through git's hook (sgc-labs/sgc-shared#114): a stand-in for its Utility module, first in the list, which
+    # like the real one names these cmdlets and can be loaded only by PowerShell 7
+    $coreOnly = Join-Path $tmp 'core-modules\Microsoft.PowerShell.Utility'
+    New-Item -ItemType Directory -Force -Path $coreOnly | Out-Null
+    [IO.File]::WriteAllText((Join-Path $coreOnly 'Microsoft.PowerShell.Utility.psd1'), "@{ GUID = '1da87e53-152b-403e-98dc-74d7b4d63d59'; ModuleVersion = '7.0'; CompatiblePSEditions = @('Core'); PowerShellVersion = '3.0'; CmdletsToExport = @('ConvertFrom-Json', 'ConvertTo-Json', 'Get-FileHash') }")
+    $modulesBefore = $env:PSModulePath
+    try {
+        $env:PSModulePath = "$(Join-Path $tmp 'core-modules');$modulesBefore"
+        $r = Invoke-ReleaseGate @('-Stage', 'Release', '-Commit', $g2, '-Installer', $msi)
+        Assert ($r.Code -eq 0 -and $r.Out -match 'exact files') "with PowerShell 7's module folders first, the gate still hashes and passes the tested installer: $($r.Out)"
+        $r = Invoke-ReleaseGate @('-Stage', 'Release', '-Commit', $g2, '-Installer', $other)
+        Assert ($r.Code -eq 1 -and $r.Out -match 'other\.msi is not the installer that was tested') "and still refuses one that was not tested, for that reason: $($r.Out)"
+    } finally { $env:PSModulePath = $modulesBefore }
     Save-GateRecord $g 'e-hand' @{ kind = 'lifecycle'; tool = 'Invoke-InstallerLifecycle'; commit = $g2; verdict = 'PASS'; install = 'pass'; repair = 'pass'; upgrade = 'pass'; uninstall = 'pass'; evidence = 'e-life-lifecycle'; installers = @(@{ name = 'app.msi'; sha256 = $sha }) }
     $r = Invoke-ReleaseGate @('-Stage', 'Release', '-Commit', $g2, '-Installer', $msi)
     Assert ($r.Code -eq 1 -and $r.Out -match 'is not what tools/Invoke-InstallerLifecycle.ps1 wrote') "a record written by hand is refused, even one that names real evidence: $($r.Out)"

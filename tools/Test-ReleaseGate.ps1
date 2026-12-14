@@ -56,6 +56,9 @@ param(
     [string]$AttestationFile = ''
 )
 $ErrorActionPreference = 'Stop'
+# Windows PowerShell reached from PowerShell 7 through another program (git's pre-push hook runs in sh) inherits PowerShell 7's module folders, looks there
+# first and cannot load what it finds: Get-FileHash is then "not recognized". The gate needs only the modules that come with Windows PowerShell.
+if ($PSVersionTable.PSEdition -ne 'Core') { $env:PSModulePath = Join-Path $PSHOME 'Modules' }
 # powershell -File passes a list as one string, so several installers come as one argument separated by ;
 $Installer = @($Installer | ForEach-Object { ([string]$_) -split ';' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 
