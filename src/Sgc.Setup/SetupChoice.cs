@@ -22,19 +22,27 @@ using Sgc.Core;
 namespace Sgc.Setup;
 
 /// <summary>
-/// One thing the person signed in may turn off before a first install: a switch, on unless they turned it off. The setup window shows their choice as it is,
-/// and saves it only when they changed it and the job then ended well. An update, a repair, a removal and a quiet or passive run neither read nor save it.
+/// One thing of the person's that they may turn off before a first install: a tick box under the setup window's Options (<see cref="SetupOptions"/>), ticked
+/// unless they turned it off. The window shows their choice as it is, and saves it only when the job then ended well. An update, a repair, a removal and a
+/// quiet or passive run neither read nor save it.
 /// <para>
 /// The choice is the person's own registry value: <see cref="Value"/>, a DWORD under <see cref="Key"/> in HKEY_CURRENT_USER. 0 is off; no value is on.
 /// </para>
 /// </summary>
 public sealed record SetupChoice
 {
-    /// <summary>The switch's words.</summary>
+    /// <summary>The tick box's words.</summary>
     public required string Label { get; init; }
 
-    /// <summary>One short line under the switch (eight words or fewer): what it does.</summary>
-    public required string Line { get; init; }
+    /// <summary>One short line under the words (eight words or fewer) saying what it does; empty when the words say it all.</summary>
+    public string Line { get; init; } = string.Empty;
+
+    /// <summary>
+    /// For a choice that is more than a value the app reads: turning it on is something the installed program does, such as opening when the person signs in.
+    /// Setup then never writes the value itself. When it changed, and on every first install where it stands ticked, setup starts the program with the
+    /// choice's arguments, and the program does it and writes the value: 1 for on, 0 for off.
+    /// </summary>
+    public bool DoneByProgram { get; init; }
 
     /// <summary>The key under the person's HKEY_CURRENT_USER, such as <c>Software\SGC Labs\App</c>.</summary>
     public required string Key { get; init; }
@@ -58,13 +66,14 @@ public sealed record SetupChoice
     // newer helpers: this runs in the setup's constructor, on .NET Framework 4.6.2 too
     internal void Check()
     {
-        foreach (string? said in new[] { Label, Line, Value, OnArguments, OffArguments, NotSaved, Key })
+        foreach (string? said in new[] { Label, Value, OnArguments, OffArguments, NotSaved, Key })
         {
             if (string.IsNullOrWhiteSpace(said)) { throw new InvalidOperationException("SetupChoice has a blank part."); }
         }
         string[] parts = Key.Split('\\');
         bool blank = parts.Length < 2;   // a key of the app's own, never one directly under HKEY_CURRENT_USER: an empty one is removed as the choice is saved
         foreach (string part in parts) { blank |= string.IsNullOrWhiteSpace(part); }
+        if (Line is null) { throw new InvalidOperationException("SetupChoice.Line may be empty, not null."); }
         if (blank) { throw new InvalidOperationException("SetupChoice.Key must be a registry key's path under HKEY_CURRENT_USER, of two parts or more, none blank."); }
         if (string.Equals(OnArguments, OffArguments, StringComparison.Ordinal)) { throw new InvalidOperationException("SetupChoice.OnArguments and OffArguments must differ."); }
     }
@@ -82,14 +91,14 @@ internal sealed record ChoiceSave(bool Saved, string Said);
 internal static class PersonChoice
 {
     /// <summary>The person's choice; null when Windows will not say who they are or what they chose, and then nothing is offered.</summary>
-    internal static bool? Read(SetupChoice choice) => SignedIn() is { } person ? Read(person, choice) : null;
+    internal static bool? Read(SetupChoice choice) => SignedIn() is { } person ? In(person, hive => Read(hive, choice)) : null;
 
-    private static bool? Read(SecurityIdentifier person, SetupChoice choice)
+    private static bool? In(SecurityIdentifier person, Func<RegistryKey, bool?> read)
     {
         try
         {
             using RegistryKey? hive = Registry.Users.OpenSubKey(person.Value);
-            return hive is null ? null : Read(hive, choice);
+            return hive is null ? null : read(hive);
         }
         catch (Exception e) when (e is SecurityException or UnauthorizedAccessException or IOException)
         {
@@ -108,8 +117,19 @@ internal static class PersonChoice
     }
 
     /// <summary>
+    /// What a save is confirmed by: as <see cref="Read(RegistryKey, SetupChoice)"/>, except that a choice the program carries out
+    /// (<see cref="SetupChoice.DoneByProgram"/>) is not taken as done until the program has written it, on as well as off.
+    /// </summary>
+    internal static bool? Stands(RegistryKey user, SetupChoice choice)
+    {
+        using RegistryKey? key = user.OpenSubKey(choice.Key);
+        if (key?.GetValue(choice.Value) is int value) { return value != 0; }
+        return choice.DoneByProgram ? null : true;
+    }
+
+    /// <summary>
     /// Saves the choice for the person signed in, and says whether that was done, with words for the log. A setup that runs as them, without administrator rights,
-    /// writes the value itself. Any other setup starts the installed <paramref name="program"/> as them, through the desktop's shell, with the choice's
+    /// writes the value itself, unless the choice is one the program carries out. Any other setup starts the installed <paramref name="program"/> as them, through the desktop's shell, with the choice's
     /// arguments: an elevated process writes nothing where a person can plant a registry link, and nothing into another account's part of the registry.
     /// Windows says only that the program was asked to start, so the choice is then read until it stands as chosen. The start and that wait together are
     /// given <see cref="SaveWait"/>; after a start that itself took as long, the choice is read once.
@@ -125,7 +145,7 @@ internal static class PersonChoice
         using WindowsIdentity runsAs = WindowsIdentity.GetCurrent();
         bool itself = ProcessToken.OfThisProcess() is { Elevated: false } && runsAs.User is { } own && person.Equals(own);
         return Save(choice, on, restartRequired, itself ? Registry.CurrentUser : null,
-            arguments => UnelevatedShell.ThroughDesktopUnseen(program, arguments), () => Read(person, choice), SaveWait);
+            arguments => UnelevatedShell.ThroughDesktopUnseen(program, arguments), () => In(person, hive => Stands(hive, choice)), SaveWait);
     }
 
     /// <summary>
@@ -136,7 +156,7 @@ internal static class PersonChoice
     internal static ChoiceSave Save(SetupChoice choice, bool on, bool restartRequired, RegistryKey? own, Func<string, ShellStartResult> asThePerson,
         Func<bool?> read, TimeSpan wait)
     {
-        if (own is not null)
+        if (own is not null && !choice.DoneByProgram)
         {
             Write(own, choice, on);
             return new(true, "saved");

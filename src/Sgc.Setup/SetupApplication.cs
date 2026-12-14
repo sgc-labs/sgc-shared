@@ -65,7 +65,8 @@ public sealed class SetupApplication : BootstrapperApplication
     private volatile bool _withoutWindow;   // .NET Framework 4.8 is missing and the run is a removal: the window is never begun
     private string _ourVersion = string.Empty;
     private volatile SetupJob _job;
-    private bool? _shownChoice, _wantedChoice;   // SetupFacts.Choice: as the page showed it, and as it stood when the person said go
+    private IReadOnlyList<bool>? _shown;   // the choices as the Options showed them; null when none were offered
+    private SetupPicks? _wanted;   // SetupFacts.Choice: as the page showed it, and as it stood when the person said go
     private SetupJob _decidedJob;   // the job detection decided on, before any button changed it
     private volatile int _exit = Undecided;
 
@@ -73,7 +74,7 @@ public sealed class SetupApplication : BootstrapperApplication
     {
         ArgumentNullException.ThrowIfNull(facts);
         SetupScreens.CheckMidJobWords(facts.Words);   // a missing page would otherwise fail later, on the window's thread, and leave the progress page on show
-        facts.Choice?.Check();
+        facts.Options?.Check();
         _facts = facts;
     }
 
@@ -253,6 +254,7 @@ public sealed class SetupApplication : BootstrapperApplication
                 Fault?.Invoke("window");
                 SetupWindow window = new(_facts);
                 window.Pressed += OnPressed;
+                window.PrivacyPressed += OpenPrivacy;
                 window.Closed += (_, _) => OnClosed();
                 _handle = new WindowInteropHelper(window).EnsureHandle();   // Burn applies only with a window, shown or not
                 _window = window;
@@ -440,46 +442,92 @@ public sealed class SetupApplication : BootstrapperApplication
         if (unseen) { Begin(); }
         else
         {
-            _shownChoice = StandingChoice();
+            _shown = StandingChoices();
             OnWindow(w =>
             {
-                w.Offer(_shownChoice);
+                w.Offer(_shown);
                 w.Present(SetupScreens.For(SetupStep.Ready, _job, SetupRefusal.None, _facts.Words));
                 Fault?.Invoke("ready");
             });
         }
     }
 
-    // the person's choice as it stands, to show on the page before the job; null when there is none to offer. A choice that cannot be read never stops a setup
-    private bool? StandingChoice()
+    // the person's choices as they stand, to show under Options before the job; null when there is nothing to offer. A choice that cannot be read never stops a
+    // setup: then nothing is offered at all
+    private List<bool>? StandingChoices()
     {
-        if (_facts.Choice is not { } choice || _job != SetupJob.Install) { return null; }   // asked once: an update or a repair leaves it alone
-        try { return ReadChoice(choice); }
-        catch (Exception e) when (e is not OutOfMemoryException)
-        {
-            TryLog("the person's choice could not be read, so none is offered: " + e);
-            return null;
-        }
-    }
-
-    // only what the person changed: an untouched switch, and every quiet or passive run (which offers none), leaves what they chose before as it is
-    private bool ChoiceChanged => _facts.Choice is not null && _wantedChoice is { } wanted && wanted != _shownChoice;
-
-    // false when they changed it and it could not be saved
-    private bool SavedTheChoice(bool restartRequired)
-    {
-        if (_facts.Choice is not { } choice || _wantedChoice is not { } wanted || wanted == _shownChoice) { return true; }
+        if (_facts.Options is not { } options || _job != SetupJob.Install) { return null; }   // asked once: an update or a repair leaves it all alone
+        List<bool> standing = [];
         try
         {
-            ChoiceSave save = SaveChoice(choice, wanted, ProgramFile, restartRequired);
-            TryLog($"{choice.Value} to be {(wanted ? "on" : "off")}: {save.Said}");
-            return save.Saved;
+            foreach (SetupChoice choice in options.Choices)
+            {
+                if (ReadChoice(choice) is not { } on) { return null; }
+                standing.Add(on);
+            }
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
-            TryLog("the person's choice could not be saved: " + e);
-            return false;
+            TryLog("the person's choices could not be read, so none are offered: " + e);
+            return null;
         }
+        return standing;
+    }
+
+    private sealed record ChoiceToSave(SetupChoice Choice, bool On);
+
+    // what to save: what the person changed, and what the program has to do itself and stands ticked. Every quiet or passive run offers nothing, so saves nothing
+    private List<ChoiceToSave> ToSave()
+    {
+        List<ChoiceToSave> saves = [];
+        if (_facts.Options is not { } options || _shown is not { } shown || _wanted is not { } wanted) { return saves; }
+        for (int i = 0; i < options.Choices.Count; i++)
+        {
+            SetupChoice choice = options.Choices[i];
+            bool on = wanted.Choices[i];
+            if (on != shown[i] || on && choice.DoneByProgram) { saves.Add(new ChoiceToSave(choice, on)); }
+        }
+        return saves;
+    }
+
+    // the lines of the choices that could not be saved: where to set each instead
+    private List<string> Save(List<ChoiceToSave> saves, bool restartRequired)
+    {
+        List<string> notSaved = [];
+        foreach (ChoiceToSave one in saves)
+        {
+            SetupChoice choice = one.Choice;
+            bool on = one.On;
+            try
+            {
+                ChoiceSave save = SaveChoice(choice, on, ProgramFile, restartRequired);
+                TryLog($"{choice.Value} to be {(on ? "on" : "off")}: {save.Said}");
+                if (!save.Saved) { notSaved.Add(choice.NotSaved); }
+            }
+            catch (Exception e) when (e is not OutOfMemoryException)
+            {
+                TryLog($"{choice.Value} could not be saved: {e}");
+                notSaved.Add(choice.NotSaved);
+            }
+        }
+        return notSaved;
+    }
+
+    // the privacy policy, in the person's own browser; the window stays, and shows the address when Windows would not open it
+    private void OpenPrivacy()
+    {
+        if (_facts.Options?.PrivacyPage is not { Length: > 0 } page || _window is not { } window || _ui is not { } ui) { return; }
+        window.PrivacyOpening(true);
+        _ = Task.Run(() =>
+        {
+            Sgc.Core.ShellStartResult result = Opened(page);
+            _ = ui.BeginInvoke(() =>
+            {
+                if (_window is not { } w) { return; }
+                w.PrivacyOpening(false);
+                if (!result.Started) { w.ShowPrivacyAddress(); }
+            });
+        });
     }
 
     // whether the run was ended (cancelled, or over) before a job started
@@ -513,22 +561,35 @@ public sealed class SetupApplication : BootstrapperApplication
         finally { CloseWindow(); }
     }
 
-    // wanted: the switch of SetupFacts.Choice as it stood when the person said go; kept only by the go that starts the job
-    private void Begin(bool? wanted = null)
+    // wanted: the tick boxes of SetupFacts.Options as they stood when the person said go; kept only by the go that starts the job
+    private void Begin(SetupPicks? wanted = null)
     {
         lock (_gate)
         {
             if (_started) { return; }   // started already
             if (_over.Task.IsCompleted || _exit != Undecided) { TryLog("the run was ended first: nothing is started"); return; }
             _started = true;
-            _wantedChoice = wanted;
+            _wanted = wanted;
         }
         OnWindow(w =>
         {
             w.Present(SetupScreens.For(SetupStep.Working, _job, SetupRefusal.None, _facts.Words));
             Fault?.Invoke("working");
         });
+        SetAdditions(wanted);
         engine.Plan(SetupFlow.ActionFor(_job), BundleScope.Default);
+    }
+
+    // what the person ticked to add, for the bundle to pass to the app's installer. Only what is ticked is set: the bundle declares each variable empty
+    private void SetAdditions(SetupPicks? wanted)
+    {
+        if (_job != SetupJob.Install || _facts.Options is not { } options || wanted is null) { return; }
+        for (int i = 0; i < options.Additions.Count; i++)
+        {
+            if (!wanted.Additions[i]) { continue; }
+            engine.SetVariableString(options.Additions[i].Variable, "1", false);
+            TryLog($"to be added: {options.Additions[i].Variable}");
+        }
     }
 
     /// <inheritdoc />
@@ -703,16 +764,16 @@ public sealed class SetupApplication : BootstrapperApplication
         TryLog($"finished: status 0x{status:X8}, restart {restartRequired}, cancelled {cancelled}");
         // the job is done, so its page's buttons wait too: a save can take some seconds, and there is nothing left to cancel
         OnWindow(w => w.Waiting(true));
-        bool notSaved = false;
+        List<string> notSaved = [];
         try
         {
             // what an earlier Velopack release left in the person's own profile, once a job has changed the PC as asked (never as SYSTEM or elevated: VelopackLeftovers)
             if (_started && !_noScreens && !cancelled && status >= 0 && _facts.EarlierVelopackAppId is { } velopackId) { _ = Sgc.Core.VelopackLeftovers.RemoveForThisPerson(velopackId, TryLog); }
             // saved before the last page is shown, so that closing it cannot end the setup with the choice unsaved, and so that the page can say when it was not
-            if (_started && !_noScreens && !cancelled && status >= 0 && _job != SetupJob.Remove && ChoiceChanged)
+            if (_started && !_noScreens && !cancelled && status >= 0 && _job != SetupJob.Remove && ToSave() is { Count: > 0 } saves)
             {
-                OnWindow(w => w.Step(_facts.Words.Finishing));   // the bar is full and the save can take some seconds: the line under it says it is not stuck
-                notSaved = !SavedTheChoice(restartRequired);
+                OnWindow(w => w.Step(_facts.Options!.Saving));   // the bar is full and a save can take some seconds: the line under it says it is not stuck
+                notSaved = Save(saves, restartRequired);
             }
         }
         finally
@@ -738,10 +799,13 @@ public sealed class SetupApplication : BootstrapperApplication
         {
             w.Waiting(false);
             w.Present(SetupScreens.For(step, job, SetupRefusal.None, _facts.Words, exit, begun, programThere, installFolder, restartRequired));
-            if (notSaved) { w.SayNotSaved(); }
+            if (notSaved.Count > 0) { w.SayNotSaved(notSaved); }
             Fault?.Invoke("done");
         });
     }
+
+    /// <summary>For the tests: the privacy link pressed, on the window's thread.</summary>
+    internal void PressPrivacy() => OpenPrivacy();
 
     // the person's answer, on the window's thread
     private void OnPressed(SetupButton button)
@@ -749,7 +813,7 @@ public sealed class SetupApplication : BootstrapperApplication
         switch (button)
         {
             case SetupButton.Go:
-                bool? wanted = _window?.Choice;
+                SetupPicks? wanted = _window?.Picks;
                 Guarded(() => Begin(wanted));   // Burn refusing the plan ends the run, never leaves it on Working
                 break;
             case SetupButton.AskRemove:

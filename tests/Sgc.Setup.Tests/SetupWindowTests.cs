@@ -486,21 +486,22 @@ public sealed class SetupWindowTests
                     }
                     finally { restart.MayClose = true; restart.Close(); }
                 }
-                // the switch of SetupFacts.Choice: the page before a first install, at the largest text too, and the last page when it could not be saved
+                // SetupFacts.Options: the page before a first install with them open, at the largest text too, and the last page when a choice could not be saved
                 foreach ((SetupStep step, int size) in new[] { (SetupStep.Ready, 100), (SetupStep.Ready, 225), (SetupStep.Done, 100) })
                 {
                     using IDisposable text = TextScale.Force(size);
-                    SetupWindow choice = new(SampleSetup.ChoiceFacts);
+                    SetupWindow choice = new(SampleSetup.OptionsFacts);
                     try
                     {
                         bool done = step == SetupStep.Done;
                         choice.Present(SetupScreens.For(step, SetupJob.Install, SetupRefusal.None, Words, 0, installFolder: done ? Facts.InstallFolderIn(@"C:\Program Files\") : ""));
-                        choice.Offer(true);
-                        if (done) { choice.SayNotSaved(); }
+                        choice.Offer([true, true]);
+                        if (done) { choice.SayNotSaved([SampleSetup.Choice.NotSaved]); }
+                        else { choice.AOptions.IsExpanded = true; }
                         Looks.ShowOutOfSight(choice);
                         if (high) { ContrastStandIn.Set(choice.Resources, on: true); }
                         Looks.Settle(choice);
-                        Assert.True((done ? choice.ANotSaved : (FrameworkElement)choice.ASwitch).IsVisible);
+                        Assert.True((done ? choice.ANotSaved : (FrameworkElement)choice.ATicks).IsVisible);
                         BitmapSource at100 = Looks.Picture(choice, 1, Colors.Magenta);
                         Assert.Equal(0, new Looks.Pixels(at100).Count(Colors.Magenta));
                         if (folder is null) { continue; }

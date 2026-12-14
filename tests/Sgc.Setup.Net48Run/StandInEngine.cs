@@ -56,6 +56,9 @@ internal sealed class StandInEngine(bool installed, string? olderVersion = null)
     /// <summary>The code the setup quit with, or null.</summary>
     public int? QuitWith { get; private set; }
 
+    /// <summary>The bundle variables the setup set, with their values.</summary>
+    public SortedDictionary<string, string> Variables { get; } = new(StringComparer.Ordinal);
+
     /// <summary>What the setup wrote to the log.</summary>
     public List<string> Log { get; } = [];
 
@@ -228,7 +231,13 @@ internal sealed class StandInEngine(bool installed, string? olderVersion = null)
     public void SetDownloadSource(string packageOrContainerId, string payloadId, string url, string user, string password, string authorizationHeader) => throw Unknown();
     public void SetVariableNumeric(string name, long value) => throw Unknown();
     public void SetVariableString(string name, SecureString value, bool formatted) => throw Unknown();
-    public void SetVariableString(string name, string value, bool formatted) => throw Unknown();
+    public void SetVariableString(string name, string value, bool formatted)
+    {
+        // an addition is set before the plan reads the variables, and is never a formatted string
+        if (Planned is not null || formatted) { throw new InvalidOperationException("set too late, or formatted: " + name); }
+        Variables[name] = value;
+    }
+
     public void SetVariableVersion(string name, string value) => throw Unknown();
     public int SendEmbeddedError(int errorCode, string message, int uiHint) => throw Unknown();
     public int SendEmbeddedProgress(int progressPercentage, int overallPercentage) => throw Unknown();

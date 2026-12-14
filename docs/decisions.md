@@ -4,6 +4,11 @@ The family's design and architecture decisions, newest first. Each says what was
 
 ## 15 Dec 2026
 
+**What a person may decide at install sits under one closed "Options" link, as ordinary tick boxes** (Product Owner; sgc-labs/PuddleJumper#111). It replaces the one switch on the page before Install, which was too prominent for what it does.
+- Under Options: the check for new versions and opening at sign-in, both ticked, and a desktop shortcut, not ticked. No choice of install folder. The privacy policy is linked there, since the code signing terms the project works to ask for an option to turn the check off and the policy shown during installation.
+- Tick boxes, not switches: nothing happens until Install is pressed. Microsoft Learn's page on toggle switches gives this as the line between the two (a check box "when the user has to perform extra steps for changes to be effective"). In a window, a setting stays a switch.
+- An update or a repair shows none of it: what the person chose is theirs, and is kept.
+
 **The setup reads and saves a person's choice as that person, also when it runs under another account** (developer's call; sgc-labs/PuddleJumper#111). A choice the setup offers (`SetupChoice`) belongs to whoever is signed in, who with "run as administrator" or another administrator's password is not the account the setup runs as.
 - Who is signed in: the session's user and domain (`WTSQuerySessionInformation`). The account's number is then this process's own when the names match; else the one Windows holds for that name's sign-in in this session (`LsaEnumerateLogonSessions`, `LsaGetLogonSessionData`, which an administrator may read), so that an account a name lookup may not find, such as a cloud account, is still found; else the name is translated. The desktop shell's token is not read: opening it takes rights the setup does not otherwise need.
 - Saved: directly only when the setup runs as that person and is not elevated. Otherwise the installed program saves it, started through the desktop's shell (below) with no window, and the setup calls it saved only once it reads the choice as chosen. Until then the run is not over: Cancel and closing wait for it.

@@ -144,9 +144,6 @@ public sealed record SetupWords
     /// <summary>The step shown under the progress bar while the files are made ready, before Windows starts changing the PC.</summary>
     public required string Preparing { get; init; }
 
-    /// <summary>The step shown under the full progress bar while a job that has ended well saves what the person chose (<see cref="SetupFacts.Choice"/>).</summary>
-    public required string Finishing { get; init; }
-
     /// <summary>The button that stops: before a job and while it runs.</summary>
     public required string CancelButton { get; init; }
 
@@ -225,9 +222,6 @@ public sealed record SetupFacts(string AppName, Func<FrameworkElement> Mark, Set
     /// </summary>
     public string? EarlierVelopackAppId { get; init; }
 
-    /// <summary>
-    /// One thing the person may turn off before a first install (a switch, on unless they turned it off); null for an app with nothing of the
-    /// kind. See <see cref="SetupChoice"/>.
-    /// </summary>
-    public SetupChoice? Choice { get; init; }
+    /// <summary>What the person may turn off or add before a first install, under one "Options" link; null for an app with nothing of the kind.</summary>
+    public SetupOptions? Options { get; init; }
 }

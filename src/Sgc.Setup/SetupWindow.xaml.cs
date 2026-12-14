@@ -14,7 +14,6 @@ using System.ComponentModel;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Media;
 using Sgc.Core;
 using Sgc.Shell;
 
@@ -29,7 +28,9 @@ public sealed partial class SetupWindow : Window
     private readonly SetupFacts _facts;
     private SetupScreen? _screen;
     private UIElement? _focusOnLoad;
-    private bool _offered, _notSaved;
+    private readonly List<CheckBox> _choices = [], _additions = [];
+    private IReadOnlyList<string> _notSaved = [];
+    private bool _offered;
 
     /// <summary>Makes the window for an app, on the checking screen.</summary>
     /// <param name="facts">The app's name, mark and words.</param>
@@ -42,17 +43,21 @@ public sealed partial class SetupWindow : Window
         Title = facts.AppName;
         ASaid.SaidBy = AHero;
         ANotSaved.SaidBy = AHero;
-        AChoiceText.SaidBy = ASwitch;
         AHeader.Title = facts.AppName;
         AHeader.Mark = facts.Mark();
         AMore.Header = facts.Words.LearnMoreButton;
-        if (facts.Choice is { } choice)
+        if (facts.Options is { } options)
         {
-            AChoiceLabel.Text = choice.Label;
-            AChoiceLine.Text = choice.Line;
-            AutomationProperties.SetName(ASwitch, choice.Label);
-            AutomationProperties.SetHelpText(ASwitch, choice.Line);   // a screen reader says the line with the switch
-            ANotSavedLine.Text = choice.NotSaved;
+            AOptions.Header = options.Button;
+            foreach (SetupChoice choice in options.Choices) { _choices.Add(Tick(choice.Label, choice.Line)); }
+            foreach (SetupAddition addition in options.Additions) { _additions.Add(Tick(addition.Label, addition.Line)); }
+            if (!string.IsNullOrWhiteSpace(options.PrivacyPage))
+            {
+                APrivacy.Content = options.PrivacyLabel;
+                APrivacyAddress.Text = options.PrivacyPage;
+                APrivacy.Visibility = Visibility.Visible;
+                APrivacy.Click += (_, _) => PrivacyPressed?.Invoke();
+            }
         }
         // the band says the name; the title bar is coloured to match it, and again when Windows' colours change, and the mark is drawn again then, since an app's
         // mark draws its high contrast edge or not when it is made (as every branded window of the apps does)
@@ -68,12 +73,14 @@ public sealed partial class SetupWindow : Window
         Closing += OnClosing;
         ScrollAccess.FitToScreen(this);   // never taller than the screen it is on (DESIGN_SYSTEM.md section 5): at large text the page scrolls and the footer stays in view
         ScrollAccess.KeyboardReachable(AScroll, facts.AppName + " setup, scrolling text");   // and the keyboard can scroll it when there is something to scroll to
-        AScroll.ScrollChanged += (_, _) => DrawFooterLine();
         Present(SetupScreens.For(SetupStep.Checking, SetupJob.Install, SetupRefusal.None, facts.Words));
     }
 
     /// <summary>A button was pressed, or the window's close box (as Cancel while a job runs, as Close otherwise).</summary>
     public event Action<SetupButton>? Pressed;
+
+    /// <summary>The link to the privacy policy was pressed.</summary>
+    public event Action? PrivacyPressed;
 
     /// <summary>The screen on show.</summary>
     public SetupScreen Screen => _screen ?? throw new InvalidOperationException("No screen yet.");
@@ -81,64 +88,70 @@ public sealed partial class SetupWindow : Window
     /// <summary>The window may close: set once the run is over, so the close box closes instead of cancelling.</summary>
     public bool MayClose { get; set; } = true;
 
-    /// <summary>Where the switch of <see cref="SetupFacts.Choice"/> stands; null when the window does not offer it.</summary>
-    public bool? Choice => _offered ? ASwitch.IsChecked == true : null;
+    /// <summary>Where the tick boxes under Options stand; null when the window does not offer them.</summary>
+    public SetupPicks? Picks => _offered ? new([.. _choices.Select(box => box.IsChecked == true)], [.. _additions.Select(box => box.IsChecked == true)]) : null;
 
     /// <summary>
-    /// Offers the switch on the page before a first install, standing as the person last chose. Null offers nothing, as does an app with no
-    /// <see cref="SetupFacts.Choice"/>.
+    /// Offers Options on the page before a first install, with each of <see cref="SetupOptions.Choices"/> standing as the person last chose and nothing added.
+    /// Null offers nothing, as does an app with no <see cref="SetupFacts.Options"/>.
     /// </summary>
-    /// <param name="on">The person's choice so far.</param>
-    public void Offer(bool? on)
+    /// <param name="choices">The person's choices so far, one for each of the app's, in its order.</param>
+    public void Offer(IReadOnlyList<bool>? choices)
     {
-        _offered = on is not null && _facts.Choice is not null;
-        _ = ASwitch.ApplyTemplate();   // built while it is still out of view, so a switch that is on is drawn so, and is not seen sliding there (section 9.2)
-        ASwitch.IsChecked = on == true;
-        ShowChoice();
+        _offered = choices is not null && _facts.Options is not null && choices.Count == _choices.Count;
+        for (int i = 0; i < _choices.Count; i++) { _choices[i].IsChecked = _offered && choices![i]; }
+        foreach (CheckBox box in _additions) { box.IsChecked = false; }
+        ShowOptions();
     }
 
-    /// <summary>Says on the last page that the choice of <see cref="SetupFacts.Choice"/> could not be saved, and where to set it instead.</summary>
-    public void SayNotSaved()
+    /// <summary>Says on the last page what could not be saved, and where to set it instead: one line for each.</summary>
+    /// <param name="lines">The <see cref="SetupChoice.NotSaved"/> of each choice that was not saved.</param>
+    public void SayNotSaved(IReadOnlyList<string> lines)
     {
-        _notSaved = _facts.Choice is not null;
-        ShowChoice();
+        ArgumentNullException.ThrowIfNull(lines);
+        _notSaved = lines;
+        ShowOptions();
     }
 
-    private void ShowChoice()
+    /// <summary>The privacy link waits while its page is being opened.</summary>
+    /// <param name="waiting">True while it is being opened.</param>
+    public void PrivacyOpening(bool waiting) => APrivacy.IsEnabled = !waiting;
+
+    /// <summary>Shows the privacy policy's address, when Windows would not open the page.</summary>
+    public void ShowPrivacyAddress() => APrivacyAddress.Visibility = Visibility.Visible;
+
+    // a tick box under Options: its words, and one short line under them when there is more to say
+    private CheckBox Tick(string label, string line)
     {
-        AChoice.Visibility = _offered && _screen is { Step: SetupStep.Ready, Job: SetupJob.Install } ? Visibility.Visible : Visibility.Collapsed;
-        bool say = _notSaved && _screen is { Step: SetupStep.Done };
+        StackPanel words = new();
+        TextBlock said = new() { Text = label };
+        said.SetResourceReference(StyleProperty, "Brand.Style.Text.Body");
+        _ = words.Children.Add(said);
+        if (line.Length > 0)
+        {
+            TextBlock more = new() { Text = line };
+            more.SetResourceReference(StyleProperty, "Brand.Style.Text.Secondary");
+            _ = words.Children.Add(more);
+        }
+        // the box's name and help text say these lines, so they are heard once and a point on them finds the box
+        Sgc.Shell.Design.SaidByStatement heard = new() { Child = words };
+        CheckBox box = new() { Content = heard, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 8) };
+        box.SetResourceReference(StyleProperty, "Brand.Style.CheckBox");
+        heard.SaidBy = box;
+        AutomationProperties.SetName(box, label);
+        AutomationProperties.SetHelpText(box, line);
+        _ = ATicks.Children.Add(box);
+        return box;
+    }
+
+    private void ShowOptions()
+    {
+        AOptions.Visibility = _offered && _screen is { Step: SetupStep.Ready, Job: SetupJob.Install } ? Visibility.Visible : Visibility.Collapsed;
+        bool say = _notSaved.Count > 0 && _screen is { Step: SetupStep.Done };
         ANotSaved.Visibility = say ? Visibility.Visible : Visibility.Collapsed;
         ANotSaved.Margin = new Thickness(0, ASaid.Visibility == Visibility.Visible ? 8 : 16, 0, 0);   // 16 units either way: a fact has 8 below it
-        if (say) { AHero.More = [.. _screen!.Page.Facts, _facts.Choice!.NotSaved]; }   // heard with the statement
-        DrawFooterLine();
-    }
-
-    // The switch wears the footer's look at the foot of the page: while the whole page is in view the two are one bar with one line above it. While the page
-    // scrolls, the switch is a part of the page, with no surface of its own (one would stop short of the scroll bar), and the buttons have their own line.
-    // The 8 units under the switch are its focus ring's room, taken from the footer's top while the two are one bar, so nothing moves. The footer is then 8
-    // units shorter than on its own, so a page that begins to scroll keeps scrolling and one that fits keeps fitting: the two looks never take turns.
-    // Asked of how much is out of view, not of the scroll bar, which comes and goes while a layout settles (ScrollAccess.NeedsScrolling)
-    private void DrawFooterLine()
-    {
-        bool shown = AChoice.Visibility == Visibility.Visible;
-        bool scrolls = ScrollAccess.NeedsScrolling(AScroll.ScrollableHeight);
-        if (shown && !scrolls)
-        {
-            AFooter.BorderThickness = new Thickness(0);
-            AFooter.Padding = new Thickness(28, 8, 28, 16);
-        }
-        else
-        {
-            AFooter.ClearValue(Border.BorderThicknessProperty);
-            AFooter.ClearValue(Border.PaddingProperty);
-        }
-        if (shown && scrolls) { AChoice.Background = AChoice.BorderBrush = Brushes.Transparent; }
-        else
-        {
-            AChoice.ClearValue(Border.BackgroundProperty);
-            AChoice.ClearValue(Border.BorderBrushProperty);
-        }
+        ANotSavedLine.Text = string.Join(Environment.NewLine, _notSaved);
+        if (say) { AHero.More = [.. _screen!.Page.Facts, .. _notSaved]; }   // heard with the statement
     }
 
     /// <summary>Shows a screen. The ring locks in (DESIGN_SYSTEM.md section 9.3) when a job has just finished well, once.</summary>
@@ -173,8 +186,8 @@ public sealed partial class SetupWindow : Window
             _ = AParagraphs.Children.Add(paragraph);
         }
         AMore.Visibility = screen.Page.LearnMore.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        ShowChoice();
-        if (before?.Page != screen.Page) { AMore.IsExpanded = false; }
+        ShowOptions();
+        if (before?.Page != screen.Page) { AMore.IsExpanded = AOptions.IsExpanded = false; }
         Dress(APrimary, screen.Primary, screen, words);
         Dress(ASecondary, screen.Secondary, screen, words);
         // on the removal question Remove sits where a plain button would, so there it wears the quiet danger look, as the confirmation window's removal does

@@ -90,11 +90,14 @@ internal static class Program
     /// <c>--open started|refused|no-desktop|no-answer|timed-out</c> has a stand-in start (nothing is started) give that outcome and presses Open, not Close, on the
     /// last screen; the line then ends <c>stayed &lt;step&gt; &lt;primary&gt; &lt;secondary&gt; "&lt;line&gt;"</c>, the screen the window stayed on before Close was
     /// pressed there, or <c>stayed none</c> when it closed.
-    /// <c>--choice on|off|unknown</c> gives the sample app a <see cref="SetupChoice"/> that the person last left on or off, or that Windows will not tell (nothing
-    /// of this PC's is read or written), and <c>--flip</c> turns its switch over on the Ready screen; Close is pressed on the last screen if one is shown, and the
-    /// line then ends <c>choice shown|hidden read &lt;n&gt; saved none|on|off</c>. <c>--save-fails</c> has that save fail, and <c>told</c> ends the line when the last
-    /// screen says so. <c>--while-saving cancel|window-ends</c> presses Cancel, or ends the window's thread, while the choice is being saved; the line then ends
-    /// <c>waited</c>, or <c>quit-early</c> when the setup quit under the save, with <c>buttons-on</c> after it when Cancel could still be pressed. The window is made off every screen and takes no keyboard: nothing shows on the PC the tests run on.
+    /// <c>--choice on|off|unknown</c> gives the sample app <see cref="SetupOptions"/>: its first choice was last left on or off, or Windows will not tell (nothing of
+    /// this PC's is read or written), and <c>--tick &lt;n&gt;</c>, as often as wanted, turns over the n-th tick box on the Ready screen; Close is pressed on the last
+    /// screen if one is shown, and the line then ends <c>choice shown|hidden read &lt;n&gt; saved none|&lt;value&gt;=on|off,…</c>, then <c>set &lt;variable&gt;=1</c> for what
+    /// was added to the bundle before the plan. <c>--save-fails</c> has every save fail, and <c>told &lt;n&gt;</c> then says how many lines the last screen says.
+    /// <c>--while-saving cancel|window-ends</c> presses Cancel, or ends the window's thread, while the first choice is being saved; the line then ends <c>waited</c>,
+    /// or <c>quit-early</c> when the setup quit under the save, with <c>buttons-on</c> after it when Cancel could still be pressed. <c>--privacy started|refused</c>
+    /// presses the privacy link on the Ready screen; the line then ends <c>privacy &lt;address&gt; address-shown|address-hidden</c>. The window is made off every screen
+    /// and takes no keyboard: nothing shows on the PC the tests run on.
     /// Questions count among the notices. The program ends only once the setup's window thread has ended too, so a run that leaves it going never ends:
     /// the test waits on that.
     /// </summary>
@@ -103,16 +106,20 @@ internal static class Program
     {
         if (args.Length < 4)
         {
-            Console.Error.WriteLine("Use: Sgc.Setup.Net48Run --setup <action> <display> installed|new|older [--fault <point>] [--end <point>] [--hold plan|apply] [--release <n|absent>] [--yes] [--plan-fails] [--notice-fails] [--press] [--cancel-then-go] [--cancel-on-checking] [--refuse-elevation] [--job-ends cancelled|failed] [--cancel-before-rollback] [--cancel-before-package] [--program-there] [--closes] [--open started|refused|no-desktop|no-answer|timed-out] [--choice on|off|unknown] [--flip] [--save-fails] [--while-saving cancel|window-ends]");
+            Console.Error.WriteLine("Use: Sgc.Setup.Net48Run --setup <action> <display> installed|new|older [--fault <point>] [--end <point>] [--hold plan|apply] [--release <n|absent>] [--yes] [--plan-fails] [--notice-fails] [--press] [--cancel-then-go] [--cancel-on-checking] [--refuse-elevation] [--job-ends cancelled|failed] [--cancel-before-rollback] [--cancel-before-package] [--program-there] [--closes] [--open started|refused|no-desktop|no-answer|timed-out] [--choice on|off|unknown] [--tick <n>] [--save-fails] [--while-saving cancel|window-ends] [--privacy started|refused]");
             return 2;
         }
         LaunchAction action = (LaunchAction)Enum.Parse(typeof(LaunchAction), args[1]);
         Display display = (Display)Enum.Parse(typeof(Display), args[2]);
         bool installed = args[3] == "installed";
-        string? fault = null, end = null, held = null, release = null, jobEnds = null, last = null, open = null, stayed = null, choice = null, whileSaving = null, during = null;
-        bool flip = false, choiceShown = false, saveFails = false, told = false;
-        int choiceReads = 0;
-        string saved = "none";
+        string? fault = null, end = null, held = null, release = null, jobEnds = null, last = null, open = null, stayed = null, choice = null, whileSaving = null, during = null, privacy = null;
+        bool choiceShown = false, saveFails = false;
+        int choiceReads = 0, told = 0;
+        List<int> ticks = [];
+        List<string> saved = [];
+        string? privacyOpened = null;
+        bool addressShown = false;
+        using ManualResetEventSlim privacyAsked = new(false);
         bool yes = false, noticeFails = false, press = false, cancelThenGo = false, cancelOnChecking = false, planFails = false, refuseElevation = false, page = false, programThere = false, cancelBeforeRollback = false, closes = false, cancelBeforePackage = false;
         for (int i = 4; i < args.Length; i++)
         {
@@ -134,7 +141,8 @@ internal static class Program
             else if (args[i] == "--cancel-before-package") { cancelBeforePackage = true; }
             else if (args[i] == "--open" && i + 1 < args.Length) { open = args[++i]; }
             else if (args[i] == "--choice" && i + 1 < args.Length) { choice = args[++i]; }
-            else if (args[i] == "--flip") { flip = true; }
+            else if (args[i] == "--tick" && i + 1 < args.Length) { ticks.Add(int.Parse(args[++i], CultureInfo.InvariantCulture)); }
+            else if (args[i] == "--privacy" && i + 1 < args.Length) { privacy = args[++i]; }
             else if (args[i] == "--save-fails") { saveFails = true; }
             else if (args[i] == "--while-saving" && i + 1 < args.Length) { whileSaving = args[++i]; }
             else { Console.Error.WriteLine("Unknown: " + args[i]); return 2; }
@@ -143,26 +151,28 @@ internal static class Program
         using StandInEngine engine = new(installed, args[3] == "older" ? "0.9.0" : null) { PlanFails = planFails, RefuseElevation = refuseElevation, JobEnds = jobEnds };
         using ManualResetEventSlim hold = new(false);
         if (held == "plan") { engine.PlanHold = hold; } else if (held == "apply") { engine.ApplyHold = hold; }   // Burn goes on once the session has ended
-        SetupApplication setup = new(choice is null ? SampleSetup.Facts : SampleSetup.ChoiceFacts, engine, new StandInCommand(action, display));
+        SetupApplication setup = new(choice is null ? SampleSetup.Facts : SampleSetup.OptionsFacts, engine, new StandInCommand(action, display));
         // the person's choice is played, and what would be saved only noted: nothing of this PC's is read or written
         setup.ReadChoice = asked =>
         {
             _ = Interlocked.Increment(ref choiceReads);
+            if (asked.Value != SampleSetup.Choice.Value) { return true; }   // nothing saved yet
             return choice switch { "on" => true, "off" => false, "unknown" => null, _ => throw new ArgumentException("Unknown --choice: " + choice) };
         };
         Dispatcher? window = null;
-        setup.SaveChoice = (_, on, program, _) =>
+        setup.SaveChoice = (asked, on, program, _) =>
         {
-            saved = program.EndsWith("\\" + SampleSetup.Facts.ProgramPath, StringComparison.Ordinal) ? on ? "on" : "off" : "for another program: " + program;
-            if (window is { } during48)
+            bool first = saved.Count == 0;   // what goes on meanwhile is looked at once
+            saved.Add(asked.Value + "=" + (program.EndsWith("\\" + SampleSetup.Facts.ProgramPath, StringComparison.Ordinal) ? on ? "on" : "off" : "for another program: " + program));
+            if (first && window is { } during48)
             {
                 // the line under the full bar says what is going on meanwhile: anything else found there fails the test
                 string? line = null;
                 during48.Invoke(() => line = (Application.Current.Windows.OfType<SetupWindow>().FirstOrDefault()?.FindName("AStep") as TextBlock)?.Text,
                     DispatcherPriority.Background);
-                if (line != SampleSetup.ChoiceFacts.Words.Finishing) { saved += " step-was:" + line; }
+                if (line != SampleSetup.Options.Saving) { saved.Add("step-was:" + line); }
             }
-            if (whileSaving is not null && window is { } ui)
+            if (first && whileSaving is not null && window is { } ui)
             {
                 // a save can take seconds: meanwhile the person presses Cancel, or the window's thread ends, and the setup must see the save out
                 bool buttonsOn = false;
@@ -210,12 +220,21 @@ internal static class Program
                 if (point is "ready" or "done") { Dispatcher.CurrentDispatcher.InvokeShutdown(); return; }
                 throw new InvalidOperationException("made to fail at " + point);
             }
-            // the switch is looked at, and turned over, before anything else happens on the Ready screen, so an end of the session there comes after it
+            // the tick boxes are looked at, and turned over, before anything else happens on the Ready screen, so an end of the session there comes after it
             if (choice is not null && point == "ready" && Application.Current.Windows.OfType<SetupWindow>().FirstOrDefault() is { } ready)
             {
-                CheckBox box = (CheckBox)ready.FindName("ASwitch");
-                choiceShown = ((FrameworkElement)ready.FindName("AChoice")).Visibility == Visibility.Visible;
-                if (flip) { box.IsChecked = box.IsChecked != true; }   // the person turns it over before saying yes
+                StackPanel boxes = (StackPanel)ready.FindName("ATicks");
+                choiceShown = ((FrameworkElement)ready.FindName("AOptions")).Visibility == Visibility.Visible;
+                foreach (int n in ticks)   // the person turns it over before saying yes
+                {
+                    CheckBox box = (CheckBox)boxes.Children[n - 1];
+                    box.IsChecked = box.IsChecked != true;
+                }
+                if (privacy is not null)
+                {
+                    setup.PressPrivacy();
+                    _ = privacyAsked.Wait(TimeSpan.FromSeconds(30));
+                }
             }
             if (point == end)
             {
@@ -242,7 +261,11 @@ internal static class Program
             if (press && point == "ready") { setup.Press(SetupButton.Go); }   // the person says yes
             if (choice is not null && point == "done" && Application.Current.Windows.OfType<SetupWindow>().FirstOrDefault() is { } finished)
             {
-                told = ((FrameworkElement)finished.FindName("ANotSaved")).Visibility == Visibility.Visible;
+                if (((FrameworkElement)finished.FindName("ANotSaved")).Visibility == Visibility.Visible)
+                {
+                    told = ((TextBlock)finished.FindName("ANotSavedLine")).Text.Split('\n').Length;
+                }
+                addressShown = ((FrameworkElement)finished.FindName("APrivacyAddress")).Visibility == Visibility.Visible;
             }
             if ((refuseElevation || reads || choice is not null) && point == "done")
             {
@@ -293,6 +316,12 @@ internal static class Program
         };
         setup.OpenAsThePerson = target =>
         {
+            if (target == SampleSetup.Options.PrivacyPage)
+            {
+                privacyOpened = target;
+                privacyAsked.Set();
+                return new Sgc.Core.ShellStartResult(privacy == "refused" ? Sgc.Core.ShellStartOutcome.Refused : Sgc.Core.ShellStartOutcome.Started, "stand-in");
+            }
             opened = target;
             return new Sgc.Core.ShellStartResult(outcome, "stand-in");
         };
@@ -326,7 +355,11 @@ internal static class Program
             !cancelBeforeRollback ? string.Empty : " rollback-cancel " + (engine.RollbackCancelled?.ToString() ?? "none"),
             !closes ? string.Empty : " closes " + endCalls.ToString(CultureInfo.InvariantCulture) + (endCalls > 0 && !endedTheProgram ? " elsewhere" : string.Empty),
             open is null ? string.Empty : " stayed " + (stayed ?? "none"),
-            choice is null ? string.Empty : " choice " + (choiceShown ? "shown" : "hidden") + " read " + choiceReads.ToString(CultureInfo.InvariantCulture) + " saved " + saved + (told ? " told" : string.Empty) + during));
+            choice is null ? string.Empty : " choice " + (choiceShown ? "shown" : "hidden") + " read " + choiceReads.ToString(CultureInfo.InvariantCulture)
+                + " saved " + (saved.Count == 0 ? "none" : string.Join(",", saved))
+                + string.Concat(engine.Variables.Select(v => " set " + v.Key + "=" + v.Value))
+                + (told > 0 ? " told " + told.ToString(CultureInfo.InvariantCulture) : string.Empty) + during
+                + (privacy is null ? string.Empty : " privacy " + (privacyOpened ?? "none") + (addressShown ? " address-shown" : " address-hidden"))));
         lock (engine.Log) { foreach (string line in engine.Log) { Console.Error.WriteLine(line); } }
         return quit ? 0 : 3;
     }
@@ -411,10 +444,11 @@ internal static class Program
             }
             Shoot(facts, mode, SetupStep.Ready, SetupJob.Install, SetupRefusal.None, folder, "-open", [1, 1.5], w => ((Disclosure)w.FindName("AMore")).IsExpanded = true);
             more++;
-            if (facts.Choice is not null)
+            if (facts.Options is { } options)
             {
-                Shoot(facts, mode, SetupStep.Done, SetupJob.Install, SetupRefusal.None, folder, "-not-saved", [1, 1.5], w => w.SayNotSaved());
-                more++;
+                Shoot(facts, mode, SetupStep.Ready, SetupJob.Install, SetupRefusal.None, folder, "-options", [1, 1.5], w => ((Disclosure)w.FindName("AOptions")).IsExpanded = true);
+                Shoot(facts, mode, SetupStep.Done, SetupJob.Install, SetupRefusal.None, folder, "-not-saved", [1, 1.5], w => w.SayNotSaved([.. options.Choices.Select(c => c.NotSaved)]));
+                more += 2;
             }
             // what its button opens could not be opened, or had not opened when the setup stopped waiting: the window stays and says so (sgc-labs/PuddleJumper#183)
             Shoot(facts, mode, SetupStep.Done, SetupJob.Install, SetupRefusal.None, folder, "-not-opened", [1, 1.5], w => NotOpened(w, facts, facts.AppName, false));
@@ -437,7 +471,7 @@ internal static class Program
         {
             // the page after an install, an update or a repair says where the app is: the folder in the usual Program Files folder, as most PCs have it
             string installFolder = step == SetupStep.Done && job != SetupJob.Remove ? facts.InstallFolderIn(@"C:\Program Files\") : "";
-            if (facts.Choice is not null) { w.Offer(true); }
+            if (facts.Options is { } offered) { w.Offer([.. offered.Choices.Select(_ => true)]); }
             w.Present(SetupScreens.For(step, job, refusal, facts.Words, code, begun, programThere, installFolder, restartRequired));
             if (step == SetupStep.Working) { w.Progress(40); w.Step(facts.Words.Working[job].Line); }
             w.Show();

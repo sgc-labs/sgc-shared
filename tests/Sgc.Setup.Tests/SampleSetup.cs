@@ -65,7 +65,6 @@ internal static class SampleSetup
         WindowsTooOld = Page("Sample App needs a newer Windows", "Nothing was changed."),
         RemoveEarlier = Page("Remove the earlier Sample App first", "Then run this again.", primary: "Open installed apps"),
         Preparing = "Getting ready",
-        Finishing = "Finishing up",
         CancelButton = "Cancel",
         CloseButton = "Close",
         RemoveButton = "Remove Sample App…",
@@ -81,7 +80,7 @@ internal static class SampleSetup
     // a stand-in mark: the library holds no app's mark
     public static readonly SetupFacts Facts = new(App, () => new Viewbox { Child = new Ellipse { Width = 28, Height = 28, Stroke = Brushes.SteelBlue, StrokeThickness = 3 } }, Words, @"Sample App\SampleApp.exe");
 
-    // something the person may turn off before a first install (SetupChoice); no test reads or writes it under this PC's own names
+    // what the person may turn off or add before a first install (SetupOptions); no test reads or writes it under this PC's own names
     public static readonly SetupChoice Choice = new()
     {
         Label = "Check for news",
@@ -93,8 +92,32 @@ internal static class SampleSetup
         NotSaved = "Set Check for news in Settings.",
     };
 
-    // the same app, offering that choice
-    public static readonly SetupFacts ChoiceFacts = Facts with { Choice = Choice };
+    // a choice only the app's program can carry out, with words that say it all
+    public static readonly SetupChoice StartChoice = new()
+    {
+        Label = "Open Sample App at sign-in",
+        Key = @"Software\SGC Labs Tests\Sample App",
+        Value = "StartAtSignIn",
+        OnArguments = "--start=on",
+        OffArguments = "--start=off",
+        DoneByProgram = true,
+        NotSaved = "Set Open at sign-in in Settings.",
+    };
+
+    public static readonly SetupAddition Shortcut = new() { Label = "Add a desktop shortcut", Variable = "DesktopShortcut" };
+
+    public static readonly SetupOptions Options = new()
+    {
+        Button = "Options",
+        Saving = "Saving your choices",
+        Choices = [Choice, StartChoice],
+        Additions = [Shortcut],
+        PrivacyLabel = "Privacy policy",
+        PrivacyPage = "https://example.com/privacy",
+    };
+
+    // the same app, offering those
+    public static readonly SetupFacts OptionsFacts = Facts with { Options = Options };
 
     /// <summary>Every screen the window can show: each step of each job, and every refusal.</summary>
     public static IReadOnlyList<(SetupStep Step, SetupJob Job, SetupRefusal Refusal)> Screens { get; } = AllScreens();

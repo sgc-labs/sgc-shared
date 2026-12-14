@@ -120,6 +120,7 @@ public sealed partial class BrandTokenTests
         ["Focus"] = ["Window", "Card"],
         ["FocusOnHeader"] = ["Header"],
         ["HeaderMuted"] = ["Header", "HeaderHover", "HeaderPressed"],   // the edged button on the dark band (About, under the version)
+        ["OnAccent"] = ["Accent"],                       // the tick in a ticked box
         ["Paused"] = ["Window", "Card"],                 // the hero's shapes, and its ring while checking (on the card's edge, over the window)
         ["Warning"] = ["Window", "Card"],
         ["Problem"] = ["Window", "Card"],

@@ -26,7 +26,7 @@ using Sgc.Shell.Design;
 namespace Sgc.Setup.Tests;
 
 /// <summary>
-/// What the person may turn off before a job (<see cref="SetupChoice"/>): where it is kept, who it is saved as, and how the window shows it. The registry
+/// What the person may turn off or add before a first install (<see cref="SetupOptions"/>): where it is kept, who it is saved as, and how the window shows it. The registry
 /// written here is a key of the test's own, removed afterwards; when it is saved and when not is in Net48RunTests, on the framework the setup ships on.
 /// </summary>
 [Trait("Screen", "Size")]
@@ -218,6 +218,49 @@ public sealed class SetupChoiceTests : IDisposable
     public void TheSameArgumentsForOnAndOffAreRefusedAsTheSetupStarts() =>
         Assert.Throws<InvalidOperationException>(() => (SampleSetup.Choice with { OffArguments = SampleSetup.Choice.OnArguments }).Check());
 
+    // a choice the program carries out is never written by setup itself: the program is started as the person, and waited for until it says so
+    [Theory]
+    [InlineData(true, "--start=on")]
+    [InlineData(false, "--start=off")]
+    public void AChoiceTheProgramCarriesOutIsAlwaysSavedByTheProgram(bool on, string arguments)
+    {
+        SetupChoice choice = SampleSetup.StartChoice with { Key = _root + @"\Family\App" };
+        using RegistryKey own = Registry.CurrentUser.CreateSubKey(_root);
+        Assert.Null(PersonChoice.Stands(Registry.CurrentUser, choice));   // nothing is saved until the program says so
+        Assert.True(PersonChoice.Read(Registry.CurrentUser, choice));   // and it is offered ticked
+        List<string> started = [];
+        (bool saved, _) = PersonChoice.Save(choice, on, restartRequired: false, own, a =>
+        {
+            started.Add(a);
+            using RegistryKey made = Registry.CurrentUser.CreateSubKey(choice.Key);
+            made.SetValue(choice.Value, on ? 1 : 0, RegistryValueKind.DWord);
+            return new ShellStartResult(ShellStartOutcome.Started, "started as the person");
+        }, () => PersonChoice.Stands(Registry.CurrentUser, choice), TimeSpan.FromSeconds(30));
+        Assert.True(saved);
+        Assert.Equal([arguments], started);
+        Assert.Equal(on, PersonChoice.Stands(Registry.CurrentUser, choice));
+        Assert.Equal(on, PersonChoice.Read(Registry.CurrentUser, choice));
+    }
+
+    [Fact]
+    public void OptionsThatCannotBeShownAreRefusedAsTheSetupStarts()
+    {
+        SetupOptions good = SampleSetup.Options;
+        good.Check();
+        SetupOptions[] bad =
+        [
+            good with { Button = " " },
+            good with { Saving = "" },
+            good with { Choices = [], Additions = [] },
+            good with { Choices = [SampleSetup.Choice with { Label = "" }] },
+            good with { Additions = [SampleSetup.Shortcut with { Variable = "" }] },
+            good with { PrivacyLabel = "" },
+            good with { PrivacyPage = "" },
+            good with { PrivacyPage = "http://example.com/privacy" },
+        ];
+        Assert.All(bad, options => Assert.Throws<InvalidOperationException>(options.Check));
+    }
+
     [Fact]
     public void WhoIsSignedInIsTheAccountOfTheSessionOrUnknown()
     {
@@ -240,15 +283,18 @@ public sealed class SetupChoiceTests : IDisposable
 
     // ---- the window ----
 
-    private static SetupWindow Shown(SetupFacts facts, SetupStep step, SetupJob job, SetupRefusal refusal, bool? offer)
+    private static SetupWindow Shown(SetupFacts facts, SetupStep step, SetupJob job, SetupRefusal refusal, bool[]? offer, bool open = false)
     {
         SetupWindow w = new(facts);
         w.Offer(offer);
         w.Present(SetupScreens.For(step, job, refusal, facts.Words, 1603));
         Looks.ShowOutOfSight(w);
+        w.AOptions.IsExpanded = open;
         Looks.Settle(w);
         return w;
     }
+
+    private static SetupWindow Open(params bool[] offer) => Shown(SampleSetup.OptionsFacts, SetupStep.Ready, SetupJob.Install, SetupRefusal.None, offer, open: true);
 
     private static void Close(SetupWindow w)
     {
@@ -256,180 +302,215 @@ public sealed class SetupChoiceTests : IDisposable
         w.Close();
     }
 
+    private static CheckBox[] Boxes(SetupWindow w) => [.. w.ATicks.Children.OfType<CheckBox>()];
+
+    private static Rect On(SetupWindow w, FrameworkElement e) => e.TransformToAncestor(w).TransformBounds(new Rect(e.RenderSize));
+
     [Fact]
-    public void TheSwitchIsOnTheReadyPageOfAFirstInstallOnly() => Sta.Run(() =>
+    public void OptionsAreOnTheReadyPageOfAFirstInstallOnly() => Sta.Run(() =>
     {
         foreach ((SetupStep step, SetupJob job, SetupRefusal refusal) in SampleSetup.Screens)
         {
-            SetupWindow w = Shown(SampleSetup.ChoiceFacts, step, job, refusal, offer: true);
+            SetupWindow w = Shown(SampleSetup.OptionsFacts, step, job, refusal, [true, true]);
             try
             {
                 bool expected = step == SetupStep.Ready && job == SetupJob.Install;
-                Assert.True(w.AChoice.IsVisible == expected, $"{step} {job} {refusal}: the switch is {(expected ? "missing" : "shown")}");
+                Assert.True(w.AOptions.IsVisible == expected, $"{step} {job} {refusal}: Options is {(expected ? "missing" : "shown")}");
             }
             finally { Close(w); }
         }
     });
 
+    [Fact]
+    public void OptionsIsOneClosedLineAndOpeningItShowsTheTickBoxesAndThePrivacyPolicy() => Sta.Run(() =>
+    {
+        using IDisposable motion = MotionPreference.Force(still: true);
+        SetupWindow w = Shown(SampleSetup.OptionsFacts, SetupStep.Ready, SetupJob.Install, SetupRefusal.None, [true, true]);
+        try
+        {
+            Assert.False(w.AOptions.IsExpanded);
+            Assert.Equal(SampleSetup.Options.Button, w.AOptions.Header);
+            Assert.All(Boxes(w), box => Assert.False(box.IsVisible));
+            Assert.False(w.APrivacy.IsVisible);
+            Assert.Equal(1, w.AFooter.BorderThickness.Top);
+
+            w.AOptions.IsExpanded = true;
+            Looks.Settle(w);
+            Assert.All(Boxes(w), box => Assert.True(box.IsVisible && box.Focusable && box.IsTabStop));
+            Assert.True(w.APrivacy.IsVisible);
+            Assert.Equal(SampleSetup.Options.PrivacyLabel, w.APrivacy.Content);
+            Assert.False(w.APrivacyAddress.IsVisible);
+            // lined up on their left, one under another, under Options and above the buttons
+            Rect[] at = [.. Boxes(w).Select(box => On(w, box)), On(w, w.APrivacy)];
+            Assert.All(at, r => Assert.Equal(at[0].Left, r.Left, 1.0));
+            Assert.All(at.Zip(at.Skip(1)), pair => Assert.True(pair.First.Bottom <= pair.Second.Top + 0.5, $"{pair.First} is not above {pair.Second}"));
+            Assert.True(at[^1].Bottom <= On(w, w.APrimary).Top);
+            Assert.True(at[0].Top >= On(w, w.AOptions).Top);
+        }
+        finally { Close(w); }
+    });
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void TheSwitchStandsAsThePersonChoseAndIsNamedAndSaidWithItsLine(bool on) => Sta.Run(() =>
+    public void EachTickBoxStandsAsGivenAndIsNamedAndSaidWithItsLine(bool on) => Sta.Run(() =>
     {
-        SetupWindow w = Shown(SampleSetup.ChoiceFacts, SetupStep.Ready, SetupJob.Install, SetupRefusal.None, on);
+        SetupWindow w = Open(on, !on);
         try
         {
-            Assert.Equal(on, w.Choice);
-            Assert.Equal(on, w.ASwitch.IsChecked);
-            Assert.True(w.ASwitch.Focusable && w.ASwitch.IsTabStop);
-            Assert.Equal(SampleSetup.Choice.Label, w.AChoiceLabel.Text);
-            Assert.Equal(SampleSetup.Choice.Label, UIElementAutomationPeer.CreatePeerForElement(w.ASwitch).GetName());
-            Assert.Equal(SampleSetup.Choice.Line, w.AChoiceLine.Text);
-            // the last thing on the page, above the buttons, and its two lines start at the same place
-            Rect label = w.AChoiceLabel.TransformToAncestor(w).TransformBounds(new Rect(w.AChoiceLabel.RenderSize));
-            Rect line = w.AChoiceLine.TransformToAncestor(w).TransformBounds(new Rect(w.AChoiceLine.RenderSize));
-            Rect go = w.APrimary.TransformToAncestor(w).TransformBounds(new Rect(w.APrimary.RenderSize));
-            Rect more = w.AMore.TransformToAncestor(w).TransformBounds(new Rect(w.AMore.RenderSize));
-            Assert.Equal(label.Left, line.Left, 1.0);
-            Assert.True(label.Top >= more.Bottom && line.Bottom <= go.Top, $"the switch is not between the page's words {more} and the buttons {go}: {label}, {line}");
-            // all in view, so the switch and the buttons are one bar, with one line above it
-            Assert.Equal(0, w.AScroll.ScrollableHeight, 1.0);
-            Assert.Equal(new Thickness(1, 1, 1, 1).Top, w.AChoice.BorderThickness.Top);
-            Assert.Equal(new Thickness(0), w.AFooter.BorderThickness);
-            Assert.Equal(SampleSetup.Choice.Line, AutomationProperties.GetHelpText(w.ASwitch));
-            // the switch's words are heard with it and not found a second time beside it, and pointing at them finds the switch
+            CheckBox[] boxes = Boxes(w);
+            // the choices as they stand, then the addition, which is never ticked for the person
+            Assert.Equal([on, !on, false], boxes.Select(box => box.IsChecked == true));
+            Assert.Equal([on, !on], w.Picks!.Choices);
+            Assert.Equal([false], w.Picks.Additions);
+            (string Label, string Line)[] words = [(SampleSetup.Choice.Label, SampleSetup.Choice.Line), (SampleSetup.StartChoice.Label, ""), (SampleSetup.Shortcut.Label, "")];
             List<string> walked = SetupWindowTests.Walked(UIElementAutomationPeer.CreatePeerForElement(w));
-            _ = Assert.Single(walked, n => n == SampleSetup.Choice.Label);
-            Assert.DoesNotContain(SampleSetup.Choice.Line, walked);
-            Point middle = w.AChoiceLine.PointToScreen(new Point(w.AChoiceLine.ActualWidth / 2, w.AChoiceLine.ActualHeight / 2));
-            Assert.Same(UIElementAutomationPeer.CreatePeerForElement(w.ASwitch), UIElementAutomationPeer.CreatePeerForElement(w.AChoiceText).GetPeerFromPoint(middle));
-            w.ASwitch.IsChecked = !on;
-            Assert.Equal(!on, w.Choice);
+            foreach ((CheckBox box, (string label, string line)) in boxes.Zip(words))
+            {
+                AutomationPeer peer = UIElementAutomationPeer.CreatePeerForElement(box);
+                Assert.Equal(label, peer.GetName());
+                Assert.Equal(line, AutomationProperties.GetHelpText(box));
+                // the words are heard with the box and not found a second time beside it, and pointing at them finds the box
+                _ = Assert.Single(walked, n => n == label);
+                if (line.Length > 0) { Assert.DoesNotContain(line, walked); }
+                SaidByStatement heard = Assert.IsType<SaidByStatement>(box.Content);
+                Point middle = heard.PointToScreen(new Point(heard.ActualWidth / 2, heard.ActualHeight / 2));
+                Assert.Same(peer, UIElementAutomationPeer.CreatePeerForElement(heard).GetPeerFromPoint(middle));
+            }
+            boxes[0].IsChecked = !on;
+            boxes[2].IsChecked = true;
+            Assert.Equal([!on, !on], w.Picks.Choices);
+            Assert.Equal([true], w.Picks.Additions);
         }
         finally { Close(w); }
     });
 
     [Theory]
-    [InlineData(false, true)]   // an app that offers no choice
+    [InlineData(false, true)]   // an app that offers nothing
     [InlineData(true, false)]   // a choice Windows will not tell
     public void NothingIsOfferedWithoutAChoiceToShow(bool appHasOne, bool known) => Sta.Run(() =>
     {
-        SetupWindow w = Shown(appHasOne ? SampleSetup.ChoiceFacts : SampleSetup.Facts, SetupStep.Ready, SetupJob.Install, SetupRefusal.None, known ? true : null);
+        SetupWindow w = Shown(appHasOne ? SampleSetup.OptionsFacts : SampleSetup.Facts, SetupStep.Ready, SetupJob.Install, SetupRefusal.None, known ? [true, true] : null);
         try
         {
-            Assert.False(w.AChoice.IsVisible);
-            Assert.Null(w.Choice);
-            Assert.Equal(1, w.AFooter.BorderThickness.Top);
+            Assert.False(w.AOptions.IsVisible);
+            Assert.Null(w.Picks);
         }
         finally { Close(w); }
     });
 
-    // the line for a choice that could not be saved: on the last page only, and heard with its statement
+    [Fact]
+    public void ThePrivacyLinkSaysItWasPressedAndCanShowTheAddress() => Sta.Run(() =>
+    {
+        SetupWindow w = Open(true, true);
+        try
+        {
+            int pressed = 0;
+            w.PrivacyPressed += () => pressed++;
+            w.APrivacy.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Equal(1, pressed);
+            w.PrivacyOpening(true);
+            Assert.False(w.APrivacy.IsEnabled);
+            w.PrivacyOpening(false);
+            Assert.True(w.APrivacy.IsEnabled);
+            w.ShowPrivacyAddress();
+            Looks.Settle(w);
+            Assert.True(w.APrivacyAddress.IsVisible);
+            Assert.Equal(SampleSetup.Options.PrivacyPage, w.APrivacyAddress.Text);
+        }
+        finally { Close(w); }
+    });
+
+    // the lines for choices that could not be saved: on the last page only, and heard with its statement
     [Fact]
     public void WhereToSetItIsSaidOnTheLastPageOnlyWhenItCouldNotBeSaved() => Sta.Run(() =>
     {
-        SetupWindow w = Shown(SampleSetup.ChoiceFacts, SetupStep.Done, SetupJob.Install, SetupRefusal.None, offer: true);
+        SetupWindow w = Shown(SampleSetup.OptionsFacts, SetupStep.Done, SetupJob.Install, SetupRefusal.None, [true, true]);
         try
         {
             Assert.False(w.ANotSaved.IsVisible);
-            w.SayNotSaved();
+            w.SayNotSaved([SampleSetup.Choice.NotSaved, SampleSetup.StartChoice.NotSaved]);
             Looks.Settle(w);
             Assert.True(w.ANotSaved.IsVisible);
-            Assert.False(w.AChoice.IsVisible);
-            Assert.Equal(SampleSetup.Choice.NotSaved, w.ANotSavedLine.Text);
-            Assert.Contains(SampleSetup.Choice.NotSaved, UIElementAutomationPeer.CreatePeerForElement(w.AHero).GetName(), StringComparison.Ordinal);
-            // heard there only, and pointing at the line finds the statement
-            Assert.DoesNotContain(SampleSetup.Choice.NotSaved, SetupWindowTests.Walked(UIElementAutomationPeer.CreatePeerForElement(w)));
+            Assert.False(w.AOptions.IsVisible);
+            Assert.Equal(SampleSetup.Choice.NotSaved + Environment.NewLine + SampleSetup.StartChoice.NotSaved, w.ANotSavedLine.Text);
+            string heard = UIElementAutomationPeer.CreatePeerForElement(w.AHero).GetName();
+            Assert.Contains(SampleSetup.Choice.NotSaved, heard, StringComparison.Ordinal);
+            Assert.Contains(SampleSetup.StartChoice.NotSaved, heard, StringComparison.Ordinal);
+            // heard there only, and pointing at the lines finds the statement
+            Assert.DoesNotContain(w.ANotSavedLine.Text, SetupWindowTests.Walked(UIElementAutomationPeer.CreatePeerForElement(w)));
             Point middle = w.ANotSavedLine.PointToScreen(new Point(w.ANotSavedLine.ActualWidth / 2, w.ANotSavedLine.ActualHeight / 2));
             Assert.Same(UIElementAutomationPeer.CreatePeerForElement(w.AHero), UIElementAutomationPeer.CreatePeerForElement(w.ANotSaved).GetPeerFromPoint(middle));
 
             // and on the page that asks for a restart, the other way the last page can look
-            w.Present(SetupScreens.For(SetupStep.Done, SetupJob.Install, SetupRefusal.None, SampleSetup.ChoiceFacts.Words, 3010, restartRequired: true));
+            w.Present(SetupScreens.For(SetupStep.Done, SetupJob.Install, SetupRefusal.None, SampleSetup.OptionsFacts.Words, 3010, restartRequired: true));
             Looks.Settle(w);
             Assert.True(w.ANotSaved.IsVisible);
         }
         finally { Close(w); }
     });
 
-    [Fact]
-    public void AtTheLargestTextTheSwitchAndItsLineFitTheWindowsWidthAndTheFooterStaysInView() => Sta.Run(() =>
+    // the largest text, on a screen with room and on a short one: nothing is cut off at the side, the buttons stay in view, and each thing under Options can be
+    // scrolled to with room for its focus ring
+    [Theory]
+    [InlineData(2000)]
+    [InlineData(520)]
+    public void AtTheLargestTextEveryOptionCanBeReachedAndTheButtonsStayInView(int height) => Sta.Run(() =>
     {
+        using IDisposable motion = MotionPreference.Force(still: true);
         using IDisposable text = TextScale.Force(225);
-        SetupWindow w = Shown(SampleSetup.ChoiceFacts, SetupStep.Ready, SetupJob.Install, SetupRefusal.None, offer: true);
+        using IDisposable screen = ScrollAccess.UseWorkArea(_ => new Rect(-10000, -10000, 1200, height));
+        SetupWindow w = Open(true, true);
         try
         {
+            if (height < 1000) { Assert.True(w.AScroll.ViewportHeight >= 120, $"the page has only {w.AScroll.ViewportHeight} to be read in"); }
             Size client = Looks.ClientSize(w);
-            foreach (FrameworkElement e in new FrameworkElement[] { w.ASwitch, w.AChoiceLine })
+            Rect go = On(w, w.APrimary);
+            Assert.True(go.Bottom <= client.Height, $"the button is below the window: {go} in {client}");
+            foreach (FrameworkElement e in Boxes(w).Append<FrameworkElement>(w.APrivacy))
             {
-                Rect box = e.TransformToAncestor(w).TransformBounds(new Rect(e.RenderSize));
-                Assert.True(box.Left >= 0 && box.Right <= client.Width, $"{e.Name} is cut off at the side: {box} in {client}");
-                Assert.True(e.ActualHeight > 0);
+                _ = e.Focus();
+                e.BringIntoView();
+                Looks.Settle(w);
+                Rect box = e.TransformToAncestor(w.AScroll).TransformBounds(new Rect(e.RenderSize));
+                Assert.True(box.Left >= 0 && box.Right <= client.Width, $"cut off at the side: {box} in {client}");
+                Assert.True(box.Bottom > 0 && box.Top < w.AScroll.ViewportHeight, $"cannot be scrolled to: {box}");
             }
-            Rect go = w.APrimary.TransformToAncestor(w).TransformBounds(new Rect(w.APrimary.RenderSize));
-            Assert.True(go.Bottom <= client.Height, $"the button is below the window: {go} in {client}");
-        }
-        finally { Close(w); }
-    });
-
-    // a short screen with the largest text: the switch scrolls with the page, so the page keeps its room and the buttons their own line
-    [Fact]
-    public void OnAShortScreenTheSwitchScrollsWithThePageAndTheButtonsStayInView() => Sta.Run(() =>
-    {
-        using IDisposable text = TextScale.Force(225);
-        using IDisposable screen = ScrollAccess.UseWorkArea(_ => new Rect(-10000, -10000, 1200, 520));
-        SetupWindow w = Shown(SampleSetup.ChoiceFacts, SetupStep.Ready, SetupJob.Install, SetupRefusal.None, offer: true);
-        try
-        {
-            Assert.True(w.AScroll.ScrollableHeight > 1, "nothing to scroll: the screen is not short enough for this test");
-            Assert.True(w.AScroll.ViewportHeight >= 120, $"the page has only {w.AScroll.ViewportHeight} to be read in");
-            Assert.Equal(1, w.AFooter.BorderThickness.Top);
-            // a part of the page here, with no surface of its own to stop short of the scroll bar
-            Assert.Same(Brushes.Transparent, w.AChoice.Background);
-            Assert.Same(Brushes.Transparent, w.AChoice.BorderBrush);
-            Size client = Looks.ClientSize(w);
-            Rect go = w.APrimary.TransformToAncestor(w).TransformBounds(new Rect(w.APrimary.RenderSize));
-            Assert.True(go.Bottom <= client.Height, $"the button is below the window: {go} in {client}");
-
-            _ = w.ASwitch.Focus();
-            w.ASwitch.BringIntoView();
-            Looks.Settle(w);
-            Rect box = w.ASwitch.TransformToAncestor(w.AScroll).TransformBounds(new Rect(w.ASwitch.RenderSize));
-            Assert.True(box.Bottom > 0 && box.Top < w.AScroll.ViewportHeight, $"the switch cannot be scrolled to: {box}");
-
-            // at the very end of the page there is room under the switch for its focus ring, which is drawn outside it
             w.AScroll.ScrollToEnd();
             Looks.Settle(w);
-            box = w.ASwitch.TransformToAncestor(w.AScroll).TransformBounds(new Rect(w.ASwitch.RenderSize));
-            Assert.True(box.Bottom + RingReach <= w.AScroll.ViewportHeight + 0.5, $"the switch's focus ring is cut off: {box} in {w.AScroll.ViewportHeight}");
+            Rect last = w.APrivacy.TransformToAncestor(w.AScroll).TransformBounds(new Rect(w.APrivacy.RenderSize));
+            Assert.True(last.Bottom + RingReach <= w.AScroll.ViewportHeight + 0.5, $"the last focus ring is cut off: {last} in {w.AScroll.ViewportHeight}");
         }
         finally { Close(w); }
     });
 
     private const double RingReach = 4;   // Brand.Style.FocusVisual's margin
 
-    // a switch that is on is found on, not seen switching itself on (section 9.2)
+    // a box that is ticked is found ticked, not seen ticking itself (section 9.2)
     [Fact]
-    public void ASwitchThatIsOnIsDrawnSoAndIsNotSeenSlidingThere() => Sta.Run(() =>
+    public void ABoxThatIsTickedIsDrawnSoAndIsNotSeenFillingThere() => Sta.Run(() =>
     {
         using IDisposable motion = MotionPreference.Force(still: false);
         List<DependencyObject> moved = [];
-        SetupWindow w = Shown(SampleSetup.ChoiceFacts, SetupStep.Checking, SetupJob.Install, SetupRefusal.None, offer: null);
+        SetupWindow w = Shown(SampleSetup.OptionsFacts, SetupStep.Checking, SetupJob.Install, SetupRefusal.None, offer: null);
         try
         {
             BrandMotion.Started = (target, _, _) => moved.Add(target);
-            w.Offer(true);
-            w.Present(SetupScreens.For(SetupStep.Ready, SetupJob.Install, SetupRefusal.None, SampleSetup.ChoiceFacts.Words, 0));
+            w.Offer([true, true]);
+            w.Present(SetupScreens.For(SetupStep.Ready, SetupJob.Install, SetupRefusal.None, SampleSetup.OptionsFacts.Words, 0));
             Looks.Settle(w);
-            FrameworkElement knob = (FrameworkElement)w.ASwitch.Template.FindName("AKnob", w.ASwitch);
-            FrameworkElement track = (FrameworkElement)w.ASwitch.Template.FindName("ATrackOn", w.ASwitch);
-            Assert.DoesNotContain(track, moved);
-            Assert.DoesNotContain(knob.RenderTransform, moved);
-            Assert.Equal(1, track.Opacity);
-            Assert.Equal(19, Assert.IsType<TranslateTransform>(knob.RenderTransform).X);
+            w.AOptions.IsExpanded = true;
+            Looks.Settle(w);
+            CheckBox box = Boxes(w)[0];
+            FrameworkElement filled = (FrameworkElement)box.Template.FindName("ABoxOn", box);
+            Assert.DoesNotContain(filled, moved);
+            Assert.Equal(1, filled.Opacity);
+            Assert.Equal(Visibility.Visible, ((FrameworkElement)box.Template.FindName("ATick", box)).Visibility);
 
-            // and it still moves for the person who switches it
-            w.ASwitch.IsChecked = false;
-            Assert.Contains(track, moved);
+            // and it still changes in view for the person who unticks it
+            box.IsChecked = false;
+            Assert.Contains(filled, moved);
+            Assert.Equal(Visibility.Collapsed, ((FrameworkElement)box.Template.FindName("ATick", box)).Visibility);
         }
         finally
         {

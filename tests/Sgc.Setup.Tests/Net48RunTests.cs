@@ -245,32 +245,38 @@ public sealed class Net48RunTests
     }
 
     /// <summary>
-    /// What the person may turn off before a first install (<see cref="SetupChoice"/>): its Ready page shows their choice as it is; an update, a repair and a
-    /// removal neither read nor show it. It is saved only when they changed it and the job ended well. A quiet or passive run has no page, so it neither reads nor saves it: a silent
-    /// install changes nothing. When Windows will not say what they chose, nothing is offered and nothing is saved. Run with a stand-in for the choice.
+    /// What the person may turn off or add before a first install (<see cref="SetupOptions"/>): its Ready page shows their choices as they are; an update, a repair
+    /// and a removal neither read nor show them. A choice is saved when they changed it, or the program carries it out and it stands ticked, and the job ended
+    /// well. An addition is a bundle variable, set before the plan only when ticked. A quiet or passive run has no page, so it reads, saves and adds nothing: a
+    /// silent install changes nothing. When Windows will not say what they chose, nothing is offered. Run with a stand-in for the choices.
     /// </summary>
     [Theory]
-    [InlineData("Install Full new --choice on --press", "shown read 1 saved none")]
-    [InlineData("Install Full new --choice on --flip --press", "shown read 1 saved off")]
-    [InlineData("Install Full new --choice off --flip --press", "shown read 1 saved on")]
-    [InlineData("Install Full older --choice off --flip --press", "hidden read 0 saved none")]
-    [InlineData("Install Full installed --choice off --flip --press", "hidden read 0 saved none")]
-    [InlineData("Repair Full installed --choice off --flip --press", "hidden read 0 saved none")]
-    [InlineData("Install Full new --choice unknown --flip --press", "hidden read 1 saved none")]
-    [InlineData("Uninstall Full installed --choice off --flip --press", "hidden read 0 saved none")]
-    [InlineData("Install Full new --choice on --flip --press --job-ends failed", "shown read 1 saved none")]
-    [InlineData("Install Full new --choice on --flip --press --job-ends cancelled", "shown read 1 saved none")]
-    [InlineData("Install Full new --choice on --flip --press --refuse-elevation", "shown read 1 saved none")]
-    [InlineData("Install Full new --choice on --flip --end ready", "shown read 1 saved none")]
+    [InlineData("Install Full new --choice on --press", "shown read 2 saved StartAtSignIn=on")]
+    [InlineData("Install Full new --choice on --tick 1 --press", "shown read 2 saved CheckForNews=off,StartAtSignIn=on")]
+    [InlineData("Install Full new --choice off --tick 1 --press", "shown read 2 saved CheckForNews=on,StartAtSignIn=on")]
+    [InlineData("Install Full new --choice off --press", "shown read 2 saved StartAtSignIn=on")]
+    [InlineData("Install Full new --choice on --tick 2 --press", "shown read 2 saved StartAtSignIn=off")]
+    [InlineData("Install Full new --choice on --tick 3 --press", "shown read 2 saved StartAtSignIn=on set DesktopShortcut=1")]
+    [InlineData("Install Full older --choice off --tick 3 --press", "hidden read 0 saved none")]
+    [InlineData("Install Full installed --choice off --tick 3 --press", "hidden read 0 saved none")]
+    [InlineData("Repair Full installed --choice off --tick 3 --press", "hidden read 0 saved none")]
+    [InlineData("Install Full new --choice unknown --tick 3 --press", "hidden read 1 saved none")]
+    [InlineData("Uninstall Full installed --choice off --tick 1 --press", "hidden read 0 saved none")]
+    [InlineData("Install Full new --choice on --tick 1 --press --job-ends failed", "shown read 2 saved none")]
+    [InlineData("Install Full new --choice on --tick 1 --press --job-ends cancelled", "shown read 2 saved none")]
+    [InlineData("Install Full new --choice on --tick 1 --press --refuse-elevation", "shown read 2 saved none")]
+    [InlineData("Install Full new --choice on --tick 1 --end ready", "shown read 2 saved none")]
     [InlineData("Install None new --choice off", "hidden read 0 saved none")]
     [InlineData("Install Passive new --choice off", "hidden read 0 saved none")]
     [InlineData("Repair Passive installed --choice on", "hidden read 0 saved none")]
     [InlineData("Uninstall None installed --choice off", "hidden read 0 saved none")]
-    [InlineData("Install Full new --choice on --flip --press --save-fails", "shown read 1 saved off told")]
-    [InlineData("Install Full new --choice on --press --save-fails", "shown read 1 saved none")]
-    [InlineData("Install Full new --choice on --flip --press --while-saving cancel", "shown read 1 saved off waited")]
-    [InlineData("Install Full new --choice on --flip --press --while-saving window-ends", "shown read 1 saved off waited")]
-    public async Task WhatThePersonMayTurnOffIsShownAsItStandsAndSavedOnlyWhenTheyChangedIt(string how, string choice)
+    [InlineData("Install Full new --choice on --tick 1 --press --save-fails", "shown read 2 saved CheckForNews=off,StartAtSignIn=on told 2")]
+    [InlineData("Install Full new --choice on --press --save-fails", "shown read 2 saved StartAtSignIn=on told 1")]
+    [InlineData("Install Full new --choice on --tick 1 --press --while-saving cancel", "shown read 2 saved CheckForNews=off,StartAtSignIn=on waited")]
+    [InlineData("Install Full new --choice on --tick 1 --press --while-saving window-ends", "shown read 2 saved CheckForNews=off,StartAtSignIn=on waited")]
+    [InlineData("Install Full new --choice on --privacy started --press", "shown read 2 saved StartAtSignIn=on privacy https://example.com/privacy address-hidden")]
+    [InlineData("Install Full new --choice on --privacy refused --press", "shown read 2 saved StartAtSignIn=on privacy https://example.com/privacy address-shown")]
+    public async Task WhatThePersonMayTurnOffOrAddIsShownAsItStandsAndActedOnOnlyOnAFirstInstall(string how, string choice)
     {
         (int code, string output, string errors) = await Run(TimeSpan.FromMinutes(2), ["--setup", .. how.Split(' ')]);
         Assert.True(code == 0, $"the setup did not quit ({code}): {output}{errors}");
