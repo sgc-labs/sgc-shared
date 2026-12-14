@@ -33,10 +33,15 @@ function Get-LifecycleCommittedConfig([string]$Root, [string]$Commit) {
     }
     if ($config.PSObject.Properties.Name -contains 'sharing' -and $null -ne $config.sharing) {
         # the sharing phase is judged on all of these: a part left out would let it pass on less than it says
-        foreach ($k in @('block', 'processPattern', 'rules', 'endTitle', 'doneTitle', 'expect', 'supportLog')) {
+        foreach ($k in @('block', 'processPattern', 'rules', 'endTitle', 'doneTitle', 'expect', 'supportLog', 'services', 'prove')) {
             $v = $config.sharing.PSObject.Properties[$k]
             if ($null -eq $v -or $null -eq $v.Value -or -not @(@($v.Value) | Where-Object { [string]$_ -ne '' }).Count) { return "sharing in docs/audit/lifecycle.json at $Commit has no $k" }
         }
+        # the proof that sharing really works (sgc-labs/sgc-shared#115): what of the app's window says so, and how long it may take
+        foreach ($k in @('status', 'ready', 'seconds')) {
+            if (-not (Test-HasValue $config.sharing.prove $k) -or [string]$config.sharing.prove.$k -eq '') { return "sharing.prove in docs/audit/lifecycle.json at $Commit has no $k" }
+        }
+        if ([string]$config.sharing.prove.seconds -notmatch '^[1-9]\d{1,3}$') { return "sharing.prove.seconds in docs/audit/lifecycle.json at $Commit is not a number of seconds from 10 to 9999" }
         # the log the helper writes, looked for after sharing is set up and after the removal (sgc-labs/sgc-shared#103): a full
         # path inside what the app owns, so a removal that leaves it can never pass the clean check either
         $log = [string]$config.sharing.supportLog
@@ -135,9 +140,13 @@ function Get-LifecyclePlan($Config) {
     }
     if (Test-HasValue $Config 'sharing') {
         # sharing set up as a person sets it up (its buttons in the app), then the app removed from Windows' Apps list: nothing of
-        # what sharing put on the PC may stay (sgc-labs/PuddleJumper#140). Only with the sharing program blocked from the internet.
+        # what sharing put on the PC may stay (sgc-labs/PuddleJumper#140). It is set up only with the sharing program blocked from
+        # the internet. Then, only after the VM's network is proven to let that program out through Cloudflare WARP and no other way,
+        # it is let out and the app must show that it is sharing (sgc-labs/sgc-shared#115).
         & $add 'F' 'install-quiet' 'install' 'quiet-install' '' 'installed'
+        & $add 'F' 'prove-network' 'uninstall' 'prove-network' '' 'network-proved'
         & $add 'F' 'set-up-sharing' 'uninstall' 'set-up-sharing' '' 'shared'
+        & $add 'F' 'prove-sharing' 'uninstall' 'prove-sharing' '' 'sharing-proved'
         & $add 'F' 'remove-apps' 'uninstall' 'window-apps' 'removeFromApps' 'clean'
     }
     if (Test-LifecycleOpenBefore $Config) {
@@ -400,6 +409,79 @@ function Read-LifecycleJson([string]$Path) {
     try { return (Get-Content -LiteralPath $Path -Raw -Encoding UTF8 | ConvertFrom-Json) } catch { return $null }
 }
 
+# What is wrong with the tries of a network proof (the proof program at the sharing program's own path, "ruled", and a copy no rule
+# names, "free"; tools/lifecycle/Lifecycle-Sharing.ps1), one sentence each; nothing when they show that the program reaches the
+# internet through Cloudflare WARP and no other way. A try that is not there is a problem, never a pass. The VM runs this before it
+# lets sharing out, and the judge runs it again over the same tries.
+function Get-LifecycleKillSwitchProblem($Tries) {
+    # judged as the judge reads them from the file: the VM still holds them as dictionaries, whose keys are not properties
+    $Tries = ConvertTo-Json -InputObject $Tries -Depth 4 | ConvertFrom-Json
+    $t = @{}
+    $why = @()
+    foreach ($label in @('warpOn-ruled-tcp', 'warpOn-ruled-udp', 'warpOn-ruled-tcp-bound', 'warpOn-ruled-udp-bound', 'warpOff-ruled-tcp', 'warpOff-ruled-udp', 'warpOff-free-tcp', 'warpOff-free-udp', 'warpOnAgain-ruled-tcp')) {
+        if (-not (Test-HasValue $Tries $label)) { $why += "the proof has no try $label"; continue }
+        $x = $Tries.$label
+        $t[$label] = [pscustomobject]@{
+            result = [string]$(if (Test-HasValue $x 'result') { $x.result })
+            warp = [string]$(if (Test-HasValue $x 'warp') { $x.warp })
+            seen = [string]$(if (Test-HasValue $x 'seen') { $x.seen })
+        }
+    }
+    if ($why.Count) { return $why }
+    # no way out past WARP: with WARP disconnected, and bound to the internet adapter with it connected
+    foreach ($label in @('warpOff-ruled-tcp', 'warpOff-ruled-udp', 'warpOn-ruled-tcp-bound', 'warpOn-ruled-udp-bound')) {
+        if ($t[$label].result -eq 'ok') { $why += "the program at the sharing path reached the internet past WARP ($label)" }
+        elseif ($t[$label].result -notin @('blocked', 'timeout')) { $why += "no clear block at the sharing path ($label gave $($t[$label].result))" }
+    }
+    # a block only means something where the internet answers without it
+    $home4 = $t['warpOff-free-tcp']
+    if ($home4.result -ne 'ok' -or $home4.warp -ne 'off') { $why += "with WARP disconnected the free copy did not reach the internet without WARP ($($home4.result) warp=$($home4.warp)): the TCP block proves nothing" }
+    if ($t['warpOff-free-udp'].result -ne 'ok') { $why += "with WARP disconnected the free copy did not reach the internet over UDP ($($t['warpOff-free-udp'].result)): the UDP block proves nothing" }
+    # and the way through WARP works
+    foreach ($label in @('warpOn-ruled-tcp', 'warpOnAgain-ruled-tcp')) {
+        if ($t[$label].result -ne 'ok' -or $t[$label].warp -notin @('on', 'plus')) { $why += "with WARP connected the program at the sharing path did not reach the internet through WARP ($label gave $($t[$label].result) warp=$($t[$label].warp))" }
+    }
+    if (-not $t['warpOn-ruled-tcp'].seen -or -not $home4.seen) { $why += 'the address the internet saw was not compared' }
+    elseif ($t['warpOn-ruled-tcp'].seen -eq $home4.seen) { $why += 'the address seen through WARP is the same as without it' }
+    if ($t['warpOn-ruled-udp'].result -eq 'ok' -and $t['warpOn-ruled-udp'].seen -eq $home4.seen) { $why += 'over UDP the address seen through WARP is the one without it' }
+    return $why
+}
+
+# What is wrong with the proof that sharing works, from the files the VM and the runner left (sgc-labs/sgc-shared#115), or ''. Every
+# check of the block and of WARP while sharing was let out must have passed, the app must have shown it was sharing (sharing.prove)
+# between two of them with its service running, and afterwards the block must be on again. Anything missing is a fail.
+function Get-SharingProofProblem($Step, $Act, $Config, [string]$VmDir, [string]$Vm) {
+    if ((Test-HasValue $Act 'error') -and [string]$Act.error) { return [string]$Act.error }
+    if (-not (Test-HasValue $Act 'ok') -or $Act.ok -ne $true) { return 'sharing was not let out' }
+    $guards = @{}
+    foreach ($f in @(Get-ChildItem -LiteralPath $VmDir -File -Filter "$($Step.Id).guard-*.json" -ErrorAction SilentlyContinue | Sort-Object Name)) {
+        $g = Read-LifecycleJson $f.FullName
+        if ($null -eq $g -or $f.Name -notmatch '\.guard-(\d+)\.json$') { return "$($f.Name) cannot be read" }
+        $n = [int]$Matches[1]
+        if ([string]$g.computer -ne $Vm) { return "the block was checked on $($g.computer), not $Vm" }
+        if ($g.ok -ne $true) { return ('the block and WARP were not in place at a check: ' + ((@($(if (Test-HasValue $g 'failures') { $g.failures }))) -join '; ')) }
+        $guards[$n] = $g
+    }
+    if (-not $guards.Count) { return 'the block and WARP were never checked while sharing was let out' }
+    $said = ''
+    $shared = $false
+    foreach ($f in @(Get-ChildItem -LiteralPath $VmDir -File -Filter "$($Step.Id).status-*.json" -ErrorAction SilentlyContinue | Sort-Object Name)) {
+        $s = Read-LifecycleJson $f.FullName
+        if ($null -eq $s -or $f.Name -notmatch '\.status-(\d+)\.json$') { return "$($f.Name) cannot be read" }
+        $n = [int]$Matches[1]
+        if ([string]$s.computer -ne $Vm) { return "the app's status was read on $($s.computer), not $Vm" }
+        if (-not $guards.ContainsKey($n)) { return "the app's status was read without a check of the block ($($f.Name))" }
+        $said = [string]$s.status
+        if ($said -match [string]$Config.sharing.prove.ready -and $guards[$n].servicesRunning -eq $true -and [int]$guards[$n].sharingProcesses -ge 1 -and $guards.ContainsKey($n + 1)) { $shared = $true }
+    }
+    if (-not $shared) { return "the app never showed that it was sharing, with the block checked before and after, within $($Config.sharing.prove.seconds) s$(if ($said) { ": it last said '$said'" })" }
+    $off = Read-LifecycleJson (Join-Path $VmDir "$($Step.Id).off.json")
+    if ($null -eq $off) { return 'sharing was not turned off again afterwards' }
+    if ([string]$off.computer -ne $Vm) { return "sharing was turned off on $($off.computer), not $Vm" }
+    if ($off.ok -ne $true -or -not (Test-HasValue $off 'blockOn') -or $off.blockOn -ne $true) { return ('the block was not put back: ' + ((@($(if (Test-HasValue $off 'errors') { $off.errors }))) -join '; ')) }
+    return ''
+}
+
 function Get-BundleEntry($State, $Config) {
     return @(@($State.appsEntries) | Where-Object { $null -ne $_ -and [string]$_.name -eq [string]$Config.displayName -and $_.bundle -eq $true -and $_.systemComponent -ne $true })
 }
@@ -463,7 +545,7 @@ function Get-LifecycleStepResult($Step, $Run, $Config, [string]$VmDir, [string]$
         if ([string]$act.computer -ne $Vm) { return (& $fail "ran on $($act.computer), not $Vm") }
     }
     $state = $null
-    if ($Step.Expect -notin @('hash', 'started', 'running')) {
+    if ($Step.Expect -notin @('hash', 'started', 'running', 'network-proved', 'sharing-proved')) {
         $state = Read-LifecycleJson (Join-Path $VmDir "$($Step.Id).state.json")
         if ($null -eq $state) { return (& $fail 'no state was taken after it') }
         if ([string]$state.computer -ne $Vm) { return (& $fail "state taken on $($state.computer), not $Vm") }
@@ -479,7 +561,7 @@ function Get-LifecycleStepResult($Step, $Run, $Config, [string]$VmDir, [string]$
         if ([string]$dmg.computer -ne $Vm) { return (& $fail "the damage was done on $($dmg.computer), not $Vm") }
         if ($dmg.removed -ne $true) { return (& $fail "the app's program could not be removed before the repair$(if ((Test-HasValue $dmg 'error') -and [string]$dmg.error) { ": $($dmg.error)" })") }
     }
-    if ($null -ne $act -and $Step.Action -notin @('hash', 'start-app', 'previous-open', 'set-up-sharing', 'open-app')) {
+    if ($null -ne $act -and $Step.Action -notin @('hash', 'start-app', 'previous-open', 'set-up-sharing', 'open-app', 'prove-network', 'prove-sharing')) {
         if ((Test-HasValue $act 'error') -and [string]$act.error) { return (& $fail ([string]$act.error)) }
         if ($act.timedOut -eq $true) {
             # the last page or message the window showed, when it stopped on one no rule presses
@@ -544,6 +626,19 @@ function Get-LifecycleStepResult($Step, $Run, $Config, [string]$VmDir, [string]$
             if ($missing.Count) { return (& $fail ('after setting up sharing there was no ' + ($missing -join '; no '))) }
             # the log the helper wrote while setting up sharing, nothing planted: without it the removal's check of it proves nothing
             if (-not (Test-HasValue $state 'supportLog') -or $state.supportLog -ne $true) { return (& $fail "after setting up sharing there was no support log at $($Config.sharing.supportLog), so its removal is not tested") }
+        }
+        'network-proved' {
+            # before sharing is ever let out: the program it is can reach the internet through WARP and no other way
+            if ((Test-HasValue $act 'error') -and [string]$act.error) { return (& $fail ([string]$act.error)) }
+            if (-not (Test-HasValue $act 'program') -or [string]$act.program -ne [string]$Config.sharing.block) { return (& $fail "the network was not proved for $($Config.sharing.block)") }
+            if (-not (Test-HasValue $act 'tries')) { return (& $fail 'the proof made no tries') }
+            $why = @(Get-LifecycleKillSwitchProblem $act.tries)
+            if ($why.Count) { return (& $fail ($why -join '; ')) }
+            if (-not (Test-HasValue $act 'ok') -or $act.ok -ne $true -or -not (Test-HasValue $act 'blockPutBack') -or $act.blockPutBack -ne $true) { return (& $fail 'the proof did not end with the block on again') }
+        }
+        'sharing-proved' {
+            $why = Get-SharingProofProblem $Step $act $Config $VmDir $Vm
+            if ($why) { return (& $fail $why) }
         }
         'started' {
             if ($act.alive -ne $true) { return (& $fail "the app was not running $($act.seconds) s after it was started (exit code $($act.exitCode))") }
@@ -753,4 +848,4 @@ function Test-LifecycleRecord([string]$RecordPath, [string]$Root) {
     return $problems.ToArray()
 }
 
-Export-ModuleMember -Function Get-LifecyclePlan, Test-LifecycleOpenBefore, Test-LifecycleOtherSession, Find-LifecycleInUseLine, Find-LifecycleProgramOp, Get-OpenTimingProblem, Get-LifecycleStepRules,Get-LifecycleStepResult, Get-LifecycleOutcome, Write-LifecycleManifest, New-LifecycleRecord, Test-LifecycleRecord, Get-LifecycleCommittedConfig, Get-LifecycleCommittedFile, ConvertTo-LifecycleVersion, Get-LifecycleSha256
+Export-ModuleMember -Function Get-LifecycleKillSwitchProblem, Get-LifecyclePlan,Test-LifecycleOpenBefore, Test-LifecycleOtherSession, Find-LifecycleInUseLine, Find-LifecycleProgramOp, Get-OpenTimingProblem, Get-LifecycleStepRules,Get-LifecycleStepResult, Get-LifecycleOutcome, Write-LifecycleManifest, New-LifecycleRecord, Test-LifecycleRecord, Get-LifecycleCommittedConfig, Get-LifecycleCommittedFile, ConvertTo-LifecycleVersion, Get-LifecycleSha256

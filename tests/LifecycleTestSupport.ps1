@@ -46,9 +46,28 @@ function New-LifecycleTestConfigText([switch]$Previous, [switch]$PreviousOpen, [
             endTitle = ': (Done|It did not finish)$'; doneTitle = ': Done$'; close = 'AClose'
             expect = @('service=^TestShare$', 'firewall=^Test App sharing$'); services = @('TestShare')
             supportLog = 'C:\Program Files\Test App\current\support\support.log'
+            prove = [ordered]@{ status = 'AStatus'; ready = '^(Ready to share|Helping )'; seconds = 720 }
         }
     }
     return (($c | ConvertTo-Json -Depth 6) + "`n")
+}
+
+# The tries of a network proof that passes (lifecycle/Lifecycle-Sharing.ps1 makes them in the VM): through WARP the program at the
+# sharing path is seen at WARP's address; past WARP it is blocked, while a copy no rule names gets out.
+function New-LifecycleTestTries {
+    $try = { param($result, $warp, $seen) [ordered]@{ time = '2026-01-01T00:19:00.0000000+00:00'; result = $result; code = ''; warp = $warp; seen = $seen; attempts = 1 } }
+    return [ordered]@{
+        'warpOn-ruled-tcp' = (& $try 'ok' 'on' 'through-warp')
+        'warpOn-ruled-udp' = (& $try 'ok' '?' 'through-warp')
+        'warpOn-ruled-tcp-bound' = (& $try 'blocked' '?' '')
+        'warpOn-ruled-udp-bound' = (& $try 'timeout' '?' '')
+        'warpOn-free-tcp-bound' = (& $try 'ok' 'off' 'no-warp')
+        'warpOff-ruled-tcp' = (& $try 'blocked' '?' '')
+        'warpOff-ruled-udp' = (& $try 'timeout' '?' '')
+        'warpOff-free-tcp' = (& $try 'ok' 'off' 'no-warp')
+        'warpOff-free-udp' = (& $try 'ok' '?' 'no-warp')
+        'warpOnAgain-ruled-tcp' = (& $try 'ok' 'plus' 'through-warp')
+    }
 }
 
 # Writes <ReportsDir>\<Stamp>-lifecycle\ as the runner would after a run of every step in every VM, then the record with
@@ -61,7 +80,12 @@ function New-LifecycleTestConfigText([switch]$Previous, [switch]$PreviousOpen, [
 # (the previous release was not running after it was opened), 'nothingleft' (opening it left nothing in the profile), 'unguarded'
 # (no firewall rule was seen to block the sharing program, so it was not set up), 'failedsetup' (the app's window said setting up
 # sharing did not finish), 'noservice' (sharing was said to be set up but its service is not there); with sharing, 'nolog' (the
-# support log is not there), 'logleft' (it is), 'lognotlooked' (the state does not say). For the phases with the app
+# support log is not there), 'logleft' (it is), 'lognotlooked' (the state does not say). On the network proof, 'pastwarp' (the
+# sharing program got out with WARP disconnected), 'noproof' (the VM could not make it), 'otherprogram' (it was made for another
+# path), 'blocknotback' (the block was not left on). On the sharing proof, 'notletout' (sharing was not let out), 'guardfailed'
+# (a check of the block failed), 'noguards', 'neverready' (the app never said it was sharing), 'nostatus', 'noservicerunning',
+# 'noprocess', 'nocheckafter' (no check of the block after the app said it was sharing), 'nooff' (sharing was not seen to be
+# turned off), 'leftopen' (the block was not put back after it). For the phases with the app
 # open: on an opening, 'notopen' (the app was not running after it), 'noother' (no second copy ran in session 0); on the job after
 # it, 'stillopen' (the copy opened before it is still running), 'otherstillopen' (the second copy is), 'restart' (it ended with 3010), 'inuse' (its Windows Installer log
 # says a file was in use), 'scheduled' (its log says a restart was scheduled), 'nolog' (it left no Windows Installer log),
@@ -159,6 +183,32 @@ function New-LifecycleTestEvidence {
                     } else { $act.error = 'sharing was not set up: no firewall rule was seen to block the sharing program first'; $act.pressed = @() }
                     if ($how -eq 'noservice') { $state.items = @($state.items | Where-Object { $_.kind -ne 'service' }) }
                 }
+                if ($st.Action -eq 'prove-network') {
+                    $tries = New-LifecycleTestTries
+                    if ($how -eq 'pastwarp') { $tries['warpOff-ruled-tcp'].result = 'ok'; $tries['warpOff-ruled-tcp'].seen = 'no-warp' }
+                    $act = [ordered]@{ computer = $vm; step = $st.Id; action = 'prove-network'; program = [string]$config.sharing.block; tries = $tries; error = $null; ok = $true; blockPutBack = $true; probeLeft = $false }
+                    if ($how -eq 'noproof') { $act.ok = $false; $act.error = 'WARP did not connect'; $act.Remove('tries') }
+                    if ($how -eq 'otherprogram') { $act.program = 'C:\ProgramData\Test App\other.exe' }
+                    if ($how -eq 'blocknotback') { $act.blockPutBack = $false }
+                }
+                if ($st.Action -eq 'prove-sharing') {
+                    $act = [ordered]@{ computer = $vm; step = $st.Id; action = 'prove-sharing'; ok = ($how -ne 'notletout'); error = $(if ($how -eq 'notletout') { 'the block could not be taken off' } else { $null }) }
+                    if ($how -ne 'notletout') {
+                        $checks = @(1, 2)
+                        if ($how -eq 'noguards') { $checks = @() }
+                        if ($how -eq 'nocheckafter') { $checks = @(1) }
+                        foreach ($n in $checks) {
+                            $bad = $how -eq 'guardfailed' -and $n -eq 2
+                            & $save (Join-Path $vd ('{0}.guard-{1:D3}.json' -f $st.Id, $n)) ([ordered]@{ computer = $vm; number = $n; ok = -not $bad; failures = @($(if ($bad) { 'WARP is not connected' })); servicesRunning = ($how -ne 'noservicerunning'); sharingProcesses = $(if ($how -eq 'noprocess') { 0 } else { 1 }) })
+                        }
+                        if ($how -notin @('nostatus', 'noguards')) {
+                            & $save (Join-Path $vd "$($st.Id).status-001.json") ([ordered]@{ computer = $vm; number = 1; window = 'Test App'; status = $(if ($how -eq 'neverready') { 'Starting up' } else { 'Ready to share' }) })
+                        }
+                        if ($how -ne 'nooff') {
+                            & $save (Join-Path $vd "$($st.Id).off.json") ([ordered]@{ computer = $vm; ok = ($how -ne 'leftopen'); errors = @($(if ($how -eq 'leftopen') { 'the block rule could not be turned on' })); sharingStopped = $true; blockOn = ($how -ne 'leftopen') })
+                        }
+                    }
+                }
                 if ($st.Action -eq 'previous-open') { $act = [ordered]@{ computer = $vm; step = $st.Id; action = 'previous-open'; alive = ($how -ne 'unopened'); seconds = 20; processes = @('TestApp(42)') } }
                 if ($st.Action -eq 'open-app') {
                     # the app left running for the job after it, and with app.otherSession a second copy in session 0
@@ -235,7 +285,7 @@ function New-LifecycleTestEvidence {
                 & $save (Join-Path $vd "$($st.Id).run.json") $act
                 if ($how -ne 'noburnlog') { [IO.File]::WriteAllText((Join-Path $vd "$($st.Id).log"), (($burnLog -join "`r`n") + "`r`n"), $utf8) }
             }
-            if ($st.Expect -notin @('hash', 'started', 'running')) { & $save (Join-Path $vd "$($st.Id).state.json") $state }
+            if ($st.Expect -notin @('hash', 'started', 'running', 'network-proved', 'sharing-proved')) { & $save (Join-Path $vd "$($st.Id).state.json") $state }
         }
     }
     return (New-LifecycleRecord $dir)

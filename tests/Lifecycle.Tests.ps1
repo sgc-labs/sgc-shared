@@ -651,54 +651,123 @@ try {
         $repo = Join-Path $base 'sharing'
         $commit = New-LifecycleTestRepo $repo -Sharing
         $setup = New-TestInstaller $repo 'TestAppSetup.exe' 'the tested installer'
-        It 'installs quietly, sets up sharing by the app''s buttons and removes the app from the Apps list' {
+        It 'installs quietly, proves the network, sets up sharing by the app''s buttons, proves it shares and removes the app' {
             $cfg = (New-LifecycleTestConfigText -Sharing) | ConvertFrom-Json
-            (@(Get-LifecyclePlan $cfg | Select-Object -Skip 11 | ForEach-Object { "$($_.Id):$($_.Expect)" }) -join ' ') | Should Be '12-install-quiet:installed 13-set-up-sharing:shared 14-remove-apps:clean'
-            (@(Get-LifecycleStepRules $cfg (@(Get-LifecyclePlan $cfg)[12])) -join ' ') | Should Be 'AAction=^Set up ASetUp=^Set up$'
+            (@(Get-LifecyclePlan $cfg | Select-Object -Skip 11 | ForEach-Object { "$($_.Id):$($_.Expect)" }) -join ' ') | Should Be '12-install-quiet:installed 13-prove-network:network-proved 14-set-up-sharing:shared 15-prove-sharing:sharing-proved 16-remove-apps:clean'
+            (@(Get-LifecycleStepRules $cfg (@(Get-LifecyclePlan $cfg)[13])) -join ' ') | Should Be 'AAction=^Set up ASetUp=^Set up$'
         }
         It 'passes when sharing was set up behind the block and nothing of it stays after the removal' {
             $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup)
             "$($rec.verdict) $($rec.uninstall)" | Should Be 'PASS pass'
         }
         It 'fails when no firewall rule was seen to block the sharing program' {
-            $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break @{ '13-set-up-sharing' = 'unguarded' })
+            $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break @{ '14-set-up-sharing' = 'unguarded' })
             $rec.verdict | Should Be 'FAIL'
-            (Get-Step $rec 'VM11' '13-set-up-sharing').why | Should Be 'no firewall rule blocked the sharing program C:\ProgramData\Test App\share.exe from the internet, so sharing was not set up'
+            (Get-Step $rec 'VM11' '14-set-up-sharing').why | Should Be 'no firewall rule blocked the sharing program C:\ProgramData\Test App\share.exe from the internet, so sharing was not set up'
         }
         It 'fails when the app''s window said setting up sharing did not finish' {
-            $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break @{ '13-set-up-sharing' = 'failedsetup' })
-            (Get-Step $rec 'VM11' '13-set-up-sharing').why | Should Be 'setting up sharing did not finish: the app''s window said ''Test App: It did not finish'''
+            $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break @{ '14-set-up-sharing' = 'failedsetup' })
+            (Get-Step $rec 'VM11' '14-set-up-sharing').why | Should Be 'setting up sharing did not finish: the app''s window said ''Test App: It did not finish'''
         }
         It 'fails when what sharing puts on the PC is not there, so its removal is not tested' {
-            $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break @{ '13-set-up-sharing' = 'noservice' })
-            (Get-Step $rec 'VM11' '13-set-up-sharing').why | Should Be 'after setting up sharing there was no service ^TestShare$'
+            $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break @{ '14-set-up-sharing' = 'noservice' })
+            (Get-Step $rec 'VM11' '14-set-up-sharing').why | Should Be 'after setting up sharing there was no service ^TestShare$'
         }
         It 'fails when the removal leaves the sharing program''s service' {
-            $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break @{ '14-remove-apps' = 'leftover' })
+            $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break @{ '16-remove-apps' = 'leftover' })
             "$($rec.verdict) $($rec.uninstall)" | Should Be 'FAIL fail'
         }
         It 'fails when the helper wrote no support log while sharing was set up, so its removal is not tested (sgc-labs/sgc-shared#103)' {
-            $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break @{ '13-set-up-sharing' = 'nolog' })
+            $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break @{ '14-set-up-sharing' = 'nolog' })
             "$($rec.verdict) $($rec.uninstall)" | Should Be 'FAIL fail'
-            (Get-Step $rec 'VM11' '13-set-up-sharing').why | Should Be 'after setting up sharing there was no support log at C:\Program Files\Test App\current\support\support.log, so its removal is not tested'
+            (Get-Step $rec 'VM11' '14-set-up-sharing').why | Should Be 'after setting up sharing there was no support log at C:\Program Files\Test App\current\support\support.log, so its removal is not tested'
         }
         It 'fails when the state after setting up sharing does not say whether the support log is there' {
-            $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break @{ '13-set-up-sharing' = 'lognotlooked' })
-            (Get-Step $rec 'VM11' '13-set-up-sharing').why | Should Be 'after setting up sharing there was no support log at C:\Program Files\Test App\current\support\support.log, so its removal is not tested'
+            $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break @{ '14-set-up-sharing' = 'lognotlooked' })
+            (Get-Step $rec 'VM11' '14-set-up-sharing').why | Should Be 'after setting up sharing there was no support log at C:\Program Files\Test App\current\support\support.log, so its removal is not tested'
         }
         It 'fails when the removal leaves the support log' {
-            $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break @{ '14-remove-apps' = 'logleft' })
+            $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break @{ '16-remove-apps' = 'logleft' })
             "$($rec.verdict) $($rec.uninstall)" | Should Be 'FAIL fail'
-            (Get-Step $rec 'VM11' '14-remove-apps').why | Should Be 'left behind: the support log at C:\Program Files\Test App\current\support\support.log'
+            (Get-Step $rec 'VM11' '16-remove-apps').why | Should Be 'left behind: the support log at C:\Program Files\Test App\current\support\support.log'
         }
         It 'fails when the support log was not looked for after the removal' {
-            $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break @{ '14-remove-apps' = 'lognotlooked' })
+            $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break @{ '16-remove-apps' = 'lognotlooked' })
             "$($rec.verdict) $($rec.uninstall)" | Should Be 'FAIL fail'
-            (Get-Step $rec 'VM11' '14-remove-apps').why | Should Be 'the support log at C:\Program Files\Test App\current\support\support.log was not looked for after the removal'
+            (Get-Step $rec 'VM11' '16-remove-apps').why | Should Be 'the support log at C:\Program Files\Test App\current\support\support.log was not looked for after the removal'
         }
         It 'judges the support log only on the sharing phase''s removal' {
             $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break @{ '06-remove-window' = 'lognotlooked' })
             "$($rec.verdict) $($rec.uninstall)" | Should Be 'PASS pass'
+        }
+        It 'fails when the sharing program could reach the internet past WARP (sgc-labs/sgc-shared#115)' {
+            $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break @{ '13-prove-network' = 'pastwarp' })
+            "$($rec.verdict) $($rec.uninstall)" | Should Be 'FAIL fail'
+            (Get-Step $rec 'VM11' '13-prove-network').why | Should Be 'the program at the sharing path reached the internet past WARP (warpOff-ruled-tcp)'
+        }
+        It 'fails when the network proof was not made, not finished or not of the sharing program' {
+            foreach ($case in @(
+                    @('noproof', '^WARP did not connect$'), @('missing', '^not run$'), @('otherprogram', '^the network was not proved for C:\\ProgramData\\Test App\\share\.exe$'),
+                    @('blocknotback', '^the proof did not end with the block on again$'))) {
+                $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break @{ '13-prove-network' = $case[0] })
+                $rec.verdict | Should Be 'FAIL'
+                (Get-Step $rec 'VM11' '13-prove-network').why | Should Match $case[1]
+            }
+        }
+        It 'fails when sharing was not shown to work, however it fell short' {
+            foreach ($case in @(
+                    @('missing', '^not run$'),
+                    @('notletout', '^the block could not be taken off$'),
+                    @('guardfailed', '^the block and WARP were not in place at a check: WARP is not connected$'),
+                    @('noguards', '^the block and WARP were never checked while sharing was let out$'),
+                    @('neverready', '^the app never showed that it was sharing, with the block checked before and after, within 720 s: it last said ''Starting up''$'),
+                    @('nostatus', '^the app never showed that it was sharing, with the block checked before and after, within 720 s$'),
+                    @('noservicerunning', '^the app never showed that it was sharing'),
+                    @('noprocess', '^the app never showed that it was sharing'),
+                    @('nocheckafter', '^the app never showed that it was sharing'),
+                    @('nooff', '^sharing was not turned off again afterwards$'),
+                    @('leftopen', '^the block was not put back: the block rule could not be turned on$'))) {
+                $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break @{ '15-prove-sharing' = $case[0] })
+                "$($case[0]) $($rec.verdict) $($rec.uninstall)" | Should Be "$($case[0]) FAIL fail"
+                (Get-Step $rec 'VM11' '15-prove-sharing').why | Should Match $case[1]
+            }
+        }
+        It 'passes a network proof only when every try says the program goes through WARP or nowhere' {
+            $judge = { param($change) $t = New-LifecycleTestTries; & $change $t; @(Get-LifecycleKillSwitchProblem ([pscustomobject]$t)).Count }
+            (& $judge { param($t) }) | Should Be 0
+            (& $judge { param($t) $t.Remove('warpOff-ruled-udp') }) | Should Be 1
+            foreach ($label in @('warpOff-ruled-tcp', 'warpOff-ruled-udp', 'warpOn-ruled-tcp-bound', 'warpOn-ruled-udp-bound')) {
+                (& $judge { param($t) $t[$label].result = 'ok' }) | Should Be 1
+                (& $judge { param($t) $t[$label].result = 'error' }) | Should Be 1
+            }
+            (& $judge { param($t) $t['warpOff-free-tcp'].result = 'timeout' }) | Should Be 1
+            (& $judge { param($t) $t['warpOff-free-tcp'].warp = 'on' }) | Should Be 1
+            (& $judge { param($t) $t['warpOff-free-udp'].result = 'timeout' }) | Should Be 1
+            (& $judge { param($t) $t['warpOn-ruled-tcp'].warp = 'off' }) | Should Be 1
+            (& $judge { param($t) $t['warpOnAgain-ruled-tcp'].result = 'blocked' }) | Should Be 1
+            (& $judge { param($t) $t['warpOn-ruled-tcp'].seen = 'no-warp' }) | Should Be 1
+            (& $judge { param($t) $t['warpOn-ruled-tcp'].seen = '' }) | Should Be 1
+            (& $judge { param($t) $t['warpOn-ruled-udp'].seen = 'no-warp' }) | Should Be 1
+        }
+        It 'refuses a sharing config that does not say how sharing is proved' {
+            $bad = Join-Path $base 'sharing-prove'
+            [void](New-LifecycleTestRepo $bad -Sharing)
+            $file = Join-Path $bad 'docs\audit\lifecycle.json'
+            $good = Get-Content -LiteralPath $file -Raw
+            $try = {
+                param([scriptblock]$change)
+                $c = $good | ConvertFrom-Json
+                & $change $c.sharing
+                [IO.File]::WriteAllText($file, ($c | ConvertTo-Json -Depth 6))
+                & git -C $bad commit -q -a -m "fix: $([guid]::NewGuid())" 2>$null
+                Get-LifecycleCommittedConfig $bad (@(& git -C $bad rev-parse HEAD)[0].Trim())
+            }
+            (& $try { param($s) $s.PSObject.Properties.Remove('prove') }) | Should Match 'sharing in docs/audit/lifecycle\.json at [0-9a-f]+ has no prove'
+            (& $try { param($s) $s.PSObject.Properties.Remove('services') }) | Should Match 'sharing in docs/audit/lifecycle\.json at [0-9a-f]+ has no services'
+            foreach ($k in @('status', 'ready', 'seconds')) {
+                (& $try { param($s) $s.prove.PSObject.Properties.Remove($k) }) | Should Match "sharing\.prove in docs/audit/lifecycle\.json at [0-9a-f]+ has no $k"
+            }
+            (& $try { param($s) $s.prove.seconds = 'soon' }) | Should Match 'sharing\.prove\.seconds .* is not a number of seconds'
         }
         It 'refuses a sharing config that leaves out what it is judged on' {
             $bad = Join-Path $base 'sharing-bad'
@@ -883,6 +952,25 @@ try {
             $fn | Should Not BeNullOrEmpty
             $sb = [scriptblock]::Create($fn.Extent.Text + "`nConvertTo-Packed '{12345678-9ABC-DEF0-1234-56789ABCDEF0}'")
             (& $sb) | Should Be '87654321CBA90FED21436587A9CBED0F'
+        }
+        $sharing = Join-Path (Split-Path -Parent $module) 'lifecycle\Lifecycle-Sharing.ps1'
+        $shareAst = [Management.Automation.Language.Parser]::ParseFile($sharing, [ref]$tokens, [ref]$errs)
+        It 'parses the sharing proof script' {
+            @($errs).Count | Should Be 0
+        }
+        It 'hides every address the sharing proof would otherwise write, and leaves times alone' {
+            $fn = $shareAst.Find({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Hide-Address' }, $true)
+            $fn | Should Not BeNullOrEmpty
+            $sb = [scriptblock]::Create("param(`$t)`n" + $fn.Extent.Text + "`nHide-Address `$t")
+            foreach ($a in @('203.0.113.7', '192.168.1.20', '2001:db8:0:0:0:0:0:1', '2001:db8::1', 'fe80::1c2d:3e4f')) {
+                (& $sb "from $a port 443") | Should Be 'from [address] port 443'
+            }
+            (& $sb 'at 12:34:56 it connected') | Should Be 'at 12:34:56 it connected'
+        }
+        It 'compiles the proof program the sharing proof runs' {
+            $csc = Join-Path $env:SystemRoot 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+            $o = @(& $csc /nologo /target:exe "/out:$(Join-Path $base 'probe.exe')" (Join-Path (Split-Path -Parent $module) 'lifecycle\Probe.cs') 2>&1)
+            "$LASTEXITCODE $($o -join ' ')".Trim() | Should Be '0'
         }
     }
 

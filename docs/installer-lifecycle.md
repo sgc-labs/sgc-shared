@@ -46,7 +46,7 @@ Committed in each app that ships an installer (`"installer": true` in `docs/audi
 | `app.otherSession` | `true`: before each of those jobs a second copy is also opened as SYSTEM, in session 0 (needs `app.openBefore`). This is another session, not a second signed-in person; an app that allows one copy per PC may close it at once, and then the opening fails |
 | `owns` | everything the app may put on a PC, all of which must be gone after a removal: `paths` (files and folders), `userPaths` (under each user profile), `registry`, `userRegistry` (under each user's hive), `runValuePattern` (Run values), `namePattern` (services, scheduled tasks, firewall rules, event sources, QoS policies, Apps entries), `processPathPattern` (running programs, matched against each one's path and its process name, so it must match both), `packageCachePattern` (the Package Cache), `upgradeCodes` (the MSI's Windows Installer upgrade codes) |
 | `previous` | the last public release, when there is one: `version`, `kind` (`msi` or `exe`), `url` (https), `sha256`, `upgradeCode`, `session` (`sys` or `user`); and, when the previous release leaves things in a person's profile once it is opened that the update must remove, `open` (what the person opens, such as its Start menu shortcut), `openSeconds` (default 20) and `userPaths` (those things, under the profile); and `userPathsKeptByQuiet` (`true` or `false`, default `false`; `true` needs `open` and `userPaths`): a quiet update, run as SYSTEM or an administrator, leaves `userPaths` in the profile by design, because only the setup window run as the person removes the previous release's per-user copy (`docs/decisions.md`, sgc-labs/PuddleJumper#141). A quiet update may then leave any of those paths; an update with the window must still remove them |
-| `sharing` | when the app sets up a sharing program of its own (phase F): `block` (that program's path; a firewall rule must block it before sharing is set up), `processPattern` (the app's process names), `rules` (the app's buttons that set sharing up, as in `window`), `endTitle` (a regular expression matching the title of the app's window once setting up ends, done or not), `doneTitle` (the part of it that means done), `close` (the AutomationId of the button that closes that window), `expect` (what setting up must have put on the PC, as `<kind>=<regex>`, such as `service=^MySharing$`), `services` (the sharing program's services, stopped and deleted when a phase starts clean), `supportLog` (the full path of the log the app's elevated helper writes while setting sharing up, inside one of `owns.paths`, such as `C:\Program Files\MyApp\current\support\support.log`) |
+| `sharing` | when the app sets up a sharing program of its own (phase F): `block` (that program's path; a firewall rule must block it before sharing is set up), `processPattern` (the app's process names), `rules` (the app's buttons that set sharing up, as in `window`), `endTitle` (a regular expression matching the title of the app's window once setting up ends, done or not), `doneTitle` (the part of it that means done), `close` (the AutomationId of the button that closes that window), `expect` (what setting up must have put on the PC, as `<kind>=<regex>`, such as `service=^MySharing$`), `services` (the sharing program's services, stopped and deleted when a phase starts clean), `prove` (how sharing is shown to work: `status`, the AutomationId of the text in the app's window that says what sharing is doing; `ready`, a regular expression its words match once the app is sharing; `seconds`, how long that may take, 10 to 9999), `supportLog` (the full path of the log the app's elevated helper writes while setting sharing up, inside one of `owns.paths`, such as `C:\Program Files\MyApp\current\support\support.log`) |
 | `windowSeconds`, `quietSeconds` | how long a window job and a quiet job may take (defaults 180 and 300) |
 
 ## What it does
@@ -61,7 +61,7 @@ failure, and anything of `previous.userPaths` in a profile) is removed first, re
 | C | install quietly; remove quietly (the Apps entry's own command with `/quiet`) |
 | D | install the previous release; open it as the signed-in person, then close it (only with `previous.open`); update it with the window; remove quietly (only with `previous`) |
 | E | install the previous release; update it quietly; remove from Windows' Apps list (only with `previous`) |
-| F | install quietly; set up sharing as a person does, by the app's own buttons (`sharing.rules`) in the signed-in person's session; remove from Windows' Apps list (only with `sharing`) |
+| F | install quietly; prove the VM's network; set up sharing as a person does, by the app's own buttons (`sharing.rules`) in the signed-in person's session; prove that it shares; remove from Windows' Apps list (only with `sharing`) |
 | G | install quietly; open the app, then repair with the window; open it, then repair quietly; open it, then remove from Windows' Apps list (only with `app.openBefore`) |
 | H | install the previous release; open it (by `previous.open` when set, otherwise `app.program`), then update with the window; open the app, then remove quietly (only with `app.openBefore` and `previous`) |
 | I | install the previous release; open it, then update quietly; open the app, then remove with the window (only with `app.openBefore` and `previous`) |
@@ -75,6 +75,31 @@ Sharing is set up only once the VM has checked, as SYSTEM and just before, that 
 the step does nothing and fails. The test VMs keep such a rule of their own (matched by program, not name, so it never
 counts as something the app left). Sharing is never left on: the step ends the app's processes, and every phase starts with
 `sharing.services` stopped and deleted.
+
+### Sharing is proved to work, through Cloudflare WARP only
+
+A sharing program that is installed and set up may still share nothing, so phase F lets it out once and looks
+(sgc-labs/sgc-shared#115). Nothing from a test VM may reach the internet from this PC's own address, so it is let out only
+through Cloudflare WARP, and only after the VM has shown that WARP is the only way out:
+
+1. The runner gives the VM a second network adapter on Hyper-V's "Default Switch" (`SgcLifecycle Internet`). It takes it
+   away as soon as the sharing proof ends, and also when the run stops part way.
+2. **The network proof** (`13-prove-network`). The VM installs Cloudflare WARP when it has none (from Cloudflare's own
+   address, only with Cloudflare's valid signature), connects it, and adds two firewall rules that block the program at
+   `sharing.block` on every adapter but WARP's and loopback. A small program compiled from `tools/lifecycle/Probe.cs` is put
+   at that very path, a second copy elsewhere where no rule names it, and both try the internet over TCP and UDP with WARP
+   connected, disconnected and connected again. The proof holds only when the program at the sharing path gets out through
+   WARP and is stopped every other way, while the copy gets out without WARP (so a block is a block, not a dead network).
+   A try that was not made is a failure. The VM's own block on all of the program's traffic is back on when the step ends.
+3. Sharing is set up as before, behind that block.
+4. **The sharing proof** (`15-prove-sharing`), refused unless the network proof passed in this run. The VM turns its own
+   all-traffic block off (the two WARP rules stay) and restarts `sharing.services`. Then, again and again: WARP, the rules
+   and the firewall are checked; the app's window is read in the signed-in person's session, with a picture. It passes once
+   `sharing.prove.status` says words matching `sharing.prove.ready`, with every service of `sharing.services` running and a
+   process of the sharing program there, and the next check of the block still passes. A check that fails stops sharing at
+   once. However it ends, sharing is turned off, the block goes back on, and a WARP the run installed is removed.
+
+No IP address is written to the evidence. The two proofs count under `uninstall` in the record, whose format is unchanged.
 
 Before each repair (when `app.program` is set) the app is damaged: its processes are ended and `app.program` is deleted,
 so the repair has something to put back. A repair done with the app open (phase G) is not damaged: the open app is what it
@@ -97,6 +122,12 @@ from a VM). A step passes only when:
   title then matched `sharing.doneTitle`, everything in `sharing.expect` is there, and so is the file `sharing.supportLog`,
   written by the app's helper (otherwise the removal of them would go untested; the VM only looks for the log and never
   makes one);
+- after the network proof: it was made for the program at `sharing.block`, every try is there, the program reached the
+  internet through WARP and no other way, the address the internet saw through WARP was not the one without it, and the VM's
+  block was on again. The gate judges the tries itself, with the same function the VM ran before it let sharing out;
+- after the sharing proof: every check of WARP and the block while sharing was let out passed, the app said it was sharing
+  between two of them with its services running, and afterwards sharing was off and the block on again. A step that did not
+  run, was refused or left anything unread fails; there is no skipping it;
 - after a removal: nothing in `owns` is left; after the removal in phase F, also the file `sharing.supportLog` was looked
   for and is gone (sgc-labs/sgc-shared#103);
 - after an opening: it read no error, and the app was running in that session `app.startSeconds` later (with
@@ -160,6 +191,8 @@ installer behaves; only a run in the VMs does. In particular, until an app's run
   window (the go-on line, then exit 0 and `restart: None`), but only with this app and its MSI's own closing step, and
   Microsoft Learn says a restart will be required after IDIGNORE, so whether a run ends with 0 or with 3010 is known only
   from each run. Any other Restart Manager line about held files or a reboot fails the job until it is looked at;
+- the sharing proof itself: it needs Cloudflare's download and WARP to connect from this PC's network, and the Tor Project's
+  servers to answer the app. When they do not, the step fails, however good the installer is, and the run is made again;
 - in a major upgrade, that the open app is closed before its files are touched: in the kept quiet update of 10 Dec 2026
   (sgc-labs/PuddleJumper#139) Windows Installer removed the previous release (`RemoveExistingProducts`), its program
   included, before the MSI's closing step ran and found the app still running. The job still ended with 0 and no copy was
@@ -186,6 +219,10 @@ lets UAC elevate without a prompt (the window steps are driven by UI Automation,
 desktop) and pauses the VM's reboot task; it keeps both settings as found and puts them back at the end, even after a
 failure (it warns when the VM has no such reboot task). It leaves the app removed. Hyper-V checkpoints are not used (they
 need elevation on the test PC): the run cleans the VM itself, before each phase and at the end.
+
+For phase F the runner also changes the VM's network adapters from this PC, so each VM in `test-vms.json` names its Hyper-V
+VM (`vmName`) and the account that runs the test must be in Hyper-V Administrators. The run does not start without both.
+While the adapter is there the whole VM has the internet; only the sharing program is held to WARP.
 
 One run at a time in a VM: a run makes `lifecycle.lock` in the VM's drop share and leaves out a VM that already has one
 (the record then fails that VM). A run that was killed leaves its lock; remove it by hand once no run is going.

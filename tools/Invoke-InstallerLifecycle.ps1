@@ -16,9 +16,12 @@ installer must install comes from the version file committed at that commit. In 
   C  install quietly; remove quietly (the Apps entry's own command, /quiet)
   D  install the last public release; update it with the window; remove quietly                  (when lifecycle.json has previous)
   E  install the last public release; update it quietly; remove from Windows' Apps list           (when lifecycle.json has previous)
-  F  install quietly; set up sharing with the app's own buttons, only once a firewall rule is seen to block the sharing program
-     from the internet; remove from Windows' Apps list: nothing sharing put on the PC may stay, and the support log the app's
-     helper wrote (sharing.supportLog), there after setting up, must be gone                       (when lifecycle.json has sharing)
+  F  install quietly; give the VM the internet and prove that the sharing program can only reach it through Cloudflare WARP;
+     set up sharing with the app's own buttons, only once a firewall rule is seen to block the sharing program from the
+     internet; let it out through WARP and see the app say it is sharing (sharing.prove), checking WARP and the block all the
+     while, then turn it off and take the internet away again; remove from Windows' Apps list: nothing sharing put on the PC may
+     stay, and the support log the app's helper wrote (sharing.supportLog), there after setting up, must be gone
+                                                                                                  (when lifecycle.json has sharing)
   G  install quietly; open the app, repair with the window; open it, repair quietly; open it, remove from Windows' Apps list
                                                                                                (when lifecycle.json has app.openBefore)
   H  install the last public release; open it, update with the window; open the app, remove quietly
@@ -133,6 +136,14 @@ foreach ($n in $configured + $Vm) { if (-not @($table | Where-Object { $_.name -
 $toRun = @($configured | Where-Object { -not $Vm.Count -or $Vm -contains $_ })
 if (-not $toRun.Count) { Stop-Run 'No VM to run: -Vm names none of the VMs docs/audit/lifecycle.json lists.' }
 $allowed = (@($table | ForEach-Object { [string]$_.name }) -join ',')
+if ($config.PSObject.Properties.Name -contains 'sharing' -and $null -ne $config.sharing) {
+    # the sharing proof gives each VM the internet through Hyper-V: it needs the VM's name there, and the right to change it
+    foreach ($n in $toRun) {
+        $m = @($table | Where-Object { $_.name -eq $n })[0]
+        if ($m.PSObject.Properties.Name -notcontains 'vmName' -or -not [string]$m.vmName) { Stop-Run "$n has no vmName in tools/lifecycle/test-vms.json, needed for the sharing proof." }
+        try { Import-Module Hyper-V; [void](Get-VM -Name ([string]$m.vmName)) } catch { Stop-Run "Hyper-V gives no VM $($m.vmName) for $n, needed for the sharing proof (Hyper-V Administrators): $($_.Exception.Message)" }
+    }
+}
 
 if (-not $ReportsDir) {
     $common = @(& git -C $root rev-parse --path-format=absolute --git-common-dir 2>$null)
@@ -159,11 +170,24 @@ $windowSeconds = if ($config.PSObject.Properties.Name -contains 'windowSeconds')
 $quietSeconds = if ($config.PSObject.Properties.Name -contains 'quietSeconds') { [int]$config.quietSeconds } else { 300 }
 
 # --- talking to a VM through its drop share and guest agent ------------------------------------------------------------------
+function ConvertTo-Quoted([string]$Text) { "'" + $Text.Replace("'", "''") + "'" }
+
 function Invoke-Guest($Machine, [string]$Drive, [ValidateSet('sys', 'user')][string]$Kind, [string]$Action, [string]$Step, [string]$Rules = '', [int]$Seconds = 120, [string]$Opened = '') {
     $run = "C:\drop\lifecycle\$runId"
-    $q = { param($s) "'" + ([string]$s).Replace("'", "''") + "'" }
-    $code = "`$ErrorActionPreference = 'Stop'`r`n& $(& $q "$run\Lifecycle-Guest.ps1") -Action $(& $q $Action) -Run $(& $q $run) -Step $(& $q $Step) -Rules $(& $q $Rules) -Allowed $(& $q $allowed) -RebootTask $(& $q $Machine.rebootTask) -Opened $(& $q $Opened)`r`n"
-    $id = (Get-Date -Format 'yyyyMMdd-HHmmss-fff') + "-lifecycle-$Action"
+    $code = "& $(ConvertTo-Quoted "$run\Lifecycle-Guest.ps1") -Action $(ConvertTo-Quoted $Action) -Run $(ConvertTo-Quoted $run) -Step $(ConvertTo-Quoted $Step) -Rules $(ConvertTo-Quoted $Rules) -Allowed $(ConvertTo-Quoted $allowed) -RebootTask $(ConvertTo-Quoted $Machine.rebootTask) -Opened $(ConvertTo-Quoted $Opened)"
+    return (Send-GuestJob $Machine $Drive $Kind $Action $Step $code $Seconds)
+}
+
+# the sharing proof's own guest script (lifecycle/Lifecycle-Sharing.ps1)
+function Invoke-Sharing($Machine, [string]$Drive, [ValidateSet('sys', 'user')][string]$Kind, [string]$Action, [string]$Step, [int]$Seconds = 120, [string]$InternetMac = '', [int]$Number = 0) {
+    $run = "C:\drop\lifecycle\$runId"
+    $code = "& $(ConvertTo-Quoted "$run\Lifecycle-Sharing.ps1") -Action $(ConvertTo-Quoted $Action) -Run $(ConvertTo-Quoted $run) -Step $(ConvertTo-Quoted $Step) -Allowed $(ConvertTo-Quoted $allowed) -InternetMac $(ConvertTo-Quoted $InternetMac) -Number $Number"
+    return (Send-GuestJob $Machine $Drive $Kind $Action $Step $code $Seconds)
+}
+
+function Send-GuestJob($Machine, [string]$Drive, [string]$Kind, [string]$Action, [string]$Step, [string]$Command, [int]$Seconds) {
+    $code = "`$ErrorActionPreference = 'Stop'`r`n$Command`r`n"
+    $id =(Get-Date -Format 'yyyyMMdd-HHmmss-fff') + "-lifecycle-$Action"
     # .NET does not know PowerShell drives: the share's own path
     [IO.File]::WriteAllText((Get-PSDrive $Drive).Root + "\out\$id.part", $code, $utf8)
     Move-Item -LiteralPath "${Drive}:\out\$id.part" -Destination "${Drive}:\$Kind\$id.ps1"
@@ -200,7 +224,57 @@ function Reset-Vm($Machine, [string]$Drive, [string]$Name) {
     [void](Invoke-Guest $Machine $Drive 'sys' 'state' "$Name-after" '' 120)
 }
 
+# --- the sharing proof (sgc-labs/sgc-shared#115) -------------------------------------------------------------------------------
+# A second network adapter on Hyper-V's "Default Switch" gives the VM the internet for the proof only; it is added just before and
+# taken away just after. Nothing is let out until the VM has proved that the sharing program goes through Cloudflare WARP or nowhere.
+$adapterName = 'SgcLifecycle Internet'
+function Remove-InternetAdapter($Machine) {
+    Get-VMNetworkAdapter -VMName ([string]$Machine.vmName) | Where-Object { $_.Name -eq $adapterName } | Remove-VMNetworkAdapter
+}
+function Add-InternetAdapter($Machine) {
+    Remove-InternetAdapter $Machine
+    Add-VMNetworkAdapter -VMName ([string]$Machine.vmName) -SwitchName 'Default Switch' -Name $adapterName
+    Start-Sleep -Seconds 3
+    return [string](@(Get-VMNetworkAdapter -VMName ([string]$Machine.vmName) | Where-Object { $_.Name -eq $adapterName })[0].MacAddress)
+}
+
+function Read-GuestJson([string]$Drive, [string]$Name) {
+    $p = "${Drive}:\lifecycle\$runId\out\$Name"
+    if (-not (Test-Path -LiteralPath $p)) { return $null }
+    try { return (Get-Content -LiteralPath $p -Raw -Encoding UTF8 | ConvertFrom-Json) } catch { return $null }
+}
+
+# Sharing let out, then: a check of the block and of WARP, the app's status, again and again until the app says it is sharing and one
+# more check passed after that, or sharing.prove.seconds are over. Sharing is turned off again whatever happened. What passes is
+# judged afterwards from the files (SgcLifecycle.psm1), not here.
+function Invoke-SharingProof($Machine, [string]$Drive, $Step) {
+    try {
+        [void](Invoke-Sharing $Machine $Drive 'sys' 'sharing-on' $Step.Id 180)
+        $on = Read-GuestJson $Drive "$($Step.Id).run.json"
+        if ($null -eq $on -or $on.ok -ne $true) { Say "    sharing was not let out: $(if ($on) { $on.error })"; return }
+        $until = (Get-Date).AddSeconds([int]$config.sharing.prove.seconds)
+        $ready = $false
+        for ($n = 1; $n -le 999; $n++) {
+            [void](Invoke-Sharing $Machine $Drive 'sys' 'guard' $Step.Id 90 '' $n)
+            $guard = Read-GuestJson $Drive ('{0}.guard-{1:D3}.json' -f $Step.Id, $n)
+            if ($null -eq $guard -or $guard.ok -ne $true) { Say "    the block check failed: $(if ($guard) { @($guard.failures) -join '; ' })"; return }
+            if ($ready) { return }   # that was the check after the app said it was sharing
+            [void](Invoke-Sharing $Machine $Drive 'user' 'status' $Step.Id 90 '' $n)
+            $status = Read-GuestJson $Drive ('{0}.status-{1:D3}.json' -f $Step.Id, $n)
+            if ($null -ne $status) {
+                Say "    the app says '$($status.status)'"
+                if ([string]$status.status -match [string]$config.sharing.prove.ready -and $guard.servicesRunning -eq $true -and [int]$guard.sharingProcesses -ge 1) { $ready = $true; continue }
+            }
+            if ((Get-Date) -ge $until) { return }
+            Start-Sleep -Seconds 20
+        }
+    } finally {
+        [void](Invoke-Sharing $Machine $Drive 'sys' 'sharing-off' $Step.Id 600)
+    }
+}
+
 # --- each VM -------------------------------------------------------------------------------------------------------------------
+$sharing = [bool]($config.PSObject.Properties.Name -contains 'sharing' -and $null -ne $config.sharing)
 $runError = @()
 $i = 0
 foreach ($name in $toRun) {
@@ -228,10 +302,14 @@ foreach ($name in $toRun) {
         continue
     }
     $vmRun = "${drive}:\lifecycle\$runId"
+    $online = $false   # the VM has (or may have) the second adapter
     try {
         foreach ($d in @('sys', 'user', 'out')) { if (-not (Test-Path -LiteralPath "${drive}:\$d")) { throw "its drop share has no $d folder (is the guest agent set up?)" } }
         New-Item -ItemType Directory -Force -Path "$vmRun\out\shots" | Out-Null
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'lifecycle/Lifecycle-Guest.ps1') -Destination "$vmRun\Lifecycle-Guest.ps1"
+        if ($sharing) {
+            foreach ($f in @('lifecycle/Lifecycle-Sharing.ps1', 'lifecycle/Probe.cs', 'SgcLifecycle.psm1')) { Copy-Item -LiteralPath (Join-Path $PSScriptRoot $f) -Destination "$vmRun\$(Split-Path -Leaf $f)" }
+        }
         [IO.File]::WriteAllText(((Get-PSDrive $drive).Root + "\lifecycle\$runId\config.json"), $committed.Text, $utf8)
         $files = [ordered]@{ installer = $runInfo.installer.name; previous = $(if ($prev) { $prev.name } else { '' }) }
         [IO.File]::WriteAllText(((Get-PSDrive $drive).Root + "\lifecycle\$runId\files.json"), ($files | ConvertTo-Json), $utf8)
@@ -257,17 +335,31 @@ foreach ($name in $toRun) {
             if ($st.Damage -eq $true) { [void](Invoke-Guest $machine $drive 'sys' 'damage' $st.Id '' 120) }
             # sharing is set up only once a firewall rule is seen to block its program from the internet (the guest refuses otherwise)
             if ($st.Action -eq 'set-up-sharing') { [void](Invoke-Guest $machine $drive 'sys' 'sharing-guard' $st.Id '' 120) }
-            if ($st.Action -ne 'state') { [void](Invoke-Guest $machine $drive $kind $st.Action $st.Id $st.Rules $limit $st.OpenedBy) }
+            if ($st.Action -eq 'prove-network') {
+                $mac = ''
+                $online = $true
+                try { $mac = Add-InternetAdapter $machine } catch { Say "    the VM could not be given the internet: $($_.Exception.Message)" }
+                [void](Invoke-Sharing $machine $drive 'sys' 'prove-network' $st.Id 900 $mac)
+            } elseif ($st.Action -eq 'prove-sharing') {
+                Invoke-SharingProof $machine $drive $st
+                Remove-InternetAdapter $machine
+                $online = $false
+            } elseif ($st.Action -ne 'state') { [void](Invoke-Guest $machine $drive $kind $st.Action $st.Id $st.Rules $limit $st.OpenedBy) }
             # the second copy, in session 0, opened with the first and left running for the job after it
             if ($st.Action -eq 'open-app' -and $otherSession) { [void](Invoke-Guest $machine $drive 'sys' 'open-other' $st.Id '' $quietSeconds) }
             # no state after an opening: taking a state ends the app's processes, and the job after it is to find them running
-            if ($st.Expect -notin @('hash', 'started', 'running')) { [void](Invoke-Guest $machine $drive 'sys' 'state' $st.Id '' 120) }
+            if ($st.Expect -notin @('hash', 'started', 'running', 'network-proved', 'sharing-proved')) { [void](Invoke-Guest $machine $drive 'sys' 'state' $st.Id '' 120) }
         }
         Reset-Vm $machine $drive 'reset-end'
     } catch {
         $runError += "$name stopped: $($_.Exception.Message)"
         Say "  $($runError[-1])"
     } finally {
+        # a run that stopped part way: sharing off in the VM, and in any case no way to the internet left
+        if ($online) {
+            try { [void](Invoke-Sharing $machine $drive 'sys' 'sharing-off' 'sharing-off-end' 600) } catch { $runError += "$name may not have turned sharing off: $($_.Exception.Message)"; Say "  $($runError[-1])" }
+            try { Remove-InternetAdapter $machine } catch { $runError += "$name still has the network adapter '$adapterName' on the internet: remove it in Hyper-V ($($_.Exception.Message))"; Say "  $($runError[-1])" }
+        }
         try { [void](Invoke-Guest $machine $drive 'sys' 'restore' 'restore' '' 120) } catch { $runError += "$name was not put back as found: $($_.Exception.Message)"; Say "  $($runError[-1])" }
         if (Test-Path -LiteralPath "$vmRun\out") { Copy-Item -Path "$vmRun\out\*" -Destination $script:VmEvidence -Recurse -Force }
         Remove-Item -LiteralPath $vmRun -Recurse -Force -ErrorAction SilentlyContinue
