@@ -335,7 +335,7 @@ public sealed class BrandPolishTests
                 Looks.Settle(window);
                 double Top(FrameworkElement e) => e.TransformToAncestor(row).Transform(default).Y;
                 TextBlock Name(StatTile t) => Find<TextBlock>(t)!;
-                Assert.True(Name(second).DesiredSize.Height > Name(first).DesiredSize.Height * 1.5 || percent == 100, "the second name takes more lines, so the test means something");
+                Assert.True(Name(second).DesiredSize.Height > Name(first).DesiredSize.Height * 1.5, "the second name takes more lines, so the test means something");
                 Assert.Equal(Top(Find<FigureFit>(first)!), Top(Find<FigureFit>(second)!), 0.5);
             }
             finally { window.Close(); }

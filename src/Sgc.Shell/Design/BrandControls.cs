@@ -414,7 +414,10 @@ public sealed class FigureFit : Decorator
     }
 }
 
-/// <summary>A number with its label and, under them, one small detail (a total of data): one of the row of figures on a main window. Style: <c>Brand.Stat</c>.</summary>
+/// <summary>
+/// A number with its label and, under them, one small detail (a total of data): one of the row of figures on a main window. Style: <c>Brand.Stat</c>.
+/// The panel that holds a row of them sets <c>Grid.IsSharedSizeScope</c>, so that their figures stand level when one name takes two lines.
+/// </summary>
 public sealed class StatTile : HeaderedContentControl
 {
     /// <summary>The small line under the label.</summary>

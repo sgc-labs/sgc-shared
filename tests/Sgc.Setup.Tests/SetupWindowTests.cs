@@ -129,7 +129,7 @@ public sealed class SetupWindowTests
         finally { w.MayClose = true; w.Close(); }
     });
 
-    // the keyboard starts on the statement, so its name carries what the page says beneath it, and that is heard there only
+    // the statement is what a screen reader is told of a page, so its name carries what the page says beneath it, and that is heard there only
     [Theory]
     [InlineData(SetupStep.Ready, SetupJob.Install)]
     [InlineData(SetupStep.Done, SetupJob.Install)]
@@ -148,6 +148,9 @@ public sealed class SetupWindowTests
                 Assert.DoesNotContain(fact, walked);
             }
             Assert.DoesNotContain("..", said, StringComparison.Ordinal);
+            // and pointing at the lines finds the statement, not an unnamed group
+            Point middle = w.AFacts.PointToScreen(new Point(w.AFacts.ActualWidth / 2, w.AFacts.ActualHeight / 2));
+            Assert.Same(UIElementAutomationPeer.CreatePeerForElement(w.AHero), UIElementAutomationPeer.CreatePeerForElement(w.ASaid).GetPeerFromPoint(middle));
         }
         finally { w.MayClose = true; w.Close(); }
     });
