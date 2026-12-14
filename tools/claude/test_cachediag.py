@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 SGC Labs contributors
 """Tests for cache diagnostics in the API wrappers (cachediag.py, review.py, bulk.py). No network and
-no API credit: the reviewer's loop runs against a fake transport that answers like the API. Run with
+nothing charged: the reviewer's loop runs against a fake transport that answers like the API. Run with
 the tools' own Python:
     & "$HOME\\.sgc-labs\\claude-venv\\Scripts\\python.exe" tools\\claude\\test_cachediag.py
 Exits with the number of failures."""

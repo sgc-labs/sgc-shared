@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 SGC Labs contributors
-"""A read-only Opus review of the changes since a base commit, paid from the API credits (#11).
+"""A read-only Opus review of the changes since a base commit, with the user's own API key.
 
 Run by Invoke-ClaudeReview.ps1, which puts the key in ANTHROPIC_API_KEY for this process only.
 
@@ -342,7 +342,7 @@ def main() -> int:
     footer = (
         f"\n\n---\nReviewed {merge_base[:12]}..{head[:12]} in {repo.name} with {last.model}, effort {a.effort}, "
         f"in {minutes:.1f} min. Tokens: {used['in']:,} in, {used['cr']:,} cache read, {used['cw']:,} cache write, "
-        f"{used['out']:,} out; about ${cost:.{2 if cost >= 0.1 else 3}f} of API credit."
+        f"{used['out']:,} out; about ${cost:.{2 if cost >= 0.1 else 3}f}."
         + "".join(f"\nCache: {line}" for line in cache_notes(tally))
         + ("\nNote: the working tree had uncommitted changes; only the commits were reviewed." if dirty else "")
         + "\nCheck each finding against the code before acting on it.\n"

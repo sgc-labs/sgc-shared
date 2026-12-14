@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 SGC Labs contributors
-# Shared helpers for the Claude API tools (#11). Dot-source this file; it defines functions only.
+# Shared helpers for the Claude API tools. Dot-source this file; it defines functions only.
 #
 # Where things live: $HOME\.sgc-labs, not AppData. A packaged host (the Claude desktop app)
 # redirects AppData writes into its own private folder, so a venv or key made from there would
@@ -10,7 +10,7 @@
 # (ConvertFrom-SecureString with no -Key). Only this user on this PC can decrypt it. It is put in
 # ANTHROPIC_API_KEY for the one Python process that needs it and removed again straight after:
 # never for the whole account, because Claude Code reads that variable too and would then bill
-# its own sessions to the key instead of the plan.
+# its own sessions to the key instead of the person's usual sign-in.
 
 Set-StrictMode -Version Latest
 

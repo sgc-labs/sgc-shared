@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 SGC Labs contributors
-"""Checks that the saved Claude API key works, with the smallest request there is (#11).
+"""Checks that the saved Claude API key works, with the smallest request there is.
 
 Run by Set-ClaudeKey.ps1 through ClaudeTools.ps1, which puts the key in ANTHROPIC_API_KEY for
 this process only. Prints nothing about the key itself.

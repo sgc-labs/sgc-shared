@@ -3,7 +3,7 @@
 
 <#
 .SYNOPSIS
-Sends a half-price batch job to Claude (paid from the plan's API credits), or reads one back (#11).
+Sends a half-price batch job to Claude with your own API key, or reads one back.
 
 .DESCRIPTION
 Jobs only propose; nothing in a repository or on GitHub is changed.

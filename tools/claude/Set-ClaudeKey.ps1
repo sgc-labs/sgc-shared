@@ -3,7 +3,7 @@
 
 <#
 .SYNOPSIS
-Saves a Claude Console API key for the Claude API tools, encrypted for this Windows account (#11).
+Saves a Claude Console API key for the Claude API tools, encrypted for this Windows account.
 
 .DESCRIPTION
 Run this yourself, once, in an ordinary PowerShell window. It asks for the key without showing
@@ -12,8 +12,8 @@ encrypted with Windows DPAPI so only your Windows account on this PC can read it
 never printed, never put in a repository and never set for the whole account (Claude Code reads
 ANTHROPIC_API_KEY too and would bill its own sessions to the key).
 
-Get a key at https://platform.claude.com/settings/keys (the Claude Console, signed in with the
-account that gets the plan's API credits). Setting a monthly spend limit there is recommended.
+Get a key at https://platform.claude.com/settings/keys (the Claude Console). Runs with the key cost
+money, billed to that account; setting a monthly spend limit there is recommended.
 
 .PARAMETER Remove
 Deletes the saved key.

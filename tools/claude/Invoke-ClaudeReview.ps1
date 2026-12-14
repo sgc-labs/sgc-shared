@@ -3,7 +3,7 @@
 
 <#
 .SYNOPSIS
-Has Claude (Opus, paid from the plan's API credits) review the commits since a base, read-only (#11).
+Has Claude (Opus, with your own API key) review the commits since a base, read-only.
 
 .DESCRIPTION
 Reviews base...HEAD of a repository: the diff plus whatever tracked files the reviewer chooses to

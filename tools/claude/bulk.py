@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 SGC Labs contributors
-"""Half-price bulk jobs on the Message Batches API, paid from the API credits (#11).
+"""Half-price bulk jobs on the Message Batches API, with the user's own API key.
 
 Run by Invoke-ClaudeBulk.ps1, which puts the key in ANTHROPIC_API_KEY for this process only.
 
@@ -325,7 +325,7 @@ def collect(a) -> int:
         lines += [f"- {p}" for p in problems]
         lines.append("")
     lines.append(f"---\nTokens: {used[0]:,} in, {used[2]:,} cache read, {used[3]:,} cache write, {used[1]:,} out; "
-                 f"about ${cost:.{2 if cost >= 0.1 else 3}f} of API credit (batch price).")
+                 f"about ${cost:.{2 if cost >= 0.1 else 3}f} (batch price).")
     lines += [f"Cache: {line}" for line in cache_notes(succeeded, used)]
 
     REPORTS.mkdir(parents=True, exist_ok=True)
