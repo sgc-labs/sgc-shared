@@ -38,6 +38,7 @@ public sealed partial class SetupWindow : Window
         BrandWindow.Prepare(this);
         InitializeComponent();
         Title = facts.AppName;
+        ASaid.SaidBy = AHero;
         AHeader.Title = facts.AppName;
         AHeader.Mark = facts.Mark();
         AMore.Header = facts.Words.LearnMoreButton;
@@ -82,7 +83,8 @@ public sealed partial class SetupWindow : Window
         AHero.Status = screen.Status;
         AFacts.ItemTemplate = (DataTemplate)FindResource(screen.Step == SetupStep.Done ? "ADoneFact" : "AFact");
         AFacts.ItemsSource = screen.Page.Facts;
-        AFacts.Visibility = screen.Page.Facts.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        AHero.More = screen.Page.Facts;
+        ASaid.Visibility = screen.Page.Facts.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         AWorking.Visibility = screen.ShowsProgress ? Visibility.Visible : Visibility.Collapsed;
         if (screen.ShowsProgress && before?.Step != SetupStep.Working)
         {

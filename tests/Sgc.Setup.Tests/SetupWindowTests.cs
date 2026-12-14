@@ -129,6 +129,37 @@ public sealed class SetupWindowTests
         finally { w.MayClose = true; w.Close(); }
     });
 
+    // the keyboard starts on the statement, so its name carries what the page says beneath it, and that is heard there only
+    [Theory]
+    [InlineData(SetupStep.Ready, SetupJob.Install)]
+    [InlineData(SetupStep.Done, SetupJob.Install)]
+    public void TheStatementsNameSaysThePagesFactsAndTheyAreHeardOnce(SetupStep step, SetupJob job) => Sta.Run(() =>
+    {
+        SetupWindow w = Shown(step, job, SetupRefusal.None);
+        try
+        {
+            Assert.NotEmpty(w.Screen.Page.Facts);
+            string said = UIElementAutomationPeer.CreatePeerForElement(w.AHero).GetName();
+            List<string> walked = Walked(UIElementAutomationPeer.CreatePeerForElement(w));
+            Assert.Contains(said, walked);
+            foreach (string fact in w.Screen.Page.Facts)
+            {
+                Assert.Contains(fact, said, StringComparison.Ordinal);
+                Assert.DoesNotContain(fact, walked);
+            }
+            Assert.DoesNotContain("..", said, StringComparison.Ordinal);
+        }
+        finally { w.MayClose = true; w.Close(); }
+    });
+
+    // every name a screen reader can walk to from here
+    private static List<string> Walked(AutomationPeer peer)
+    {
+        List<string> names = [peer.GetName()];
+        foreach (AutomationPeer child in peer.GetChildren() ?? []) { names.AddRange(Walked(child)); }
+        return names;
+    }
+
     [Fact]
     public void RemoveWearsTheQuietDangerLookOnTheRemovalQuestionOnly() => Sta.Run(() =>
     {

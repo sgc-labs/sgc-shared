@@ -132,6 +132,13 @@ public sealed class StatusHero : Control
     public static readonly DependencyProperty CheckingProperty =
         DependencyProperty.Register(nameof(Checking), typeof(bool), typeof(StatusHero), new PropertyMetadata(false, OnChanged));
 
+    /// <summary>
+    /// Lines the window shows beneath the statement as part of it (an install's consent facts): a screen reader is told them after the line, in the statement's
+    /// name. Put the lines on show inside a <see cref="SaidByStatement"/>, so they are heard once. Null or empty for none.
+    /// </summary>
+    public static readonly DependencyProperty MoreProperty =
+        DependencyProperty.Register(nameof(More), typeof(IReadOnlyList<string>), typeof(StatusHero), new PropertyMetadata(null, OnChanged));
+
     static StatusHero() => AutomationProperties.LiveSettingProperty.OverrideMetadata(typeof(StatusHero), new FrameworkPropertyMetadata(AutomationLiveSetting.Polite));
 
     /// <summary>How much attention the state asks for.</summary>
@@ -153,6 +160,13 @@ public sealed class StatusHero : Control
     {
         get => (string)GetValue(LineProperty);
         set => SetValue(LineProperty, value);
+    }
+
+    /// <summary>The lines shown beneath the statement, said after the line.</summary>
+    public IReadOnlyList<string>? More
+    {
+        get => (IReadOnlyList<string>?)GetValue(MoreProperty);
+        set => SetValue(MoreProperty, value);
     }
 
     /// <summary>Whether the halo breathes.</summary>
@@ -274,7 +288,8 @@ public sealed class StatusHero : Control
     private string? _announced;
 
     /// <summary>The level, the headline and the line with every number in them made the same, so a change of count alone is not a change.</summary>
-    private string AnnouncementKey() => (Checking ? CheckingName : Level.ToString()) + "|" + Digits.Replace(Headline, "#") + "|" + Digits.Replace(Line, "#");
+    private string AnnouncementKey() => (Checking ? CheckingName : Level.ToString()) + "|" + Digits.Replace(Headline, "#") + "|" + Digits.Replace(Line, "#")
+        + "|" + Digits.Replace(string.Join("|", More ?? []), "#");
 
     private static readonly System.Text.RegularExpressions.Regex Digits = new("[0-9]+", System.Text.RegularExpressions.RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
 
@@ -285,8 +300,14 @@ public sealed class StatusHero : Control
         protected override string GetClassNameCore() => nameof(StatusHero);
 
         // a headline that already ends in a stop ("Checking…") is not given a second one
-        protected override string GetNameCore() =>
-            owner.Line.Length == 0 ? owner.Headline : owner.Headline + (EndsASentence(owner.Headline) ? " " : ". ") + owner.Line;   // not "Checking…. It will be a moment."
+        protected override string GetNameCore()
+        {
+            string said = owner.Line.Length == 0 ? owner.Headline : Then(owner.Headline, owner.Line);
+            foreach (string more in owner.More ?? []) { said = Then(said, more); }
+            return said;
+        }
+
+        private static string Then(string said, string next) => said + (EndsASentence(said) ? " " : ". ") + next;   // not "Checking…. It will be a moment."
 
         private static bool EndsASentence(string text) => text.EndsWith('.') || text.EndsWith('…') || text.EndsWith('!') || text.EndsWith('?');
 
@@ -297,6 +318,39 @@ public sealed class StatusHero : Control
         protected override bool IsControlElementCore() => true;
 
         protected override List<AutomationPeer>? GetChildrenCore() => null;   // the words are the name; the emblem is a picture
+    }
+}
+
+/// <summary>
+/// Holds lines that are on show beneath a statement whose name says them (<see cref="StatusHero.More"/>): they are left out of what a screen reader walks,
+/// so they are heard once, and a point on them finds the statement.
+/// </summary>
+public sealed class SaidByStatement : Decorator
+{
+    /// <summary>The statement whose name says these lines: what pointing at them finds.</summary>
+    public UIElement? SaidBy { get; set; }
+
+    /// <inheritdoc />
+    protected override AutomationPeer OnCreateAutomationPeer() => new Peer(this);
+
+    private sealed class Peer(SaidByStatement owner) : FrameworkElementAutomationPeer(owner)
+    {
+        protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Group;
+
+        protected override string GetClassNameCore() => nameof(SaidByStatement);
+
+        protected override bool IsContentElementCore() => false;
+
+        protected override bool IsControlElementCore() => false;
+
+        protected override List<AutomationPeer>? GetChildrenCore() => null;   // the words are the statement's name
+
+        protected override AutomationPeer? GetPeerFromPointCore(Point point)
+        {
+            AutomationPeer? here = base.GetPeerFromPointCore(point);   // this group when the point is on the lines, else nothing
+            if (here is null || owner.SaidBy is null) { return here; }
+            return UIElementAutomationPeer.CreatePeerForElement(owner.SaidBy) ?? here;
+        }
     }
 }
 
