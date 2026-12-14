@@ -10,7 +10,7 @@ app takes it as a git submodule.
 |---|---|
 | [Puddle Jumper](https://github.com/sgc-labs/PuddleJumper) | Lends a little of your PC's internet to people whose own is censored, as a volunteer in the Tor Project's Snowflake network |
 | Chappa'ai | Sets up a Tor relay on your PC and shows how it is doing (in development: no download yet) |
-| MALP | An internet speed monitor for Windows (just started: no download yet) |
+| [MALP](https://github.com/sgc-labs/MALP) | An internet speed monitor for Windows (just started: no download yet) |
 
 Puddle Jumper and Chappa'ai run software made by the Tor Project. They are not made by the Tor Project.
 
