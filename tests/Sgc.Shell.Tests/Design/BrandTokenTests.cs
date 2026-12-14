@@ -378,6 +378,8 @@ public sealed partial class BrandTokenTests
             foreach (System.Collections.DictionaryEntry entry in Flatten(styles))
             {
                 if (entry.Value is not Style style) { continue; }
+                // the one implicit style: a tooltip given as plain words has no place to name a style
+                if (entry.Key is Type implicitFor) { Assert.Equal(typeof(ToolTip), implicitFor); continue; }
                 Assert.StartsWith("Brand.Style.", (string)entry.Key, StringComparison.Ordinal);
                 if (style.TargetType == typeof(Window))
                 {
@@ -390,15 +392,15 @@ public sealed partial class BrandTokenTests
                 if (!typeof(FrameworkElement).IsAssignableFrom(style.TargetType) || style.TargetType.IsAbstract) { continue; }   // the focus rectangle's style has no element of its own
                 FrameworkElement element = (FrameworkElement)Activator.CreateInstance(style.TargetType)!;
                 element.Style = style;
-                if (element is ContextMenu menu)
+                if (element is ContextMenu or ToolTip)
                 {
-                    // a menu has no parent of its own (it is shown in a popup): it holds the look itself and is measured where it is
-                    menu.Resources.MergedDictionaries.Add(BrandTheme.Tokens(mode));
-                    menu.Resources.MergedDictionaries.Add(BrandTheme.Styles());
-                    _ = menu.Items.Add(new MenuItem { Header = "Open" });
-                    menu.ApplyTemplate();
-                    menu.Measure(new Size(400, 400));
-                    Assert.True(menu.IsMeasureValid, (string)entry.Key);
+                    // a menu and a tooltip have no parent of their own (each is shown in a popup): each holds the look itself and is measured where it is
+                    element.Resources.MergedDictionaries.Add(BrandTheme.Tokens(mode));
+                    element.Resources.MergedDictionaries.Add(BrandTheme.Styles());
+                    if (element is ContextMenu menu) { _ = menu.Items.Add(new MenuItem { Header = "Open" }); }
+                    element.ApplyTemplate();
+                    element.Measure(new Size(400, 400));
+                    Assert.True(element.IsMeasureValid, (string)entry.Key);
                     built++;
                     continue;
                 }

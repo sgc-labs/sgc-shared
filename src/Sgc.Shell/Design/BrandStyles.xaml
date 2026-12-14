@@ -524,6 +524,13 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="d:StatTile">
+                    <Grid>
+                    <!-- the card's soft shadow (section 4, level 1), on a plate of its own so that the figures are drawn sharp -->
+                    <Border x:Name="AShadow" Background="{DynamicResource Brand.Card}" CornerRadius="{StaticResource Brand.Radius.Card}">
+                        <Border.Effect>
+                            <DropShadowEffect BlurRadius="18" ShadowDepth="3" Direction="270" Color="Black" Opacity="{DynamicResource Brand.ShadowOpacity}" />
+                        </Border.Effect>
+                    </Border>
                     <Border Background="{DynamicResource Brand.Card}" BorderBrush="{DynamicResource Brand.Border}" BorderThickness="1"
                             CornerRadius="{StaticResource Brand.Radius.Card}" Padding="20,16,20,16">
                         <!-- tiles side by side in a panel that sets Grid.IsSharedSizeScope share these rows' heights, so the figures and details stand level when one tile's name takes two lines -->
@@ -542,6 +549,7 @@
                             <TextBlock x:Name="ADetail" Grid.Row="2" Text="{TemplateBinding Detail}" Style="{StaticResource Brand.Style.Text.Caption}" Margin="0,4,0,0" />
                         </Grid>
                     </Border>
+                    </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="Detail" Value="">
                             <Setter TargetName="ADetail" Property="Visibility" Value="Collapsed" />
@@ -985,12 +993,54 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ContextMenu">
-                    <Border Background="{DynamicResource Brand.Card}" BorderBrush="{DynamicResource Brand.BorderControl}" BorderThickness="1"
-                            CornerRadius="{StaticResource Brand.Radius.Card}" Padding="0,4" SnapsToDevicePixels="True">
-                        <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle" />
-                    </Border>
+                    <!-- the margin is where the shadow is drawn: the menu's popup is see-through and only as large as this -->
+                    <Grid Margin="12,8,12,16">
+                        <Border x:Name="AShadow" Background="{DynamicResource Brand.Card}" CornerRadius="{StaticResource Brand.Radius.Card}">
+                            <Border.Effect>
+                                <DropShadowEffect BlurRadius="18" ShadowDepth="3" Direction="270" Color="Black" Opacity="{DynamicResource Brand.ShadowOpacity}" />
+                            </Border.Effect>
+                        </Border>
+                        <Border Background="{DynamicResource Brand.Card}" BorderBrush="{DynamicResource Brand.BorderControl}" BorderThickness="1"
+                                CornerRadius="{StaticResource Brand.Radius.Card}" Padding="0,4" SnapsToDevicePixels="True">
+                            <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle" />
+                        </Border>
+                    </Grid>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
     </Style>
+
+    <!-- ===== tooltip: a small floating note (radius 6, section 4), the same card colours and soft shadow as a menu. Implicit, so that a tooltip given as plain words wears it too ===== -->
+    <Style x:Key="Brand.Style.ToolTip" TargetType="ToolTip">
+        <Setter Property="Foreground" Value="{DynamicResource Brand.Text}" />
+        <Setter Property="FontFamily" Value="{StaticResource Brand.Font.Text}" />
+        <Setter Property="shell:TextScale.FontSize" Value="{StaticResource Brand.Size.Secondary}" />
+        <Setter Property="Padding" Value="12,8" />
+        <Setter Property="MaxWidth" Value="360" />
+        <Setter Property="HasDropShadow" Value="False" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ToolTip">
+                    <Grid Margin="8">
+                        <Border x:Name="AShadow" Background="{DynamicResource Brand.Card}" CornerRadius="{StaticResource Brand.Radius.Small}">
+                            <Border.Effect>
+                                <DropShadowEffect BlurRadius="12" ShadowDepth="2" Direction="270" Color="Black" Opacity="{DynamicResource Brand.ShadowOpacity}" />
+                            </Border.Effect>
+                        </Border>
+                        <Border Background="{DynamicResource Brand.Card}" BorderBrush="{DynamicResource Brand.BorderControl}" BorderThickness="1"
+                                CornerRadius="{StaticResource Brand.Radius.Small}" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter>
+                                <ContentPresenter.Resources>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="TextWrapping" Value="Wrap" />
+                                    </Style>
+                                </ContentPresenter.Resources>
+                            </ContentPresenter>
+                        </Border>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style TargetType="ToolTip" BasedOn="{StaticResource Brand.Style.ToolTip}" />
 </ResourceDictionary>
