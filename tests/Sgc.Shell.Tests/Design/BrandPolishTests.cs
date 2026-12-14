@@ -309,6 +309,39 @@ public sealed class BrandPolishTests
         }
     });
 
+    [Theory]
+    [InlineData(100)]
+    [InlineData(225)]
+    public void FiguresSideBySideStandLevelWhenOneTilesNameTakesMoreLines(int percent) => Sta.Run(() =>
+    {
+        using (TextScale.Force(percent))
+        {
+            StatTile first = new() { Header = "Today", Content = "5", Detail = "350 KB" };
+            StatTile second = new() { Header = "Since the twenty-eighth of September", Content = "12", Detail = "1.2 GB" };
+            Grid row = new();
+            Grid.SetIsSharedSizeScope(row, true);
+            foreach (StatTile stat in new[] { first, second })
+            {
+                stat.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Stat");
+                Grid.SetColumn(stat, row.ColumnDefinitions.Count);
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(150) });
+                _ = row.Children.Add(stat);
+            }
+            Window window = new() { Content = row, Width = 420, Height = 600, ShowInTaskbar = false };
+            BrandTheme.Use(window, BrandMode.Light);
+            Looks.ShowOutOfSight(window);
+            try
+            {
+                Looks.Settle(window);
+                double Top(FrameworkElement e) => e.TransformToAncestor(row).Transform(default).Y;
+                TextBlock Name(StatTile t) => Find<TextBlock>(t)!;
+                Assert.True(Name(second).DesiredSize.Height > Name(first).DesiredSize.Height * 1.5 || percent == 100, "the second name takes more lines, so the test means something");
+                Assert.Equal(Top(Find<FigureFit>(first)!), Top(Find<FigureFit>(second)!), 0.5);
+            }
+            finally { window.Close(); }
+        }
+    });
+
     private static readonly int[] TextSizes = [100, 150, 225];
 
     [Fact]

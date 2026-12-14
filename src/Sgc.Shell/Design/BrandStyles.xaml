@@ -526,15 +526,21 @@
                 <ControlTemplate TargetType="d:StatTile">
                     <Border Background="{DynamicResource Brand.Card}" BorderBrush="{DynamicResource Brand.Border}" BorderThickness="1"
                             CornerRadius="{StaticResource Brand.Radius.Card}" Padding="20,16,20,16">
-                        <StackPanel>
+                        <!-- tiles side by side in a panel that sets Grid.IsSharedSizeScope share these rows' heights, so the figures and details stand level when one tile's name takes two lines -->
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" SharedSizeGroup="BrandStatName" />
+                                <RowDefinition Height="Auto" SharedSizeGroup="BrandStatFigure" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
                             <TextBlock Text="{TemplateBinding Header}" Style="{StaticResource Brand.Style.Text.Section}" TextWrapping="Wrap" />
                             <!-- a figure too big for the tile (four digits at 225 percent text in a narrow window) is drawn smaller, down to half its size; beyond that it is cut short with an ellipsis,
                                  never wrapped (two lines read as two numbers); the whole figure is in the tile's accessible name, and in a tooltip the tile shows (and takes the keyboard for) while the figure is cut -->
-                            <d:FigureFit x:Name="AFit" MinScale="0.5" HorizontalAlignment="Left" Margin="0,4,0,0">
+                            <d:FigureFit x:Name="AFit" Grid.Row="1" MinScale="0.5" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,4,0,0">
                                 <TextBlock Text="{TemplateBinding Content}" Style="{StaticResource Brand.Style.Text.Numeric}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
                             </d:FigureFit>
-                            <TextBlock x:Name="ADetail" Text="{TemplateBinding Detail}" Style="{StaticResource Brand.Style.Text.Caption}" Margin="0,4,0,0" />
-                        </StackPanel>
+                            <TextBlock x:Name="ADetail" Grid.Row="2" Text="{TemplateBinding Detail}" Style="{StaticResource Brand.Style.Text.Caption}" Margin="0,4,0,0" />
+                        </Grid>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="Detail" Value="">
