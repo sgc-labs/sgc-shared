@@ -44,7 +44,7 @@ public sealed class SupportReportTests
             "  Step 1 of 3 (Checking your computer): worked, 12 ms\r\n" +
             "  Step 2 of 3 (Setting up sharing): did not work, Windows refused access, 1.5 s\r\n" +
             "  Putting step 2 of 3 (Setting up sharing) back: done, 3 ms\r\n" +
-            "  Ended: something went wrong, so the changes were put back (exit code 1), 2.8 s in all\r\n",
+            "  Ended: something went wrong, so the changes were undone (exit code 1), 2.8 s in all\r\n",
             report);
     }
 

@@ -20,7 +20,7 @@ public sealed class ElevatedProgressModelTests
         ElevatedProgressModel shortOne = new();
         shortOne.End(new ElevatedResult(false, ElevatedRunner.PutBack, true));
         Assert.Equal((ElevatedRunner.PutBack, null), (shortOne.OnShow, shortOne.Detail));
-        Assert.Equal(7, ElevatedProgressModel.Words(ElevatedRunner.PutBack));
+        Assert.Equal(6, ElevatedProgressModel.Words(ElevatedRunner.PutBack));
         string fourteen = "One two three four five six seven eight nine ten eleven twelve thirteen fourteen.";
         ElevatedProgressModel longOne = new();
         longOne.End(new ElevatedResult(false, fourteen, true));

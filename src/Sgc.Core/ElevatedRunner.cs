@@ -48,9 +48,9 @@ public static class ElevatedRunner
 
     /// <summary>What the person is told, by outcome.</summary>
     public const string NotUnderstood = "That request was not understood, so nothing was changed.",
-        PutBack = "The changes were put back. Try again.",   // under the heading "It did not finish", which says what went wrong; one line at the window's width (#91)
+        PutBack = "The changes were undone. Try again.",   // under the heading "It did not finish", which says what went wrong; one line at the window's width (#91)
         NotAllPutBack = "Something went wrong, and not every change could be put back. Try again; " + TroubleshootingAdvice,
-        Stopped = "It was stopped, so the changes were put back.",
+        Stopped = "It was stopped, so the changes were undone.",
         StoppedNotAllPutBack = "It was stopped, and not every change could be put back. Try again; " + TroubleshootingAdvice,
         CouldNotGoAhead = "It could not go ahead, so nothing was changed. Try again; " + TroubleshootingAdvice,
         CouldNotFinish = "It could not be finished. Press the same button again to finish it.";

@@ -247,7 +247,7 @@ public static class ElevatedLauncher
     public const string NoAnswer = "Windows' permission step did not finish, so nothing was changed. Try again.";
 
     /// <summary>Said when something other than the app's own helper connected to the pipe.</summary>
-    public const string NotTheHelper = "A program that is not part of this app answered Windows' permission step, so nothing was changed. Try again.";
+    public const string NotTheHelper = "Windows' permission step did not go as expected, so nothing was changed. Try again.";
 
     /// <summary>Said when the helper stopped answering after it had begun: what it changed before then is not known.</summary>
     public const string LostTouch = "The change stopped part-way and the app could not tell how far it got. Look at the app's state, then try again.";

@@ -73,9 +73,9 @@ public sealed class ElevatedReasonsTests
     [Fact]
     public void AShortLineAndTheTorSentenceClaimNoMoreThanIsKnown()
     {
-        // The helper only knows the proxy there does not look like this app's, not who set it up.
-        Assert.Contains("does not look like", ElevatedReasons.Say(ElevatedWhy.NotThisProxy), StringComparison.Ordinal);
-        Assert.Contains("does not look like", ElevatedReasons.OnShow(ElevatedWhy.NotThisProxy), StringComparison.Ordinal);
+        // The helper only knows the proxy there was not recognised as this app's, not who set it up.
+        Assert.Contains("did not recognise", ElevatedReasons.Say(ElevatedWhy.NotThisProxy), StringComparison.Ordinal);
+        Assert.Contains("did not recognise", ElevatedReasons.OnShow(ElevatedWhy.NotThisProxy), StringComparison.Ordinal);
         Assert.DoesNotContain("did not set up", ElevatedReasons.OnShow(ElevatedWhy.NotThisProxy), StringComparison.Ordinal);
         // "Ask ... to check" alone did not say what to check: the folder
         Assert.Contains("check the folder",ElevatedReasons.OnShow(ElevatedWhy.FolderNotSafe), StringComparison.Ordinal);
