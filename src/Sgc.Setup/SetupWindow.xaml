@@ -14,8 +14,8 @@
      The family's setup window (DESIGN_SYSTEM.md sections 5 and 10, issue #42): a Primary window. The band with the app's mark and name and the hairline, then the
      page: one statement (the status hero: the ring before and while a job runs, the ring locking in when it is done, the diamond when it failed), at most one line,
      the facts that stay on show, the progress bar with the step under it while a job runs, and Learn more. The buttons are in the footer, always in view; the page scrolls
-     above it when the text is large. What may be turned off before a first install is the last thing on the page, in the footer's look, so that it is read with the
-     button it goes with and never takes the page's room on a small screen. Every style is a dynamic resource of the family's look. -->
+     above it when the text is large. What may be turned off before a first install is the last thing on the page, in the footer's look while the whole page is in
+     view, so that it is read with the button it goes with and never takes the page's room on a small screen. Every style is a dynamic resource of the family's look. -->
 <Window x:Class="Sgc.Setup.SetupWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -67,8 +67,9 @@
                 </StackPanel>
                 <!-- what the person may turn off before a first install (SetupChoice): the family's switch, down by the button it goes with and apart from
                      what the page says. Its one line is under its words, inside the switch, so the two start at the same place at every text size. While the whole
-                     page is in view this and the footer are one bar (DrawFooterLine); where the screen is short it scrolls with the page -->
-                <Border x:Name="AChoice" Style="{DynamicResource Brand.Style.FooterBar}" Padding="28,16,28,0" Visibility="Collapsed">
+                     page is in view this and the footer are one bar; where the screen is short it scrolls with the page, with no surface of its own
+                     (DrawFooterLine). The room under the switch is its focus ring's -->
+                <Border x:Name="AChoice" Style="{DynamicResource Brand.Style.FooterBar}" Padding="28,16,28,8" Visibility="Collapsed">
                     <CheckBox x:Name="ASwitch" Style="{DynamicResource Brand.Style.Switch}" HorizontalAlignment="Left">
                         <!-- the switch's name and help text say these two lines, so they are heard once and a point on them finds the switch -->
                         <d:SaidByStatement x:Name="AChoiceText">

@@ -14,6 +14,7 @@ using System.ComponentModel;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Media;
 using Sgc.Core;
 using Sgc.Shell;
 
@@ -91,6 +92,7 @@ public sealed partial class SetupWindow : Window
     public void Offer(bool? on)
     {
         _offered = on is not null && _facts.Choice is not null;
+        _ = ASwitch.ApplyTemplate();   // built while it is still out of view, so a switch that is on is drawn so, and is not seen sliding there (section 9.2)
         ASwitch.IsChecked = on == true;
         ShowChoice();
     }
@@ -112,13 +114,31 @@ public sealed partial class SetupWindow : Window
         DrawFooterLine();
     }
 
-    // The switch wears the footer's look at the foot of the page. While the whole page is in view the two are one bar with one line above it; while the page
-    // scrolls, or there is no switch, the buttons have their own line. Asked of how much is out of view, not of the scroll bar, which comes and goes while a
-    // layout settles; a unit or less is nothing to scroll to (ScrollAccess)
+    // The switch wears the footer's look at the foot of the page: while the whole page is in view the two are one bar with one line above it. While the page
+    // scrolls, the switch is a part of the page, with no surface of its own (one would stop short of the scroll bar), and the buttons have their own line.
+    // The 8 units under the switch are its focus ring's room, taken from the footer's top while the two are one bar, so nothing moves. The footer is then 8
+    // units shorter than on its own, so a page that begins to scroll keeps scrolling and one that fits keeps fitting: the two looks never take turns.
+    // Asked of how much is out of view, not of the scroll bar, which comes and goes while a layout settles (ScrollAccess.NeedsScrolling)
     private void DrawFooterLine()
     {
-        if (AChoice.Visibility == Visibility.Visible && AScroll.ScrollableHeight <= 1) { AFooter.BorderThickness = new Thickness(0); }
-        else { AFooter.ClearValue(Border.BorderThicknessProperty); }
+        bool shown = AChoice.Visibility == Visibility.Visible;
+        bool scrolls = ScrollAccess.NeedsScrolling(AScroll.ScrollableHeight);
+        if (shown && !scrolls)
+        {
+            AFooter.BorderThickness = new Thickness(0);
+            AFooter.Padding = new Thickness(28, 8, 28, 16);
+        }
+        else
+        {
+            AFooter.ClearValue(Border.BorderThicknessProperty);
+            AFooter.ClearValue(Border.PaddingProperty);
+        }
+        if (shown && scrolls) { AChoice.Background = AChoice.BorderBrush = Brushes.Transparent; }
+        else
+        {
+            AChoice.ClearValue(Border.BackgroundProperty);
+            AChoice.ClearValue(Border.BorderBrushProperty);
+        }
     }
 
     /// <summary>Shows a screen. The ring locks in (DESIGN_SYSTEM.md section 9.3) when a job has just finished well, once.</summary>

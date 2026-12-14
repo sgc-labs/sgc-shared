@@ -268,6 +268,8 @@ public sealed class Net48RunTests
     [InlineData("Uninstall None installed --choice off", "hidden read 0 saved none")]
     [InlineData("Install Full new --choice on --flip --press --save-fails", "shown read 1 saved off told")]
     [InlineData("Install Full new --choice on --press --save-fails", "shown read 1 saved none")]
+    [InlineData("Install Full new --choice on --flip --press --while-saving cancel", "shown read 1 saved off waited")]
+    [InlineData("Install Full new --choice on --flip --press --while-saving window-ends", "shown read 1 saved off waited")]
     public async Task WhatThePersonMayTurnOffIsShownAsItStandsAndSavedOnlyWhenTheyChangedIt(string how, string choice)
     {
         (int code, string output, string errors) = await Run(TimeSpan.FromMinutes(2), ["--setup", .. how.Split(' ')]);

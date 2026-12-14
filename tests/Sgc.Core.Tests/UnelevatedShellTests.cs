@@ -195,6 +195,17 @@ public sealed class UnelevatedShellTests
     }
 
     [Fact]
+    public void AStartWithNoWindowGoesTheSameWayAndAsksForNothingToComeToTheFront()
+    {
+        FakeDesktop desktop = new();
+        FakePlain plain = new();
+        ShellStartResult result = UnelevatedShell.Start(Program, "--save", null, elevated: true, desktop, plain.Start, Long, unseen: true);
+        Assert.Equal(ShellStartOutcome.Started, result.Outcome);
+        Assert.Equal(["find STA", $@"execute {Program}|--save|C:\Program Files\Sample App\current|unseen", "release"], desktop.Calls);
+        Assert.Empty(plain.Calls);
+    }
+
+    [Fact]
     public void TheRealDesktopShellIsFoundWhenExplorerRuns()
     {
         if (System.Diagnostics.Process.GetProcessesByName("explorer").Length == 0) { return; }   // a session with no desktop shell (a build server's)
@@ -213,5 +224,7 @@ public sealed class UnelevatedShellTests
         // and it takes a start: rundll32 with nothing to run ends at once and shows nothing
         ShellStartResult result = UnelevatedShell.ThroughDesktop(Path.Combine(Environment.SystemDirectory, "rundll32.exe"), "", "");
         Assert.Equal(ShellStartOutcome.Started, result.Outcome);
+        // and one asked for with no window
+        Assert.Equal(ShellStartOutcome.Started, UnelevatedShell.ThroughDesktopUnseen(Path.Combine(Environment.SystemDirectory, "rundll32.exe"), "").Outcome);
     }
 }

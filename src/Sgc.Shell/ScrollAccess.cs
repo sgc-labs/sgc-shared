@@ -198,7 +198,7 @@ public static class ScrollAccess
 
     /// <summary>Whether <paramref name="overhang"/> units of content out of view is something to scroll to: more than <see cref="ScrollTolerance"/>, which itself is not.</summary>
     /// <param name="overhang">The viewer's ScrollableHeight.</param>
-    internal static bool NeedsScrolling(double overhang) => overhang > ScrollTolerance + ScrollEpsilon;
+    public static bool NeedsScrolling(double overhang) => overhang > ScrollTolerance + ScrollEpsilon;
 
     private static void Update(ScrollViewer viewer, bool managesBar)
     {

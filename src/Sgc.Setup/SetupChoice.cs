@@ -62,10 +62,10 @@ public sealed record SetupChoice
         {
             if (string.IsNullOrWhiteSpace(said)) { throw new InvalidOperationException("SetupChoice has a blank part."); }
         }
-        foreach (string part in Key.Split('\\'))
-        {
-            if (part.Length == 0) { throw new InvalidOperationException("SetupChoice.Key must be a registry key's path under HKEY_CURRENT_USER, with no empty part."); }
-        }
+        string[] parts = Key.Split('\\');
+        bool blank = parts.Length < 2;   // a key of the app's own, never one directly under HKEY_CURRENT_USER: an empty one is removed as the choice is saved
+        foreach (string part in parts) { blank |= string.IsNullOrWhiteSpace(part); }
+        if (blank) { throw new InvalidOperationException("SetupChoice.Key must be a registry key's path under HKEY_CURRENT_USER, of two parts or more, none blank."); }
     }
 }
 
@@ -164,10 +164,19 @@ internal static class PersonChoice
             if (key is null) { return; }
             key.DeleteValue(choice.Value, throwOnMissingValue: false);
         }
-        DeleteIfEmpty(user, choice.Key);
-        // the key above it too, but never one directly under HKEY_CURRENT_USER, such as Software
-        int last = choice.Key.LastIndexOf('\\');
-        if (last > 0 && choice.Key.LastIndexOf('\\', last - 1) > 0) { DeleteIfEmpty(user, choice.Key.Substring(0, last)); }
+        // tidying only: the value is gone, so the choice is saved whatever becomes of the empty keys (one may gain something between the look and the removal,
+        // or be one this account may not remove)
+        try
+        {
+            DeleteIfEmpty(user, choice.Key);
+            // the key above it too, but never one directly under HKEY_CURRENT_USER, such as Software
+            int last = choice.Key.LastIndexOf('\\');
+            if (last > 0 && choice.Key.LastIndexOf('\\', last - 1) > 0) { DeleteIfEmpty(user, choice.Key.Substring(0, last)); }
+        }
+        catch (Exception e) when (e is InvalidOperationException or SecurityException or UnauthorizedAccessException or IOException)
+        {
+            // the empty key stays
+        }
     }
 
     private static void DeleteIfEmpty(RegistryKey user, string path)
@@ -185,11 +194,14 @@ internal static class PersonChoice
         string? name = SessionText(WtsUserName);
         if (string.IsNullOrEmpty(name)) { return null; }
         string? domain = SessionText(WtsDomainName);
-        // the setup usually runs as the person: then Windows has their account's number at hand, and no name is looked up (a cloud account's may not be found)
+        // the setup usually runs as the person: then Windows has their account's number at hand, and nothing is looked up
         using (WindowsIdentity runsAs = WindowsIdentity.GetCurrent())
         {
             if (runsAs.User is { } own && string.Equals(runsAs.Name, string.IsNullOrEmpty(domain) ? name : domain + "\\" + name, StringComparison.OrdinalIgnoreCase)) { return own; }
         }
+        // with another administrator's password it does not: the number is read from the sign-in Windows holds for that account in this session, which a name
+        // lookup may not find (a cloud account's)
+        if (FromSignIns(name!, domain, Process.GetCurrentProcess().SessionId) is { } signedIn) { return signedIn; }
         try
         {
             NTAccount account = string.IsNullOrEmpty(domain) ? new NTAccount(name!) : new NTAccount(domain!, name!);
@@ -200,6 +212,80 @@ internal static class PersonChoice
             return null;
         }
     }
+
+    /// <summary>
+    /// The account's number as Windows holds it for a sign-in by that name in that session (<c>LsaEnumerateLogonSessions</c>, <c>LsaGetLogonSessionData</c>);
+    /// null when there is none to be read. Only the sign-in's owner or an administrator may read one.
+    /// </summary>
+    internal static SecurityIdentifier? FromSignIns(string name, string? domain, int session)
+    {
+        try
+        {
+            if (LsaEnumerateLogonSessions(out uint count, out IntPtr list) != 0) { return null; }
+            try
+            {
+                for (int i = 0; i < count; i++)
+                {
+                    // each entry is a LUID, 8 bytes; one that this account may not read, or that has ended, answers with a failure and is passed over
+                    if (LsaGetLogonSessionData(new IntPtr(list.ToInt64() + i * 8L), out IntPtr data) != 0 || data == IntPtr.Zero) { continue; }
+                    try
+                    {
+                        LogonData one = Marshal.PtrToStructure<LogonData>(data);
+                        if (one.Session == (uint)session && one.Sid != IntPtr.Zero && Same(one.UserName, name) && Same(one.LogonDomain, domain ?? string.Empty))
+                        {
+                            return new SecurityIdentifier(one.Sid);
+                        }
+                    }
+                    finally { _ = LsaFreeReturnBuffer(data); }
+                }
+                return null;
+            }
+            finally { _ = LsaFreeReturnBuffer(list); }
+        }
+        catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException)
+        {
+            return null;
+        }
+    }
+
+    // an LSA_UNICODE_STRING's length is in bytes, and its text need not end in a null
+    private static bool Same(LsaText text, string said) =>
+        string.Equals(text.Buffer == IntPtr.Zero ? string.Empty : Marshal.PtrToStringUni(text.Buffer, text.Length / 2), said, StringComparison.OrdinalIgnoreCase);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct LsaText
+    {
+        public ushort Length;
+        public ushort MaximumLength;
+        public IntPtr Buffer;
+    }
+
+    // SECURITY_LOGON_SESSION_DATA, as far as its Sid (ntsecapi.h): Size, LogonId (a LUID, two 32-bit parts), three strings, LogonType, Session, Sid
+    [StructLayout(LayoutKind.Sequential)]
+    private struct LogonData
+    {
+        public uint Size;
+        public uint LogonIdLow;
+        public int LogonIdHigh;
+        public LsaText UserName;
+        public LsaText LogonDomain;
+        public LsaText AuthenticationPackage;
+        public uint LogonType;
+        public uint Session;
+        public IntPtr Sid;
+    }
+
+    [DllImport("secur32.dll", ExactSpelling = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern int LsaEnumerateLogonSessions(out uint count, out IntPtr list);
+
+    [DllImport("secur32.dll", ExactSpelling = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern int LsaGetLogonSessionData(IntPtr logonId, out IntPtr data);
+
+    [DllImport("secur32.dll", ExactSpelling = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern int LsaFreeReturnBuffer(IntPtr buffer);
 
     private const int CurrentSession = -1;   // WTS_CURRENT_SESSION
     private const int WtsUserName = 5, WtsDomainName = 7;   // WTS_INFO_CLASS

@@ -60,6 +60,7 @@ public sealed class SetupApplication : BootstrapperApplication
     private volatile bool _started;   // a job was asked of Burn: from now on the run ends through Finish
     private volatile bool _windowFailed;   // the window could not be made, or its thread has ended (under _gate)
     private volatile bool _cancel;
+    private volatile bool _finishing;   // the job is over and what follows it is being done: nothing ends the run until it is (under _gate)
     private volatile bool _changeBegan;   // Burn began running a package: Windows began changing the PC, and an app's MSI may have closed the app
     private volatile bool _withoutWindow;   // .NET Framework 4.8 is missing and the run is a removal: the window is never begun
     private string _ourVersion = string.Empty;
@@ -193,7 +194,7 @@ public sealed class SetupApplication : BootstrapperApplication
             // and whose result is known, or that has nothing started, is over too: nobody is left to end it
             while (!_over.Task.Wait(250))
             {
-                if (!ui.IsAlive && _decided && (!_started || _exit != Undecided)) { TryLog("the window is gone and nothing is left to wait for"); break; }
+                if (!ui.IsAlive && _decided && !_finishing && (!_started || _exit != Undecided)) { TryLog("the window is gone and nothing is left to wait for"); break; }
             }
             _ = ui.Join(TimeSpan.FromSeconds(30));   // the window closing; the code to quit with is known either way
         }
@@ -284,7 +285,8 @@ public sealed class SetupApplication : BootstrapperApplication
 
     // Cancel, the close box or Windows closing the window: before a job starts, the run ends, cancelled (or with the refusal on show); while one runs, Burn is
     // asked to cancel, at its next progress report, and rolls back what it did, and the run ends through Finish; after it finished, its code stands. Under _gate
-    // with Begin, so a job is never started after the run was cancelled, and a cancel never quits under a job that has started
+    // with Begin, so a job is never started after the run was cancelled, and a cancel never quits under a job that has started. While what follows a job is still
+    // being done (Finish), there is nothing left to cancel and the run is not yet over: the press is let go
     private void CancelOrClose()
     {
         bool close = true;
@@ -292,6 +294,7 @@ public sealed class SetupApplication : BootstrapperApplication
         {
             if (!_started) { if (_exit == Undecided) { _exit = SetupFlow.Cancelled; } }
             else if (_exit == Undecided) { _cancel = true; close = false; }
+            else { close = !_finishing; }
         }
         if (close) { CloseWindow(); }
     }
@@ -307,7 +310,7 @@ public sealed class SetupApplication : BootstrapperApplication
             if (_over.Task.IsCompleted) { return; }   // the run is over, and the window closed with it: that is no failure
             _windowFailed = true;
             if (!_decisionMade || _decidedWithoutWindow || _quiet || _passive || _noScreens) { return; }   // Decide still to come, or it knew and acts itself; or the window was never asked for
-            if (_started) { close = _exit != Undecided; }   // a job that finished ends now with its code; one still running ends through Finish
+            if (_started) { close = _exit != Undecided && !_finishing; }   // a job that finished ends now with its code; one still running, or finishing, ends through Finish
             else if (_exit != Undecided) { close = true; }   // a refusal on show: its code stands
             else if (_job == _decidedJob && SetupFlow.GoesOnWithoutTheWindow(_job)) { goOn = true; }   // a removal, as Decide would have done without the window
             else { stop = true; }
@@ -693,12 +696,27 @@ public sealed class SetupApplication : BootstrapperApplication
             // closed would leave the person taking for done: an app that starts its own removal passive would end with no word that it is still installed.
             // It stays open too on a job that needs a restart to finish (SetupFlow.PassiveCloses)
             close = kept || _quiet || _passive && SetupFlow.PassiveCloses(cancelled, status, restartRequired) || _noScreens || _windowFailed || _window is null || !_started && status >= 0;
+            _finishing = true;
         }
         TryLog($"finished: status 0x{status:X8}, restart {restartRequired}, cancelled {cancelled}");
-        // what an earlier Velopack release left in the person's own profile, once a job has changed the PC as asked (never as SYSTEM or elevated: VelopackLeftovers)
-        if (_started && !_noScreens && !cancelled && status >= 0 && _facts.EarlierVelopackAppId is { } velopackId) { _ = Sgc.Core.VelopackLeftovers.RemoveForThisPerson(velopackId, TryLog); }
-        // saved before the last page is shown, so that closing it cannot end the setup with the choice unsaved, and so that the page can say when it was not
-        bool notSaved = _started && !_noScreens && !cancelled && status >= 0 && _job != SetupJob.Remove && !SavedTheChoice(restartRequired);
+        // the job is done, so its page's buttons wait too: a save can take some seconds, and there is nothing left to cancel
+        OnWindow(w => w.Waiting(true));
+        bool notSaved = false;
+        try
+        {
+            // what an earlier Velopack release left in the person's own profile, once a job has changed the PC as asked (never as SYSTEM or elevated: VelopackLeftovers)
+            if (_started && !_noScreens && !cancelled && status >= 0 && _facts.EarlierVelopackAppId is { } velopackId) { _ = Sgc.Core.VelopackLeftovers.RemoveForThisPerson(velopackId, TryLog); }
+            // saved before the last page is shown, so that closing it cannot end the setup with the choice unsaved, and so that the page can say when it was not
+            notSaved = _started && !_noScreens && !cancelled && status >= 0 && _job != SetupJob.Remove && !SavedTheChoice(restartRequired);
+        }
+        finally
+        {
+            lock (_gate)
+            {
+                _finishing = false;
+                close |= _windowFailed || _window is null;   // a window that went while the run finished has no page to show
+            }
+        }
         if (close) { CloseWindow(); return; }
         SetupStep step = cancelled ? SetupStep.Cancelled : status >= 0 ? SetupStep.Done : SetupStep.Failed;
         int exit = _exit;
@@ -712,6 +730,7 @@ public sealed class SetupApplication : BootstrapperApplication
         string installFolder = step == SetupStep.Done && job != SetupJob.Remove ? InstallFolder : string.Empty;
         OnWindow(w =>
         {
+            w.Waiting(false);
             w.Present(SetupScreens.For(step, job, SetupRefusal.None, _facts.Words, exit, begun, programThere, installFolder, restartRequired));
             if (notSaved) { w.SayNotSaved(); }
             Fault?.Invoke("done");

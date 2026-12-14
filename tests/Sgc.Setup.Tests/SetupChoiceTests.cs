@@ -10,14 +10,18 @@
 // permission to convey the resulting work. Corresponding Source for a non-source form of
 // such a combination shall include the source code for the parts of those libraries used
 // as well as that of the covered work.
+using System.Diagnostics;
+using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
+using System.Windows.Media;
 using Microsoft.Win32;
 using Sgc.Core;
 using Sgc.Shell;
+using Sgc.Shell.Design;
 
 namespace Sgc.Setup.Tests;
 
@@ -69,6 +73,30 @@ public sealed class SetupChoiceTests : IDisposable
         PersonChoice.Write(Registry.CurrentUser, Choice, on: true);
         using RegistryKey left = Registry.CurrentUser.OpenSubKey(Choice.Key)!;
         Assert.Equal(["Window"], left.GetValueNames());
+    }
+
+    // the value is what is saved: an empty key this account may not remove does not make it a choice that was not saved
+    [Fact]
+    public void AnEmptyKeyThatCannotBeRemovedDoesNotUndoASave()
+    {
+        PersonChoice.Write(Registry.CurrentUser, Choice, on: false);
+        using WindowsIdentity runsAs = WindowsIdentity.GetCurrent();
+        RegistryAccessRule deny = new(runsAs.User!, RegistryRights.Delete, AccessControlType.Deny);
+        using RegistryKey key = Registry.CurrentUser.OpenSubKey(Choice.Key, RegistryKeyPermissionCheck.ReadWriteSubTree, RegistryRights.ReadKey | RegistryRights.ChangePermissions)!;
+        RegistrySecurity security = key.GetAccessControl(AccessControlSections.Access);
+        security.AddAccessRule(deny);
+        key.SetAccessControl(security);
+        try
+        {
+            PersonChoice.Write(Registry.CurrentUser, Choice, on: true);
+            Assert.True(PersonChoice.Read(Registry.CurrentUser, Choice));
+            Assert.True(There(Choice.Key));
+        }
+        finally
+        {
+            _ = security.RemoveAccessRule(deny);
+            key.SetAccessControl(security);
+        }
     }
 
     [Fact]
@@ -166,6 +194,8 @@ public sealed class SetupChoiceTests : IDisposable
     [InlineData(@"Software\\App")]
     [InlineData(@"\Software\App")]
     [InlineData(@"Software\App\")]
+    [InlineData("Software")]   // a key directly under HKEY_CURRENT_USER would be removed, empty, as the choice is saved
+    [InlineData(@"Software\ \App")]
     public void AKeyThatIsNoPathIsRefusedAsTheSetupStarts(string key) =>
         Assert.Throws<InvalidOperationException>(() => (SampleSetup.Choice with { Key = key }).Check());
 
@@ -175,6 +205,18 @@ public sealed class SetupChoiceTests : IDisposable
         // a build server may run this in a session nobody is signed in to, where Windows names no one
         using WindowsIdentity runsAs = WindowsIdentity.GetCurrent();
         if (PersonChoice.SignedIn() is { } person) { Assert.Equal(runsAs.User, person); }
+    }
+
+    // with another administrator's password, the person's number is read from the sign-in Windows holds; here, this account's own
+    [Fact]
+    public void TheAccountOfASignInIsReadFromWindowsWithNoNameLookedUp()
+    {
+        using WindowsIdentity runsAs = WindowsIdentity.GetCurrent();
+        string[] name = runsAs.Name.Split('\\');
+        using Process own = Process.GetCurrentProcess();
+        Assert.Equal(runsAs.User, PersonChoice.FromSignIns(name[1], name[0], own.SessionId));
+        Assert.Null(PersonChoice.FromSignIns("nobody-" + Guid.NewGuid().ToString("N"), name[0], own.SessionId));
+        Assert.Null(PersonChoice.FromSignIns(name[1], name[0], own.SessionId + 4000));
     }
 
     // ---- the window ----
@@ -322,6 +364,9 @@ public sealed class SetupChoiceTests : IDisposable
             Assert.True(w.AScroll.ScrollableHeight > 1, "nothing to scroll: the screen is not short enough for this test");
             Assert.True(w.AScroll.ViewportHeight >= 120, $"the page has only {w.AScroll.ViewportHeight} to be read in");
             Assert.Equal(1, w.AFooter.BorderThickness.Top);
+            // a part of the page here, with no surface of its own to stop short of the scroll bar
+            Assert.Same(Brushes.Transparent, w.AChoice.Background);
+            Assert.Same(Brushes.Transparent, w.AChoice.BorderBrush);
             Size client = Looks.ClientSize(w);
             Rect go = w.APrimary.TransformToAncestor(w).TransformBounds(new Rect(w.APrimary.RenderSize));
             Assert.True(go.Bottom <= client.Height, $"the button is below the window: {go} in {client}");
@@ -331,7 +376,46 @@ public sealed class SetupChoiceTests : IDisposable
             Looks.Settle(w);
             Rect box = w.ASwitch.TransformToAncestor(w.AScroll).TransformBounds(new Rect(w.ASwitch.RenderSize));
             Assert.True(box.Bottom > 0 && box.Top < w.AScroll.ViewportHeight, $"the switch cannot be scrolled to: {box}");
+
+            // at the very end of the page there is room under the switch for its focus ring, which is drawn outside it
+            w.AScroll.ScrollToEnd();
+            Looks.Settle(w);
+            box = w.ASwitch.TransformToAncestor(w.AScroll).TransformBounds(new Rect(w.ASwitch.RenderSize));
+            Assert.True(box.Bottom + RingReach <= w.AScroll.ViewportHeight + 0.5, $"the switch's focus ring is cut off: {box} in {w.AScroll.ViewportHeight}");
         }
         finally { Close(w); }
+    });
+
+    private const double RingReach = 4;   // Brand.Style.FocusVisual's margin
+
+    // a switch that is on is found on, not seen switching itself on (section 9.2)
+    [Fact]
+    public void ASwitchThatIsOnIsDrawnSoAndIsNotSeenSlidingThere() => Sta.Run(() =>
+    {
+        using IDisposable motion = MotionPreference.Force(still: false);
+        List<DependencyObject> moved = [];
+        SetupWindow w = Shown(SampleSetup.ChoiceFacts, SetupStep.Checking, SetupJob.Install, SetupRefusal.None, offer: null);
+        try
+        {
+            BrandMotion.Started = (target, _, _) => moved.Add(target);
+            w.Offer(true);
+            w.Present(SetupScreens.For(SetupStep.Ready, SetupJob.Install, SetupRefusal.None, SampleSetup.ChoiceFacts.Words, 0));
+            Looks.Settle(w);
+            FrameworkElement knob = (FrameworkElement)w.ASwitch.Template.FindName("AKnob", w.ASwitch);
+            FrameworkElement track = (FrameworkElement)w.ASwitch.Template.FindName("ATrackOn", w.ASwitch);
+            Assert.DoesNotContain(track, moved);
+            Assert.DoesNotContain(knob.RenderTransform, moved);
+            Assert.Equal(1, track.Opacity);
+            Assert.Equal(19, Assert.IsType<TranslateTransform>(knob.RenderTransform).X);
+
+            // and it still moves for the person who switches it
+            w.ASwitch.IsChecked = false;
+            Assert.Contains(track, moved);
+        }
+        finally
+        {
+            BrandMotion.Started = null;
+            Close(w);
+        }
     });
 }

@@ -93,7 +93,8 @@ internal static class Program
     /// <c>--choice on|off|unknown</c> gives the sample app a <see cref="SetupChoice"/> that the person last left on or off, or that Windows will not tell (nothing
     /// of this PC's is read or written), and <c>--flip</c> turns its switch over on the Ready screen; Close is pressed on the last screen if one is shown, and the
     /// line then ends <c>choice shown|hidden read &lt;n&gt; saved none|on|off</c>. <c>--save-fails</c> has that save fail, and <c>told</c> ends the line when the last
-    /// screen says so. The window is made off every screen and takes no keyboard: nothing shows on the PC the tests run on.
+    /// screen says so. <c>--while-saving cancel|window-ends</c> presses Cancel, or ends the window's thread, while the choice is being saved; the line then ends
+    /// <c>waited</c>, or <c>quit-early</c> when the setup quit under the save, with <c>buttons-on</c> after it when Cancel could still be pressed. The window is made off every screen and takes no keyboard: nothing shows on the PC the tests run on.
     /// Questions count among the notices. The program ends only once the setup's window thread has ended too, so a run that leaves it going never ends:
     /// the test waits on that.
     /// </summary>
@@ -102,13 +103,13 @@ internal static class Program
     {
         if (args.Length < 4)
         {
-            Console.Error.WriteLine("Use: Sgc.Setup.Net48Run --setup <action> <display> installed|new|older [--fault <point>] [--end <point>] [--hold plan|apply] [--release <n|absent>] [--yes] [--plan-fails] [--notice-fails] [--press] [--cancel-then-go] [--cancel-on-checking] [--refuse-elevation] [--job-ends cancelled|failed] [--cancel-before-rollback] [--cancel-before-package] [--program-there] [--closes] [--open started|refused|no-desktop|no-answer|timed-out] [--choice on|off|unknown] [--flip] [--save-fails]");
+            Console.Error.WriteLine("Use: Sgc.Setup.Net48Run --setup <action> <display> installed|new|older [--fault <point>] [--end <point>] [--hold plan|apply] [--release <n|absent>] [--yes] [--plan-fails] [--notice-fails] [--press] [--cancel-then-go] [--cancel-on-checking] [--refuse-elevation] [--job-ends cancelled|failed] [--cancel-before-rollback] [--cancel-before-package] [--program-there] [--closes] [--open started|refused|no-desktop|no-answer|timed-out] [--choice on|off|unknown] [--flip] [--save-fails] [--while-saving cancel|window-ends]");
             return 2;
         }
         LaunchAction action = (LaunchAction)Enum.Parse(typeof(LaunchAction), args[1]);
         Display display = (Display)Enum.Parse(typeof(Display), args[2]);
         bool installed = args[3] == "installed";
-        string? fault = null, end = null, held = null, release = null, jobEnds = null, last = null, open = null, stayed = null, choice = null;
+        string? fault = null, end = null, held = null, release = null, jobEnds = null, last = null, open = null, stayed = null, choice = null, whileSaving = null, during = null;
         bool flip = false, choiceShown = false, saveFails = false, told = false;
         int choiceReads = 0;
         string saved = "none";
@@ -135,6 +136,7 @@ internal static class Program
             else if (args[i] == "--choice" && i + 1 < args.Length) { choice = args[++i]; }
             else if (args[i] == "--flip") { flip = true; }
             else if (args[i] == "--save-fails") { saveFails = true; }
+            else if (args[i] == "--while-saving" && i + 1 < args.Length) { whileSaving = args[++i]; }
             else { Console.Error.WriteLine("Unknown: " + args[i]); return 2; }
         }
         bool reads = jobEnds is not null || programThere || open is not null;   // the last screen is read: its step and its primary button
@@ -148,9 +150,32 @@ internal static class Program
             _ = Interlocked.Increment(ref choiceReads);
             return choice switch { "on" => true, "off" => false, "unknown" => null, _ => throw new ArgumentException("Unknown --choice: " + choice) };
         };
+        Dispatcher? window = null;
         setup.SaveChoice = (_, on, program, _) =>
         {
             saved = program.EndsWith("\\" + SampleSetup.Facts.ProgramPath, StringComparison.Ordinal) ? on ? "on" : "off" : "for another program: " + program;
+            if (whileSaving is not null && window is { } ui)
+            {
+                // a save can take seconds: meanwhile the person presses Cancel, or the window's thread ends, and the setup must see the save out
+                bool buttonsOn = false;
+                if (whileSaving == "window-ends")
+                {
+                    ui.InvokeShutdown();
+                    _ = ui.Thread.Join(TimeSpan.FromSeconds(30));
+                }
+                else
+                {
+                    // behind what the setup has already asked of the window's thread
+                    ui.Invoke(() =>
+                    {
+                        SetupWindow? shown = Application.Current.Windows.OfType<SetupWindow>().FirstOrDefault();
+                        buttonsOn = shown is not null && ((Button)shown.FindName("ASecondary")).IsEnabled;
+                        setup.Press(SetupButton.Cancel);
+                    }, DispatcherPriority.Background);
+                }
+                Thread.Sleep(1000);   // the setup looks for its end four times a second
+                during = (engine.QuitWith is null ? " waited" : " quit-early") + (buttonsOn ? " buttons-on" : string.Empty);
+            }
             return new ChoiceSave(!saveFails, "stand-in");
         };
         setup.BeforeShow = w =>
@@ -160,7 +185,6 @@ internal static class Program
             (w.ShowActivated, w.ShowInTaskbar) = (false, false);
         };
         int notices = 0;
-        Dispatcher? window = null;
         bool begun = false;
         setup.Fault = point =>
         {
@@ -294,7 +318,7 @@ internal static class Program
             !cancelBeforeRollback ? string.Empty : " rollback-cancel " + (engine.RollbackCancelled?.ToString() ?? "none"),
             !closes ? string.Empty : " closes " + endCalls.ToString(CultureInfo.InvariantCulture) + (endCalls > 0 && !endedTheProgram ? " elsewhere" : string.Empty),
             open is null ? string.Empty : " stayed " + (stayed ?? "none"),
-            choice is null ? string.Empty : " choice " + (choiceShown ? "shown" : "hidden") + " read " + choiceReads.ToString(CultureInfo.InvariantCulture) + " saved " + saved + (told ? " told" : string.Empty)));
+            choice is null ? string.Empty : " choice " + (choiceShown ? "shown" : "hidden") + " read " + choiceReads.ToString(CultureInfo.InvariantCulture) + " saved " + saved + (told ? " told" : string.Empty) + during));
         lock (engine.Log) { foreach (string line in engine.Log) { Console.Error.WriteLine(line); } }
         return quit ? 0 : 3;
     }
