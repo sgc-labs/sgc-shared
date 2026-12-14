@@ -41,7 +41,14 @@ public static class ScrollAccess
         bool managesBar = viewer.VerticalScrollBarVisibility == ScrollBarVisibility.Auto;
         Update(viewer, managesBar);
         viewer.ScrollChanged += (_, _) => Update(viewer, managesBar);
-        viewer.SizeChanged += (_, _) => Update(viewer, managesBar);
+        viewer.SizeChanged += (_, e) =>
+        {
+            // A new height asks the question afresh, without the bar. A bar narrows the text, narrower text can be a line longer, and that line alone would keep the bar up:
+            // one that a shorter layout on the way here put up would stay on a viewer that holds all its text. Taking it away changes the width of the view, so
+            // ScrollChanged follows and decides. Only for a height: a viewer as wide as its content changes width with the bar, and would go round for ever.
+            if (managesBar && e.HeightChanged && viewer.ComputedVerticalScrollBarVisibility == Visibility.Visible) { viewer.VerticalScrollBarVisibility = ScrollBarVisibility.Hidden; }
+            else { Update(viewer, managesBar); }
+        };
     }
 
     /// <summary>

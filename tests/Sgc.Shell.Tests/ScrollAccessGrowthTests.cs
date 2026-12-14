@@ -190,6 +190,53 @@ public sealed class ScrollAccessGrowthTests
         host.Close();
     });
 
+    /// <summary>Text that takes a line more when something narrows it, as a scroll bar does: 301 units tall at the viewer's whole width, 319 beside a bar.</summary>
+    private sealed class Wrapping : FrameworkElement
+    {
+        protected override Size MeasureOverride(Size availableSize) => new(0, availableSize.Width < 199 ? 319 : 301);
+    }
+
+    // A bar that was up for a moment (a layout on the way to the final one) narrows the text, the text takes a line more, and that line alone would keep the bar:
+    // two states that each hold themselves up. The one without the bar is the right one, whatever went before (the About window, one pixel short, on GitHub's runner).
+    [Theory]
+    [InlineData(false)]   // the viewer's own height is given
+    [InlineData(true)]    // it is as tall as its text, up to a most (a window sized to its content)
+    public void ABarThatWasUpForAShorterViewerDoesNotKeepItselfUpByNarrowingTheText(bool sizedToContent) => Sta.Run(() =>
+    {
+        ScrollViewer viewer = new() { Content = new Wrapping(), VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Width = 200, VerticalAlignment = VerticalAlignment.Top };
+        void Tall(double height)
+        {
+            if (sizedToContent) { viewer.MaxHeight = height; } else { viewer.Height = height; }
+        }
+
+        Tall(200);
+        ScrollAccess.KeyboardReachable(viewer, "Text, scrolling text");
+        Window host = new() { Content = viewer, Width = 300, Height = 500, WindowStartupLocation = WindowStartupLocation.Manual, Left = -10000, Top = -10000, ShowActivated = false };
+        host.Show();
+        host.UpdateLayout();
+        Assert.Equal(Visibility.Visible, viewer.ComputedVerticalScrollBarVisibility);
+        Assert.Equal(319, viewer.ExtentHeight, 0.01);   // the bar narrowed the text
+
+        Tall(300);   // one unit short of the text without a bar: nothing to scroll to
+        host.UpdateLayout();
+        Assert.Equal(Visibility.Collapsed, viewer.ComputedVerticalScrollBarVisibility);
+        Assert.False(viewer.IsTabStop);
+        Assert.Equal(1, viewer.ScrollableHeight, 0.01);
+
+        Tall(296);   // really short: the bar, the stop and the longer text
+        host.UpdateLayout();
+        Assert.Equal(Visibility.Visible, viewer.ComputedVerticalScrollBarVisibility);
+        Assert.True(viewer.IsTabStop && viewer.Focusable);
+        Assert.Equal(23, viewer.ScrollableHeight, 0.01);
+
+        Tall(250);   // shorter again while the bar is up: it stays
+        host.UpdateLayout();
+        Assert.Equal(Visibility.Visible, viewer.ComputedVerticalScrollBarVisibility);
+        Assert.True(viewer.IsTabStop);
+        Assert.Equal(69, viewer.ScrollableHeight, 0.01);
+        host.Close();
+    });
+
     [Theory]
     [InlineData(ScrollBarVisibility.Hidden)]
     [InlineData(ScrollBarVisibility.Visible)]
