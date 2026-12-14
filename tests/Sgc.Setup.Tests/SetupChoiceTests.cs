@@ -166,6 +166,20 @@ public sealed class SetupChoiceTests : IDisposable
         Assert.True(saved);
     }
 
+    // the start and the wait after it share one limit, since the setup window waits for both: after a start that used it up, the choice is read once
+    [Fact]
+    public void AStartThatUsedUpTheLimitIsFollowedByOneRead()
+    {
+        int reads = 0;
+        (bool saved, _) = PersonChoice.Save(Choice, on: false, restartRequired: false, own: null, _ =>
+        {
+            Thread.Sleep(300);
+            return new ShellStartResult(ShellStartOutcome.Started, "started as the person");
+        }, () => { reads++; return true; }, TimeSpan.FromMilliseconds(100));
+        Assert.False(saved);
+        Assert.Equal(1, reads);
+    }
+
     // a start that was refused, or never handed over, will not run: nothing is waited for
     [Theory]
     [InlineData(ShellStartOutcome.NoDesktopShell)]
@@ -198,6 +212,11 @@ public sealed class SetupChoiceTests : IDisposable
     [InlineData(@"Software\ \App")]
     public void AKeyThatIsNoPathIsRefusedAsTheSetupStarts(string key) =>
         Assert.Throws<InvalidOperationException>(() => (SampleSetup.Choice with { Key = key }).Check());
+
+    // the same words for on and off would save the wrong one, silently
+    [Fact]
+    public void TheSameArgumentsForOnAndOffAreRefusedAsTheSetupStarts() =>
+        Assert.Throws<InvalidOperationException>(() => (SampleSetup.Choice with { OffArguments = SampleSetup.Choice.OnArguments }).Check());
 
     [Fact]
     public void WhoIsSignedInIsTheAccountOfTheSessionOrUnknown()

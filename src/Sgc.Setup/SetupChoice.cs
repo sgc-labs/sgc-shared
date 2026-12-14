@@ -66,6 +66,7 @@ public sealed record SetupChoice
         bool blank = parts.Length < 2;   // a key of the app's own, never one directly under HKEY_CURRENT_USER: an empty one is removed as the choice is saved
         foreach (string part in parts) { blank |= string.IsNullOrWhiteSpace(part); }
         if (blank) { throw new InvalidOperationException("SetupChoice.Key must be a registry key's path under HKEY_CURRENT_USER, of two parts or more, none blank."); }
+        if (string.Equals(OnArguments, OffArguments, StringComparison.Ordinal)) { throw new InvalidOperationException("SetupChoice.OnArguments and OffArguments must differ."); }
     }
 }
 
@@ -81,9 +82,10 @@ internal sealed record ChoiceSave(bool Saved, string Said);
 internal static class PersonChoice
 {
     /// <summary>The person's choice; null when Windows will not say who they are or what they chose, and then nothing is offered.</summary>
-    internal static bool? Read(SetupChoice choice)
+    internal static bool? Read(SetupChoice choice) => SignedIn() is { } person ? Read(person, choice) : null;
+
+    private static bool? Read(SecurityIdentifier person, SetupChoice choice)
     {
-        if (SignedIn() is not { } person) { return null; }
         try
         {
             using RegistryKey? hive = Registry.Users.OpenSubKey(person.Value);
@@ -109,7 +111,8 @@ internal static class PersonChoice
     /// Saves the choice for the person signed in, and says whether that was done, with words for the log. A setup that runs as them, without administrator rights,
     /// writes the value itself. Any other setup starts the installed <paramref name="program"/> as them, through the desktop's shell, with the choice's
     /// arguments: an elevated process writes nothing where a person can plant a registry link, and nothing into another account's part of the registry.
-    /// Windows says only that the program was asked to start, so the choice is then read until it stands as chosen, for at most <see cref="SaveWait"/>.
+    /// Windows says only that the program was asked to start, so the choice is then read until it stands as chosen. The start and that wait together are
+    /// given <see cref="SaveWait"/>; after a start that itself took as long, the choice is read once.
     /// </summary>
     /// <param name="choice">The choice.</param>
     /// <param name="on">What the person chose.</param>
@@ -117,16 +120,18 @@ internal static class PersonChoice
     /// <param name="restartRequired">True when the job is finished only by a restart: the program may still be the one from before.</param>
     internal static ChoiceSave Save(SetupChoice choice, bool on, string program, bool restartRequired)
     {
+        // who is signed in is asked once: the answer takes a walk through every sign-in on the PC, and the wait below reads the choice many times over
+        if (SignedIn() is not { } person) { return new(false, "not saved: Windows does not say who is signed in"); }
         using WindowsIdentity runsAs = WindowsIdentity.GetCurrent();
-        bool itself = ProcessToken.OfThisProcess() is { Elevated: false } && SignedIn() is { } person && runsAs.User is { } own && person.Equals(own);
+        bool itself = ProcessToken.OfThisProcess() is { Elevated: false } && runsAs.User is { } own && person.Equals(own);
         return Save(choice, on, restartRequired, itself ? Registry.CurrentUser : null,
-            arguments => UnelevatedShell.ThroughDesktopUnseen(program, arguments), () => Read(choice), SaveWait);
+            arguments => UnelevatedShell.ThroughDesktopUnseen(program, arguments), () => Read(person, choice), SaveWait);
     }
 
     /// <summary>
     /// The rule of <see cref="Save(SetupChoice, bool, string, bool)"/>. <paramref name="own"/> is the person's part of the registry when the setup may write it
     /// itself, null when it may not; <paramref name="asThePerson"/> starts the installed program as them with these arguments; <paramref name="read"/> is
-    /// their choice as it stands, asked until it is <paramref name="on"/> or <paramref name="wait"/> has passed.
+    /// their choice as it stands, asked until it is <paramref name="on"/> or <paramref name="wait"/> has passed since the start was asked for.
     /// </summary>
     internal static ChoiceSave Save(SetupChoice choice, bool on, bool restartRequired, RegistryKey? own, Func<string, ShellStartResult> asThePerson,
         Func<bool?> read, TimeSpan wait)
@@ -137,11 +142,11 @@ internal static class PersonChoice
             return new(true, "saved");
         }
         if (restartRequired) { return new(false, "not saved: the PC must restart before the program can save it"); }
+        Stopwatch waited = Stopwatch.StartNew();   // one limit for the start and for what follows it: the setup window is waiting
         ShellStartResult start = asThePerson(on ? choice.OnArguments : choice.OffArguments);
         // a start with no answer in time may still run; one that was refused will not
         if (start.Outcome is not (ShellStartOutcome.Started or ShellStartOutcome.TimedOut)) { return new(false, start.Detail); }
         // the shell's yes is for the start, not for what the program then does: only the value standing as chosen is a save
-        Stopwatch waited = Stopwatch.StartNew();
         while (read() != on)
         {
             if (waited.Elapsed >= wait) { return new(false, "not saved: " + start.Detail + ", and the choice did not change"); }
@@ -165,7 +170,8 @@ internal static class PersonChoice
             key.DeleteValue(choice.Value, throwOnMissingValue: false);
         }
         // tidying only: the value is gone, so the choice is saved whatever becomes of the empty keys (one may gain something between the look and the removal,
-        // or be one this account may not remove)
+        // or be one this account may not remove). The key above is the family's, and holds one key for each app and never a value of its own: Windows refuses
+        // to remove a key with keys under it, but would take a value written into it at that moment
         try
         {
             DeleteIfEmpty(user, choice.Key);
@@ -201,7 +207,9 @@ internal static class PersonChoice
         }
         // with another administrator's password it does not: the number is read from the sign-in Windows holds for that account in this session, which a name
         // lookup may not find (a cloud account's)
-        if (FromSignIns(name!, domain, Process.GetCurrentProcess().SessionId) is { } signedIn) { return signedIn; }
+        int session;
+        using (Process self = Process.GetCurrentProcess()) { session = self.SessionId; }
+        if (FromSignIns(name!, domain, session) is { } signedIn) { return signedIn; }
         try
         {
             NTAccount account = string.IsNullOrEmpty(domain) ? new NTAccount(name!) : new NTAccount(domain!, name!);
@@ -221,10 +229,10 @@ internal static class PersonChoice
     {
         try
         {
-            if (LsaEnumerateLogonSessions(out uint count, out IntPtr list) != 0) { return null; }
+            if (LsaEnumerateLogonSessions(out uint count, out IntPtr list) != 0 || list == IntPtr.Zero) { return null; }
             try
             {
-                for (int i = 0; i < count; i++)
+                for (uint i = 0; i < count; i++)
                 {
                     // each entry is a LUID, 8 bytes; one that this account may not read, or that has ended, answers with a failure and is passed over
                     if (LsaGetLogonSessionData(new IntPtr(list.ToInt64() + i * 8L), out IntPtr data) != 0 || data == IntPtr.Zero) { continue; }
@@ -242,7 +250,8 @@ internal static class PersonChoice
             }
             finally { _ = LsaFreeReturnBuffer(list); }
         }
-        catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException)
+        // an account number Windows cannot make sense of: the name lookup is tried instead
+        catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException or ArgumentException)
         {
             return null;
         }

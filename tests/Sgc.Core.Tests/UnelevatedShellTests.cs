@@ -205,6 +205,11 @@ public sealed class UnelevatedShellTests
         Assert.Empty(plain.Calls);
     }
 
+    // an ordinary start cannot promise to show nothing: asking it to is a mistake in the caller
+    [Fact]
+    public void AStartWithNoWindowNeedsTheDesktopShell() =>
+        Assert.Throws<ArgumentException>(() => UnelevatedShell.Start(Program, "--save", null, elevated: false, new FakeDesktop(), new FakePlain().Start, Long, unseen: true));
+
     [Fact]
     public void TheRealDesktopShellIsFoundWhenExplorerRuns()
     {

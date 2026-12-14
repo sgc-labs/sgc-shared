@@ -106,7 +106,7 @@ public static class BrandContrast
         ["Hairline"] = "a gradient: its two ends are checked as Blue and Orange",
         ["Ring"] = "clear in the light and dark sets; Windows' text colour in high contrast, whose pairs are Windows' own",
         ["RingDisabled"] = "the edge of a quiet button that is off, which WCAG exempts: clear in the light and dark sets, Windows' disabled colour in high contrast",
-        ["TextDisabled"] = "the edge of a disabled switch, which WCAG exempts",
+        ["TextDisabled"] = "the edge of a disabled switch and of a disabled edged button on the dark band, which WCAG exempts",
     };
 
     /// <summary>The WCAG contrast ratio of two opaque colours, 1 to 21.</summary>

@@ -265,6 +265,7 @@
     <Style x:Key="Brand.Style.Button.Header.Edged" TargetType="Button" BasedOn="{StaticResource Brand.Style.Button.Header}">
         <Setter Property="Foreground" Value="{DynamicResource Brand.HeaderText}" />
         <Setter Property="BorderBrush" Value="{DynamicResource Brand.HeaderMuted}" />
+        <Setter Property="Padding" Value="12,8" />   <!-- its edge needs more room inside it than the bare link's words do -->
         <Style.Triggers>
             <Trigger Property="IsEnabled" Value="False">
                 <Setter Property="BorderBrush" Value="{DynamicResource Brand.TextDisabled}" />   <!-- off: the edge is the colour of the words it goes round -->

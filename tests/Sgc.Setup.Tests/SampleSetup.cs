@@ -65,6 +65,7 @@ internal static class SampleSetup
         WindowsTooOld = Page("Sample App needs a newer Windows", "Nothing was changed."),
         RemoveEarlier = Page("Remove the earlier Sample App first", "Then run this again.", primary: "Open installed apps"),
         Preparing = "Getting ready",
+        Finishing = "Finishing up",
         CancelButton = "Cancel",
         CloseButton = "Close",
         RemoveButton = "Remove Sample App…",

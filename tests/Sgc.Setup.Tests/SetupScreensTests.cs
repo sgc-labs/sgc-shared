@@ -34,6 +34,7 @@ public sealed class SetupScreensTests
         WindowsTooOld = Page("too old"),
         RemoveEarlier = Page("earlier") with { Primary = "open apps" },
         Preparing = "preparing",
+        Finishing = "finishing",
         CancelButton = "cancel",
         CloseButton = "close",
         RemoveButton = "remove…",

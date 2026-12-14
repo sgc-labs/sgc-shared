@@ -7,6 +7,7 @@ The family's design and architecture decisions, newest first. Each says what was
 **The setup reads and saves a person's choice as that person, also when it runs under another account** (developer's call; sgc-labs/PuddleJumper#111). A choice the setup offers (`SetupChoice`) belongs to whoever is signed in, who with "run as administrator" or another administrator's password is not the account the setup runs as.
 - Who is signed in: the session's user and domain (`WTSQuerySessionInformation`). The account's number is then this process's own when the names match; else the one Windows holds for that name's sign-in in this session (`LsaEnumerateLogonSessions`, `LsaGetLogonSessionData`, which an administrator may read), so that an account a name lookup may not find, such as a cloud account, is still found; else the name is translated. The desktop shell's token is not read: opening it takes rights the setup does not otherwise need.
 - Saved: directly only when the setup runs as that person and is not elevated. Otherwise the installed program saves it, started through the desktop's shell (below) with no window, and the setup calls it saved only once it reads the choice as chosen. Until then the run is not over: Cancel and closing wait for it.
+- Not tested: the setup run with another administrator's password. There the finding of the signed-in person and the save through their desktop are built from Microsoft's documentation and covered by tests with stand-ins only. When the save cannot be confirmed, the last page says so and where to set it.
 
 ## 14 Dec 2026
 

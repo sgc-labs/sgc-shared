@@ -462,8 +462,10 @@ public sealed class SetupApplication : BootstrapperApplication
         }
     }
 
-    // only what the person changed: an untouched switch, and every quiet or passive run (which offers none), leaves what they chose before as it is.
-    // False when they changed it and it could not be saved
+    // only what the person changed: an untouched switch, and every quiet or passive run (which offers none), leaves what they chose before as it is
+    private bool ChoiceChanged => _facts.Choice is not null && _wantedChoice is { } wanted && wanted != _shownChoice;
+
+    // false when they changed it and it could not be saved
     private bool SavedTheChoice(bool restartRequired)
     {
         if (_facts.Choice is not { } choice || _wantedChoice is not { } wanted || wanted == _shownChoice) { return true; }
@@ -707,7 +709,11 @@ public sealed class SetupApplication : BootstrapperApplication
             // what an earlier Velopack release left in the person's own profile, once a job has changed the PC as asked (never as SYSTEM or elevated: VelopackLeftovers)
             if (_started && !_noScreens && !cancelled && status >= 0 && _facts.EarlierVelopackAppId is { } velopackId) { _ = Sgc.Core.VelopackLeftovers.RemoveForThisPerson(velopackId, TryLog); }
             // saved before the last page is shown, so that closing it cannot end the setup with the choice unsaved, and so that the page can say when it was not
-            notSaved = _started && !_noScreens && !cancelled && status >= 0 && _job != SetupJob.Remove && !SavedTheChoice(restartRequired);
+            if (_started && !_noScreens && !cancelled && status >= 0 && _job != SetupJob.Remove && ChoiceChanged)
+            {
+                OnWindow(w => w.Step(_facts.Words.Finishing));   // the bar is full and the save can take some seconds: the line under it says it is not stuck
+                notSaved = !SavedTheChoice(restartRequired);
+            }
         }
         finally
         {

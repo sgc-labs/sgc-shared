@@ -128,6 +128,7 @@ public static class UnelevatedShell
         ArgumentNullException.ThrowIfNull(arguments);
         ArgumentNullException.ThrowIfNull(desktop);
         ArgumentNullException.ThrowIfNull(plain);
+        if (unseen && !elevated) { throw new ArgumentException("A start with no window goes through the desktop's shell.", nameof(unseen)); }
         string folder = DirectoryFor(target, directory);
         Request request = new();
         Thread worker = new(() => request.Finish(Run(target, arguments, folder, elevated, desktop, plain, request, unseen)))

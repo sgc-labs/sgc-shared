@@ -154,6 +154,14 @@ internal static class Program
         setup.SaveChoice = (_, on, program, _) =>
         {
             saved = program.EndsWith("\\" + SampleSetup.Facts.ProgramPath, StringComparison.Ordinal) ? on ? "on" : "off" : "for another program: " + program;
+            if (window is { } during48)
+            {
+                // the line under the full bar says what is going on meanwhile: anything else found there fails the test
+                string? line = null;
+                during48.Invoke(() => line = (Application.Current.Windows.OfType<SetupWindow>().FirstOrDefault()?.FindName("AStep") as TextBlock)?.Text,
+                    DispatcherPriority.Background);
+                if (line != SampleSetup.ChoiceFacts.Words.Finishing) { saved += " step-was:" + line; }
+            }
             if (whileSaving is not null && window is { } ui)
             {
                 // a save can take seconds: meanwhile the person presses Cancel, or the window's thread ends, and the setup must see the save out

@@ -271,6 +271,10 @@ public sealed partial class BrandTokenTests
             Assert.True(ratio >= least, $"{mode}: Brand.TextDisabled on Brand.{surface}: {ratio:0.00}");
             Assert.True(BrandContrast.Ratio(Of("TextSecondary"), Of(surface)) > ratio + 1, $"{mode}: off text is as strong as a note on Brand.{surface}");
         }
+        // the dark band's buttons go off too (sgc-labs/PuddleJumper#111), and there the quiet colour they are told from is its own
+        double band = BrandContrast.Ratio(Of("TextDisabled"), Of("Header"));
+        Assert.True(band >= least, $"{mode}: Brand.TextDisabled on Brand.Header: {band:0.00}");
+        Assert.True(BrandContrast.Ratio(Of("HeaderMuted"), Of("Header")) > band + 1, $"{mode}: off text is as strong as a link on Brand.Header");
     });
 
     [Fact]
