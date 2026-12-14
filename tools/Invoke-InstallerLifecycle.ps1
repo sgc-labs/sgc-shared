@@ -340,6 +340,9 @@ foreach ($name in $toRun) {
                 $online = $true
                 try { $mac = Add-InternetAdapter $machine } catch { Say "    the VM could not be given the internet: $($_.Exception.Message)" }
                 [void](Invoke-Sharing $machine $drive 'sys' 'prove-network' $st.Id 900 $mac)
+                # without a proof sharing is never let out, so the VM has no more use for the internet (sharing is still turned off at the end)
+                $proof = Read-GuestJson $drive "$($st.Id).run.json"
+                if ($null -eq $proof -or $proof.ok -ne $true) { Remove-InternetAdapter $machine }
             } elseif ($st.Action -eq 'prove-sharing') {
                 Invoke-SharingProof $machine $drive $st
                 Remove-InternetAdapter $machine

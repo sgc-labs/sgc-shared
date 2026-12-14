@@ -73,17 +73,19 @@ SYSTEM in session 0. Each opening records the app's processes in its own session
 Sharing is set up only once the VM has checked, as SYSTEM and just before, that an enabled Windows Firewall rule blocks
 `sharing.block` from sending anything (outbound, to any address, on any network, any protocol, every profile); without one
 the step does nothing and fails. The test VMs keep such a rule of their own (matched by program, not name, so it never
-counts as something the app left). Sharing is never left on: the step ends the app's processes, and every phase starts with
-`sharing.services` stopped and deleted.
+counts as something the app left). Setting up lets nothing out: the block stays on what was set up, the step ends the
+app's processes, and every phase starts with `sharing.services` stopped and deleted.
 
 ### Sharing is proved to work, through Cloudflare WARP only
 
 A sharing program that is installed and set up may still share nothing, so phase F lets it out once and looks
-(sgc-labs/sgc-shared#115). Nothing from a test VM may reach the internet from this PC's own address, so it is let out only
-through Cloudflare WARP, and only after the VM has shown that WARP is the only way out:
+(sgc-labs/sgc-shared#115). Sharing offers the connection to strangers, so the sharing program must never reach the
+internet from this PC's own address: it is let out only through Cloudflare WARP, and only after the VM has shown that WARP
+is its only way out. The rest of the VM is not held to WARP: while it has the internet, the WARP download, Cloudflare's
+trace, the unblocked copy of the proof program (step 2) and whatever Windows does there go out directly.
 
 1. The runner gives the VM a second network adapter on Hyper-V's "Default Switch" (`SgcLifecycle Internet`). It takes it
-   away as soon as the sharing proof ends, and also when the run stops part way.
+   away as soon as the sharing proof ends, as soon as a network proof fails, and also when the run stops part way.
 2. **The network proof** (`13-prove-network`). The VM installs Cloudflare WARP when it has none (from Cloudflare's own
    address, only with Cloudflare's valid signature), connects it, and adds two firewall rules that block the program at
    `sharing.block` on every adapter but WARP's and loopback. A small program compiled from `tools/lifecycle/Probe.cs` is put
@@ -94,10 +96,12 @@ through Cloudflare WARP, and only after the VM has shown that WARP is the only w
 3. Sharing is set up as before, behind that block.
 4. **The sharing proof** (`15-prove-sharing`), refused unless the network proof passed in this run. The VM turns its own
    all-traffic block off (the two WARP rules stay) and restarts `sharing.services`. Then, again and again: WARP, the rules
-   and the firewall are checked; the app's window is read in the signed-in person's session, with a picture. It passes once
+   and the firewall are checked, and that no program of the sharing program's name runs from anywhere else (the rules name
+   one path); the app's window is read in the signed-in person's session, with a picture. It passes once
    `sharing.prove.status` says words matching `sharing.prove.ready`, with every service of `sharing.services` running and a
    process of the sharing program there, and the next check of the block still passes. A check that fails stops sharing at
-   once. However it ends, sharing is turned off, the block goes back on, and a WARP the run installed is removed.
+   once. However it ends, the app's processes are ended, sharing is stopped, the block goes back on, a WARP the run installed
+   is removed, and the services are started again behind the block.
 
 No IP address is written to the evidence. The two proofs count under `uninstall` in the record, whose format is unchanged.
 

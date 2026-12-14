@@ -478,7 +478,9 @@ function Get-SharingProofProblem($Step, $Act, $Config, [string]$VmDir, [string]$
     $off = Read-LifecycleJson (Join-Path $VmDir "$($Step.Id).off.json")
     if ($null -eq $off) { return 'sharing was not turned off again afterwards' }
     if ([string]$off.computer -ne $Vm) { return "sharing was turned off on $($off.computer), not $Vm" }
-    if ($off.ok -ne $true -or -not (Test-HasValue $off 'blockOn') -or $off.blockOn -ne $true) { return ('the block was not put back: ' + ((@($(if (Test-HasValue $off 'errors') { $off.errors }))) -join '; ')) }
+    $offErrors = (@($(if (Test-HasValue $off 'errors') { $off.errors }))) -join '; '
+    if (-not (Test-HasValue $off 'blockOn') -or $off.blockOn -ne $true) { return "the block was not put back: $offErrors" }
+    if ($off.ok -ne $true) { return "sharing was not turned off cleanly: $offErrors" }
     return ''
 }
 
@@ -634,6 +636,7 @@ function Get-LifecycleStepResult($Step, $Run, $Config, [string]$VmDir, [string]$
             if (-not (Test-HasValue $act 'tries')) { return (& $fail 'the proof made no tries') }
             $why = @(Get-LifecycleKillSwitchProblem $act.tries)
             if ($why.Count) { return (& $fail ($why -join '; ')) }
+            if ((Test-HasValue $act 'probeLeft') -and $act.probeLeft -eq $true) { return (& $fail 'the proof program was left at the sharing program''s path') }
             if (-not (Test-HasValue $act 'ok') -or $act.ok -ne $true -or -not (Test-HasValue $act 'blockPutBack') -or $act.blockPutBack -ne $true) { return (& $fail 'the proof did not end with the block on again') }
         }
         'sharing-proved' {

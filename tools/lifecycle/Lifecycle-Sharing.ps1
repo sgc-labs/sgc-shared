@@ -12,9 +12,10 @@ as JSON and pictures, and the runner judges nothing here (tools/SgcLifecycle.psm
   sharing-on    (SYSTEM) only after a proof in this run: turns the VM's all-program block off, the narrower rules staying, and restarts the
                 sharing services
   guard         (SYSTEM) WARP connected, the trace says warp=on, the rules on and covering every adapter but WARP's, firewall on, nothing
-                overriding block rules. When any of that fails, sharing is stopped at once.
+                overriding block rules, and no program of the sharing program's name run from anywhere the rules do not name. When any
+                of that fails, sharing is stopped at once.
   status        (the signed-in person's session) what the app's status says (lifecycle.json sharing.prove.status), and a picture
-  sharing-off   (SYSTEM) stops sharing, turns the VM's block on again, removes this run's rules and the WARP it installed
+  sharing-off   (SYSTEM) ends the app, stops sharing, turns the VM's block on again, removes this run's rules and the WARP it installed
 
 No address is ever written: text from outside goes through Hide-Address, and the proof program prints only salted hashes of what the
 internet saw. Windows PowerShell 5.1.
@@ -43,7 +44,6 @@ $ruleOut = 'LifecycleGuard-Out'
 $ruleIn = 'LifecycleGuard-In'
 $work = Join-Path $Run 'warp'
 $statePath = Join-Path $Run 'sharing-state.json'
-$sgcFolder = Join-Path $env:ProgramData 'SGC Labs'
 
 function Save-Json([string]$Name, $Object) { [IO.File]::WriteAllText((Join-Path $out $Name), (($Object | ConvertTo-Json -Depth 8) + "`n"), $utf8) }
 function Get-Now { (Get-Date).ToString('o') }
@@ -149,6 +149,16 @@ function Get-RuleProblem {
 }
 
 function Get-SharingProcesses { @(Get-Process -Name $programName -ErrorAction SilentlyContinue) }
+# Those of them that are the sharing program itself. The rules are on its path, so one run from anywhere else, or from a path that
+# cannot be read, goes wherever it likes.
+function Get-AtProgram($Processes, [string]$Path) { @(@($Processes) | Where-Object { $null -ne $_ -and [string]$_.Path -eq $Path }) }
+# The app the status step opened must not outlive the proof: what follows removes a closed app, as the rest of this phase does.
+function Stop-App {
+    $find = { @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Name -match [string]$config.sharing.processPattern }) }
+    & $find | Stop-Process -Force -ErrorAction SilentlyContinue
+    Start-Sleep -Seconds 2
+    return (-not @(& $find).Count)
+}
 function Stop-Sharing {
     foreach ($n in $services) { if (Get-Service -Name $n -ErrorAction SilentlyContinue) { try { Stop-Service -Name $n -Force -ErrorAction Stop } catch { } } }
     Get-SharingProcesses | Stop-Process -Force -ErrorAction SilentlyContinue
@@ -196,12 +206,24 @@ function Connect-Warp($State, $Seen) {
     if (-not (Test-WarpConnected)) { throw 'WARP did not connect' }
 }
 
+# The topmost folder on the way to $Path that is not there yet, or ''.
+function Get-FirstMissingFolder([string]$Path) {
+    $missing = ''
+    for ($d = Split-Path $Path; $d -and -not (Test-Path -LiteralPath $d); $d = Split-Path $d) { $missing = $d }
+    return $missing
+}
+function Remove-MadeFolder([string]$Folder) {
+    if (-not $Folder -or -not (Test-Path -LiteralPath $Folder)) { return }
+    if (@(Get-ChildItem -LiteralPath $Folder -Recurse -Force -File -ErrorAction SilentlyContinue).Count) { return }
+    Remove-Item -LiteralPath $Folder -Recurse -Force -ErrorAction SilentlyContinue
+}
+
 # ------------------------------------------------------------------------------------------------------------------------------------------
 # The proof. The tries are judged by Get-LifecycleKillSwitchProblem (SgcLifecycle.psm1, copied here by the runner), the same function the
 # record's judge and the release gate run over them afterwards.
 function Invoke-NetworkProof($O, $State) {
     Import-Module (Join-Path $Run 'SgcLifecycle.psm1') -Force
-    $before = Test-Path -LiteralPath $sgcFolder
+    $made = Get-FirstMissingFolder $program   # what putting the proof program there will add, and so what goes again
     $free = Join-Path $work 'probe-free.exe'
     $put = $false   # true once the proof program is at the sharing program's path: only then is it removed
     try {
@@ -273,9 +295,9 @@ function Invoke-NetworkProof($O, $State) {
         if (-not (Test-WarpConnected)) { throw 'WARP did not connect again' }
         $O.problems = @(Get-LifecycleKillSwitchProblem ([pscustomobject]$O.tries))
     } finally {
-        # the proof program goes; the sharing folder goes if it was not there before; the VM's block goes back on, whatever happened
+        # the proof program goes; the folders made for it go, unless a file is in them; the VM's block goes back on, whatever happened
         if ($put) { Remove-Item -LiteralPath $program -Force -ErrorAction SilentlyContinue }
-        if (-not $before -and (Test-Path -LiteralPath $sgcFolder)) { Remove-Item -LiteralPath $sgcFolder -Recurse -Force -ErrorAction SilentlyContinue }
+        Remove-MadeFolder $made
         Remove-Item -LiteralPath $free -Force -ErrorAction SilentlyContinue
         foreach ($n in @($State.disabledBlocks)) { Enable-NetFirewallRule -Name $n -ErrorAction SilentlyContinue }
         $O.blockPutBack = [bool]@(Get-AllBlocks | Where-Object { [string]$_.Enabled -eq 'True' }).Count
@@ -375,9 +397,12 @@ switch ($Action) {
             if (-not $trace.ok) { $fail.Add("the trace failed: $($trace.error)") } elseif ($trace.warp -notin @('on', 'plus')) { $fail.Add("the trace says warp=$($trace.warp)") }
             foreach ($p in @(Get-RuleProblem)) { $fail.Add($p) }
         } catch { $fail.Add((Hide-Address "the guard could not look: $($_.Exception.Message)")) }
+        $found = @(Get-SharingProcesses)
+        $ours = @(Get-AtProgram $found $program)
+        if ($found.Count -gt $ours.Count) { $fail.Add("$($found.Count - $ours.Count) process(es) named $programName do not run from $($config.sharing.block), where the rules are") }
         $running = @($services | Where-Object { [string](Get-Service -Name $_ -ErrorAction SilentlyContinue).Status -eq 'Running' })
         $o = [ordered]@{ computer = $env:COMPUTERNAME; time = (Get-Now); number = $Number; ok = ($fail.Count -eq 0); failures = $fail.ToArray()
-            servicesRunning = ($services.Count -gt 0 -and $running.Count -eq $services.Count); sharingProcesses = (Get-SharingProcesses).Count; stopped = $false }
+            servicesRunning = ($services.Count -gt 0 -and $running.Count -eq $services.Count); sharingProcesses = $ours.Count; stopped = $false }
         # the block is not certain: sharing stops at once
         if (-not $o.ok) { $o.stopped = Stop-Sharing }
         Save-Json ('{0}.guard-{1:D3}.json' -f $Step, $Number) ([pscustomobject]$o)
@@ -392,6 +417,8 @@ switch ($Action) {
         $o = [ordered]@{ computer = $env:COMPUTERNAME; time = (Get-Now); ok = $false; errors = @() }
         $errors = New-Object System.Collections.Generic.List[string]
         $state = Get-RunState
+        $o.appEnded = Stop-App   # first, so the app is not there to start anything again
+        if (-not $o.appEnded) { $errors.Add('the app is still running') }
         $o.sharingStopped = Stop-Sharing
         if (-not $o.sharingStopped) { $errors.Add('the sharing program is still running') }
         try {

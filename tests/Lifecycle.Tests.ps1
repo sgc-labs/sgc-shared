@@ -708,7 +708,7 @@ try {
         It 'fails when the network proof was not made, not finished or not of the sharing program' {
             foreach ($case in @(
                     @('noproof', '^WARP did not connect$'), @('missing', '^not run$'), @('otherprogram', '^the network was not proved for C:\\ProgramData\\Test App\\share\.exe$'),
-                    @('blocknotback', '^the proof did not end with the block on again$'))) {
+                    @('blocknotback', '^the proof did not end with the block on again$'), @('probeleft', '^the proof program was left at the sharing program.s path$'))) {
                 $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break @{ '13-prove-network' = $case[0] })
                 $rec.verdict | Should Be 'FAIL'
                 (Get-Step $rec 'VM11' '13-prove-network').why | Should Match $case[1]
@@ -726,7 +726,8 @@ try {
                     @('noprocess', '^the app never showed that it was sharing'),
                     @('nocheckafter', '^the app never showed that it was sharing'),
                     @('nooff', '^sharing was not turned off again afterwards$'),
-                    @('leftopen', '^the block was not put back: the block rule could not be turned on$'))) {
+                    @('leftopen', '^the block was not put back: the block rule could not be turned on$'),
+                    @('appleft', '^sharing was not turned off cleanly: the app is still running$'))) {
                 $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break @{ '15-prove-sharing' = $case[0] })
                 "$($case[0]) $($rec.verdict) $($rec.uninstall)" | Should Be "$($case[0]) FAIL fail"
                 (Get-Step $rec 'VM11' '15-prove-sharing').why | Should Match $case[1]
@@ -966,6 +967,35 @@ try {
                 (& $sb "from $a port 443") | Should Be 'from [address] port 443'
             }
             (& $sb 'at 12:34:56 it connected') | Should Be 'at 12:34:56 it connected'
+        }
+        $fnText = { param($name) $shareAst.Find({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $name }, $true).Extent.Text }
+        It 'counts as the sharing program only what runs from the path the rules are on' {
+            $sb = [scriptblock]::Create("param(`$p, `$path)`n" + (& $fnText 'Get-AtProgram') + "`n@(Get-AtProgram `$p `$path).Count")
+            $at = 'C:\ProgramData\Test App\share.exe'
+            $processes = @(
+                [pscustomobject]@{ Path = $at }, [pscustomobject]@{ Path = $at.ToUpperInvariant() },
+                [pscustomobject]@{ Path = 'C:\Program Files\Test App\share.exe' }, [pscustomobject]@{ Path = $null })
+            (& $sb $processes $at) | Should Be 2
+            (& $sb @() $at) | Should Be 0
+        }
+        It 'takes away every folder it made for the proof program, and none that was there or holds a file' {
+            $sb = [scriptblock]::Create("param(`$path, `$keep)`n" + (& $fnText 'Get-FirstMissingFolder') + "`n" + (& $fnText 'Remove-MadeFolder') + @'
+
+$made = Get-FirstMissingFolder $path
+New-Item -ItemType Directory -Force -Path (Split-Path $path) | Out-Null
+if ($keep) { Set-Content -LiteralPath (Join-Path (Split-Path $path) 'kept.txt') -Value 'x' }
+Remove-MadeFolder $made
+$made
+'@)
+            $there = Join-Path $base 'made'
+            New-Item -ItemType Directory -Force -Path $there | Out-Null
+            (& $sb (Join-Path $there 'a\b\share.exe') $false) | Should Be (Join-Path $there 'a')
+            Test-Path -LiteralPath (Join-Path $there 'a') | Should Be $false
+            Test-Path -LiteralPath $there | Should Be $true
+            (& $sb (Join-Path $there 'share.exe') $false) | Should Be ''
+            Test-Path -LiteralPath $there | Should Be $true
+            (& $sb (Join-Path $there 'c\share.exe') $true) | Should Be (Join-Path $there 'c')
+            Test-Path -LiteralPath (Join-Path $there 'c\kept.txt') | Should Be $true
         }
         It 'compiles the proof program the sharing proof runs' {
             $csc = Join-Path $env:SystemRoot 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'

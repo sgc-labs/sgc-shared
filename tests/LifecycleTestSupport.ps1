@@ -190,6 +190,7 @@ function New-LifecycleTestEvidence {
                     if ($how -eq 'noproof') { $act.ok = $false; $act.error = 'WARP did not connect'; $act.Remove('tries') }
                     if ($how -eq 'otherprogram') { $act.program = 'C:\ProgramData\Test App\other.exe' }
                     if ($how -eq 'blocknotback') { $act.blockPutBack = $false }
+                    if ($how -eq 'probeleft') { $act.ok = $false; $act.probeLeft = $true }
                 }
                 if ($st.Action -eq 'prove-sharing') {
                     $act = [ordered]@{ computer = $vm; step = $st.Id; action = 'prove-sharing'; ok = ($how -ne 'notletout'); error = $(if ($how -eq 'notletout') { 'the block could not be taken off' } else { $null }) }
@@ -205,7 +206,7 @@ function New-LifecycleTestEvidence {
                             & $save (Join-Path $vd "$($st.Id).status-001.json") ([ordered]@{ computer = $vm; number = 1; window = 'Test App'; status = $(if ($how -eq 'neverready') { 'Starting up' } else { 'Ready to share' }) })
                         }
                         if ($how -ne 'nooff') {
-                            & $save (Join-Path $vd "$($st.Id).off.json") ([ordered]@{ computer = $vm; ok = ($how -ne 'leftopen'); errors = @($(if ($how -eq 'leftopen') { 'the block rule could not be turned on' })); sharingStopped = $true; blockOn = ($how -ne 'leftopen') })
+                            & $save (Join-Path $vd "$($st.Id).off.json") ([ordered]@{ computer = $vm; ok = ($how -notin @('leftopen', 'appleft')); errors = @($(if ($how -eq 'leftopen') { 'the block rule could not be turned on' } elseif ($how -eq 'appleft') { 'the app is still running' })); sharingStopped = $true; blockOn = ($how -ne 'leftopen') })
                         }
                     }
                 }
