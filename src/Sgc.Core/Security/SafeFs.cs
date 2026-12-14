@@ -46,48 +46,62 @@ public static partial class SafeFs
     /// read and set on things the account has no entry for. Elevated processes hold them (switched off).
     /// </summary>
     /// <exception cref="UnauthorizedAccessException">The process is not elevated.</exception>
-    public static void EnablePrivileges()
-    {
-        lock (PrivilegeLock)
-        {
-            SetPrivileges(enable: true);
-            _privilegesOn = true;
-        }
-    }
+    public static void EnablePrivileges() => Privileges.On();
 
     private static readonly string[] PrivilegeNames = ["SeBackupPrivilege", "SeRestorePrivilege", "SeTakeOwnershipPrivilege"];
-    private static readonly object PrivilegeLock = new();
-    private static bool _privilegesOn;
+    private static readonly PrivilegeSwitch Privileges = new(SetPrivileges);
 
     /// <summary>
     /// Switches the three privileges <see cref="EnablePrivileges"/> turned on off again until the returned scope is disposed, and then back on. A
     /// program started inside the scope gets the process's token as it is at that moment, so sc.exe and netsh.exe do not start with backup and restore
-    /// rights switched on (rights that also skip permission checks for anything they open). Does nothing when they were never switched on.
+    /// rights switched on (rights that also skip permission checks for anything they open). Scopes may overlap, on any threads: the privileges come back
+    /// when the last one closes. Does nothing when they were never switched on.
     /// </summary>
-    public static IDisposable WithoutPrivileges()
-    {
-        lock (PrivilegeLock)
-        {
-            if (!_privilegesOn) { return new PrivilegeScope(restore: false); }
-            SetPrivileges(enable: false);
-            _privilegesOn = false;
-            return new PrivilegeScope(restore: true);
-        }
-    }
+    public static IDisposable WithoutPrivileges() => Privileges.Off();
 
-    private sealed class PrivilegeScope(bool restore) : IDisposable
+    /// <summary>
+    /// The rule for the three privileges, apart from Windows so a test can follow it: on once asked for, and held off while any scope is open.
+    /// </summary>
+    /// <param name="set">Switches them on (true) or off.</param>
+    internal sealed class PrivilegeSwitch(Action<bool> set)
     {
-        private bool _done;
+        private readonly object _lock = new();
+        private bool _wanted;
+        private int _held;
 
-        public void Dispose()
+        public void On()
         {
-            if (_done || !restore) { return; }
-            _done = true;
-            lock (PrivilegeLock)
+            lock (_lock)
             {
-                SetPrivileges(enable: true);
-                _privilegesOn = true;
+                if (_held == 0) { set(true); }
+                _wanted = true;
             }
+        }
+
+        public IDisposable Off()
+        {
+            lock (_lock)
+            {
+                if (!_wanted) { return new Scope(null); }
+                if (_held == 0) { set(false); }
+                _held++;
+                return new Scope(this);
+            }
+        }
+
+        private void Release()
+        {
+            lock (_lock)
+            {
+                if (--_held == 0) { set(true); }
+            }
+        }
+
+        private sealed class Scope(PrivilegeSwitch? owner) : IDisposable
+        {
+            private PrivilegeSwitch? _owner = owner;
+
+            public void Dispose() => Interlocked.Exchange(ref _owner, null)?.Release();
         }
     }
 
