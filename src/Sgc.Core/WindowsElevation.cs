@@ -23,8 +23,6 @@ namespace Sgc.Core;
 /// </summary>
 public static class WindowsElevation
 {
-    private const int TypeDefault = ProcessToken.TypeDefault;   // 2 is a full token and 3 the limited half of an administrator's pair: both can approve for themselves
-
     /// <summary>
     /// False when the app's account is a standard account (no administrator rights to give: its token is neither elevated nor the limited half of an
     /// administrator's pair). True for an administrator, for an elevated process, and whenever Windows will not say (the prompt is then left to decide).
@@ -33,7 +31,7 @@ public static class WindowsElevation
 
     /// <summary>The rule alone: the token's elevation type (1 default, 2 full, 3 limited) and whether it is elevated; null when Windows would not say.</summary>
     internal static bool CanApproveItself((int Type, bool Elevated)? token) =>
-        token is not { } t || t.Type != TypeDefault || t.Elevated;   // only a default (unsplit) token that is not elevated is a standard account
+        token is not { } t || new ProcessToken(t.Type, t.Elevated).CanApproveItself;
 
     /// <summary>
     /// True when Windows' administrator protection is set for this PC (sgc-labs/PuddleJumper#5): approval then runs the elevated program as a separate, system-managed

@@ -425,6 +425,7 @@ public sealed class ElevatedLauncherTests
     public void OnlyAnUnsplitTokenThatIsNotElevatedIsAStandardAccount(int type, bool elevated, bool canApprove)
     {
         Assert.Equal(canApprove, WindowsElevation.CanApproveItself((type, elevated)));
+        Assert.Equal(canApprove, new ProcessToken(type, elevated).CanApproveItself);
     }
 
     [Fact]

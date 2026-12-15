@@ -39,6 +39,12 @@ public readonly record struct ProcessToken(int ElevationType, bool Elevated)
     private const int TokenElevationTypeClass = 18, TokenElevationClass = 20;
     private const uint TokenQuery = 0x8;
 
+    /// <summary>
+    /// False for a standard account: only a token that is not split and not elevated has no administrator rights to give. An administrator who is not elevated has
+    /// the limited token, so this is true and Windows asks yes or no. The setup window asks it too, so it is here and not with <c>WindowsElevation</c>.
+    /// </summary>
+    public bool CanApproveItself => ElevationType != TypeDefault || Elevated;
+
     /// <summary>This process's token, or null when Windows would not say. Never throws.</summary>
     public static ProcessToken? OfThisProcess()
     {
