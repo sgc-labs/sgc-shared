@@ -43,10 +43,10 @@ The terms page is marked "draft". Exact wording, as returned by fetch (the fetch
 - **Can the project's own name appear as publisher?** No. The certificate subject is the Foundation's legal entity. The only project-name hook is that the terms require the product name metadata in the file's version resource to be set to "your project's name" (https://signpath.org/terms). So File Properties > Details > Product name can show the project's name, but the publisher in the UAC prompt and the Digital Signatures tab is SignPath Foundation. I found no SignPath statement offering any other route. I did not inspect an actual signed binary, so the exact O= and CN= values are UNVERIFIED.
 - Microsoft's FAQ states the general rule that CA/B Forum rules require the CN to be the validated legal entity name (https://learn.microsoft.com/en-us/azure/artifact-signing/faq). That is why an unincorporated project cannot be the publisher.
 
-## 5. Other free signing for open source, non-US individuals
+## 5. Other free signing for open source
 - **Microsoft Artifact Signing** (formerly Trusted Signing). It is not free or open-source-specific; it needs a paid Azure subscription (https://learn.microsoft.com/en-us/azure/artifact-signing/faq). Price: not confirmed, see https://azure.microsoft.com/pricing/details/artifact-signing/ (UNVERIFIED).
   - Public Trust certificates are open only to organizations in the US, Canada, EU, UK, Australia, New Zealand, Japan, South Korea, Singapore, Switzerland, Norway and Israel. "Individual developers must be located in the United States or Canada." (https://learn.microsoft.com/en-us/azure/artifact-signing/quickstart)
-  - **A non-US, non-Canadian individual therefore cannot use it.** An individual in an eligible organization country would need a legal entity.
+  - **An individual outside the US and Canada can therefore use it only through a legal entity in an eligible organization country.**
   - The certificate shows the validated legal name. No custom CN or O is allowed (FAQ above).
   - Identity validation takes 1 to 30 business days (quickstart page).
 - **Open Source Collective, Software Freedom Conservancy, NLnet, OSUOSL:** I searched twice and found no evidence that any of them provides code signing certificates or a signing service. Treat this as UNVERIFIED. I did not fetch their sites, so a direct check of each is still needed.

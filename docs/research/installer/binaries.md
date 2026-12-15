@@ -1,6 +1,6 @@
 # Binaries and languages: what we ship, and whether to consolidate
 
-Researched 2026-12-08. Local repos read-only (Chappa'ai and MALP read only; nothing quoted from them below except language counts). Every web claim has a URL; "read 8 Dec 2026" unless noted. UNVERIFIED marks what I could not confirm.
+Researched 2026-12-08. Local repositories read only. Every web claim has a URL; "read 8 Dec 2026" unless noted. UNVERIFIED marks what I could not confirm.
 
 ## 1. What we ship today (PuddleJumper dist/PuddleJumper/publish, 5 Dec build)
 
@@ -8,7 +8,7 @@ Researched 2026-12-08. Local repos read-only (Chappa'ai and MALP read only; noth
 |---|---|---|---|
 | PuddleJumper.App.exe | C# WPF, .NET 10 self-contained single file | 58.8 MB | The tray app (runs as the person) |
 | PuddleJumper.Elevated.Helper.exe | C# .NET 10 self-contained single file, WinExe | 38.0 MB | Does everything that needs administrator rights (service set-up/remove, settings, QoS limit, firewall rule) over a pipe |
-| PuddleJumper.Elevated.exe | Go 1.27, ~400 lines, only `syscall` and `unsafe` (lib/sgc-shared/src/Sgc.Launcher/main.go, committed prebuilt as sgc-launcher.exe 1.3 MB, hash-pinned, built twice by build.ps1, resources copied from the helper = 2.6 MB shipped) | 2.6 MB | The "launcher": what the UAC prompt names; starts the helper with a fixed environment |
+| PuddleJumper.Elevated.exe | Go 1.27, ~400 lines, only `syscall` and `unsafe` (lib/sgc-shared/src/Sgc.Launcher/main.go, built by `src/Sgc.Launcher/build.ps1` as sgc-launcher.exe, 1.3 MB; the built file is not tracked, its hash is in `SHA256SUMS`, and two builds are compared; resources copied from the helper = 2.6 MB shipped) | 2.6 MB | The "launcher": what the UAC prompt names; starts the helper with a fixed environment |
 | snowflake/sgc-snowflake.exe | Go 1.27.4: Tor's Snowflake proxy library plus our own ~7,000-line host (snowflake/host: service, status page, config, caps) | 14.7 MB | The service that is the product |
 | + 4 WPF native DLLs | C/C++ (Microsoft) | ~8 MB | WPF needs them beside the exe on purpose |
 | setup .exe (spike) | WiX Burn engine + WPF bootstrapper app (.NET self-contained) | 152 MB total vs 96 MB MSI | Themed installer |
@@ -21,7 +21,7 @@ Measured by the project on 4 Dec 2026 (Win 11 build 26100): Windows gives an ele
 
 What the launcher does (read in main.go, line numbers not needed):
 1. `SetDefaultDllDirectories(System32)`. Reads no environment, current folder, PATH or file but the helper.
-2. Sets its own token's default DACL (SYSTEM+Administrators full, the logon SID SYNCHRONIZE only, owner read-only) so the helper's threads and everything the helper starts (sc.exe, netsh.exe) cannot be ended or have their exit code chosen by the person's programs (fixes Chappaai#291).
+2. Sets its own token's default DACL (SYSTEM+Administrators full, the logon SID SYNCHRONIZE only, owner read-only) so the helper's threads and everything the helper starts (sc.exe, netsh.exe) cannot be ended or have their exit code chosen by the person's programs.
 3. Starts `<name>.Helper.exe` by full path with the same command line, a hand-built environment (ComSpec, PATH=System32;Windows, PATHEXT, SystemDrive, SystemRoot, TEMP/TMP = Windows\SystemTemp, windir, `DOTNET_EnableDiagnostics=0`), mitigation policy (no extension points, no remote images, no low-integrity images, System32-first), a per-process DACL for the helper, no inherited handles, no job.
 4. Keeps only a SYNCHRONIZE+QUERY_LIMITED handle, waits, returns the helper's exit code (3 = launcher itself failed).
 5. The app's pipe check (ElevatedLauncher.IsTheHelper) knows the pipe client is the launcher's child (parent PID + start time).
@@ -32,11 +32,9 @@ Why the helper is separate from the app (docs): the app runs un-elevated as the 
 
 sgc-snowflake.exe: Tor Project's Go library plus our own Go host linked in one binary. It must stay Go (the proxy is Go code; porting the host to C# would split it into a C# service plus a Go child process: more files, more AV surface, more bugs).
 
-## 3. Chappa'ai and MALP language mix (local counts, excluding .build, probes, obj, bin)
+## 3. The other apps' language mix
 
-- Chappa'ai (private): Chappaai.ps1 is a 10,624-line PowerShell widget; 28 PowerShell tools in tools/ run elevated today (Tor-*.ps1, Snowflake-*.ps1, Install-Chappaai.ps1...); 227 C# files; Go in snowflake/ (same proxy as PJ's, sources hash-pinned); 8 Python probe scripts, 5 .cmd, 1 .vbs (probes/dev, not shipped, UNVERIFIED which are shipped).
-- docs/plan-chappaai-exe.md (4 Dec 2026): the plan is explicit: a C# .exe (WPF, .NET 10 self-contained) "replaces the widget's relay part, every elevated tool and the PowerShell installer"; Chappaai.ps1 keeps running unchanged until a parity check passes, then is retired (Phase F). Its elevated work goes through the same shared helper+launcher design. So the stated plan already is "C# everywhere except the Go proxy"; PowerShell is a transitional language there.
-- MALP (private, early): 175 C# files, 31 PowerShell files (build/test tooling, UNVERIFIED which ship), 3 Go, 5 Python (tools, UNVERIFIED).
+The other apps' own repositories hold their language counts. The policy this research ends with (section 8) is the same for every app.
 
 ## 4. Can the launcher be C# NativeAOT? Evidence
 
@@ -74,18 +72,18 @@ Net: NativeAOT helper is a large change (weeks, not days) with a re-review. It w
 ## 6. Does having fewer executables reduce AV/SmartScreen exposure?
 
 - Each distinct unsigned PE is a separate ML/reputation event; detection clearances are per file hash and come back each release (observed in the dotnet and Go threads above). Fewer PEs means fewer events per release, but the evidence (our VirusTotal run) shows the big hits came from the installer stub (10 engines), not our 4 programs (1 to 4 each).
-- Bigger win: sign all of them. SignPath Foundation certificate is for "a valid, automated build resulting from the source code", needs "a certain verifiable reputation" for executables, only for artifacts built from our own source; unsigned upstream DLLs may be included but SignPath reserves the right to require signed-only later (https://signpath.org/terms, no date shown on the page). Implication: the Go launcher and sgc-snowflake.exe must be BUILT BY CI from source in the same pipeline (not a committed prebuilt sgc-launcher.exe) to be signable under SignPath. Today the launcher is built locally and its hash is committed (lib/sgc-shared/.github/workflows/launcher.yml exists; UNVERIFIED whether it produces the shipped file). Fixing that is needed whichever language the launcher is in.
+- Bigger win: sign all of them. SignPath Foundation certificate is for "a valid, automated build resulting from the source code", needs "a certain verifiable reputation" for executables, only for artifacts built from our own source; unsigned upstream DLLs may be included but SignPath reserves the right to require signed-only later (https://signpath.org/terms, no date shown on the page). Implication: the Go launcher and sgc-snowflake.exe must be BUILT BY CI from source in the same pipeline (not a prebuilt sgc-launcher.exe) to be signable under SignPath. The launcher's hash is committed in `SHA256SUMS` and `.github/workflows/launcher.yml` builds and checks it (UNVERIFIED whether the shipped file comes from that run). Fixing that is needed whichever language the launcher is in.
 - SmartScreen reputation does not depend on number of files per se: reputation attaches to the signing identity and file hash (I did not re-verify Microsoft's current SmartScreen/Artifact Signing statements here; another researcher covers signing, UNVERIFIED in this report).
 
 ## 7. Versions: "newest of everything" check
 
 - Go: go.dev/dl JSON lists go1.27.4 as latest stable (read 8 Dec 2026, https://go.dev/dl/?mode=json). Repo pins Go 1.27.4: current. Go 1.27 went out Aug 2026 (Microsoft build post dated 2026-08-20, https://devblogs.microsoft.com/go/go-1-27-0-1-microsoft-build-now-available/).
-- .NET: dotnet.microsoft.com/download (read 8 Dec 2026) lists .NET 11.0.0 "latest", STS, released 2026-11-10, end of support 2028-11-14, and .NET 10.0 LTS patch 10.0.15 (same date, same end date, page flags some date inconsistencies). Repo is on SDK 10.0.404 / runtime 10.0.15. So .NET 11 exists and the repo is not on the newest. Moving to 11 is a decision for the owner: STS vs LTS lifecycle as the page shows, and I did not verify WPF, WiX 7 BootstrapperApplicationApi 7.0.1 or Velopack-free paths on .NET 11 (UNVERIFIED). NativeAOT in 11: not researched.
+- .NET: dotnet.microsoft.com/download (read 8 Dec 2026) lists .NET 11.0.0 "latest", STS, released 2026-11-10, end of support 2028-11-14, and .NET 10.0 LTS patch 10.0.15 (same date, same end date, page flags some date inconsistencies). Repo is on SDK 10.0.404 / runtime 10.0.15. So .NET 11 exists and the repo is not on the newest. Moving to 11 is a decision: STS vs LTS lifecycle as the page shows, and I did not verify WPF, WiX 7 BootstrapperApplicationApi 7.0.1 or Velopack-free paths on .NET 11 (UNVERIFIED). NativeAOT in 11: not researched.
 - System.Management on nuget.org shows 11.0.0 (https://www.nuget.org/packages/System.Management); the repo uses 10.0.15.
 
 ## 8. Recommendation, with trade-offs (not a decision)
 
-Policy (one sentence): We write in C# only, plus Go only for the Snowflake proxy exe because it IS Tor's Go code; PowerShell is a build-tool language only, never shipped, and Chappa'ai's shipped PowerShell is retired by the already-planned C# port (parity check, Phase F).
+Policy (one sentence): We write in C# only, plus Go only for the Snowflake proxy exe because it IS Tor's Go code; PowerShell is a build-tool language only, never shipped.
 
 Binaries:
 | Binary | Action | When | Cost (my estimate) | Risk |
@@ -94,11 +92,11 @@ Binaries:
 | App.exe (WPF) | Keep | n/a | 0 | |
 | Helper.exe | Keep as separate exe; optional later NativeAOT port | 1.x or later | Weeks plus a new security review | COM/WMI rewrite, DACL window, new reviews |
 | Launcher (Go) | Keep for 0.9.0 and 1.0.0; make CI build it so it can be signed | 0.9.0 (CI build) | ~1 day to move build into CI and pin | Low |
-| Launcher as C# NativeAOT | Do a one-day spike first (port ~400 lines, run the existing launcher tests, scan with the owner's allowed route, compare with signed Go build); switch only if it is measurably fewer detections or lets us drop the Go toolchain from sgc-shared | After signing exists (1.0.0 timeframe) | Spike ~1 day; full port with tests ~2 to 4 days (estimate); MSVC linker added to reproducible-build pin | Reproducibility of NativeAOT output unproven (UNVERIFIED), signed Go may already be clean, language switch not proven to reduce detections |
+| Launcher as C# NativeAOT | Do a one-day spike first (port ~400 lines, run the existing launcher tests, scan release candidates only, compare with signed Go build); switch only if it is measurably fewer detections or lets us drop the Go toolchain from sgc-shared | After signing exists (1.0.0 timeframe) | Spike ~1 day; full port with tests ~2 to 4 days (estimate); MSVC linker added to reproducible-build pin | Reproducibility of NativeAOT output unproven (UNVERIFIED), signed Go may already be clean, language switch not proven to reduce detections |
 | Merge Helper into App | Do not | n/a | | Puts WPF in elevated process; launcher still needed |
 | Merge Launcher + Helper | Only via NativeAOT helper (section 5) | not before post-1.0 | big | big |
 
-Why not switch now: the antivirus hits (4 ML engines on the Go launcher) are real but the evidence says language is not the cause; signing + per-release submission is the documented fix for both Go and NativeAOT. Switching languages before signing risks doing the work twice, which is the owner's complaint.
+Why not switch now: the antivirus hits (4 ML engines on the Go launcher) are real but the evidence says language is not the cause; signing + per-release submission is the documented fix for both Go and NativeAOT. Switching languages before signing risks doing the work twice.
 
 What gets us out of the mess fastest for the launcher question: sign first, rescan, then decide with data.
 

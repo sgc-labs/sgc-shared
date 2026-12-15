@@ -9,7 +9,7 @@ Read-only on the repos. Nothing uploaded anywhere.
 2. Signing is the single measure that matters most, and it must cover EVERY executable file we ship or that an installer drops (installer, Burn engine, BA, MSI, custom-action DLLs, app, helper, launcher, sgc-snowflake.exe). Smart App Control (SAC) evaluates every loaded binary, not only the downloaded one.
 3. Unsigned = hard block on Windows 11 with SAC on and no cloud verdict. SAC has no "Run anyway" and no per-app bypass. SmartScreen only warns. So unsigned 0.9.0 will be unusable for anyone with SAC enforcing; this is a documented, certain consequence, and release notes must say so.
 4. EV certificates no longer give instant SmartScreen reputation. Reputation builds from downloads (Microsoft: "several weeks and hundreds of clean installs from a wide audience"). So signing starts the clock; the clock should start at the first signed 0.9.x, not at 1.0.0.
-5. Biggest unknown: which signing route is open to an individual outside the US and Canada. Artifact Signing: individuals US/Canada only; organisations in more countries are listed. SignPath Foundation: free, but wants build-from-our-own-source, public repo, and is manual-approval. See section 6.
+5. Biggest unknown: which signing route is open to the project. Artifact Signing: individuals US/Canada only; organisations in more countries are listed. SignPath Foundation: free, but wants build-from-our-own-source, public repo, and is manual-approval. See section 6.
 6. Do not add a new language to fix the Go launcher flags (4 ML engines). Sign it first, report it, and only re-evaluate after signing.
 
 ## 2. What each platform does (verified)
@@ -78,12 +78,12 @@ Read-only on the repos. Nothing uploaded anywhere.
 ### 6.1 Azure Artifact Signing (Microsoft)
 - Public Trust: organisations in US, Canada, EU, UK, Australia, NZ, Japan, South Korea, Singapore, Switzerland, Norway, Israel; INDIVIDUAL developers only US or Canada. Requires a paid Azure subscription (free/trial/sponsored refused); identity validation 1 to 30 business days; no custom CN/O; no EV and none planned; certs are short-lived (3 days for the anti-malware program; for others UNVERIFIED) so timestamping is essential. https://learn.microsoft.com/en-us/azure/artifact-signing/quickstart (updated 20 Nov 2026), https://learn.microsoft.com/azure/artifact-signing/faq (20 Nov 2026).
 - Price: Microsoft's SmartScreen page says "Starts at $9.99/month"; the pricing page showed placeholders to me. Basic quota 5,000 signatures/month.
-- Fit: the owner is an individual outside the US and Canada, so only via a registered legal entity. Whether a sole trader counts as an "organisation" is UNVERIFIED (a Q&A about an Irish sole trader suggests not). Needs the owner's call; cost: entity set-up.
+- Fit: an individual outside the US and Canada can use it only through a registered legal entity. Whether a sole trader counts as an "organisation" is UNVERIFIED (a Q&A about a sole trader suggests not). Needs a decision; cost: entity set-up.
 - Does not make SmartScreen/SAC instant (FAQ says so).
 
 ### 6.2 SignPath Foundation (free)
 - Conditions (terms page is marked draft): OSI licence, no proprietary parts; signing team maintains the repo; sign only binaries built from our own source; automated verifiable builds; MFA; manual approval of each release; project already released in the form to be signed; code signing policy text on website; version/product name metadata enforced; "verifiable reputation" for executables. Publisher is SignPath Foundation. https://signpath.org/terms
-- Risks for us: (a) sgc-snowflake.exe is built from Tor's source, not ours: may fall outside "our own source"; ask in the application. (b) Chappaai and MALP are private repos: not eligible until public. (c) Burn engine detach/sign/reattach needs two signing requests in CI; SignPath support for that flow is UNVERIFIED. (d) CI release builds consume the $10 Actions budget. (e) Approval time unknown (UNVERIFIED).
+- Risks for us: (a) sgc-snowflake.exe is built from Tor's source, not ours: may fall outside "our own source"; ask in the application. (b) a repository that is not public is not eligible until it is. (c) Burn engine detach/sign/reattach needs two signing requests in CI; SignPath support for that flow is UNVERIFIED. (d) CI release builds on a private repository use paid Actions minutes. (e) Approval time unknown (UNVERIFIED).
 - Plan already in docs/release-plan-puddle-jumper.md "Decided": SignPath, apply after 0.9.0 is out.
 
 ### 6.3 Commercial OV certificate
@@ -106,14 +106,14 @@ Read-only on the repos. Nothing uploaded anywhere.
 4. Keep identity, Subject and timestamp authority constant; never re-sign a published release (immutable releases already enforced).
 5. winget: submission runs automated binary validation and a SmartScreen check on the URL; unsigned installers are not documented as rejected, but a winget-installed unsigned exe has been blocked by SmartScreen in a report. List only after signed. https://learn.microsoft.com/en-us/windows/package-manager/package/repository (not re-read).
 
-## 8. Versions checked today (owner wants latest)
+## 8. Versions checked today
 - WiX 7.0.1, released 26 Oct 2026 (v7.0.0 on 6 Apr 2026); v7 needs OSMF EULA acceptance. https://github.com/wixtoolset/wix/releases ; BootstrapperApplicationApi 7.0.1 on nuget. We are on latest.
 - .NET 11.0.0 released 10 Nov 2026 (STS, support to 14 Nov 2028 per the page; page has inconsistent rows, so UNVERIFIED in detail); .NET 10.0.15 LTS also to 14 Nov 2028. https://dotnet.microsoft.com/en-us/download/dotnet . Repo is on net10.0-windows with SDK pin 10.0.404. Moving to 11 is an owner/lead-programmer choice; for antivirus it only changes host hashes (reputation is certificate-based once signed), so do it once, before the signed pipeline exists, not after.
 - Go 1.27.4 is the newest listed on go.dev/dl; repo already pins 1.27.4 (snowflake/build.ps1). Latest.
 - Artifact Signing quickstart updated 20 Nov 2026; SAC signing page 28 Sep 2026; SmartScreen page 17 Aug 2026.
 
 ## 9. Open questions for the owner / programmer
-1. Artifact Signing eligibility for an individual or sole trader outside the US and Canada: owner decision (entity).
+1. Artifact Signing eligibility for a sole trader: needs a decision (entity).
 2. Will SignPath sign sgc-snowflake.exe and a Burn bundle? Ask in the application.
 3. Which is true today: can SAC be turned back on without reinstall (Microsoft support page) or is Off one-way (developer page)? Test in the VM.
 4. Does a brand-new signed publisher pass SAC enforcement with no reputation? Test with Artifact-Signing-like cert is impossible before we have one; use the NoISG audit policy as the stand-in.

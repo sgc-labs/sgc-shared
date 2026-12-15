@@ -1,7 +1,7 @@
 # Code signing research (read 2026-12-08)
 
 ## Bottom line
-- Azure Artifact Signing: organisations in a list of countries eligible; INDIVIDUALS only US/Canada. Owner is an individual -> only if a registered legal entity exists (UNVERIFIED whether a sole trader counts). Basic ~US$9.99/mo.
+- Azure Artifact Signing: organisations in a list of countries eligible; INDIVIDUALS only US/Canada. An individual outside those countries can use it only through a registered legal entity (UNVERIFIED whether a sole trader counts). Basic ~US$9.99/mo.
 - SignPath Foundation (free): best fit, but needs verifiable project reputation (a 2026 applicant was rejected after ~1.5 months for lack of third-party mentions), manual approval per release, published unsigned release first. Cert is issued to SignPath Foundation.
 - Certum Open Source (EUR 49, personal name "Open Source Developer") = fallback; cloud (SimplySign) needs mobile-app codes, so CI use UNVERIFIED/awkward.
 - Burn bundle order: build -> wix burn detach -> sign engine -> wix burn reattach -> sign bundle. Sign every exe/dll we build + MSI + bundle.
@@ -57,7 +57,7 @@
 1. Now: make binaries signable (consistent product name/version, no post-sign modification); build in GitHub Actions on hosted runners; add Code signing policy page + privacy statement; MFA on accounts.
 2. Publish unsigned 0.9.0 (SignPath needs a release already out). Gather third-party mentions.
 3. Apply to SignPath Foundation after 0.9.0 (~Dec 2026/Jan 2027); ask in application about Burn engine detach flow and burn.exe/mbanative.dll. Allow 1-2 months.
-4. In parallel decide whether a registered legal entity exists; if yes, Artifact Signing (US$9.99/mo, 1-30 business days validation) is the strongest fallback and could even replace SignPath. Individual path closed.
+4. In parallel decide whether a registered legal entity is wanted; if yes, Artifact Signing (US$9.99/mo, 1-30 business days validation) is the strongest fallback and could even replace SignPath. Individual path closed.
 5. Fallback 3: Certum Open Source EUR 49 signed from a local machine for 1.0.0.
 6. Build the signing pipeline for Burn (detach/sign/reattach/sign) and test with a self-signed cert on VM first. Aim for signed 0.9.4 per plan; if approval slips, ship 0.9.4 unsigned and sign at 1.0.0.
 7. Expect SmartScreen warnings on first downloads even when signed; reputation accumulates per publisher identity; switching certs resets.

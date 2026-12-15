@@ -22,8 +22,8 @@ public sealed class HistoryViewsTests
 {
     private static readonly DateTime Now = new(2026, 11, 20, 12, 0, 0);
     private static readonly DateOnly Today = new(2026, 11, 20);
-    private static readonly CultureInfo Au = CultureInfo.GetCultureInfo("en-AU");
-    private static readonly TimeZoneInfo Zone = TimeZoneInfo.FindSystemTimeZoneById("E. Australia Standard Time");
+    private static readonly CultureInfo Monday = CultureInfo.GetCultureInfo("en-GB");   // weeks start on Monday
+    private static readonly TimeZoneInfo Zone = TimeZoneInfo.CreateCustomTimeZone("Test +10", TimeSpan.FromHours(10), "Test +10", "Test +10");
 
     private static Dictionary<string, double[]> Days() => new()
     {
@@ -49,7 +49,7 @@ public sealed class HistoryViewsTests
             Foreground = text ?? Brushes.Black,
             Today = Today,
             Earliest = earliest ?? new DateOnly(2026, 3, 1),
-            Source = (y, m) => CalendarMonth.Build(Days(), outages, y, m, Today, Au, Zone),
+            Source = (y, m) => CalendarMonth.Build(Days(), outages, y, m, Today, Monday, Zone),
         };
     }
 
