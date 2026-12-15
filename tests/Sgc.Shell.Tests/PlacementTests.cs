@@ -1,0 +1,491 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 SGC Labs contributors
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using Sgc.Core;
+using Sgc.TestSupport;
+
+namespace Sgc.Shell.Tests;
+
+/// <summary>
+/// A window reopens where the person last left it (<see cref="Placement"/>, sgc-labs/sgc-shared#58). The screens are made-up areas far from any real one, so no window is seen and the
+/// answer does not depend on the PC the test runs on; each test keeps its places in a file of its own under the temp folder, never the person's.
+/// </summary>
+[Collection("TextScale")]
+[Trait("Screen", "Size")]   // also run on the runner's small screen emulated (tests\check.ps1, Sgc.TestSupport's ScreenLimits)
+public sealed class PlacementTests : IDisposable
+{
+    private readonly string _folder = Path.Combine(Path.GetTempPath(), "sgc-placement-" + Guid.NewGuid().ToString("N"));
+
+    private string PlacesFile => Path.Combine(_folder, "windows.json");
+
+    private string Saved => File.ReadAllText(PlacesFile);
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_folder)) { Directory.Delete(_folder, recursive: true); }
+    }
+
+    /// <summary>One made-up screen, for the window's limits (in its units) and for the lookup of a saved place (in device pixels).</summary>
+    private sealed class Desk : IDisposable
+    {
+        private readonly string _path;
+        private readonly IDisposable _area;
+        private IDisposable _places;
+        private double _scale = double.NaN;
+
+        internal Desk(string path, Rect area)
+        {
+            _path = path;
+            Area = area;
+            _area = ScrollAccess.UseWorkArea(_ => Area);
+            _places = Placement.UseFile(path, On);
+        }
+
+        internal Rect Area { get; set; }
+
+        internal bool Gone { get; set; }
+
+        private Placement.PixelRect? On(Placement.PixelRect place)
+        {
+            if (Gone) { return null; }
+            Placement.PixelRect all = new((int)Math.Round(Area.Left * _scale), (int)Math.Round(Area.Top * _scale), (int)Math.Round(Area.Right * _scale), (int)Math.Round(Area.Bottom * _scale));
+            bool touches = place.Left < all.Right && place.Right > all.Left && place.Top < all.Bottom && place.Bottom > all.Top;
+            return touches ? all : null;
+        }
+
+        /// <summary>Shows a window as the app does.</summary>
+        internal Window Open(Window window)
+        {
+            window.SourceInitialized += (_, _) => _scale = PresentationSource.FromVisual(window)!.CompositionTarget.TransformToDevice.M11;
+            window.ShowActivated = false;
+            window.Show();
+            Looks.Settle(window);
+            return window;
+        }
+
+        /// <summary>The app is started again: the places are read from the file.</summary>
+        internal void StartAgain()
+        {
+            _places.Dispose();
+            _places = Placement.UseFile(_path, On);
+        }
+
+        /// <summary>Closes a window, starts the app again and shows the next.</summary>
+        internal Window Reopen(Window old, Window next)
+        {
+            old.Close();
+            StartAgain();
+            return Open(next);
+        }
+
+        public void Dispose()
+        {
+            _places.Dispose();
+            _area.Dispose();
+        }
+    }
+
+    private static readonly Rect Big = new(-10000, -10000, 1920, 1040);
+
+    private Desk NewDesk() => new(PlacesFile, Big);
+
+    /// <summary>A window like the main one, designed to open 60 in from the screen's top left.</summary>
+    private static Window MainWindow(ResizeMode mode = ResizeMode.CanResize)
+    {
+        Window w = new()
+        {
+            Content = new Grid(),
+            Width = 480,
+            Height = 580,
+            MinWidth = 380,
+            MinHeight = 360,
+            ResizeMode = mode,
+            WindowStartupLocation = WindowStartupLocation.Manual,
+            Left = Big.Left + 60,
+            Top = Big.Top + 60,
+        };
+        TextScale.SetGrows(w, true);
+        Placement.SetRemembers(w, "main");
+        return w;
+    }
+
+    private static void Put(Window w, double left, double top)
+    {
+        (w.Left, w.Top) = (Big.Left + left, Big.Top + top);
+        Looks.Settle(w);
+    }
+
+    private static void AssertAt(Window w, double left, double top)
+    {
+        Assert.Equal(Big.Left + left, w.Left, 1.0);
+        Assert.Equal(Big.Top + top, w.Top, 1.0);
+    }
+
+    private static void AssertSize(Window w, double width, double height)
+    {
+        Assert.Equal(width, w.ActualWidth, 1.0);
+        Assert.Equal(height, w.ActualHeight, 1.0);
+    }
+
+    [Fact]
+    public void AWindowReopensWhereItWasLeftAtItsDesignedSizeWhenNobodyChangedThat() => Sta.Run(() =>
+    {
+        using Desk desk = NewDesk();
+        Window first = desk.Open(MainWindow());
+        AssertAt(first, 60, 60);   // nothing saved yet: the designed place
+        Put(first, 700, 300);
+        Window again = desk.Reopen(first, MainWindow());
+        AssertAt(again, 700, 300);
+        AssertSize(again, 480, 580);
+        again.Close();
+        Assert.DoesNotContain("width", Saved, StringComparison.Ordinal);
+    });
+
+    [Fact]
+    public void ASizeThePersonGaveItComesBackToo() => Sta.Run(() =>
+    {
+        using Desk desk = NewDesk();
+        Window first = desk.Open(MainWindow());
+        (first.Width, first.Height) = (700, 640);
+        Put(first, 400, 200);
+        Window again = desk.Reopen(first, MainWindow());
+        AssertAt(again, 400, 200);
+        AssertSize(again, 700, 640);
+        again.Close();
+    });
+
+    [Fact]
+    public void OpenedAndClosedAgainAndAgainItNeverCreeps() => Sta.Run(() =>
+    {
+        using Desk desk = NewDesk();
+        Window w = desk.Open(MainWindow());
+        (w.Width, w.Height) = (650, 610);
+        Put(w, 333, 222);
+        w.Close();
+        string saved = Saved;
+        for (int i = 0; i < 4; i++)
+        {
+            desk.StartAgain();
+            w = desk.Open(MainWindow());
+            if (i % 2 == 1) { w.WindowState = WindowState.Minimized; }   // saved from the place it had before
+            w.Close();
+            Assert.Equal(saved, Saved);
+        }
+    });
+
+    [Fact]
+    public void WhenItsScreenIsGoneItOpensAtItsDesignedPlaceAndSize() => Sta.Run(() =>
+    {
+        using Desk desk = NewDesk();
+        Window first = desk.Open(MainWindow());
+        (first.Width, first.Height) = (700, 640);
+        Put(first, 400, 200);
+        desk.Gone = true;
+        Window again = desk.Reopen(first, MainWindow());
+        AssertAt(again, 60, 60);
+        AssertSize(again, 480, 580);
+        again.Close();
+    });
+
+    [Fact]
+    public void APlaceWindowsFindsOnNoScreenIsNotUsed() => Sta.Run(() =>
+    {
+        using IDisposable area = ScrollAccess.UseWorkArea(_ => Big);
+        using IDisposable places = Placement.UseFile(PlacesFile);   // Windows itself is asked: no real screen is out there
+        Window first = MainWindow();
+        first.ShowActivated = false;
+        first.Show();
+        Put(first, 400, 200);
+        first.Close();
+        Window again = MainWindow();
+        again.ShowActivated = false;
+        again.Show();
+        AssertAt(again, 60, 60);
+        again.Close();
+    });
+
+    [Theory]
+    [InlineData(-200, 100, 0, 100)]
+    [InlineData(1700, 100, 1920 - 480, 100)]
+    [InlineData(300, 900, 300, 1040 - 580)]
+    [InlineData(300, -100, 300, 0)]
+    public void LeftPartlyOffTheScreenItReopensWhollyOnIt(double left, double top, double backLeft, double backTop) => Sta.Run(() =>
+    {
+        using Desk desk = NewDesk();
+        Window first = desk.Open(MainWindow());
+        Put(first, left, top);
+        AssertAt(first, left, top);
+        Window again = desk.Reopen(first, MainWindow());
+        AssertAt(again, backLeft, backTop);
+        again.Close();
+    });
+
+    [Fact]
+    public void OnASmallerScreenItIsCutToItAndTheSizeThePersonGaveItIsKeptForABiggerOne() => Sta.Run(() =>
+    {
+        using Desk desk = NewDesk();
+        Window first = desk.Open(MainWindow());
+        (first.Width, first.Height) = (1200, 900);
+        Put(first, 100, 60);
+        desk.Area = new Rect(Big.Left, Big.Top, 1000, 700);
+        Window small = desk.Reopen(first, MainWindow());
+        AssertAt(small, 0, 0);
+        AssertSize(small, 1000, 700);
+        desk.Area = Big;
+        Window big = desk.Reopen(small, MainWindow());
+        AssertSize(big, 1200, 900);
+        big.Close();
+    });
+
+    [Fact]
+    public void ADesignedSizeThatASmallScreenCutIsNotSavedAsThePersons() => Sta.Run(() =>
+    {
+        using Desk desk = NewDesk();
+        desk.Area = new Rect(Big.Left, Big.Top, 900, 450);
+        Window first = desk.Open(MainWindow());
+        AssertSize(first, 480, 450);
+        first.Close();
+        Assert.DoesNotContain("width", Saved, StringComparison.Ordinal);
+    });
+
+    [Fact]
+    public void ASizeGivenAtOneTextSizeIsRightAtAnother() => Sta.Run(() =>
+    {
+        using Desk desk = NewDesk();
+        double growth = TextScale.GrowthFor(1.5);
+        Window first = desk.Open(MainWindow());
+        (first.Width, first.Height) = (600, 620);
+        Put(first, 100, 20);
+        Window large;
+        using (TextScale.Force(150))
+        {
+            large = desk.Reopen(first, MainWindow());
+            AssertSize(large, 600 * growth, 620 * growth);
+            large.Close();
+        }
+        desk.StartAgain();
+        Window again = desk.Open(MainWindow());
+        AssertSize(again, 600, 620);
+        again.Close();
+    });
+
+    [HiddenDesktopFact]
+    public void LeftMaximisedItReopensMaximisedAndGoesBackToTheSizeItHadBefore() => Sta.Run(() =>
+    {
+        // the main screen itself, on a desktop nobody sees: Windows brings the place a maximised window goes back to onto a real screen, so a made-up one far away cannot show this
+        Rect work = SystemParameters.WorkArea;
+        using IDisposable area = ScrollAccess.UseWorkArea(_ => work);
+        for (int i = 0; i < 3; i++)
+        {
+            using IDisposable places = Placement.UseFile(PlacesFile);
+            Window w = MainWindow();
+            (w.Left, w.Top) = (work.Left + 10, work.Top + 10);
+            w.ShowActivated = false;
+            w.Show();
+            Looks.Settle(w);
+            if (i == 0)
+            {
+                (w.Left, w.Top, w.Width, w.Height) = (work.Left + 60, work.Top + 40, 500, 400);
+                Looks.Settle(w);
+            }
+            else
+            {
+                Assert.Equal(WindowState.Maximized, w.WindowState);
+                w.WindowState = WindowState.Normal;
+                Looks.Settle(w);
+                Assert.Equal(work.Left + 60, w.Left, 1.0);
+                Assert.Equal(work.Top + 40, w.Top, 1.0);
+                AssertSize(w, 500, 400);
+            }
+            w.WindowState = WindowState.Maximized;
+            Looks.Settle(w);
+            w.Close();
+        }
+    });
+
+    [Fact]
+    public void LeftMinimisedItReopensInSight() => Sta.Run(() =>
+    {
+        using Desk desk = NewDesk();
+        Window first = desk.Open(MainWindow());
+        Put(first, 400, 200);
+        first.WindowState = WindowState.Minimized;
+        Window again = desk.Reopen(first, MainWindow());
+        Assert.Equal(WindowState.Normal, again.WindowState);
+        AssertAt(again, 400, 200);
+        again.Close();
+    });
+
+    [Fact]
+    public void AWindowOfAFixedSizeNeverTakesOne() => Sta.Run(() =>
+    {
+        using Desk desk = NewDesk();
+        Window first = desk.Open(MainWindow());
+        (first.Width, first.Height) = (700, 640);
+        Put(first, 400, 200);
+        Window again = desk.Reopen(first, MainWindow(ResizeMode.NoResize));   // a later release made it one
+        AssertAt(again, 400, 200);
+        AssertSize(again, 480, 580);
+        again.Close();
+        Assert.DoesNotContain("width", Saved, StringComparison.Ordinal);
+    });
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("{")]
+    [InlineData("[]")]
+    [InlineData("null")]
+    [InlineData("{\"version\":1}")]
+    [InlineData("{\"version\":\"1\",\"windows\":{}}")]
+    [InlineData("{\"version\":1,\"windows\":{\"main\":7}}")]
+    [InlineData("{\"version\":1,\"windows\":{\"main\":{\"left\":1}}}")]
+    [InlineData("{\"version\":1,\"windows\":{\"main\":{\"left\":1e99,\"top\":0,\"right\":9,\"bottom\":9,\"maximized\":false}}}")]
+    [InlineData("{\"version\":1,\"windows\":{\"main\":{\"left\":-14000,\"top\":-14000,\"right\":-14000,\"bottom\":-14000,\"maximized\":false}}}")]
+    [InlineData("{\"version\":2,\"windows\":{\"main\":{\"left\":-9500,\"top\":-9500,\"right\":-9000,\"bottom\":-9000,\"maximized\":false}}}")]
+    public void AFileThatIsDamagedOrOfAnotherVersionIsAsNoneAndTheNextCloseReplacesIt(string content) => Sta.Run(() =>
+    {
+        _ = Directory.CreateDirectory(_folder);
+        File.WriteAllText(PlacesFile, content);
+        using Desk desk = NewDesk();
+        Window w = desk.Open(MainWindow());
+        AssertAt(w, 60, 60);
+        Put(w, 400, 200);
+        Window again = desk.Reopen(w, MainWindow());
+        AssertAt(again, 400, 200);
+        again.Close();
+        Assert.False(File.Exists(WindowPlacesFile.Unfinished(PlacesFile)));
+    });
+
+    [Fact]
+    public void AFileThatCannotBeWrittenIsNoMatterToTheWindow() => Sta.Run(() =>
+    {
+        _ = Directory.CreateDirectory(PlacesFile);   // a folder stands where the file would
+        using Desk desk = NewDesk();
+        Window w = desk.Open(MainWindow());
+        Put(w, 400, 200);
+        w.Close();
+        Assert.True(Directory.Exists(PlacesFile));
+    });
+
+    /// <summary>A dialog like Settings: as tall as its content and centred on its owner.</summary>
+    private static Window Dialog(Window owner)
+    {
+        Window w = new()
+        {
+            Owner = owner,
+            Content = new Border { Height = 300 },
+            Width = 400,
+            SizeToContent = SizeToContent.Height,
+            ResizeMode = ResizeMode.CanResize,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+        };
+        TextScale.SetGrows(w, true);
+        Placement.SetRemembers(w, "settings");
+        return w;
+    }
+
+    [Fact]
+    public void ADialogCentredOnItsOwnerReopensWhereItWasLeftAndStaysAsTallAsItsContent() => Sta.Run(() =>
+    {
+        using Desk desk = NewDesk();
+        Window owner = desk.Open(MainWindow());
+        Window first = desk.Open(Dialog(owner));
+        double height = first.ActualHeight;
+        Put(first, 900, 500);
+        first.Close();
+        Assert.DoesNotContain("width", Saved, StringComparison.Ordinal);
+        desk.StartAgain();
+        Window again = desk.Open(Dialog(owner));
+        AssertAt(again, 900, 500);   // and not centred again by WPF
+        AssertSize(again, 400, height);
+        Assert.Equal(SizeToContent.Height, again.SizeToContent);
+        again.SizeToContent = SizeToContent.Manual;   // the person sizes it, which has WPF stop fitting it to its content
+        (again.Width, again.Height) = (620, 450);
+        Looks.Settle(again);
+        again.Close();
+        desk.StartAgain();
+        Window sized = desk.Open(Dialog(owner));
+        AssertAt(sized, 900, 500);
+        AssertSize(sized, 620, 450);
+        sized.Close();
+        owner.Close();
+    });
+
+    [Fact]
+    public void EachWindowHasItsOwnPlaceAndOneLeftOpenIsSavedWhenItsOwnerCloses() => Sta.Run(() =>
+    {
+        using Desk desk = NewDesk();
+        Window owner = desk.Open(MainWindow());
+        Window dialog = desk.Open(Dialog(owner));
+        Put(dialog, 900, 500);
+        Put(owner, 200, 100);
+        owner.Close();   // takes the dialog with it
+        desk.StartAgain();
+        Window next = desk.Open(MainWindow());
+        Window its = desk.Open(Dialog(next));
+        AssertAt(next, 200, 100);
+        AssertAt(its, 900, 500);
+        its.Close();
+        next.Close();
+    });
+
+    [Fact]
+    public void ACloseThatOnlyHidesTheWindowSavesItsPlaceToo() => Sta.Run(() =>
+    {
+        using Desk desk = NewDesk();
+        Window w = desk.Open(MainWindow());
+        bool quit = false;
+        w.Closing += (_, e) =>
+        {
+            if (quit) { return; }
+            e.Cancel = true;   // to the tray
+            w.Hide();
+        };
+        Put(w, 400, 200);
+        w.Close();
+        Assert.True(File.Exists(PlacesFile));
+        string saved = Saved;
+        quit = true;
+        w.Close();   // and the app's end, with the window hidden, leaves that place as it is
+        Assert.Equal(saved, Saved);
+    });
+
+    [Fact]
+    public void AWindowThatWasNeverShownSavesNothing() => Sta.Run(() =>
+    {
+        using Desk desk = NewDesk();
+        MainWindow().Close();
+        Assert.False(File.Exists(PlacesFile));
+    });
+
+    [TwoScreensFact]
+    public void OnARealSecondScreenItReopensThereAtItsSizeWhateverTheMainScreensScale() => Sta.Run(() =>
+    {
+        // nothing made up: Windows' own screens and their own scales
+        Rect work = TwoScreensFactAttribute.Second().Work;
+        using IDisposable area = ScrollAccess.UseWorkArea(ScrollAccess.OnScreenWorkArea);
+        (Point Place, Size Size) first = default;
+        for (int i = 0; i < 3; i++)
+        {
+            using IDisposable places = Placement.UseFile(PlacesFile);
+            Window w = MainWindow();
+            (w.Left, w.Top) = (60, 60);   // designed for the main screen
+            w.ShowActivated = false;
+            w.Show();
+            if (i == 0)
+            {
+                Assert.True(TwoScreensFactAttribute.PutAt(w, work.Left + 90, work.Top + 70));
+                Looks.Settle(w);
+                (w.Width, w.Height) = (520, 480);
+            }
+            Looks.Settle(w);
+            (Point, Size) now = (w.PointToScreen(new Point(0, 0)), new Size(w.ActualWidth, w.ActualHeight));
+            if (i == 0) { first = now; }
+            Assert.Equal(first, now);
+            Assert.True(work.Contains(now.Item1), $"{now.Item1} is not on {work}");
+            w.Close();
+        }
+    });
+}

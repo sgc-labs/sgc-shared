@@ -284,6 +284,28 @@ public sealed class Net48RunTests
     }
 
     /// <summary>
+    /// Where the person left the app's windows (<c>Sgc.Shell.Placement</c>, sgc-labs/sgc-shared#58) is deleted once a removal has ended well, whatever is shown meanwhile, and only
+    /// then: an update, which has Burn take the earlier version off with that version's own setup, keeps it, and so does every removal that did not end in one.
+    /// </summary>
+    [Theory]
+    [InlineData("Uninstall Full installed --press", "Sample App")]
+    [InlineData("Uninstall Passive installed", "Sample App")]
+    [InlineData("Uninstall None installed", "Sample App")]
+    [InlineData("Uninstall None installed --upgrade", "none")]
+    [InlineData("Uninstall Full installed --press --refuse-elevation", "none")]
+    [InlineData("Uninstall Full installed --press --job-ends failed", "none")]
+    [InlineData("Uninstall Full installed --press --job-ends cancelled", "none")]
+    [InlineData("Install Full new --press", "none")]
+    [InlineData("Install Full older --press", "none")]
+    [InlineData("Repair Full installed --press", "none")]
+    public async Task WhereTheWindowsWereLeftGoesWithTheAppAndNeverBefore(string how, string places)
+    {
+        (int code, string output, string errors) = await Run(TimeSpan.FromMinutes(2), ["--setup", .. how.Split(' '), "--places"]);
+        Assert.True(code == 0, $"the setup did not quit ({code}): {output}{errors}");
+        Assert.EndsWith(" places " + places, output.Trim(), StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// On a PC without .NET Framework 4.8 (sgc-labs/PuddleJumper#130), played with its <c>Release</c> value (461814 is Windows 10 LTSC 1809's 4.7.2; none at all, as
     /// before any 4.5), the window's thread is never begun (no-window: its first point is never reached). An install, update or repair stops, changes nothing
     /// and quits with 1654: a quiet or passive run asks nothing, so nothing can hold it open; a run with the window asks once, in Windows' own message (No

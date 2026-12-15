@@ -33,7 +33,7 @@ namespace Sgc.Shell;
 /// <item><description><b>Limit.</b> MaxHeight and MaxWidth are the area's height and width, both ways (a bigger screen raises them again), never below the window's own minimums, and
 /// never above a maximum the window was designed with. The window is never taller or wider than the screen it is on, whatever size was asked for.</description></item>
 /// <item><description><b>Place.</b> A window that is visible and partly outside the area is moved up or left, just far enough that all of it is in. One that is not on the area at
-/// its top left (deliberately out of sight) is left alone.</description></item>
+/// its top left (deliberately out of sight) is left alone, and so is a maximised one: the place it goes back to is the person's, and it is held to the screen when it does.</description></item>
 /// </list>
 /// <para>
 /// Where Size and Limit disagree, Limit wins (the window is the smaller of the two); Place never changes a size. The area may have changed when the window has a handle,
@@ -74,6 +74,7 @@ internal sealed class ScreenFollower
     private Rect? _last;
     private bool _busy;
     private bool _moving;
+    private bool _maximised;
     private bool _pending;   // a change that needs the Size arrived while the window could not be fitted (the person holds it, or it is minimised): it is applied when it can be
     private bool _listening;
     private Size? _suggested;   // the size WPF gave the window from the rectangle Windows suggested for a DPI change, until the next Size: a window still that size was not sized by the person
@@ -132,6 +133,9 @@ internal sealed class ScreenFollower
         _limits = true;
         Refit(force: true);
     }
+
+    /// <summary>The size WPF gave the window from the rectangle Windows suggested for a DPI change, while no Size has run since: not a size anyone chose.</summary>
+    internal Size? Suggested => _suggested;
 
     /// <summary>Applies the rule if the screen the window is on is not the one it was last applied for (or <paramref name="force"/>).</summary>
     /// <param name="force">True to apply it whatever the area was.</param>
@@ -254,13 +258,22 @@ internal sealed class ScreenFollower
     /// <summary>
     /// The window is shown again after being minimised (or changed state otherwise): a Size that was pending is done, and the Limit and the Place are done for what the window holds now,
     /// because its content may have grown while it was away (a Learn more opened by a poll, a message) and nothing else would fit it then. (A drag is not ended here: dragging a maximised
-    /// window out of its maximum changes its state inside the move, and a fit then would resize the window under the person's hand.)
+    /// window out of its maximum changes its state inside the move, and a fit then would resize the window under the person's hand.) One that comes back from its maximum is fitted when
+    /// Windows' message is done: until then WPF still gives the whole screen's size, and the window would be moved to the screen's corner to make room for that.
     /// </summary>
     private void OnStateChanged()
     {
         if (_window.WindowState == WindowState.Minimized) { return; }
-        Refit(force: _pending);
-        Settle();
+        bool back = _maximised && _window.WindowState == WindowState.Normal;
+        _maximised = _window.WindowState == WindowState.Maximized;
+        if (!back) { Fitted(); }
+        else if (!_window.Dispatcher.HasShutdownStarted) { _ = _window.Dispatcher.InvokeAsync(Fitted); }
+
+        void Fitted()
+        {
+            Refit(force: _pending);
+            Settle();
+        }
     }
 
     /// <summary>The Limit and the Place, for a window whose size changed on its own (content that grew): the Size is the text's business, not the content's.</summary>

@@ -142,6 +142,7 @@ public static class ScrollAccess
     /// <param name="workArea">The usable area of the screen.</param>
     internal static void KeepInView(Window window, Rect workArea)
     {
+        if (window.WindowState != WindowState.Normal) { return; }   // maximised, its Left and Top are where it goes back to and its size is the screen's: the two together are no place
         double top = window.Top;
         double height = window.ActualHeight;
         double left = window.Left;

@@ -363,8 +363,19 @@ public static class TextScale
 
     private static void OnGrowsChanged(DependencyObject element, DependencyPropertyChangedEventArgs e)
     {
-        if (element is Window window && (bool)e.NewValue) { _ = new Grower(window); }
+        if (element is Window window && (bool)e.NewValue) { window.SetValue(GrowerProperty, new Grower(window)); }
     }
+
+    private static readonly DependencyProperty GrowerProperty = DependencyProperty.RegisterAttached("Grower", typeof(Grower), typeof(TextScale));
+
+    /// <summary>The size the person gave a window that grows with the text, as it is at 100% text (<see cref="Placement"/>); null when they left it at its designed size, or cannot size it.</summary>
+    /// <param name="window">The window.</param>
+    internal static Size? ChosenSize(Window window) => (window.GetValue(GrowerProperty) as Grower)?.Chosen();
+
+    /// <summary>Gives a window that grows with the text a size <see cref="ChosenSize"/> answered before, at the text size now and held to the screen it is on.</summary>
+    /// <param name="window">The window.</param>
+    /// <param name="size">That size.</param>
+    internal static void Reopen(Window window, Size size) => (window.GetValue(GrowerProperty) as Grower)?.Reopen(size);
 
     private static void Register(Source source)
     {
@@ -425,6 +436,8 @@ public static class TextScale
         private readonly Designed _width = new();
         private readonly Designed _height = new();
         private double _applied = 1.0;
+        private double _designedWidth;   // its size before anything changed it; NaN where it is as big as its content
+        private double _designedHeight;
 
         internal Grower(Window window)
         {
@@ -435,6 +448,7 @@ public static class TextScale
 
         private void Start()
         {
+            (_designedWidth, _designedHeight) = (_window.Width, _window.Height);
             // the window holds this through Closed, so the (weak) listener lives as long as the window does
             PropertyChangedEventManager.AddHandler(Source.Instance, OnChanged, nameof(Source.Value));
             _window.Closed += OnClosed;
@@ -446,6 +460,28 @@ public static class TextScale
         {
             _window.Closed -= OnClosed;
             PropertyChangedEventManager.RemoveHandler(Source.Instance, OnChanged, nameof(Source.Value));
+        }
+
+        private bool Resizable => _window.ResizeMode is ResizeMode.CanResize or ResizeMode.CanResizeWithGrip;
+
+        internal Size? Chosen()
+        {
+            if (!Resizable || _window.SizeToContent != SizeToContent.Manual) { return null; }   // still as big as its content: WPF makes it Manual when the person sizes it
+            // a resize they let go of is otherwise taken only at the next Size; minimised or maximised, the window is asked what it goes back to
+            Note(_window.WindowState == WindowState.Normal ? new Size(_window.Width, _window.Height) : _window.RestoreBounds.Size, ScreenFollower.Of(_window).Suggested);
+            (double width, double height) = (_width.Design, _height.Design);
+            if (double.IsNaN(width) || double.IsNaN(height)) { return null; }
+            return Designed.Is(width, _designedWidth) && Designed.Is(height, _designedHeight) ? null : new Size(width, height);
+        }
+
+        internal void Reopen(Size size)
+        {
+            if (!Resizable) { return; }
+            _window.SizeToContent = SizeToContent.Manual;
+            (_window.Width, _window.Height) = (size.Width, size.Height);   // a side that was as big as its content has no size to work from until it is given one
+            _width.Choose(size.Width, _window.Width);
+            _height.Choose(size.Height, _window.Height);
+            ScreenFollower.Of(_window).Refit(force: true);   // the Size of the rule, from what was chosen and not from what this screen let through
         }
 
         private void OnChanged(object? sender, PropertyChangedEventArgs e) => ScreenFollower.Of(_window).Refit(force: true);
@@ -487,10 +523,12 @@ public static class TextScale
         /// The DPI is about to change: a width or height the person chose since the last Size (a resize they let go of runs no Size) is taken as theirs now, before the rectangle
         /// Windows suggests replaces it. A size the window still has from an earlier suggestion (<paramref name="suggested"/>) is not theirs.
         /// </summary>
-        private void Note(Size? suggested)
+        private void Note(Size? suggested) => Note(new Size(_window.Width, _window.Height), suggested);
+
+        private void Note(Size now, Size? suggested)
         {
-            _width.Note(_window.Width, _applied, chosen: !Designed.Is(_window.Width, suggested?.Width));
-            _height.Note(_window.Height, _applied, chosen: !Designed.Is(_window.Height, suggested?.Height));
+            _width.Note(now.Width, _applied, chosen: !Designed.Is(now.Width, suggested?.Width) && !_width.CutTo(now.Width, _window.MaxWidth));
+            _height.Note(now.Height, _applied, chosen: !Designed.Is(now.Height, suggested?.Height) && !_height.CutTo(now.Height, _window.MaxHeight));
         }
 
         /// <summary>
@@ -502,6 +540,15 @@ public static class TextScale
         {
             private double _design = double.NaN;
             private double _set = double.NaN;
+
+            /// <summary>The size at 100%.</summary>
+            internal double Design => _design;
+
+            /// <summary>Takes <paramref name="design"/> as someone's choice at 100%, whatever size the window has now.</summary>
+            internal void Choose(double design, double current) => (_design, _set) = (design, current);
+
+            /// <summary>Whether the window is as big as its screen lets it be (<paramref name="most"/>) and was to be bigger: the screen's doing, not a choice.</summary>
+            internal bool CutTo(double current, double most) => Is(current, most) && _set > most;
 
             internal double At(double current, double applied, double growth, Func<double, double> hold, bool chosen)
             {

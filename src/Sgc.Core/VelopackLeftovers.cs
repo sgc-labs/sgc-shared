@@ -53,8 +53,7 @@ public static class VelopackLeftovers
         ArgumentNullException.ThrowIfNull(log);
         try
         {
-            using WindowsIdentity me = WindowsIdentity.GetCurrent();
-            if (me.IsSystem || new WindowsPrincipal(me).IsInRole(WindowsBuiltInRole.Administrator))
+            if (IsMoreThanThePerson())
             {
                 log("earlier per-user copy: not looked for (this program runs as SYSTEM or as administrator, not as the person)");
                 return [];
@@ -159,13 +158,20 @@ public static class VelopackLeftovers
         }
     }
 
-    private static bool IsRealDirectory(string path)
+    /// <summary>Whether this process has more than the person's own day-to-day rights: it is SYSTEM, or an administrator's elevated process.</summary>
+    internal static bool IsMoreThanThePerson()
+    {
+        using WindowsIdentity me = WindowsIdentity.GetCurrent();
+        return me.IsSystem || new WindowsPrincipal(me).IsInRole(WindowsBuiltInRole.Administrator);
+    }
+
+    internal static bool IsRealDirectory(string path)
     {
         DirectoryInfo d = new(path);
         return d.Exists && (d.Attributes & FileAttributes.ReparsePoint) == 0;
     }
 
-    private static bool IsRealFile(string path)
+    internal static bool IsRealFile(string path)
     {
         FileInfo f = new(path);
         return f.Exists && (f.Attributes & (FileAttributes.ReparsePoint | FileAttributes.Directory)) == 0;

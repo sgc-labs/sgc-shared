@@ -1,0 +1,299 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 SGC Labs contributors
+//
+// Additional permission under GNU GPL version 3 section 7
+//
+// If you modify this Program, or any covered work, by linking or combining it with
+// WixToolset.BootstrapperApplicationApi and mbanative.dll from the WiX Toolset (or
+// modified versions of those libraries), containing parts covered by the terms of the
+// Microsoft Reciprocal License (MS-RL), the licensors of this Program grant you additional
+// permission to convey the resulting work. Corresponding Source for a non-source form of
+// such a combination shall include the source code for the parts of those libraries used
+// as well as that of the covered work.
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Interop;
+using Sgc.Core;
+
+namespace Sgc.Shell;
+
+/// <summary>
+/// Makes a window reopen where the person last left it (DESIGN_SYSTEM.md section 5, sgc-labs/sgc-shared#58): <c>shell:Placement.Remembers="settings"</c> in its XAML, beside
+/// <c>TextScale.Grows</c>, and <see cref="Use"/> once when the app starts. Until an app calls that, nothing is read or written.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Saved when the window is asked to close (a main window that goes to the tray, and the app's end, raise the same event): where it is in device pixels, whether it is maximised, and
+/// its size only if the person changed it, so a window whose design changes later opens at its new size for everyone who left it alone. One closed while minimised or maximised is
+/// saved at the place it had before, and never opens minimised.
+/// </para>
+/// <para>
+/// Restored once the window has a handle and before it is shown. Its place is looked up among the screens there are now; on none of them, the window opens at its designed place. The
+/// size is kept in the window's own units at 100% text, for a window with <c>TextScale.Grows</c>, and given once the window is on its screen, so neither that screen's scale nor the
+/// text size makes it wrong. <see cref="ScreenFollower"/> then holds it to the screen as it does every window.
+/// </para>
+/// </remarks>
+public static class Placement
+{
+    /// <summary>The name a window is remembered under in its app, such as "settings".</summary>
+    public static readonly DependencyProperty RemembersProperty = DependencyProperty.RegisterAttached(
+        "Remembers", typeof(string), typeof(Placement), new PropertyMetadata(null, OnRemembersChanged));
+
+    private static PlaceStore? s_store;
+
+    [ThreadStatic]
+    private static PlaceStore? s_testStore;
+
+    [ThreadStatic]
+    private static Func<PixelRect, PixelRect?>? s_testScreens;
+
+    /// <summary>Sets the name the window is remembered under.</summary>
+    /// <param name="element">The window.</param>
+    /// <param name="value">The name.</param>
+    public static void SetRemembers(DependencyObject element, string? value)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        element.SetValue(RemembersProperty, value);
+    }
+
+    /// <summary>The name the window is remembered under, or null.</summary>
+    /// <param name="element">The window.</param>
+    public static string? GetRemembers(DependencyObject element)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        return (string?)element.GetValue(RemembersProperty);
+    }
+
+    /// <summary>Starts remembering, for the person running the app. Called once, before its first window is made.</summary>
+    /// <param name="app">The app's name, the same one its setup is given (<c>SetupFacts.WindowPlacesApp</c>), which deletes the file when the app is removed.</param>
+    public static void Use(string app) => s_store = new PlaceStore(WindowPlacesFile.PathFor(app));
+
+    /// <summary>For the tests and the gallery: remembers in <paramref name="path"/>, and looks places up among made-up screens, on this thread until the returned object is disposed.</summary>
+    /// <param name="path">The file.</param>
+    /// <param name="screens">The usable area of the screen a rectangle is on, or null for none, both in device pixels; not given, Windows is asked.</param>
+    internal static IDisposable UseFile(string path, Func<PixelRect, PixelRect?>? screens = null)
+    {
+        (PlaceStore? store, Func<PixelRect, PixelRect?>? before) = (s_testStore, s_testScreens);
+        (s_testStore, s_testScreens) = (new PlaceStore(path), screens);
+        return new Undo(() => (s_testStore, s_testScreens) = (store, before));
+    }
+
+    private static PlaceStore? Store => s_testStore ?? s_store;
+
+    private static void OnRemembersChanged(DependencyObject element, DependencyPropertyChangedEventArgs e)
+    {
+        if (element is not Window window || e.OldValue is not null || e.NewValue is null) { return; }
+        window.SourceInitialized += (_, _) => Restore(window);
+        window.Closing += (_, _) => SaveWithOwned(window);
+    }
+
+    private static void Restore(Window window)
+    {
+        if (GetRemembers(window) is not { } key || Store?.Find(key) is not { } place) { return; }
+        if ((s_testScreens ?? UsableAreaOf)(place.Bounds) is not { } area) { return; }   // the screen it was on is gone: the designed place
+        IntPtr handle = new WindowInteropHelper(window).Handle;
+        window.WindowStartupLocation = WindowStartupLocation.Manual;
+        // first onto that screen, so that the window has its scale and its limits; then the size; then in view at the size it came to
+        MoveTo(handle, place.Bounds.PulledInto(area));
+        if (place.Size is { } size) { TextScale.Reopen(window, size); }
+        if (NativeMethods.GetWindowRect(handle, out PixelRect now)) { MoveTo(handle, now.PulledInto(area)); }
+        if (place.Maximized && window.ResizeMode is ResizeMode.CanResize or ResizeMode.CanResizeWithGrip) { window.WindowState = WindowState.Maximized; }
+    }
+
+    /// <summary>Saves the window and those it owns: they go with it, and Windows takes them away without their being asked to close first (Settings left open when the app is quit).</summary>
+    private static void SaveWithOwned(Window window)
+    {
+        Save(window);
+        foreach (Window owned in window.OwnedWindows) { SaveWithOwned(owned); }
+    }
+
+    private static void Save(Window window)
+    {
+        if (GetRemembers(window) is not { } key || Store is not { } store || BoundsOf(window) is not { } bounds) { return; }
+        store.Keep(key, new Place(bounds, TextScale.ChosenSize(window), window.WindowState == WindowState.Maximized));
+    }
+
+    /// <summary>
+    /// Where the window is, or was before it was maximised or minimised, in device pixels. A window in its normal state is asked directly; otherwise it is WPF's RestoreBounds, which has
+    /// taken out the taskbar's offset that Windows' own answer carries (Microsoft Learn, WINDOWPLACEMENT: workspace coordinates), so a window never creeps when the taskbar is at the top.
+    /// </summary>
+    private static PixelRect? BoundsOf(Window window)
+    {
+        IntPtr handle = new WindowInteropHelper(window).Handle;
+        if (handle == IntPtr.Zero) { return null; }
+        if (window.WindowState == WindowState.Normal) { return NativeMethods.GetWindowRect(handle, out PixelRect now) && now.IsSane ? now : null; }
+        Rect before = window.RestoreBounds;
+        if (before.IsEmpty || PresentationSource.FromVisual(window)?.CompositionTarget is not { } target) { return null; }
+        Point topLeft = target.TransformToDevice.Transform(before.TopLeft);
+        Point bottomRight = target.TransformToDevice.Transform(before.BottomRight);
+        PixelRect found = new((int)Math.Round(topLeft.X), (int)Math.Round(topLeft.Y), (int)Math.Round(bottomRight.X), (int)Math.Round(bottomRight.Y));
+        return found.IsSane ? found : null;
+    }
+
+    private static void MoveTo(IntPtr handle, PixelRect place)
+    {
+        const uint NoSize = 0x1, NoZOrder = 0x4, NoActivate = 0x10;
+        _ = NativeMethods.SetWindowPos(handle, IntPtr.Zero, place.Left, place.Top, 0, 0, NoSize | NoZOrder | NoActivate);
+    }
+
+    /// <summary>The usable area of the screen that has the largest part of a rectangle, or null when no screen has any of it.</summary>
+    private static PixelRect? UsableAreaOf(PixelRect place)
+    {
+        IntPtr monitor = NativeMethods.MonitorFromRect(ref place, 0);   // 0: MONITOR_DEFAULTTONULL
+        MonitorInfo info = new() { Size = Marshal.SizeOf<MonitorInfo>() };
+        return monitor != IntPtr.Zero && NativeMethods.GetMonitorInfo(monitor, ref info) ? info.Work : null;
+    }
+
+    private sealed class Undo(Action undo) : IDisposable
+    {
+        public void Dispose() => undo();
+    }
+
+    /// <summary>A rectangle on the screens, in device pixels (Windows' RECT).</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    internal readonly record struct PixelRect(int Left, int Top, int Right, int Bottom)
+    {
+        private const int Far = 1_000_000;   // no screen is this far away: a number beyond it is damage
+
+        internal bool IsSane => Right > Left && Bottom > Top && Left > -Far && Top > -Far && Right < Far && Bottom < Far;
+
+        /// <summary>Moved so that all of it is in <paramref name="area"/>, or so that it begins at the area's top left when it is bigger.</summary>
+        internal PixelRect PulledInto(PixelRect area)
+        {
+            int left = Math.Max(area.Left, Math.Min(Left, area.Right - (Right - Left)));
+            int top = Math.Max(area.Top, Math.Min(Top, area.Bottom - (Bottom - Top)));
+            return new PixelRect(left, top, left + (Right - Left), top + (Bottom - Top));
+        }
+    }
+
+    /// <summary>Where one window was left.</summary>
+    /// <param name="Bounds">Its normal rectangle in device pixels.</param>
+    /// <param name="Size">The size the person gave it, in its own units at 100% text; null when they gave it none.</param>
+    /// <param name="Maximized">Whether it filled the screen.</param>
+    internal readonly record struct Place(PixelRect Bounds, Size? Size, bool Maximized);
+
+    /// <summary>The places of an app's windows, in its one small file. A file that is missing, damaged or of another version holds none, and the next save replaces it.</summary>
+    internal sealed class PlaceStore
+    {
+        private const int Version = 1;
+        private const int MostBytes = 65536;
+
+        private readonly string _path;
+        private readonly Dictionary<string, Place> _places;
+
+        internal PlaceStore(string path)
+        {
+            _path = path;
+            _places = Read(path);
+        }
+
+        internal Place? Find(string key) => _places.TryGetValue(key, out Place place) ? place : null;
+
+        internal void Keep(string key, Place place)
+        {
+            if (_places.TryGetValue(key, out Place had) && had == place) { return; }
+            _places[key] = place;
+            try
+            {
+                _ = Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
+                string unfinished = WindowPlacesFile.Unfinished(_path);
+                File.WriteAllBytes(unfinished, Written());
+                File.Move(unfinished, _path, overwrite: true);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }   // it opens at its designed place next time: nothing to bother a person with
+        }
+
+        private byte[] Written()
+        {
+            using MemoryStream to = new();
+            using (Utf8JsonWriter json = new(to, new JsonWriterOptions { Indented = true }))
+            {
+                json.WriteStartObject();
+                json.WriteNumber("version", Version);
+                json.WriteStartObject("windows");
+                foreach ((string key, Place place) in _places)
+                {
+                    json.WriteStartObject(key);
+                    json.WriteNumber("left", place.Bounds.Left);
+                    json.WriteNumber("top", place.Bounds.Top);
+                    json.WriteNumber("right", place.Bounds.Right);
+                    json.WriteNumber("bottom", place.Bounds.Bottom);
+                    if (place.Size is { } size)
+                    {
+                        json.WriteNumber("width", size.Width);
+                        json.WriteNumber("height", size.Height);
+                    }
+                    json.WriteBoolean("maximized", place.Maximized);
+                    json.WriteEndObject();
+                }
+                json.WriteEndObject();
+                json.WriteEndObject();
+            }
+            return to.ToArray();
+        }
+
+        private static Dictionary<string, Place> Read(string path)
+        {
+            Dictionary<string, Place> places = new(StringComparer.Ordinal);
+            try
+            {
+                FileInfo file = new(path);
+                if (!file.Exists || file.Length > MostBytes) { return places; }
+                using JsonDocument json = JsonDocument.Parse(File.ReadAllBytes(path));
+                if (json.RootElement.GetProperty("version").GetInt32() != Version) { return places; }
+                foreach (JsonProperty each in json.RootElement.GetProperty("windows").EnumerateObject())
+                {
+                    JsonElement place = each.Value;
+                    PixelRect bounds = new(
+                        place.GetProperty("left").GetInt32(), place.GetProperty("top").GetInt32(), place.GetProperty("right").GetInt32(), place.GetProperty("bottom").GetInt32());
+                    if (bounds.IsSane) { places[each.Name] = new Place(bounds, SizeIn(place), place.GetProperty("maximized").GetBoolean()); }
+                }
+            }
+            catch (Exception e) when (e is JsonException or InvalidOperationException or KeyNotFoundException or FormatException or IOException or UnauthorizedAccessException)
+            {
+                places.Clear();
+            }
+            return places;
+        }
+
+        private static Size? SizeIn(JsonElement place)
+        {
+            if (!place.TryGetProperty("width", out JsonElement width) || !place.TryGetProperty("height", out JsonElement height)) { return null; }
+            (double w, double h) = (width.GetDouble(), height.GetDouble());
+            return w is > 0 and < 100_000 && h is > 0 and < 100_000 ? new Size(w, h) : null;
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MonitorInfo
+    {
+        public int Size;
+        public PixelRect Monitor;
+        public PixelRect Work;
+        public uint Flags;
+    }
+
+    private static class NativeMethods
+    {
+        [DllImport("user32.dll", ExactSpelling = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        internal static extern IntPtr MonitorFromRect(ref PixelRect rect, uint flags);
+
+        [DllImport("user32.dll", EntryPoint = "GetMonitorInfoW", ExactSpelling = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool GetWindowRect(IntPtr window, out PixelRect rect);
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
+    }
+}

@@ -111,6 +111,9 @@ public sealed class SetupApplication : BootstrapperApplication
     /// <summary>Whether a file is there: whether the app's program is there to open once a job ends (<see cref="System.IO.File.Exists"/>). For the tests, a stand-in.</summary>
     internal Func<string, bool> ProgramThere { get; set; } = System.IO.File.Exists;
 
+    /// <summary>Deletes the person's file of window places, by the app's name; the tests give their own, so that none touches the profile of whoever runs them.</summary>
+    internal Action<string, Action<string>> RemovePlaces { get; set; } = Sgc.Core.WindowPlacesFile.RemoveForThisPerson;
+
     /// <summary>
     /// Ends every running copy of the program at the given path that this process may end, and says how many it ended (<see cref="Sgc.Core.InstalledAppEnder"/>,
     /// at most 10 seconds in all). For the tests, a stand-in.
@@ -769,6 +772,11 @@ public sealed class SetupApplication : BootstrapperApplication
         {
             // what an earlier Velopack release left in the person's own profile, once a job has changed the PC as asked (never as SYSTEM or elevated: VelopackLeftovers)
             if (_started && !_noScreens && !cancelled && status >= 0 && _facts.EarlierVelopackAppId is { } velopackId) { _ = Sgc.Core.VelopackLeftovers.RemoveForThisPerson(velopackId, TryLog); }
+            // where the person's windows were left goes with the app; not when a newer version's setup runs this one to take the old version away (issue #58)
+            if (_started && !_noScreens && !cancelled && status >= 0 && _job == SetupJob.Remove && _command?.Relation is not RelationType.Upgrade && _facts.WindowPlacesApp is { } places)
+            {
+                RemovePlaces(places, TryLog);
+            }
             // saved before the last page is shown, so that closing it cannot end the setup with the choice unsaved, and so that the page can say when it was not
             if (_started && !_noScreens && !cancelled && status >= 0 && _job != SetupJob.Remove && ToSave() is { Count: > 0 } saves)
             {

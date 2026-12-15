@@ -222,6 +222,12 @@ public sealed record SetupFacts(string AppName, Func<FrameworkElement> Mark, Set
     /// </summary>
     public string? EarlierVelopackAppId { get; init; }
 
+    /// <summary>
+    /// The name the app keeps its windows' places under (<c>Sgc.Shell.Placement.Use</c>), or null for an app that keeps none. After a removal that succeeded, the setup deletes that file
+    /// of the person who ran it (<see cref="Sgc.Core.WindowPlacesFile"/>); not when a newer version's setup runs this one to take the old version away, so the places outlast an update.
+    /// </summary>
+    public string? WindowPlacesApp { get; init; }
+
     /// <summary>What the person may turn off or add before a first install, under one "Options" link; null for an app with nothing of the kind.</summary>
     public SetupOptions? Options { get; init; }
 }
