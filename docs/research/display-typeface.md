@@ -3,7 +3,7 @@
 
 # A display typeface for the family: proposal
 
-For the Product Owner to decide (asked for on 9 Dec 2026, with the ring motif, `DESIGN_SYSTEM.md` §1.1).
+A proposal of 9 Dec 2026, made with the ring motif (`DESIGN_SYSTEM.md` §1.1).
 
 **Decided 9 Dec 2026: not adopted.** The three were drawn in Puddle Jumper's real main window beside Segoe UI Variable, and the difference was too small to be worth a bundled font (`docs/decisions.md`). §3 stands: Segoe UI Variable only. All three fonts do have tabular figures (`tnum` in each file's GSUB feature list, checked 9 Dec 2026), should the question come back.
 
@@ -41,4 +41,4 @@ Left out on purpose: Exo 2, Saira, Rajdhani, Orbitron and Chakra Petch. Each rea
 
 **Sora**, with Geist as the quieter alternative. Sora is the smallest of the three and has a real Semibold upstream. Its wide, even forms give the hero line and the figures a made-for-this look next to the ring, without leaning on sci-fi clichés. Geist is the safer, more neutral choice if Sora reads as too wide in the pictures.
 
-Before deciding, the three can be compared in the real windows: the hero, the tiles and the band, in light, dark and high contrast. That needs the three Semibold files downloaded from the repositories above, which waits for the Product Owner's yes.
+Before deciding, the three can be compared in the real windows: the hero, the tiles and the band, in light, dark and high contrast. That needs the three Semibold files downloaded from the repositories above.

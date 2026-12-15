@@ -72,7 +72,7 @@ PowerToys is the big-name reference for a WiX Burn bundle but NOT a managed BA: 
 ## 4. Fit for PJ
 
 - Our spike (Burn bundle + WPF BA, MSI inside, MSI available to IT) is the same architecture as DS4Windows (WiX 5, shipping since at least 2026, 424 stars) and Salvo (same stack as ours: net10, WPF-UI). It is not exotic.
-- Alternative that needs far less work: stock WixStdBA + RTF theme (PowerToys). Cheaper and smaller, but cannot match our app's styles. The owner requires the themed .NET window, so the managed BA stands.
+- Alternative that needs far less work: stock WixStdBA + RTF theme (PowerToys). Cheaper and smaller, but cannot match our app's styles. The themed .NET window is required, so the managed BA stands.
 - To avoid repeat of the VirusTotal pain: sign BA exe, helper, Go launcher, sgc-snowflake.exe, MSI and the final bundle (engine detach/sign/reattach); add them all to SignPath policy before the first signed build (WiX issue 9295 and DS4Windows README).
 - Reduce size: our BA is 58 MB of the 152 MB. Salvo hand-lists ~400 runtime files; DS4Windows uses PublishSingleFile+IncludeNativeLibrariesForSelfExtract. Both stay near 200 MB, so no one has solved this; accept it or trim.
 - Ideas from DS4Windows worth copying: DisableSystemRestore="yes" on the Chain (restore-point hang), failure log written from Main if BA throws, bundle version scheme for CI builds, one correlation id in all logs.
@@ -87,4 +87,4 @@ PowerToys is the big-name reference for a WiX Burn bundle but NOT a managed BA: 
 
 ## 6. Not verified (explicit)
 
-Installer technology for NordVPN, ExpressVPN, Discord, Spotify, Steam, Obsidian, Malwarebytes, OBS, Wireshark exe, Paint.NET, Brave, .NET installer; signing state of any binary I did not open; Tor "portable" extractor technology; Brave per-user default; existence of Malwarebytes MSI (support page blocked, 403); Ryujinx (repo blocked 451). Search result quality for closed-source apps was poor (forum posts only); a deeper check needs downloading the installers and inspecting them, which I did not do (needs owner OK). Antigravity was not used.
+Installer technology for NordVPN, ExpressVPN, Discord, Spotify, Steam, Obsidian, Malwarebytes, OBS, Wireshark exe, Paint.NET, Brave, .NET installer; signing state of any binary I did not open; Tor "portable" extractor technology; Brave per-user default; existence of Malwarebytes MSI (support page blocked, 403); Ryujinx (repo blocked 451). Search result quality for closed-source apps was poor (forum posts only); a deeper check needs downloading the installers and inspecting them, which I did not do. Antigravity was not used.

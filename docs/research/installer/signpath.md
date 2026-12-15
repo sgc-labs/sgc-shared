@@ -73,7 +73,7 @@ Sizes of these approved projects: 1.5k-9.5k stars (gh api) - none tiny.
   3. Ship the MSI only plus setup.exe later.
 - sgc-snowflake.exe: do not submit it as a signed artifact (not our source; Tor upstream is on GitLab, not a GitHub fork; whether Tor publishes signed Windows builds: UNVERIFIED). Include it unsigned inside the signed MSI (explicitly allowed) and list it in the policy as a third-party component. Remaining risk: SignPath may later demand signed files; some AV/SmartScreen friction on that one exe.
 
-## 5. Question to send SignPath (for owner approval; NOT sent)
+## 5. Question to send SignPath (draft; NOT sent)
 Subject: Pre-application question: WiX installer with an unsigned upstream stub
 
 Hello,
@@ -82,7 +82,7 @@ We are planning to apply for SignPath Foundation signing for Puddle Jumper (http
 2. Our MSI also contains Tor's Snowflake proxy, built by our CI from Tor's unmodified Go source (plus our own Go launcher and .NET apps). We plan to include the Snowflake exe unsigned and sign only binaries from our own source. Is that the correct reading of your terms?
 Separately: the project is new (public since December 2026, first pre-release only). Is there any minimum visibility you expect, and should we wait before applying?
 Thank you.
-(sender: owner; no personal data beyond what the repo already shows)
+(no personal data beyond what the repo already shows)
 
 What they will need from us (from terms and approved projects):
 - Public repo, OSI licence, README and download page describing the app; at least one public release in the form to be signed (unsigned pre-release OK).

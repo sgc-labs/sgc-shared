@@ -14,7 +14,7 @@
     <TargetFramework></TargetFramework>
     <TargetFrameworks>net11.0-windows;net48</TargetFrameworks>
     <UseWPF>true</UseWPF>
-    <!-- WiX v7's packages refuse to build (WIX7015) until the Open Source Maintenance Fee EULA is accepted. The Product Owner accepted it on 9 Dec 2026
+    <!-- WiX v7's packages refuse to build (WIX7015) until the Open Source Maintenance Fee EULA is accepted. Accepted on 9 Dec 2026
          (the project sells nothing, so no fee is due under its terms; the GPL check is on sgc-labs/PuddleJumper#109). -->
     <AcceptEula>wix7</AcceptEula>
   </PropertyGroup>

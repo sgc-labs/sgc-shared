@@ -67,7 +67,7 @@ Read-only on the repos. Nothing uploaded anywhere.
 4. No packers or self-extractors we add ourselves. (Burn itself self-extracts to %TEMP% as designed; that is normal Burn behaviour, and the reason enterprises get the plain MSI.)
 5. Avoid bundlers/unwanted-software behaviours (Microsoft criteria): our MSI offers no third-party software.
 6. Fewer exes: removing Velopack removes Update.exe plus the stub. Launcher+Helper remain by design (docs/elevated-helper.md: "No smaller fix was found"); do not merge them.
-7. Not a measure: avoiding Go for our own code. The only Go we own is a ~1-file launcher; rewriting it in C or Rust adds a language (owner objection) and has no evidence it would lower flags. Revisit only if it still shows flags after signing. UNVERIFIED either way.
+7. Not a measure: avoiding Go for our own code. The only Go we own is a ~1-file launcher; rewriting it in C or Rust adds a language and has no evidence it would lower flags. Revisit only if it still shows flags after signing. UNVERIFIED either way.
 
 ## 5. Reputation timing (what to expect)
 
@@ -100,7 +100,7 @@ Read-only on the repos. Nothing uploaded anywhere.
 3. Run the existing release antivirus step (docs/release-puddle-jumper.md, "Antivirus, every release"): MpCmdRun scans, one VirusTotal run of the RELEASE-CANDIDATE files only (test builds stay off VT), submit to Microsoft as software developer, send per-vendor false-positive reports for each remaining flag (Bitdefender form; others UNVERIFIED).
 4. Controlled experiments on the 4 launcher flags, locally by Defender only: with/without `-s -w`, with version info. Only the final candidate goes to VT.
 5. Release notes (top of file, plain words): Windows will say the app is unrecognised because it is not yet signed; a PC with Smart App Control turned on will refuse to run it and offers no "Run anyway". Say how to check (Settings, Windows Security, App and browser control, Smart App Control), say the file hashes and that SHA256SUMS and GitHub's attestation prove the file. Do not tell beginners to turn SAC off as the normal route (a security downgrade; Microsoft's docs call turning it off one-way in the Settings UI); offer it only as the tester's own choice. Say business PCs with rules like ASR may block it and that IT can exclude it (docs/for-it-departments.md).
-6. Apply to SignPath the day 0.9.0 is published; ask them the three questions in 6.2 (Tor-source binary, Burn bundle flow, approval time). In parallel the owner decides whether to pursue a registered entity for Artifact Signing as a fallback.
+6. Apply to SignPath the day 0.9.0 is published; ask them the three questions in 6.2 (Tor-source binary, Burn bundle flow, approval time). In parallel, decide whether to pursue a registered entity for Artifact Signing as a fallback.
 
 ### Before 1.0.0
 1. Move the first signed build earlier: first 0.9.x after approval, so the certificate has weeks of downloads before the 1.0.0 announcement. (This differs from the current release plan, which signs at 1.0.0.)
@@ -111,11 +111,11 @@ Read-only on the repos. Nothing uploaded anywhere.
 
 ## 8. Versions checked today
 - WiX 7.0.1, released 26 Oct 2026 (v7.0.0 on 6 Apr 2026); v7 needs OSMF EULA acceptance. https://github.com/wixtoolset/wix/releases ; BootstrapperApplicationApi 7.0.1 on nuget. We are on latest.
-- .NET 11.0.0 released 10 Nov 2026 (STS, support to 14 Nov 2028 per the page; page has inconsistent rows, so UNVERIFIED in detail); .NET 10.0.15 LTS also to 14 Nov 2028. https://dotnet.microsoft.com/en-us/download/dotnet . Repo is on net10.0-windows with SDK pin 10.0.404. Moving to 11 is an owner/lead-programmer choice; for antivirus it only changes host hashes (reputation is certificate-based once signed), so do it once, before the signed pipeline exists, not after.
+- .NET 11.0.0 released 10 Nov 2026 (STS, support to 14 Nov 2028 per the page; page has inconsistent rows, so UNVERIFIED in detail); .NET 10.0.15 LTS also to 14 Nov 2028. https://dotnet.microsoft.com/en-us/download/dotnet . Repo is on net10.0-windows with SDK pin 10.0.404. Moving to 11 is an open choice; for antivirus it only changes host hashes (reputation is certificate-based once signed), so do it once, before the signed pipeline exists, not after.
 - Go 1.27.4 is the newest listed on go.dev/dl; repo already pins 1.27.4 (snowflake/build.ps1). Latest.
 - Artifact Signing quickstart updated 20 Nov 2026; SAC signing page 28 Sep 2026; SmartScreen page 17 Aug 2026.
 
-## 9. Open questions for the owner / programmer
+## 9. Open questions
 1. Artifact Signing eligibility for a sole trader: needs a decision (entity).
 2. Will SignPath sign sgc-snowflake.exe and a Burn bundle? Ask in the application.
 3. Which is true today: can SAC be turned back on without reinstall (Microsoft support page) or is Off one-way (developer page)? Test in the VM.

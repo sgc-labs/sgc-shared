@@ -76,14 +76,14 @@ Windows 10 reality check (important for the "Windows 10 and 11 incl. Home" promi
 
 Option to get the C# 15 compiler without moving the runtime: install SDK 11, keep net10.0 TFM, LangVersion latest gives C# 15. Union types need runtime types (UnionAttribute is listed under .NET 11 libraries), so only some C# 15 features would work on net10. UNVERIFIED which. Not recommended.
 
-Recommendation: ship 0.9.0 on .NET 10.0.404/10.0.15 (the latest of its line, same support end as 11). Make a throwaway branch moving to net11.0 now to measure (WPF, tests, size, first-start time, Defender/VirusTotal), and decide at the 1.0.0 gate, after the first 11.0.x servicing release exists. If the owner overrules ("always newest"), the move is cheap: change TargetFramework, global.json, System.Management 11.0.0, rebuild, rerun the full check, rebuild the spike BA. Because everything is self-contained, no end-user prerequisite changes either way.
+Recommendation: ship 0.9.0 on .NET 10.0.404/10.0.15 (the latest of its line, same support end as 11). Make a throwaway branch moving to net11.0 now to measure (WPF, tests, size, first-start time, Defender/VirusTotal), and decide at the 1.0.0 gate, after the first 11.0.x servicing release exists. If "always newest" wins, the move is cheap: change TargetFramework, global.json, System.Management 11.0.0, rebuild, rerun the full check, rebuild the spike BA. Because everything is self-contained, no end-user prerequisite changes either way.
 
 ## 3. WPF, Fluent, ThemeMode
 
 - Fluent theme arrived in .NET 9; ThemeMode (Light/Dark/System/None) is available. Setting ThemeMode in XAML works; setting it in code was experimental (WPF0001) as of .NET 9 docs (read today). https://learn.microsoft.com/en-us/dotnet/desktop/wpf/whats-new/net90
 - .NET 10 docs (updated 2026-02-10): "Fluent UI style support is still in progress"; added DatePicker, GridSplitter, GridView, GroupBox, Hyperlink, Label, NavigationWindow, RichTextBox, TextBox styles; Grid short form `ColumnDefinitions="1*, Auto"`; MessageBox new buttons. https://learn.microsoft.com/en-us/dotnet/desktop/wpf/whats-new/net100
 - .NET 11 WPF: bug fixes only (above). Whether WPF0001 is still raised in 11: not stated, UNVERIFIED.
-- PJ already uses its own Brand styles (sgc-shared Sgc.Shell/Design). Because the owner wants a custom graphics suite for 1.0.0, do not adopt in-box Fluent. Optionally use ThemeMode=System only if the custom dictionaries are removed: not recommended. System accent colour keys (SystemColors.AccentColor*) work without Fluent and could feed the brand later.
+- PJ already uses its own Brand styles (sgc-shared Sgc.Shell/Design). Because 1.0.0 gets a custom graphics suite, do not adopt in-box Fluent. Optionally use ThemeMode=System only if the custom dictionaries are removed: not recommended. System accent colour keys (SystemColors.AccentColor*) work without Fluent and could feed the brand later.
 - Windows App SDK / WinUI 3: not evaluated. Not a fit for this move (WPF code base, single-file self-contained). UNVERIFIED current version.
 
 ## 4. WiX and the bootstrapper

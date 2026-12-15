@@ -35,10 +35,10 @@ How IT installs it: `msiexec /i PuddleJumper-0.9.0-x64.msi /qn` (plain MSI, no s
 
 How users update in 0.9.0: no updater, on purpose. Download the newer setup and run it over the old one (MSI major upgrade). The existing "no update check" privacy claim and its test stay. Source for the current rule: `PuddleJumper\docs\packaging-puddle-jumper.md` and `docs\for-it-departments.md` (local files).
 
-### 1.0.0 (signed only if the owner picks a signing route that exists today; see D4)
+### 1.0.0 (signed only if a signing route that exists today is chosen; see D4)
 - Same two files, every program inside them signed, plus the MSI, the Burn engine and the bundle. 1.0.0 is no longer tied to "signed" unless route (b) or (c) of D4 is chosen; if only SignPath is wanted, signed releases may be many months away.
 - winget listing (setup .exe or MSI; winget treats Burn like MSI).
-- Update path: winget, plus an opt-in button "Check for a newer version" in About. It reads GitHub's public release data and opens the release page. It downloads and runs nothing. Default is an OWNER DECISION (section 7): either on by default (notify only, one GitHub request) or a no-network "this version is N months old" notice, because the proxy is an internet-facing WebRTC service and beginners who never update stay unpatched. Company policy switch to disable it. The 1.1 verification design (signer name plus hash) is fixed now so the 1.0.0 check needs no rewrite.
+- Update path: winget, plus an opt-in button "Check for a newer version" in About. It reads GitHub's public release data and opens the release page. It downloads and runs nothing. The default is chosen in section 7: either on by default (notify only, one GitHub request) or a no-network "this version is N months old" notice, because the proxy is an internet-facing WebRTC service and beginners who never update stay unpatched. Company policy switch to disable it. The 1.1 verification design (signer name plus hash) is fixed now so the 1.0.0 check needs no rewrite.
 - Custom graphics suite (already planned).
 
 ### Later (1.1.0 or after)
@@ -61,7 +61,7 @@ Rule: latest stable. Exceptions are named and have a reason.
 
 | Item | Version to use | Why / source | When to move |
 |---|---|---|---|
-| .NET SDK / runtime | SDK 10.0.404, runtime 10.0.15 (LTS) | Newest 10.0. .NET 11.0.0 (STS, SDK 11.0.100) shipped 10 Nov 2026 but both end support 14 Nov 2028 ([releases-index](https://raw.githubusercontent.com/dotnet/core/main/release-notes/releases-index.json)). Its WPF changes are bug fixes only ([MS](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/whats-new/net110)). The CPU-floor argument is DROPPED: Microsoft says the new floor is already required by Windows 11 and every CPU officially supported on Windows 10 ([MS](https://learn.microsoft.com/en-us/dotnet/core/compatibility/jit/11/minimum-hardware-requirements), cited by the review, not re-read). The releases index still showed 10.0.15 and 11.0.0 when read on 8 Dec; 8 Dec is the second Tuesday, the usual patch day (INFERENCE), so these pins are stale within a day. | Step 2: re-pin after the December patches land; step 3: .NET 11 trial on 11.0.1. Decide once, before any signed pipeline (a runtime change changes every host file). Owner's call, see section 7. |
+| .NET SDK / runtime | SDK 10.0.404, runtime 10.0.15 (LTS) | Newest 10.0. .NET 11.0.0 (STS, SDK 11.0.100) shipped 10 Nov 2026 but both end support 14 Nov 2028 ([releases-index](https://raw.githubusercontent.com/dotnet/core/main/release-notes/releases-index.json)). Its WPF changes are bug fixes only ([MS](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/whats-new/net110)). The CPU-floor argument is DROPPED: Microsoft says the new floor is already required by Windows 11 and every CPU officially supported on Windows 10 ([MS](https://learn.microsoft.com/en-us/dotnet/core/compatibility/jit/11/minimum-hardware-requirements), cited by the review, not re-read). The releases index still showed 10.0.15 and 11.0.0 when read on 8 Dec; 8 Dec is the second Tuesday, the usual patch day (INFERENCE), so these pins are stale within a day. | Step 2: re-pin after the December patches land; step 3: .NET 11 trial on 11.0.1. Decide once, before any signed pipeline (a runtime change changes every host file). See section 7. |
 | C# | default for the SDK | | with the SDK |
 | WiX | 7.0.1 (26 Oct 2026) | Latest ([releases](https://github.com/wixtoolset/wix/releases)). Needs EULA acceptance (`-acceptEula wix7`), fee only at US$10k or more revenue ([OSMF](https://github.com/wixtoolset/wix/blob/master/OSMFEULA.txt)). | Re-check monthly. A fix for the bundle-signing bug #9336 is planned for WiX 8 only ([issue](https://github.com/wixtoolset/issues/issues/9336)). |
 | WixToolset.BootstrapperApplicationApi | 7.0.1 | Same release; targets net462 and netstandard2.0 ([nuget](https://www.nuget.org/packages/WixToolset.BootstrapperApplicationApi)). | With WiX |
@@ -85,29 +85,29 @@ Not read and so UNVERIFIED: the full .NET 11 breaking-change list (the page 404e
 ## 3. Decisions, reasons, and what we rejected
 
 **D1. Installer technology: WiX 7.0.1 plain MSI, plus a Burn bundle with our own WPF window.**
-Why: the owner requires the themed .NET window. Peers already ship this: DS4Windows (custom WPF window, setup 201 MB, [repo](https://github.com/hbashton/DS4Windows/tree/master/installer)), Salvo/StartupGroups (net10, WPF-UI, MSI kept for IT, about 208 MB, UNVERIFIED size, [roadmap](https://raw.githubusercontent.com/beelzer/startup-groups/master/ROADMAP.md)), PowerToys (Burn with the stock window, 304 MB, [installer](https://microsoft.github.io/PowerToys/core/installer/)). Our spike passed on Windows 10 and 11 including silent install as SYSTEM and upgrade over the old MSI.
-Rejected: Velopack (antivirus flags, no themed window); Inno Setup 7.1.1 or NSIS 3.13 (no MSI for IT, a second toolchain); MSIX (corrected reason: Microsoft re-signs Store MSIX for free worldwide with a free developer account, [MS](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/code-signing-options), updated 10 Nov 2026; but a service needs a restricted capability and admin install ([MS](https://learn.microsoft.com/en-us/windows/msix/packaging-tool/convert-an-installer-with-services)), Store approval for that is UNVERIFIED, the elevated helper needs rework, and there is no MSI for companies. A half-day paper check only if D4 ends in option (a), as the only free SAC-proof route for an individual outside the US and Canada); stock WiX window with a theme file (cheaper, but not our styles); Squirrel (consumer only, old).
+Why: the setup must have the themed .NET window. Peers already ship this: DS4Windows (custom WPF window, setup 201 MB, [repo](https://github.com/hbashton/DS4Windows/tree/master/installer)), Salvo/StartupGroups (net10, WPF-UI, MSI kept for IT, about 208 MB, UNVERIFIED size, [roadmap](https://raw.githubusercontent.com/beelzer/startup-groups/master/ROADMAP.md)), PowerToys (Burn with the stock window, 304 MB, [installer](https://microsoft.github.io/PowerToys/core/installer/)). Our spike passed on Windows 10 and 11 including silent install as SYSTEM and upgrade over the old MSI.
+Rejected: Velopack (antivirus flags, no themed window); Inno Setup 7.1.1 or NSIS 3.13 (no MSI for IT, a second toolchain); MSIX (corrected reason: Microsoft re-signs Store MSIX for free worldwide with a free developer account, [MS](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/code-signing-options), updated 10 Nov 2026; but a service needs a restricted capability and admin install ([MS](https://learn.microsoft.com/en-us/windows/msix/packaging-tool/convert-an-installer-with-services)), Store approval for that is UNVERIFIED, the elevated helper needs rework, and there is no MSI for companies. A half-day paper check only if D4 ends in option (a), as the only free SAC-proof route where Azure Artifact Signing is not offered); stock WiX window with a theme file (cheaper, but not our styles); Squirrel (consumer only, old).
 Caveat, told plainly: no peer runs the v7 BA API in production yet; all three use WiX 5.0.2. We are early. Keep a rollback pin to WiX 5.0.2 for the BA only if a v7 problem appears.
 Caveat 2: Antigravity found no polished open-source app with a custom WPF Burn window beyond DS4Windows and Salvo (my survey did find those two). The fallback if the BA becomes a drag: ship the plain MSI first and the themed .exe when ready. Neither blocks the other because they are built from the same MSI.
 
 **D2. BA runtime: keep the self-contained .NET 10 BA (proven) and tune it. Measure a .NET Framework 4.8 BA once, for numbers only.**
-Why: the BA is 58 MB and WPF cannot be trimmed or made native ([MS](https://learn.microsoft.com/dotnet/core/deploying/trimming/incompatibilities), [WPF dotnet/wpf#3811](https://github.com/dotnet/wpf/issues/3811)). Tuning to try: turn off single-file compression and add ReadyToRun (compression costs start-up time and memory per [MS](https://learn.microsoft.com/dotnet/core/deploying/single-file/overview)). A net48 BA needs no runtime payload (net48 is in Windows 10 1903+ and Windows 11, [MS](https://learn.microsoft.com/dotnet/framework/migration-guide/versions-and-dependencies)) but it is the one project not on modern .NET, against the owner's "latest" rule.
-Rule for the choice (revised): "setup near 105 MB" cannot be met by a self-contained .NET 10 window (MSI 96 MB plus a 58 MB runtime copy; INFERENCE: 120 MB or more after tuning), and ReadyToRun makes files bigger. So it is a straight owner choice, told now: .NET 10 (about 120 to 150 MB, slower first window) or .NET Framework 4.8 (about 100 MB, fast, but the one project not on the latest .NET). Measure both once in step 3, then the owner picks.
+Why: the BA is 58 MB and WPF cannot be trimmed or made native ([MS](https://learn.microsoft.com/dotnet/core/deploying/trimming/incompatibilities), [WPF dotnet/wpf#3811](https://github.com/dotnet/wpf/issues/3811)). Tuning to try: turn off single-file compression and add ReadyToRun (compression costs start-up time and memory per [MS](https://learn.microsoft.com/dotnet/core/deploying/single-file/overview)). A net48 BA needs no runtime payload (net48 is in Windows 10 1903+ and Windows 11, [MS](https://learn.microsoft.com/dotnet/framework/migration-guide/versions-and-dependencies)) but it is the one project not on modern .NET, against the "latest stable" rule.
+Rule for the choice (revised): "setup near 105 MB" cannot be met by a self-contained .NET 10 window (MSI 96 MB plus a 58 MB runtime copy; INFERENCE: 120 MB or more after tuning), and ReadyToRun makes files bigger. So it is a straight choice: .NET 10 (about 120 to 150 MB, slower first window) or .NET Framework 4.8 (about 100 MB, fast, but the one project not on the latest .NET). Measure both once in step 3, then choose.
 Rejected: framework-dependent BA with a runtime prerequisite (the .NET download popup appears before the prerequisite installs, [WiX #8654](https://github.com/wixtoolset/issues/issues/8654)); trimming or native AOT (unsupported for WPF); a web downloader stub (new network pattern, new antivirus look).
 Threading: our own spike is the truth. Main must not be `[STAThread]` (RPC_E_CHANGED_MODE) and WPF runs on its own thread. Salvo does it the other way round, so do not copy its threading ([roadmap](https://raw.githubusercontent.com/beelzer/startup-groups/master/ROADMAP.md)).
 
 **D3. Binaries and languages: C# for everything we write; Go only for the Snowflake proxy (our program on Tor's library) and the small launcher (launcher language decided in step 3, see below); PowerShell for build and test tools only, never shipped.**
 Why the launcher exists: an elevated program inherits the user's environment variables and .NET reads some before any of our code runs; this was shown to work as an attack on 4 Dec 2026 (`PuddleJumper\docs\elevated-helper.md`, local). A C# native-AOT launcher is feasible (my test: 0.84 MB, ignored all profiler/hook variables on this PC, local scratchpad `aot-trial`), but no evidence says it lowers antivirus hits. A .NET maintainer noted the same code without native AOT had no hits ([dotnet/runtime#33745](https://github.com/dotnet/runtime/issues/33745)), and Go's team can only advise signing and reporting ([microsoft/go#1255](https://github.com/microsoft/go/issues/1255)).
-Decision (revised): decide ONCE, before the signed pipeline, not after it. The one-day C# native-AOT launcher spike moves into step 3. Reason: switching after signing means new false-positive reports, a new security review and new CI (the double work the owner objected to); three of the four engines flagging the Go launcher are company endpoint tools (Elastic, CrowdStrike, SentinelOne), which is the MSI audience; a C# launcher would also drop Go from sgc-shared for apps that do not ship the proxy. Owner is asked for a one-off exception to scan both tiny launcher builds on VirusTotal (public sgc-shared code only), since "no evidence it lowers hits" can only be settled by scanning. Move the launcher build into CI either way (today a prebuilt file is committed; whether `launcher.yml` builds the shipped bytes is UNVERIFIED, checked in step 3).
+Decision (revised): decide ONCE, before the signed pipeline, not after it. The one-day C# native-AOT launcher spike moves into step 3. Reason: switching after signing means new false-positive reports, a new security review and new CI (double work); three of the four engines flagging the Go launcher are company endpoint tools (Elastic, CrowdStrike, SentinelOne), which is the MSI audience; a C# launcher would also drop Go from sgc-shared for apps that do not ship the proxy. It needs a one-off exception to scan both tiny launcher builds on VirusTotal (public sgc-shared code only), since "no evidence it lowers hits" can only be settled by scanning. Move the launcher build into CI either way (today a prebuilt file is committed; whether `launcher.yml` builds the shipped bytes is UNVERIFIED, checked in step 3).
 Rejected: merging the launcher decision into "after signing"; merging helper into app (puts WPF in an elevated process); a native-AOT helper (needs a rewrite of the firewall COM code and the QoS WMI code); Rust or C launcher (third language).
 
-**D4 (REVISED). The signing identity is the critical path, not the installer. It is decided in step 1 by the owner, before any build work, and cannot be swapped later (each switch changes the publisher name and resets reputation).**
+**D4 (REVISED). The signing identity is the critical path, not the installer. It is decided in step 1, before any build work, and cannot be swapped later (each switch changes the publisher name and resets reputation).**
 Facts that drive it (read 8 Dec 2026):
 - Azure Artifact Signing: "Individual developers must be located in the United States or Canada"; organisations in more countries are listed ([quickstart](https://learn.microsoft.com/en-us/azure/artifact-signing/quickstart), updated 20 Nov 2026, re-read today). So Azure needs a registered company (cost, sole-trader eligibility UNVERIFIED). The older code-signing-options page (10 Nov) gives a shorter list; the two pages disagree, so confirm with Microsoft before any spend.
 - SignPath Foundation: our own research leaned towards refusal for a very new, 0-star repo; publisher shown is "SignPath Foundation", not SGC Labs ([terms](https://signpath.org/terms)), so the permission prompt will not show our name and companies cannot write a publisher rule for us alone. Each release needs 3 to 4 manually approved requests in sequence.
 - Certum Open Source (EUR 49): the only route open today. The certificate carries natural-person data prefixed "Open Source Developer" ([shop](https://shop.certum.eu/open-source-code-signing-on-simplysign.html)), so a person's legal name shows on every permission prompt (clashes with the personal-data rule). Unattended CI use UNVERIFIED.
-Owner options: (a) wait for SignPath, accept signed releases may be many months away (Windows 11 SAC users blocked meanwhile); (b) register a company and use Azure under the brand name; (c) Certum with the personal name shown.
-Action now (owner sends, costs nothing): the drafted SignPath pre-application question, asking: will you sign our own Go program `sgc-snowflake.exe` (our code with an upstream library dependency, not Tor's program), the Burn engine and bundle, `burn.exe`/`mbanative.dll`; can inner files and MSI go in one deep-signing request; approval time; and does the detached engine carry our product name and version (SignPath enforces that metadata).
+Options: (a) wait for SignPath, accept signed releases may be many months away (Windows 11 SAC users blocked meanwhile); (b) register a company and use Azure under the brand name; (c) Certum with the personal name shown.
+Action now (costs nothing): send the drafted SignPath pre-application question, asking: will you sign our own Go program `sgc-snowflake.exe` (our code with an upstream library dependency, not Tor's program), the Burn engine and bundle, `burn.exe`/`mbanative.dll`; can inner files and MSI go in one deep-signing request; approval time; and does the detached engine carry our product name and version (SignPath enforces that metadata).
 Build the signing pipeline as separate CI jobs that can wait for manual approval, for whichever identity is chosen, tested with a self-made certificate first.
 Original reasoning kept below for reference:
 - Azure Artifact Signing: organisations in a list of countries are eligible, but individual developers only in the US and Canada, and it needs a paid Azure subscription, about US$9.99 a month (price from [MS SmartScreen page](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation), the pricing page showed placeholders) ([quickstart](https://learn.microsoft.com/en-us/azure/artifact-signing/quickstart), [FAQ](https://learn.microsoft.com/en-us/azure/artifact-signing/faq)). Whether a sole trader counts as an organisation (the quickstart says "Organization or a DBA") is UNVERIFIED. It signs anything SignTool supports, so the Burn steps work.
@@ -187,8 +187,8 @@ Likelihood: Certain / High / Medium / Low. "Done" means a check that passes, not
 | R24 | Privacy: an update check breaks the "no network" claim and test | Certain at 1.0.0 | Contradiction with privacy text and SignPath's terms | Opt-in, one host, no identifiers; change text, doc and test in one commit | Same commit |
 | R25 | Go module bump changes WebRTC behaviour beyond what Tor tested | Low | Proxy stops accepting or leaks | Snowflake tests and soak, compare metrics, separate batch from installer work | Soak passes |
 | R26 | .NET 11 choice made late changes every host hash after signing starts | Medium | Reputation and test churn | Decide in step 3 on 11.0.1, before the signed pipeline | Decision recorded |
-| R33 | Beginners never update an internet-facing service | High | Unpatched WebRTC stack | Owner decision on update-check default (section 7) | Decision recorded |
-| R27 | Owner wants latest, we stay on 10 | High | Another "should have said" | Told now (section 7) | Owner answers |
+| R33 | Beginners never update an internet-facing service | High | Unpatched WebRTC stack | Choose the update-check default (section 7) | Decision recorded |
+| R27 | The "latest stable" rule leans to .NET 11, we stay on 10 | High | The rule is broken without saying so | Say so (section 7) | Decision recorded |
 | R28 | Reference apps are on WiX 5; v7 API differences, EULA flow | Medium | Small surprises | Short check against Salvo's recorded WiX 5 pitfalls in step 3 | Checklist done |
 | R29 | Closing the setup window via Cancel leaves the process hanging | Medium | Ghost process | Cancel tests; exit paths in Main | Test passes |
 | R30 | Certum or SignPath terms change (SignPath page is a draft) | Medium | Plan shifts | Re-read at application | Re-read dated |
@@ -199,12 +199,12 @@ Likelihood: Certain / High / Medium / Low. "Done" means a check that passes, not
 
 0.9.0 steps are 1 to 7. Steps 8 to 12 are the first signed 0.9.x and 1.0.0. Each step ends only when its checks pass. Follow the project's rules: one issue per step on the board, full local check on the exact commit before any push, nothing pushed that has not passed.
 
-**1. Owner decisions and paper checks (no code; about half a day of mine, then waiting on the owner and SignPath).**
-- Owner decisions first (section 7): signing identity (D4), window runtime (D2), .NET 10 or 11, update default. Owner sends the SignPath question.
+**1. Decisions and paper checks (no code; then waiting on SignPath).**
+- Decisions first (section 7): signing identity (D4), window runtime (D2), .NET 10 or 11, update default. Send the SignPath question.
 - Read the OSMF EULA and the MS-RL/GPL question for the BA (D11). Write the answer.
 - Read the three DS4Windows validation notes, Salvo's WiX 5 pitfall list, and the Microsoft SAC audit-policy page.
 - Read the .NET 11 breaking-change list from the dotnet/docs repo.
-- Done: a short note per item, committed as docs. Any "needs a lawyer" result goes to the owner.
+- Done: a short note per item, committed as docs. Any "needs a lawyer" result is settled before build work.
 
 **2. Clean base.**
 - Re-pin .NET after the December patches land (see section 2).
@@ -217,9 +217,9 @@ b. `Cache="remove"` repair, upgrade, uninstall.
 c. Shared-kit shape: one-hour check whether a library project reference builds on 7.0.1; otherwise source include. How the BA reads variables, custom data and picture files.
 d. Signing spike on 7.0.1 with a test certificate: sign programs, MSI, detach, sign engine, reattach, sign bundle, install in the VM, check the attached-container hash (automated, reused as the per-release gate). Include SAC audit run for the file inventory (not a zero-events result). Check the detached engine carries our product name and version.
 e. .NET 11 trial branch on 11.0.1: build everything, run tests.
-f. C# native-AOT launcher vs Go launcher: one-day spike, scan results compared (owner's one-off VirusTotal exception for the two tiny public builds); decide once. Confirm `launcher.yml` builds the shipped bytes.
+f. C# native-AOT launcher vs Go launcher: one-day spike, scan results compared (a one-off VirusTotal exception for the two tiny public builds); decide once. Confirm `launcher.yml` builds the shipped bytes.
 g. SAC order test: install with SAC off, turn on, reboot, check service and app.
-- Done: one decision note with numbers; D2 and the .NET choice settled (owner sees it if net48 or .NET 11 wins).
+- Done: one decision note with numbers; D2 and the .NET choice settled.
 
 **4. Installer source (0.9.0).** Build directly into the shared shape in `sgc-shared\installer`:
 - WiX MSI source with all app names as data; no `ARPSYSTEMCOMPONENT`, no `PJ_BUNDLED`; fresh UpgradeCode; remove Velopack and the vpk parts of PjPack (the MSI patching becomes plain authoring). No logic outside the MSI and the app.
@@ -247,8 +247,8 @@ g. SAC order test: install with SAC off, turn on, reboot, check service and app.
 - Write the plain warning: Windows will call the file unrecognised; PCs with Smart App Control on will NOT RUN unsigned Puddle Jumper at all (not only refuse to install); how to check hashes; how IT excludes by hash; signing is coming. Update `for-it-departments.md`.
 - Done: notes reviewed against what the VM showed.
 
-**7. Release 0.9.0 (owner publishes).** Release candidate scan on VirusTotal (once, for the release file only); Microsoft WDSI submission as software developer; hashes and attestation. Update the "Windows 10" wording (D10).
-- Done: assets published by the owner.
+**7. Release 0.9.0.** Release candidate scan on VirusTotal (once, for the release file only); Microsoft WDSI submission as software developer; hashes and attestation. Update the "Windows 10" wording (D10).
+- Done: assets published.
 
 **8. Signed pipeline, for the identity chosen in step 1 (first signed 0.9.x, or later if route (a)).**
 - SignPath question was already sent in step 1; the full application follows 0.9.0 publication if route (a). Ask: Burn engine and bundle, `burn.exe`/`mbanative.dll`, `sgc-snowflake.exe` (our program), one deep-signing request or several, approval time. Gather third-party mentions first (forum or Tor community post, the Snowflake team's reply; the Snowflake team email is already planned for 0.9.0 publish).
@@ -266,7 +266,7 @@ g. SAC order test: install with SAC off, turn on, reboot, check service and app.
 
 ---
 
-## 7. What we warn the owner about now, and what is the owner's call
+## 7. Warnings and choices
 
 ### Warnings
 1. Unsigned 0.9.0 will not RUN at all on Windows 11 PCs with Smart App Control on, with no "run anyway". Signing is the only real fix, and the signing identity, not the installer, decides when that happens.
@@ -279,16 +279,16 @@ g. SAC order test: install with SAC off, turn on, reboot, check service and app.
 8. Windows 10 Home is outside Microsoft's support list for .NET 10 and 11. We will say "works on", not "supported".
 9. Honest note on the past: the antivirus and installer problems should have been researched before the first build. This plan puts all research before work and adds spikes for every unproven point.
 
-### Owner's decisions (in step 1, before build work)
+### Choices (in step 1, before build work)
 - SIGNING IDENTITY (first and most important): (a) wait for SignPath, signed releases maybe months away; (b) register a company, Azure Artifact Signing under the brand (about US$9.99 a month, sole-trader eligibility UNVERIFIED, ask Microsoft first); (c) Certum EUR 49 with a person's legal name on every prompt. Whether 1.0.0 waits for "signed".
-- Sending the SignPath pre-application question now (free, answer decides the route) and any email to the Snowflake team (messages in the owner's name; ask before sending).
+- Sending the SignPath pre-application question now (free, answer decides the route) and any email to the Snowflake team.
 - One-off exception to scan both tiny launcher builds (Go and C#) on VirusTotal.
 - Setup window runtime: .NET 10 (about 120 to 150 MB) vs .NET Framework 4.8 (about 100 MB, fast, not latest .NET), after step 3 numbers.
-- Accepting the WiX EULA on the dev PC and CI (accepting terms is the owner's act).
+- Accepting the WiX EULA on the dev PC and CI.
 - Publishing 0.9.0 and later releases; winget submission; making Chappa'ai and MALP public (needed for free signing).
-- .NET 10 or 11 (my recommendation: 10 for 0.9.0, because the support end date is the same and WPF gains nothing (the CPU-floor and "no patch yet" arguments are withdrawn); trial it on 11.0.1 in step 3; if the trial is clean, move once before signing). The "latest stable" rule in section 2 leans to 11.
+- .NET 10 or 11 (recommended: 10 for 0.9.0, because the support end date is the same and WPF gains nothing (the CPU-floor and "no patch yet" arguments are withdrawn); trial it on 11.0.1 in step 3; if the trial is clean, move once before signing). The "latest stable" rule in section 2 leans to 11.
 - BA runtime only if the net48 numbers beat the tuned .NET 10 BA by a lot (D2).
-- Update check default: on (notify only, one GitHub request) vs a no-network "this version is N months old" notice. My recommendation: the notice plus an on-by-default notify-only check can wait for your call; either beats "off", which leaves beginners unpatched.
+- Update check default: on (notify only, one GitHub request) vs a no-network "this version is N months old" notice. Either beats "off", which leaves beginners unpatched.
 - Whether to ask Antigravity (Gemini) for anything: only fresh-eyes wording of the release warning text.
 
 ---
@@ -297,7 +297,7 @@ g. SAC order test: install with SAC off, turn on, reboot, check service and app.
 
 | Question | How it gets answered | Step |
 |---|---|---|
-| Does MS-RL or the OSMF EULA limit a GPL-or-later setup window that references the BA API? | Read the licences; plain-language note; owner decides if unclear | 1 |
+| Does MS-RL or the OSMF EULA limit a GPL-or-later setup window that references the BA API? | Read the licences; plain-language note; a separate decision if unclear | 1 |
 | Can SignPath sign a Burn engine and bundle (two requests), accept `burn.exe`/`mbanative.dll`, and sign `sgc-snowflake.exe`? | Ask in the application | 8 |
 | How long does SignPath take, and is a draft-page change likely? | Application reply; re-read terms | 8 |
 | Can a sole trader pass Azure organisation validation? | Ask Microsoft support before paying | before any Azure spend |
@@ -323,20 +323,20 @@ g. SAC order test: install with SAC off, turn on, reboot, check service and app.
 
 Technology verdict accepted: WiX 7.0.1 MSI plus Burn bundle with our WPF window stays. Re-checked on the web today: Azure individuals US/Canada only (quickstart, 20 Nov 2026), WiX adds ARPSYSTEMCOMPONENT by itself (ProcessMsiPackageCommand.cs), `ParseCommandLine()` handles norestart (BootstrapperCommand.cs), releases-index still 10.0.15 / 11.0.0, and `sgc-snowflake.exe` is our own module (local go.mod, 7,078 lines).
 
-1. Signing decided too late: ACCEPTED. Moved to step 1 as the owner's first decision (D4); SignPath question sent now; 1.0.0 no longer tied to "signed".
+1. Signing decided too late: ACCEPTED. Moved to step 1 as the first decision (D4); SignPath question sent now; 1.0.0 no longer tied to "signed".
 2. SAC blocks running: ACCEPTED. R1, release notes and a SAC-on-after-install VM test (3g) updated; the "turn back on" reading stays INFERENCE until tested.
 3. snowflake exe contradiction: ACCEPTED (verified locally). Described as our program, signed, never shipped unsigned.
 4. Logic in the setup window: ACCEPTED. Window is a face only; state-comparison test added (R31).
 5. PJ_BUNDLED unnecessary: ACCEPTED (verified in WiX source). Removed; mixed-install tests added.
 6. One spike cannot clear #9336: ACCEPTED. Per-release gate (R32); engine metadata check added.
-7. Launcher decision deferred: ACCEPTED. Spike moved to step 3; VirusTotal exception is the owner's call.
-8. D2 size rule set to fail: ACCEPTED. Now a straight owner choice with numbers from step 3; ~105 MB target dropped.
+7. Launcher decision deferred: ACCEPTED. Spike moved to step 3; the VirusTotal exception is a separate choice.
+8. D2 size rule set to fail: ACCEPTED. Now a straight choice with numbers from step 3; ~105 MB target dropped.
 9. .NET versions stale / CPU-floor argument: ACCEPTED. Re-pin in step 2, trial on 11.0.1; CPU argument withdrawn (cited MS page not re-read by me; I accept it as the critique quotes it).
-10. Unpatched service: ACCEPTED as owner decision; 1.1 verification design fixed now.
+10. Unpatched service: ACCEPTED as a choice to make; 1.1 verification design fixed now.
 11. 0.9.0 scope too big: ACCEPTED in part. Dummy app and uniqueness check deferred; shared-kit code and facts file kept from day one.
 12. `/norestart` mostly exists: ACCEPTED (verified). Use `ParseCommandLine()`.
 13. MSIX reason wrong: ACCEPTED. Reason corrected; paper check only under route (a).
-14. SignPath publisher name: ACCEPTED. In D4 and owner decision.
+14. SignPath publisher name: ACCEPTED. In D4 and section 7.
 15. 3 to 4 approvals per release: ACCEPTED. Separate jobs that can wait; one-deep-signing question stays UNVERIFIED.
 16. CI cost fear misplaced: ACCEPTED (docs link from critique; matches the repo being public).
 Low items: fresh UpgradeCode ACCEPTED (dev PC and VMs uninstall by hand). Azure country-list disagreement ACCEPTED, confirm with Microsoft before spend. Arm and accessibility unchanged.

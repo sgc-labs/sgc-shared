@@ -71,7 +71,7 @@
 2. Request: GET, HTTPS only, TLS 1.2+ system defaults, short timeout, no cookies, User-Agent "PuddleJumper" only, no machine data. Cache the answer; at most once a day even if on. Handle 403/429 quietly ("Could not check. Try again later.").
 3. 1.0.0 behaviour: About window button "Check for a newer version"; shows "You have the newest version" or "Version 1.0.1 is ready" with a button that opens the release page in the browser. Nothing downloads. This fits the existing rule (a page opens only on a button).
 4. 1.1.0 download path (if wanted): download to %ProgramData%-protected or the user's temp, then check: Authenticode valid (WinVerifyTrust) with revocation; signer subject equals the SignPath Foundation certificate subject we publish; file SHA-256 equals the API digest; version higher; file size sane; then run `PuddleJumper-Setup.exe` normally (UAC question, themed window). Fail closed with a plain message and a link.
-5. Settings: "Tell me when a new version is out" OFF by default (matches privacy text), shown on first run? Beginners benefit from ON; owner decision (privacy vs safety). Recommendation: ask once in the setup wizard with plain wording, default Off, because the owner cares about privacy and the app is for a Tor-adjacent audience.
+5. Settings: "Tell me when a new version is out" OFF by default (matches privacy text), shown on first run? Beginners benefit from ON; a privacy-against-safety choice. Recommendation: ask once in the setup wizard with plain wording, default Off, because privacy matters and the app is for a Tor-adjacent audience.
 6. Enterprise: registry policy HKLM\Software\Policies\SGC Labs\Puddle Jumper\UpdateCheck (0 = disabled and the button hidden), ADMX/ADML optional, documented in for-it-departments.md; MSI property to preset it at install. Companies already have MSI and winget.
 7. Sharing program: unchanged rule (#233): an app update never touches the running sharing program; the "Update Snowflake" button stays. Add: the update check may mention that a newer Snowflake is inside the new version.
 8. Tests: replace the NoUpdateCheck test with one that allows exactly one URL host (api.github.com) in exactly one class, so the claim "no connection except on your button/choice" stays true and testable.
@@ -92,7 +92,7 @@
 9. SignPath Foundation terms page is a draft: re-read at application time.
 10. Elevated update while Settings is open: existing "updated while open" flow already handles it.
 
-## Open questions for the owner
+## Open questions
 - Default for "tell me about updates": Off (privacy) or On (safety)? Recommendation: ask once in setup, default Off.
 - Is a manual button enough for 1.0.0, or must it download and run?
 - Store listing later for discovery only?
