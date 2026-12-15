@@ -1,5 +1,5 @@
 version: 2
-# monthly, grouped: each pull request is a Windows build, and the private repository has few minutes a month (sgc-labs/Chappaai#147); security updates still come at once
+# monthly, grouped: each pull request is a Windows build; security updates still come at once
 updates:
   # the pinned actions in .github/workflows
   - package-ecosystem: "github-actions"
