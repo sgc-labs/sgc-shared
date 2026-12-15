@@ -69,12 +69,13 @@ internal sealed class ScreenFollower
     private readonly PropertyChangedEventHandler _parametersChanged;
     private readonly EventHandler _displaysChanged;
     private Action<Rect, Size?>? _size;
-    private Action<Size?>? _note;
+    private Action<Size, Size?>? _note;
     private bool _limits;
     private Rect? _last;
     private bool _busy;
     private bool _moving;
-    private bool _maximised;
+    private bool _maximised;   // the last state that was not minimised
+    private bool _normal;      // the state before this one
     private bool _pending;   // a change that needs the Size arrived while the window could not be fitted (the person holds it, or it is minimised): it is applied when it can be
     private bool _listening;
     private Size? _suggested;   // the size WPF gave the window from the rectangle Windows suggested for a DPI change, until the next Size: a window still that size was not sized by the person
@@ -84,6 +85,7 @@ internal sealed class ScreenFollower
     {
         _window = window;
         (_ownMaxHeight, _ownMaxWidth) = (window.MaxHeight, window.MaxWidth);   // what the window was designed with; a maximum set later by its own code replaces this
+        (_normal, _maximised) = (window.WindowState == WindowState.Normal, window.WindowState == WindowState.Maximized);
         _parametersChanged = OnParameterChanged;
         _displaysChanged = (_, _) => Later(force: false);   // a new resolution is a new area; one that leaves the area as it was changes nothing (and must not take back a size the person chose)
         window.SourceInitialized += OnSourceInitialized;
@@ -123,10 +125,11 @@ internal sealed class ScreenFollower
     /// or height the window still has from it is not a size anyone chose, so it is worked out from the design and not from that.
     /// </param>
     /// <param name="note">
-    /// Takes the window's size now as the person's, if it is one they chose (it differs from the last the Size set, and is not the suggestion given): called when the DPI is about to
-    /// change, before Windows' rectangle replaces the size, because a resize of their own is otherwise taken only at the next Size.
+    /// Takes the size it is given as the person's, if it is one they chose (it differs from the last the Size set, and is not the suggestion given second). Called before each Size,
+    /// while the window still has the limits of the screen that may have cut it; when the DPI is about to change, before Windows' rectangle replaces the size; and when the window is
+    /// maximised or minimised, with the size it goes back to. While it is either, its size is no one's choice and this is not called.
     /// </param>
-    internal void Grow(Action<Rect, Size?> size, Action<Size?> note)
+    internal void Grow(Action<Rect, Size?> size, Action<Size, Size?> note)
     {
         _size = size;
         _note = note;
@@ -136,6 +139,15 @@ internal sealed class ScreenFollower
 
     /// <summary>The size WPF gave the window from the rectangle Windows suggested for a DPI change, while no Size has run since: not a size anyone chose.</summary>
     internal Size? Suggested => _suggested;
+
+    /// <summary>Whether the window is maximised, or was when it was minimised.</summary>
+    internal bool WasMaximised => _maximised;
+
+    /// <summary>Has the size the window has now taken as the person's, if it is one they chose.</summary>
+    private void Note()
+    {
+        if (_window.WindowState == WindowState.Normal) { _note?.Invoke(new Size(_window.Width, _window.Height), _suggested); }
+    }
 
     /// <summary>Applies the rule if the screen the window is on is not the one it was last applied for (or <paramref name="force"/>).</summary>
     /// <param name="force">True to apply it whatever the area was.</param>
@@ -243,6 +255,7 @@ internal sealed class ScreenFollower
         _busy = true;
         try
         {
+            if (size) { Note(); }   // under the old limit: a size that it cut is not the person's
             if (_limits) { Limit(area, raiseOnly: true); }   // a bigger screen first: the size asked for below must not be cut by the old, smaller limit (the window would take the cut size as its own)
             if (size)
             {
@@ -263,6 +276,9 @@ internal sealed class ScreenFollower
     /// </summary>
     private void OnStateChanged()
     {
+        bool left = _normal && _window.WindowState != WindowState.Normal;
+        _normal = _window.WindowState == WindowState.Normal;
+        if (left && _window.RestoreBounds is { IsEmpty: false } before) { _note?.Invoke(before.Size, _suggested); }   // the last look at a size they chose: from now on the window has the screen's
         if (_window.WindowState == WindowState.Minimized) { return; }
         bool back = _maximised && _window.WindowState == WindowState.Normal;
         _maximised = _window.WindowState == WindowState.Maximized;
@@ -316,7 +332,7 @@ internal sealed class ScreenFollower
     /// </summary>
     private void OnDpiChanged()
     {
-        if (!_busy && _window.WindowState != WindowState.Minimized) { _note?.Invoke(_suggested); }   // a minimised window's size is not one anyone chose
+        if (!_busy) { Note(); }
         Refit(force: true);
         if (_window.Dispatcher.HasShutdownStarted) { return; }
         _ = _window.Dispatcher.InvokeAsync(() =>

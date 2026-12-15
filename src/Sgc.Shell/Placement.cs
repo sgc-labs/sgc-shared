@@ -27,7 +27,7 @@ namespace Sgc.Shell;
 /// <para>
 /// Saved when the window is asked to close (a main window that goes to the tray, and the app's end, raise the same event): where it is in device pixels, whether it is maximised, and
 /// its size only if the person changed it, so a window whose design changes later opens at its new size for everyone who left it alone. One closed while minimised or maximised is
-/// saved at the place it had before, and never opens minimised.
+/// saved at the place it had before, and never opens minimised. One snapped to a part of the screen is saved as it is there.
 /// </para>
 /// <para>
 /// Restored once the window has a handle and before it is shown. Its place is looked up among the screens there are now; on none of them, the window opens at its designed place. The
@@ -94,11 +94,13 @@ public static class Placement
         if (GetRemembers(window) is not { } key || Store?.Find(key) is not { } place) { return; }
         if ((s_testScreens ?? UsableAreaOf)(place.Bounds) is not { } area) { return; }   // the screen it was on is gone: the designed place
         IntPtr handle = new WindowInteropHelper(window).Handle;
+        if (!NativeMethods.GetWindowRect(handle, out PixelRect made)) { return; }
         window.WindowStartupLocation = WindowStartupLocation.Manual;
-        // first onto that screen, so that the window has its scale and its limits; then the size; then in view at the size it came to
-        MoveTo(handle, place.Bounds.PulledInto(area));
+        // first into the middle of that screen, so that the window has its scale and its limits (near an edge, a window still as big as another screen's scale made it could be mostly
+        // on that other screen); then the size; then its own place, in view at the size it came to
+        MoveTo(handle, made.CentredIn(area));
         if (place.Size is { } size) { TextScale.Reopen(window, size); }
-        if (NativeMethods.GetWindowRect(handle, out PixelRect now)) { MoveTo(handle, now.PulledInto(area)); }
+        if (NativeMethods.GetWindowRect(handle, out PixelRect now)) { MoveTo(handle, now.At(place.Bounds.Left, place.Bounds.Top).PulledInto(area)); }
         if (place.Maximized && window.ResizeMode is ResizeMode.CanResize or ResizeMode.CanResizeWithGrip) { window.WindowState = WindowState.Maximized; }
     }
 
@@ -112,7 +114,8 @@ public static class Placement
     private static void Save(Window window)
     {
         if (GetRemembers(window) is not { } key || Store is not { } store || BoundsOf(window) is not { } bounds) { return; }
-        store.Keep(key, new Place(bounds, TextScale.ChosenSize(window), window.WindowState == WindowState.Maximized));
+        bool maximized = window.WindowState == WindowState.Maximized || (window.WindowState == WindowState.Minimized && ScreenFollower.Of(window).WasMaximised);
+        store.Keep(key, new Place(bounds, TextScale.ChosenSize(window), maximized));
     }
 
     /// <summary>
@@ -138,12 +141,19 @@ public static class Placement
         _ = NativeMethods.SetWindowPos(handle, IntPtr.Zero, place.Left, place.Top, 0, 0, NoSize | NoZOrder | NoActivate);
     }
 
-    /// <summary>The usable area of the screen that has the largest part of a rectangle, or null when no screen has any of it.</summary>
-    private static PixelRect? UsableAreaOf(PixelRect place)
+    /// <summary>
+    /// The usable area of the screen that has the largest part of a rectangle, or null when no screen has enough of it to see: a window's rectangle holds invisible borders
+    /// (Microsoft Learn, GetWindowRect), which reach onto the next screen when the window is against an edge.
+    /// </summary>
+    internal static PixelRect? UsableAreaOf(PixelRect place)
     {
+        const int Seen = 32;   // device pixels: wider than that border at any scale
         IntPtr monitor = NativeMethods.MonitorFromRect(ref place, 0);   // 0: MONITOR_DEFAULTTONULL
         MonitorInfo info = new() { Size = Marshal.SizeOf<MonitorInfo>() };
-        return monitor != IntPtr.Zero && NativeMethods.GetMonitorInfo(monitor, ref info) ? info.Work : null;
+        if (monitor == IntPtr.Zero || !NativeMethods.GetMonitorInfo(monitor, ref info)) { return null; }
+        int across = Math.Min(place.Right, info.Monitor.Right) - Math.Max(place.Left, info.Monitor.Left);
+        int down = Math.Min(place.Bottom, info.Monitor.Bottom) - Math.Max(place.Top, info.Monitor.Top);
+        return across >= Seen && down >= Seen ? info.Work : null;
     }
 
     private sealed class Undo(Action undo) : IDisposable
@@ -159,12 +169,18 @@ public static class Placement
 
         internal bool IsSane => Right > Left && Bottom > Top && Left > -Far && Top > -Far && Right < Far && Bottom < Far;
 
+        /// <summary>The same size with its top left there.</summary>
+        internal PixelRect At(int left, int top) => new(left, top, left + (Right - Left), top + (Bottom - Top));
+
+        /// <summary>The same size with its middle at the middle of <paramref name="area"/>.</summary>
+        internal PixelRect CentredIn(PixelRect area) => At((area.Left + area.Right - (Right - Left)) / 2, (area.Top + area.Bottom - (Bottom - Top)) / 2);
+
         /// <summary>Moved so that all of it is in <paramref name="area"/>, or so that it begins at the area's top left when it is bigger.</summary>
         internal PixelRect PulledInto(PixelRect area)
         {
             int left = Math.Max(area.Left, Math.Min(Left, area.Right - (Right - Left)));
             int top = Math.Max(area.Top, Math.Min(Top, area.Bottom - (Bottom - Top)));
-            return new PixelRect(left, top, left + (Right - Left), top + (Bottom - Top));
+            return At(left, top);
         }
     }
 
@@ -182,6 +198,7 @@ public static class Placement
 
         private readonly string _path;
         private readonly Dictionary<string, Place> _places;
+        private bool _unsaved;   // the last write failed: the next close tries again, wherever the window is
 
         internal PlaceStore(string path)
         {
@@ -193,14 +210,16 @@ public static class Placement
 
         internal void Keep(string key, Place place)
         {
-            if (_places.TryGetValue(key, out Place had) && had == place) { return; }
+            if (!_unsaved && _places.TryGetValue(key, out Place had) && had == place) { return; }
             _places[key] = place;
+            _unsaved = true;
             try
             {
                 _ = Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
                 string unfinished = WindowPlacesFile.Unfinished(_path);
                 File.WriteAllBytes(unfinished, Written());
                 File.Move(unfinished, _path, overwrite: true);
+                _unsaved = false;
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }   // it opens at its designed place next time: nothing to bother a person with
         }

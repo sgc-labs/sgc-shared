@@ -438,6 +438,9 @@ public static class TextScale
         private double _applied = 1.0;
         private double _designedWidth;   // its size before anything changed it; NaN where it is as big as its content
         private double _designedHeight;
+        private SizeToContent _designedFit;
+        private Size? _content;    // the size its content last gave it, for a window that is as big as its content
+        private bool _fitAgain;    // it left its normal state as big as its content, and is to be that again
 
         internal Grower(Window window)
         {
@@ -448,10 +451,18 @@ public static class TextScale
 
         private void Start()
         {
-            (_designedWidth, _designedHeight) = (_window.Width, _window.Height);
+            (_designedWidth, _designedHeight, _designedFit) = (_window.Width, _window.Height, _window.SizeToContent);
             // the window holds this through Closed, so the (weak) listener lives as long as the window does
             PropertyChangedEventManager.AddHandler(Source.Instance, OnChanged, nameof(Source.Value));
             _window.Closed += OnClosed;
+            if (_designedFit != SizeToContent.Manual)
+            {
+                _window.SizeChanged += (_, _) =>
+                {
+                    if (_window.SizeToContent != SizeToContent.Manual && _window.WindowState == WindowState.Normal) { _content = new Size(_window.ActualWidth, _window.ActualHeight); }
+                };
+                _window.StateChanged += (_, _) => { if (_fitAgain && !_window.Dispatcher.HasShutdownStarted) { _ = _window.Dispatcher.InvokeAsync(FitAgain); } };
+            }
             // the one place that knows which screen the window is on (ScreenFollower, where the rule is written): it asks for this now and again whenever the screen, its DPI or its usable area changes
             ScreenFollower.Of(_window).Grow(Apply, Note);
         }
@@ -466,9 +477,14 @@ public static class TextScale
 
         internal Size? Chosen()
         {
-            if (!Resizable || _window.SizeToContent != SizeToContent.Manual) { return null; }   // still as big as its content: WPF makes it Manual when the person sizes it
-            // a resize they let go of is otherwise taken only at the next Size; minimised or maximised, the window is asked what it goes back to
-            Note(_window.WindowState == WindowState.Normal ? new Size(_window.Width, _window.Height) : _window.RestoreBounds.Size, ScreenFollower.Of(_window).Suggested);
+            if (!Resizable || _fitAgain) { return null; }
+            if (_window.WindowState == WindowState.Normal)
+            {
+                // a resize they let go of is otherwise taken only at the next Size, or when the window is minimised or maximised
+                Size now = new(_window.Width, _window.Height);
+                if (FitsContent(now)) { return null; }
+                Note(now, ScreenFollower.Of(_window).Suggested);
+            }
             (double width, double height) = (_width.Design, _height.Design);
             if (double.IsNaN(width) || double.IsNaN(height)) { return null; }
             return Designed.Is(width, _designedWidth) && Designed.Is(height, _designedHeight) ? null : new Size(width, height);
@@ -484,11 +500,29 @@ public static class TextScale
             ScreenFollower.Of(_window).Refit(force: true);   // the Size of the rule, from what was chosen and not from what this screen let through
         }
 
+        /// <summary>
+        /// Whether a window designed to be as big as its content still is, at <paramref name="size"/>. WPF stops fitting it to its content when the person sizes it, but also when they
+        /// only maximise it: then it is still the size the content gave it.
+        /// </summary>
+        private bool FitsContent(Size size) => _designedFit != SizeToContent.Manual
+            && (_window.SizeToContent == _designedFit || (_content is { } content && Designed.Is(size.Width, content.Width) && Designed.Is(size.Height, content.Height)));
+
+        /// <summary>In its normal state again, the window that was as big as its content follows it again.</summary>
+        private void FitAgain()
+        {
+            if (!_fitAgain || _window.WindowState != WindowState.Normal) { return; }
+            _fitAgain = false;
+            _window.SizeToContent = _designedFit;
+        }
+
+        /// <summary>The side's size, or NaN when it is the content's to decide.</summary>
+        private double Side(double size, SizeToContent side) => _fitAgain && (_designedFit == side || _designedFit == SizeToContent.WidthAndHeight) ? double.NaN : size;
+
         private void OnChanged(object? sender, PropertyChangedEventArgs e) => ScreenFollower.Of(_window).Refit(force: true);
 
         /// <summary>The Size of the rule: the window's size for the text size now and the usable <paramref name="area"/> of its screen, from the size it was designed at.</summary>
         /// <param name="area">The usable area.</param>
-        /// <param name="suggested">The size WPF gave the window from the rectangle Windows suggested for a DPI change, or null: a width or height the window still has from it is not a size anyone chose (sgc-labs/Chappaai#281).</param>
+        /// <param name="suggested">Not used: a size the person chose was taken by <see cref="Note"/> just before this.</param>
         private void Apply(Rect area, Size? suggested)
         {
             double growth = GrowthFor(Factor);
@@ -499,13 +533,13 @@ public static class TextScale
             // too, so a window made as small as it goes still holds its bigger words
             double minWidth = _minWidth.At(_window.MinWidth, _applied, growth, v => Math.Min(v, widest), chosen: true);
             double minHeight = _minHeight.At(_window.MinHeight, _applied, growth, v => Math.Min(v, most), chosen: true);
-            double width = _width.At(_window.Width, _applied, growth, v => Math.Clamp(v, minWidth, Math.Max(minWidth, widest)), chosen: !Designed.Is(_window.Width, suggested?.Width));
-            double height = _height.At(_window.Height, _applied, growth, v => Math.Clamp(v, minHeight, Math.Max(minHeight, most)), chosen: !Designed.Is(_window.Height, suggested?.Height));
+            double width = _width.At(Side(_window.Width, SizeToContent.Width), _applied, growth, v => Math.Clamp(v, minWidth, Math.Max(minWidth, widest)), chosen: false);
+            double height = _height.At(Side(_window.Height, SizeToContent.Height), _applied, growth, v => Math.Clamp(v, minHeight, Math.Max(minHeight, most)), chosen: false);
             // growing, each size is set before its minimum; shrinking, after it (so the old minimum never holds the new size up)
             if (growth > _applied)
             {
-                if (!double.IsNaN(_window.Width)) { _window.Width = width; }
-                if (!double.IsNaN(_window.Height)) { _window.Height = height; }
+                if (!double.IsNaN(width)) { _window.Width = width; }
+                if (!double.IsNaN(height)) { _window.Height = height; }
                 _window.MinWidth = minWidth;
                 _window.MinHeight = minHeight;
             }
@@ -513,20 +547,20 @@ public static class TextScale
             {
                 _window.MinWidth = minWidth;
                 _window.MinHeight = minHeight;
-                if (!double.IsNaN(_window.Width)) { _window.Width = width; }
-                if (!double.IsNaN(_window.Height)) { _window.Height = height; }
+                if (!double.IsNaN(width)) { _window.Width = width; }
+                if (!double.IsNaN(height)) { _window.Height = height; }
             }
             _applied = growth;
         }
 
         /// <summary>
-        /// The DPI is about to change: a width or height the person chose since the last Size (a resize they let go of runs no Size) is taken as theirs now, before the rectangle
-        /// Windows suggests replaces it. A size the window still has from an earlier suggestion (<paramref name="suggested"/>) is not theirs.
+        /// A width or height the person chose since the last Size (a resize they let go of runs no Size) is taken as theirs. One the window still has from the rectangle Windows
+        /// suggested for a DPI change (<paramref name="suggested"/>, sgc-labs/Chappaai#281) is not theirs, nor is one its screen cut, nor one its content gave it.
         /// </summary>
-        private void Note(Size? suggested) => Note(new Size(_window.Width, _window.Height), suggested);
-
         private void Note(Size now, Size? suggested)
         {
+            if (_window.WindowState != WindowState.Normal) { _fitAgain = FitsContent(now); }   // it was just maximised or minimised
+            now = new Size(Side(now.Width, SizeToContent.Width), Side(now.Height, SizeToContent.Height));
             _width.Note(now.Width, _applied, chosen: !Designed.Is(now.Width, suggested?.Width) && !_width.CutTo(now.Width, _window.MaxWidth));
             _height.Note(now.Height, _applied, chosen: !Designed.Is(now.Height, suggested?.Height) && !_height.CutTo(now.Height, _window.MaxHeight));
         }

@@ -251,6 +251,62 @@ public sealed class PlacementTests : IDisposable
     });
 
     [Fact]
+    public void ASizeThatASmallScreenCutComesBackWhileTheWindowIsOpenWhenItsScreenIsBigger() => Sta.Run(() =>
+    {
+        using Desk desk = NewDesk();
+        Window w = desk.Open(MainWindow());
+        (w.Width, w.Height) = (1200, 900);
+        Put(w, 100, 60);
+        desk.Area = new Rect(Big.Left, Big.Top, 1000, 700);
+        ScreenFollower.Of(w).Refit(force: false);
+        Looks.Settle(w);
+        AssertSize(w, 1000, 700);
+        desk.Area = Big;
+        ScreenFollower.Of(w).Refit(force: false);
+        Looks.Settle(w);
+        AssertSize(w, 1200, 900);
+        w.Close();
+    });
+
+    [Fact]
+    public void MadeOnAScreenTooSmallForItAndReopenedOnABiggerOneItHasItsDesignedSize() => Sta.Run(() =>
+    {
+        // the main screen, where WPF makes every window, is too short for the design; the window was left on the big second one
+        Rect small = new(Big.Left - 3000, Big.Top, 900, 450);
+        using (Desk desk = NewDesk())
+        {
+            Window first = desk.Open(MainWindow());
+            Put(first, 700, 300);
+            first.Close();
+        }
+        using IDisposable area = ScrollAccess.UseWorkArea(w => double.IsNaN(w.Left) || w.Left < Big.Left ? small : Big);
+        double scale = 1;
+        using IDisposable places = Placement.UseFile(PlacesFile, _ => new Placement.PixelRect(
+            (int)Math.Round(Big.Left * scale), (int)Math.Round(Big.Top * scale), (int)Math.Round(Big.Right * scale), (int)Math.Round(Big.Bottom * scale)));
+        Window again = MainWindow();
+        (again.Left, again.Top) = (small.Left + 20, small.Top);
+        again.ShowActivated = false;
+        ScreenFollower.Of(again).Refit(force: true);   // its limits are the small screen's before it has a handle, as an app's main window's are
+        Assert.Equal(450, again.MaxHeight);
+        scale = Scale();
+        again.Show();
+        Looks.Settle(again);
+        AssertAt(again, 700, 300);
+        AssertSize(again, 480, 580);
+        again.Close();
+        Assert.DoesNotContain("width", Saved, StringComparison.Ordinal);
+    });
+
+    private static double Scale()
+    {
+        Window probe = new() { Left = Big.Left, Top = Big.Top, WindowStartupLocation = WindowStartupLocation.Manual, ShowActivated = false, Width = 100, Height = 100 };
+        probe.Show();
+        double scale = PresentationSource.FromVisual(probe)!.CompositionTarget.TransformToDevice.M11;
+        probe.Close();
+        return scale;
+    }
+
+    [Fact]
     public void ASizeGivenAtOneTextSizeIsRightAtAnother() => Sta.Run(() =>
     {
         using Desk desk = NewDesk();
@@ -303,6 +359,123 @@ public sealed class PlacementTests : IDisposable
             Looks.Settle(w);
             w.Close();
         }
+    });
+
+    /// <summary>Shows a window on the main screen of the desktop nobody sees, at 100% text unless told otherwise.</summary>
+    private static Window OnTheHiddenDesktop(Window w, Rect work)
+    {
+        (w.Left, w.Top) = (work.Left + 10, work.Top + 10);
+        w.ShowActivated = false;
+        w.Show();
+        Looks.Settle(w);
+        return w;
+    }
+
+    /// <summary>Maximises as the person does, with the window's own button: WPF hears that one differently from its WindowState being set.</summary>
+    private static void MaximiseByHand(Window w)
+    {
+        const int SysCommand = 0x0112, Maximise = 0xF030;
+        _ = SendMessage(new System.Windows.Interop.WindowInteropHelper(w).Handle, SysCommand, Maximise, 0);
+        Looks.Settle(w);
+        Assert.Equal(WindowState.Maximized, w.WindowState);
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "SendMessageW", ExactSpelling = true)]
+    [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
+    private static extern nint SendMessage(nint window, int message, nint wParam, nint lParam);
+
+    [HiddenDesktopFact]
+    public void TheWholeScreensSizeIsNeverTakenAsThePersonsWhenTheTextSizeChangesWhileItIsMaximised() => Sta.Run(() =>
+    {
+        Rect work = SystemParameters.WorkArea;
+        using IDisposable area = ScrollAccess.UseWorkArea(_ => work);
+        using (Placement.UseFile(PlacesFile))
+        {
+            Window first = OnTheHiddenDesktop(MainWindow(), work);
+            (first.Width, first.Height) = (500, 400);
+            Looks.Settle(first);
+            first.WindowState = WindowState.Maximized;
+            Looks.Settle(first);
+            first.Close();
+        }
+        using IDisposable places = Placement.UseFile(PlacesFile);
+        Window again = OnTheHiddenDesktop(MainWindow(), work);
+        Assert.Equal(WindowState.Maximized, again.WindowState);
+        using (TextScale.Force(125)) { Looks.Settle(again); }
+        Looks.Settle(again);
+        Assert.Equal(WindowState.Maximized, again.WindowState);
+        again.WindowState = WindowState.Normal;
+        Looks.Settle(again);
+        AssertSize(again, 500, 400);
+        MaximiseByHand(again);
+        using (TextScale.Force(125)) { Looks.Settle(again); }
+        Looks.Settle(again);
+        again.WindowState = WindowState.Normal;
+        Looks.Settle(again);
+        AssertSize(again, 500, 400);
+        again.Close();
+        Assert.Contains("500", Saved, StringComparison.Ordinal);
+    });
+
+    [HiddenDesktopFact]
+    public void ADialogAsTallAsItsContentStaysThatAfterItWasMaximised() => Sta.Run(() =>
+    {
+        Rect work = SystemParameters.WorkArea;
+        using IDisposable area = ScrollAccess.UseWorkArea(_ => work);
+        Window owner = OnTheHiddenDesktop(new Window { Width = 300, Height = 200, WindowStartupLocation = WindowStartupLocation.Manual }, work);
+        double height;
+        using (Placement.UseFile(PlacesFile))
+        {
+            Window first = OnTheHiddenDesktop(Dialog(owner), work);
+            height = first.ActualHeight;
+            MaximiseByHand(first);
+            first.WindowState = WindowState.Normal;
+            Looks.Settle(first);
+            AssertSize(first, 400, height);
+            ((Border)first.Content).Height = 340;
+            Looks.Settle(first);
+            AssertSize(first, 400, height + 40);   // its content decides again
+            MaximiseByHand(first);
+            first.Close();
+            Assert.DoesNotContain("width", Saved, StringComparison.Ordinal);
+        }
+        using IDisposable places = Placement.UseFile(PlacesFile);
+        Window again = OnTheHiddenDesktop(Dialog(owner), work);
+        Assert.Equal(WindowState.Maximized, again.WindowState);
+        again.WindowState = WindowState.Normal;
+        Looks.Settle(again);
+        AssertSize(again, 400, height);
+        again.Close();
+        Assert.DoesNotContain("width", Saved, StringComparison.Ordinal);
+        owner.Close();
+    });
+
+    [HiddenDesktopFact]
+    public void MinimisedFromItsMaximumItReopensMaximised() => Sta.Run(() =>
+    {
+        Rect work = SystemParameters.WorkArea;
+        using IDisposable area = ScrollAccess.UseWorkArea(_ => work);
+        using (Placement.UseFile(PlacesFile))
+        {
+            Window first = OnTheHiddenDesktop(MainWindow(), work);
+            MaximiseByHand(first);
+            first.WindowState = WindowState.Minimized;
+            Looks.Settle(first);
+            first.Close();
+        }
+        using IDisposable places = Placement.UseFile(PlacesFile);
+        Window again = OnTheHiddenDesktop(MainWindow(), work);
+        Assert.Equal(WindowState.Maximized, again.WindowState);
+        again.Close();
+    });
+
+    [Fact]
+    public void AWindowsInvisibleBorderIsNotEnoughToBeOnAScreen() => Sta.Run(() =>
+    {
+        // the main screen's left edge, which is at 0: meant for a PC with nothing to the left of it, as almost all that run this are
+        if (SystemParameters.VirtualScreenLeft < 0) { return; }
+        Assert.Null(Placement.UsableAreaOf(new Placement.PixelRect(-480, 100, 8, 500)));
+        Assert.NotNull(Placement.UsableAreaOf(new Placement.PixelRect(-400, 100, 80, 500)));
     });
 
     [Fact]
@@ -365,8 +538,19 @@ public sealed class PlacementTests : IDisposable
         using Desk desk = NewDesk();
         Window w = desk.Open(MainWindow());
         Put(w, 400, 200);
+        bool quit = false;
+        w.Closing += (_, e) =>
+        {
+            if (quit) { return; }
+            e.Cancel = true;   // to the tray
+            w.Hide();
+        };
         w.Close();
         Assert.True(Directory.Exists(PlacesFile));
+        Directory.Delete(PlacesFile);
+        quit = true;
+        w.Close();   // where it was: the place that was not written is written now
+        Assert.Contains("main", Saved, StringComparison.Ordinal);
     });
 
     /// <summary>A dialog like Settings: as tall as its content and centred on its owner.</summary>
@@ -476,7 +660,7 @@ public sealed class PlacementTests : IDisposable
             w.Show();
             if (i == 0)
             {
-                Assert.True(TwoScreensFactAttribute.PutAt(w, work.Left + 90, work.Top + 70));
+                Assert.True(TwoScreensFactAttribute.PutAt(w, work.Left, work.Top + 70));
                 Looks.Settle(w);
                 (w.Width, w.Height) = (520, 480);
             }
