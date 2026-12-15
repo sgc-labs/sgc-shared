@@ -30,8 +30,9 @@ namespace Sgc.Core;
 /// <param name="appEnding">How long ending the app may take, before the removal starts (8 seconds when left out).</param>
 /// <param name="startEntry">The name of the app's start-with-Windows value (issue sgc-labs/Chappaai#310), taken away from every signed-in account where it starts the app being removed; none leaves them all alone.</param>
 /// <param name="accounts">The accounts' registries (HKEY_USERS when left out; a test gives a key of its own).</param>
+/// <param name="personal">The values the app keeps in a person's own part of the registry (issue sgc-labs/sgc-shared#122), taken away from every signed-in account; none leaves them all alone.</param>
 public sealed class ElevatedUninstallJob(Func<Func<TimeSpan, CancellationToken, Task>, IElevatedOperation> operation, Func<bool> keepsSupportLog, TimeSpan? waits = null, TimeSpan? whole = null, IInstalledAppEnder? appEnder = null, TimeSpan? appEnding = null,
-    string? startEntry = null, Func<RegistryKey>? accounts = null)
+    string? startEntry = null, Func<RegistryKey>? accounts = null, PersonalValues? personal = null)
 {
     /// <summary>How long ending the app may take.</summary>
     public TimeSpan AppEnding { get; } = appEnding ?? TimeSpan.FromSeconds(8);
@@ -54,14 +55,30 @@ public sealed class ElevatedUninstallJob(Func<Func<TimeSpan, CancellationToken, 
     /// </summary>
     internal void RemoveStartEntries(string appPath)
     {
-        if (StartEntry is not string name) { return; }
+        if (StartEntry is string name) { InAccounts(users => StartWithWindows.RemoveFromLoadedAccounts(name, appPath, users)); }
+    }
+
+    /// <summary>The values the app keeps for a person, or null when it has none.</summary>
+    public PersonalValues? Personal { get; } = personal;
+
+    /// <summary>
+    /// Takes the app's own values away from every account signed in now (<see cref="PersonalValues.RemoveFromLoadedAccounts"/>), so a removed app leaves nothing of
+    /// its own in them and a later install asks again. Never throws and never fails the removal.
+    /// </summary>
+    internal void RemovePersonalValues()
+    {
+        if (Personal is { } values) { InAccounts(values.RemoveFromLoadedAccounts); }
+    }
+
+    private void InAccounts(Func<RegistryKey, int> remove)
+    {
         try
         {
-            if (accounts is null) { _ = StartWithWindows.RemoveFromLoadedAccounts(name, appPath, Registry.Users); }
+            if (accounts is null) { _ = remove(Registry.Users); }
             else
             {
                 using RegistryKey given = accounts();
-                _ = StartWithWindows.RemoveFromLoadedAccounts(name, appPath, given);
+                _ = remove(given);
             }
         }
         catch (Exception) { /* the removal of the app goes on whatever this meets */ }
@@ -164,6 +181,7 @@ public static partial class ElevatedEntry
             Task wholeRun = Task.Delay(job.Whole, CancellationToken.None);   // counted from here, so ending the app is inside the whole run's time too (issue sgc-labs/Chappaai#303)
             job.EndApp(Path.Combine(folder, appExeName));   // first, before anything is removed: the lock is ours, so this is the one run that may; never throws
             job.RemoveStartEntries(Path.Combine(folder, appExeName));   // once the app is ended, so it cannot write the value again; never throws (issue sgc-labs/Chappaai#310)
+            job.RemovePersonalValues();   // after it too, for the same reason; never throws
             Stopwatch took = Stopwatch.StartNew();
             IElevatedOperation operation = job.Operation(new UninstallDeadline(job.Waits));
             if (wholeRun.IsCompleted)

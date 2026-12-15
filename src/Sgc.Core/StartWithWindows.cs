@@ -65,7 +65,7 @@ public sealed class StartWithWindows
         return !(approved?.GetValue(_valueName) is byte[] { Length: > 0 } flags && (flags[0] & 1) == 1);
     }
 
-    /// <summary>Turns it on for the program at <paramref name="exePath"/> (also pointing a value that is already there at it, and clearing Windows' off switch for it), or off.</summary>
+    /// <summary>Turns it on for the program at <paramref name="exePath"/> (also pointing a value that is already there at it, and clearing Windows' off switch for it), or off, with nothing left of it: Windows' switch goes too, so an off from before does not outlive the app.</summary>
     public void Set(bool on, string exePath)
     {
         if (on)
@@ -75,12 +75,14 @@ public sealed class StartWithWindows
             {
                 key.SetValue(_valueName, command, RegistryValueKind.String);
             }
-            using RegistryKey? approved = Registry.CurrentUser.OpenSubKey(_approvedPath, writable: true);
-            approved?.DeleteValue(_valueName, throwOnMissingValue: false);
-            return;
         }
-        using RegistryKey? existing = Registry.CurrentUser.OpenSubKey(_keyPath, writable: true);
-        existing?.DeleteValue(_valueName, throwOnMissingValue: false);
+        else
+        {
+            using RegistryKey? existing = Registry.CurrentUser.OpenSubKey(_keyPath, writable: true);
+            existing?.DeleteValue(_valueName, throwOnMissingValue: false);
+        }
+        using RegistryKey? approved = Registry.CurrentUser.OpenSubKey(_approvedPath, writable: true);
+        approved?.DeleteValue(_valueName, throwOnMissingValue: false);
     }
 
     /// <summary>

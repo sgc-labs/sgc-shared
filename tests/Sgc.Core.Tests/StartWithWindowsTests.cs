@@ -35,6 +35,19 @@ public sealed class StartWithWindowsTests : IDisposable
     }
 
     [Fact]
+    public void TurningItOffTakesWindowsOwnSwitchForItTooAndNoOtherApps()
+    {
+        // left behind, an off from before would outlive the app's removal, which finds the switch by the sign-in entry
+        StartWithWindows s = Make();
+        s.Set(on: true, @"C:\Apps\PuddleJumper.exe");
+        WindowsSwitch(3);
+        using (RegistryKey approved = Registry.CurrentUser.OpenSubKey(Approved, writable: true)!) { approved.SetValue("Another", new byte[] { 3 }, RegistryValueKind.Binary); }
+        s.Set(on: false, @"C:\Apps\PuddleJumper.exe");
+        using RegistryKey after = Registry.CurrentUser.OpenSubKey(Approved)!;
+        Assert.Equal(["Another"], after.GetValueNames());
+    }
+
+    [Fact]
     public void WindowsRunsTheProgramQuotedWithTheTrayArgument()
     {
         StartWithWindows s = Make();

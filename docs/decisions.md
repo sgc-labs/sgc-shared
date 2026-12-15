@@ -4,6 +4,8 @@ The family's design and architecture decisions, newest first. Each says what was
 
 ## 15 Dec 2026
 
+**A complete removal takes the choices an app kept for a person** (developer's call; #122). An app names its key and values (`PersonalValues`), and the uninstall step deletes them for the accounts signed in at the time, as it does the sign-in entry. They used to stay so that a reinstall would keep them; but a removal is described as taking everything, and a first install asks again. An account that is not signed in keeps its own: opening its registry file as the system, for a switch, is not worth the risk. An update and a repair do not run this step.
+
 **What a person may decide at install sits under one closed "Options" link, as ordinary tick boxes** (Product Owner; sgc-labs/PuddleJumper#111). It replaces the one switch on the page before Install, which was too prominent for what it does.
 - Under Options: the check for new versions and opening at sign-in, both ticked, and a desktop shortcut, not ticked. No choice of install folder. The privacy policy is linked there, since the code signing terms the project works to ask for an option to turn the check off and the policy shown during installation.
 - Tick boxes, not switches: nothing happens until Install is pressed. Microsoft Learn's page on toggle switches gives this as the line between the two (a check box "when the user has to perform extra steps for changes to be effective"). In a window, a setting stays a switch.

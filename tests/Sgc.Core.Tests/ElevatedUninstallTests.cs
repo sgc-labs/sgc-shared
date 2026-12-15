@@ -395,21 +395,25 @@ public sealed class ElevatedUninstallTests
             string run = root + @"\S-1-5-21-1-2-3-1001\" + StartWithWindows.RunKeyPath;
             string other = root + @"\S-1-5-21-1-2-3-1002\" + StartWithWindows.RunKeyPath;
             using (RegistryKey k = Registry.CurrentUser.CreateSubKey(run)) { k.SetValue("PjTest", StartWithWindows.CommandFor(Folder + @"\Fake.App.exe")); }
+            string choice = root + @"\S-1-5-21-1-2-3-1002\Software\Maker\App";
+            using (RegistryKey k = Registry.CurrentUser.CreateSubKey(choice)) { k.SetValue("PjTest", 0); }
             using (RegistryKey k = Registry.CurrentUser.CreateSubKey(other)) { k.SetValue("PjTest", StartWithWindows.CommandFor(@"C:\Elsewhere\Fake.App.exe")); }
             bool There(string key) { using RegistryKey? k = Registry.CurrentUser.OpenSubKey(key); return k?.GetValue("PjTest") is not null; }
             List<string> log = [];
             ElevatedUninstallJob Make() => new(_ => new Op(log), () => false, appEnder: new WatchingEnder(log, () => There(run)), startEntry: "PjTest",
-                accounts: () => Registry.CurrentUser.OpenSubKey(root, writable: true)!);
+                accounts: () => Registry.CurrentUser.OpenSubKey(root, writable: true)!, personal: new PersonalValues(@"Software\Maker\App", "PjTest"));
 
             Assert.Equal(ElevatedHost.Worked, await RunAsync(Uninstall, new Env { Busy = true }, Make()));
             Assert.True(There(run));   // another helper at work: nothing is changed, this value included
             Assert.Equal(ElevatedHost.Refused, await RunAsync(Uninstall, new Env { IsAdministrator = false, UserSid = Me }, Make()));
             Assert.True(There(run));   // a refused helper changes nothing
+            Assert.True(There(choice));
 
             Assert.Equal(ElevatedHost.Worked, await RunAsync(Uninstall, new Env(), Make()));
             Assert.Equal(["end, value there: True", "plan 0", "do"], log);   // ended first, so the app cannot write it again after it is taken
             Assert.False(There(run));
             Assert.True(There(other));   // another program's value under the same name is left
+            Assert.False(There(choice));   // what the app kept for a person goes with it
         }
         finally
         {
@@ -421,9 +425,10 @@ public sealed class ElevatedUninstallTests
     public async Task AJobWithNoStartValueOrWhoseAccountsCannotBeOpenedStillRemovesAndEndsWithZero()
     {
         List<string> log = [];
-        ElevatedUninstallJob throwing = new(_ => new Op(log), () => false, startEntry: "PjTest", accounts: () => throw new UnauthorizedAccessException("no"));
+        ElevatedUninstallJob throwing = new(_ => new Op(log), () => false, startEntry: "PjTest", accounts: () => throw new UnauthorizedAccessException("no"), personal: new PersonalValues(@"Software\Maker\App", "PjTest"));
         Assert.Equal(ElevatedHost.Worked, await RunAsync(Uninstall, new Env(), throwing));
         Assert.Equal(["plan 0", "do"], log);
+        Assert.Null(Job().Personal);
         Assert.Null(Job().StartEntry);   // an app with no such value (Chappa'ai's helper) gives none, and nothing is looked at
     }
 
