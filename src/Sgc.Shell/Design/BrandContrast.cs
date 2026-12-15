@@ -81,6 +81,7 @@ public static class BrandContrast
         new("Problem", "Window", Shape, "not working shape on the window"),
         new("Problem", "Card", Shape, "not working shape on a card"),
         new("KnobOn", "Accent", Shape, "switch knob when on"),
+        new("KnobOn", "TextDisabled", Shape, "switch knob when on and greyed out, on its grey track"),
         new("KnobOff", "Well", Shape, "switch knob when off, in a sunken area"),
         new("KnobOff", "Card", Shape, "switch knob when off, on a card"),
         new("Blue", "Header", Shape, "the hairline's blue end on the header"),

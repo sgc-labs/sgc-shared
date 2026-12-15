@@ -133,6 +133,8 @@ Every top-level window of every app is one of three kinds. Nothing else.
 
 Only the family's controls, from `Sgc.Shell`: window, band, banner (About), status hero, stat tile (a row of them shares row heights, so the figures stand level), card, notice, state mark, primary/secondary/quiet/quiet-danger/header buttons, the edged header button (something to press on the dark band, such as a newer version under the version in About), switch (a setting in a window, which takes effect at once; never a bare check box there), tick box and link button (setup's Options only, §10: what is ticked takes effect when the person presses Install), number box, progress bar, disclosure ("Learn more"), info glyph, scroll area (`Brand.Style.ScrollViewer`: a thin thumb on `BorderControl`, no track, no arrow buttons), footer bar and its button row, divider, menu, tooltip. An app that needs a control the family lacks adds it to `Sgc.Shell` with tests and gallery pictures first; it never styles one inside an app.
 
+A control that cannot be used is drawn in the disabled colours and never keeps the accent: a switch or tick box that is on and greyed out is filled with `TextDisabled`.
+
 Every control: an accessible name, help text where its label is not enough, a visible 2 px focus ring, keyboard reachable in reading order, works at 225% text and in high contrast.
 
 ## 7. Icons and marks

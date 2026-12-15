@@ -622,9 +622,18 @@
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Foreground" Value="{DynamicResource Brand.TextDisabled}" />
                             <Setter TargetName="ATrack" Property="BorderBrush" Value="{DynamicResource Brand.TextDisabled}" />
+                            <Setter TargetName="ATrackOn" Property="Background" Value="{DynamicResource Brand.TextDisabled}" />
                             <Setter TargetName="ATrackOn" Property="BorderBrush" Value="{DynamicResource Brand.TextDisabled}" />
                             <Setter TargetName="AKnob" Property="Fill" Value="{DynamicResource Brand.TextDisabled}" />
                         </Trigger>
+                        <!-- on and greyed out: the track is filled grey, so it does not read as something to press, and the knob keeps the on colour to stand out on it -->
+                        <MultiTrigger>
+                            <MultiTrigger.Conditions>
+                                <Condition Property="IsChecked" Value="True" />
+                                <Condition Property="IsEnabled" Value="False" />
+                            </MultiTrigger.Conditions>
+                            <Setter TargetName="AKnob" Property="Fill" Value="{DynamicResource Brand.KnobOn}" />
+                        </MultiTrigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
