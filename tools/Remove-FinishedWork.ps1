@@ -9,6 +9,7 @@ Run by tests\check.ps1 after a successful push, so finished work is cleared away
 A worktree under the repository is removed only when all of these hold:
 - every commit it has is in origin/main (its HEAD is an ancestor of origin/main, or each of its commits has the same change there);
 - it has no changed, staged or untracked files (files git ignores, such as build output, do not count);
+- it has no files in docs/audit/reports, nor does a submodule in it: git ignores them, so removing the worktree would delete the only copy;
 - nothing has happened in it for -IdleMinutes (default 120): no commit and no change to its index, so a session still working in it is left alone;
 - each submodule in it (lib\sgc-shared) has no commit that is not on a remote.
 Then each local branch other than main, and not checked out in a worktree that is kept, is deleted when all its changes are in origin/main.
@@ -42,6 +43,11 @@ function Test-AllInMain([string]$rev) {
     $cherry = Invoke-Git @('cherry', 'origin/main', $rev)
     if ($script:GitCode -ne 0) { return $false }
     return -not @($cherry | Where-Object { $_ -match '^\+' }).Count
+}
+function Test-HasAuditReports([string]$folder) {
+    # audit reports and test records are ignored by git, so a plain status calls a folder that holds them clean
+    $o = @(& git --no-optional-locks -C $folder status --porcelain --ignored -- docs/audit/reports 2>$null)
+    return [bool]($LASTEXITCODE -ne 0 -or @($o | Where-Object { $_ -like '!!*' }).Count)
 }
 
 $top = (Invoke-Git @('rev-parse', '--show-toplevel'))[0]
@@ -80,6 +86,7 @@ foreach ($t in @($trees | Select-Object -Skip 1)) {
         $dirty = @(& git --no-optional-locks -C $t.Path status --porcelain --untracked-files=normal 2>$null)
         if ($LASTEXITCODE -ne 0) { $why = 'its status could not be read' }
         elseif ($dirty.Count) { $why = 'has uncommitted or untracked files' }
+        elseif (Test-HasAuditReports $t.Path) { $why = 'has files in docs/audit/reports, which git does not keep' }
         elseif ($last -gt $cutoff) { $why = "used in the last $IdleMinutes minutes" }
         else {
             # a submodule (lib\sgc-shared in the app repositories) keeps its own git folder inside this worktree's, and removing the worktree deletes it:
@@ -88,6 +95,7 @@ foreach ($t in @($trees | Select-Object -Skip 1)) {
             foreach ($s in $subs) {
                 $ahead = @(& git -C (Join-Path $t.Path $s) log --format=%h HEAD --branches --not --remotes 2>$null)
                 if ($LASTEXITCODE -ne 0 -or $ahead.Count) { $why = "its copy of $s has commits that are not pushed"; break }
+                if (Test-HasAuditReports (Join-Path $t.Path $s)) { $why = "its copy of $s has files in docs/audit/reports, which git does not keep"; break }
             }
             $t.Subs = $subs.Count
         }
