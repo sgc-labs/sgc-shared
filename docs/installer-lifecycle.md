@@ -3,7 +3,8 @@
 An app's release needs its installer test: install, repair, upgrade and removal passed in the test VMs on the exact setup
 program that will be published (AGENTS.md section 7). `tools/Invoke-InstallerLifecycle.ps1` runs that test and writes the
 record the release gate reads. Nobody writes or edits a record by hand: the gate re-derives every record from the evidence
-it names and refuses one that does not match.
+it names and refuses one that does not match. The gate compares an installer's SHA-256 only for the files passed to it with
+`-Installer`.
 
 ```powershell
 # from an app's checkout, on the test PC, not elevated (Windows PowerShell 5.1 or PowerShell 7)

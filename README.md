@@ -33,13 +33,16 @@ Puddle Jumper and Chappa'ai run software made by the Tor Project. They are not m
 
 ## Build and test
 
-Needs Windows, and the .NET SDK named in `global.json`.
+Needs Windows, and the .NET SDK named in `global.json`. The full check looks for that SDK installed for your account, in
+`%LOCALAPPDATA%\Microsoft\dotnet`, where Microsoft's `dotnet-install.ps1` puts it.
 
 ```powershell
 dotnet build Sgc.sln -c Release -warnaserror
 ```
 
-The full check, which builds and runs every test, is the one each change must pass before it is pushed:
+The full check builds the solution and runs its tests, except those that need administrator rights
+(`tests\Run-ElevatedTests.ps1` runs those) and the launcher's Go tests (`src\Sgc.Launcher\build.ps1` runs those). Each
+change must pass it before it is pushed:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File tests\check.ps1
