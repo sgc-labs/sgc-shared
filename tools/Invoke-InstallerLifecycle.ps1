@@ -285,7 +285,7 @@ foreach ($name in $toRun) {
     $drive = "SGCL$i"
     Say "$name ($($machine.address)), Windows $($machine.windows)"
     try {
-        $saved = Import-Clixml -LiteralPath ([string]$machine.credentialFile)
+        $saved = Import-Clixml -LiteralPath ([Environment]::ExpandEnvironmentVariables([string]$machine.credentialFile))
         $cred = New-Object Management.Automation.PSCredential ([string]$machine.user), $saved.Password
         New-PSDrive -Name $drive -PSProvider FileSystem -Root "\\$($machine.address)\drop" -Credential $cred | Out-Null
     } catch { $runError += "$name could not be reached: $($_.Exception.Message)"; Say "  $($runError[-1])"; continue }

@@ -26,7 +26,7 @@ if (-not $Project) {
     if (-not $Project) { throw 'No test project under tests\.' }
 }
 $sdk = Join-Path $env:LOCALAPPDATA 'Microsoft\dotnet'
-$stage = 'C:\ctest'   # Docker's daemon cannot see folders under AppData, so the SDK and packages are copied here once
+$stage = Join-Path $env:USERPROFILE 'sgc-labs\.work\ctest'   # Docker's daemon cannot see folders under AppData, so the SDK and packages are copied here once
 if (-not (Test-Path "$stage\dotnet\dotnet.exe")) { robocopy $sdk "$stage\dotnet" /E /NFL /NDL /NJH /NJS /NP | Out-Null }
 if (-not (Test-Path "$stage\packages")) { robocopy (Join-Path $env:USERPROFILE '.nuget\packages') "$stage\packages" /E /NFL /NDL /NJH /NJS /NP | Out-Null }
 $dll = "tests\$Project\bin\Release\net11.0-windows\$Project.dll"   # the build tests\check.ps1 makes and tests (sgc-shared#35)
