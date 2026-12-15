@@ -599,6 +599,40 @@ try {
     Assert ($r.Code -eq 2) 'the hook follows git -C to the repository it names'
     $r = Invoke-Hook @{ tool_name = 'Bash'; tool_input = @{ command = 'gh release create v0.9.1 --draft app.msi' }; cwd = $g }
     Assert ($r.Code -eq 2 -and $r.Out -match 'uninstall fail') 'the hook gates gh release create at the commit its tag names'
+    # a notes-only release edit touches no installer, tag, commit or version: held to the audit of the tag's commit, not the installer test
+    # (the newest installer test above still says uninstall failed)
+    $r = Invoke-Hook @{ tool_name = 'Bash'; tool_input = @{ command = 'gh release edit v0.9.1 --notes-file notes.md' }; cwd = $g }
+    Assert ($r.Code -eq 0) "the hook lets a notes-only gh release edit through on an audited commit though the installer test is not passing: $($r.Out)"
+    $r = Invoke-Hook @{ tool_name = 'Bash'; tool_input = @{ command = 'gh release edit v0.9.1 -R sgc-labs/gate -n "New notes; with a semicolon"' }; cwd = $g }
+    Assert ($r.Code -eq 0) "also with -R and quoted notes: $($r.Out)"
+    foreach ($bad in @(
+            'gh release edit v0.9.1 --notes-file notes.md --title Other',
+            'gh release edit v0.9.1 -n hi --tag v0.9.2',
+            'gh release edit v0.9.1 -n hi --target main',
+            'gh release edit v0.9.1 -n hi --draft',
+            'gh release edit v0.9.1 -n hi --prerelease=false',
+            'gh release edit v0.9.1 -n hi --latest',
+            'gh release edit v0.9.1 --draft=false',
+            'gh release edit v0.9.1',
+            'gh release edit v0.9.1 -n hi extra.msi',
+            'gh release edit v0.9.1 -n hi; gh release upload v0.9.1 app.msi',
+            'gh release edit v0.9.1 -n hi && gh release create v0.9.4 -n hi',
+            'gh release edit v0.9.1 -n "gh release upload v0.9.1 app.msi"',
+            'gh release edit v0.9.1 -F -',
+            'gh release edit v0.9.1 -n $(Get-Content notes.md)',
+            'gh release edit v0.9.1 -n "left open',
+            'gh release view v0.9.1; gh release edit v0.9.1 -n hi',
+            'gh release upload v0.9.1 app.msi',
+            'gh release create v0.9.1 --notes hi')) {
+        $r = Invoke-Hook @{ tool_name = 'Bash'; tool_input = @{ command = $bad }; cwd = $g }
+        Assert ($r.Code -eq 2 -and $r.Out -match 'uninstall fail') "anything else is still gated as a release, with the installer test: $bad"
+    }
+    $r = Invoke-Hook @{ tool_name = 'Bash'; tool_input = @{ command = 'gh release edit v9.9.9 -n hi' }; cwd = $g }
+    Assert ($r.Code -eq 2) 'a notes-only edit of a tag that names no commit is gated as a release'
+    [void](Invoke-G $g @('tag', 'v0.9.3', 'HEAD'))
+    $r = Invoke-Hook @{ tool_name = 'Bash'; tool_input = @{ command = 'gh release edit v0.9.3 -n hi' }; cwd = $g }
+    Assert ($r.Code -eq 2 -and $r.Out -match 'No release audit') "a notes-only edit of a release whose commit was not audited is refused: $($r.Out)"
+    [void](Invoke-G $g @('tag', '-d', 'v0.9.3'))
     Save-LifecycleRecord $g 'g-life' $g2 $msi
     $r = Invoke-Hook @{ tool_name = 'Bash'; tool_input = @{ command = 'gh release create v0.9.1 --draft app.msi' }; cwd = $g }
     Assert ($r.Code -eq 0) "and lets it through once that commit and that installer passed: $($r.Out)"

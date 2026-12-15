@@ -8,7 +8,11 @@ Claude Code PreToolUse hook: holds the pre-release gate (AGENTS.md section 7) in
 Reads the hook's JSON on stdin. A shell command that creates a git tag (git tag <name>) or makes, uploads to or edits a
 GitHub release (gh release create|upload|edit) is gated at -Stage Release; an Edit or Write that changes a version line in
 one of the repository's version files (docs/audit/release-gate.json) is gated at -Stage Bump. Installer files named in a
-gh release command (.msi, .exe) are passed on, so only the tested installer can be published. Anything else, and any
+gh release command (.msi, .exe) are passed on, so only the tested installer can be published. The one exception: a
+gh release edit that changes only the notes (--notes, -n, --notes-file, -F, with -R/--repo) on a tag that resolves to a
+commit touches no installer, tag, commit or version, so it is gated at -Stage Build (the release audit of that commit, or
+its sign-off) and needs no installer test record; any other flag, verb, chained release command or text the hook cannot
+read with certainty is gated at -Stage Release as before. Anything else, and any
 repository without docs/audit/release-gate.json, passes untouched. A refusal exits 2 with the gate's reason on stderr,
 which blocks the tool call and tells the agent why.
 
@@ -43,6 +47,54 @@ function Invoke-Gate([string]$Root, [string[]]$GateArgs) {
     exit 2
 }
 
+# True only when every `gh release` in the command is `gh release edit <tag>` with nothing but notes (--notes/-n, --notes-file/-F)
+# and the repository (-R/--repo): such an edit changes no installer file, tag, commit or version, so the installer test, which is
+# of what was built, does not bear on it (the audit still does). Strict: anything it cannot read with certainty (another verb or
+# flag, an extra word, a variable or substitution where a flag or the tag would be, text left open) is not notes-only, and the
+# command is gated as a release. A quoted value (the notes text itself) is read as one word and is never parsed.
+function Test-NotesOnlyReleaseEdit([string]$Cmd) {
+    $starts = @([regex]::Matches($Cmd, '(?<![\w-])gh\s+release\b'))
+    if (-not $starts.Count) { return $false }
+    foreach ($s in $starts) {
+        # the words of this one command: up to an unquoted ; | & or line break
+        $words = New-Object System.Collections.Generic.List[string]
+        $w = New-Object System.Text.StringBuilder; $has = $false; $q = [char]0
+        $i = $s.Index + $s.Length
+        for (; $i -lt $Cmd.Length; $i++) {
+            $c = $Cmd[$i]
+            if ($q -ne [char]0) {
+                if ($c -eq $q) { $q = [char]0 } else { [void]$w.Append($c) }
+                continue
+            }
+            if ($c -eq '"' -or $c -eq "'") { $q = $c; $has = $true; continue }
+            if ($c -in @(';', '|', '&', "`r", "`n")) { break }
+            if ($c -in @('`', '<', '>', '(', ')', '{', '}')) { return $false }
+            if ([char]::IsWhiteSpace($c)) { if ($has) { $words.Add($w.ToString()); [void]$w.Clear(); $has = $false }; continue }
+            [void]$w.Append($c); $has = $true
+        }
+        if ($q -ne [char]0) { return $false }   # a quote left open
+        if ($has) { $words.Add($w.ToString()) }
+        if ($words.Count -lt 2 -or $words[0] -ne 'edit' -or $words[1].StartsWith('-') -or $words[1] -match '[\$@%]') { return $false }
+        $notes = $false; $j = 2
+        while ($j -lt $words.Count) {
+            $a = $words[$j]
+            if ($a -in @('-n', '--notes', '-F', '--notes-file')) {
+                if ($j + 1 -ge $words.Count) { return $false }
+                if ($a -in @('-F', '--notes-file') -and $words[$j + 1] -eq '-') { return $false }   # notes read from a pipe: not checkable
+                $notes = $true; $j += 2
+            } elseif ($a -in @('-R', '--repo')) {
+                if ($j + 1 -ge $words.Count -or $words[$j + 1].StartsWith('-')) { return $false }
+                $j += 2
+            } elseif ($a -match '^(--notes|--notes-file|--repo)=.') {
+                if ($a -match '^--notes') { $notes = $true }
+                $j += 1
+            } else { return $false }
+        }
+        if (-not $notes) { return $false }
+    }
+    return $true
+}
+
 if ($tool -in @('Bash', 'PowerShell')) {
     $cmd = [string]$in.command
     $tagRx = '(?<![\w-])git(\s+-C\s+("[^"]+"|''[^'']+''|\S+))?\s+tag(?=\s)(?![^\r\n;|&]*\s(-l|--list|-d|--delete|-v|--verify|--contains|--no-contains|--merged|--no-merged|--points-at)\b)\s+[^\s-]'
@@ -61,6 +113,7 @@ if ($tool -in @('Bash', 'PowerShell')) {
     $root = Get-RepoRoot $dir
 
     $gateArgs = @('-Stage', 'Release'); $installers = @()
+    $notesOnly = $isRelease -and -not $isTag -and (Test-NotesOnlyReleaseEdit $cmd)
     if ($isRelease -and $cmd -match 'gh\s+release\s+(create|upload|edit)\s+("([^"]+)"|(\S+))') {
         $tag = @($Matches[3], $Matches[4]) | Where-Object { $_ } | Select-Object -First 1
         if ($root -and $tag) {
@@ -74,6 +127,8 @@ if ($tool -in @('Bash', 'PowerShell')) {
         if (Test-Path -LiteralPath $full) { $installers += $full }
     }
     if ($installers.Count) { $gateArgs += @('-Installer', ($installers -join ';')) }
+    # a notes-only release edit names the commit the tag points at and is held to the audit of that commit (-Stage Build), not the installer test
+    if ($notesOnly -and $gateArgs -contains '-Commit' -and -not $installers.Count) { $gateArgs[1] = 'Build' }
     Invoke-Gate $root $gateArgs
 }
 
