@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later
+     Copyright (C) 2026 SGC Labs contributors -->
+
 # Code signing among small Windows apps on GitHub (8 Dec 2026)
 
 **Caveat:** This is README and release-note text only. I did not download any release file and did not check any signature. Readme text is a proxy. A README can claim signing that isn't there, or say nothing about signing that is.

@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later
+     Copyright (C) 2026 SGC Labs contributors -->
+
 # Review checklist
 
 Written to first, checked by the reviewer second. Each line is something a strict review has flagged more than once.

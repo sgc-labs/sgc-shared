@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later
+     Copyright (C) 2026 SGC Labs contributors -->
+
 # What other apps do for installers (read 2026-12-08)
 
 Method: GitHub API (gh api) for release assets and sizes, raw repo files for installer source, HTTP HEAD on vendor download URLs for sizes (nothing downloaded), vendor docs via fetch. Anything I could not check is marked UNVERIFIED. Signing status was NOT checked on the binaries (no downloads), except where a repo shows the signing config.

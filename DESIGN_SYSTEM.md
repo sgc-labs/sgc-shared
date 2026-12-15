@@ -2,6 +2,9 @@
 description: The one design system of the SGC Labs family (Puddle Jumper, Chappa'ai, MALP): palette, type, spacing, window chrome, icons, tray, installer, tone, accessibility. Every window, dialog, tray menu, installer screen, picture and document follows it.
 ---
 
+<!-- SPDX-License-Identifier: GPL-3.0-or-later
+     Copyright (C) 2026 SGC Labs contributors -->
+
 # SGC Labs design system
 
 One product family: **Puddle Jumper**, **Chappa'ai** and **MALP**. They share one look, one set of controls and one voice, and differ only by their mark and their words. This document is the rulebook. It is strict on purpose: a rule here is not a suggestion, and a window that breaks one is not finished.

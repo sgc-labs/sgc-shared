@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later
+     Copyright (C) 2026 SGC Labs contributors -->
+
 # Updates after Velopack: research report (read 2026-12-08)
 
 ## Recommendation in one paragraph

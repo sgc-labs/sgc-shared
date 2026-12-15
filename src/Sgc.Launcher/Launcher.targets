@@ -1,5 +1,8 @@
 <Project>
 
+  <!-- SPDX-License-Identifier: GPL-3.0-or-later
+       Copyright (C) 2026 SGC Labs contributors -->
+
   <!-- The elevated launcher in an app's layout (issue sgc-labs/Chappaai#183, docs\elevated-helper.md "The launcher"): an app's publish file imports this,
        puts SgcCheckLauncher before its own build, and puts the launcher in the layout with SgcPlaceLauncher:
          <helper name>.exe          the launcher: what the app starts, and what the approval prompt names

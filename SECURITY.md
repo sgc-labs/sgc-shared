@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later
+     Copyright (C) 2026 SGC Labs contributors -->
+
 # Security
 
 This library runs inside apps on people's own PCs, and holds the code that asks Windows for administrator permission and checks folders and files before they are trusted. A mistake in it matters, so tell us about one.

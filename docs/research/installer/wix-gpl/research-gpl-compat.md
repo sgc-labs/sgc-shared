@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later
+     Copyright (C) 2026 SGC Labs contributors -->
+
 Research on GPL-3.0-or-later vs WiX v7 (MS-RL + OSMF EULA) for the setup.exe design. This is not legal advice; it is the mainstream reading.
 
 ## Short answer

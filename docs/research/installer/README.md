@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later
+     Copyright (C) 2026 SGC Labs contributors -->
+
 # Installer research (8 Dec 2026)
 
 The notes behind the family's installer: one setup `.exe` (a WiX v7 Burn bundle with our own WPF window) carrying one MSI, and how it will be signed. They are a record of what was read and measured on 8 Dec 2026, not the current rules: where they and `DESIGN_SYSTEM.md` or an issue disagree, the rules and the issue win.

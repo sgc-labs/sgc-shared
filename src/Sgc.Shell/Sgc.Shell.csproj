@@ -1,5 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+  <!-- SPDX-License-Identifier: GPL-3.0-or-later
+       Copyright (C) 2026 SGC Labs contributors -->
+
   <!-- The pieces every tray app of the family needs (issue #6): one copy at a time, and the tray icon with its health mark.
        It is also built for .NET Framework 4.8 (issue #60), for a setup window, which Windows runs on the .NET Framework it already has instead of carrying
        .NET with it. That build holds only what a setup window uses: no tray, no charts or calendar, no elevated flow, and it takes SummaryLevel from Core's

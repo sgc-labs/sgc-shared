@@ -1,5 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+  <!-- SPDX-License-Identifier: GPL-3.0-or-later
+       Copyright (C) 2026 SGC Labs contributors -->
+
   <!-- The family's setup window (issue #42, DESIGN_SYSTEM.md section 10): the window a WiX setup .exe shows in place of WiX's own, with the family's look, for every app.
        An app builds its own small setup program on this library and gives it its name, mark and words (SetupFacts); this library holds no app's name or mark.
        It links WixToolset.BootstrapperApplicationApi (MS-RL), so every source file compiled into a setup program carries the GPLv3 section 7 permission

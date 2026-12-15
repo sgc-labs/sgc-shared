@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later
+     Copyright (C) 2026 SGC Labs contributors -->
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
   <!-- asInvoker, not requireAdministrator: the app starts the helper with the "runas" verb, which is what shows Windows' approval prompt, and the
        helper itself refuses to do anything without administrator rights. With requireAdministrator, a helper started by anything else (a

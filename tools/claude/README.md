@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later
+     Copyright (C) 2026 SGC Labs contributors -->
+
 # Claude API tools
 
 Scripts that do review and bulk work with Claude through the Claude API, using your own API key. Each run costs money, billed to the account the key belongs to. These are developer tools only: nothing here is part of an app.

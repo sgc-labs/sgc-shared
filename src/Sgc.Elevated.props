@@ -1,5 +1,8 @@
 <Project>
 
+  <!-- SPDX-License-Identifier: GPL-3.0-or-later
+       Copyright (C) 2026 SGC Labs contributors -->
+
   <!-- What every app's elevated helper shares (issue sgc-labs/Chappaai#165, docs/elevated-helper.md): a console-less program, the manifest below, and
        Sgc.Core, which holds the helper's whole Main (ElevatedEntry). Each helper's own project is this import and a Program.cs that
        supplies the app's allowlist of operations and nothing else. Each app's tests check that its helper does exactly that

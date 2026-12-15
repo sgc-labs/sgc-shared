@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later
+     Copyright (C) 2026 SGC Labs contributors -->
+
 # One installer system for Puddle Jumper, Chappa'ai and MALP (research, 8 Dec 2026)
 
 Read 8 Dec 2026. Verified = I read it on that date at the URL given. UNVERIFIED = not confirmed; needs a spike. Nothing was installed, no account made, no EULA accepted, no repo changed. Antigravity was not used (not needed for this topic).

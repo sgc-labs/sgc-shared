@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later
+     Copyright (C) 2026 SGC Labs contributors -->
+
 # A display typeface for the family: proposal
 
 For the Product Owner to decide (asked for on 9 Dec 2026, with the ring motif, `DESIGN_SYSTEM.md` §1.1).

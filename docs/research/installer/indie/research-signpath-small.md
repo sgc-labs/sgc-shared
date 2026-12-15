@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later
+     Copyright (C) 2026 SGC Labs contributors -->
+
 # SignPath Foundation and small projects (checked 8 Dec 2026)
 
 **Short answer:** Yes, it accepts small projects. 68 of 324 listed GitHub repos have under 200 stars. But reputation outside GitHub is reviewed, and young projects are being declined.

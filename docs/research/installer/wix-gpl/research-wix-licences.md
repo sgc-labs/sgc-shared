@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later
+     Copyright (C) 2026 SGC Labs contributors -->
+
 # WiX v7.0.1 licences for the setup (8 Dec 2026). Not legal advice.
 
 ## Bottom line

@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later
+     Copyright (C) 2026 SGC Labs contributors -->
+
 # The installer test (lifecycle record)
 
 An app's release needs its installer test: install, repair, upgrade and removal passed in the test VMs on the exact setup

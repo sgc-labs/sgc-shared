@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later
+     Copyright (C) 2026 SGC Labs contributors -->
+
 # WiX v7 Burn bundle with a custom WPF bootstrapper application: risks and fixes
 
 Read on 2026-12-08. Every item says VERIFIED (I read it in a vendor page or source today), INFERENCE (my reasoning from verified facts) or UNVERIFIED (could not confirm; needs a test). The FireGiant docs site returns mostly navigation text through the fetch tool, so where the page body was unreadable I read WiX engine source on GitHub instead (raw.githubusercontent.com/wixtoolset/wix/main/src/burn/engine/*.cpp, read 2026-12-08).

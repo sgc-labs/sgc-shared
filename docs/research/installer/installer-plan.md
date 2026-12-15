@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later
+     Copyright (C) 2026 SGC Labs contributors -->
+
 # Installer plan for SGC Labs apps (Puddle Jumper first)
 
 Written 8 Dec 2026, revised the same day after an independent review (see "Review notes" at the end). Where this plan and the old text disagree, the review changes win. Every web fact below was read on 8 Dec 2026 unless it says UNVERIFIED. Links are the sources.

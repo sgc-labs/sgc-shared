@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later
+     Copyright (C) 2026 SGC Labs contributors -->
+
 # Tray app template
 
 A starting point for a new Chappa'ai-family tray app (Chappa'ai's and MALP's `.exe`). Copy this folder to `src\<Name>.App\`, then:

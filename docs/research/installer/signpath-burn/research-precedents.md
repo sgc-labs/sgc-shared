@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later
+     Copyright (C) 2026 SGC Labs contributors -->
+
 ## SignPath + WiX Burn bundle precedents (8 Dec 2026)
 
 **Bottom line: no confirmed precedent found.** One partial (DisplayMagician), one near-miss that is not SignPath (Bonsai).

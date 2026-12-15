@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later
+     Copyright (C) 2026 SGC Labs contributors -->
+
 # Elevated helper: protocol (sgc-labs/Chappaai#165)
 
 Status: built and tested without administrator rights (fakes, pipes, the Windows-container runner). The real-PC tests that need administrator rights are in `[ElevatedFact]` files and are run with `tests\Run-ElevatedTests.ps1`. Puddle Jumper's settings (sgc-labs/PuddleJumper#34) and Chappa'ai's and MALP's settings share one helper design instead of three.

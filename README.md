@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later
+     Copyright (C) 2026 SGC Labs contributors -->
+
 # sgc-shared
 
 The shared library of the SGC Labs family of Windows apps. It holds what the apps have in common: one design, one set of

@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later
+     Copyright (C) 2026 SGC Labs contributors -->
+
 ## Fact-check: SignPath Foundation and a WiX v7 Burn bundle (8 Dec 2026)
 
 ### (1) Verdict: no precedent (none confirmed, one partial)

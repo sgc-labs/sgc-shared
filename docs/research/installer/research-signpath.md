@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later
+     Copyright (C) 2026 SGC Labs contributors -->
+
 # SignPath Foundation and free OSS signing, research as of 8 Dec 2026
 
 ## 1. SignPath Foundation acceptance criteria (primary: https://signpath.org/terms)

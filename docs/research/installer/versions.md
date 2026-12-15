@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later
+     Copyright (C) 2026 SGC Labs contributors -->
+
 # Versions of everything: PuddleJumper + sgc-shared (read 2026-12-08)
 
 All "latest" values below were read from the URL given, today (2026-12-08). Anything marked UNVERIFIED was not confirmed.

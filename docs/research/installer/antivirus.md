@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later
+     Copyright (C) 2026 SGC Labs contributors -->
+
 # Antivirus false positives, SmartScreen, Smart App Control, enterprise blocking
 
 Read 8 Dec 2026. Every claim has a URL; "UNVERIFIED" marks what I could not confirm from a primary source.

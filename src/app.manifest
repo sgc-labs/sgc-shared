@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later
+     Copyright (C) 2026 SGC Labs contributors -->
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
   <!-- The one manifest of the three windowed programs (Chappa'ai, MALP, Puddle Jumper): each project names it with ApplicationManifest, and
        TextScaleLayoutTests reads it back out of each built .exe. Runs as the person who starts it (anything that needs administrator

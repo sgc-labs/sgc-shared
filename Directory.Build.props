@@ -1,4 +1,8 @@
 <Project>
+
+  <!-- SPDX-License-Identifier: GPL-3.0-or-later
+       Copyright (C) 2026 SGC Labs contributors -->
+
   <!-- Shared by every project of the solution (issue sgc-labs/Chappaai#40): strict, reproducible builds. -->
   <!-- Where the shared library is (docs/repo-split-plan.md): lib\sgc-shared in a repository that has it as a git submodule, else the checkout itself (the one
        repository that holds everything, and the library's own). The projects name the library's projects, props and manifests relative to this. -->

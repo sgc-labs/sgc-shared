@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later
+     Copyright (C) 2026 SGC Labs contributors -->
+
 **Not legal advice. Uncertain points are marked.**
 
 **What I re-checked at source**

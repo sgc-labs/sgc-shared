@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later
+     Copyright (C) 2026 SGC Labs contributors -->
+
 # Binaries and languages: what we ship, and whether to consolidate
 
 Researched 2026-12-08. Local repositories read only. Every web claim has a URL; "read 8 Dec 2026" unless noted. UNVERIFIED marks what I could not confirm.

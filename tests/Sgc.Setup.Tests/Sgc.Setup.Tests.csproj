@@ -1,5 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+  <!-- SPDX-License-Identifier: GPL-3.0-or-later
+       Copyright (C) 2026 SGC Labs contributors -->
+
   <!-- The tests of the family's setup window (issue #42, sgc-labs/PuddleJumper#109): what each run does and refuses, which screen and buttons each step shows, the
        Windows updates check, and the licence permission every file compiled into a setup program carries. -->
   <PropertyGroup>

@@ -1,5 +1,8 @@
 <Project>
 
+  <!-- SPDX-License-Identifier: GPL-3.0-or-later
+       Copyright (C) 2026 SGC Labs contributors -->
+
   <!-- How a program is published for an installer (issues sgc-labs/Chappaai#179, #6). One command makes it:
          dotnet publish src\PuddleJumper.App -c Release -p:ReleasePublish=true
        ReleasePublish is the one switch. Without it nothing here applies, so a plain build, a test run and a debug session are as they were.

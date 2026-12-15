@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later
+     Copyright (C) 2026 SGC Labs contributors -->
+
 # Code signing among small and solo open-source Windows apps (surveyed 8 Dec 2026)
 
 Method: I used web search and page fetches only and downloaded no files. I tried to verify each app from its own site or repo. Where a project page was silent I say UNVERIFIED and give what the search turned up instead. Third-party scan sites (VirusTotal-style pages) are labelled as such.

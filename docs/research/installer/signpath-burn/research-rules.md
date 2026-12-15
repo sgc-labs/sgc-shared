@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later
+     Copyright (C) 2026 SGC Labs contributors -->
+
 ## SignPath rules for signing a WiX Burn bundle (8 Dec 2026)
 
 Searches found no SignPath statement on WiX, Burn, bootstrappers, or NSIS/Inno stubs.

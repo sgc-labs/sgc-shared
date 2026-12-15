@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later
+     Copyright (C) 2026 SGC Labs contributors -->
+
 # Will SignPath Foundation sign Puddle Jumper? (research, 2026-12-08)
 
 No contact made with SignPath. Public sources only. UNVERIFIED = could not confirm.
