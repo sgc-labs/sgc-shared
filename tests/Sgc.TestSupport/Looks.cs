@@ -213,9 +213,23 @@ public static class Looks
     public static BitmapSource Picture(Window window, double scale, Color backdrop)
     {
         ArgumentNullException.ThrowIfNull(window);
+        return AtScale(window, scale, () => Draw(window, scale, backdrop));
+    }
+
+    /// <summary>
+    /// Runs <paramref name="draw"/> with the window laid out for <paramref name="scale"/>, and puts its layout back after: for a picture that draws the
+    /// window's elements itself (sgc-labs/PuddleJumper#209).
+    /// </summary>
+    /// <param name="window">The window, shown: a window not yet shown keeps the machine's own layout.</param>
+    /// <param name="scale">1 for 100%, 1.5 for 150%.</param>
+    /// <param name="draw">Draws the picture.</param>
+    public static T AtScale<T>(Window window, double scale, Func<T> draw)
+    {
+        ArgumentNullException.ThrowIfNull(window);
+        ArgumentNullException.ThrowIfNull(draw);
         DpiScale was = VisualTreeHelper.GetDpi(window);
         LayOutFor(window, new DpiScale(scale, scale));   // even at the window's own scale: a border drawn before may still hold a pen from another one
-        try { return Draw(window, scale, backdrop); }
+        try { return draw(); }
         finally { LayOutFor(window, was); }
     }
 
