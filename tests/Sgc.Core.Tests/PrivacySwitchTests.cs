@@ -57,10 +57,8 @@ public sealed class PrivacySwitchTests : IDisposable
     {
         Assert.True(PrivacySwitch.Default);
         Assert.True(PrivacySwitch.IsKeeping(Settings));                       // no file
-        WriteSettings("");
+        WriteSettings("{}");
         Assert.True(PrivacySwitch.IsKeeping(Settings));                       // nothing in it
-        WriteSettings("{ not json");
-        Assert.True(PrivacySwitch.IsKeeping(Settings));                       // cannot be read: says nothing
         WriteSettings("{ \"Unit\": \"Mbps\", \"ShowTor\": false }");
         Assert.True(PrivacySwitch.IsKeeping(Settings));                       // an unrelated setting that is false
         WriteSettings("{ \"KeepHistoryAndLogs\": null }");
@@ -75,6 +73,30 @@ public sealed class PrivacySwitchTests : IDisposable
         Assert.True(PrivacySwitch.IsKeeping(Settings));                       // not a yes or no: the default
         Assert.True(PrivacySwitch.IsKeeping(""));
         Assert.True(PrivacySwitch.IsKeeping("settings.json"));                // never a file in the current folder
+        Assert.True(PrivacySwitch.IsKeeping(Path.Combine(_dir, "no-such-folder", "settings.json")));
+    }
+
+    [Fact]
+    public void ASettingsFileThatCannotBeReadKeepsNothing()                   // sgc-labs/sgc-shared#142
+    {
+        WriteSettings("{ not json");
+        Assert.False(PrivacySwitch.IsKeeping(Settings));
+        WriteSettings("{ \"KeepHistoryAndLogs\": fal");                        // a save cut short
+        Assert.False(PrivacySwitch.IsKeeping(Settings));
+        foreach (string lost in new[] { "", " \r\n", "null", "[]", "\"x\"", "\0\0\0\0" })
+        {
+            WriteSettings(lost);                                              // no settings in it to go by
+            Assert.False(PrivacySwitch.IsKeeping(Settings), lost);
+        }
+        WriteSettings("{ \"KeepHistoryAndLogs\": true }");
+        using (new FileStream(Settings, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            Assert.False(PrivacySwitch.IsKeeping(Settings));                  // held by another program
+        }
+        Assert.True(PrivacySwitch.IsKeeping(Settings));                       // read again once it is free
+        File.Delete(Settings);
+        Directory.CreateDirectory(Settings);                                  // there, and not a file that can be read
+        Assert.False(PrivacySwitch.IsKeeping(Settings));
     }
 
     [Fact]

@@ -43,22 +43,28 @@ public static class PrivacySwitch
     public static string SettingsPath(string appDir) => Path.Combine(appDir, "settings.json");
 
     /// <summary>
-    /// True when history and logs are kept: the setting is on, or not there, or the file cannot be read (the default is on, and a file that
-    /// cannot be read says nothing). False only when the file says so. Reads the file each time, so a change made by another app is seen.
+    /// True when history and logs are kept: the setting is on or not there, or there is no file (the default is on). False when the file says
+    /// so, and when it is there but cannot be read or does not hold a JSON object (empty, or damaged): the person may have turned the switch off, so nothing is written until it
+    /// reads again (sgc-labs/sgc-shared#142). Reads the file each time, so a change made by another app is seen.
     /// </summary>
     public static bool IsKeeping(string settingsPath)
     {
         try
         {
-            if (string.IsNullOrEmpty(settingsPath) || !Path.IsPathFullyQualified(settingsPath) || !File.Exists(settingsPath)) { return Default; }
+            if (string.IsNullOrEmpty(settingsPath) || !Path.IsPathFullyQualified(settingsPath)) { return Default; }
+            // read, and see why it failed: File.Exists also says no to a file this account may not look at
             using JsonDocument? doc = PsJson.Parse(File.ReadAllText(settingsPath));
-            if (doc is null) { return Default; }
+            if (doc is null || doc.RootElement.ValueKind != JsonValueKind.Object) { return false; }
             if (!PsJson.Properties(doc.RootElement).TryGetValue(SettingName, out JsonElement value) || value.ValueKind == JsonValueKind.Null) { return Default; }
             return SettingsStore.ConvertValue(Default, Default, value) is not false;
         }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return Default;     // no settings file: nothing was chosen
+        }
         catch (Exception)
         {
-            return Default;
+            return false;
         }
     }
 
