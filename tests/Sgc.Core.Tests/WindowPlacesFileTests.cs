@@ -124,7 +124,11 @@ public sealed class WindowPlacesFileTests : IDisposable
     }
 
     [Fact]
-    public void ThisPersonsOwnRunNeverThrows() => WindowPlacesFile.RemoveForThisPerson("SgcNoSuchApp" + Guid.NewGuid().ToString("N"), _log.Add);
+    public void ThisPersonsOwnRunForAnAppWithNoFileRemovesNothing()
+    {
+        WindowPlacesFile.RemoveForThisPerson("SgcNoSuchApp" + Guid.NewGuid().ToString("N"), _log.Add);
+        Assert.All(_log, line => Assert.Contains("not looked for", line, StringComparison.Ordinal));   // nothing said, or only that a run with more rights does not look
+    }
 
     // a directory junction (needs no special right, unlike a symbolic link), made by Windows' own mklink
     private static bool Junction(string link, string target)

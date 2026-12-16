@@ -469,11 +469,10 @@ public sealed class PlacementTests : IDisposable
         again.Close();
     });
 
-    [Fact]
+    [NothingLeftOfMainScreenFact]
     public void AWindowsInvisibleBorderIsNotEnoughToBeOnAScreen() => Sta.Run(() =>
     {
-        // the main screen's left edge, which is at 0: meant for a PC with nothing to the left of it, as almost all that run this are
-        if (SystemParameters.VirtualScreenLeft < 0) { return; }
+        // the main screen's left edge, which is at 0
         Assert.Null(Placement.UsableAreaOf(new Placement.PixelRect(-480, 100, 8, 500)));
         Assert.NotNull(Placement.UsableAreaOf(new Placement.PixelRect(-400, 100, 80, 500)));
     });
@@ -672,4 +671,13 @@ public sealed class PlacementTests : IDisposable
             w.Close();
         }
     });
+}
+
+/// <summary>A test that reads the main screen's left edge as the edge of all screens. Skipped, with the reason, where a screen is left of the main one.</summary>
+internal sealed class NothingLeftOfMainScreenFactAttribute : FactAttribute
+{
+    public NothingLeftOfMainScreenFactAttribute()
+    {
+        if (System.Windows.SystemParameters.VirtualScreenLeft < 0) { Skip = "needs nothing left of the main screen, and this PC has a screen there"; }
+    }
 }
