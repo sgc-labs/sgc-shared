@@ -80,6 +80,9 @@ public enum ElevatedWhy
     /// the other kind of <see cref="TorBridgeNotConfirmed"/> (sgc-labs/sgc-shared#37). New at the end.
     /// </summary>
     TorFoundNotChecked,
+
+    /// <summary>At set-up, the folder above the proxy's is there with things in it and other accounts can change it: an administrator deleting it clears the way.</summary>
+    SharedFolderBlocks,
 }
 
 /// <summary>
@@ -126,6 +129,8 @@ public static class ElevatedReasons
             "Nothing was changed. Tor was found on this PC after all."),
         (ElevatedWhy.TorFoundNotChecked, "tor-found-not-checked", "Tor was found on this PC after all, and its settings could not be read or fully checked, so nothing was changed.",
             "Nothing was changed. Tor was found on this PC after all."),
+        (ElevatedWhy.SharedFolderBlocks, "shared-folder-blocks", "Other people or programs on this PC can change the SGC Labs folder in ProgramData, so nothing was changed. An administrator can delete that folder.",
+            "Nothing was changed. An administrator can delete the SGC Labs folder."),
     ];
 
     /// <summary>Every reason that has a sentence (all but <see cref="ElevatedWhy.None"/>).</summary>
