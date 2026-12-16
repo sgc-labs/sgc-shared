@@ -1,7 +1,7 @@
 # Allowlist: ignore everything, then name what may be tracked. A new file (a probe, a
 # backup, a screenshot, notes) cannot be committed by accident: it has to be listed here.
-# Kept out on purpose: CLAUDE-HANDOVER.md (network and bridge details), the router/ETW
-# probes and their output, backups\ (bridge identity), dist\, .audit\, settings files.
+# Kept out on purpose: CLAUDE-HANDOVER.md (private notes), the router/ETW
+# probes and their output, backups\ (private backups), dist\, .audit\, settings files.
 /*
 !/.gitignore
 !/.gitattributes
