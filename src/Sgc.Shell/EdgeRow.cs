@@ -56,7 +56,7 @@ public sealed class EdgeRow : Panel
         UIElement[] rest = [.. shown.Skip(1)];
         double gap = Gap;
         double across = first.DesiredSize.Width + rest.Sum(c => gap + c.DesiredSize.Width);
-        _stacked = !double.IsInfinity(availableSize.Width) && rest.Length > 0 && ((bool)GetValue(StackedProperty) || across > availableSize.Width + 0.01);
+        _stacked = !double.IsInfinity(availableSize.Width) && (across > availableSize.Width + 0.01 || (rest.Length > 0 && (bool)GetValue(StackedProperty)));
         if (!_stacked)
         {
             _lines = [[.. shown]];
@@ -68,6 +68,7 @@ public sealed class EdgeRow : Panel
         _lines = [[first]];
         double width = first.DesiredSize.Width;
         double height = first.DesiredSize.Height;
+        if (rest.Length == 0) { return new Size(Math.Min(width, availableSize.Width), height); }   // a lone line of words still wraps
         List<UIElement> line = [];
         double used = 0;
         foreach (UIElement child in rest)

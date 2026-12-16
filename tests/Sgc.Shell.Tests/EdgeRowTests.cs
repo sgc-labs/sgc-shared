@@ -38,6 +38,18 @@ public sealed class EdgeRowTests
     });
 
     [Fact]
+    public void ALineOfWordsAloneWrapsAtTheEdge() => Sta.Run(() =>
+    {
+        TextBlock words = new() { Text = string.Join(' ', Enumerable.Repeat("word", 30)), TextWrapping = TextWrapping.Wrap };
+        Button hidden = new() { Visibility = Visibility.Collapsed };
+        EdgeRow row = new() { Children = { words, hidden } };
+        row.Measure(new Size(200, double.PositiveInfinity));
+        row.Arrange(new Rect(0, 0, 200, row.DesiredSize.Height));
+        Assert.True(words.ActualWidth <= 200, $"the words are {words.ActualWidth} wide in a row of 200");
+        Assert.True(words.ActualHeight > 2 * words.FontSize, $"the words did not wrap: {words.ActualHeight} high");
+    });
+
+    [Fact]
     public void TheEdgeRowKeepsOneLineWhileEverythingFitsWithTheFirstAtTheStartAndTheRestAtTheEnd() => Sta.Run(() =>
     {
         Border a = Piece(100), b = Piece(80), c = Piece(60);
