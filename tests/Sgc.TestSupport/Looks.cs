@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 SGC Labs contributors
+using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -204,7 +205,48 @@ public static class Looks
     /// <param name="window">The window, shown.</param>
     /// <param name="scale">1 for 100%, 1.5 for 150%.</param>
     /// <param name="backdrop">What is behind it: the Fluent window paints nothing of its own (Windows draws its Mica backdrop behind it), so this stands in.</param>
+    /// <remarks>
+    /// The window is laid out for the picture's scale while it is drawn, and put back after. Layout rounding puts edges on whole pixels of the scale the window
+    /// is laid out for, so one laid out for 150% and drawn at 100% had one-unit dividers two pixels thick (sgc-labs/PuddleJumper#209). Element positions read
+    /// from the window afterwards are those of its own layout, which can differ from the picture's by a unit or so of rounding when the two scales differ.
+    /// </remarks>
     public static BitmapSource Picture(Window window, double scale, Color backdrop)
+    {
+        ArgumentNullException.ThrowIfNull(window);
+        DpiScale was = VisualTreeHelper.GetDpi(window);
+        LayOutFor(window, new DpiScale(scale, scale));   // even at the window's own scale: a border drawn before may still hold a pen from another one
+        try { return Draw(window, scale, backdrop); }
+        finally { LayOutFor(window, was); }
+    }
+
+    private static void LayOutFor(Window window, DpiScale dpi)
+    {
+        VisualTreeHelper.SetRootDpi(window, dpi);
+        Invalidate(window);   // a new scale alone leaves every element with the sizes it rounded for the old one
+        window.UpdateLayout();
+    }
+
+    // A rounded Border keeps the pen it first drew with, its thickness rounded for that scale, and a new scale does not clear it: redrawn without clearing them,
+    // a switch had a second ring inside its edge that no screen at the picture's scale shows.
+    private static readonly PropertyInfo[] BorderPens = [.. new[] { "LeftPenCache", "RightPenCache", "TopPenCache", "BottomPenCache" }
+        .Select(name => typeof(Border).GetProperty(name, BindingFlags.Instance | BindingFlags.NonPublic) ?? throw new InvalidOperationException("WPF's Border has no " + name + " any more"))];
+
+    private static void Invalidate(DependencyObject element)
+    {
+        if (element is UIElement laid)
+        {
+            laid.InvalidateMeasure();
+            laid.InvalidateArrange();
+            laid.InvalidateVisual();
+        }
+        if (element is Border border)
+        {
+            foreach (PropertyInfo pen in BorderPens) { pen.SetValue(border, null); }
+        }
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(element); i++) { Invalidate(VisualTreeHelper.GetChild(element, i)); }
+    }
+
+    private static RenderTargetBitmap Draw(Window window, double scale, Color backdrop)
     {
         Size size = ClientSize(window);
         // the window is drawn from its own corner, so its content's root must sit there: a root drawn further in would put a strip of backdrop on two sides of the picture
