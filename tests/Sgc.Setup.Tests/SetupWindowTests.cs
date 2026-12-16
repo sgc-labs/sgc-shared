@@ -60,6 +60,31 @@ public sealed class SetupWindowTests
         return w;
     }
 
+    /// <summary>A screen reader says what a control is for: nothing that can be used, and no progress bar, is left without a name (the walk is over the automation peers it is given).</summary>
+    [Fact]
+    public void EveryControlOnEveryScreenHasANameForAScreenReader() => Sta.Run(() =>
+    {
+        List<string> unnamed = [];
+        int bars = 0;
+        foreach ((SetupStep step, SetupJob job, SetupRefusal refusal) in SampleSetup.Screens)
+        {
+            SetupWindow w = Shown(step, job, refusal);
+            Walk($"{step} {job} {refusal}", UIElementAutomationPeer.CreatePeerForElement(w));
+            w.Close();
+        }
+        Assert.True(bars > 0, "no progress bar was walked: the working screens were not built");
+        Assert.True(unnamed.Count == 0, "controls with no name:\n" + string.Join("\n", unnamed));
+
+        void Walk(string screen, AutomationPeer peer)
+        {
+            AutomationControlType type = peer.GetAutomationControlType();
+            if (type == AutomationControlType.ScrollBar) { return; }   // Windows names a scroll bar and its parts itself, from their type
+            if (type == AutomationControlType.ProgressBar) { bars++; }
+            if ((type == AutomationControlType.ProgressBar || peer.IsKeyboardFocusable()) && string.IsNullOrWhiteSpace(peer.GetName())) { unnamed.Add(screen + ": " + type); }
+            foreach (AutomationPeer child in peer.GetChildren() ?? []) { Walk(screen, child); }
+        }
+    });
+
     // where an element is in the window's client area
     private static Rect Box(SetupWindow w, FrameworkElement e) => e.TransformToAncestor(w).TransformBounds(new Rect(e.RenderSize));
 

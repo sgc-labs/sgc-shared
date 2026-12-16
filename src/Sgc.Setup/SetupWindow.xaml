@@ -53,7 +53,7 @@
                     </d:SaidByStatement>
                     <!-- while a job runs: the hairline bar and the step under it -->
                     <StackPanel x:Name="AWorking" Margin="0,8,0,0" Visibility="Collapsed">
-                        <ProgressBar x:Name="ABar" Style="{DynamicResource Brand.Style.ProgressBar}" Minimum="0" Maximum="100" />
+                        <ProgressBar x:Name="ABar" Style="{DynamicResource Brand.Style.ProgressBar}" Minimum="0" Maximum="100" AutomationProperties.Name="Progress" />
                         <TextBlock x:Name="AStep" Style="{DynamicResource Brand.Style.Text.Subtitle}" Margin="0,12,0,0" TextWrapping="Wrap" TextAlignment="Center" AutomationProperties.LiveSetting="Polite" />
                     </StackPanel>
                     <!-- on the last page when a choice under Options could not be saved: where to set it instead. The statement's name says it too -->
