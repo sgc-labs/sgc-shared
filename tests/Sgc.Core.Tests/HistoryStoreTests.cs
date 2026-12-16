@@ -566,6 +566,61 @@ public sealed class HistoryStoreTests : IDisposable
         Assert.Empty(h.Hours);
     }
 
+    [Theory]
+    [InlineData("\"NaN\"")]
+    [InlineData("\"Infinity\"")]
+    [InlineData("\"-Infinity\"")]
+    [InlineData("-1")]
+    public void ABadFigureInTheFileCostsItsOwnRowNotTheHistory(string bad)      // sgc-labs/sgc-shared#150
+    {
+        long m = HistoryStore.UnixMinute(_t0.ToUniversalTime());
+        Directory.CreateDirectory(_dir);
+        File.WriteAllText(_path, "{\"v\":2,\"lastClient\":0,\"days\":{\"2026-11-01\":[1,2,3,4,5,6,7],\"2026-11-02\":[" + bad + ",2,3,4,5,6,7]}," +
+            "\"minutes\":{\"" + m.ToString(Inv) + "\":[1,2,3,4],\"" + (m - 1).ToString(Inv) + "\":[1," + bad + ",3,4]}}");
+        HistoryStore h = NewStore();
+        h.Load();
+        Assert.Equal(["2026-11-01"], h.Days.Keys);
+        Assert.Equal([m], h.Minutes.Keys);
+        h.Save();
+        h.Save();                                            // the second save makes the first one the .bak
+        HistoryStore again = NewStore();
+        again.Load();
+        Assert.Equal(["2026-11-01"], again.Days.Keys);
+        Assert.Equal([m], again.Minutes.Keys);
+        Assert.Empty(_logged);
+    }
+
+    [Theory]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(double.NegativeInfinity)]
+    public void ABadFigureAddedIsIgnoredAndTheFileStillReads(double bad)
+    {
+        HistoryStore h = NewStore();
+        h.Add(10, 20, 30, 40, 1, 2, _t0, upSeconds: 5);
+        h.Add(bad, bad, bad, bad, 1, 2, _t0, upSeconds: bad);
+        h.AddProbe(_t0.ToUniversalTime().Ticks, bad);
+        Assert.Equal([10, 20, 30, 40, 1, 2, 5], h.Days[Today]);
+        h.Save();
+        HistoryStore again = NewStore();
+        again.Load();
+        Assert.Equal([10, 20, 30, 40, 1, 2, 5], again.Days[Today]);
+        Assert.Empty(_logged);
+    }
+
+    [Fact]
+    public void AFigureThatIsNotFiniteIsNeverWritten()        // whatever put it there, or a sum too large to hold
+    {
+        HistoryStore h = NewStore();
+        h.Add(double.MaxValue, 0, 0, 0, 0, 0, _t0);
+        h.Add(double.MaxValue, 0, 0, 0, 0, 0, _t0);
+        h.Days[Today][1] = double.NaN;
+        string json = h.ToJson();
+        Assert.DoesNotContain("NaN", json);
+        Assert.DoesNotContain("Infinity", json);
+        using var doc = System.Text.Json.JsonDocument.Parse(json);
+    }
+
     [Fact]
     public void AFiveMinuteBucketWithOnlyUnknownReadingsShowsNothingNotZero()
     {

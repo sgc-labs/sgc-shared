@@ -132,6 +132,7 @@ public sealed partial class HistoryStore
     /// </summary>
     public void Add(double pcDown, double pcUp, double serviceIn, double serviceOut, int clients, int peers, DateTime? at = null, double upSeconds = 0)
     {
+        pcDown = Figure(pcDown); pcUp = Figure(pcUp); serviceIn = Figure(serviceIn); serviceOut = Figure(serviceOut); upSeconds = Figure(upSeconds);
         DateTime when = at ?? _now();
         DateTime utc = when.ToUniversalTime();
         long m = UnixMinute(utc);
@@ -150,11 +151,11 @@ public sealed partial class HistoryStore
 
     /// <summary>
     /// Ports Add-HistoryProbe: one latency probe (UTC ticks; milliseconds, or -1 unanswered).
-    /// -2 or less means not measured and is not counted.
+    /// -2 or less, NaN and infinity mean not measured and are not counted.
     /// </summary>
     public void AddProbe(long utcTicks, double ms)
     {
-        if (ms <= -2) { return; }
+        if (ms <= -2 || !double.IsFinite(ms)) { return; }
         var utc = new DateTime(utcTicks, DateTimeKind.Utc);
         long m = UnixMinute(utc);
         if (!Minutes.TryGetValue(m, out double[]? b)) { b = new double[MinuteSlots]; Minutes[m] = b; }
@@ -370,6 +371,7 @@ public sealed partial class HistoryStore
                 var d = new double[count >= 10 ? 10 : 7];     // 7: uptime, empty in older files; 8-10: probes
                 int n = count >= 10 ? 10 : count >= 7 ? 7 : 6;
                 for (int i = 0; i < n; i++) { d[i] = PsJson.ToPsDouble(a[i]); }
+                if (!d.All(IsFigure)) { continue; }      // a damaged day is dropped (sgc-labs/sgc-shared#150)
                 days[p.Name] = d;
             }
         }
@@ -385,6 +387,7 @@ public sealed partial class HistoryStore
                 var b = new double[MinuteSlots];
                 int n = count >= 14 ? 14 : count >= 10 ? 10 : 4;   // bytes only; with clients and peers; with probes
                 for (int i = 0; i < n; i++) { b[i] = PsJson.ToPsDouble(a[i]); }
+                if (!b.All(IsFigure)) { continue; }
                 mins[k] = b;
             }
         }
@@ -400,7 +403,7 @@ public sealed partial class HistoryStore
                 if (count < 4) { continue; }
                 var b = new double[HourSlots];
                 for (int i = 0; i < Math.Min(count, HourSlots); i++) { b[i] = PsJson.ToPsDouble(a[i]); }
-                if (b.Any(x => !double.IsFinite(x) || x < 0)) { continue; }     // a damaged hour is dropped, not made into a figure
+                if (!b.All(IsFigure)) { continue; }     // a damaged hour is dropped, not made into a figure
                 hours[k] = b;
             }
         }
@@ -590,7 +593,13 @@ public sealed partial class HistoryStore
     [GeneratedRegex(@"\A[0-9]{4}-[0-9]{2}-[0-9]{2}\z", RegexOptions.CultureInvariant)]
     private static partial Regex DayKey();
 
-    private static string F(double value, string format) => FrameworkNumber.Format(value, format, Inv);
+    /// <summary>A figure the history can hold: a finite number, not below zero.</summary>
+    private static bool IsFigure(double x) => double.IsFinite(x) && x >= 0;
+
+    private static double Figure(double x) => IsFigure(x) ? x : 0;
+
+    // NaN and Infinity are not JSON, and a file holding one can't be read back: 0 is written in their place
+    private static string F(double value, string format) => FrameworkNumber.Format(double.IsFinite(value) ? value : 0, format, Inv);
 
     private double[] DayOfLength(string key, int length)
     {
