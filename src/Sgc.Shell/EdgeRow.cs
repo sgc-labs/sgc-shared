@@ -35,6 +35,11 @@ public sealed class EdgeRow : Panel
         set => SetValue(GapProperty, value);
     }
 
+    /// <summary>Put the rest below the first child though they would fit: <see cref="EdgeRowList"/> sets it so its rows match.</summary>
+    internal static readonly DependencyProperty StackedProperty =
+        DependencyProperty.Register("Stacked", typeof(bool), typeof(EdgeRow),
+            new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsArrange));
+
     private bool _stacked;
     private List<List<UIElement>> _lines = [];
 
@@ -51,7 +56,7 @@ public sealed class EdgeRow : Panel
         UIElement[] rest = [.. shown.Skip(1)];
         double gap = Gap;
         double across = first.DesiredSize.Width + rest.Sum(c => gap + c.DesiredSize.Width);
-        _stacked = !double.IsInfinity(availableSize.Width) && across > availableSize.Width + 0.01 && rest.Length > 0;
+        _stacked = !double.IsInfinity(availableSize.Width) && rest.Length > 0 && ((bool)GetValue(StackedProperty) || across > availableSize.Width + 0.01);
         if (!_stacked)
         {
             _lines = [[.. shown]];

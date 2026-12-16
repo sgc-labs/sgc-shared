@@ -23,6 +23,21 @@ public sealed class EdgeRowTests
     }
 
     [Fact]
+    public void InAListOfRowsOneThatDoesNotFitPutsEveryRowOnTwoLinesAndTheyGoBackWhenThereIsRoom() => Sta.Run(() =>
+    {
+        EdgeRow fits = new() { Gap = 10, Children = { Piece(100), Piece(80) } };
+        EdgeRow wide = new() { Gap = 10, Children = { Piece(200), Piece(180) } };
+        EdgeRowList list = new() { Children = { fits, wide } };
+        foreach ((double width, double row) in new[] { (500.0, 20.0), (300.0, 50.0), (500.0, 20.0) })
+        {
+            list.Measure(new Size(width, double.PositiveInfinity));
+            list.Arrange(new Rect(0, 0, width, list.DesiredSize.Height));
+            Assert.Equal(row, fits.DesiredSize.Height);
+            Assert.Equal(row, wide.DesiredSize.Height);
+        }
+    });
+
+    [Fact]
     public void TheEdgeRowKeepsOneLineWhileEverythingFitsWithTheFirstAtTheStartAndTheRestAtTheEnd() => Sta.Run(() =>
     {
         Border a = Piece(100), b = Piece(80), c = Piece(60);
