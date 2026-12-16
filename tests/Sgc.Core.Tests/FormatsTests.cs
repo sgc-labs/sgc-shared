@@ -26,8 +26,10 @@ public sealed class FormatsTests : IDisposable
     [Theory]
     [InlineData(0, "0 clients")]
     [InlineData(2, "2 clients")]
-    [InlineData(1234, "1234 clients")]
-    public void FormatCountPluralHasNoGrouping(int n, string expected) => Assert.Equal(expected, Formats.FormatCount(n, "client", "clients"));
+    [InlineData(999, "999 clients")]
+    [InlineData(1000, "1,000 clients")]
+    [InlineData(1234567, "1,234,567 clients")]
+    public void FormatCountPluralGroupsThousands(int n, string expected) => Assert.Equal(expected, Formats.FormatCount(n, "client", "clients"));
 
     [Fact]
     public void ConvertRateOneMegabyteASecondIs8Mbps() => Assert.Equal(8, Formats.ConvertRate(1e6, "Mbps"));

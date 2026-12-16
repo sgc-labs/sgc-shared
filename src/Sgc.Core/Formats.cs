@@ -72,12 +72,12 @@ public static class Formats
         return string.Format(culture, "{0} min", (long)Math.Ceiling(seconds / 60.0));
     }
 
-    /// <summary>Ports Format-Count: '? clients' when not known (below zero), '1 client', 'n clients'.</summary>
+    /// <summary>Ports Format-Count: '? clients' when not known (below zero), '1 client', 'n clients', with a thousands separator from 1,000 up (which the PowerShell had not).</summary>
     public static string FormatCount(int n, string one, string many)
     {
         if (n < 0) { return "? " + many; }
         if (n == 1) { return "1 " + one; }
-        return string.Format(CultureInfo.CurrentCulture, "{0} {1}", n, many);
+        return string.Format(CultureInfo.CurrentCulture, "{0:N0} {1}", n, many);
     }
 
     /// <summary>Ports Format-Scale: a graph's ceiling, with fewer decimals the larger it is; tiny ones keep up to five.</summary>
