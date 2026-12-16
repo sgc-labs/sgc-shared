@@ -23,7 +23,7 @@ After building, run an iterative quality loop (max 4 passes):
    app: its URL, or for a desktop app its process ID and window title.
 3. If `strict-reviewer` returns `FAIL`, fix every item in its prioritised list,
    re-run the checks, and re-score with a new fresh reviewer.
-   - A fix that would change behaviour the owner chose, or touch anything outside
+   - A fix that would change behaviour set by a product decision, or touch anything outside
      the project (services, ACLs, other folders), is reported, not applied.
 4. Stop when all categories score 9 or higher, or after 4 passes, and print a
    summary table of scores per iteration:

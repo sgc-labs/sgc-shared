@@ -10,7 +10,7 @@ Run the pre-release gate for `$ARGUMENTS` on this repository, exactly as `AGENTS
 3. **Audit.** Check `agy usage` first, and say so if the cycles left will not fit this week. Then run the release audit, adding nothing to the prompt:
    `pwsh -NoProfile -File <sgc-shared>/tools/Invoke-AgyAudit.ps1 -Repo . -Release`
 4. **Fix and audit again.** Check every finding against the code. Fix every `BLOCKER` and `MAJOR`, run the full check, commit, and audit again. The runner allows at most three release audits per release.
-   - When findings are still open after that, or a finding is disputed, stop. Put both sides to the Product Owner. Their sign-off goes in `<report>.approved.md`, in their words, written only from what they said.
+   - When findings are still open after that, or a finding is disputed, stop and put both sides to the Product Owner. The Product Owner's sign-off goes in `<report>.approved.md`, recorded word for word as given and written from nothing else.
    - The gate reads that file line by line. Beside their words it must hold these, each on a line of its own that starts at the left margin, outside any code block or HTML comment:
      - `Report SHA-256: <the report file's SHA-256>`, once (`(Get-FileHash -LiteralPath <report>.md).Hash` gives it);
      - `Signed off: MAJOR <number>` (or `BLOCKER <number>`) for each finding they accept, by the severity and number the report heads it with.
