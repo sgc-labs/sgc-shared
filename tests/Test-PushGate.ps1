@@ -201,7 +201,7 @@ try {
     # sgc-shared#32: check.ps1 itself, on a stand-in repository with a one-test project and neither app: the steps for the apps it has not say SKIP, are not counted, and the exit code
     # is the number of real failures. It takes its own lock name (SGC_CHECK_LOCK_NAME) so it does not wait for the check that is running this test.
     Write-Host 'check.ps1 on a stand-in repository with neither Chappa''ai nor Puddle Jumper (sgc-shared#32)'
-    $stand = Join-Path $tmp 'stand'
+    $stand = Join-Path $tmp 'stand-in o''check'   # an apostrophe in the path of the checkout is only a letter (sgc-shared#144)
     New-Item -ItemType Directory -Force -Path (Join-Path $stand 'tests'), (Join-Path $stand 'T') | Out-Null
     foreach ($f in 'check.ps1', 'Sgc-CheckGate.ps1', 'Run-Hidden.ps1') { Copy-Item -LiteralPath (Join-Path $PSScriptRoot $f) -Destination (Join-Path $stand "tests\$f") }
     # the test tools' versions follow a test project of this repository (the library's Sgc.Core.Tests, or an app's own), so a Dependabot bump (#31) reaches this stand-in too;
@@ -225,11 +225,12 @@ try {
     [void](& $dotnetExe sln (Join-Path $stand 'Stand.sln') add (Join-Path $stand 'T\T.csproj') 2>&1)
     [IO.File]::WriteAllText((Join-Path $stand 'T\OneTest.cs'), "public class OneTest { [Fact] public void Passes() => Assert.True(true); }`n")
     [IO.File]::WriteAllText((Join-Path $stand '.gitignore'), "bin/`nobj/`n")
+    foreach ($f in 'Lifecycle', 'AuditSignOff') { [IO.File]::WriteAllText((Join-Path $stand "tests\$f.Tests.ps1"), "Describe 'stand-in' { It 'passes' { if (1 -ne 1) { throw 'no' } } }`n") }
     [void](Invoke-G $stand @('init', '-q', '-b', 'main'))
     foreach ($kv in @(@('user.name', 'Test'), @('user.email', 'gate-test'), @('commit.gpgsign', 'false'), @('core.autocrlf', 'false'))) { [void](Invoke-G $stand @('config', $kv[0], $kv[1])) }
     [void](Invoke-G $stand @('add', '-A')); [void](Invoke-G $stand @('commit', '-q', '-m', 'stand-in'))
     $standHead = @(Invoke-G $stand @('rev-parse', 'HEAD'))[0].Trim()
-    $runCheck = {
+    $runCheck = {   # (the repository's two Pester steps are in it as files with one test each)
         $env:SGC_CHECK_LOCK_NAME = 'Local\SgcLabsFullCheckTest-' + [guid]::NewGuid().ToString('N')
         # started from a folder that is not the repository (sgc-shared#27): relative paths must still be the repository's
         $savedDir = [Environment]::CurrentDirectory
@@ -248,6 +249,7 @@ try {
     Assert (@($r.Out | Where-Object { $_ -match '^SKIP  the shared files: no tools\\Sync-Shared\.ps1' }).Count -eq 1 -and @($r.Out | Where-Object { $_ -match '^SKIP  the personal-data check: no tools\\Test-PersonalData\.ps1' }).Count -eq 1) 'and so do the shared-files and personal-data steps when their scripts are not there (sgc-shared#27)'
     Assert (@($r.Out | Where-Object { $_ -match '^PASS  Release build with warnings as errors' }).Count -eq 1) 'the Release build with warnings as errors runs and passes (sgc-shared#27)'
     Assert (@($r.Out | Where-Object { $_ -match '^FAIL' }).Count -eq 0 -and @($r.Out | Where-Object { $_ -match '^PASS' }).Count -ge 1) 'and nothing says FAIL'
+    foreach ($f in 'Lifecycle', 'AuditSignOff') { Assert (@($r.Out | Where-Object { $_ -match "^PASS  $f\.Tests\.ps1: 1 passed, 0 failed" }).Count -eq 1) "$f.Tests.ps1 runs from a checkout with an apostrophe in its path (sgc-shared#144)" }
     Assert (Test-Path -LiteralPath $standStamp) 'and the pass stamp is written'
     if ($r.Code -ne 0 -or -not (Test-Path -LiteralPath $standStamp)) { $r.Out | Select-Object -First 25 | ForEach-Object { Write-Host "      $_" } }
     [IO.File]::WriteAllText((Join-Path $stand 'T\OneTest.cs'), "public class OneTest { [Fact] public void Passes() => Assert.True(true); [Fact] public void Breaks() => Assert.True(false); }`n")

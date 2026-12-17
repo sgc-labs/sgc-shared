@@ -228,9 +228,18 @@ if (Test-Path -LiteralPath (Join-Path $repo 'tests\Test-AuditAttestation.ps1')) 
     $counts += "`nTest-AuditAttestation.ps1: $last"
     foreach ($l in @($o | ForEach-Object { [string]$_ } | Where-Object { $_ -match '^\s*FAIL\s' } | Select-Object -First 20)) { '      ' + $l.Trim() }
 }
+# One Pester file in its own Windows PowerShell; the exit code is the number of failures. The file's path reaches the script block as an argument, through the
+# child's environment, and is never pasted into the command's text: an apostrophe in the path of the checkout is then only a letter (sgc-labs/sgc-shared#144).
+function Invoke-PesterFile([string]$File, [string]$Label) {
+    $savedArgs = $env:SGC_PESTER_FILE, $env:SGC_PESTER_LABEL
+    $env:SGC_PESTER_FILE = $File; $env:SGC_PESTER_LABEL = $Label
+    $command = '& { param($File, $Label) Import-Module Pester -MaximumVersion 4.99 -ErrorAction Stop; $r = Invoke-Pester -Script $File -PassThru; ''{0}: {1} passed, {2} failed'' -f $Label, $r.PassedCount, $r.FailedCount; exit $r.FailedCount } $env:SGC_PESTER_FILE $env:SGC_PESTER_LABEL'
+    try { & (Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe') -NoProfile -ExecutionPolicy Bypass -Command $command 2>&1 | ForEach-Object { [string]$_ } }
+    finally { $env:SGC_PESTER_FILE, $env:SGC_PESTER_LABEL = $savedArgs }
+}
 if (Test-Path -LiteralPath (Join-Path $repo 'tests\Lifecycle.Tests.ps1')) {   # the installer lifecycle record and the gate's check of it (sgc-labs/sgc-shared#69)
     $lifeTests = Join-Path $repo 'tests\Lifecycle.Tests.ps1'
-    $o = @(& (Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe') -NoProfile -ExecutionPolicy Bypass -Command "Import-Module Pester -MaximumVersion 4.99 -ErrorAction Stop; `$r = Invoke-Pester -Script '$lifeTests' -PassThru; 'Lifecycle: {0} passed, {1} failed' -f `$r.PassedCount, `$r.FailedCount; exit `$r.FailedCount" 2>&1 | ForEach-Object { [string]$_ })
+    $o = @(Invoke-PesterFile $lifeTests 'Lifecycle')
     $last = ($o | Where-Object { $_ -match '^Lifecycle: \d+ passed, \d+ failed' } | Select-Object -Last 1)
     if (-not $last) { $last = 'did not run: ' + (($o | Select-Object -Last 3) -join ' ') }
     Say ($LASTEXITCODE -eq 0 -and $last -match ', 0 failed') "Lifecycle.Tests.ps1: $($last -replace '^Lifecycle: ', '')"
@@ -239,7 +248,7 @@ if (Test-Path -LiteralPath (Join-Path $repo 'tests\Lifecycle.Tests.ps1')) {   # 
 }
 if (Test-Path -LiteralPath (Join-Path $repo 'tests\AuditSignOff.Tests.ps1')) {   # a sign-off covers only the findings it names (sgc-labs/sgc-shared#105)
     $signTests = Join-Path $repo 'tests\AuditSignOff.Tests.ps1'
-    $o = @(& (Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe') -NoProfile -ExecutionPolicy Bypass -Command "Import-Module Pester -MaximumVersion 4.99 -ErrorAction Stop; `$r = Invoke-Pester -Script '$signTests' -PassThru; 'SignOff: {0} passed, {1} failed' -f `$r.PassedCount, `$r.FailedCount; exit `$r.FailedCount" 2>&1 | ForEach-Object { [string]$_ })
+    $o = @(Invoke-PesterFile $signTests 'SignOff')
     $last = ($o | Where-Object { $_ -match '^SignOff: \d+ passed, \d+ failed' } | Select-Object -Last 1)
     if (-not $last) { $last = 'did not run: ' + (($o | Select-Object -Last 3) -join ' ') }
     Say ($LASTEXITCODE -eq 0 -and $last -match ', 0 failed') "AuditSignOff.Tests.ps1: $($last -replace '^SignOff: ', '')"
