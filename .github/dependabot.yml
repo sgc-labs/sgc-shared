@@ -9,22 +9,17 @@ updates:
     groups:
       actions:
         patterns: ["*"]
-  # the .NET projects' packages (issue sgc-labs/Chappaai#40), grouped so related updates arrive together
+  # the .NET projects' packages. The test tools are grouped so related updates arrive together, and Build merges their minor and patch updates
+  # by itself (merge-test-tools), so a new version is proposed only a week after it was published; security updates do not wait
   - package-ecosystem: "nuget"
     directory: "/"
     schedule:
       interval: "monthly"
+    cooldown:
+      default-days: 7
     groups:
       test-tools:
         patterns: ["xunit*", "Microsoft.NET.Test.Sdk", "coverlet*"]
-      app-libraries:
-        patterns: ["WPF-UI", "H.NotifyIcon*", "Microsoft.Diagnostics.Tracing.TraceEvent", "Velopack*", "vpk"]
-    ignore:
-      # the apps target .NET 11: a major version of a .NET package is the next .NET's (System.Management 12 is a .NET 12 package), taken when the apps move
-      - dependency-name: "System.*"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "Microsoft.Extensions.*"
-        update-types: ["version-update:semver-major"]
   # the Claude API tools' pinned Python packages (tools/claude/requirements.txt, #12); a change only there starts no Windows build (Build's paths-ignore),
   # so test such a pull request locally with tools/claude/test_cachediag.py, and in the same pull request change the versions (and the licence, if it changed)
   # in THIRD-PARTY-NOTICES.md, before merging it
