@@ -1,8 +1,10 @@
 # The server-side half of the pre-release gate (AGENTS.md section 7; sgc-labs/sgc-shared#79).
 # A repository ruleset on release tags ("release tags: only on an audited commit") requires a passing `audit` check from GitHub Actions on the tagged
-# commit. This workflow is the only thing that makes that check. It runs only on a push to a branch named attest/<audited commit>-<verdict>, which
+# commit. In this repository only this workflow makes that check. It runs only on a push to a branch named attest/<audited commit>-<verdict>, which
 # tools/Start-ReleaseAttestation.ps1 makes after the local gate (tools/Test-ReleaseGate.ps1) has passed on the developer's PC: it is never run by a push
 # to main or by a pull request, so an ordinary commit has no `audit` check and cannot be tagged.
+# Its limit: anyone who may push to this repository can make such a branch by hand, and so this check, without the local gate having passed. It catches
+# mistakes; it is no proof against somebody with push rights, unless a repository rule also limits who may make attest/** branches.
 # Why a push and not a hand-started run (workflow_dispatch): tried on a throwaway repository, a workflow_dispatch check was not accepted by the
 # tag rule ("Required status check "audit" is expected"), while the same job started by a push was; the check belongs to the commit the push names.
 # It cannot see the audit (the records stay on the PC, on purpose). It re-checks what the repository can show: the commit is the one pushed, the audited

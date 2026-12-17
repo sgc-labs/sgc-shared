@@ -7,9 +7,9 @@ The server-side half of the pre-release gate (AGENTS.md section 7): the check th
 
 .DESCRIPTION
 The release audit and the installer test stay on the developer's PC (their records are git-ignored on purpose). The local gate,
-tools/Test-ReleaseGate.ps1, decides whether they pass; tools/Start-ReleaseAttestation.ps1 runs it and, only when it passes, starts the
-Audit workflow with three inputs: the commit, the commit the release audit covered, and the verdict. This script is what the workflow
-runs. It cannot read the audit, so it checks only what a repository can show:
+tools/Test-ReleaseGate.ps1, decides whether they pass; tools/Start-ReleaseAttestation.ps1 runs it and, only when it passes, pushes a
+branch named attest/<the commit the release audit covered>-<verdict> at the commit, which starts the Audit workflow. This script is what
+the workflow runs. It cannot read the audit, so it checks only what a repository can show:
 
   - both commits are full, lower-case commit ids, and the first is the commit this run checked out (so a run for one commit is never
     taken for another);
@@ -21,8 +21,8 @@ runs. It cannot read the audit, so it checks only what a repository can show:
 
 GitHub's tag rule (ruleset "release tags: only on an audited commit") then refuses any v* tag, and any published release, on a commit
 without a passing `audit` check from GitHub Actions. This script does not replace the local gate: it is the lock on the door the local
-gate is the key to. Someone with administrator rights can still dispatch the workflow by hand or change the rule; both are deliberate,
-visible acts, and AGENTS.md section 7 forbids them.
+gate is the key to. Anyone who may push to the repository can still make an attest/ branch by hand, and an administrator can change the
+rule; both are deliberate, visible acts, and AGENTS.md section 7 forbids them.
 
 Windows PowerShell 5.1 and PowerShell 7 (the runner's). Exit code: 0 passes, 1 refused.
 

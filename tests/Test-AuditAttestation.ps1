@@ -263,6 +263,17 @@ try {
         $r = Invoke-Start $sh (Join-Path $tmp 'nowhere') @('-NoWait')
         Assert ($r.Code -ne 0) "$($sh.Name): a folder that is not a repository is refused"
     }
+
+    # what starts the workflow, and that the two texts about it say the same (sgc-labs/sgc-shared#130)
+    Write-Host 'What the Audit workflow and the server check say about themselves'
+    $audit = ([IO.File]::ReadAllText((Join-Path $root '.github\workflows\audit.yml'))) -replace "`r`n", "`n"
+    $on = [regex]::Match($audit, '(?ms)^on:\n(.*?)^\S').Groups[1].Value -replace '(?m)^\s*#.*\n', ''
+    Assert ($on -match "^  push:\n    branches:\n      - 'attest/\*\*'\s*$") 'the Audit workflow starts only on a push to an attest/ branch'
+    $serverText = ([IO.File]::ReadAllText((Join-Path $toolsDir 'Test-AuditAttestation.ps1'))) -replace '\s+', ' '
+    $auditText = $audit -replace '\n# ', ' ' -replace '\s+', ' '
+    Assert ($serverText -notmatch 'dispatch|three inputs') 'the server check does not say the workflow can be started by hand or with inputs'
+    Assert ($auditText -notmatch 'the only thing that makes') 'the workflow does not claim that nothing else can make its check'
+    Assert ($auditText -match 'anyone who may push to this repository can make such a branch' -and $serverText -match 'Anyone who may push to the repository can still make an attest/ branch') 'both say that anyone with push rights can make an attest/ branch'
 } finally {
     Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
 }
