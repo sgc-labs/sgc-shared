@@ -703,6 +703,75 @@ try {
     $r = Invoke-RulesGate @('-StagedBump')
     Assert ($r.Code -eq 1 -and $r.Out -match 'REFUSED') "deleting the rules from the work tree does not switch the commit hook's check off: $($r.Out)"
 
+    # the commit hook itself, run by git: it puts every commit of a repository with release rules to the gate, so nothing git
+    # shows as binary, no encoding and no file missing from the work tree lets a bump past it
+    $preCommit = Join-Path $root '.githooks\pre-commit'
+    if (Test-Path -LiteralPath $preCommit) {
+        $pc = Join-Path $tmp 'precommit'
+        New-Item -ItemType Directory -Force -Path (Join-Path $pc 'docs\audit'), (Join-Path $pc 'tools') | Out-Null
+        [void](Invoke-G $pc @('init', '-q', '-b', 'main'))
+        foreach ($kv in @(@('user.name', 'Test'), @('user.email', 'gate-test'), @('commit.gpgsign', 'false'), @('core.hooksPath', '.git/hooks'), @('core.autocrlf', 'false'))) { [void](Invoke-G $pc @('config', $kv[0], $kv[1])) }
+        New-Item -ItemType Directory -Force -Path (Join-Path $pc '.git\hooks') | Out-Null
+        Copy-Item -LiteralPath $preCommit -Destination (Join-Path $pc '.git\hooks\pre-commit')
+        foreach ($t in @('Test-ReleaseGate.ps1', 'SgcAudit.psm1', 'SgcLifecycle.psm1', 'Test-PersonalData.ps1')) { Copy-Item -LiteralPath (Join-Path (Split-Path -Parent $gateSrc) $t) -Destination (Join-Path $pc "tools\$t") }
+        $pcProps = Join-Path $pc 'Directory.Build.props'; $pcWide = Join-Path $pc 'Version.props'; $pcRules = Join-Path $pc 'docs\audit\release-gate.json'
+        [IO.File]::WriteAllText($pcRules, '{ "versionFiles": ["Directory.Build.props", "Version.props", "VERSION", "Multi.props"], "versionLine": "^\\s*(<Version(Prefix|Suffix)?>[^<]*</Version(Prefix|Suffix)?>|[0-9]+\\.[0-9]+\\.[0-9]+)\\s*$", "installer": false }')
+        $pcMulti = Join-Path $pc 'Multi.props'
+        $multiText = { param($v) "<Project>`n  <PropertyGroup>`n    <Version>`n      $v-beta.1`n    </Version>`n  </PropertyGroup>`n</Project>`n" }   # a version element over three lines
+        [IO.File]::WriteAllText($pcMulti, (& $multiText '0.9.0'))
+        $bom = New-Object Text.UTF8Encoding $true
+        [IO.File]::WriteAllText((Join-Path $pc 'VERSION'), "0.9.0`n", $bom)   # a byte order mark before the number
+        [IO.File]::WriteAllText($pcProps, (& $propsText '0.9.0'))
+        [IO.File]::WriteAllText($pcWide, (& $propsText '0.9.0'), [Text.Encoding]::Unicode)   # UTF-16, as some editors save it
+        [IO.File]::WriteAllText((Join-Path $pc 'notes.md'), "notes`n"); [IO.File]::WriteAllText((Join-Path $pc '.gitignore'), "/docs/audit/reports/`n")
+        [void](Invoke-G $pc @('add', '-A')); $o = Invoke-G $pc @('commit', '-q', '-m', 'feat: the app')
+        $pc1 = @(Invoke-G $pc @('rev-parse', 'HEAD'))[0].Trim()
+        Assert ($script:GitCode -eq 0 -and $pc1 -match '^[0-9a-f]{40}$') "the first commit of a repository goes through the commit hook: $($o -join ' ')"
+        $attributes = Join-Path $pc '.git\info\attributes'
+        # one commit through the hook; $true when git made it. The repository is put back as it was after.
+        function Test-HookCommit([scriptblock]$Change) {
+            & $Change
+            $o = Invoke-G $pc @('commit', '-q', '-m', 'chore: a change')
+            $made = (@(Invoke-G $pc @('rev-parse', 'HEAD'))[0].Trim() -ne $pc1)
+            [void](Invoke-G $pc @('reset', '-q', '--hard', $pc1))
+            Remove-Item -LiteralPath $attributes -ErrorAction SilentlyContinue
+            $script:HookOut = $o -join ' '
+            return $made
+        }
+        Assert (Test-HookCommit { [IO.File]::WriteAllText((Join-Path $pc 'notes.md'), "more notes`n"); [void](Invoke-G $pc @('add', '-A')) }) "an ordinary commit goes through: $script:HookOut"
+        Assert (-not (Test-HookCommit { [IO.File]::WriteAllText($pcProps, (& $propsText '0.9.1')); [void](Invoke-G $pc @('add', '-A')) })) "a bump of a commit that was not audited is refused: $script:HookOut"
+        $hidden = [ordered]@{
+            'a version file git is told not to diff'  = { New-Item -ItemType Directory -Force -Path (Split-Path -Parent $attributes) | Out-Null; [IO.File]::WriteAllText($attributes, "*.props -diff`n"); [IO.File]::WriteAllText($pcProps, (& $propsText '0.9.1')); [void](Invoke-G $pc @('add', '-A')) }
+            'a version file in UTF-16'                 = { [IO.File]::WriteAllText($pcWide, (& $propsText '0.9.1'), [Text.Encoding]::Unicode); [void](Invoke-G $pc @('add', '-A')) }
+            'the rules gone from the work tree'        = { Remove-Item -LiteralPath $pcRules; [IO.File]::WriteAllText($pcProps, (& $propsText '0.9.1')); [void](Invoke-G $pc @('add', 'Directory.Build.props')) }
+            'the rules removed in the same commit'     = { [void](Invoke-G $pc @('rm', '-q', 'docs/audit/release-gate.json')); [IO.File]::WriteAllText($pcProps, (& $propsText '0.9.1')); [void](Invoke-G $pc @('add', 'Directory.Build.props')) }
+            'a version line without the word version, after a byte order mark' = { [IO.File]::WriteAllText((Join-Path $pc 'VERSION'), "0.9.1`n", $bom); [void](Invoke-G $pc @('add', '-A')) }
+            'a UTF-16 version file git is told is text' = { New-Item -ItemType Directory -Force -Path (Split-Path -Parent $attributes) | Out-Null; [IO.File]::WriteAllText($attributes, "*.props diff`n"); [IO.File]::WriteAllText($pcWide, (& $propsText '0.9.1'), [Text.Encoding]::Unicode); [void](Invoke-G $pc @('add', '-A')) }
+            'the rules removed on their own'           = { [void](Invoke-G $pc @('rm', '-q', 'docs/audit/release-gate.json')) }
+            'a version file dropped from the rules'    = { [IO.File]::WriteAllText($pcRules, '{ "versionFiles": ["Directory.Build.props", "Version.props", "VERSION"], "versionLine": "^\\s*(<Version(Prefix|Suffix)?>[^<]*</Version(Prefix|Suffix)?>|[0-9]+\\.[0-9]+\\.[0-9]+)\\s*$", "installer": false }'); [void](Invoke-G $pc @('add', '-A')) }
+            'versionLine changed in the rules'         = { [IO.File]::WriteAllText($pcRules, '{ "versionFiles": ["Directory.Build.props", "Version.props", "VERSION", "Multi.props"], "versionLine": "^x$", "installer": false }'); [void](Invoke-G $pc @('add', '-A')) }
+            'a version element over several lines'     = { [IO.File]::WriteAllText($pcMulti, (& $multiText '0.9.1')); [void](Invoke-G $pc @('add', '-A')) }
+        }
+        foreach ($k in $hidden.Keys) { Assert ((-not (Test-HookCommit $hidden[$k])) -and $script:HookOut -match 'Release gate: REFUSED') "the commit hook still refuses a bump: $k $script:HookOut" }
+        Assert ((-not (Test-HookCommit { [IO.File]::WriteAllText($pcRules, '{ "versionFiles": [] }'); [void](Invoke-G $pc @('add', '-A')) })) -and $script:HookOut -match 'names no versionFiles') "a commit that breaks the rules is refused: $script:HookOut"
+        Assert ((-not (Test-HookCommit { [IO.File]::WriteAllText($pcRules, '{ "versionFiles": ["VERSION"], "versionLine": "[" }'); [void](Invoke-G $pc @('add', '-A')) })) -and $script:HookOut -match 'not a valid pattern') "a commit whose versionLine is not a pattern is refused: $script:HookOut"
+        Assert (Test-HookCommit { [IO.File]::WriteAllText($pcMulti, "<Project>`n  <PropertyGroup>`n    <Version>`n      0.9.0-beta.1`n    </Version>`n    <Nullable>enable</Nullable>`n  </PropertyGroup>`n</Project>`n"); [void](Invoke-G $pc @('add', '-A')) }) "an edit beside a version element over several lines goes through: $script:HookOut"
+        # rules broken in HEAD (made without the hook): the commit that mends them goes through, and is read by its own rules
+        [IO.File]::WriteAllText($pcRules, '{ not json'); [void](Invoke-G $pc @('add', '-A')); [void](Invoke-G $pc @('-c', 'core.hooksPath=no-hooks', 'commit', '-q', '-m', 'chore: broken rules'))
+        $pcBroken = @(Invoke-G $pc @('rev-parse', 'HEAD'))[0].Trim()
+        [void](Invoke-G $pc @('checkout', '-q', $pc1, '--', 'docs/audit/release-gate.json'))
+        [IO.File]::WriteAllText($pcProps, (& $propsText '0.9.1')); [void](Invoke-G $pc @('add', 'Directory.Build.props'))
+        $o = Invoke-G $pc @('commit', '-q', '-m', 'fix: mend the rules and bump')
+        Assert (@(Invoke-G $pc @('rev-parse', 'HEAD'))[0].Trim() -eq $pcBroken -and ($o -join ' ') -match 'Release gate: REFUSED') "the commit that mends broken rules may not bump a version too: $($o -join ' ')"
+        [void](Invoke-G $pc @('checkout', '-q', $pcBroken, '--', 'Directory.Build.props'))
+        $o = Invoke-G $pc @('commit', '-q', '-m', 'fix: mend the rules')
+        Assert ($pcBroken -ne $pc1 -and @(Invoke-G $pc @('rev-parse', 'HEAD'))[0].Trim() -ne $pcBroken) "with broken rules in HEAD, the commit that mends them goes through: $($o -join ' ')"
+        [void](Invoke-G $pc @('reset', '-q', '--hard', $pc1))
+        Assert ((-not (Test-HookCommit { Remove-Item -LiteralPath (Join-Path $pc 'tools\Test-ReleaseGate.ps1'); [IO.File]::WriteAllText((Join-Path $pc 'notes.md'), "more notes`n"); [void](Invoke-G $pc @('add', 'notes.md')) })) -and $script:HookOut -match 'is missing') "with the gate script missing, a repository with release rules commits nothing: $script:HookOut"
+    } else {
+        Assert $false 'the commit hook .githooks\pre-commit is there to be tested'
+    }
+
     function Invoke-Hook([hashtable]$call) {
         $json = [regex]::Replace(($call | ConvertTo-Json -Depth 5 -Compress), '[^\x00-\x7F]', { param($m) '\u{0:x4}' -f [int][char]$m.Value })   # a pipe from 5.1 is ASCII
         $o = @($json | & $ps51 -NoProfile -ExecutionPolicy Bypass -File $hookSrc 2>&1 | ForEach-Object { [string]$_ })

@@ -40,6 +40,10 @@ docs/audit/release-gate.json, read as it is in the commit (with -StagedBump, in 
   { "versionFiles": ["Directory.Build.props"], "versionLine": "<regex that matches a whole version line, ^ to $>",
     "installer": true, "installerWindows": ["10", "11"] }
 A line that only mentions a version element still counts as a bump (-StagedBump); it does not count as only a version line.
+-StagedBump also compares the version lines and whole version elements of each version file as stored in HEAD and in the index,
+whatever its encoding or git's attributes. A commit that removes the rules, drops a version file from them or changes versionLine
+is gated like a bump, and one whose rules are broken (versionLine not a valid pattern included) is refused. When HEAD's rules are
+broken, a commit that mends them is read by its own, and counts as a bump if it touches a version file.
 
 Called by .githooks/pre-commit (-StagedBump), .githooks/pre-push (tags) and the Claude Code hook
 (tools/Test-ReleaseHook.ps1). Windows PowerShell 5.1 and PowerShell 7.
@@ -112,6 +116,40 @@ function Get-BinaryChanges([string[]]$DiffArgs) {
     return $result
 }
 
+# A file as git holds it (HEAD:<path>, :<path> for the index), read as bytes and decoded by its byte order mark (UTF-8 when it has
+# none); $null when there is no such file. Whatever git's attributes, filters or the console's code page say.
+function Get-GitText([string]$Spec) {
+    [void](Invoke-Git @('cat-file', '-e', $Spec))
+    if ($script:GitCode -ne 0) { return $null }
+    $p = New-Object Diagnostics.ProcessStartInfo 'git', ('-C "{0}" cat-file blob "{1}"' -f $script:Root, $Spec)
+    $p.UseShellExecute = $false; $p.RedirectStandardOutput = $true
+    $proc = [Diagnostics.Process]::Start($p)
+    $bytes = New-Object IO.MemoryStream
+    $proc.StandardOutput.BaseStream.CopyTo($bytes); $proc.WaitForExit()
+    if ($proc.ExitCode -ne 0) { Write-Broken "git could not read $Spec." }
+    $bytes.Position = 0
+    return (New-Object IO.StreamReader($bytes, (New-Object Text.UTF8Encoding $false), $true)).ReadToEnd()
+}
+
+# The version lines of a file's text, in order: those versionLine matches, and any line with a version element.
+function Get-VersionLines([string]$Text) {
+    $t = $Text -replace "`r", ''
+    $lines = @(($t -split "`n") | Where-Object { $_ -match $script:VersionLine -or $_ -match '</?Version(Prefix|Suffix)?\b' })
+    # and every version element whole, for one written over several lines
+    $elements = @([regex]::Matches($t, '(?is)<Version(Prefix|Suffix)?\b.*?</Version(Prefix|Suffix)?\s*>') | ForEach-Object { $_.Value })
+    return ($lines + @('--') + $elements) -join "`n"
+}
+
+# The rules, or $null when they are not valid JSON, name no versionFiles or versionLine, or versionLine is not a pattern.
+function Read-Rules($Raw) {
+    try {
+        $c = ($Raw -join "`n") | ConvertFrom-Json
+        if ($null -eq $c -or @($c.versionFiles | Where-Object { [string]$_ }).Count -eq 0 -or -not [string]$c.versionLine) { return $null }
+        [void]('' -match [string]$c.versionLine)
+    } catch { return $null }
+    return $c
+}
+
 function Test-VersionOnly($Lines) {
     foreach ($c in $Lines) {
         if ($script:VersionFiles -cnotcontains $c.File) { return $false }
@@ -149,11 +187,26 @@ $short = $target.Substring(0, 9)
 
 # the rules are the commit's own, so an edit in the work tree changes nothing
 $raw = Invoke-Git @('show', "${target}:$($script:ConfigFile)")
+$headHasRules = $script:GitCode -eq 0
 if ($script:GitCode -ne 0 -and $StagedBump) {
     $raw = Invoke-Git @('show', ":$($script:ConfigFile)")   # the commit that adds the file
     if ($script:GitCode -ne 0) { exit 0 }   # a repository that has not opted in has no version lines to watch
 }
 if ($script:GitCode -ne 0) { Write-Refusal "$short has no docs/audit/release-gate.json, so nothing says how it is released." }
+$rulesLoosened = ''; $mending = $false
+if ($StagedBump) {
+    # a commit may not switch the gate off: removing or loosening the rules is gated like a bump, and broken rules are refused
+    $stagedRaw = Invoke-Git @('show', ":$($script:ConfigFile)")
+    $headRules = Read-Rules $raw
+    if ($script:GitCode -ne 0) { $rulesLoosened = 'removes' }
+    elseif (-not ($stagedRules = Read-Rules $stagedRaw)) { Write-Broken 'the docs/audit/release-gate.json this commit holds is not valid JSON, names no versionFiles or versionLine, or its versionLine is not a valid pattern.' }
+    elseif (-not $headRules) { $raw = $stagedRaw; $mending = $true }   # HEAD's rules are broken: this commit mends them, and may not touch a version file
+    elseif ($headHasRules) {
+        $now = @($stagedRules.versionFiles | ForEach-Object { ([string]$_).Replace('\', '/') })
+        $was = @($headRules.versionFiles | ForEach-Object { ([string]$_).Replace('\', '/') })
+        if ([string]$stagedRules.versionLine -cne [string]$headRules.versionLine -or @($was | Where-Object { $now -cnotcontains $_ }).Count) { $rulesLoosened = 'loosens' }
+    }
+}
 try { $config = ($raw -join "`n") | ConvertFrom-Json } catch { Write-Broken "docs/audit/release-gate.json is not valid JSON: $($_.Exception.Message)" }
 $script:VersionFiles = @($config.versionFiles | ForEach-Object { ([string]$_).Replace('\', '/') })
 $script:VersionLine = [string]$config.versionLine
@@ -164,8 +217,17 @@ if ($StagedBump) {
     $staged = Get-ChangedLines @('--cached', '--')
     $bump = @($staged | Where-Object { $script:VersionFiles -contains $_.File -and ($_.Text -match $script:VersionLine -or $_.Text -match '</?Version(Prefix|Suffix)?\b') } | ForEach-Object { $_.File })
     $bump += @(Get-BinaryChanges @('--cached', '--') | Where-Object { $script:VersionFiles -contains $_ })
+    # and the files themselves, as stored: a diff can hide a bump (git attributes, UTF-16 marked as text, a byte order mark)
+    $named = Invoke-Git @('-c', 'core.quotepath=off', 'diff', '--cached', '--name-only', '--no-renames', '--ignore-submodules=none', '--')
+    if ($script:GitCode -ne 0) { Write-Broken 'git could not show the change.' }
+    foreach ($f in @($named | Where-Object { $script:VersionFiles -contains $_ })) {
+        $old = Get-GitText "HEAD:$f"; $new = Get-GitText ":$f"
+        if ($mending -or "$old$new".Contains([string][char]0) -or (Get-VersionLines $old) -cne (Get-VersionLines $new)) { $bump += $f }
+    }
+    if ($rulesLoosened) { $bump += $script:ConfigFile }
     if ($bump.Count -eq 0) { exit 0 }
-    Write-Host "Release gate: this commit changes a version line ($($bump[0])), so HEAD must have passed the release audit first."
+    if ($rulesLoosened) { Write-Host "Release gate: this commit $rulesLoosened the rules in $($script:ConfigFile) (a version file dropped, or versionLine changed), so HEAD must have passed the release audit first." }
+    else { Write-Host "Release gate: this commit changes a version line ($($bump[0])), so HEAD must have passed the release audit first." }
 }
 
 # the records: this checkout's, and the main checkout's when this is a worktree
