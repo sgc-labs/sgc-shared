@@ -71,6 +71,7 @@ public sealed class NoticePictureTests
                 Assert.Equal(18, marks[0].ActualHeight, 3);
                 foreach (double scale in Scales)
                 {
+                    Looks.LayOutAt(window, scale);   // the positions read below are then the picture's (sgc-labs/PuddleJumper#229)
                     BitmapSource picture = Looks.Picture(window, scale, back);
                     Looks.Pixels pixels = new(picture);
                     foreach (StateMark mark in marks)

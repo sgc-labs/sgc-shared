@@ -54,6 +54,7 @@ public sealed class HeroPictureTests
                 Color disc = ((SolidColorBrush)window.FindResource("Brand.Card")).Color;
                 foreach (double scale in Scales)
                 {
+                    Looks.LayOutAt(window, scale);   // the positions read below are then the picture's (sgc-labs/PuddleJumper#229)
                     BitmapSource picture = Looks.Picture(window, scale, back);
                     Looks.Pixels pixels = new(picture);
                     foreach (StatusHero hero in heroes)

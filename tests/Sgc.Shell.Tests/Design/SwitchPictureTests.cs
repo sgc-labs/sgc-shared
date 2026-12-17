@@ -55,6 +55,7 @@ public sealed class SwitchPictureTests
                 Color back = Token("Card"), accent = Token("Accent"), greyed = Token("TextDisabled");
                 foreach (double scale in Scales)
                 {
+                    Looks.LayOutAt(window, scale);   // the positions read below are then the picture's (sgc-labs/PuddleJumper#229)
                     BitmapSource picture = Looks.Picture(window, scale, back);
                     Looks.Pixels pixels = new(picture);
                     // a point of a switch's 44 by 24 track: the knob's middle stands at 12 across when off and 32 when on

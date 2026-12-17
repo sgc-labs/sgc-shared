@@ -67,6 +67,7 @@ public sealed class CheckBoxPictureTests
                 Color accent = ((SolidColorBrush)window.FindResource("Brand.Accent")).Color;
                 foreach (double scale in Scales)
                 {
+                    Looks.LayOutAt(window, scale);   // the positions read below are then the picture's (sgc-labs/PuddleJumper#229)
                     BitmapSource picture = Looks.Picture(window, scale, back);
                     Looks.Pixels pixels = new(picture);
                     int Drawn(CheckBox box, Color than)

@@ -51,6 +51,7 @@ public sealed class ScrollStyleTests
                 Color back = ((SolidColorBrush)window.FindResource("Brand.Window")).Color;
                 foreach (double scale in Scales)
                 {
+                    Looks.LayOutAt(window, scale);   // the positions read below are then the picture's (sgc-labs/PuddleJumper#229)
                     BitmapSource picture = Looks.Picture(window, scale, back);
                     Point at = track.Thumb.TransformToAncestor(viewer).Transform(new Point(track.Thumb.ActualWidth / 2, track.Thumb.ActualHeight / 2));
                     int x = (int)(at.X * scale), y = (int)(at.Y * scale);

@@ -208,7 +208,8 @@ public static class Looks
     /// <remarks>
     /// The window is laid out for the picture's scale while it is drawn, and put back after. Layout rounding puts edges on whole pixels of the scale the window
     /// is laid out for, so one laid out for 150% and drawn at 100% had one-unit dividers two pixels thick (sgc-labs/PuddleJumper#209). Element positions read
-    /// from the window afterwards are those of its own layout, which can differ from the picture's by a unit or so of rounding when the two scales differ.
+    /// from the window afterwards are those of its own layout, which can differ from the picture's by a unit or so of rounding when the two scales differ: a test
+    /// that looks for an element in the picture reads its position inside <see cref="AtScale{T}"/>, or after <see cref="LayOutAt"/> (sgc-labs/PuddleJumper#229).
     /// </remarks>
     public static BitmapSource Picture(Window window, double scale, Color backdrop)
     {
@@ -233,11 +234,44 @@ public static class Looks
         finally { LayOutFor(window, was); }
     }
 
+    /// <summary>
+    /// Lays a shown window out for a display scale and leaves it so, and throws unless every element in it says it is at that scale: for a test of the layout at a
+    /// scale. The scale cannot be set before the window is shown: the window then says it has it, while everything in it takes the machine's own
+    /// (sgc-labs/PuddleJumper#229).
+    /// </summary>
+    /// <param name="window">The window, shown.</param>
+    /// <param name="scale">1 for 100%, 1.5 for 150%.</param>
+    public static void LayOutAt(Window window, double scale)
+    {
+        ArgumentNullException.ThrowIfNull(window);
+        if (PresentationSource.FromVisual(window) is null) { throw new InvalidOperationException("the window is not shown: it would be laid out again for the machine's own scale when it is"); }
+        LayOutFor(window, new DpiScale(scale, scale));
+        if (OtherScale(window, scale) is { } other) { throw new InvalidOperationException($"{other.GetType().Name} in the window is laid out for {VisualTreeHelper.GetDpi(other).DpiScaleX:0.##}, not {scale:0.##}"); }
+    }
+
+    /// <summary>
+    /// The first element of a window, or the window, that is not laid out for <paramref name="scale"/>; null when all of it is. Only elements are asked: they are what
+    /// is laid out. A line of text a text box has drawn is a drawing, not an element: it has no layout of its own and keeps the scale it was drawn at.
+    /// </summary>
+    public static Visual? OtherScale(Visual from, double scale)
+    {
+        if (from is UIElement && Math.Abs(VisualTreeHelper.GetDpi(from).DpiScaleX - scale) > 0.001) { return from; }
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(from); i++)
+        {
+            if (VisualTreeHelper.GetChild(from, i) is Visual child && OtherScale(child, scale) is { } other) { return other; }
+        }
+        return null;
+    }
+
     private static void LayOutFor(Window window, DpiScale dpi)
     {
-        VisualTreeHelper.SetRootDpi(window, dpi);
-        Invalidate(window);   // a new scale alone leaves every element with the sizes it rounded for the old one
-        window.UpdateLayout();
+        // again for what the layout itself makes: a part shown for the first time builds its template then, and those elements take the machine's scale
+        for (int pass = 0; pass < 4 && (pass == 0 || OtherScale(window, dpi.DpiScaleX) is not null); pass++)
+        {
+            VisualTreeHelper.SetRootDpi(window, dpi);
+            Invalidate(window);   // a new scale alone leaves every element with the sizes it rounded for the old one
+            window.UpdateLayout();
+        }
     }
 
     // A rounded Border keeps the pen it first drew with, its thickness rounded for that scale, and a new scale does not clear it: redrawn without clearing them,

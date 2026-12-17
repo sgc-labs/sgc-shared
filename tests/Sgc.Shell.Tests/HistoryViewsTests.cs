@@ -438,9 +438,12 @@ public sealed class HistoryViewsTests
     {
         Window w = Window.GetWindow(e);
         w.UpdateLayout();
-        BitmapSource picture = Looks.Picture(w, 1, Colors.Magenta);
-        Point at = e.TranslatePoint(new Point(x, y), (UIElement)VisualTreeHelper.GetChild(w, 0));
-        return new Looks.Pixels(picture).At((int)at.X, (int)at.Y);
+        return Looks.AtScale(w, 1, () =>   // so the position is the picture's (sgc-labs/PuddleJumper#229)
+        {
+            BitmapSource picture = Looks.Picture(w, 1, Colors.Magenta);
+            Point at = e.TranslatePoint(new Point(x, y), (UIElement)VisualTreeHelper.GetChild(w, 0));
+            return new Looks.Pixels(picture).At((int)at.X, (int)at.Y);
+        });
     }
 
     // the window's text colour is the view's own, and stays the same: only Windows' colours move

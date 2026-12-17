@@ -63,8 +63,7 @@ public sealed class LooksPictureTests
 
     /// <summary>
     /// A picture is laid out for the scale it is drawn at (sgc-labs/PuddleJumper#209): a window laid out for 150% and drawn at 100% had one-unit dividers two
-    /// pixels thick, and one laid out for 100% and drawn at 150% had them blurred at an edge. A window shown here starts at the machine's own scale, so on any one
-    /// machine only the case at another scale fails without the fix.
+    /// pixels thick, and one laid out for 100% and drawn at 150% had them blurred at an edge.
     /// </summary>
     [Theory]
     [InlineData(1.5, 1.0, 1)]
@@ -78,10 +77,10 @@ public sealed class LooksPictureTests
             _ = stack.Children.Add(new Border { Height = 1, Margin = new Thickness(0, above, 0, 0), Background = new SolidColorBrush(line) });
         }
         Window window = new() { Width = 300, Height = 200, Content = stack, ShowInTaskbar = false, UseLayoutRounding = true };
-        VisualTreeHelper.SetRootDpi(window, new DpiScale(screen, screen));
         Looks.ShowOutOfSight(window);
         try
         {
+            Looks.LayOutAt(window, screen);
             Looks.Pixels pixels = new(Looks.Picture(window, picture, Colors.White));
             List<int> thickness = [];
             for (int y = 0, run = 0; y < pixels.Height; y++)
@@ -92,7 +91,59 @@ public sealed class LooksPictureTests
                 else if (run > 0) { thickness.Add(run); run = 0; }
             }
             Assert.Equal(Enumerable.Repeat(rows, 6), thickness);
-            Assert.Equal(screen, VisualTreeHelper.GetDpi(window).DpiScaleX);   // and the window is left as it was
+            Assert.Null(Looks.OtherScale(window, screen));   // and the window is left as it was
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    /// <summary>
+    /// A window laid out for a scale is laid out for it to the last element, whatever the machine's own scale is (sgc-labs/PuddleJumper#229): a one-unit line is a
+    /// whole number of that scale's pixels. Set before the window was shown, the scale reached the window alone, and every test that set it so ran at the machine's.
+    /// </summary>
+    [Theory]
+    [InlineData(1.0, 1.0)]
+    [InlineData(1.5, 4 / 3.0)]
+    [InlineData(2.0, 1.0)]
+    [InlineData(1.25, 0.8)]
+    public void AWindowIsLaidOutForTheScaleToItsLastElement(double scale, double line) => Sta.Run(() =>
+    {
+        Border inner = new() { BorderThickness = new Thickness(0, 1, 0, 0), BorderBrush = Brushes.Black, VerticalAlignment = VerticalAlignment.Top };
+        Window window = new() { Width = 300, Height = 200, Content = new StackPanel { Children = { inner } }, ShowInTaskbar = false, UseLayoutRounding = true };
+        _ = Assert.Throws<InvalidOperationException>(() => Looks.LayOutAt(window, scale));   // not shown yet: it would not keep it
+        Looks.ShowOutOfSight(window);
+        try
+        {
+            Looks.LayOutAt(window, scale);
+            Assert.Null(Looks.OtherScale(window, scale));
+            Assert.Equal(scale, VisualTreeHelper.GetDpi(inner).DpiScaleX, 3);
+            Assert.Equal(line, inner.ActualHeight, 3);
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    /// <summary>A part hidden until now builds its template during the layout, and what it builds is at the scale too (sgc-labs/PuddleJumper#229).</summary>
+    [Theory]
+    [InlineData(1.0)]
+    [InlineData(1.5)]
+    [InlineData(2.0)]
+    public void APartShownForTheFirstTimeIsLaidOutForTheScaleToo(double scale) => Sta.Run(() =>
+    {
+        Button hidden = new() { Content = "Share", Visibility = Visibility.Collapsed };
+        Window window = new() { Width = 300, Height = 200, Content = new StackPanel { Children = { hidden } }, ShowInTaskbar = false, UseLayoutRounding = true };
+        Looks.ShowOutOfSight(window);
+        try
+        {
+            Assert.Equal(0, VisualTreeHelper.GetChildrenCount(hidden));   // nothing built yet
+            hidden.Visibility = Visibility.Visible;
+            Looks.LayOutAt(window, scale);
+            Assert.True(VisualTreeHelper.GetChildrenCount(hidden) > 0);
+            Assert.Null(Looks.OtherScale(window, scale));
         }
         finally
         {
