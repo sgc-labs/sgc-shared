@@ -16,14 +16,15 @@ agy runs as `agy --mode plan --effort high -p` (plan mode is read-only), from th
 and inputs, to <Repo>/docs/audit/reports/<time>-<repo>.md. Reports stay on this PC (git-ignored): they can describe
 weaknesses that are not fixed yet.
 
-Passwords, keys and tokens never go to agy. Three kinds of content do, each copied into the run folder first:
+No password, key or token may go to agy: keep them out of what is audited. Three kinds of content go, each copied into the
+run folder first:
 - every mounted repository, as an export of its committed files (git archive HEAD), never as the live working folder, so
   ignored files in it (key backups, probe output, notes, local settings) stay on this PC;
 - without -Baseline, the diff from -Base to the working tree, which holds uncommitted changes and the whole text of new
   files that git does not ignore;
 - the pictures and .md files in docs/audit/screenshots, copied from the working tree, git-ignored ones included.
 Just before agy starts, every file in the run folder is tested, in every folder of it: its name against $SecretNames and
-its content against $SecretText (private keys and the access tokens of a few services). On a match nothing is sent, and
+its content against $SecretText (private keys, and the access tokens of GitHub, npm, Anthropic, Amazon and Google). On a match nothing is sent, and
 the run says which file. That is a test for known names and formats: a password in plain words, text inside a picture and
 text inside an archive are not recognised.
 
@@ -73,9 +74,9 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 3
 
 # File names that may hold a password, key or token. Matched against every file in the run folder (all that agy is given) and every path in the diff.
-$SecretNames = @('*.pfx', '*.p12', '*.pem', '*.key', '*.snk', '*.kdbx', '*.clixml', '.env', '*.env', '.env.*', 'id_rsa*', 'id_ed25519*',
+$SecretNames = @('*.pfx', '*.p12', '*.pem', '*.key', '*.snk', '*.ppk', '*.kdbx', '*.clixml', '.env', '*.env', '.env.*', 'id_rsa*', 'id_ed25519*',
     'secret_id_key*', 'secret_onion_key*', '*_secret_key', 'authorized_clients', '.npmrc', '.netrc', '.git-credentials', 'credentials.json', 'secrets.json', '*.publishsettings')
-$SecretText = '-----BEGIN [A-Z ]*PRIVATE KEY-----|sk-ant-[A-Za-z0-9_-]{10,}|ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,}'
+$SecretText = '---- ?BEGIN [A-Z0-9 ]*PRIVATE KEY( BLOCK)? ?----|PuTTY-User-Key-File-[0-9]+:|sk-ant-[A-Za-z0-9_-]{10,}|gh[pousr]_[A-Za-z0-9_]{30,}|npm_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,}'
 
 function Find-Agy {
     $cmd = Get-Command agy -ErrorAction SilentlyContinue

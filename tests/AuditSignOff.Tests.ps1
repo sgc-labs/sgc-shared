@@ -432,6 +432,11 @@ function Invoke-Runner([string[]]$More = @('-Baseline')) {
 # made here in two pieces, so that no file of the repository holds text that looks like a secret
 $Token = 'ghp_' + ('a1B2' * 9)
 $PrivateKey = '-----BEGIN OPENSSH ' + 'PRIVATE KEY-----'
+$PgpKey = '-----BEGIN PGP ' + 'PRIVATE KEY BLOCK-----'
+$Ssh2Key = '---- BEGIN SSH2 ENCRYPTED ' + 'PRIVATE KEY ----'
+$PuttyKey = 'PuTTY-User-' + 'Key-File-3: ssh-ed25519'
+$ServerToken = 'ghs' + '_' + ('a1B2' * 9)
+$NpmToken = 'npm' + '_' + ('a1B2' * 9)
 
 Describe 'Invoke-AgyAudit.ps1 and secrets' {
     It 'sends a clean repository and its pictures' {
@@ -444,6 +449,12 @@ Describe 'Invoke-AgyAudit.ps1 and secrets' {
     It 'sends nothing when <What>' -TestCases @(
         @{ What = 'a committed file holds a token'; File = 'notes/plan.txt'; Text = "first`nkey: $Token`n"; Says = 'App.notes.plan\.txt \(its content\)' }
         @{ What = 'a committed file holds a private key'; File = 'plan.txt'; Text = "$PrivateKey`nabc`n"; Says = 'App.plan\.txt \(its content\)' }
+        @{ What = 'a committed file holds a PGP private key'; File = 'plan.txt'; Text = "$PgpKey`nabc`n"; Says = 'App.plan\.txt \(its content\)' }
+        @{ What = 'a committed file holds an SSH2 private key'; File = 'plan.txt'; Text = "$Ssh2Key`nabc`n"; Says = 'App.plan\.txt \(its content\)' }
+        @{ What = 'a committed file holds a PuTTY private key'; File = 'plan.txt'; Text = "$PuttyKey`nabc`n"; Says = 'App.plan\.txt \(its content\)' }
+        @{ What = 'a committed file has the name of a PuTTY private key'; File = 'build/host.ppk'; Text = 'x'; Says = 'App.build.host\.ppk \(its name\)' }
+        @{ What = 'a committed file holds a GitHub token of another kind'; File = 'plan.txt'; Text = "key: $ServerToken"; Says = 'App.plan\.txt \(its content\)' }
+        @{ What = 'a committed file holds an npm token'; File = 'plan.txt'; Text = "key: $NpmToken"; Says = 'App.plan\.txt \(its content\)' }
         @{ What = 'a committed UTF-16 file holds a token'; File = 'plan.txt'; Text = "key: $Token"; Says = 'App.plan\.txt \(its content\)'; Encoding = [Text.Encoding]::Unicode }
         @{ What = 'a committed file in a folder named dist has the name of a key'; File = 'dist/release.pfx'; Text = 'x'; Says = 'App.dist.release\.pfx \(its name\)' }
         @{ What = 'an ignored text beside the pictures holds a token'; File = 'docs/audit/screenshots/INDEX.md'; Text = "one.png: $Token"; Says = 'screenshots.INDEX\.md \(its content\)' }
