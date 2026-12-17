@@ -8,9 +8,10 @@ Claude Code PreToolUse hook: holds the pre-release gate (AGENTS.md section 7) in
 Reads the hook's JSON on stdin. A shell command that makes a git tag (git tag with any options, git update-ref of refs/tags/,
 a push or fetch of something else to refs/tags/) or makes, uploads to or edits a GitHub release (gh release
 create|new|upload|edit, or gh api writing to releases, tags or tag refs) is gated at -Stage Release, at the current commit and
-every commit it names; listing, checking and deleting tags pass. An Edit or Write that changes a version line in one of the
-repository's version files (docs/audit/release-gate.json, as committed) is gated at -Stage Bump. Installer files named in a
-gh release command (.msi, .exe) are passed on, so only the tested installer can be published. The one exception: a
+every commit it names; listing, checking and deleting tags pass. An Edit, MultiEdit or Write of one of the repository's
+version files (docs/audit/release-gate.json, as committed; the path made whole first) is gated at -Stage Bump when the file's
+version lines or version elements would differ after it, or when the hook cannot follow the edit (its old text is not in
+the file). Installer files named in a gh release command (.msi, .exe) are passed on, so only the tested installer can be published. The one exception: a
 command that is only gh release edit <tag> with notes (--notes, -n, --notes-file, -F, with -R/--repo), once or more, every
 value plain or single-quoted and every tag resolving to a commit, touches no installer, tag, commit or version. Each tag's
 commit is gated at -Stage Build (the release audit of that commit, or its sign-off) and needs no installer test record. Any
@@ -18,12 +19,13 @@ other flag, verb, quoting or command beside it is gated at -Stage Release as bef
 repository without docs/audit/release-gate.json, passes untouched. A refusal exits 2 with the gate's reason on stderr,
 which blocks the tool call and tells the agent why. So does input it cannot read, a release whose repository or files it
 cannot read, any error of its own and a check that takes too long: Claude Code lets the call through on every other exit
-code, and when a hook runs out of time.
+code, and when a hook runs out of time, unless the settings give the hook "onFailure": "block".
 
 A guard against mistakes, not a security boundary: it reads the text of a command as it is written, so what a script, an
 alias or a variable in it stands for, a name put together from pieces, or a tool other than these, is not seen, and it
-runs only where the user's Claude Code settings name it (PreToolUse, matcher
-Bash|PowerShell|Edit|Write); nothing in the repository does that. The git hooks hold the same gate for people and for any
+runs only where the user's Claude Code settings name it (PreToolUse, matcher Bash|PowerShell|Edit|Write|MultiEdit, with
+no filter in front of it for file edits, which may not name a version); nothing in the repository does that. The git
+hooks hold the same gate for people and for any
 other tool, where core.hooksPath names them: .githooks/pre-commit (a version bump) and .githooks/pre-push (a tag). The
 boundary is on GitHub: the audit check a release tag's commit needs (.github/workflows/audit.yml), once it is switched on.
 Windows PowerShell 5.1 and PowerShell 7.
@@ -514,22 +516,47 @@ if ($tool -in @('Bash', 'PowerShell')) {
 if ($tool -in @('Edit', 'Write', 'MultiEdit')) {
     $path = [string]$in.file_path
     if (-not $path) { exit 0 }
-    $root = Get-RepoRoot (Split-Path -Parent $path)
+    # the file as Windows finds it: docs\..\ and a relative path name the same file as the plain path does
+    try { $path = [IO.Path]::GetFullPath((Join-Folder $cwd $path)) } catch { Write-Blocked "this edits $path, a path this hook cannot read: write it out in full." }
+    # the nearest folder that is there already (Write makes the rest)
+    $dir = Split-Path -Parent $path; $tail = Split-Path -Leaf $path
+    while ($dir -and -not (Test-Path -LiteralPath $dir -PathType Container)) { $tail = (Split-Path -Leaf $dir) + '/' + $tail; $dir = Split-Path -Parent $dir }
+    $root = Get-RepoRoot $dir
     if (-not $root) { exit 0 }
     $rules = Get-GateRules $root
     if (-not $rules) { exit 0 }
-    $rel = $path.Substring($root.Length).TrimStart('\', '/').Replace('\', '/')
+    # its name in the repository as git gives it, the same through a short name, a junction or a mapped drive
+    $prefix = @(Invoke-Git $dir @('rev-parse', '--show-prefix'))
+    if ($LASTEXITCODE -ne 0) { Write-Blocked "this edits $path, and git cannot say where it is in its repository: run the gate first." }
+    $rel = ([string]($prefix | Select-Object -First 1)).Trim() + $tail
     if (@($rules.versionFiles) -notcontains $rel) { exit 0 }
     # wider than versionLine on purpose: a version element with anything beside it on its line is still a bump
     $rx = [string]$rules.versionLine
-    function Get-VersionLines([string]$Text) { @(($Text -split "`r?`n") | Where-Object { $_ -match $rx -or $_ -match '</?Version(Prefix|Suffix)?\b' } | ForEach-Object { $_.Trim() }) -join "`n" }
+    # and every version element whole, for one written over several lines
+    function Get-VersionLines([string]$Text) {
+        $t = $Text.Replace("`r", '')
+        $lines = @(($t -split "`n") | Where-Object { $_ -match $rx -or $_ -match '</?Version(Prefix|Suffix)?\b' } | ForEach-Object { $_.Trim() })
+        $elements = @([regex]::Matches($t, '(?is)<Version(Prefix|Suffix)?\b.*?</Version(Prefix|Suffix)?\s*>') | ForEach-Object { $_.Value })
+        ($lines + @('--') + $elements) -join "`n"
+    }
+    $text = if (Test-Path -LiteralPath $path -PathType Leaf) { [IO.File]::ReadAllText($path).Replace("`r`n", "`n") } else { '' }
+    $before = Get-VersionLines $text
     if ($tool -eq 'Write') {
-        $before = if (Test-Path -LiteralPath $path) { Get-VersionLines (Get-Content -LiteralPath $path -Raw) } else { '' }
         $changed = (Get-VersionLines ([string]$in.content)) -ne $before
     } else {
         $pairs = if ($tool -eq 'MultiEdit') { @($in.edits) } else { @($in) }
         $changed = $false
-        foreach ($e in $pairs) { if ((Get-VersionLines ([string]$e.old_string)) -ne (Get-VersionLines ([string]$e.new_string))) { $changed = $true } }
+        foreach ($e in $pairs) {
+            $old = ([string]$e.old_string).Replace("`r`n", "`n"); $new = ([string]$e.new_string).Replace("`r`n", "`n")
+            if ((Get-VersionLines $old) -ne (Get-VersionLines $new)) { $changed = $true }
+            # the edit made on the file as it is, so that one changing only part of a version line (the number) is seen
+            if (-not $old) { continue }
+            $at = $text.IndexOf($old, [StringComparison]::Ordinal)
+            # the editor may match more loosely than this (quotes, white space): an edit this hook cannot follow is taken for a bump
+            if ($at -lt 0) { $changed = $true; break }
+            $text = if ($e.replace_all -eq $true) { $text.Replace($old, $new) } else { $text.Substring(0, $at) + $new + $text.Substring($at + $old.Length) }
+        }
+        if ((Get-VersionLines $text) -ne $before) { $changed = $true }
     }
     if ($changed) { Invoke-Gate $root @('-Stage', 'Bump') }
 }

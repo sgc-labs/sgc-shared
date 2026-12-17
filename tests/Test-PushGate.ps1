@@ -875,6 +875,30 @@ try {
     Assert ($r.Code -eq 2) 'the hook blocks an edit that bumps the version of a commit that was not audited'
     $r = Invoke-Hook @{ tool_name = 'Edit'; tool_input = @{ file_path = $props; old_string = '<Company>Test</Company>'; new_string = '<Company>SGC Labs</Company>' }; cwd = $g }
     Assert ($r.Code -eq 0) 'an edit of the same file that leaves the version alone passes'
+    # the version lines before and after the edit are compared, and the path is the file Windows finds
+    $gBack = $g.Replace('\', '/')
+    $sneaky = [ordered]@{
+        'an edit of the number alone'        = @{ tool_name = 'Edit'; tool_input = @{ file_path = $props; old_string = '0.9.1'; new_string = '0.9.2' }; cwd = $g }
+        'the same with replace_all'          = @{ tool_name = 'Edit'; tool_input = @{ file_path = $props; old_string = '0.9.1'; new_string = '0.9.2'; replace_all = $true }; cwd = $g }
+        'a MultiEdit of the number alone'    = @{ tool_name = 'MultiEdit'; tool_input = @{ file_path = $props; edits = @(@{ old_string = '>Test<'; new_string = '>Test<' }, @{ old_string = '.9.1<'; new_string = '.9.2<' }) }; cwd = $g }
+        'an edit of the line around it'      = @{ tool_name = 'Edit'; tool_input = @{ file_path = $props; old_string = "</Company>`n    <VersionPrefix>0"; new_string = "</Company>`n    <VersionPrefix>1" }; cwd = $g }
+        'an edit with lines ending CRLF'     = @{ tool_name = 'Edit'; tool_input = @{ file_path = $props; old_string = "</Company>`r`n    <VersionPrefix>0"; new_string = "</Company>`r`n    <VersionPrefix>1" }; cwd = $g }
+        'a path through docs\..\'            = @{ tool_name = 'Edit'; tool_input = @{ file_path = (Join-Path $g 'docs\..\Directory.Build.props'); old_string = '<VersionPrefix>0.9.1</VersionPrefix>'; new_string = '<VersionPrefix>0.9.2</VersionPrefix>' }; cwd = $g }
+        'a path through docs/../ in Git Bash' = @{ tool_name = 'Edit'; tool_input = @{ file_path = "$gBack/docs/../Directory.Build.props"; old_string = '0.9.1'; new_string = '0.9.2' }; cwd = $g }
+        'a relative path'                    = @{ tool_name = 'Edit'; tool_input = @{ file_path = 'Directory.Build.props'; old_string = '0.9.1'; new_string = '0.9.2' }; cwd = $g }
+        'a Write of the number alone'        = @{ tool_name = 'Write'; tool_input = @{ file_path = (Join-Path $g '.\Directory.Build.props'); content = (& $propsText '0.9.2') }; cwd = $g }
+        'an edit whose old text is not there' = @{ tool_name = 'Edit'; tool_input = @{ file_path = $props; old_string = '<Company>Test </Company>'; new_string = '<Company>SGC Labs</Company>' }; cwd = $g }
+    }
+    foreach ($k in $sneaky.Keys) {
+        $r = Invoke-Hook $sneaky[$k]
+        Assert ($r.Code -eq 2 -and $r.Out -match 'Blocked by the pre-release gate hook') "the hook blocks a version edit on a commit that was not audited: $k $($r.Out)"
+    }
+    $r = Invoke-Hook @{ tool_name = 'MultiEdit'; tool_input = @{ file_path = $props; edits = @(@{ old_string = '>Test<'; new_string = '>SGC Labs<' }, @{ old_string = '0.9.1'; new_string = '0.9.1' }) }; cwd = $g }
+    Assert ($r.Code -eq 0) "a MultiEdit that leaves the version alone passes: $($r.Out)"
+    $r = Invoke-Hook @{ tool_name = 'Write'; tool_input = @{ file_path = $props; content = (& $propsText '0.9.1').Replace('>Test<', '>SGC Labs<') }; cwd = $g }
+    Assert ($r.Code -eq 0) "a Write that leaves the version alone passes: $($r.Out)"
+    $r = Invoke-Hook @{ tool_name = 'Edit'; tool_input = @{ file_path = (Join-Path $g 'docs\..\notes.md'); old_string = '0.9.1'; new_string = '0.9.2' }; cwd = $g }
+    Assert ($r.Code -eq 0) "a file that is not a version file passes: $($r.Out)"
 
     # every way of making a tag or a release that the hook reads (issue #127); the commit checked out here was not audited
     $gSh = $g.Replace('\', '/'); $gBash = '/' + $gSh.Substring(0, 1).ToLowerInvariant() + $gSh.Substring(2)
