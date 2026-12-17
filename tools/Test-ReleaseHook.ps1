@@ -9,10 +9,10 @@ Reads the hook's JSON on stdin. A shell command that creates a git tag (git tag 
 GitHub release (gh release create|upload|edit) is gated at -Stage Release; an Edit or Write that changes a version line in
 one of the repository's version files (docs/audit/release-gate.json) is gated at -Stage Bump. Installer files named in a
 gh release command (.msi, .exe) are passed on, so only the tested installer can be published. The one exception: a
-gh release edit that changes only the notes (--notes, -n, --notes-file, -F, with -R/--repo) on a tag that resolves to a
-commit touches no installer, tag, commit or version, so it is gated at -Stage Build (the release audit of that commit, or
-its sign-off) and needs no installer test record; any other flag, verb, chained release command or text the hook cannot
-read with certainty is gated at -Stage Release as before. Anything else, and any
+command that is only gh release edit <tag> with notes (--notes, -n, --notes-file, -F, with -R/--repo), once or more, every
+value plain or single-quoted and every tag resolving to a commit, touches no installer, tag, commit or version. Each tag's
+commit is gated at -Stage Build (the release audit of that commit, or its sign-off) and needs no installer test record. Any
+other flag, verb, quoting or command beside it is gated at -Stage Release as before. Anything else, and any
 repository without docs/audit/release-gate.json, passes untouched. A refusal exits 2 with the gate's reason on stderr,
 which blocks the tool call and tells the agent why.
 
@@ -38,61 +38,95 @@ function Get-RepoRoot([string]$Dir) {
 }
 
 function Invoke-Gate([string]$Root, [string[]]$GateArgs) {
-    if (-not $Root -or -not (Test-Path -LiteralPath (Join-Path $Root 'docs/audit/release-gate.json'))) { exit 0 }
+    if (-not $Root -or -not (Test-Path -LiteralPath (Join-Path $Root 'docs/audit/release-gate.json'))) { return }
     $ErrorActionPreference = 'Continue'   # Windows PowerShell turns a child's stderr into errors; they are part of the answer here
     $out = @(& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $gate -Repo $Root @GateArgs 2>&1 | ForEach-Object { [string]$_ })
-    if ($LASTEXITCODE -eq 0) { exit 0 }
+    if ($LASTEXITCODE -eq 0) { return }
     [Console]::Error.WriteLine(($out -join "`n"))
     [Console]::Error.WriteLine('Blocked by the pre-release gate hook (sgc-shared/tools/Test-ReleaseHook.ps1). Do not work around it: run the gate, or bring the disputed finding to the Product Owner.')
     exit 2
 }
 
-# True only when every `gh release` in the command is `gh release edit <tag>` with nothing but notes (--notes/-n, --notes-file/-F)
-# and the repository (-R/--repo): such an edit changes no installer file, tag, commit or version, so the installer test, which is
-# of what was built, does not bear on it (the audit still does). Strict: anything it cannot read with certainty (another verb or
-# flag, an extra word, a variable or substitution where a flag or the tag would be, text left open) is not notes-only, and the
-# command is gated as a release. A quoted value (the notes text itself) is read as one word and is never parsed.
-function Test-NotesOnlyReleaseEdit([string]$Cmd) {
-    $starts = @([regex]::Matches($Cmd, '(?<![\w-])gh\s+release\b'))
-    if (-not $starts.Count) { return $false }
-    foreach ($s in $starts) {
-        # the words of this one command: up to an unquoted ; | & or line break
-        $words = New-Object System.Collections.Generic.List[string]
-        $w = New-Object System.Text.StringBuilder; $has = $false; $q = [char]0
-        $i = $s.Index + $s.Length
-        for (; $i -lt $Cmd.Length; $i++) {
-            $c = $Cmd[$i]
-            if ($q -ne [char]0) {
-                if ($c -eq $q) { $q = [char]0 } else { [void]$w.Append($c) }
-                continue
-            }
-            if ($c -eq '"' -or $c -eq "'") { $q = $c; $has = $true; continue }
-            if ($c -in @(';', '|', '&', "`r", "`n")) { break }
-            if ($c -in @('`', '<', '>', '(', ')', '{', '}')) { return $false }
-            if ([char]::IsWhiteSpace($c)) { if ($has) { $words.Add($w.ToString()); [void]$w.Clear(); $has = $false }; continue }
-            [void]$w.Append($c); $has = $true
+# The edits of a command that is nothing but `gh release edit <tag>` with notes (--notes/-n, --notes-file/-F) and at most one
+# repository (-R/--repo), as Tag and Repo; $null for any other command. Such an edit changes no installer file, tag, commit or
+# version, so the installer test, which is of what was built, does not bear on it (the audit still does). The whole command must
+# be such edits, separated by ; or && or a line break. A word is read only when the shell can take it one way: plain characters,
+# or one whole single-quoted value. Anything else (double quotes, --flag=value, a variable, a pipe, a comment, another command)
+# is not read, and the command is gated as a release.
+function Read-NotesOnlyEdits([string]$Cmd, [bool]$IsPowerShell) {
+    $plain = if ($IsPowerShell) { '^[A-Za-z0-9._/:+\\-]$' } else { '^[A-Za-z0-9._/:+-]$' }   # in Bash a \ escapes
+    $statements = New-Object System.Collections.Generic.List[object]
+    $words = New-Object System.Collections.Generic.List[object]
+    $w = New-Object System.Text.StringBuilder
+    $endWord = { if ($w.Length) { $words.Add(@{ Text = $w.ToString(); Quoted = $false }); [void]$w.Clear() } }
+    for ($i = 0; $i -lt $Cmd.Length; $i++) {
+        $c = $Cmd[$i]
+        if ($c -eq ' ' -or $c -eq "`t") { . $endWord; continue }
+        if ($c -eq ';' -or $c -eq "`n" -or $c -eq '&') {
+            if ($c -eq '&') { if ($i + 1 -ge $Cmd.Length -or $Cmd[$i + 1] -ne '&') { return $null }; $i++ }
+            . $endWord
+            if ($words.Count) { $statements.Add($words.ToArray()); $words.Clear() }
+            continue
         }
-        if ($q -ne [char]0) { return $false }   # a quote left open
-        if ($has) { $words.Add($w.ToString()) }
-        if ($words.Count -lt 2 -or $words[0] -ne 'edit' -or $words[1].StartsWith('-') -or $words[1] -match '[\$@%]') { return $false }
-        $notes = $false; $j = 2
-        while ($j -lt $words.Count) {
-            $a = $words[$j]
-            if ($a -in @('-n', '--notes', '-F', '--notes-file')) {
-                if ($j + 1 -ge $words.Count) { return $false }
-                if ($a -in @('-F', '--notes-file') -and $words[$j + 1] -eq '-') { return $false }   # notes read from a pipe: not checkable
-                $notes = $true; $j += 2
-            } elseif ($a -in @('-R', '--repo')) {
-                if ($j + 1 -ge $words.Count -or $words[$j + 1].StartsWith('-')) { return $false }
-                $j += 2
-            } elseif ($a -match '^(--notes|--notes-file|--repo)=.') {
-                if ($a -match '^--notes') { $notes = $true }
-                $j += 1
-            } else { return $false }
+        if ($c -eq "'") {
+            if ($w.Length) { return $null }
+            $end = $Cmd.IndexOf([char]39, $i + 1)
+            if ($end -le $i + 1) { return $null }   # left open, or empty
+            $value = $Cmd.Substring($i + 1, $end - $i - 1)
+            if ($end + 1 -lt $Cmd.Length -and " `t;`n&".IndexOf($Cmd[$end + 1]) -lt 0) { return $null }   # more text joined to it
+            # PowerShell also closes such a value at a curly quote, and 5.1 hands " and a last \ to a program unescaped
+            if ($IsPowerShell -and $value -match '["\u2018-\u201B]|\\$') { return $null }
+            $words.Add(@{ Text = $value; Quoted = $true }); $i = $end; continue
         }
-        if (-not $notes) { return $false }
+        if ([string]$c -cnotmatch $plain) { return $null }
+        [void]$w.Append($c)
     }
-    return $true
+    . $endWord
+    if ($words.Count) { $statements.Add($words.ToArray()) }
+    if (-not $statements.Count) { return $null }
+
+    $edits = @()
+    foreach ($st in $statements) {
+        if ($st.Count -lt 6) { return $null }   # gh release edit <tag> <flag> <value>
+        for ($j = 0; $j -lt 3; $j++) { if ($st[$j].Quoted -or $st[$j].Text -cne @('gh', 'release', 'edit')[$j]) { return $null } }
+        $edit = @{ Tag = $st[3].Text; Repo = '' }; $notes = $false
+        if ($edit.Tag -cnotmatch '^[A-Za-z0-9][A-Za-z0-9._/+-]*\z') { return $null }
+        for ($j = 4; $j -lt $st.Count; $j += 2) {
+            if ($st[$j].Quoted -or $j + 1 -ge $st.Count) { return $null }
+            $flag = $st[$j].Text; $value = $st[$j + 1]
+            if (-not $value.Quoted -and $value.Text.StartsWith('-')) { return $null }
+            if ($flag -cin @('-n', '--notes')) { $notes = $true }
+            elseif ($flag -cin @('-F', '--notes-file')) {
+                if ($value.Text -match '^(-|/dev/|/proc/)') { return $null }   # not a file that can be looked at
+                $notes = $true
+            } elseif ($flag -cin @('-R', '--repo')) {
+                if ($edit.Repo -or $value.Text -cnotmatch '^sgc-labs/[A-Za-z0-9_-][A-Za-z0-9._-]*\z') { return $null }
+                $edit.Repo = $value.Text.Substring(9)
+            } else { return $null }
+        }
+        if (-not $notes -or (-not $edit.Repo -and $env:GH_REPO)) { return $null }
+        $edits += $edit
+    }
+    return , $edits
+}
+
+# The folder of the repository a release edit names: the family's own checkout of it, or the current one when that is its origin.
+function Get-NamedRoot([string]$Name, [string]$Current) {
+    if (-not $Name) { return $Current }
+    $root = Get-RepoRoot (Join-Path $family $Name)
+    if ($root -and (Split-Path -Leaf $root) -eq $Name) { return $root }
+    if (-not $Current) { return $null }
+    $url = [string]@(& git -C $Current remote get-url origin 2>$null)[0]
+    if ($url -match ('[/:]sgc-labs/' + [regex]::Escape($Name) + '(\.git)?/?\s*$')) { return $Current }
+    return $null
+}
+
+# The commit a tag (refs/tags/<tag>) points at in a repository, or '' when there is no such tag.
+function Get-TagCommit([string]$Root, [string]$Tag) {
+    if (-not $Root -or -not $Tag) { return '' }
+    $c = @(& git -C $Root rev-parse --verify -q "refs/tags/$Tag^{commit}" 2>$null)
+    if ($LASTEXITCODE -eq 0 -and $c.Count) { return $c[0].Trim() }
+    return ''
 }
 
 if ($tool -in @('Bash', 'PowerShell')) {
@@ -112,24 +146,43 @@ if ($tool -in @('Bash', 'PowerShell')) {
     if ($cmd -match '(--repo|-R)\s+sgc-labs/([\w.-]+)') { $named = Join-Path $family $Matches[2]; if (Test-Path -LiteralPath $named) { $dir = $named } }
     $root = Get-RepoRoot $dir
 
-    $gateArgs = @('-Stage', 'Release'); $installers = @()
-    $notesOnly = $isRelease -and -not $isTag -and (Test-NotesOnlyReleaseEdit $cmd)
-    if ($isRelease -and $cmd -match 'gh\s+release\s+(create|upload|edit)\s+("([^"]+)"|(\S+))') {
-        $tag = @($Matches[3], $Matches[4]) | Where-Object { $_ } | Select-Object -First 1
-        if ($root -and $tag) {
-            $c = @(& git -C $root rev-parse --verify -q "$tag^{commit}" 2>$null)
-            if ($LASTEXITCODE -eq 0 -and $c.Count) { $gateArgs += @('-Commit', $c[0].Trim()) }
-        }
-    }
+    $installers = @()
     foreach ($m in [regex]::Matches($cmd, '("([^"]+\.(msi|exe))"|''([^'']+\.(msi|exe))''|([^\s"'']+\.(msi|exe)))(?=\s|$)')) {
         $f = @($m.Groups[2].Value, $m.Groups[4].Value, $m.Groups[6].Value) | Where-Object { $_ } | Select-Object -First 1
         $full = if ([IO.Path]::IsPathRooted($f)) { $f } else { Join-Path $cwd $f }
         if (Test-Path -LiteralPath $full) { $installers += $full }
     }
-    if ($installers.Count) { $gateArgs += @('-Installer', ($installers -join ';')) }
-    # a notes-only release edit names the commit the tag points at and is held to the audit of that commit (-Stage Build), not the installer test
-    if ($notesOnly -and $gateArgs -contains '-Commit' -and -not $installers.Count) { $gateArgs[1] = 'Build' }
-    Invoke-Gate $root $gateArgs
+
+    # notes-only edits: every tag named is held to the audit of the commit it points at (-Stage Build), not to the installer test
+    if ($isRelease -and -not $isTag -and -not $installers.Count) {
+        $edits = Read-NotesOnlyEdits $cmd ($tool -eq 'PowerShell')
+        $targets = @()
+        foreach ($e in @($edits | Where-Object { $_ })) {
+            $r = Get-NamedRoot $e.Repo (Get-RepoRoot $cwd)
+            $c = Get-TagCommit $r $e.Tag
+            if (-not $c) { $targets = @(); break }   # a tag or repository it cannot check: gated as a release below
+            $targets += , @($r, $c)
+        }
+        if ($targets.Count) {
+            foreach ($t in $targets) { Invoke-Gate $t[0] @('-Stage', 'Build', '-Commit', $t[1]) }
+            exit 0
+        }
+    }
+
+    # a release: the commit of every tag named, and the current one for a new tag or a tag it cannot read
+    $commits = @()
+    if ($isTag) { $commits += '' }
+    foreach ($m in [regex]::Matches($cmd, 'gh\s+release\s+(create|upload|edit)\b(\s+("([^"]+)"|''([^'']+)''|([^\s;|&]+)))?')) {
+        $tag = @($m.Groups[4].Value, $m.Groups[5].Value, $m.Groups[6].Value) | Where-Object { $_ } | Select-Object -First 1
+        $commits += Get-TagCommit $root $tag
+    }
+    foreach ($c in @($commits | Select-Object -Unique)) {
+        $gateArgs = @('-Stage', 'Release')
+        if ($c) { $gateArgs += @('-Commit', $c) }
+        if ($installers.Count) { $gateArgs += @('-Installer', ($installers -join ';')) }
+        Invoke-Gate $root $gateArgs
+    }
+    exit 0
 }
 
 if ($tool -in @('Edit', 'Write', 'MultiEdit')) {

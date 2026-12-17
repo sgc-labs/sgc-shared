@@ -587,7 +587,7 @@ try {
     [void](Invoke-G $g @('reset', '-q')); [void](Invoke-G $g @('checkout', '-q', '--', 'Directory.Build.props'))
 
     function Invoke-Hook([hashtable]$call) {
-        $json = $call | ConvertTo-Json -Depth 5 -Compress
+        $json = [regex]::Replace(($call | ConvertTo-Json -Depth 5 -Compress), '[^\x00-\x7F]', { param($m) '\u{0:x4}' -f [int][char]$m.Value })   # a pipe from 5.1 is ASCII
         $o = @($json | & $ps51 -NoProfile -ExecutionPolicy Bypass -File $hookSrc 2>&1 | ForEach-Object { [string]$_ })
         [pscustomobject]@{ Code = $LASTEXITCODE; Out = ($o -join ' ') }
     }
@@ -603,8 +603,16 @@ try {
     # (the newest installer test above still says uninstall failed)
     $r = Invoke-Hook @{ tool_name = 'Bash'; tool_input = @{ command = 'gh release edit v0.9.1 --notes-file notes.md' }; cwd = $g }
     Assert ($r.Code -eq 0) "the hook lets a notes-only gh release edit through on an audited commit though the installer test is not passing: $($r.Out)"
-    $r = Invoke-Hook @{ tool_name = 'Bash'; tool_input = @{ command = 'gh release edit v0.9.1 -R sgc-labs/gate -n "New notes; with a semicolon"' }; cwd = $g }
-    Assert ($r.Code -eq 0) "also with -R and quoted notes: $($r.Out)"
+    [void](Invoke-G $g @('remote', 'add', 'origin', 'https://github.com/sgc-labs/gate.git'))
+    foreach ($good in @(
+            "gh release edit v0.9.1 -R sgc-labs/gate -n 'New notes; with a semicolon, a `"quote`" and `$5 | more'",
+            "gh release edit 'v0.9.1' --repo sgc-labs/gate --notes '- a list`n- of two'",
+            "gh release edit v0.9.1 -F 'docs/my notes.md'; gh release edit v0.9.1 -n hi && gh release edit v0.9.1 -n hi`n")) {
+        $r = Invoke-Hook @{ tool_name = 'Bash'; tool_input = @{ command = $good }; cwd = $g }
+        Assert ($r.Code -eq 0) "also with -R, single-quoted values and more than one edit: $good $($r.Out)"
+    }
+    $r = Invoke-Hook @{ tool_name = 'PowerShell'; tool_input = @{ command = "gh release edit v0.9.1 -F docs\notes.md" }; cwd = $g }
+    Assert ($r.Code -eq 0) "and a PowerShell path: $($r.Out)"
     foreach ($bad in @(
             'gh release edit v0.9.1 --notes-file notes.md --title Other',
             'gh release edit v0.9.1 -n hi --tag v0.9.2',
@@ -618,7 +626,30 @@ try {
             'gh release edit v0.9.1 -n hi; gh release upload v0.9.1 app.msi',
             'gh release edit v0.9.1 -n hi && gh release create v0.9.4 -n hi',
             'gh release edit v0.9.1 -n "gh release upload v0.9.1 app.msi"',
+            'gh release edit v0.9.1 -n "New notes"',
             'gh release edit v0.9.1 -F -',
+            "gh release edit v0.9.1 -F '-'",
+            'gh release edit v0.9.1 --notes-file=-',
+            'gh release edit v0.9.1 --notes-file=notes.md',
+            'gh release edit v0.9.1 --notes=hi',
+            'gh release edit v0.9.1 -F /dev/stdin',
+            'echo hi | gh release edit v0.9.1 -F notes.md',
+            'gh release edit v0.9.1 -F notes.md < other.md',
+            "gh release edit v0.9.1 -n 'a'--draft=false",
+            "gh release edit v0.9.1 -n 'a''b'",
+            "gh release edit v0.9.1 -n 'a'\\''b'",
+            "gh release edit v0.9.1 -n ''",
+            "gh release edit v0.9.1 -n 'left open",
+            "gh release edit v0.9.1 -n a\\ b",
+            'gh release edit v0.9.1 -n $NOTES',
+            'gh release edit v0.9.1 -n hi # note',
+            'gh release edit v0.9.1 -n hi &',
+            'cd . && gh release edit v0.9.1 -n hi',
+            'GH_REPO=sgc-labs/other gh release edit v0.9.1 -n hi',
+            'gh release edit v0.9.1 -R sgc-labs/gate -R sgc-labs/other -n hi',
+            'gh release edit v0.9.1 -R other/gate -n hi',
+            'gh release edit v0.9.1 -R sgc-labs/no-such-folder -n hi',
+            'gh release edit v0.9.1 v0.9.2 -n hi',
             'gh release edit v0.9.1 -n $(Get-Content notes.md)',
             'gh release edit v0.9.1 -n "left open',
             'gh release view v0.9.1; gh release edit v0.9.1 -n hi',
@@ -627,13 +658,25 @@ try {
         $r = Invoke-Hook @{ tool_name = 'Bash'; tool_input = @{ command = $bad }; cwd = $g }
         Assert ($r.Code -eq 2 -and $r.Out -match 'uninstall fail') "anything else is still gated as a release, with the installer test: $bad"
     }
+    $curly = [string][char]0x2019
+    foreach ($bad in @("gh release edit v0.9.1 -n 'a`" --draft=false `"b'", "gh release edit v0.9.1 -n 'a$curly --draft=false ${curly}b'", "gh release edit v0.9.1 -n 'a\' --draft", "gh release edit v0.9.1 -n a``;b")) {
+        $r = Invoke-Hook @{ tool_name = 'PowerShell'; tool_input = @{ command = $bad }; cwd = $g }
+        Assert ($r.Code -eq 2 -and $r.Out -match 'uninstall fail') "so is text PowerShell may hand on as more than one word: $bad"
+    }
+    $env:GH_REPO = 'sgc-labs/other'
+    try { $r = Invoke-Hook @{ tool_name = 'Bash'; tool_input = @{ command = 'gh release edit v0.9.1 -n hi' }; cwd = $g } } finally { Remove-Item Env:\GH_REPO }
+    Assert ($r.Code -eq 2) 'and an edit whose repository comes from the environment'
     $r = Invoke-Hook @{ tool_name = 'Bash'; tool_input = @{ command = 'gh release edit v9.9.9 -n hi' }; cwd = $g }
     Assert ($r.Code -eq 2) 'a notes-only edit of a tag that names no commit is gated as a release'
     [void](Invoke-G $g @('tag', 'v0.9.3', 'HEAD'))
     $r = Invoke-Hook @{ tool_name = 'Bash'; tool_input = @{ command = 'gh release edit v0.9.3 -n hi' }; cwd = $g }
     Assert ($r.Code -eq 2 -and $r.Out -match 'No release audit') "a notes-only edit of a release whose commit was not audited is refused: $($r.Out)"
-    [void](Invoke-G $g @('tag', '-d', 'v0.9.3'))
+    $r = Invoke-Hook @{ tool_name = 'Bash'; tool_input = @{ command = 'gh release edit v0.9.1 -n hi; gh release edit v0.9.3 -n hi' }; cwd = $g }
+    Assert ($r.Code -eq 2 -and $r.Out -match 'No release audit') "every tag named is checked, not only the first: $($r.Out)"
     Save-LifecycleRecord $g 'g-life' $g2 $msi
+    $r = Invoke-Hook @{ tool_name = 'Bash'; tool_input = @{ command = 'gh release upload v0.9.1 app.msi; gh release upload v0.9.3 app.msi' }; cwd = $g }
+    Assert ($r.Code -eq 2 -and $r.Out -match 'No release audit') "the same for a release: $($r.Out)"
+    [void](Invoke-G $g @('tag', '-d', 'v0.9.3'))
     $r = Invoke-Hook @{ tool_name = 'Bash'; tool_input = @{ command = 'gh release create v0.9.1 --draft app.msi' }; cwd = $g }
     Assert ($r.Code -eq 0) "and lets it through once that commit and that installer passed: $($r.Out)"
     $r = Invoke-Hook @{ tool_name = 'Bash'; tool_input = @{ command = 'gh release create v0.9.1 --draft other.msi' }; cwd = $g }
