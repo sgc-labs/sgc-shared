@@ -11,6 +11,8 @@ Scripts that do review and bulk work with Claude through the Claude API, using y
 | `Invoke-ClaudeReview.ps1` | Reviews the commits since a base (default `origin/main`) and writes a report | Opus 5.5 | No: it can only read tracked files |
 | `Invoke-ClaudeBulk.ps1` | Half-price batch jobs: `wording`, `readmes`, `issues` | Sonnet 5.5 | No: it only writes a report of proposals |
 
+The commands below assume the four repositories are cloned side by side in `$HOME\sgc-labs`. Change the paths if yours are elsewhere.
+
 ## Setting it up
 
 1. **Sign in** to the Claude Console (platform.claude.com).
@@ -70,7 +72,7 @@ The jobs:
 
 - `wording` sends one request per user-facing file and checks it against the house rules for beginner wording.
 - `readmes` reads each README and doc as a stranger would.
-- `issues` reads every open issue in the four repositories and proposes a tidy-up.
+- `issues` (your GitHub sign-in needs access to all four repositories) reads every open issue in them and proposes a tidy-up.
 
 `-DryRun` counts the requests without sending any, but it still needs the saved key. A batch costs half the normal price.
 
