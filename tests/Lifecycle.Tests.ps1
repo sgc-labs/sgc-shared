@@ -18,7 +18,8 @@ function Read-Record([string]$Path) { return (Get-Content -LiteralPath $Path -Ra
 function Get-Step($Record, [string]$Vm, [string]$Id) { return @($Record.steps | Where-Object { $_.vm -eq $Vm -and $_.step -eq $Id })[0] }
 function Reset-Reports([string]$Repo) { $d = Join-Path $Repo 'docs\audit\reports'; if (Test-Path -LiteralPath $d) { Remove-Item -LiteralPath $d -Recurse -Force }; New-Item -ItemType Directory -Force -Path $d | Out-Null; return $d }
 function Invoke-Gate([string]$Repo, [string[]]$Installer) {
-    $o = @(& $ps51 -NoProfile -ExecutionPolicy Bypass -File $gate -Repo $Repo -Stage Release -Installer ($Installer -join ';') 2>&1 | ForEach-Object { [string]$_ })
+    $named = @(if ($Installer) { '-Installer'; $Installer -join ';' })
+    $o = @(& $ps51 -NoProfile -ExecutionPolicy Bypass -File $gate -Repo $Repo -Stage Release @named 2>&1 | ForEach-Object { [string]$_ })
     return [pscustomobject]@{ Code = $LASTEXITCODE; Out = ($o -join ' ') }
 }
 # a passing release audit of the commit (a clean PASS report and its record), so the gate goes on to the installer test
@@ -887,15 +888,36 @@ try {
             } finally { & git -C $repo reset -q --hard $commit 2>$null }
         }
         It 'refuses a record that did not test every Windows the app ships for' {
-            [void](& $new)
             $cfg = Join-Path $repo 'docs\audit\release-gate.json'
-            $was = [IO.File]::ReadAllText($cfg)
             try {
                 [IO.File]::WriteAllText($cfg, '{ "versionFiles": ["Directory.Build.props"], "versionLine": "<Version(Prefix|Suffix)?>", "installer": true, "installerWindows": ["10", "11", "12"] }')
+                & git -C $repo commit -q -m 'docs: three Windows' -- docs/audit/release-gate.json 2>$null
+                $head = @(& git -C $repo rev-parse HEAD)[0].Trim()
+                $head | Should Not Be $commit
+                $d = Reset-Reports $repo
+                Save-AuditRecord $repo $head
+                [void](New-LifecycleTestEvidence -ReportsDir $d -Root $repo -Commit $head -InstallerPath $setup)
                 $r = Invoke-Gate $repo @($setup)
                 $r.Code | Should Be 1
                 $r.Out | Should Match 'ran on Windows 10 and 11 only, not on Windows 12'
-            } finally { [IO.File]::WriteAllText($cfg, $was) }
+            } finally { & git -C $repo reset -q --hard $commit 2>$null }
+        }
+        It 'refuses when no installer is named, and takes the ones named in the git setting sgc.releaseInstaller' {
+            [void](& $new)
+            $other = New-TestInstaller $repo 'OtherSetup.exe' 'an installer that was not tested'
+            try {
+                $r = Invoke-Gate $repo @()
+                $r.Code | Should Be 1
+                $r.Out | Should Match 'No installer was named'
+                & git -C $repo config --add sgc.releaseInstaller $setup
+                $r = Invoke-Gate $repo @()
+                $r.Code | Should Be 0
+                $r.Out | Should Match 'on these exact files'
+                & git -C $repo config --add sgc.releaseInstaller $other
+                $r = Invoke-Gate $repo @()
+                $r.Code | Should Be 1
+                $r.Out | Should Match 'OtherSetup\.exe is not the installer that was tested'
+            } finally { & git -C $repo config --unset-all sgc.releaseInstaller; Remove-Item -LiteralPath $other -Force }
         }
         It 'refuses a record that tested no upgrade when an earlier release is tagged, unless it is signed off' {
             $path = & $new

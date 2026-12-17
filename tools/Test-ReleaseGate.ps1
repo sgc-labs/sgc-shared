@@ -14,7 +14,8 @@ record, whatever the verdict; tools/SgcAudit.psm1 (Test-AuditSignOff) reads the 
 it cannot read with certainty.
 An audit covers a commit when it was made on a clean tree at that commit, or at an earlier commit from which only version
 lines in the repository's version files have changed: so the audit comes before the version bump, and the bump needs no
-second audit.
+second audit. A version file that changed as binary, or an edit of docs/audit/release-gate.json itself, is never only a
+version line.
 
 Three stages. Bump (a version change) and Build (a final release package is made) need the audit only: an installer can
 be tested only once it is built. Release (a tag, a GitHub release) needs the audit and the installer test. For -Stage
@@ -22,8 +23,9 @@ Release, in a repository whose docs/audit/release-gate.json says it ships an ins
 record of that very commit (not of an earlier one) must also say PASS: install, repair, upgrade and uninstall passed, on
 every Windows the app ships for (installerWindows, "10" and "11" when it names none). Upgrade is n/a only when the app's
 docs/audit/lifecycle.json names no previous release, and then only when no earlier release is tagged, or the Product
-Owner's sign-off is recorded beside the record as <record>.approved.md. Every file given with -Installer must have the
-SHA-256 that was tested.
+Owner's sign-off is recorded beside the record as <record>.approved.md. Every installer file must have the SHA-256 that was
+tested, and there must be one: the files given with -Installer or, when none is (a tag push), those the repository's git
+setting sgc.releaseInstaller names (git config --add sgc.releaseInstaller <path>, from the top of the work tree).
 
 The records are JSON files in <repo>/docs/audit/reports/ (git-ignored; this PC only), the main checkout's when this is a
 worktree. An audit record is written by Invoke-AgyAudit.ps1. A lifecycle record is written only by
@@ -34,9 +36,10 @@ tools/Invoke-InstallerLifecycle.ps1 (docs/installer-lifecycle.md), beside the ev
 The gate re-derives such a record from its evidence with tools/SgcLifecycle.psm1 (Test-LifecycleRecord) and refuses one that
 was written or changed by hand, or whose evidence, commit, config or version does not match it.
 
-docs/audit/release-gate.json (committed):
-  { "versionFiles": ["Directory.Build.props"], "versionLine": "<regex a version line matches>", "installer": true,
-    "installerWindows": ["10", "11"] }
+docs/audit/release-gate.json, read as it is in the commit (with -StagedBump, in HEAD), never from the work tree:
+  { "versionFiles": ["Directory.Build.props"], "versionLine": "<regex that matches a whole version line, ^ to $>",
+    "installer": true, "installerWindows": ["10", "11"] }
+A line that only mentions a version element still counts as a bump (-StagedBump); it does not count as only a version line.
 
 Called by .githooks/pre-commit (-StagedBump), .githooks/pre-push (tags) and the Claude Code hook
 (tools/Test-ReleaseHook.ps1). Windows PowerShell 5.1 and PowerShell 7.
@@ -70,6 +73,7 @@ function Write-Refusal([string]$Why) {
 function Write-Broken([string]$Why) { Write-Host "Release gate: could not be checked, so REFUSED. $Why"; exit 2 }
 
 function Invoke-Git([string[]]$GitArgs) {
+    $ErrorActionPreference = 'Continue'   # Windows PowerShell makes a program's error text an error; the exit code decides here
     $out = @(& git -C $script:Root @GitArgs 2>$null | ForEach-Object { [string]$_ })
     $script:GitCode = $LASTEXITCODE
     return , $out
@@ -78,23 +82,34 @@ function Invoke-Git([string[]]$GitArgs) {
 # Every line a diff adds or removes, file by file (hunk lines only, never the file headers).
 function Get-ChangedLines([string[]]$DiffArgs) {
     $result = @(); $file = ''; $inHunk = $false
-    foreach ($l in (Invoke-Git (@('diff', '-U0', '--no-color', '--no-ext-diff') + $DiffArgs))) {
+    foreach ($l in (Invoke-Git (@('-c', 'core.quotepath=off', 'diff', '-U0', '--text', '--no-textconv', '--no-renames', '--no-color', '--no-ext-diff') + $DiffArgs))) {
         if ($l.StartsWith('diff --git ')) { $inHunk = $false; $file = ''; continue }
         if (-not $inHunk) {
             if ($l.StartsWith('+++ b/')) { $file = $l.Substring(6) }
-            elseif ($l.StartsWith('+++ ') -and $file -eq '') { $file = $l.Substring(4) }
+            elseif ($l.StartsWith('--- a/')) { $file = $l.Substring(6) }   # a deleted file keeps this name
             if ($l.StartsWith('@@')) { $inHunk = $true }
             continue
         }
         if ($l.StartsWith('@@')) { continue }
-        if ($l.StartsWith('+') -or $l.StartsWith('-')) { $result += [pscustomobject]@{ File = $file; Text = $l.Substring(1) } }
+        if ($l.StartsWith('\')) { continue }   # "\ No newline at end of file"
+        # anything else is the rest of a changed line that holds a lone carriage return: a change of its own
+        $result += [pscustomobject]@{ File = $file; Text = $(if ($l.StartsWith('+') -or $l.StartsWith('-')) { $l.Substring(1) } else { $l }) }
     }
     return , $result
 }
 
+# The files a diff changes as binary: git shows no lines of them, so nothing about them can be read.
+function Get-BinaryChanges([string[]]$DiffArgs) {
+    $result = @()
+    foreach ($l in (Invoke-Git (@('-c', 'core.quotepath=off', 'diff', '--numstat', '--no-renames', '--no-ext-diff') + $DiffArgs))) {
+        if ($l -match '^-\t-\t(.+)$') { $result += $Matches[1] }
+    }
+    return $result
+}
+
 function Test-VersionOnly($Lines) {
     foreach ($c in $Lines) {
-        if ($script:VersionFiles -notcontains $c.File) { return $false }
+        if ($script:VersionFiles -cnotcontains $c.File) { return $false }
         if ($c.Text -notmatch $script:VersionLine) { return $false }
     }
     return $true
@@ -106,38 +121,47 @@ function Test-Covers([string]$From, [string]$Target) {
     if ($From -eq $Target) { return $true }
     [void](Invoke-Git @('merge-base', '--is-ancestor', $From, $Target))
     if ($script:GitCode -ne 0) { return $false }
-    $names = Invoke-Git @('diff', '--name-only', $From, $Target)
-    foreach ($n in $names) { if ($script:VersionFiles -notcontains $n) { return $false } }
+    $names = Invoke-Git @('-c', 'core.quotepath=off', 'diff', '--name-only', '--no-renames', '--no-ext-diff', $From, $Target)
+    if ($script:GitCode -ne 0) { return $false }
+    foreach ($n in $names) { if ($script:VersionFiles -cnotcontains $n -or $n -eq $script:ConfigFile) { return $false } }
+    if (@(Get-BinaryChanges @($From, $Target)).Count) { return $false }
     return (Test-VersionOnly (Get-ChangedLines @($From, $Target)))
 }
 
 $top = @(& git -C $Repo rev-parse --show-toplevel 2>$null)
 if ($LASTEXITCODE -ne 0 -or $top.Count -eq 0) { Write-Broken "$Repo is not a git repository." }
 $script:Root = $top[0].Trim()
-$configPath = Join-Path $script:Root 'docs/audit/release-gate.json'
-if (-not (Test-Path -LiteralPath $configPath)) {
-    if ($StagedBump) { exit 0 }   # a repository that has not opted in has no version lines to watch
-    Write-Refusal "$($script:Root) has no docs/audit/release-gate.json, so nothing says how it is released."
+$script:ConfigFile = 'docs/audit/release-gate.json'
+if ($StagedBump) {
+    [void](Invoke-Git @('rev-parse', '--verify', '-q', 'HEAD'))
+    if ($script:GitCode -ne 0) { exit 0 }   # the first commit of a repository: there is nothing to have audited
+    $Stage = 'Bump'; $Commit = 'HEAD'
 }
-try { $config = Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json } catch { Write-Broken "docs/audit/release-gate.json is not valid JSON: $($_.Exception.Message)" }
+$resolved = Invoke-Git @('rev-parse', '--verify', '-q', "$Commit^{commit}")
+if ($script:GitCode -ne 0 -or $resolved.Count -eq 0) { Write-Broken "$Commit is not a commit in $($script:Root)." }
+$target = $resolved[0].Trim()
+$short = $target.Substring(0, 9)
+
+# the rules are the commit's own, so an edit in the work tree changes nothing
+$raw = Invoke-Git @('show', "${target}:$($script:ConfigFile)")
+if ($script:GitCode -ne 0 -and $StagedBump) {
+    $raw = Invoke-Git @('show', ":$($script:ConfigFile)")   # the commit that adds the file
+    if ($script:GitCode -ne 0) { exit 0 }   # a repository that has not opted in has no version lines to watch
+}
+if ($script:GitCode -ne 0) { Write-Refusal "$short has no docs/audit/release-gate.json, so nothing says how it is released." }
+try { $config = ($raw -join "`n") | ConvertFrom-Json } catch { Write-Broken "docs/audit/release-gate.json is not valid JSON: $($_.Exception.Message)" }
 $script:VersionFiles = @($config.versionFiles | ForEach-Object { ([string]$_).Replace('\', '/') })
 $script:VersionLine = [string]$config.versionLine
 if ($script:VersionFiles.Count -eq 0 -or -not $script:VersionLine) { Write-Broken 'docs/audit/release-gate.json must name versionFiles and versionLine.' }
 
 if ($StagedBump) {
+    # wider than versionLine on purpose: a version element with anything beside it on its line is still a bump
     $staged = Get-ChangedLines @('--cached', '--')
-    $bump = @($staged | Where-Object { $script:VersionFiles -contains $_.File -and $_.Text -match $script:VersionLine })
+    $bump = @($staged | Where-Object { $script:VersionFiles -contains $_.File -and ($_.Text -match $script:VersionLine -or $_.Text -match '</?Version(Prefix|Suffix)?\b') } | ForEach-Object { $_.File })
+    $bump += @(Get-BinaryChanges @('--cached', '--') | Where-Object { $script:VersionFiles -contains $_ })
     if ($bump.Count -eq 0) { exit 0 }
-    [void](Invoke-Git @('rev-parse', '--verify', '-q', 'HEAD'))
-    if ($script:GitCode -ne 0) { exit 0 }   # the first commit of a repository: there is nothing to have audited
-    $Stage = 'Bump'; $Commit = 'HEAD'
-    Write-Host "Release gate: this commit changes a version line ($($bump[0].File)), so HEAD must have passed the release audit first."
+    Write-Host "Release gate: this commit changes a version line ($($bump[0])), so HEAD must have passed the release audit first."
 }
-
-$resolved = Invoke-Git @('rev-parse', '--verify', '-q', "$Commit^{commit}")
-if ($script:GitCode -ne 0 -or $resolved.Count -eq 0) { Write-Broken "$Commit is not a commit in $($script:Root)." }
-$target = $resolved[0].Trim()
-$short = $target.Substring(0, 9)
 
 # the records: this checkout's, and the main checkout's when this is a worktree
 $dirs = @(Join-Path $script:Root 'docs/audit/reports')
@@ -223,6 +247,10 @@ if ($Stage -eq 'Release' -and $config.installer -eq $true) {
             Write-Refusal "The installer test of $short ($lifeName) tested no upgrade, and an earlier release is tagged ($($earlier[-1])): name it as previous in docs/audit/lifecycle.json, or record the Product Owner's sign-off in $(Split-Path -Leaf $lifeApproval)."
         }
     }
+    if (-not $Installer.Count) {
+        $Installer = @(@(Invoke-Git @('config', '--get-all', 'sgc.releaseInstaller')) | ForEach-Object { $_ } | Where-Object { $_ } | ForEach-Object { if ([IO.Path]::IsPathRooted($_)) { $_ } else { Join-Path $script:Root $_ } })
+        if (-not $Installer.Count) { Write-Refusal "No installer was named, so it cannot be told whether the one to release is the one tested in ${lifeName}: pass it with -Installer, or for a tag push name it once with git config --add sgc.releaseInstaller <path>." }
+    }
     $tested = @($life.installers | ForEach-Object { ([string]$_.sha256).ToUpperInvariant() })
     foreach ($i in $Installer) {
         if (-not (Test-Path -LiteralPath $i)) { Write-Broken "The installer $i does not exist." }
@@ -231,7 +259,7 @@ if ($Stage -eq 'Release' -and $config.installer -eq $true) {
     }
     $passed = if ($life.upgrade -ne 'n/a') { 'install, repair, upgrade and uninstall' } elseif (Test-Path -LiteralPath $lifeApproval) { "install, repair and uninstall (no upgrade, signed off by the Product Owner in $(Split-Path -Leaf $lifeApproval))" } else { 'install, repair and uninstall (no earlier release to upgrade from)' }
     $auditSays += "; the installer test $lifeName passed $passed on Windows $($haveWindows -join ' and ')"
-    if ($Installer.Count) { $auditSays += ", on these exact files" }
+    $auditSays += ", on these exact files"
 }
 if ($AttestationFile) {
     # PASS only for a clean PASS; a PASS whose BLOCKER or MAJOR findings the Product Owner signed off is SIGNED-OFF, like the rest

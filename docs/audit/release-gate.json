@@ -1,5 +1,5 @@
 {
   "versionFiles": ["Directory.Build.props"],
-  "versionLine": "<Version(Prefix|Suffix)?>",
+  "versionLine": "^\\s*<Version(Prefix|Suffix)?>[0-9A-Za-z.+-]*</Version(Prefix|Suffix)?>\\s*$",
   "installer": false
 }

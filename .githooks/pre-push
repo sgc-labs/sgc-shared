@@ -1,7 +1,7 @@
 #!/bin/sh
 # Stops a push to main unless the full local check passed on that exact commit.
 # tests\check.ps1 -Ps -Publish writes a stamp, <git common dir>\sgc-check\passed\<full commit id>, only when every step passed
-# on a clean tree. A push that changes only docs (docs\, *.md, design-inbox) and whose tip says [skip ci] needs none.
+# on a clean tree. A push that changes only docs (docs\ except docs\audit\*.json, *.md, design-inbox) and whose tip says [skip ci] needs none.
 # A tag goes only when the pre-release gate passes for the commit it names (AGENTS.md section 7, sgc-labs/sgc-shared#47):
 # tools\Test-ReleaseGate.ps1 (lib\sgc-shared\tools\ in an app) -Stage Release. Other branches and deleting a branch or a tag
 # are not gated. Plain POSIX sh; calls git, and Windows PowerShell for a tag only.
@@ -25,6 +25,7 @@ docs_only() {   # every commit in the range changes only docs
 '
         for f in $files; do
             case $f in
+                docs/audit/*.json) IFS=$old_ifs; return 1 ;;   # the release gate's own rules
                 docs/*|*.md|design-inbox|design-inbox/*) ;;
                 *) IFS=$old_ifs; return 1 ;;
             esac

@@ -77,6 +77,19 @@ try {
         $C = Save-Commit $w 'bump and company'
         $r = Invoke-Server $sh $w @('-Commit', $C, '-Audited', $A, '-Verdict', 'PASS')
         Assert ($r.Code -ne 0) "$($sh.Name): a version file changed beyond its version lines is refused"
+        # what git shows no lines of, and a line of the version file hidden behind a lone carriage return (issue #127)
+        foreach ($case in @(
+                @{ Name = 'a version file that git takes for binary'; Text = ($props -replace '0\.9\.0', '0.9.1' -replace 'SGC Labs', 'Someone') + [char]0 }
+                @{ Name = 'a version file an attribute hides from the diff'; Text = ($props -replace '0\.9\.0', '0.9.1' -replace 'SGC Labs', 'Someone'); Attributes = "*.props -diff`n" }
+                @{ Name = 'a line hidden behind a lone carriage return'; Text = ($props -replace '0\.9\.0</VersionPrefix>', "0.9.1</VersionPrefix>`r<Company>Someone</Company>") })) {
+            [void](Invoke-G $w @('reset', '-q', '--hard', $A))
+            if ($case.Attributes) { Save-File $w '.git\info\attributes' $case.Attributes }
+            Save-File $w 'Directory.Build.props' $case.Text
+            $H = Save-Commit $w 'a hidden change'
+            $r = Invoke-Server $sh $w @('-Commit', $H, '-Audited', $A, '-Verdict', 'PASS')
+            Assert ($r.Code -ne 0 -and $r.Out -match 'Directory\.Build\.props') "$($sh.Name): $($case.Name) is refused ($($r.Out))"
+            Remove-Item -LiteralPath (Join-Path $w '.git\info\attributes') -Force -ErrorAction SilentlyContinue
+        }
         # another file changed after the audit
         $w2 = New-Repo ('srv2-' + ($sh.Name -replace '\W', ''))
         $A2 = Save-Commit $w2 'audited'

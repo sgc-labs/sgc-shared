@@ -81,8 +81,12 @@ if ($Audited -cne $Commit) {
     foreach ($n in $names) {
         if ($n -and $versionFiles -cnotcontains $n) { Write-Refusal "Since the audit, $n changed, and it is not a version file." }
     }
+    foreach ($l in (Invoke-Git @('-c', 'core.quotepath=off', 'diff', '--numstat', '--no-renames', '--no-ext-diff', $Audited, $Commit))) {
+        if ($l -match '^-\t-\t(.+)$') { Write-Refusal "Since the audit, $($Matches[1]) changed as a binary file, so its lines cannot be read." }
+    }
+    if ($script:GitCode -ne 0) { Write-Refusal 'The change since the audited commit could not be listed.' }
     $file = ''; $inHunk = $false
-    foreach ($l in (Invoke-Git @('-c', 'core.quotepath=off', 'diff', '-U0', '--no-color', '--no-ext-diff', '--no-renames', $Audited, $Commit))) {
+    foreach ($l in (Invoke-Git @('-c', 'core.quotepath=off', 'diff', '-U0', '--text', '--no-textconv', '--no-color', '--no-ext-diff', '--no-renames', $Audited, $Commit))) {
         if ($l.StartsWith('diff --git ')) { $inHunk = $false; $file = ''; continue }
         if (-not $inHunk) {
             if ($l.StartsWith('+++ b/')) { $file = $l.Substring(6) }
@@ -90,11 +94,11 @@ if ($Audited -cne $Commit) {
             if ($l.StartsWith('@@')) { $inHunk = $true }
             continue
         }
-        if ($l.StartsWith('@@')) { continue }
-        if ($l.StartsWith('+') -or $l.StartsWith('-')) {
-            if ($versionFiles -cnotcontains $file) { Write-Refusal "Since the audit, $file changed, and it is not a version file." }
-            if ($l.Substring(1) -notmatch $versionLine) { Write-Refusal "Since the audit, $file changed on a line that is not a version line." }
-        }
+        if ($l.StartsWith('@@') -or $l.StartsWith('\')) { continue }
+        # a line with no + or - is the rest of a changed line that holds a lone carriage return: a change of its own
+        $changed = if ($l.StartsWith('+') -or $l.StartsWith('-')) { $l.Substring(1) } else { $l }
+        if ($versionFiles -cnotcontains $file) { Write-Refusal "Since the audit, $file changed, and it is not a version file." }
+        if ($changed -notmatch $versionLine) { Write-Refusal "Since the audit, $file changed on a line that is not a version line." }
     }
 }
 

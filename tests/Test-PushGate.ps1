@@ -121,16 +121,30 @@ try {
     New-Item -ItemType Directory -Force -Path (Join-Path $work 'tools'), (Join-Path $work 'docs\audit') | Out-Null
     Copy-Item -LiteralPath $gateSrc -Destination (Join-Path $work 'tools\Test-ReleaseGate.ps1')
     Copy-Item -LiteralPath (Join-Path (Split-Path -Parent $gateSrc) 'SgcAudit.psm1') -Destination (Join-Path $work 'tools\SgcAudit.psm1')   # the reader of the audit report, beside the gate as in every repository
-    [IO.File]::WriteAllText((Join-Path $work 'docs\audit\release-gate.json'), '{ "versionFiles": ["Directory.Build.props"], "versionLine": "<Version(Prefix|Suffix)?>", "installer": false }')
+    $gateConfig = Join-Path $work 'docs\audit\release-gate.json'
+    [IO.File]::WriteAllText($gateConfig, '{ "versionFiles": ["Directory.Build.props"], "versionLine": "<Version(Prefix|Suffix)?>", "installer": false }')
+    $r = Invoke-Push $work 'HEAD:refs/tags/v0'
+    Assert ($r.Code -ne 0 -and $r.Out -match 'has no docs/audit/release-gate.json') "a tag on a commit without the gate's rules is refused, though they are in the work tree: $($r.Out)"
+    [void](Invoke-G $work @('add', '--', 'docs/audit/release-gate.json')); [void](Invoke-G $work @('commit', '-q', '-m', 'docs: the gate rules [skip ci]'))
+    $t1 = (Invoke-G $work @('rev-parse', 'HEAD')).Trim()
     $r = Invoke-Push $work 'HEAD:refs/tags/v0'
     Assert ($r.Code -ne 0 -and $r.Out -match 'No release audit covers') "a tag on a commit with no release audit is refused: $($r.Out)"
-    $tagHash = Save-GateReport $work 'tag-audit' $f1
-    Save-GateRecord $work 'tag-audit' @{ kind = 'audit'; commit = $f1; release = $true; clean = $true; verdict = 'PASS'; reportSha256 = $tagHash }
+    $tagHash = Save-GateReport $work 'tag-audit' $t1
+    Save-GateRecord $work 'tag-audit' @{ kind = 'audit'; commit = $t1; release = $true; clean = $true; verdict = 'PASS'; reportSha256 = $tagHash }
     $r = Invoke-Push $work 'HEAD:refs/tags/v0'
     Assert ($r.Code -eq 0 -and $r.Out -match 'Release gate: PASS') "a tag on a commit that passed the release audit goes through: $($r.Out)"
     $r = Invoke-Push $work ':refs/tags/v0'
     Assert ($r.Code -eq 0) 'deleting a tag is not gated'
-    Remove-Item -LiteralPath (Join-Path $work 'tools'), (Join-Path $work 'docs/audit') -Recurse -Force   # the tests below need the tree as it was
+    # the rules are not docs: a commit that changes only them needs the full check, whatever its message says
+    [void](Invoke-G $work @('reset', '-q', '--hard', $d2))
+    foreach ($left in @('tools', 'docs/audit')) { if (Test-Path -LiteralPath (Join-Path $work $left)) { Remove-Item -LiteralPath (Join-Path $work $left) -Recurse -Force } }   # the tests below need the tree as it was
+    foreach ($rulesFile in @('release-gate.json', 'lifecycle.json')) {
+        $c1 = New-Commit $work "docs\audit\$rulesFile" 'docs: other rules [skip ci]'
+        $r = Invoke-Push $work 'main'
+        Assert ($r.Code -ne 0 -and $r.Out -match [regex]::Escape($c1) -and (Get-RemoteTip $remote 'main') -eq $d2) "a change of docs/audit/$rulesFile marked [skip ci] is refused without a stamp"
+        [void](Invoke-G $work @('reset', '-q', '--hard', $d2))
+    }
+    [void](Invoke-G $work @('reset', '-q', '--hard', $f1))
     $r = Invoke-Push $work 'HEAD:refs/heads/main'
     Assert ($r.Code -ne 0 -and (Get-RemoteTip $remote 'main') -eq $d2) 'HEAD:refs/heads/main is gated like main'
     $r = Invoke-G $work @('worktree', 'add', '-q', '-b', 'side', (Join-Path $tmp 'side'))
@@ -586,6 +600,75 @@ try {
     Assert ($r.Code -eq 1 -and $r.Out -match 'REFUSED') 'a staged version bump on a commit that was not audited is refused'
     [void](Invoke-G $g @('reset', '-q')); [void](Invoke-G $g @('checkout', '-q', '--', 'Directory.Build.props'))
 
+    # the rules are the commit's own, the version line is the whole line, and what cannot be read is no version line (issue #127)
+    $v = Join-Path $tmp 'rules'
+    New-Item -ItemType Directory -Force -Path (Join-Path $v 'docs\audit') | Out-Null
+    [void](Invoke-G $v @('init', '-q', '-b', 'main'))
+    foreach ($kv in @(@('user.name', 'Test'), @('user.email', 'gate-test'), @('commit.gpgsign', 'false'), @('core.hooksPath', '.git/no-hooks'), @('core.autocrlf', 'false'))) { [void](Invoke-G $v @('config', $kv[0], $kv[1])) }
+    $vProps = Join-Path $v 'Directory.Build.props'; $vRules = Join-Path $v 'docs\audit\release-gate.json'
+    Copy-Item -LiteralPath (Join-Path (Split-Path -Parent (Split-Path -Parent $gateSrc)) 'docs\audit\release-gate.json') -Destination $vRules   # this library's own rules
+    [IO.File]::WriteAllText($vProps, (& $propsText '0.9.0')); [IO.File]::WriteAllText((Join-Path $v '.gitignore'), "/docs/audit/reports/`n"); [IO.File]::WriteAllText((Join-Path $v 'code.cs'), "// code`n")
+    [void](Invoke-G $v @('add', '-A')); [void](Invoke-G $v @('commit', '-q', '-m', 'feat: the app'))
+    $v1 = @(Invoke-G $v @('rev-parse', 'HEAD'))[0].Trim()
+    $vHash = Save-GateReport $v 'audit' $v1
+    Save-GateRecord $v 'audit' @{ kind = 'audit'; commit = $v1; release = $true; clean = $true; verdict = 'PASS'; reportSha256 = $vHash }
+    function Invoke-RulesGate([string[]]$a) {
+        $o = @(& $ps51 -NoProfile -ExecutionPolicy Bypass -File $gateSrc -Repo $v @a 2>&1 | ForEach-Object { [string]$_ })
+        [pscustomobject]@{ Code = $LASTEXITCODE; Out = ($o -join ' ') }
+    }
+    # one commit on the audited one, put to the gate, then undone
+    function Test-CommitOnAudited([scriptblock]$Change) {
+        & $Change
+        [void](Invoke-G $v @('add', '-A')); [void](Invoke-G $v @('commit', '-q', '-m', 'chore: a change'))
+        $r = Invoke-RulesGate @('-Stage', 'Bump')
+        [void](Invoke-G $v @('reset', '-q', '--hard', $v1))
+        return $r
+    }
+    $r = Test-CommitOnAudited { [IO.File]::WriteAllText($vProps, (& $propsText '0.9.1-beta.2')) }
+    Assert ($r.Code -eq 0) "a bump of the version line alone is covered by the audit before it: $($r.Out)"
+    $extra = [ordered]@{
+        'another element on the version line' = (& $propsText '0.9.1</VersionPrefix><Company>Other</Company><VersionPrefix>0.9.1')
+        'an element before it on the line'    = (& $propsText '0.9.1').Replace('    <VersionPrefix>', '    <NoWarn>all</NoWarn><VersionPrefix>')
+        'a comment after it on the line'      = (& $propsText '0.9.1').Replace('</VersionPrefix>', '</VersionPrefix><!-- x -->')
+        'a property function as the version'  = (& $propsText '$([System.IO.File]::ReadAllText(a))')
+        'a line hidden by a lone return'      = (& $propsText '0.9.1').Replace('</VersionPrefix>', "</VersionPrefix>`r<Company>Other</Company>")
+        'another line of the file'            = (& $propsText '0.9.1').Replace('>Test<', '>Other<')
+    }
+    foreach ($k in $extra.Keys) {
+        $r = Test-CommitOnAudited { [IO.File]::WriteAllText($vProps, $extra[$k]) }
+        Assert ($r.Code -eq 1 -and $r.Out -match 'No release audit covers') "a bump with more than the version line is not covered: $k"
+        [IO.File]::WriteAllText($vProps, $extra[$k]); [void](Invoke-G $v @('add', '-A'))
+        Remove-Item -LiteralPath (Join-Path $v 'docs\audit\reports\audit.json')
+        $r = Invoke-RulesGate @('-StagedBump')
+        Save-GateRecord $v 'audit' @{ kind = 'audit'; commit = $v1; release = $true; clean = $true; verdict = 'PASS'; reportSha256 = $vHash }
+        [void](Invoke-G $v @('reset', '-q', '--hard', $v1))
+        Assert ($r.Code -eq 1 -and $r.Out -match 'REFUSED') "and the commit hook still sees it as a bump: $k"
+    }
+    $r = Test-CommitOnAudited { [IO.File]::WriteAllText($vProps, (& $propsText '0.9.1') + [char]0) }
+    Assert ($r.Code -eq 1) 'a version file that git takes for binary is not covered'
+    $r = Test-CommitOnAudited { [IO.File]::WriteAllText($vProps, (& $propsText '0.9.1').Replace('>Test<', '>Other<')); [IO.File]::WriteAllText((Join-Path $v '.git\info\attributes'), "*.props -diff`n") }
+    Assert ($r.Code -eq 1) 'nor is one an attribute hides from the diff'
+    [IO.File]::WriteAllText($vProps, (& $propsText '0.9.1').Replace('>Test<', '>Other<')); [void](Invoke-G $v @('add', '-A'))
+    Remove-Item -LiteralPath (Join-Path $v 'docs\audit\reports\audit.json')
+    $r = Invoke-RulesGate @('-StagedBump')
+    Assert ($r.Code -eq 1 -and $r.Out -match 'REFUSED') "and the commit hook takes a hidden change of a version file for a bump: $($r.Out)"
+    Remove-Item -LiteralPath (Join-Path $v '.git\info\attributes'); [void](Invoke-G $v @('reset', '-q', '--hard', $v1))
+    Save-GateRecord $v 'audit' @{ kind = 'audit'; commit = $v1; release = $true; clean = $true; verdict = 'PASS'; reportSha256 = $vHash }
+    # an edit of the rules in the work tree changes nothing; a committed one is not covered by the audit before it
+    $wide = '{ "versionFiles": ["Directory.Build.props", "code.cs", "docs/audit/release-gate.json"], "versionLine": ".", "installer": false }'
+    [IO.File]::WriteAllText((Join-Path $v 'code.cs'), "// other code`n"); [void](Invoke-G $v @('commit', '-q', '-a', '-m', 'feat: other code'))
+    [IO.File]::WriteAllText($vRules, $wide)
+    $r = Invoke-RulesGate @('-Stage', 'Bump')
+    Assert ($r.Code -eq 1 -and $r.Out -match 'No release audit covers') "rules widened in the work tree only change nothing: $($r.Out)"
+    [void](Invoke-G $v @('reset', '-q', '--hard', $v1))
+    $r = Test-CommitOnAudited { [IO.File]::WriteAllText($vRules, $wide) }
+    Assert ($r.Code -eq 1 -and $r.Out -match 'No release audit covers') "a commit that changes the rules is not covered, though they name themselves a version file: $($r.Out)"
+    Remove-Item -LiteralPath $vRules
+    [IO.File]::WriteAllText($vProps, (& $propsText '0.9.1')); [void](Invoke-G $v @('add', 'Directory.Build.props'))
+    Remove-Item -LiteralPath (Join-Path $v 'docs\audit\reports\audit.json')
+    $r = Invoke-RulesGate @('-StagedBump')
+    Assert ($r.Code -eq 1 -and $r.Out -match 'REFUSED') "deleting the rules from the work tree does not switch the commit hook's check off: $($r.Out)"
+
     function Invoke-Hook([hashtable]$call) {
         $json = [regex]::Replace(($call | ConvertTo-Json -Depth 5 -Compress), '[^\x00-\x7F]', { param($m) '\u{0:x4}' -f [int][char]$m.Value })   # a pipe from 5.1 is ASCII
         $o = @($json | & $ps51 -NoProfile -ExecutionPolicy Bypass -File $hookSrc 2>&1 | ForEach-Object { [string]$_ })
@@ -685,6 +768,81 @@ try {
     Assert ($r.Code -eq 2) 'the hook blocks an edit that bumps the version of a commit that was not audited'
     $r = Invoke-Hook @{ tool_name = 'Edit'; tool_input = @{ file_path = $props; old_string = '<Company>Test</Company>'; new_string = '<Company>SGC Labs</Company>' }; cwd = $g }
     Assert ($r.Code -eq 0) 'an edit of the same file that leaves the version alone passes'
+
+    # every way of making a tag or a release that the hook reads (issue #127); the commit checked out here was not audited
+    $gSh = $g.Replace('\', '/'); $gBash = '/' + $gSh.Substring(0, 1).ToLowerInvariant() + $gSh.Substring(2)
+    foreach ($bad in @(
+            'git tag v2', 'git tag -am "m" v2', 'git tag -m "m" v2', 'git tag -a v2 -m m', 'git tag -sm m v2', 'git tag -fam m v2', 'git tag --annotate --message=m v2', 'git tag --sign v2',
+            'git tag -f v0.9.1 HEAD', 'git tag -u KEY v2', 'git tag --no-sign v2', 'git tag -F notes.md v2', 'git  tag   v2', "git`ttag v2",
+            'git.exe tag v2', '"git" tag v2', '"C:\Program Files\Git\cmd\git.exe" tag v2', '/usr/bin/git tag v2',
+            'git -c x=y tag v2', 'git -c "x=y z" tag v2', 'git -c "x=\"y\"" tag v2', 'git --no-pager tag v2', 'git -P -c a=b --literal-pathspecs tag v2', 'git "tag" v2', "git 'tag' 'v2'",
+            "git \`n  tag v2", "git tag \`n  -a \`n  -m m v2", 'true && git tag v2', 'git tag -l; git tag v2', 'git tag v2 > out.txt', 'git tag > out.txt v2', 'git tag -l | xargs git tag v2',
+            'bash -c "git tag v2"', "sh -c 'git tag v2'", '(git tag v2)', 'x=$(git tag v2)', "echo it's; git tag v2", 'for t in a; do git tag v$t; done',
+            'git update-ref refs/tags/v2 HEAD', 'git update-ref -m why refs/tags/v2 HEAD', 'git update-ref --stdin', 'git symbolic-ref refs/tags/v2 refs/heads/main',
+            'git push origin HEAD:refs/tags/v2', 'git push origin +main:refs/tags/v2', 'git push -f origin "main:refs/tags/v2"', 'git fetch . main:refs/tags/v2',
+            'gh release create v2', 'gh release new v2', 'gh.exe release create v2', 'gh release -R sgc-labs/gate create v2', 'gh -R sgc-labs/gate release create v2', 'gh release create --draft v2', 'gh release "create" v2',
+            'gh release create', 'gh release upload v2 a.txt', 'gh release edit v2 --draft=false', "gh release \`n create v2",
+            'gh api repos/sgc-labs/gate/releases -f tag_name=v2', 'gh api -X POST /repos/sgc-labs/gate/releases --input body.json', 'gh api --method PATCH "repos/sgc-labs/gate/releases/12" -F draft=false',
+            'gh api --method=POST repos/{owner}/{repo}/releases', 'gh api repos/sgc-labs/gate/releases/12/assets?name=a.msi --input a.bin', 'gh api https://api.github.com/repos/sgc-labs/gate/releases -f tag_name=v2',
+            'gh api repos/sgc-labs/gate/git/tags -f tag=v2', 'gh api repos/sgc-labs/gate/git/refs -f ref=refs/tags/v2 -f sha=abc', 'gh api repos/sgc-labs/gate/git/refs --input ref.json',
+            'gh api -XPATCH repos/sgc-labs/gate/git/refs/tags/v2 -f sha=abc', "gh api graphql -f query='mutation { createRelease(input: {}) { release { id } } }'", "gh api graphql -f query='mutation { createRef(input: {}) { ref { id } } }'", 'gh api graphql -F query=@make.graphql')) {
+        $r = Invoke-Hook @{ tool_name = 'Bash'; tool_input = @{ command = $bad }; cwd = $g }
+        Assert ($r.Code -eq 2 -and $r.Out -match 'No release audit') "the hook gates: $bad"
+    }
+    foreach ($bad in @("git -C $gSh tag v2", "git -C $gBash tag v2", "git -C '$gSh' -c x=y tag -am m v2", "git -C $(Split-Path -Parent $gSh) -C gate tag v2", "git --git-dir=$gSh/.git tag v2", "git --git-dir $gSh/.git tag v2",
+            "cd $gSh && git tag v2", "cd '$gBash'; git tag -am m v2", "cd $(Split-Path -Parent $gSh) && cd gate && git tag v2", "cd $(Split-Path -Parent $gSh) && git -C gate tag v2", "(cd $gSh && gh release create v2)", "bash -c 'cd $gSh && git tag v2'")) {
+        $r = Invoke-Hook @{ tool_name = 'Bash'; tool_input = @{ command = $bad }; cwd = $tmp }
+        Assert ($r.Code -eq 2 -and $r.Out -match 'No release audit') "the hook gates, in the repository the command names: $bad"
+    }
+    $r = Invoke-Hook @{ tool_name = 'Bash'; tool_input = @{ command = 'git -C $SOMEWHERE tag v2' }; cwd = $g }
+    Assert ($r.Code -eq 2 -and $r.Out -match 'not a folder of a git repository this hook can find') "a tag in a folder the hook cannot tell is refused: $($r.Out)"
+    foreach ($bad in @('cd $SOMEWHERE && git tag v2', 'cd "$SOMEWHERE" && gh release create v2')) {
+        $r = Invoke-Hook @{ tool_name = 'Bash'; tool_input = @{ command = $bad }; cwd = $tmp }
+        Assert ($r.Code -eq 2 -and $r.Out -match 'not a folder of a git repository this hook can find') "and one it cannot tell after a cd: $bad $($r.Out)"
+    }
+    $r = Invoke-Hook @{ tool_name = 'PowerShell'; tool_input = @{ command = "Set-Location -LiteralPath '$g'; git tag v2" }; cwd = $tmp }
+    Assert ($r.Code -eq 2 -and $r.Out -match 'No release audit') "a tag after Set-Location is held to the folder it names: $($r.Out)"
+    $r = Invoke-Hook @{ tool_name = 'Bash'; tool_input = @{ command = "cd $gSh && git tag -l && git push origin main" }; cwd = $tmp }
+    Assert ($r.Code -eq 0) "a cd before a command that makes no tag passes: $($r.Out)"
+    foreach ($bad in @('& git tag v2', "& 'C:\Program Files\Git\cmd\git.exe' tag v2", "git ```n tag v2", 'git -c "x=`"y`"" tag v2', 'Invoke-Expression "git tag v2"', 'git.exe tag -am "m" v2', 'gh release create v2 --notes "a `"b`""')) {
+        $r = Invoke-Hook @{ tool_name = 'PowerShell'; tool_input = @{ command = $bad }; cwd = $g }
+        Assert ($r.Code -eq 2 -and $r.Out -match 'No release audit') "the hook gates in PowerShell: $bad"
+    }
+    foreach ($good in @(
+            'git tag', 'git tag -l', 'git tag --list "v*"', 'git tag -n3', 'git tag -l -n v0*', 'git tag -d v0.9.1', 'git tag --delete v0.9.1', 'git tag -v v0.9.1', 'git tag --contains HEAD', 'git tag --contains=HEAD', 'git tag --merged main',
+            'git tag --points-at HEAD', 'git tag --sort=-creatordate', 'git tag --sort -creatordate', 'git tag --format "%(refname)"', 'git tag | head -3', 'git tag > tags.txt', 'git -c x=y tag -l', 'git tag 2>/dev/null',
+            'git log --oneline --tags', 'git describe --tags', 'git for-each-ref refs/tags/', 'git ls-remote --tags origin', 'git show-ref --tags', 'git fetch origin refs/tags/v1:refs/tags/v1', 'git fetch --tags', 'git push origin :refs/tags/v2',
+            'git update-ref -d refs/tags/v2', 'git update-ref refs/heads/x HEAD', 'git push origin main', 'git commit -m "tag it"', 'git checkout tag', 'echo digit tag v2', 'grep "git tag" notes.md', 'git stage tag',
+            'gh release list', 'gh release view v0.9.1', 'gh release download v0.9.1', 'gh api repos/sgc-labs/gate/releases', 'gh api repos/sgc-labs/gate/releases/latest --jq .tag_name', 'gh api -X GET repos/sgc-labs/gate/releases -f per_page=5',
+            'gh api repos/sgc-labs/gate/releases/generate-notes -f tag_name=v2', 'gh api repos/sgc-labs/gate/git/refs -f ref=refs/heads/x -f sha=abc', 'gh api repos/sgc-labs/gate/issues -f title=release', 'gh issue create --title "release create"', "gh api graphql -f query='{ viewer { login } }'")) {
+        $r = Invoke-Hook @{ tool_name = 'Bash'; tool_input = @{ command = $good }; cwd = $g }
+        Assert ($r.Code -eq 0) "the hook leaves alone: $good $($r.Out)"
+    }
+    # an installer named for a release that is not there cannot be the tested one
+    $r = Invoke-Hook @{ tool_name = 'Bash'; tool_input = @{ command = 'gh release create v0.9.1 missing.msi' }; cwd = $g }
+    Assert ($r.Code -eq 2 -and $r.Out -match 'missing\.msi does not exist') "a release that names an installer the hook cannot find is refused: $($r.Out)"
+    $r = Invoke-Hook @{ tool_name = 'Bash'; tool_input = @{ command = 'gh release create v0.9.1 "app.msi#The installer"' }; cwd = $g }
+    Assert ($r.Code -eq 0) "a file named with a label is read without it: $($r.Out)"
+    $r = Invoke-Hook @{ tool_name = 'Bash'; tool_input = @{ command = 'gh release create v0.9.1 --draft' }; cwd = $g }
+    Assert ($r.Code -eq 2 -and $r.Out -match 'No installer was named') "a release that names no installer is refused where the repository ships one: $($r.Out)"
+    # the rules of the last commit hold though the file is gone from the work tree, and a version element with more on its line is a bump
+    $gRules = Join-Path $g 'docs\audit\release-gate.json'; $gRulesText = [IO.File]::ReadAllText($gRules)
+    Remove-Item -LiteralPath $gRules
+    $r = Invoke-Hook @{ tool_name = 'Bash'; tool_input = @{ command = 'git tag v2' }; cwd = $g }
+    Assert ($r.Code -eq 2 -and $r.Out -match 'No release audit') 'deleting the rules from the work tree does not switch the hook off'
+    [IO.File]::WriteAllText($gRules, $gRulesText.Replace('<Version(Prefix|Suffix)?>', 'nothing'))
+    $r = Invoke-Hook @{ tool_name = 'Edit'; tool_input = @{ file_path = $props; old_string = '<VersionPrefix>0.9.1</VersionPrefix>'; new_string = '<VersionPrefix Condition="true">0.9.2</VersionPrefix>' }; cwd = $g }
+    Assert ($r.Code -eq 2 -and $r.Out -match 'No release audit') 'nor does changing them, and a version element in any form is a bump'
+    [IO.File]::WriteAllText($gRules, $gRulesText)
+    # what it cannot read it blocks: Claude Code lets a call through on every exit code but 2
+    foreach ($text in @('not json', '', '{}', '{ "tool_name": "Bash", "tool_input": ')) {
+        $o = @($text | & $ps51 -NoProfile -ExecutionPolicy Bypass -File $hookSrc 2>&1 | ForEach-Object { [string]$_ }); $code = $LASTEXITCODE
+        Assert ($code -eq 2 -and ($o -join ' ') -match 'nothing was checked') "input the hook cannot read is blocked: '$text' $($o -join ' ')"
+    }
+    [void](Invoke-G $g @('add', '-A'))
+    [IO.File]::WriteAllText($gRules, '{ broken'); [void](Invoke-G $g @('commit', '-q', '-a', '-m', 'docs: broken rules'))
+    $r = Invoke-Hook @{ tool_name = 'Bash'; tool_input = @{ command = 'git tag v2' }; cwd = $g }
+    Assert ($r.Code -eq 2 -and $r.Out -match 'nothing was checked') "an error inside the hook blocks: $($r.Out)"
 }
 finally {
     Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -match 'SgcLabsFullCheckTest-' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }

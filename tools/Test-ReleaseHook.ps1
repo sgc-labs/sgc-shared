@@ -5,40 +5,78 @@
 Claude Code PreToolUse hook: holds the pre-release gate (AGENTS.md section 7) in front of every release step an agent takes.
 
 .DESCRIPTION
-Reads the hook's JSON on stdin. A shell command that creates a git tag (git tag <name>) or makes, uploads to or edits a
-GitHub release (gh release create|upload|edit) is gated at -Stage Release; an Edit or Write that changes a version line in
-one of the repository's version files (docs/audit/release-gate.json) is gated at -Stage Bump. Installer files named in a
+Reads the hook's JSON on stdin. A shell command that makes a git tag (git tag with any options, git update-ref of refs/tags/,
+a push or fetch of something else to refs/tags/) or makes, uploads to or edits a GitHub release (gh release
+create|new|upload|edit, or gh api writing to releases, tags or tag refs) is gated at -Stage Release, at the current commit and
+every commit it names; listing, checking and deleting tags pass. An Edit or Write that changes a version line in one of the
+repository's version files (docs/audit/release-gate.json, as committed) is gated at -Stage Bump. Installer files named in a
 gh release command (.msi, .exe) are passed on, so only the tested installer can be published. The one exception: a
 command that is only gh release edit <tag> with notes (--notes, -n, --notes-file, -F, with -R/--repo), once or more, every
 value plain or single-quoted and every tag resolving to a commit, touches no installer, tag, commit or version. Each tag's
 commit is gated at -Stage Build (the release audit of that commit, or its sign-off) and needs no installer test record. Any
 other flag, verb, quoting or command beside it is gated at -Stage Release as before. Anything else, and any
 repository without docs/audit/release-gate.json, passes untouched. A refusal exits 2 with the gate's reason on stderr,
-which blocks the tool call and tells the agent why.
+which blocks the tool call and tells the agent why. So does input it cannot read and any error of its own: Claude Code lets
+the call through on every other exit code.
 
 Wired in the user's Claude Code settings (PreToolUse, matcher Bash|PowerShell|Edit|Write). The git hooks hold the same gate
 for people and for any other tool: .githooks/pre-commit (a version bump) and .githooks/pre-push (a tag).
 Windows PowerShell 5.1 and PowerShell 7.
 #>
 $ErrorActionPreference = 'Stop'
+function Write-Blocked([string]$Why) { [Console]::Error.WriteLine("Blocked by the pre-release gate hook (sgc-shared/tools/Test-ReleaseHook.ps1): $Why"); exit 2 }
+trap { [Console]::Error.WriteLine("Blocked by the pre-release gate hook (sgc-shared/tools/Test-ReleaseHook.ps1): it failed, so nothing was checked ($($_.Exception.Message), line $($_.InvocationInfo.ScriptLineNumber))."); exit 2 }
 [Console]::InputEncoding = [Text.Encoding]::UTF8
 $gate = Join-Path $PSScriptRoot 'Test-ReleaseGate.ps1'
 $family = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)   # the folder that holds sgc-shared and the apps
 
-try { $hook = [Console]::In.ReadToEnd() | ConvertFrom-Json } catch { exit 0 }   # not a hook call this script understands
+try { $hook = [Console]::In.ReadToEnd() | ConvertFrom-Json } catch { Write-Blocked 'its input is not JSON, so nothing was checked.' }
 $tool = [string]$hook.tool_name
+if (-not $tool) { Write-Blocked 'its input names no tool, so nothing was checked.' }
 $in = $hook.tool_input
 $cwd = if ($hook.cwd) { [string]$hook.cwd } else { (Get-Location).Path }
 
+# A path as Windows programs take it: Git Bash's /c/Users and ~ are read as Bash reads them.
+function ConvertTo-WindowsPath([string]$Path) {
+    if ($Path -match '^/([A-Za-z])(/.*)?$') { return "$($Matches[1]):$(if ($Matches[2]) { $Matches[2] } else { '/' })" }
+    if ($Path -match '^~(?=[\\/]|$)') { return $HOME + $Path.Substring(1) }
+    return $Path
+}
+
+# A path as a command run in a folder takes it.
+function Join-Folder([string]$Dir, [string]$Path) {
+    $p = ConvertTo-WindowsPath $Path
+    if ([IO.Path]::IsPathRooted($p)) { return $p }
+    return (Join-Path $Dir $p)
+}
+
+# git's lines, without what it says on stderr (Windows PowerShell would make that a terminating error); read $LASTEXITCODE after.
+function Invoke-Git([string]$Dir, [string[]]$GitArgs) {
+    $ErrorActionPreference = 'Continue'
+    & git -C $Dir @GitArgs 2>$null
+}
+
 function Get-RepoRoot([string]$Dir) {
     if (-not $Dir -or -not (Test-Path -LiteralPath $Dir)) { return $null }
-    $t = @(& git -C $Dir rev-parse --show-toplevel 2>$null)
+    $t = @(Invoke-Git $Dir @('rev-parse', '--show-toplevel'))
     if ($LASTEXITCODE -ne 0 -or $t.Count -eq 0) { return $null }
     return $t[0].Trim()
 }
 
+# The release rules of a repository: those of its current commit, else (not committed yet) the file on disk; $null when it has none.
+function Get-GateRules([string]$Root) {
+    if (-not $Root) { return $null }
+    $text = @(Invoke-Git $Root @('show', 'HEAD:docs/audit/release-gate.json'))
+    if ($LASTEXITCODE -ne 0 -or -not $text.Count) {
+        $file = Join-Path $Root 'docs/audit/release-gate.json'
+        if (-not (Test-Path -LiteralPath $file)) { return $null }
+        $text = @(Get-Content -LiteralPath $file)
+    }
+    return ($text -join "`n") | ConvertFrom-Json
+}
+
 function Invoke-Gate([string]$Root, [string[]]$GateArgs) {
-    if (-not $Root -or -not (Test-Path -LiteralPath (Join-Path $Root 'docs/audit/release-gate.json'))) { return }
+    if (-not (Get-GateRules $Root)) { return }
     $ErrorActionPreference = 'Continue'   # Windows PowerShell turns a child's stderr into errors; they are part of the answer here
     $out = @(& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $gate -Repo $Root @GateArgs 2>&1 | ForEach-Object { [string]$_ })
     if ($LASTEXITCODE -eq 0) { return }
@@ -116,49 +154,220 @@ function Get-NamedRoot([string]$Name, [string]$Current) {
     $root = Get-RepoRoot (Join-Path $family $Name)
     if ($root -and (Split-Path -Leaf $root) -eq $Name) { return $root }
     if (-not $Current) { return $null }
-    $url = [string]@(& git -C $Current remote get-url origin 2>$null)[0]
+    $url = [string]@(Invoke-Git $Current @('remote', 'get-url', 'origin'))[0]
     if ($url -match ('[/:]sgc-labs/' + [regex]::Escape($Name) + '(\.git)?/?\s*$')) { return $Current }
     return $null
+}
+
+# The commit a name (a branch, a tag, an id) stands for in a repository, or ''.
+function Get-Commit([string]$Root, [string]$Name) {
+    if (-not $Root -or -not $Name -or $Name.StartsWith('-')) { return '' }
+    $c = @(Invoke-Git $Root @('rev-parse', '--verify', '-q', "$Name^{commit}"))
+    if ($LASTEXITCODE -eq 0 -and $c.Count) { return $c[0].Trim() }
+    return ''
 }
 
 # The commit a tag (refs/tags/<tag>) points at in a repository, or '' when there is no such tag.
 function Get-TagCommit([string]$Root, [string]$Tag) {
     if (-not $Root -or -not $Tag) { return '' }
-    $c = @(& git -C $Root rev-parse --verify -q "refs/tags/$Tag^{commit}" 2>$null)
+    $c = @(Invoke-Git $Root @('rev-parse', '--verify', '-q', "refs/tags/$Tag^{commit}"))
     if ($LASTEXITCODE -eq 0 -and $c.Count) { return $c[0].Trim() }
     return ''
 }
 
-if ($tool -in @('Bash', 'PowerShell')) {
-    $cmd = [string]$in.command
-    $tagRx = '(?<![\w-])git(\s+-C\s+("[^"]+"|''[^'']+''|\S+))?\s+tag(?=\s)(?![^\r\n;|&]*\s(-l|--list|-d|--delete|-v|--verify|--contains|--no-contains|--merged|--no-merged|--points-at)\b)\s+[^\s-]'
-    $tagSigned = '(?<![\w-])git(\s+-C\s+("[^"]+"|''[^'']+''|\S+))?\s+tag\s+(-[asf]\b|--annotate|--sign|--force|-m\b|-F\b|-u\b)'
-    $releaseRx = '(?<![\w-])gh\s+release\s+(create|upload|edit)\b'
-    $isTag = ($cmd -match $tagRx) -or ($cmd -match $tagSigned)
-    $isRelease = $cmd -match $releaseRx
-    if (-not ($isTag -or $isRelease)) { exit 0 }
-
-    $dir = $cwd
-    if ($cmd -match '(?<![\w-])git\s+-C\s+("([^"]+)"|''([^'']+)''|(\S+))') {
-        $p = @($Matches[2], $Matches[3], $Matches[4]) | Where-Object { $_ } | Select-Object -First 1
-        $dir = if ([IO.Path]::IsPathRooted($p)) { $p } else { Join-Path $cwd $p }
+# Where the quoted value that opens at a place ends, or -1: an escaped double quote inside one (\" in Bash, `" in PowerShell)
+# does not end it.
+function Find-QuoteEnd([string]$Text, [int]$At, [bool]$IsPowerShell) {
+    $q = $Text[$At]
+    for ($i = $At + 1; $i -lt $Text.Length; $i++) {
+        if ($Text[$i] -eq $q) { return $i }
+        if ($q -eq '"' -and $Text[$i] -eq $(if ($IsPowerShell) { '`' } else { '\' })) { $i++ }
     }
-    if ($cmd -match '(--repo|-R)\s+sgc-labs/([\w.-]+)') { $named = Join-Path $family $Matches[2]; if (Test-Path -LiteralPath $named) { $dir = $named } }
-    $root = Get-RepoRoot $dir
+    return -1
+}
+
+# The words of one command in a shell text, from $Start to where that command ends, with quotes taken off. Redirections are left
+# out, $( ) and ( ) are kept whole, and a comment ends it. $Outer is the quote the whole command sits in (bash -c "git tag v1").
+# An approximation, for finding release steps only: where it cannot tell, the caller errs towards finding one.
+function Read-CommandWords([string]$Text, [int]$Start, [bool]$IsPowerShell, [string]$Outer = '') {
+    $words = New-Object System.Collections.Generic.List[string]
+    $w = New-Object System.Text.StringBuilder
+    $open = $false; $skip = $false
+    $endWord = {
+        if ($open) { if ($skip) { $skip = $false } else { $words.Add($w.ToString()) } }
+        [void]$w.Clear(); $open = $false
+    }
+    for ($i = $Start; $i -lt $Text.Length; $i++) {
+        $c = [string]$Text[$i]
+        $next = if ($i + 1 -lt $Text.Length) { [string]$Text[$i + 1] } else { '' }
+        if ($c -eq '\' -and -not $IsPowerShell -and $next -match '[\s"'']') { [void]$w.Append($next); $open = $true; $i++; continue }
+        if ($Outer -and $c -eq $Outer) { break }
+        if ($c -eq ' ' -or $c -eq "`t") { . $endWord; continue }
+        if ($c -match '[;|&)\r\n]') { break }
+        if ($c -eq '#' -and -not $open) { break }
+        if ($c -eq '`') { if ($IsPowerShell) { continue } else { break } }
+        if ($c -eq '"' -or $c -eq "'") {
+            $end = Find-QuoteEnd $Text $i $IsPowerShell
+            if ($end -lt 0) { break }
+            [void]$w.Append($Text, $i + 1, $end - $i - 1); $open = $true; $i = $end; continue
+        }
+        if ($c -eq '<' -or $c -eq '>') {
+            if ($w.ToString() -match '^(\d+|\*)$') { [void]$w.Clear(); $open = $false }
+            . $endWord
+            while ($i + 1 -lt $Text.Length -and '<>&|-'.IndexOf($Text[$i + 1]) -ge 0) { $i++ }
+            $skip = $true; continue
+        }
+        if ($c -eq '(') {
+            $depth = 1; $from = $i
+            while ($depth -and $i + 1 -lt $Text.Length) { $i++; if ($Text[$i] -eq '(') { $depth++ } elseif ($Text[$i] -eq ')') { $depth-- } }
+            [void]$w.Append($Text, $from, $i - $from + 1); $open = $true; continue
+        }
+        [void]$w.Append($c); $open = $true
+    }
+    . $endWord
+    return , $words.ToArray()
+}
+
+# The quote still open at a place in a shell text, or ''.
+function Get-OpenQuote([string]$Text, [int]$At, [bool]$IsPowerShell) {
+    for ($i = 0; $i -lt $At; $i++) {
+        $c = [string]$Text[$i]
+        if ($c -ne '"' -and $c -ne "'") { continue }
+        $i = Find-QuoteEnd $Text $i $IsPowerShell
+        if ($i -lt 0 -or $i -ge $At) { return $c }
+    }
+    return ''
+}
+
+# The folder a command at a place in a shell text runs in: $cwd, then each cd (Set-Location, pushd) before it in turn.
+function Get-FolderAt([string]$Text, [int]$At, [bool]$IsPowerShell) {
+    $dir = $cwd
+    foreach ($m in [regex]::Matches($Text.Substring(0, $At), '(?im)(?:^|[;&|({"'']|\b(?:then|do|else)\s)\s*(?:cd|chdir|pushd|sl|set-location|push-location)\s+')) {
+        $to = @((Read-CommandWords $Text ($m.Index + $m.Length) $IsPowerShell) | Where-Object { $_ -notmatch '^-.' } | Select-Object -First 1)
+        if ($to.Count) { $dir = Join-Folder $dir $to[0] }
+    }
+    return $dir
+}
+
+# Every command in a text that a program name starts, as its words and the folder it runs in. One inside an open quote is read both ways: to the end of
+# the quote, and as if there were none (a stray apostrophe earlier in the text).
+function Get-CommandsOf([string]$Text, [string]$Program, [bool]$IsPowerShell) {
+    foreach ($m in [regex]::Matches($Text, "(?i)(?<![\w-])$Program(\.exe|\.cmd)?[`"']?(?=\s)")) {
+        $at = $m.Index + $m.Length
+        $outer = Get-OpenQuote $Text $at $IsPowerShell
+        $folder = Get-FolderAt $Text $m.Index $IsPowerShell
+        @{ Words = (Read-CommandWords $Text $at $IsPowerShell); Folder = $folder }
+        if ($outer) { @{ Words = (Read-CommandWords $Text $at $IsPowerShell $outer); Folder = $folder } }
+    }
+}
+
+# The tag-making step a git command takes, as Dir (git -C) and Names (the refs whose commits it bears on), or $null.
+function Get-TagStep([string[]]$Words) {
+    $dir = ''; $i = 0
+    while ($i -lt $Words.Count -and $Words[$i].StartsWith('-')) {
+        $o = $Words[$i]
+        if ($o -cin @('-C', '-c', '--git-dir', '--work-tree', '--namespace', '--config-env', '--super-prefix', '--attr-source')) {
+            $i++
+            if ($i -lt $Words.Count) {
+                if ($o -ceq '-C') { $dir = if ($dir -and -not [IO.Path]::IsPathRooted((ConvertTo-WindowsPath $Words[$i]))) { "$dir/$($Words[$i])" } else { $Words[$i] } }
+                elseif ($o -ceq '--git-dir') { $dir = $Words[$i] -replace '[\\/]\.git[\\/]?$', '' }
+            }
+        } elseif ($o -cmatch '^--git-dir=(.+)$') { $dir = $Matches[1] -replace '[\\/]\.git[\\/]?$', '' }
+        $i++
+    }
+    if ($i -ge $Words.Count) { return $null }
+    $verb = $Words[$i]
+    $rest = @(if ($i + 1 -lt $Words.Count) { $Words[($i + 1)..($Words.Count - 1)] })
+    if ($verb -eq 'tag') {
+        $makes = $false; $lists = $false; $names = @()
+        for ($j = 0; $j -lt $rest.Count; $j++) {
+            $a = $rest[$j]
+            if ($a -ceq '--') { continue }
+            if (-not $a.StartsWith('-') -or $a -ceq '-') { $names += $a; continue }
+            if ($a -cmatch '^(-n\d*|-l|-d|-v|-i|-li|-il|--list|--delete|--verify|--(no-)?contains(=.*)?|--(no-)?merged(=.*)?|--points-at(=.*)?)$') { $lists = $true; continue }
+            if ($a -cmatch '^--(sort|format|column|no-column|color|ignore-case|omit-empty)(=|$)') { if ($a -cmatch '^--(sort|format)$') { $j++ }; continue }
+            if ($a -cmatch '^-[a-zA-Z]*[asfmFue]' -or $a -cmatch '^--(annotate|sign|force|message|file|local-user|edit|trailer|cleanup|create-reflog)(=|$)') { $makes = $true }
+            if ($a -cmatch '^-[asfe]*[mFu]$' -or $a -cmatch '^--(message|file|local-user|trailer|cleanup)$') { $j++ }
+        }
+        if ($makes -or ($names.Count -and -not $lists)) { return @{ Dir = $dir; Names = @($names | Select-Object -Skip 1) } }
+        return $null
+    }
+    if ($verb -in @('update-ref', 'symbolic-ref')) {
+        $refs = @($rest | Where-Object { $_ -match '^refs/tags/' })
+        if ($rest -ccontains '-d' -or $rest -ccontains '--delete') { return $null }
+        if ($rest -ccontains '--stdin') { return @{ Dir = $dir; Names = @() } }
+        $values = @($rest | Where-Object { -not $_.StartsWith('-') })
+        if ($refs.Count -and $values.Count -ge 2) { return @{ Dir = $dir; Names = @($values | Where-Object { $_ -notmatch '^refs/tags/' }) } }
+        return $null
+    }
+    if ($verb -in @('push', 'fetch', 'pull')) {
+        # <source>:refs/tags/<tag> makes a tag out of something else; one tag to the same tag only copies it, and no source deletes it
+        $made = @($rest | ForEach-Object { if ($_ -match '^\+?([^:]+):refs/tags/' -and $Matches[1] -notmatch '^refs/tags/') { $Matches[1] } })
+        if ($made.Count) { return @{ Dir = $dir; Names = $made } }
+    }
+    return $null
+}
+
+# The release step a gh command takes, as Repo, Names (tags and targets named) and Files (installers named), or $null.
+function Get-ReleaseStep([string[]]$Words, [string]$Text) {
+    $repo = ''; $plain = @(); $named = @(); $i = 0
+    for ($i = 0; $i -lt $Words.Count; $i++) {
+        $a = $Words[$i]
+        if ($a -cin @('-R', '--repo')) { $i++; if ($i -lt $Words.Count) { $repo = $Words[$i] }; continue }
+        if ($a -cmatch '^(--repo=|-R=?)(.+)$') { $repo = $Matches[2]; continue }
+        if ($a -cin @('--target', '--tag') -and $i + 1 -lt $Words.Count) { $i++; $named += $Words[$i]; continue }
+        if ($a -cmatch '^--(target|tag)=(.+)$') { $named += $Matches[2]; continue }
+        if (-not $a.StartsWith('-')) { $plain += $a }
+    }
+    if ($plain.Count -ge 2 -and $plain[0] -eq 'release' -and $plain[1] -in @('create', 'new', 'upload', 'edit')) {
+        $files = @($Words | Where-Object { $_ -match '\.(msi|exe)(#.*)?$' } | ForEach-Object { $_ -replace '(\.(msi|exe))#.*$', '$1' })
+        return @{ Repo = $repo; Names = @($(if ($plain.Count -gt 2) { $plain[2] } else { '' })) + $named; Files = $files; IsApi = $false }
+    }
+    if (-not $plain.Count -or $plain[0] -ne 'api') { return $null }
+    $method = ''; $body = $false; $tags = @()
+    for ($i = 0; $i -lt $Words.Count; $i++) {
+        $a = $Words[$i]
+        if ($a -cin @('-X', '--method')) { if ($i + 1 -lt $Words.Count) { $method = $Words[$i + 1] } }
+        elseif ($a -cmatch '^(-X=?|--method=)(.+)$') { $method = $Matches[2] }
+        elseif ($a -cmatch '^(-f|-F|--field|--raw-field|--input)') { $body = $true }
+        if ($a -cmatch '(^|=|-f|-F)(tag_name|target_commitish|sha|object)=(.+)$') { $tags += $Matches[3] }
+    }
+    if (-not $method) { $method = if ($body) { 'POST' } else { 'GET' } }   # as gh api documents it
+    if ($method -in @('GET', 'HEAD', 'DELETE')) { return $null }
+    $paths = @($plain | Select-Object -Skip 1)
+    $all = $Words -join ' '
+    $hit = @($paths | Where-Object { $_ -match '(^|/)releases([/?]|$)' -and $_ -notmatch '/releases/generate-notes' }).Count -or
+        @($paths | Where-Object { $_ -match '(^|/)git/tags([/?]|$)' }).Count -or
+        (@($paths | Where-Object { $_ -match '(^|/)git/refs([/?]|$)' }).Count -and ($all -match 'refs/tags/' -or $all -cmatch '(^| )--input')) -or
+        ($paths -contains 'graphql' -and ($Text -match '\b(create|update)Release\b|\b(create|update)Refs?\b' -or $all -cmatch '(^| )--input|query=@'))
+    if (-not $hit) { return $null }
+    foreach ($p in $paths) { if ($p -match '(^|/)repos/([\w.-]+/[\w.-]+)/') { $repo = $Matches[2]; break } }
+    return @{ Repo = $repo; Names = @('') + $tags; Files = @(); IsApi = $true }
+}
+
+if ($tool -in @('Bash', 'PowerShell')) {
+    $isPs = $tool -eq 'PowerShell'
+    $cmd = [string]$in.command
+    # a \ (PowerShell: a backtick) at the end of a line carries the command on
+    $text = [regex]::Replace($cmd, $(if ($isPs) { '`\r?\n' } else { '\\\r?\n' }), ' ')
+    $tagSteps = @(Get-CommandsOf $text 'git' $isPs | ForEach-Object { $f = $_.Folder; Get-TagStep $_.Words | ForEach-Object { if ($_) { $_.Folder = $f; $_ } } } | Where-Object { $_ })
+    $releaseSteps = @(Get-CommandsOf $text 'gh' $isPs | ForEach-Object { $f = $_.Folder; Get-ReleaseStep $_.Words $text | ForEach-Object { if ($_) { $_.Folder = $f; $_ } } } | Where-Object { $_ })
+    if (-not $tagSteps.Count -and -not $releaseSteps.Count) { exit 0 }
+    $current = Get-RepoRoot $cwd
 
     $installers = @()
-    foreach ($m in [regex]::Matches($cmd, '("([^"]+\.(msi|exe))"|''([^'']+\.(msi|exe))''|([^\s"'']+\.(msi|exe)))(?=\s|$)')) {
-        $f = @($m.Groups[2].Value, $m.Groups[4].Value, $m.Groups[6].Value) | Where-Object { $_ } | Select-Object -First 1
+    foreach ($m in [regex]::Matches($text, '("([^"]+\.(msi|exe))"|''([^'']+\.(msi|exe))''|([^\s"'']+\.(msi|exe)))(?=\s|$)')) {
+        $f = ConvertTo-WindowsPath (@($m.Groups[2].Value, $m.Groups[4].Value, $m.Groups[6].Value) | Where-Object { $_ } | Select-Object -First 1)
         $full = if ([IO.Path]::IsPathRooted($f)) { $f } else { Join-Path $cwd $f }
         if (Test-Path -LiteralPath $full) { $installers += $full }
     }
 
     # notes-only edits: every tag named is held to the audit of the commit it points at (-Stage Build), not to the installer test
-    if ($isRelease -and -not $isTag -and -not $installers.Count) {
-        $edits = Read-NotesOnlyEdits $cmd ($tool -eq 'PowerShell')
+    if (-not $tagSteps.Count -and -not $installers.Count) {
+        $edits = Read-NotesOnlyEdits $cmd $isPs
         $targets = @()
         foreach ($e in @($edits | Where-Object { $_ })) {
-            $r = Get-NamedRoot $e.Repo (Get-RepoRoot $cwd)
+            $r = Get-NamedRoot $e.Repo $current
             $c = Get-TagCommit $r $e.Tag
             if (-not $c) { $targets = @(); break }   # a tag or repository it cannot check: gated as a release below
             $targets += , @($r, $c)
@@ -169,18 +378,44 @@ if ($tool -in @('Bash', 'PowerShell')) {
         }
     }
 
-    # a release: the commit of every tag named, and the current one for a new tag or a tag it cannot read
-    $commits = @()
-    if ($isTag) { $commits += '' }
-    foreach ($m in [regex]::Matches($cmd, 'gh\s+release\s+(create|upload|edit)\b(\s+("([^"]+)"|''([^'']+)''|([^\s;|&]+)))?')) {
-        $tag = @($m.Groups[4].Value, $m.Groups[5].Value, $m.Groups[6].Value) | Where-Object { $_ } | Select-Object -First 1
-        $commits += Get-TagCommit $root $tag
+    # an installer named after the release command goes to the gate even when it is not there to look at (the gate then refuses)
+    foreach ($s in $releaseSteps) { foreach ($f in $s.Files) { $installers += (Join-Folder $s.Folder $f) } }
+    $installers = @($installers | Select-Object -Unique)
+
+    # what to hold to the gate: the current commit of the repository for a tag to be made, and the commit of every tag or target named
+    $checks = [ordered]@{}
+    foreach ($s in $tagSteps) {
+        $root = $current
+        if ($s.Dir -or $s.Folder -ne $cwd) {
+            $d = if ($s.Dir) { Join-Folder $s.Folder $s.Dir } else { $s.Folder }
+            $root = Get-RepoRoot $d
+            if (-not $root) { Write-Blocked "this makes a tag in $d, which is not a folder of a git repository this hook can find: write the folder out in full." }
+            if (-not $s.Dir -and $root -ne $current) { $checks["$current|"] = @($current, '') }   # a cd is read from the text: hold the folder it starts in too
+        }
+        $checks["$root|"] = @($root, '')
+        foreach ($n in $s.Names) { $c = Get-Commit $root $n; if ($c) { $checks["$root|$c"] = @($root, $c) } }
     }
-    foreach ($c in @($commits | Select-Object -Unique)) {
+    foreach ($s in $releaseSteps) {
+        $root = $current
+        if (-not $s.Repo -and $s.Folder -ne $cwd) {
+            $root = Get-RepoRoot $s.Folder
+            if (-not $root) { Write-Blocked "this releases from $($s.Folder), which is not a folder of a git repository this hook can find: write the folder out in full, or name the repository with -R." }
+            if ($root -ne $current) { $checks["$current|"] = @($current, '') }
+        }
+        if ($s.Repo -match '(^|[/:])sgc-labs/([\w.-]+?)(\.git)?/?$') { $r = Get-NamedRoot $Matches[2] $current; if ($r) { $root = $r } }
+        $first = $true
+        foreach ($n in $s.Names) {
+            $c = Get-TagCommit $root $n
+            if (-not $c -and -not $first) { $c = Get-Commit $root $n }
+            if ($c -or $first) { $checks["$root|$c"] = @($root, $c) }   # the current commit for a new tag or one it cannot read
+            $first = $false
+        }
+    }
+    foreach ($k in $checks.Values) {
         $gateArgs = @('-Stage', 'Release')
-        if ($c) { $gateArgs += @('-Commit', $c) }
+        if ($k[1]) { $gateArgs += @('-Commit', $k[1]) }
         if ($installers.Count) { $gateArgs += @('-Installer', ($installers -join ';')) }
-        Invoke-Gate $root $gateArgs
+        Invoke-Gate $k[0] $gateArgs
     }
     exit 0
 }
@@ -190,13 +425,13 @@ if ($tool -in @('Edit', 'Write', 'MultiEdit')) {
     if (-not $path) { exit 0 }
     $root = Get-RepoRoot (Split-Path -Parent $path)
     if (-not $root) { exit 0 }
-    $configPath = Join-Path $root 'docs/audit/release-gate.json'
-    if (-not (Test-Path -LiteralPath $configPath)) { exit 0 }
-    $config = Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json
+    $rules = Get-GateRules $root
+    if (-not $rules) { exit 0 }
     $rel = $path.Substring($root.Length).TrimStart('\', '/').Replace('\', '/')
-    if (@($config.versionFiles) -notcontains $rel) { exit 0 }
-    $rx = [string]$config.versionLine
-    function Get-VersionLines([string]$Text) { @(($Text -split "`r?`n") | Where-Object { $_ -match $rx } | ForEach-Object { $_.Trim() }) -join "`n" }
+    if (@($rules.versionFiles) -notcontains $rel) { exit 0 }
+    # wider than versionLine on purpose: a version element with anything beside it on its line is still a bump
+    $rx = [string]$rules.versionLine
+    function Get-VersionLines([string]$Text) { @(($Text -split "`r?`n") | Where-Object { $_ -match $rx -or $_ -match '</?Version(Prefix|Suffix)?\b' } | ForEach-Object { $_.Trim() }) -join "`n" }
     if ($tool -eq 'Write') {
         $before = if (Test-Path -LiteralPath $path) { Get-VersionLines (Get-Content -LiteralPath $path -Raw) } else { '' }
         $changed = (Get-VersionLines ([string]$in.content)) -ne $before

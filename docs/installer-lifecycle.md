@@ -261,7 +261,9 @@ changed since) and, with `Test-LifecycleRecord`:
 - checks that `manifest.json` is the one the record names and that every evidence file is listed, unchanged and present;
 - checks that `run.json` used the `lifecycle.json` committed at that commit and expected the version its version file says;
 - works the record out again from the evidence and refuses it if any field differs;
-- then needs PASS, and every `-Installer` file to have the SHA-256 that was tested;
+- then needs PASS, and at least one installer file, each with the SHA-256 that was tested: the `-Installer` files or, when
+  none is given (a tag push), those named once in the repository's git settings with
+  `git config --add sgc.releaseInstaller <path>`;
 - needs the record to cover every Windows the app ships for: `installerWindows` in `release-gate.json` (`["10", "11"]`
   when it names none);
 - takes upgrade `n/a` only for a first release: when a release is tagged before the commit, the record must have tested
