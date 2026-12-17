@@ -16,10 +16,16 @@ agy runs as `agy --mode plan --effort high -p` (plan mode is read-only), from th
 and inputs, to <Repo>/docs/audit/reports/<time>-<repo>.md. Reports stay on this PC (git-ignored): they can describe
 weaknesses that are not fixed yet.
 
-Passwords, keys and tokens never go to agy. Each repository is mounted as an export of its committed files (git archive
-HEAD) in the run folder, never as the live working folder, so ignored files (key backups, probe output, notes, local
-settings) stay on this PC. The run also stops if the diff names or holds a secret, or if a committed file looks like one
-(see $SecretNames), and says which.
+Passwords, keys and tokens never go to agy. Three kinds of content do, each copied into the run folder first:
+- every mounted repository, as an export of its committed files (git archive HEAD), never as the live working folder, so
+  ignored files in it (key backups, probe output, notes, local settings) stay on this PC;
+- without -Baseline, the diff from -Base to the working tree, which holds uncommitted changes and the whole text of new
+  files that git does not ignore;
+- the pictures and .md files in docs/audit/screenshots, copied from the working tree, git-ignored ones included.
+Just before agy starts, every file in the run folder is tested, in every folder of it: its name against $SecretNames and
+its content against $SecretText (private keys and the access tokens of a few services). On a match nothing is sent, and
+the run says which file. That is a test for known names and formats: a password in plain words, text inside a picture and
+text inside an archive are not recognised.
 
 .PARAMETER Repo
 The repository under audit.
@@ -39,7 +45,8 @@ The pre-release gate's audit (AGENTS.md section 7): needs a clean tree, audits t
 refreshes the screenshots with <Repo>/tools/Update-AuditScreens.ps1 when the repository has one, and mounts the family's
 other repositories found beside it when -AddDir names none. Its record is what tools/Test-ReleaseGate.ps1 reads. At most
 three release audits run between two releases (the first and two fix-and-audit-again cycles); a fourth needs
--OwnerApprovedExtraCycle, given only on the Product Owner's word.
+-OwnerApprovedExtraCycle, given only on the Product Owner's word. The count is of the records on this PC and the switch is
+a plain one: the cap is a convention and a reminder, not a lock.
 
 Every finished run also writes <report>.json beside the report: the commit, whether the tree was clean, whether it was a
 release audit, the verdict (read by tools/SgcAudit.psm1, as the gate reads it) and the report's SHA-256 (reportSha256),
@@ -65,12 +72,10 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 3
 
-# File names that may hold a password, key or token. Matched against every file in the mounted folders (git-ignored ones
-# included, since agy can read those too) and every path in the diff.
+# File names that may hold a password, key or token. Matched against every file in the run folder (all that agy is given) and every path in the diff.
 $SecretNames = @('*.pfx', '*.p12', '*.pem', '*.key', '*.snk', '*.kdbx', '*.clixml', '.env', '*.env', '.env.*', 'id_rsa*', 'id_ed25519*',
     'secret_id_key*', 'secret_onion_key*', '*_secret_key', 'authorized_clients', '.npmrc', '.netrc', '.git-credentials', 'credentials.json', 'secrets.json', '*.publishsettings')
 $SecretText = '-----BEGIN [A-Z ]*PRIVATE KEY-----|sk-ant-[A-Za-z0-9_-]{10,}|ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,}'
-$SkipDirs = @('.git', 'bin', 'obj', 'node_modules', '.build', 'dist', 'artifacts')
 
 function Find-Agy {
     $cmd = Get-Command agy -ErrorAction SilentlyContinue
@@ -83,20 +88,16 @@ function Find-Agy {
     $cmd.Source
 }
 
-function Find-SecretFiles([string]$Root) {
-    $found = [Collections.Generic.List[string]]::new()
-    $stack = [Collections.Generic.Stack[IO.DirectoryInfo]]::new(); $stack.Push([IO.DirectoryInfo]::new($Root))
-    while ($stack.Count) {
-        $d = $stack.Pop()
-        foreach ($e in $d.EnumerateFileSystemInfos()) {
-            if ($e -is [IO.DirectoryInfo]) {
-                if ($SkipDirs -notcontains $e.Name -and -not ($e.Attributes -band [IO.FileAttributes]::ReparsePoint)) { $stack.Push($e) }
-                continue
-            }
-            foreach ($p in $SecretNames) { if ($e.Name -like $p) { $found.Add($e.FullName); break } }
-        }
+# Every file under a folder, hidden ones and every subfolder included, whose name or content looks like a secret: its path from the folder and which of
+# the two, never the text found. The bytes are read one character each and zero bytes are left out, so UTF-8 and UTF-16 text are both seen.
+function Find-Secrets([string]$Root) {
+    foreach ($f in [IO.Directory]::EnumerateFiles($Root, '*', [IO.EnumerationOptions]@{ RecurseSubdirectories = $true; AttributesToSkip = 0; IgnoreInaccessible = $false })) {
+        $name = [IO.Path]::GetFileName($f)
+        $why = $null
+        foreach ($p in $SecretNames) { if ($name -like $p) { $why = 'its name'; break } }
+        if (-not $why -and [Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes($f)).Replace("`0", '') -match $SecretText) { $why = 'its content' }
+        if ($why) { "$([IO.Path]::GetRelativePath($Root, $f)) ($why)" }
     }
-    $found
 }
 
 $agy = Find-Agy
@@ -165,8 +166,6 @@ try {
         Expand-Archive -LiteralPath $zip -DestinationPath $dest; Remove-Item -LiteralPath $zip
         $exports.Add($dest); $commits.Add("- $name at commit $head (committed files only), in the folder $name")
     }
-    $secrets = @(foreach ($e in $exports) { Find-SecretFiles $e })
-    if ($secrets.Count) { throw ("These committed files look like they hold a password, key or token. Nothing was sent:`n  " + ($secrets -join "`n  ")) }
 
     # 2. the change under audit
     if ($Baseline) {
@@ -210,7 +209,12 @@ try {
     ) -join "`n"
     $prompt = [IO.File]::ReadAllText($promptPath).TrimEnd() + "`n" + $inputs
 
-    # 5. run agy, read-only
+    # 5. nothing that looks like a secret goes out: every file agy is given (the exports, the diff, the spec and the pictures) and the prompt
+    $secrets = @(Find-Secrets $run)
+    if ($prompt -match $SecretText) { $secrets += 'the prompt (its content)' }
+    if ($secrets.Count) { throw ("These files look like they hold a password, key or token. Nothing was sent:`n  " + ($secrets -join "`n  ")) }
+
+    # 6. run agy, read-only
     $agyArgs = @('--mode', 'plan', '--print-timeout', "$($TimeoutMinutes * 60)s")
     if ($Model) { $agyArgs += @('--model', $Model) } else { $agyArgs += @('--effort', 'high') }
     foreach ($e in $exports) { $agyArgs += @('--add-dir', $e) }
@@ -222,7 +226,7 @@ try {
     $code = $LASTEXITCODE
     $body = ($out | Where-Object { $_ -notmatch 'You are not logged into Antigravity' }) -join "`n"
 
-    # 6. save the report
+    # 7. save the report
     $reports = Join-Path $repoPath 'docs/audit/reports'
     New-Item -ItemType Directory -Force $reports | Out-Null
     $report = Join-Path $reports "$stamp-$repoName.md"

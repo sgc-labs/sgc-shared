@@ -5,6 +5,7 @@
 # or a report whose BLOCKER and MAJOR findings the Product Owner's sign-off (<report>.approved.md) all names, whatever its
 # verdict. Every refusal is tested beside the pass. Made-up reports in the formats
 # agy really writes (docs\audit\agy-audit-prompt.md); nothing outside a temporary folder is touched.
+# The last part runs tools\Invoke-AgyAudit.ps1 itself with a stand-in agy: what looks like a secret is never sent (sgc-labs/sgc-shared#132).
 #   powershell -NoProfile -Command "Import-Module Pester -MaximumVersion 4.99; Invoke-Pester tests\AuditSignOff.Tests.ps1"
 $root = Split-Path -Parent $PSScriptRoot
 $module = @((Join-Path $root 'tools\SgcAudit.psm1'), (Join-Path $root 'lib\sgc-shared\tools\SgcAudit.psm1')) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
@@ -386,6 +387,87 @@ Describe 'Test-AuditSignOff: a PASS passes only when its report lists no BLOCKER
         $s = Test-AuditSignOff (New-Record $p 'PASS')
         $s.Passed | Should Be $false
         @($s.Problems) -join ' | ' | Should Match 'cannot be read with certainty'
+    }
+}
+
+# The audit runner, in PowerShell 7 on a throwaway repository, with a stand-in agy first on the PATH that only notes that it was started and what it was given.
+$runner = Join-Path (Split-Path -Parent $module) 'Invoke-AgyAudit.ps1'
+$RunDir = Join-Path $TestDir 'runner'
+$RunRepo = Join-Path $RunDir 'App'
+$AgyLog = Join-Path $RunDir 'agy.log'
+function New-RunRepo {
+    Remove-Item -LiteralPath $RunDir -Recurse -Force -ErrorAction SilentlyContinue
+    New-Item -ItemType Directory -Force -Path (Join-Path $RunDir 'bin'), $RunRepo | Out-Null
+    [IO.File]::WriteAllText((Join-Path $RunDir 'bin\agy.ps1'), @'
+if ($args -contains '--version') { 'stand-in'; exit 0 }
+[IO.File]::WriteAllText($env:SGC_TEST_AGY_LOG, ((Get-ChildItem -Recurse -File -Force -Name) -join "`n"))
+"PASS`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings"
+exit 0
+'@)
+    & git init -q $RunRepo
+    foreach ($kv in @(@('user.name', 'Test'), @('user.email', 'gate-test'), @('commit.gpgsign', 'false'), @('core.hooksPath', 'none'), @('core.autocrlf', 'false'))) { & git -C $RunRepo config $kv[0] $kv[1] }
+    Add-RunFile '.gitignore' "docs/audit/`n"
+    Add-RunFile 'readme.md' 'An app.'
+    Add-RunFile 'docs/audit/screenshots/INDEX.md' 'one.png: the main window.'
+    Add-RunFile 'docs/audit/screenshots/one.png' 'not really a picture'
+}
+function Add-RunFile([string]$Path, [string]$Text, $Encoding = (New-Object Text.UTF8Encoding($false))) {
+    $p = Join-Path $RunRepo $Path
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $p) | Out-Null
+    [IO.File]::WriteAllText($p, $Text, $Encoding)
+}
+function Invoke-Runner([string[]]$More = @('-Baseline')) {
+    $ErrorActionPreference = 'Continue'
+    & git -C $RunRepo add -A; & git -C $RunRepo commit -q -m 'a commit'
+    if ($script:After) { & $script:After }
+    $savedPath = $env:Path
+    $env:SGC_TEST_AGY_LOG = $AgyLog
+    $env:Path = (Join-Path $RunDir 'bin') + ';' + $env:Path
+    try { $out = @(& pwsh -NoProfile -File $runner -Repo $RunRepo -Scratch (Join-Path $RunDir 'scratch') @More 2>&1 | ForEach-Object { [string]$_ }) -join "`n" }
+    finally { $env:Path = $savedPath; $env:SGC_TEST_AGY_LOG = $null; $script:After = $null }
+    $code = $LASTEXITCODE
+    $out = $out -replace '\x1b\[[0-9;]*m', '' -replace '\r?\n\s*\|\s*', ' '   # PowerShell 7 colours an error and folds it over several lines
+    [pscustomobject]@{ Code = $code; Out = $out; Sent = $(if (Test-Path -LiteralPath $AgyLog) { [IO.File]::ReadAllText($AgyLog) }) }
+}
+# made here in two pieces, so that no file of the repository holds text that looks like a secret
+$Token = 'ghp_' + ('a1B2' * 9)
+$PrivateKey = '-----BEGIN OPENSSH ' + 'PRIVATE KEY-----'
+
+Describe 'Invoke-AgyAudit.ps1 and secrets' {
+    It 'sends a clean repository and its pictures' {
+        New-RunRepo
+        $r = Invoke-Runner
+        $r.Code | Should Be 0
+        $r.Sent | Should Match 'App.readme\.md'
+        $r.Sent | Should Match 'screenshots.one\.png'
+    }
+    It 'sends nothing when <What>' -TestCases @(
+        @{ What = 'a committed file holds a token'; File = 'notes/plan.txt'; Text = "first`nkey: $Token`n"; Says = 'App.notes.plan\.txt \(its content\)' }
+        @{ What = 'a committed file holds a private key'; File = 'plan.txt'; Text = "$PrivateKey`nabc`n"; Says = 'App.plan\.txt \(its content\)' }
+        @{ What = 'a committed UTF-16 file holds a token'; File = 'plan.txt'; Text = "key: $Token"; Says = 'App.plan\.txt \(its content\)'; Encoding = [Text.Encoding]::Unicode }
+        @{ What = 'a committed file in a folder named dist has the name of a key'; File = 'dist/release.pfx'; Text = 'x'; Says = 'App.dist.release\.pfx \(its name\)' }
+        @{ What = 'an ignored text beside the pictures holds a token'; File = 'docs/audit/screenshots/INDEX.md'; Text = "one.png: $Token"; Says = 'screenshots.INDEX\.md \(its content\)' }
+        @{ What = 'an ignored picture holds a token'; File = 'docs/audit/screenshots/rendered/two.png'; Text = "tEXt $Token"; Says = 'screenshots.rendered.two\.png \(its content\)' }
+        @{ What = 'a text beside the pictures has the name of a secret'; File = 'docs/audit/screenshots/.env.md'; Text = 'x'; Says = 'screenshots.\.env\.md \(its name\)' }
+    ) {
+        param($What, $File, $Text, $Says, $Encoding)
+        New-RunRepo
+        if ($Encoding) { Add-RunFile $File $Text $Encoding } else { Add-RunFile $File $Text }
+        $r = Invoke-Runner
+        $r.Code | Should Not Be 0
+        $r.Sent | Should BeNullOrEmpty
+        $r.Out | Should Match 'Nothing was sent'
+        $r.Out | Should Match $Says
+        $r.Out.Contains($Token) | Should Be $false
+        @(Get-ChildItem -LiteralPath (Join-Path $RunDir 'scratch') -Force).Count | Should Be 0
+    }
+    It 'sends no diff that holds a token in a new file' {
+        New-RunRepo
+        $script:After = { Add-RunFile 'new.txt' "key: $Token" }
+        $r = Invoke-Runner @('-Base', 'HEAD')
+        $r.Code | Should Not Be 0
+        $r.Sent | Should BeNullOrEmpty
+        $r.Out | Should Match 'Nothing was sent'
     }
 }
 
