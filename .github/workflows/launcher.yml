@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 SGC Labs contributors
 # Builds the elevated launcher (src\Sgc.Launcher, issue sgc-labs/Chappaai#183) on GitHub's Windows machines and
 # fails unless two builds give the same bytes and those bytes match src\Sgc.Launcher\SHA256SUMS.
 # src\Sgc.Launcher\build.ps1 does all of it: it downloads Go 1.27.5 from go.dev (which sends it on

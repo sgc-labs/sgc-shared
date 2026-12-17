@@ -1,4 +1,6 @@
 ---
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 SGC Labs contributors
 name: Work item
 about: One piece of work, with how to tell it is done
 labels: enhancement

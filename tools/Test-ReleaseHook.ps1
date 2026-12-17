@@ -2,7 +2,7 @@
 # Copyright (C) 2026 SGC Labs contributors
 <#
 .SYNOPSIS
-Claude Code PreToolUse hook: holds the pre-release gate (AGENTS.md section 7) in front of every release step an agent takes.
+Claude Code PreToolUse hook: holds the pre-release gate (AGENTS.md section 7) in front of the release steps it recognises.
 
 .DESCRIPTION
 Reads the hook's JSON on stdin. A shell command that makes a git tag (git tag with any options, git update-ref of refs/tags/,
@@ -19,8 +19,11 @@ repository without docs/audit/release-gate.json, passes untouched. A refusal exi
 which blocks the tool call and tells the agent why. So does input it cannot read and any error of its own: Claude Code lets
 the call through on every other exit code.
 
-Wired in the user's Claude Code settings (PreToolUse, matcher Bash|PowerShell|Edit|Write). The git hooks hold the same gate
-for people and for any other tool: .githooks/pre-commit (a version bump) and .githooks/pre-push (a tag).
+A guard against mistakes, not a security boundary: it reads the text of a command, so a script the command runs or a tool
+other than these is not seen, and it runs only where the user's Claude Code settings name it (PreToolUse, matcher
+Bash|PowerShell|Edit|Write); nothing in the repository does that. The git hooks hold the same gate for people and for any
+other tool, where core.hooksPath names them: .githooks/pre-commit (a version bump) and .githooks/pre-push (a tag). The
+boundary is on GitHub: the audit check a release tag's commit needs (.github/workflows/audit.yml), once it is switched on.
 Windows PowerShell 5.1 and PowerShell 7.
 #>
 $ErrorActionPreference = 'Stop'

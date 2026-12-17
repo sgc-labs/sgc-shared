@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 SGC Labs contributors
+using System.Diagnostics;
 using System.Text.RegularExpressions;
 
 namespace Sgc.Core.Tests;
@@ -47,5 +48,40 @@ public sealed class RepositoryChecksTests
         Assert.All(empty, n => Assert.Matches($@"(?m)(^|[\s;]){n} = ''", vars));
         Assert.DoesNotMatch(@"\$env:(GOSUMDB|GONOSUMDB|GOPRIVATE|GOINSECURE)\b", build);   // nothing later sets them again
         Assert.Matches(@"(?m)^# .*govulncheck.* is fetched$", build);
+    }
+
+    // AGENTS.md section 6: which files carry the licence lines (issue sgc-labs/sgc-shared#128).
+    [Fact]
+    public void EveryCodeFileHookWorkflowAndIssueTemplateStartsWithTheLicenceLines()
+    {
+        string[] code = [".cs", ".ps1", ".psm1", ".go", ".py"];
+        string[] files = [.. Tracked().Where(f => code.Contains(Path.GetExtension(f)) || f.StartsWith(".githooks/", StringComparison.Ordinal)
+            || f.StartsWith(".github/workflows/", StringComparison.Ordinal) || f.StartsWith(".github/ISSUE_TEMPLATE/", StringComparison.Ordinal) || f == ".github/dependabot.yml")];
+        Assert.Contains(".githooks/pre-push", files);
+        Assert.Contains(".github/workflows/audit.yml", files);
+        string[] without = [.. files.Where(f => !Regex.IsMatch(Read(f),
+            @"\A\uFEFF?(#!/bin/sh\n|---\n)?(#|//) SPDX-License-Identifier: GPL-3\.0-or-later\n(#|//) Copyright \(C\) 2026 SGC Labs contributors\n"))];
+        Assert.Empty(without);
+    }
+
+    // The rules say what the checks do and no more: the hooks run only where they are switched on, and the boundary is GitHub's audit check (issue sgc-labs/sgc-shared#128).
+    [Fact]
+    public void TheRulesCallTheGateOnThePcAGuardAgainstMistakes()
+    {
+        Assert.Matches(@"(?m)^\*\*Checked in code\*\* by .*a guard against mistakes, not a security boundary.*`core\.hooksPath`.*The boundary is on GitHub: the `audit` check on the tagged commit", Read("AGENTS.md"));
+        Assert.Matches("a guard against mistakes and run only where they are switched on", Read("CLAUDE.md"));
+        Assert.Contains("A guard against mistakes, not a security boundary", Read("tools/Test-ReleaseHook.ps1"), StringComparison.Ordinal);
+        Assert.DoesNotContain("enforced by hooks", Read("AGENTS.md") + Read("CLAUDE.md"), StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>The files git tracks in the library, as paths with forward slashes.</summary>
+    private static string[] Tracked()
+    {
+        ProcessStartInfo start = new("git", ["-C", RepoRoot.Library, "ls-files", "-z"]) { RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true };
+        using Process git = Process.Start(start)!;
+        string names = git.StandardOutput.ReadToEnd();
+        git.WaitForExit();
+        Assert.Equal(0, git.ExitCode);
+        return names.Split('\0', StringSplitOptions.RemoveEmptyEntries);
     }
 }

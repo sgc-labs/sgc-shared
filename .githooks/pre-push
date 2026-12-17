@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 SGC Labs contributors
 # Stops a push to main unless the full local check passed on that exact commit.
 # tests\check.ps1 -Ps -Publish writes a stamp, <git common dir>\sgc-check\passed\<full commit id>, only when every step passed
 # on a clean tree. A push that changes only docs (docs\ except docs\audit\*.json, *.md, design-inbox) and whose tip says [skip ci] needs none.

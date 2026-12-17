@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 SGC Labs contributors
 name: Something is wrong
 description: A problem you met building or using the shared library
 labels: [bug]
