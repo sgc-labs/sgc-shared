@@ -35,4 +35,17 @@ public sealed class RepositoryChecksTests
         Assert.NotEmpty(named);
         Assert.All(named, n => Assert.Contains(used, u => Regex.IsMatch(u, "^" + Regex.Escape(n).Replace(@"\*", ".*", StringComparison.Ordinal) + "$", RegexOptions.IgnoreCase)));
     }
+
+    // The launcher's build fetches one thing, Go's scanner: no setting of the PC may turn off the check of what was fetched (issue sgc-labs/sgc-shared#136).
+    [Fact]
+    public void TheLaunchersBuildAlwaysChecksWhatItFetches()
+    {
+        string build = Read("src/Sgc.Launcher/build.ps1");
+        string vars = Regex.Match(build, @"(?s)\$vars = \[ordered\]@\{(.*?)\n    \}").Groups[1].Value;
+        Assert.Contains("GOSUMDB = 'sum.golang.org'", vars, StringComparison.Ordinal);
+        string[] empty = ["GONOSUMDB", "GOPRIVATE", "GOINSECURE"];
+        Assert.All(empty, n => Assert.Matches($@"(?m)(^|[\s;]){n} = ''", vars));
+        Assert.DoesNotMatch(@"\$env:(GOSUMDB|GONOSUMDB|GOPRIVATE|GOINSECURE)\b", build);   // nothing later sets them again
+        Assert.Matches(@"(?m)^# .*govulncheck.* is fetched$", build);
+    }
 }

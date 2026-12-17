@@ -8,7 +8,9 @@
 #   checks): the zip's SHA-256 is pinned below, and every run unpacks the zip it hashed into
 #   a fresh .build\launcher\go. The zip comes from -GoZip, or .build\snowflake\dl or
 #   .build\launcher\dl, or is downloaded from go.dev.
-# - No modules: the launcher uses Go's standard library only, so nothing else is fetched.
+# - No modules: the launcher uses Go's standard library only, so a build fetches nothing else. Unless
+#   -NoTest, Go's own scanner for known security holes (govulncheck, and the modules it needs) is fetched
+#   from proxy.golang.org and checked by Go against its public checksum database (sum.golang.org).
 # - Flags: CGO_ENABLED=0, -trimpath, -buildvcs=false, -ldflags "-s -w -buildid= -H=windowsgui".
 # - Writes src\Sgc.Launcher\sgc-launcher.exe, which is not tracked. With -Update, or when it is
 #   missing, it writes SHA256SUMS; otherwise the build must match it. -Check never writes it and
@@ -79,6 +81,8 @@ $saved = @{}
 function Set-BuildEnv([string]$Dir) {
     $vars = [ordered]@{
         GOTOOLCHAIN = 'local'; GOFLAGS = '-mod=readonly'; GOENV = 'off'; GOWORK = 'off'; GOPROXY = 'off'; GOEXPERIMENT = ''; GODEBUG = ''; GOROOT = ''; GOTMPDIR = ''
+        # what is fetched (govulncheck) is always checked against Go's checksum database, whatever this PC's environment says (sgc-labs/sgc-shared#136)
+        GOSUMDB = 'sum.golang.org'; GONOSUMDB = ''; GOPRIVATE = ''; GOINSECURE = ''
         CGO_ENABLED = '0'; GOOS = 'windows'; GOARCH = 'amd64'; GOAMD64 = 'v1'
         GOPATH = (Join-Path $Dir 'gopath'); GOCACHE = (Join-Path $Dir 'gocache'); APPDATA = (Join-Path $Dir 'appdata')
     }
