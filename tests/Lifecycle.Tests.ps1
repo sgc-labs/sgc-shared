@@ -1079,6 +1079,41 @@ $made
         }
     }
 
+    # how the test VMs are reached is this PC's own: the library commits an example only (issue sgc-labs/sgc-shared#138)
+    Describe 'The list of test VMs' {
+        $tools = Split-Path -Parent $module
+        $example = Join-Path $tools 'lifecycle\test-vms.example.json'
+        $repo = Join-Path $base 'vm-list'
+        [void](New-LifecycleTestRepo $repo)
+        $setup = New-TestInstaller $base 'VmList.exe' 'x'
+        $run = { param($List)
+            $o = @(& $ps51 -NoProfile -ExecutionPolicy Bypass -File (Join-Path $tools 'Invoke-InstallerLifecycle.ps1') -Repo $repo -Installer $setup -VmList $List 2>&1 | ForEach-Object { [string]$_ })
+            [pscustomobject]@{ Code = $LASTEXITCODE; Out = (($o -join ' ') -replace '\s+', ' ') }
+        }
+        It 'is never committed, only an example with made-up machines' {
+            @(& git -C $tools ls-files -- 'lifecycle/test-vms.json').Count | Should Be 0
+            & git -C $tools check-ignore -q --no-index 'lifecycle/test-vms.json'
+            $LASTEXITCODE | Should Be 0
+            $vms = @((Get-Content -LiteralPath $example -Raw -Encoding UTF8 | ConvertFrom-Json).vms)
+            $vms.Count | Should BeGreaterThan 0
+            foreach ($v in $vms) {
+                $v.address | Should Match '^192\.0\.2\.\d+$'   # the range kept for examples (RFC 5737)
+                $v.name | Should Match '^TESTVM'
+                foreach ($p in 'vmName', 'windows', 'user', 'credentialFile', 'rebootTask') { [string]$v.$p | Should Not BeNullOrEmpty }
+            }
+        }
+        It 'must be there before a run starts' {
+            $r = & $run (Join-Path $base 'no-such-list.json')
+            $r.Code | Should Be 2
+            $r.Out | Should Match 'There is no list of test VMs at .*no-such-list\.json: copy tools/lifecycle/test-vms\.example\.json there'
+        }
+        It 'is the only place a VM is looked up' {
+            $r = & $run $example
+            $r.Code | Should Be 2
+            $r.Out | Should Match 'VM1[01] is not a test VM in .*test-vms\.example\.json'
+        }
+    }
+
     Describe 'Windows PowerShell 5.1 and PowerShell 7 read a record alike' {
         $pwsh = Get-Command pwsh -ErrorAction SilentlyContinue
         $repo = Join-Path $base 'pwsh'

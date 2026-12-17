@@ -57,7 +57,8 @@ to be removed by hand once no run is going).
 
 In each VM it keeps UAC's two settings and the VM's reboot task as found, lets UAC elevate without a prompt for the run (the
 window steps are driven by UI Automation, which cannot reach a prompt on the secure desktop), and puts both back at the end. It
-leaves the app removed. The VMs are listed in tools/lifecycle/test-vms.json; each runs the family's guest agent (scripts put in
+leaves the app removed. The VMs are listed in $HOME\.sgc-labs\test-vms.json, a file of this PC that is not committed
+(tools/lifecycle/test-vms.example.json shows its form); each runs the family's guest agent (scripts put in
 C:\drop\sys run as SYSTEM, in C:\drop\user in the test account's session).
 
 Runs on the test PC, not elevated. Windows PowerShell 5.1 and PowerShell 7.
@@ -75,6 +76,8 @@ param(
     [string]$Previous = '',
     # only these of the configured VMs (the record then says FAIL for the others: for trying the tool out, never for a release)
     [string[]]$Vm = @(),
+    # the list of this PC's test VMs, in the form of tools/lifecycle/test-vms.example.json
+    [string]$VmList = (Join-Path $HOME '.sgc-labs\test-vms.json'),
     # where the evidence and the record go; by default the main checkout's docs/audit/reports
     [string]$ReportsDir = ''
 )
@@ -128,9 +131,10 @@ if ($config.PSObject.Properties.Name -contains 'previous' -and $null -ne $config
     if ($tags.Count) { Say "Warning: docs/audit/lifecycle.json names no previous release, and $($tags[-1]) is tagged before this commit: the release gate refuses a record that tested no upgrade then, unless the Product Owner signs it off." }
 }
 
-$table = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'lifecycle/test-vms.json') -Raw | ConvertFrom-Json).vms
+if (-not (Test-Path -LiteralPath $VmList -PathType Leaf)) { Stop-Run "There is no list of test VMs at ${VmList}: copy tools/lifecycle/test-vms.example.json there and name this PC's test VMs in it." }
+$table = (Get-Content -LiteralPath $VmList -Raw -Encoding UTF8 | ConvertFrom-Json).vms
 $configured = @($config.vms | ForEach-Object { [string]$_ })
-foreach ($n in $configured + $Vm) { if (-not @($table | Where-Object { $_.name -eq $n }).Count) { Stop-Run "$n is not a test VM in tools/lifecycle/test-vms.json." } }
+foreach ($n in $configured + $Vm) { if (-not @($table | Where-Object { $_.name -eq $n }).Count) { Stop-Run "$n is not a test VM in $VmList." } }
 $toRun = @($configured | Where-Object { -not $Vm.Count -or $Vm -contains $_ })
 if (-not $toRun.Count) { Stop-Run 'No VM to run: -Vm names none of the VMs docs/audit/lifecycle.json lists.' }
 $allowed = (@($table | ForEach-Object { [string]$_.name }) -join ',')
@@ -138,7 +142,7 @@ if ($config.PSObject.Properties.Name -contains 'sharing' -and $null -ne $config.
     # the sharing proof gives each VM the internet through Hyper-V: it needs the VM's name there, and the right to change it
     foreach ($n in $toRun) {
         $m = @($table | Where-Object { $_.name -eq $n })[0]
-        if ($m.PSObject.Properties.Name -notcontains 'vmName' -or -not [string]$m.vmName) { Stop-Run "$n has no vmName in tools/lifecycle/test-vms.json, needed for the sharing proof." }
+        if ($m.PSObject.Properties.Name -notcontains 'vmName' -or -not [string]$m.vmName) { Stop-Run "$n has no vmName in $VmList, needed for the sharing proof." }
         try { Import-Module Hyper-V; [void](Get-VM -Name ([string]$m.vmName)) } catch { Stop-Run "Hyper-V gives no VM $($m.vmName) for $n, needed for the sharing proof (Hyper-V Administrators): $($_.Exception.Message)" }
     }
 }
@@ -318,7 +322,7 @@ foreach ($name in $toRun) {
         [void](Invoke-Guest $machine $drive 'sys' 'prepare' 'prepare' '' 120)
         if (-not (Test-Path -LiteralPath "$vmRun\out\prepare.json")) { throw 'it could not be prepared' }
         $prep = Get-Content -LiteralPath "$vmRun\out\prepare.json" -Raw -Encoding UTF8 | ConvertFrom-Json
-        if ($prep.PSObject.Properties.Name -contains 'rebootTaskFound' -and $prep.rebootTaskFound -eq $false) { Say "  Warning: $name has no task $($machine.rebootTask) (tools/lifecycle/test-vms.json): nothing was turned off, so a reboot may cut the run short" }
+        if ($prep.PSObject.Properties.Name -contains 'rebootTaskFound' -and $prep.rebootTaskFound -eq $false) { Say "  Warning: $name has no task $($machine.rebootTask) ($VmList): nothing was turned off, so a reboot may cut the run short" }
         $otherSession = Test-LifecycleOtherSession $config
         $phase = ''
         foreach ($st in $plan) {

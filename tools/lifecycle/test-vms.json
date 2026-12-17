@@ -1,8 +1,0 @@
-{
-  "_comment": "The family's throwaway test VMs on the test PC's internal Hyper-V switch, as tools/Invoke-InstallerLifecycle.ps1 reaches them: the drop share, the VM's name in Hyper-V, the test account, its saved credential and the task that reboots each VM. A run never names a VM that is not here.",
-  "vms": [
-    { "name": "PJTEST", "vmName": "pj-test", "windows": "11", "address": "192.168.213.2", "user": "PJTEST\\Tester", "credentialFile": "%USERPROFILE%\\sgc-labs\\vm\\guest.clixml", "rebootTask": "PJ-Test-Reboot" },
-    { "name": "PJTEST10", "vmName": "pj-test10", "windows": "10", "address": "192.168.213.3", "user": "PJTEST10\\Tester", "credentialFile": "%USERPROFILE%\\sgc-labs\\vm\\guest.clixml", "rebootTask": "PJ-Test-Reboot" },
-    { "name": "PJHOME", "vmName": "pj-home", "windows": "11", "address": "192.168.213.4", "user": "PJHOME\\Tester", "credentialFile": "%USERPROFILE%\\sgc-labs\\vm\\guest.clixml", "rebootTask": "PJ-Test-Reboot" }
-  ]
-}

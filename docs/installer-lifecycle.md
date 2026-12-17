@@ -40,7 +40,7 @@ Committed in each app that ships an installer (`"installer": true` in `docs/audi
 |---|---|
 | `displayName` | the name of the setup's entry in Windows' Apps list |
 | `version.file`, `version.pattern` | the committed file holding the version and a regular expression whose first group is it; the installed entry must show this version |
-| `vms` | the test VMs the release must pass in, by name from `tools/lifecycle/test-vms.json` |
+| `vms` | the test VMs the release must pass in, by name from `$HOME\.sgc-labs\test-vms.json`, this PC's own list |
 | `setupProcess` | a regular expression matching the setup program's process names (its window is found by them) |
 | `window.install`, `.repair`, `.update`, `.remove`, `.removeFromApps` | the buttons pressed in the setup window, in order, as `<AutomationId>=<regex of its name>` (`APrimary`, `ASecondary`, `ADanger`): what a person would press for that job, ending with the button that closes the window |
 | `window.cancelUpdate` | when set (it needs `app.openBefore` and `previous`), phase J: the buttons that start an update and cancel it while it runs, such as `["APrimary=^Update$", "working:ASecondary=^Cancel$", "APrimary\|ASecondary=^Close$"]`. A rule that starts with `working:` is pressed only while the window's progress bar (`ABar`) is on show, so the Cancel lands in the middle of the job and not on the page before it. Ids joined by `\|` are alternatives: the first enabled button among them whose name matches is pressed (a cancel that lands before the job began ends on a page whose Close is another button than one that lands after) |
@@ -221,14 +221,17 @@ which runs during the update, deletes the whole install folder, the log with it.
 
 ### What it does to a VM
 
-The VMs are the family's throwaway test VMs (`tools/lifecycle/test-vms.json`), reached through their drop share and guest
-agent: a script put in `C:\drop\sys` runs as SYSTEM, one in `C:\drop\user` in the test account's session. For the run it
-lets UAC elevate without a prompt (the window steps are driven by UI Automation, which cannot reach a prompt on the secure
-desktop) and pauses the VM's reboot task; it keeps both settings as found and puts them back at the end, even after a
+The VMs are the family's throwaway test VMs, reached through their drop share and guest agent. `$HOME\.sgc-labs\test-vms.json`
+lists them: their names, addresses, test accounts and where each saved credential is. That file belongs to the test PC and is
+not committed; `tools/lifecycle/test-vms.example.json` shows its form, and `-VmList` names another. In a VM, a script
+put in `C:\drop\sys` runs as SYSTEM, one in `C:\drop\user` in the test account's session.
+
+For the run the test lets UAC elevate without a prompt (the window steps are driven by UI Automation, which cannot reach a
+prompt on the secure desktop) and pauses the VM's reboot task; it keeps both settings as found and puts them back at the end, even after a
 failure (it warns when the VM has no such reboot task). It leaves the app removed. Hyper-V checkpoints are not used (they
 need elevation on the test PC): the run cleans the VM itself, before each phase and at the end.
 
-For phase F the runner also changes the VM's network adapters from this PC, so each VM in `test-vms.json` names its Hyper-V
+For phase F the runner also changes the VM's network adapters from this PC, so each VM in that list names its Hyper-V
 VM (`vmName`) and the account that runs the test must be in Hyper-V Administrators. The run does not start without both.
 While the adapter is there the whole VM has the internet; only the sharing program is held to WARP.
 

@@ -116,6 +116,8 @@ obj/
 !/tools/Invoke-InstallerLifecycle.ps1
 !/tools/lifecycle/
 !/tools/lifecycle/**
+# how the test VMs are reached stays on the test PC; test-vms.example.json shows the form (sgc-labs/sgc-shared#138)
+/tools/lifecycle/test-vms.json
 !/tests/Lifecycle.Tests.ps1
 !/tests/LifecycleTestSupport.ps1
 !/tests/AuditSignOff.Tests.ps1
