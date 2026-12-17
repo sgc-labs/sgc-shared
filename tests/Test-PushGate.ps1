@@ -427,6 +427,14 @@ try {
     Push-Location -LiteralPath $fw
     try { $said = @(& $powershell -NoProfile -ExecutionPolicy Bypass -File $pdCheck -Staged -GenericOnly 2>&1 | ForEach-Object { [string]$_ }); $pdCode = $LASTEXITCODE } finally { Pop-Location }
     Assert ($pdCode -eq 0 -and ($said -join ' ') -match '1 file\(s\) clean') "a staged submodule bump passes the personal-data check, and the files staged with it are still checked"
+    # what it finds is named by file, line and rule; the match itself would be printed in GitHub's public log (sgc-shared#143)
+    $found = '8.8.' + '4.5'
+    [IO.File]::WriteAllText((Join-Path $fw 'found.txt'), "first line`nan address $found here`n")
+    [void](Invoke-G $fw @('add', 'found.txt'))
+    Push-Location -LiteralPath $fw
+    try { $said = @(& $powershell -NoProfile -ExecutionPolicy Bypass -File $pdCheck -Staged -GenericOnly 2>&1 | ForEach-Object { [string]$_ }); $pdCode = $LASTEXITCODE } finally { Pop-Location }
+    Assert ($pdCode -eq 1 -and ($said -join ' ') -match 'found\.txt:2: public IPv4') 'the personal-data check names the file, the line and the rule of what it found'
+    Assert (-not ($said -join ' ').Contains($found)) 'and never prints the match itself (sgc-shared#143)'
 
     Write-Host ''
     Write-Host 'Open issues put on the roadmap board after a push (tools\Add-IssuesToBoard.ps1, sgc-labs/sgc-shared#12), with a stand-in gh'

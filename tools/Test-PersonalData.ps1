@@ -108,13 +108,13 @@ foreach ($it in $items) {
                     if ($m.Value -match $allowedIp) { continue }
                     if (@($m.Value.Split('.') | Where-Object { [int]$_ -gt 255 }).Count) { continue }   # a version number, not an address
                 }
-                $problems.Add("${name}:${lineNo}: $($g.Name) '$($m.Value)'")
+                $problems.Add("${name}:${lineNo}: $($g.Name)")   # never the match itself: GitHub's Build prints this in a public log (sgc-labs/sgc-shared#143)
             }
         }
     }
 }
 if ($problems.Count) {
-    Write-Host 'Stopped: personal details found (private matches are not shown):' -ForegroundColor Red
+    Write-Host 'Stopped: personal details found (the file, the line and the rule; what matched is not shown):' -ForegroundColor Red
     $problems | Select-Object -Unique | ForEach-Object { Write-Host "  $_" }
     exit 1
 }
