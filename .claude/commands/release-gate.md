@@ -7,7 +7,7 @@ Run the pre-release gate for `$ARGUMENTS` on this repository, exactly as `AGENTS
 
 1. **Verify.** List every change since the last tag (`git log --oneline <last tag>..HEAD`). Check each user-facing one against `DESIGN_SYSTEM.md`, the official documentation and established reference projects. Fix what does not hold, through the normal check and commit.
 2. **Pictures.** Run `tools/Update-AuditScreens.ps1` where the repository has one. For installer pages, run the virtual-machine capture script, and ask the Product Owner only for a screen no script can capture (a UAC prompt). Commit, so the tree is clean.
-3. **Audit.** Check `agy usage` first, and say so if the cycles left will not fit this week. Then run the release audit, adding nothing to the prompt:
+3. **Audit.** Check `agy usage` first, and say so if the cycles left will not fit. Then run the release audit, adding nothing to the prompt:
    `pwsh -NoProfile -File <sgc-shared>/tools/Invoke-AgyAudit.ps1 -Repo . -Release`
 4. **Fix and audit again.** Check every finding against the code. Fix every `BLOCKER` and `MAJOR`, run the full check, commit, and audit again. The runner allows at most three release audits per release.
    - When findings are still open after that, or a finding is disputed, stop and put both sides to the Product Owner. The Product Owner's sign-off goes in `<report>.approved.md`, recorded word for word as given and written from nothing else.

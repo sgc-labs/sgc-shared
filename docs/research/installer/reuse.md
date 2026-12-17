@@ -59,7 +59,7 @@ templates/tray-app/        add Setup/ folder (app.wixproj + AppFacts)  so a new 
 - `installer/App.wixproj` (WixToolset.Sdk/7.0.1) + `installer/app.wxs` (a few lines: Package Name/Manufacturer/UpgradeCode, Files harvest of its publish folder, the shared fragment refs).
 - `installer/AppFacts.json` (or .props): product name, exe names, helper exe, hashes to list in sums, upgrade code, setup texts (welcome, what it does, finish), icon and the 2-3 pictures.
 - Its own UpgradeCode (Package) and its own bundle `UpgradeCode` (see pitfalls), its own assets under `assets/`.
-- A ~15 line `release.yml` that calls `sgc-labs/sgc-shared/.github/workflows/release-installer.yml@<sha>` with inputs (app name, sln, wixproj, facts path). Private callers calling a public workflow is allowed (verified), minutes bill to the caller.
+- A ~15 line `release.yml` that calls `sgc-labs/sgc-shared/.github/workflows/release-installer.yml@<sha>` with inputs (app name, sln, wixproj, facts path). Calling a public workflow from another repository is allowed (verified), and billing is the caller's.
 
 ### Why source-include before wixlib (the key design call)
 - A .wixlib is compiled ahead of time. Preprocessor `$(var)` values from the app's project do NOT reach inside it; only bind-time variables (`!(wix.Name)`, `-bv`, WixVariable) and localization strings (`!(loc.X)`) are resolved at link/bind. So a library can carry fixed pieces but anything per-app (names, exe names, GUIDs) has to be a WixVariable/loc string. That is workable but harder to debug than text includes.
@@ -92,7 +92,7 @@ Build PJ's installer directly in the final shared shape, never as "PJ-only, extr
 ### Reusable workflow design
 - `sgc-shared/.github/workflows/release-installer.yml`, `on: workflow_call` with inputs `app-name`, `solution`, `wixproj`, `facts-path`, `version`, `sign` (bool), secrets only for signing. Jobs: build (windows-latest) -> inspect -> upload artifact -> (sign) -> release-draft. Steps use SHA-pinned actions as PJ does now.
 - Call by full SHA of sgc-shared, bumped by Dependabot (actions ecosystem) so no app silently changes.
-- `env` does not cross the boundary: pass everything as inputs. Billing and runner are the caller's: for a private repository that spends paid Actions minutes; public repositories cost nothing. Keep "one run per batch" and make `release-installer.yml` run only on tag/manual, never on every push.
+- `env` does not cross the boundary: pass everything as inputs. Billing and runner are the caller's, and public repositories cost nothing. Keep "one run per batch" and make `release-installer.yml` run only on tag/manual, never on every push.
 - Test the workflow in sgc-shared on the dummy app (see above), not on a real app's release.
 
 ## 4. Pitfalls and the fix for each
@@ -111,7 +111,7 @@ Build PJ's installer directly in the final shared shape, never as "PJ-only, extr
 12. **Relative path rule change in v7**: `Files` relative paths now resolve against the source path (breaking change in 7.0.0). Use absolute/bind paths from the wixproj in shared fragments.
 13. **Heat gone**: harvest with `Files` wildcards. Keep an inspector check "every file in the publish folder is in the MSI and nothing else" so a new file in a later release cannot be silently missed (the same risk vpk had).
 14. **Version coupling.** Shared fragment changes affect three installers at once. The app's CI must run the dummy and the inspector at the pinned sgc-shared SHA; releasing a shared change = bump SHA in each app deliberately (the submodule already works this way).
-15. **Per-user settings and Windows Home.** None of this is Home-specific; MSI and Burn work on Home. Keep Home in the VM matrix (memory: Windows Home test plan).
+15. **Per-user settings and Windows Home.** None of this is Home-specific; MSI and Burn work on Home. Keep Home in the VM matrix.
 
 ## 5. Latest versions to adopt
 - WiX 7.0.1 (SDK, BootstrapperApplicationApi, Util/NetFx/BootstrapperApplications wixext), all 7.0.1 on NuGet.
