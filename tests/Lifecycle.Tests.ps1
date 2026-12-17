@@ -1026,6 +1026,59 @@ $made
         }
     }
 
+    Describe 'The download of the previous release' {
+        . (Join-Path (Split-Path -Parent $module) 'lifecycle\Get-PreviousRelease.ps1')
+        $cache = Join-Path $base 'cache'
+        $source = New-TestInstaller (New-Item -ItemType Directory -Force -Path (Join-Path $base 'download')).FullName 'release.exe' 'the previous release'
+        $sha = (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash
+        $good = { param($Url, $OutFile) $script:fetched++; Copy-Item -LiteralPath $source -Destination $OutFile }
+        $bad = { param($Url, $OutFile) [IO.File]::WriteAllText($OutFile, 'something else') }
+        $of = { param($Sha, $Url = 'https://example.com/files/release.exe', $Kind = 'exe') [pscustomobject]@{ sha256 = $Sha; url = $Url; kind = $Kind } }
+        $files = { @(Get-ChildItem -LiteralPath $cache -Recurse -File -Force -ErrorAction SilentlyContinue | ForEach-Object { $_.Name }) -join ' ' }
+        BeforeEach { $script:fetched = 0; if (Test-Path -LiteralPath $cache) { Remove-Item -LiteralPath $cache -Recurse -Force } }
+        It 'keeps it under the name the tool gives, whatever the address ends with, and downloads it once' {
+            foreach ($url in @('https://example.com/a/release.exe', 'https://example.com/a/..%5C..%5C..%5Cevil.exe', 'https://example.com/', 'https://example.com/a/CON')) {
+                (Get-PreviousRelease (& $of $sha.ToLowerInvariant() $url) $cache $good) | Should Be (Join-Path $cache "$sha\previous.exe")
+            }
+            $script:fetched | Should Be 1
+            (& $files) | Should Be 'previous.exe'
+        }
+        It 'deletes a download whose SHA-256 is not the one named' {
+            { Get-PreviousRelease (& $of $sha) $cache $bad } | Should Throw 'and was deleted'
+            (& $files) | Should Be ''
+        }
+        It 'leaves nothing behind when the download fails' {
+            { Get-PreviousRelease (& $of $sha) $cache { param($Url, $OutFile) [IO.File]::WriteAllText($OutFile, 'half'); throw 'the connection was lost' } } | Should Throw 'the connection was lost'
+            (& $files) | Should Be ''
+        }
+        It 'downloads it again when the kept copy was changed' {
+            $path = Get-PreviousRelease (& $of $sha) $cache $good
+            [IO.File]::WriteAllText($path, 'changed')
+            (Get-FileHash -LiteralPath (Get-PreviousRelease (& $of $sha) $cache $good) -Algorithm SHA256).Hash | Should Be $sha
+            $script:fetched | Should Be 2
+        }
+        It 'refuses a SHA-256, kind or address that is not one, before any folder is made' {
+            foreach ($b in @((& $of ''), (& $of $sha.Substring(1)), (& $of "..\..\$sha"), (& $of ($sha + "`n")), (& $of ('Z' * 64)))) { { Get-PreviousRelease $b $cache $good } | Should Throw 'previous.sha256' }
+            foreach ($k in @('', 'zip', '..\x', 'EXE')) { { Get-PreviousRelease (& $of $sha 'https://example.com/r.exe' $k) $cache $good } | Should Throw 'previous.kind' }
+            foreach ($u in @('', 'http://example.com/r.exe', 'file:///C:/r.exe', 'release.exe', 'ftp://example.com/r.exe')) { { Get-PreviousRelease (& $of $sha $u) $cache $good } | Should Throw 'previous.url' }
+            Test-Path -LiteralPath $cache | Should Be $false
+            $script:fetched | Should Be 0
+        }
+        It 'is how the runner gets it, and the runner refuses a bad SHA-256 before anything else' {
+            $repo = Join-Path $base 'bad-previous'
+            [void](New-LifecycleTestRepo $repo)
+            $setup = New-TestInstaller $base 'BadPrevious.exe' 'x'
+            $file = Join-Path $repo 'docs\audit\lifecycle.json'
+            $c = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json
+            $c | Add-Member -Force -NotePropertyName previous -NotePropertyValue ([pscustomobject]@{ version = '0.1.0'; kind = 'exe'; url = 'https://example.invalid/r.exe'; sha256 = '..\..\x'; upgradeCode = '{77777777-0000-0000-0000-000000000000}'; session = 'sys' })
+            [IO.File]::WriteAllText($file, ($c | ConvertTo-Json -Depth 8))
+            & git -C $repo commit -qam 'bad previous'
+            $o = @(& $ps51 -NoProfile -ExecutionPolicy Bypass -File (Join-Path (Split-Path -Parent $module) 'Invoke-InstallerLifecycle.ps1') -Repo $repo -Installer $setup 2>&1 | ForEach-Object { [string]$_ })
+            $LASTEXITCODE | Should Be 2
+            ($o -join ' ') | Should Match 'previous\.sha256 in docs/audit/lifecycle\.json must be a SHA-256'
+        }
+    }
+
     Describe 'Windows PowerShell 5.1 and PowerShell 7 read a record alike' {
         $pwsh = Get-Command pwsh -ErrorAction SilentlyContinue
         $repo = Join-Path $base 'pwsh'

@@ -20,7 +20,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File lib/sgc-shared/tools/Invoke-
 | `-Repo` | the app's checkout (a worktree works; the reports go to the main checkout's `docs/audit/reports/`) |
 | `-Installer` | the setup program to test, byte for byte the file that will be published |
 | `-Commit` | the commit the installer was built from (default `HEAD`); its committed `docs/audit/lifecycle.json` and version file are used, never the working copy |
-| `-Previous` | the last public release, when it is already on this PC; otherwise it is downloaded from `previous.url` and kept in `%LOCALAPPDATA%\SGC Labs\lifecycle-cache\<sha256>\` |
+| `-Previous` | the last public release, when it is already on this PC; otherwise it is downloaded from `previous.url`, checked against `previous.sha256` and kept in `%LOCALAPPDATA%\SGC Labs\lifecycle-cache\<sha256>\` as `previous.msi` or `previous.exe`; a download that does not match is deleted |
 | `-Vm` | only these of the configured VMs, for trying the tool out: the record then says FAIL for the others, so it never lets a release through |
 | `-ReportsDir` | somewhere else for the evidence and the record (for trying the tool out) |
 

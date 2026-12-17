@@ -80,6 +80,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'SgcLifecycle.psm1') -Force
+. (Join-Path $PSScriptRoot 'lifecycle/Get-PreviousRelease.ps1')
 $Vm = @($Vm | ForEach-Object { ([string]$_) -split '[;,]' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 function Stop-Run([string]$Why) { Write-Host "Installer lifecycle: could not be run. $Why"; exit 2 }
 function Say([string]$Text) { Write-Host ('{0:HH:mm:ss} {1}' -f (Get-Date), $Text) }
@@ -102,21 +103,18 @@ $installerSha = Get-LifecycleSha256 $installerPath
 
 $prev = $null
 if ($config.PSObject.Properties.Name -contains 'previous' -and $null -ne $config.previous) {
+    $fault = Get-PreviousReleaseFault $config.previous (-not $Previous)
+    if ($fault) { Stop-Run $fault }
     $want = ([string]$config.previous.sha256).ToUpperInvariant()
     if ($Previous) {
         if (-not (Test-Path -LiteralPath $Previous -PathType Leaf)) { Stop-Run "The previous release $Previous does not exist." }
         $prevPath = (Resolve-Path -LiteralPath $Previous).ProviderPath
     } else {
-        $url = [string]$config.previous.url
-        if ($url -notmatch '^https://') { Stop-Run 'previous.url in docs/audit/lifecycle.json must be an https address.' }
-        $cache = Join-Path $env:LOCALAPPDATA "SGC Labs\lifecycle-cache\$want"
-        $prevPath = Join-Path $cache ([IO.Path]::GetFileName(([uri]$url).AbsolutePath))
-        if (-not (Test-Path -LiteralPath $prevPath)) {
-            New-Item -ItemType Directory -Force -Path $cache | Out-Null
-            Say "Downloading the previous release $url"
+        $prevPath = Get-PreviousRelease $config.previous (Join-Path $env:LOCALAPPDATA 'SGC Labs\lifecycle-cache') {
+            param($Url, $OutFile)
+            Say "Downloading the previous release $Url"
             [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-            Invoke-WebRequest -Uri $url -OutFile "$prevPath.part" -UseBasicParsing
-            Move-Item -LiteralPath "$prevPath.part" -Destination $prevPath -Force
+            Invoke-WebRequest -Uri $Url -OutFile $OutFile -UseBasicParsing
         }
     }
     $prevSha = Get-LifecycleSha256 $prevPath
