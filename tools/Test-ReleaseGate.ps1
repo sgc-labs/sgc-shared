@@ -79,10 +79,13 @@ function Invoke-Git([string[]]$GitArgs) {
     return , $out
 }
 
-# Every line a diff adds or removes, file by file (hunk lines only, never the file headers).
+# Every line a diff adds or removes, file by file (hunk lines only, never the file headers). The a/ and b/ before a file's name
+# are asked for, because the user's git settings can change them.
 function Get-ChangedLines([string[]]$DiffArgs) {
     $result = @(); $file = ''; $inHunk = $false
-    foreach ($l in (Invoke-Git (@('-c', 'core.quotepath=off', 'diff', '-U0', '--text', '--no-textconv', '--no-renames', '--no-color', '--no-ext-diff') + $DiffArgs))) {
+    $diff = Invoke-Git (@('-c', 'core.quotepath=off', 'diff', '-U0', '--text', '--no-textconv', '--no-renames', '--no-color', '--no-ext-diff', '--ignore-submodules=none', '--src-prefix=a/', '--dst-prefix=b/') + $DiffArgs)
+    if ($script:GitCode -ne 0) { Write-Broken 'git could not show the change.' }
+    foreach ($l in $diff) {
         if ($l.StartsWith('diff --git ')) { $inHunk = $false; $file = ''; continue }
         if (-not $inHunk) {
             if ($l.StartsWith('+++ b/')) { $file = $l.Substring(6) }
@@ -101,7 +104,9 @@ function Get-ChangedLines([string[]]$DiffArgs) {
 # The files a diff changes as binary: git shows no lines of them, so nothing about them can be read.
 function Get-BinaryChanges([string[]]$DiffArgs) {
     $result = @()
-    foreach ($l in (Invoke-Git (@('-c', 'core.quotepath=off', 'diff', '--numstat', '--no-renames', '--no-ext-diff') + $DiffArgs))) {
+    $diff = Invoke-Git (@('-c', 'core.quotepath=off', 'diff', '--numstat', '--no-renames', '--no-ext-diff', '--ignore-submodules=none') + $DiffArgs)
+    if ($script:GitCode -ne 0) { Write-Broken 'git could not show the change.' }
+    foreach ($l in $diff) {
         if ($l -match '^-\t-\t(.+)$') { $result += $Matches[1] }
     }
     return $result
@@ -121,7 +126,7 @@ function Test-Covers([string]$From, [string]$Target) {
     if ($From -eq $Target) { return $true }
     [void](Invoke-Git @('merge-base', '--is-ancestor', $From, $Target))
     if ($script:GitCode -ne 0) { return $false }
-    $names = Invoke-Git @('-c', 'core.quotepath=off', 'diff', '--name-only', '--no-renames', '--no-ext-diff', $From, $Target)
+    $names = Invoke-Git @('-c', 'core.quotepath=off', 'diff', '--name-only', '--no-renames', '--no-ext-diff', '--ignore-submodules=none', $From, $Target)
     if ($script:GitCode -ne 0) { return $false }
     foreach ($n in $names) { if ($script:VersionFiles -cnotcontains $n -or $n -eq $script:ConfigFile) { return $false } }
     if (@(Get-BinaryChanges @($From, $Target)).Count) { return $false }

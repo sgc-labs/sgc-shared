@@ -76,17 +76,17 @@ $versionLine = [string]$config.versionLine
 if ($versionFiles.Count -eq 0 -or -not $versionLine) { Write-Refusal 'docs/audit/release-gate.json at the audited commit must name versionFiles and versionLine.' }
 
 if ($Audited -cne $Commit) {
-    $names = Invoke-Git @('-c', 'core.quotepath=off', 'diff', '--name-only', '--no-renames', '--no-ext-diff', $Audited, $Commit)
+    $names = Invoke-Git @('-c', 'core.quotepath=off', 'diff', '--name-only', '--no-renames', '--no-ext-diff', '--ignore-submodules=none', $Audited, $Commit)
     if ($script:GitCode -ne 0) { Write-Refusal 'The change since the audited commit could not be listed.' }
     foreach ($n in $names) {
         if ($n -and $versionFiles -cnotcontains $n) { Write-Refusal "Since the audit, $n changed, and it is not a version file." }
     }
-    foreach ($l in (Invoke-Git @('-c', 'core.quotepath=off', 'diff', '--numstat', '--no-renames', '--no-ext-diff', $Audited, $Commit))) {
+    foreach ($l in (Invoke-Git @('-c', 'core.quotepath=off', 'diff', '--numstat', '--no-renames', '--no-ext-diff', '--ignore-submodules=none', $Audited, $Commit))) {
         if ($l -match '^-\t-\t(.+)$') { Write-Refusal "Since the audit, $($Matches[1]) changed as a binary file, so its lines cannot be read." }
     }
     if ($script:GitCode -ne 0) { Write-Refusal 'The change since the audited commit could not be listed.' }
     $file = ''; $inHunk = $false
-    foreach ($l in (Invoke-Git @('-c', 'core.quotepath=off', 'diff', '-U0', '--text', '--no-textconv', '--no-color', '--no-ext-diff', '--no-renames', $Audited, $Commit))) {
+    foreach ($l in (Invoke-Git @('-c', 'core.quotepath=off', 'diff', '-U0', '--text', '--no-textconv', '--no-color', '--no-ext-diff', '--ignore-submodules=none', '--no-renames', '--src-prefix=a/', '--dst-prefix=b/', $Audited, $Commit))) {
         if ($l.StartsWith('diff --git ')) { $inHunk = $false; $file = ''; continue }
         if (-not $inHunk) {
             if ($l.StartsWith('+++ b/')) { $file = $l.Substring(6) }

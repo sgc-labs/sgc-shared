@@ -70,6 +70,20 @@ try {
         $B = Save-Commit $w 'bump'
         $r = Invoke-Server $sh $w @('-Commit', $B, '-Audited', $A, '-Verdict', 'PASS')
         Assert ($r.Code -eq 0) "$($sh.Name): a version-only bump after the audit passes ($($r.Out))"
+        foreach ($setting in @('diff.noprefix', 'diff.mnemonicPrefix')) {
+            [void](Invoke-G $w @('config', $setting, 'true'))
+            $r = Invoke-Server $sh $w @('-Commit', $B, '-Audited', $A, '-Verdict', 'PASS')
+            [void](Invoke-G $w @('config', '--unset', $setting))
+            Assert ($r.Code -eq 0) "$($sh.Name): and passes whatever git's $setting says ($($r.Out))"
+        }
+        # a submodule that git's settings leave out of a diff is a change all the same
+        [void](Invoke-G $w @('config', 'diff.ignoreSubmodules', 'all'))
+        New-Item -ItemType Directory -Force -Path (Join-Path $w 'lib\s') | Out-Null
+        [void](Invoke-G $w @('update-index', '--add', '--cacheinfo', "160000,$A,lib/s"))
+        $M = Save-Commit $w 'a submodule'
+        $r = Invoke-Server $sh $w @('-Commit', $M, '-Audited', $A, '-Verdict', 'PASS')
+        [void](Invoke-G $w @('config', '--unset', 'diff.ignoreSubmodules')); [void](Invoke-G $w @('reset', '-q', '--hard', $B))
+        Assert ($M -ne $B -and $r.Code -ne 0 -and $r.Out -match 'lib/s') "$($sh.Name): a submodule changed after the audit is refused, whatever git's settings leave out ($($r.Out))"
         $r = Invoke-Server $sh $w @('-Commit', $A, '-Audited', $A, '-Verdict', 'PASS')
         Assert ($r.Code -ne 0) "$($sh.Name): a commit that is not the one checked out is refused"
         # the bump also changed a line that is not a version line
