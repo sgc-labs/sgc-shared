@@ -65,6 +65,7 @@ All colour comes from tokens (`Brand.<Name>`), referenced as `DynamicResource`. 
 | `Focus` | #1B66C9 | #79B6FF | Highlight | 2 px keyboard ring |
 | `Border` | #D9DFE6 | #2D333B | WindowText | card edges, dividers (decoration only) |
 | `BorderDisabled` | #D9DFE6 | #2D333B | GrayText | the edge of a button or box that is off |
+| `Ring` | clear | clear | WindowText | the edge of a quiet button and of Learn more, so they have one in high contrast |
 | `RingDisabled` | clear | clear | GrayText | the edge of a quiet button that is off |
 | `BorderControl` | #7A8594 | #7C8591 | WindowText | edges of controls a person uses |
 | `Pressed` | #D9DFE6 | #2D333B | Window | a secondary or quiet button while it is pressed (high contrast shows the press by its ring) |

@@ -805,7 +805,8 @@
                 <ControlTemplate TargetType="ToggleButton">
                     <Grid Background="Transparent">
                         <Border x:Name="AHover" CornerRadius="{StaticResource Brand.Radius.Small}" Background="{DynamicResource Brand.Well}" Opacity="0" Margin="-8,0" />
-                        <Border x:Name="ARing" CornerRadius="{StaticResource Brand.Radius.Small}" BorderBrush="{DynamicResource Brand.Ring}" BorderThickness="0" Margin="-8,0" />
+                        <!-- 1 px at rest, as a quiet button: clear in light and dark, Windows' text colour in high contrast, so Learn more has an edge there too -->
+                        <Border x:Name="ARing" CornerRadius="{StaticResource Brand.Radius.Small}" BorderBrush="{DynamicResource Brand.Ring}" BorderThickness="1" Margin="-8,0" />
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <ContentPresenter VerticalAlignment="Center" RecognizesAccessKey="True" />
                             <!-- the chevron follows the text size with its gap (a layout zoom on the grid around it); the turn is the path's own render transform, so the two compose -->

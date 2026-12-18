@@ -65,6 +65,23 @@ public sealed class BrandPolishTests
     });
 
     [Theory]
+    [InlineData(BrandMode.Light, false)]
+    [InlineData(BrandMode.Dark, false)]
+    [InlineData(BrandMode.HighContrast, true)]
+    public void LearnMoreHasAnEdgeOnlyInHighContrast(BrandMode mode, bool edge) => Sta.Run(() =>
+    {
+        Disclosure more = new() { Header = "Learn more", Content = new TextBlock { Text = "Detail" } };
+        more.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Disclosure");
+        _ = Host(mode, 300, more);
+        DisclosureHeader header = Assert.IsType<DisclosureHeader>(Find<DisclosureHeader>(more));
+        Border ring = Assert.IsType<Border>(header.Template.FindName("ARing", header));
+        SolidColorBrush border = Assert.IsType<SolidColorBrush>(ring.BorderBrush);
+        Assert.Equal(1, ring.BorderThickness.Left);
+        if (edge) { Assert.Equal(SystemColors.WindowTextColor, border.Color); }
+        else { Assert.Equal(Colors.Transparent, border.Color); }
+    });
+
+    [Theory]
     [InlineData(BrandMode.Light)]
     [InlineData(BrandMode.Dark)]
     [InlineData(BrandMode.HighContrast)]
