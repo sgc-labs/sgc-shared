@@ -71,7 +71,7 @@ public sealed class NetworkUsageTests : IDisposable
         Assert.Equal(12e9, s.Used);
         Assert.Equal(60, s.Percent);
         Assert.Equal("Phone hotspot", s.Network);
-        Assert.Equal("Data allowance on Phone hotspot: 12.00 GB of 20 GB used (60%), starts again 1 Dec", s.Text(20));
+        Assert.Equal("Data allowance on Phone hotspot: 12 GB of 20 GB used (60%), starts again 1 Dec", s.Text(20));
         Assert.Null(u.Status("Phone hotspot", 0, 1, true, new DateTime(2026, 11, 10)));   // off until a limit is set
         Assert.Equal(0, u.Status("Office", 20, 1, true, new DateTime(2026, 11, 10))!.Used);
         Assert.Equal("Data allowance: 0 KB of 20 GB used (0%), starts again 1 Dec",

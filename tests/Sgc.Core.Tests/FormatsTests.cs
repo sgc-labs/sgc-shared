@@ -7,7 +7,8 @@ namespace Sgc.Core.Tests;
 
 /// <summary>
 /// The 'Formatting' assertions of tests\Test-Chappaai.ps1, and the rest of each function's branches.
-/// The expected text is what Windows PowerShell 5.1 prints under en-AU.
+/// The expected text is what Windows PowerShell 5.1 prints under en-AU, except where a test says otherwise:
+/// FormatCount groups thousands, and FormatTotal shows three significant figures with no trailing zero.
 /// </summary>
 public sealed class FormatsTests : IDisposable
 {
@@ -67,17 +68,21 @@ public sealed class FormatsTests : IDisposable
     public void FormatRateNoDecimalsFrom100Up(double bytesPerSec, string unit, string expected) => Assert.Equal(expected, Formats.FormatRate(bytesPerSec, unit));
 
     [Theory]
-    [InlineData(1.5e9, "1.50 GB")]
-    [InlineData(1e9, "1.00 GB")]
-    [InlineData(1.005e9, "1.01 GB")]             // as Windows PowerShell rounds it (15 significant digits first)
-    [InlineData(1234.5e9, "1,234.50 GB")]
+    [InlineData(1.5e9, "1.5 GB")]
+    [InlineData(1e9, "1 GB")]
+    [InlineData(12.9e9, "12.9 GB")]
+    [InlineData(1.009e9, "1 GB")]                // digits that do not show are dropped
+    [InlineData(0.3e9, "300 MB")]                // 15 significant digits first, so no 299
+    [InlineData(1234.5e9, "1,234 GB")]
+    [InlineData(940e6, "940 MB")]
     [InlineData(2.5e6, "2.5 MB")]
-    [InlineData(999999999, "1,000.0 MB")]
-    [InlineData(1234567, "1.2 MB")]
-    [InlineData(999, "1 KB")]
-    [InlineData(500, "1 KB")]
+    [InlineData(999999999, "999 MB")]            // never "1,000 MB"
+    [InlineData(1234567, "1.23 MB")]
+    [InlineData(999, "0.99 KB")]
+    [InlineData(500, "0.5 KB")]
     [InlineData(0, "0 KB")]
-    public void FormatTotalPicksTheUnit(double bytes, string expected) => Assert.Equal(expected, Formats.FormatTotal(bytes));
+    [InlineData(double.NaN, "0 KB")]
+    public void FormatTotalThreeFiguresNoTrailingZero(double bytes, string expected) => Assert.Equal(expected, Formats.FormatTotal(bytes));
 
     [Theory]
     [InlineData(3600, "1 h")]
@@ -97,7 +102,8 @@ public sealed class FormatsTests : IDisposable
         CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
         Assert.Equal("2,5", Formats.FormatRate(2.5e6, "MB/s"));
         Assert.Equal("0,004", Formats.FormatRateFine(3926, "MB/s"));
-        Assert.Equal("1.234,50 GB", Formats.FormatTotal(1234.5e9));
+        Assert.Equal("1.234 GB", Formats.FormatTotal(1234.5e9));
+        Assert.Equal("4,62 MB", Formats.FormatTotal(4.62e6));
         Assert.Equal("<0.001", Formats.FormatRateFine(100, "MB/s"));     // fixed text in the PowerShell too
     }
 

@@ -46,8 +46,8 @@ public sealed class UsageCorrectionTests : IDisposable
         Assert.Equal(15.5e9, s.Used);
         Assert.Equal(31, s.Percent);
         Assert.Same(c, s.Correction);
-        Assert.Equal("Corrected to your provider's 12.00 GB on 5 Nov 14:20, plus 3.50 GB counted since", s.CorrectionText);
-        Assert.StartsWith("Data allowance: 15.50 GB of 50 GB used (31%)", s.Text(50), StringComparison.Ordinal);
+        Assert.Equal("Corrected to your provider's 12 GB on 5 Nov 14:20, plus 3.5 GB counted since", s.CorrectionText);
+        Assert.StartsWith("Data allowance: 15.5 GB of 50 GB used (31%)", s.Text(50), StringComparison.Ordinal);
         // the pace uses the corrected figure: 15.5 GB in 5.375 days is about 87 in 30
         Assert.Equal("On pace for about 87 of 50 GB  ·  about 1.4 GB a day left", s.Pace(new DateTime(2026, 11, 6, 9, 0, 0)));
     }
@@ -60,7 +60,7 @@ public sealed class UsageCorrectionTests : IDisposable
         Assert.Equal(-6e9, c.Offset);
         Assert.Equal(2e9, Allowance.Status(Days(), 50, 1, true, at, c)!.Used);
         Assert.Equal(0, c.Apply(1e9));                                  // history trimmed under it: zero, not negative
-        Assert.Equal("Corrected to your provider's 2.00 GB on 5 Nov 12:00, plus 0 KB counted since", c.Text(1e9));
+        Assert.Equal("Corrected to your provider's 2 GB on 5 Nov 12:00, plus 0 KB counted since", c.Text(1e9));
     }
 
     [Fact]
@@ -154,7 +154,7 @@ public sealed class UsageCorrectionTests : IDisposable
         AllowanceStatus s = Allowance.Status(empty, 50, 1, true, new DateTime(2026, 11, 6), c)!;
         Assert.Equal(7e9, s.Used);
         Assert.Equal(14, s.Percent);
-        Assert.Equal("Corrected to your provider's 7.00 GB on 5 Nov 14:20, plus 0 KB counted since", s.CorrectionText);
+        Assert.Equal("Corrected to your provider's 7 GB on 5 Nov 14:20, plus 0 KB counted since", s.CorrectionText);
         empty["2026-11-06"] = [1e9, 0, 0, 0];
         Assert.Equal(8e9, Allowance.Status(empty, 50, 1, true, new DateTime(2026, 11, 6), c)!.Used);
     }

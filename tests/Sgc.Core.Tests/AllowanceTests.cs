@@ -40,7 +40,7 @@ public sealed class AllowanceTests : IDisposable
         AllowanceStatus s = Allowance.Status(days, 50, t0.Day, true, t0)!;
         Assert.Equal(40e9, s.Used);
         Assert.Equal(80, s.Percent);
-        Assert.Matches(@"^Data allowance: 40\.00 GB of 50 GB used \(80%\), starts again 20 Dec$", s.Text(50));
+        Assert.Matches(@"^Data allowance: 40 GB of 50 GB used \(80%\), starts again 20 Dec$", s.Text(50));
 
         s = Allowance.Status(days, 50, t0.Day, false, t0)!;
         Assert.Equal(30e9, s.Used);

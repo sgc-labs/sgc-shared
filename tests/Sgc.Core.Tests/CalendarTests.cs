@@ -85,7 +85,7 @@ public sealed class CalendarTests : IDisposable
         Assert.Equal(2, CalendarMonth.BandOf(25.001, 100));
         Assert.Equal(4, CalendarMonth.BandOf(100, 100));
 
-        Assert.Equal(["Nothing used", "Up to 1.05 GB", "1.05 GB to 2.10 GB", "2.10 GB to 3.15 GB", "3.15 GB to 4.20 GB"], m.Legend.Select(b => b.Text));
+        Assert.Equal(["Nothing used", "Up to 1.05 GB", "1.05 GB to 2.1 GB", "2.1 GB to 3.15 GB", "3.15 GB to 4.2 GB"], m.Legend.Select(b => b.Text));
         Assert.Equal([0, 1, 2, 3, 4], m.Legend.Select(b => b.Band));
         Assert.Single(Build([]).Legend);                                 // nothing used: no ranges
     }
@@ -121,7 +121,7 @@ public sealed class CalendarTests : IDisposable
         Assert.Equal(0, m.Days[0].Outages);                              // 1 Nov is 29 days back
         Assert.Equal("Sat 31 Oct: nothing recorded.", oct.Tooltip(oct.Days[30], false));
         CalendarMonth oct31 = Build(new Dictionary<string, double[]> { ["2026-10-31"] = [1e9, 0, 0, 0, 0, 0, 0] }, [new(Local(10, 31, 20, 0), Local(10, 31, 20, 5), "internet")], month: 10);
-        Assert.Equal("Sat 31 Oct: 1.00 GB used (1.00 GB down, 0 KB up).", oct31.Tooltip(oct31.Days[30], false));   // neither 'no outages' nor a count that may be short
+        Assert.Equal("Sat 31 Oct: 1 GB used (1 GB down, 0 KB up).", oct31.Tooltip(oct31.Days[30], false));   // neither 'no outages' nor a count that may be short
     }
 
     [Fact]
@@ -218,19 +218,19 @@ public sealed class CalendarTests : IDisposable
             new(Local(11, 5, 9, 0), Local(11, 5, 9, 9), "internet"),
         };
         CalendarMonth m = Build(days, outages);
-        Assert.Equal("Tue 3 Nov: 4.20 GB used (3.80 GB down, 400.0 MB up), 1 outage (6 min), connection poor.", m.Tooltip(m.Days[2], false));
-        Assert.Equal("Tue 3 Nov: 4.20 GB used (3.80 GB down, 400.0 MB up), 1 outage (6 min), connection poor. Next: click the day for its hours.", m.Tooltip(m.Days[2], true));
-        Assert.Equal("Wed 4 Nov: 1.10 GB used (1.00 GB down, 100.0 MB up), no outages, connection good.", m.Tooltip(m.Days[3], false));
+        Assert.Equal("Tue 3 Nov: 4.2 GB used (3.8 GB down, 400 MB up), 1 outage (6 min), connection poor.", m.Tooltip(m.Days[2], false));
+        Assert.Equal("Tue 3 Nov: 4.2 GB used (3.8 GB down, 400 MB up), 1 outage (6 min), connection poor. Next: click the day for its hours.", m.Tooltip(m.Days[2], true));
+        Assert.Equal("Wed 4 Nov: 1.1 GB used (1 GB down, 100 MB up), no outages, connection good.", m.Tooltip(m.Days[3], false));
         Assert.Equal("Thu 5 Nov: no use recorded, 2 outages (14 min in all), connection poor.", m.Tooltip(m.Days[4], false));
         Assert.Equal("Sun 1 Nov: nothing recorded.", m.Tooltip(m.Days[0], false));
         Assert.Equal("Sun 1 Nov: nothing recorded. Next: click the day for its hours.", m.Tooltip(m.Days[0], true));
         CalendarMonth sep = Build(new Dictionary<string, double[]> { ["2026-09-01"] = [1e9, 0, 0, 0, 0, 0, 0] }, month: 9);
         // outages not kept that far back; the month's short name is the culture's own ('Sept' in en-AU under ICU, 'Sep' elsewhere)
         string september = new DateTime(2026, 9, 1).ToString("MMM", CultureInfo.GetCultureInfo("en-AU"));
-        Assert.Equal("Tue 1 " + september + ": 1.00 GB used (1.00 GB down, 0 KB up).", sep.Tooltip(sep.Days[0], false));
+        Assert.Equal("Tue 1 " + september + ": 1 GB used (1 GB down, 0 KB up).", sep.Tooltip(sep.Days[0], false));
 
-        Assert.Equal("3 November, 4.20 gigabytes, 1 outage, connection poor", m.SpokenName(m.Days[2]));
-        Assert.Equal("4 November, 1.10 gigabytes", m.SpokenName(m.Days[3]));
+        Assert.Equal("3 November, 4.2 gigabytes, 1 outage, connection poor", m.SpokenName(m.Days[2]));
+        Assert.Equal("4 November, 1.1 gigabytes", m.SpokenName(m.Days[3]));
         Assert.Equal("1 November, nothing recorded", m.SpokenName(m.Days[0]));
         CalendarMonth small = Build(new Dictionary<string, double[]> { ["2026-11-07"] = [5e5, 0, 0, 0, 0, 0, 0] });
         Assert.Equal("7 November, 500 kilobytes", small.SpokenName(small.Days[6]));

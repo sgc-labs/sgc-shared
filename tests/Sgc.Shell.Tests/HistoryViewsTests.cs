@@ -164,7 +164,7 @@ public sealed class HistoryViewsTests
         Assert.Equal(10, oct);
         Assert.Equal(11, v.BarAt(70 + 11 * slot + 1));
         Assert.Equal(-1, v.HoverIndex);
-        Assert.Contains("60.00 GB", c.Bars[oct].Tip);
+        Assert.Contains("60 GB", c.Bars[oct].Tip);
         v.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = Mouse.MouseLeaveEvent });
         Assert.Null(v.ToolTip);
     });
@@ -220,9 +220,9 @@ public sealed class HistoryViewsTests
         Assert.Equal("November 2026", cal.Title);
         Assert.Equal(30, cal.Days.Count);
         Control third = cal.Days[2];
-        Assert.Equal("3 November, 4.20 gigabytes, 1 outage, connection poor", AutomationProperties.GetName(third));
+        Assert.Equal("3 November, 4.2 gigabytes, 1 outage, connection poor", AutomationProperties.GetName(third));
         string help = AutomationProperties.GetHelpText(third);
-        Assert.StartsWith("Tue 3 Nov: 4.20 GB used (3.80 GB down, 400.0 MB up), 1 outage (6 min)", help);
+        Assert.StartsWith("Tue 3 Nov: 4.2 GB used (3.8 GB down, 400 MB up), 1 outage (6 min)", help);
         AutomationPeer peer = UIElementAutomationPeer.CreatePeerForElement(third)!;
         Assert.Equal(AutomationControlType.Button, peer.GetAutomationControlType());
         Assert.NotNull(peer.GetPattern(PatternInterface.Invoke));

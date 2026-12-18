@@ -55,12 +55,20 @@ public static class Formats
         return N(v, "N3");
     }
 
-    /// <summary>Ports Format-Total: bytes as GB, MB or KB (decimal units).</summary>
+    /// <summary>
+    /// Bytes as GB, MB or KB (decimal units), to three significant figures with no trailing zero: "12.9 GB", "940 MB", "4.62 MB".
+    /// From 100 up the whole number shows, so "1,234 GB". Digits that do not show are dropped, not rounded, as Windows' own size
+    /// format can (StrFormatByteSizeEx, truncating): a total never reads higher than it is, so "999 MB" never becomes "1,000 MB".
+    /// </summary>
     public static string FormatTotal(double bytes)
     {
-        if (bytes >= 1e9) { return N(bytes / 1e9, "N2") + " GB"; }
-        if (bytes >= 1e6) { return N(bytes / 1e6, "N1") + " MB"; }
-        return N(bytes / 1e3, "N0") + " KB";
+        if (!double.IsFinite(bytes) || bytes <= 0) { return "0 KB"; }
+        (double scale, string unit) = bytes >= 1e9 ? (1e9, " GB") : bytes >= 1e6 ? (1e6, " MB") : (1e3, " KB");
+        double v = bytes / scale;
+        if (v >= 7.9e27) { return v.ToString("#,0", CultureInfo.CurrentCulture) + unit; }
+        decimal d = FrameworkNumber.ToDecimal(v);   // 15 digits first, as elsewhere here
+        decimal p = d >= 100 ? 1m : d >= 10 ? 10m : 100m;
+        return (decimal.Truncate(d * p) / p).ToString("#,0.##", CultureInfo.CurrentCulture) + unit;
     }
 
     /// <summary>Ports Format-Minutes: whole hours as 'n h', anything else as minutes, rounded up.</summary>
@@ -92,7 +100,7 @@ public static class Formats
 
     /// <summary>
     /// Ports Format-Amount: a user-set amount in GB, truncated rather than rounded so a notice never names a figure
-    /// above the usage it is compared with. Two decimals from 1 GB, four below (a tenth of a MB, as FormatTotal shows).
+    /// above the usage it is compared with. Two decimals from 1 GB, four below (a tenth of a MB).
     /// An amount that would truncate to 0 shows up to ten decimals.
     /// </summary>
     public static string FormatAmount(double v)
