@@ -38,6 +38,19 @@ public sealed class EdgeRowTests
     });
 
     [Fact]
+    public void LongWordsAloneInAListLeaveTheOtherRowsOnOneLine() => Sta.Run(() =>
+    {
+        TextBlock words = new() { Text = string.Join(' ', Enumerable.Repeat("word", 60)), TextWrapping = TextWrapping.Wrap };
+        EdgeRow alone = new() { Gap = 10, Children = { words } };
+        EdgeRow fits = new() { Gap = 10, Children = { Piece(100), Piece(80) } };
+        EdgeRowList list = new() { Children = { alone, fits } };
+        list.Measure(new Size(300, double.PositiveInfinity));
+        list.Arrange(new Rect(0, 0, 300, list.DesiredSize.Height));
+        Assert.Equal(20, fits.DesiredSize.Height);
+        Assert.True(words.ActualWidth <= 300, $"the words are {words.ActualWidth} wide in a list of 300");
+    });
+
+    [Fact]
     public void ALineOfWordsAloneWrapsAtTheEdge() => Sta.Run(() =>
     {
         TextBlock words = new() { Text = string.Join(' ', Enumerable.Repeat("word", 30)), TextWrapping = TextWrapping.Wrap };

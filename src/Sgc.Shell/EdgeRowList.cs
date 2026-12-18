@@ -27,7 +27,8 @@ public sealed class EdgeRowList : StackPanel
         {
             row.SetValue(EdgeRow.StackedProperty, false);
             row.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));   // what it would take on one line
-            stack |= row.DesiredSize.Width > constraint.Width + 0.01;
+            bool hasButtons = row.Children.OfType<UIElement>().Count(c => c.Visibility != Visibility.Collapsed) > 1;   // words alone wrap in place and move nothing below
+            stack |= hasButtons && row.DesiredSize.Width > constraint.Width + 0.01;
         }
         foreach (EdgeRow row in rows) { row.SetValue(EdgeRow.StackedProperty, stack); }
         return base.MeasureOverride(constraint);
