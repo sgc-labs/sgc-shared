@@ -15,4 +15,4 @@ A starting point for a new tray app in the family. Copy this folder to `src\<Nam
 
 What the template gives you: one copy at a time (a second copy wakes the first), closing the window hides it, and log-off is never held up. It has no tray icon or menu until you build them (step 7).
 
-Not here on purpose: the app's own settings (they go through the elevated helper, sgc-labs/Chappaai#165) and its About window (each app has its own mark).
+Not here on purpose: the app's own settings (they go through the elevated helper) and its About window (each app has its own mark).

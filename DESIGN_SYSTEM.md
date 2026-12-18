@@ -42,7 +42,7 @@ The apps and their installers look custom-made and expensive, with a restrained 
 - **Our own glyphs.** The few glyphs the family uses (the info glyph, the disclosure chevron) are drawn for it, in the ring's stroke weight, instead of taken from a system icon font. Windows' title bar buttons stay Windows'.
 - **The installer is the showpiece.** It is the first thing a person sees, so its band carries the mark larger than any app window's band does (48 px, `Brand.Size.Mark.Setup`, against 36, `Brand.Size.Mark`; both grow with text size), and the ring locks in when the install is done (§10). The largest mark of all stays the About window's moving one (96, `Brand.Size.Mark.About`, §9.4).
 
-The full set is for 1.0.0 (sgc-labs/Chappaai#268). The installer's part comes in 0.9.0, with the setup window (sgc-labs/PuddleJumper#109, #42). Until each piece ships, the section it replaces (§7 glyphs) stands as written. Type stays Segoe UI (§3): a display typeface was tried and not adopted (`docs/decisions.md`, 9 Dec 2026).
+The full set is for 1.0.0. The installer's part comes in 0.9.0, with the setup window (sgc-labs/PuddleJumper#109, #42). Until each piece ships, the section it replaces (§7 glyphs) stands as written. Type stays Segoe UI (§3): a display typeface was tried and not adopted (`docs/decisions.md`, 9 Dec 2026).
 
 ## 2. Colour
 
@@ -146,7 +146,7 @@ Every control: an accessible name, help text where its label is not enough, a vi
 - **State shapes** are vectors (circle, ring, triangle, diamond), never font glyphs.
 - **Each app's mark** lives in its own repository (`assets/logo-<app>/`) and follows one construction: a ring with the app's own object, the family blue `#338CED` for the ring, one accent of `#E76624` at most, light details `#F2F4F6`; a dark tile `#1E2227` for the app icon; hand-drawn pixel maps at 16, 20 and 24 px (no scaled-down vector at tray sizes); light-taskbar variants; a mono version. The three marks must never read alike at 16 px.
 - **App icon (.ico):** 16, 20, 24, 32, 40, 48, 64, 128, 256 px, from the pixel maps and vectors in the mark's folder.
-- **Never** use Stargate imagery, wording or names in any picture or text; never the Tor or Snowflake logos.
+- Use no other product's imagery, wording or names in any picture or text, and never the Tor or Snowflake logos.
 
 ## 8. Tray
 
@@ -225,7 +225,7 @@ The installer is the first screen a person sees, so it is held to the same bar a
 - **Word budgets:** each window has a hard budget of words on show, tested (`WordBudgetTests` in Puddle Jumper; Chappa'ai and MALP get their own). Consent facts are never cut to meet a budget.
 - **No jargon:** broker, bridge (except where a fact is only about bridges), NAT, proxy, service, host, daemon, registry, port forwarding. Say "relay" for Chappa'ai's Tor relay.
 - **Honest:** every sentence is true to the code; nothing claims what has not been checked.
-- **Names:** Puddle Jumper, Chappa'ai, MALP, SGC Labs. Never "Stargate". Every app that runs Tor software says it is not made by the Tor Project.
+- **Names:** Puddle Jumper, Chappa'ai, MALP, SGC Labs. No other product's name or imagery. Every app that runs Tor software says it is not made by the Tor Project.
 - **Mechanics:** sentence case; buttons are verbs naming what they do ("Set up", "Pause sharing", "Remove Puddle Jumper…"); an ellipsis on a button that asks a question first; numbers as figures; dates as "1 Dec"; no exclamation marks; no "please"; no "oops".
 - **Documentation** (README, release notes, help pages) uses the same voice, the same names and pictures from the gallery or the real app, never mock-ups passed off as real.
 
@@ -259,4 +259,4 @@ Checked on 8 Dec 2026 against the code and real screenshots, and each row again 
 1. Build with the family's controls and tokens only.
 2. Render the gallery and the real windows (`PJ_DESIGN_OUT` in Puddle Jumper; the same for each app) in light, dark, high contrast, 100% and 150%.
 3. Run the independent audit: `tools/Invoke-AgyAudit.ps1` (prompt: `docs/audit/agy-audit-prompt.md`).
-4. Fix every BLOCKER and MAJOR before the work is called done; a finding that is disputed is written up with both sides for the Product Owner.
+4. Fix every BLOCKER and MAJOR before the work is called done; a finding that is disputed is written up with both sides for the maintainer.

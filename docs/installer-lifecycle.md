@@ -30,7 +30,7 @@ A record re-derives only with the `tools/SgcLifecycle.psm1` it was written with.
 submodule bump), run the test again: the gate refuses an older record the new judge would read differently.
 
 When `lifecycle.json` names no `previous` and an earlier release is already tagged, the run warns at the start: the gate
-will refuse its record unless the Product Owner signs it off (see below).
+will refuse its record unless the maintainer signs it off (see below).
 
 ## The app's settings: `docs/audit/lifecycle.json`
 
@@ -270,7 +270,7 @@ changed since) and, with `Test-LifecycleRecord`:
 - needs the record to cover every Windows the app ships for: `installerWindows` in `release-gate.json` (`["10", "11"]`
   when it names none);
 - takes upgrade `n/a` only for a first release: when a release is tagged before the commit, the record must have tested
-  the upgrade from it, unless the Product Owner's sign-off is recorded beside the record as `<record>.approved.md`.
+  the upgrade from it, unless the maintainer's sign-off is recorded beside the record as `<record>.approved.md`.
 
 A record that cannot be checked counts as a refusal. This stops mistakes: a record written or edited by hand, evidence
 changed after the run, a test of another commit, config or installer. It does not stop forgery: someone who writes fake
