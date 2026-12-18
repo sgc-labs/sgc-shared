@@ -2,7 +2,7 @@
 # Copyright (C) 2026 SGC Labs contributors
 <#
 Runs INSIDE a throwaway test VM only, put there by tools/Invoke-InstallerLifecycle.ps1 beside Lifecycle-Guest.ps1: the proof that sharing
-really works, through Cloudflare WARP and no other way (sgc-labs/sgc-shared#115). One action per call; it writes what it saw to <Run>\out\
+really works, through Cloudflare WARP and no other way. One action per call; it writes what it saw to <Run>\out\
 as JSON and pictures, and the runner judges nothing here (tools/SgcLifecycle.psm1 does, from those files).
 
   prove-network (SYSTEM) -InternetMac <the internet adapter's MAC>: Cloudflare WARP (installed from Cloudflare's own address, only if its

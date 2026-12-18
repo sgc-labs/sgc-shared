@@ -32,8 +32,8 @@ import anthropic
 from anthropic.types.message_create_params import MessageCreateParamsNonStreaming
 from anthropic.types.messages.batch_create_params import Request
 
-# The launcher runs this with -I (isolated: the script's own folder is NOT on the path), so the
-# tools folder, which holds cachediag.py beside this file, is added by name. Only that folder.
+# The launcher runs this with -I, which leaves this script's folder off the path.
+# Add only that folder so cachediag.py next to this file can be imported.
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import cachediag  # noqa: E402
 

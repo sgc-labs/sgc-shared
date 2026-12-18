@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 SGC Labs contributors
-# Sgc-CheckGate.ps1 - the pieces of tests\check.ps1 that make "nothing reaches main unless the full check passed on that commit" (issue sgc-labs/Chappaai#322), as
+# Sgc-CheckGate.ps1 - the pieces of tests\check.ps1 that make "nothing reaches main unless the full check passed on that commit", as
 # functions check.ps1 dot-sources and tests\Test-PushGate.ps1 tests. Windows PowerShell 5.1. Nothing here runs by itself.
 # The stamp is the file <git common dir>\sgc-check\passed\<full commit id>; .githooks\pre-push looks for it, so a pass in any worktree counts for that commit.
 
@@ -17,14 +17,14 @@ function Get-TreeState([string]$Repo) {
     return [pscustomobject]@{ Head = $head.Trim(); Dirty = $dirty }
 }
 
-# the switches a full run needs in this repository: -Ps only where tests\Test-Chappaai.ps1 is, -Publish only where Puddle Jumper is (sgc-shared#8: after the
+# the switches a full run needs in this repository: -Ps only where tests\Test-Chappaai.ps1 is, -Publish only where Puddle Jumper is (after the
 # split, a repository with neither must still be able to stamp). $Switches says it with NeedPs and NeedPublish; when it does not, both are needed
 function Get-NeededSwitches($Switches) {
     @(@('Ps', 'Publish') | Where-Object { -not $Switches.ContainsKey('Need' + $_) -or $Switches['Need' + $_] })
 }
 
 # which app steps this repository has: NeedPs where tests\Test-Chappaai.ps1 is, NeedPublish where Puddle Jumper is. check.ps1 uses it both to say SKIP (not FAIL) for a
-# step whose app is elsewhere (sgc-shared#32) and to tell Save-PassStamp what a full run needs, so the two always agree
+# step whose app is elsewhere and to tell Save-PassStamp what a full run needs, so the two always agree
 function Get-RepoNeeds([string]$Repo) {
     return @{ NeedPs = (Test-Path -LiteralPath (Join-Path $Repo 'tests\Test-Chappaai.ps1')); NeedPublish = (Test-Path -LiteralPath (Join-Path $Repo 'src\PuddleJumper.App')) }
 }

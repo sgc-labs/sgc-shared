@@ -63,11 +63,9 @@ function Invoke-SgcClaudePython {
     )
     $py = Get-SgcClaudePython
     $key = Read-SgcClaudeKey
-    # Other ways the SDK could pick a credential or a host are cleared for the child, so it
-    # always uses this key against api.anthropic.com.
-    # Removed through the Env: drive, never by setting $null: PowerShell passes $null to a .NET
-    # string as '', and PowerShell 7 then keeps the variable as an empty value (an empty
-    # ANTHROPIC_BASE_URL leaves the SDK with no address at all).
+    # Clear the other credential and host variables so the child uses this key against api.anthropic.com.
+    # Remove them through Env:, not by setting $null: PowerShell passes $null to a .NET string as '',
+    # PowerShell 7 keeps it as an empty value, and an empty ANTHROPIC_BASE_URL leaves the SDK with no address.
     $names = 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL', 'ANTHROPIC_PROFILE', 'ANTHROPIC_API_KEY'
     $cleared = @{}
     foreach ($name in $names) {

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 SGC Labs contributors
-# LifecycleTestSupport.ps1 - stand-in evidence of an installer lifecycle run, made the way the test VMs write it (sgc-labs/sgc-shared#69),
+# LifecycleTestSupport.ps1 - stand-in evidence of an installer lifecycle run, made the way the test VMs write it,
 # for tests\Lifecycle.Tests.ps1 and tests\Test-PushGate.ps1. Dot-source it after importing tools\SgcLifecycle.psm1. No VM is touched.
 
 # docs/audit/lifecycle.json for a stand-in app: two VMs, and a previous release when -Previous is given (-PreviousOpen: one the
@@ -98,7 +98,7 @@ function New-LifecycleTestTries {
 # 'keptelsewhere' (one of them outside a profile). On the
 # cancelled update, 'finished' (it finished before the cancel landed), 'gone' (the previous release is not installed after it),
 # 'newentry' (it ended cancelled, but the Apps list has the new release). On a job done with the app open, when the open copies
-# ended (sgc-labs/sgc-shared#71): 'lateexit' (the person's copy ended after Windows Installer removed or replaced the program),
+# ended: 'lateexit' (the person's copy ended after Windows Installer removed or replaced the program),
 # 'otherlate' (the copy in session 0 did), 'otherunseen' (the copy in session 0 could not be held: Access is denied), 'noexits'
 # (not recorded), 'noop' (no Windows Installer line removes or replaces the program), 'pendingapp' (a file of the app is left to
 # delete at the next restart), 'pendingtemp' (only a setup engine's temporary file is), 'norenames' (the renames were not read);

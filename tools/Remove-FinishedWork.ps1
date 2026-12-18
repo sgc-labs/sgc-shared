@@ -2,7 +2,7 @@
 # Copyright (C) 2026 SGC Labs contributors
 <#
 .SYNOPSIS
-Removes the worktrees and branches whose work is all in origin/main (sgc-labs/Chappaai#208).
+Removes the worktrees and branches whose work is all in origin/main.
 
 .DESCRIPTION
 Run by tests\check.ps1 after a successful push, so finished work is cleared away every time and does not pile up.

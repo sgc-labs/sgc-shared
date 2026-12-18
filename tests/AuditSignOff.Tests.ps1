@@ -5,7 +5,7 @@
 # or a report whose BLOCKER and MAJOR findings the Product Owner's sign-off (<report>.approved.md) all names, whatever its
 # verdict. Every refusal is tested beside the pass. Made-up reports in the formats
 # agy really writes (docs\audit\agy-audit-prompt.md); nothing outside a temporary folder is touched.
-# The last part runs tools\Invoke-AgyAudit.ps1 itself with a stand-in agy: what looks like a secret is never sent (sgc-labs/sgc-shared#132).
+# The last part runs tools\Invoke-AgyAudit.ps1 itself with a stand-in agy: what looks like a secret is never sent.
 #   powershell -NoProfile -Command "Import-Module Pester -MaximumVersion 4.99; Invoke-Pester tests\AuditSignOff.Tests.ps1"
 $root = Split-Path -Parent $PSScriptRoot
 $module = @((Join-Path $root 'tools\SgcAudit.psm1'), (Join-Path $root 'lib\sgc-shared\tools\SgcAudit.psm1')) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 SGC Labs contributors
-# The server-side half of the pre-release gate (AGENTS.md section 7; sgc-labs/sgc-shared#79).
+# The server-side half of the pre-release gate (AGENTS.md section 7).
 # A repository ruleset on release tags ("release tags: only on an audited commit") requires a passing `audit` check from GitHub Actions on the tagged
 # commit. In this repository only this workflow makes that check. It runs only on a push to a branch named attest/<audited commit>-<verdict>, which
 # tools/Start-ReleaseAttestation.ps1 makes after the local gate (tools/Test-ReleaseGate.ps1) has passed on the developer's PC: it is never run by a push

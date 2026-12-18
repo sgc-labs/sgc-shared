@@ -17,7 +17,7 @@ $repo = Split-Path -Parent $PSScriptRoot
 $result = Join-Path $PSScriptRoot 'elevated-results.txt'
 # where the SDK is: a copy in probes\dotnet-sdk (not committed) first, then a user-level install, then a copy in a neighbouring repository's probes, DOTNET_ROOT, the PATH and Program Files.
 # Only a dotnet with an SDK beside it counts: the one in Program Files or on the PATH may be only the runtime, which cannot run tests
-# and answers "The command could not be loaded" (the step 6 run of 5 Dec 2026).
+# and answers "The command could not be loaded" (seen in an earlier run).
 function Test-Sdk([string]$exe) {
     if (-not $exe -or -not [IO.File]::Exists($exe)) { return $false }
     $sdk = [IO.Path]::Combine([IO.Path]::GetDirectoryName($exe), 'sdk')
@@ -81,7 +81,7 @@ try {
         $start.FileName = $dotnet
         $start.Arguments = '"test" "' + $folder + '" -c Release --nologo --no-build'
         $start.WorkingDirectory = $repo
-        $start.EnvironmentVariables['DOTNET_CLI_UI_LANGUAGE'] = 'en-US'   # the lines kept below are picked by English words, whatever the PC's language (sgc-shared#26)
+        $start.EnvironmentVariables['DOTNET_CLI_UI_LANGUAGE'] = 'en-US'   # the lines kept below are picked by English words, whatever the PC's language
         $start.UseShellExecute = $false
         $start.RedirectStandardOutput = $true
         $start.RedirectStandardError = $true

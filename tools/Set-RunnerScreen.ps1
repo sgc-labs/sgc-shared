@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 SGC Labs contributors
-# Gives GitHub's Windows runner a 1920 x 1080 screen before the window tests (sgc-labs/PuddleJumper#41).
+# Gives GitHub's Windows runner a 1920 x 1080 screen before the window tests.
 #
 # The runner's desktop is 1024 x 768 (a usable 1024 x 720), smaller than any screen the tests are
-# written on, and window tests failed there that pass on a real PC (sgc-labs/Chappaai#314). The
+# written on, and window tests failed there that pass on a real PC. The
 # runner's tests run in a signed-in desktop session, where the display mode can be changed like on
 # any PC. This lists the modes the display offers, picks 1920 x 1080 (or the largest offered when it
 # is not), switches to it for this session only (nothing is saved), and prints the screen before and

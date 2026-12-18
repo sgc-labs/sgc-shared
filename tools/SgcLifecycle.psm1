@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 SGC Labs contributors
 <#
-The installer lifecycle record (AGENTS.md section 7, sgc-labs/sgc-shared#69): the plan of a run, the judge of each step, the
+The installer lifecycle record (AGENTS.md section 7): the plan of a run, the judge of each step, the
 outcome, the evidence manifest, the record, and the check the release gate makes of a record. No VM access here: the runs are
 made by tools/Invoke-InstallerLifecycle.ps1, which writes its evidence and then calls New-LifecycleRecord. The record is a pure
 function of that evidence, so the gate (tools/Test-ReleaseGate.ps1) re-derives it with the same functions and refuses a record
@@ -37,12 +37,12 @@ function Get-LifecycleCommittedConfig([string]$Root, [string]$Commit) {
             $v = $config.sharing.PSObject.Properties[$k]
             if ($null -eq $v -or $null -eq $v.Value -or -not @(@($v.Value) | Where-Object { [string]$_ -ne '' }).Count) { return "sharing in docs/audit/lifecycle.json at $Commit has no $k" }
         }
-        # the proof that sharing really works (sgc-labs/sgc-shared#115): what of the app's window says so, and how long it may take
+        # the proof that sharing really works: what of the app's window says so, and how long it may take
         foreach ($k in @('status', 'ready', 'seconds')) {
             if (-not (Test-HasValue $config.sharing.prove $k) -or [string]$config.sharing.prove.$k -eq '') { return "sharing.prove in docs/audit/lifecycle.json at $Commit has no $k" }
         }
         if ([string]$config.sharing.prove.seconds -notmatch '^[1-9]\d{1,3}$') { return "sharing.prove.seconds in docs/audit/lifecycle.json at $Commit is not a number of seconds from 10 to 9999" }
-        # the log the helper writes, looked for after sharing is set up and after the removal (sgc-labs/sgc-shared#103): a full
+        # the log the helper writes, looked for after sharing is set up and after the removal: a full
         # path inside what the app owns, so a removal that leaves it can never pass the clean check either
         $log = [string]$config.sharing.supportLog
         if ($config.sharing.supportLog -isnot [string] -or $log -notmatch '^[A-Za-z]:\\[^\\]') { return "sharing.supportLog in docs/audit/lifecycle.json at $Commit is not a full path" }
@@ -140,9 +140,9 @@ function Get-LifecyclePlan($Config) {
     }
     if (Test-HasValue $Config 'sharing') {
         # sharing set up as a person sets it up (its buttons in the app), then the app removed from Windows' Apps list: nothing of
-        # what sharing put on the PC may stay (sgc-labs/PuddleJumper#140). It is set up only with the sharing program blocked from
+        # what sharing put on the PC may stay. It is set up only with the sharing program blocked from
         # the internet. Then, only after the VM's network is proven to let that program out through Cloudflare WARP and no other way,
-        # it is let out and the app must show that it is sharing (sgc-labs/sgc-shared#115).
+        # it is let out and the app must show that it is sharing.
         & $add 'F' 'install-quiet' 'install' 'quiet-install' '' 'installed'
         & $add 'F' 'prove-network' 'uninstall' 'prove-network' '' 'network-proved'
         & $add 'F' 'set-up-sharing' 'uninstall' 'set-up-sharing' '' 'shared'
@@ -150,7 +150,7 @@ function Get-LifecyclePlan($Config) {
         & $add 'F' 'remove-apps' 'uninstall' 'window-apps' 'removeFromApps' 'clean'
     }
     if (Test-LifecycleOpenBefore $Config) {
-        # each job done with the app open, as a person leaves it open (sgc-labs/sgc-shared#71, sgc-labs/PuddleJumper#139): the
+        # each job done with the app open, as a person leaves it open: the
         # setup must close it, with no files in use and no restart
         & $add 'G' 'install-quiet' 'install' 'quiet-install' '' 'installed'
         & $withOpen 'G' 'repair-window' 'repair' 'window-installer' 'repair' 'installed'
@@ -187,7 +187,7 @@ function Test-LifecycleOtherSession($Config) {
 # The lines of a Windows Installer log that say a file was still in use when it was replaced or removed, a restart was
 # scheduled, or Restart Manager closed or restarted programs (Microsoft Learn: Windows Installer error messages 1603, 1902 and
 # 1903; the Restart Manager's own lines; the ReplacedInUseFiles property). Restart Manager closing programs ("Successfully shut
-# down all applications ... that held files in use", seen in an update with the window on 10 Dec 2026, sgc-labs/PuddleJumper#139)
+# down all applications ... that held files in use", seen in an update with the window on 10 Dec 2026)
 # is a failure on purpose: it is the IDOK answer the setup window no longer gives, a second closer beside the MSI's own
 # (docs/decisions.md, 11 Dec 2026). Lines that only look alike are not counted: "Scheduling file ... for deletion during
 # post-install cleanup (not post-reboot)", MsiSystemRebootPending, REBOOT=ReallySuppress, the CheckRebootRequired custom action,
@@ -200,7 +200,7 @@ $script:InUsePatterns = @(
 )
 # Lines the patterns above would count that belong to the designed path, passed over. Windows Installer logged this one when the
 # setup window told it to go on with files in use (an OK to the older files-in-use message, in a quiet update reported in
-# sgc-labs/PuddleJumper#139; its log was not kept), and the designed answer, IDIGNORE, means the same: go on, closing nothing
+# a real run; its log was not kept), and the designed answer, IDIGNORE, means the same: go on, closing nothing
 # (Microsoft Learn, "Using Restart Manager with an External UI"). It records the answer to a message sent at InstallValidate
 # (Microsoft Learn, "FilesInUse Dialog"), and it only predicts a restart: the MSI's own closing step comes later and may still
 # close the app (in a major upgrade, after the previous release's files were removed; docs/decisions.md, 11 Dec 2026). Whether a
@@ -447,7 +447,7 @@ function Get-LifecycleKillSwitchProblem($Tries) {
     return $why
 }
 
-# What is wrong with the proof that sharing works, from the files the VM and the runner left (sgc-labs/sgc-shared#115), or ''. Every
+# What is wrong with the proof that sharing works, from the files the VM and the runner left, or ''. Every
 # check of the block and of WARP while sharing was let out must have passed, the app must have shown it was sharing (sharing.prove)
 # between two of them with its service running, and afterwards the block must be on again. Anything missing is a fail.
 function Get-SharingProofProblem($Step, $Act, $Config, [string]$VmDir, [string]$Vm) {
@@ -582,7 +582,7 @@ function Get-LifecycleStepResult($Step, $Run, $Config, [string]$VmDir, [string]$
             $pressed = @(@($(if (Test-HasValue $act 'pressed') { $act.pressed })) | Where-Object { $_ })
             if ($pressed.Count -lt $rules.Count) { return (& $fail "the window ended before its button $($rules[$pressed.Count]) was pressed") }
         }
-        # (a cancelled update may end before the app was closed, or roll back after: what its window then offers is sgc-labs/sgc-shared#72)
+        # (a cancelled update may end before the app was closed, or roll back after)
         if ((Test-HasValue $Step 'Open') -and $Step.Open -eq $true -and $Step.Expect -ne 'cancelled') {
             $why = Get-OpenStepProblem $Step $act $state $Config $VmDir $Run
             if ($why) { return (& $fail $why) }
@@ -603,7 +603,7 @@ function Get-LifecycleStepResult($Step, $Run, $Config, [string]$VmDir, [string]$
         }
         'clean' {
             if ($Step.Phase -eq 'F' -and (Test-HasValue $Config 'sharing')) {
-                # the support log set-up-sharing found must be gone too, looked for by itself (sgc-labs/sgc-shared#103)
+                # the support log set-up-sharing found must be gone too, looked for by itself
                 if (-not (Test-HasValue $state 'supportLog') -or $state.supportLog -isnot [bool]) { return (& $fail "the support log at $($Config.sharing.supportLog) was not looked for after the removal") }
                 if ($state.supportLog) { return (& $fail "left behind: the support log at $($Config.sharing.supportLog)") }
             }
@@ -693,7 +693,7 @@ function Get-LifecycleStepResult($Step, $Run, $Config, [string]$VmDir, [string]$
                     $kept = @(Get-PreviousLeft $state)
                     if ($Step.Action -eq 'quiet-install' -and (Test-PreviousKeptByQuiet $Config)) {
                         # previous.userPathsKeptByQuiet: a quiet update (as SYSTEM or an administrator) leaves the previous release's
-                        # per-user copy by design (docs/decisions.md; sgc-labs/PuddleJumper#141). The guest reports only what it was told to look for
+                        # per-user copy by design (docs/decisions.md). The guest reports only what it was told to look for
                         # (previous.userPaths), so this holds anything else out only if a guest ever reports more. The update by the window, run as the person, must still remove them.
                         $extra = @($kept | Where-Object { $k = [string]$_; -not @($rels | Where-Object { $k -match ('^[A-Za-z]:\\Users\\[^\\]+\\' + [regex]::Escape($_) + '$') }).Count })
                         if ($extra.Count) { return (& $fail ('the previous release left in a person''s profile more than previous.userPaths: ' + ((@($extra | Select-Object -First 4)) -join '; '))) }

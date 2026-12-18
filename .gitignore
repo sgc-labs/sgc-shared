@@ -68,7 +68,7 @@
 !/tests/Sgc.Setup.Tests/
 !/tests/Sgc.Setup.Tests/**
 
-# the .exe (issue sgc-labs/Chappaai#40): the solution and its projects; build output never
+# the .exe: the solution and its projects; build output never
 !/Sgc.sln
 !/global.json
 !/Directory.Build.props
@@ -94,7 +94,7 @@ obj/
 !/.claude/commands/quality-loop.md
 !/.claude/commands/release-gate.md
 !/tests/Run-InContainer.ps1
-# the elevated launcher (issue sgc-labs/Chappaai#183) is built from its source, never tracked
+# the elevated launcher is built from its source, never tracked
 /src/Sgc.Launcher/*.exe
 /src/Sgc.Launcher/*.test
 

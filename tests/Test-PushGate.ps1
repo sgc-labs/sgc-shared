@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 SGC Labs contributors
-# Test-PushGate.ps1 - tests of the push gate (issue sgc-labs/Chappaai#322): .githooks\pre-push against a throwaway repository with a local bare remote (never GitHub),
+# Test-PushGate.ps1 - tests of the push gate: .githooks\pre-push against a throwaway repository with a local bare remote (never GitHub),
 # and the stamp and lock helpers of tests\Sgc-CheckGate.ps1. Windows PowerShell 5.1:
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tests\Test-PushGate.ps1
 # tests\check.ps1 runs it on every run. Exit code is the number of failures.
@@ -30,7 +30,7 @@ function Invoke-Push([string]$work, [string]$refspec) { $o = Invoke-G $work @('p
 # the pre-release gate's scripts: the library's own, or the library's copy an app pins
 $gateSrc = @((Join-Path $root 'tools\Test-ReleaseGate.ps1'), (Join-Path $root 'lib\sgc-shared\tools\Test-ReleaseGate.ps1')) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
 $hookSrc = @((Join-Path $root 'tools\Test-ReleaseHook.ps1'), (Join-Path $root 'lib\sgc-shared\tools\Test-ReleaseHook.ps1')) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
-# the installer lifecycle record's module, and the stand-in evidence its tests make (sgc-labs/sgc-shared#69)
+# the installer lifecycle record's module, and the stand-in evidence its tests make
 $lifeModule = @((Join-Path $root 'tools\SgcLifecycle.psm1'), (Join-Path $root 'lib\sgc-shared\tools\SgcLifecycle.psm1')) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
 $lifeSupport = @((Join-Path $root 'tests\LifecycleTestSupport.ps1'), (Join-Path $root 'lib\sgc-shared\tests\LifecycleTestSupport.ps1')) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
 Import-Module $lifeModule -Force
@@ -177,7 +177,7 @@ try {
         $f = Save-PassStamp $common (& $sw $case.Sw) $case.Fail $case.Start $case.End $started ''
         Assert (-not $f -and $script:StampRefusal -and -not (Test-Path -LiteralPath (Join-Path $common ('sgc-check\passed\' + ('a' * 40))))) "no stamp is written: $($case.Name) ($script:StampRefusal)"
     }
-    # sgc-shared#8: a repository with no Test-Chappaai.ps1 needs no -Ps, one with no Puddle Jumper no -Publish; one that has them still needs them
+    # A repository with no Test-Chappaai.ps1 needs no -Ps, one with no Puddle Jumper no -Publish; one that has them still needs them
     foreach ($case in @(
         @{ Name = 'the library (neither)'; Sw = @{ Ps = $false; Publish = $false; NeedPs = $false; NeedPublish = $false } },
         @{ Name = 'MALP (neither)'; Sw = @{ Ps = $false; Publish = $false; NeedPs = $false; NeedPublish = $false } },
@@ -198,13 +198,13 @@ try {
     $f = Save-PassStamp $common (& $sw @{}) 1 $clean $clean $started ''
     Assert (-not $f -and -not (Test-Path -LiteralPath $file)) 'a full run that fails on a commit takes back an earlier stamp of that commit'
 
-    # sgc-shared#32: check.ps1 itself, on a stand-in repository with a one-test project and neither app: the steps for the apps it has not say SKIP, are not counted, and the exit code
+    # Check.ps1 itself, on a stand-in repository with a one-test project and neither app: the steps for the apps it has not say SKIP, are not counted, and the exit code
     # is the number of real failures. It takes its own lock name (SGC_CHECK_LOCK_NAME) so it does not wait for the check that is running this test.
-    Write-Host 'check.ps1 on a stand-in repository with neither Chappa''ai nor Puddle Jumper (sgc-shared#32)'
-    $stand = Join-Path $tmp 'stand-in o''check'   # an apostrophe in the path of the checkout is only a letter (sgc-shared#144)
+    Write-Host 'check.ps1 on a stand-in repository with neither Chappa''ai nor Puddle Jumper'
+    $stand = Join-Path $tmp 'stand-in o''check'   # an apostrophe in the path of the checkout is only a letter
     New-Item -ItemType Directory -Force -Path (Join-Path $stand 'tests'), (Join-Path $stand 'T') | Out-Null
     foreach ($f in 'check.ps1', 'Sgc-CheckGate.ps1', 'Run-Hidden.ps1') { Copy-Item -LiteralPath (Join-Path $PSScriptRoot $f) -Destination (Join-Path $stand "tests\$f") }
-    # the test tools' versions follow a test project of this repository (the library's Sgc.Core.Tests, or an app's own), so a Dependabot bump (#31) reaches this stand-in too;
+    # the test tools' versions follow a test project of this repository (the library's Sgc.Core.Tests, or an app's own), so a Dependabot bump reaches this stand-in too;
     # a repository with no such project gets the versions the library used when this was written
     $coreProj = ''
     foreach ($f in @(Get-ChildItem -LiteralPath $PSScriptRoot -Filter '*.csproj' -Recurse -ErrorAction SilentlyContinue)) { $t = Get-Content -Raw -LiteralPath $f.FullName; if ($t -match 'Include="xunit"') { $coreProj = $t; break } }
@@ -232,7 +232,7 @@ try {
     $standHead = @(Invoke-G $stand @('rev-parse', 'HEAD'))[0].Trim()
     $runCheck = {   # (the repository's two Pester steps are in it as files with one test each)
         $env:SGC_CHECK_LOCK_NAME = 'Local\SgcLabsFullCheckTest-' + [guid]::NewGuid().ToString('N')
-        # started from a folder that is not the repository (sgc-shared#27): relative paths must still be the repository's
+        # started from a folder that is not the repository: relative paths must still be the repository's
         $savedDir = [Environment]::CurrentDirectory
         [Environment]::CurrentDirectory = $tmp
         try { $o = @(& (Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe') -NoProfile -ExecutionPolicy Bypass -File (Join-Path $stand 'tests\check.ps1') -Visible -Ps -Publish 2>&1 | ForEach-Object { [string]$_ }); $code = $LASTEXITCODE }
@@ -240,16 +240,16 @@ try {
         [pscustomobject]@{ Code = $code; Out = $o }
     }
     $standStamp = Join-Path $stand ('.git\sgc-check\passed\' + $standHead)
-    # started as on a German PC (sgc-shared#26): dotnet would say 'Bestanden!' and the check, which reads its English words, would find no results
+    # started as on a German PC: dotnet would say 'Bestanden!' and the check, which reads its English words, would find no results
     $savedLang = $env:DOTNET_CLI_UI_LANGUAGE
     $env:DOTNET_CLI_UI_LANGUAGE = 'de-DE'
     try { $r = & $runCheck } finally { $env:DOTNET_CLI_UI_LANGUAGE = $savedLang }
     Assert ($r.Code -eq 0) "-Ps -Publish in a repository with neither app exits 0, though dotnet was set to German (it exited $($r.Code))"
     Assert (@($r.Out | Where-Object { $_ -match '^SKIP  Test-Chappaai\.ps1: not in this repository' }).Count -eq 1 -and @($r.Out | Where-Object { $_ -match '^SKIP  publish and pack: Puddle Jumper is not in this repository' }).Count -eq 1) 'the two steps of an app that is not there say SKIP'
-    Assert (@($r.Out | Where-Object { $_ -match '^SKIP  the shared files: no tools\\Sync-Shared\.ps1' }).Count -eq 1 -and @($r.Out | Where-Object { $_ -match '^SKIP  the personal-data check: no tools\\Test-PersonalData\.ps1' }).Count -eq 1) 'and so do the shared-files and personal-data steps when their scripts are not there (sgc-shared#27)'
-    Assert (@($r.Out | Where-Object { $_ -match '^PASS  Release build with warnings as errors' }).Count -eq 1) 'the Release build with warnings as errors runs and passes (sgc-shared#27)'
+    Assert (@($r.Out | Where-Object { $_ -match '^SKIP  the shared files: no tools\\Sync-Shared\.ps1' }).Count -eq 1 -and @($r.Out | Where-Object { $_ -match '^SKIP  the personal-data check: no tools\\Test-PersonalData\.ps1' }).Count -eq 1) 'and so do the shared-files and personal-data steps when their scripts are not there'
+    Assert (@($r.Out | Where-Object { $_ -match '^PASS  Release build with warnings as errors' }).Count -eq 1) 'the Release build with warnings as errors runs and passes'
     Assert (@($r.Out | Where-Object { $_ -match '^FAIL' }).Count -eq 0 -and @($r.Out | Where-Object { $_ -match '^PASS' }).Count -ge 1) 'and nothing says FAIL'
-    foreach ($f in 'Lifecycle', 'AuditSignOff') { Assert (@($r.Out | Where-Object { $_ -match "^PASS  $f\.Tests\.ps1: 1 passed, 0 failed" }).Count -eq 1) "$f.Tests.ps1 runs from a checkout with an apostrophe in its path (sgc-shared#144)" }
+    foreach ($f in 'Lifecycle', 'AuditSignOff') { Assert (@($r.Out | Where-Object { $_ -match "^PASS  $f\.Tests\.ps1: 1 passed, 0 failed" }).Count -eq 1) "$f.Tests.ps1 runs from a checkout with an apostrophe in its path" }
     Assert (Test-Path -LiteralPath $standStamp) 'and the pass stamp is written'
     if ($r.Code -ne 0 -or -not (Test-Path -LiteralPath $standStamp)) { $r.Out | Select-Object -First 25 | ForEach-Object { Write-Host "      $_" } }
     [IO.File]::WriteAllText((Join-Path $stand 'T\OneTest.cs'), "public class OneTest { [Fact] public void Passes() => Assert.True(true); [Fact] public void Breaks() => Assert.True(false); }`n")
@@ -260,10 +260,10 @@ try {
     Assert ($r.Code -ne 0 -and $failLines -ge 1 -and $r.Code -eq $failLines) "a real failure (a failing test) still exits with the number of FAIL lines, and SKIPs are not counted (it exited $($r.Code), $failLines FAIL lines)"
     Assert (@($r.Out | Where-Object { $_ -match '^SKIP' }).Count -eq 4 -and -not (Test-Path -LiteralPath (Join-Path $stand ('.git\sgc-check\passed\' + $standHead2)))) 'and it still says SKIP for the four steps, and writes no stamp for that commit'
 
-    # sgc-shared#27: the Build's checks that need no network fail here too. A shared copy that is not the library's (a stand-in Sync-Shared.ps1 that says so), a
+    # The Build's checks that need no network fail here too. A shared copy that is not the library's (a stand-in Sync-Shared.ps1 that says so), a
     # warning only a Release build gives (an unused variable under #if !DEBUG) and a tracked file with personal data each make one FAIL line. The failed build
-    # runs no test, as the Build runs none (sgc-shared#35).
-    Write-Host 'check.ps1 fails as GitHub''s Build would: a shared file that drifted, a Release-only warning, personal data (sgc-shared#27)'
+    # runs no test, as the Build runs none.
+    Write-Host 'check.ps1 fails as GitHub''s Build would: a shared file that drifted, a Release-only warning, personal data'
     [IO.File]::WriteAllText((Join-Path $stand 'T\OneTest.cs'), "public class OneTest { [Fact] public void Passes() => Assert.True(true); }`n")
     [IO.File]::WriteAllText((Join-Path $stand 'T\ReleaseOnly.cs'), "public static class ReleaseOnly { public static void M() {`n#if !DEBUG`n int unused;`n#endif`n } }`n")
     New-Item -ItemType Directory -Force -Path (Join-Path $stand 'tools') | Out-Null
@@ -289,8 +289,8 @@ try {
     Assert (-not (Test-Path -LiteralPath (Join-Path $stand ('.git\sgc-check\passed\' + $standHead3)))) 'and writes no stamp for that commit'
     if ($r.Code -ne 3) { $r.Out | Select-Object -First 30 | ForEach-Object { Write-Host "      $_" } }
 
-    # sgc-shared#35: the tests run on the Release build, as the Build runs them, so a test that fails only there (under #if !DEBUG) fails here too
-    Write-Host 'check.ps1 tests the Release build, as GitHub''s Build does (sgc-shared#35)'
+    # The tests run on the Release build, as the Build runs them, so a test that fails only there (under #if !DEBUG) fails here too
+    Write-Host 'check.ps1 tests the Release build, as GitHub''s Build does'
     Remove-Item -LiteralPath (Join-Path $stand 'tools') -Recurse -Force   # the stand-ins of run 3: the personal-data one holds its own marker
     Remove-Item -LiteralPath (Join-Path $stand 'T\ReleaseOnly.cs'), (Join-Path $stand 'T\notes.txt') -Force
     [IO.File]::WriteAllText((Join-Path $stand 'T\OneTest.cs'), "public class OneTest { [Fact] public void Passes() => Assert.True(true); [Fact] public void SameInEveryBuild() {`n#if !DEBUG`n Assert.Fail(`"only a Release build gets here`");`n#endif`n } }`n")
@@ -337,7 +337,7 @@ try {
     Assert (-not (Test-Path -LiteralPath $holder)) 'releasing removes the holder file'
 
     Write-Host ''
-    Write-Host 'Clearing finished work after a push (tools\Remove-FinishedWork.ps1, sgc-labs/Chappaai#208)'
+    Write-Host 'Clearing finished work after a push (tools\Remove-FinishedWork.ps1)'
     $cleaner = @((Join-Path $root 'tools\Remove-FinishedWork.ps1'), (Join-Path $root 'lib\sgc-shared\tools\Remove-FinishedWork.ps1')) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
     $fwRemote = Join-Path $tmp 'fw-remote.git'
     $fw = Join-Path $tmp 'fw'
@@ -429,17 +429,17 @@ try {
     Push-Location -LiteralPath $fw
     try { $said = @(& $powershell -NoProfile -ExecutionPolicy Bypass -File $pdCheck -Staged -GenericOnly 2>&1 | ForEach-Object { [string]$_ }); $pdCode = $LASTEXITCODE } finally { Pop-Location }
     Assert ($pdCode -eq 0 -and ($said -join ' ') -match '1 file\(s\) clean') "a staged submodule bump passes the personal-data check, and the files staged with it are still checked"
-    # what it finds is named by file, line and rule; the match itself would be printed in GitHub's public log (sgc-shared#143)
+    # what it finds is named by file, line and rule; the match itself would be printed in GitHub's public log
     $found = '8.8.' + '4.5'
     [IO.File]::WriteAllText((Join-Path $fw 'found.txt'), "first line`nan address $found here`n")
     [void](Invoke-G $fw @('add', 'found.txt'))
     Push-Location -LiteralPath $fw
     try { $said = @(& $powershell -NoProfile -ExecutionPolicy Bypass -File $pdCheck -Staged -GenericOnly 2>&1 | ForEach-Object { [string]$_ }); $pdCode = $LASTEXITCODE } finally { Pop-Location }
     Assert ($pdCode -eq 1 -and ($said -join ' ') -match 'found\.txt:2: public IPv4') 'the personal-data check names the file, the line and the rule of what it found'
-    Assert (-not ($said -join ' ').Contains($found)) 'and never prints the match itself (sgc-shared#143)'
+    Assert (-not ($said -join ' ').Contains($found)) 'and never prints the match itself'
 
     Write-Host ''
-    Write-Host 'Open issues put on the roadmap board after a push (tools\Add-IssuesToBoard.ps1, sgc-labs/sgc-shared#12), with a stand-in gh'
+    Write-Host 'Open issues put on the roadmap board after a push (tools\Add-IssuesToBoard.ps1), with a stand-in gh'
     $boardScript = @((Join-Path $root 'tools\Add-IssuesToBoard.ps1'), (Join-Path $root 'lib\sgc-shared\tools\Add-IssuesToBoard.ps1')) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
     $ghDir = Join-Path $tmp 'stand-in-gh'
     $bd = Join-Path $tmp 'bd'
@@ -481,7 +481,7 @@ try {
     }
 
     Write-Host ''
-    Write-Host 'The pre-release gate (tools\Test-ReleaseGate.ps1, sgc-labs/sgc-shared#47) and its Claude Code hook (tools\Test-ReleaseHook.ps1)'
+    Write-Host 'The pre-release gate (tools\Test-ReleaseGate.ps1) and its Claude Code hook (tools\Test-ReleaseHook.ps1)'
     $g = Join-Path $tmp 'gate'
     New-Item -ItemType Directory -Force -Path (Join-Path $g 'docs\audit') | Out-Null
     [void](Invoke-G $g @('init', '-q', '-b', 'main'))
@@ -581,7 +581,7 @@ try {
     Assert ($r.Code -eq 0 -and $r.Out -match 'exact files') "with the installer test passed, the tested installer may be released: $($r.Out)"
     $r = Invoke-ReleaseGate @('-Stage', 'Release', '-Commit', $g2, '-Installer', "$msi;$other")
     Assert ($r.Code -eq 1 -and $r.Out -match 'other\.msi is not the installer that was tested') 'an installer that was not tested is refused'
-    # PowerShell 7's module folders inherited through git's hook (sgc-labs/sgc-shared#114): a stand-in for its Utility module, first in the list, which
+    # PowerShell 7's module folders inherited through git's hook: a stand-in for its Utility module, first in the list, which
     # like the real one names these cmdlets and can be loaded only by PowerShell 7
     $coreOnly = Join-Path $tmp 'core-modules\Microsoft.PowerShell.Utility'
     New-Item -ItemType Directory -Force -Path $coreOnly | Out-Null
@@ -610,7 +610,7 @@ try {
     Assert ($r.Code -eq 1 -and $r.Out -match 'REFUSED') 'a staged version bump on a commit that was not audited is refused'
     [void](Invoke-G $g @('reset', '-q')); [void](Invoke-G $g @('checkout', '-q', '--', 'Directory.Build.props'))
 
-    # the rules are the commit's own, the version line is the whole line, and what cannot be read is no version line (issue #127)
+    # the rules are the commit's own, the version line is the whole line, and what cannot be read is no version line
     $v = Join-Path $tmp 'rules'
     New-Item -ItemType Directory -Force -Path (Join-Path $v 'docs\audit') | Out-Null
     [void](Invoke-G $v @('init', '-q', '-b', 'main'))
@@ -900,7 +900,7 @@ try {
     $r = Invoke-Hook @{ tool_name = 'Edit'; tool_input = @{ file_path = (Join-Path $g 'docs\..\notes.md'); old_string = '0.9.1'; new_string = '0.9.2' }; cwd = $g }
     Assert ($r.Code -eq 0) "a file that is not a version file passes: $($r.Out)"
 
-    # every way of making a tag or a release that the hook reads (issue #127); the commit checked out here was not audited
+    # every way of making a tag or a release that the hook reads; the commit checked out here was not audited
     $gSh = $g.Replace('\', '/'); $gBash = '/' + $gSh.Substring(0, 1).ToLowerInvariant() + $gSh.Substring(2)
     foreach ($bad in @(
             'git tag v2', 'git tag -am "m" v2', 'git tag -m "m" v2', 'git tag -a v2 -m m', 'git tag -sm m v2', 'git tag -fam m v2', 'git tag --annotate --message=m v2', 'git tag --sign v2',

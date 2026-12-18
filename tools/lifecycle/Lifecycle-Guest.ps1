@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 SGC Labs contributors
 <#
-Runs INSIDE a throwaway test VM only, put there by tools/Invoke-InstallerLifecycle.ps1 (sgc-labs/sgc-shared#69). One action per call;
+Runs INSIDE a throwaway test VM only, put there by tools/Invoke-InstallerLifecycle.ps1. One action per call;
 it writes what it saw to <Run>\out\ as JSON (and the setup's own logs and pictures), and the runner judges nothing here.
 
   prepare           (as SYSTEM) checks this is a test VM; keeps UAC's two settings and the reboot task as found, in C:\drop\lifecycle-before.json,
@@ -17,7 +17,7 @@ it writes what it saw to <Run>\out\ as JSON (and the setup's own logs and pictur
   window-installer, window-apps, start-app, previous-open, set-up-sharing, reset-user   (in the signed-in person's session)
 
 A job done with the app open (-Opened, the step that opened it) also records when each copy that opening recorded ended, and
-Windows' pending file renames before and after it (sgc-labs/sgc-shared#71).
+Windows' pending file renames before and after it.
 
 Windows PowerShell 5.1 (what the VMs have).
 #>
@@ -155,7 +155,7 @@ function Get-State {
     foreach ($c in $codes) { if ($c.registered) { & $add 'upgradeCode' "$($c.code) $($c.products -join ', ')" } }
     $stopped = @($procs | ForEach-Object { Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue; "$($_.Name)($($_.Id))" })
     $program = if ($config.app.PSObject.Properties.Name -contains 'program' -and [string]$config.app.program) { [bool](Test-Path -LiteralPath ([string]$config.app.program)) } else { $null }
-    # the log the app's helper writes (sharing.supportLog, sgc-labs/sgc-shared#103): only looked for, never made here
+    # the log the app's helper writes (sharing.supportLog): only looked for, never made here
     $supportLog = $null
     if ($config.PSObject.Properties.Name -contains 'sharing' -and $null -ne $config.sharing -and $config.sharing.PSObject.Properties.Name -contains 'supportLog' -and [string]$config.sharing.supportLog) {
         $supportLog = [bool](Test-Path -LiteralPath ([string]$config.sharing.supportLog) -PathType Leaf)

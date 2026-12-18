@@ -130,8 +130,8 @@ used, last, tally = review.run_turns(runner)
 check("two requests were made", len(seen), 2)
 check("first request opts in with null", seen[0].get("diagnostics"), {"previous_message_id": None})
 check("second request names the first response", seen[1].get("diagnostics"), {"previous_message_id": "msg_1"})
-# The SDK's runner continues a server-held thread: the second request carries the tool result and a link to the
-# first response, not the whole history. Chaining diagnostics must leave that link, and the result, alone.
+# The SDK runner continues a server-held thread: the second request sends only the tool result
+# and a link to the first response. Chaining diagnostics must leave both alone.
 check("the thread link survives the chain", seen[1].get("thread"), {"type": "continue", "previous_message_id": "msg_1"})
 check("the tool result is still sent", [m["role"] for m in seen[1]["messages"]], ["user"])
 check("the tool ran once", calls["n"], 1)

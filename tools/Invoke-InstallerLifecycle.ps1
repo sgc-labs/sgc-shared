@@ -2,7 +2,7 @@
 # Copyright (C) 2026 SGC Labs contributors
 <#
 .SYNOPSIS
-The installer test of a release (AGENTS.md section 7, sgc-labs/sgc-shared#69): runs one exact setup program through install,
+The installer test of a release (AGENTS.md section 7): runs one exact setup program through install,
 repair, update and removal in the family's test VMs, and writes the lifecycle record the release gate reads.
 
 .DESCRIPTION
@@ -226,7 +226,7 @@ function Reset-Vm($Machine, [string]$Drive, [string]$Name) {
     [void](Invoke-Guest $Machine $Drive 'sys' 'state' "$Name-after" '' 120)
 }
 
-# --- the sharing proof (sgc-labs/sgc-shared#115) -------------------------------------------------------------------------------
+# --- the sharing proof -------------------------------------------------------------------------------
 # A second network adapter on Hyper-V's "Default Switch" gives the VM the internet for the proof only; it is added just before and
 # taken away just after. Nothing is let out until the VM has proved that the sharing program goes through Cloudflare WARP or nowhere.
 $adapterName = 'SgcLifecycle Internet'

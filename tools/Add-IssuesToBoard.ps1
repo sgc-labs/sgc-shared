@@ -2,7 +2,7 @@
 # Copyright (C) 2026 SGC Labs contributors
 <#
 .SYNOPSIS
-Puts every open issue of this repository that is not on the SGC Labs roadmap board onto it (sgc-labs/sgc-shared#12).
+Puts every open issue of this repository that is not on the SGC Labs roadmap board onto it.
 
 .DESCRIPTION
 The board (organisation project 1) has no workflow that adds new issues by itself, so tests\check.ps1 -Push runs this after each push; run it by hand

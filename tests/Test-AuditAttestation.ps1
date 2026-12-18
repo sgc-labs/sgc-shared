@@ -91,7 +91,7 @@ try {
         $C = Save-Commit $w 'bump and company'
         $r = Invoke-Server $sh $w @('-Commit', $C, '-Audited', $A, '-Verdict', 'PASS')
         Assert ($r.Code -ne 0) "$($sh.Name): a version file changed beyond its version lines is refused"
-        # what git shows no lines of, and a line of the version file hidden behind a lone carriage return (issue #127)
+        # what git shows no lines of, and a line of the version file hidden behind a lone carriage return
         foreach ($case in @(
                 @{ Name = 'a version file that git takes for binary'; Text = ($props -replace '0\.9\.0', '0.9.1' -replace 'SGC Labs', 'Someone') + [char]0 }
                 @{ Name = 'a version file an attribute hides from the diff'; Text = ($props -replace '0\.9\.0', '0.9.1' -replace 'SGC Labs', 'Someone'); Attributes = "*.props -diff`n" }
@@ -241,7 +241,7 @@ try {
         $left = @(& git -C $bareRepo branch --list 'attest/*' 2>$null)
         Assert ($r.Code -ne 0 -and $r.Out -match 'run 77 did not pass' -and $r.Out -notmatch 'audit check passed') "$($sh.Name): a run that did not pass fails the starter ($($r.Out))"
         Assert ($left.Count -eq 0) "$($sh.Name): and its attest branch is removed too"
-        # git and gh that write to their error streams on work that succeeded (sgc-labs/sgc-shared#113): a server's "remote:" lines, a notice from gh
+        # git and gh that write to their error streams on work that succeeded: a server's "remote:" lines, a notice from gh
         $hook = Join-Path $bareRepo 'hooks\pre-receive'
         [IO.File]::WriteAllText($hook, "#!/bin/sh`necho 'a note from the server' >&2`nexit 0`n")
         $env:FAKE_NOISE = '1'
@@ -278,7 +278,7 @@ try {
         Assert ($r.Code -ne 0) "$($sh.Name): a folder that is not a repository is refused"
     }
 
-    # what starts the workflow, and that the two texts about it say the same (sgc-labs/sgc-shared#130)
+    # what starts the workflow, and that the two texts about it say the same
     Write-Host 'What the Audit workflow and the server check say about themselves'
     $audit = ([IO.File]::ReadAllText((Join-Path $root '.github\workflows\audit.yml'))) -replace "`r`n", "`n"
     $on = [regex]::Match($audit, '(?ms)^on:\n(.*?)^\S').Groups[1].Value -replace '(?m)^\s*#.*\n', ''

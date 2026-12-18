@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 SGC Labs contributors
 //
-// The installer test's network proof program (tools\lifecycle\Lifecycle-Sharing.ps1, sgc-labs/sgc-shared#115). Compiled INSIDE the test
+// The installer test's network proof program (tools\lifecycle\Lifecycle-Sharing.ps1). Compiled INSIDE the test
 // VM (the .NET Framework's own csc.exe, C# 5) and put at the sharing program's own path, so the firewall rule that guards sharing is
 // tried on the very path it names. It does what the sharing program does to reach the internet, and nothing more:
 //   tcp  opens HTTPS to www.cloudflare.com and reads /cdn-cgi/trace (what Cloudflare sees: the address and warp=on|off)

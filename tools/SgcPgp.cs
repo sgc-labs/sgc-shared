@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 SGC Labs contributors
-// OpenPGP detached-signature check for the Tor Expert Bundle (issue sgc-labs/Chappaai#64), and a reader for the
+// OpenPGP detached-signature check for the Tor Expert Bundle, and a reader for the
 // bundle's .tar.gz. Only what is needed, and strict: v4 RSA keys (2048 bits or more) and
 // signatures, SHA-256/384/512 only, the primary key pinned by fingerprint, every self-signature
 // checked (user ID certification, subkey binding, the signing subkey's own back-signature),
@@ -60,8 +60,8 @@ public static class SgcPgp {
         return crc & 0xFFFFFF;
     }
 
-    // Every length is read only after the bytes it needs are known to be there, and sizes are compared as
-    // "n > end - i" so the sum cannot overflow (sgc-labs/sgc-shared#28): damaged input is a clean refusal.
+    // Check the bytes are there before reading any length. Compare as "n > end - i" so the sum
+    // cannot overflow; damaged input is refused cleanly.
     static void Need(byte[] b, int i, int n, string what) { if (n > b.Length - i) throw new InvalidDataException(what); }
 
     static List<Packet> Packets(byte[] d) {
@@ -116,8 +116,8 @@ public static class SgcPgp {
         Buffer.BlockCopy(body, 0, r, 3, body.Length); return r;
     }
 
-    // depth: 0 for a signature packet, 1 for a signature embedded in one (a subkey's back-signature). A signature embedded
-    // in an embedded one is refused, so nesting cannot run the reader out of stack.
+    // depth: 0 for a signature packet, 1 for one embedded in it (a subkey's back-signature).
+    // Deeper nesting is refused so it cannot exhaust the stack.
     static Sig ParseSig(byte[] b) { return ParseSig(b, 0); }
 
     static Sig ParseSig(byte[] b, int depth) {
@@ -233,10 +233,9 @@ public static class SgcPgp {
         primary.Valid = true;
         Key pk = primary;
         List<Key> subs = new List<Key>();
-        // The newest valid self-signature decides (sgc-labs/sgc-shared#18), in whatever order they are read: the primary's expiry comes from
-        // its newest user-ID certification (none stated: it never expires), unless a newer direct-key signature states one; its flags from the
-        // newest self-signature that states flags; a subkey's state from its newest binding. A self-signature that has expired, or that
-        // states no creation time, is not counted.
+        // The newest valid self-signature wins, in any read order. Primary expiry: newest user-ID certification
+        // (none stated: never expires), unless a newer direct-key signature states one. Flags: newest
+        // self-signature that states flags. Subkey: newest binding. Expired or undated self-signatures don't count.
         Key curSub = null; byte[] curUid = null; bool certified = false, directExpiry = false, flagsSeen = false;
         uint bestCert = 0, bestDirect = 0, bestFlags = 0; long certExpires = -1, directExpires = -1;
         for (int i = 1; i < ps.Count; i++) {
@@ -268,8 +267,8 @@ public static class SgcPgp {
                     Action<HashAlgorithm> both = h => { Feed(h, pkPre); Feed(h, skPre); };
                     if (s.Type == 0x28 && Check(pk, s, both)) sk.Revoked = true;
                     else if (s.Type == 0x18 && Counts(s, now) && (!sk.Bound || s.Created >= sk.BestBind) && Check(pk, s, both)) {
-                        // a signing subkey must also sign the primary back (0x19), so nobody can claim it; the newest binding decides
-                        // everything, so a newer one that drops signing, or whose back-signature fails, turns the subkey off
+                        // A signing subkey needs a back-signature (0x19) so nobody else can claim it. The newest binding
+                        // decides: if it drops signing or its back-signature fails, the subkey is off.
                         sk.Bound = true; sk.BestBind = s.Created; sk.Valid = false; sk.Expires = s.KeyExpire; sk.Flags = s.Flags;
                         bool sign = s.Flags >= 0 && (s.Flags & 0x02) != 0;
                         bool back;
@@ -288,8 +287,8 @@ public static class SgcPgp {
         return keys;
     }
 
-    // '' when $sigArmor is a good signature by the pinned key (or one of its valid signing
-    // subkeys) over the bytes in $data; otherwise the reason. $nowUnix is the current time.
+    // '' if $sigArmor is a good signature over $data by the pinned key or a valid signing subkey;
+    // otherwise the reason. $nowUnix is the current time.
     public static string VerifyDetached(string keyArmor, string pinnedFingerprint, string sigArmor, byte[] data, long nowUnix) {
         try {
             Key primary; List<Key> keys = SigningKeys(Dearmor(keyArmor), pinnedFingerprint, nowUnix, out primary);

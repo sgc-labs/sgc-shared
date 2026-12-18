@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 SGC Labs contributors
-# Lifecycle.Tests.ps1 - Pester tests of the installer lifecycle record (sgc-labs/sgc-shared#69): tools\SgcLifecycle.psm1 judges a
+# Lifecycle.Tests.ps1 - Pester tests of the installer lifecycle record: tools\SgcLifecycle.psm1 judges a
 # run from its evidence and writes the record, and tools\Test-ReleaseGate.ps1 counts a record only as the tool wrote it, for the
 # installer it tested. Stand-in evidence (tests\LifecycleTestSupport.ps1) in throwaway repositories; no VM is touched.
 # Pester 3.4 to 4 (Windows PowerShell 5.1); tests\check.ps1 runs it:
@@ -256,7 +256,7 @@ try {
 
     Describe 'A quiet update that keeps the previous release''s per-user copy (previous.userPathsKeptByQuiet)' {
         # docs/decisions.md: only the setup window run as the person removes the previous release's per-user copy; a quiet run, as
-        # SYSTEM or an administrator, removes nothing in a profile (sgc-labs/PuddleJumper#141)
+        # SYSTEM or an administrator, removes nothing in a profile
         $repo = Join-Path $base 'upgrade-kept'
         $commit = New-LifecycleTestRepo $repo -PreviousOpen -OpenBefore -KeptByQuiet
         $setup = New-TestInstaller $repo 'TestAppSetup.exe' 'the tested installer'
@@ -340,7 +340,7 @@ try {
             Find-LifecycleInUseLine $p | Should Match 'have been restarted'
         }
         It 'passes over the line Windows Installer logs when told to go on with files in use, and still fails the ones that show a restart' {
-            # the text as sgc-labs/PuddleJumper#139 reports it, from a quiet update whose window told Windows Installer to go on (the
+            # the text a real run reported, from a quiet update whose window told Windows Installer to go on (the
             # prefix before it is made up, as are the other lines here)
             $d = Join-Path $base 'open-logs'; New-Item -ItemType Directory -Force -Path $d | Out-Null
             $p = Join-Path $d 'goon.log'
@@ -373,7 +373,7 @@ try {
             }
         }
         It 'fails Restart Manager closing the app, as the IDOK answer did in the update with the window of 10 Dec 2026, a second closer beside the MSI''s' {
-            # the two lines exactly as that run's Windows Installer log has them (PJTEST, 0.9.0 to 0.9.1, sgc-labs/PuddleJumper#139):
+            # the two lines exactly as that run's Windows Installer log has them (PJTEST, 0.9.0 to 0.9.1):
             # a run like it fails this judge on purpose
             $d = Join-Path $base 'open-logs'; New-Item -ItemType Directory -Force -Path $d | Out-Null
             $p = Join-Path $d 'rm.log'
@@ -424,7 +424,7 @@ try {
             (Get-Step $rec 'VM11' '27-upgrade-window').why | Should Be 'the app was still running after it: TestApp(4226)'
         }
         It 'fails a job after which a copy of the app was running, even one opened again, with or without the critical line' {
-            # a copy with a new process id (Restart Manager starting the app again) is a copy left running too (sgc-labs/sgc-shared#71)
+            # a copy with a new process id (Restart Manager starting the app again) is a copy left running too
             $rec = & $run @{ '34-remove-window' = 'criticalrestarted' }
             (Get-Step $rec 'VM11' '34-remove-window').why | Should Be 'a copy of the app was running after it: TestApp(9999)'
         }
@@ -483,7 +483,7 @@ try {
             & git -C $bad commit -q -a -m 'fix: no pattern' 2>$null
             (Get-LifecycleCommittedConfig $bad (@(& git -C $bad rev-parse HEAD)[0].Trim())) | Should Match 'app\.openBefore in docs/audit/lifecycle\.json at [0-9a-f]+ needs owns\.processPathPattern'
         }
-        It 'fails a job whose open copy ended after Windows Installer removed or replaced the program (sgc-labs/sgc-shared#71)' {
+        It 'fails a job whose open copy ended after Windows Installer removed or replaced the program' {
             $rec = & $run @{ '27-upgrade-window' = 'lateexit' }
             "$($rec.verdict) $($rec.upgrade)" | Should Be 'FAIL fail'
             (Get-Step $rec 'VM11' '27-upgrade-window').why | Should Be "TestApp(4226) ended at 00:12:01.900, not before Windows Installer's FileRemove of TestApp.exe at 00:12:01.300 (in 27-upgrade-window_000_TestApp.msi.log)"
@@ -678,7 +678,7 @@ try {
             $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break @{ '16-remove-apps' = 'leftover' })
             "$($rec.verdict) $($rec.uninstall)" | Should Be 'FAIL fail'
         }
-        It 'fails when the helper wrote no support log while sharing was set up, so its removal is not tested (sgc-labs/sgc-shared#103)' {
+        It 'fails when the helper wrote no support log while sharing was set up, so its removal is not tested' {
             $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break @{ '14-set-up-sharing' = 'nolog' })
             "$($rec.verdict) $($rec.uninstall)" | Should Be 'FAIL fail'
             (Get-Step $rec 'VM11' '14-set-up-sharing').why | Should Be 'after setting up sharing there was no support log at C:\Program Files\Test App\current\support\support.log, so its removal is not tested'
@@ -701,7 +701,7 @@ try {
             $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break @{ '06-remove-window' = 'lognotlooked' })
             "$($rec.verdict) $($rec.uninstall)" | Should Be 'PASS pass'
         }
-        It 'fails when the sharing program could reach the internet past WARP (sgc-labs/sgc-shared#115)' {
+        It 'fails when the sharing program could reach the internet past WARP' {
             $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break @{ '13-prove-network' = 'pastwarp' })
             "$($rec.verdict) $($rec.uninstall)" | Should Be 'FAIL fail'
             (Get-Step $rec 'VM11' '13-prove-network').why | Should Be 'the program at the sharing path reached the internet past WARP (warpOff-ruled-tcp)'
@@ -1079,7 +1079,7 @@ $made
         }
     }
 
-    # how the test VMs are reached is this PC's own: the library commits an example only (issue sgc-labs/sgc-shared#138)
+    # how the test VMs are reached is this PC's own: the library commits an example only
     Describe 'The list of test VMs' {
         $tools = Split-Path -Parent $module
         $example = Join-Path $tools 'lifecycle\test-vms.example.json'
