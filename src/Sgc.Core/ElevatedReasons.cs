@@ -129,7 +129,7 @@ public static class ElevatedReasons
         (ElevatedWhy.TorFoundNotChecked, "tor-found-not-checked", "Tor was found on this PC after all, and its settings could not be read or fully checked, so nothing was changed.",
             "Nothing was changed. Tor was found on this PC after all."),
         (ElevatedWhy.SharedFolderBlocks, "shared-folder-blocks", "The SGC Labs folder that {app} keeps its files in can be changed by other people or programs on this PC, so nothing was changed. Ask whoever looks after this PC to check it.",
-            "Nothing was changed. Ask whoever looks after this PC to check the SGC Labs folder."),
+            "Nothing was changed. Ask this PC's administrator to check the SGC Labs folder."),
     ];
 
     /// <summary>Every reason that has a sentence (all but <see cref="ElevatedWhy.None"/>).</summary>
