@@ -9,7 +9,7 @@
        Every app and every elevated helper imports this file, so they are published the same way:
 
        - Self-contained and win-x64: .NET is inside the program. A helper that runs as administrator must not look for .NET anywhere the
-         person's environment can point (DOTNET_ROOT, the PATH, a per-user install); this is. An app is self-contained too, so
+         person's environment can point (DOTNET_ROOT, the PATH, a per-user install), and a self-contained one does not. An app is self-contained too, so
          nobody has to install .NET first.
        - One file for the managed code and the runtime, compressed. The few native files WPF needs stay beside the program on purpose, not
          unpacked into a per-user folder when it starts (IncludeNativeLibrariesForSelfExtract=false): a helper that ran with administrator
