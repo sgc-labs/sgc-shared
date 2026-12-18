@@ -51,8 +51,8 @@
                     <d:SaidByStatement x:Name="ASaid" Margin="0,16,0,0">
                         <ItemsControl x:Name="AFacts" Focusable="False" ItemTemplate="{StaticResource AFact}" />
                     </d:SaidByStatement>
-                    <!-- while a job runs: the hairline bar and the step under it -->
-                    <StackPanel x:Name="AWorking" Margin="0,8,0,0" Visibility="Collapsed">
+                    <!-- while a job runs: the hairline bar and the step under it, clear of the statement and inset from the page's edges -->
+                    <StackPanel x:Name="AWorking" Margin="32,24,32,0" Visibility="Collapsed">
                         <ProgressBar x:Name="ABar" Style="{DynamicResource Brand.Style.ProgressBar}" Minimum="0" Maximum="100" AutomationProperties.Name="Progress" />
                         <TextBlock x:Name="AStep" Style="{DynamicResource Brand.Style.Text.Subtitle}" Margin="0,12,0,0" TextWrapping="Wrap" TextAlignment="Center" AutomationProperties.LiveSetting="Polite" />
                     </StackPanel>
@@ -65,12 +65,14 @@
                     </d:Disclosure>
                     <!-- before a first install only (SetupOptions): what may be turned off or added, closed until the person opens it. The tick boxes stand
                          together in the middle of the page, lined up on their left, with the privacy policy under them -->
-                    <d:Disclosure x:Name="AOptions" Style="{DynamicResource Brand.Style.Disclosure}" Margin="0,4,0,0" HorizontalContentAlignment="Center" Visibility="Collapsed">
+                    <d:Disclosure x:Name="AOptions" Style="{DynamicResource Brand.Style.Disclosure}" Margin="0,8,0,0" HorizontalContentAlignment="Center" Visibility="Collapsed">
                         <StackPanel HorizontalAlignment="Center">
                             <StackPanel x:Name="ATicks" />
                             <Button x:Name="APrivacy" Style="{DynamicResource Brand.Style.Button.Link}" Visibility="Collapsed" />
-                            <!-- shown when Windows would not open the page: the address, to be typed into a browser -->
-                            <TextBlock x:Name="APrivacyAddress" Style="{DynamicResource Brand.Style.Text.Secondary}" TextWrapping="Wrap" Visibility="Collapsed" />
+                            <!-- shown when Windows would not open the page: the address, to be typed into a browser. It wraps at the tick boxes' width,
+                                 so showing it neither widens the block nor moves it, and it keeps clear of the footer -->
+                            <TextBlock x:Name="APrivacyAddress" Style="{DynamicResource Brand.Style.Text.Secondary}" TextWrapping="Wrap" Visibility="Collapsed"
+                                       Width="{Binding ActualWidth, ElementName=ATicks}" HorizontalAlignment="Left" Margin="0,0,0,8" />
                         </StackPanel>
                     </d:Disclosure>
                 </StackPanel>

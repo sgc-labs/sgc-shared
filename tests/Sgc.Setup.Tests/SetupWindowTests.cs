@@ -88,6 +88,53 @@ public sealed class SetupWindowTests
     // where an element is in the window's client area
     private static Rect Box(SetupWindow w, FrameworkElement e) => e.TransformToAncestor(w).TransformBounds(new Rect(e.RenderSize));
 
+    [Fact]
+    public void ThePrivacyAddressWrapsAndMovesNoTickBox() => Sta.Run(() =>
+    {
+        SetupFacts facts = SampleSetup.OptionsFacts with
+        {
+            Options = SampleSetup.Options with { PrivacyPage = "https://github.com/sgc-labs/sample-app/blob/main/docs/PRIVACY.md" },
+        };
+        SetupWindow w = new(facts);
+        try
+        {
+            w.Present(SetupScreens.For(SetupStep.Ready, SetupJob.Install, SetupRefusal.None, Words, 0));
+            w.Offer([true, true]);
+            w.AOptions.IsExpanded = true;
+            Looks.ShowOutOfSight(w);
+            Looks.Settle(w);
+            Rect before = Box(w, w.ATicks);
+            w.ShowPrivacyAddress();
+            Looks.Settle(w);
+            Assert.Equal(before, Box(w, w.ATicks));
+            Rect address = Box(w, w.APrivacyAddress);
+            Assert.True(address.Left >= before.Left - 0.5 && address.Right <= before.Right + 0.5, $"{address} runs outside the tick boxes {before}");
+            Assert.True(w.APrivacyAddress.Margin.Bottom >= 8);
+            if (Environment.GetEnvironmentVariable("SGC_LOOKS_DIR") is { Length: > 0 } folder)
+            {
+                Save(Looks.Picture(w, 1, Colors.Magenta), System.IO.Path.Combine(folder, "setup-ready-install-light-choice-address.png"));
+                Save(Looks.Picture(w, 1.5, Colors.Magenta), System.IO.Path.Combine(folder, "setup-ready-install-light-choice-address-150.png"));
+            }
+        }
+        finally { w.MayClose = true; w.Close(); }
+    });
+
+    [Theory]
+    [InlineData(SetupJob.Install)]
+    [InlineData(SetupJob.Remove)]
+    public void TheWorkingBarStandsClearOfTheStatementAndTheEdges(SetupJob job) => Sta.Run(() =>
+    {
+        SetupWindow w = Shown(SetupStep.Working, job, SetupRefusal.None);
+        try
+        {
+            ProgressBar bar = Assert.IsType<ProgressBar>(w.FindName("ABar"));
+            Rect hero = Box(w, w.AHero), line = Box(w, bar);
+            Assert.True(line.Top - hero.Bottom >= 24, $"the bar is {line.Top - hero.Bottom} px under the statement");
+            Assert.True(line.Left >= 28 + 32 && w.ActualWidth - line.Right >= 28 + 32, $"the bar runs from {line.Left} to {line.Right}");
+        }
+        finally { w.MayClose = true; w.Close(); }
+    });
+
     [Theory]
     [MemberData(nameof(Screens))]
     public void EveryScreenHasTheBandTheStatementAndItsButtonsInTheFooterInsideTheWindow(SetupStep step, SetupJob job, SetupRefusal refusal) => Sta.Run(() =>
