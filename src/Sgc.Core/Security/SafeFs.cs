@@ -52,10 +52,10 @@ public static partial class SafeFs
     private static readonly PrivilegeSwitch Privileges = new(SetPrivileges);
 
     /// <summary>
-    /// Switches the three privileges <see cref="EnablePrivileges"/> turned on off again until the returned scope is disposed, and then back on. A
-    /// program started inside the scope gets the process's token as it is at that moment, so sc.exe and netsh.exe do not start with backup and restore
-    /// rights switched on (rights that also skip permission checks for anything they open). Scopes may overlap, on any threads: the privileges come back
-    /// when the last one closes. Does nothing when they were never switched on.
+    /// Turns the three privileges <see cref="EnablePrivileges"/> turned on off until the returned scope is disposed, then back on.
+    /// A program started inside the scope (sc.exe, netsh.exe) gets the process's token as it is then, so it has no backup and
+    /// restore rights, which skip permission checks on anything they open. Scopes may overlap, on any threads: the privileges
+    /// stay off while any is open and come back when the last one closes. Does nothing if they were never switched on.
     /// </summary>
     public static IDisposable WithoutPrivileges() => Privileges.Off();
 
@@ -169,24 +169,17 @@ public static partial class SafeFs
         return node;
     }
 
-    /// <summary>A child opened by name relative to its parent's handle, never following a link.</summary>
+    /// <summary>Opens a child by name relative to its parent's handle, never following a link.</summary>
+    /// <param name="exclusive">True to share it with no one: fails while anyone else has it open, and keeps others out while it is open.</param>
     /// <exception cref="ArgumentException">The name is not a single plain name.</exception>
     /// <exception cref="UnsafePathException">It is a link, a hard-linked file, or the wrong kind.</exception>
-    /// <param name="parent">The folder it is in.</param>
-    /// <param name="name">The name.</param>
-    /// <param name="directory">A folder, or a file.</param>
-    /// <param name="access">What to open it for.</param>
-    /// <param name="exclusive">True to share it with no one (fails while anyone else has it open, and keeps anyone else out while it is open).</param>
     public static SafeNode OpenChild(SafeNode parent, string name, bool directory, SafeAccess access = SafeAccess.None, bool exclusive = false) =>
         Child(parent, name, directory, (uint)access | Meta | (directory ? ListDirectory : 0u), FileOpen, null, exclusive);
 
     /// <summary>
-    /// A new child, with its permissions set at creation (no moment when it exists with inherited ones).
+    /// Creates a child with its permissions set at creation, so it never exists with inherited ones.
     /// Fails if the name exists. Files are opened for reading and writing.
     /// </summary>
-    /// <param name="parent">The folder to create it in.</param>
-    /// <param name="name">The name.</param>
-    /// <param name="directory">A folder, or a file.</param>
     /// <param name="securityDescriptor">The permissions (from <see cref="FromSddl"/>), or null to inherit them.</param>
     /// <param name="exclusive">True to share it with no one while it is open.</param>
     public static SafeNode CreateChild(SafeNode parent, string name, bool directory, byte[]? securityDescriptor, bool exclusive = false) =>
@@ -229,7 +222,7 @@ public static partial class SafeFs
     }
 
     /// <summary>
-    /// A folder's contents, and with <paramref name="includeSelf"/> the folder, deleted through handles (issue sgc-labs/Chappaai#121).
+    /// A folder's contents, and with <paramref name="includeSelf"/> the folder, deleted through handles.
     /// A link inside is deleted as a link and what it points to is never touched; read-only files go too.
     /// The folder must have been opened with <see cref="SafeAccess.Delete"/>.
     /// </summary>
@@ -300,22 +293,19 @@ public static partial class SafeFs
     }
 
     /// <summary>
-    /// Renames a file in a folder to another name in the same folder, in one step on the disk (nothing is ever seen half-moved), both
-    /// by name relative to the folder's handle (the rename itself too: the folder's handle is the structure's root). The file must not be a link or have other names. A file already at the new name is
-    /// replaced only with <paramref name="replace"/>, and is itself never followed if it is a link.
+    /// Renames a file to another name in the same folder in one step on disk, both names relative to the folder's handle.
+    /// The file must not be a link or have other names. A file at the new name is replaced only with
+    /// <paramref name="replace"/>, and is never followed if it is a link.
     /// </summary>
-    /// <param name="parent">The folder both names are in.</param>
-    /// <param name="from">The file's name.</param>
-    /// <param name="to">The new name.</param>
-    /// <param name="replace">True to replace a file that has the new name.</param>
     /// <exception cref="IOException">The file is missing, in use (a running program cannot be renamed), or the new name is taken and <paramref name="replace"/> is false.</exception>
     public static void RenameChild(SafeNode parent, string from, string to, bool replace)
     {
         RequirePlainName(to);
         SafeFileHandle folder = Live(parent);
         using SafeNode file = Child(parent, from, false, DeleteAccess | Meta, FileOpen, null);
-        // The new name is given relative to the folder's own handle (the structure's RootDirectory), so no path is built or looked up again:
-        // a folder swapped for a link, or renamed, after it was opened changes nothing. A file (or link) already at that name is replaced as it is, never followed.
+        // The new name is relative to the folder's handle (RootDirectory), so no path is looked up again:
+        // a folder swapped for a link, or renamed, after opening changes nothing.
+        // A file or link already at that name is replaced as it is, never followed.
         byte[] name = System.Text.Encoding.Unicode.GetBytes(to);
         int size = 20 + name.Length + 2;   // the flag, the folder, the length of the name, then the name and its end
         IntPtr buffer = Marshal.AllocHGlobal(size);
@@ -359,10 +349,8 @@ public static partial class SafeFs
     /// <summary>How many times the read is tried while the permissions keep growing between sizing the buffer and reading into it.</summary>
     internal const int SecurityReadTries = 3;
 
-    /// <summary>
-    /// Sizes the buffer, then reads into it. Something else can change the permissions in between, so a read told the buffer is too small
-    /// (error 122) sizes it again, up to <see cref="SecurityReadTries"/> times in all.
-    /// </summary>
+    /// <summary>Sizes the buffer, then reads. The permissions can change in between, so error 122 (buffer too small)
+    /// sizes it again, up to <see cref="SecurityReadTries"/> tries in all.</summary>
     internal static byte[] ReadSecurity(SecurityRead read)
     {
         const int InsufficientBuffer = 122;
@@ -504,8 +492,8 @@ public static partial class SafeFs
     /// <summary>Replaces a file's whole content through its handle and flushes it to disk; it must have been opened with <see cref="SafeAccess.ReadWrite"/>.</summary>
     public static void ReplaceAll(SafeNode file, ReadOnlySpan<byte> data)
     {
-        // The new content is written over the old and the file is cut to its length after, never emptied first: a kill, a power loss or a full disk
-        // between the two steps leaves a file with the new start (and perhaps the old end), not an empty or short one.
+        // Overwrite, then cut to length; never empty first. A kill, power loss or full disk in between
+        // leaves the new start (perhaps with the old end), not an empty or short file.
         SafeFileHandle handle = LiveFile(file);
         RandomAccess.Write(handle, data, 0);
         RandomAccess.SetLength(handle, data.Length);
@@ -654,7 +642,7 @@ public static partial class SafeFs
 
     /// <summary>
     /// Deletes the name the handle was opened by. A POSIX delete first: the name goes when this handle closes, even while another account holds a handle
-    /// that may only look at the file (sgc-labs/sgc-shared#67), so the name is free and its folder can go. Where Windows or the file system does not
+    /// that may only look at the file, so the name is free and its folder can go. Where Windows or the file system does not
     /// take it (error 1, 50 or 87: an older Windows 10, or a file system such as FAT), the classic delete, which leaves the name until the last handle closes.
     /// </summary>
     private static void MarkDeleted(SafeFileHandle handle, string what)

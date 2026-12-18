@@ -8,8 +8,7 @@ using Sgc.TestSupport;
 namespace Sgc.Shell.Tests;
 
 /// <summary>
-/// A picture of a real window is its client area and nothing more (sgc-labs/sgc-shared#57): a window with Windows' frame lays its content out inside the frame,
-/// so a picture the size of the whole window had a strip of backdrop at the right and the bottom.
+/// A picture of a framed window covers only its client area. Sized to the whole window, it showed a strip of backdrop at the right and bottom.
 /// </summary>
 public sealed class LooksPictureTests
 {

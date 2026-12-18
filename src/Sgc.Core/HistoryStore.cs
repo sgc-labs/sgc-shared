@@ -18,47 +18,27 @@ using System.Text.RegularExpressions;
 namespace Sgc.Core;
 
 /// <summary>
-/// The usage history kept in history.json (format "v":2; version 1 files still load): one row of
-/// figures per local day, for up to 400 days, and one per UTC minute for the last 24 hours.
-/// Ports the PowerShell functions Get-UnixMinute, Add-History, Add-HistoryProbe, Limit-History,
-/// Save-History, Complete-HistorySave, Import-HistoryJson, Read-TextRetry, Load-History,
-/// Get-HistorySum, Get-History24h, Get-Peers24h, Get-Resp24h and Get-RespDayText, the
-/// $script:HistWrite block, and the clean-up of old temp files that follows Load-History, all
-/// from Chappaai.ps1. A file written by the PowerShell app loads and is written back the same.
-/// <para>
-/// Day slots: 0 PC download, 1 PC upload, 2 and 3 the app's own service in and out (bytes);
-/// 4 most clients, 5 most peers; 6 seconds the service was up; then, only on days with probes,
-/// 7 latency sum (ms), 8 probes answered, 9 probes sent.
-/// </para>
-/// <para>
-/// Minute slots: 0 to 3 the same bytes; 4, 5, 6 clients as sum, peak and samples; 7, 8, 9 the
-/// same for peers (counting only readings where the figure was known); 10 latency sum (ms),
-/// 11 probes answered, 12 probes sent, 13 worst latency.
-/// </para>
-/// <para>
-/// Issue sgc-labs/MALP#2, hours: for each UTC hour that had internet probes, kept for <see cref="HourDays"/>
-/// days (the minutes last only 24 hours, so the Statistics beyond a day read these): 0 latency sum
-/// (ms), 1 probes answered, 2 probes sent, 3 slowest reply (ms), 4 the sum of the differences (ms)
-/// between one answered probe and the one before it, 5 how many such differences (the hour's jitter
-/// is slot 4 over slot 5, as the tooltip's is). They are in the file as "hours", written only when
-/// there are some, so a file without them is written as before; a program that does not know
-/// "hours" (the PowerShell app until it is updated) reads the rest of the file as ever.
-/// </para>
+/// Usage history in history.json ("v":2; version 1 still loads): a row per local day for up to 400 days, and per UTC minute for 24 hours.
+/// Ports Get-UnixMinute, Add-History, Add-HistoryProbe, Limit-History, Save-History, Complete-HistorySave, Import-HistoryJson, Read-TextRetry, Load-History, Get-HistorySum, Get-History24h, Get-Peers24h, Get-Resp24h, Get-RespDayText, the $script:HistWrite block and the temp-file clean-up after Load-History, all from Chappaai.ps1. A file written by the PowerShell app loads and is written back the same.
+/// <para>Days: 0 PC download, 1 PC upload, 2 and 3 service in and out (bytes); 4 most clients, 5 most peers; 6 service uptime (s); only on days with probes, 7 latency sum (ms), 8 probes answered, 9 probes sent.</para>
+/// <para>Minutes: 0-3 the same bytes; 4-6 clients sum, peak, samples; 7-9 the same for peers, counting only readings where the figure was known; 10 latency sum (ms), 11 answered, 12 sent, 13 worst latency.</para>
+/// <para>Hours: per UTC hour that had internet probes, kept <see cref="HourDays"/> days so Statistics beyond a day can read them: 0 latency sum (ms), 1 answered, 2 sent, 3 slowest reply (ms), 4 sum of differences (ms) between each answered probe and the one before, 5 their count (jitter is 4 over 5, as in the tooltip).</para>
+/// <para>Written as "hours" only when there are some, so other files are written as before; programs that do not know "hours" (the PowerShell app until updated) read the rest as ever.</para>
 /// </summary>
 public sealed partial class HistoryStore
 {
     /// <summary>Ports $script:HistMinSlots: the figures kept for each minute.</summary>
     public const int MinuteSlots = 14;
 
-    /// <summary>The figures kept for each hour of probes (issue sgc-labs/MALP#2).</summary>
+    /// <summary>The figures kept for each hour of probes.</summary>
     public const int HourSlots = 6;
 
-    /// <summary>How many days of hours are kept (issue sgc-labs/MALP#2): 90, about a quarter of a year.</summary>
+    /// <summary>How many days of hours are kept: 90, about a quarter of a year.</summary>
     public const int HourDays = 90;
 
     /// <summary>
-    /// Two answered probes further apart than this (a PC that slept, a gap in the meter) are not a
-    /// pair for the jitter: the difference would be the time between them, not the line's.
+    /// Answered probes further apart than this (PC asleep, meter gap) are not paired for jitter:
+    /// the difference would measure the gap, not the line.
     /// </summary>
     public static readonly TimeSpan JitterGap = TimeSpan.FromMinutes(10);
 
@@ -88,9 +68,8 @@ public sealed partial class HistoryStore
     public string Path { get; }
 
     /// <summary>
-    /// Asked before anything is written to disk (issue sgc-labs/Chappaai#163): while it answers false the history is kept in memory only, so
-    /// <see cref="Save"/> writes nothing and a damaged file is not copied aside. What is already on disk is still read by
-    /// <see cref="Load"/>: it is what the person chose to keep. Null means always keep, as before.
+    /// Asked before any disk write. While false the history stays in memory: <see cref="Save"/> writes nothing and a
+    /// damaged file is not copied aside, but <see cref="Load"/> still reads the file. Null means always keep.
     /// </summary>
     public Func<bool>? Keep { get; set; }
 
@@ -102,7 +81,7 @@ public sealed partial class HistoryStore
     /// <summary>Ports $script:HistMinutes: unix minute (UTC) to its 14 figures.</summary>
     public SortedDictionary<long, double[]> Minutes { get; private set; } = [];
 
-    /// <summary>Issue sgc-labs/MALP#2: unix hour (UTC) to its 6 figures of internet probes (<see cref="HourSlots"/>).</summary>
+    /// <summary>Unix hour (UTC) to its 6 figures of internet probes (<see cref="HourSlots"/>).</summary>
     public SortedDictionary<long, double[]> Hours { get; private set; } = [];
 
     /// <summary>Ports $script:HistLastClient: unix seconds a client was last connected; 0 when never recorded.</summary>
@@ -123,7 +102,7 @@ public sealed partial class HistoryStore
     /// <summary>Ports Get-UnixMinute: whole minutes since 1970 for a UTC time.</summary>
     public static long UnixMinute(DateTime utc) => (long)Math.Floor((utc - Epoch).TotalMinutes);
 
-    /// <summary>Whole hours since 1970 for a UTC time (issue sgc-labs/MALP#2).</summary>
+    /// <summary>Whole hours since 1970 for a UTC time.</summary>
     public static long UnixHour(DateTime utc) => (long)Math.Floor((utc - Epoch).TotalHours);
 
     /// <summary>
@@ -186,7 +165,7 @@ public sealed partial class HistoryStore
     }
 
     /// <summary>
-    /// Issue sgc-labs/MALP#2: the hours of probes from the one holding <paramref name="fromUtc"/> to the one
+    /// The hours of probes from the one holding <paramref name="fromUtc"/> to the one
     /// holding <paramref name="toUtc"/>, oldest first; an hour without probes is left out.
     /// </summary>
     public IReadOnlyList<HourReading> ProbeHours(DateTime fromUtc, DateTime toUtc)
@@ -202,7 +181,7 @@ public sealed partial class HistoryStore
         return list;
     }
 
-    /// <summary>Ports Limit-History: drops minutes older than 24 hours, days older than 400 and (issue sgc-labs/MALP#2) hours of probes older than 90 days.</summary>
+    /// <summary>Ports Limit-History: drops minutes older than 24 hours, days older than 400 and hours of probes older than 90 days.</summary>
     public void Limit(DateTime? now = null)
     {
         DateTime n = now ?? _now();
@@ -223,7 +202,7 @@ public sealed partial class HistoryStore
     public void Save(bool background = false)
     {
         if (LoadFailed) { return; }     // never overwrite a file we could not read
-        if (!Keeping) { return; }       // the privacy switch is off (sgc-labs/Chappaai#163): memory only
+        if (!Keeping) { return; }       // the privacy switch is off: memory only
         try
         {
             CompleteSave(5000);         // a save still running normally finishes first; if not, the numbering keeps the newest
@@ -265,9 +244,8 @@ public sealed partial class HistoryStore
     }
 
     /// <summary>
-    /// Ports $script:HistWrite: writes the bytes to their own temp file, flushed to disk, then
-    /// swaps it in (the file before is kept as .bak) unless a save with a later number has been
-    /// swapped in already, so a slow save finishing last can never put older figures back.
+    /// Ports $script:HistWrite: writes the bytes to their own flushed temp file, then swaps it in (old file kept as .bak)
+    /// unless a later-numbered save is already in, so a slow save never puts older figures back.
     /// </summary>
     public static void WriteFile(byte[] bytes, string path, long generation, HistoryWriteState state)
     {
@@ -371,7 +349,7 @@ public sealed partial class HistoryStore
                 var d = new double[count >= 10 ? 10 : 7];     // 7: uptime, empty in older files; 8-10: probes
                 int n = count >= 10 ? 10 : count >= 7 ? 7 : 6;
                 for (int i = 0; i < n; i++) { d[i] = PsJson.ToPsDouble(a[i]); }
-                if (!d.All(IsFigure)) { continue; }      // a damaged day is dropped (sgc-labs/sgc-shared#150)
+                if (!d.All(IsFigure)) { continue; }      // a damaged day is dropped
                 days[p.Name] = d;
             }
         }
@@ -493,8 +471,8 @@ public sealed partial class HistoryStore
     }
 
     /// <summary>
-    /// Ports Get-HistorySum: the day slots 0 to 5 over the days whose key starts with the prefix
-    /// ('2026-11' for a month, '2026-11-29' for a day). Bytes are summed; the peaks take the most.
+    /// Ports Get-HistorySum: day slots 0 to 5 over days whose key starts with the prefix ('2026-11' for a month, '2026-11-29' for a day).
+    /// Bytes are summed; the peaks take the most.
     /// </summary>
     public double[] Sum(string prefix)
     {
@@ -586,9 +564,8 @@ public sealed partial class HistoryStore
     }
 
     /// <summary>
-    /// A day key: 'yyyy-MM-dd' in ASCII digits with nothing before or after. Stricter than the
-    /// PowerShell's '^\d{4}-\d{2}-\d{2}$', which also takes other scripts' digits and a line end
-    /// after the date; no file the apps write holds either, and the exports cannot write them.
+    /// 'yyyy-MM-dd' in ASCII digits only. Stricter than the PowerShell '^\d{4}-\d{2}-\d{2}$', which accepts other scripts'
+    /// digits and a trailing line end; neither the apps nor the exports write those.
     /// </summary>
     [GeneratedRegex(@"\A[0-9]{4}-[0-9]{2}-[0-9]{2}\z", RegexOptions.CultureInvariant)]
     private static partial Regex DayKey();
@@ -653,9 +630,8 @@ public sealed partial class HistoryStore
 }
 
 /// <summary>
-/// One hour of internet probes (issue sgc-labs/MALP#2): its start (UTC), latency sum (ms), probes answered
-/// and sent, the slowest reply (ms; -1 when none answered) and the jitter (ms; -1 when fewer than
-/// two answered probes lay close enough to pair).
+/// One hour of internet probes. WorstMs is -1 when none answered; JitterMs is -1 when fewer than two
+/// answered probes were close enough to pair. Times in ms, start in UTC.
 /// </summary>
 public sealed record HourReading(DateTime StartUtc, double SumMs, int Answered, int Sent, double WorstMs, double JitterMs)
 {

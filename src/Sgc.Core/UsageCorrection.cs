@@ -16,7 +16,7 @@ using System.Text.Json;
 namespace Sgc.Core;
 
 /// <summary>
-/// Issue sgc-labs/MALP#11: a one-time correction that makes the data allowance match the provider's count. A
+/// A one-time correction that makes the data allowance match the provider's count. A
 /// meter never matches exactly (other devices in the home, LAN transfers, time the PC was off), so
 /// the person types in the provider's 'used so far this period' and from then on the allowance is
 /// the provider's figure plus what was counted since.
@@ -32,7 +32,7 @@ namespace Sgc.Core;
 /// </para>
 /// <para>
 /// It is tied to what it was measured against: the network the allowance counted
-/// (<see cref="NetworkKey"/>, issue sgc-labs/MALP#9) and whether the service's own bytes were counted
+/// (<see cref="NetworkKey"/>) and whether the service's own bytes were counted
 /// (<see cref="CountService"/>). <see cref="CountedBytes"/> is only right for those, so it is
 /// applied only while both are the same (<see cref="AppliesTo(DateTime, string?, bool)"/>);
 /// changing either drops it, as a new reset day does, rather than shifting the figure by the
@@ -91,10 +91,8 @@ public sealed record UsageCorrection(DateTime PeriodStart, DateTime SetAt, doubl
     public bool AppliesTo(DateTime periodStart) => PeriodStart.Date == periodStart.Date;
 
     /// <summary>
-    /// True when it applies to an allowance read now: made in the period that starts on
-    /// <paramref name="periodStart"/>, for the same network (without regard to case, as networks
-    /// are matched; null or '' for all networks) and with the service's own bytes counted the
-    /// same way.
+    /// True when made in the period starting <paramref name="periodStart"/>, for the same network
+    /// (case-insensitive; null or '' for all) and the same service-bytes setting.
     /// </summary>
     public bool AppliesTo(DateTime periodStart, string? networkKey, bool countService) =>
         AppliesTo(periodStart) && CountService == countService &&
@@ -123,11 +121,9 @@ public sealed record UsageCorrection(DateTime PeriodStart, DateTime SetAt, doubl
     }
 
     /// <summary>
-    /// Reads what <see cref="ToJson"/> wrote; null for nothing, for text that is not such an object,
-    /// for figures that cannot be right (below zero, not numbers), for a period start that cannot
-    /// be one (a day after the 28th), for a time made outside its own period (before it began or
-    /// from its end on), and for one without the network and service setting it was measured
-    /// against, so a damaged file means no correction rather than a wrong one.
+    /// Reads what <see cref="ToJson"/> wrote. Returns null for empty or malformed text, negative or
+    /// non-numeric figures, a period start after the 28th, a set time outside its period, or a missing
+    /// network or service setting, so a damaged file means no correction rather than a wrong one.
     /// </summary>
     public static UsageCorrection? FromJson(string? text)
     {

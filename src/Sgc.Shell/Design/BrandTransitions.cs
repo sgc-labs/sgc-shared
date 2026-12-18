@@ -22,8 +22,8 @@ using System.Windows.Shapes;
 namespace Sgc.Shell.Design;
 
 /// <summary>
-/// The family's everyday motion (DESIGN_SYSTEM.md section 9, sgc-labs/sgc-shared#51): short transitions with Windows' own timing and easing, checked against Microsoft Learn,
-/// "Timing and easing" and "Motion in Windows" (read 9 Dec 2026). Every duration and curve comes from the tokens here; a style asks for a transition by setting one of the attached
+/// The family's everyday motion (DESIGN_SYSTEM.md section 9): short transitions with Windows' own timing and easing, checked against Microsoft Learn,
+/// "Timing and easing" and "Motion in Windows". Every duration and curve comes from the tokens here; a style asks for a transition by setting one of the attached
 /// properties below in a trigger, and never holds a storyboard of its own. Each transition lands at once in its final state when Windows asks for stillness
 /// (<see cref="MotionPreference.PrefersStill"/>) or nobody can see it (<see cref="IsSeen"/>), and a new change starts from wherever the drawing is.
 /// </summary>
@@ -59,9 +59,9 @@ public static partial class BrandMotion
     }
 
     /// <summary>
-    /// Whether a transition on <paramref name="element"/> should move: Windows allows motion, the control has loaded, and somebody can see it. A part of a control's template
-    /// is judged by its control (a part that is still collapsed, as Learn more's text is before it opens, is not seen itself). A change made before the control has loaded
-    /// is how its window opens, not a change a person made, so it lands at once: a switch that is already on is drawn on, not switched on (sgc-labs/sgc-shared#56).
+    /// True when Windows allows motion, the control has loaded, and someone can see it. A template part is judged by its control,
+    /// since a part may still be collapsed (Learn more's text before it opens). A change before load is the window opening,
+    /// so it lands at once: a switch already on is drawn on, not switched on.
     /// </summary>
     internal static bool Moves(FrameworkElement element)
     {
@@ -97,8 +97,8 @@ public static partial class BrandMotion
             ((IAnimatable)target).BeginAnimation(property, null);
             target.SetCurrentValue(property, to);
             done?.Invoke();
-            // a change made while the control's template is still being built can be undone by the template's own value for the property, set after it
-            // (the switch's track is Opacity="0" in its template): put it there again once the control has loaded, unless a newer change came first
+            // The template's own value (the switch's track is Opacity="0") is set after a change made while the template is built,
+            // and undoes it. Reapply once the control loads, unless a newer change came first.
             FrameworkElement control = owner.TemplatedParent as FrameworkElement ?? owner;
             if (!control.IsLoaded)
             {
@@ -232,7 +232,7 @@ public static partial class BrandMotion
     private const double Soft = 0.2;
 
     /// <summary>
-    /// Set to true on what a Learn more opens: it is shown at once (so it is laid out, scrolled into view and read at once: sgc-labs/PuddleJumper#24), and its text unfolds from the top
+    /// Set to true on what a Learn more opens: it is shown at once (so it is laid out, scrolled into view and read at once), and its text unfolds from the top
     /// under a soft edge and fades in over <see cref="Normal"/> with <see cref="EaseEnter"/>. False folds it away over <see cref="Fast"/> with <see cref="EaseExit"/>, then collapses it.
     /// </summary>
     public static readonly DependencyProperty UnfoldedProperty =
@@ -286,8 +286,8 @@ public static partial class BrandMotion
     // ---- the progress bar (section 9.2): the fill eases to each new value ----
 
     /// <summary>
-    /// Bound to a progress bar's value on the part of its template that shows how far it has gone: that part's width eases to the value over <see cref="Normal"/> with
-    /// <see cref="EaseMove"/>, as a part of the width of the element it sits in. A change of that width (the window resized) is followed at once.
+    /// Bind to a progress bar's value on its fill part: the part's width eases to that share of its container's width
+    /// over <see cref="Normal"/> with <see cref="EaseMove"/>. A container resize is followed at once.
     /// </summary>
     public static readonly DependencyProperty ReachProperty =
         DependencyProperty.RegisterAttached("Reach", typeof(double), typeof(BrandMotion), new PropertyMetadata(0.0, OnReach));
@@ -370,9 +370,9 @@ public static partial class BrandMotion
     private static readonly ConditionalWeakTable<Image, Image> s_unshown = new();   // ghosts whose picture has not been drawn on screen yet
 
     /// <summary>
-    /// Called as the hero's state changes, before its template redraws it: a picture of the emblem as it was (<paramref name="face"/>) is laid over it in <paramref name="ghost"/>
-    /// and fades out over <see cref="Fast"/> with <see cref="EaseExit"/>, while the new shape (<paramref name="marks"/>) fades in over <see cref="Normal"/> with <see cref="EaseEnter"/>.
-    /// The state itself (the shape that is shown, the words, what a screen reader is told) changes at once; only the drawing eases.
+    /// Call as the hero's state changes, before its template redraws: a picture of the old <paramref name="face"/> is laid over it in
+    /// <paramref name="ghost"/> and fades out over <see cref="Fast"/> with <see cref="EaseExit"/>, while <paramref name="marks"/> fades in
+    /// over <see cref="Normal"/> with <see cref="EaseEnter"/>. The state, words and screen reader text change at once; only the drawing eases.
     /// </summary>
     internal static void Crossfade(FrameworkElement face, Image ghost, FrameworkElement marks)
     {
@@ -411,8 +411,8 @@ public static partial class BrandMotion
     internal const double LockTurn = 30;
 
     /// <summary>
-    /// The ring locking in: it is drawn round from the top as it turns the last <see cref="LockTurn"/> degrees into place, over <see cref="Signature"/> with <see cref="EaseEnter"/>,
-    /// and ends as the still ring. Once, and only when it can be seen and Windows allows motion; otherwise nothing happens (a moment missed is not played later).
+    /// Draws the ring round from the top as it turns the last <see cref="LockTurn"/> degrees into place, over <see cref="Signature"/>
+    /// with <see cref="EaseEnter"/>, ending as the still ring. Runs once, only if seen and Windows allows motion; a missed moment is not replayed.
     /// </summary>
     internal static bool LockIn(Shape ring)
     {

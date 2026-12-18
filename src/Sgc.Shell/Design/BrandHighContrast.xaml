@@ -42,7 +42,7 @@
     <SolidColorBrush x:Key="Brand.Focus" Color="{DynamicResource {x:Static SystemColors.HighlightColorKey}}" />
     <SolidColorBrush x:Key="Brand.FocusOnHeader" Color="{DynamicResource {x:Static SystemColors.HighlightColorKey}}" />
     <SolidColorBrush x:Key="Brand.Ring" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
-    <SolidColorBrush x:Key="Brand.RingDisabled" Color="{DynamicResource {x:Static SystemColors.GrayTextColorKey}}" />   <!-- a control that is off: Windows' disabled colour, its edge as its text (sgc-labs/sgc-shared#41) -->
+    <SolidColorBrush x:Key="Brand.RingDisabled" Color="{DynamicResource {x:Static SystemColors.GrayTextColorKey}}" />   <!-- a control that is off: Windows' disabled colour, its edge as its text -->
 
     <!-- lines -->
     <SolidColorBrush x:Key="Brand.Border" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />

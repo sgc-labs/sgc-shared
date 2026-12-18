@@ -17,7 +17,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Working" Width="440" SizeToContent="Height" MinHeight="150" ResizeMode="NoResize" WindowStartupLocation="CenterOwner"
         Style="{DynamicResource Brand.Style.Window}" ShowInTaskbar="False">
-    <!-- The family's progress window (issue 230, docs\design\puddle-jumper-design.md section 11.4). Working: the step in one sentence and a hairline bar, no
+    <!-- The family's progress window (docs\design\puddle-jumper-design.md section 11.4). Working: the step in one sentence and a hairline bar, no
          button (nothing the keyboard could do). Done or not finished: the state's emblem and one statement, the reason under it (a long one as one short line, with the whole reason behind a closed Learn more), and the footer with Close
          (and Fix it when the helper offers one). It grows with what it says (a long reason on a small screen scrolls rather than being cut off). Close is
          the only way out once the run ends: Enter and Esc both press it and it takes the keyboard. Every style is a dynamic resource: an app that holds the
@@ -43,8 +43,7 @@
         </ScrollViewer>
         <Border x:Name="AFooter" Grid.Row="1" Style="{DynamicResource Brand.Style.FooterBar}" Visibility="Collapsed">
             <!-- A refusal the person can fix has one button for the fix, the primary one, rightmost (Enter presses it); Close is still there, beside it
-                 and secondary, and Esc presses it. Close on its own is the window's one expected choice, so it is primary then (DESIGN_SYSTEM section 5,
-                 sgc-labs/sgc-shared#48). The buttons wrap rather than run off the window when the text is large. -->
+                 and secondary, and Esc presses it. Close on its own is the window's one expected choice, so it is primary then (DESIGN_SYSTEM section 5). The buttons wrap rather than run off the window when the text is large. -->
             <shell:ButtonRow>
                 <Button x:Name="AClose" Content="Close" Style="{DynamicResource Brand.Style.Button.Primary}" Visibility="Collapsed"
                         IsDefault="True" IsCancel="True" AutomationProperties.HelpText="Closes this window." />

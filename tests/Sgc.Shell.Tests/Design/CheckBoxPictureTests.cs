@@ -10,10 +10,8 @@ using Sgc.TestSupport;
 
 namespace Sgc.Shell.Tests.Design;
 
-/// <summary>
-/// The tick box and the link button (setup's Options), drawn in a real window in every set at 100% and 150%. The pictures are checked as well as written: an
-/// empty box shows its edge, a ticked one is filled with the accent, and both grow with the text.
-/// </summary>
+/// <summary>Draws the tick box and link button (setup's Options) in a real window, in every set at 100% and 150%.
+/// Checks that an empty box shows its edge, a ticked one fills with the accent, and both grow with the text.</summary>
 [Trait("Screen", "Size")]
 public sealed class CheckBoxPictureTests
 {

@@ -8,9 +8,9 @@ using Xunit;
 namespace Sgc.TestSupport;
 
 /// <summary>
-/// Every app's elevated helper is built the same way (docs/elevated-helper.md): a project that imports the shared props (<c>src\Sgc.Elevated.props</c>, the
-/// library's), and a Program.cs whose Main is the shared one with the app's allowlist and nothing else. A helper that grows its own checks, or its own
-/// window, fails here. Each app's tests run this on the helpers of their own repository; the shared props and manifest are the library's own tests.
+/// Checks that each elevated helper has the shape in docs/elevated-helper.md: a project importing the library's <c>src\Sgc.Elevated.props</c>,
+/// and a Program.cs whose Main is the shared one with the app's allowlist. A helper with its own checks or window fails.
+/// Apps run this on their own helpers; the library's tests cover the shared props and manifest.
 /// </summary>
 public static partial class ElevatedHelperProject
 {

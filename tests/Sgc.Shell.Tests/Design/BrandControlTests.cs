@@ -12,7 +12,7 @@ using Sgc.TestSupport;
 
 namespace Sgc.Shell.Tests.Design;
 
-/// <summary>The design system's controls (issue #4): what a screen reader is told, and the one motion the family has.</summary>
+/// <summary>The design system's controls: what a screen reader is told, and the one motion the family has.</summary>
 public sealed class BrandControlTests
 {
     private static Border Host(params UIElement[] children)
@@ -127,7 +127,7 @@ public sealed class BrandControlTests
         }
         double at100 = Width();
         Assert.True(at100 > 8);
-        using (TextScale.Force(225)) { Assert.Equal(at100 * 2.25, Width(), 0.5); }     // the drawing grows with the words (sgc-labs/PuddleJumper#130)
+        using (TextScale.Force(225)) { Assert.Equal(at100 * 2.25, Width(), 0.5); }     // the drawing grows with the words
         using (TextScale.Force(150)) { Assert.Equal(at100 * 1.5, Width(), 0.5); }
         // the turn is the chevron's own render transform, so it composes with the zoom around it
         BrandMotion.SetTurned(chevron, true);
@@ -329,7 +329,7 @@ public sealed class BrandControlTests
     [InlineData("Brand.Style.Banner")]
     public void OnEveryWindowsTheBandSaysTheNameAndKeepsItsMarkAndLinks(string style) => Sta.Run(() =>
     {
-        // DESIGN_SYSTEM section 5, sgc-labs/sgc-shared#48: the band says the app's name on Windows 10 as on Windows 11 (the title bar above it leaves its own out)
+        // DESIGN_SYSTEM section 5: the band says the app's name on Windows 10 as on Windows 11 (the title bar above it leaves its own out)
         foreach (bool older in (bool[])[false, true])
         {
             using IDisposable pretend = older ? BrandTitleBar.PretendOlderWindows() : BrandTitleBar.Watch([]);   // Watch takes any Windows as one that can colour it
@@ -396,7 +396,7 @@ public sealed class BrandControlTests
     [InlineData("Brand.Style.Banner")]
     public void InHighContrastTheBandStillSaysTheNameHoweverItArrivesAndAnAppMayStillLeaveItOut(string style) => Sta.Run(() =>
     {
-        // sgc-labs/sgc-shared#48: the band says the name in every set; in high contrast the title bar above it leaves its own out, as in the others
+        // The band says the name in every set; in high contrast the title bar above it leaves its own out, as in the others
         using IDisposable colourable = BrandTitleBar.Watch([]);
         BrandHeader header = new() { Title = "Sample App", Mark = new Border { Width = 24, Height = 24 } };
         header.SetResourceReference(FrameworkElement.StyleProperty, style);
@@ -437,7 +437,7 @@ public sealed class BrandControlTests
     [Fact]
     public void AWindowWhoseBandShowsTheMarkHasNoSmallIconOrTitleDrawnInItsTitleBarInAnySet() => Sta.Run(() =>
     {
-        // sgc-labs/PuddleJumper#104: Windows' small icon sat right above the band's larger mark; sgc-labs/sgc-shared#48: high contrast too, so the band can say the name
+        // Windows' small icon sat right above the band's larger mark; high contrast too, so the band can say the name
         List<(IntPtr Window, int Attribute, int Value, int Result)> set = [];
         using IDisposable colourable = BrandTitleBar.Watch(set);
         Window window = new() { Title = "Sample App", Width = 100, Height = 100, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -5000, Top = -5000 };
@@ -472,8 +472,8 @@ public sealed class BrandControlTests
     [InlineData(18363, false)]   // Windows 10 version 1909: not darkened
     public void OnWindows10TheTitleBarIsWindowsOwnDarkOneWithNoTitleOrIconAndIsNotColoured(int build, bool darkens) => Sta.Run(() =>
     {
-        // sgc-labs/sgc-shared#40: Windows 10 takes no caption colours, so its title bar was white above the dark band in light and dark mode alike;
-        // sgc-labs/sgc-shared#48: it showed the name and the icon a second time above the band's
+        // Windows 10 takes no caption colours, so its title bar stayed white over the dark band
+        // in light and dark mode and repeated the band's name and icon.
         List<(IntPtr Window, int Attribute, int Value, int Result)> set = [];
         using IDisposable windows10 = BrandTitleBar.Pretend(build, set);
         Assert.False(BrandTitleBar.IsSupported);

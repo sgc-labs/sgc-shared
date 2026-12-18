@@ -17,7 +17,7 @@ using System.Text.RegularExpressions;
 namespace Sgc.Core;
 
 /// <summary>
-/// Issue sgc-labs/MALP#7: outages and connection quality in the CSV export and in Copy as text, for a
+/// Outages and connection quality in the CSV export and in Copy as text, for a
 /// complaint to a provider. Extends Export-HistoryCsv and Get-HistoryText of Chappaai.ps1 the same
 /// way: CSV numbers and dates in the invariant culture only (nothing can be read as a formula),
 /// empty where nothing was recorded; text in the current culture with en-AU dates.
@@ -250,9 +250,8 @@ public static partial class QualityExport
     };
 
     /// <summary>
-    /// Where 'the last 30 days' of Copy as text begins: the start of the local day 29 days before
-    /// today, so the window is 30 local calendar days, today included. It lies inside the 30 days
-    /// (720 hours) the outages are kept, but for at most the hour a clock going back adds.
+    /// Start of Copy as text's 'last 30 days': the start of the local day 29 days ago, so 30 calendar days
+    /// including today. It falls inside the 720 hours outages are kept, except for up to an hour when the clock goes back.
     /// </summary>
     public static DateTime WindowStartUtc(DateTime nowUtc, TimeZoneInfo? zone = null)
     {
@@ -280,9 +279,8 @@ public static partial class QualityExport
     private static partial Regex DayKey();
 
     /// <summary>
-    /// What may not go into a CSV cell: anything but ASCII letters, either case, and spaces (the
-    /// stored kinds are only those): what Chappaai.ps1 keeps when it saves the outages with
-    /// -replace '[^a-z ]', since PowerShell's -replace ignores case.
+    /// Characters kept out of a CSV cell: anything but ASCII letters and spaces (all stored kinds use).
+    /// Matches Chappaai.ps1's -replace '[^a-z ]' on saved outages, which ignores case.
     /// </summary>
     [GeneratedRegex("[^A-Za-z ]")]
     private static partial Regex KindCsv();

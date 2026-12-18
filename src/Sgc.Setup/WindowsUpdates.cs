@@ -15,15 +15,11 @@ using Microsoft.Win32;
 namespace Sgc.Setup;
 
 /// <summary>
-/// The refusal of a Windows 10 that is missing its updates (sgc-labs/PuddleJumper#92). .NET 9 and later mark a program as built for the processor's shadow stack (CET),
-/// and on a CET-capable processor the runtime ends the program at once, before any of its code runs, when Windows' own ntdll.dll is older than the one that fixed CET
-/// for it, 10.0.19041.5007 (dotnet/runtime#110920). The family's apps cannot say so themselves, so their setup does, before anything is installed.
-/// <para>
-/// Windows 10 version 2004 to 22H2 (builds 19041 to 19045) share one ntdll.dll and one numbering of updates (the UBR), and an update carries every earlier one, so a
-/// number below 5007 cannot have the fix. The check is done here, as numbers, because neither an MSI's launch condition (it reads a DWORD as text such as "#6456")
-/// nor a bundle's own condition (built-in variables only, read before any search) can compare the update number as a number. Only what Windows says is refused:
-/// any other build, or a value that is missing or not a number, passes.
-/// </para>
+/// Refuses a Windows 10 that lacks the CET fix. .NET 9+ marks apps as shadow-stack (CET) compatible, and on a CET-capable processor
+/// the runtime ends the app before any of its code runs if ntdll.dll is older than 10.0.19041.5007. The apps cannot report this, so setup checks before installing anything.
+/// Builds 19041 to 19045 share one ntdll.dll and one update number (UBR), and updates are cumulative, so a UBR below 5007 lacks the fix.
+/// The check is done in code because neither an MSI launch condition (it reads a DWORD as text, such as "#6456") nor a bundle condition
+/// (built-in variables only, read before any search) can compare the UBR as a number. Any other build, or a missing or non-numeric value, passes.
 /// </summary>
 public static class WindowsUpdates
 {
@@ -37,17 +33,15 @@ public static class WindowsUpdates
     public const string RegistryKey = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion";
 
     /// <summary>
-    /// The first build the family's apps start on: Windows 10 version 1607 and Windows Server 2016. .NET 11's list of supported Windows (dotnet/core,
-    /// release-notes/11.0/supported-os.md, read 13 Dec 2026) names nothing older, and Windows 8.1 not at all.
+    /// Oldest build the apps start on: Windows 10 1607 and Windows Server 2016. .NET 11's supported-OS list
+    /// (dotnet/core, release-notes/11.0/supported-os.md) names nothing older, and no Windows 8.1.
     /// </summary>
     public const int FirstSupportedBuild = 14393;
 
     /// <summary>Windows Update in Windows' Settings (Microsoft Learn, "Launch the Windows Settings app": ms-settings:windowsupdate).</summary>
     public const string SettingsPage = "ms-settings:windowsupdate";
 
-    /// <summary>Whether a Windows with this build and update number lacks the fix. Null is a value Windows did not give, and passes.</summary>
-    /// <param name="build">The build, such as 19045.</param>
-    /// <param name="update">The update number, such as 6456.</param>
+    /// <summary>Whether this build (such as 19045) and update number (such as 6456) lack the fix. Null means Windows gave no value; it passes.</summary>
     public static bool Missing(int? build, int? update) => build is >= FirstBuild and <= LastBuild && update is { } u && u < FirstFixedUpdate;
 
     /// <summary>Whether a Windows with this build is older than any the apps start on (<see cref="FirstSupportedBuild"/>). Null is a value Windows did not give, and passes.</summary>

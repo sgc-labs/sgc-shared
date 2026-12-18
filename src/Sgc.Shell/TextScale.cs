@@ -25,12 +25,10 @@ using Microsoft.Win32.SafeHandles;
 namespace Sgc.Shell;
 
 /// <summary>
-/// Follows Windows' Settings &gt; Accessibility &gt; Text size (issue sgc-labs/PuddleJumper#27). WPF does not: a person who raises it finds the app's text
-/// unchanged. Windows keeps the choice per user as a percentage (100 to 225) in
-/// <c>HKCU\Software\Microsoft\Accessibility\TextScaleFactor</c>; it is only ever read here, never written. A window says which of its
-/// sizes are for text (<see cref="FontSizeProperty"/>, <see cref="LineHeightProperty"/>, <see cref="WidthProperty"/>, <see cref="ZoomProperty"/>)
-/// and they follow the setting at once, while the app runs; <see cref="GrowsProperty"/> lets a window itself grow to hold the bigger text,
-/// never past the screen.
+/// Follows Windows' Settings &gt; Accessibility &gt; Text size, which WPF ignores. Windows stores it per user as a percentage
+/// (100 to 225) in <c>HKCU\Software\Microsoft\Accessibility\TextScaleFactor</c>; this class only reads it.
+/// A window marks its text sizes with <see cref="FontSizeProperty"/>, <see cref="LineHeightProperty"/>, <see cref="WidthProperty"/>
+/// and <see cref="ZoomProperty"/>, and they follow the setting while the app runs. <see cref="GrowsProperty"/> lets the window grow to fit, never past the screen.
 /// </summary>
 public static class TextScale
 {
@@ -463,7 +461,7 @@ public static class TextScale
                 };
                 _window.StateChanged += (_, _) => { if (_fitAgain && !_window.Dispatcher.HasShutdownStarted) { _ = _window.Dispatcher.InvokeAsync(FitAgain); } };
             }
-            // the one place that knows which screen the window is on (ScreenFollower, where the rule is written): it asks for this now and again whenever the screen, its DPI or its usable area changes
+            // ScreenFollower knows the window's screen and owns the rule; it calls this now and whenever the screen, its DPI or its usable area changes
             ScreenFollower.Of(_window).Grow(Apply, Note);
         }
 
@@ -500,10 +498,8 @@ public static class TextScale
             ScreenFollower.Of(_window).Refit(force: true);   // the Size of the rule, from what was chosen and not from what this screen let through
         }
 
-        /// <summary>
-        /// Whether a window designed to be as big as its content still is, at <paramref name="size"/>. WPF stops fitting it to its content when the person sizes it, but also when they
-        /// only maximise it: then it is still the size the content gave it.
-        /// </summary>
+        /// <summary>Whether a size-to-content window still fits its content at <paramref name="size"/>. WPF stops fitting on a resize,
+        /// but also on a maximise, when the window still has the size its content gave it.</summary>
         private bool FitsContent(Size size) => _designedFit != SizeToContent.Manual
             && (_window.SizeToContent == _designedFit || (_content is { } content && Designed.Is(size.Width, content.Width) && Designed.Is(size.Height, content.Height)));
 
@@ -520,9 +516,8 @@ public static class TextScale
 
         private void OnChanged(object? sender, PropertyChangedEventArgs e) => ScreenFollower.Of(_window).Refit(force: true);
 
-        /// <summary>The Size of the rule: the window's size for the text size now and the usable <paramref name="area"/> of its screen, from the size it was designed at.</summary>
-        /// <param name="area">The usable area.</param>
-        /// <param name="suggested">Not used: a size the person chose was taken by <see cref="Note"/> just before this.</param>
+        /// <summary>Sizes the window for the current text size and the usable <paramref name="area"/> of its screen, from its designed size.
+        /// <paramref name="suggested"/> is unused: <see cref="Note"/> has already taken any size the person chose.</summary>
         private void Apply(Rect area, Size? suggested)
         {
             double growth = GrowthFor(Factor);
@@ -553,10 +548,8 @@ public static class TextScale
             _applied = growth;
         }
 
-        /// <summary>
-        /// A width or height the person chose since the last Size (a resize they let go of runs no Size) is taken as theirs. One the window still has from the rectangle Windows
-        /// suggested for a DPI change (<paramref name="suggested"/>, sgc-labs/Chappaai#281) is not theirs, nor is one its screen cut, nor one its content gave it.
-        /// </summary>
+        /// <summary>Records a width or height the person chose since the last Size (letting go of a resize runs no Size). A size from the
+        /// DPI-change rectangle Windows suggested (<paramref name="suggested"/>), from a screen clamp or from the content is not theirs.</summary>
         private void Note(Size now, Size? suggested)
         {
             if (_window.WindowState != WindowState.Normal) { _fitAgain = FitsContent(now); }   // it was just maximised or minimised
@@ -623,10 +616,8 @@ public static class TextScale
         private readonly ManualResetEvent _stop = new(false);
         private readonly Thread _thread;
 
-        /// <summary>Watches <paramref name="keyPath"/> under the current user; the key may not exist yet (it is made when the person first changes anything in Accessibility).</summary>
-        /// <param name="keyPath">The key.</param>
-        /// <param name="changed">Called on a worker thread when something under it was set, and about every <paramref name="retry"/> while the key does not exist.</param>
-        /// <param name="retry">How often to look for a key that is not there yet.</param>
+        /// <summary>Watches <paramref name="keyPath"/> under the current user; the key may not exist until the person first changes an Accessibility setting.
+        /// <paramref name="changed"/> runs on a worker thread when a value under it is set, and about every <paramref name="retry"/> while the key is missing.</summary>
         internal Watcher(string keyPath, Action changed, TimeSpan retry)
         {
             (_keyPath, _changed, _retry) = (keyPath, changed, retry);

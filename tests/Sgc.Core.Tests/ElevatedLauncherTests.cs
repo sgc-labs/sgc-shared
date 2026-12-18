@@ -128,7 +128,7 @@ public sealed class ElevatedLauncherTests
     public async Task AFolderOthersCanChangeGetsTheOpenButtonAndItsOwnSentenceWhenTheAppIsInstalled()
     {
         InProcessStarter starter = new(Ops([]));
-        ElevatedFix open = new(ElevatedFixKind.OpenInstalledCopy, @"C:\Program Files\PuddleJumper\Sample App.exe");
+        ElevatedFix open = new(ElevatedFixKind.OpenInstalledCopy, @"C:\Program Files\Sample App\SampleApp.exe");
         ElevatedOutcome o = await ElevatedLauncher.RunAsync("helper.exe", "fake-op", NoArgs, starter, _ => { }, CancellationToken.None, checkFolder: _ => "can be changed by Users", findFix: _ => open);
         Assert.Equal(ElevatedLauncher.NotProtectedButInstalled, o.Result.Reason);
         Assert.Same(open, o.Fix);
@@ -159,7 +159,7 @@ public sealed class ElevatedLauncherTests
     [InlineData(ElevatedWhy.ListsMissing)]
     public async Task ARefusalOnlyInstallingAgainFixesComesWithTheButtonThatLeadsThere(ElevatedWhy why)
     {
-        // its sentence says "Open the download page": the button is there to press (sgc-labs/Chappaai#250)
+        // its sentence says "Open the download page": the button is there to press
         ElevatedFix download = new(ElevatedFixKind.GetInstaller, "https://example.test/releases");
         InProcessStarter starter = new(new Dictionary<string, IElevatedOperation> { ["fake-op"] = new Refuses(why) });
         ElevatedOutcome o = await ElevatedLauncher.RunAsync("helper.exe", "fake-op", NoArgs, starter, _ => { }, CancellationToken.None, checkFolder: _ => null, canApproveItself: () => true, administratorProtection: () => false, peers: HelperPeers, installAgain: download);
@@ -247,7 +247,7 @@ public sealed class ElevatedLauncherTests
     }
 
     [Fact]
-    public async Task AProgramOfThePersonsThatIsNotTheHelperIsNeverSentARequestAndCannotSayItWorked()
+    public async Task AnotherProgramGetsNoRequestAndCannotReportSuccess()
     {
         ImpostorStarter starter = new(answerAfterRequest: true);
         FakePeers someoneElse = new(client: new ElevatedPeer(string.Empty, @"C:\Temp\not-the-helper.exe"), clientPid: Started);
@@ -298,7 +298,7 @@ public sealed class ElevatedLauncherTests
         Assert.Null(await starter.Heard!);
     }
 
-    // ---- behind the launcher (sgc-labs/Chappaai#183): the process that connects is the one the started process started ----
+    // ---- behind the launcher: the process that connects is the one the started process started ----
 
     private const string Launcher = @"C:\Program Files\Fake\X.Elevated.exe", Behind = @"C:\Program Files\Fake\X.Elevated.Helper.exe";
 
@@ -383,7 +383,7 @@ public sealed class ElevatedLauncherTests
     [Fact]
     public async Task UnderAdministratorProtectionThePersonIsToldPlainlyAndNoPromptIsShown()
     {
-        // sgc-labs/PuddleJumper#5: seen in the VM on build 26300.9974, the approved helper ran as ADMIN_<name> and the app said "did not finish ... Try again"
+        // Seen in the VM on build 26300.9974, the approved helper ran as ADMIN_<name> and the app said "did not finish ... Try again"
         InProcessStarter starter = new(Ops([]));
         ElevatedOutcome o = await ElevatedLauncher.RunAsync("helper.exe", "fake-op", NoArgs, starter, _ => { }, CancellationToken.None, checkFolder: _ => null, peers: HelperPeers,
             canApproveItself: () => true, administratorProtection: () => true);
@@ -489,7 +489,7 @@ public sealed class ElevatedLauncherTests
             Assert.DoesNotContain("service", s, StringComparison.OrdinalIgnoreCase);   // never "start the Windows service"
             Assert.DoesNotContain("pipe", s, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("helper", s, StringComparison.OrdinalIgnoreCase);    // the person has never heard of one
-            Assert.DoesNotContain("protected", s, StringComparison.OrdinalIgnoreCase); // nor of a protected folder (sgc-labs/Chappaai#186)
+            Assert.DoesNotContain("protected", s, StringComparison.OrdinalIgnoreCase); // nor of a protected folder
         }
         Assert.Contains("installed with its installer", ElevatedLauncher.NotProtected, StringComparison.Ordinal);
         Assert.Contains("open that copy instead", ElevatedLauncher.NotProtectedButInstalled, StringComparison.Ordinal);
@@ -512,8 +512,8 @@ public sealed class ElevatedLauncherTests
     [Fact]
     public void TheSentencesNameTheSupportReportInAbout()
     {
-        // "save a record for troubleshooting from About" must stay true for the apps that use the helper: each app's tests check its About window has that button
-        // (Sample App's PjAboutSupportReportTests)
+        // Each app's tests (Puddle Jumper's PjAboutSupportReportTests) check its About window
+        // has the button these messages point to.
         Assert.Contains("record for troubleshooting from About", ElevatedRunner.NotAllPutBack, StringComparison.Ordinal);
         Assert.Contains("record for troubleshooting from About", ElevatedRunner.StoppedNotAllPutBack, StringComparison.Ordinal);
         Assert.Contains("record for troubleshooting from About", ElevatedRunner.CouldNotGoAhead, StringComparison.Ordinal);
@@ -695,7 +695,7 @@ public sealed class ElevatedLauncherTests
         int id = started.Id;
         try
         {
-            Assert.Equal(0x1FFFFFu, GrantedAccess(started.SafeHandle));   // what the app held before sgc-labs/Chappaai#291
+            Assert.Equal(0x1FFFFFu, GrantedAccess(started.SafeHandle));   // what the app held before the launcher protected it
             using RunAsHelperStarter starter = new();   // disposed again at the end, which must be harmless
             starter.Hold(started);
             Assert.Equal(id, starter.StartedProcessId);

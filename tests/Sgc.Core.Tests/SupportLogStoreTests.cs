@@ -6,13 +6,13 @@ using System.Text;
 
 namespace Sgc.Core.Tests;
 
-/// <summary>Where the support log lives and who can read and write it (sgc-labs/Chappaai#180): inside the helper's own admin-only folder, opened by handle, never through a link, and no log at all when the checks fail.</summary>
+/// <summary>Support log: kept in the helper's admin-only folder, opened by handle, never through a link; no log when the checks fail.</summary>
 public sealed class SupportLogStoreTests
 {
     private static readonly string[] Writers = ["S-1-5-32-544", "S-1-5-18"];   // Administrators and SYSTEM
     private static readonly byte[] Sample = Encoding.ASCII.GetBytes("run 2026-12-02T10:15Z SnowflakeSetup\nend Worked exit=0 5\n");
 
-    /// <summary>The check the helper makes, for the folder alone: the real chain cannot pass inside a scratch folder (the folders above it are the person's), and the code under test is the same.</summary>
+    /// <summary>The helper's own check, on the folder only: the full chain cannot pass in a scratch folder, whose parents are the user's.</summary>
     private static readonly Func<string, string?> Own = AdminOnly.Check;
 
     private static string AdminParent(TestFolder temp)
@@ -143,7 +143,7 @@ public sealed class SupportLogStoreTests
     [ElevatedFact]
     public void TwoStoresOverOneLogTakeTurnsThroughTheGuardAndLoseNoLine()
     {
-        // sgc-shared#19: a helper refused as busy opens the log beside the running one; the guard file lets one add its line at a time
+        // A helper refused as busy opens the log beside the running one; the guard file lets one add its line at a time
         using TestFolder temp = new();
         string helper = AdminParent(temp);
         SupportLogStore first = SupportLogStore.OpenForWrite(helper, Own)!;

@@ -31,13 +31,12 @@ using WixToolset.BootstrapperApplicationApi;
 namespace Sgc.Setup.Net48Run;
 
 /// <summary>
-/// Runs the family's setup window on .NET Framework 4.8, the framework the setup programs ship on: it loads the family's look, makes the window, shows every screen
-/// of every job in the light, dark and high contrast sets, and draws each at 100% and 150%.
-/// <para>
-/// <c>Sgc.Setup.Net48Run [--app &lt;setup program&gt; &lt;words type&gt;] [--out &lt;folder&gt;]</c>. With <c>--app</c> the words, name and mark are the app's own: the
-/// static <c>Facts</c> property of that type in that setup program (its .NET Framework 4.8 build); otherwise the sample app's. With <c>--out</c> each screen is written
-/// there as <c>setup-{step}-{job}-{set}.png</c> and <c>…-150.png</c>. Exit code: 0 every screen drew, 1 one did not (the reason on the error output), 2 a wrong command line.
-/// </para>
+/// Shows every screen of every job of the setup window on .NET Framework 4.8, the setup programs' framework,
+/// in the light, dark and high contrast sets, at 100% and 150%.
+/// <c>Sgc.Setup.Net48Run [--app &lt;setup program&gt; &lt;words type&gt;] [--out &lt;folder&gt;]</c>. <c>--app</c> takes the words, name and mark from that type's
+/// static <c>Facts</c> property in the setup program's .NET Framework 4.8 build; otherwise the sample app's are used.
+/// <c>--out</c> writes each screen there as <c>setup-{step}-{job}-{set}.png</c> and <c>…-150.png</c>.
+/// Exit code: 0 every screen drew, 1 one did not (reason on the error output), 2 a wrong command line.
 /// </summary>
 internal static class Program
 {
@@ -70,7 +69,7 @@ internal static class Program
 
     /// <summary>
     /// <c>--setup &lt;action&gt; &lt;display&gt; installed|new|older [options]</c>: runs the setup itself (<see cref="SetupApplication"/>) with the sample app's words against a
-    /// stand-in for Burn (issue #64), on a thread of Burn's kind. <c>--fault</c> makes a failure at a point (application, window, run, detect), or ends the
+    /// stand-in for Burn, on a thread of Burn's kind. <c>--fault</c> makes a failure at a point (application, window, run, detect), or ends the
     /// window's thread without its windows closing while a screen is on show (ready, done). <c>--end</c> ends the session at a point (ready, working) as WPF
     /// does when Windows ends it, by shutting the application down, which closes its windows; <c>--hold plan|apply</c> keeps Burn at that step until well after
     /// the window's thread has ended. <c>--plan-fails</c> has Burn refuse the plan. <c>--cancel-on-checking</c> presses Cancel on Checking and lets the window go
@@ -83,10 +82,9 @@ internal static class Program
     /// <c>window</c> or <c>no-window</c>, whether the window's thread was begun at all (its first point, application, was reached); <c>--yes</c> answers yes to a question, and <c>opened &lt;page&gt;</c> ends the line when a page was opened.
     /// <c>--job-ends cancelled|failed</c> has the job's package begin to run, so Windows has begun changing the PC, and then end that way and roll back;
     /// <c>--program-there</c> has the app's program there to open. With either, Close is pressed on the last screen, and the line ends
-    /// <c>last &lt;step&gt; &lt;primary button&gt; "&lt;statement&gt;"</c> (sgc-labs/sgc-shared#72). <c>--closes</c> ends the line <c>closes &lt;n&gt;</c>, how often the setup
+    /// <c>last &lt;step&gt; &lt;primary button&gt; "&lt;statement&gt;"</c>. <c>--closes</c> ends the line <c>closes &lt;n&gt;</c>, how often the setup
     /// ended the app's open copies before a package ran (the family's ender over a stand-in list: no process is touched), with <c>elsewhere</c> after it if
-    /// once not at the app's program, or not exactly its one copy there
-    /// (sgc-labs/PuddleJumper#147); <c>--cancel-before-package</c> presses Cancel while the files are made ready, just before the package would run.
+    /// once not at the app's program, or not exactly its one copy there; <c>--cancel-before-package</c> presses Cancel while the files are made ready, just before the package would run.
     /// <c>--open started|refused|no-desktop|no-answer|timed-out</c> has a stand-in start (nothing is started) give that outcome and presses Open, not Close, on the
     /// last screen; the line then ends <c>stayed &lt;step&gt; &lt;primary&gt; &lt;secondary&gt; "&lt;line&gt;"</c>, the screen the window stayed on before Close was
     /// pressed there, or <c>stayed none</c> when it closed.
@@ -338,7 +336,7 @@ internal static class Program
         setup.ProgramThere = path => programThere && path.EndsWith(SampleSetup.Facts.ProgramPath, StringComparison.Ordinal);
         if (cancelBeforeRollback) { engine.BeforeRollback = () => setup.Press(SetupButton.Cancel); }   // the person's Cancel lands during the job, before Burn rolls back
         if (cancelBeforePackage) { engine.BeforePackage = () => setup.Press(SetupButton.Cancel); }   // or while the files are made ready, before the package runs
-        // the app's open copies are ended before its package runs (sgc-labs/PuddleJumper#147): never this PC's own processes, only which program, and how often
+        // the app's open copies are ended before its package runs: never this PC's own processes, only which program, and how often
         int endCalls = 0;
         bool endedTheProgram = true;
         setup.EndApp = path =>
@@ -426,14 +424,14 @@ internal static class Program
                 Shoot(facts, mode, step, job, refusal, folder, "", [1, 1.5], null);
                 drawn++;
             }
-            // an update or a repair stopped once Windows began changing the PC (sgc-labs/sgc-shared#72)
+            // an update or a repair stopped once Windows began changing the PC
             // and a stopped or failed removal with the app there to open
             foreach ((SetupStep step, SetupJob job, bool there) in SampleSetup.BegunScreens.Concat(SampleSetup.RemovalScreens))
             {
                 Shoot(facts, mode, step, job, SetupRefusal.None, folder, "", [1, 1.5], null, begun: true, programThere: there);
                 drawn++;
             }
-            // a job Windows refused its permission (sgc-labs/PuddleJumper#151, #155)
+            // a job Windows refused its permission
             foreach (SetupJob job in new[] { SetupJob.Install, SetupJob.Update, SetupJob.Repair, SetupJob.Remove })
             {
                 Shoot(facts, mode, SetupStep.Failed, job, SetupRefusal.None, folder, "-blocked", [1, 1.5], null, code: SetupFlow.PermissionBlocked);
@@ -460,7 +458,7 @@ internal static class Program
                 Shoot(facts, mode, SetupStep.Done, SetupJob.Install, SetupRefusal.None, folder, "-not-saved", [1, 1.5], w => w.SayNotSaved([.. options.Choices.Select(c => c.NotSaved)]));
                 more += 2;
             }
-            // what its button opens could not be opened, or had not opened when the setup stopped waiting: the window stays and says so (sgc-labs/PuddleJumper#183)
+            // what its button opens could not be opened, or had not opened when the setup stopped waiting: the window stays and says so
             Shoot(facts, mode, SetupStep.Done, SetupJob.Install, SetupRefusal.None, folder, "-not-opened", [1, 1.5], w => NotOpened(w, facts, facts.AppName, false));
             Shoot(facts, mode, SetupStep.Done, SetupJob.Install, SetupRefusal.None, folder, "-not-opened-yet", [1, 1.5], w => NotOpened(w, facts, facts.AppName, true));
             Shoot(facts, mode, SetupStep.Refused, SetupJob.Install, SetupRefusal.WindowsUpdates, folder, "-not-opened", [1, 1.5], w => NotOpened(w, facts, facts.Words.SettingsName, false));

@@ -20,20 +20,11 @@ using Sgc.Core;
 namespace Sgc.Shell;
 
 /// <summary>
-/// Makes a window reopen where the person last left it (DESIGN_SYSTEM.md section 5, sgc-labs/sgc-shared#58): <c>shell:Placement.Remembers="settings"</c> in its XAML, beside
-/// <c>TextScale.Grows</c>, and <see cref="Use"/> once when the app starts. Until an app calls that, nothing is read or written.
+/// Makes a window reopen where the person left it (DESIGN_SYSTEM.md section 5). Set <c>shell:Placement.Remembers="settings"</c> in XAML beside <c>TextScale.Grows</c>, and call <see cref="Use"/> once at startup. Until then nothing is read or written.
 /// </summary>
 /// <remarks>
-/// <para>
-/// Saved when the window is asked to close (a main window that goes to the tray, and the app's end, raise the same event): where it is in device pixels, whether it is maximised, and
-/// its size only if the person changed it, so a window whose design changes later opens at its new size for everyone who left it alone. One closed while minimised or maximised is
-/// saved at the place it had before, and never opens minimised. One snapped to a part of the screen is saved as it is there.
-/// </para>
-/// <para>
-/// Restored once the window has a handle and before it is shown. Its place is looked up among the screens there are now; on none of them, the window opens at its designed place. The
-/// size is kept in the window's own units at 100% text, for a window with <c>TextScale.Grows</c>, and given once the window is on its screen, so neither that screen's scale nor the
-/// text size makes it wrong. <see cref="ScreenFollower"/> then holds it to the screen as it does every window.
-/// </para>
+/// Saved when the window is asked to close (going to the tray and the app ending raise the same event): its place in device pixels, whether it is maximised, and its size only if the person changed it, so a redesigned window opens at its new size. A minimised or maximised window is saved at its previous place and never opens minimised; a snapped one is saved as snapped.
+/// Restored once the window has a handle, before it is shown, if its place is on a current screen; otherwise it opens at its designed place. Size is kept in window units at 100% text (for <c>TextScale.Grows</c>) and applied once the window is on its screen, so screen scale and text size do not skew it. <see cref="ScreenFollower"/> then keeps it on screen.
 /// </remarks>
 public static class Placement
 {
@@ -70,9 +61,8 @@ public static class Placement
     /// <param name="app">The app's name, the same one its setup is given (<c>SetupFacts.WindowPlacesApp</c>), which deletes the file when the app is removed.</param>
     public static void Use(string app) => s_store = new PlaceStore(WindowPlacesFile.PathFor(app));
 
-    /// <summary>For the tests and the gallery: remembers in <paramref name="path"/>, and looks places up among made-up screens, on this thread until the returned object is disposed.</summary>
-    /// <param name="path">The file.</param>
-    /// <param name="screens">The usable area of the screen a rectangle is on, or null for none, both in device pixels; not given, Windows is asked.</param>
+    /// <summary>For tests and the gallery: saves to <paramref name="path"/> and uses fake screens on this thread until disposed.</summary>
+    /// <param name="screens">Maps a rectangle to its screen's usable area (or null for none), in device pixels; if omitted, Windows is asked.</param>
     internal static IDisposable UseFile(string path, Func<PixelRect, PixelRect?>? screens = null)
     {
         (PlaceStore? store, Func<PixelRect, PixelRect?>? before) = (s_testStore, s_testScreens);
@@ -184,10 +174,7 @@ public static class Placement
         }
     }
 
-    /// <summary>Where one window was left.</summary>
-    /// <param name="Bounds">Its normal rectangle in device pixels.</param>
-    /// <param name="Size">The size the person gave it, in its own units at 100% text; null when they gave it none.</param>
-    /// <param name="Maximized">Whether it filled the screen.</param>
+    /// <summary>Where one window was left. <c>Bounds</c> is its normal rectangle in device pixels; <c>Size</c> is the size the person gave it, in its own units at 100% text, or null.</summary>
     internal readonly record struct Place(PixelRect Bounds, Size? Size, bool Maximized);
 
     /// <summary>The places of an app's windows, in its one small file. A file that is missing, damaged or of another version holds none, and the next save replaces it.</summary>

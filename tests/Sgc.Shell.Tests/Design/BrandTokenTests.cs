@@ -12,7 +12,7 @@ using Sgc.TestSupport;
 
 namespace Sgc.Shell.Tests.Design;
 
-/// <summary>The design system's tokens (issue #4): contrast of every pairing, the three sets say the same things, high contrast has no colour of its own.</summary>
+/// <summary>The design system's tokens: contrast of every pairing, the three sets say the same things, high contrast has no colour of its own.</summary>
 public sealed partial class BrandTokenTests
 {
     public static TheoryData<BrandMode> Sets => new() { BrandMode.Light, BrandMode.Dark };
@@ -74,8 +74,8 @@ public sealed partial class BrandTokenTests
             if (token.Success) { _ = found.Add(token.Groups["key"].Value); return; }
             Match binding = TemplateBindingReference().Match(value.Trim());
             if (!binding.Success) { return; }
-            // a template's line in whatever its style gives the property; a template kept on its own (the buttons') takes its colours from the button
-            // styles' setters, which are read as setters below
+            // A TemplateBinding takes whatever the style sets. A standalone template (the buttons') gets its colours from the
+            // button styles' setters, read below.
             XElement? style = at.Ancestors().FirstOrDefault(a => a.Name.LocalName == "Style");
             foreach (XElement setter in style?.Elements().Where(s => s.Name.LocalName == "Setter" && (string?)s.Attribute("Property") == binding.Groups["property"].Value) ?? [])
             {
@@ -105,8 +105,8 @@ public sealed partial class BrandTokenTests
     }
 
     /// <summary>
-    /// The surfaces each checked edge or line is drawn on, so each pair is asked for by name, not only some pairing of the token. A token the styles start
-    /// to draw as a line shows up as missing here; a known token put on a new surface does not, and is added here by hand.
+    /// The surfaces each checked edge or line is drawn on, so each pair is checked by name. A new line token shows up as missing;
+    /// a known token on a new surface does not, so add it here by hand.
     /// </summary>
     private static readonly Dictionary<string, string[]> EdgesDrawnOn = new(StringComparer.Ordinal)
     {
@@ -114,7 +114,7 @@ public sealed partial class BrandTokenTests
         ["AccentHover"] = ["Window", "Card"],
         ["AccentPressed"] = ["Window", "Card"],
         ["AccentText"] = ["Window", "Card", "Well"],     // the disclosure's chevron, in its text colour; Well when hovered
-        ["Blue"] = ["Window"],                           // the working emblem's ring around the hero (#39)
+        ["Blue"] = ["Window"],                           // the working emblem's ring around the hero
         ["BorderControl"] = ["Window", "Card", "Well"],  // a secondary button, the switch's track, a number box, the progress bar's track, the menu
         ["DangerText"] = ["Window", "Card", "Well"],     // the outline of a removal button (its label is checked as text as well); Well when hovered
         ["Focus"] = ["Window", "Card"],
@@ -129,8 +129,8 @@ public sealed partial class BrandTokenTests
     [Fact]
     public void EveryEdgeOrLineAStyleDrawsIsCheckedForContrastOrSaysWhyNot() => Sta.Run(() =>
     {
-        // an edge drawn in a token that no pairing checks would pass the contrast test however faint it was: each one is checked on each surface it is
-        // drawn on, or the reason it need not be is written down
+        // An edge in an unchecked token would pass however faint. Each one is checked on every surface it is drawn on,
+        // or the reason it need not be is recorded.
         SortedSet<string> lines = LineTokens(XDocument.Parse(Source("BrandStyles.xaml")));
         Assert.Contains("Border", lines);
         Assert.Contains("BorderControl", lines);
@@ -212,7 +212,7 @@ public sealed partial class BrandTokenTests
     [InlineData("Brand.Style.TextBox")]
     public void InHighContrastAControlThatIsOffHasItsEdgeInWindowsDisabledColour(string style) => Sta.Run(() =>
     {
-        // sgc-labs/sgc-shared#41: a greyed Delete logs or Limit speed box kept a bright WindowText edge round its grey text, so it looked as if it could be used
+        // A greyed Delete logs or Limit speed box kept a bright WindowText edge round its grey text, so it looked as if it could be used
         Color grey = Color.FromRgb(0xA6, 0xA6, 0xA6);
         Control control = style.EndsWith("TextBox", StringComparison.Ordinal) ? new TextBox { Text = "20" } : new Button { Content = "Delete logs" };
         control.IsEnabled = false;
@@ -235,7 +235,7 @@ public sealed partial class BrandTokenTests
     public void TheProgressBarsFillIsOneGradientTheWidthOfTheBarUncoveredAsItFills() => Sta.Run(() =>
     {
         // half full: a quarter of the way along is a quarter of the way from blue to orange, not half (the gradient is not squeezed into the fill), and
-        // the far half is the track (sgc-labs/sgc-shared#48)
+        // the far half is the track
         ProgressBar bar = new() { Width = 200, Value = 0.5 };
         Border host = new() { Padding = new Thickness(10), Child = bar, SnapsToDevicePixels = true };
         BrandTheme.Use(host, BrandMode.Light);
@@ -263,7 +263,7 @@ public sealed partial class BrandTokenTests
     public void TextThatIsOffCanStillBeReadOnEverySurface(BrandMode mode, double least) => Sta.Run(() =>
     {
         // WCAG exempts text that is off, but a greyed setting still says what it is: 3 to 1 at least, and 4 to 1 in the dark set, where a dim grey on
-        // the darkest well was hard to read (sgc-labs/sgc-shared#49). It stays well below the notes' colour, so off still looks off.
+        // the darkest well was hard to read. It stays well below the notes' colour, so off still looks off.
         Dictionary<string, Brush> tokens = Brushes(mode);
         Color Of(string key) => ((SolidColorBrush)tokens[key]).Color;
         foreach (string surface in (string[])["Window", "Card", "Well"])
@@ -272,7 +272,7 @@ public sealed partial class BrandTokenTests
             Assert.True(ratio >= least, $"{mode}: Brand.TextDisabled on Brand.{surface}: {ratio:0.00}");
             Assert.True(BrandContrast.Ratio(Of("TextSecondary"), Of(surface)) > ratio + 1, $"{mode}: off text is as strong as a note on Brand.{surface}");
         }
-        // the dark band's buttons go off too (sgc-labs/PuddleJumper#111), and there the quiet colour they are told from is its own
+        // the dark band's buttons go off too, and there the quiet colour they are told from is its own
         double band = BrandContrast.Ratio(Of("TextDisabled"), Of("Header"));
         Assert.True(band >= least, $"{mode}: Brand.TextDisabled on Brand.Header: {band:0.00}");
         Assert.True(BrandContrast.Ratio(Of("HeaderMuted"), Of("Header")) > band + 1, $"{mode}: off text is as strong as a link on Brand.Header");
@@ -281,7 +281,7 @@ public sealed partial class BrandTokenTests
     [Fact]
     public void TheTrayBadgeWearsTheFamilysStateColoursFromTheLightSet() => Sta.Run(() =>
     {
-        // DESIGN_SYSTEM section 13 #5, sgc-labs/sgc-shared#49: the badge had a second state palette of its own. It is drawn on a white disc, so it takes the light set's.
+        // The badge is drawn on a white disc, so it uses the light set's state colours (DESIGN_SYSTEM section 13, item 5).
         Dictionary<string, Brush> light = Brushes(BrandMode.Light);
         foreach (Sgc.Core.SummaryLevel level in Enum.GetValues<Sgc.Core.SummaryLevel>())
         {

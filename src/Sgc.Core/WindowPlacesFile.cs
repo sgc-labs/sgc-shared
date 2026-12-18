@@ -15,9 +15,9 @@ using System.IO;
 namespace Sgc.Core;
 
 /// <summary>
-/// The one small file an app keeps for a person so its windows reopen where they were left (sgc-labs/sgc-shared#58): where it is, and its removal. Two programs need it: the app,
-/// which writes it (<c>Sgc.Shell.Placement</c>), and the setup program, which deletes it when the person removes the app (its .NET Framework 4.8 build compiles this file in from its
-/// source, Sgc.Setup.csproj). It is in the person's local data, not the roaming one: a layout of screens belongs to one PC.
+/// Path and removal of the per-person file that remembers where an app's windows were.
+/// <c>Sgc.Shell.Placement</c> writes it; the setup program deletes it on uninstall (its .NET Framework 4.8 build compiles this file in, see Sgc.Setup.csproj).
+/// It lives in local, not roaming, app data because a screen layout belongs to one PC.
 /// </summary>
 public static class WindowPlacesFile
 {
@@ -42,11 +42,10 @@ public static class WindowPlacesFile
     public static string Unfinished(string path) => path + ".tmp";
 
     /// <summary>
-    /// Deletes the file of the person running this process, and the folders it was in when nothing else is in them. Like <see cref="VelopackLeftovers"/>, only with that person's own
-    /// rights: run as SYSTEM or as administrator, it leaves everything. Never throws.
+    /// Deletes the current person's file, and its folders once empty. Never throws.
+    /// Like <see cref="VelopackLeftovers"/>, it acts only with that person's own rights: run as SYSTEM or administrator, it leaves everything.
+    /// What it did or left goes to <paramref name="log"/>.
     /// </summary>
-    /// <param name="app">The app's name.</param>
-    /// <param name="log">Where what was done or left is written.</param>
     public static void RemoveForThisPerson(string app, Action<string> log)
     {
         ArgumentNullException.ThrowIfNull(log);
@@ -62,10 +61,10 @@ public static class WindowPlacesFile
         catch (Exception e) when (e is not OutOfMemoryException) { log($"window places: not removed ({e.GetType().Name}: {e.Message})"); }
     }
 
-    /// <summary>Deletes the file under <paramref name="localAppData"/>, and its folders when they are empty. A link on the way is left as it is. Never throws.</summary>
-    /// <param name="localAppData">The person's local application data folder.</param>
-    /// <param name="app">The app's name.</param>
-    /// <param name="log">Where what was done or left is written.</param>
+    /// <summary>
+    /// Deletes the file under <paramref name="localAppData"/> (the person's local app data folder), and its folders once empty.
+    /// A link on the way is left as it is. Never throws; what it did or left goes to <paramref name="log"/>.
+    /// </summary>
     public static void RemoveFrom(string localAppData, string app, Action<string> log)
     {
         ArgumentNullException.ThrowIfNull(log);

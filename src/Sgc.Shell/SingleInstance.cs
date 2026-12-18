@@ -32,10 +32,9 @@ public sealed class SingleInstance : IDisposable
     }
 
     /// <summary>
-    /// Takes the lock for <paramref name="name"/>, or, when another copy has it, asks that copy to show itself and returns null.
+    /// Takes the lock for <paramref name="name"/> (letters and digits), or asks the copy holding it to show itself and returns null.
+    /// <paramref name="onShowRequested"/> runs on a pool thread; marshal to the UI thread.
     /// </summary>
-    /// <param name="name">The app's name, letters and digits.</param>
-    /// <param name="onShowRequested">Called (on a pool thread) when a second copy asks this one to show itself; marshal to the UI thread.</param>
     public static SingleInstance? TryAcquire(string name, Action onShowRequested) => TryAcquire(name, onShowRequested, locked: null);
 
     /// <summary>The same, with a test's look at the moment the lock is taken and the copy is not yet listening.</summary>
@@ -85,9 +84,9 @@ public sealed class SingleInstance : IDisposable
     }
 
     /// <summary>
-    /// Lets go of the lock and stops listening. The lock is released before its handle is closed: closing a handle does not release a mutex its thread owns, so
-    /// while any other handle keeps the lock alive (a second copy between opening it and giving up) a copy started next would find it still held and exit. Call it on
-    /// the thread that took the lock; from another thread only the handle is closed (Windows releases the lock when that thread ends).
+    /// Stops listening and releases the lock before closing its handle: closing alone does not release an owned mutex, so while a
+    /// second copy still has it open the next copy would find it held and exit. Call on the thread that took the lock; elsewhere only
+    /// the handle is closed and Windows releases the lock when that thread ends.
     /// </summary>
     public void Dispose()
     {

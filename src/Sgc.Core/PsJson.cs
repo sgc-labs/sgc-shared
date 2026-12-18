@@ -17,18 +17,16 @@ using System.Text.Json;
 namespace Sgc.Core;
 
 /// <summary>
-/// Reads JSON the way the PowerShell app does. Stands in for ConvertFrom-Json and PowerShell's
-/// [string] and [double] conversions of what it returns, which Read-CfgFile, ConvertTo-CfgValue
-/// and Import-HistoryJson lean on.
+/// Stands in for ConvertFrom-Json and PowerShell's [string] and [double] conversions,
+/// as used by Read-CfgFile, ConvertTo-CfgValue and Import-HistoryJson.
 /// </summary>
 internal static class PsJson
 {
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
     /// <summary>
-    /// Parses the text; null when PowerShell would have $null (no text, only white space, or the
-    /// JSON value null). Throws when the text is not JSON, or has two keys in one object that
-    /// differ only by case, or a number too large to hold (ConvertFrom-Json refuses all three).
+    /// Returns null where PowerShell gives $null (blank text or JSON null). Like ConvertFrom-Json,
+    /// throws on invalid JSON, keys in one object that differ only by case, or a number too large to hold.
     /// </summary>
     public static JsonDocument? Parse(string? text)
     {

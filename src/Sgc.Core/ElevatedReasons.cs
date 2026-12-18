@@ -37,8 +37,8 @@ public enum ElevatedWhy
     ProgramNotAsBuilt,
 
     /// <summary>
-    /// Tor is set up on this PC (as a bridge, or with settings that could not be read or fully checked, such as a torrc that includes others) and the app did not pass on that the person saw the warning about it and chose to go ahead.
-    /// Kept, with its sentences, for helpers from before <see cref="TorBridgeFound"/> and <see cref="TorFoundNotChecked"/>, which say which of the two was found (sgc-labs/sgc-shared#37).
+    /// Tor is set up as a bridge, or with settings that could not be read or fully checked (such as a torrc that includes others), and the app did not
+    /// confirm the person saw the warning and chose to go ahead. Kept, with its sentences, for helpers older than <see cref="TorBridgeFound"/> and <see cref="TorFoundNotChecked"/>.
     /// </summary>
     TorBridgeNotConfirmed,
 
@@ -70,14 +70,14 @@ public enum ElevatedWhy
     CouldNotCheckPc,
 
     /// <summary>
-    /// Tor is set up on this PC as a bridge, and the app did not pass on that the person saw the warning about it and chose to go ahead: the kind of <see cref="TorBridgeNotConfirmed"/> that says what was found,
-    /// so the app can ask again with the warning for a bridge (sgc-labs/sgc-shared#37). New at the end, like <see cref="CouldNotCheckPc"/>; an older app does not know the name and does not believe the result, as for any name off its list.
+    /// Tor is set up as a bridge and the app did not confirm the person saw the warning and chose to go ahead: the specific kind of <see cref="TorBridgeNotConfirmed"/>,
+    /// so the app can ask again with the bridge warning. Added at the end; an older app does not know the name and does not trust the result, as for any unknown name.
     /// </summary>
     TorBridgeFound,
 
     /// <summary>
     /// Tor is set up on this PC with settings that could not be read or fully checked (such as a torrc that includes others), and the app did not pass on that the person saw the warning about it and chose to go ahead:
-    /// the other kind of <see cref="TorBridgeNotConfirmed"/> (sgc-labs/sgc-shared#37). New at the end.
+    /// the other kind of <see cref="TorBridgeNotConfirmed"/>. New at the end.
     /// </summary>
     TorFoundNotChecked,
 
@@ -86,9 +86,8 @@ public enum ElevatedWhy
 }
 
 /// <summary>
-/// The plain sentences for <see cref="ElevatedWhy"/>, the short lines the progress window shows for them, and the names that go over the pipe. The app shows its own sentence for a name it knows,
-/// whatever text came with it, so the helper cannot make the app say something else. Every sentence says what happened to the PC (nothing)
-/// and, where the person can do something, what.
+/// Sentences, progress-window lines and pipe names for <see cref="ElevatedWhy"/>. The app shows its own sentence for a known name, whatever text came
+/// with it, so the helper cannot make the app say something else. Each sentence says the PC was not changed and, where possible, what the person can do.
 /// </summary>
 public static class ElevatedReasons
 {
@@ -124,7 +123,7 @@ public static class ElevatedReasons
             "Nothing was changed. Remove sharing, then set it up again."),
         (ElevatedWhy.CouldNotCheckPc, "could-not-check-pc", "Some programs on this PC could not be checked for Tor or other sharing, so nothing was changed. Restart the PC; if it happens again, save a record for troubleshooting from About.",
             "Nothing was changed. Restart the PC, then try again."),
-        // sgc-labs/sgc-shared#37: what happened, and no "Press Set up again": an app that asks again says so itself, and one that does not says what to do in its own words
+        // What happened, and no "Press Set up again": an app that asks again says so itself, and one that does not says what to do in its own words
         (ElevatedWhy.TorBridgeFound, "tor-bridge-found", "Tor was found on this PC after all, set up to give people whose internet is censored a private way into Tor, so nothing was changed.",
             "Nothing was changed. Tor was found on this PC after all."),
         (ElevatedWhy.TorFoundNotChecked, "tor-found-not-checked", "Tor was found on this PC after all, and its settings could not be read or fully checked, so nothing was changed.",
@@ -137,16 +136,16 @@ public static class ElevatedReasons
     public static IReadOnlyList<ElevatedWhy> All { get; } = [.. Table.Select(t => t.Why)];
 
     /// <summary>
-    /// The refusals that only installing the app again can fix (a file that comes with it is missing or changed). Their sentences name the button that goes with them,
-    /// "Open the download page", which <see cref="ElevatedLauncher"/> offers when the app gives it one (issue sgc-labs/Chappaai#250). In an app that has one the list refusal comes only from the
-    /// country-list button, which is shown only when lists could be had a moment before; the one case installing again does not mend is a Tor relay's lists going
-    /// away in between on a build that carries no lists of its own.
+    /// Refusals that only reinstalling fixes (a file shipped with the app is missing or changed). Their sentences name the
+    /// "Open the download page" button, which <see cref="ElevatedLauncher"/> offers when the app gives it one. In an app with that button,
+    /// the list refusal comes only from the country-list button, shown only when lists were available a moment before. The one case
+    /// reinstalling does not fix is a Tor relay's lists going away in between, on a build that ships no lists of its own.
     /// </summary>
     public static bool FixedByInstallingAgain(ElevatedWhy why) => why is ElevatedWhy.ProgramNotAsBuilt or ElevatedWhy.ListsMissing;
 
     /// <summary>
     /// The refusals for Tor found on this PC that the person was not shown a warning about and did not say yes to: the old one, which does not say what was found (<see cref="ElevatedWhy.TorBridgeNotConfirmed"/>, from older helpers),
-    /// and its two kinds (<see cref="ElevatedWhy.TorBridgeFound"/>, <see cref="ElevatedWhy.TorFoundNotChecked"/>). An app that asks again picks its warning by the kind, and for the old one looks again itself (sgc-labs/sgc-shared#37).
+    /// and its two kinds (<see cref="ElevatedWhy.TorBridgeFound"/>, <see cref="ElevatedWhy.TorFoundNotChecked"/>). An app that asks again picks its warning by the kind, and for the old one looks again itself.
     /// </summary>
     public static bool FoundTor(ElevatedWhy why) => why is ElevatedWhy.TorBridgeNotConfirmed or ElevatedWhy.TorBridgeFound or ElevatedWhy.TorFoundNotChecked;
 
@@ -159,7 +158,7 @@ public static class ElevatedReasons
 
     /// <summary>
     /// The line the progress window shows for a reason too long to be on show whole (<see cref="ElevatedProgressModel.MostWordsOnShow"/>), with the whole sentence behind Learn more:
-    /// that nothing was changed and, where the sentence gives one, what to do next (issue sgc-labs/PuddleJumper#17). Empty for <see cref="ElevatedWhy.None"/> and for a value that is not on the list.
+    /// that nothing was changed and, where the sentence gives one, what to do next. Empty for <see cref="ElevatedWhy.None"/> and for a value that is not on the list.
     /// </summary>
     public static string OnShow(ElevatedWhy why)
     {
@@ -191,10 +190,8 @@ public static class ElevatedReasons
 }
 
 /// <summary>
-/// A check refused to go ahead, for one of the reasons on the closed list. Thrown by the steps that only look (<see cref="ElevatedStep.Checks"/>);
-/// the runner passes the reason on and nothing else of the exception.
+/// A check refused to go ahead for a reason on the closed list. Thrown by the look-only steps (<see cref="ElevatedStep.Checks"/>); the runner passes on only the reason.
 /// </summary>
-/// <param name="why">The reason.</param>
 public sealed class ElevatedRefusal(ElevatedWhy why) : InvalidOperationException("A check refused to go ahead.")
 {
     /// <summary>The reason.</summary>

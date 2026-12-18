@@ -5,7 +5,7 @@ using Sgc.Core;
 
 namespace Sgc.Core.Tests;
 
-/// <summary>Issue sgc-labs/MALP#11: the one-time correction that matches the provider's count.</summary>
+/// <summary>The one-time correction that matches the provider's count.</summary>
 public sealed class UsageCorrectionTests : IDisposable
 {
     private readonly CultureInfo _before = CultureInfo.CurrentCulture;

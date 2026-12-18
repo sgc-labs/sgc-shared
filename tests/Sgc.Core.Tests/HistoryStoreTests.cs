@@ -9,7 +9,7 @@ namespace Sgc.Core.Tests;
 
 /// <summary>
 /// The history assertions of tests\Test-Chappaai.ps1: 'History', 'History: clients and relays
-/// (issue sgc-labs/Chappaai#68)', the uptime slot (issue sgc-labs/Chappaai#72) and the latency probes (issue sgc-labs/Chappaai#55).
+///', the uptime slot and the latency probes.
 /// </summary>
 public sealed class HistoryStoreTests : IDisposable
 {
@@ -391,7 +391,6 @@ public sealed class HistoryStoreTests : IDisposable
         Assert.True(File.Exists(other));
     }
 
-    // found by the port review (1 Dec 2026)
     [Fact]
     public void TheVersionIsComparedExactly()
     {
@@ -571,7 +570,7 @@ public sealed class HistoryStoreTests : IDisposable
     [InlineData("\"Infinity\"")]
     [InlineData("\"-Infinity\"")]
     [InlineData("-1")]
-    public void ABadFigureInTheFileCostsItsOwnRowNotTheHistory(string bad)      // sgc-labs/sgc-shared#150
+    public void ABadFigureInTheFileCostsItsOwnRowNotTheHistory(string bad)
     {
         long m = HistoryStore.UnixMinute(_t0.ToUniversalTime());
         Directory.CreateDirectory(_dir);

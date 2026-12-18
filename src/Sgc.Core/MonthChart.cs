@@ -14,22 +14,14 @@ using System.Globalization;
 
 namespace Sgc.Core;
 
-/// <summary>
-/// One bar of the 12-month chart: a period's bytes, as the allowance counts them.
-/// </summary>
-/// <param name="Start">The first day of the period.</param>
-/// <param name="End">The day after its last (the next period's first day).</param>
-/// <param name="Bytes">Bytes both ways over the period (to today, for the current one), with the correction when <paramref name="Corrected"/>.</param>
-/// <param name="HasData">True when any day of it was recorded, or a correction gives it a figure; false before the history began.</param>
-/// <param name="Partial">True for the period still running.</param>
-/// <param name="Label">The axis label: 'Nov', or '15 Nov' when periods start on another day than the 1st.</param>
-/// <param name="Tip">What hovering the bar says: 'November 2026: 123.45 GB', and the share of the allowance when one is set.</param>
-/// <param name="FirstDay">
-/// The first day recorded, when the history began after the period did (so the bar covers only
-/// part of it, and its tip says 'from 28 Oct'); null when the period was recorded from its start,
-/// or nothing of it was.
-/// </param>
-/// <param name="Corrected">True for the current period when the allowance's correction (issue sgc-labs/MALP#11) is in its figure.</param>
+/// <summary>One bar of the 12-month chart: a period's bytes both ways, as the allowance counts them. <paramref name="Partial"/> marks the period still running.</summary>
+/// <param name="End">The day after the period's last (the next period's first day).</param>
+/// <param name="Bytes">To today for the current period; includes the correction when <paramref name="Corrected"/>.</param>
+/// <param name="HasData">True when any day was recorded or a correction gives a figure; false before the history began.</param>
+/// <param name="Label">'Nov', or '15 Nov' when periods start on a day other than the 1st.</param>
+/// <param name="Tip">Hover text: 'November 2026: 123.45 GB', plus the share of the allowance when one is set.</param>
+/// <param name="FirstDay">The first recorded day when the history began part way through the period (the tip then says 'from 28 Oct'); otherwise null.</param>
+/// <param name="Corrected">True for the current period when the allowance's correction is in its figure.</param>
 public sealed record MonthBar(DateTime Start, DateTime End, double Bytes, bool HasData, bool Partial, string Label, string Tip, DateTime? FirstDay = null, bool Corrected = false)
 {
     /// <summary>True unless the history began part way through the period (<see cref="FirstDay"/>).</summary>
@@ -37,7 +29,7 @@ public sealed record MonthBar(DateTime Start, DateTime End, double Bytes, bool H
 }
 
 /// <summary>
-/// Issue sgc-labs/MALP#8: the data for the 12-month chart in History: the last 12 periods as bars, oldest
+/// The data for the 12-month chart in History: the last 12 periods as bars, oldest
 /// first, ending with the one running now; the allowance as a line when one is set; and a round
 /// ceiling for the scale (<see cref="Formats.NiceMax"/>, labelled with <see cref="Formats.FormatScale"/>).
 /// <para>
@@ -45,7 +37,7 @@ public sealed record MonthBar(DateTime Start, DateTime End, double Bytes, bool H
 /// month later, <see cref="Allowance.Period"/>), so each bar can be read against the line; without
 /// one they are calendar months. With the reset day on the 1st the two are the same. Bytes are
 /// counted as the allowance counts them (both ways; the service's own bytes left out unless
-/// counted), from whichever days are passed in, so a chart for one network (issue sgc-labs/MALP#9) takes
+/// counted), from whichever days are passed in, so a chart for one network takes
 /// that network's days. The scale is in GB.
 /// </para>
 /// <para>
@@ -54,7 +46,7 @@ public sealed record MonthBar(DateTime Start, DateTime End, double Bytes, bool H
 /// light month.
 /// </para>
 /// <para>
-/// A correction (issue sgc-labs/MALP#11) is in the current bar when it applies to the allowance
+/// A correction is in the current bar when it applies to the allowance
 /// (<see cref="UsageCorrection.AppliesTo(DateTime, string?, bool)"/>), and its tip says so: the
 /// bar is read against the allowance line, and the allowance's own figure is the corrected one,
 /// so the two must agree. It is the provider's figure for the period as a whole, so that bar is

@@ -17,9 +17,8 @@ using Microsoft.Win32;
 namespace Sgc.Shell;
 
 /// <summary>
-/// Tells the app when Windows' theme, high contrast or scaling may have changed while it runs, so the tray icons are drawn again.
-/// It calls back at once and once more a second later: the system's colours settle a moment after the message that says they
-/// changed.
+/// Reports possible changes to the Windows theme, high contrast or scaling so the tray icons can be redrawn.
+/// Calls back immediately and again a second later, because system colours settle after the change message.
 /// </summary>
 public sealed class LookWatcher : IDisposable
 {

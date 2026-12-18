@@ -15,9 +15,8 @@ using System.Globalization;
 namespace Sgc.Core;
 
 /// <summary>
-/// Formats and parses numbers the way Windows PowerShell 5.1 (.NET Framework) does, so the ported
-/// <c>-f</c> and <c>AppendFormat</c> calls of Chappaai.ps1 give the same text on .NET 11. No PowerShell
-/// function of its own: it stands in for the runtime underneath them.
+/// Formats and parses numbers as Windows PowerShell 5.1 (.NET Framework) does, so the ported
+/// <c>-f</c> and <c>AppendFormat</c> calls of Chappaai.ps1 print the same text on .NET 11.
 /// </summary>
 internal static class FrameworkNumber
 {

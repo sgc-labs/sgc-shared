@@ -7,8 +7,8 @@ using Sgc.Shell;
 namespace Sgc.Shell.Tests;
 
 /// <summary>
-/// How a tray app of the family starts and ends (issue #87), with no real window, tray or lock: one copy at a time, the window not shown when
-/// started at sign-in, closing to the tray (and saying so once, in the app's words), Close in the tray menu, and Windows logging off.
+/// Tray app start-up and shutdown with a fake window, tray and lock: single instance, hidden when started at sign-in,
+/// close to tray with a one-time note in the app's words, tray-menu Close, and Windows log-off.
 /// </summary>
 public sealed class AppShellTests
 {

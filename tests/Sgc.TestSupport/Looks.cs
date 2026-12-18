@@ -53,8 +53,8 @@ public static class Looks
     }
 
     /// <summary>
-    /// Lets everything the window has queued run, as it does in the app before a person sees it: the work queued at Loaded (where a control that waits for its
-    /// layout does its job), the drawing, and the idle work after it, then lays the window out again. Window.Show and UpdateLayout alone run none of it.
+    /// Runs the window's queued work as the app does before a person sees it: Loaded (where controls that wait for layout act),
+    /// Render, then ContextIdle, and lays the window out again. Window.Show and UpdateLayout alone run none of it.
     /// </summary>
     public static void Settle(Window window)
     {
@@ -71,8 +71,8 @@ public static class Looks
     }
 
     /// <summary>
-    /// What a screen reader walks, the UI Automation control view, from a window's own peer: every element that says it is a control, in order, whatever its parents say
-    /// (an element that is not a control is left out, and what is inside it is still found, as the control view does).
+    /// The UI Automation control view a screen reader walks, from the window's own peer: every control element, in order, whatever its parents say.
+    /// Elements that are not controls are left out, but their children are still found.
     /// </summary>
     public static List<System.Windows.Automation.Peers.AutomationPeer> ControlView(Window window)
     {
@@ -193,7 +193,7 @@ public static class Looks
 
     /// <summary>
     /// The size of the window's client area: its content's root, which the window lays out to the room inside Windows' frame. The window's own RenderSize
-    /// is the whole window, frame and all, so a picture of that size had a strip of backdrop at the right and the bottom (sgc-labs/sgc-shared#57).
+    /// is the whole window, frame and all, so a picture of that size had a strip of backdrop at the right and the bottom.
     /// </summary>
     public static Size ClientSize(Window window)
     {
@@ -419,13 +419,12 @@ public static class Looks
     }
 
     /// <summary>
-    /// Presses a key as the keyboard does, whole: the tunnelling half and the bubbling half of the key (the bubbling half is raised even when the tunnelling
-    /// half was handled, as WPF does, and then handled things are skipped), then, for Enter and Esc, what WPF does with a key nothing handled: the
-    /// control text goes to the window's access keys, which is how a default and a cancel button work (<see cref="Type"/>). It goes to what has the
-    /// keyboard, or would have it in a window Windows has not made the active one. True when the element that has the keyboard (or something above it) handled the key itself.
+    /// Presses a key whole into what has the keyboard, or would have it in an inactive window: the tunnelling then the bubbling half.
+    /// As in WPF, the bubbling half is raised even when the tunnelling half was handled, and handled things are then skipped.
+    /// If nothing handled Enter or Esc, its control text goes to the window's access keys, which is how default and cancel buttons work (<see cref="Type"/>).
+    /// Returns true when the focused element or something above it handled the key itself.
     /// </summary>
-    /// <param name="window">The window.</param>
-    /// <param name="key">The key (Enter, Escape or Space; other keys are only raised).</param>
+    /// <param name="key">Enter, Escape or Space; other keys are only raised.</param>
     public static bool Press(Window window, Key key)
     {
         DependencyObject target = KeyboardOwner(window);
@@ -476,9 +475,9 @@ public static class Looks
     public const char Esc = (char)27;
 
     /// <summary>
-    /// Shows the window as the app does (a dialog), types <paramref name="key"/> into it once it is drawn, and says whether that ended it: true when
-    /// the key ended it, false when it did nothing (the window is closed then, so a test never waits for a person). It does not wait for Windows to
-    /// make the window the active one, so it is the same on a busy desktop as on an empty one.
+    /// Shows the window as a dialog, as the app does, types <paramref name="key"/> once it is drawn, and returns true if that ended it.
+    /// Otherwise the window is closed anyway, so a test never waits for a person. It does not wait for Windows to activate the window,
+    /// so a busy desktop behaves like an empty one.
     /// </summary>
     public static bool DialogEndedByKey(Window window, char key)
     {

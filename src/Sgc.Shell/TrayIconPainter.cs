@@ -35,14 +35,13 @@ public static class TrayIconPainter
     internal const double DiscRadius = 4.4;
 
     private const double ShapeRadius = 3.1;
-    private const double RingWidth = 1.6;   // wide enough to read as one solid line at 16 pixels, not a thin grey blur (sgc-labs/PuddleJumper#103), in every look
+    private const double RingWidth = 1.6;   // wide enough to read as one solid line at 16 pixels, not a thin grey blur, in every look
     private const int Samples = 8;
 
     /// <summary>
-    /// The colour of the badge's mark for a level: the family's state colour (DESIGN_SYSTEM section 2.2) from the light set, as the badge is drawn on a white
-    /// disc whatever the taskbar's colour (sgc-labs/sgc-shared#49). These are the tokens <c>Brand.Good</c>, <c>Brand.Paused</c>, <c>Brand.Warning</c> and
-    /// <c>Brand.Problem</c> of <c>BrandLight.xaml</c>, written here because the tray is drawn without a window's resources; a test fails if they part.
-    /// Each is 3 to 1 or more on the white disc, Paused over 5 to 1 for a light taskbar, where the disc does not stand out (sgc-labs/PuddleJumper#103).
+    /// The badge colour for a level: the light-set state colour (DESIGN_SYSTEM section 2.2), as the badge always sits on a white disc.
+    /// Copies of <c>Brand.Good</c>, <c>Brand.Paused</c>, <c>Brand.Warning</c> and <c>Brand.Problem</c> in <c>BrandLight.xaml</c>, since the tray has no window resources; a test fails if they differ.
+    /// Each is at least 3:1 on white; Paused is over 5:1, as on a light taskbar the disc does not stand out.
     /// </summary>
     public static Color DotColour(SummaryLevel level) => level switch
     {
@@ -53,9 +52,8 @@ public static class TrayIconPainter
     };
 
     /// <summary>
-    /// The icon for a level and a look, as a frozen picture of <see cref="TrayLook.Size"/> pixels square. Each level has its own
-    /// shape as well as its own colour, so the states can be told apart without seeing colour: a filled circle for working, a
-    /// ring for paused, a triangle for a warning, a diamond for a problem.
+    /// The icon for a level and look, as a frozen bitmap <see cref="TrayLook.Size"/> pixels square. Each level has its own shape so states
+    /// read without colour: filled circle for working, ring for paused, triangle for warning, diamond for problem.
     /// </summary>
     public static BitmapSource Render(TrayMarkSet marks, SummaryLevel level, TrayLook look) => Picture(marks, level, look);
 
@@ -70,7 +68,7 @@ public static class TrayIconPainter
         TrayMarkLook set = look.HighContrast ? marks.HighContrast : look.LightTaskbar ? marks.Light : marks.Dark;
         float[] px = new float[size * size * 4];   // premultiplied red, green, blue, alpha, each 0 to 1
 
-        // Each pixel takes each map pixel in the share of it that the map pixel covers (sgc-shared#16). At a whole multiple of the map (16, 20, 24, 32, 48) that is one
+        // Each pixel takes each map pixel in the share of it that the map pixel covers. At a whole multiple of the map (16, 20, 24, 32, 48) that is one
         // map pixel whole, as nearest-neighbour gave; between (28 at 175%, 36 at 225%) every map column counts the same, where nearest-neighbour drew some twice
         // and some once, so the ring came out lumpy. The map pixels of one picture do not overlap, so their shares add up.
         TrayPixelMap map = set.MapFor(size);

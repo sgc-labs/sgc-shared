@@ -7,10 +7,9 @@ using Xunit;
 namespace Sgc.TestSupport;
 
 /// <summary>
-/// Issue sgc-labs/Chappaai#175: every app keeps its logos and icon in its own folder (assets\logo-chappaai, logo-malp, logo-pj), so splitting the repository per app (sgc-labs/Chappaai#80)
-/// takes each folder with its app and untangles nothing. The checks here keep it that way, and each app's tests (and the library's) run the ones
-/// that are theirs: a project may only name its own app's folder, every asset path an app owns that is written anywhere in the repository exists, and
-/// the shared library holds no app's mark.
+/// Keeps each app's logos and icon in its own folder (assets\logo-chappaai, logo-malp, logo-pj), so splitting the repository per app
+/// moves each folder with its app. A project names only its own app's folder, every asset path an app owns that appears in the repository
+/// exists, and the shared library holds no app's mark. Each app's tests, and the library's, run their own checks.
 /// </summary>
 public static partial class AssetOwnershipRules
 {
@@ -31,9 +30,9 @@ public static partial class AssetOwnershipRules
     private static partial Regex OldFolderName();
 
     /// <summary>
-    /// No project file (.csproj, .props, .targets) of this app names another app's assets, and no project file outside the app's own folders
-    /// (<paramref name="ownerFolders"/>, such as <c>src/Chappaai.App</c> and <c>tests/Chappaai.App.Tests</c>) names this app's, which is
-    /// <c>assets\logo-<paramref name="app"/></c>. Run by every app, the three together say what a check of the whole repository said.
+    /// Fails if a project file (.csproj, .props, .targets) in <paramref name="ownerFolders"/> (such as <c>src/Chappaai.App</c>, <c>tests/Chappaai.App.Tests</c>)
+    /// names another app's assets, or one outside them names this app's <c>assets\logo-<paramref name="app"/></c>.
+    /// Run by all three apps, this covers the whole repository.
     /// </summary>
     public static void AssertProjectsOnlyNameTheirOwnAppsAssets(string app, params string[] ownerFolders)
     {

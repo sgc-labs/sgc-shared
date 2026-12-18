@@ -13,9 +13,9 @@
 namespace Sgc.Core;
 
 /// <summary>
-/// The name of the app the library is running in. The library names no app: a sentence it shows that must say which app it is about is written with
-/// <see cref="Placeholder"/> where the name goes, and the app says its name once, when it starts (the elevated helper does the same), by setting <see cref="Name"/>.
-/// The same goes for the name of the Windows speed limit the app's proxy is held to (<see cref="SpeedLimitName"/>, sgc-labs/sgc-shared#85).
+/// The name of the app the library runs in. Library sentences use <see cref="Placeholder"/> where the name goes,
+/// and the app (and the elevated helper) sets <see cref="Name"/> once at start-up.
+/// <see cref="SpeedLimitName"/> works the same way for the Windows speed limit the app's proxy is held to.
 /// </summary>
 public static class AppIdentity
 {

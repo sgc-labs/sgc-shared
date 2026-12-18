@@ -79,8 +79,8 @@ public sealed class SetupScreensTests
     }
 
     /// <summary>
-    /// A screen reader hears each screen's state in the setup's own words. A hero with none says the level's words, which are about an app at work ("Not helping
-    /// right now" over a finished job's question), so no screen may be without one.
+    /// A screen without its own state would read the level's words, which describe an app at work
+    /// ("Not helping right now"), so every screen needs its own.
     /// </summary>
     [Fact]
     public void EveryScreenTellsAScreenReaderItsOwnState()
@@ -336,8 +336,8 @@ public sealed class SetupScreensTests
     }
 
     /// <summary>
-    /// A removal that was stopped (Cancel, or no to Windows' permission prompt) never says "nothing was changed": the app may have removed parts of itself
-    /// before it started the setup, and those stay removed. Every other job's cancel keeps its own page.
+    /// A stopped removal (Cancel, or no at Windows' permission prompt) never says "nothing was changed":
+    /// the app may have removed parts of itself before setup started. Other jobs keep their own cancel page.
     /// </summary>
     [Fact]
     public void ACancelledRemovalHasItsOwnPageNeverTheOneThatSaysNothingChanged()
@@ -354,7 +354,7 @@ public sealed class SetupScreensTests
 
     /// <summary>
     /// A job Windows refused its permission (1260, before any package ran) changed nothing and has its own page, a problem with its code in Learn more and
-    /// only Close (sgc-labs/PuddleJumper#151, #155). Any other code and a refusal once Windows began keep the failed pages; a no at the prompt (a cancel)
+    /// only Close. Any other code and a refusal once Windows began keep the failed pages; a no at the prompt (a cancel)
     /// keeps the stopped job's page.
     /// </summary>
     [Theory]
@@ -429,9 +429,8 @@ public sealed class SetupScreensTests
         Assert.Equal(closes, SetupFlow.PassiveCloses(cancelled, status, restartRequired));
 
     /// <summary>
-    /// Once Windows began changing the PC in an update or a repair, the app's own installer may have closed the app (sgc-labs/sgc-shared#72): a cancel or a
-    /// failure from then on has its own page, never the one that says nothing was changed, and offers to open the app again, as the primary button with Close
-    /// beside it, when its program is there to open.
+    /// Once Windows began an update or repair, the app's installer may have closed the app. A cancel or failure
+    /// then gets its own page, never "nothing was changed", with Open as primary and Close beside it when the program is there.
     /// </summary>
     [Fact]
     public void AnUpdateOrRepairStoppedOnceWindowsBeganChangingThePcHasItsOwnPageAndOpensTheApp()
@@ -469,8 +468,8 @@ public sealed class SetupScreensTests
     }
 
     /// <summary>
-    /// Before Windows began changing the PC (no to Windows' permission prompt, or Cancel while the files were made ready) nothing was closed and nothing was
-    /// changed: the pages that say so stand, with only Close, whether or not the program is there.
+    /// Before Windows began (no at the permission prompt, or Cancel while files were made ready) nothing was closed or changed,
+    /// so those pages stand, with only Close, even if the program is there.
     /// </summary>
     [Fact]
     public void BeforeWindowsBeganChangingThePcTheCancelledAndFailedPagesStand()
@@ -565,8 +564,8 @@ public sealed class SetupScreensTests
     }
 
     /// <summary>
-    /// The sample's pages after Windows began changing keep the voice (DESIGN_SYSTEM.md section 11): one statement, a line of eight words or fewer, and never
-    /// the claim that nothing was changed, which is no longer known to be true.
+    /// These pages follow the voice in DESIGN_SYSTEM.md section 11: one statement, a line of eight words or fewer.
+    /// They never say nothing was changed, since that is no longer known.
     /// </summary>
     [Fact]
     public void TheSamplePagesAfterWindowsBeganChangingKeepTheVoiceAndNeverSayNothingWasChanged()

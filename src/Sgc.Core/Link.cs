@@ -28,7 +28,6 @@ public enum LinkKind
     /// </summary>
     Wired,
 
-    /// <summary>Wi-Fi.</summary>
     WiFi,
 
     /// <summary>Mobile broadband (a SIM).</summary>
@@ -54,26 +53,21 @@ public enum WifiBand
     Band6,
 }
 
-/// <summary>
-/// What the WLAN API says about a Wi-Fi adapter's connection (WlanQueryInterface's current connection,
-/// and the access point's entry in WlanGetNetworkBssList).
-/// </summary>
-/// <param name="Connected">True when the adapter is connected to a network.</param>
-/// <param name="SignalQuality">Signal quality, 0 to 100 (Windows maps -100 dBm to 0 and -50 dBm or better to 100).</param>
-/// <param name="ReceiveKbps">The connection's receive rate in kilobits a second.</param>
-/// <param name="TransmitKbps">The connection's transmit rate in kilobits a second.</param>
+/// <summary>A Wi-Fi adapter's connection as the WLAN API reports it (WlanQueryInterface and WlanGetNetworkBssList).</summary>
+/// <param name="SignalQuality">0 to 100; Windows maps -100 dBm to 0 and -50 dBm or better to 100.</param>
+/// <param name="ReceiveKbps">Receive rate in kilobits a second.</param>
+/// <param name="TransmitKbps">Transmit rate in kilobits a second.</param>
 /// <param name="CenterFrequencyKHz">The access point's channel centre frequency in kHz; 0 when not found.</param>
 public sealed record WlanReading(bool Connected, int SignalQuality, long ReceiveKbps, long TransmitKbps, long CenterFrequencyKHz);
 
 /// <summary>
-/// The connection detail for the quality tooltip (issue sgc-labs/MALP#6): adapter kind, link speed, and for
-/// Wi-Fi the signal and band. Never on the widget; no SSID (it needs location consent) and no public IP.
+/// Connection detail for the quality tooltip, never the widget: adapter kind, link speed,
+/// and for Wi-Fi the signal and band. No SSID (it needs location consent) and no public IP.
 /// </summary>
-/// <param name="Kind">The adapter's kind.</param>
-/// <param name="ReceiveMbps">Link speed down in megabits a second; null when not known.</param>
-/// <param name="TransmitMbps">Link speed up in megabits a second; null when not known.</param>
-/// <param name="SignalPercent">Wi-Fi signal quality, 0 to 100; null when not Wi-Fi or not read.</param>
-/// <param name="Band">The Wi-Fi band; <see cref="WifiBand.Unknown"/> when not Wi-Fi or not read.</param>
+/// <param name="ReceiveMbps">Link speed down in Mbps; null when not known.</param>
+/// <param name="TransmitMbps">Link speed up in Mbps; null when not known.</param>
+/// <param name="SignalPercent">Wi-Fi signal quality, 0 to 100 (thresholds in <see cref="WeakBelow"/> and <see cref="StrongFrom"/>); null when not Wi-Fi or not read.</param>
+/// <param name="Band"><see cref="WifiBand.Unknown"/> when not Wi-Fi or not read.</param>
 public sealed record LinkInfo(LinkKind Kind, double? ReceiveMbps, double? TransmitMbps, int? SignalPercent, WifiBand Band = WifiBand.Unknown)
 {
     /// <summary>Below this signal quality (about -80 dBm) Wi-Fi is weak.</summary>
@@ -89,10 +83,9 @@ public sealed record LinkInfo(LinkKind Kind, double? ReceiveMbps, double? Transm
     public bool WeakSignal => Kind == LinkKind.WiFi && SignalPercent < WeakBelow;
 
     /// <summary>
-    /// Builds the detail from what Windows reports: the adapter's type, whether it is up, its speed in
-    /// bits a second (NetworkInterface.Speed; 0 or less when not known) and, for Wi-Fi, the WLAN
-    /// reading (null when it could not be read). The WLAN rates win over the adapter's speed. Wi-Fi
-    /// that the WLAN API says is not connected is <see cref="None"/>.
+    /// Builds the detail from the adapter's type, up state, speed in bits a second (NetworkInterface.Speed;
+    /// 0 or less when unknown) and, for Wi-Fi, the WLAN reading (null if unread). WLAN rates win over the
+    /// adapter speed; Wi-Fi the WLAN API reports as not connected is <see cref="None"/>.
     /// </summary>
     public static LinkInfo FromReadings(NetworkInterfaceType type, bool up, long speedBitsPerSecond, WlanReading? wlan)
     {
@@ -211,11 +204,9 @@ public interface ILinkReader
 }
 
 /// <summary>
-/// Watches the Wi-Fi band for the quiet notice folded into issue sgc-labs/MALP#6 from sgc-labs/MALP#5: the PC silently
-/// dropping from 5 or 6 GHz to 2.4 GHz while it stays on Wi-Fi. Leaving Wi-Fi (a cable, mobile, no
-/// connection) or a gap in the readings longer than <see cref="MostGap"/> (the PC asleep) forgets the
-/// band, so coming back on 2.4 GHz is not a drop. A Wi-Fi reading whose band could not be read is
-/// passed over. Give it a reading every minute or so.
+/// Spots the PC silently dropping from 5 or 6 GHz to 2.4 GHz while staying on Wi-Fi, for the quiet notice.
+/// Leaving Wi-Fi or a gap longer than <see cref="MostGap"/> (the PC asleep) forgets the band, so coming
+/// back on 2.4 GHz is not a drop. Skips readings with an unknown band. Feed it a reading every minute or so.
 /// </summary>
 public sealed class BandWatch
 {

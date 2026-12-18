@@ -4,7 +4,7 @@ using Microsoft.Win32;
 
 namespace Sgc.Core.Tests;
 
-/// <summary>What a removed app's own values in the signed-in accounts come to (issue sgc-labs/sgc-shared#122). Every key is below a fresh one of the test's own.</summary>
+/// <summary>What a removed app's own values in the signed-in accounts come to. Every key is below a fresh one of the test's own.</summary>
 public sealed class PersonalValuesTests : IDisposable
 {
     private const string Maker = @"Software\Maker", App = Maker + @"\App";

@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 SGC Labs contributors
 
-// Stands in for the managed helper in the launcher's tests: writes down what it was given
-// to the file named by its first argument, then ends with 37.
-//   - "wait": starts a program of its own first (itself, "sleep"), writes down what it was
-//     given, waits for <file>.stop to appear (2 minutes at most), writes <file>.done and ends.
-//     The program it started waits for <file>.child-stop (1 minute at most). The tests cannot
-//     end either of the two (that is the point), so they end them this way.
-//   - "pause": writes <file>.began first, waits 200 ms, then writes down what it was given, so
-//     that a helper ended part-way leaves the one file without the other.
-//   - "handle <n>": says which file, if any, handle n is in this process.
+// Test stand-in for the managed helper: records its arguments in the file named by its
+// first argument, then exits with 37.
+//   - "wait": starts a child (itself, "sleep"), records args, waits up to 2 min for
+//     <file>.stop, writes <file>.done and exits. The child waits up to 1 min for
+//     <file>.child-stop. Tests cannot kill either process by design, so they stop them this way.
+//   - "pause": writes <file>.began, waits 200 ms, then records args, so a helper killed
+//     part-way leaves one file without the other.
+//   - "handle <n>": reports which file, if any, handle n is in this process.
 package main
 
 import (

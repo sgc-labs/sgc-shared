@@ -1,23 +1,23 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 SGC Labs contributors
 
-// The elevated launcher (issue sgc-labs/Chappaai#183, docs/elevated-helper.md "The launcher"). An app starts
+// The elevated launcher (docs/elevated-helper.md "The launcher"). An app starts
 // this program with Windows' administrator prompt, under the helper's name
 // (X.Elevated.exe). It starts the app's managed helper, X.Elevated.Helper.exe beside it,
 // with the same arguments and a small environment of its own, waits, and ends with the
-// helper's exit code. It exists because Windows gives an elevated program the person's own
+// helper's exit code. It exists because Windows gives an elevated program the user's own
 // environment variables (HKCU\Environment), and .NET loads code and writes files they name
 // before any of the helper's own code runs.
 //
-// Nothing here reads the environment, the current folder, the PATH or any file but the
-// helper it starts. The only packages are syscall and unsafe. Go's runtime itself reads
+// It reads only the file of the helper it starts: not the environment, the current folder
+// or the PATH. The only packages are syscall and unsafe. Go's runtime itself reads
 // GODEBUG, GOGC, GOMEMLIMIT, GOMAXPROCS and GOTRACEBACK: none of them names a file or a
 // library, so they can only slow or stop this program. Go loads Windows' libraries from
 // System32 alone.
 //
-// Before it starts anything it sets the permission list Windows gives what it makes (sgc-labs/Chappaai#291,
-// protect): the helper, its threads and every program the helper starts are then out of
-// reach of the person's own programs, which could otherwise end them part-way, or end an
+// Before it starts anything it sets its token's default DACL
+// (protect): the helper, its threads and every program the helper starts are then out of
+// reach of the user's own programs, which could otherwise end them part-way, or end an
 // sc.exe the helper runs with an exit code of their choosing.
 package main
 
@@ -26,11 +26,9 @@ import (
 	"unsafe"
 )
 
-// cannotStart is what this program ends with when it could not start the helper or could not
-// wait for it, or could not set the permission list first. A helper ends with 0, 1 or 2
-// (ElevatedHost: 2 is its own refusal), so the two can be told apart. One case cannot: Go's
-// runtime ends a program it gives up on, such as one started with a GOMEMLIMIT it cannot
-// read, with 2 of its own.
+// Exit code when the helper could not be started or waited on, or protect failed.
+// The helper exits with 0, 1 or 2 (2 is ElevatedHost's refusal), so this one differs.
+// Exception: Go's runtime exits with its own 2 when it gives up, e.g. on an unreadable GOMEMLIMIT.
 const cannotStart = 3
 
 const (
@@ -75,10 +73,9 @@ var (
 	setTokenInformation    = advapi32.NewProc("SetTokenInformation")
 )
 
-// What the attribute list of start points at. UpdateProcThreadAttribute keeps the address
-// alone, where Go's collector does not see it, so it must be a variable of the package:
-// one of start's own could be freed, and used for something else, before CreateProcessW
-// reads it (the person's GOGC and GOMEMLIMIT decide when the collector runs).
+// Must be a package variable: UpdateProcThreadAttribute keeps only its address, which Go's
+// collector cannot see, so a local in start could be freed and reused before CreateProcessW
+// reads it. The user's GOGC and GOMEMLIMIT decide when the collector runs.
 var mitigationPolicy = mitigations
 
 type startupInfoEx struct {
@@ -101,7 +98,7 @@ func run() (code uint32) {
 	}
 	helperList, ok := protect()
 	if !ok {
-		return cannotStart // without the list a program of the person's could end what the helper starts
+		return cannotStart // without the DACL a program of the user's could end what the helper starts
 	}
 	helper, folder, ok := helperBeside(pathFrom(getModuleFileName, true))
 	windows, system := pathFrom(getSystemWindowsDirectory, false), pathFrom(getSystemDirectory, false)
@@ -126,7 +123,7 @@ func run() (code uint32) {
 // --additionalprobingpath and others) from the front of the helper's command line, before any of the
 // helper's code runs, and stops at the first word it does not know: a line that starts with --pipe
 // keeps them all away, so .NET and its settings can come from the helper's own folder only
-// (measured with the host's trace on the published helper, sgc-labs/PuddleJumper#130).
+// (measured with the host's trace on the published helper).
 func helperWords(rest []uint16) bool {
 	i := 0
 	for i < len(rest) && (rest[i] == ' ' || rest[i] == '\t') {
@@ -143,10 +140,10 @@ func helperWords(rest []uint16) bool {
 	return false
 }
 
-// The permission lists of protect, by who is in them: SYSTEM and Administrators everything,
-// the sign-in's own SID (in the person's unelevated programs too) the rights below, and the
+// The DACLs of protect, by who is in them: SYSTEM and Administrators everything,
+// the sign-in's own SID (in the user's unelevated programs too) the rights below, and the
 // owner only reading the list ("OW" takes away an owner's implicit right to change it, which
-// matters when the owner is the person, as in an unelevated test, or under the
+// matters when the owner is the user, as in an unelevated test, or under the
 // "object creator" owner policy). Authenticated Users are left out: query-limited
 // information alone is enough to read a process's command line.
 const (
@@ -159,11 +156,11 @@ const (
 	helperLogonRights = `0x101000`
 )
 
-// protect sets this program's token's default permission list, which Windows gives
+// protect sets this program's token's default DACL, which Windows gives
 // everything made from now on without a list of its own: this program's later threads, the
 // helper's threads, and every program the helper starts (sc.exe, netsh.exe), whose tokens are
 // copies of this one. It returns the helper's own list, for CreateProcessW. False when Windows
-// will not do either; nothing may then be started (sgc-labs/Chappaai#291).
+// will not do either; nothing may then be started.
 func protect() (helperList uintptr, ok bool) {
 	me, err := syscall.GetCurrentProcess()
 	if err != nil {
@@ -203,8 +200,8 @@ func protect() (helperList uintptr, ok bool) {
 	return helperList, true
 }
 
-// descriptor is Windows' security descriptor for an SDDL string, in memory Windows allocated
-// (LocalAlloc), out of the collector's reach. It is never freed: this program ends soon.
+// descriptor converts SDDL to a security descriptor in LocalAlloc memory, outside the
+// collector's reach. Never freed: the program ends soon.
 func descriptor(sddl string) (uintptr, bool) {
 	s, err := syscall.UTF16PtrFromString(sddl)
 	if err != nil {
@@ -217,9 +214,8 @@ func descriptor(sddl string) (uintptr, bool) {
 	return sd, true
 }
 
-// logonSID is the SID of the sign-in the token belongs to (S-1-5-5-x-y), as text: the first of
-// its groups Windows marks as the logon SID. Empty, and still ok, when it has none (SYSTEM
-// under Windows Installer's service).
+// logonSID returns the token's logon SID (S-1-5-5-x-y) as text: the first group marked as such.
+// Empty but ok when there is none (SYSTEM under Windows Installer's service).
 func logonSID(token syscall.Token) (string, bool) {
 	var n uint32
 	syscall.GetTokenInformation(token, syscall.TokenGroups, nil, 0, &n) // says how big; it always "fails"
@@ -297,10 +293,9 @@ func isExe(s string) bool {
 	return s[0] == '.' && s[1]|0x20 == 'e' && s[2]|0x20 == 'x' && s[3]|0x20 == 'e'
 }
 
-// environment is all the helper gets: what Windows itself says about where it is, a PATH
-// and temporary folder only administrators can change, and .NET's diagnostics (profiler,
-// debugger, the pipe other programs can ask it things over) off. In the order Windows
-// wants, by name.
+// The helper's whole environment: Windows' own locations, a PATH and temp folder only
+// administrators can change, and .NET diagnostics (profiler, debugger, diagnostic pipe) off.
+// Sorted by name, as Windows wants.
 func environment(windows, system string) []string {
 	temp := windows + `\SystemTemp`
 	return []string{
@@ -342,8 +337,8 @@ func commandLine(p uintptr) []uint16 {
 	return unsafe.Slice(first, n)
 }
 
-// arguments is a command line without the program at its front, exactly as it was written:
-// the program ends as Windows' own rule says, at its closing quote or the first white space.
+// arguments returns the command line after the program name, unchanged. The name ends by
+// Windows' rule: at its closing quote or the first white space.
 func arguments(line []uint16) []uint16 {
 	quoted := false
 	for i, c := range line {
@@ -356,13 +351,11 @@ func arguments(line []uint16) []uint16 {
 	return nil
 }
 
-// start runs the helper and waits for it. The helper outlives this program, which any program
-// of the person's can end: Windows gives the sign-in that right on an elevated program, and
-// this one does not take it away (a handle opened before would keep it). So nothing may depend
-// on this program once the helper runs: the helper finishes, or puts back as it does after a
-// closed pipe, and the app reads the result from the helper itself. The helper is made with its
-// own permission list (helperList), and its threads and what it starts get the token's default
-// one (protect).
+// start runs the helper and waits. The helper outlives this program, which the user's programs
+// can end (Windows grants the logon that right on elevated programs; removing it would not revoke
+// handles already open). So nothing depends on this program once the helper runs: the helper
+// finishes, or puts things back as after a closed pipe, and the app reads the result from it.
+// The helper gets helperList; its threads and children get the token default (protect).
 func start(helper string, command []uint16, folder string, vars []string, helperList uintptr) uint32 {
 	const count = 1
 	var size uintptr
@@ -394,9 +387,8 @@ func start(helper string, command []uint16, folder string, vars []string, helper
 	if r == 0 {
 		return cannotStart
 	}
-	// Windows' handles to the helper and its first thread carry every right. The thread's is never
-	// used; the process's is narrowed to what waiting and reading the exit code need, the original
-	// closed with it (even if Windows refuses the copy), so this program holds nothing more.
+	// Both handles carry every right. The thread's is unused; the process's is narrowed to what
+	// waiting and reading the exit code need, and the original is closed even if the copy fails.
 	syscall.CloseHandle(child.Thread)
 	me, _ := syscall.GetCurrentProcess()
 	var helperHandle syscall.Handle

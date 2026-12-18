@@ -18,11 +18,10 @@ using System.Windows.Input;
 namespace Sgc.Shell;
 
 /// <summary>
-/// What a window under a question (or under a window that is shown over it and waited for) does while it is up (issue sgc-labs/Chappaai#311). Windows disables the owner of a dialog, but UI Automation (a screen reader, a
-/// voice control) still reports the owner's buttons as enabled and presses them: Settings' Cancel pressed under its own question closed Settings, the question was left without a window under it, and the
-/// main window then never opened Settings again. So the owner's content is switched off in WPF too, for as long as the question is up: nothing in it is enabled, so nothing can be invoked, and a screen reader
-/// is told so. The window can also be asked whether it is under a question (<see cref="IsHeld"/>), so that it does not close beneath it. It is not only the owner: Windows switches off every window of a
-/// program under a dialog, so every window that is open under the question is held with it (issue sgc-labs/Chappaai#325).
+/// Switches off the WPF content of every open app window while a question (or another window shown over it and waited for) is up.
+/// Windows disables those windows, but UI Automation (screen readers, voice control) still reports their buttons as enabled
+/// and can press them, e.g. Settings' Cancel closing Settings under its own question. With the content disabled, nothing can
+/// be invoked and screen readers are told so. A window can check <see cref="IsHeld"/> so it does not close beneath a question.
 /// </summary>
 public static class ModalOwner
 {
@@ -42,14 +41,13 @@ public static class ModalOwner
     public static bool IsHeld(Window? window) => window is not null && Held.TryGetValue(window, out State? state) && state.Holds > 0;
 
     /// <summary>
-    /// Switches the content of <paramref name="owner"/>, and of every other window of the app that is open under the same question, off until the returned object is disposed, which puts all of it back as it
-    /// was (and the keyboard where it was in the owner, when that is still somewhere it can be). Windows disables every window of a program under a dialog, not only its owner, and a screen reader reaches all of them:
-    /// with Settings open and About shown over the main window, Settings' Cancel would otherwise close Settings under About. So the windows held are the owner's whole family (the window at the top of its
-    /// owners, every window shown under that one, and any other visible window of the application), not only the owner. The window about to be shown is not visible yet, so it is never held.
-    /// Nothing happens for no owner. Holds nest, each window counting its own: a window comes back when the last hold on it is disposed, in whatever order they are. If putting one window back fails (a handler
-    /// of its own throws), every other is still put back before the first failure is passed on; if a hold fails part-way, the ones already taken are undone.
+    /// Switches off the content of <paramref name="owner"/> and its whole family until the result is disposed, then puts it back,
+    /// with keyboard focus back in the owner where it still can be. The family is the top owner, every window shown under it, and any
+    /// other visible app window, because Windows disables them all and a screen reader reaches them all. The window about to be shown
+    /// is not visible yet, so it is never held. A null owner does nothing. Holds nest per window: a window comes back when its last
+    /// hold is disposed, in any order. If putting one window back throws, the others are still put back before the first error is
+    /// rethrown; if a hold fails part-way, the windows already held are released.
     /// </summary>
-    /// <param name="owner">The window under the question, or null.</param>
     public static IDisposable Hold(Window? owner)
     {
         if (owner is null) { return Nothing.Instance; }
@@ -138,8 +136,8 @@ public static class ModalOwner
             }
             finally
             {
-                // The keyboard goes back only in the window the question was asked from: a control's Focus() brings its window forward, so doing it for the others would make the main window (and a
-                // screen reader) take the front for a moment on every close. Another window keeps its own focus in itself, and gets the keyboard when it is next brought forward.
+                // Only the window the question came from gets the keyboard back: Focus() brings its window forward, which would flash
+                // the main window (and a screen reader) to the front on every close. Other windows keep their focus until next brought forward.
                 if (restore && focus is UIElement { IsVisible: true, IsEnabled: true } element && window.IsVisible)
                 {
                     if (window.IsActive) { _ = element.Focus(); } else { FocusManager.SetFocusedElement(window, element); }

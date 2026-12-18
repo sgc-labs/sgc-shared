@@ -13,7 +13,7 @@ using Sgc.TestSupport;
 
 namespace Sgc.Shell.Tests.Design;
 
-/// <summary>When the breath runs and how often it draws (sgc-labs/Chappaai#258).</summary>
+/// <summary>When the breath runs and how often it draws.</summary>
 public sealed class BrandMotionTests
 {
     private static (Window Window, Border Halo, ScaleTransform Scale) Shown()
@@ -150,7 +150,7 @@ public sealed class BrandMotionTests
         finally { window.Close(); }
     });
 
-    // ---- the session locked or disconnected, through Windows' real subscription (sgc-labs/Chappaai#272) ----
+    // ---- the session locked or disconnected, through Windows' real subscription ----
     // These reach into Microsoft.Win32.SystemEvents' private members (s_handlers, s_onSessionSwitchEvent, RaiseEvent(object, object[]) and SystemEventInvokeInfo._delegate)
     // as they are in the Microsoft.WindowsDesktop.App 10.0 shared framework. A later version that renames them makes these throw, not pass.
 
@@ -223,7 +223,7 @@ public sealed class BrandMotionTests
     [Fact]
     public void AnAppsOwnMotionIsToldWhenItCanBeSeenAndWhenItCannotByTheSameRulesAsTheBreath() => Sta.Run(() =>
     {
-        // DESIGN_SYSTEM section 9, sgc-labs/sgc-shared#49: the About window's moving mark stops when the PC is locked, disconnected or the window minimised
+        // DESIGN_SYSTEM section 9: the About window's moving mark stops when the PC is locked, disconnected or the window minimised
         (Window window, Border halo, ScaleTransform _) = Shown();
         int told = 0;
         IDisposable watch = BrandMotion.WatchSeen(window, () => told++);
@@ -415,13 +415,13 @@ public sealed class BrandMotionTests
         {
             BrandMotion.WatchSessionAgain();
             Assert.IsType<System.Windows.Threading.DispatcherSynchronizationContext>(SynchronizationContext.Current);   // and is left as it was
-            // SystemEvents' hidden window, which Windows sends the session messages to, is on a thread of its own (the WindowsDesktop.App 10.0 SystemEvents makes one
-            // even for an STA subscriber), not on a window's thread
+            // SystemEvents' hidden window gets the session messages on its own thread, not a window's thread.
+            // WindowsDesktop.App 10.0 makes that thread even for an STA subscriber.
             Thread events = Assert.IsType<Thread>(typeof(SystemEvents).GetField("s_windowThread", BindingFlags.NonPublic | BindingFlags.Static)!.GetValue(null));
             Assert.True(events.IsAlive);
             Assert.NotSame(Thread.CurrentThread, events);
-            // and the breath's handler was subscribed with no window's context (SystemEvents then keeps a plain one, which calls the handler where it is), so it runs
-            // there rather than being sent to the subscriber's thread, which may have ended
+            // The breath's handler was subscribed with no window's context, so SystemEvents keeps a plain one
+            // and runs the handler on its own thread, not the subscriber's thread, which may have ended.
             object handlers = typeof(SystemEvents).GetField("s_handlers", BindingFlags.NonPublic | BindingFlags.Static)!.GetValue(null)!;
             object info = Assert.Single(((System.Collections.IList)((System.Collections.IDictionary)handlers)[SessionSwitchKey()]!).Cast<object>(),
                 i => i.GetType().GetField("_delegate", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(i) is Delegate d && d.Method.DeclaringType == typeof(BrandMotion));

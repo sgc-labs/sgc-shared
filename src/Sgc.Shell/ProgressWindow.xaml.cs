@@ -18,14 +18,15 @@ using Sgc.Shell.Design;
 namespace Sgc.Shell;
 
 /// <summary>
-/// The progress window every app shows while its elevated helper works (issue sgc-labs/PuddleJumper#24): the step in one sentence and a hairline bar, no buttons until
-/// the run ends, then the state's emblem (done, or did not finish) with one statement, the reason (a long one as a short line, the whole of it behind a closed "Learn more") and a Close button. The end is always told to a screen reader. It shows what an
-/// <see cref="ElevatedProgressModel"/> says; the app feeds the model from <see cref="ElevatedLauncher"/>. It wears the family's look: the app's own
-/// when the application holds it, else one of its own (the colours Windows asks for now), so every app that shows it gets the same window.
+/// Progress window shown while an app's elevated helper runs: the current step and a thin bar, with no buttons until the run ends.
+/// At the end it shows a done or not-finished emblem with one statement, the reason (shortened, full text behind "Learn more")
+/// and a Close button. The end is always announced to screen readers.
+/// It displays an <see cref="ElevatedProgressModel"/>, which the app feeds from <see cref="ElevatedLauncher"/>.
+/// It uses the app's look if the application has one, else its own in the current Windows colours.
 /// </summary>
 public partial class ProgressWindow : Window
 {
-    /// <summary>The window's title once the run has done everything: what a screen reader says about the window then (issue sgc-labs/Chappaai#194).</summary>
+    /// <summary>The window's title once the run has done everything: what a screen reader says about the window then.</summary>
     public const string DoneTitle = "Done";
 
     /// <summary>The window's title once the run ended without finishing.</summary>
@@ -67,12 +68,10 @@ public partial class ProgressWindow : Window
     }
 
     /// <summary>
-    /// The run ended (call on the window's thread): the bar fills on done, the reason shows on failure, and Close appears. When the refusal has a
-    /// fix, its button appears too and takes the keyboard; pressing it closes this window and calls <paramref name="onFix"/>.
+    /// Shows the end of the run; call on the window's thread. The bar fills on success, the reason shows on failure, and Close appears.
+    /// On failure with both <paramref name="fix"/> and <paramref name="onFix"/>, a fix button appears and takes the keyboard;
+    /// pressing it closes this window and calls <paramref name="onFix"/>.
     /// </summary>
-    /// <param name="result">What the run came to.</param>
-    /// <param name="fix">The button that fixes a refusal, or null.</param>
-    /// <param name="onFix">What to do when the button is pressed; without it no button is shown.</param>
     public void End(ElevatedResult result, ElevatedFix? fix = null, Action<ElevatedFix>? onFix = null)
     {
         _model.End(result);
@@ -160,8 +159,8 @@ public partial class ProgressWindow : Window
     }
 
     /// <summary>
-    /// While true, the window refuses to close (Alt+F4, the title bar's Close): it is showing a run that has not ended, and closing it would lose the one place that says how
-    /// it ends. <see cref="ElevatedFlow"/> sets it for the length of a run; a window made on its own (a picture, a test) closes as any window does.
+    /// While true, the window refuses to close (Alt+F4, title bar Close) until the run ends, since it is the only place that shows the outcome.
+    /// <see cref="ElevatedFlow"/> sets it for a run; a standalone window (a picture, a test) closes normally.
     /// </summary>
     internal bool HeldOpen { get; set; }
 

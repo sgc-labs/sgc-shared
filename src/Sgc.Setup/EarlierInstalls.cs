@@ -27,8 +27,7 @@ public static class EarlierInstalls
     /// <param name="upgradeCodes">The earlier installers' upgrade codes, in braces.</param>
     public static bool AnyOnThisPc(IEnumerable<string> upgradeCodes) => Any(upgradeCodes, Installed);
 
-    /// <summary><see cref="AnyOnThisPc"/> with Windows Installer's answer for one code given (a test gives its own).</summary>
-    /// <param name="upgradeCodes">The upgrade codes.</param>
+    /// <summary><see cref="AnyOnThisPc"/> with the per-code lookup passed in, so a test can supply its own.</summary>
     /// <param name="installed">Whether a product with the code is installed; null when Windows Installer could not say.</param>
     public static bool Any(IEnumerable<string> upgradeCodes, Func<string, bool?> installed)
     {

@@ -36,14 +36,13 @@ public static class ElevatedHost
     /// <summary>How long the app has to send its request once connected, and to take each message the helper sends: an app that does neither must not keep an elevated process waiting.</summary>
     public static readonly TimeSpan TalkWithin = TimeSpan.FromSeconds(30);
 
-    /// <summary>Runs the helper's one operation over the pipe.</summary>
-    /// <param name="pipeName">The pipe the app made (from <see cref="ElevatedPipe.NewName"/>).</param>
-    /// <param name="operations">The operations this helper does, by name: its allowlist.</param>
-    /// <param name="expectedOp">The operation it was started for (on its command line); a request for any other is refused.</param>
+    /// <summary>Runs the helper's one operation over the pipe. <paramref name="cancel"/> is cancelled when the helper is told to stop.</summary>
+    /// <param name="pipeName">From <see cref="ElevatedPipe.NewName"/>.</param>
+    /// <param name="operations">The allowlist of operations, by name.</param>
+    /// <param name="expectedOp">The operation named on the command line; a request for any other is refused.</param>
     /// <param name="rule">Who may have made the pipe, and the one account a request may name.</param>
-    /// <param name="cancel">Cancelled when the helper is told to stop.</param>
-    /// <param name="log">The support log: what the helper did and why it did nothing, in the log's closed vocabulary (see <see cref="ISupportLog"/>); none when left out.</param>
-    /// <param name="busy">True when another helper holds the one-at-a-time lock (<see cref="HelperLock"/>): the request is read and answered with the reason <see cref="ElevatedWhy.Busy"/>, and nothing is done.</param>
+    /// <param name="log">The support log: what the helper did or why it did nothing, in the closed vocabulary of <see cref="ISupportLog"/>; optional.</param>
+    /// <param name="busy">True when another helper holds the one-at-a-time <see cref="HelperLock"/>: the request is read and answered with <see cref="ElevatedWhy.Busy"/>, and nothing is done.</param>
     public static Task<int> RunAsync(string pipeName, IReadOnlyDictionary<string, IElevatedOperation> operations, string expectedOp, IElevatedPeerRule rule, CancellationToken cancel, ISupportLog? log = null, bool busy = false) =>
         RunAsync(pipeName, operations, expectedOp, rule, TalkWithin, cancel, log, busy);
 
@@ -114,27 +113,22 @@ public static class ElevatedHost
         return result.Done ? Worked : Failed;
     }
 
-    /// <summary>
-    /// A request that names an account (<c>userSid</c>) names the one the app runs as and nothing else: the account is not taken on trust
-    /// from the pipe, so a request cannot give the permissions it sets up to anyone but the person who started the helper.
-    /// </summary>
+    /// <summary>A request's <c>userSid</c>, if any, must be the app's own account. The pipe is not trusted to name one, so a request
+    /// cannot grant its permissions to anyone but the user who started the helper.</summary>
     private static bool NamesOnlyTheApp(ElevatedRequest request, IElevatedPeerRule rule) =>
         !request.Args.TryGetValue("userSid", out System.Text.Json.JsonElement named)
         || (named.ValueKind == System.Text.Json.JsonValueKind.String && string.Equals(named.GetString(), rule.UserSid, StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>
-    /// The helper's command line: exactly <c>--pipe &lt;name&gt; --op &lt;operation&gt;</c>, in that order, nothing else (everything else
-    /// goes over the pipe). The name must be a pipe name <see cref="ElevatedPipe.NewName"/> makes; the operation a lowercase name.
-    /// </summary>
+    /// <summary>Parses exactly <c>--pipe &lt;name&gt; --op &lt;operation&gt;</c>, in that order; everything else goes over the pipe.
+    /// The name must come from <see cref="ElevatedPipe.NewName"/>; the operation must be lowercase.</summary>
     public static bool TryParseArgs(string[] args, out string pipeName, out string operation) =>
         TryParseArgs(args, out pipeName, out operation, out bool keepSupportLog) && keepSupportLog;
 
     /// <summary>
-    /// The helper's command line (issue sgc-labs/Chappaai#202): <c>--pipe &lt;name&gt; --op &lt;operation&gt;</c> and, only when the app says the helper may not write its
-    /// support log, <c>--support-log off</c> after them (<see cref="SupportLogOption.Name"/>). It is an option and never a path: no other
-    /// word follows <c>--support-log</c>, and no other argument is accepted.
+    /// Parses <c>--pipe &lt;name&gt; --op &lt;operation&gt;</c>, followed by <c>--support-log off</c> (<see cref="SupportLogOption.Name"/>) only
+    /// when the app forbids the helper's support log. The option never takes a path, and no other argument is accepted.
     /// </summary>
-    /// <param name="keepSupportLog">False when the command line says <c>--support-log off</c>; true otherwise.</param>
+    /// <param name="keepSupportLog">False when <c>--support-log off</c> is given.</param>
     public static bool TryParseArgs(string[] args, out string pipeName, out string operation, out bool keepSupportLog)
     {
         keepSupportLog = true;

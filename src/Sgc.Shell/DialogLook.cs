@@ -17,17 +17,16 @@ using System.Windows.Controls;
 namespace Sgc.Shell;
 
 /// <summary>
-/// What the two small dialogs (a notice and the questions) share to wear the family's look (issue sgc-labs/PuddleJumper#24): the title bar in the brand's surface,
-/// kept right when Windows' high contrast is switched on or off while the dialog is open, and the text styles the code-built lines use.
+/// Shared look for the notice and question dialogs: a title bar in the brand's surface that stays right
+/// when high contrast changes while open, and the text styles for lines built in code.
 /// </summary>
 public static class DialogLook
 {
     /// <summary>
-    /// Colours the dialog's title bar now and again whenever high contrast changes while it is open (the subscription ends when the dialog closes).
+    /// Colours the title bar now and again on each high contrast change, until the dialog closes.
     /// </summary>
-    /// <param name="window">The dialog.</param>
-    /// <param name="hideTitle">True when the dialog has a band that says the name.</param>
-    /// <param name="refresh">What else to draw again then, if anything (the band's mark, whose rim follows high contrast).</param>
+    /// <param name="hideTitle">True when the dialog has a band that shows the name.</param>
+    /// <param name="refresh">Optional extra redraw, such as the band's mark, whose rim follows high contrast.</param>
     public static void Follow(Window window, bool hideTitle, Action? refresh = null)
     {
         ArgumentNullException.ThrowIfNull(window);
@@ -45,11 +44,10 @@ public static class DialogLook
         window.Closed += (_, _) => SystemParameters.StaticPropertyChanged -= look;
     }
 
-    /// <summary>A line of text in one of the family's text styles (the dialog's lines are built from the words the app gives, such as a <see cref="ConfirmCopy"/>).</summary>
-    /// <param name="owner">The element whose resources hold the styles.</param>
-    /// <param name="style">The key of the text style, such as <c>Brand.Style.Text.Body</c>.</param>
-    /// <param name="text">The words.</param>
-    /// <param name="top">The space above it.</param>
+    /// <summary>
+    /// A line of app-supplied text, such as from a <see cref="ConfirmCopy"/>, in a family text style
+    /// (e.g. <c>Brand.Style.Text.Body</c>) looked up in <paramref name="owner"/>'s resources, with <paramref name="top"/> space above.
+    /// </summary>
     public static TextBlock Line(FrameworkElement owner, string style, string text, double top)
     {
         ArgumentNullException.ThrowIfNull(owner);

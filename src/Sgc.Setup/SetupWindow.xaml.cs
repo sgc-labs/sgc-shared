@@ -199,10 +199,9 @@ public sealed partial class SetupWindow : Window
     }
 
     /// <summary>
-    /// While something a button asked for is being opened, the buttons wait: they are off, so a second press asks for nothing twice, and the window still
-    /// answers (it moves, redraws and closes). Once they are back, the keyboard is on the primary button, as the pressed one may have been taken away.
+    /// Turns the buttons off while something a button asked for opens, so a second press asks for nothing twice; the window still moves, redraws
+    /// and closes. Afterwards the keyboard goes to the primary button, since the pressed one may have been taken away.
     /// </summary>
-    /// <param name="waiting">True while it is being opened.</param>
     public void Waiting(bool waiting)
     {
         APrimary.IsEnabled = ASecondary.IsEnabled = ADanger.IsEnabled = !waiting;

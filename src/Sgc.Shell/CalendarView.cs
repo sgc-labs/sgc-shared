@@ -24,7 +24,7 @@ using Sgc.Core;
 namespace Sgc.Shell;
 
 /// <summary>
-/// The calendar in History (issue sgc-labs/MALP#4): one month at a time, each day shaded by how much the PC used and marked with a small triangle
+/// The calendar in History: one month at a time, each day shaded by how much the PC used and marked with a small triangle
 /// when it had an outage, a legend underneath, and buttons for the month before and after. The shade is also a bar rising from the foot of
 /// the day, so the amount never rests on colour alone, and in a high contrast theme only the bar and Windows' own colours are used.
 /// Every day is a button a screen reader names ('3 November, 4.20 gigabytes, 1 outage') and says more about on hover (the tooltip), and the
@@ -229,7 +229,7 @@ public sealed class CalendarView : UserControl
     {
         if (_month is not CalendarMonth m) { return; }
         HistoryPalette p = Palette();
-        // a new month is announced (WPF raises no live-region change by itself, sgc-shared#21); the first month shown, and the same month shown
+        // a new month is announced (WPF raises no live-region change by itself); the first month shown, and the same month shown
         // again, are not: the person did not change them
         bool newMonth = _title.Text.Length > 0 && !string.Equals(_title.Text, m.Title, StringComparison.Ordinal);
         _title.Text = m.Title;

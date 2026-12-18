@@ -8,10 +8,9 @@ using Sgc.TestSupport;
 namespace Sgc.Shell.Tests.Design;
 
 /// <summary>
-/// The shared look's spacing is on the 4 px grid and its text on the type scale (DESIGN_SYSTEM sections 3 and 4, sgc-labs/sgc-shared#49). A space between
-/// or around things is a multiple of 4. A control's own inner geometry (where a switch's knob sits in its track, how far a ring is inset in its disc, a
-/// focus ring drawn outside its control, a 2 px optical nudge that lines text up with a glyph) is not spacing: each one is listed here with the reason.
-/// Every size of text comes from a type token.
+/// Spacing in the shared look is on the 4 px grid, and every text size comes from a type token (DESIGN_SYSTEM sections 3 and 4).
+/// A control's inner geometry (knob in its track, ring inset in its disc, focus ring outside its control, 2 px optical nudge to a glyph)
+/// is not spacing; each case is listed with its reason.
 /// </summary>
 public sealed partial class GridAndScaleTests
 {

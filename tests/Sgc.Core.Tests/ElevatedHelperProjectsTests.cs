@@ -5,10 +5,10 @@ using System.Xml.Linq;
 namespace Sgc.Core.Tests;
 
 /// <summary>
-/// Every app's elevated helper is built the same way (docs/elevated-helper.md): a project that imports the shared props, and a Program.cs whose
-/// Main is the shared one with the app's allowlist and nothing else. What is the library's is checked here: the shared props and the manifest. What is
-/// each app's (that its helper imports the props and has nothing of its own, that its Program.cs is the call and an allowlist, that the solution and its
-/// tests build it) is <c>ElevatedHelperProject</c> in Sgc.TestSupport, which each app's tests run on its own helper.
+/// Checks the library's part of the elevated helper pattern (docs/elevated-helper.md): the shared props and the manifest.
+/// Each app's helper project only imports the props, and its Program.cs only calls the shared Main with the app's allowlist.
+/// Those per-app checks, and that the solution and tests build the helper, are <c>ElevatedHelperProject</c>
+/// in Sgc.TestSupport, which each app's tests run on its own helper.
 /// </summary>
 public sealed class ElevatedHelperProjectsTests
 {

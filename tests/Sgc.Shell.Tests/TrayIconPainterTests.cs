@@ -7,7 +7,7 @@ using Sgc.TestSupport;
 
 namespace Sgc.Shell.Tests;
 
-/// <summary>How the tray painter scales a mark's map to the size Windows asks for (sgc-shared#16).</summary>
+/// <summary>How the tray painter scales a mark's map to the size Windows asks for.</summary>
 public sealed class TrayIconPainterTests
 {
     private const int MapSize = 24;

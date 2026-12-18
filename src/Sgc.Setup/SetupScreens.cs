@@ -175,27 +175,12 @@ public static class SetupScreens
     }
 
     /// <summary>The screen for a step.</summary>
-    /// <param name="step">Where the run is.</param>
-    /// <param name="job">What the run does.</param>
     /// <param name="refusal">Why it will not run, for <see cref="SetupStep.Refused"/>.</param>
-    /// <param name="words">The app's words.</param>
     /// <param name="errorCode">The error's number, for <see cref="SetupStep.Failed"/>.</param>
-    /// <param name="begun">
-    /// Whether Windows began changing the PC (a package began to run) before the run was cancelled or failed. Once it has, an update's or a repair's own
-    /// installer may have closed the app, so their pages are <see cref="SetupWords.CancelledMidJob"/> and <see cref="SetupWords.FailedMidJob"/>.
-    /// </param>
-    /// <param name="programThere">
-    /// Whether the app's program is there to open, for those pages and for a stopped or failed removal's: with it they offer Open as the primary button, Close beside it.
-    /// Without it a removal's page has only Close, and <see cref="SetupWords.RemoveStoppedWithoutApp"/> in place of its line, which asks for the app to be opened.
-    /// </param>
-    /// <param name="installFolder">
-    /// The folder the app is in, for <see cref="SetupStep.Done"/> after an install, an update or a repair: the page says it first among its facts, in
-    /// <see cref="SetupWords.InstalledIn"/> (sgc-labs/PuddleJumper#160). Empty says nothing; nothing is said after a removal.
-    /// </param>
-    /// <param name="restartRequired">
-    /// Whether Windows must restart the PC to finish a <see cref="SetupStep.Done"/> job: its page is then <see cref="SetupWords.RestartNeeded"/>, at the waiting
-    /// level, with only Close (some of the app's files change only with the restart, so the app is not offered).
-    /// </param>
+    /// <param name="begun">Whether a package began to run before the run was cancelled or failed. An update's or repair's installer may then have closed the app, so their pages are <see cref="SetupWords.CancelledMidJob"/> and <see cref="SetupWords.FailedMidJob"/>.</param>
+    /// <param name="programThere">Whether the app's program is there to open, for those pages and a stopped or failed removal's. If so they offer Open as primary with Close beside it; if not, a removal's page has only Close and <see cref="SetupWords.RemoveStoppedWithoutApp"/> replaces its line, which asks for the app to be opened.</param>
+    /// <param name="installFolder">The app's folder, said first among the facts on the <see cref="SetupStep.Done"/> page after an install, update or repair, in <see cref="SetupWords.InstalledIn"/>. Empty says nothing; a removal never says it.</param>
+    /// <param name="restartRequired">Whether Windows must restart the PC to finish a <see cref="SetupStep.Done"/> job. The page is then <see cref="SetupWords.RestartNeeded"/> at the waiting level with only Close, since some of the app's files change only on restart.</param>
     public static SetupScreen For(SetupStep step, SetupJob job, SetupRefusal refusal, SetupWords words, int errorCode = 0, bool begun = false, bool programThere = false,
         string installFolder = "", bool restartRequired = false)
     {
@@ -204,8 +189,7 @@ public static class SetupScreens
         {
             return new(step, job, SummaryLevel.Paused, words.RestartNeeded[job], false, SetupButton.Close, SetupButton.None, SetupButton.None, RestartStatus);
         }
-        // an update or a repair stopped once Windows began changing the PC: the app may have been closed, so the page says so and opens it again when it can
-        // (sgc-labs/sgc-shared#72); an install closes no app of its own, and a removal leaves none to open
+        // an update or a repair stopped once Windows began changing the PC: the app may have been closed, so the page says so and opens it again when it can; an install closes no app of its own, and a removal leaves none to open
         if (begun && step is (SetupStep.Cancelled or SetupStep.Failed) && job is (SetupJob.Update or SetupJob.Repair))
         {
             bool failed = step == SetupStep.Failed;
@@ -241,7 +225,7 @@ public static class SetupScreens
             // an app is opened after an install, an update or a repair; nothing is left to open after a removal
             SetupStep.Done => new(step, job, SummaryLevel.Good, DonePage(job, words, installFolder), false, job == SetupJob.Remove ? SetupButton.Close : SetupButton.Open,
                 job == SetupJob.Remove ? SetupButton.None : SetupButton.Close, SetupButton.None, FinishedStatus),
-            // a job Windows refused its permission before anything ran changed nothing, and says so: a restart would not help (sgc-labs/PuddleJumper#151, #155)
+            // a job Windows refused its permission before anything ran changed nothing, and says so: a restart would not help
             SetupStep.Failed when !begun && errorCode == SetupFlow.PermissionBlocked =>
                 new(step, job, SummaryLevel.Problem, WithCode(words.Blocked[job], errorCode), false, SetupButton.Close, SetupButton.None, SetupButton.None, NotFinishedStatus),
             SetupStep.Failed => new(step, job, SummaryLevel.Problem, WithCode(words.Failed[job], errorCode), false, SetupButton.Close, SetupButton.None, SetupButton.None, NotFinishedStatus),
@@ -259,14 +243,11 @@ public static class SetupScreens
     }
 
     /// <summary>
-    /// The screen on show once its Open button, or a button that opens a page of Settings, could not open what it opens: the same page, with
-    /// <see cref="SetupWords.NotOpened"/> (or <see cref="SetupWords.NotOpenedYet"/> when Windows had not answered in time) in place of its line and only Close.
-    /// The state stays what it was: the job's result has not changed.
+    /// The screen after Open, or a button opening a Settings page, failed: the same page with only Close and <see cref="SetupWords.NotOpened"/> as its line
+    /// (<see cref="SetupWords.NotOpenedYet"/> when Windows did not answer in time). The state stays, as the job's result has not changed.
     /// </summary>
-    /// <param name="screen">The screen on show.</param>
-    /// <param name="name">What could not be opened: the app's name, or <see cref="SetupWords.SettingsName"/>.</param>
-    /// <param name="timedOut">Windows had not answered in time, so it may still open.</param>
-    /// <param name="words">The app's words.</param>
+    /// <param name="name">The app's name, or <see cref="SetupWords.SettingsName"/>.</param>
+    /// <param name="timedOut">Windows did not answer in time, so it may still open.</param>
     public static SetupScreen NotOpened(SetupScreen screen, string name, bool timedOut, SetupWords words)
     {
         ArgumentNullException.ThrowIfNull(screen);

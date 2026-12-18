@@ -14,16 +14,15 @@ using System.Windows.Media;
 
 namespace Sgc.Shell.Design;
 
-/// <summary>One colour used over another, and the contrast it must have (WCAG 2.2): 4.5 to 1 for text, 3 to 1 for the shapes a person needs to see.</summary>
-/// <param name="Foreground">The token that is drawn (without the <c>Brand.</c> prefix).</param>
-/// <param name="Background">The token it is drawn on.</param>
-/// <param name="Minimum">The least ratio allowed.</param>
-/// <param name="Use">What the pairing is for.</param>
+/// <summary>
+/// A foreground token drawn on a background token, and the least contrast ratio it needs (WCAG 2.2): 4.5 to 1 for text,
+/// 3 to 1 for shapes a person must see. Token names omit the <c>Brand.</c> prefix; <c>Use</c> says what the pairing is for.
+/// </summary>
 public sealed record BrandPairing(string Foreground, string Background, double Minimum, string Use);
 
 /// <summary>
-/// The pairings of the design system and the arithmetic that checks them, in one place so the tests and the design document's table (which is
-/// generated from the same tokens) can never disagree. High contrast has none of its own: its colours are Windows' and checked by Windows.
+/// The design's colour pairings and their contrast check, in one place so the tests and the design document's generated table agree.
+/// High contrast has no pairings: its colours are Windows' and Windows checks them.
 /// </summary>
 public static class BrandContrast
 {

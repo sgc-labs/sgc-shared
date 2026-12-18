@@ -18,7 +18,7 @@ using System.Text.RegularExpressions;
 namespace Sgc.Core;
 
 /// <summary>
-/// Issue sgc-labs/MALP#9: the network the PC is on, as the app reads it from Windows and passes in (this class
+/// The network the PC is on, as the app reads it from Windows and passes in (this class
 /// reads nothing itself): the connection profile's name, and the default gateway's hardware address
 /// when known. Never the Wi-Fi SSID: on Windows 11 24H2 and later reading it needs location consent,
 /// which a meter should not ask for.
@@ -96,7 +96,7 @@ public sealed partial record NetworkIdentity(string? ProfileName, string? Gatewa
 public sealed record KnownNetwork(string Key, string Name, string LastDay);
 
 /// <summary>
-/// Issue sgc-labs/MALP#9: each network's bytes per local day, so an allowance can count one network only (the
+/// Each network's bytes per local day, so an allowance can count one network only (the
 /// laptop whose home broadband is unlimited and whose phone hotspot has 20 GB). Kept beside the
 /// history, in the same day slots 0 to 3 (download, upload, the service's in and out), for 400 days
 /// as the history is.
@@ -161,13 +161,12 @@ public sealed partial class NetworkUsage
     }
 
     /// <summary>
-    /// The allowance counted on one network only, as <see cref="Allowance.Status"/> counts all of
-    /// them, and named in its text; null when no allowance is set. A <paramref name="correction"/>
-    /// applies only when it was made for this network, in this period, with the service counted
-    /// the same way (<see cref="UsageCorrection.AppliesTo(DateTime, string?, bool)"/>).
+    /// The allowance counted only on the days of the network kept under <paramref name="key"/>
+    /// (<see cref="Allowance.Status"/> counts all networks), named in its text; null when no allowance is set.
+    /// A <paramref name="correction"/> applies only if made for this network, in this period, with the
+    /// service counted the same way (<see cref="UsageCorrection.AppliesTo(DateTime, string?, bool)"/>).
     /// </summary>
-    /// <exception cref="ArgumentNullException"><paramref name="key"/> is null.</exception>
-    /// <exception cref="ArgumentException"><paramref name="key"/> is empty or blank, which would mean all networks.</exception>
+    /// <exception cref="ArgumentException"><paramref name="key"/> is null, empty or blank (blank would mean all networks).</exception>
     public AllowanceStatus? Status(string key, double limitGB, int resetDay, bool countService, DateTime now, UsageCorrection? correction = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
@@ -175,12 +174,8 @@ public sealed partial class NetworkUsage
         return s is null ? null : s with { Network = NameOf(key) };
     }
 
-    /// <summary>
-    /// Makes a correction (issue sgc-labs/MALP#11) for the allowance on the network kept under
-    /// <paramref name="key"/>: from that network's count, and tied to it.
-    /// </summary>
-    /// <exception cref="ArgumentNullException"><paramref name="key"/> is null.</exception>
-    /// <exception cref="ArgumentException"><paramref name="key"/> is empty or blank, which would mean all networks.</exception>
+    /// <summary>Makes a correction from the count on the network kept under <paramref name="key"/>, tied to that network.</summary>
+    /// <exception cref="ArgumentException"><paramref name="key"/> is null, empty or blank (blank would mean all networks).</exception>
     /// <exception cref="ArgumentOutOfRangeException">The figure is below zero or not a number.</exception>
     public UsageCorrection Correction(string key, double providerGB, int resetDay, bool countService, DateTime now)
     {
@@ -307,14 +302,13 @@ public sealed partial class NetworkUsage
     }
 }
 
-/// <summary>Issue sgc-labs/MALP#9: the allowance's 'Applies to' choice in words.</summary>
+/// <summary>The allowance's 'Applies to' choice in words.</summary>
 public static class NetworkAllowance
 {
     /// <summary>
-    /// The tooltip's line for an allowance on one network, from the network the PC is on now:
-    /// 'Counting now: this PC is on Phone hotspot', 'Not counting now: this PC is on Home, not
-    /// Phone hotspot', or 'Not counting now: this PC's network is not known'; '' for an allowance
-    /// on all networks (an empty or null key).
+    /// The tooltip line for a one-network allowance, from the network the PC is on now:
+    /// 'Counting now: this PC is on X', 'Not counting now: this PC is on X, not Y', or
+    /// 'Not counting now: this PC's network is not known'; '' for an all-networks allowance (empty or null key).
     /// </summary>
     public static string NowLine(string? key, string chosenName, NetworkIdentity? current)
     {

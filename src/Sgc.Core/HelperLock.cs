@@ -15,12 +15,11 @@ using System.ComponentModel;
 namespace Sgc.Core;
 
 /// <summary>
-/// One elevated helper at a time (docs/elevated-helper.md): the helper holds this from just after its own checks until it ends, so two helpers
-/// (two signed-in accounts, or a program of the person's and the person) cannot change the proxy at once, with one's checks passing just before
-/// the other's change. It is a file, <c>support\helper.lock</c> in the helper's own administrator-only folder, opened with no sharing: a second
-/// helper cannot open it while the first holds it. A <c>Global\</c> mutex was not used, because any account can create a mutex of that name first
-/// and keep every helper out for as long as it likes. Closing the process (or killing it) frees the lock. The file itself stays for the next helper,
-/// except at the app's removal: the removal step deletes it once it has let go (<see cref="RemoveFiles(string)"/>, sgc-labs/sgc-shared#67).
+/// Lets one elevated helper run at a time (docs/elevated-helper.md), so two helpers (say, from two signed-in accounts)
+/// cannot change the proxy at once, one passing its checks just before the other's change. A helper takes it after its own checks
+/// and holds it until it ends. The lock is <c>support\helper.lock</c> in the helper's administrator-only folder, opened with no sharing.
+/// Not a <c>Global\</c> mutex: any account could create that name first and keep every helper out.
+/// Ending or killing the process frees the lock. The file stays for the next helper, except at removal (<see cref="RemoveFiles(string)"/>).
 /// </summary>
 public sealed class HelperLock : IDisposable
 {
@@ -89,14 +88,13 @@ public sealed class HelperLock : IDisposable
     }
 
     /// <summary>
-    /// At the app's complete removal, once this helper has let go of the lock (sgc-labs/sgc-shared#67) and closed the support log: deletes the lock file,
-    /// the support log (<see cref="SupportLogStore.FileName"/>) and its guard (<see cref="SupportLogStore.GuardName"/>) from the support folder, then the
-    /// support folder itself if nothing else is in it. The installer's own list names only the lock, so an update, whose removal of the version before runs
-    /// that list too, keeps the log; only this, run by the complete removal alone, deletes it. Each is deleted by name relative to its folder's handle, and a
-    /// link is deleted as a link, never followed. A file another helper holds is left as it is (it cannot be opened to delete), and so is anything else in
-    /// the folder. Never throws: what cannot be deleted is left.
+    /// At complete removal, after this helper has released the lock and closed the support log: deletes the lock file, the support log
+    /// (<see cref="SupportLogStore.FileName"/>) and its guard (<see cref="SupportLogStore.GuardName"/>), then the support folder if empty.
+    /// The installer's list names only the lock, so an update keeps the log; only complete removal runs this.
+    /// Deletes by name relative to the folder handle; links are deleted, never followed. Files another helper holds,
+    /// and anything else in the folder, are left. Never throws: what cannot be deleted stays.
     /// </summary>
-    /// <param name="helperFolder">The helper's own folder (a full path, already checked to be administrator-only).</param>
+    /// <param name="helperFolder">A full path, already checked to be administrator-only.</param>
     public static void RemoveFiles(string helperFolder) => RemoveFiles(helperFolder, AdminOnly.CheckChain);
 
     internal static void RemoveFiles(string helperFolder, Func<string, string?> check)

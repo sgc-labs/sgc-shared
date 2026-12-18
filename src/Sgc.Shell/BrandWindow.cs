@@ -16,10 +16,10 @@ using Sgc.Shell.Design;
 namespace Sgc.Shell;
 
 /// <summary>
-/// What each window of an app does to wear the family's look (issue sgc-labs/PuddleJumper#24). In the running app the look is the application's: <c>App.xaml</c> merges
-/// <c>Brand.xaml</c> and <c>BrandTheme.Follow</c> swaps its colours when Windows changes theme, so a window only names its style
-/// (<c>Style="{DynamicResource Brand.Style.Window}"</c>, and dynamic references for every style it uses) and colours its title bar. A window built with no
-/// application look (a test, which has no <c>App.xaml</c>) is given the styles and one set of colours of its own, by <see cref="Prepare"/>, so the same XAML draws the same.
+/// Gives each window of an app the family's look. In the app, <c>App.xaml</c> merges <c>Brand.xaml</c> and <c>BrandTheme.Follow</c> swaps
+/// its colours when Windows changes theme, so a window only uses <c>Style="{DynamicResource Brand.Style.Window}"</c> (and dynamic references
+/// for every other style) and colours its title bar. With no <c>App.xaml</c>, as in a test, <see cref="Prepare"/> gives the window
+/// the styles and one colour set of its own, so the same XAML draws the same.
 /// </summary>
 public static class BrandWindow
 {

@@ -11,8 +11,8 @@
 // such a combination shall include the source code for the parts of those libraries used
 // as well as that of the covered work.
 
-// Built for .NET Framework 4.8 only (Sgc.Shell.csproj, issue #60): the few newer pieces of .NET the shared window code uses, so one source builds for both
-// .NET 11 (every app) and 4.8 (a setup window, which runs on the .NET Framework Windows already has). Nothing here changes what the code does: each is the
+// Built for .NET Framework 4.8 only (Sgc.Shell.csproj): the few newer pieces of .NET the shared window code uses, so one source builds for both
+// .NET 11 (every app) and 4.8 (a setup window, which runs on the .NET Framework Windows already has). None of it changes what the code does: each is the
 // plain equivalent of the .NET 11 type or call. Kept to what the code needs; a new use of a newer call fails the 4.8 build until it is added here.
 
 // C# records and init-only setters, required members, and the argument name a guard reports, need these to exist; .NET 5 and 7 have them.
@@ -122,8 +122,8 @@ namespace System
             public bool EndsWith(char value) => text.Length > 0 && text[text.Length - 1] == value;
 
             /// <summary>
-            /// As .NET Core 2.0's for an ordinal comparison: every <paramref name="oldValue"/> found, replaced, left to right. Only ordinal comparisons: under a
-            /// culture's rules a match can be longer or shorter than <paramref name="oldValue"/>, which this does not measure, so any other comparison is refused.
+            /// Matches .NET Core 2.0's ordinal Replace: replaces every <paramref name="oldValue"/>, left to right. Other comparisons
+            /// throw, because a culture-aware match can differ in length from <paramref name="oldValue"/>.
             /// </summary>
             public string Replace(string oldValue, string? newValue, StringComparison comparisonType)
             {

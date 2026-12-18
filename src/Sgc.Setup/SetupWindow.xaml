@@ -11,7 +11,7 @@
      such a combination shall include the source code for the parts of those libraries used
      as well as that of the covered work.
 
-     The family's setup window (DESIGN_SYSTEM.md sections 5 and 10, issue #42): a Primary window. The band with the app's mark and name and the hairline, then the
+     The family's setup window (DESIGN_SYSTEM.md sections 5 and 10): a Primary window. The band with the app's mark and name and the hairline, then the
      page: one statement (the status hero: the ring before and while a job runs, the ring locking in when it is done, the diamond when it failed), at most one line,
      the facts that stay on show, the progress bar with the step under it while a job runs, Learn more, and before a first install Options, both closed. The buttons are in
      the footer, always in view; the page scrolls above it when the text is large. Every style is a dynamic resource of the family's look. -->
@@ -45,7 +45,7 @@
                 <StackPanel Margin="28,24,28,16">
                     <d:StatusHero x:Name="AHero" Style="{DynamicResource Brand.Style.Hero}" Focusable="True" KeyboardNavigation.IsTabStop="False"
                                   FocusVisualStyle="{DynamicResource Brand.Style.FocusVisual}" d:Heading.Level="2" />
-                    <!-- the facts that stay on show, one short line each, centred under the centred statement as everything on the page is (the main window, issue sgc-labs/PuddleJumper#119):
+                    <!-- the facts that stay on show, one short line each, centred under the centred statement as everything on the page is (the main window):
                          an install's consent facts in Body, a finished job's (where the app is) in Secondary, quieter than the line above them -->
                     <!-- the statement's name says them too, so a screen reader hears them when the keyboard is on it -->
                     <d:SaidByStatement x:Name="ASaid" Margin="0,16,0,0">

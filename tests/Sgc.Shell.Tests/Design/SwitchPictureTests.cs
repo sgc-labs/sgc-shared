@@ -11,8 +11,8 @@ using Sgc.TestSupport;
 namespace Sgc.Shell.Tests.Design;
 
 /// <summary>
-/// The switch, on and off, usable and greyed out, drawn in a real window in every set at 100% and 150%. The pictures are checked as well as written: a switch
-/// that is on and greyed out is filled grey, never with the accent, so it does not read as something to press (sgc-labs/sgc-shared#123).
+/// Draws the switch on and off, enabled and disabled, in a real window for every mode at 100% and 150%.
+/// Checks that an on, disabled switch is filled grey, not accent, so it does not look pressable.
 /// </summary>
 [Trait("Screen", "Size")]
 public sealed class SwitchPictureTests

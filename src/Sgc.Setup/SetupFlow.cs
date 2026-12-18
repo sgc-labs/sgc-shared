@@ -77,14 +77,12 @@ public enum SetupRefusal
     WindowsTooOld,
 }
 
-/// <summary>What is known once Burn has looked at the PC.</summary>
-/// <param name="Requested">What the command line asked for (a double-click asks for Install; Windows' Apps list asks for Uninstall or Modify).</param>
-/// <param name="ThisInstalled">This bundle, this version, is installed.</param>
-/// <param name="OlderInstalled">An older version of the app is installed.</param>
-/// <param name="NewerInstalled">A newer version of the app is installed.</param>
-/// <param name="WindowsMissingUpdates">This PC is a Windows 10 without the updates the app needs.</param>
-/// <param name="EarlierInstalled">An earlier install of the app, made by another installer, is on the PC.</param>
-/// <param name="WindowsTooOld">This PC's Windows is older than any the app starts on.</param>
+/// <summary>What Burn found on the PC.</summary>
+/// <param name="Requested">What the command line asked for: Install from a double-click, Uninstall or Modify from Windows' Apps list.</param>
+/// <param name="ThisInstalled">This bundle, at this version, is installed.</param>
+/// <param name="WindowsMissingUpdates">Windows 10 without the updates the app needs.</param>
+/// <param name="EarlierInstalled">An earlier install made by another installer is on the PC.</param>
+/// <param name="WindowsTooOld">Windows is older than any the app starts on.</param>
 public sealed record SetupDetection(LaunchAction Requested, bool ThisInstalled, bool OlderInstalled, bool NewerInstalled, bool WindowsMissingUpdates, bool EarlierInstalled = false,
     bool WindowsTooOld = false);
 
@@ -110,9 +108,8 @@ public static class SetupFlow
     public const int PromptRefused = 1223;
 
     /// <summary>
-    /// Windows' code for "This program is blocked by group policy" (ERROR_ACCESS_DISABLED_BY_POLICY, Microsoft Learn, "System Error Codes (1000-1299)"): Burn
-    /// could not start its administrator part, as on a standard account where this PC's settings refuse every request for an administrator's permission. It
-    /// comes before any package runs (sgc-labs/PuddleJumper#151, #155).
+    /// ERROR_ACCESS_DISABLED_BY_POLICY (Microsoft Learn, "System Error Codes (1000-1299)"): Burn could not start its administrator part, as on a
+    /// standard account where this PC's settings refuse every request for administrator permission. It comes before any package runs.
     /// </summary>
     public const int PermissionBlocked = 1260;
 
@@ -120,8 +117,8 @@ public static class SetupFlow
     public const int WindowFailed = 1621;
 
     /// <summary>
-    /// Windows' code for "The app that you are trying to run is not supported on this version of Windows." (ERROR_INSTALL_REJECTED, Microsoft Learn, "System Error
-    /// Codes (1300-1699)"): here, the PC lacks .NET Framework 4.8, which the setup window needs (<see cref="FrameworkCheck"/>). The run changed nothing.
+    /// ERROR_INSTALL_REJECTED, "not supported on this version of Windows" (Microsoft Learn, "System Error Codes (1300-1699)"): here the PC lacks
+    /// .NET Framework 4.8, which the setup window needs (<see cref="FrameworkCheck"/>). The run changed nothing.
     /// </summary>
     public const int FrameworkMissing = 1654;
 
@@ -129,23 +126,19 @@ public static class SetupFlow
     public const int CancelledStatus = unchecked((int)0x80070642);
 
     /// <summary>
-    /// Whether a run the person can see goes on when the setup window could not be made: only a removal, so that Windows' list of installed apps can always take the
-    /// app off. Any other job shows what it will do and waits for the person's yes, so without the window it changes nothing and ends with <see cref="WindowFailed"/>.
-    /// A run asked to be quiet or passive goes on as asked, window or not.
+    /// Whether a visible run goes on when the setup window could not be made: only a removal, so Windows' Apps list can always remove the app.
+    /// Other jobs wait for the person's yes, so without the window they change nothing and end with <see cref="WindowFailed"/>.
+    /// Quiet and passive runs go on as asked, window or not.
     /// </summary>
-    /// <param name="job">The job.</param>
     public static bool GoesOnWithoutTheWindow(SetupJob job) => job == SetupJob.Remove;
 
     /// <summary>
-    /// Whether a product Burn found beside the setup's MSI is an earlier version that this install replaces, so the run is an update (<see cref="SetupDetection.OlderInstalled"/>).
-    /// Burn reports each installed product that the MSI's Upgrade table names (WiX's <c>msiengine.cpp</c>, <c>MsiEngineDetectPackage</c>): a row that is not detect-only
-    /// is a major upgrade, which <c>RemoveExistingProducts</c> removes inside the install (Microsoft Learn, "Upgrade table", "FindRelatedProducts action"). That is an
-    /// earlier version even when no earlier setup program is registered: one installed by another installer under an upgrade code the MSI takes over, or its MSI
-    /// alone. Windows Installer finds and removes only a product in the install's own context, and every setup of the family installs for the whole PC, so a
-    /// product installed for one person is not counted.
+    /// Whether a product Burn found beside the setup's MSI is an earlier version this install replaces, making the run an update (<see cref="SetupDetection.OlderInstalled"/>).
+    /// Burn reports each installed product the MSI's Upgrade table names (WiX's <c>msiengine.cpp</c>, <c>MsiEngineDetectPackage</c>); a row that is not detect-only is a
+    /// major upgrade, removed inside the install by <c>RemoveExistingProducts</c> (Microsoft Learn, "Upgrade table", "FindRelatedProducts action").
+    /// That holds even with no earlier setup program registered: another installer's product under an upgrade code the MSI takes over, or its MSI alone.
+    /// Windows Installer removes only products in the install's own context, and the family installs for the whole PC, so a per-user product does not count.
     /// </summary>
-    /// <param name="operation">What Burn says the install does to the product.</param>
-    /// <param name="perMachine">Whether the product is installed for the whole PC.</param>
     public static bool ReplacesEarlier(RelatedOperation operation, bool perMachine) => operation == RelatedOperation.MajorUpgrade && perMachine;
 
     /// <summary>The job a run does.</summary>
@@ -208,40 +201,26 @@ public static class SetupFlow
     }
 
     /// <summary>
-    /// Whether a passive run's window closes by itself at the end: only when the job was done as asked. It stays open on a cancel, a failure, and a job that
-    /// needs a restart to finish (its page asks for the restart), each of which a window that just closed would leave the person taking for done.
+    /// Whether a passive run's window closes by itself at the end: only when the job was done as asked. It stays open after a cancel, a failure,
+    /// or a job needing a restart (its page asks for it), since a window that just closed would look like success.
     /// </summary>
-    /// <param name="cancelled">The run was cancelled.</param>
-    /// <param name="status">The HRESULT Burn gave the end of the run.</param>
-    /// <param name="restartRequired">Burn says Windows needs a restart to finish.</param>
     public static bool PassiveCloses(bool cancelled, int status, bool restartRequired) => !cancelled && status >= 0 && !restartRequired;
 
-    /// <summary>
-    /// What the window answers when Windows Installer says that files it must replace or remove are in use. Burn hands the answer to Windows Installer as it is
-    /// (WiX v7.0.1, <c>apply.cpp</c>, <c>MsiExecuteMessageHandler</c>). The window closes nothing and asks nothing: the app's MSI closes its own app itself, with
-    /// WiX's <c>util:CloseApplication</c>, in every session and in every kind of run, quiet and as the system included, after this message (sent at
-    /// <c>InstallValidate</c>). In a major upgrade that step comes after the previous release's removal: in the kept quiet update of 10 Dec 2026 the open copy's
-    /// program was removed while it ran and closed after (one app's MSI does this today; every app's MSI is to, <c>docs/decisions.md</c>, 11 Dec 2026). So to
-    /// both messages the window answers Ignore, go on (Microsoft Learn, "Using Restart Manager with an External UI": to <c>INSTALLMESSAGE_RMFILESINUSE</c>,
-    /// IDIGNORE goes on without Restart Manager closing anything, and a restart will be required at the end, where IDOK would have Restart Manager close and later
-    /// restart the programs holding the files; "Returning Values from an External User Interface Handler": to <c>INSTALLMESSAGE_FILESINUSE</c>, IDIGNORE goes on).
-    /// When Windows Installer reports that a restart is needed, the run ends with 3010 (<see cref="ExitCodeFor(int, bool)"/>). Shown so far: the kept quiet
-    /// update, whose window answered OK to the older message, ended with 0 and no restart. Not yet shown: whether an IDIGNORE run with the Restart Manager
-    /// message ends with 0. After Cancel is pressed the answer is Cancel, which ends the install as Cancel does at any other step.
-    /// </summary>
-    /// <param name="source">Which message it is: Windows Installer's older one (<see cref="FilesInUseType.Msi"/>), its Restart Manager one
-    /// (<see cref="FilesInUseType.MsiRm"/>), or the .NET Framework installer's (<see cref="FilesInUseType.Netfx"/>), which no package of the family sends and gets
-    /// the same answer.</param>
-    /// <param name="cancelPressed">The person pressed Cancel during the run.</param>
+    /// <summary>The answer to Windows Installer's files-in-use messages; Burn passes it on unchanged (WiX v7.0.1, <c>apply.cpp</c>, <c>MsiExecuteMessageHandler</c>).
+    /// The window closes nothing and asks nothing: after this message (sent at <c>InstallValidate</c>) the app's MSI closes its own app with WiX's <c>util:CloseApplication</c>, in every session and kind of run, quiet and as the system included.
+    /// In a major upgrade that comes after the old release's removal: in a kept quiet update the running program was removed, then closed. One app's MSI does this today; all are to (<c>docs/decisions.md</c>).
+    /// So both messages get Ignore. Microsoft Learn, "Using Restart Manager with an External UI": to <c>INSTALLMESSAGE_RMFILESINUSE</c>, IDIGNORE goes on without Restart Manager closing anything and needs a restart at the end, where IDOK would have it close and later restart the programs holding the files. "Returning Values from an External User Interface Handler": to <c>INSTALLMESSAGE_FILESINUSE</c>, IDIGNORE goes on.
+    /// A needed restart ends the run with 3010 (<see cref="ExitCodeFor(int, bool)"/>).
+    /// If <paramref name="cancelPressed"/> (the person pressed Cancel during the run), the answer is Cancel, which ends the install as at any other step.</summary>
+    /// <param name="source">Windows Installer's older message (<see cref="FilesInUseType.Msi"/>), its Restart Manager one (<see cref="FilesInUseType.MsiRm"/>), or the .NET Framework installer's (<see cref="FilesInUseType.Netfx"/>), which no package of the family sends; all get the same answer.</param>
     public static Result FilesInUseAnswer(FilesInUseType source, bool cancelPressed)
     {
         _ = source;   // one answer to each message: the MSI does the closing, whichever message came
         return cancelPressed ? Result.Cancel : Result.Ignore;
     }
 
-    /// <summary>Whether a run that ended with this status was stopped by the person (Cancel, or no at Windows' administrator prompt), so nothing was changed.</summary>
+    /// <summary>Whether the person stopped the run (Cancel, or no at Windows' administrator prompt), so nothing was changed.</summary>
     /// <param name="status">The HRESULT Burn gave the end of the run.</param>
-    /// <param name="cancelPressed">The person pressed Cancel during the run.</param>
     public static bool WasCancelled(int status, bool cancelPressed) =>
         status < 0 && (cancelPressed || ExitCodeFor(status, false) is Cancelled or PromptRefused);
 }

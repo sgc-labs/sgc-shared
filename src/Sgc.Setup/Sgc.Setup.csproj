@@ -3,11 +3,11 @@
   <!-- SPDX-License-Identifier: GPL-3.0-or-later
        Copyright (C) 2026 SGC Labs contributors -->
 
-  <!-- The family's setup window (issue #42, DESIGN_SYSTEM.md section 10): the window a WiX setup .exe shows in place of WiX's own, with the family's look, for every app.
+  <!-- The family's setup window (DESIGN_SYSTEM.md section 10): the window a WiX setup .exe shows in place of WiX's own, with the family's look, for every app.
        An app builds its own small setup program on this library and gives it its name, mark and words (SetupFacts); this library holds no app's name or mark.
        It links WixToolset.BootstrapperApplicationApi (MS-RL), so every source file compiled into a setup program carries the GPLv3 section 7 permission
-       (sgc-labs/PuddleJumper#109; SetupLicenceTests checks it). -->
-  <!-- Built for .NET Framework 4.8 as well (issue #60): the setup program ships the 4.8 build, which Windows runs on the .NET Framework it already has, so the
+       (SetupLicenceTests checks it). -->
+  <!-- Built for .NET Framework 4.8 as well: the setup program ships the 4.8 build, which Windows runs on the .NET Framework it already has, so the
        setup program does not carry .NET with it. The .NET 11 build is what the tests run on. Compat\Net48.cs is Sgc.Shell's, compiled in again here for 4.8 only. -->
   <PropertyGroup>
     <!-- Directory.Build.props names one framework; a project with two names none, or MSBuild builds only that one. -->
@@ -15,7 +15,7 @@
     <TargetFrameworks>net11.0-windows;net48</TargetFrameworks>
     <UseWPF>true</UseWPF>
     <!-- WiX v7's packages refuse to build (WIX7015) until the Open Source Maintenance Fee EULA is accepted. Accepted on 9 Dec 2026
-         (the project sells nothing, so no fee is due under its terms; the GPL check is on sgc-labs/PuddleJumper#109). -->
+         (the project sells nothing, so no fee is due under its terms; the GPL check is separate). -->
     <AcceptEula>wix7</AcceptEula>
   </PropertyGroup>
 
@@ -31,16 +31,16 @@
 
   <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
     <Compile Include="..\Sgc.Shell\Compat\Net48.cs" Link="Compat\Net48.cs" />
-    <!-- the one copy of the earlier Velopack release's clean-up, which the apps also call at start (sgc-labs/PuddleJumper#142); the .NET 11 build has it from
+    <!-- the one copy of the earlier Velopack release's clean-up, which the apps also call at start; the .NET 11 build has it from
          Sgc.Core through Sgc.Shell, and this build, like Sgc.Shell's own 4.8 build, takes Core's source because Core is .NET 11 only -->
     <Compile Include="..\Sgc.Core\VelopackLeftovers.cs" Link="Core\VelopackLeftovers.cs" />
-    <!-- where the app keeps its windows' places, which a removal deletes (issue #58) -->
+    <!-- where the app keeps its windows' places, which a removal deletes -->
     <Compile Include="..\Sgc.Core\WindowPlacesFile.cs" Link="Core\WindowPlacesFile.cs" />
     <!-- the one way the family ends a running copy of an installed app, by its exact path, which the setup uses before the app's package runs
-         (sgc-labs/PuddleJumper#147); taken as source for the same reason -->
+; taken as source for the same reason -->
     <Compile Include="..\Sgc.Core\InstalledAppEnder.cs" Link="Core\InstalledAppEnder.cs" />
     <!-- the one way the family starts a program or opens a page as the person signed in, never with the setup's administrator rights, and the one reader
-         of the token that decides it (sgc-labs/PuddleJumper#183); taken as source for the same reason -->
+         of the token that decides it; taken as source for the same reason -->
     <Compile Include="..\Sgc.Core\UnelevatedShell.cs" Link="Core\UnelevatedShell.cs" />
     <Compile Include="..\Sgc.Core\ProcessToken.cs" Link="Core\ProcessToken.cs" />
   </ItemGroup>

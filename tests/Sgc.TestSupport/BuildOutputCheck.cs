@@ -11,11 +11,10 @@ using System.Text.RegularExpressions;
 namespace Sgc.TestSupport;
 
 /// <summary>
-/// Finds the folder a build was made in where it names a user folder (issue sgc-labs/Chappaai#146): in a PDB's document
-/// table and SourceLink map, in a .dll's or .exe's debug directory (the PDB path, and a PDB embedded
-/// there), and anywhere in a file's bytes. A portable PDB stores each part of a document's path apart,
-/// and an embedded PDB is compressed, so a search of the bytes alone misses those two. It also finds
-/// where a project's own PDB, .dll or SourceLink map does not write /_/ for the build folder.
+/// Finds a user folder named in build output: in a PDB's documents and SourceLink map, in a .dll's or
+/// .exe's debug directory (PDB path and embedded PDB), and in any file's bytes. A byte search alone misses
+/// portable PDB paths, which are stored in parts, and embedded PDBs, which are compressed.
+/// Also finds a project's own PDB, .dll or SourceLink map that does not write /_/ for the build folder.
 /// </summary>
 public static class BuildOutputCheck
 {

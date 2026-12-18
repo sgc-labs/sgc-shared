@@ -14,8 +14,8 @@ using System.Collections.Frozen;
 
 namespace Sgc.Core;
 
-// The words the elevated helper's support log (issue sgc-labs/Chappaai#180) may hold. Every one is a member of a closed enum of this file, so a log line
-// is built from values that cannot carry a path, a name, an address or a port: there is no string anywhere in the log's interface.
+// The elevated helper's support log holds only members of this file's closed enums, so a log line
+// cannot carry a path, name, address or port. The log's interface takes no strings.
 
 /// <summary>Which operation a run was (the allowlist's names, and nothing else).</summary>
 public enum SupportOp
@@ -117,7 +117,7 @@ public enum SupportStep
     /// <summary>"Starting the proxy again, if it was running".</summary>
     RestartProxy,
 
-    /// <summary>"Deleting the logs kept so far" (the person asked for them to go, issue sgc-labs/Chappaai#202).</summary>
+    /// <summary>"Deleting the logs kept so far" (the person asked for them to go).</summary>
     DeleteLogs,
 
     /// <summary>"Looking at the sharing program".</summary>
@@ -129,7 +129,7 @@ public enum SupportStep
     /// <summary>"Removing the old sharing program".</summary>
     RemoveOldProgram,
 
-    /// <summary>"Keeping it off your home network": the firewall rule that stops the sharing program sending to the home network (sgc-labs/PuddleJumper#107). New at the end: the numbers of the others never change.</summary>
+    /// <summary>"Keeping it off your home network": the firewall rule that stops the sharing program sending to the home network. New at the end: the numbers of the others never change.</summary>
     MakeHomeNetworkBlock,
 
     /// <summary>"Removing your home network protection".</summary>
@@ -233,8 +233,8 @@ public enum SupportRefusal
 }
 
 /// <summary>
-/// The fixed sentences and names behind the enums, and how the helper's own values map onto them. Free text goes in one end (an operation's
-/// name, a step's sentence, an exception) and only a member of an enum comes out; what is not on the list becomes the enum's unknown member.
+/// Holds the fixed sentences and names behind the enums and maps the helper's free text (operation names,
+/// step sentences, exceptions) onto enum members. Anything not on the list becomes the enum's unknown member.
 /// </summary>
 public static class SupportVocabulary
 {

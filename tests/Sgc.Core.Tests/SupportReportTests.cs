@@ -4,7 +4,7 @@ using System.Text;
 
 namespace Sgc.Core.Tests;
 
-/// <summary>The record for troubleshooting the person saves and gives to whoever is helping (sgc-labs/Chappaai#180, sgc-labs/Chappaai#252): made only from the log's vocabulary, whatever the file it is made from holds.</summary>
+/// <summary>The record for troubleshooting the person saves and gives to whoever is helping: made only from the log's vocabulary, whatever the file it is made from holds.</summary>
 public sealed class SupportReportTests
 {
     private static readonly DateTime At = new(2026, 12, 2, 10, 15, 0, DateTimeKind.Utc);
@@ -67,7 +67,7 @@ public sealed class SupportReportTests
     [Fact]
     public void ABusyRefusalWrittenInTheMiddleOfARunIsToldAfterItAndTheRunIsToldWhole()
     {
-        // sgc-shared#19: a second helper, refused as busy, adds its line while the running helper is part-way through
+        // A second helper, refused as busy, adds its line while the running helper is part-way through
         MemoryStore store = new();
         using (SupportLogFile running = new(store, () => At))
         using (SupportLogFile busy = new(store, () => At.AddSeconds(30)))

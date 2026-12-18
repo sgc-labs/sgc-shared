@@ -34,8 +34,8 @@ public enum ProblemPlace
     None,
 
     /// <summary>
-    /// This PC's network adapter: not connected, or its link to the first router out (the default
-    /// gateway) when that link is not Wi-Fi or a cable: mobile broadband, another kind, or a kind not known.
+    /// This PC's network adapter: not connected, or its link to the default gateway when that link
+    /// is mobile broadband, another kind, or not known.
     /// </summary>
     Adapter,
 
@@ -46,9 +46,8 @@ public enum ProblemPlace
     Cable,
 
     /// <summary>
-    /// The first router out (the default gateway) itself: the home router on Wi-Fi, a cable or a link
-    /// kind not known, or the far end of another kind of link. Never mobile broadband, whose first
-    /// router is the mobile network's (<see cref="Provider"/>).
+    /// The default gateway itself: the home router on Wi-Fi, a cable or an unknown link kind, or the far
+    /// end of another kind of link. On mobile broadband that router is the network's (<see cref="Provider"/>).
     /// </summary>
     Router,
 
@@ -67,7 +66,7 @@ public enum ProblemPlace
 
 /// <summary>
 /// One leg of a check: the probes sent, each the time in ms its answer took, or below 0 (or not a
-/// finite number) for none, in the order they were sent (issue sgc-labs/MALP#5).
+/// finite number) for none, in the order they were sent.
 /// </summary>
 public sealed class ProbeRun
 {
@@ -128,7 +127,7 @@ public sealed class ProbeRun
 }
 
 /// <summary>
-/// What "Check connection" measured (issue sgc-labs/MALP#5): the adapter, then 20 probes to the router, 20 to
+/// What "Check connection" measured: the adapter, then 20 probes to the router, 20 to
 /// the provider's first router, 20 to a public address only when one was chosen, and one name
 /// lookup. A leg that was not measured is null.
 /// </summary>
@@ -171,11 +170,9 @@ public sealed record CheckInput
     public DnsResult Dns { get; init; }
 
     /// <summary>
-    /// The DNS server the lookup asked; null or empty when not known. A name found shows the path
-    /// past the router works only when this is a public IPv4 address: the router's own DNS can
-    /// answer from its cache with the line down. An IPv6 server proves nothing, even a public one:
-    /// many routers hand out their own global IPv6 address as the DNS server, so it cannot be told
-    /// apart from the router.
+    /// The DNS server the lookup asked; null or empty when not known. A found name proves the path past the
+    /// router only for a public IPv4 server: the router's DNS can answer from cache with the line down, and
+    /// many routers hand out their own global IPv6 address as the DNS server.
     /// </summary>
     public string? DnsServer { get; init; }
 }
@@ -187,7 +184,7 @@ public sealed record CheckInput
 public sealed record CheckVerdict(ProblemPlace Place, string Level, string Text, string Next);
 
 /// <summary>
-/// "Check connection" (issue sgc-labs/MALP#5): says where a problem starts. Loss, jitter or delay on the path
+/// "Check connection": says where a problem starts. Loss, jitter or delay on the path
 /// shows on every leg after it, so a poor leg's problem begins at the nearest leg with the same
 /// trouble (loss with loss, jitter with jitter, delay with delay; one lost reply alone is not
 /// loss), or at the poor leg itself; any nearer leg with another trouble is named as a separate,
@@ -243,8 +240,7 @@ public static class ConnectionCheck
         ArgumentNullException.ThrowIfNull(input);
         if (!input.AdapterUp)
         {
-            // Wired also covers the virtual adapters Windows reports as Ethernet, such as TAP-based VPNs
-            // and Hyper-V's vEthernet (LinkKind.Wired), so the advice may name a cable for them
+            // Windows reports TAP-based VPNs and Hyper-V's vEthernet as Ethernet (Wired), so they may get cable advice
             string next = input.Link switch
             {
                 LinkKind.WiFi => "turn Wi-Fi on and join your network.",
@@ -258,7 +254,7 @@ public static class ConnectionCheck
         if (string.IsNullOrEmpty(input.Router))
         {
             // point-to-point links (PPP, tunnels, perhaps some mobile broadband adapters) can work with no
-            // router address at all, and are then wrongly told they have no way out: issue sgc-labs/MALP#1
+            // router address at all, and are then wrongly told they have no way out:
             switch (input.Link)
             {
                 // a mobile link has no home router to restart: its way out is the mobile network's
@@ -362,8 +358,7 @@ public static class ConnectionCheck
             // every fair leg nearer in than where it begins, which does not share its trouble (the poor leg is never among them)
             said += string.Concat(nearer.TakeWhile(l => l != begin).Select(l => " " + Smaller(input, l, hopKnown)));
             var steps = new List<string> { NextFor(input, begin) };
-            // each further leg's own step too, unless it is out on the internet (nothing to do at home), already given,
-            // or another way of reconnecting (merged into the step that already says so, issue sgc-labs/Chappaai#140)
+            // also each further leg's own step, except on the internet (nothing to do at home); AddStep drops repeats and merges reconnects
             foreach (Leg l in further)
             {
                 if (Poor(input, l, hopKnown, routerAnswers, foundPast, string.Empty) is { Place: not ProblemPlace.Internet } f) { AddStep(input.Link, steps, f.Next); }
@@ -561,8 +556,8 @@ public static class ConnectionCheck
     // a run's fair trouble that would show on the path, where one lost reply alone is not loss (a sound line can lose one)
     private static Trouble PathTrouble(ProbeRun run) => OneLost(run) ? Troubles(run, false) & ~Trouble.Loss : Troubles(run, false);
 
-    // a leg is set aside when the good legs after it clearly do not share its trouble: always for jitter and delay,
-    // and for loss only when they would hardly have lost so few were the path losing replies at this leg's rate
+    // set aside when later good legs clearly lack its trouble: always for jitter or delay; for loss, only if
+    // they would hardly have lost so few at this leg's rate
     private static bool IsAside(Leg leg, List<Leg> laterGood)
     {
         if (leg.Run.Level == "good" || leg.Run.Silent || laterGood.Count == 0) { return false; }
@@ -570,10 +565,9 @@ public static class ConnectionCheck
         return ChanceOfAtMost(laterGood.Sum(l => l.Run.Lost), laterGood.Sum(l => l.Run.Sent), leg.Run.LossPercent / 100) < SetAsideChance;
     }
 
-    // what a poor leg adds of its own to the legs nearer in, which it measures through: loss clearly more than theirs
-    // (the path would hardly lose so many were it losing replies at the worst of their rates), or jitter or delay at
-    // least the tooltip's fair limit more than theirs, so that leg alone would rate at least fair. As on the path, one
-    // lost reply alone nearer in is not loss, so it never hides loss further out
+    // what a poor leg adds beyond the nearer legs it measures through: loss the path would hardly show at their
+    // worst rate, or jitter or delay at least the tooltip's fair limit above theirs (enough to rate fair alone).
+    // One lost reply alone nearer in is not loss, so it never hides loss further out
     private static Trouble Own(Leg leg, IEnumerable<Leg> nearer)
     {
         List<ProbeRun> runs = nearer.Select(l => l.Run).Where(r => !r.Silent).ToList();
@@ -606,8 +600,7 @@ public static class ConnectionCheck
         return Math.Min(sum, 1);
     }
 
-    // a poor leg further out, after its subject: the trouble that began nearer in first ('shared', of its own trouble),
-    // then loss of its own that the nearer leg does not share, the more serious; otherwise its own trouble
+    // a poor leg further out: the trouble begun nearer in ('shared') first, then its own loss, the more serious; else its own trouble
     private static string Further(ProbeRun run, Trouble own, Trouble shared)
     {
         if (shared == Trouble.None) { return Aspect(run, true, own); }
@@ -660,7 +653,7 @@ public static class ConnectionCheck
         steps[0] + string.Concat(steps.Skip(1).Select(t => " Then check again. If the problem " + where + " remains, " + t));
 
     // adds a step unless it is already there; two steps that both end in "disconnect and connect again" (the nearer one plain,
-    // the other with "; if it keeps happening, ...") become one sentence, so the reconnect is not said twice (issue sgc-labs/Chappaai#140)
+    // the other with "; if it keeps happening, ...") become one sentence, so the reconnect is not said twice
     private static void AddStep(LinkKind link, List<string> steps, string step)
     {
         string r = Reconnect(link);

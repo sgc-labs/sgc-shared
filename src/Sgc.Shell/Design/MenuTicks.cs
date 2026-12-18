@@ -20,8 +20,8 @@ using System.Windows.Data;
 namespace Sgc.Shell.Design;
 
 /// <summary>
-/// Whether a menu item keeps the column its tick sits in: only in a menu with an entry that can be ticked, so the labels line up there, and a menu of plain
-/// commands (the tray's) has no empty gutter before its words (DESIGN_SYSTEM section 8: no icons in tray items).
+/// Keeps a menu item's tick column only if its menu has a tickable entry, so labels line up.
+/// Plain command menus like the tray's get no empty gutter (DESIGN_SYSTEM section 8: no icons in tray items).
 /// </summary>
 public sealed class MenuTicks : IMultiValueConverter
 {
@@ -31,10 +31,9 @@ public sealed class MenuTicks : IMultiValueConverter
     [ThreadStatic] static bool _refreshing;
 
     /// <summary>
-    /// Whether <paramref name="item"/>, or any item beside it in its menu, can be ticked or is ticked. A menu that marks the current choice with
-    /// <see cref="MenuItem.IsChecked"/> and leaves <see cref="MenuItem.IsCheckable"/> off (a click does not untick it) still shows its tick.
+    /// Whether <paramref name="item"/> or any sibling in its menu is checkable or checked. Checking <see cref="MenuItem.IsChecked"/> too
+    /// keeps the tick in menus that mark the current choice without <see cref="MenuItem.IsCheckable"/>.
     /// </summary>
-    /// <param name="item">The menu item.</param>
     public static bool HasColumn(MenuItem? item)
     {
         if (item is null) { return false; }
@@ -46,13 +45,9 @@ public sealed class MenuTicks : IMultiValueConverter
     static bool Ticks(MenuItem item) => item.IsCheckable || item.IsChecked;
 
     /// <summary>
-    /// Visible for an item whose menu has a tick, otherwise collapsed. Each call also asks the item's neighbours again, so a tick that moves, or an
-    /// entry added later, leaves every label in the menu lined up.
+    /// Visible if the item's menu has a tick, else collapsed. Each call re-asks the neighbours, so labels stay lined up when a tick moves or an entry is added.
     /// </summary>
-    /// <param name="values">The item, then its IsCheckable and IsChecked (there only so a change to either asks again).</param>
-    /// <param name="targetType">Visibility.</param>
-    /// <param name="parameter">Not used.</param>
-    /// <param name="culture">Not used.</param>
+    /// <param name="values">The item, then its IsCheckable and IsChecked (bound only so a change to either re-runs this).</param>
     public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
     {
         MenuItem? item = values is { Length: > 0 } ? values[0] as MenuItem : null;

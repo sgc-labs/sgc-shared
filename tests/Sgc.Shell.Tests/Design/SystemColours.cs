@@ -8,10 +8,10 @@ using System.Windows.Media;
 namespace Sgc.Shell.Tests.Design;
 
 /// <summary>
-/// For tests of what happens when Windows changes its colours while the app is open. A test cannot change the PC's colours, so it changes WPF's own copy of them
-/// (<c>SystemColors</c> keeps the colours it read from Windows) and has WPF drop that copy the way its message handler does on a colour change. This reaches into
-/// WPF's private members, so when WPF renames them the tests that use it fail here, saying so, rather than somewhere surprising. The test project runs its tests one at a
-/// time (<c>NoParallelTests.cs</c>), so nothing else reads the copy while it is changed; <see cref="Release"/> puts it back.
+/// Simulates Windows changing its colours while the app is open. Tests cannot change the PC's colours, so this edits
+/// the copy WPF's <c>SystemColors</c> keeps and makes WPF drop it, as its message handler does on a colour change.
+/// It uses WPF private members, so if WPF renames them, tests fail here with a clear message.
+/// Tests run one at a time (<c>NoParallelTests.cs</c>), so nothing else reads the copy meanwhile; <see cref="Release"/> restores it.
 /// </summary>
 internal static class SystemColours
 {
@@ -46,9 +46,8 @@ internal static class SystemColours
         WpfReadsThemeAgain(keep: true);   // drop what was built from the old copy (WPF keeps what it looked up), keeping this copy
     }
 
-    /// <summary>Makes WPF's copy of one more of Windows' colours hold <paramref name="colour"/>, as <see cref="Hold"/> does for three (call that first, so the copy is saved).</summary>
-    /// <param name="slot">The colour's name in WPF's copy (GrayText, HotTrack, HighlightText).</param>
-    /// <param name="colour">The colour.</param>
+    /// <summary>Sets one more <paramref name="slot"/> (GrayText, HotTrack, HighlightText) in WPF's copy, as <see cref="Hold"/> does for three.
+    /// Call <see cref="Hold"/> first so the copy is saved.</summary>
     internal static void HoldOther(string slot, Color colour)
     {
         Color[] colours = Member<Color[]>("_colorCache");

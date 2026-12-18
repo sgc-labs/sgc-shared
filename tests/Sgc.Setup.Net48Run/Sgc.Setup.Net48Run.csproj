@@ -3,7 +3,7 @@
   <!-- SPDX-License-Identifier: GPL-3.0-or-later
        Copyright (C) 2026 SGC Labs contributors -->
 
-  <!-- The setup window as the setup program ships it, run on .NET Framework 4.8 (sgc-labs/PuddleJumper#130, sgc-shared#60): every screen of every job in the
+  <!-- The setup window as the setup program ships it, run on .NET Framework 4.8: every screen of every job in the
        light, dark and high contrast sets, drawn at 100% and 150%. Net48RunTests runs it with the sample words; an app's tools\Update-AuditScreens.ps1 runs it
        with that app's own setup program (the app option, Program.cs) to draw its setup pictures. A test program, never shipped. -->
   <PropertyGroup>

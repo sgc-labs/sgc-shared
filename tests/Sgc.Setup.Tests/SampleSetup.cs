@@ -142,7 +142,7 @@ internal static class SampleSetup
     }
 
     /// <summary>
-    /// The screens of an update or a repair cancelled or failed once Windows began changing the PC (sgc-labs/sgc-shared#72): with the app's program there to
+    /// The screens of an update or a repair cancelled or failed once Windows began changing the PC: with the app's program there to
     /// open, and without it.
     /// </summary>
     public static IReadOnlyList<(SetupStep Step, SetupJob Job, bool ProgramThere)> BegunScreens { get; } =

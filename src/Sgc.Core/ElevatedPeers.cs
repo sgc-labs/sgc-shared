@@ -51,14 +51,12 @@ public interface IElevatedPeerRule
 }
 
 /// <summary>
-/// The rule in the real helper: the pipe was made by the app itself (the one program file, named by <c>appExeName</c>, in the helper's own
-/// administrator-only folder) running as the account the helper runs as. Anything else is refused before a request is read, so a program of
-/// the person's that is not the app, and any other program that happens to be in the same folder, cannot ask the helper for anything.
+/// Accepts a pipe only when it was made by the app itself (<c>appExeName</c> in the helper's administrator-only folder) running as the helper's account.
+/// Anything else is refused before a request is read, so no other program of the person's, and no other program in that folder, can ask the helper for anything.
 /// </summary>
-/// <param name="appFolder">The helper's own folder (already checked to be administrator-only).</param>
-/// <param name="appExeName">The app's file name (for example <c>Sample.App.exe</c>): the only program in <paramref name="appFolder"/> that is the app.</param>
+/// <param name="appFolder">The helper's own folder, already checked to be administrator-only.</param>
+/// <param name="appExeName">The app's file name, for example <c>Sample.App.exe</c>.</param>
 /// <param name="userSid">The account the helper runs as.</param>
-/// <param name="peers">Who is at the other end of a pipe.</param>
 public sealed partial class AppPeerRule(string appFolder, string appExeName, string userSid, IPipePeers peers) : IElevatedPeerRule
 {
     /// <inheritdoc />
@@ -152,8 +150,8 @@ public sealed class WindowsPipePeers : IPipePeers
         using SafeProcessHandle process = NativeMethods.OpenProcess(QueryLimitedInformation, false, (uint)processId);
         using SafeProcessHandle parent = NativeMethods.OpenProcess(QueryLimitedInformation, false, (uint)parentId);
         if (process.IsInvalid || parent.IsInvalid) { return false; }
-        // The client is opened by its id here, and again in ClientOf: the two looks are at one process only if its id has not been given out again in
-        // between (ElevatedLauncher.IsTheHelper says what that could lead to). The parent's id cannot be: the caller holds that process open.
+        // The client is opened by id here and again in ClientOf; both refer to one process only if the id was not reused in between
+        // (see ElevatedLauncher.IsTheHelper). The parent's id cannot be reused: the caller holds that process open.
         return NativeMethods.NtQueryInformationProcess(process, 0, out NativeMethods.ProcessBasicInformation basic, Marshal.SizeOf<NativeMethods.ProcessBasicInformation>(), out _) == 0
             && NativeMethods.GetProcessTimes(parent, out long parentBegan, out _, out _, out _)
             && NativeMethods.GetProcessTimes(process, out long began, out _, out _, out _)
@@ -161,9 +159,8 @@ public sealed class WindowsPipePeers : IPipePeers
     }
 
     /// <summary>
-    /// True when a process that names <paramref name="namedParent"/> as its parent and began at <paramref name="began"/> is a child of the process
-    /// <paramref name="parentId"/> that began at <paramref name="parentBegan"/>. Windows keeps only the parent's id, and an id is given out again once
-    /// its process is gone, so the parent must also be the older of the two.
+    /// True when <paramref name="namedParent"/> is <paramref name="parentId"/> and <paramref name="parentBegan"/> is no later than <paramref name="began"/>.
+    /// Windows keeps only the parent's id and reuses ids once a process is gone, so the parent must also be the older process.
     /// </summary>
     internal static bool IsChild(long namedParent, long began, int parentId, long parentBegan) => namedParent == parentId && parentBegan <= began;
 
@@ -183,7 +180,7 @@ public sealed class WindowsPipePeers : IPipePeers
         return new ElevatedPeer(sid, new string(path, 0, (int)size));
     }
 
-    /// <summary>The account a process runs as, from its token. Nothing is switched on to read it (sgc-labs/sgc-shared#29): the app runs as the helper's own account, whose token the helper can always read; a token that cannot be read as it stands (normally another account's) gives null, and the peer check fails closed.</summary>
+    /// <summary>The account a process runs as, from its token. Nothing is switched on to read it: the app runs as the helper's own account, whose token the helper can always read; a token that cannot be read as it stands (normally another account's) gives null, and the peer check fails closed.</summary>
     private static string? UserOf(SafeProcessHandle process) => TokenUser(process);
 
     private static string? TokenUser(SafeProcessHandle process)

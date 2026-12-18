@@ -7,10 +7,9 @@ using Sgc.Core;
 namespace Sgc.Core.Tests;
 
 /// <summary>
-/// errors.log as Write-ErrorLog in Chappaai.ps1 writes it (the "Error log" assertions of
-/// tests\Test-Chappaai.ps1, and more): the line, once a minute for each place, the 256 KB limit,
-/// the byte order mark Add-Content -Encoding UTF8 writes, and never throwing. Every test writes
-/// in a folder of its own under the temp folder, never in %APPDATA%.
+/// errors.log must match Write-ErrorLog in Chappaai.ps1 (as in the "Error log" assertions of
+/// tests\Test-Chappaai.ps1): line format, once a minute per place, the 256 KB limit, the BOM from
+/// Add-Content -Encoding UTF8, and never throwing. Each test uses its own temp folder, not %APPDATA%.
 /// </summary>
 public sealed class ErrorLogTests : IDisposable
 {
@@ -131,7 +130,7 @@ public sealed class ErrorLogTests : IDisposable
     [Fact]
     public void AppFolderIsTheNameTheAppGivesUnderAppData()
     {
-        // sgc-labs/sgc-shared#86: the app names its folder; the library names none
+        // The app names its folder; the library names none
         string? appData = Environment.GetEnvironmentVariable("APPDATA");
         Assert.False(string.IsNullOrEmpty(appData), "APPDATA is not set, so this test cannot check the app's folder");
         Assert.Equal(Path.Combine(appData, "SampleApp"), ErrorLog.AppDirFor("SampleApp"));

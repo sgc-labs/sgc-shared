@@ -24,10 +24,8 @@ public enum RateFamily
     Bytes,
 }
 
-/// <summary>What one figure shows: the digits, the unit beside them, and the unit in words for a screen reader.</summary>
-/// <param name="Text">The digits, in the current culture ("12.3").</param>
-/// <param name="Unit">The unit written beside them ("Mbps").</param>
-/// <param name="Words">The unit in words ("megabits a second").</param>
+/// <summary>One figure as shown: the digits in the current culture ("12.3"), the unit beside them ("Mbps"),
+/// and the unit in words for a screen reader ("megabits a second").</summary>
 public sealed record RateShow(string Text, string Unit, string Words)
 {
     /// <summary>The figure as a screen reader says it: "12.3 megabits a second".</summary>
@@ -36,27 +34,19 @@ public sealed record RateShow(string Text, string Unit, string Words)
 
 /// <summary>A graph's ceiling in Automatic, in the unit that suits the ceiling itself.</summary>
 /// <param name="Max">The ceiling in bytes a second.</param>
-/// <param name="Value">The ceiling in <paramref name="Unit"/>: a round 1, 2 or 5 times a power of ten, 1 to 500 (more in the top unit).</param>
-/// <param name="Unit">The unit of the scale ("Mbps").</param>
-/// <param name="Words">The unit in words.</param>
-/// <param name="Divisor">Bytes a second in one of <paramref name="Unit"/>, to draw the graph's own labels in it.</param>
-/// <param name="Label">The scale's label, its ceiling written by <see cref="Formats.FormatScale"/>: "max 50 Mbps", "max 2.0 Mbps".</param>
+/// <param name="Value">The ceiling in <paramref name="Unit"/>: 1, 2 or 5 times a power of ten, 1 to 500 (more in the top unit).</param>
+/// <param name="Divisor">Bytes a second in one <paramref name="Unit"/>, for the graph's own labels.</param>
+/// <param name="Label">The ceiling as written by <see cref="Formats.FormatScale"/>: "max 50 Mbps", "max 2.0 Mbps".</param>
 public sealed record RateScale(double Max, double Value, string Unit, string Words, double Divisor, string Label);
 
-/// <summary>
-/// The Automatic speed unit (sgc-labs/sgc-shared#13), based on Chappaai.ps1 (Get-UnitFamily, Get-UnitDivisor,
-/// Get-AutoLabel, Get-UnitWords, Get-UnitLabelNow, Format-Figure, Get-AutoScale, Step-RateUnit, Get-RateShow and
-/// Get-FigureUnit) so the C# apps share one copy. It differs from the PowerShell on purpose: a figure steps up from
-/// what prints as 1,000 (999.5), not from 1,000; one that would print past 9,999 below the top unit, or as 0.00 above
-/// zero, picks its unit outright; zeros that last <see cref="AutoRateUnit.UpSeconds"/> in a row reset the time towards
-/// a step up; before any reading the unit is the smallest, where Get-FigureUnit gives the middle one; and a fixed
-/// unit's label is written as Mbps, MB/s or KB/s whatever its case (<see cref="LabelNow"/>). The graph's scale is the
-/// same as Get-AutoScale's: its comment's "1 to 999" is at most 500 in practice, as here.
-/// A Units setting is one of the fixed units (Mbps, MB/s, KB/s) or Automatic in bits or bytes; in Automatic each
-/// figure steps on its own (<see cref="AutoRateUnit"/>, <see cref="RateFigure"/>). Level 0, 1 and 2 are the
-/// kilo, mega and giga units of a family. Units are decimal (1 kbps is 1,000 bits a second, 1 KB/s 1,000 bytes),
-/// as <see cref="Formats.ConvertRate"/> and Task Manager count them.
-/// </summary>
+/// <summary>The Automatic speed unit, ported from Chappaai.ps1 (Get-UnitFamily, Get-UnitDivisor, Get-AutoLabel, Get-UnitWords,
+/// Get-UnitLabelNow, Format-Figure, Get-AutoScale, Step-RateUnit, Get-RateShow, Get-FigureUnit) so the C# apps share one copy.
+/// It differs on purpose: a figure steps up from what prints as 1,000 (999.5), not from 1,000; one that would print past 9,999
+/// below the top unit, or as 0.00 above zero, picks its unit outright; zeros lasting <see cref="AutoRateUnit.UpSeconds"/> in a row reset
+/// the time towards a step up; before any reading the unit is the smallest, not Get-FigureUnit's middle; and a fixed unit's label is Mbps,
+/// MB/s or KB/s whatever its case (<see cref="LabelNow"/>). The graph scale matches Get-AutoScale: at most 500, despite its "1 to 999".
+/// A Units setting is a fixed unit (Mbps, MB/s, KB/s) or Automatic in bits or bytes, where each figure steps on its own (<see cref="AutoRateUnit"/>,
+/// <see cref="RateFigure"/>). Levels 0-2 are kilo, mega, giga. Units are decimal (1 kbps = 1,000 bits/s, 1 KB/s = 1,000 bytes/s), as <see cref="Formats.ConvertRate"/> and Task Manager count them.</summary>
 public static class RateUnits
 {
     /// <summary>The Units setting for Automatic in bits: kbps to Gbps.</summary>
@@ -68,10 +58,8 @@ public static class RateUnits
     /// <summary>The highest level: giga.</summary>
     public const int TopLevel = 2;
 
-    /// <summary>
-    /// The most a figure shows. A reading that would print as more than this below the top unit picks its unit
-    /// outright instead (<see cref="AutoRateUnit"/>), so only a figure in the top unit is ever held at it.
-    /// </summary>
+    /// <summary>The most a figure shows. Below the top unit a larger reading picks its unit outright
+    /// (<see cref="AutoRateUnit"/>), so only top-unit figures are ever held at it.</summary>
     public const double MostShown = 9999;
 
     // The edges of what a figure prints, compared on the 15-digit decimal that is printed (FrameworkNumber.ToDecimal):
@@ -107,8 +95,8 @@ public static class RateUnits
     /// <summary>The three labels of a family, smallest first: measure each in the box's own type and size it to the widest.</summary>
     public static IReadOnlyList<string> Labels(RateFamily family) => Array.AsReadOnly(family == RateFamily.Bits ? BitLabels : ByteLabels);
 
-    // The label of a setting that is not Automatic, as Formats.ConvertRate reads it: MB/s, KB/s, or Mbps for
-    // anything else (an empty or unknown setting is megabits a second there too). LabelNow is the public form.
+    // Reads a non-Automatic setting as Formats.ConvertRate does: MB/s, KB/s, or Mbps for anything else,
+    // including empty or unknown. LabelNow is the public form.
     private static string FixedLabel(string? unit)
     {
         if (string.Equals(unit, "MB/s", StringComparison.OrdinalIgnoreCase)) { return "MB/s"; }
@@ -126,10 +114,8 @@ public static class RateUnits
         return f is RateFamily family ? Label(family, 1) : FixedLabel(unit);
     }
 
-    /// <summary>
-    /// What a screen reader says for a unit, fixed or automatic ("megabits a second"); an unknown label is said as
-    /// it is written. Matched without regard to case, so "Kbps" (Task Manager's spelling) is kilobits too.
-    /// </summary>
+    /// <summary>The unit as a screen reader says it ("megabits a second"); an unknown label is returned as written.
+    /// Case-insensitive, so Task Manager's "Kbps" is kilobits too.</summary>
     public static string Words(string? label) => label?.ToUpperInvariant() switch
     {
         "KBPS" => "kilobits a second",
@@ -142,11 +128,9 @@ public static class RateUnits
     };
 
     /// <summary>
-    /// A figure in three significant figures: 1.23, 12.3, 123; whole from 1,000, and never more than 9,999, so the
-    /// box that holds it never has to grow. Every edge is decided on the 15-digit decimal that is printed, so 9.996
-    /// is "10.0" and 999.6 is "1,000". Above zero and under 0.005 it is "0.00": too small to show in its unit.
-    /// Zero, a negative and a reading that is not a number are "0"; infinity is the most shown. Digits are the
-    /// current culture's, as <see cref="Formats"/> writes them.
+    /// A figure to three significant figures (1.23, 12.3, 123), whole from 1,000 and capped at 9,999 so its box never grows.
+    /// Edges are judged on the printed 15-digit decimal, so 9.996 is "10.0" and 999.6 is "1,000". Above zero but under 0.005 is "0.00".
+    /// Zero, negatives and NaN are "0"; infinity is the most shown. Digits follow the current culture, as <see cref="Formats"/> writes them.
     /// </summary>
     public static string FormatFigure(double value)
     {
@@ -165,10 +149,8 @@ public static class RateUnits
     /// </summary>
     public static string WidestFigure => N(MostShown, "N0");
 
-    /// <summary>
-    /// The level a reading picks outright, with no waiting: the largest unit in which it prints as 1 or more
-    /// (0.9995 Mbps prints "1.00", so it is Mbps), and the smallest for anything under that in kbps or KB/s.
-    /// </summary>
+    /// <summary>The level a reading picks outright, with no waiting: the largest unit in which it prints as 1 or more
+    /// (0.9995 Mbps prints "1.00", so Mbps), else the smallest (kbps or KB/s).</summary>
     public static int PickLevel(double bytesPerSec, RateFamily family)
     {
         for (int lv = TopLevel; lv > 0; lv--)
@@ -179,10 +161,9 @@ public static class RateUnits
     }
 
     /// <summary>
-    /// A graph's ceiling in Automatic: <see cref="Formats.NiceMax"/> a little above the peak, never under 1 of the
-    /// smallest unit (so an idle graph does not magnify a few bytes a second), in the family unit that suits it:
-    /// 1 to 500 below the top unit (never "1,000 kbps"), and as high as it goes in the top one ("2,000 Gbps").
-    /// Chosen from the ceiling alone, so the scale's unit changes only when the scale itself is recomputed, never on its own.
+    /// A graph's ceiling in Automatic: <see cref="Formats.NiceMax"/> a little above the peak, at least 1 of the smallest unit
+    /// so an idle graph does not magnify a few bytes a second. The unit puts it at 1 to 500 below the top unit, and as high
+    /// as it goes in the top one ("2,000 Gbps"). It depends on the ceiling alone, so the unit changes only when the scale is recomputed.
     /// </summary>
     public static RateScale Scale(double peakBytesPerSec, RateFamily family)
     {
@@ -204,13 +185,12 @@ public static class RateUnits
 }
 
 /// <summary>
-/// The stepping of one figure in Automatic (based on Step-RateUnit in Chappaai.ps1; how it differs is in <see cref="RateUnits"/>). Up one unit once the figure has printed
-/// 1,000 or more in its unit for <see cref="UpSeconds"/> in a row; down one once it has read below 0.9 (900 of the
-/// smaller unit) for <see cref="DownSeconds"/> in a row. The gap between the two (hysteresis) and the longer hold
-/// on the way down mean a speed hovering at a boundary keeps one unit, and a short spike or dip moves nothing.
-/// A figure that its unit cannot show truly does not wait: one that would print as more than 9,999, or as 0.00
-/// while above zero, picks its unit outright (<see cref="RateUnits.PickLevel"/>), so every figure shown is the speed.
-/// Time is counted, not readings, so the rule holds at any sample rate; a backlog of readings is stepped one by one.
+/// Steps one figure's unit in Automatic, based on Step-RateUnit in Chappaai.ps1 (differences are in <see cref="RateUnits"/>).
+/// Up one unit after printing 1,000 or more for <see cref="UpSeconds"/> in a row; down one after reading below 0.9
+/// (900 of the smaller unit) for <see cref="DownSeconds"/> in a row. The gap and the longer hold down keep a speed at a
+/// boundary in one unit and ignore short spikes and dips. A figure that would print past 9,999, or as 0.00 above zero,
+/// picks its unit outright (<see cref="RateUnits.PickLevel"/>). Time is counted, not readings, so the rule holds at any
+/// sample rate; a backlog is stepped one reading at a time.
 /// </summary>
 public sealed class AutoRateUnit
 {
@@ -318,11 +298,10 @@ public sealed class AutoRateUnit
 }
 
 /// <summary>
-/// One speed figure on screen (download, upload, relay in, relay out: each keeps its own, so a fast download never
-/// forces upload into 0.02 Mbps). Gives the text, unit and spoken unit for each reading under any Units setting:
-/// a fixed unit as <see cref="Formats.FormatRateFine"/> writes it, Automatic stepped on its own (based on Get-RateShow
-/// and Get-FigureUnit in Chappaai.ps1). When the setting moves into Automatic or to the other family, the stepping
-/// starts afresh and the next reading above zero picks its unit outright.
+/// One speed figure on screen (download, upload, relay in or out), each stepped separately so a fast download never
+/// forces upload into 0.02 Mbps. Fixed units are written by <see cref="Formats.FormatRateFine"/>; Automatic is based on
+/// Get-RateShow and Get-FigureUnit in Chappaai.ps1. Moving into Automatic or to the other family restarts the stepping,
+/// and the next reading above zero picks its unit outright.
 /// </summary>
 public sealed class RateFigure
 {
@@ -357,9 +336,8 @@ public sealed class RateFigure
     }
 
     /// <summary>
-    /// Steps through readings that came in a batch (a backlog after a busy moment), oldest first, each
-    /// <paramref name="seconds"/> long, and returns the figure for the newest. None: the figure as it last was
-    /// under this setting, with nothing stepped (or zero, if it has not been read under it).
+    /// Steps through a batch of readings (a backlog after a busy moment), oldest first, each <paramref name="seconds"/> long,
+    /// and returns the newest figure. An empty batch returns the last figure under this setting unstepped, or zero if none.
     /// </summary>
     public RateShow ReadAll(IReadOnlyList<double> bytesPerSec, string? unit, double seconds = 1.0)
     {

@@ -27,23 +27,23 @@ public interface IHelperStarter
     Task<bool> StartAsync(string exePath, string pipeName, string operation, CancellationToken cancel);
 
     /// <summary>
-    /// The process id of the helper that <see cref="StartAsync"/> started, when Windows gave it (null otherwise, and by default). With it the app
-    /// knows exactly which process may connect to the pipe, whatever else Windows will or will not say about it; without it no request is sent.
+    /// The id of the process <see cref="StartAsync"/> started, or null when Windows gave none (the default).
+    /// It tells the app exactly which process may connect to the pipe, whatever else Windows reports; without it no request is sent.
     /// </summary>
     int? StartedProcessId => null;
 
     /// <summary>
-    /// Completes with the started process's exit code when it ends, so a helper that ends before it connects is seen at once rather than after the
-    /// whole wait (null when Windows gave nothing to wait on, and by default). A code that cannot be read is -1.
+    /// Completes with the started process's exit code (-1 when unreadable), so a helper that ends before connecting is seen at once.
+    /// Null when Windows gave nothing to wait on (the default).
     /// </summary>
     Task<int>? Exited => null;
 }
 
-/// <summary>Starts the helper with Windows' administrator prompt (runas), by full path, with only a pipe name and an operation name on its command line (and <c>--support-log off</c> when the person keeps no logs).</summary>
-/// <param name="keepSupportLog">False when the helper must write no support log this run (the person turned logs off in Settings, issue sgc-labs/Chappaai#202).</param>
+/// <summary>Starts the helper by full path through the runas prompt. Its command line holds only the pipe and operation names, plus <c>--support-log off</c> when logs are off.</summary>
+/// <param name="keepSupportLog">False when the person turned support logs off in Settings.</param>
 public sealed class RunAsHelperStarter(bool keepSupportLog = true) : IHelperStarter, IDisposable
 {
-    /// <summary>The only rights the app keeps on the started process: query-limited information (what its checks of the helper read) and synchronise (sgc-labs/Chappaai#291).</summary>
+    /// <summary>The only rights the app keeps on the started process: query-limited information (what its checks of the helper read) and synchronise.</summary>
     internal const uint HeldRights = 0x1000 | 0x100000;
 
     private SafeProcessHandle? _held;
@@ -178,9 +178,8 @@ public sealed class RunAsHelperStarter(bool keepSupportLog = true) : IHelperStar
     }
 
     /// <summary>
-    /// How the helper is started: the "runas" verb (Windows' approval prompt), the helper's file by full path, no window, and its own folder
-    /// (administrator-only) as the current folder, never whatever folder the app happens to be in. Its command line is exactly the pipe's
-    /// name and the operation's name, and, when the person keeps no logs, the two words <c>--support-log off</c> (never a path).
+    /// Starts the helper by full path with the "runas" verb, no window, and its own admin-only folder as the current folder, not the app's.
+    /// The command line is just the pipe name and operation name, plus <c>--support-log off</c> (never a path) when logs are off.
     /// </summary>
     internal static ProcessStartInfo StartInfo(string exePath, string pipeName, string operation, bool keepSupportLog = true)
     {
@@ -225,9 +224,9 @@ public static class ElevatedLauncher
     public const string NeedsAdministrator = "This Windows account is not an administrator, so it cannot approve this. Sign in to an administrator account and try again. Nothing was changed.";
 
     /// <summary>
-    /// Said when Windows' administrator protection is on (sgc-labs/PuddleJumper#5): approval would run the change as a separate account Windows keeps for it, which the app
-    /// refuses, so the person would type their password for nothing. It does not send anyone to turn a security setting off, and it says that only this change is refused
-    /// (what already runs, such as sharing, carries on). "Administrator protection" is the name Windows Security gives it, capital A and all, so it reads as a setting and can be looked up.
+    /// Said when Windows' administrator protection is on: approval would run the change as a separate account Windows keeps, which the app refuses,
+    /// so typing a password would be for nothing. It does not send anyone to turn the setting off, and says only this change is refused (sharing and the like keep running).
+    /// "Administrator protection" is capitalised as in Windows Security, so it reads as a setting and can be looked up.
     /// </summary>
     public const string AdministratorProtection = "This app cannot make this change on a PC where Windows' Administrator protection setting is on. Nothing was changed, and anything already running keeps running.";
 
@@ -240,7 +239,7 @@ public static class ElevatedLauncher
     /// <summary>Said when, after Windows' approval, the part of the app that makes changes refused before it was asked anything (it ended with <see cref="ElevatedHost.Refused"/>).</summary>
     public const string RefusedAfterApproval = "Windows gave permission, but the app could not make this change, so nothing was changed.";
 
-    /// <summary>Said when, after Windows' approval, the part of the app that makes changes ended before it was asked anything, for any other reason (the launcher could not start it, or it stopped).</summary>
+    /// <summary>Said when, after approval, the helper ended before being asked anything for another reason (the launcher could not start it, or it stopped).</summary>
     public const string DidNotStart = "Windows gave permission, but the change did not start, so nothing was changed. Try again.";
 
     /// <summary>Said when the part of the app that makes changes did not connect or answer.</summary>
@@ -298,7 +297,7 @@ public static class ElevatedLauncher
             // The helper acts only for an account of this shape (the same rule): any other is told so here, not after a prompt that cannot lead anywhere.
             if (!accountHandled) { return Failed(UnsupportedAccount); }
             ElevatedOutcome outcome = await RunStartedAsync(helperExe, operation, args, starter, progress, peers ?? new WindowsPipePeers(), silentWithin ?? SilentWithin, cancel).ConfigureAwait(false);
-            // A refusal whose sentence says to install the app again comes with the button that leads there, as every other refusal a person can fix does (sgc-labs/Chappaai#250).
+            // A refusal whose sentence says to install the app again comes with the button that leads there, as every other refusal a person can fix does.
             return outcome.Result is { Done: false } r && ElevatedReasons.FixedByInstallingAgain(r.Why) && installAgain is not null ? outcome with { Fix = installAgain } : outcome;
         }
         finally
@@ -320,8 +319,8 @@ public static class ElevatedLauncher
             using CancellationTokenSource connect = CancellationTokenSource.CreateLinkedTokenSource(cancel);
             connect.CancelAfter(ConnectWithin);
             Task connected = pipe.WaitForConnectionAsync(connect.Token);
-            // A helper that ends before it connects (it refused, or the launcher could not start it) is seen at once, not after the whole wait. No request
-            // has been sent then, whatever else happened on the pipe, so nothing was changed.
+            // A helper that ends before connecting (it refused, or the launcher could not start it) is seen at once, not after the whole wait.
+            // No request was sent then, whatever happened on the pipe, so nothing changed.
             if (starter.Exited is { } exited && await Task.WhenAny(connected, exited).ConfigureAwait(false) == exited && !connected.IsCompletedSuccessfully)
             {
                 connect.Cancel();
@@ -357,8 +356,7 @@ public static class ElevatedLauncher
     }
 
     /// <summary>
-    /// True when the program at the other end of the pipe is the helper this app just started. An installed app starts the elevated launcher
-    /// (issue sgc-labs/Chappaai#183), which starts the helper (<see cref="BehindLauncher"/>): the connected program must then be that file, started by the very
+    /// True when the program at the other end of the pipe is the helper this app just started. An installed app starts the elevated launcher, which starts the helper (<see cref="BehindLauncher"/>): the connected program must then be that file, started by the very
     /// process Windows gave this app the id of, and after it. A program of the person's cannot be that process's child:
     /// Windows lets only an administrator name an administrator process as the parent of another, and the started process is kept open, so its id
     /// is nobody else's meanwhile. Where there is no launcher (a build folder) the started process is the helper itself: the connected program must

@@ -6,7 +6,7 @@ using System.Windows.Media;
 
 namespace Sgc.Shell.Tests;
 
-/// <summary>The edge row, the panel the apps' bottom rows are made of (issue sgc-labs/PuddleJumper#27): one line while everything fits, the rest on the lines below when it does not.</summary>
+/// <summary>The edge row, the panel the apps' bottom rows are made of: one line while everything fits, the rest on the lines below when it does not.</summary>
 public sealed class EdgeRowTests
 {
     private static Border Piece(double width, double height = 20) => new() { Width = width, Height = height, HorizontalAlignment = HorizontalAlignment.Left };
@@ -79,7 +79,7 @@ public sealed class EdgeRowTests
     [Fact]
     public void ChildrenOfDifferentHeightsAreCentredOnTheirLine() => Sta.Run(() =>
     {
-        // a band's name beside smaller links, or a footer's note beside taller buttons: none sits low (sgc-labs/sgc-shared#48)
+        // a band's name beside smaller links, or a footer's note beside taller buttons: none sits low
         Border a = Piece(100, 40), b = Piece(80, 20), c = Piece(60, 30);
         EdgeRow row = Row(400, a, b, c);
         Assert.Equal(40, row.DesiredSize.Height);

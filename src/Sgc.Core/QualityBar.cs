@@ -22,10 +22,9 @@ namespace Sgc.Core;
 public sealed record FootprintSample(double Seconds, long PrivateBytes, double CpuSeconds);
 
 /// <summary>
-/// The published footprint (issue sgc-labs/MALP#5): idle private memory (commit size) in bytes and processor
-/// use as a percentage of the whole PC (processor time over the time measured, shared by the logical
-/// processors), measured on a release build. This is not Task Manager's CPU column: on Windows 11 that
-/// shows processor utility, which scales with clock speed, so it can read differently.
+/// Published footprint of a release build: idle commit size in bytes, and processor use as a percentage
+/// of the whole PC (processor time over time measured, shared by the logical processors).
+/// Not Task Manager's CPU column, which on Windows 11 shows processor utility and scales with clock speed.
 /// </summary>
 public sealed record Footprint(long MemoryBytes, double CpuPercent)
 {
@@ -36,9 +35,8 @@ public sealed record Footprint(long MemoryBytes, double CpuPercent)
     public const double CpuRise = 0.5;
 
     /// <summary>
-    /// The footprint of idle readings: the median memory, and the processor time used between the
-    /// first and last reading over the time between them, shared by <paramref name="processors"/>.
-    /// Null with fewer than two readings, no time between them, or no processors.
+    /// Median memory, and processor time between the first and last reading over the time between them,
+    /// shared by <paramref name="processors"/>. Null with fewer than two readings, no elapsed time, or no processors.
     /// </summary>
     public static Footprint? Measure(IReadOnlyList<FootprintSample> samples, int processors)
     {

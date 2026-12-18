@@ -17,16 +17,12 @@ using System.Windows.Controls;
 namespace Sgc.Shell;
 
 /// <summary>
-/// A line that says what went wrong or what was done (the error in Settings and in About): a read-only box, so a person can select it and copy from it (About's holds the
-/// address of the page it could not open), but one that a screen reader is given as a line of text, not as a box to type in. A plain read-only <see cref="TextBox"/> is an
-/// Edit to UI Automation, which a reader announces as something to type into and lists among the fields; this one is Text, with no value or text pattern, and is announced as a
-/// live message by the live setting set on it where it is used (the name is its text).
-/// <para>
-/// What this costs, and why it is accepted: the peer has no Value or Text pattern, so a screen-reader user cannot review the line by character or hear what is selected in it (the box
-/// is still a tab stop, and Ctrl+C copies the selection, but a reader announces no selection); and the class name a UI Automation client sees is "StatusText", not "TextBox", which a
-/// script that finds the box by class has to know. Whether this is right for a person who wants to copy About's address by ear is for a pass with Narrator and NVDA to say (the app's design
-/// document, section 11.2); if it is not, give the peer the Text pattern back, which makes it an Edit to a reader again.
-/// </para>
+/// A read-only status or error line (Settings, About) that a person can select and copy, such as About's address of a page it could not open.
+/// A plain read-only <see cref="TextBox"/> is an Edit to UI Automation, so readers list it as a field to type in. This one is Text, named by its text,
+/// with no Value or Text pattern, and is announced as live by the live setting where it is used.
+/// <para>Cost: readers cannot review it by character or announce the selection, though it stays a tab stop and Ctrl+C copies. UI Automation clients
+/// see the class name "StatusText", not "TextBox". A Narrator and NVDA pass (design document, section 11.2) decides whether this suits copying by ear;
+/// if not, give the peer the Text pattern back, which makes it an Edit again.</para>
 /// </summary>
 public sealed class StatusText : TextBox
 {

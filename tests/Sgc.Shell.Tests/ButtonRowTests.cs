@@ -6,7 +6,7 @@ using System.Windows.Media;
 
 namespace Sgc.Shell.Tests;
 
-/// <summary>The button row, a footer's buttons (issue #64): one line at the end while they fit; when they do not, more lines, each at the end, as far apart as the buttons.</summary>
+/// <summary>The button row, a footer's buttons: one line at the end while they fit; when they do not, more lines, each at the end, as far apart as the buttons.</summary>
 public sealed class ButtonRowTests
 {
     private static Border Piece(double width, double height = 20) => new() { Width = width, Height = height, HorizontalAlignment = HorizontalAlignment.Left };

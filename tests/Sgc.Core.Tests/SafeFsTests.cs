@@ -71,8 +71,8 @@ public sealed class SafeFsTests
     [Fact]
     public void AShortNameIsTheSameFolderNotADifferentOne()
     {
-        // .NET spells a short (8.3) name out in full before the path is opened, so it reaches the same folder
-        // and the real-path comparison still has to match: nothing is let through that a link would redirect.
+        // .NET expands 8.3 short names before opening, so both paths reach the same folder
+        // and still pass the real-path check that rejects link redirects.
         using TestFolder folder = new();
         string shortPath = Host.ShortPath(folder.Path);
         using SafeNode viaLong = SafeFs.OpenRoot(folder.Path, directory: true);

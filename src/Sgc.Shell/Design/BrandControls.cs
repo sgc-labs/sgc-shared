@@ -43,7 +43,7 @@ public sealed class BrandHeader : Control
         DependencyProperty.Register(nameof(Actions), typeof(object), typeof(BrandHeader));
 
     /// <summary>
-    /// Whether the band draws the app's name. It always does, on every Windows and in high contrast (DESIGN_SYSTEM section 5, sgc-labs/sgc-shared#48): the window asks
+    /// Whether the band draws the app's name. It always does, on every Windows and in high contrast (DESIGN_SYSTEM section 5): the window asks
     /// <see cref="BrandTitleBar.Apply(Window, BrandMode, bool)"/> to hide its title, so the name is said once, here. An app may still leave it out on purpose.
     /// </summary>
     public static readonly DependencyProperty ShowNameProperty =
@@ -94,7 +94,7 @@ public sealed class BrandHeader : Control
 }
 
 /// <summary>
-/// The one large, calm statement a window makes (issue #4): a state emblem (a shape as well as a colour: circle, ring, triangle or diamond, as in the
+/// The one large, calm statement a window makes: a state emblem (a shape as well as a colour: circle, ring, triangle or diamond, as in the
 /// tray), a headline and at most one short line. A screen reader is told the headline, the line and the level, and again when they change.
 /// Style: <c>Brand.Hero</c>. While <see cref="SummaryLevel.Good"/> the emblem's halo breathes slowly, unless Windows' animation settings are off.
 /// While <see cref="Checking"/> the state is not known yet: the emblem is the shape-less ring, still, and the words say what is being looked at
@@ -207,10 +207,9 @@ public sealed class StatusHero : Control
     protected override AutomationPeer OnCreateAutomationPeer() => new StatusHeroPeer(this);
 
     /// <summary>
-    /// A new level is drawn with the old one fading out over it (DESIGN_SYSTEM.md section 9.2). The picture of the old one is taken here, before the template's triggers redraw the
-    /// emblem; the level itself, and what a screen reader is told, change at once.
+    /// Crossfades a new level over the old one (DESIGN_SYSTEM.md section 9.2). The old emblem is captured here, before the template's triggers redraw it;
+    /// the level and what a screen reader hears change at once.
     /// </summary>
-    /// <param name="e">The change.</param>
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
     {
         if ((e.Property == LevelProperty || e.Property == CheckingProperty) && !Equals(e.OldValue, e.NewValue)
@@ -239,8 +238,8 @@ public sealed class StatusHero : Control
     }
 
     /// <summary>
-    /// A new state sets the level, the line and the headline one after the other: one announcement once they are all in, not three.
-    /// It goes through LiveRegion, which raises the event for a screen reader that is listening (and makes the control's peer then, if no one had asked for it yet).
+    /// Batches the level, line and headline changes of one new state into one announcement, not three. LiveRegion raises the event for a listening
+    /// screen reader, creating the control's peer if none exists yet.
     /// </summary>
     private void ScheduleAnnouncement()
     {
@@ -260,8 +259,7 @@ public sealed class StatusHero : Control
     }
 
     /// <summary>
-    /// Tells a screen reader what the statement says now even though nothing in it changed: the news is that it happened again (a second try that fails for the same
-    /// reason as the first). Nothing is said while it is not on screen.
+    /// Re-announces the statement though nothing changed, because the news is that it happened again (a retry failing for the same reason). Silent while off screen.
     /// </summary>
     public void AnnounceAgain()
     {
@@ -271,10 +269,9 @@ public sealed class StatusHero : Control
     }
 
     /// <summary>
-    /// Changes the line without telling a screen reader: for the line going back to what the state itself says once a note about a button press has run its time. The person
-    /// was told the note; the state, which they were told before it, has not changed.
+    /// Changes the line without telling a screen reader: for going back to the state's own line after a note about a button press expires.
+    /// The person heard the note, and the state they heard before it has not changed.
     /// </summary>
-    /// <param name="line">The line.</param>
     public void SetLineQuietly(string line)
     {
         _quiet = true;
@@ -355,9 +352,9 @@ public sealed class SaidByStatement : Decorator
 }
 
 /// <summary>
-/// Holds one line of text (a figure) and draws it smaller when it is wider than the room it has, but never smaller than <see cref="MinScale"/> of its size: a figure that
-/// shrinks without limit is unreadable. Below that it is not made smaller or wrapped (a figure on two lines reads as two numbers) but cut short with an ellipsis, so the
-/// control that holds it must carry the whole figure for a screen reader (<see cref="StatTile"/> does). A figure that fits is drawn at full size, and it is never made bigger.
+/// Holds one line of text (a figure) and shrinks it to fit, down to <see cref="MinScale"/> of its size; a figure shrunk without limit is unreadable.
+/// Past that it is cut with an ellipsis, not wrapped (two lines read as two numbers), so the parent must give a screen reader the whole figure
+/// (<see cref="StatTile"/> does). It is never enlarged.
 /// </summary>
 public sealed class FigureFit : Decorator
 {
@@ -443,7 +440,7 @@ public sealed class StatTile : HeaderedContentControl
         SizeChanged += (_, _) => ShowWholeFigure();
         LostKeyboardFocus += (_, e) => { if (ReferenceEquals(e.OldFocus, this)) { ShowWholeFigure(losingFocus: true); } };   // a tab stop kept for the person who was on it ends when they leave
 #if NET
-        ToolTipService.SetShowsToolTipOnKeyboardFocus(this, true);   // .NET Framework 4.8 has no keyboard-focus tooltip (it came in 4.8.1); a setup window uses no figure (issue #60)
+        ToolTipService.SetShowsToolTipOnKeyboardFocus(this, true);   // .NET Framework 4.8 has no keyboard-focus tooltip (it came in 4.8.1); a setup window uses no figure
 #endif
     }
 
@@ -463,10 +460,10 @@ public sealed class StatTile : HeaderedContentControl
     }
 
     /// <summary>
-    /// A figure that does not fit even at its smallest size is cut short with an ellipsis ("123,45…" could be read as a smaller number), so while it is cut the tile shows
-    /// the whole figure in a tooltip, for the pointer and for the keyboard (the tile is a tab stop exactly then, as a scroll area is only while there is more to scroll to).
-    /// While the figure is whole it is neither, except that a person who has the keyboard on the tile when its figure stops being cut keeps it there until they leave (taking it away would lose their
-    /// place without a word). A tooltip, <see cref="UIElement.Focusable"/> or <see cref="Control.IsTabStop"/> that the app set itself is the app's: the tile only manages what it set.
+    /// While the figure is cut with an ellipsis ("123,45…" could read as a smaller number), shows the whole figure in a tooltip for pointer and keyboard,
+    /// and makes the tile a tab stop, as a scroll area is only while there is more to scroll to. Otherwise it is neither, except that keyboard focus
+    /// already on the tile stays until the person leaves, so they do not lose their place.
+    /// A tooltip, <see cref="UIElement.Focusable"/> or <see cref="Control.IsTabStop"/> the app set itself is left alone.
     /// </summary>
     private void ShowWholeFigure(bool losingFocus = false)
     {
@@ -494,8 +491,8 @@ public sealed class StatTile : HeaderedContentControl
 
         protected override string GetClassNameCore() => nameof(StatTile);
 
-        // "3, Helping now, 350 KB": the figure first, then what it counts. An app that knows better how its figure reads (the number and its unit are one phrase:
-        // "5 connections, Today, 350 KB") says so with AutomationProperties.Name, which wins.
+        // Reads "3, Helping now, 350 KB": figure first, then what it counts. An app whose figure reads better as one phrase
+        // ("5 connections, Today, 350 KB") sets AutomationProperties.Name, which wins.
         protected override string GetNameCore() =>
             AutomationProperties.GetName(owner) is { Length: > 0 } given
                 ? given
@@ -510,10 +507,10 @@ public sealed class StatTile : HeaderedContentControl
 }
 
 /// <summary>
-/// A "Learn more" (the <c>Brand.Style.Disclosure</c> expander): an expander that a screen reader and the keyboard meet once, as its header. A stock expander is a group (with its own
-/// open and close) that holds a button of the same name, so a reader met the name twice, the first time as a group it could stop on, and Tab had to be told to pass it. A style cannot change
-/// that, since the expander makes its own automation peer, so this one makes another: it is not a control and not a stop, it has no name of its own and no open and close of its own, and
-/// what it holds (the header, which says whether it is open, and the text that opens) is found where the group was. Use it wherever <c>Brand.Style.Disclosure</c> is used.
+/// A "Learn more" expander (<c>Brand.Style.Disclosure</c>) that a screen reader and the keyboard meet once, as its header. A stock expander is a group holding
+/// a button of the same name, so a reader heard the name twice, once as a group it could stop on, and Tab had to be told to skip it.
+/// A style cannot fix that because the expander makes its own automation peer, so this peer is not a control or a stop and has no name or expand/collapse
+/// of its own; its header (which says whether it is open) and text are found where the group was. Use it wherever <c>Brand.Style.Disclosure</c> is used.
 /// </summary>
 public sealed class Disclosure : Expander
 {
@@ -541,14 +538,11 @@ public sealed class Disclosure : Expander
 }
 
 /// <summary>
-/// The header of a "Learn more": the one control a person reaches with the keyboard, and the one a screen reader finds. It is a toggle button whose
-/// template is <c>Brand.Style.DisclosureHeader</c>, used inside the <c>Brand.Style.Disclosure</c> expander. It does what a plain toggle button would
-/// not: a screen reader is told "expanded" or "collapsed" (the ExpandCollapse pattern, not "on" and "off"), under the name the window gave the expander,
-/// and Enter and Space open and close it and do nothing else. In particular Enter never goes on to press the window's default button (in a confirmation
-/// that is Keep it; in a window whose default button agrees to something, a person pressing Enter to read more would agree to it). A stock toggle button
-/// mostly behaves so already: it takes Enter itself, but only while <see cref="KeyboardNavigation.AcceptsReturnProperty"/> is true for it (a check box does
-/// not take it at all). The header takes Enter and Space in the tunnelling half of the key whatever that property says, and acts once per press, not again
-/// for each repeat of a held key, so it does not depend on what a toggle button happens to do; the tests send the real keys.
+/// The header of a "Learn more": a toggle button with template <c>Brand.Style.DisclosureHeader</c> inside the <c>Brand.Style.Disclosure</c> expander, and the only
+/// part the keyboard and a screen reader reach. A screen reader hears "expanded" or "collapsed" (the ExpandCollapse pattern, not "on" and "off") under the expander's name.
+/// Enter and Space only open and close it; Enter never reaches the window's default button (Keep it in a confirmation; elsewhere, pressing Enter to read more could agree to something).
+/// A stock toggle button takes Enter only while <see cref="KeyboardNavigation.AcceptsReturnProperty"/> is true for it (a check box never does), so the header handles
+/// Enter and Space in the tunnelling half of the key regardless, once per press, not per key repeat. The tests send the real keys.
 /// </summary>
 public sealed class DisclosureHeader : ToggleButton
 {
@@ -558,8 +552,8 @@ public sealed class DisclosureHeader : ToggleButton
         ArgumentNullException.ThrowIfNull(e);
         if (e.Key is Key.Enter or Key.Space && (e.KeyboardDevice.Modifiers & (ModifierKeys.Control | ModifierKeys.Alt | ModifierKeys.Windows)) == ModifierKeys.None)
         {
-            // Said in the tunnelling half of the key, before anything else: a window's default button is offered the key by the bubbling half, and is
-            // not offered one that was handled. Held down, the key opens it once, not again and again.
+            // Handled in the tunnelling half: the window's default button is offered the key in the bubbling half, and not if it was handled.
+            // A held key toggles once.
             e.Handled = true;
             if (!e.IsRepeat) { IsChecked = IsChecked != true; }
             return;
@@ -645,9 +639,8 @@ public sealed class DisclosureHeader : ToggleButton
 }
 
 /// <summary>
-/// The small round "i" that shows or hides the note beside a setting (issue sgc-labs/PuddleJumper#24). It is a toggle to the keyboard, and to a screen reader it is something that
-/// expands and collapses, so it reads "collapsed" and "expanded" and not "off" and "on". Open or closed is also shown by its shape (an "i" when closed, a cross
-/// when open), never by colour alone. Style: <c>Brand.Style.InfoGlyph</c>.
+/// The small round "i" that shows or hides a setting's note. A toggle to the keyboard; a screen reader hears "collapsed" and "expanded", not "off" and "on".
+/// Its shape shows the state (an "i" closed, a cross open), not colour alone. Style: <c>Brand.Style.InfoGlyph</c>.
 /// </summary>
 public sealed class InfoGlyphButton : ToggleButton
 {
@@ -700,10 +693,9 @@ public sealed class InfoGlyphButton : ToggleButton
 }
 
 /// <summary>
-/// The small state shape beside a line of words (sgc-labs/sgc-shared#88): the same four shapes as the tray and the large state emblem, at the size of a line of text
-/// and growing with the text, so a state is never told by colour alone. A diamond for a problem, a ring for a note such as "nothing was changed", a disc for good and
-/// a triangle for a warning. It is a picture beside words that say the same thing, so it is not in what a screen reader sees and takes no keyboard.
-/// Style: <c>Brand.Style.StateMark</c>.
+/// The small state shape beside a line of words, sized to and growing with the text, so a state is never shown by colour alone. Same shapes as the tray and the state emblem:
+/// diamond for a problem, ring for a note ("nothing was changed"), disc for good, triangle for a warning. The words beside it say the same, so it is hidden from
+/// screen readers and takes no keyboard. Style: <c>Brand.Style.StateMark</c>.
 /// </summary>
 public sealed class StateMark : Control
 {

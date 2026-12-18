@@ -4,7 +4,7 @@ using Sgc.Shell;
 
 namespace Sgc.Shell.Tests;
 
-/// <summary>One copy at a time, and a second copy waking the first one's window (issue #6).</summary>
+/// <summary>One copy at a time, and a second copy waking the first one's window.</summary>
 public sealed class SingleInstanceTests
 {
     private static readonly TimeSpan Late = TimeSpan.FromSeconds(45);   // a wait that succeeds returns at once; this is only how long a loaded build machine may take before it counts as stuck
@@ -69,7 +69,7 @@ public sealed class SingleInstanceTests
     [Fact]
     public void ACopyThatLetsGoWhileAnotherStillHasTheLockOpenLeavesItFreeForTheNext()
     {
-        // a copy handing over to a new version lets go while a second copy, between opening the lock and giving up, still has it open (#120's hand-over)
+        // a copy handing over to a new version lets go while a second copy, between opening the lock and giving up, still has it open (the hand-over)
         string name = Name();
         SingleInstance? first = SingleInstance.TryAcquire(name, () => { });
         Assert.NotNull(first);

@@ -56,7 +56,7 @@ public sealed class ElevatedReasonsTests
     [Fact]
     public void NoSentenceUsesWordsABeginnerWouldNotKnowAndOnlyTheInstallAgainOnesSendThePersonToTheDownloadPage()
     {
-        // sgc-labs/Chappaai#250: the person sees one thing, Sample App; "Tor bridge", "relay" and "the sharing program" are not words they know, and "Reinstall the app" had no button
+        // The person sees one thing, Sample App; "Tor bridge", "relay" and "the sharing program" are not words they know, and "Reinstall the app" had no button
         foreach (ElevatedWhy why in ElevatedReasons.All)
         {
             string sentence = ElevatedReasons.Say(why);
@@ -86,7 +86,7 @@ public sealed class ElevatedReasonsTests
     [Fact]
     public void ThePcThatCouldNotBeCheckedHasAReasonOfItsOwnThatClaimsNothingItDoesNotKnow()
     {
-        // sgc-labs/sgc-shared#33: it must not say Tor or another program IS there (it could not see), and it says what to try
+        // It must not say Tor or another program IS there (it could not see), and it says what to try
         const string sentence = "Some programs on this PC could not be checked for Tor or other sharing, so nothing was changed. Restart the PC; if it happens again, save a record for troubleshooting from About.";
         Assert.Equal("could-not-check-pc", ElevatedReasons.NameOf(ElevatedWhy.CouldNotCheckPc));
         Assert.Equal(sentence, ElevatedReasons.Say(ElevatedWhy.CouldNotCheckPc));
@@ -105,8 +105,8 @@ public sealed class ElevatedReasonsTests
         "Tor was found on this PC after all, and its settings could not be read or fully checked, so nothing was changed.")]
     public void EachKindOfTorFoundSaysWhatHappenedAndDoesNotSendThePersonBackToTheButton(ElevatedWhy why, string name, string sentence)
     {
-        // sgc-labs/sgc-shared#37: an app that asks again by itself made "Press Set up again to see it" false, and the first warning the person saw was often "could not look at this PC",
-        // so "its warning was not shown" was false too. Each kind says what was found, after all, and that nothing was changed.
+        // The app asks again by itself, and the first warning shown is often "could not look at this PC",
+        // so each kind only says what was found after all and that nothing was changed.
         Assert.Equal(name, ElevatedReasons.NameOf(why));
         Assert.True(ElevatedReasons.TryParse(name, out ElevatedWhy back));
         Assert.Equal(why, back);
@@ -336,7 +336,7 @@ public sealed class ElevatedReasonsTests
     [Fact]
     public void TheSpeedLimitIsNamedByTheAppAndTheLibraryNamesNone()
     {
-        // sgc-labs/sgc-shared#85: the app gives the name of its speed limit as it gives its own name; the sentences read as they did with it
+        // The app gives the name of its speed limit as it gives its own name; the sentences read as they did with it
         Assert.Equal("SgcLabs-SampleProxy", AppIdentity.SpeedLimitName);   // as TestInit sets it
         Assert.Equal("A Windows speed limit named SgcLabs-SampleProxy is already there, so nothing was changed.", ElevatedReasons.Say(ElevatedWhy.SpeedLimitInTheWay));
         Assert.Equal("Nothing was changed. A speed limit named SgcLabs-SampleProxy is in the way.", ElevatedReasons.OnShow(ElevatedWhy.SpeedLimitInTheWay));

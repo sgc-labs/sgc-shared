@@ -2,7 +2,7 @@
 // Copyright (C) 2026 SGC Labs contributors
 namespace Sgc.Core.Tests;
 
-/// <summary>A double becomes the decimal the .NET Framework made of it: 15 significant digits (#43).</summary>
+/// <summary>A double becomes the decimal the .NET Framework made of it: 15 significant digits.</summary>
 public sealed class FrameworkNumberTests
 {
     [Theory]

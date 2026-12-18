@@ -17,7 +17,7 @@ using Microsoft.Win32;
 namespace Sgc.Core;
 
 /// <summary>
-/// What an app's helper does when Windows Installer removes the app (issue sgc-labs/Chappaai#222, docs/elevated-helper.md, "Removal by the installer"): the one operation it
+/// What an app's helper does when Windows Installer removes the app (docs/elevated-helper.md, "Removal by the installer"): the one operation it
 /// runs with no pipe and no prompt, and whether it may write its support log. The installer starts the helper with exactly
 /// <see cref="Argument"/> as a deferred action of its own account, only for a complete removal (not an upgrade and not a repair): the condition is in
 /// the MSI's tables, put there and checked by tools\PjPack. A helper whose app gives no job refuses that argument like any other.
@@ -26,11 +26,11 @@ namespace Sgc.Core;
 /// <param name="keepsSupportLog">True when the person has not turned the helper's support log off (read from the app's own settings, never from the command line).</param>
 /// <param name="waits">How long the operation's own waits may add up to before one of them fails (35 seconds when left out).</param>
 /// <param name="whole">How long the whole run may take before the helper ends it (50 seconds when left out).</param>
-/// <param name="appEnder">Ends the app's program when the removal finds it still open (issue sgc-labs/PuddleJumper#25); none leaves it alone.</param>
+/// <param name="appEnder">Ends the app's program when the removal finds it still open; none leaves it alone.</param>
 /// <param name="appEnding">How long ending the app may take, before the removal starts (8 seconds when left out).</param>
-/// <param name="startEntry">The name of the app's start-with-Windows value (issue sgc-labs/Chappaai#310), taken away from every signed-in account where it starts the app being removed; none leaves them all alone.</param>
+/// <param name="startEntry">The name of the app's start-with-Windows value, taken away from every signed-in account where it starts the app being removed; none leaves them all alone.</param>
 /// <param name="accounts">The accounts' registries (HKEY_USERS when left out; a test gives a key of its own).</param>
-/// <param name="personal">The values the app keeps in a person's own part of the registry (issue sgc-labs/sgc-shared#122), taken away from every signed-in account; none leaves them all alone.</param>
+/// <param name="personal">The values the app keeps in a person's own part of the registry, taken away from every signed-in account; none leaves them all alone.</param>
 public sealed class ElevatedUninstallJob(Func<Func<TimeSpan, CancellationToken, Task>, IElevatedOperation> operation, Func<bool> keepsSupportLog, TimeSpan? waits = null, TimeSpan? whole = null, IInstalledAppEnder? appEnder = null, TimeSpan? appEnding = null,
     string? startEntry = null, Func<RegistryKey>? accounts = null, PersonalValues? personal = null)
 {
@@ -48,9 +48,8 @@ public sealed class ElevatedUninstallJob(Func<Func<TimeSpan, CancellationToken, 
     public string? StartEntry { get; } = startEntry;
 
     /// <summary>
-    /// Takes the app's start-with-Windows value away from every account signed in now where it starts exactly the program at <paramref name="appPath"/>
-    /// (<see cref="StartWithWindows.RemoveFromLoadedAccounts"/>): the removal runs as the system, which has no account of the person's to clear, so without
-    /// this the value would be left starting a program that is gone, and a later install at the same place would start it again unasked (issue sgc-labs/Chappaai#310).
+    /// Removes the start-with-Windows value from every signed-in account where it starts exactly <paramref name="appPath"/>.
+    /// The removal runs as the system, so without this the value would point at a gone program and start a later install at the same place unasked.
     /// Never throws and never fails the removal.
     /// </summary>
     internal void RemoveStartEntries(string appPath)
@@ -62,8 +61,7 @@ public sealed class ElevatedUninstallJob(Func<Func<TimeSpan, CancellationToken, 
     public PersonalValues? Personal { get; } = personal;
 
     /// <summary>
-    /// Takes the app's own values away from every account signed in now (<see cref="PersonalValues.RemoveFromLoadedAccounts"/>), so a removed app leaves nothing of
-    /// its own in them and a later install asks again. Never throws and never fails the removal.
+    /// Removes the app's own values from every signed-in account, so a later install asks again. Never throws and never fails the removal.
     /// </summary>
     internal void RemovePersonalValues()
     {
@@ -138,15 +136,12 @@ public sealed class UninstallDeadline
 public static partial class ElevatedEntry
 {
     /// <summary>
-    /// The helper started by Windows Installer for a removal (<see cref="ElevatedUninstallJob.Argument"/>). It does nothing and says nothing (exit code 2, as for any
-    /// refusal) unless it is the installed helper (its program and everything in its folder checked as for any run: not from a folder others can change),
-    /// with administrator rights, as LocalSystem or as a real account on this PC. Once those pass it ends with exit code 0 whatever happens, because
-    /// it must never fail or hold up the removal of the app: what it could not remove is the same as it was before, and the person's own Remove
-    /// button does it again. Once the lock is taken, and before the removal starts, it ends the app itself if it is still open (issue sgc-labs/PuddleJumper#25,
-    /// <see cref="InstalledAppEnder"/>): only the program file beside the helper, named by the app's file name, never anything else. It is first
-    /// because an app that is still running holds its own files and may start the sharing again or write to its folder while the removal works; and it is
-    /// after the lock so that a helper which finds another at work (<see cref="SupportRefusal.Busy"/>) ends nothing and changes nothing. Then, with the app
-    /// ended, the app's start-with-Windows value is taken from every signed-in account where it starts that program (issue sgc-labs/Chappaai#310).
+    /// Runs the helper for a Windows Installer removal (<see cref="ElevatedUninstallJob.Argument"/>). It does nothing and says nothing (exit code 2, as for any refusal) unless it is the installed helper
+    /// (its program and everything in its folder checked as for any run: not from a folder others can change), has administrator rights, and runs as LocalSystem or a real account on this PC.
+    /// After that it always exits 0: it must never fail or hold up the app's removal; what it could not remove stays as before, and the person's Remove button does it again.
+    /// After taking the lock and before the removal starts, it ends the app if still open (<see cref="InstalledAppEnder"/>): only the program file beside the helper, named by the app's file name.
+    /// A running app holds its files and may restart sharing or write to its folder. Ending it after the lock means a helper that finds another at work (<see cref="SupportRefusal.Busy"/>) ends and changes nothing.
+    /// With the app ended, it removes the app's start-with-Windows value from every signed-in account where it starts that program.
     /// </summary>
     private static async Task<int> RunForUninstallAsync(ElevatedUninstallJob job, string appExeName, IElevatedEnvironment env, CancellationToken cancel)
     {
@@ -178,16 +173,16 @@ public static partial class ElevatedEntry
                 return ElevatedHost.Worked;
             }
             taken = true;
-            Task wholeRun = Task.Delay(job.Whole, CancellationToken.None);   // counted from here, so ending the app is inside the whole run's time too (issue sgc-labs/Chappaai#303)
+            Task wholeRun = Task.Delay(job.Whole, CancellationToken.None);   // counted from here, so ending the app is inside the whole run's time too
             job.EndApp(Path.Combine(folder, appExeName));   // first, before anything is removed: the lock is ours, so this is the one run that may; never throws
-            job.RemoveStartEntries(Path.Combine(folder, appExeName));   // once the app is ended, so it cannot write the value again; never throws (issue sgc-labs/Chappaai#310)
+            job.RemoveStartEntries(Path.Combine(folder, appExeName));   // once the app is ended, so it cannot write the value again; never throws
             job.RemovePersonalValues();   // after it too, for the same reason; never throws
             Stopwatch took = Stopwatch.StartNew();
             IElevatedOperation operation = job.Operation(new UninstallDeadline(job.Waits));
             if (wholeRun.IsCompleted)
             {
-                // Ending the app and the start entries used up the whole run's time: the removal is not started only to be left part-way. It changed nothing,
-                // so it is logged as a run that could not go ahead, and the helper ends as for any run cut short (exit 0; the person's own button removes it).
+                // Ending the app and the start entries used up the run's time, so don't start a removal that would stop part-way.
+                // Nothing changed: log it as could not go ahead and exit 0 like any run cut short; the person's own button removes it.
                 log.RunStarted(SupportVocabulary.OpOf(operation.Name));
                 log.RunEnded(SupportOutcome.CouldNotGoAhead, ElevatedHost.Worked, took.Elapsed);
                 return ElevatedHost.Worked;
@@ -212,8 +207,8 @@ public static partial class ElevatedEntry
             (log as IDisposable)?.Dispose();
             if (taken)
             {
-                // The lock was ours and is let go (the using above has ended), and the log is closed: the lock's files are deleted, so the app's removal
-                // leaves nothing behind. The installer's list of files is made before this helper runs, so it cannot name a lock this run made (sgc-labs/sgc-shared#67).
+                // The lock is released and the log closed, so delete the lock's files to leave nothing behind.
+                // The installer lists its files before this helper runs, so it cannot know about this lock.
                 try { env.RemoveLockFiles(folder); }
                 catch (Exception)
                 {

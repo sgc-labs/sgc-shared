@@ -7,7 +7,7 @@ using System.Windows.Controls.Primitives;
 
 namespace Sgc.Shell.Tests;
 
-/// <summary>The question every app asks in a window of its own, in place of Windows' message box (issues sgc-labs/Chappaai#196 and sgc-labs/PuddleJumper#24), with neutral sample words.</summary>
+/// <summary>The question every app asks in a window of its own, in place of Windows' message box, with neutral sample words.</summary>
 public sealed class ConfirmWindowTests
 {
     private const string App = "Sample App";
@@ -186,7 +186,7 @@ public sealed class ConfirmWindowTests
         Assert.Same(w.TryFindResource("Brand.Style.Button.Secondary"), w.AYes.Style);
         Assert.Equal(new Thickness(0, 8, 0, 0), w.ALine.Margin);                       // on the 4 px grid
         Assert.Equal(new Thickness(0, 8, 0, 0), w.AMore.Margin);
-        Assert.Equal(new Thickness(0), w.AYes.Margin);                                 // the gap is the footer row's, across and down (#64)
+        Assert.Equal(new Thickness(0), w.AYes.Margin);                                 // the gap is the footer row's, across and down
         Assert.Equal(8, Assert.IsType<ButtonRow>(w.AYes.Parent).Gap);
         w.Close();
     });

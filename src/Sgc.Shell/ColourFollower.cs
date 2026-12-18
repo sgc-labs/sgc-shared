@@ -16,19 +16,17 @@ using Sgc.Shell.Design;
 namespace Sgc.Shell;
 
 /// <summary>
-/// Keeps a view that draws in Windows' own colours up to date when Windows changes them (issue sgc-labs/Chappaai#290). A drawing holds the colours it was made with. When Windows moves
-/// its colours and the view's text colour does not change (a colour set on the view itself, or a theme with the same text colour), no property of the view changes, so
-/// nothing would draw it again.
+/// Redraws views that draw in Windows' own colours when Windows changes them. A drawing keeps the colours
+/// it was made with. If the view's text colour stays the same (a colour set on the view, or a theme with
+/// the same text colour), no property changes, so nothing would redraw it.
 /// </summary>
 internal static class ColourFollower
 {
     /// <summary>
-    /// Calls <paramref name="redraw"/> each time Windows reports a change of theme or contrast while <paramref name="view"/> is part of an open window, and once as it
-    /// becomes part of one (the colours may have changed while it was not). Windows' settings are let go of when the view leaves the window, when the window closes, and
-    /// when the window's thread ends, so a view is never kept alive by this.
+    /// Calls <paramref name="redraw"/> on each Windows theme or contrast change while <paramref name="view"/> is in an open
+    /// window, and once when it joins one, since the colours may have changed meanwhile. Stops listening when the view leaves
+    /// the window, the window closes or its thread ends, so this never keeps the view alive.
     /// </summary>
-    /// <param name="view">The view.</param>
-    /// <param name="redraw">Draws the view again in the colours of now.</param>
     internal static void RedrawWhileLoaded(FrameworkElement view, Action redraw)
     {
         IDisposable? following = null;

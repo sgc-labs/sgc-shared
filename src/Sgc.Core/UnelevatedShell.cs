@@ -52,24 +52,11 @@ public sealed record ShellStartResult(ShellStartOutcome Outcome, string Detail)
 }
 
 /// <summary>
-/// Starts a program, or opens a page or a Settings page, as the person signed in, never with the caller's administrator rights: the family's one way to do
-/// that, used by the setup window (whose process is elevated when the setup .exe was started as administrator) and by an app that finds itself elevated.
-/// Compiled into the setup's .NET Framework 4.8 build as source, so it holds no tuple.
-/// <para>
-/// When this process's token is not elevated (<see cref="ProcessToken"/>), the start is an ordinary shell start, which gives the new process this process's
-/// own, unelevated token. When it is elevated, or Windows will not say, the start is handed to the desktop's own shell (Explorer, which runs as the person,
-/// unelevated) through its <c>Shell.Application</c> object, found from the desktop window: ShellWindows.FindWindowSW (CSIDL_DESKTOP, SWC_DESKTOP,
-/// SWFO_NEEDDISPATCH), IServiceProvider.QueryService (SID_STopLevelBrowser), IShellBrowser.QueryActiveShellView, IShellView.GetItemObject (SVGIO_BACKGROUND),
-/// the view's <c>Application</c>, and its <c>IShellDispatch2.ShellExecute</c>. That is the pattern of Raymond Chen's "How can I launch an unelevated process
-/// from my elevated process and vice versa?" (The Old New Thing, 2013) and of WiX's own <c>ShelExecUnelevated</c> (dutil, shelutil.cpp). Before the start,
-/// this process's right to bring a window to the front is passed to Explorer (CoAllowSetForegroundWindow, on the shell object's proxy, as Microsoft Learn
-/// says it is to be called), so the new window is not left behind others. If that route cannot be taken, nothing is started: it never falls back to a start
-/// with this process's rights.
-/// </para>
-/// <para>
-/// Either way the start runs on a single-threaded worker of its own, as the shell's objects and ShellExecuteEx expect, and the caller waits no longer than
-/// <see cref="Wait"/> for it. A program, given by its full path, starts in its own folder.
-/// </para>
+/// Starts a program, web page or Settings page as the signed-in user, never with this process's admin rights. Used by the setup window (elevated when the setup .exe runs as administrator) and by apps that find themselves elevated. Compiled as source into the setup's .NET Framework 4.8 build, so it uses no tuples.
+/// <para>Not elevated (<see cref="ProcessToken"/>): an ordinary shell start. Elevated, or Windows will not say: Explorer starts it through the desktop's <c>Shell.Application</c> (FindWindowSW with CSIDL_DESKTOP, SWC_DESKTOP, SWFO_NEEDDISPATCH; QueryService SID_STopLevelBrowser; QueryActiveShellView; GetItemObject SVGIO_BACKGROUND; the view's <c>Application</c>; <c>IShellDispatch2.ShellExecute</c>).
+/// This follows Raymond Chen's "How can I launch an unelevated process from my elevated process and vice versa?" and WiX's <c>ShelExecUnelevated</c> (dutil, shelutil.cpp).
+/// It first calls CoAllowSetForegroundWindow on the shell object's proxy, as Microsoft Learn says, so the new window comes to the front. If this route fails, nothing starts.</para>
+/// <para>Both ways run on their own single-threaded worker, as the shell objects and ShellExecuteEx expect; the caller waits at most <see cref="Wait"/>. A program given by full path starts in its own folder.</para>
 /// </summary>
 public static class UnelevatedShell
 {
@@ -77,41 +64,35 @@ public static class UnelevatedShell
     public static readonly TimeSpan Wait = TimeSpan.FromSeconds(10);
 
     /// <summary>
-    /// Starts <paramref name="target"/> (a program by its full path, a web address or a Settings page) as the person signed in. Blocks for up to
-    /// <see cref="Wait"/> when this process is elevated and the shell is slow: a window that shows it is waiting calls it
-    /// from another thread. Never throws for a start that could not be done: the result says so.
+    /// Starts <paramref name="target"/> (a program by full path, a web address or a Settings page) as the signed-in user. When elevated and the shell is slow it
+    /// blocks for up to <see cref="Wait"/>, so a window that shows it is waiting calls it from another thread. Never throws for a failed start; the result says so.
     /// </summary>
-    /// <param name="target">What to start or open.</param>
     /// <param name="arguments">For a program, its command line after its name, already quoted.</param>
     public static ShellStartResult Open(string target, string arguments = "") =>
         Start(target, arguments, null, MustUseDesktop(ProcessToken.OfThisProcess()), DesktopShell.Instance, PlainStart, Wait);
 
     /// <summary>
-    /// Starts <paramref name="program"/> through the desktop's shell whatever this process's token is: for a caller that has already read its token and
-    /// decided. Blocks for up to <see cref="Wait"/>.
+    /// Starts <paramref name="program"/> (full path) through the desktop's shell whatever this process's token is, for a caller that has already checked its token.
+    /// Blocks for up to <see cref="Wait"/>.
     /// </summary>
-    /// <param name="program">The program, by its full path.</param>
     /// <param name="arguments">Its command line after its name, already quoted.</param>
-    /// <param name="directory">The folder it starts in; empty for the program's own folder.</param>
+    /// <param name="directory">Empty for the program's own folder.</param>
     public static ShellStartResult ThroughDesktop(string program, string arguments, string directory) =>
         Start(program, arguments, directory, true, DesktopShell.Instance, PlainStart, Wait);
 
     /// <summary>
-    /// As <see cref="ThroughDesktop"/>, for a program that is to show nothing: it is asked to start with no window, and this process keeps its right to be
-    /// in front, so the window that asked stays there.
+    /// As <see cref="ThroughDesktop"/>, for a program that is to show nothing. It is asked to start with no window, and this process
+    /// keeps its right to be in front instead of passing it on, so the window that asked stays in front.
     /// </summary>
-    /// <param name="program">The program, by its full path.</param>
-    /// <param name="arguments">Its command line after its name, already quoted.</param>
+    /// <param name="program">Full path.</param>
+    /// <param name="arguments">Already quoted.</param>
     public static ShellStartResult ThroughDesktopUnseen(string program, string arguments) =>
         Start(program, arguments, null, true, DesktopShell.Instance, PlainStart, Wait, unseen: true);
 
     /// <summary>The rule: the desktop's shell is used unless the token is known not to be elevated.</summary>
     internal static bool MustUseDesktop(ProcessToken? token) => token is not { Elevated: false };
 
-    /// <summary>
-    /// The folder a start runs in: <paramref name="directory"/> when given; else, for a program by its full path, the program's own folder; else empty (a web
-    /// address or a Settings page, which have none).
-    /// </summary>
+    /// <summary>The start folder: <paramref name="directory"/> if given, else a full-path program's own folder, else empty (web addresses and Settings pages have none).</summary>
     internal static string DirectoryFor(string target, string? directory)
     {
         if (!string.IsNullOrEmpty(directory)) { return directory!; }

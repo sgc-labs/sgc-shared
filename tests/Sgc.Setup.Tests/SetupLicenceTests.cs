@@ -7,7 +7,7 @@ namespace Sgc.Setup.Tests;
 
 /// <summary>
 /// A setup program links WixToolset.BootstrapperApplicationApi (MS-RL), which the GPL does not allow on its own, so every source file compiled into one carries the
-/// GPLv3 section 7 additional permission (sgc-labs/PuddleJumper#109): the setup window's own and those of the libraries it is built on (Sgc.Core, Sgc.Shell).
+/// GPLv3 section 7 additional permission: the setup window's own and those of the libraries it is built on (Sgc.Core, Sgc.Shell).
 /// </summary>
 public sealed partial class SetupLicenceTests
 {

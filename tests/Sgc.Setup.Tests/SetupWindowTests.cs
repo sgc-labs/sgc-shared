@@ -26,7 +26,7 @@ using Sgc.Shell.Design;
 namespace Sgc.Setup.Tests;
 
 /// <summary>
-/// The real setup window, drawn (DESIGN_SYSTEM.md sections 5, 10 and 12; issue #42): every screen of every job with neutral sample words. The band says the app's name
+/// The real setup window, drawn (DESIGN_SYSTEM.md sections 5, 10 and 12): every screen of every job with neutral sample words. The band says the app's name
 /// and carries its mark, the buttons sit in the footer inside the window, the one primary button is the rightmost, and at the largest text size the footer stays in view
 /// while the page scrolls. With <c>SGC_LOOKS_DIR</c> set to a folder each screen is written there as <c>setup-{step}-{job}-{set}.png</c> and <c>…-150.png</c>, in the light,
 /// dark and high contrast sets; otherwise nothing is written.
@@ -112,7 +112,7 @@ public sealed class SetupWindowTests
                 Assert.True(b.ActualWidth + b.Margin.Left + b.Margin.Right + 0.5 >= b.DesiredSize.Width,   // DesiredSize holds the margin too
                      $"{step} {job}: \"{b.Content}\" is cut off");
             }
-            // everything on the page is centred under the centred statement (sgc-labs/PuddleJumper#119): Learn more by its box, the facts and the step by their text
+            // everything on the page is centred under the centred statement: Learn more by its box, the facts and the step by their text
             double middle = (Box(w, w.AHero).Left + Box(w, w.AHero).Right) / 2;
             if (w.AMore.Visibility == Visibility.Visible)
             {
@@ -240,7 +240,7 @@ public sealed class SetupWindowTests
         finally { ready.MayClose = true; ready.Close(); }
     });
 
-    /// <summary>An update or a repair cancelled or failed once Windows began changing the PC, with the app's program there to open and without it (sgc-labs/sgc-shared#72).</summary>
+    /// <summary>An update or a repair cancelled or failed once Windows began changing the PC, with the app's program there to open and without it.</summary>
     public static TheoryData<SetupStep, SetupJob, bool> BegunScreens()
     {
         TheoryData<SetupStep, SetupJob, bool> all = [];
@@ -467,7 +467,7 @@ public sealed class SetupWindowTests
                     }
                     finally { w.MayClose = true; w.Close(); }
                 }
-                // a job Windows refused its permission (sgc-labs/PuddleJumper#151, #155): its own page, a problem with only Close
+                // a job Windows refused its permission: its own page, a problem with only Close
                 foreach (SetupJob job in new[] { SetupJob.Install, SetupJob.Update, SetupJob.Repair, SetupJob.Remove })
                 {
                     SetupWindow blocked = new(Facts);

@@ -6,7 +6,7 @@ using System.Xml.Linq;
 namespace Sgc.Setup.Tests;
 
 /// <summary>
-/// Every setup program takes its .NET Framework configuration from the library (src/Sgc.SetupProgram.props, sgc-labs/PuddleJumper#130): .NET Framework 4 with
+/// Every setup program takes its .NET Framework configuration from the library (src/Sgc.SetupProgram.props): .NET Framework 4 with
 /// no sku, so where 4.8 is missing the setup's own check speaks, never .NET's message, which waits for an answer even in a quiet run. The props give it the
 /// shared file and fail the build that would ship one with a sku; these tests prove that on the library's own setup program, the 4.8 runner, and prove the
 /// checks every app's tests run (SetupProgramConfig, SetupProgramProject in Sgc.TestSupport) catch what they are for.
@@ -71,8 +71,8 @@ public sealed class SetupProgramTests
     }
 
     /// <summary>
-    /// The build and the publish each refuse a configuration that would ship with a sku, or without v4.0: the runner's own check targets, run by MSBuild on a
-    /// stand-in output folder and a stand-in publish folder, fail on each, and pass on the shared file.
+    /// Build and publish each refuse a config with a sku or without v4.0. MSBuild runs the runner's check targets on stand-in output
+    /// and publish folders; they fail on each bad config and pass on the shared file.
     /// </summary>
     [Theory]
     [InlineData("SgcCheckSetupProgramConfig", "OutDir", """<configuration><startup><supportedRuntime version="v4.0" sku=".NETFramework,Version=v4.8" /></startup></configuration>""", "names the sku")]
@@ -104,9 +104,9 @@ public sealed class SetupProgramTests
     }
 
     /// <summary>
-    /// Whatever a setup program's project says, the props give it the shared file: a stand-in setup project (its own folder, .NET Framework 4.8, importing the
-    /// props) that sets its own AppConfig, or has an App.config beside it, or is given one on the command line, still has the shared file as the configuration
-    /// its build copies (AppConfigWithTargetPath, made by PrepareForBuild). Without the props, the same project keeps its own: the check sees a difference.
+    /// A stand-in setup project (own folder, .NET Framework 4.8, importing the props) that sets AppConfig, has an App.config beside it,
+    /// or gets one on the command line still copies the shared file (AppConfigWithTargetPath, made by PrepareForBuild).
+    /// Without the props it keeps its own, and the check sees the difference.
     /// </summary>
     [Theory]
     [InlineData("property", true)]

@@ -175,7 +175,7 @@ public sealed class ElevatedPeersTests
     }
 }
 
-/// <summary>The helper reads who is at the other end of its pipe without switching on any privilege (sgc-labs/sgc-shared#29, docs/elevated-helper.md).</summary>
+/// <summary>The helper reads who is at the other end of its pipe without switching on any privilege (docs/elevated-helper.md).</summary>
 public sealed class ElevatedPeersSourceTests
 {
     [Fact]

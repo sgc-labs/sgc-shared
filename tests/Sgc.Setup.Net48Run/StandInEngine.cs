@@ -21,11 +21,10 @@ using WixToolset.BootstrapperApplicationApi;
 namespace Sgc.Setup.Net48Run;
 
 /// <summary>
-/// A stand-in for Burn, WiX's engine, for running <see cref="SetupApplication"/> in this process (issue #64): it calls the setup back as Burn does, one call at a
-/// time on one thread of its own, through <see cref="IBootstrapperApplication"/>; it refuses to apply under no window or one that is gone, as Burn does; and
-/// every other step it is asked for succeeds. It changes nothing on the PC and records what it was asked:
-/// what was planned, the window handle it was given to apply with, and the code the setup quit with. <c>olderVersion</c> is an earlier version Burn finds
-/// installed, so the run is an update.
+/// Stands in for Burn so <see cref="SetupApplication"/> runs in this process. Like Burn, it calls the setup back one call at a time
+/// on its own thread through <see cref="IBootstrapperApplication"/> and refuses to apply with no window or a destroyed one; every other step succeeds.
+/// It changes nothing on the PC and records the plan, the window handle passed to Apply, and the exit code.
+/// <c>olderVersion</c> is an earlier installed version, which makes the run an update.
 /// </summary>
 internal sealed class StandInEngine(bool installed, string? olderVersion = null) : IEngine, IDisposable
 {

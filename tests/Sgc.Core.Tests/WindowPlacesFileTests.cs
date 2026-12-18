@@ -5,8 +5,8 @@ using System.Diagnostics;
 namespace Sgc.Core.Tests;
 
 /// <summary>
-/// The file an app's windows are remembered in (sgc-labs/sgc-shared#58), and its removal with the app: that file and an unfinished save of it, then its two folders when nothing else is
-/// in them; never anything else, never through a link. Each test works in a folder of its own under the temp folder.
+/// Tests the window-places file. Removing it with the app deletes only the file, any unfinished save,
+/// and its two folders if empty, never through a link. Each test uses its own temp folder.
 /// </summary>
 public sealed class WindowPlacesFileTests : IDisposable
 {

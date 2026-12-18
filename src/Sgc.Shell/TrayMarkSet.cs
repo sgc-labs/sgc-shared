@@ -80,10 +80,9 @@ public sealed class TrayMarkLook
     public Color ColourOf(char c) => _palette[c];
 
     /// <summary>
-    /// The map to draw at <paramref name="size"/> pixels: one that goes into it a whole number of times if there is one (the
-    /// largest, so 48 is the 24 map doubled, not the 16 map tripled), else the nearest, the smaller when two are as near. The painter
-    /// gives each pixel the share of each map pixel it covers: at a whole multiple every edge stays hard, and between (28, 36) every
-    /// map column counts the same (sgc-shared#16).
+    /// Picks the map for <paramref name="size"/> pixels: the largest that divides it evenly (48 uses 24 doubled, not 16 tripled),
+    /// else the nearest, the smaller on a tie. The painter gives each pixel the share of each map pixel it covers, so whole
+    /// multiples keep hard edges and in-between sizes (28, 36) weight every map column the same.
     /// </summary>
     public TrayPixelMap MapFor(int size)
     {
@@ -96,8 +95,6 @@ public sealed class TrayMarkLook
     }
 }
 
-/// <summary>The three looks of an app's tray mark.</summary>
-/// <param name="Dark">For a dark taskbar (the default).</param>
-/// <param name="Light">For a light taskbar.</param>
-/// <param name="HighContrast">For high contrast: one colour, which the painter takes from the system's text colour.</param>
+/// <summary>The three looks of an app's tray mark: dark taskbar (the default), light taskbar, and high contrast.</summary>
+/// <param name="HighContrast">One colour, which the painter takes from the system's text colour.</param>
 public sealed record TrayMarkSet(TrayMarkLook Dark, TrayMarkLook Light, TrayMarkLook HighContrast);

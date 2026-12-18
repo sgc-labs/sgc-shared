@@ -17,12 +17,10 @@ using System.Windows.Interop;
 namespace Sgc.Shell.Design;
 
 /// <summary>
-/// Colours a window's own title bar the brand's dark surface, so it and the <see cref="BrandHeader"/> under it read as one band (Windows 11, build
-/// 22000 and later). Windows 10 from version 2004 (build 19041) cannot take those colours but has Windows' own dark title bar, which is used instead, in
-/// light and dark mode alike as the band is dark in both (sgc-labs/sgc-shared#40); older Windows is left as it is. In high contrast the title bar is
-/// Windows' own. The title bar keeps Windows' buttons, keyboard handling and screen reader behaviour: only its colours are set, and for a window whose band shows
-/// the mark and the name, its small icon and title are not drawn, on every Windows and in every set, so the name and the mark are said once, by the band
-/// (sgc-labs/sgc-shared#48).
+/// Colours a window's title bar the brand's dark surface so it and the <see cref="BrandHeader"/> below read as one band (Windows 11, build 22000 and later).
+/// Windows 10 version 2004 (build 19041) and later gets Windows' own dark title bar instead, in light and dark mode, as the band is dark in both.
+/// Older Windows is left alone, and high contrast keeps Windows' own title bar. Only colours change: buttons, keyboard and screen reader behaviour stay.
+/// When the band shows the mark and name, the title bar's icon and title are not drawn, on every Windows and in every set.
 /// </summary>
 public static class BrandTitleBar
 {
@@ -37,7 +35,7 @@ public static class BrandTitleBar
     private const int FirstBuildWithCaptionColours = 22000;
     private const int FirstBuildWithDarkTitleBar = 19041;   // Windows 10 version 2004: attribute 20 (earlier builds used 19, and are long out of support)
 
-    /// <summary>The title bar's colour, as the brand surface <c>#1E2227</c> in the order Windows wants (blue, green, red).</summary>
+    /// <summary>Brand surface <c>#1E2227</c> in the order Windows wants (blue, green, red).</summary>
     internal const int Surface = 0x27221E;
 
     /// <summary>The title text's colour, <c>#F2F4F6</c>.</summary>
@@ -64,7 +62,7 @@ public static class BrandTitleBar
     /// <summary>Records every title bar attribute set on this thread, and takes the title bar as colourable on any build, until the returned object is disposed.</summary>
     internal static IDisposable Watch(List<(IntPtr Window, int Attribute, int Value, int Result)> into) => Pretend(FirstBuildWithCaptionColours, into);
 
-    /// <summary>For the tests: takes this Windows as Windows 10 22H2 (build 19045), which cannot colour a title bar but can darken it, on this thread, until the returned object is disposed.</summary>
+    /// <summary>For tests: acts as Windows 10 22H2 (build 19045), which can darken but not colour a title bar, on this thread until the result is disposed.</summary>
     internal static IDisposable PretendOlderWindows(List<(IntPtr Window, int Attribute, int Value, int Result)>? into = null) => Pretend(19045, into);
 
     /// <summary>For the tests: takes this Windows as the given build, and records what is set into <paramref name="into"/> when one is given, on this thread, until the returned object is disposed.</summary>
@@ -97,20 +95,17 @@ public static class BrandTitleBar
         public void Dispose() => undo();
     }
 
-    /// <summary>Colours the window's title bar now (or as soon as it has a handle). It does this once: a window that stays open while high contrast is switched on or off calls it again (About and the progress window do).</summary>
-    /// <param name="window">The window.</param>
-    /// <param name="mode">The set the window wears: high contrast gets Windows' own title bar.</param>
-    /// <param name="hideTitle">True when the window's own <see cref="BrandHeader"/> already says the name and shows the mark, so the title bar's text is drawn in the bar's colour and neither it nor
-    /// the small icon is drawn (sgc-labs/PuddleJumper#104: two marks one above the other), on every Windows and in high contrast too; the window keeps its Title and icon for the taskbar,
-    /// Alt+Tab, the system menu and screen readers.</param>
+    /// <summary>Colours the window's title bar now, or once it has a handle. It runs once, so a window that stays open across a high contrast switch calls it again (About and the progress window do).</summary>
+    /// <param name="mode">The window's set; high contrast gets Windows' own title bar.</param>
+    /// <param name="hideTitle">True when the window's <see cref="BrandHeader"/> shows the name and mark: the title text takes the bar's colour and neither it nor the icon is drawn,
+    /// on every Windows and in high contrast. The window keeps its Title and icon for the taskbar, Alt+Tab, the system menu and screen readers.</param>
     public static void Apply(Window window, BrandMode mode, bool hideTitle = false) => Apply(window, () => mode, hideTitle);
 
     /// <summary>
-    /// Colours the window's title bar in the set <paramref name="mode"/> gives at the moment it is coloured: now, or when the window gets its handle. A window made in one
-    /// set and shown after Windows switched high contrast on or off is coloured in the set Windows asks for when it is shown, not the one it was made in (sgc-labs/Chappaai#241).
+    /// Colours the window's title bar in the set <paramref name="mode"/> returns at colouring time: now, or when the window gets its handle.
+    /// A window shown after high contrast was switched gets the current set, not the one it was made in.
     /// </summary>
-    /// <param name="window">The window.</param>
-    /// <param name="mode">What gives the set the window wears: high contrast gets Windows' own title bar.</param>
+    /// <param name="mode">Gives the window's set; high contrast gets Windows' own title bar.</param>
     /// <param name="hideTitle">As in the other overload.</param>
     public static void Apply(Window window, Func<BrandMode> mode, bool hideTitle = false)
     {
@@ -132,8 +127,8 @@ public static class BrandTitleBar
                 _ = Dwm(handle, BorderColor, brand ? Edge : ColorDefault);
             }
 
-            // the band says the name and shows the mark, so the title bar does neither: on Windows 10 (its own dark bar) and in high contrast (Windows' own
-            // colours) too. Windows' buttons stay, and the window keeps its Title and icon for the taskbar, Alt+Tab, the system menu and screen readers.
+            // The band shows the name and mark, so the title bar shows neither, on Windows 10 and in high contrast too.
+            // Buttons stay; the window keeps its Title and icon for the taskbar, Alt+Tab, the system menu and screen readers.
             if (hideTitle) { _ = NoCaption(handle, NoCaptionNoIcon); }
         }
         if (new WindowInteropHelper(window).Handle != IntPtr.Zero) { Set(); }

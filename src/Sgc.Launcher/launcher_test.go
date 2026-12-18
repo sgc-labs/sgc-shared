@@ -61,9 +61,8 @@ func TestTheEnvironmentIsFixed(t *testing.T) {
 func build(t *testing.T) (launcher, folder string) {
 	t.Helper()
 	folder = filepath.Join(t.TempDir(), "in stall")
-	// Runs before the test folder's own removal (clean-ups run last first) and after the helpers are
-	// ended (registered later, so run earlier): a program that has just ended, or a scanner looking at a
-	// program just built, can hold its file a little longer than Go's removal waits.
+	// Cleanups run last-first, so this runs after the helpers are ended and before the test folder's removal.
+	// A just-ended program, or a scanner checking a fresh build, can hold a file longer than Go's removal waits.
 	t.Cleanup(func() { removeAllRetrying(folder, 15*time.Second) })
 	launcher = filepath.Join(folder, "T.Elevated.exe")
 	goExe := filepath.Join(runtime.GOROOT(), "bin", "go.exe")
@@ -76,7 +75,7 @@ func build(t *testing.T) (launcher, folder string) {
 	return launcher, folder
 }
 
-// Every variable measured to reach an elevated program from HKCU\Environment (sgc-labs/Chappaai#183), and more of the kind.
+// Every variable measured to reach an elevated program from HKCU\Environment, and more of the kind.
 func hostile(dir string) []string {
 	return []string{
 		`CORECLR_ENABLE_PROFILING=1`, `CORECLR_PROFILER={11111111-2222-3333-4444-555555555555}`, `CORECLR_PROFILER_PATH=` + dir + `\evil.dll`, `CORECLR_PROFILER_PATH_64=` + dir + `\evil.dll`,
@@ -284,11 +283,10 @@ var tokenRights = map[string]uint32{
 	"adjust the session": syscall.TOKEN_ADJUST_SESSIONID, "change the permission list": writeDac, "take ownership": writeOwner,
 }
 
-// hasLogonSID says whether this test's sign-in has a logon SID, the one the launcher gives the person's programs
-// their rights through. A token without one (a service's, perhaps a build machine's) gets no entry at all. It is
-// found here as Windows reports it on its own (TokenLogonSid), not with the launcher's logonSID, and the two must
-// agree: a logonSID that lost the SID would otherwise turn the rights test into a skip. Only on GitHub's machines
-// may there be none; anywhere else that fails.
+// hasLogonSID reports whether this sign-in has a logon SID, through which the launcher grants the user's
+// programs their rights. A token without one (a service's, maybe a build machine's) gets no entry.
+// It reads TokenLogonSid directly, not through the launcher's logonSID, so a logonSID that lost the SID
+// cannot turn the rights test into a skip. Only GitHub's machines may lack one; elsewhere that fails.
 func hasLogonSID(t *testing.T) bool {
 	t.Helper()
 	me, _ := syscall.GetCurrentProcess()
@@ -380,8 +378,7 @@ func asAPersonsProgram(t *testing.T, check func()) {
 	check()
 }
 
-// What this test is refused, as a program of the same person and sign-in, a program of the person's is refused
-// against the real, elevated pair (where Windows' integrity levels refuse it more besides).
+// Refusals seen here, as a same-user program, also hold against the real elevated pair, where integrity levels refuse more.
 func TestNoOtherProgramOfThePersonCanEndTheHelperOrWhatItStarts(t *testing.T) {
 	launcher, folder := build(t)
 	logon := hasLogonSID(t)
@@ -421,14 +418,12 @@ func TestNoOtherProgramOfThePersonCanEndTheHelperOrWhatItStarts(t *testing.T) {
 			}
 		}
 		if !logon {
-			// Without a logon SID the person's programs are given nothing at all, so the app's own check could not
-			// open the helper either: what follows cannot be checked here, and passing it by checking nothing would say
-			// it had been. The refusals above were checked.
+			// Without a logon SID the user's programs get nothing, so even the app's own check could not open the helper.
+			// The rest cannot be checked here, and passing would claim it was. The refusals above were checked.
 			t.Skip("this sign-in's token has no logon SID: what a program of the person's may still get cannot be checked")
 		}
-		// Everything a program of the person's may get: on the helper, what the app's check needs; on its child, a wait.
-		// Reading the list (READ_CONTROL) is the owner's alone, through the "OW" entry, and the owner is the person only
-		// when the launcher runs unelevated, as here.
+		// All a user's program may get: on the helper, what the app's check needs; on its child, a wait.
+		// READ_CONTROL goes only to the owner via "OW", and the owner is the user only when the launcher runs unelevated, as here.
 		for name, want := range map[string]struct {
 			pid    uint32
 			rights uint32
@@ -601,10 +596,10 @@ func startOnAToken(t *testing.T, launcher, out, list string) int {
 	return exitCode(cmd.Wait())
 }
 
-// Waits for every process whose program is exactly this file (the stand-in helper, and the "sleep" copy of it that it starts) to end,
-// so that its folder can be deleted. It ends them where it may (a launcher that does not protect them, as before sgc-labs/Chappaai#291); a protected one
-// it can only wait for, and the caller has asked it to end.
-// removeAllRetrying removes dir, trying again for up to d while a file in it is still held.
+// removeAllRetrying removes dir, retrying for up to d while a file in it is still held.
+// waitForProgramsOf (below) waits for every process running exactly file (the stand-in helper and its "sleep" copy)
+// to end so its folder can be deleted. It kills those it may; a protected one it can only wait for,
+// once the caller has asked it to end.
 func removeAllRetrying(dir string, d time.Duration) {
 	for end := time.Now().Add(d); ; time.Sleep(200 * time.Millisecond) {
 		if err := os.RemoveAll(dir); err == nil || time.Now().After(end) {
@@ -637,12 +632,10 @@ func waitForProgramsOf(file string) {
 	}
 }
 
-// The launcher is ended at every moment of its start. A helper that was started must finish
-// all the same (it writes what it was given 200 ms after it began), and none may be left,
-// running or suspended, 10 s later: Windows will not let the file of a program that is still
-// there be opened for writing. The kills are spread over the time one whole run takes
-// (measured first, so a slow machine is not given a window that is too short), and the test
-// fails when no helper was seen started at all, because then it would have checked nothing.
+// The launcher is killed at every point of its start. A started helper must still finish (it writes its input
+// 200 ms after starting), and none may remain, running or suspended, 10 s later: Windows will not open a running
+// program's file for writing. Kills are spread over one full run, timed first so a slow machine gets a long
+// enough window. The test fails if no helper was seen starting, since then it checked nothing.
 func TestNoHelperIsLeftWheneverTheLauncherIsEnded(t *testing.T) {
 	launcher, folder := build(t)
 	helper := filepath.Join(folder, "T.Elevated.Helper.exe")
@@ -721,8 +714,7 @@ func TestOnlyTheHelpersOwnFirstWordsStartIt(t *testing.T) {
 	}
 }
 
-// The .NET host reads --depsfile, --runtimeconfig and the like from the front of the helper's line
-// (sgc-labs/PuddleJumper#130): a line that does not start with the helper's own words starts nothing.
+// The .NET host reads --depsfile, --runtimeconfig and the like from the front of the helper's line: a line that does not start with the helper's own words starts nothing.
 func TestALineWithoutTheHelpersFirstWordStartsNothing(t *testing.T) {
 	launcher, _ := build(t)
 	for _, args := range [][]string{

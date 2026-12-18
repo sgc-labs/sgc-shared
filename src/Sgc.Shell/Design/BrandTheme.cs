@@ -30,9 +30,8 @@ public enum BrandMode
 }
 
 /// <summary>
-/// Puts the family's look on an app (issue #4): <c>Brand.xaml</c> holds the styles and the light tokens; this swaps the tokens for the dark set or
-/// for Windows' own colours, when Windows' theme or high contrast changes, so every brush the styles use follows. The styles use the tokens as
-/// dynamic resources, so swapping the dictionary is all it takes.
+/// Applies the family's look. <c>Brand.xaml</c> holds the styles and the light tokens; this swaps in the dark tokens or Windows' own colours
+/// when Windows' theme or high contrast changes. The styles use the tokens as dynamic resources, so swapping the dictionary is enough.
 /// </summary>
 public static class BrandTheme
 {
@@ -68,11 +67,9 @@ public static class BrandTheme
     public static ResourceDictionary Styles() => Load("BrandStyles.xaml");
 
     /// <summary>
-    /// Gives an element the whole look in one set: the styles and that set's tokens, as its own resources (so a window, or a panel of a gallery, can wear
-    /// a set of its own). Anything the element already holds is kept.
+    /// Adds the styles and the tokens for <paramref name="mode"/> to the element's own resources, so a window or gallery panel can wear its own set.
+    /// Resources the element already holds are kept.
     /// </summary>
-    /// <param name="scope">The element.</param>
-    /// <param name="mode">The set.</param>
     public static void Use(FrameworkElement scope, BrandMode mode)
     {
         ArgumentNullException.ThrowIfNull(scope);
@@ -81,18 +78,15 @@ public static class BrandTheme
     }
 
     /// <summary>
-    /// Follows Windows for the life of the app: puts the right tokens in <paramref name="resources"/> now (they hold <c>Brand.xaml</c>, which starts with
-    /// the light ones) and again each time Windows' theme or high contrast changes. Call it once, on the UI thread, when the app starts. A window that wants
-    /// the same for a shorter time calls <see cref="Follow(Window)"/>; code that must let go calls <see cref="FollowWhile"/>.
+    /// Follows Windows for the life of the app: puts the right tokens in <paramref name="resources"/> (which hold <c>Brand.xaml</c>) now and on each theme
+    /// or high contrast change. Call once, on the UI thread, at startup. Use <see cref="Follow(Window)"/> for one window, <see cref="FollowWhile"/> to stop later.
     /// </summary>
-    /// <param name="resources">The application's resources.</param>
     public static void Follow(ResourceDictionary resources) => _ = FollowWhile(resources);
 
     /// <summary>
-    /// Follows Windows for as long as <paramref name="window"/> is open: its own resources (which hold the look, as <see cref="Use"/> puts it there) get the right
-    /// tokens now and again each time Windows changes. It lets go of Windows' settings when the window closes, so a window that follows never outlives itself.
+    /// Follows Windows while <paramref name="window"/> is open, swapping the tokens in its resources (set up by <see cref="Use"/>).
+    /// Stops following when the window closes.
     /// </summary>
-    /// <param name="window">The window.</param>
     public static void Follow(Window window)
     {
         ArgumentNullException.ThrowIfNull(window);
@@ -155,7 +149,7 @@ public static class BrandTheme
         foreach (Follower follower in followers) { follower.Again(); }
     }
 
-    /// <summary>How long after a report from Windows it is asked once more: the system's colours settle a moment after the message that says they changed (the tray icons wait the same, <c>LookWatcher</c>).</summary>
+    /// <summary>Delay before Windows is asked again after a report: system colours settle a moment after the change message (<c>LookWatcher</c> waits the same).</summary>
     internal static readonly TimeSpan Settling = TimeSpan.FromSeconds(1);
 
     /// <summary>The colours of Windows that the high contrast tokens take (<c>BrandHighContrast.xaml</c> names exactly these six): what a reload is for, so one is made only when one of them has moved. Public so that what draws from them outside a window (the tray menu) can tell whether they moved.</summary>
@@ -190,8 +184,8 @@ public static class BrandTheme
             {
                 if (_gone) { return; }
                 Check(always: true);
-                // Windows reports a change of theme in several messages (colours, settings, theme), and the first report can reach this before WPF has brought its own
-                // copy of the colours up to date: once the reports have stopped coming (each one starts the wait again), it is asked once more, so the set is not left holding the old theme's.
+                // Windows sends several messages per theme change, and the first can arrive before WPF updates its copy of the colours.
+                // Each report restarts the wait; once they stop, check once more so the set does not keep the old theme's colours.
                 _settle.Stop();
                 _settle.Start();
             });
@@ -204,12 +198,11 @@ public static class BrandTheme
         }
 
         /// <summary>
-        /// Reads what Windows asks for and brings the tokens in line: a different set is swapped in; in high contrast the set is loaded again when the colours it takes are not the
-        /// ones it was loaded with (Windows changing from one contrast theme to another moves those and not the answer to "which set"). A report that moves neither (Windows sends
-        /// one for many settings, several for one change) leaves the dictionary, and so every open window, alone. The follower's callback is told after each report, and after a later
-        /// look that reloaded, so a callback that reads the colours is not left with the old ones.
+        /// Brings the tokens in line with Windows: swaps in a different set, or in high contrast reloads it when its colours changed
+        /// (switching contrast themes moves the colours, not the set). A report that changes neither leaves open windows alone.
+        /// The callback runs after each report and after a later check that reloaded, so it reads current colours.
         /// </summary>
-        /// <param name="always">True for the look that a report from Windows starts: the callback is told even when nothing moved.</param>
+        /// <param name="always">True when a report from Windows started the check: the callback runs even if nothing moved.</param>
         private void Check(bool always)
         {
             BrandMode now = Current;
@@ -238,11 +231,9 @@ public static class BrandTheme
     }
 
     /// <summary>
-    /// Replaces whichever token set <paramref name="resources"/> holds with the set for <paramref name="mode"/>: the one held directly if there is one,
-    /// else the first one found deeper; false if it holds none.
+    /// Replaces the token set in <paramref name="resources"/> with the one for <paramref name="mode"/>: the directly held set if any, else the first nested one.
+    /// Returns false if there is none.
     /// </summary>
-    /// <param name="resources">The resources.</param>
-    /// <param name="mode">The set to put in.</param>
     public static bool Swap(ResourceDictionary resources, BrandMode mode)
     {
         ArgumentNullException.ThrowIfNull(resources);
@@ -250,10 +241,9 @@ public static class BrandTheme
     }
 
     /// <summary>
-    /// What a change of Windows' settings does to the token set a follower holds: the set for <paramref name="mode"/> goes in, and in high contrast it goes in as a new
-    /// one even when it is the same set already there. The high contrast tokens are Windows' own colours, looked up when the dictionary is loaded; Windows changing from one
-    /// high contrast theme to another changes those colours and not the answer to "which set", and a dictionary held by the application is not told that the colours under it
-    /// moved (seen in a virtual machine: hcblack to hcwhite left every open window black; a probe with a real Application showed the same, and a new dictionary read the new colours).
+    /// Puts in the set for <paramref name="mode"/>; in high contrast, always as a new dictionary, even if it is the same set.
+    /// High contrast tokens are Windows' colours, read when the dictionary loads. Switching contrast themes changes them without changing
+    /// the set, and an application-held dictionary is not told; only a new dictionary reads the new colours.
     /// </summary>
     private static bool Put(ResourceDictionary resources, BrandMode mode) => Replace(resources, mode, reread: mode == BrandMode.HighContrast);
 
@@ -281,10 +271,9 @@ public static class BrandTheme
     }
 
     /// <summary>
-    /// The token set <paramref name="resources"/> holds now (the one held directly if there is one, else the first one found deeper), or null for none. It is a new dictionary each time the
-    /// follower reloads the set, so something that drew from it can tell that what it drew from was replaced.
+    /// The token set <paramref name="resources"/> holds now (held directly, else the first nested one), or null.
+    /// Each reload makes a new dictionary, so a caller can tell the one it drew from was replaced.
     /// </summary>
-    /// <param name="resources">The resources, or null.</param>
     public static ResourceDictionary? TokenSetIn(ResourceDictionary? resources)
     {
         if (resources is null) { return null; }

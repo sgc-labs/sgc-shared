@@ -13,8 +13,8 @@ using Sgc.TestSupport;
 namespace Sgc.Shell.Tests.Design;
 
 /// <summary>
-/// Details of the shared styles that a person with low vision, a big text size or Windows' high contrast meets: a quiet button still has an edge, the
-/// keyboard ring is seen on the dark band, a big figure fits its tile, an opened "Learn more" is in view, and a menu's tick grows with its words.
+/// Shared-style checks for low vision, large text and high contrast: a quiet button keeps an edge, the focus ring shows on
+/// the dark band, a big figure fits its tile, an opened "Learn more" is in view, and a menu tick grows with its text.
 /// </summary>
 public sealed class BrandPolishTests
 {
@@ -86,7 +86,7 @@ public sealed class BrandPolishTests
         }
     });
 
-    // ---- a removal button is told apart by an outline, not by its colour alone (sgc-labs/Chappaai#261) ----
+    // ---- a removal button is told apart by an outline, not by its colour alone ----
 
     [Theory]
     [InlineData(BrandMode.Light)]
@@ -122,7 +122,7 @@ public sealed class BrandPolishTests
         Assert.Equal(((SolidColorBrush)host.FindResource("Brand.Border")).Color, ((SolidColorBrush)button.BorderBrush).Color);
     });
 
-    // ---- the info glyph has a 44 pixel touch target around the 32 pixel circle it draws (sgc-labs/Chappaai#243) ----
+    // ---- the info glyph has a 44 pixel touch target around the 32 pixel circle it draws ----
 
     [Theory]
     [InlineData(100)]
@@ -495,7 +495,7 @@ public sealed class BrandPolishTests
     });
 
     [Fact]
-    public void WithoutTheRevealTheSameDisclosureStaysBelowTheFoldSoTheTestAboveCanFail() => Sta.Run(() =>
+    public void WithoutTheRevealTheSameDisclosureStaysBelowTheFold() => Sta.Run(() =>
     {
         Scrolling s = new(reveal: false);
         s.Expander.IsExpanded = true;

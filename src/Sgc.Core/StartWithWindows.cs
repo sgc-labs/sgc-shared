@@ -15,13 +15,12 @@ using Microsoft.Win32;
 namespace Sgc.Core;
 
 /// <summary>
-/// Whether an app starts when the person signs in to Windows (issue sgc-labs/PuddleJumper#35): one value in the person's own Run key, never the
-/// whole PC's, so it needs no administrator and affects nobody else. It is off until the person turns it on.
+/// Whether an app starts at Windows sign-in, as one value in the current user's Run key, so it needs no
+/// administrator and affects no other account. Off until the user turns it on.
 /// </summary>
 /// <remarks>
-/// Windows' own Startup apps switch (Task Manager, Settings) keeps its answer apart from the Run value, in a binary value of the
-/// same name under StartupApproved\Run whose first byte is odd when the person switched the app off there. An app that ignored
-/// it would show a tick and never start, so <see cref="IsOn"/> counts that as off and turning it on clears the switch.
+/// The Startup apps switch in Task Manager and Settings is a binary value of the same name under StartupApproved\Run;
+/// an odd first byte means switched off. <see cref="IsOn"/> treats that as off, so the app never shows a tick it ignores, and turning on clears it.
 /// </remarks>
 public sealed class StartWithWindows
 {
@@ -65,7 +64,7 @@ public sealed class StartWithWindows
         return !(approved?.GetValue(_valueName) is byte[] { Length: > 0 } flags && (flags[0] & 1) == 1);
     }
 
-    /// <summary>Turns it on for the program at <paramref name="exePath"/> (also pointing a value that is already there at it, and clearing Windows' off switch for it), or off, with nothing left of it: Windows' switch goes too, so an off from before does not outlive the app.</summary>
+    /// <summary>Turns it on for <paramref name="exePath"/> (repointing any existing value and clearing Windows' off switch), or off, removing the value and Windows' switch so an old off does not outlive the app.</summary>
     public void Set(bool on, string exePath)
     {
         if (on)
@@ -86,13 +85,13 @@ public sealed class StartWithWindows
     }
 
     /// <summary>
-    /// Takes the value called <paramref name="valueName"/> away from every account whose registry is loaded under <paramref name="users"/> (HKEY_USERS: the
-    /// accounts signed in at that moment, the one removing the app among them), but only where it starts exactly the program at <paramref name="exePath"/>
-    /// (the quoted path at its start, compared after both are made full paths, with no regard to capitals), and with it Windows' Startup apps switch of the
-    /// same name when it is what Windows writes there (binary, 12 bytes; anything else of that name stays). For the removal of an app that runs as the system, which has no account of its own to clear (issue sgc-labs/Chappaai#310). A value naming any other
-    /// program, a value of another kind and every other value are left alone; an account whose keys cannot be opened is passed over. Never throws.
+    /// Removes the Run value <paramref name="valueName"/> from every account loaded under <paramref name="users"/> (HKEY_USERS: the accounts
+    /// signed in now, including the one removing the app), but only where it starts the program at <paramref name="exePath"/>, comparing the
+    /// quoted path at its start as full paths, ignoring case. Also removes the StartupApproved value of that name if it is binary and 12 bytes.
+    /// For uninstalling an app that runs as the system, which has no account of its own to clear. Values of another kind or naming another
+    /// program stay; accounts whose keys cannot be opened are skipped. Never throws.
     /// </summary>
-    /// <returns>How many accounts had it taken away.</returns>
+    /// <returns>The number of accounts the value was removed from.</returns>
     public static int RemoveFromLoadedAccounts(string valueName, string exePath, RegistryKey users, string keyPath = RunKeyPath, string approvedKeyPath = ApprovedKeyPath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(valueName);

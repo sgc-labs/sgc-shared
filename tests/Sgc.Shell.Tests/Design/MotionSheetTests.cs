@@ -14,9 +14,10 @@ using Sgc.TestSupport;
 namespace Sgc.Shell.Tests.Design;
 
 /// <summary>
-/// The pictures of the family's motion (DESIGN_SYSTEM.md section 9, sgc-labs/sgc-shared#51): a sheet with one row per transition and five frames along it (its start, a quarter, half and
-/// three quarters of its time, and its end), each drawn by the real control with the value the token's curve gives at that time. With <c>SGC_LOOKS_DIR</c> set to a folder the sheets are
-/// written there as <c>motion-sheet-{set}-{scale}.png</c>, in the light, dark and high contrast sets at 100% and 150%; otherwise the test only checks that every row moves.
+/// Draws the motion sheets (DESIGN_SYSTEM.md section 9): one row per transition, with five frames at 0, 25, 50, 75 and 100% of its time.
+/// The real control draws each frame at the value the token's curve gives at that time.
+/// With <c>SGC_LOOKS_DIR</c> set to a folder, writes <c>motion-sheet-{set}-{scale}.png</c> there for the light, dark and high contrast sets
+/// at 100% and 150%; otherwise only checks that every row moves.
 /// </summary>
 public sealed class MotionSheetTests
 {

@@ -9,9 +9,9 @@ using Microsoft.Build.Framework;
 using Microsoft.Build.Utilities;
 
 /// <summary>
-/// Gives one program the resources of another (its file properties, manifest and icon), in place of any it has. The launcher is built
-/// without any, the same bytes for every app and version; in an app's layout it stands in front of the helper under the helper's name,
-/// so it must say the same of itself as the helper does in Windows' approval prompt, Task Manager and Properties.
+/// Replaces a program's resources (file properties, manifest, icon) with another program's. The launcher is built
+/// with none, identical for every app and version. It sits in front of the helper under the helper's name, so it
+/// must match the helper in Windows' approval prompt, Task Manager and Properties.
 /// </summary>
 public sealed class CopyProgramResources : Task
 {

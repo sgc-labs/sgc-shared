@@ -48,19 +48,17 @@ public static class ElevatedRunner
 
     /// <summary>What the person is told, by outcome.</summary>
     public const string NotUnderstood = "That request was not understood, so nothing was changed.",
-        PutBack = "The changes were undone. Try again.",   // under the heading "It did not finish", which says what went wrong; one line at the window's width (#91)
+        PutBack = "The changes were undone. Try again.",   // under the heading "It did not finish", which says what went wrong; one line at the window's width
         NotAllPutBack = "Something went wrong, and not every change could be put back. Try again; " + TroubleshootingAdvice,
         Stopped = "It was stopped, so the changes were undone.",
         StoppedNotAllPutBack = "It was stopped, and not every change could be put back. Try again; " + TroubleshootingAdvice,
         CouldNotGoAhead = "It could not go ahead, so nothing was changed. Try again; " + TroubleshootingAdvice,
         CouldNotFinish = "It could not be finished. Press the same button again to finish it.";
 
-    /// <summary>Does the operation for a request.</summary>
-    /// <param name="operation">The operation (already looked up on the allowlist by the request's name).</param>
-    /// <param name="request">The request.</param>
-    /// <param name="report">Sends a progress message to the app; an exception from it (the pipe closed) stops the run.</param>
+    /// <summary>Does the operation, already found on the allowlist by the request's name, for a request.</summary>
+    /// <param name="report">Sends progress to the app; an exception from it (the pipe closed) stops the run.</param>
     /// <param name="cancel">Cancelled when the helper is told to stop.</param>
-    /// <param name="log">The support log (<see cref="ISupportLog"/>): told which operation, each step by name and how it went, and each step put back. Nothing it is told can hold free text.</param>
+    /// <param name="log">Gets the operation, each step's name and outcome, and each step put back; none of it can hold free text.</param>
     public static async Task<ElevatedResult> RunAsync(IElevatedOperation operation, ElevatedRequest request, Func<ElevatedProgress, Task> report, CancellationToken cancel, ISupportLog? log = null)
     {
         ArgumentNullException.ThrowIfNull(operation);

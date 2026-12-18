@@ -7,8 +7,8 @@ using Sgc.TestSupport;
 namespace Sgc.Shell.Tests;
 
 /// <summary>
-/// The size a test window can really reach (Sgc.TestSupport's ScreenLimits): on a screen smaller than the one a test makes up, as on GitHub's runner (run 47275847789), windows stopped
-/// at 788 and 20 window tests failed that passed on the big monitors of the PC they were written on.
+/// Tests ScreenLimits (Sgc.TestSupport), the size a test window can really reach. On a screen smaller
+/// than the one a test makes up, such as GitHub's runner, windows stop at 788.
 /// </summary>
 [Trait("Screen", "Size")]
 public sealed class ScreenLimitsTests
@@ -72,8 +72,9 @@ public sealed class ScreenLimitsTests
     }
 
     /// <summary>
-    /// The test files that show a window out of sight (<c>Looks.ShowOutOfSight</c>) and are not marked <c>[Trait("Screen", "Size")]</c>: each was passed on the emulated small screen
-    /// (<c>check.ps1 -EmulateAll</c>) and asserts nothing that depends on how big a window can get. A new file that shows a window has to be marked or added here, so someone decides.
+    /// Test files that call <c>Looks.ShowOutOfSight</c> but are not marked <c>[Trait("Screen", "Size")]</c>.
+    /// Each passed on the emulated small screen (<c>check.ps1 -EmulateAll</c>) and asserts nothing size-dependent.
+    /// A new file that shows a window must be marked or added here.
     /// </summary>
     private static readonly string[] NotSizeDependent =
     [
@@ -118,8 +119,8 @@ public sealed class ScreenLimitsTests
     [Fact]
     public void EveryTestFileThatMakesUpAScreenOrShowsAWindowIsRunAgainOnTheRunnersEmulatedSmallOneOrSaysItNeedNotBe()
     {
-        // tests\check.ps1 runs the classes marked Screen=Size a second time with SGC_EMULATE_SMALL_SCREEN=1; a file that makes up a screen or shows a window and is neither marked nor listed
-        // as passed unmarked would never be (a size-dependent test written next year would fail on the runner only)
+        // tests\check.ps1 reruns classes marked Screen=Size with SGC_EMULATE_SMALL_SCREEN=1. A file that makes up
+        // a screen or shows a window must be marked or listed, or a size-dependent test would fail only on the runner.
         const string Mark = "[Trait(\"Screen\", \"Size\")]";
         string tests = Path.Combine(Repo.Root, "tests");
         List<string> unmarked = [];

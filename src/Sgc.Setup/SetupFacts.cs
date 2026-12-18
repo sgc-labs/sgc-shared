@@ -15,25 +15,20 @@ using System.Windows;
 namespace Sgc.Setup;
 
 /// <summary>
-/// One page of the setup window, in the app's own words (DESIGN_SYSTEM.md sections 10 and 11): one statement, at most one short line, the facts that stay on show
-/// (an install's consent facts), and what "Learn more" holds.
+/// One page of the setup window (DESIGN_SYSTEM.md sections 10 and 11): a headline, an optional line of eight words or fewer, facts always on show
+/// (such as an install's consent facts), the paragraphs behind "Learn more", and the primary button's words. An empty list or string means none.
 /// </summary>
-/// <param name="Headline">The page's one statement.</param>
-/// <param name="Line">One short line under it (eight words or fewer), or empty.</param>
-/// <param name="Facts">Short lines always on show under the statement; empty for none.</param>
-/// <param name="LearnMore">The paragraphs behind "Learn more"; empty for no "Learn more".</param>
-/// <param name="Primary">The words on the page's one primary button, or empty for none.</param>
 public sealed record SetupPage(string Headline, string Line, IReadOnlyList<string> Facts, IReadOnlyList<string> LearnMore, string Primary)
 {
     /// <summary>A page of a statement and a line only.</summary>
-    /// <param name="headline">The statement.</param>
-    /// <param name="line">The line, or empty.</param>
+    /// <param name="headline">The page's headline.</param>
+    /// <param name="line">The sentence under it, or empty.</param>
     public static SetupPage Plain(string headline, string line = "") => new(headline, line, [], [], string.Empty);
 }
 
 /// <summary>
-/// Every word the setup window shows, from the app: a page for each step of each job, the progress step names, and the buttons every page shares. The library
-/// holds none of an app's words; each app's own tests hold its pages to its word budget.
+/// Every word the setup window shows: pages for each job's steps, progress step names and shared buttons. The library holds none of an app's words;
+/// each app's tests hold its pages to its word budget.
 /// </summary>
 public sealed record SetupWords
 {
@@ -65,28 +60,23 @@ public sealed record SetupWords
     /// </summary>
     public required IReadOnlyDictionary<SetupJob, SetupPage> RestartNeeded { get; init; }
 
-    /// <summary>
-    /// When a job did not finish before Windows began changing the PC (and every failed install or removal), but for a job Windows refused its permission
-    /// (<see cref="Blocked"/>). "{code}" in a "Learn more" paragraph is replaced with the error's number.
-    /// </summary>
+    /// <summary>A job failed before Windows began changing the PC (or any failed install or removal), unless Windows refused permission (<see cref="Blocked"/>).
+    /// "{code}" in a "Learn more" paragraph becomes the error's number.</summary>
     public required IReadOnlyDictionary<SetupJob, SetupPage> Failed { get; init; }
 
     /// <summary>When the person stopped an install, or an update or a repair before Windows began changing the PC (no to Windows' permission prompt, or Cancel while it got ready); nothing was changed.</summary>
     public required SetupPage Cancelled { get; init; }
 
     /// <summary>
-    /// When the person stopped an update or a repair once Windows began changing the PC, keyed by <see cref="SetupJob.Update"/> and <see cref="SetupJob.Repair"/>
-    /// (sgc-labs/sgc-shared#72). Windows put back the version that was there, but the app's own installer may have closed the app on the way, and the setup
-    /// cannot tell whether it was open: so this never says nothing was changed, and never that the app was closed for certain. <see cref="SetupPage.Primary"/>
-    /// is the words of the Open button ("Open &lt;App&gt;"), offered when the app's program is there to open; without it the page offers only Close, so its
-    /// words must not send the person to open the app.
+    /// The person stopped an update or repair after Windows began changing the PC; keyed by <see cref="SetupJob.Update"/> and <see cref="SetupJob.Repair"/>.
+    /// Windows restored the old version, but the app's installer may have closed the app and the setup cannot tell, so never say nothing changed or that the app was closed.
+    /// <see cref="SetupPage.Primary"/> is the Open button's words ("Open &lt;App&gt;"), offered when the app's program is there; otherwise only Close shows,
+    /// so the words must not send the person to open the app.
     /// </summary>
     public required IReadOnlyDictionary<SetupJob, SetupPage> CancelledMidJob { get; init; }
 
-    /// <summary>
-    /// When an update or a repair failed once Windows began changing the PC, keyed as <see cref="CancelledMidJob"/> and held to the same rules. "{code}" in a
-    /// "Learn more" paragraph is replaced with the error's number.
-    /// </summary>
+    /// <summary>An update or repair failed after Windows began changing the PC; keyed and ruled as <see cref="CancelledMidJob"/>.
+    /// "{code}" in a "Learn more" paragraph becomes the error's number.</summary>
     public required IReadOnlyDictionary<SetupJob, SetupPage> FailedMidJob { get; init; }
 
     /// <summary>
@@ -96,10 +86,8 @@ public sealed record SetupWords
     /// </summary>
     public required SetupPage RemoveCancelled { get; init; }
 
-    /// <summary>
-    /// The line of a stopped or failed removal's page when the app's program is not there to open, in place of the page's own line: the page then has only Close,
-    /// so this must not send the person to open the app. Empty for no line.
-    /// </summary>
+    /// <summary>Replaces the line of a stopped or failed removal's page when the app's program is not there: the page has only Close,
+    /// so this must not send the person to open the app. Empty for no line.</summary>
     public required string RemoveStoppedWithoutApp { get; init; }
 
     /// <summary>
@@ -123,10 +111,8 @@ public sealed record SetupWords
     /// <summary>When Windows is older than any the app starts on (<see cref="Sgc.Setup.WindowsUpdates.FirstSupportedBuild"/>). No update helps, so it has no button of its own.</summary>
     public required SetupPage WindowsTooOld { get; init; }
 
-    /// <summary>
-    /// When an earlier install by another installer is on the PC (<see cref="SetupFacts.EarlierUpgradeCodes"/>): what to do, and as <see cref="SetupPage.Primary"/> the
-    /// button that opens Windows' list of installed apps. Needed only by an app that names earlier upgrade codes.
-    /// </summary>
+    /// <summary>An earlier install by another installer is on the PC (<see cref="SetupFacts.EarlierUpgradeCodes"/>); <see cref="SetupPage.Primary"/> opens Windows'
+    /// list of installed apps. Needed only by an app that names earlier upgrade codes.</summary>
     public SetupPage? RemoveEarlier { get; init; }
 
     /// <summary>
@@ -135,10 +121,8 @@ public sealed record SetupWords
     /// </summary>
     public required SetupPage WindowFailed { get; init; }
 
-    /// <summary>
-    /// What Windows' own plain message says when the PC lacks .NET Framework 4.8 and an install, update or repair stops without changing anything (<see cref="SetupFlow.FrameworkMissing"/>):
-    /// the headline, and as the line a yes-or-no question whose yes opens Microsoft's page for it. Shown only in a run with the window; a quiet or passive run asks nothing.
-    /// </summary>
+    /// <summary>Windows' plain message when the PC lacks .NET Framework 4.8 and an install, update or repair stops unchanged (<see cref="SetupFlow.FrameworkMissing"/>).
+    /// The line is a yes-or-no question; yes opens Microsoft's page for it. Only runs with the window ask; quiet or passive runs do not.</summary>
     public required SetupPage FrameworkNeeded { get; init; }
 
     /// <summary>The step shown under the progress bar while the files are made ready, before Windows starts changing the PC.</summary>
@@ -156,19 +140,14 @@ public sealed record SetupWords
     /// <summary>The words of the "Learn more" button.</summary>
     public required string LearnMoreButton { get; init; }
 
-    /// <summary>
-    /// What a screen reader hears after the name of the button that starts a job (Install, Update, Repair, Remove), such as that Windows asks for permission next; empty for
-    /// nothing more than the name.
-    /// </summary>
+    /// <summary>What a screen reader hears after a job's start button name (Install, Update, Repair, Remove), such as that Windows asks for permission next; empty for nothing more.</summary>
     public string GoHelp { get; init; } = string.Empty;
 
     /// <summary>What a screen reader hears as the window's state while it checks.</summary>
     public required string CheckingStatus { get; init; }
 
-    /// <summary>
-    /// Where the app is, said on the page after an install, an update or a repair as the first fact under the statement (sgc-labs/PuddleJumper#160), such as
-    /// "Installed in {folder}": <c>{folder}</c> is replaced with the folder the setup put it in (<see cref="SetupFacts.InstallFolderIn"/>), never a folder typed into the words.
-    /// </summary>
+    /// <summary>The first fact on the page after an install, update or repair, such as "Installed in {folder}"; <c>{folder}</c> becomes
+    /// <see cref="SetupFacts.InstallFolderIn"/>, never a folder typed into the words.</summary>
     public required string InstalledIn { get; init; }
 
     /// <summary>
@@ -177,30 +156,24 @@ public sealed record SetupWords
     /// </summary>
     public required string NotOpened { get; init; }
 
-    /// <summary>
-    /// The same, when Windows had not answered by the time the setup stopped waiting, so it may still open afterwards: the line must stay true either way, such as
-    /// "{name} has not opened yet.". <c>{name}</c> as in <see cref="NotOpened"/>.
-    /// </summary>
+    /// <summary>As <see cref="NotOpened"/>, when Windows had not answered before the setup stopped waiting and may still open it, so the line must stay true
+    /// either way, such as "{name} has not opened yet.".</summary>
     public required string NotOpenedYet { get; init; }
 
     /// <summary>The name of Windows' Settings, in <see cref="NotOpened"/> and <see cref="NotOpenedYet"/> for the buttons that open a page of it.</summary>
     public required string SettingsName { get; init; }
 }
 
-/// <summary>What an app gives the family's setup window: its name, its mark, its words and where its program is once installed.</summary>
-/// <param name="AppName">The app's name, in the band and the window's title.</param>
-/// <param name="Mark">Makes the app's mark for the band (a new one each time it is asked: a window is made again when the drawing fails), with no size of its own: it fills the
-/// larger square the setup window's band gives it (<c>Brand.Size.Mark.Setup</c>, DESIGN_SYSTEM.md section 1.1).</param>
-/// <param name="Words">Every word the window shows.</param>
-/// <param name="ProgramPath">The app's program, relative to the 64-bit Program Files folder, such as <c>App\current\App.exe</c>: "Open" starts it. Its first folder is the
-/// folder the app's installer installs into (<see cref="InstallFolderIn"/>).</param>
+/// <summary>What an app gives the family's setup window.</summary>
+/// <param name="AppName">Shown in the band and the window's title.</param>
+/// <param name="Mark">Makes a new mark for the band on each call, since a window is made again when drawing fails. It has no size of its own and fills
+/// the setup band's larger square (<c>Brand.Size.Mark.Setup</c>, DESIGN_SYSTEM.md section 1.1).</param>
+/// <param name="ProgramPath">The app's program relative to the 64-bit Program Files folder, such as <c>App\current\App.exe</c>; "Open" starts it.
+/// Its first folder is where the app's installer installs (<see cref="InstallFolderIn"/>).</param>
 public sealed record SetupFacts(string AppName, Func<FrameworkElement> Mark, SetupWords Words, string ProgramPath)
 {
-    /// <summary>
-    /// The folder the app is installed in, in the given Program Files folder: the first folder of <see cref="ProgramPath"/> (<c>App\current\App.exe</c> is installed in
-    /// <c>Program Files\App</c>). The setup passes the 64-bit Program Files folder Windows gives it, so the page says where the files are on this PC.
-    /// </summary>
-    /// <param name="programFiles">The 64-bit Program Files folder, such as <c>C:\Program Files\</c>.</param>
+    /// <summary>The install folder: the first folder of <see cref="ProgramPath"/> under <paramref name="programFiles"/> (<c>App\current\App.exe</c> gives <c>Program Files\App</c>).
+    /// The setup passes the 64-bit Program Files folder Windows gives it, such as <c>C:\Program Files\</c>, so the page shows where the files are on this PC.</summary>
     public string InstallFolderIn(string programFiles)
     {
         ArgumentNullException.ThrowIfNull(programFiles);
@@ -208,24 +181,18 @@ public sealed record SetupFacts(string AppName, Func<FrameworkElement> Mark, Set
         return System.IO.Path.Combine(programFiles, top);
     }
 
-    /// <summary>
-    /// The upgrade codes of the app's earlier installers (another kind of installer, whose install this one cannot replace): while one of them has a product on the PC,
-    /// the setup asks for it to be removed first (<see cref="SetupRefusal.RemoveEarlier"/>, <see cref="SetupWords.RemoveEarlier"/>). Empty for an app that had none.
-    /// An earlier installer whose product the app's MSI replaces through its Upgrade table is not listed here: that run is an update (<see cref="SetupFlow.ReplacesEarlier"/>).
-    /// </summary>
+    /// <summary>Upgrade codes of earlier installers of another kind, whose installs this one cannot replace. While one has a product on the PC, the setup asks for it
+    /// to be removed first (<see cref="SetupRefusal.RemoveEarlier"/>, <see cref="SetupWords.RemoveEarlier"/>). Empty for none. Earlier installers the MSI replaces
+    /// through its Upgrade table are not listed: that run is an update (<see cref="SetupFlow.ReplacesEarlier"/>).</summary>
     public IReadOnlyList<string> EarlierUpgradeCodes { get; init; } = [];
 
-    /// <summary>
-    /// The Velopack app id of an earlier release installed per machine with Velopack, or null for an app that had none. Opening that release left a copy of
-    /// Velopack's <c>Update.exe</c> and its log in the person's profile; after an install, update, repair or removal that succeeded, the setup removes exactly
-    /// those from the profile of the person who ran it (<see cref="Sgc.Core.VelopackLeftovers"/>; an app can do the same at its own start for whoever opens it).
-    /// </summary>
+    /// <summary>The Velopack app id of an earlier per-machine Velopack release, or null. Opening it left Velopack's <c>Update.exe</c> and its log in the person's profile;
+    /// after a successful install, update, repair or removal, the setup removes exactly those for the person who ran it
+    /// (<see cref="Sgc.Core.VelopackLeftovers"/>; an app can do the same at its own start for whoever opens it).</summary>
     public string? EarlierVelopackAppId { get; init; }
 
-    /// <summary>
-    /// The name the app keeps its windows' places under (<c>Sgc.Shell.Placement.Use</c>), or null for an app that keeps none. After a removal that succeeded, the setup deletes that file
-    /// of the person who ran it (<see cref="Sgc.Core.WindowPlacesFile"/>); not when a newer version's setup runs this one to take the old version away, so the places outlast an update.
-    /// </summary>
+    /// <summary>The name the app keeps window places under (<c>Sgc.Shell.Placement.Use</c>), or null. After a successful removal the setup deletes that file for the person
+    /// who ran it (<see cref="Sgc.Core.WindowPlacesFile"/>), but not when a newer version's setup removes the old one, so places survive an update.</summary>
     public string? WindowPlacesApp { get; init; }
 
     /// <summary>What the person may turn off or add before a first install, under one "Options" link; null for an app with nothing of the kind.</summary>

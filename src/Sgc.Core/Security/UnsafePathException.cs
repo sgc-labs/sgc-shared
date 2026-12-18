@@ -13,10 +13,8 @@
 namespace Sgc.Core;
 
 /// <summary>
-/// A path was refused rather than used: a link (junction or symbolic link) is in it or above it,
-/// a file has other names, a folder was found where a file was wanted (or the other way round),
-/// or the path is not on a local drive. Other failures (no such folder, access denied) are plain
-/// <see cref="IOException"/>s.
+/// A path was refused: a junction or symbolic link in or above it, a file with other names,
+/// a file/folder mismatch, or a non-local drive. Other failures, such as access denied, are plain <see cref="IOException"/>s.
 /// </summary>
 public class UnsafePathException : IOException
 {

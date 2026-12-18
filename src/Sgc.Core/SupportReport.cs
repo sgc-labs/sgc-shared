@@ -17,22 +17,19 @@ using System.Text.RegularExpressions;
 namespace Sgc.Core;
 
 /// <summary>
-/// The record for troubleshooting (issues sgc-labs/Chappaai#180, sgc-labs/Chappaai#252): the helper's log, read back and written as sentences, for the person to save and give to whoever is helping.
-/// It is made from the log's closed vocabulary alone (each line is parsed, and what is written is the words the vocabulary has for the values it
-/// read), and the only two pieces of text that come from outside it, the app's name and version, are checked against a plain pattern first. So
-/// it holds no path, account name, account number, computer name, address or port, whatever the file it was made from held.
+/// Turns the helper's log into sentences: a troubleshooting record the person can save and give to whoever is helping.
+/// The text comes only from the log's closed vocabulary. The app's name and version, the only outside text, are checked against a plain pattern first.
+/// So the report holds no path, account name, account number, computer name, address or port, whatever the log file held.
 /// </summary>
 public static partial class SupportReport
 {
     private const string Utc = " UTC";
     private const string DateFormat = "d MMM yyyy HH:mm";
 
-    /// <summary>
-    /// The report for a log. Null when the log holds nothing that reads as a run or a refusal.
-    /// </summary>
+    /// <summary>Builds the report from the log's entries, or returns null when the log holds no run or refusal.</summary>
     /// <param name="log">The log's bytes (<see cref="SupportLogStore.ReadFrom"/>), or null.</param>
-    /// <param name="appName">The app's name, letters and spaces only; anything else is replaced by "this app".</param>
-    /// <param name="appVersion">The app's version, such as 0.9.0; anything that is not a version is replaced by "unknown".</param>
+    /// <param name="appName">Letters and spaces only; anything else becomes "this app".</param>
+    /// <param name="appVersion">A version such as 0.9.0; anything else becomes "unknown".</param>
     /// <param name="nowUtc">The time the report is made.</param>
     public static string? Build(byte[]? log, string? appName, string? appVersion, DateTime nowUtc)
     {
@@ -76,9 +73,9 @@ public static partial class SupportReport
     }
 
     /// <summary>
-    /// Writes the lines of one run, from <paramref name="from"/>; returns the index of the run's last line. A busy refusal written before the
-    /// run ended (a second helper refused while this one held the lock, sgc-shared#19) belongs to the run's stretch of the log: it is put in
-    /// <paramref name="during"/> and the run is read on past it. Any other refusal ends the stretch, as a run whose helper was killed never ends.
+    /// Writes one run's lines from <paramref name="from"/> and returns the index of its last line.
+    /// A busy refusal before the run ends (a second helper refused while this one held the lock) goes in <paramref name="during"/>, and reading continues.
+    /// Any other refusal ends the run, because a run whose helper was killed never ends.
     /// </summary>
     private static int Run(List<SupportEntry> entries, int from, Action<string> line, List<SupportEntry> during)
     {

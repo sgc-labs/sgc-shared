@@ -7,7 +7,7 @@ using Sgc.Core;
 namespace Sgc.Core.Tests;
 
 /// <summary>
-/// The family's one way to start something as the person signed in (sgc-labs/PuddleJumper#183): elevated, only through the desktop's shell, never with the
+/// The family's one way to start something as the person signed in: elevated, only through the desktop's shell, never with the
 /// caller's rights; on a single-threaded worker, waited on no longer than the shared wait; a program in its own folder; a result for every way it can end.
 /// </summary>
 public sealed class UnelevatedShellTests

@@ -53,9 +53,9 @@ public static class Contrast
 }
 
 /// <summary>
-/// Secondary text (a note under a sentence, a small print line): the theme's text colour at three quarters strength, so it reads as
-/// less important in the light and dark themes. In a high contrast theme it is at full strength, because there the text must be
-/// exactly Windows' own colour and a dimmed one is neither that nor readable. It follows the theme switching while a window is open.
+/// Secondary text (a note, small print): the theme's text colour at three quarters strength.
+/// High contrast themes get full strength, because text there must be exactly the Windows colour and dimmed text is unreadable.
+/// Follows theme switches while a window is open.
 /// </summary>
 public static class SecondaryText
 {

@@ -6,7 +6,7 @@ using WixToolset.BootstrapperApplicationApi;
 
 namespace Sgc.Setup.Tests;
 
-/// <summary>What a run of the setup does and refuses, and what it tells whoever started it (issue #42).</summary>
+/// <summary>What a run of the setup does and refuses, and what it tells whoever started it.</summary>
 public sealed class SetupFlowTests
 {
     private static SetupDetection Found(LaunchAction asked = LaunchAction.Install, bool same = false, bool older = false, bool newer = false, bool updates = false, bool earlier = false,
@@ -151,8 +151,8 @@ public sealed class SetupFlowTests
     }
 
     /// <summary>
-    /// When the window cannot be made, only a removal goes on (Windows' list of installed apps can always take the app off); an install, update or repair shows its
-    /// facts and waits for a yes, so without the window it changes nothing, and ends with Windows' code for an installer whose window failed.
+    /// Without the window only a removal goes on, since Windows' list of installed apps must always be able to remove the app.
+    /// Install, update and repair wait for a yes, so they change nothing and end with ERROR_INSTALL_UI_FAILURE.
     /// </summary>
     [Fact]
     public void WithoutItsWindowOnlyARemovalGoesOn()
@@ -179,16 +179,16 @@ public sealed class SetupFlowTests
     }
 
     /// <summary>
-    /// The configuration every setup program is given (src/Sgc.SetupProgram.props) names .NET Framework 4 and no sku, so where 4.8 is missing the program can
-    /// start and its own check speak, never .NET's message, which waits for an answer even in a quiet run. The built program is checked too (Net48RunTests).
+    /// src/Sgc.SetupProgram.props names .NET Framework 4 and no sku, so without 4.8 the program still starts and shows its own check,
+    /// not .NET's message, which waits for an answer even in a quiet run. Net48RunTests checks the built program.
     /// </summary>
     [Fact]
     public void TheSharedSetupConfigNamesDotNetFramework4AndNoSku() => SetupProgramConfig.AssertNamesDotNetFramework4AndNoSku(Repo.File("src/Sgc.Setup/Setup.App.config"));
 
     /// <summary>
-    /// The question about .NET Framework 4.8 is Windows' own message with Yes and No, a warning's icon, and No as the default button (MB_DEFBUTTON2): Enter
-    /// never opens a page the person did not choose (DESIGN_SYSTEM.md section 12, focus on the safe choice). Values from Microsoft Learn, "MessageBoxW function".
-    /// That the window is never begun without 4.8 is proven by running it (Net48RunTests, no-window).
+    /// The .NET Framework 4.8 question is a Windows message box: Yes/No, warning icon, No as default (MB_DEFBUTTON2), so Enter never
+    /// opens a page the person did not choose (DESIGN_SYSTEM.md section 12). Values from Microsoft Learn, "MessageBoxW function".
+    /// Net48RunTests (no-window) proves the window never starts without 4.8.
     /// </summary>
     [Fact]
     public void TheQuestionAboutTheFrameworkHasNoAsItsDefault()
@@ -214,7 +214,7 @@ public sealed class SetupFlowTests
     }
 
     /// <summary>
-    /// Files in use (issue #70): the app's MSI closes its own app, so the window answers Ignore, go on, to each message. Never OK: to the Restart Manager message
+    /// Files in use: the app's MSI closes its own app, so the window answers Ignore, go on, to each message. Never OK: to the Restart Manager message
     /// OK has Restart Manager close and later restart programs, a second closer beside the MSI's (Microsoft Learn, "Using Restart Manager with an External UI").
     /// After Cancel, Cancel, so a press during the run still stops it here.
     /// </summary>

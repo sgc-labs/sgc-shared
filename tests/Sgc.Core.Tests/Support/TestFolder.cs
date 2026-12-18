@@ -10,8 +10,8 @@ namespace Sgc.Core.Tests;
 
 /// <summary>
 /// A folder of the test's own, directly under the user's profile folder (a known folder, never an
-/// environment variable), removed when disposed. Not under AppData: a packaged host (such as the Claude
-/// desktop app) redirects AppData\Local to a package folder, which the code under test rightly calls a link. Links inside it are removed as links, so what
+/// environment variable), removed when disposed. Not under AppData: a packaged (MSIX) host
+/// redirects AppData\Local to a package folder, which the code under test rightly calls a link. Links inside it are removed as links, so what
 /// they point to is never touched.
 /// </summary>
 internal sealed class TestFolder : IDisposable
@@ -28,7 +28,7 @@ internal sealed class TestFolder : IDisposable
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
-                // Not ours to remove (left by an elevated run): the next run, or the owner, can.
+                // Not ours to remove (left by an elevated run): the next run, or an administrator, can.
             }
         }
     }

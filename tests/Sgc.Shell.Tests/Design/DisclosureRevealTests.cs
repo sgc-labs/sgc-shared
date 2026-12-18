@@ -10,14 +10,11 @@ using Sgc.TestSupport;
 namespace Sgc.Shell.Tests.Design;
 
 /// <summary>
-/// What a scrolling window shows when a "Learn more" is opened in it (issue sgc-labs/PuddleJumper#24): the whole of the expander when it fits; else the end of the text at the foot with most of the
-/// header above it, or, when that would hide most of the header, the header at the top; else, when the text is taller than the window, the header at the top with the text's first line
-/// under it. Always with the keyboard on the header as it is after a click or a key, which is what used to undo the scroll. Real laid-out windows; the app's own windows that
-/// use the disclosure are tested in PuddleJumper.App.Tests, and the progress window, which lives here, at the end of this file.
-/// <para>
-/// The keyboard is put on the header by <see cref="Looks.FocusWithoutActivating"/>: the window's own choice of what has the keyboard, with no request to Windows for the foreground (which a
-/// desktop in use may refuse, and which would make a window nobody can see take the keys of whoever is at the PC).
-/// </para>
+/// Where a scrolling window lands when a "Learn more" opens: the whole expander if it fits; else the text's end at the foot with most of the header above it,
+/// or the header at the top if that would hide most of the header; if the text is taller than the window, the header at the top with the text's first line under it.
+/// The keyboard is on the header, as after a click or a key. Uses real laid-out windows; the app's windows are tested in PuddleJumper.App.Tests, the progress window at the end of this file.
+/// <see cref="Looks.FocusWithoutActivating"/> moves the keyboard without asking Windows for the foreground, which a desktop in use may refuse
+/// and which would let a window nobody can see take the keys of whoever is at the PC.
 /// </summary>
 public sealed class DisclosureRevealTests
 {
@@ -128,7 +125,7 @@ public sealed class DisclosureRevealTests
         r.Window.Close();
     });
 
-    /// <summary>The text fits, but the end of it at the foot would push most of the header above the top (where the keyboard is): the header goes to the top, and the end of the text may be below the fold.</summary>
+    /// <summary>The text fits, but its end at the foot would push most of the header above the top: the header goes to the top and the text's end may fall below the fold.</summary>
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -173,7 +170,7 @@ public sealed class DisclosureRevealTests
         r.Window.Close();
     });
 
-    /// <summary>A text that is not an element and fits (but does not fit with the header): it is told from the rest of the expander, so its last line is put at the foot as a text that is an element is. Taken for nothing, it would be put at the header's top.</summary>
+    /// <summary>A non-element text that fits (but not with the header) is told apart from the rest of the expander, so its last line goes at the foot like an element's. Otherwise it would go at the header's top.</summary>
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -195,8 +192,8 @@ public sealed class DisclosureRevealTests
     });
 
     /// <summary>
-    /// The design is one computed position and no request to bring anything into view (the pair of requests it replaced took the view back to where it was: the second was worked out against a scroll
-    /// position the first had set and layout had not applied). Counted here whatever has the keyboard, so it does not depend on what Windows gives the test window.
+    /// Opening computes one position and never asks for anything to be brought into view. The two requests it replaced undid the scroll: the second used a position layout had not applied yet.
+    /// Counted whatever has the keyboard, so the test does not depend on what Windows gives the test window.
     /// </summary>
     [Theory]
     [InlineData(true)]

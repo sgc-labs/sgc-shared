@@ -3,7 +3,7 @@
   <!-- SPDX-License-Identifier: GPL-3.0-or-later
        Copyright (C) 2026 SGC Labs contributors -->
 
-  <!-- What every app's setup program shares for its .NET Framework 4.8 build (sgc-labs/PuddleJumper#130): its configuration file, and a build that refuses one
+  <!-- What every app's setup program shares for its .NET Framework 4.8 build: its configuration file, and a build that refuses one
        that names a version. An app's setup project imports it as $(SgcRoot)src\Sgc.SetupProgram.props and sets no AppConfig and no App.config of its own; each
        app's tests check that (SetupProgramProject in Sgc.TestSupport), and the library's own runner (tests\Sgc.Setup.Net48Run) is built with it.
 
@@ -13,11 +13,11 @@
        on the setup program without a time limit, so a quiet run would never end (Microsoft Learn, "How to: Configure an app to support .NET Framework 4 or later
        versions" and "<supportedRuntime> element").
 
-       How, as the SDK's own targets read it (SDK 11.0.100, read 9 Dec 2026):
+       How, as the SDK's own targets read it (SDK 11.0.100):
        - PrepareForBuild (Microsoft.Common.CurrentVersion.targets) makes AppConfigWithTargetPath from $(AppConfig) when it is set, and only otherwise looks for
          an App.config among the project's files. Every use of $(AppConfig) is inside a target, so it is set here in a target that runs before PrepareForBuild,
          for .NET Framework builds only, whatever the project's file order. It replaces any AppConfig of the project's own, and one given on the command line
-         too (the build log shows the reassignment; tried 9 Dec 2026 with SDK 11.0.100).
+         too (the build log shows the reassignment; tried with SDK 11.0.100).
        - GenerateSupportedRuntime (Microsoft.NET.GenerateSupportedRuntime.targets) writes the copy that ships, $(TargetFileName).config, and keeps a
          supportedRuntime already in the file as it is written (dotnet/sdk, WriteAppConfigWithSupportedRuntime). -->
   <Target Name="SgcSetupProgramConfig" BeforeTargets="PrepareForBuild" Condition="'$(TargetFrameworkIdentifier)' == '.NETFramework'">

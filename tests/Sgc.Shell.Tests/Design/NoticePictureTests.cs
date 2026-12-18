@@ -13,8 +13,8 @@ using Sgc.TestSupport;
 namespace Sgc.Shell.Tests.Design;
 
 /// <summary>
-/// The notice and the state mark (sgc-labs/sgc-shared#88), drawn in a real window in every set at 100% and 150%. The pictures are checked as well as written: each
-/// mark shows its shape (the ring hollow, the others filled), and neither control takes the keyboard or puts anything of its own before a screen reader.
+/// Draws the notice and state mark in a real window in every mode at 100% and 150%.
+/// Checks that the ring mark is hollow and the others filled, and that neither control takes keyboard focus or adds its own content for a screen reader.
 /// </summary>
 public sealed class NoticePictureTests
 {

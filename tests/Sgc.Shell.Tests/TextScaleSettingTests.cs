@@ -6,8 +6,8 @@ using Microsoft.Win32;
 namespace Sgc.Shell.Tests;
 
 /// <summary>
-/// Windows' Settings &gt; Accessibility &gt; Text size (issue sgc-labs/PuddleJumper#27): the setting is read the way Windows keeps it (never written), held to what
-/// Windows offers, and an element's text and boxes follow it, at once, while the app runs. Every app's windows follow it too; each app's tests check that.
+/// Settings &gt; Accessibility &gt; Text size: read as Windows stores it, never written, held to the range Windows offers.
+/// An element's text and boxes follow a change at once while the app runs. Each app's tests check its own windows.
 /// </summary>
 [Collection("TextScale")]
 public sealed class TextScaleSettingTests

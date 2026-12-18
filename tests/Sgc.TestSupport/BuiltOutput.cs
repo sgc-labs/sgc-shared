@@ -8,8 +8,8 @@ using Xunit;
 namespace Sgc.TestSupport;
 
 /// <summary>
-/// What a project under <c>src</c> (the repository's own, or the shared library's) built, in the configuration and framework the running test project was built in (the projects it references were
-/// built in the same ones). A test that looks at a built program or helper finds it here.
+/// Locates the build output of a project under <c>src</c> (this repository's or the shared library's) for tests.
+/// Uses the running test project's configuration and framework, which its referenced projects were built in too.
 /// </summary>
 public static class BuiltOutput
 {

@@ -5,9 +5,9 @@ using Sgc.TestSupport;
 namespace Sgc.Shell.Tests;
 
 /// <summary>
-/// A test that runs only on the tests' hidden desktop (sgc-labs/Chappaai#287): Windows' own keyboard move loop puts the pointer on the window it moves, which on the desktop in view would take
-/// the mouse of whoever is at the PC. Skipped, with the reason, when the tests are asked to run in view (<see cref="HiddenDesktop.VisibleVariable"/>), so a run in view reports it
-/// as not run instead of passing it.
+/// A test that runs only on the hidden desktop: Windows' keyboard move loop puts the pointer on the moved window,
+/// which on the visible desktop would take the user's mouse. Skipped when <see cref="HiddenDesktop.VisibleVariable"/>
+/// asks for the tests in view, so the run reports it as not run instead of passed.
 /// </summary>
 internal sealed class HiddenDesktopFactAttribute : FactAttribute
 {

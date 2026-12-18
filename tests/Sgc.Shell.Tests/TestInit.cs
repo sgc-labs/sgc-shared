@@ -10,8 +10,8 @@ namespace Sgc.Shell.Tests;
 internal static class TestInit
 {
     /// <summary>
-    /// Windows' Text size is what the person set on the PC the tests run on, so a test that draws a window would draw it at 150% there and
-    /// expect 100%. Every test starts at 100%; a test of the setting says otherwise (<c>TextScale.Force</c>, or the serial "TextScale" collection).
+    /// Starts every test at 100% Text size so a window is not drawn at the test PC's setting (say 150%).
+    /// Tests of the setting override it with <c>TextScale.Force</c> or the serial "TextScale" collection.
     /// </summary>
     [ModuleInitializer]
     internal static void Init()

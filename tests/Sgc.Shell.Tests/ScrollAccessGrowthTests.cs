@@ -196,8 +196,9 @@ public sealed class ScrollAccessGrowthTests
         protected override Size MeasureOverride(Size availableSize) => new(0, availableSize.Width < 199 ? 319 : 301);
     }
 
-    // A bar that was up for a moment (a layout on the way to the final one) narrows the text, the text takes a line more, and that line alone would keep the bar:
-    // two states that each hold themselves up. The one without the bar is the right one, whatever went before (the About window, one pixel short, on GitHub's runner).
+    // A bar shown during an intermediate layout narrows the text, which wraps one line more,
+    // and that line alone would keep the bar. Both states hold themselves up;
+    // the one without the bar is right, whatever came before.
     [Theory]
     [InlineData(false)]   // the viewer's own height is given
     [InlineData(true)]    // it is as tall as its text, up to a most (a window sized to its content)

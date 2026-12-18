@@ -16,14 +16,11 @@ using System.Text.RegularExpressions;
 namespace Sgc.Core;
 
 /// <summary>
-/// The one privacy switch (issue sgc-labs/Chappaai#163): "Keep history and logs", on by default. It is the setting <see cref="SettingName"/> in the app
-/// folder's settings.json, which the widget and the .exe apps share, so one choice covers all of them. While it is off, the history
-/// (history.json and outages.json) and the error log (errors.log) are not written: figures are kept in memory only and are gone when the
-/// app closes. What still works with it off: live figures, notifications and the month's data allowance (counted from memory).
-/// <para>
-/// Nothing here reads or changes tor's own logs: those are tor's, in the folder its torrc names, and the app keeps no copy of them.
-/// settings.json itself stays, because it holds this choice and the person's other choices; it is not a history or a log.
-/// </para>
+/// The "Keep history and logs" switch, on by default. It is <see cref="SettingName"/> in the app folder's settings.json,
+/// shared by the widget and the .exe apps, so one choice covers all of them. While off, history.json, outages.json and
+/// errors.log are not written; figures stay in memory and are lost when the app closes. Live figures, notifications and
+/// the month's data allowance (counted from memory) still work. tor's own logs, in the folder its torrc names, are not
+/// touched or copied. settings.json stays, since it holds this and the person's other choices.
 /// </summary>
 public static class PrivacySwitch
 {
@@ -33,8 +30,8 @@ public static class PrivacySwitch
     /// <summary>The setting's default: on.</summary>
     public const bool Default = true;
 
-    // The app's own files in the app folder and nothing else: history.json with its previous save, the copies set aside when it was
-    // damaged and the temp files of a save cut short; outages.json with its temp and damaged copies; errors.log and the one before.
+    // Only the app's own files in the app folder: history.json, its .bak, damaged copies and .tmp files of a cut-short save;
+    // outages.json with its .tmp and damaged copies; errors.log and errors.log.old.
     private static readonly Regex Own = new(
         @"^(history\.json(\.bak|\.damaged-[^\\/]*|\.[^\\/]*\.tmp)?|outages\.json(\.tmp|\.damaged-[^\\/]*)?|errors\.log(\.old)?)$",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
@@ -45,7 +42,7 @@ public static class PrivacySwitch
     /// <summary>
     /// True when history and logs are kept: the setting is on or not there, or there is no file (the default is on). False when the file says
     /// so, and when it is there but cannot be read or does not hold a JSON object (empty, or damaged): the person may have turned the switch off, so nothing is written until it
-    /// reads again (sgc-labs/sgc-shared#142). Reads the file each time, so a change made by another app is seen.
+    /// reads again. Reads the file each time, so a change made by another app is seen.
     /// </summary>
     public static bool IsKeeping(string settingsPath)
     {
@@ -91,8 +88,8 @@ public static class PrivacySwitch
     }
 
     /// <summary>
-    /// Deletes what <see cref="KeptFiles"/> lists. A file that is a link is removed as the link, never the file it points to; a read-only
-    /// file is made writable first. Never throws. Run only after the person has said yes.
+    /// Deletes what <see cref="KeptFiles"/> lists, clearing read-only first. A link is removed itself, never its target.
+    /// Never throws. Call only after the person has said yes.
     /// </summary>
     public static PrivacyCleanup DeleteKept(string appDir)
     {

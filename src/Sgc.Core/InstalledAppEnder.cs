@@ -18,8 +18,8 @@ using Microsoft.Win32.SafeHandles;
 namespace Sgc.Core;
 
 /// <summary>
-/// Ends the installed app that a silent removal finds still open (issue sgc-labs/PuddleJumper#25), and the copies the setup window ends before the app's
-/// package runs (sgc-labs/PuddleJumper#147; compiled into its .NET Framework 4.8 build as source).
+/// Ends the installed app that a silent removal finds still open, and the copies the setup window ends before the app's
+/// package runs (compiled into its .NET Framework 4.8 build as source).
 /// </summary>
 public interface IInstalledAppEnder
 {
@@ -46,7 +46,7 @@ public interface IOpenedProcess : IDisposable
 /// <summary>The processes of this PC (replaceable in tests).</summary>
 public interface IProcessTable
 {
-    /// <summary>The ids of the processes whose program file is named <paramref name="imageName"/> (without the extension), in every session. A guess at who to look at, never the proof: each is checked through its own handle.</summary>
+    /// <summary>Ids of processes in any session whose program file is named <paramref name="imageName"/> (no extension). Only a guess, never proof: each process is checked through its own handle.</summary>
     IReadOnlyList<int> IdsNamed(string imageName);
 
     /// <summary>Opens the process with this id for looking at and ending it, or null when it is gone or may not be opened.</summary>
@@ -54,13 +54,12 @@ public interface IProcessTable
 }
 
 /// <summary>
-/// Ends the installed app's open copies: the family's setup calls it just before the app's package runs (sgc-labs/PuddleJumper#147), and a quiet removal by
-/// Windows Installer, where nobody is asked to close it (issue sgc-labs/PuddleJumper#25), finds what is left. An app left running keeps running without its files. Only a process whose full image path is exactly <c>appPath</c> is ended (compared with no regard to
-/// capitals, after both are made full paths), so a copy of the app in another folder, another program with the same file name and every other process are
-/// left alone. The path is read from the process's own handle, and that same handle ends it, so a process id handed on to another program between
-/// the look and the end cannot be the one ended. No request to close a window is sent first: a window in another person's session cannot be reached
-/// from the account Windows Installer runs this as, and the app is being replaced or removed in any case. Everything is bounded by a limit and nothing it meets
-/// fails the job.
+/// Ends the installed app's open copies. Setup calls it just before the app's package runs, and a quiet Windows Installer
+/// removal calls it for what is left. An app left running keeps running without its files.
+/// Only processes whose full image path equals <c>appPath</c> (case-insensitive, both made full paths) are ended.
+/// The path is read from the process's own handle and that handle ends it, so a reused process id is never ended.
+/// No close request is sent first: Windows Installer's account cannot reach a window in another session, and the app
+/// is being replaced or removed anyway. All work is bounded by the limit and nothing it meets fails the job.
 /// </summary>
 public sealed class InstalledAppEnder(IProcessTable processes, Func<TimeSpan>? elapsed = null) : IInstalledAppEnder
 {

@@ -17,12 +17,10 @@ using System.Text.Json;
 namespace Sgc.Core;
 
 /// <summary>
-/// An app's settings: a table of named values kept as a flat JSON object (settings.json). Ports
-/// the $script:Cfg table and the PowerShell functions ConvertTo-CfgValue, Read-CfgFile, Load-Cfg,
-/// Sync-FileOnlyKeys and Save-Cfg from Chappaai.ps1. Each app declares its own keys and defaults;
-/// this class knows none of them. Keys are matched without regard to case, as a PowerShell
-/// hashtable does. Keys in the file that the app did not declare are not loaded, and are gone
-/// after the next save.
+/// An app's settings, kept as a flat JSON object (settings.json). Each app declares its own keys
+/// and defaults. Keys ignore case, as in a PowerShell hashtable. Undeclared keys in the file are
+/// not loaded and are dropped at the next save. Ports $script:Cfg, ConvertTo-CfgValue,
+/// Read-CfgFile, Load-Cfg, Sync-FileOnlyKeys and Save-Cfg from Chappaai.ps1.
 /// </summary>
 public sealed class SettingsStore
 {
@@ -150,9 +148,8 @@ public sealed class SettingsStore
     }
 
     /// <summary>
-    /// Ports Save-Cfg: writes every setting through a .tmp file that is then swapped in, so a crash
-    /// mid-write cannot leave half a file. A file that will not parse is never overwritten (the
-    /// person may be part-way through editing it). True when the file was written.
+    /// Ports Save-Cfg: writes all settings to a .tmp file and swaps it in, so a crash cannot leave half a file.
+    /// Never overwrites a file that will not parse, since the user may be mid-edit. Returns true when written.
     /// </summary>
     public bool Save()
     {

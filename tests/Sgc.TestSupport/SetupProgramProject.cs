@@ -7,10 +7,10 @@ using Xunit;
 namespace Sgc.TestSupport;
 
 /// <summary>
-/// Every setup program, and every program built as one, takes its .NET Framework configuration from the library (src\Sgc.SetupProgram.props): a project
-/// that builds the setup window (references Sgc.Setup.csproj) for .NET Framework 4.8 imports those props, unconditionally, names no AppConfig of its own and has
-/// no App.config beside it, which the props would replace without a word. The props give it the shared configuration and fail its build on a sku. Each app's
-/// tests run this on their own repository; the library's tests run it on the library's.
+/// A project that builds the setup window (references Sgc.Setup.csproj) for .NET Framework 4.8 must import
+/// src\Sgc.SetupProgram.props unconditionally, name no AppConfig and have no App.config beside it.
+/// The props supply the shared configuration, fail the build on a sku, and would silently replace an App.config.
+/// Each app's tests run this on their own repository; the library's tests run it on the library's.
 /// </summary>
 public static class SetupProgramProject
 {

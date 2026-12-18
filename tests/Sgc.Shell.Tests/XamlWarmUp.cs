@@ -5,11 +5,10 @@ using System.Windows;
 namespace Sgc.Shell.Tests;
 
 /// <summary>
-/// Builds one of each window once, on one thread, before any test starts (issue sgc-labs/Chappaai#206). WPF keeps one cache of what it has learned about
-/// each XAML type (a Window's Title, a Grid's RowDefinitions) for the whole process, and the first reading of a type is not safe when
-/// several threads make it at once. Every test builds its windows on a thread of its own and xUnit runs test classes side by side, so about
-/// one full run in eight failed with "The given key 'Title' was not present in the dictionary". With every window read here first, the
-/// tests only ever read what is already cached. The app does not need this: it builds its windows one at a time, on its one UI thread.
+/// Builds one of each window once, on one thread, before any test starts. WPF caches what it learns about each XAML type
+/// (a Window's Title, a Grid's RowDefinitions) per process, and the first read of a type is not thread-safe. Tests build
+/// windows on their own threads and xUnit runs classes in parallel, which failed with "The given key 'Title' was not present in the dictionary".
+/// The app does not need this: it builds windows one at a time on its one UI thread.
 /// </summary>
 internal static class XamlWarmUp
 {

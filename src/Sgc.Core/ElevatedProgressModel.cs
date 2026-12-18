@@ -13,12 +13,12 @@
 namespace Sgc.Core;
 
 /// <summary>
-/// What an app's progress window shows while the elevated helper works: the current sentence and how far along it is. The bar counts
-/// finished steps (a step announced is not yet finished), reaches full only when the helper says it is done, and never goes backwards.
+/// The progress window's current sentence and bar while the elevated helper works.
+/// The bar counts finished steps, not announced ones, fills only when the helper says it is done, and never goes back.
 /// </summary>
 public sealed class ElevatedProgressModel
 {
-    /// <summary>What the window says when the helper has done everything. One rule for all the words in this window: a line that says what is happening now has no full stop; what a run came to is a sentence and has one.</summary>
+    /// <summary>Shown when the helper is done. In this window, a line about what is happening now has no full stop; an outcome sentence has one.</summary>
     public const string DoneSentence = "Done.";
 
     /// <summary>The sentence to show: the current step (no full stop), or the final one (with).</summary>
@@ -27,14 +27,13 @@ public sealed class ElevatedProgressModel
     /// <summary>
     /// The most words the window shows of why a run did not finish. A longer reason sits behind a closed "Learn more" (see <see cref="Detail"/>) and a short line is on show in
     /// its place (see <see cref="OnShow"/>): the window's word budget (docs/design/puddle-jumper-design.md, section 10) holds with the headline, this and a button or two.
-    /// Thirteen, so that "It could not be finished. Press the same button again to finish it." and "Windows' permission step did not finish, so nothing was changed. Try again." are on show whole (sgc-labs/PuddleJumper#17).
+    /// Thirteen, so that "It could not be finished. Press the same button again to finish it." and "Windows' permission step did not finish, so nothing was changed. Try again." are on show whole.
     /// </summary>
     public const int MostWordsOnShow = 13;
 
     /// <summary>
-    /// What the window shows as the sentence: <see cref="Say"/> itself, or, for a reason too long for that, a short line of at most <see cref="MostWordsOnShow"/> words that says
-    /// whether anything was changed and what to do next (sgc-labs/PuddleJumper#17): the refusal's own short line, or the consequence and the reason's next step. A reason the model does not know gets
-    /// the consequence alone, which is true of every reason.
+    /// The sentence the window shows: <see cref="Say"/>, or for a reason too long, a line of at most <see cref="MostWordsOnShow"/> words saying whether anything changed
+    /// and what to do next (a refusal's own short line, or the consequence plus the next step). An unknown reason gets the consequence alone, which is always true.
     /// </summary>
     public string OnShow { get; private set; } = "Waiting for Windows' approval";
 
@@ -75,7 +74,7 @@ public sealed class ElevatedProgressModel
         else
         {
             Say = result.Reason ?? ElevatedLauncher.NoAnswer;   // the bar stays where it stopped
-            // Another program answering Windows' permission step is not an ordinary refusal, and is never made to look like one: it is shown whole, however long (sgc-labs/PuddleJumper#17).
+            // Another program answering Windows' permission step is not an ordinary refusal, and is never made to look like one: it is shown whole, however long.
             if (Words(Say) <= MostWordsOnShow || Say == ElevatedLauncher.NotTheHelper)
             {
                 OnShow = Say;
@@ -88,9 +87,8 @@ public sealed class ElevatedProgressModel
     }
 
     /// <summary>
-    /// The short line for a long reason the model knows: a refusal's own (<see cref="ElevatedReasons.OnShow"/>), and for the runner's and the launcher's sentences the consequence
-    /// and the next step they give. "If it happens again, save a record for troubleshooting from About" is advice for later and stays behind Learn more; "Try again" is on show.
-    /// Null for a reason it does not know.
+    /// Short line for a long known reason: a refusal's own (<see cref="ElevatedReasons.OnShow"/>), or the consequence plus the next step for the runner's
+    /// and launcher's sentences; null for an unknown reason. "Try again" is shown; the troubleshooting-record advice is for later and stays behind Learn more.
     /// </summary>
     private static string? ShortLine(ElevatedResult result, string reason)
     {
@@ -118,12 +116,10 @@ public sealed class ElevatedProgressModel
     public const string PartDoneLine = "It may be only part done.";
 
     /// <summary>
-    /// The one short line for a run that did not finish, wherever it is said (the progress window, the main window's line, Settings' strip): the line the progress window shows for it
-    /// (<see cref="OnShow"/>), or, when a place has room for fewer words than that (<paramref name="mostWords"/>), what is true of the PC alone (<see cref="NothingChangedLine"/> or
-    /// <see cref="PartDoneLine"/>). A reason that is nothing but spaces is no reason: the line is then what is true of the PC.
+    /// The one short line for an unfinished run, used by the progress window, the main window and Settings' strip: <see cref="OnShow"/>, or what is true of the PC
+    /// (<see cref="NothingChangedLine"/> or <see cref="PartDoneLine"/>) when the place has room for fewer words than that, or when the reason is blank.
     /// </summary>
-    /// <param name="result">What the run came to.</param>
-    /// <param name="mostWords">The most words the place has room for (<see cref="MostWordsOnShow"/> when it is the progress window's own room).</param>
+    /// <param name="mostWords">The most words the place has room for; <see cref="MostWordsOnShow"/> for the progress window.</param>
     public static string FailureLine(ElevatedResult result, int mostWords = MostWordsOnShow)
     {
         ArgumentNullException.ThrowIfNull(result);
@@ -131,7 +127,7 @@ public sealed class ElevatedProgressModel
         if (result.Done || string.IsNullOrWhiteSpace(result.Reason)) { return result.Done ? DoneSentence : consequence; }
         ElevatedProgressModel model = new();
         model.End(result with { Reason = result.Reason.Trim() });
-        // the progress window's own line is never cut (another program answering Windows' permission step is shown whole, sgc-labs/PuddleJumper#17); a place with less room than that gets what is true of the PC
+        // the progress window's own line is never cut (another program answering Windows' permission step is shown whole); a place with less room than that gets what is true of the PC
         return mostWords >= MostWordsOnShow || Words(model.OnShow) <= mostWords ? model.OnShow : consequence;
     }
 

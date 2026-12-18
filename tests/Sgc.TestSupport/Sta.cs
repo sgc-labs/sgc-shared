@@ -17,9 +17,8 @@ public static class Sta
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
 
     /// <summary>
-    /// Work to do once, before the first body runs, wherever the first test happens to be: a test project sets it from its module
-    /// initializer (which cannot run the work itself, because another thread cannot enter the project's code until the initializer returns).
-    /// Later tests wait for it. If it fails, every test fails with its reason.
+    /// Work run once before the first test body. A test project sets it from its module initializer, which cannot run it itself:
+    /// no other thread can enter the project's code until the initializer returns. Later tests wait for it; if it fails, every test fails with its reason.
     /// </summary>
     public static Action? Prepare { get; set; }
 
@@ -71,9 +70,8 @@ public static class Sta
     }
 
     /// <summary>
-    /// Lets the dispatcher run (and WPF's animation clock tick) until <paramref name="done"/> holds,
-    /// for at most <paramref name="timeout"/> (15 seconds by default: a loaded CI runner can take several to finish work on the thread pool,
-    /// and a wait that succeeds returns at once). A test that expects the condition NOT to hold passes a short timeout.
+    /// Pumps the dispatcher (and WPF's animation clock) until <paramref name="done"/> holds or <paramref name="timeout"/> passes.
+    /// The 15-second default allows for a loaded CI runner; a successful wait returns at once. To check a condition does NOT hold, pass a short timeout.
     /// </summary>
     public static bool Until(Func<bool> done, TimeSpan? timeout = null)
     {

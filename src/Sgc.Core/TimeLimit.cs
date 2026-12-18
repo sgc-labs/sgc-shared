@@ -15,20 +15,15 @@ using System.Runtime.ExceptionServices;
 namespace Sgc.Core;
 
 /// <summary>
-/// Runs a call that may block and cannot be cancelled (a Windows lookup or a service manager that does not answer) with a time limit, so it
-/// cannot hold the caller for good. A call that runs out of time is left running on its own thread; it is watched, so an error it throws
-/// later is never an unobserved one.
+/// Runs a blocking call that cannot be cancelled (a Windows lookup, a service manager that does not answer) with a time limit.
+/// On timeout the call keeps running on its own thread and is watched, so a later error is still observed.
 /// </summary>
 public static class TimeLimit
 {
-    /// <summary>Runs <paramref name="work"/> and waits up to <paramref name="within"/> for it.</summary>
-    /// <param name="work">The call.</param>
-    /// <param name="within">How long it has.</param>
-    /// <param name="cancel">Stops the wait (not the call, which cannot be stopped).</param>
-    /// <param name="result">What the call returned, when it finished in time.</param>
-    /// <returns>True when the call finished in time; false when it did not.</returns>
-    /// <exception cref="OperationCanceledException">The wait was cancelled; the call is left running, watched.</exception>
-    /// <remarks>An exception the call throws in time is thrown again as itself, not wrapped.</remarks>
+    /// <summary>Runs <paramref name="work"/> and waits up to <paramref name="within"/> for it. An exception it throws in time is rethrown unwrapped.</summary>
+    /// <param name="cancel">Stops the wait, not the call.</param>
+    /// <returns>True, with <paramref name="result"/> set, when the call finished in time.</returns>
+    /// <exception cref="OperationCanceledException">The wait was cancelled; the call keeps running, watched.</exception>
     public static bool TryRun<T>(Func<T> work, TimeSpan within, CancellationToken cancel, out T result)
     {
         ArgumentNullException.ThrowIfNull(work);

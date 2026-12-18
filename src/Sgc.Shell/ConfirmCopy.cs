@@ -13,7 +13,7 @@
 namespace Sgc.Shell;
 
 /// <summary>
-/// The words of one confirmation, in the shape the design gives every one (issue sgc-labs/PuddleJumper#24, <c>DESIGN_SYSTEM.md</c> section 5, "Question / progress"): the question, one line
+/// The words of one confirmation, in the shape the design gives every one (<c>DESIGN_SYSTEM.md</c> section 5, "Question / progress"): the question, one line
 /// that says what happens, "Learn more" for the rest, and two buttons that say what they do. Nothing a person must know before agreeing is behind Learn more
 /// alone: who is disconnected, what is deleted and what else is saved is on the line, and what is behind it is the reason, the detail and what Windows asks.
 /// The windows that ask hand a <see cref="ConfirmCopy"/> to the dialog (<see cref="ConfirmWindow"/>), so the words a test holds are the words on screen, button labels included;

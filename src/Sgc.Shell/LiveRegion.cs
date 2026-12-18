@@ -17,10 +17,9 @@ using System.Windows.Controls;
 namespace Sgc.Shell;
 
 /// <summary>
-/// Tells a screen reader that a line of text changed. WPF marks an element as a live region with
-/// <c>AutomationProperties.LiveSetting</c> but never raises the change by itself when its text changes, so a person who cannot see
-/// the window would not hear that something went wrong. Every sentence that appears or changes while the person is looking at
-/// something else (a status, an error) is set through here.
+/// Announces text changes to a screen reader. WPF's <c>AutomationProperties.LiveSetting</c> marks a live region
+/// but never raises the change itself, so a person who cannot see the window would miss it.
+/// Set every status or error text that changes while the person looks elsewhere through here.
 /// </summary>
 public static class LiveRegion
 {
@@ -28,10 +27,8 @@ public static class LiveRegion
     [ThreadStatic]
     private static Action<UIElement>? s_observer;
 
-    /// <summary>Sets what a text block says and, when that is a change, tells a screen reader (the block should have a LiveSetting).</summary>
-    /// <param name="block">The text block.</param>
-    /// <param name="text">What it should say.</param>
-    /// <param name="always">Announce even when the text is the same as before (an error that happens again).</param>
+    /// <summary>Sets a text block's text and announces it if it changed. The block should have a LiveSetting.</summary>
+    /// <param name="always">Announce even if the text is unchanged, such as a repeated error.</param>
     public static void Say(TextBlock block, string text, bool always = false)
     {
         ArgumentNullException.ThrowIfNull(block);

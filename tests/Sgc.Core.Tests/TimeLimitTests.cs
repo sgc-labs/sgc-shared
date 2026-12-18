@@ -7,7 +7,7 @@ using System.Runtime.InteropServices;
 
 namespace Sgc.Core.Tests;
 
-/// <summary>A call that may block, given a time limit (sgc-labs/sgc-shared#30), and the permissions read that sizes its buffer again when they grow.</summary>
+/// <summary>A call that may block, given a time limit, and the permissions read that sizes its buffer again when they grow.</summary>
 public sealed class TimeLimitTests
 {
     [Fact]
@@ -49,8 +49,8 @@ public sealed class TimeLimitTests
     [Fact]
     public void AnErrorThrownAfterTheTimeRanOutIsObserved()
     {
-        // A late error that nothing looks at would reach TaskScheduler.UnobservedTaskException when the task is collected. A control
-        // task that nobody watches proves the collection really happened: without it, a late task not yet collected would pass unseen.
+        // An unobserved late error reaches TaskScheduler.UnobservedTaskException when the task is collected.
+        // The unwatched control task proves a collection ran, so an uncollected late task cannot pass unseen.
         bool unobserved = false, control = false;
         void Seen(object? sender, UnobservedTaskExceptionEventArgs e)
         {

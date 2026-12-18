@@ -33,7 +33,6 @@ public static class ElevatedArgs
     public static bool Bool(IReadOnlyDictionary<string, JsonElement> args, string key) =>
         args.TryGetValue(key, out JsonElement e) && e.ValueKind is JsonValueKind.True or JsonValueKind.False ? e.GetBoolean() : throw new ArgumentException($"{key} is not true or false.");
 
-    /// <summary>Text.</summary>
     public static string Text(IReadOnlyDictionary<string, JsonElement> args, string key) =>
         args.TryGetValue(key, out JsonElement e) && e.ValueKind == JsonValueKind.String && e.GetString() is { } s ? s : throw new ArgumentException($"{key} is not text.");
 }

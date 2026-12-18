@@ -15,16 +15,15 @@ using Microsoft.Win32;
 namespace Sgc.Core;
 
 /// <summary>
-/// The values an app keeps in a person's own part of the registry, such as a choice made in setup or Settings: one key and the names in it. A complete removal of the
-/// app takes exactly these away (<see cref="ElevatedUninstallJob"/>, issue sgc-labs/sgc-shared#122); nothing else under the key is touched.
+/// Values an app keeps in the user's own part of the registry: one key and the value names in it.
+/// A full uninstall (<see cref="ElevatedUninstallJob"/>) removes exactly these and nothing else under the key.
 /// </summary>
 public sealed class PersonalValues
 {
     private readonly string[] _names;
 
-    /// <summary>Names the values <paramref name="names"/> in the key at <paramref name="keyPath"/>, below a person's own part of the registry.</summary>
-    /// <param name="keyPath">The key, at least two deep below <c>Software</c> (<c>Software\Maker\App</c>): the key and the one above it are taken away too once they are empty.</param>
-    /// <param name="names">The values.</param>
+    /// <summary>Names values in a key under the user's own part of the registry.</summary>
+    /// <param name="keyPath">At least two levels below <c>Software</c>, as in <c>Software\Maker\App</c>. The key and its parent are deleted once empty.</param>
     public PersonalValues(string keyPath, params string[] names)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(keyPath);

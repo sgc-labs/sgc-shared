@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 
 namespace Sgc.Core.Tests;
 
-/// <summary>The helper's support log (sgc-labs/Chappaai#180): what a line can hold, that nothing but the closed vocabulary gets in, and the size cap.</summary>
+/// <summary>The helper's support log: what a line can hold, that nothing but the closed vocabulary gets in, and the size cap.</summary>
 public sealed class SupportLogTests
 {
     private static readonly DateTime At = new(2026, 12, 2, 10, 15, 42, DateTimeKind.Utc);
@@ -46,8 +46,8 @@ public sealed class SupportLogTests
     [Fact]
     public void TwoHelpersWritingOneLogBetweenThemLoseNoLine()
     {
-        // sgc-shared#19: the second helper, refused as busy, opened the log before the running one wrote its steps; each line is added to what the
-        // file holds then, never to the copy read when the log was opened
+        // The busy helper opens the log before the running one writes its steps.
+        // Each line appends to the file as it is now, not to the copy read at open.
         MemoryStore store = new(Encoding.ASCII.GetBytes("refused 2026-12-01T09:00Z NotTheApp\n"));
         using SupportLogFile running = new(store, () => At);
         using SupportLogFile busy = new(store, () => At);
@@ -248,7 +248,7 @@ public sealed class SupportLogTests
     [Fact]
     public void ARefusalWrittenInsideARunIsCutWithThatRunNeverLeavingHalfOfIt()
     {
-        // sgc-shared#19: the oldest run had a busy refusal written part-way through it; when it is cut, it goes whole, refusal and all
+        // The oldest run had a busy refusal written part-way through it; when it is cut, it goes whole, refusal and all
         List<SupportEntry> entries = SupportLogFormat.Read(Encoding.ASCII.GetBytes(
             "run 2026-12-01T09:00Z SnowflakeSetup\nbegin 1/2 CheckPc\nrefused 2026-12-01T09:00Z Busy\nstep 1/2 CheckPc ok 5\nend Worked exit=0 40\n" +
             "refused 2026-12-01T10:00Z NotTheApp\n" +
@@ -261,7 +261,7 @@ public sealed class SupportLogTests
     [Fact]
     public void RefusalsAfterARunThatWasKilledAreCutOneAtATimeAndTheNewestIsKept()
     {
-        // sgc-shared#19: a killed run never ends, and only a busy refusal can be written inside a run, so these refusals each stand alone
+        // A killed run never ends, and only a busy refusal can be written inside a run, so these refusals each stand alone
         List<SupportEntry> entries = SupportLogFormat.Read(Encoding.ASCII.GetBytes(
             "run 2026-12-01T09:00Z SnowflakeSetup\nbegin 1/2 CheckPc\n" +
             "refused 2026-12-01T10:00Z NotTheApp\nrefused 2026-12-01T11:00Z NotTheApp\nrefused 2026-12-01T12:00Z NotTheApp\n"));

@@ -38,14 +38,13 @@ public interface IElevatedEnvironment
     /// <summary>Makes this folder the process's current folder, so nothing is looked for in the one the app started it from.</summary>
     void SetCurrentFolder(string folder);
 
-    /// <summary>
-    /// The helper's support log (<see cref="ISupportLog"/>), kept in this folder (its own, already checked): none by default. The real one keeps it
-    /// only when the folder and every folder above it can be changed by administrators and SYSTEM alone, and never throws.
-    /// </summary>
+    /// <summary>The helper's support log in this already-checked folder; none by default.
+    /// The real one keeps a log only if administrators and SYSTEM alone can change this folder
+    /// and every folder above it, and never throws.</summary>
     ISupportLog OpenSupportLog(string folder) => NoSupportLog.Instance;
 
     /// <summary>
-    /// The support log of this folder when one is already there (issue sgc-labs/Chappaai#222): none by default. A removal by the installer writes to a log that exists and
+    /// The support log of this folder when one is already there: none by default. A removal by the installer writes to a log that exists and
     /// never makes one. The real one makes nothing, and never throws.
     /// </summary>
     ISupportLog OpenExistingSupportLog(string folder) => NoSupportLog.Instance;
@@ -58,7 +57,7 @@ public interface IElevatedEnvironment
 
     /// <summary>
     /// At the app's removal, after this helper has let go of the lock it took and closed the log: deletes the lock's files and the support log, and the
-    /// support folder when nothing else is in it (<see cref="HelperLock.RemoveFiles(string)"/>, sgc-labs/sgc-shared#67). Nothing by default. The real one never throws.
+    /// support folder when nothing else is in it (<see cref="HelperLock.RemoveFiles(string)"/>). Nothing by default. The real one never throws.
     /// </summary>
     void RemoveLockFiles(string folder)
     {
@@ -68,7 +67,7 @@ public interface IElevatedEnvironment
 /// <summary>A lock that holds nothing (for an environment that has no files to lock).</summary>
 public sealed class NoLock : IDisposable
 {
-    /// <summary>The one instance.</summary>
+    /// <summary>Shared by every caller, since it holds nothing.</summary>
     public static readonly NoLock Instance = new();
 
     private NoLock()
@@ -152,21 +151,17 @@ public sealed class WindowsElevatedEnvironment : IElevatedEnvironment
 public static partial class ElevatedEntry
 {
     /// <summary>Runs the helper for its command line.</summary>
-    /// <param name="args">The helper's command line: <c>--pipe &lt;name&gt; --op &lt;operation&gt;</c>.</param>
-    /// <param name="allowlist">The operations this helper does, from the folder it runs from. It throws <see cref="InvalidOperationException"/> when Windows' records are odd, and then nothing is done.</param>
-    /// <param name="appExeName">The file name of the one program that may ask this helper for anything: its app (for example <c>Sample.App.exe</c>), which must be in the helper's own folder. No other program there is trusted.</param>
-    /// <param name="environment">The process the helper runs in; defaults to the real one.</param>
-    /// <param name="cancel">Cancelled when the helper is told to stop.</param>
+    /// <param name="args"><c>--pipe &lt;name&gt; --op &lt;operation&gt;</c>.</param>
+    /// <param name="allowlist">The operations for the helper's folder. If it throws <see cref="InvalidOperationException"/> (odd Windows records), nothing is done.</param>
+    /// <param name="appExeName">File name of the only program trusted to call this helper (for example <c>Sample.App.exe</c>); it must be in the helper's folder.</param>
+    /// <param name="environment">Defaults to the real process.</param>
     public static Task<int> RunAsync(string[] args, Func<string, IReadOnlyDictionary<string, IElevatedOperation>> allowlist, string appExeName, IElevatedEnvironment? environment = null, CancellationToken cancel = default) =>
         RunAsync(args, allowlist, appExeName, null, environment, cancel);
 
-    /// <summary>Runs the helper for its command line, which may also be the one argument Windows Installer starts it with for a removal (issue sgc-labs/Chappaai#222).</summary>
-    /// <param name="args">The helper's command line: <c>--pipe &lt;name&gt; --op &lt;operation&gt;</c>, or <see cref="ElevatedUninstallJob.Argument"/> alone.</param>
-    /// <param name="allowlist">As for the other overload.</param>
-    /// <param name="appExeName">As for the other overload.</param>
-    /// <param name="uninstall">What this helper does when Windows Installer removes its app; none for a helper that has no such job, which refuses that argument as it refuses any other.</param>
-    /// <param name="environment">The process the helper runs in; defaults to the real one.</param>
-    /// <param name="cancel">Cancelled when the helper is told to stop.</param>
+    /// <summary>Runs the helper for its command line, or for the single argument Windows Installer passes at removal.</summary>
+    /// <param name="args"><c>--pipe &lt;name&gt; --op &lt;operation&gt;</c>, or <see cref="ElevatedUninstallJob.Argument"/> alone.</param>
+    /// <param name="uninstall">What to do when Windows Installer removes the app; null if the helper has no such job, and then that argument is refused like any other.</param>
+    /// <param name="environment">Defaults to the real process.</param>
     public static async Task<int> RunAsync(string[] args, Func<string, IReadOnlyDictionary<string, IElevatedOperation>> allowlist, string appExeName, ElevatedUninstallJob? uninstall, IElevatedEnvironment? environment = null, CancellationToken cancel = default)
     {
         ArgumentNullException.ThrowIfNull(args);

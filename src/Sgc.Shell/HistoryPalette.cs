@@ -16,11 +16,10 @@ using System.Windows.Media;
 namespace Sgc.Shell;
 
 /// <summary>
-/// The colours of the History charts (issues sgc-labs/MALP#8 and sgc-labs/MALP#4), worked out from the window's own text colour so they follow the light and
-/// dark themes without the chart asking which one is on. One blue for use and one yellow for the allowance: a pair that stays apart
-/// for people with red-green colour blindness, as the "Colour-blind safe" choice in the script's graph colours (issue sgc-labs/Chappaai#46). In a high
-/// contrast theme nothing is blended or tinted: every colour is Windows' own, and the amount is also drawn as a height, never by
-/// shade alone.
+/// Colours for the History charts, derived from the window's text colour so they follow light and dark themes.
+/// Blue marks use and yellow the allowance, a pair that stays distinct for red-green colour blindness
+/// (as the "Colour-blind safe" graph colours in the script). In high contrast every colour is Windows' own,
+/// with no blending or tinting, and amounts are also drawn as heights, not shade alone.
 /// </summary>
 public sealed class HistoryPalette
 {
@@ -62,10 +61,9 @@ public sealed class HistoryPalette
     public IReadOnlyList<Color> Shades { get; }
 
     /// <summary>
-    /// The colours for the text colour given. A light text colour means a dark theme. With <paramref name="high"/>, Windows' own colours.
+    /// Picks colours from the window's text colour: light text means a dark theme; missing or see-through text counts as dark.
+    /// With <paramref name="high"/> (high contrast), uses Windows' own colours.
     /// </summary>
-    /// <param name="text">The window's text colour; a missing or see-through one counts as dark text.</param>
-    /// <param name="high">True in a high contrast theme.</param>
     public static HistoryPalette Resolve(Color? text, bool high)
     {
         if (high)

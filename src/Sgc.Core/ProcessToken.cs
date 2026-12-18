@@ -16,15 +16,12 @@ using Microsoft.Win32.SafeHandles;
 namespace Sgc.Core;
 
 /// <summary>
-/// The two facts of a process's access token that say whether it has administrator rights (Microsoft Learn, TOKEN_INFORMATION_CLASS: TokenElevationType and
-/// TokenElevation). The family's one reader of them (<see cref="OfThisProcess"/>): <see cref="WindowsElevation"/>, <see cref="UnelevatedShell"/> and an app's own
-/// start all ask it. Compiled into the setup's .NET Framework 4.8 build as source, so it holds no tuple (System.ValueTuple is not in .NET Framework 4.6.2's mscorlib).
+/// A process token's TokenElevationType and TokenElevation (Microsoft Learn, TOKEN_INFORMATION_CLASS), which say whether it has administrator rights.
+/// <see cref="OfThisProcess"/> is the family's only reader of them; <see cref="WindowsElevation"/>, <see cref="UnelevatedShell"/> and an app's start all use it.
+/// No tuples: the setup's .NET Framework 4.8 build compiles this as source, and System.ValueTuple is not in .NET Framework 4.6.2's mscorlib.
 /// </summary>
-/// <param name="ElevationType">
-/// TokenElevationType: 1 default (no split token: User Account Control off, the built-in Administrator, or a standard account), 2 full (an administrator's
-/// elevated half), 3 limited (the person's own half of an administrator's pair).
-/// </param>
-/// <param name="Elevated">TokenElevation's TokenIsElevated: whether the token has administrator rights now.</param>
+/// <param name="ElevationType">1 default (not split: User Account Control off, the built-in Administrator, or a standard account), 2 full (an administrator's elevated half), 3 limited (the person's own half of an administrator's pair).</param>
+/// <param name="Elevated">TokenIsElevated: the token has administrator rights now.</param>
 public readonly record struct ProcessToken(int ElevationType, bool Elevated)
 {
     /// <summary>TokenElevationTypeDefault: the token is not split.</summary>
@@ -40,8 +37,8 @@ public readonly record struct ProcessToken(int ElevationType, bool Elevated)
     private const uint TokenQuery = 0x8;
 
     /// <summary>
-    /// False for a standard account: only a token that is not split and not elevated has no administrator rights to give. An administrator who is not elevated has
-    /// the limited token, so this is true and Windows asks yes or no. The setup window asks it too, so it is here and not with <c>WindowsElevation</c>.
+    /// False for a standard account, whose token is neither split nor elevated. A non-elevated administrator holds the limited token,
+    /// so this is true and Windows asks yes or no. Here, not in <c>WindowsElevation</c>, because the setup window asks it too.
     /// </summary>
     public bool CanApproveItself => ElevationType != TypeDefault || Elevated;
 

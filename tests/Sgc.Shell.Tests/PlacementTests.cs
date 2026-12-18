@@ -9,7 +9,7 @@ using Sgc.TestSupport;
 namespace Sgc.Shell.Tests;
 
 /// <summary>
-/// A window reopens where the person last left it (<see cref="Placement"/>, sgc-labs/sgc-shared#58). The screens are made-up areas far from any real one, so no window is seen and the
+/// A window reopens where the person last left it (<see cref="Placement"/>). The screens are made-up areas far from any real one, so no window is seen and the
 /// answer does not depend on the PC the test runs on; each test keeps its places in a file of its own under the temp folder, never the person's.
 /// </summary>
 [Collection("TextScale")]

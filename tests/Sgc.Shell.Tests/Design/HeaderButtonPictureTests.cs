@@ -11,8 +11,8 @@ using Sgc.TestSupport;
 namespace Sgc.Shell.Tests.Design;
 
 /// <summary>
-/// The edged button on the dark band (sgc-labs/PuddleJumper#111), drawn in a real window in every set at 100% and 150%. The pictures are checked as well as
-/// written: the button's edge shows against the band.
+/// Draws the edged button on the dark band in a real window, in every set at 100% and 150%,
+/// and checks that its edge shows against the band.
 /// </summary>
 [Trait("Screen", "Size")]
 public sealed class HeaderButtonPictureTests

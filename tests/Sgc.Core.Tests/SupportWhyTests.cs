@@ -5,7 +5,7 @@ using System.Text.Json;
 
 namespace Sgc.Core.Tests;
 
-/// <summary>The support log and the record for troubleshooting name the reason on the closed list that a check refused for (sgc-labs/sgc-shared#34), and records from before still read.</summary>
+/// <summary>The support log and the record for troubleshooting name the reason on the closed list that a check refused for, and records from before still read.</summary>
 public sealed class SupportWhyTests
 {
     private static readonly DateTime At = new(2026, 12, 2, 10, 15, 0, DateTimeKind.Utc);

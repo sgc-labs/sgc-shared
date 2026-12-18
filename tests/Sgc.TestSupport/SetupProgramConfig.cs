@@ -10,7 +10,7 @@ namespace Sgc.TestSupport;
 /// <summary>
 /// A setup program's configuration (its <c>.exe.config</c>, or <c>src\Sgc.Setup\Setup.App.config</c> it is made from) names .NET Framework 4 and no sku, so on a
 /// PC without 4.8 the program starts and its own check speaks; with a sku, .NET Framework shows its own message, which waits for an answer even in a quiet run
-/// (sgc-labs/PuddleJumper#130, src\Sgc.SetupProgram.props). The build refuses such a file too; this is the same rule for the tests, the release tooling's
+/// (src\Sgc.SetupProgram.props). The build refuses such a file too; this is the same rule for the tests, the release tooling's
 /// included, to run on what was built.
 /// </summary>
 public static class SetupProgramConfig

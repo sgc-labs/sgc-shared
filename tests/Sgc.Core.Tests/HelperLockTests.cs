@@ -6,8 +6,8 @@ using Microsoft.Win32.SafeHandles;
 namespace Sgc.Core.Tests;
 
 /// <summary>
-/// What the app's removal does with the helper's lock once it has let go (sgc-labs/sgc-shared#67, sgc-labs/PuddleJumper#135): the lock's files are
-/// deleted, the support folder too when nothing else is in it, and nothing another helper holds, nothing but those names and nothing a link points at.
+/// App removal after the helper lets go: deletes the lock files and, if empty, the support folder.
+/// It never deletes a lock another helper holds, any other name, or what a link points at.
 /// </summary>
 public sealed class HelperLockTests
 {
@@ -136,8 +136,8 @@ public sealed class HelperLockTests
     [Fact]
     public void ALockSomeoneOnlyLooksAtIsStillDeletedAtOnceSoTheNextHelperCanTakeOneAgain()
     {
-        // every account may hold a handle that only looks at the lock (HelperLock.FileSddl): it does not keep a helper out, and it must not keep the
-        // name, or its folder, either (a classic delete leaves both until that handle closes, and the next open of the name is refused)
+        // Any account may hold a look-only handle on the lock (HelperLock.FileSddl). It must not block a helper
+        // or keep the name or folder: a classic delete leaves both until it closes, and reopening the name fails.
         using TestFolder folder = new();
         using (Take(folder)) { }
         using SafeFileHandle looking = OpenToLookAt(LockFile(folder));

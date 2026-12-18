@@ -7,7 +7,7 @@ using Sgc.Shell.Design;
 
 namespace Sgc.Shell.Tests;
 
-/// <summary>The progress window an app shows while its elevated helper works (issue sgc-labs/Chappaai#165). Built, never shown.</summary>
+/// <summary>The progress window an app shows while its elevated helper works. Built, never shown.</summary>
 [Trait("Screen", "Size")]   // also run on the runner's small screen emulated (tests\check.ps1, Sgc.TestSupport's ScreenLimits)
 public sealed class ProgressWindowTests
 {
@@ -95,7 +95,7 @@ public sealed class ProgressWindowTests
         namedFailed.Close();
     });
 
-    // ---- the family's look (issue sgc-labs/PuddleJumper#24) ----
+    // ---- the family's look ----
 
     private static Style Resolved(FrameworkElement owner, string key) => (Style)owner.FindResource(key);
 
@@ -130,7 +130,7 @@ public sealed class ProgressWindowTests
         Assert.False(w.ASay.IsVisible);                                      // "Done." is said once, by the statement
         Assert.Equal(ElevatedProgressModel.DoneSentence, w.ASay.Text);       // the sentence is still the window's text, for what reads it
         Assert.True(w.AFooter.IsVisible && w.AClose.IsVisible);
-        Assert.Same(Resolved(w, "Brand.Style.Button.Primary"), w.AClose.Style);   // Close on its own is the one expected choice (sgc-labs/sgc-shared#48)
+        Assert.Same(Resolved(w, "Brand.Style.Button.Primary"), w.AClose.Style);   // Close on its own is the one expected choice
         w.Close();
     });
 

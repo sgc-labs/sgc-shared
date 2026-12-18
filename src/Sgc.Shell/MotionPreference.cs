@@ -20,8 +20,8 @@ namespace Sgc.Shell;
 public static class MotionPreference
 {
     /// <summary>
-    /// True when Windows' animation effects are off, over Remote Desktop, or without hardware drawing: a mark then does not
-    /// move (every frame would be sent over the wire, or drawn in software, for nothing anyone asked for).
+    /// True when Windows animation effects are off, over Remote Desktop, or without hardware rendering.
+    /// Motion would then be sent over the wire or drawn in software for nothing.
     /// </summary>
     public static bool PrefersStill() =>
         s_forced ?? (s_held || !SystemParameters.ClientAreaAnimation || SystemParameters.IsRemoteSession || (RenderCapability.Tier >> 16) == 0);
@@ -32,13 +32,12 @@ public static class MotionPreference
     private static volatile bool s_held;
 
     /// <summary>
-    /// For a test run, called once before any test: everything stands still in this process (every change lands at once in its final state, which is what a test of a window
-    /// checks), whatever the PC's own animation setting, unless a test asks for motion on its thread with <see cref="Force"/>.
+    /// Call once before any test: everything in this process stands still, whatever the PC's animation setting,
+    /// so each change lands in its final state. A test can still ask for motion on its thread with <see cref="Force"/>.
     /// </summary>
     internal static void HoldStill() => s_held = true;
 
-    /// <summary>For the tests: answers as if Windows asked for stillness (or for motion), on this thread, until the result is disposed, so a test gives the same answer on every PC.</summary>
-    /// <param name="still">True for stillness.</param>
+    /// <summary>For tests: on this thread, answers as if Windows asked for stillness (or motion) until disposed, so results match on every PC.</summary>
     internal static IDisposable Force(bool still)
     {
         bool? before = s_forced;

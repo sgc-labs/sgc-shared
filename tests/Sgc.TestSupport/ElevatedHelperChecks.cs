@@ -9,8 +9,8 @@ using Xunit;
 namespace Sgc.TestSupport;
 
 /// <summary>
-/// The real elevated helper of an app, as built (docs/elevated-helper.md), run by that app's own tests: a program with no console and no window, and
-/// started by anything but its app, in a folder others can change, or without administrator rights, it does nothing and says nothing.
+/// Checks each app's tests run on its built elevated helper (docs/elevated-helper.md): no console or window,
+/// and a silent no-op if started by anything but its app, from a folder others can change, or without administrator rights.
 /// </summary>
 public static class ElevatedHelperChecks
 {
@@ -39,7 +39,7 @@ public static class ElevatedHelperChecks
             ["--pipe", Guid.NewGuid().ToString("N"), "--op", "snowflake-setup"],
             ["--pipe", @"..\..\evil", "--op", "snowflake-setup"],
             ["--run", "cmd /c format c:"],
-            ["--remove-for-uninstall"],   // what Windows Installer starts the helper with for a removal (issue sgc-labs/Chappaai#222): from a build folder, and not as the system or an administrator, it does nothing either
+            ["--remove-for-uninstall"],   // what Windows Installer starts the helper with for a removal: from a build folder, and not as the system or an administrator, it does nothing either
             ["--remove-for-uninstall", "--pipe", Guid.NewGuid().ToString("N")],
         })
         {
@@ -54,7 +54,7 @@ public static class ElevatedHelperChecks
         }
     }
 
-    /// <summary>The support log (issue sgc-labs/Chappaai#180): a helper that refuses to run leaves no log and no folder for one.</summary>
+    /// <summary>The support log: a helper that refuses to run leaves no log and no folder for one.</summary>
     public static void AssertARefusingHelperLeavesNoSupportFolderBesideItself(string helper)
     {
         string folder = BuiltOutput.Folder(helper);

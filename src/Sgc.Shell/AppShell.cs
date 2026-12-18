@@ -91,11 +91,10 @@ public static class AppShell
 }
 
 /// <summary>
-/// How a tray app of the family starts and ends, apart from the WPF application that hosts it (sgc-labs/sgc-shared#87): only one copy runs (a second
-/// shows the first one's window); the window is shown unless it was started at sign-in with <see cref="StartWithWindows.TrayArgument"/>; closing it hides
-/// it to the tray, and the person is told once; Close in the tray menu, or Windows logging off, ends the app and never holds it up.
+/// Startup and shutdown for a family tray app, separate from its WPF application. Only one copy runs; a second shows the first one's window.
+/// The window shows unless started at sign-in with <see cref="StartWithWindows.TrayArgument"/>. Closing it hides it to the tray (the person is told once).
+/// Close in the tray menu, or Windows logging off, ends the app and never holds it up.
 /// </summary>
-/// <typeparam name="TWindow">The app's main window.</typeparam>
 public sealed class AppShell<TWindow> : IDisposable
     where TWindow : class, IShellWindow
 {
@@ -137,9 +136,8 @@ public sealed class AppShell<TWindow> : IDisposable
     }
 
     /// <summary>
-    /// Whether the window is open in the sense the tray needs: it is asking for the state itself, so the tray need not. A window that is hidden
-    /// to the tray, or minimised, is not (a minimised window stops its own timer), so the tray keeps asking and its badge and tooltip stay true.
-    /// False before the window is made.
+    /// True when the window asks for the state itself, so the tray need not. A hidden or minimised window does not count (a minimised
+    /// window stops its timer), so the tray keeps asking and its badge and tooltip stay true. False before the window is made.
     /// </summary>
     public bool WindowOpen => _window is { } window && AppShell.IsOpen(window);
 
@@ -155,8 +153,7 @@ public sealed class AppShell<TWindow> : IDisposable
         _window.Activate();
     }
 
-    /// <summary>Shows the window, restored and in front, then does <paramref name="then"/> with it (a tray entry that opens something over the window: it belongs over the window, not over nothing).</summary>
-    /// <param name="then">What to do with the window once it is in front.</param>
+    /// <summary>Shows the window, restored and in front, then runs <paramref name="then"/> on it, so a tray entry opens things over the window rather than over nothing.</summary>
     public void ShowWindowThen(Action<TWindow> then)
     {
         ArgumentNullException.ThrowIfNull(then);
@@ -176,12 +173,11 @@ public sealed class AppShell<TWindow> : IDisposable
     }
 
     /// <summary>
-    /// Passes the person on to another copy of the app and ends this one. The one-copy lock is let go first, since the other copy would otherwise
-    /// find it held, ask this copy to show itself and end; if the other copy cannot be started the lock is taken again and this copy carries on.
-    /// If a third copy took the lock in between, that copy has been asked to show itself (taking the lock asks the holder) and this one ends too,
-    /// so no copy ever runs without the lock.
+    /// Hands over to another copy of the app and ends this one. Releases the one-copy lock first, or the other copy would find it held,
+    /// ask this copy to show itself and end. If the other copy fails to start, retakes the lock and carries on. If a third copy took the
+    /// lock meanwhile, it was asked to show itself and this copy ends too, so no copy runs without the lock.
     /// </summary>
-    /// <param name="startOther">Starts the other copy; true when it started.</param>
+    /// <param name="startOther">Starts the other copy; returns true if it started.</param>
     /// <returns>True when this copy is ending: the other copy started, or another copy now holds the lock and shows the window.</returns>
     public bool HandOver(Func<bool> startOther)
     {

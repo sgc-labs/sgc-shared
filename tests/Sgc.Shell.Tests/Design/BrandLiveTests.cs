@@ -16,7 +16,7 @@ namespace Sgc.Shell.Tests.Design;
 /// (and ask whether there is one). The window-level dictionary has the same shape as the application's (a file inside a file) and showed the same failure when the
 /// tokens were swapped inside it. What the shipped path adds is the application telling its windows when its resources change; that was run for real, in a program of its
 /// own with a real Application, a <c>Brand.xaml</c> merged as App.xaml does, <see cref="BrandTheme.FollowWhile"/> on <c>Application.Resources</c> and an open window with the
-/// window style: through light, dark, high contrast, light and dark again, the open window's background and its <c>Brand.Window</c> resource followed every swap (sgc-labs/Chappaai#271).
+/// window style: through light, dark, high contrast, light and dark again, the open window's background and its <c>Brand.Window</c> resource followed every swap.
 /// <c>PjBrandStartTests</c> holds that the real App.xaml has the shape this test uses, so the one stays a fair stand-in for the other.
 /// </para>
 /// </summary>
@@ -126,13 +126,10 @@ public sealed class BrandLiveTests
     });
 
     /// <summary>
-    /// The case the virtual machine showed (hcblack to hcwhite left every open window black): Windows changes its colours and the answer to "which set" stays
-    /// high contrast. WPF tells the application's resources about a swapped dictionary but not about colours that moved under one, so the set must be loaded again.
-    /// The stand-in for the application's resources is a dictionary that belongs to no element: it reads Windows' colours as the application's does, through WPF's own
-    /// copy of them, and it is not told when they change (checked in a probe with a real Application: after WPF's <c>InvalidateResources(true)</c>, the open window's
-    /// background and its <c>Brand.Window</c> kept the old colour while a new dictionary had the new one; a dictionary in the window's own resources did follow, which
-    /// the test above holds). The test moves the colours as Windows does: WPF's copy holds the old theme's, then WPF drops it, as it does on <c>WM_SYSCOLORCHANGE</c>,
-    /// and reads the new ones.
+    /// Moving from one high contrast theme to another (hcblack to hcwhite) changes Windows' colours but not the mode. WPF does not tell the application's
+    /// resources about colours that moved under a dictionary, so the set must be loaded again.
+    /// The stand-in for <c>Application.Resources</c> is a dictionary owned by no element: it reads colours through WPF's copy and is not told when they change.
+    /// The test moves the colours as Windows does: WPF's copy holds the old theme's, then WPF drops it, as on <c>WM_SYSCOLORCHANGE</c>, and reads the new ones.
     /// </summary>
     [Fact]
     public void ResourcesThatFollowWindowsReadTheNewColoursWhenOneHighContrastThemeBecomesAnother() => Sta.Run(() =>
@@ -197,8 +194,8 @@ public sealed class BrandLiveTests
     }
 
     /// <summary>
-    /// Windows reports a change of theme in several messages, and the first can arrive before WPF has brought its copy of the colours up to date: that first look finds what it
-    /// already holds. The follower looks once more a second later, and that look has to pick the new colours up (and tell its callback, which reads them).
+    /// Windows reports a theme change in several messages, and the first can arrive before WPF updates its copy of the colours.
+    /// The follower looks again a second later; that look must pick up the new colours and call its callback.
     /// </summary>
     [Fact]
     public void ColoursThatArriveAfterTheFirstReadAreTakenByTheSettlingLook() => Sta.Run(() =>
@@ -238,7 +235,7 @@ public sealed class BrandLiveTests
         Assert.Equal(followers, BrandTheme.FollowerCount);
     });
 
-    /// <summary>Windows sends the report that says "settings changed" for many things and several times for one; when the colours and the set are the ones loaded, the dictionary is left as it is.</summary>
+    /// <summary>Windows sends "settings changed" for many reasons, often several times; if neither the set nor the colours moved, the dictionary is left alone.</summary>
     [Fact]
     public void AReportThatMovesNeitherTheSetNorTheColoursLeavesTheDictionaryAlone() => Sta.Run(() =>
     {
@@ -296,8 +293,7 @@ public sealed class BrandLiveTests
     });
 
     /// <summary>
-    /// A follower with a look still waiting (the settling one, a second after a report) lets go of it when it is disposed: it does nothing when the time comes, and nothing keeps
-    /// it alive afterwards (a running timer is held by the dispatcher, and holds the follower).
+    /// Disposing a follower cancels its pending settling look: it does nothing when due, and the dispatcher's running timer no longer keeps the follower alive.
     /// </summary>
     [Fact]
     public void AFollowerDisposedWhileItsSettlingLookIsWaitingDoesNothingAndIsNotKeptAlive() => Sta.Run(() =>
@@ -348,8 +344,8 @@ public sealed class BrandLiveTests
         ((Delegate?)typeof(SystemParameters).GetField(nameof(SystemParameters.StaticPropertyChanged), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null))?.GetInvocationList()
             .Where(d => d.Method.DeclaringType == typeof(BrandTheme)).ToArray() ?? [];
 
-    /// <summary>BrandTheme's handlers among those <see cref="Microsoft.Win32.SystemEvents.UserPreferenceChanged"/> calls (Windows' light and dark switch comes this way).</summary>
-    /// <remarks>Reads SystemEvents' private s_handlers, s_onUserPreferenceChangedEvent and SystemEventInvokeInfo._delegate as they are in the Microsoft.WindowsDesktop.App 10.0 shared framework: a later version that renames them makes this throw, not pass.</remarks>
+    /// <summary>Counts BrandTheme's handlers on <see cref="Microsoft.Win32.SystemEvents.UserPreferenceChanged"/>, which carries Windows' light and dark switch.</summary>
+    /// <remarks>Reads private s_handlers, s_onUserPreferenceChangedEvent and SystemEventInvokeInfo._delegate as named in Microsoft.WindowsDesktop.App 10.0; a rename makes this throw, not pass.</remarks>
     private static int PreferenceListeners()
     {
         const System.Reflection.BindingFlags Hidden = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static;

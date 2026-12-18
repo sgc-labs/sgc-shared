@@ -50,11 +50,10 @@ public static class AdminOnly
     private const int ParentMask = DeleteChild | DeleteRight | WriteDac | WriteOwner | GenericAll | MaximumAllowed;
 
     /// <summary>
-    /// Null when only Administrators, SYSTEM and TrustedInstaller can change the folder or file (and, for
-    /// a folder, what new items inside it inherit); otherwise the reason. Read-only: it changes nothing.
-    /// A link, a path that cannot be opened or read, a missing path, a network path and a path that is not a full
-    /// path all give a reason (an empty path throws). It looks at this one folder or file and its own permissions
-    /// only: what is already inside a folder is not examined, and a file moved in keeps the permissions it had.
+    /// Null when only Administrators, SYSTEM and TrustedInstaller can change this folder or file (and, for a folder,
+    /// what new items inherit); otherwise the reason. Read-only. A link, a missing or network path, a path that is not
+    /// full, or one that cannot be opened or read gives a reason; an empty path throws. Looks only at this one folder
+    /// or file and its own permissions: a folder's contents are not checked, and a file moved in keeps its own.
     /// </summary>
     public static string? Check(string path) => CheckPath(path, parent: false);
 
@@ -79,10 +78,10 @@ public static class AdminOnly
     }
 
     /// <summary>
-    /// For a folder that something will be made inside: the folder and every folder above it must pass the looser rule for a parent (others may
-    /// add items, as every user may in ProgramData, but not delete or rename what is inside, change permissions or take ownership), and its owner
-    /// must be Administrators, SYSTEM or TrustedInstaller. Unlike <see cref="CheckChain"/>, the folder itself is not held to the strict rule: a stock
-    /// ProgramData lets every user add folders and fails that one. Returns the first reason, or null.
+    /// For a folder something will be made in: it and every folder above must pass the looser parent rule. Others
+    /// may add items (as every user may in ProgramData) but not delete or rename contents, change permissions or take
+    /// ownership, and the owner must be Administrators, SYSTEM or TrustedInstaller. Unlike <see cref="CheckChain"/>,
+    /// the folder itself skips the strict rule, which a stock ProgramData fails. Returns the first reason, or null.
     /// </summary>
     public static string? CheckParentChain(string folder)
     {
@@ -97,9 +96,9 @@ public static class AdminOnly
     }
 
     /// <summary>
-    /// What is checked before a program is run as administrator from its folder: the program and every folder above it (<see cref="CheckChain"/>),
-    /// and then everything inside the program's own folder (<see cref="CheckTree"/>), because a library or a settings file that others can change
-    /// beside the program is loaded as administrator too. Returns the first reason, or null.
+    /// Run before starting a program elevated from its folder: <see cref="CheckChain"/> on the program, then
+    /// <see cref="CheckTree"/> on its folder, since libraries and settings files beside it load elevated too.
+    /// Returns the first reason, or null.
     /// </summary>
     public static string? CheckInstall(string programPath)
     {
@@ -114,10 +113,11 @@ public static class AdminOnly
     internal const int TreeMostEntries = 20000, TreeMostDepth = 32;
 
     /// <summary>
-    /// A folder and everything inside it (files and folders, each opened by handle relative to its folder, never following a link) must pass
-    /// <see cref="Check"/>'s rule: owned by Administrators, SYSTEM or TrustedInstaller and changeable by no one else. A file that was moved in keeps
-    /// the permissions it had, so each file is looked at, not just the folder. A link, a file with another name, a node that cannot be read, a
-    /// tree deeper than 32 folders or with more than 20,000 entries is refused. Returns the first reason, or null. Read-only.
+    /// Checks a folder and everything inside it against <see cref="Check"/>'s rule: owned by Administrators, SYSTEM
+    /// or TrustedInstaller and changeable by no one else. Each item is opened by handle relative to its folder, never
+    /// following a link. Each file is checked, since a file moved in keeps its permissions. Refuses links, files with
+    /// another name, nodes that cannot be read, and trees deeper than 32 folders or over 20,000 entries.
+    /// Returns the first reason, or null. Read-only.
     /// </summary>
     public static string? CheckTree(string folder)
     {
@@ -163,7 +163,7 @@ public static class AdminOnly
     /// <summary>
     /// Makes a folder with Administrators and SYSTEM permissions set at creation (no moment when it exists with
     /// inherited ones) and owned by Administrators. The parent must exist and not be a link. Fails if the folder is
-    /// already there: a folder another account made first must never be used (issue sgc-labs/Chappaai#121). The parents are not
+    /// already there: a folder another account made first must never be used. The parents are not
     /// checked here: run <see cref="CheckChain"/> before anything is run elevated from the folder.
     /// </summary>
     /// <exception cref="ArgumentException">Not a full path, or a drive root.</exception>
@@ -187,10 +187,9 @@ public static class AdminOnly
         if (reason is not null) { throw new UnsafePathException($"Refusing {full}: {reason}"); }
     }
 
-    /// <summary>The rule alone, on a security descriptor: null when only trusted accounts can change what it guards.</summary>
-    /// <param name="what">The path, for the reason.</param>
-    /// <param name="descriptor">A binary security descriptor, with its owner and permissions.</param>
-    /// <param name="parent">True to apply the looser rule for a parent folder (see <see cref="CheckChain"/>).</param>
+    /// <summary>The rule alone, on a binary security descriptor: null when only trusted accounts can change what it guards.</summary>
+    /// <param name="what">The path, used in the reason.</param>
+    /// <param name="parent">True for the looser parent-folder rule (see <see cref="CheckChain"/>).</param>
     public static string? CheckDescriptor(string what, byte[] descriptor, bool parent = false)
     {
         RawSecurityDescriptor security = new(descriptor, 0);

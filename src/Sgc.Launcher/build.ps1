@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 SGC Labs contributors
-# Builds sgc-launcher.exe, the small native program in front of every elevated helper (issue
-# sgc-labs/Chappaai#183, docs\elevated-helper.md), twice, and fails unless both builds give the same bytes and
+# Builds sgc-launcher.exe, the small native program in front of every elevated helper (docs\elevated-helper.md),
+# twice, and fails unless both builds give the same bytes and
 # those bytes match src\Sgc.Launcher\SHA256SUMS.
 #
 # - Toolchain: the same pinned Go as the Snowflake host's (snowflake\build.ps1 explains the
@@ -81,7 +81,7 @@ $saved = @{}
 function Set-BuildEnv([string]$Dir) {
     $vars = [ordered]@{
         GOTOOLCHAIN = 'local'; GOFLAGS = '-mod=readonly'; GOENV = 'off'; GOWORK = 'off'; GOPROXY = 'off'; GOEXPERIMENT = ''; GODEBUG = ''; GOROOT = ''; GOTMPDIR = ''
-        # what is fetched (govulncheck) is always checked against Go's checksum database, whatever this PC's environment says (sgc-labs/sgc-shared#136)
+        # what is fetched (govulncheck) is always checked against Go's checksum database, whatever this PC's environment says
         GOSUMDB = 'sum.golang.org'; GONOSUMDB = ''; GOPRIVATE = ''; GOINSECURE = ''
         CGO_ENABLED = '0'; GOOS = 'windows'; GOARCH = 'amd64'; GOAMD64 = 'v1'
         GOPATH = (Join-Path $Dir 'gopath'); GOCACHE = (Join-Path $Dir 'gocache'); APPDATA = (Join-Path $Dir 'appdata')

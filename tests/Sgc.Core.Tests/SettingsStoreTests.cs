@@ -239,7 +239,7 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.True(s.Get("showpanel", false));
     }
 
-    // found by the port review (1 Dec 2026): a NaN double was written bare, and the file could not be read again
+    // a NaN double was once written bare, and the file could not be read again
     [Fact]
     public void ANaNOrInfiniteNumberIsNeverWrittenSoTheFileStaysReadable()
     {

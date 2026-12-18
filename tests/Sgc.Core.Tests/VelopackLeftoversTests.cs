@@ -5,7 +5,7 @@ using System.Diagnostics;
 namespace Sgc.Core.Tests;
 
 /// <summary>
-/// What a per-machine Velopack release leaves in a person's profile when it is opened (sgc-labs/PuddleJumper#141): only that exact layout is removed, never
+/// What a per-machine Velopack release leaves in a person's profile when it is opened: only that exact layout is removed, never
 /// anything else, never through a link, never recursively. Each test works in a folder of its own under the temp folder. No test carries Velopack's binary, so
 /// the check of Update.exe's version information is given: it says yes to a file whose text is "velopack".
 /// </summary>

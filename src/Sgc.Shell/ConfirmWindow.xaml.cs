@@ -18,10 +18,11 @@ using System.Windows.Input;
 namespace Sgc.Shell;
 
 /// <summary>
-/// A question with two buttons that say what they do, or a notice with Close and, when there is a fix, a button that does it (issues sgc-labs/Chappaai#196 and sgc-labs/PuddleJumper#24): the question, one line that says
-/// what happens, Learn more for the rest (<see cref="ConfirmCopy"/>). It is an app window rather than Windows' message box so that it follows Windows' Text size like
-/// every other window of the app. The button that changes nothing is the main one and has the keyboard, and Enter and Esc both press it, as in the message box it
-/// replaces; going ahead takes a click or Tab and Space. Its title is the app's name, which the app passes in.
+/// A question with two buttons named for what they do, or a notice with Close and an optional fix button.
+/// The text is the question, one line on what happens, and Learn more (<see cref="ConfirmCopy"/>).
+/// It is an app window, not a Windows message box, so it follows Windows' Text size.
+/// The button that changes nothing is the default and has focus; Enter and Esc both press it, as in a message box.
+/// Going ahead takes a click or Tab and Space. The title is the app name passed in.
 /// </summary>
 public partial class ConfirmWindow : Window
 {
@@ -61,16 +62,17 @@ public partial class ConfirmWindow : Window
         if (copy.Removes) { AYes.SetResourceReference(StyleProperty, "Brand.Style.Button.QuietDanger"); }   // a removal looks like one wherever it is offered
         AutomationProperties.SetName(AYes, copy.Yes);
         AutomationProperties.SetName(ANo, copy.No);
-        // The question and its line are the window's description and are announced as it opens (Loaded below); each button says only what it does, short, so a person who moves between the two is not read
-        // the whole question again at each (it was 60 to 80 words for the longest warnings).
+        // The question and its line are the window's description, announced on Loaded.
+        // Each button says only what it does, so moving between them does not re-read the question.
         AutomationProperties.SetHelpText(AYes, GoesAheadHelp);
         AutomationProperties.SetHelpText(ANo, copy.NoHelp ?? ChangesNothingHelp);
         AutomationProperties.SetName(this, Title);
         AutomationProperties.SetHelpText(this, copy.Spoken);
-        // One live announcement, not two: the question and its line said together (two at once were each cut short by the next). The question carries both as its name, because a live region is read by
-        // its name (a reader that then walks the window reads the line once more, and a heading list reads the whole paragraph: the price of one announcement); a notice has no question, so its sentence
-        // is the one said. The keyboard starts on a button here, so its own announcement of that button still comes with this one: only a window where the keyboard starts on the heading is
-        // arranged so that nothing competes with the consent.
+        // Announce the question and its line once, together; two announcements cut each other short.
+        // A live region is read by its name, so the question's name carries both. The cost: walking the
+        // window reads the line twice, and a heading list reads the whole paragraph.
+        // A notice has no question, so its line is announced instead.
+        // Focus starts on a button here, so that button's announcement still comes with this one.
         TextBlock spoken = AQuestion.Visibility == Visibility.Visible ? AQuestion : ALine;
         AutomationProperties.SetLiveSetting(spoken, AutomationLiveSetting.Polite);
         if (ReferenceEquals(spoken, AQuestion))
@@ -144,7 +146,7 @@ public partial class ConfirmWindow : Window
     public static bool Ask(string appName, Window? owner, ConfirmCopy copy)
     {
         ConfirmWindow w = new(appName, copy) { Owner = owner is { IsVisible: true } ? owner : null };
-        using (ModalOwner.Hold(w.Owner)) { _ = w.ShowDialog(); }   // the window under the question is off while it is up (issue sgc-labs/Chappaai#311)
+        using (ModalOwner.Hold(w.Owner)) { _ = w.ShowDialog(); }   // the window under the question is off while it is up
         return w.Chosen;
     }
 
@@ -154,11 +156,8 @@ public partial class ConfirmWindow : Window
     /// <param name="text">What to tell them.</param>
     public static void Tell(string appName, Window? owner, string text) => _ = Tell(appName, owner, string.Empty, text, null);
 
-    /// <summary>Tells the person something, with a statement line and, when there is one, a button for the fix; returns whether the fix was chosen.</summary>
-    /// <param name="appName">The app's name, which is the window's title.</param>
-    /// <param name="owner">The window it belongs to, or null.</param>
+    /// <summary>Shows a notice with a statement line and an optional fix button; returns whether the fix was chosen.</summary>
     /// <param name="statement">What happened, in a few words; empty for none.</param>
-    /// <param name="text">What to tell them.</param>
     /// <param name="fix">The fix button's label, or null for Close alone.</param>
     public static bool Tell(string appName, Window? owner, string statement, string text, string? fix)
     {

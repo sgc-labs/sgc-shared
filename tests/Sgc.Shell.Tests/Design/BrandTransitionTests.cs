@@ -15,8 +15,8 @@ using Sgc.TestSupport;
 namespace Sgc.Shell.Tests.Design;
 
 /// <summary>
-/// The family's everyday motion (DESIGN_SYSTEM.md section 9, sgc-labs/sgc-shared#51): every transition takes its duration and curve from the tokens, which are Windows' own, runs
-/// once, and lands at once in its final state when Windows asks for stillness or nobody can see it.
+/// Everyday motion (DESIGN_SYSTEM.md section 9): each transition takes Windows' own duration and curve tokens, runs once,
+/// and jumps to its final state when Windows asks for stillness or nobody can see it.
 /// </summary>
 public sealed partial class BrandTransitionTests
 {
@@ -349,7 +349,7 @@ public sealed partial class BrandTransitionTests
             FrameworkElement text = Part<FrameworkElement>(learn, "AContent");
             learn.IsExpanded = true;
             window.UpdateLayout();
-            // laid out at once, at its full height, so it is scrolled into view and read at once (sgc-labs/PuddleJumper#24)
+            // laid out at once, at its full height, so it is scrolled into view and read at once
             Assert.True(text.IsVisible);
             Assert.True(text.ActualHeight > 0);
             Assert.IsType<LinearGradientBrush>(text.OpacityMask);

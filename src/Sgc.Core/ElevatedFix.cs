@@ -22,11 +22,8 @@ public enum ElevatedFixKind
     GetInstaller,
 }
 
-/// <summary>
-/// A button that goes with a refusal the person can fix: what it says, what a screen reader is told it does, and what it acts on.
-/// </summary>
-/// <param name="Kind">What it does.</param>
-/// <param name="Target">The installed copy's program (a full path) for <see cref="ElevatedFixKind.OpenInstalledCopy"/>, or the web page's address for <see cref="ElevatedFixKind.GetInstaller"/>.</param>
+/// <summary>A button shown with a refusal the person can fix: its label, screen reader text and target.</summary>
+/// <param name="Target">Full path of the installed copy's program for <see cref="ElevatedFixKind.OpenInstalledCopy"/>, or the web page address for <see cref="ElevatedFixKind.GetInstaller"/>.</param>
 public sealed record ElevatedFix(ElevatedFixKind Kind, string Target)
 {
     /// <summary>The words on the button.</summary>

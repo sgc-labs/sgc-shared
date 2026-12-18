@@ -14,20 +14,14 @@ using System.Globalization;
 
 namespace Sgc.Core;
 
-/// <summary>
-/// One day of the calendar (issue sgc-labs/MALP#4): what the PC used and what went wrong.
-/// </summary>
-/// <param name="Date">The local day.</param>
-/// <param name="HasData">True when the history has a row for the day; a day before the history starts, or still to come, has none.</param>
-/// <param name="In">Bytes the PC downloaded (history day slot 0).</param>
-/// <param name="Out">Bytes the PC uploaded (history day slot 1).</param>
-/// <param name="Outages">Outages that touched the day (one across midnight counts on both days); -1 when the outage log may no longer hold all of the day's.</param>
-/// <param name="OutageSeconds">How long those outages lasted within the day.</param>
-/// <param name="Quality">
-/// The day's overall connection quality: 'poor' with an outage, else 'good', 'fair' or 'poor' from the
-/// day's mean latency and total loss (so one bad hour in a good day may not show); '' when not measured.
-/// </param>
-/// <param name="Band">The day's shade, 0 (nothing used) to <see cref="CalendarMonth.BandCount"/> (near the month's busiest day).</param>
+/// <summary>One day of the calendar: what the PC used and what went wrong.</summary>
+/// <param name="HasData">False for a day before the history starts or still to come.</param>
+/// <param name="In">Bytes downloaded (history day slot 0).</param>
+/// <param name="Out">Bytes uploaded (history day slot 1).</param>
+/// <param name="Outages">Outages that touched the day, so one across midnight counts on both; -1 when the log may have lost some.</param>
+/// <param name="OutageSeconds">Outage time within the day.</param>
+/// <param name="Quality">'poor' with an outage, else 'good', 'fair' or 'poor' from mean latency and total loss, so one bad hour may not show; '' when not measured.</param>
+/// <param name="Band">Shade, 0 (nothing used) to <see cref="CalendarMonth.BandCount"/> (near the month's busiest day).</param>
 public sealed record CalendarDay(DateOnly Date, bool HasData, double In, double Out, int Outages, double OutageSeconds, string Quality, int Band)
 {
     /// <summary>Bytes both ways.</summary>
@@ -38,9 +32,9 @@ public sealed record CalendarDay(DateOnly Date, bool HasData, double In, double 
 public sealed record CalendarBand(int Band, double From, double To, string Text);
 
 /// <summary>
-/// The figures behind the calendar view in History (issue sgc-labs/MALP#4): one month of days from the usage
-/// history and the outage log, laid out in weeks, each day shaded by its use against the month's
-/// busiest day. Dates and week starts follow en-AU unless another culture is given.
+/// One month of the History calendar: days from the usage history and outage log, in weeks,
+/// each shaded in quarters of the month's busiest day. Dates and week starts follow en-AU
+/// unless another culture is given.
 /// </summary>
 public sealed class CalendarMonth
 {
@@ -48,9 +42,9 @@ public sealed class CalendarMonth
     public const int BandCount = 4;
 
     /// <summary>
-    /// How long the outage log keeps outages (Add-Outage in Chappaai.ps1 drops those that ended more than
-    /// this many days before the last one was added). So only the days after today less this many are
-    /// whole in the log; the day this many days back may have lost its earlier outages.
+    /// Days the outage log keeps outages: Add-Outage in Chappaai.ps1 drops those that ended more than
+    /// this many days before the last one added. Only days after today less this many are whole;
+    /// the day this many days back may have lost its earlier outages.
     /// </summary>
     public const int OutageDaysKept = 30;
 
@@ -118,17 +112,12 @@ public sealed class CalendarMonth
     public IReadOnlyList<CalendarBand> Legend { get; }
 
     /// <summary>
-    /// Builds a month from the history's days ('yyyy-MM-dd' to its figures, as <see cref="HistoryStore.Days"/>)
-    /// and the outage log. Outages are split at local midnight; days <see cref="OutageDaysKept"/> or
-    /// more days before <paramref name="today"/> show the outages as not known. An outage still going
-    /// is passed in the list with its end set to now, so today shows it.
+    /// Builds a month from the history's days ('yyyy-MM-dd' to figures, as <see cref="HistoryStore.Days"/>) and the outage log (UTC ticks).
+    /// Outages are split at local midnight; days <see cref="OutageDaysKept"/> or more before <paramref name="today"/>
+    /// show outages as not known. Pass an outage still going with its end set to now, so today shows it.
     /// </summary>
-    /// <param name="days">The history's days.</param>
-    /// <param name="outages">The outage log, in UTC ticks.</param>
-    /// <param name="year">The year.</param>
-    /// <param name="month">The month, 1 to 12.</param>
-    /// <param name="today">The local day today.</param>
-    /// <param name="culture">For the dates and the first day of the week; en-AU when left out.</param>
+    /// <param name="month">1 to 12.</param>
+    /// <param name="culture">For dates and the first day of the week; en-AU when left out.</param>
     /// <param name="zone">The time zone the days are local to; this PC's when left out.</param>
     public static CalendarMonth Build(IReadOnlyDictionary<string, double[]> days, IReadOnlyList<Outage> outages, int year, int month, DateOnly today, CultureInfo? culture = null, TimeZoneInfo? zone = null)
     {

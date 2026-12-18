@@ -16,10 +16,9 @@ using System.Windows.Controls;
 namespace Sgc.Shell;
 
 /// <summary>
-/// A footer's buttons (DESIGN_SYSTEM section 5, issue #64): in their order, at the end of the row, the last (the primary one) rightmost, all on one line while they
-/// fit. When they do not (bigger text, a narrow window) they wrap onto more lines, each line still at the end, with the same gap between lines as between
-/// buttons, so wrapped buttons never touch. Nothing is cut off. A collapsed button takes no room. Buttons of different heights are centred on their line.
-/// The buttons carry no margins of their own: the gap is the row's.
+/// Lays out a footer's buttons (DESIGN_SYSTEM section 5) in order at the row's end, the last (primary) one rightmost.
+/// If they do not fit on one line, they wrap onto more end-aligned lines with <see cref="Gap"/> between lines too; nothing is cut off.
+/// Collapsed buttons take no room, and buttons are centred vertically on their line. The row supplies the gap, so buttons need no margins.
 /// </summary>
 public sealed class ButtonRow : Panel
 {

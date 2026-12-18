@@ -18,9 +18,9 @@ using System.Text.RegularExpressions;
 namespace Sgc.Core;
 
 /// <summary>
-/// What an earlier release made with Velopack left in the profile of a person who opened it (the setup window's <c>SetupFacts.EarlierVelopackAppId</c>,
-/// sgc-labs/PuddleJumper#141). Two places call it: the setup window, after a finished job, for the person who ran it; and the installed app, at each start,
-/// for whoever opens it (sgc-labs/PuddleJumper#142), so every person on the PC who still uses the app is covered with their own rights. It is here, in Sgc.Core,
+/// What an earlier release made with Velopack left in the profile of a person who opened it (the setup window's <c>SetupFacts.EarlierVelopackAppId</c>).
+/// Two places call it: the setup window, after a finished job, for the person who ran it; and the installed app, at each start,
+/// for whoever opens it, so every person on the PC who still uses the app is covered with their own rights. It is here, in Sgc.Core,
 /// so both use one copy: the apps reference this library, and the setup window's .NET Framework 4.8 build compiles this file in from its source (Sgc.Setup.csproj).
 /// A per-machine Velopack install starts its app through <c>Update.exe start</c>, which finds its own folder in Program Files read-only and falls back to
 /// <c>%LOCALAPPDATA%\&lt;app id&gt;</c>: it copies <c>Update.exe</c> there, makes an empty <c>packages</c> folder, and writes
@@ -68,19 +68,13 @@ public static class VelopackLeftovers
     }
 
     /// <summary>
-    /// Removes the leftovers under <paramref name="localAppData"/>, when their layout is exactly Velopack's. Never throws: what cannot be removed is logged and left.
+    /// Removes the leftovers under <paramref name="localAppData"/> when their layout is exactly Velopack's, and returns the removed paths.
+    /// Never throws: what cannot be removed is logged and left.
     /// </summary>
-    /// <param name="localAppData">The person's local application data folder.</param>
-    /// <param name="appId">The Velopack app id: letters, digits, dot, hyphen and underscore only, not starting with a dot.</param>
-    /// <param name="log">Where each thing done or left, and why, is written.</param>
-    /// <returns>The paths removed.</returns>
+    /// <param name="appId">Letters, digits, dot, hyphen and underscore only; not starting with a dot.</param>
     public static IReadOnlyList<string> RemoveFrom(string localAppData, string appId, Action<string> log) => RemoveFrom(localAppData, appId, log, IsVelopack);
 
-    /// <summary><see cref="RemoveFrom(string, string, Action{string})"/> with the check of Update.exe's version information given (the tests carry no Velopack binary).</summary>
-    /// <param name="localAppData">The person's local application data folder.</param>
-    /// <param name="appId">The Velopack app id.</param>
-    /// <param name="log">Where each thing done or left is written.</param>
-    /// <param name="isVelopack">Whether a file is Velopack's own Update.exe.</param>
+    /// <summary>Takes the Update.exe version check as <paramref name="isVelopack"/>, since the tests carry no Velopack binary.</summary>
     internal static IReadOnlyList<string> RemoveFrom(string localAppData, string appId, Action<string> log, Func<string, bool> isVelopack)
     {
         ArgumentNullException.ThrowIfNull(log);

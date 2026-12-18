@@ -9,7 +9,7 @@ using Sgc.TestSupport;
 namespace Sgc.Shell.Tests.Design;
 
 /// <summary>
-/// DESIGN_SYSTEM.md section 2 copies the colour tokens for reading; the token files are the truth (sgc-labs/sgc-shared#52, section 13 #10). These tests fail the
+/// DESIGN_SYSTEM.md section 2 copies the colour tokens for reading; the token files are the truth (section 13 #10). These tests fail the
 /// moment the two say different things, so the document is fixed in the same commit as the tokens.
 /// </summary>
 public sealed partial class DesignDocumentTokenTests
@@ -54,7 +54,7 @@ public sealed partial class DesignDocumentTokenTests
     [Fact]
     public void TheThreeTokenFilesHoldTheSameKeys()
     {
-        // what the document cannot list, it can at least rely on: a key in one set is in all three (of any kind: the hairline is a gradient in light and dark, a plain line in high contrast)
+        // A key in one set must be in all three, of any kind: the hairline is a gradient in light and dark, a plain line in high contrast.
         List<string> light = Keys("BrandLight.xaml");
         Assert.Equal(light, Keys("BrandDark.xaml"));
         Assert.Equal(light, Keys("BrandHighContrast.xaml"));
@@ -63,8 +63,8 @@ public sealed partial class DesignDocumentTokenTests
     [Fact]
     public void NoPairThatMustBeReadIsOneColourInHighContrast()
     {
-        // high contrast takes Windows' own colours, so its ratios cannot be measured here; but a pair that is the same Windows colour on both sides cannot be seen in any
-        // contrast theme (a pressed button's label on a fill of the text colour was, until sgc-labs/sgc-shared#51)
+        // High contrast uses Windows' own colours, so ratios can't be measured here.
+        // A pair that is the same Windows colour on both sides is invisible in every contrast theme.
         Dictionary<string, string> high = Tokens("BrandHighContrast.xaml");
         List<string> unseen = [.. BrandContrast.Pairings
             .Where(p => high.TryGetValue("Brand." + p.Foreground, out string? fore) && high.TryGetValue("Brand." + p.Background, out string? back) && fore == back)

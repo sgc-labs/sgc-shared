@@ -5,12 +5,12 @@ using System.Xml.Linq;
 namespace Sgc.Core.Tests;
 
 /// <summary>
-/// The dependency rule that lets each app and the shared library become a repository of its own (issue sgc-labs/Chappaai#208, docs/repo-split-plan.md): every app
-/// depends on the shared library; the shared library depends on no app; no app depends on another app. Read from the projects' own files, so a
-/// reference added in a hurry fails here, before anything is moved. The tests follow the same rule: a test project references its own app (the helpers
-/// and the core of that app are its own), the shared library and the test support, and never more than one app. It runs in the one repository that holds
-/// everything and in the shared library's own repository (where no app is, so only the library's side is checked); the apps' repositories have no copy of
-/// it because the library's tests are not theirs.
+/// Checks the rule that lets each app and the shared library move to its own repository (docs/repo-split-plan.md):
+/// every app depends on the shared library, the library depends on no app, and no app depends on another app.
+/// It reads the project files, so a hasty reference fails here before anything is moved.
+/// Test projects follow the same rule: their own app, the shared library and the test support, never more than one app.
+/// Runs in the combined repository and in the library's own repository, where only the library's side is checked.
+/// The apps' repositories have no copy; these are the library's tests.
 /// </summary>
 public sealed class DependencyRuleTests
 {
@@ -133,7 +133,7 @@ public sealed class DependencyRuleTests
         Assert.All(Apps.Where(a => Has("src", a)), app => Assert.True(references.ContainsKey(app), app));
     }
 
-    /// <summary>What is wrong with a test project's references (project name to the projects it refers to), or nothing: it may use its own app's projects, the shared library, the test support and its own app's tools, and at most one app.</summary>
+    /// <summary>Problems in test project references (keyed by project), empty if none. Allowed: own app's projects and tools, the shared library, the test support; at most one app.</summary>
     internal static List<string> TestViolations(IReadOnlyDictionary<string, string[]> references)
     {
         List<string> problems = [];

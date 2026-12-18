@@ -3,8 +3,8 @@
 namespace Sgc.Core.Tests;
 
 /// <summary>
-/// The checkout the tests run from: the folder with the solution (any *.sln) above the test program. Compiled into the tests of the repository's own
-/// projects too (PuddleJumper.Core.Tests), so it must not depend on anything else.
+/// The checkout root: the folder above the test program that holds a *.sln.
+/// Also compiled into app repos' tests (PuddleJumper.Core.Tests), so it must not depend on anything else.
 /// </summary>
 internal static class RepoRoot
 {

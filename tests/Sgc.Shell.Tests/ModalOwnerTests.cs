@@ -5,7 +5,7 @@ using System.Windows.Controls;
 
 namespace Sgc.Shell.Tests;
 
-// Issue sgc-labs/Chappaai#311 and #325: a question over a window holds the window under it, and every other window of the app that is open under the same question.
+// A question over a window holds the window under it, and every other window of the app that is open under the same question.
 /// <summary>What <see cref="ModalOwner"/> does to the windows under a question.</summary>
 public sealed class ModalOwnerTests
 {
@@ -86,8 +86,8 @@ public sealed class ModalOwnerTests
         Assert.True(plain.IsEnabled);
     });
 
-    // Giving the keyboard back is done in the window the question was asked from only. A control's Focus() brings its window forward, so doing it for every window made the
-    // main window take the front for a moment (a screen reader announced it) each time a question closed over a window.
+    // Only the window the question was asked from gets its keyboard focus back. Focus() brings its window forward,
+    // so doing it in every window briefly raised the main window, and a screen reader announced it.
     [Fact]
     public void GivingTheWindowsBackNeverBringsAnotherWindowForwardWhileTheOneTheQuestionWasAskedFromKeepsItsKeyboard() => Sta.Run(() =>
     {

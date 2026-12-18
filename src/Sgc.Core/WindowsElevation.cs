@@ -15,18 +15,15 @@ using Microsoft.Win32;
 namespace Sgc.Core;
 
 /// <summary>
-/// Whether the account the app runs as can give its own approval when Windows asks for administrator rights, read from the process's token. An
-/// administrator (the usual home account) can: Windows asks "Yes or no". A standard account cannot: Windows asks for another administrator's name
-/// and password, and the helper then runs as that other account, which the helper refuses (it acts only for the account that started it, and the
-/// pipe lets only that account connect). Saying so before the prompt is kinder than a prompt that ends in "did not answer". Windows' administrator protection
-/// ends the same way for an administrator, so it is read here too (<see cref="AdministratorProtectionOn()"/>).
+/// Tells from the process token whether the app's account can approve its own elevation. An administrator gets a Yes/No prompt; a standard
+/// account must enter another administrator's credentials, and the helper refuses to run as that account (it acts only for the account that
+/// started it, and only that account may connect to the pipe). Saying so before the prompt beats a prompt that ends in "did not answer".
+/// Administrator protection ends the same way, so it is read here too (<see cref="AdministratorProtectionOn()"/>).
 /// </summary>
 public static class WindowsElevation
 {
-    /// <summary>
-    /// False when the app's account is a standard account (no administrator rights to give: its token is neither elevated nor the limited half of an
-    /// administrator's pair). True for an administrator, for an elevated process, and whenever Windows will not say (the prompt is then left to decide).
-    /// </summary>
+    /// <summary>False for a standard account, whose token is neither elevated nor the limited half of an administrator's pair.
+    /// True otherwise, including when Windows will not say (the prompt then decides).</summary>
     public static bool CanApproveItself() => CanApproveItself(ElevationOfThisProcess);
 
     /// <summary>The rule alone: the token's elevation type (1 default, 2 full, 3 limited) and whether it is elevated; null when Windows would not say.</summary>
@@ -34,11 +31,10 @@ public static class WindowsElevation
         token is not { } t || new ProcessToken(t.Type, t.Elevated).CanApproveItself;
 
     /// <summary>
-    /// True when Windows' administrator protection is set for this PC (sgc-labs/PuddleJumper#5): approval then runs the elevated program as a separate, system-managed
-    /// account (<c>ADMIN_</c> and the person's name), which the helper refuses because it acts only for the account that started it. Seen on Windows 11 26H2, build
-    /// 26300.9974: the prompt asked for the password, the program ran as that account and the app was told "did not finish". Read from the policy Windows itself reads
-    /// (<c>TypeOfAdminApprovalMode</c> = 2, written by Group Policy, by device management and by the Windows Security switch), so a change takes effect here at once,
-    /// while Windows takes it up only after a restart; false when the value is missing or cannot be read (the prompt is then left to decide).
+    /// True when Windows' administrator protection is on: approval runs the elevated program as a separate system-managed account
+    /// (<c>ADMIN_</c> plus the person's name), which the helper refuses, so the app is told "did not finish". Reads <c>TypeOfAdminApprovalMode</c> = 2,
+    /// the policy Windows reads (set by Group Policy, device management or the Windows Security switch). A change shows here at once but
+    /// reaches Windows only after a restart. False when the value is missing or unreadable (the prompt then decides).
     /// </summary>
     public static bool AdministratorProtectionOn() => AdministratorProtectionOn(ReadTypeOfAdminApprovalMode());
 

@@ -5,7 +5,7 @@ using Sgc.Core;
 
 namespace Sgc.Core.Tests;
 
-/// <summary>MALP's calendar view in History (issue sgc-labs/MALP#4): the month grid, shades, outages and words.</summary>
+/// <summary>MALP's calendar view in History: the month grid, shades, outages and words.</summary>
 public sealed class CalendarTests : IDisposable
 {
     private static readonly TimeZoneInfo PlusTen = TimeZoneInfo.CreateCustomTimeZone("Test +10", TimeSpan.FromHours(10), "Test +10", "Test +10");

@@ -15,16 +15,15 @@ using System.Text.RegularExpressions;
 
 namespace Sgc.Core;
 
-/// <summary>What an app asks the elevated helper to do (docs/elevated-helper.md): one operation from the helper's allowlist.</summary>
-/// <param name="Op">The operation's name, lowercase letters, digits and hyphens.</param>
-/// <param name="Args">The operation's arguments, checked by the operation itself against its ranges.</param>
-/// <param name="Id">A GUID that names this run.</param>
+/// <summary>A request to the elevated helper for one operation from its allowlist (docs/elevated-helper.md).</summary>
+/// <param name="Op">Lowercase letters, digits and hyphens.</param>
+/// <param name="Args">Checked against its ranges by the operation itself.</param>
+/// <param name="Id">A GUID naming this run.</param>
 public sealed record ElevatedRequest(string Op, IReadOnlyDictionary<string, JsonElement> Args, string Id);
 
-/// <summary>One step of progress, for the app's own progress window: a plain sentence, never a path, name or error code.</summary>
-/// <param name="Step">The step now under way, from 1.</param>
-/// <param name="Of">How many steps there are.</param>
-/// <param name="Say">What is being done, in one plain sentence.</param>
+/// <summary>One step of progress for the app's progress window. <paramref name="Say"/> is one plain sentence, never a path, name or error code.</summary>
+/// <param name="Step">Counts from 1.</param>
+/// <param name="Of">The total number of steps.</param>
 public sealed record ElevatedProgress(int Step, int Of, string Say);
 
 /// <summary>How a run ended.</summary>

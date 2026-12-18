@@ -17,7 +17,7 @@ public sealed class RepositoryChecksTests
         return text.Split("  - package-ecosystem: ").Single(p => p.StartsWith($"\"{ecosystem}\"", StringComparison.Ordinal));
     }
 
-    // Build merges a test tool's minor or patch update by itself, so a version must have been public for a week first (issue sgc-labs/sgc-shared#135).
+    // Build merges a test tool's minor or patch update by itself, so a version must have been public for a week first.
     [Fact]
     public void ANewVersionOfATestToolWaitsAWeek() => Assert.Matches(@"(?m)^    cooldown:\n      default-days: 7$", Dependabot("nuget"));
 
@@ -37,7 +37,7 @@ public sealed class RepositoryChecksTests
         Assert.All(named, n => Assert.Contains(used, u => Regex.IsMatch(u, "^" + Regex.Escape(n).Replace(@"\*", ".*", StringComparison.Ordinal) + "$", RegexOptions.IgnoreCase)));
     }
 
-    // The launcher's build fetches one thing, Go's scanner: no setting of the PC may turn off the check of what was fetched (issue sgc-labs/sgc-shared#136).
+    // The launcher's build fetches one thing, Go's scanner: no setting of the PC may turn off the check of what was fetched.
     [Fact]
     public void TheLaunchersBuildAlwaysChecksWhatItFetches()
     {
@@ -50,7 +50,7 @@ public sealed class RepositoryChecksTests
         Assert.Matches(@"(?m)^# .*govulncheck.* is fetched$", build);
     }
 
-    // AGENTS.md section 6: which files carry the licence lines (issue sgc-labs/sgc-shared#128).
+    // AGENTS.md section 6: which files carry the licence lines.
     [Fact]
     public void EveryCodeFileHookWorkflowAndIssueTemplateStartsWithTheLicenceLines()
     {
@@ -64,7 +64,7 @@ public sealed class RepositoryChecksTests
         Assert.Empty(without);
     }
 
-    // The rules say what the checks do and no more: the hooks run only where they are switched on, and the boundary is GitHub's audit check (issue sgc-labs/sgc-shared#128).
+    // The rules say what the checks do and no more: the hooks run only where they are switched on, and the boundary is GitHub's audit check.
     [Fact]
     public void TheRulesCallTheGateOnThePcAGuardAgainstMistakes()
     {

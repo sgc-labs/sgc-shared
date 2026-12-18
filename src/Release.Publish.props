@@ -3,13 +3,13 @@
   <!-- SPDX-License-Identifier: GPL-3.0-or-later
        Copyright (C) 2026 SGC Labs contributors -->
 
-  <!-- How a program is published for an installer (issues sgc-labs/Chappaai#179, #6). One command makes it:
+  <!-- How a program is published for an installer. One command makes it:
          dotnet publish src\PuddleJumper.App -c Release -p:ReleasePublish=true
        ReleasePublish is the one switch. Without it nothing here applies, so a plain build, a test run and a debug session are as they were.
        Every app and every elevated helper imports this file, so they are published the same way:
 
        - Self-contained and win-x64: .NET is inside the program. A helper that runs as administrator must not look for .NET anywhere the
-         person's environment can point (DOTNET_ROOT, the PATH, a per-user install); this is issue sgc-labs/Chappaai#179. An app is self-contained too, so
+         person's environment can point (DOTNET_ROOT, the PATH, a per-user install); this is. An app is self-contained too, so
          nobody has to install .NET first.
        - One file for the managed code and the runtime, compressed. The few native files WPF needs stay beside the program on purpose, not
          unpacked into a per-user folder when it starts (IncludeNativeLibrariesForSelfExtract=false): a helper that ran with administrator
@@ -37,9 +37,9 @@
     <AppHostDotNetSearch>AppLocal</AppHostDotNetSearch>
   </PropertyGroup>
 
-  <!-- One runtime for an app and its elevated helper (issue #60): an app that sets SgcSharedRuntimeLayout=true publishes the app and the helper as
+  <!-- One runtime for an app and its elevated helper: an app that sets SgcSharedRuntimeLayout=true publishes the app and the helper as
        ordinary self-contained programs, each a small .exe beside one shared copy of .NET and the libraries, all in the install folder, instead of two
-       single files that each carry .NET (sgc-labs/PuddleJumper#130: its setup program went from 154 MB to 61 MB with the 4.8 setup window). Set it
+       single files that each carry .NET (its setup program went from 154 MB to 61 MB with the 4.8 setup window). Set it
        where this file sees it first, before the import: the app's Directory.Build.props (Puddle Jumper's sets it for its app and its helper by project
        name), or the command line. Not in a helper's own project file, which holds no property (ElevatedHelperProject). Everything else above holds: still self-contained, so the runtime settings name
        the included .NET and no other, nothing is ever unpacked anywhere else, not trimmed. The install folder is the security boundary either way: only
@@ -65,7 +65,7 @@
   </Target>
 
   <!-- .NET 11's WPF made DirectWriteForwarder.dll and System.Printing.dll mixed native and managed code, which cannot load from inside the one
-       file: every WPF program published as one file ends at start with BadImageFormatException (dotnet/wpf#11842, open on 11.0.0; sgc-labs/sgc-shared#43).
+       file: every WPF program published as one file ends at start with BadImageFormatException (open on 11.0.0).
        They stay beside the program instead, with ijwhost.dll that loads them, like the other native files: in the install folder, never unpacked
        anywhere else. Microsoft's own files, signed. Remove this once the runtime pack marks them itself and a one-file WPF program starts without it. -->
   <Target Name="SgcKeepMixedCodeBeside" AfterTargets="ComputeResolvedFilesToPublishList" Condition="'$(ReleasePublish)' == 'true'">
@@ -77,7 +77,7 @@
 
   <!-- A setup program (src\Sgc.Setup) links WiX's WixToolset.BootstrapperApplicationApi.dll, which is under the Microsoft Reciprocal License. It stays a file
        of its own beside the program, never merged into the one file, so the combination is the one the GPLv3 section 7 permission in every Sgc.Setup source
-       file covers (sgc-labs/PuddleJumper#109). mbanative.dll, its native half, is beside the program already as a native file. Programs without it are
+       file covers. mbanative.dll, its native half, is beside the program already as a native file. Programs without it are
        unchanged. -->
   <Target Name="SgcKeepWixApiBeside" AfterTargets="ComputeResolvedFilesToPublishList" Condition="'$(ReleasePublish)' == 'true'">
     <ItemGroup>

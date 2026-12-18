@@ -16,7 +16,7 @@ using System.IO;
 namespace Sgc.Setup.Tests;
 
 /// <summary>
-/// The setup window runs on .NET Framework 4.8, the framework the setup programs ship on (sgc-labs/PuddleJumper#130): Sgc.Setup.Net48Run, built from the same
+/// The setup window runs on .NET Framework 4.8, the framework the setup programs ship on: Sgc.Setup.Net48Run, built from the same
 /// sources for 4.8, loads the family's look, shows every screen of every job in every set and draws each at 100% and 150%. The rest of this project's tests run
 /// the .NET 11 build; this is the one that runs the build that ships.
 /// </summary>
@@ -28,8 +28,8 @@ public sealed class Net48RunTests
     private const string Configuration = "Release";
 #endif
 
-    // the runner as the solution built it in this tests' configuration, never the other configuration's or a publish folder's: tests/check.ps1 builds both,
-    // one after the other, so the newest across all of bin could be the one these tests were not built with
+    // Use the runner built in this test's configuration, not the other one or a publish folder: tests/check.ps1 builds both
+    // in turn, so the newest runner under bin may not be the one these tests were built with.
     private static string Runner()
     {
         string runner = Path.Combine(Repo.File("tests/Sgc.Setup.Net48Run/bin"), Configuration, "net48", "Sgc.Setup.Net48Run.exe");
@@ -40,8 +40,7 @@ public sealed class Net48RunTests
     /// <summary>
     /// The runner is built with the shared props, as every app's setup program is (src/Sgc.SetupProgram.props), and the .NET SDK keeps the shared file as
     /// written: the configuration beside every built runner names .NET Framework 4 (v4.0) and no sku. That is all this proves: that such a program then starts on
-    /// 4.6.2 or 4.7.2, where its own check speaks and .NET's message never shows, is proven only on the Windows 10 LTSC 1809 test machine
-    /// (sgc-labs/PuddleJumper#117). That the build refuses one with a sku is SetupProgramTests.
+    /// 4.6.2 or 4.7.2, where its own check speaks and .NET's message never shows, is proven only on the Windows 10 LTSC 1809 test machine. That the build refuses one with a sku is SetupProgramTests.
     /// </summary>
     [Fact]
     public void TheBuiltSetupProgramsConfigNamesNoSku()
@@ -105,7 +104,7 @@ public sealed class Net48RunTests
     }
 
     /// <summary>
-    /// The setup fails closed (issue #64): wherever the window or the setup fails, Burn is told a failure, never success, and the program ends. Burn takes a setup
+    /// The setup fails closed: wherever the window or the setup fails, Burn is told a failure, never success, and the program ends. Burn takes a setup
     /// that ends without quitting as a success (exit code 0), so a crash must never get that far. Run with a stand-in for Burn on .NET Framework 4.8, as it ships,
     /// which calls back one call at a time on one thread, hears a cancel when the job begins and at its progress report, refuses to apply under no window or one
     /// that is gone, and marks a quit that comes while a job it accepted is still running ("under-job", which no case may show). A removal goes on without its
@@ -172,8 +171,7 @@ public sealed class Net48RunTests
     }
 
     /// <summary>
-    /// The person's Cancel lands while the job runs: Burn then rolls the package back, and asks at the rollback whether to cancel. The answer must be no, or the
-    /// rollback is skipped and the PC is left half-changed (found by the API review of sgc-labs/sgc-shared#72's words).
+    /// On a Cancel during the job, Burn rolls back and asks at the rollback whether to cancel. The answer must be no, or the PC is left half-changed.
     /// </summary>
     [Theory]
     [InlineData("Repair Full installed --press --job-ends cancelled --cancel-before-rollback --program-there")]
@@ -186,7 +184,7 @@ public sealed class Net48RunTests
     }
 
     /// <summary>
-    /// An update or a repair stopped once Windows began changing the PC (sgc-labs/sgc-shared#72): the app's installer may have closed the app, so the last
+    /// An update or a repair stopped once Windows began changing the PC: the app's installer may have closed the app, so the last
     /// page has its own words and, when the app's program is there, "Open" as its primary button (the run presses Close: Open would start a program). A no to
     /// Windows' permission prompt comes before anything changed, so its page stands; an install keeps its page, and a removal's offers Open only when the
     /// program is there.
@@ -207,7 +205,7 @@ public sealed class Net48RunTests
     }
 
     /// <summary>
-    /// The setup ends the app's open copies, at the app's program, once and just before the package runs (sgc-labs/PuddleJumper#147): an update from a release
+    /// The setup ends the app's open copies, at the app's program, once and just before the package runs: an update from a release
     /// whose installer has no closing step removes that release's program before any step of the new MSI. Never at a rollback, nor when nothing is to change:
     /// a no to Windows' permission prompt, or a cancel before the package runs, leaves the app open, as "Nothing was changed" says.
     /// </summary>
@@ -224,7 +222,7 @@ public sealed class Net48RunTests
     }
 
     /// <summary>
-    /// Open, on the last page, starts the app as the person signed in (sgc-labs/PuddleJumper#183; here a stand-in start, so nothing runs). The window closes
+    /// Open, on the last page, starts the app as the person signed in (here a stand-in start, so nothing runs). The window closes
     /// only once it has started. When it could not be, or Windows had not answered when the setup stopped waiting, the window stays on the same page and says
     /// so, in words that stay true if the app opens afterwards, with only Close; the run ends as the job did, whatever became of the start.
     /// </summary>
@@ -284,7 +282,7 @@ public sealed class Net48RunTests
     }
 
     /// <summary>
-    /// Where the person left the app's windows (<c>Sgc.Shell.Placement</c>, sgc-labs/sgc-shared#58) is deleted once a removal has ended well, whatever is shown meanwhile, and only
+    /// Where the person left the app's windows (<c>Sgc.Shell.Placement</c>) is deleted once a removal has ended well, whatever is shown meanwhile, and only
     /// then: an update, which has Burn take the earlier version off with that version's own setup, keeps it, and so does every removal that did not end in one.
     /// </summary>
     [Theory]
@@ -306,13 +304,12 @@ public sealed class Net48RunTests
     }
 
     /// <summary>
-    /// On a PC without .NET Framework 4.8 (sgc-labs/PuddleJumper#130), played with its <c>Release</c> value (461814 is Windows 10 LTSC 1809's 4.7.2; none at all, as
+    /// On a PC without .NET Framework 4.8, played with its <c>Release</c> value (461814 is Windows 10 LTSC 1809's 4.7.2; none at all, as
     /// before any 4.5), the window's thread is never begun (no-window: its first point is never reached). An install, update or repair stops, changes nothing
     /// and quits with 1654: a quiet or passive run asks nothing, so nothing can hold it open; a run with the window asks once, in Windows' own message (No
     /// first), and a yes opens Microsoft's page. A question that fails still ends
     /// the run the same way. A removal goes on without the window, as when its window fails, so the app can always be taken off. From 528040 (4.8) on, the setup
-    /// goes on as it always does. The value is played here, on 4.8; a real PC with 4.6.2 or 4.7.2 is proven only on the Windows 10 LTSC 1809 test machine
-    /// (sgc-labs/PuddleJumper#117).
+    /// goes on as it always does. The value is played here, on 4.8; a real PC with 4.6.2 or 4.7.2 is proven only on the Windows 10 LTSC 1809 test machine.
     /// </summary>
     [Theory]
     [InlineData("Install None new --release 461814", "quit 1654 plan none apply none notices 0 no-window")]

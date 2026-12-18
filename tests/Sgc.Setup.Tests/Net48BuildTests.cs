@@ -12,9 +12,9 @@ using System.Runtime.Versioning;
 namespace Sgc.Setup.Tests;
 
 /// <summary>
-/// The setup window ships built for .NET Framework 4.8 (issue #60), which Windows 10 1903 and later and Windows 11 have built in, so a setup program carries no .NET.
-/// These tests run on .NET 11 and read the 4.8 build the same build made: it must be a 4.8 assembly that needs nothing Windows does not have, besides WiX's API
-/// that ships beside it. A new reference (a NuGet package such as System.Memory, or Sgc.Core, which is .NET 11 only) fails here before it fails on a person's PC.
+/// The setup window targets .NET Framework 4.8, built into Windows 10 1903+ and Windows 11, so setup ships no .NET.
+/// These tests run on .NET 11 and check that the 4.8 build references only what Windows has, plus the WiX API shipped beside it.
+/// A new reference such as System.Memory or Sgc.Core (.NET 11 only) fails here instead of on a user's PC.
 /// </summary>
 public sealed class Net48BuildTests
 {
@@ -71,10 +71,10 @@ public sealed class Net48BuildTests
     }
 
     /// <summary>
-    /// The check for .NET Framework 4.8 (sgc-labs/PuddleJumper#130) itself names nothing outside mscorlib: everything its code calls, reads or makes is in
+    /// The check for .NET Framework 4.8 itself names nothing outside mscorlib: everything its code calls, reads or makes is in
     /// mscorlib or in the check, never WPF, WiX or another library. Read from the IL of every method of the 4.8 build. This is all it proves. Whether the whole
     /// path to the check (the app's Main, the setup's facts, the setup's own start, WiX's start of it) and the removal without the window run on 4.6.2 and 4.7.2
-    /// is proven only on the Windows 10 LTSC 1809 test machine (sgc-labs/PuddleJumper#117).
+    /// is proven only on the Windows 10 LTSC 1809 test machine.
     /// </summary>
     [Fact]
     public void TheFrameworkCheckCallsOnlyMscorlib()

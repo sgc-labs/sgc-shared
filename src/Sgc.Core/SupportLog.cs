@@ -17,10 +17,8 @@ using System.Text.RegularExpressions;
 namespace Sgc.Core;
 
 /// <summary>
-/// What the elevated helper tells its support log (issue sgc-labs/Chappaai#180). Every parameter is a number or a member of a closed enum
-/// (<see cref="SupportOp"/>, <see cref="SupportStep"/>, <see cref="SupportError"/>, <see cref="SupportOutcome"/>, <see cref="SupportRefusal"/>), so a
-/// path, a user name, an account's SID, a machine name, an address or a port cannot be handed to it: the log is masked by construction, not by
-/// looking for what to remove. An implementation never throws.
+/// The elevated helper's support log. Every parameter is a number or a closed enum, so no path, user name, SID,
+/// machine name, address or port can reach it: the log is masked by construction. An implementation never throws.
 /// </summary>
 public interface ISupportLog
 {
@@ -40,8 +38,8 @@ public interface ISupportLog
     void RunEnded(SupportOutcome outcome, int exitCode, TimeSpan took);
 
     /// <summary>
-    /// The run is over, and when a check refused for a reason on the closed list (<see cref="SupportOutcome.Refused"/>) the log is told which one. A log that
-    /// does not keep reasons ignores <paramref name="why"/> and writes what <see cref="RunEnded(SupportOutcome, int, TimeSpan)"/> does.
+    /// The run is over; for <see cref="SupportOutcome.Refused"/>, <paramref name="why"/> gives the reason. A log that does not keep
+    /// reasons ignores it and writes what <see cref="RunEnded(SupportOutcome, int, TimeSpan)"/> does.
     /// </summary>
     void RunEnded(SupportOutcome outcome, ElevatedWhy why, int exitCode, TimeSpan took) => RunEnded(outcome, exitCode, took);
 
@@ -105,7 +103,7 @@ public interface ISupportStore : IDisposable
     void Write(byte[] bytes);
 
     /// <summary>
-    /// Keeps every other writer of the same log out until disposed, so a line is added to what the log holds now (sgc-shared#19); null when another
+    /// Keeps every other writer of the same log out until disposed, so a line is added to what the log holds now; null when another
     /// writer kept it for longer than a short wait. A store only one writer ever has needs none.
     /// </summary>
     IDisposable? Guard() => NoGuard.Instance;
@@ -239,7 +237,7 @@ internal static partial class SupportLogFormat
 
     /// <summary>
     /// Which entries start something the cut may drop whole: every run, and every refusal except one refused as busy while a run is open. That
-    /// one was made while another helper's run was under way (sgc-shared#19), is written in the middle of that run and belongs to it, so the cut
+    /// one was made while another helper's run was under way, is written in the middle of that run and belongs to it, so the cut
     /// never leaves the rest of the run at the front without its start. Only a busy refusal can be: a run whose helper was killed has no end,
     /// and the refusals after it (no busy one, since its lock went with it) still each start their own.
     /// </summary>
@@ -296,8 +294,8 @@ internal static partial class SupportLogFormat
 
     private static bool TryMillis(string text, out long ms) => long.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out ms) && ms <= MostMillis;
 
-    // The reason a check refused for is the closed list's own member name. A word that is not one of them (a reason a newer version knows) reads as "unknown"
-    // (ElevatedWhy.None) and is written back as Unknown: the word itself is never kept. Only a run that ended Refused has one, and it always has the field.
+    // The reason is the ElevatedWhy member name. An unknown word (from a newer version) reads as ElevatedWhy.None and is
+    // written back as Unknown; the word itself is never kept. Only a run that ended Refused has the field, and it always does.
     private static string WhyWord(ElevatedWhy why) => why != ElevatedWhy.None && Enum.IsDefined(why) ? why.ToString() : UnknownWhy;
 
     private static bool TryWhy(string? text, SupportOutcome outcome, out ElevatedWhy why)
@@ -323,12 +321,10 @@ internal static partial class SupportLogFormat
 }
 
 /// <summary>
-/// The helper's support log: a short record of what each run did (the operation, each step by name, how long it took, what kind of failure it had,
-/// how it ended, and when the helper refused to run), kept in one small file and cut from the front when it passes
-/// <see cref="SupportLogFormat.MaxBytes"/>. It holds only values of the closed vocabulary (see <see cref="ISupportLog"/>). It never throws; when the
-/// file cannot be written it stops writing for the rest of the run. Each line is added to what the file holds at that moment, under the store's guard,
-/// never to a copy read earlier: a second helper (one refused as busy) can no longer write back an old copy over the running helper's lines
-/// (sgc-shared#19).
+/// The helper's support log: each run's operation, steps, times, failure kinds and ending, plus any refusal to run. Kept in one small
+/// file cut from the front past <see cref="SupportLogFormat.MaxBytes"/>; holds only closed-vocabulary values (see <see cref="ISupportLog"/>).
+/// Never throws; if the file cannot be written, it stops writing for the rest of the run. Each line is added under the store's guard to
+/// the file as it is now, never to an earlier copy, so a second helper refused as busy cannot write an old copy over the running helper's lines.
 /// </summary>
 public sealed class SupportLogFile : ISupportLog, IDisposable
 {
@@ -340,9 +336,8 @@ public sealed class SupportLogFile : ISupportLog, IDisposable
     /// <summary>The most bytes the file keeps: 32 KB.</summary>
     public const int MaxBytes = SupportLogFormat.MaxBytes;
 
-    /// <summary>Opens the log over a store, keeping what it already holds that reads as entries.</summary>
-    /// <param name="store">Where the bytes are kept; disposed with the log.</param>
-    /// <param name="utcNow">The time (UTC); the system clock when left out.</param>
+    /// <summary>Opens the log over <paramref name="store"/> (disposed with the log), keeping what already reads as entries.
+    /// <paramref name="utcNow"/> defaults to the system clock (UTC).</summary>
     public SupportLogFile(ISupportStore store, Func<DateTime>? utcNow = null)
     {
         ArgumentNullException.ThrowIfNull(store);

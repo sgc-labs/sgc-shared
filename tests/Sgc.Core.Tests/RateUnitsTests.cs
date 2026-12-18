@@ -6,9 +6,8 @@ using Sgc.Core;
 namespace Sgc.Core.Tests;
 
 /// <summary>
-/// The Automatic speed unit (sgc-labs/sgc-shared#13): the stepping with readings hovering either side of each boundary,
-/// the figure text at each size and its widest, the spoken units, graph scales and the Units setting changing.
-/// The expected text is en-AU, as in <see cref="FormatsTests"/>.
+/// Tests the Automatic speed unit: stepping either side of each boundary, figure text and widest text,
+/// spoken units, graph scales and Units setting changes. Expected text is en-AU, as in <see cref="FormatsTests"/>.
 /// </summary>
 public sealed class RateUnitsTests : IDisposable
 {

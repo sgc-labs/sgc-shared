@@ -6,7 +6,7 @@ using Xunit;
 namespace Sgc.TestSupport;
 
 /// <summary>
-/// The release gate for issue sgc-labs/Chappaai#146, for the projects of one app (or of the shared library): no built .dll, .exe or .pdb, and no SourceLink map, names the
+/// The release gate, for the projects of one app (or of the shared library): no built .dll, .exe or .pdb, and no SourceLink map, names the
 /// user folder it was built in, and each project's own PDB, .dll and SourceLink map write /_/ for the build folder (Directory.Build.props), so a build
 /// made outside any user folder, as on GitHub, is checked too. Each app's tests name their own projects, so a repository carries only its own part.
 /// </summary>
@@ -19,7 +19,7 @@ public static class OwnBuildOutput
     private const string Configuration = "Release";
 #endif
 
-    // and the framework, from the folder the test runs in (bin\<configuration>\net11.0-windows), so an older framework's build left on disk is never checked instead (#43)
+    // and the framework, from the folder the test runs in (bin\<configuration>\net11.0-windows), so an older framework's build left on disk is never checked instead
     private static readonly string Framework = new DirectoryInfo(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar)).Name;
 
     /// <summary>Without the record, <see cref="MappedBuildFactAttribute"/> would pick the wrong build.</summary>
@@ -45,8 +45,8 @@ public static class OwnBuildOutput
     }
 
     /// <summary>
-    /// Debug keeps real paths so the debugger finds the files. Wherever it was built, the /_/ check must find the app's real paths, or it is not
-    /// reading what a build writes; and built under a user folder, the user-folder check must find that folder in the real output too.
+    /// Debug keeps real paths so the debugger finds the files. The /_/ check must find them, or it is not reading what a build writes;
+    /// when built under a user folder, the user-folder check must find that folder too.
     /// </summary>
     public static void AssertADebugBuildStillNamesItsFolder(string app, params string[] projects)
     {

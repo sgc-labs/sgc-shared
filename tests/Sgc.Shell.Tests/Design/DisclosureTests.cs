@@ -19,10 +19,7 @@ namespace Sgc.Shell.Tests.Design;
 /// </summary>
 public sealed class DisclosureTests
 {
-    /// <summary>
-    /// A window with a "Learn more" and a default button, as a setup notice or a question has; the default button counts its presses. Disposing it closes
-    /// the window, so a test that fails part way does not leave it open.
-    /// </summary>
+    /// <summary>A window with a "Learn more" and a default button that counts presses. Disposing closes the window, so a failed test leaves none open.</summary>
     private sealed class Rig : IDisposable
     {
         public Rig()
@@ -104,7 +101,7 @@ public sealed class DisclosureTests
         Assert.DoesNotContain(tree, p => p.GetAutomationControlType() == AutomationControlType.Text && p.GetName() == "Learn more");   // the header's own text
         Assert.Single(tree, p => p.IsControlElement() && p.GetAutomationControlType() == AutomationControlType.Button && p.GetName() == "Learn more about this");   // one button of that name
         Assert.Single(tree, p => p.GetClassName() == nameof(DisclosureHeader));
-        // the expander around the header is not a second thing to meet: not a control, not a stop, no name and no open and close of its own (issue sgc-labs/PuddleJumper#24)
+        // the expander around the header is not a second thing to meet: not a control, not a stop, no name and no open and close of its own
         AutomationPeer group = Assert.Single(tree, p => p.GetClassName() == nameof(Disclosure));
         Assert.False(group.IsControlElement());
         Assert.False(group.IsContentElement());
@@ -221,8 +218,8 @@ public sealed class DisclosureTests
     });
 
     /// <summary>
-    /// The down halves of a key held long enough for Windows to repeat it: WPF marks each repeat in <see cref="KeyEventArgs.IsRepeat"/>, which a test
-    /// cannot set through the public API, so it is set the way the keyboard device sets it. True when every one was handled.
+    /// Sends repeated key-downs. <see cref="KeyEventArgs.IsRepeat"/> has no public setter, so it is set the way the keyboard device sets it.
+    /// True when every one was handled.
     /// </summary>
     private static bool Repeat(Rig r, Key key, int times)
     {
@@ -273,7 +270,7 @@ public sealed class DisclosureTests
     });
 
     [Fact]
-    public void AStockToggleButtonToldNotToTakeEnterPassesItToTheDefaultButtonSoTheTestAboveCanFail() => Sta.Run(() =>
+    public void AStockToggleButtonPassesEnterToTheDefaultButton() => Sta.Run(() =>
     {
         Window window = new() { Width = 300, Height = 200, ShowInTaskbar = false };
         int pressed = 0;
@@ -297,7 +294,7 @@ public sealed class DisclosureTests
     });
 
     [Fact]
-    public void TheSameKeyOnACheckBoxPressesTheDefaultButtonSoTheTestAboveCanFail() => Sta.Run(() =>
+    public void EnterOnACheckBoxPressesTheDefaultButton() => Sta.Run(() =>
     {
         // the control: a check box in the same place (a stock toggle button handles Enter itself, a check box does not), so the window's default button gets the key. The test above is not vacuous: Press does reach a default button.
         Window window = new() { Width = 300, Height = 200, ShowInTaskbar = false };

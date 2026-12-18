@@ -5,8 +5,8 @@ using Sgc.Setup;
 namespace Sgc.Setup.Tests;
 
 /// <summary>
-/// Windows 10 versions 2004 to 22H2 (builds 19041 to 19045) need the updates from update 5007 on; a setup refuses one without them, by number, not as text
-/// (the bundle's own condition cannot read the update number).
+/// Setup refuses Windows 10 builds 19041 to 19045 (2004 to 22H2) below update 5007, compared as a number.
+/// The bundle's own condition cannot read the update number.
 /// </summary>
 public sealed class WindowsUpdatesTests
 {
