@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 SGC Labs contributors
 using System.IO;
+using Sgc.Core;
 using Sgc.Setup;
 using WixToolset.BootstrapperApplicationApi;
 
@@ -228,6 +229,32 @@ public sealed class SetupFlowTests
         Assert.Equal(Result.Cancel, SetupFlow.FilesInUseAnswer(source, cancelPressed: true));
         Assert.Equal(5, (int)Result.Ignore);   // IDIGNORE, as Burn hands it to Windows Installer
         Assert.Equal(2, (int)Result.Cancel);   // IDCANCEL
+    }
+
+    /// <summary>
+    /// Go on past Restart Manager's message, and Windows then needs a restart: Microsoft Learn says IDIGNORE to that message needs one at the end.
+    /// The run ends with 3010, the last page asks for the restart with only Close, and a passive window stays open on it.
+    /// </summary>
+    [Theory]
+    [InlineData(SetupJob.Update)]
+    [InlineData(SetupJob.Repair)]
+    [InlineData(SetupJob.Remove)]
+    public void GoingOnPastRestartManagersMessageAndThenNeedingARestartEndsWith3010AndSaysSo(SetupJob job)
+    {
+        Assert.Equal(Result.Ignore, SetupFlow.FilesInUseAnswer(FilesInUseType.MsiRm, cancelPressed: false));
+        Assert.Equal(SetupFlow.RestartRequired, SetupFlow.ExitCodeFor(0, restartRequired: true));
+        Assert.False(SetupFlow.PassiveCloses(cancelled: false, 0, restartRequired: true));
+        SetupScreen done = SetupScreens.For(SetupStep.Done, job, SetupRefusal.None, SetupScreensTests.Words, SetupFlow.RestartRequired, restartRequired: true);
+        Assert.Equal(SetupScreens.RestartStatus, done.Status);
+        Assert.Equal(SummaryLevel.Paused, done.Level);
+        Assert.Equal(SetupButton.Close, done.Primary);
+        Assert.Equal(SetupButton.None, done.Secondary);
+
+        // and the run takes Burn's restart into both: the code it ends with and whether a passive window closes
+        string run = File.ReadAllText(Repo.File("src/Sgc.Setup/SetupApplication.cs"));
+        Assert.Contains("bool restart = args.Restart == ApplyRestart.RestartRequired;", run, StringComparison.Ordinal);
+        Assert.Contains("SetupFlow.ExitCodeFor(status, restartRequired)", run, StringComparison.Ordinal);
+        Assert.Contains("SetupFlow.PassiveCloses(cancelled, status, restartRequired)", run, StringComparison.Ordinal);
     }
 
     /// <summary>The run gives Windows Installer exactly that answer, and nothing in the run answers OK or says it closes anything.</summary>
