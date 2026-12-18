@@ -212,9 +212,9 @@ public sealed partial class SetupWindow : Window
     /// <param name="percent">0 to 100.</param>
     public void Progress(int percent) => ABar.Value = Math.Clamp(percent, 0, 100);
 
-    /// <summary>Says which step of the job is running, under the progress bar.</summary>
+    /// <summary>Says which step of the job is running, under the progress bar, ending in an ellipsis as every progress line does.</summary>
     /// <param name="step">The step's words.</param>
-    public void Step(string step) => AStep.Text = step;
+    public void Step(string step) => AStep.Text = ProgressLine.Ongoing(step);
 
     private static void Dress(Button button, SetupButton what, SetupScreen screen, SetupWords words)
     {

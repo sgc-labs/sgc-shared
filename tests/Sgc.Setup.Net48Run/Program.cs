@@ -177,7 +177,7 @@ internal static class Program
                 string? line = null;
                 during48.Invoke(() => line = (Application.Current.Windows.OfType<SetupWindow>().FirstOrDefault()?.FindName("AStep") as TextBlock)?.Text,
                     DispatcherPriority.Background);
-                if (line != SampleSetup.Options.Saving) { saved.Add("step-was:" + line); }
+                if (line != Sgc.Core.ProgressLine.Ongoing(SampleSetup.Options.Saving)) { saved.Add("step-was:" + line); }
             }
             if (first && whileSaving is not null && window is { } ui)
             {

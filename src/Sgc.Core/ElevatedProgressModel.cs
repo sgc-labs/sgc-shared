@@ -18,11 +18,14 @@ namespace Sgc.Core;
 /// </summary>
 public sealed class ElevatedProgressModel
 {
-    /// <summary>Shown when the helper is done. In this window, a line about what is happening now has no full stop; an outcome sentence has one.</summary>
+    /// <summary>Shown until Windows' permission step is answered.</summary>
+    public const string WaitingLine = "Waiting for Windows' approval…";
+
+    /// <summary>Shown when the helper is done. In this window, a line about what is happening now ends in an ellipsis (<see cref="ProgressLine"/>); an outcome sentence ends in a full stop.</summary>
     public const string DoneSentence = "Done.";
 
-    /// <summary>The sentence to show: the current step (no full stop), or the final one (with).</summary>
-    public string Say { get; private set; } = "Waiting for Windows' approval";
+    /// <summary>The sentence to show: the current step (ending in an ellipsis), or the final one (with a full stop).</summary>
+    public string Say { get; private set; } = WaitingLine;
 
     /// <summary>
     /// The most words the window shows of why a run did not finish. A longer reason sits behind a closed "Learn more" (see <see cref="Detail"/>) and a short line is on show in
@@ -35,7 +38,7 @@ public sealed class ElevatedProgressModel
     /// The sentence the window shows: <see cref="Say"/>, or for a reason too long, a line of at most <see cref="MostWordsOnShow"/> words saying whether anything changed
     /// and what to do next (a refusal's own short line, or the consequence plus the next step). An unknown reason gets the consequence alone, which is always true.
     /// </summary>
-    public string OnShow { get; private set; } = "Waiting for Windows' approval";
+    public string OnShow { get; private set; } = WaitingLine;
 
     /// <summary>The whole reason, when it is too long to be on show and <see cref="OnShow"/> is the short line instead; otherwise null.</summary>
     public string? Detail { get; private set; }
@@ -54,8 +57,8 @@ public sealed class ElevatedProgressModel
     {
         ArgumentNullException.ThrowIfNull(progress);
         if (Finished) { return; }
-        Say = progress.Say;
-        OnShow = progress.Say;
+        Say = ProgressLine.Ongoing(progress.Say);
+        OnShow = Say;
         Fraction = Math.Max(Fraction, (progress.Step - 1) / (double)progress.Of);
     }
 

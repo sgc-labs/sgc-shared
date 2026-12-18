@@ -119,6 +119,19 @@ public sealed class SetupWindowTests
         finally { w.MayClose = true; w.Close(); }
     });
 
+    [Fact]
+    public void TheWorkingStepEndsInAnEllipsis() => Sta.Run(() =>
+    {
+        SetupWindow w = Shown(SetupStep.Working, SetupJob.Install, SetupRefusal.None);
+        try
+        {
+            Assert.Equal("Installing files…", w.AStep.Text);
+            w.Step("Removing the old copy...");
+            Assert.Equal("Removing the old copy…", w.AStep.Text);
+        }
+        finally { w.MayClose = true; w.Close(); }
+    });
+
     [Theory]
     [InlineData(SetupJob.Install)]
     [InlineData(SetupJob.Remove)]

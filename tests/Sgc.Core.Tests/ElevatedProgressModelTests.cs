@@ -9,7 +9,7 @@ public sealed class ElevatedProgressModelTests
     public void ItStartsWaitingForApprovalWithAnEmptyBar()
     {
         ElevatedProgressModel m = new();
-        Assert.Equal("Waiting for Windows' approval", m.Say);
+        Assert.Equal("Waiting for Windows' approval…", m.Say);
         Assert.Equal(0, m.Fraction);
         Assert.False(m.Finished);
     }
@@ -114,11 +114,11 @@ public sealed class ElevatedProgressModelTests
     }
 
     [Fact]
-    public void AStepIsOnShowAsItIsAndAnEndedRunIsNotAStep()
+    public void AStepIsOnShowAndAnEndedRunIsNotAStep()
     {
         ElevatedProgressModel m = new();
         m.Step(new ElevatedProgress(1, 2, "Looking for the list of countries"));
-        Assert.Equal(("Looking for the list of countries", null), (m.OnShow, m.Detail));
+        Assert.Equal(("Looking for the list of countries…", null), (m.OnShow, m.Detail));
         m.End(new ElevatedResult(true, null, false));
         Assert.Equal((ElevatedProgressModel.DoneSentence, null), (m.OnShow, m.Detail));
     }
@@ -126,7 +126,7 @@ public sealed class ElevatedProgressModelTests
     [Fact]
     public void ALineSayingWhatIsHappeningHasNoFullStopAndAResultHasOne()
     {
-        // one rule for this window (item 27): what is happening now is a short line with no full stop; what the run came to is a sentence with one
+        // one rule for this window (item 27): what is happening now is a short line ending in an ellipsis, not a full stop; what the run came to is a sentence with one
         Assert.False(new ElevatedProgressModel().Say.EndsWith('.'));
         Assert.EndsWith(".", ElevatedProgressModel.DoneSentence, StringComparison.Ordinal);
         ElevatedProgressModel m = new();
@@ -139,9 +139,9 @@ public sealed class ElevatedProgressModelTests
     {
         ElevatedProgressModel m = new();
         m.Step(new ElevatedProgress(1, 4, "First"));
-        Assert.Equal(("First", 0.0), (m.Say, m.Fraction));
+        Assert.Equal(("First…", 0.0), (m.Say, m.Fraction));
         m.Step(new ElevatedProgress(3, 4, "Third"));
-        Assert.Equal(("Third", 0.5), (m.Say, m.Fraction));
+        Assert.Equal(("Third…", 0.5), (m.Say, m.Fraction));
         m.Step(new ElevatedProgress(4, 4, "Fourth"));
         Assert.Equal(0.75, m.Fraction);   // never full until the helper says done
     }

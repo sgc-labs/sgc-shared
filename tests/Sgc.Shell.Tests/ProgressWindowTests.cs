@@ -15,7 +15,7 @@ public sealed class ProgressWindowTests
     public void ItStartsWaitingForApprovalWithNoCloseButton() => Sta.Run(() =>
     {
         var w = new ProgressWindow();
-        Assert.Equal("Waiting for Windows' approval", w.ASay.Text);
+        Assert.Equal("Waiting for Windows' approval…", w.ASay.Text);
         Assert.Equal(0, w.ABar.Value);
         Assert.Equal(Visibility.Collapsed, w.AClose.Visibility);
         w.Close();
@@ -26,7 +26,7 @@ public sealed class ProgressWindowTests
     {
         var w = new ProgressWindow();
         w.Step(new ElevatedProgress(2, 4, "Setting the speed limit"));
-        Assert.Equal("Setting the speed limit", w.ASay.Text);
+        Assert.Equal("Setting the speed limit…", w.ASay.Text);
         Assert.Equal(0.25, w.ABar.Value);
         Assert.Equal(Visibility.Collapsed, w.AClose.Visibility);
         w.Close();
