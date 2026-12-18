@@ -126,7 +126,10 @@ public partial class ConfirmWindow : Window
             w.AYes.Visibility = Visibility.Collapsed;
             return w;
         }
-        // the fix is the main button, and Enter presses it; Close stays the way out, by Esc as well
+        // the fix is the main button, rightmost as in a question, and Enter presses it; Close stays the way out, by Esc as well
+        Panel row = (Panel)w.AYes.Parent;
+        row.Children.Remove(w.AYes);
+        _ = row.Children.Add(w.AYes);
         w.AYes.SetResourceReference(StyleProperty, "Brand.Style.Button.Primary");
         w.ANo.SetResourceReference(StyleProperty, "Brand.Style.Button.Secondary");
         w.ANo.IsDefault = false;

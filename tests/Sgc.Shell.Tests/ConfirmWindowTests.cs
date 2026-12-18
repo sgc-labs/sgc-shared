@@ -113,6 +113,8 @@ public sealed class ConfirmWindowTests
         Assert.Equal("It was not removed Remove it from Windows' list of apps.", w.Copy.Spoken);
         Looks.ShowOutOfSight(w);
         Assert.Same(w.AYes, Looks.Focused(w));
+        // the blue button is rightmost, as in a question: Close, then the fix
+        Assert.True(w.ANo.TranslatePoint(new Point(0, 0), w).X < w.AYes.TranslatePoint(new Point(0, 0), w).X);
         Click(w.AYes);
         Assert.True(w.Chosen);
         ConfirmWindow escaped = ConfirmWindow.Notice(App, "It was not removed", "Remove it from Windows' list of apps.", "Open installed apps");
