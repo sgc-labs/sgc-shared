@@ -428,7 +428,7 @@ public sealed class SetupApplication : BootstrapperApplication
         }
         if (refusal != SetupRefusal.None)
         {
-            if (unseen) { CloseWindow(); } else { OnWindow(w => w.Present(SetupScreens.For(SetupStep.Refused, _job, refusal, _facts.Words))); }
+            if (unseen) { CloseWindow(); } else { OnWindow(w => w.Present(SetupScreens.For(SetupStep.Refused, _job, refusal, _facts.Words, programThere: refusal == SetupRefusal.NewerInstalled && ProgramThere(ProgramFile)))); }
             return;
         }
         if (unseen) { Begin(); }

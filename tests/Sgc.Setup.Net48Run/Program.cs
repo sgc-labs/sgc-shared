@@ -421,7 +421,7 @@ internal static class Program
             foreach ((SetupStep step, SetupJob job, SetupRefusal refusal) in SampleSetup.Screens)
             {
                 if (refusal == SetupRefusal.RemoveEarlier && facts.Words.RemoveEarlier is null) { continue; }   // only an app with an earlier installer has this screen
-                Shoot(facts, mode, step, job, refusal, folder, "", [1, 1.5], null);
+                Shoot(facts, mode, step, job, refusal, folder, "", [1, 1.5], null, programThere: refusal == SetupRefusal.NewerInstalled);   // a newer version, there to open
                 drawn++;
             }
             // an update or a repair stopped once Windows began changing the PC

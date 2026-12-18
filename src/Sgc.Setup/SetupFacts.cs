@@ -99,7 +99,7 @@ public sealed record SetupWords
     /// </summary>
     public required IReadOnlyDictionary<SetupJob, SetupPage> Blocked { get; init; }
 
-    /// <summary>When a newer version is installed.</summary>
+    /// <summary>When a newer version is installed. A calm page, not a problem; with <see cref="SetupPage.Primary"/> set it opens that version when its program is there.</summary>
     public required SetupPage NewerInstalled { get; init; }
 
     /// <summary>

@@ -283,19 +283,33 @@ public sealed class SetupScreensTests
         Assert.Equal(["failed Update more, code {code}"], Words.Failed[SetupJob.Update].LearnMore);   // the words themselves are not changed
     }
 
-    /// <summary>A refusal no button of the setup can fix (a newer version installed, a Windows older than any the app starts on) says which one and offers only Close.</summary>
+    /// <summary>A Windows older than any the app starts on is a problem no button of the setup can fix: the page says so and offers only Close.</summary>
     [Fact]
-    public void ARefusalWithNoFixSaysWhichOneAndOffersOnlyClose()
+    public void AWindowsTooOldIsAProblemWithOnlyClose()
     {
-        SetupScreen newer = SetupScreens.For(SetupStep.Refused, SetupJob.Install, SetupRefusal.NewerInstalled, Words);
-        SetupScreen old = SetupScreens.For(SetupStep.Refused, SetupJob.Update, SetupRefusal.WindowsTooOld, Words);
-        Assert.Equal("newer", newer.Page.Headline);
+        SetupScreen old = SetupScreens.For(SetupStep.Refused, SetupJob.Update, SetupRefusal.WindowsTooOld, Words, programThere: true);
         Assert.Equal("too old", old.Page.Headline);
-        Assert.All(new[] { newer, old }, s =>
+        Assert.Equal(SummaryLevel.Problem, old.Level);
+        Assert.Equal((SetupButton.Close, SetupButton.None), (old.Primary, old.Secondary));
+    }
+
+    /// <summary>A newer version installed is nothing wrong: the page is calm, opens that version when its program is there, and has only Close when not.</summary>
+    [Fact]
+    public void ANewerVersionInstalledIsCalmAndOpensIt()
+    {
+        SetupScreen there = SetupScreens.For(SetupStep.Refused, SetupJob.Install, SetupRefusal.NewerInstalled, Words, programThere: true);
+        SetupScreen gone = SetupScreens.For(SetupStep.Refused, SetupJob.Update, SetupRefusal.NewerInstalled, Words);
+        SetupScreen noWords = SetupScreens.For(SetupStep.Refused, SetupJob.Install, SetupRefusal.NewerInstalled,
+            Words with { NewerInstalled = Words.NewerInstalled with { Primary = "" } }, programThere: true);
+        Assert.All(new[] { there, gone, noWords }, s =>
         {
-            Assert.Equal(SummaryLevel.Problem, s.Level);
-            Assert.Equal((SetupButton.Close, SetupButton.None), (s.Primary, s.Secondary));
+            Assert.Equal("newer", s.Page.Headline);
+            Assert.Equal(SummaryLevel.Paused, s.Level);
         });
+        Assert.Equal((SetupButton.Open, SetupButton.Close), (there.Primary, there.Secondary));
+        Assert.Equal("newer go", there.Label(SetupButton.Open, Words));
+        Assert.Equal((SetupButton.Close, SetupButton.None), (gone.Primary, gone.Secondary));
+        Assert.Equal((SetupButton.Close, SetupButton.None), (noWords.Primary, noWords.Secondary));
     }
 
     /// <summary>Missing Windows updates are refused with the fix as a button (DESIGN_SYSTEM.md section 11): Windows Update, with Close beside it.</summary>

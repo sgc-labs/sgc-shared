@@ -53,7 +53,8 @@ public sealed class SetupWindowTests
         SetupWindow w = new(Facts);
         // the folder the real setup gives a finished install, update or repair (SetupApplication), so the pictures show the line that says where the app is
         string folder = step == SetupStep.Done && job != SetupJob.Remove ? Facts.InstallFolderIn(@"C:\Program Files\") : "";
-        w.Present(SetupScreens.For(step, job, refusal, Words, 1603, installFolder: folder));
+        // a newer version installed is drawn with its program there, so the page offers to open it as the real setup does
+        w.Present(SetupScreens.For(step, job, refusal, Words, 1603, programThere: refusal == SetupRefusal.NewerInstalled, installFolder: folder));
         if (step == SetupStep.Working) { w.Progress(40); w.Step(Words.Working[job].Line); }
         Looks.ShowOutOfSight(w);
         Looks.Settle(w);

@@ -178,7 +178,7 @@ public static class SetupScreens
     /// <param name="refusal">Why it will not run, for <see cref="SetupStep.Refused"/>.</param>
     /// <param name="errorCode">The error's number, for <see cref="SetupStep.Failed"/>.</param>
     /// <param name="begun">Whether a package began to run before the run was cancelled or failed. An update's or repair's installer may then have closed the app, so their pages are <see cref="SetupWords.CancelledMidJob"/> and <see cref="SetupWords.FailedMidJob"/>.</param>
-    /// <param name="programThere">Whether the app's program is there to open, for those pages and a stopped or failed removal's. If so they offer Open as primary with Close beside it; if not, a removal's page has only Close and <see cref="SetupWords.RemoveStoppedWithoutApp"/> replaces its line, which asks for the app to be opened.</param>
+    /// <param name="programThere">Whether the app's program is there to open, for those pages, a stopped or failed removal's and the page that says a newer version is installed. If so they offer Open as primary with Close beside it; if not, a removal's page has only Close and <see cref="SetupWords.RemoveStoppedWithoutApp"/> replaces its line, which asks for the app to be opened.</param>
     /// <param name="installFolder">The app's folder, said first among the facts on the <see cref="SetupStep.Done"/> page after an install, update or repair, in <see cref="SetupWords.InstalledIn"/>. Empty says nothing; a removal never says it.</param>
     /// <param name="restartRequired">Whether Windows must restart the PC to finish a <see cref="SetupStep.Done"/> job. The page is then <see cref="SetupWords.RestartNeeded"/> at the waiting level with only Close, since some of the app's files change only on restart.</param>
     public static SetupScreen For(SetupStep step, SetupJob job, SetupRefusal refusal, SetupWords words, int errorCode = 0, bool begun = false, bool programThere = false,
@@ -237,9 +237,17 @@ public static class SetupScreens
             // the same for missing updates: Windows Update, with Close beside it
             SetupStep.Refused when refusal == SetupRefusal.WindowsUpdates => new(step, job, SummaryLevel.Problem, WindowsUpdatesPage(words), false, SetupButton.OpenWindowsUpdate,
                 SetupButton.Close, SetupButton.None, RefusedStatus),
-            _ => new(step, job, SummaryLevel.Problem, refusal == SetupRefusal.WindowsTooOld ? words.WindowsTooOld : words.NewerInstalled, false, SetupButton.Close,
-                SetupButton.None, SetupButton.None, RefusedStatus),
+            // a newer version is nothing wrong: the page is calm, and opens that version when the words give the button and its program is there
+            SetupStep.Refused when refusal == SetupRefusal.NewerInstalled => NewerInstalledScreen(job, words, programThere),
+            _ => new(step, job, SummaryLevel.Problem, words.WindowsTooOld, false, SetupButton.Close, SetupButton.None, SetupButton.None, RefusedStatus),
         };
+    }
+
+    private static SetupScreen NewerInstalledScreen(SetupJob job, SetupWords words, bool programThere)
+    {
+        bool open = programThere && words.NewerInstalled.Primary.Length > 0;
+        return new(SetupStep.Refused, job, SummaryLevel.Paused, words.NewerInstalled, false, open ? SetupButton.Open : SetupButton.Close,
+            open ? SetupButton.Close : SetupButton.None, SetupButton.None, RefusedStatus);
     }
 
     /// <summary>
