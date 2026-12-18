@@ -178,6 +178,19 @@ public sealed class ElevatedReasonsTests
         Assert.Equal(string.Empty, ElevatedReasons.NameOf((ElevatedWhy)999));
     }
 
+    [Fact]
+    public void TheSharedFolderSentenceAsksForHelpAndDeletesNothing()
+    {
+        Assert.Equal("The SGC Labs folder that Sample App keeps its files in can be changed by other people or programs on this PC, so nothing was changed. Ask whoever looks after this PC to check it.",
+            ElevatedReasons.Say(ElevatedWhy.SharedFolderBlocks));
+        Assert.Equal("Nothing was changed. Ask whoever looks after this PC to check the SGC Labs folder.", ElevatedReasons.OnShow(ElevatedWhy.SharedFolderBlocks));
+        foreach (string text in new[] { ElevatedReasons.Say(ElevatedWhy.SharedFolderBlocks), ElevatedReasons.OnShow(ElevatedWhy.SharedFolderBlocks) })
+        {
+            Assert.DoesNotContain("ProgramData", text, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("delete", text, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("")]
