@@ -64,8 +64,9 @@
                         <StackPanel x:Name="AParagraphs" />
                     </d:Disclosure>
                     <!-- before a first install only (SetupOptions): what may be turned off or added, closed until the person opens it. The tick boxes stand
-                         together in the middle of the page, lined up on their left, with the privacy policy under them -->
-                    <d:Disclosure x:Name="AOptions" Style="{DynamicResource Brand.Style.Disclosure}" Margin="0,8,0,0" HorizontalContentAlignment="Center" Visibility="Collapsed">
+                         together in the middle of the page, lined up on their left, with the privacy policy under them. 16 from Learn more, as Learn
+                         more is from what is above it: the two links fill their 32 px height once the text is large, and 8 then read as one block -->
+                    <d:Disclosure x:Name="AOptions" Style="{DynamicResource Brand.Style.Disclosure}" Margin="0,16,0,0" HorizontalContentAlignment="Center" Visibility="Collapsed">
                         <StackPanel HorizontalAlignment="Center">
                             <StackPanel x:Name="ATicks" />
                             <Button x:Name="APrivacy" Style="{DynamicResource Brand.Style.Button.Link}" Visibility="Collapsed" />

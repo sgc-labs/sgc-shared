@@ -559,6 +559,24 @@ public sealed class SetupChoiceTests : IDisposable
 
     private const double RingReach = 4;   // Brand.Style.FocusVisual's margin
 
+    // Learn more and Options stay two links at every text size: at 225% each fills its 32 px height, so the gap between them is all that parts them
+    [Theory]
+    [InlineData(100)]
+    [InlineData(225)]
+    public void LearnMoreAndOptionsStandApartAtEveryTextSize(int size) => Sta.Run(() =>
+    {
+        using IDisposable motion = MotionPreference.Force(still: true);
+        using IDisposable text = TextScale.Force(size);
+        SetupWindow w = Shown(SampleSetup.OptionsFacts, SetupStep.Ready, SetupJob.Install, SetupRefusal.None, [true, true]);
+        try
+        {
+            Assert.True(w.AMore.IsVisible && w.AOptions.IsVisible);
+            double gap = On(w, w.AOptions).Top - On(w, w.AMore).Bottom;
+            Assert.True(gap >= 16 - 0.5, $"at {size}%: Learn more and Options are {gap} apart");   // Brand.Space.4, as Learn more is from what is above it
+        }
+        finally { Close(w); }
+    });
+
     // a box that is ticked is found ticked, not seen ticking itself (section 9.2)
     [Fact]
     public void ABoxThatIsTickedIsDrawnSoAndIsNotSeenFillingThere() => Sta.Run(() =>
