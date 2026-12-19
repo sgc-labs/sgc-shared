@@ -14,6 +14,8 @@ Loads in Windows PowerShell 5.1 and PowerShell 7.
   agy's --settings, which is never saved.
 - Output is read as UTF-8 (agy is a Go program), stdout first, then stderr, and every copy of the key is replaced before
   anything is returned; KeyInOutput says whether there was one.
+- agy and every process it starts run in a Windows job object that ends them all when agy is done, at a time limit
+  (TimedOut), when the call is stopped (Ctrl+C), and when this PowerShell itself ends (its window closed).
 - Test-AgyKeyModeSafe says why agy may not be given the key (not read-only and on its own, or its settings allow more than
   reading files), Find-AgyKeyCopy finds the files written during a run that hold the key, Get-AgySignIn reads from agy's log
   how it signed in, Get-AgyModelId reads `agy models`.
@@ -70,6 +72,70 @@ public static class SgcAgyCredential
 '@
 }
 
+# A Windows job object for agy and every process it starts (learn.microsoft.com/windows/win32/procthread/job-objects): with
+# JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, closing its last handle ends them all, also when this PowerShell ends without running
+# its finally blocks (its window closed). The handle is not inheritable, so agy never holds it. Nested jobs (Windows 8 and later)
+# let it work when this PowerShell is itself in a job.
+if (-not ('SgcAgyJob' -as [type])) {
+    Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class SgcAgyJob
+{
+    [StructLayout(LayoutKind.Sequential)]
+    struct BASIC_LIMIT
+    {
+        public long PerProcessUserTimeLimit; public long PerJobUserTimeLimit; public uint LimitFlags;
+        public UIntPtr MinimumWorkingSetSize; public UIntPtr MaximumWorkingSetSize; public uint ActiveProcessLimit;
+        public UIntPtr Affinity; public uint PriorityClass; public uint SchedulingClass;
+    }
+    [StructLayout(LayoutKind.Sequential)]
+    struct IO_COUNTERS { public ulong R, W, O, RB, WB, OB; }
+    [StructLayout(LayoutKind.Sequential)]
+    struct EXTENDED_LIMIT
+    {
+        public BASIC_LIMIT Basic; public IO_COUNTERS Io; public UIntPtr ProcessMemoryLimit; public UIntPtr JobMemoryLimit;
+        public UIntPtr PeakProcessMemoryUsed; public UIntPtr PeakJobMemoryUsed;
+    }
+    const int JobObjectExtendedLimitInformation = 9;
+    const uint JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x2000;
+    [DllImport("kernel32.dll", EntryPoint = "CreateJobObjectW", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern IntPtr CreateJobObject(IntPtr attributes, string name);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool SetInformationJobObject(IntPtr job, int infoClass, ref EXTENDED_LIMIT info, uint length);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool TerminateJobObject(IntPtr job, uint exitCode);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool CloseHandle(IntPtr handle);
+
+    // a job that ends every process in it when its last handle closes, or IntPtr.Zero when one cannot be made
+    public static IntPtr Create()
+    {
+        IntPtr job = CreateJobObject(IntPtr.Zero, null);
+        if (job == IntPtr.Zero) return IntPtr.Zero;
+        EXTENDED_LIMIT info = new EXTENDED_LIMIT();
+        info.Basic.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        if (!SetInformationJobObject(job, JobObjectExtendedLimitInformation, ref info, (uint)Marshal.SizeOf(typeof(EXTENDED_LIMIT))))
+        {
+            CloseHandle(job);
+            return IntPtr.Zero;
+        }
+        return job;
+    }
+    public static bool Assign(IntPtr job, IntPtr process) { return job != IntPtr.Zero && AssignProcessToJobObject(job, process); }
+    // ends every process in the job and closes it
+    public static void End(IntPtr job)
+    {
+        if (job == IntPtr.Zero) return;
+        TerminateJobObject(job, 1);
+        CloseHandle(job);
+    }
+}
+'@
+}
+
 # The Gemini API key stored under this target in Windows Credential Manager (a generic credential of this user), or $null.
 function Get-AgyApiKey {
     [CmdletBinding()]
@@ -95,15 +161,31 @@ function ConvertTo-AgyCommandLineArgument([string]$Value) {
     $sb.ToString()
 }
 
-# Starts agy (an .exe, or a .ps1 stand-in run by this same PowerShell) in a folder and waits for it. Returns the output lines,
-# with every copy of the key replaced, and the exit code.
+# Ends agy and every process it started: the job when there is one, otherwise the tree from agy down (Process.Kill(true) in
+# PowerShell 7, taskkill /T /F in Windows PowerShell 5.1, whose .NET Framework has no tree kill).
+function Stop-AgyProcessTree([Diagnostics.Process]$Process, [IntPtr]$Job, [bool]$InJob) {
+    [SgcAgyJob]::End($Job)
+    try {
+        if ($InJob -and $Process.WaitForExit(5000)) { return }
+        if ($Process.HasExited) { return }
+        if ($Process.GetType().GetMethod('Kill', [type[]]@([bool]))) { $Process.Kill($true) }
+        else { & (Join-Path ([Environment]::GetFolderPath('System')) 'taskkill.exe') /T /F /PID $Process.Id 2>&1 | Out-Null }
+        [void]$Process.WaitForExit(5000)
+    } catch { }   # never started, or already gone
+}
+
+# Starts agy (an .exe, or a .ps1 stand-in run by this same PowerShell) in a folder and waits for it, at most TimeoutSeconds.
+# Returns the output lines, with every copy of the key replaced, the exit code, and whether it was stopped at the time limit.
+# agy and every process it starts are in a job of their own: when agy ends, runs out of time, or this call is stopped
+# (Ctrl+C, which PowerShell acts on between statements, so the wait is in short steps), whatever is left of them is ended.
 function Invoke-AgyProcess {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][string]$FilePath,
         [string[]]$ArgumentList = @(),
         [Parameter(Mandatory)][string]$WorkingDirectory,
-        [string]$ApiKey
+        [string]$ApiKey,
+        [ValidateRange(1, 86400)][int]$TimeoutSeconds = 3600
     )
     $file = $FilePath
     $all = @($ArgumentList)
@@ -136,20 +218,33 @@ function Invoke-AgyProcess {
 
     $p = New-Object Diagnostics.Process
     $p.StartInfo = $psi
+    $job = [SgcAgyJob]::Create()
+    $inJob = $false; $ended = $false; $timedOut = $false
     try {
         [void]$p.Start()
+        $inJob = [SgcAgyJob]::Assign($job, $p.Handle)
         $stdout = $p.StandardOutput.ReadToEndAsync()
         $stderr = $p.StandardError.ReadToEndAsync()
-        $p.WaitForExit()
-        $text = $stdout.Result.TrimEnd() + "`n" + $stderr.Result.TrimEnd()
+        $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
+        while (-not $p.WaitForExit(250)) { if ([DateTime]::UtcNow -ge $deadline) { $timedOut = $true; break } }
+        # whatever agy left running (or agy itself, out of time) ends before its output is read: nothing holds the pipes then
+        Stop-AgyProcessTree $p $job $inJob
+        $ended = $true
+        $text = ''
+        foreach ($t in $stdout, $stderr) {
+            try { if ($t.Wait(10000)) { $text += $t.Result.TrimEnd() + "`n" } } catch { }
+        }
         $keyInOutput = $false
         if ($ApiKey) { $keyInOutput = $text.Contains($ApiKey); $text = $text.Replace($ApiKey, '[the API key, removed]') }
         [pscustomobject]@{
             Output      = @($text.Trim() -split '\r?\n')
-            ExitCode    = $p.ExitCode
+            ExitCode    = $(if ($timedOut) { -1 } else { $p.ExitCode })
             KeyInOutput = $keyInOutput
+            TimedOut    = $timedOut
         }
     } finally {
+        # stopped part-way (Ctrl+C, an error): agy and all it started end here
+        if (-not $ended) { Stop-AgyProcessTree $p $job $inJob }
         if ($ApiKey) { [void]$envBlock.Remove('GEMINI_API_KEY') }
         $p.Dispose()
     }
@@ -189,8 +284,9 @@ function Test-AgyKeyModeSafe {
     }
 }
 
-# Every file under the given folders (or the given files) written since a time that holds the key, as UTF-8 or UTF-16 text:
-# its full path, or its path and "(could not be read)" when it cannot be opened; never the text around the key.
+# Every file under the given folders (or the given files) written since a time that holds the key, as UTF-8 or UTF-16 text,
+# as Path (its full path) and Result 'key'; and every file written since then, or folder, that could not be opened, so was
+# not checked, as Result 'unreadable'. Never the text around the key.
 function Find-AgyKeyCopy {
     [CmdletBinding()]
     param(
@@ -203,17 +299,20 @@ function Find-AgyKeyCopy {
     $sinceUtc = $Since.ToUniversalTime()
     foreach ($root in $Path) {
         if (-not $root -or -not (Test-Path -LiteralPath $root)) { continue }
+        $listErrors = @()
         if (Test-Path -LiteralPath $root -PathType Leaf) { $files = @(Get-Item -LiteralPath $root -Force) }
-        else { $files = @(Get-ChildItem -LiteralPath $root -Recurse -File -Force -ErrorAction SilentlyContinue) }
+        else { $files = @(Get-ChildItem -LiteralPath $root -Recurse -File -Force -ErrorAction SilentlyContinue -ErrorVariable listErrors) }
+        # a folder that could not be listed: what is in it was not checked
+        foreach ($e in @($listErrors)) { [pscustomobject]@{ Path = [string]$e.TargetObject; Result = 'unreadable' } }
         foreach ($f in $files) {
             if ($f.LastWriteTimeUtc -lt $sinceUtc) { continue }
             $bytes = $null
             try {
                 $fs = New-Object IO.FileStream($f.FullName, [IO.FileMode]::Open, [IO.FileAccess]::Read, ([IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete))
                 try { $ms = New-Object IO.MemoryStream; $fs.CopyTo($ms); $bytes = $ms.ToArray() } finally { $fs.Dispose() }
-            } catch { "$($f.FullName) (could not be read)"; continue }
+            } catch { [pscustomobject]@{ Path = $f.FullName; Result = 'unreadable' }; continue }
             $text = $latin.GetString($bytes)
-            foreach ($n in $needles) { if ($text.IndexOf($n, [StringComparison]::Ordinal) -ge 0) { $f.FullName; break } }
+            foreach ($n in $needles) { if ($text.IndexOf($n, [StringComparison]::Ordinal) -ge 0) { [pscustomobject]@{ Path = $f.FullName; Result = 'key' }; break } }
         }
     }
 }
