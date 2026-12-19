@@ -78,6 +78,13 @@
         <Setter Property="shell:TextScale.LineHeight" Value="{StaticResource Brand.Line.Secondary}" />
         <Setter Property="Foreground" Value="{DynamicResource Brand.TextSecondary}" />
     </Style>
+    <!-- what is wrong with a number box, said directly under it, after a d:StateMark at its problem level; the box has d:InputError.HasError -->
+    <Style x:Key="Brand.Style.Text.FieldError" TargetType="TextBlock" BasedOn="{StaticResource Brand.Style.Text.Body}">
+        <Setter Property="shell:TextScale.FontSize" Value="{StaticResource Brand.Size.Secondary}" />
+        <Setter Property="shell:TextScale.LineHeight" Value="{StaticResource Brand.Line.Secondary}" />
+        <Setter Property="Foreground" Value="{DynamicResource Brand.DangerText}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
     <Style x:Key="Brand.Style.Text.Caption" TargetType="TextBlock" BasedOn="{StaticResource Brand.Style.Text.Body}">
         <Setter Property="shell:TextScale.FontSize" Value="{StaticResource Brand.Size.Caption}" />
         <Setter Property="shell:TextScale.LineHeight" Value="{StaticResource Brand.Line.Caption}" />
@@ -720,12 +727,17 @@
                     <Grid>
                         <Border x:Name="ABox" Background="{DynamicResource Brand.Card}" BorderBrush="{DynamicResource Brand.BorderControl}" BorderThickness="1"
                                 CornerRadius="{StaticResource Brand.Radius.Control}" />
+                        <!-- a box that holds what cannot be used: a heavier edge in the danger colour (d:InputError.HasError); the focus ring is drawn over it -->
+                        <Border x:Name="AError" BorderBrush="{DynamicResource Brand.DangerText}" BorderThickness="2" CornerRadius="{StaticResource Brand.Radius.Control}" Visibility="Collapsed" />
                         <Border x:Name="AFocus" BorderBrush="{DynamicResource Brand.Focus}" BorderThickness="2" CornerRadius="{StaticResource Brand.Radius.Control}" Visibility="Collapsed" />
                         <!-- No margin here: WPF hands the box's Padding to this ScrollViewer, whose template puts it round the text -->
                         <ScrollViewer x:Name="PART_ContentHost" Focusable="False" VerticalAlignment="Center"
                                       HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden" />
                     </Grid>
                     <ControlTemplate.Triggers>
+                        <Trigger Property="d:InputError.HasError" Value="True">
+                            <Setter TargetName="AError" Property="Visibility" Value="Visible" />
+                        </Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True">
                             <Setter TargetName="AFocus" Property="Visibility" Value="Visible" />
                         </Trigger>
