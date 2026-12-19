@@ -7,7 +7,8 @@ Loads in Windows PowerShell 5.1 and PowerShell 7.
 - Get-AgyApiKey reads a generic credential from Windows Credential Manager (CredReadW, CRED_TYPE_GENERIC, freed with CredFree).
   The credential's blob is the key as UTF-16 text, as cmdkey and the Credential Manager window store a generic password.
 - Invoke-AgyProcess starts agy with UseShellExecute off and its own copy of this process's environment: with -ApiKey it adds
-  GEMINI_API_KEY to that copy, without it removes GEMINI_API_KEY from it. This process's own environment, the user's and the
+  GEMINI_API_KEY to that copy (and removes the other sign-in routes and folder moves agy reads, $AgyOtherAuthAndHome),
+  without it removes GEMINI_API_KEY from it. This process's own environment, the user's and the
   machine's are never changed, and the key is never on the command line. agy reads the key only from that variable, and only
   when its settings say modelProvider "gemini" (antigravity.google/docs/cli/install); the runner sets that per run with
   agy's --settings, which is never saved.
@@ -17,6 +18,8 @@ Loads in Windows PowerShell 5.1 and PowerShell 7.
   Find-AgyKeyCopy finds the files written during a run that hold the key, Get-AgyModelId reads `agy models`.
 #>
 Set-StrictMode -Version 3
+# the environment variables a key run leaves out of agy's environment: other ways to sign in, and moves of agy's own folder
+$AgyOtherAuthAndHome = @('GOOGLE_API_KEY', 'AGY_ADC_AUTH', 'GOOGLE_APPLICATION_CREDENTIALS', 'GEMINI_HOME', 'ANTIGRAVITY_APP_DATA_DIR')
 
 if (-not ('SgcAgyCredential' -as [type])) {
     Add-Type -TypeDefinition @'
@@ -122,7 +125,12 @@ function Invoke-AgyProcess {
     # (assigned inside the if, not from it: the output of an if would be enumerated into an array of its entries)
     if ($psi.PSObject.Properties.Name -contains 'Environment') { $envBlock = $psi.Environment } else { $envBlock = $psi.EnvironmentVariables }
     [void]$envBlock.Remove('GEMINI_API_KEY')
-    if ($ApiKey) { $envBlock['GEMINI_API_KEY'] = $ApiKey }
+    if ($ApiKey) {
+        # with the key, no other way to sign in, and agy's folder where the runner searches it afterwards (~\.gemini)
+        # (the names are those in agy 1.6.1's program file)
+        foreach ($n in $AgyOtherAuthAndHome) { [void]$envBlock.Remove($n) }
+        $envBlock['GEMINI_API_KEY'] = $ApiKey
+    }
 
     $p = New-Object Diagnostics.Process
     $p.StartInfo = $psi

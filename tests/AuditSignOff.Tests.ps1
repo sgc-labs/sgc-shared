@@ -593,8 +593,22 @@ Describe 'AgyKey.psm1 in Windows PowerShell 5.1' {
         [IO.File]::ReadAllText($envLog) | Should BeExactly "KEY<(none)>`nARG<-p>`nARG<hello>`n"
         $r.KeyInOutput | Should Be $false
     }
+    It 'with the key, leaves agy no other way to sign in and no other folder; without it, changes nothing else' {
+        $names = @('GOOGLE_API_KEY', 'AGY_ADC_AUTH', 'GOOGLE_APPLICATION_CREDENTIALS', 'GEMINI_HOME', 'ANTIGRAVITY_APP_DATA_DIR')
+        $probe = Join-Path $TestDir 'env-probe.ps1'
+        [IO.File]::WriteAllText($probe, ('foreach ($n in ''' + ($names -join ''',''') + ''') { "$n=" + [bool][Environment]::GetEnvironmentVariable($n) }'))
+        $saved = @{}; foreach ($n in $names) { $saved[$n] = [Environment]::GetEnvironmentVariable($n); [Environment]::SetEnvironmentVariable($n, 'a-made-up-value') }
+        try {
+            $with = Invoke-AgyProcess -FilePath $probe -WorkingDirectory $TestDir -ApiKey $FakeKey
+            $without = Invoke-AgyProcess -FilePath $probe -WorkingDirectory $TestDir
+            $parent = @($names | ForEach-Object { [Environment]::GetEnvironmentVariable($_) })
+        } finally { foreach ($n in $names) { [Environment]::SetEnvironmentVariable($n, $saved[$n]) } }
+        ($with.Output | Where-Object { $_ }) -join ',' | Should BeExactly (($names | ForEach-Object { "$_=False" }) -join ',')
+        ($without.Output | Where-Object { $_ }) -join ',' | Should BeExactly (($names | ForEach-Object { "$_=True" }) -join ',')
+        ($parent | Sort-Object -Unique) | Should BeExactly 'a-made-up-value'
+    }
 
-    $readOnly = @('--mode', 'plan', '--print-timeout', '60s', '--no-server', '--settings', 'C:\s.json', '--model', 'm', '-p', 'the prompt')
+    $readOnly =@('--mode', 'plan', '--print-timeout', '60s', '--no-server', '--settings', 'C:\s.json', '--model', 'm', '-p', 'the prompt')
     $guardSettings = Join-Path $TestDir 'agy-settings.json'
     It 'lets agy have the key only read-only: <What>' -TestCases @(
         @{ What = 'plan mode and settings that allow reading files'; ArgList = $readOnly; Settings = '{"permissions":{"allow":["read_file(/a)"],"deny":["run_command(*)"]}}'; Says = '' }
