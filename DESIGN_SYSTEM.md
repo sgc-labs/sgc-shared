@@ -153,7 +153,7 @@ Every control: an accessible name, help text where its label is not enough, a vi
 
 - **Icon:** the app's tray mark (pixel map for the size and taskbar colour), with the health badge in the bottom-right corner, drawn by the shared `TrayIconPainter`. The badge shows the state's shape. Rebuilt when the taskbar's light or dark setting changes.
 - **Tooltip:** `"<App name> - <state headline>"`, no full stop, no ellipsis.
-- **Menu:** `Brand.Style.ContextMenu`. Order: Open <App>; the one action the state offers (Start, Pause, Continue…); Settings; About <App>; separator; Close <App>. Sentence case, no icons in items, no submenus, nothing that cannot be done from the window too.
+- **Menu:** `Brand.Style.ContextMenu`. Order: Open <App>; the one action the state offers (Start, Pause, Continue…); Settings; About <App>; separator; Close <App>, or Close <App> (<what> stays on) while something carries on without the app ("Close Puddle Jumper (sharing stays on)"). Sentence case, no icons in items, no submenus, nothing that cannot be done from the window too.
 - **Notifications:** only for a change a person must act on or would otherwise miss (the app staying in the tray when its window closes); one sentence; never for routine success.
 
 ## 9. Motion
