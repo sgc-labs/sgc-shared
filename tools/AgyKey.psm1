@@ -12,7 +12,9 @@ Loads in Windows PowerShell 5.1 and PowerShell 7.
   when its settings say modelProvider "gemini" (antigravity.google/docs/cli/install); the runner sets that per run with
   agy's --settings, which is never saved.
 - Output is read as UTF-8 (agy is a Go program), stdout first, then stderr, and every copy of the key is replaced before
-  anything is returned.
+  anything is returned; KeyInOutput says whether there was one.
+- Test-AgyKeyModeSafe says why agy may not be given the key (not read-only, or its settings allow more than reading files),
+  Find-AgyKeyCopy finds the files written during a run that hold the key, Get-AgyModelId reads `agy models`.
 #>
 Set-StrictMode -Version 3
 
@@ -130,10 +132,12 @@ function Invoke-AgyProcess {
         $stderr = $p.StandardError.ReadToEndAsync()
         $p.WaitForExit()
         $text = $stdout.Result.TrimEnd() + "`n" + $stderr.Result.TrimEnd()
-        if ($ApiKey) { $text = $text.Replace($ApiKey, '[the API key, removed]') }
+        $keyInOutput = $false
+        if ($ApiKey) { $keyInOutput = $text.Contains($ApiKey); $text = $text.Replace($ApiKey, '[the API key, removed]') }
         [pscustomobject]@{
-            Output   = @($text.Trim() -split '\r?\n')
-            ExitCode = $p.ExitCode
+            Output      = @($text.Trim() -split '\r?\n')
+            ExitCode    = $p.ExitCode
+            KeyInOutput = $keyInOutput
         }
     } finally {
         if ($ApiKey) { [void]$envBlock.Remove('GEMINI_API_KEY') }
@@ -141,4 +145,68 @@ function Invoke-AgyProcess {
     }
 }
 
-Export-ModuleMember -Function Get-AgyApiKey, ConvertTo-AgyCommandLineArgument, Invoke-AgyProcess
+# Why agy may not be given the key with these arguments and this settings.json, one line each; nothing when it may. With the
+# key, agy runs only read-only: --mode plan, once, and no --dangerously-skip-permissions; and its settings.json allows no tool
+# but reading files (a community report against agy 1.1.12 has the agent list its environment, key included, into its transcript).
+function Test-AgyKeyModeSafe {
+    [CmdletBinding()]
+    param([string[]]$ArgumentList = @(), [string]$SettingsPath)
+    $modes = @()
+    for ($i = 0; $i -lt $ArgumentList.Count; $i++) {
+        $a = $ArgumentList[$i]
+        if ($a -eq '-p' -or $a -eq '--print' -or $a -eq '--prompt') { $i++; continue }   # the prompt is text, not a switch
+        if ($a -eq '--mode') { $modes += $(if ($i + 1 -lt $ArgumentList.Count) { $ArgumentList[$i + 1] } else { '' }); $i++ }
+        elseif ($a -like '--mode=*') { $modes += $a.Substring(7) }
+        elseif ($a -like '--dangerously-skip-permissions*') { 'agy would approve its own tool use (--dangerously-skip-permissions)' }
+    }
+    if ($modes.Count -ne 1 -or $modes[0] -ne 'plan') { 'agy would not run in read-only plan mode (--mode plan, once)' }
+    if ($SettingsPath -and (Test-Path -LiteralPath $SettingsPath)) {
+        $s = $null
+        try { $s = [IO.File]::ReadAllText($SettingsPath) | ConvertFrom-Json } catch { "agy's settings.json could not be read ($SettingsPath)" }
+        if ($s -and $s.PSObject.Properties.Name -contains 'permissions' -and $null -ne $s.permissions) {
+            foreach ($prop in $s.permissions.PSObject.Properties) {
+                if ($prop.Name -eq 'deny') { continue }
+                if ($prop.Name -ne 'allow') { "agy's settings.json has a permission setting this runner does not know (permissions.$($prop.Name))"; continue }
+                foreach ($rule in @($prop.Value)) {
+                    if ([string]$rule -notmatch '^read_file\(') { "agy's settings.json allows a tool other than reading files ($rule)" }
+                }
+            }
+        }
+    }
+}
+
+# Every file under the given folders (or the given files) written since a time that holds the key, as UTF-8 or UTF-16 text:
+# its full path, or its path and "(could not be read)" when it cannot be opened; never the text around the key.
+function Find-AgyKeyCopy {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$ApiKey,
+        [string[]]$Path = @(),
+        [datetime]$Since = [datetime]::MinValue
+    )
+    $latin = [Text.Encoding]::GetEncoding(28591)   # one character per byte, so a byte search is a text search
+    $needles = @($latin.GetString([Text.Encoding]::UTF8.GetBytes($ApiKey)), $latin.GetString([Text.Encoding]::Unicode.GetBytes($ApiKey)))
+    $sinceUtc = $Since.ToUniversalTime()
+    foreach ($root in $Path) {
+        if (-not $root -or -not (Test-Path -LiteralPath $root)) { continue }
+        if (Test-Path -LiteralPath $root -PathType Leaf) { $files = @(Get-Item -LiteralPath $root -Force) }
+        else { $files = @(Get-ChildItem -LiteralPath $root -Recurse -File -Force -ErrorAction SilentlyContinue) }
+        foreach ($f in $files) {
+            if ($f.LastWriteTimeUtc -lt $sinceUtc) { continue }
+            $bytes = $null
+            try {
+                $fs = New-Object IO.FileStream($f.FullName, [IO.FileMode]::Open, [IO.FileAccess]::Read, ([IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete))
+                try { $ms = New-Object IO.MemoryStream; $fs.CopyTo($ms); $bytes = $ms.ToArray() } finally { $fs.Dispose() }
+            } catch { "$($f.FullName) (could not be read)"; continue }
+            $text = $latin.GetString($bytes)
+            foreach ($n in $needles) { if ($text.IndexOf($n, [StringComparison]::Ordinal) -ge 0) { $f.FullName; break } }
+        }
+    }
+}
+
+# The model ids `agy models` lists (the first column of each line).
+function Get-AgyModelId([string[]]$Output) {
+    foreach ($line in $Output) { if ($line -match '^([A-Za-z0-9][A-Za-z0-9._-]*)\t') { $Matches[1] } }
+}
+
+Export-ModuleMember -Function Get-AgyApiKey, ConvertTo-AgyCommandLineArgument, Invoke-AgyProcess, Test-AgyKeyModeSafe, Find-AgyKeyCopy, Get-AgyModelId

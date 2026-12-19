@@ -397,16 +397,38 @@ $RunDir = Join-Path $TestDir 'runner'
 $RunRepo = Join-Path $RunDir 'App'
 $AgyLog = Join-Path $RunDir 'agy.log'
 $AgyEnvLog = Join-Path $RunDir 'agy-env.log'
+$AgyModelsLog = Join-Path $RunDir 'agy-models.log'
+$AgyHomeDir = Join-Path $RunDir 'agy-home'
 function New-RunRepo {
     Remove-Item -LiteralPath $RunDir -Recurse -Force -ErrorAction SilentlyContinue
-    New-Item -ItemType Directory -Force -Path (Join-Path $RunDir 'bin'), $RunRepo | Out-Null
+    New-Item -ItemType Directory -Force -Path (Join-Path $RunDir 'bin'), $RunRepo, (Join-Path $AgyHomeDir 'antigravity-cli') | Out-Null
+    # a stand-in for agy's own folder, with a settings.json like this PC's: reading files in one folder allowed, nothing more
+    [IO.File]::WriteAllText((Join-Path $AgyHomeDir 'antigravity-cli\settings.json'), '{"permissions":{"allow":["read_file(/Users/someone/agy-scratch)"]},"trustedWorkspaces":[]}')
+    # the stand-in for agy: `models` lists two models and notes the key and the settings file it was given; a run notes the
+    # files it sees, the key and its arguments. SGC_TEST_AGY_LEAK makes it put the key somewhere it must never be.
     [IO.File]::WriteAllText((Join-Path $RunDir 'bin\agy.ps1'), @'
 if ($args -contains '--version') { 'stand-in'; exit 0 }
-[IO.File]::WriteAllText($env:SGC_TEST_AGY_LOG, ((Get-ChildItem -Recurse -File -Force -Name) -join "`n"))
 $seen = if ($env:GEMINI_API_KEY) { $env:GEMINI_API_KEY } else { '(none)' }
+$i = [array]::IndexOf($args, '--settings')
+if ($args -contains 'models') {
+    $s = if ($i -ge 0) { $args[$i + 1] } else { '' }
+    $text = if ($s -and (Test-Path -LiteralPath $s)) { [IO.File]::ReadAllText($s) } else { '(no file)' }
+    [IO.File]::WriteAllText($env:SGC_TEST_AGY_MODELS, "KEY<$seen>`nPATH<$s>`nSETTINGS<$text>")
+    "gemini-test-high`tGemini Test (High)"
+    "gemini-test-low`tGemini Test (Low)"
+    if ($env:SGC_TEST_AGY_LEAK -eq 'models') { "key: $env:GEMINI_API_KEY" }
+    exit 0
+}
+[IO.File]::WriteAllText($env:SGC_TEST_AGY_LOG, ((Get-ChildItem -Recurse -File -Force -Name) -join "`n"))
 [IO.File]::WriteAllText($env:SGC_TEST_AGY_ENV, ("KEY<$seen>`n" + ($args -join "`n")))
 "PASS`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings"
-[Console]::Error.WriteLine("seen: $env:GEMINI_API_KEY")
+$brain = Join-Path $env:SGC_TEST_AGY_HOME 'antigravity-cli\brain\one'
+switch ($env:SGC_TEST_AGY_LEAK) {
+    'output' { [Console]::Error.WriteLine("seen: $env:GEMINI_API_KEY") }
+    'run' { [IO.File]::WriteAllText((Join-Path (Get-Location) 'notes.txt'), "env: GEMINI_API_KEY=$env:GEMINI_API_KEY") }
+    'home' { New-Item -ItemType Directory -Force $brain | Out-Null; [IO.File]::WriteAllText((Join-Path $brain 'transcript.jsonl'), "{`"text`":`"$env:GEMINI_API_KEY`"}") }
+    'home16' { New-Item -ItemType Directory -Force $brain | Out-Null; [IO.File]::WriteAllText((Join-Path $brain 'chat.db'), "x$env:GEMINI_API_KEY", [Text.Encoding]::Unicode) }
+}
 exit 0
 '@)
     & git init -q $RunRepo
@@ -421,15 +443,19 @@ function Add-RunFile([string]$Path, [string]$Text, $Encoding = (New-Object Text.
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $p) | Out-Null
     [IO.File]::WriteAllText($p, $Text, $Encoding)
 }
-function Invoke-Runner([string[]]$More = @('-Baseline')) {
+function Invoke-Runner([string[]]$More = @('-Baseline'), [string]$Leak) {
     $ErrorActionPreference = 'Continue'
     & git -C $RunRepo add -A; & git -C $RunRepo commit -q -m 'a commit'
     if ($script:After) { & $script:After }
     $savedPath = $env:Path
-    $env:SGC_TEST_AGY_LOG = $AgyLog; $env:SGC_TEST_AGY_ENV = $AgyEnvLog
+    $env:SGC_TEST_AGY_LOG = $AgyLog; $env:SGC_TEST_AGY_ENV = $AgyEnvLog; $env:SGC_TEST_AGY_MODELS = $AgyModelsLog
+    $env:SGC_TEST_AGY_HOME = $AgyHomeDir; $env:SGC_TEST_AGY_LEAK = $Leak
     $env:Path = (Join-Path $RunDir 'bin') + ';' + $env:Path
     try { $out = @(& pwsh -NoProfile -File $runner -Repo $RunRepo -Scratch (Join-Path $RunDir 'scratch') @More 2>&1 | ForEach-Object { [string]$_ }) -join "`n" }
-    finally { $env:Path = $savedPath; $env:SGC_TEST_AGY_LOG = $null; $env:SGC_TEST_AGY_ENV = $null; $script:After = $null }
+    finally {
+        $env:Path = $savedPath; $env:SGC_TEST_AGY_LOG = $null; $env:SGC_TEST_AGY_ENV = $null; $env:SGC_TEST_AGY_MODELS = $null
+        $env:SGC_TEST_AGY_HOME = $null; $env:SGC_TEST_AGY_LEAK = $null; $script:After = $null
+    }
     $code = $LASTEXITCODE
     $out = $out -replace '\x1b\[[0-9;]*m', '' -replace '\r?\n\s*\|\s*', ' '   # PowerShell 7 colours an error and folds it over several lines
     $reports = Join-Path $RunRepo 'docs\audit\reports'
@@ -437,6 +463,7 @@ function Invoke-Runner([string[]]$More = @('-Baseline')) {
     [pscustomobject]@{
         Code = $code; Out = $out; Sent = $(if (Test-Path -LiteralPath $AgyLog) { [IO.File]::ReadAllText($AgyLog) })
         Agy = $(if (Test-Path -LiteralPath $AgyEnvLog) { [IO.File]::ReadAllText($AgyEnvLog) })
+        Models = $(if (Test-Path -LiteralPath $AgyModelsLog) { [IO.File]::ReadAllText($AgyModelsLog) })
         Report = $(if ($md.Count) { [IO.File]::ReadAllText($md[0].FullName) })
         Record = $(if ($md.Count -and (Test-Path -LiteralPath ($md[0].FullName -replace '\.md$', '.json'))) { [IO.File]::ReadAllText(($md[0].FullName -replace '\.md$', '.json')) })
     }
@@ -555,18 +582,60 @@ Describe 'AgyKey.psm1 in Windows PowerShell 5.1' {
         $r.Output[0] | Should BeExactly 'PASS'
         ($r.Output -join "`n") | Should Not Match ([regex]::Escape($FakeKey))
         ($r.Output -join "`n") | Should Match 'seen: \[the API key, removed\]'
+        $r.KeyInOutput | Should Be $true
     }
     It 'gives agy no GEMINI_API_KEY without a key, even when this process has one' {
         $savedKey = $env:GEMINI_API_KEY; $savedLog = $env:SGC_TEST_AGY_ENV
         $env:GEMINI_API_KEY = 'the-parent-value'; $env:SGC_TEST_AGY_ENV = $envLog
-        try { $null = Invoke-AgyProcess -FilePath $fakeExe -ArgumentList @('-p', 'hello') -WorkingDirectory $TestDir }
+        try { $r = Invoke-AgyProcess -FilePath $fakeExe -ArgumentList @('-p', 'hello') -WorkingDirectory $TestDir }
         finally { $after = $env:GEMINI_API_KEY; $env:GEMINI_API_KEY = $savedKey; $env:SGC_TEST_AGY_ENV = $savedLog }
         $after | Should BeExactly 'the-parent-value'
         [IO.File]::ReadAllText($envLog) | Should BeExactly "KEY<(none)>`nARG<-p>`nARG<hello>`n"
+        $r.KeyInOutput | Should Be $false
+    }
+
+    $readOnly = @('--mode', 'plan', '--print-timeout', '60s', '--no-server', '--settings', 'C:\s.json', '--model', 'm', '-p', 'the prompt')
+    $guardSettings = Join-Path $TestDir 'agy-settings.json'
+    It 'lets agy have the key only read-only: <What>' -TestCases @(
+        @{ What = 'plan mode and settings that allow reading files'; ArgList = $readOnly; Settings = '{"permissions":{"allow":["read_file(/a)"],"deny":["run_command(*)"]}}'; Says = '' }
+        @{ What = 'no settings.json'; ArgList = $readOnly; Settings = $null; Says = '' }
+        @{ What = 'settings with no permissions'; ArgList = $readOnly; Settings = '{"trustedWorkspaces":[]}'; Says = '' }
+        @{ What = 'a prompt that names a switch'; ArgList = @('--mode', 'plan', '-p', '--mode'); Settings = $null; Says = '' }
+        @{ What = 'no mode'; ArgList = @('--model', 'm', '-p', 'x'); Settings = $null; Says = 'not run in read-only plan mode' }
+        @{ What = 'auto mode'; ArgList = @('--mode', 'auto', '-p', 'x'); Settings = $null; Says = 'not run in read-only plan mode' }
+        @{ What = 'two modes'; ArgList = @('--mode', 'plan', '--mode=accept-edits', '-p', 'x'); Settings = $null; Says = 'not run in read-only plan mode' }
+        @{ What = 'approving its own tools'; ArgList = @('--mode', 'plan', '--dangerously-skip-permissions', '-p', 'x'); Settings = $null; Says = 'approve its own tool use' }
+        @{ What = 'settings that allow a command'; ArgList = $readOnly; Settings = '{"permissions":{"allow":["read_file(/a)","run_command(*)"]}}'; Says = 'allows a tool other than reading files \(run_command\(\*\)\)' }
+        @{ What = 'an unknown permission setting'; ArgList = $readOnly; Settings = '{"permissions":{"defaultMode":"auto"}}'; Says = 'does not know \(permissions\.defaultMode\)' }
+        @{ What = 'unreadable settings'; ArgList = $readOnly; Settings = '{not json'; Says = 'could not be read' }
+    ) {
+        param($What, $ArgList, $Settings, $Says)
+        Remove-Item -LiteralPath $guardSettings -Force -ErrorAction SilentlyContinue
+        if ($null -ne $Settings) { [IO.File]::WriteAllText($guardSettings, $Settings) }
+        $why = @(Test-AgyKeyModeSafe -ArgumentList $ArgList -SettingsPath $guardSettings) -join ' | '
+        if ($Says) { $why | Should Match $Says } else { $why | Should BeNullOrEmpty }
+    }
+    It 'finds the key in files written since a time, as UTF-8 or UTF-16, and names only the files' {
+        $dir = Join-Path $TestDir 'key-copies'
+        New-Item -ItemType Directory -Force -Path (Join-Path $dir 'sub') | Out-Null
+        [IO.File]::WriteAllText((Join-Path $dir 'clean.txt'), 'nothing here')
+        [IO.File]::WriteAllText((Join-Path $dir 'sub\a.jsonl'), "{`"k`":`"$FakeKey`"}")
+        [IO.File]::WriteAllText((Join-Path $dir 'sub\b.db'), "x$FakeKey", [Text.Encoding]::Unicode)
+        [IO.File]::WriteAllText((Join-Path $dir 'old.txt'), $FakeKey)
+        (Get-Item -LiteralPath (Join-Path $dir 'old.txt')).LastWriteTime = (Get-Date).AddDays(-1)
+        $found = @(Find-AgyKeyCopy -ApiKey $FakeKey -Path @($dir, (Join-Path $TestDir 'not-there')) -Since (Get-Date).AddHours(-1) | ForEach-Object { Split-Path -Leaf $_ } | Sort-Object)
+        $found -join ', ' | Should BeExactly 'a.jsonl, b.db'
+        @(Find-AgyKeyCopy -ApiKey $FakeKey -Path @($dir)).Count | Should Be 3
+        @(Find-AgyKeyCopy -ApiKey 'another-made-up-key' -Path @($dir)).Count | Should Be 0
+    }
+    It 'reads the model ids agy models lists' {
+        $ids = @(Get-AgyModelId @("gemini-4-neon-high`tGemini 4 Neon (High)", "gemini-3.8-flash-low`tGemini 3.8 Flash (Low)", 'Fetching available models...', ''))
+        $ids -join ', ' | Should BeExactly 'gemini-4-neon-high, gemini-3.8-flash-low'
     }
 }
 
 Describe 'Invoke-AgyAudit.ps1 -UseApiKey' {
+    $KeyArgs = @('-UseApiKey', '-ApiKeyTarget', $KeyTarget, '-Model', 'gemini-test-high', '-AgyHome', $AgyHomeDir)
     It 'gives agy no key by default and records the plan' {
         New-RunRepo
         $saved = $env:GEMINI_API_KEY; $env:GEMINI_API_KEY = 'the-parent-value'
@@ -582,16 +651,25 @@ Describe 'Invoke-AgyAudit.ps1 -UseApiKey' {
         New-RunRepo
         $before = Get-SettingsHash
         & cmdkey "/generic:$KeyTarget" /user:test "/pass:$FakeKey" | Out-Null
-        try { $r = Invoke-Runner @('-Baseline', '-UseApiKey', '-ApiKeyTarget', $KeyTarget) } finally { & cmdkey "/delete:$KeyTarget" | Out-Null }
+        try { $r = Invoke-Runner (@('-Baseline') + $KeyArgs) } finally { & cmdkey "/delete:$KeyTarget" | Out-Null }
         $r.Code | Should Be 0
         $r.Agy | Should Match ([regex]::Escape("KEY<$FakeKey>"))
         $agyArgs = ($r.Agy -split "`n" | Select-Object -Skip 1) -join "`n"
         $agyArgs | Should Not Match ([regex]::Escape($FakeKey))
-        $agyArgs | Should Match ([regex]::Escape("--settings`n{`"modelProvider`":`"gemini`"}"))
         $agyArgs | Should Match '--no-server'
+        $agyArgs | Should Match "--mode`nplan"
+        $agyArgs | Should Match "--model`ngemini-test-high"
+        # the session's settings: a file of its own that holds only the provider, outside the run and gone afterwards
+        $sessionSettings = [regex]::Match($agyArgs, "--settings`n([^`n]+)").Groups[1].Value
+        $sessionSettings | Should Match 'sgc-agy-[0-9a-f-]+[\\/]settings\.json$'
+        $sessionSettings.StartsWith((Join-Path $RunDir 'scratch')) | Should Be $false
+        Test-Path -LiteralPath (Split-Path -Parent $sessionSettings) | Should Be $false
+        # the model list was asked for first, with the key and the same settings file
+        $r.Models | Should Match ([regex]::Escape("KEY<$FakeKey>"))
+        $r.Models | Should Match ([regex]::Escape("PATH<$sessionSettings>"))
+        $r.Models | Should Match ([regex]::Escape('SETTINGS<{"modelProvider":"gemini"}>'))
         $r.Sent | Should Not Match ([regex]::Escape($FakeKey))
         $r.Report | Should Match '- Signed in with: api key'
-        $r.Report | Should Match 'seen: \[the API key, removed\]'
         $r.Report | Should Not Match ([regex]::Escape($FakeKey))
         $r.Record | Should Not Match ([regex]::Escape($FakeKey))
         ($r.Record | ConvertFrom-Json).provider | Should BeExactly 'api key'
@@ -599,9 +677,53 @@ Describe 'Invoke-AgyAudit.ps1 -UseApiKey' {
         Get-SettingsHash | Should BeExactly $before
         @(Get-ChildItem -LiteralPath (Join-Path $RunDir 'scratch') -Force).Count | Should Be 0
     }
+    It 'saves nothing and names the copies when the key turns up <Where>' -TestCases @(
+        @{ Where = 'in agy''s output'; Leak = 'output'; Names = 'agy.s output' }
+        @{ Where = 'in agy''s model list'; Leak = 'models'; Names = 'the output of agy models' }
+        @{ Where = 'in a file agy wrote in the run'; Leak = 'run'; Names = 'notes\.txt' }
+        @{ Where = 'in agy''s own folder'; Leak = 'home'; Names = 'transcript\.jsonl' }
+        @{ Where = 'in agy''s own folder, as UTF-16'; Leak = 'home16'; Names = 'chat\.db' }
+    ) {
+        param($Where, $Leak, $Names)
+        New-RunRepo
+        & cmdkey "/generic:$KeyTarget" /user:test "/pass:$FakeKey" | Out-Null
+        try { $r = Invoke-Runner (@('-Baseline') + $KeyArgs) -Leak $Leak } finally { & cmdkey "/delete:$KeyTarget" | Out-Null }
+        $r.Code | Should Be 3
+        $r.Out | Should Match 'The API key was found where it must never be'
+        $r.Out | Should Match $Names
+        $r.Out | Should Match 'replace the key'
+        $r.Out | Should Not Match ([regex]::Escape($FakeKey))
+        $r.Report | Should BeNullOrEmpty
+        $r.Record | Should BeNullOrEmpty
+        @(Get-ChildItem -LiteralPath (Join-Path $RunDir 'scratch') -Force).Count | Should Be 0
+    }
+    It 'refuses the key, sending nothing, when <What>' -TestCases @(
+        @{ What = 'agy''s settings allow a command'; Settings = '{"permissions":{"allow":["read_file(/a)","run_command(*)"]}}'; Model = 'gemini-test-high'; Says = 'allows a tool other than reading files' }
+        @{ What = 'agy''s settings set a permission mode'; Settings = '{"permissions":{"defaultMode":"auto"}}'; Model = 'gemini-test-high'; Says = 'does not know \(permissions\.defaultMode\)' }
+        @{ What = 'the model is not in agy''s list with the key'; Settings = $null; Model = 'gemini-test-xhigh'; Says = 'has no model gemini-test-xhigh with the API key\. Its models: gemini-test-high, gemini-test-low.*Nothing was sent' }
+    ) {
+        param($What, $Settings, $Model, $Says)
+        New-RunRepo
+        if ($Settings) { [IO.File]::WriteAllText((Join-Path $AgyHomeDir 'antigravity-cli\settings.json'), $Settings) }
+        & cmdkey "/generic:$KeyTarget" /user:test "/pass:$FakeKey" | Out-Null
+        try { $r = Invoke-Runner (@('-Baseline') + ($KeyArgs -replace '^gemini-test-high$', $Model)) } finally { & cmdkey "/delete:$KeyTarget" | Out-Null }
+        $r.Code | Should Not Be 0
+        $r.Out | Should Match $Says
+        $r.Agy | Should BeNullOrEmpty
+        $r.Report | Should BeNullOrEmpty
+        $r.Out | Should Not Match ([regex]::Escape($FakeKey))
+    }
+    It 'asks for a model with the key' {
+        New-RunRepo
+        $r = Invoke-Runner @('-Baseline', '-UseApiKey', '-ApiKeyTarget', $KeyTarget, '-AgyHome', $AgyHomeDir)
+        $r.Code | Should Not Be 0
+        $r.Out | Should Match '-UseApiKey needs -Model'
+        $r.Sent | Should BeNullOrEmpty
+        $r.Agy | Should BeNullOrEmpty
+    }
     It 'sends nothing when the key is missing' {
         New-RunRepo
-        $r = Invoke-Runner @('-Baseline', '-UseApiKey', '-ApiKeyTarget', ($KeyTarget + '-missing'))
+        $r = Invoke-Runner @('-Baseline', '-UseApiKey', '-ApiKeyTarget', ($KeyTarget + '-missing'), '-Model', 'gemini-test-high', '-AgyHome', $AgyHomeDir)
         $r.Code | Should Not Be 0
         $r.Out | Should Match 'holds no Gemini API key under SGC-Test-Gemini-[0-9a-f]+-missing .*Nothing was sent'
         $r.Sent | Should BeNullOrEmpty
