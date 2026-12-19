@@ -15,7 +15,7 @@ using System.Windows.Controls;
 
 namespace Sgc.Shell;
 
-/// <summary>A list of <see cref="EdgeRow"/>s that read alike: when one row does not fit on a line, every row takes two.</summary>
+/// <summary>A list of <see cref="EdgeRow"/>s that read alike: when one row does not fit on a line, every row takes two, each value under its name.</summary>
 public sealed class EdgeRowList : StackPanel
 {
     /// <inheritdoc />

@@ -22,25 +22,31 @@ namespace Sgc.Shell;
 /// </summary>
 public sealed class EdgeRow : Panel
 {
-    /// <summary>The space between the children, across and down.</summary>
+    /// <summary>The space between the children, across and down (in a list, 4 down).</summary>
     public static readonly DependencyProperty GapProperty =
         DependencyProperty.Register(nameof(Gap), typeof(double), typeof(EdgeRow),
             new FrameworkPropertyMetadata(8.0, FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsArrange), v => v is double d && d >= 0);
 
-    /// <summary>The space between the children, across and down.</summary>
+    /// <summary>The space between the children, across and down (in a list, 4 down).</summary>
     public double Gap
     {
         get => (double)GetValue(GapProperty);
         set => SetValue(GapProperty, value);
     }
 
-    /// <summary>Put the rest below the first child though they would fit: <see cref="EdgeRowList"/> sets it so its rows match.</summary>
+    /// <summary>
+    /// Put the rest below the first child though they would fit, at the start and 4 below: <see cref="EdgeRowList"/> sets it so its rows match.
+    /// A list's rows are a name and its value, so on two lines the value reads under the name, not across from it.
+    /// </summary>
     internal static readonly DependencyProperty StackedProperty =
         DependencyProperty.Register("Stacked", typeof(bool), typeof(EdgeRow),
             new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsArrange));
 
     private bool _stacked;
     private List<List<UIElement>> _lines = [];
+
+    /// <summary>The space between lines: in a list, the smallest step (Brand.Space.1), so a value on two lines stays with its name.</summary>
+    private double Down => (bool)GetValue(StackedProperty) ? 4 : Gap;
 
     private IEnumerable<UIElement> Shown => InternalChildren.Cast<UIElement>().Where(c => c.Visibility != Visibility.Collapsed);
 
@@ -54,6 +60,7 @@ public sealed class EdgeRow : Panel
         UIElement first = shown[0];
         UIElement[] rest = [.. shown.Skip(1)];
         double gap = Gap;
+        double down = Down;
         double across = first.DesiredSize.Width + rest.Sum(c => gap + c.DesiredSize.Width);
         _stacked = !double.IsInfinity(availableSize.Width) && (across > availableSize.Width + 0.01 || (rest.Length > 0 && (bool)GetValue(StackedProperty)));
         if (!_stacked)
@@ -77,7 +84,7 @@ public sealed class EdgeRow : Panel
             if (line.Count > 0 && used + need > availableSize.Width + 0.01)
             {
                 _lines.Add(line);
-                height += gap + line.Max(c => c.DesiredSize.Height);
+                height += down + line.Max(c => c.DesiredSize.Height);
                 width = Math.Max(width, used);
                 line = [];
                 used = 0;
@@ -87,7 +94,7 @@ public sealed class EdgeRow : Panel
             used += need;
         }
         _lines.Add(line);
-        height += gap + line.Max(c => c.DesiredSize.Height);
+        height += down + line.Max(c => c.DesiredSize.Height);
         width = Math.Max(width, used);
         return new Size(Math.Min(width, availableSize.Width), height);
     }
@@ -121,8 +128,21 @@ public sealed class EdgeRow : Panel
         foreach (List<UIElement> line in _lines.Skip(1))
         {
             double lineHeight = line.Max(c => c.DesiredSize.Height);
+            y += Down;
+            if ((bool)GetValue(StackedProperty))   // a list's value, under its name
+            {
+                double left = 0;
+                foreach (UIElement child in line)
+                {
+                    double width = Math.Min(child.DesiredSize.Width, finalSize.Width);
+                    child.Arrange(new Rect(left, y + ((lineHeight - child.DesiredSize.Height) / 2), width, child.DesiredSize.Height));
+                    left += width + gap;
+                }
+                y += lineHeight;
+                continue;
+            }
+
             double right = finalSize.Width;
-            y += gap;
             for (int i = line.Count - 1; i >= 0; i--)
             {
                 UIElement child = line[i];

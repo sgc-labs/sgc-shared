@@ -28,13 +28,30 @@ public sealed class EdgeRowTests
         EdgeRow fits = new() { Gap = 10, Children = { Piece(100), Piece(80) } };
         EdgeRow wide = new() { Gap = 10, Children = { Piece(200), Piece(180) } };
         EdgeRowList list = new() { Children = { fits, wide } };
-        foreach ((double width, double row) in new[] { (500.0, 20.0), (300.0, 50.0), (500.0, 20.0) })
+        foreach ((double width, double row) in new[] { (500.0, 20.0), (300.0, 44.0), (500.0, 20.0) })   // on two lines, the smallest step apart
         {
             list.Measure(new Size(width, double.PositiveInfinity));
             list.Arrange(new Rect(0, 0, width, list.DesiredSize.Height));
             Assert.Equal(row, fits.DesiredSize.Height);
             Assert.Equal(row, wide.DesiredSize.Height);
         }
+    });
+
+    [Fact]
+    public void InAListOnTwoLinesEachValueSitsUnderItsName() => Sta.Run(() =>
+    {
+        Border name = Piece(100), value = Piece(80);
+        Border wideName = Piece(200), wideValue = Piece(180);
+        EdgeRow fits = new() { Gap = 10, Children = { name, value } };
+        EdgeRow wide = new() { Gap = 10, Children = { wideName, wideValue } };
+        EdgeRowList list = new() { Children = { fits, wide } };
+        list.Measure(new Size(300, double.PositiveInfinity));
+        list.Arrange(new Rect(0, 0, 300, list.DesiredSize.Height));
+        Assert.Equal(new Rect(0, 24, 80, 20), Place(value));   // 4 below its name, not the row's gap of 10
+        Assert.Equal(new Rect(0, 24, 180, 20), Place(wideValue));
+        list.Measure(new Size(500, double.PositiveInfinity));
+        list.Arrange(new Rect(0, 0, 500, list.DesiredSize.Height));
+        Assert.Equal(new Rect(500 - 80, 0, 80, 20), Place(value));   // on one line again: at the end
     });
 
     [Fact]
