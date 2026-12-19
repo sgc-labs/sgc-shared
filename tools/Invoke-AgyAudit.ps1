@@ -49,9 +49,21 @@ three release audits run between two releases (the first and two fix-and-audit-a
 -OwnerApprovedExtraCycle, given only on the Product Owner's word. The count is of the records on this PC and the switch is
 a plain one: the cap is a convention and a reminder, not a lock.
 
+.PARAMETER UseApiKey
+Run agy with a Gemini API key instead of the account agy is signed in to, for this run only. The key is read from Windows
+Credential Manager (a generic credential, target -ApiKeyTarget) after the secret test has passed, and given only to the agy
+process, as GEMINI_API_KEY in its own environment, with agy's per-session `--settings {"modelProvider":"gemini"}` (never saved)
+and `--no-server`. It is never put on a command line, in the prompt, a file, the report or the record, and any copy of it in
+agy's output is replaced before the report is written. agy's settings.json is not changed. With no key stored, the run stops
+before anything is sent. Off by default: without it, agy is given no GEMINI_API_KEY at all.
+.PARAMETER ApiKeyTarget
+The Credential Manager target that holds the key (default SGC-Gemini-API-Key): a generic credential whose password is the
+key, as Credential Manager's "Add a generic credential" or `cmdkey /generic:SGC-Gemini-API-Key /user:gemini-api /pass` stores it
+(with /pass and no value, cmdkey asks for the key, so it stays out of the command line and the shell's history).
+
 Every finished run also writes <report>.json beside the report: the commit, whether the tree was clean, whether it was a
-release audit, the verdict (read by tools/SgcAudit.psm1, as the gate reads it) and the report's SHA-256 (reportSha256),
-which a sign-off of the report names.
+release audit, how agy signed in (provider: "plan" for the signed-in account, "api key" with -UseApiKey), the verdict
+(read by tools/SgcAudit.psm1, as the gate reads it) and the report's SHA-256 (reportSha256), which a sign-off of the report names.
 
 .EXAMPLE
 pwsh -File lib/sgc-shared/tools/Invoke-AgyAudit.ps1 -Repo . -Base origin/main -AddDir lib/sgc-shared
@@ -68,7 +80,9 @@ param(
     [ValidateRange(5, 240)][int]$TimeoutMinutes = 60,
     [string]$Scratch = (Join-Path $HOME 'agy-scratch'),
     [switch]$Release,
-    [switch]$OwnerApprovedExtraCycle
+    [switch]$OwnerApprovedExtraCycle,
+    [switch]$UseApiKey,
+    [string]$ApiKeyTarget = 'SGC-Gemini-API-Key'
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 3
@@ -112,6 +126,12 @@ $mounts = [Collections.Generic.List[string]]::new(); $mounts.Add($repoPath)
 # pwsh -File hands "a, b" over as one string, so a comma-separated list is split here
 foreach ($a in @($AddDir | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })) { $r = (Resolve-Path -LiteralPath $a).Path; if (-not $mounts.Contains($r)) { $mounts.Add($r) } }
 if ($Model -match '^claude') { throw 'Use a Gemini model: the audit is a second opinion from another company.' }
+Import-Module (Join-Path $PSScriptRoot 'AgyKey.psm1') -Force
+# with -UseApiKey the key must be there before any work: it is read again, for agy only, after the secret test
+if ($UseApiKey -and -not (Get-AgyApiKey -Target $ApiKeyTarget)) {
+    throw "-UseApiKey: Windows Credential Manager holds no Gemini API key under $ApiKeyTarget (a generic credential). Nothing was sent."
+}
+$provider = if ($UseApiKey) { 'api key' } else { 'plan' }
 $repoHead = (git -C $repoPath rev-parse HEAD).Trim()
 $isClean = @(git -C $repoPath status --porcelain --untracked-files=normal | Where-Object { $_ }).Count -eq 0
 $reportsDir = Join-Path $repoPath 'docs/audit/reports'
@@ -215,17 +235,23 @@ try {
     if ($prompt -match $SecretText) { $secrets += 'the prompt (its content)' }
     if ($secrets.Count) { throw ("These files look like they hold a password, key or token. Nothing was sent:`n  " + ($secrets -join "`n  ")) }
 
-    # 6. run agy, read-only
+    # 6. run agy, read-only. With -UseApiKey: the key provider for this session only (--settings is never saved), standalone
+    # (--no-server: never a shared agy server started with another sign-in), and the key only in agy's own environment
     $agyArgs = @('--mode', 'plan', '--print-timeout', "$($TimeoutMinutes * 60)s")
+    if ($UseApiKey) { $agyArgs += @('--no-server', '--settings', '{"modelProvider":"gemini"}') }
     if ($Model) { $agyArgs += @('--model', $Model) } else { $agyArgs += @('--effort', 'high') }
     foreach ($e in $exports) { $agyArgs += @('--add-dir', $e) }
     $agyArgs += @('-p', $prompt)
-    Write-Host "agy is auditing $repoName ($(if ($Baseline) { 'baseline' } else { "diff from $Base" }); $($images.Count) screenshots; $($exports.Count) repositories). Up to $TimeoutMinutes minutes."
+    Write-Host "agy is auditing $repoName ($(if ($Baseline) { 'baseline' } else { "diff from $Base" }); $($images.Count) screenshots; $($exports.Count) repositories; signed in with: $provider). Up to $TimeoutMinutes minutes."
     $started = Get-Date
-    Push-Location -LiteralPath $run
-    try { $out = & $agy @agyArgs 2>&1 | ForEach-Object { "$_" } } finally { Pop-Location }
-    $code = $LASTEXITCODE
-    $body = ($out | Where-Object { $_ -notmatch 'You are not logged into Antigravity' }) -join "`n"
+    $key = $null
+    if ($UseApiKey) {
+        $key = Get-AgyApiKey -Target $ApiKeyTarget
+        if (-not $key) { throw "-UseApiKey: Windows Credential Manager holds no Gemini API key under $ApiKeyTarget (a generic credential). Nothing was sent." }
+    }
+    try { $ran = Invoke-AgyProcess -FilePath $agy -ArgumentList $agyArgs -WorkingDirectory $run -ApiKey $key } finally { $key = $null }
+    $code = $ran.ExitCode
+    $body = ($ran.Output | Where-Object { $_ -notmatch 'You are not logged into Antigravity' }) -join "`n"
 
     # 7. save the report
     $reports = Join-Path $repoPath 'docs/audit/reports'
@@ -235,6 +261,7 @@ try {
     $header = @(
         "# Audit of $repoName, $(Get-Date -Format 'd MMM yyyy HH:mm')", '',
         "- Tool: agy $((& $agy --version) -join ' '), $(if ($Model) { "model $Model" } else { 'default model, effort high' }), plan mode; $([int]((Get-Date) - $started).TotalMinutes) min; exit $code",
+        "- Signed in with: $provider",
         "- Under audit: $what",
         "- Screenshots: $($images.Count)",
         '- Folders:', ($commits -join "`n"), '', '---', ''
@@ -249,7 +276,7 @@ try {
     $word = Get-AuditVerdict $body
     $stillClean = $isClean -and ((git -C $repoPath rev-parse HEAD).Trim() -eq $repoHead)
     $record = [ordered]@{
-        kind = 'audit'; repo = $repoName; commit = $repoHead; clean = $stillClean; release = [bool]$Release
+        kind = 'audit'; repo = $repoName; commit = $repoHead; clean = $stillClean; release = [bool]$Release; provider = $provider
         mode = $(if ($Baseline) { 'baseline' } else { "diff from $Base" }); verdict = $word; report = $report
         reportSha256 = (Get-FileHash -LiteralPath $report -Algorithm SHA256).Hash.ToLowerInvariant()
         time = (Get-Date).ToString('o'); screenshots = $images.Count; mounted = @($commits)

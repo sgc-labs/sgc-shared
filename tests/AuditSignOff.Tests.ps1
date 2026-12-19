@@ -5,7 +5,8 @@
 # or a report whose BLOCKER and MAJOR findings the Product Owner's sign-off (<report>.approved.md) all names, whatever its
 # verdict. Every refusal is tested beside the pass. Made-up reports in the formats
 # agy really writes (docs\audit\agy-audit-prompt.md); nothing outside a temporary folder is touched.
-# The last part runs tools\Invoke-AgyAudit.ps1 itself with a stand-in agy: what looks like a secret is never sent.
+# The last part runs tools\Invoke-AgyAudit.ps1 itself with a stand-in agy: what looks like a secret is never sent, and with
+# -UseApiKey (tools\AgyKey.psm1) a made-up key reaches only the stand-in's environment, never a file, its arguments or the record.
 #   powershell -NoProfile -Command "Import-Module Pester -MaximumVersion 4.99; Invoke-Pester tests\AuditSignOff.Tests.ps1"
 $root = Split-Path -Parent $PSScriptRoot
 $module = @((Join-Path $root 'tools\SgcAudit.psm1'), (Join-Path $root 'lib\sgc-shared\tools\SgcAudit.psm1')) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
@@ -395,13 +396,17 @@ $runner = Join-Path (Split-Path -Parent $module) 'Invoke-AgyAudit.ps1'
 $RunDir = Join-Path $TestDir 'runner'
 $RunRepo = Join-Path $RunDir 'App'
 $AgyLog = Join-Path $RunDir 'agy.log'
+$AgyEnvLog = Join-Path $RunDir 'agy-env.log'
 function New-RunRepo {
     Remove-Item -LiteralPath $RunDir -Recurse -Force -ErrorAction SilentlyContinue
     New-Item -ItemType Directory -Force -Path (Join-Path $RunDir 'bin'), $RunRepo | Out-Null
     [IO.File]::WriteAllText((Join-Path $RunDir 'bin\agy.ps1'), @'
 if ($args -contains '--version') { 'stand-in'; exit 0 }
 [IO.File]::WriteAllText($env:SGC_TEST_AGY_LOG, ((Get-ChildItem -Recurse -File -Force -Name) -join "`n"))
+$seen = if ($env:GEMINI_API_KEY) { $env:GEMINI_API_KEY } else { '(none)' }
+[IO.File]::WriteAllText($env:SGC_TEST_AGY_ENV, ("KEY<$seen>`n" + ($args -join "`n")))
 "PASS`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings"
+[Console]::Error.WriteLine("seen: $env:GEMINI_API_KEY")
 exit 0
 '@)
     & git init -q $RunRepo
@@ -421,13 +426,20 @@ function Invoke-Runner([string[]]$More = @('-Baseline')) {
     & git -C $RunRepo add -A; & git -C $RunRepo commit -q -m 'a commit'
     if ($script:After) { & $script:After }
     $savedPath = $env:Path
-    $env:SGC_TEST_AGY_LOG = $AgyLog
+    $env:SGC_TEST_AGY_LOG = $AgyLog; $env:SGC_TEST_AGY_ENV = $AgyEnvLog
     $env:Path = (Join-Path $RunDir 'bin') + ';' + $env:Path
     try { $out = @(& pwsh -NoProfile -File $runner -Repo $RunRepo -Scratch (Join-Path $RunDir 'scratch') @More 2>&1 | ForEach-Object { [string]$_ }) -join "`n" }
-    finally { $env:Path = $savedPath; $env:SGC_TEST_AGY_LOG = $null; $script:After = $null }
+    finally { $env:Path = $savedPath; $env:SGC_TEST_AGY_LOG = $null; $env:SGC_TEST_AGY_ENV = $null; $script:After = $null }
     $code = $LASTEXITCODE
     $out = $out -replace '\x1b\[[0-9;]*m', '' -replace '\r?\n\s*\|\s*', ' '   # PowerShell 7 colours an error and folds it over several lines
-    [pscustomobject]@{ Code = $code; Out = $out; Sent = $(if (Test-Path -LiteralPath $AgyLog) { [IO.File]::ReadAllText($AgyLog) }) }
+    $reports = Join-Path $RunRepo 'docs\audit\reports'
+    $md = @(Get-ChildItem -LiteralPath $reports -Filter '*.md' -File -ErrorAction SilentlyContinue | Sort-Object Name | Select-Object -Last 1)
+    [pscustomobject]@{
+        Code = $code; Out = $out; Sent = $(if (Test-Path -LiteralPath $AgyLog) { [IO.File]::ReadAllText($AgyLog) })
+        Agy = $(if (Test-Path -LiteralPath $AgyEnvLog) { [IO.File]::ReadAllText($AgyEnvLog) })
+        Report = $(if ($md.Count) { [IO.File]::ReadAllText($md[0].FullName) })
+        Record = $(if ($md.Count -and (Test-Path -LiteralPath ($md[0].FullName -replace '\.md$', '.json'))) { [IO.File]::ReadAllText(($md[0].FullName -replace '\.md$', '.json')) })
+    }
 }
 # made here in two pieces, so that no file of the repository holds text that looks like a secret
 $Token = 'ghp_' + ('a1B2' * 9)
@@ -479,6 +491,122 @@ Describe 'Invoke-AgyAudit.ps1 and secrets' {
         $r.Code | Should Not Be 0
         $r.Sent | Should BeNullOrEmpty
         $r.Out | Should Match 'Nothing was sent'
+    }
+}
+
+# -UseApiKey (tools\AgyKey.psm1): a made-up key in a temporary generic credential of this user (cmdkey, deleted again), never a
+# real key, and stand-ins for agy that only note what they were given; agy itself is never started. The made-up key is not in
+# the form of a Google key, so the secret test above would not catch it by its form: the tests show it never reaches a file.
+$FakeKey = 'fake-test-key-not-real-' + [guid]::NewGuid().ToString('N').Substring(0, 8)
+$KeyTarget = 'SGC-Test-Gemini-' + [guid]::NewGuid().ToString('N')
+$SettingsFile = Join-Path $HOME '.gemini\antigravity-cli\settings.json'
+function Get-SettingsHash { if (Test-Path -LiteralPath $SettingsFile) { Get-Hash $SettingsFile } else { 'none' } }
+# A console program in C# that writes each argument it was given and the GEMINI_API_KEY it sees, then echoes the key on stderr.
+$FakeAgySource = @'
+using System;
+using System.IO;
+using System.Text;
+public static class FakeAgy
+{
+    public static int Main(string[] args)
+    {
+        string k = Environment.GetEnvironmentVariable("GEMINI_API_KEY");
+        StringBuilder sb = new StringBuilder();
+        sb.Append("KEY<" + (k ?? "(none)") + ">\n");
+        foreach (string a in args) sb.Append("ARG<" + a + ">\n");
+        File.WriteAllText(Environment.GetEnvironmentVariable("SGC_TEST_AGY_ENV"), sb.ToString(), new UTF8Encoding(false));
+        Console.Out.WriteLine("PASS");
+        Console.Error.WriteLine("seen: " + (k ?? ""));
+        return 3;
+    }
+}
+'@
+
+Describe 'AgyKey.psm1 in Windows PowerShell 5.1' {
+    Import-Module (Join-Path $root 'tools\AgyKey.psm1') -Force
+    $fakeExe = Join-Path $TestDir 'fake-agy.exe'
+    $envLog = Join-Path $TestDir 'fake-agy-env.log'
+    New-Item -ItemType Directory -Force -Path $TestDir | Out-Null
+    Add-Type -TypeDefinition $FakeAgySource -Language CSharp -OutputAssembly $fakeExe -OutputType ConsoleApplication
+
+    It 'runs in Windows PowerShell 5.1 here' {
+        $PSVersionTable.PSVersion.Major | Should Be 5
+    }
+    It 'reads a generic credential and returns nothing for a missing one' {
+        & cmdkey "/generic:$KeyTarget" /user:test "/pass:$FakeKey" | Out-Null
+        try {
+            Get-AgyApiKey -Target $KeyTarget | Should BeExactly $FakeKey
+            Get-AgyApiKey -Target ($KeyTarget + '-missing') | Should BeNullOrEmpty
+        } finally { & cmdkey "/delete:$KeyTarget" | Out-Null }
+    }
+    It 'gives the key to agy alone, never on its command line, and hands every argument over unchanged' {
+        $savedKey = $env:GEMINI_API_KEY; $savedLog = $env:SGC_TEST_AGY_ENV
+        $env:GEMINI_API_KEY = 'the-parent-value'; $env:SGC_TEST_AGY_ENV = $envLog
+        $odd = @('--settings', '{"modelProvider":"gemini"}', 'two words', 'a "quoted" word', 'ends in a slash ' + [char]92, ([char]92 + [char]92 + '"x'), '', "line one`nline two")
+        try { $r = Invoke-AgyProcess -FilePath $fakeExe -ArgumentList $odd -WorkingDirectory $TestDir -ApiKey $FakeKey }
+        finally { $after = $env:GEMINI_API_KEY; $env:GEMINI_API_KEY = $savedKey; $env:SGC_TEST_AGY_ENV = $savedLog }
+        $after | Should BeExactly 'the-parent-value'
+        $seen = [IO.File]::ReadAllText($envLog)
+        $seen | Should Match ([regex]::Escape("KEY<$FakeKey>"))
+        $expected = "KEY<$FakeKey>`n" + (($odd | ForEach-Object { "ARG<$_>" }) -join "`n") + "`n"
+        $seen | Should BeExactly $expected
+        ($seen -split "`n" | Where-Object { $_ -like 'ARG<*' }) -join "`n" | Should Not Match ([regex]::Escape($FakeKey))
+        $r.ExitCode | Should Be 3
+        $r.Output[0] | Should BeExactly 'PASS'
+        ($r.Output -join "`n") | Should Not Match ([regex]::Escape($FakeKey))
+        ($r.Output -join "`n") | Should Match 'seen: \[the API key, removed\]'
+    }
+    It 'gives agy no GEMINI_API_KEY without a key, even when this process has one' {
+        $savedKey = $env:GEMINI_API_KEY; $savedLog = $env:SGC_TEST_AGY_ENV
+        $env:GEMINI_API_KEY = 'the-parent-value'; $env:SGC_TEST_AGY_ENV = $envLog
+        try { $null = Invoke-AgyProcess -FilePath $fakeExe -ArgumentList @('-p', 'hello') -WorkingDirectory $TestDir }
+        finally { $after = $env:GEMINI_API_KEY; $env:GEMINI_API_KEY = $savedKey; $env:SGC_TEST_AGY_ENV = $savedLog }
+        $after | Should BeExactly 'the-parent-value'
+        [IO.File]::ReadAllText($envLog) | Should BeExactly "KEY<(none)>`nARG<-p>`nARG<hello>`n"
+    }
+}
+
+Describe 'Invoke-AgyAudit.ps1 -UseApiKey' {
+    It 'gives agy no key by default and records the plan' {
+        New-RunRepo
+        $saved = $env:GEMINI_API_KEY; $env:GEMINI_API_KEY = 'the-parent-value'
+        try { $r = Invoke-Runner } finally { $env:GEMINI_API_KEY = $saved }
+        $r.Code | Should Be 0
+        $r.Agy | Should Match '^KEY<\(none\)>'
+        $r.Agy | Should Not Match 'modelProvider'
+        $r.Agy | Should Not Match '--no-server'
+        $r.Report | Should Match '- Signed in with: plan'
+        ($r.Record | ConvertFrom-Json).provider | Should BeExactly 'plan'
+    }
+    It 'gives agy the key for that run only, and writes it nowhere' {
+        New-RunRepo
+        $before = Get-SettingsHash
+        & cmdkey "/generic:$KeyTarget" /user:test "/pass:$FakeKey" | Out-Null
+        try { $r = Invoke-Runner @('-Baseline', '-UseApiKey', '-ApiKeyTarget', $KeyTarget) } finally { & cmdkey "/delete:$KeyTarget" | Out-Null }
+        $r.Code | Should Be 0
+        $r.Agy | Should Match ([regex]::Escape("KEY<$FakeKey>"))
+        $agyArgs = ($r.Agy -split "`n" | Select-Object -Skip 1) -join "`n"
+        $agyArgs | Should Not Match ([regex]::Escape($FakeKey))
+        $agyArgs | Should Match ([regex]::Escape("--settings`n{`"modelProvider`":`"gemini`"}"))
+        $agyArgs | Should Match '--no-server'
+        $r.Sent | Should Not Match ([regex]::Escape($FakeKey))
+        $r.Report | Should Match '- Signed in with: api key'
+        $r.Report | Should Match 'seen: \[the API key, removed\]'
+        $r.Report | Should Not Match ([regex]::Escape($FakeKey))
+        $r.Record | Should Not Match ([regex]::Escape($FakeKey))
+        ($r.Record | ConvertFrom-Json).provider | Should BeExactly 'api key'
+        $r.Out | Should Not Match ([regex]::Escape($FakeKey))
+        Get-SettingsHash | Should BeExactly $before
+        @(Get-ChildItem -LiteralPath (Join-Path $RunDir 'scratch') -Force).Count | Should Be 0
+    }
+    It 'sends nothing when the key is missing' {
+        New-RunRepo
+        $r = Invoke-Runner @('-Baseline', '-UseApiKey', '-ApiKeyTarget', ($KeyTarget + '-missing'))
+        $r.Code | Should Not Be 0
+        $r.Out | Should Match 'holds no Gemini API key under SGC-Test-Gemini-[0-9a-f]+-missing .*Nothing was sent'
+        $r.Sent | Should BeNullOrEmpty
+        $r.Agy | Should BeNullOrEmpty
+        $r.Report | Should BeNullOrEmpty
     }
 }
 
