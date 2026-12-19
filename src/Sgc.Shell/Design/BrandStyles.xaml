@@ -1002,6 +1002,8 @@
 
     <Style x:Key="Brand.Style.ScrollViewer" TargetType="ScrollViewer">
         <Setter Property="FocusVisualStyle" Value="{StaticResource Brand.Style.FocusVisual.Inside}" />
+        <!-- draws nothing, but a template root with no brush takes no mouse: the wheel over a margin or a gap would then miss the area (sgc-labs/sgc-shared#84) -->
+        <Setter Property="Background" Value="Transparent" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ScrollViewer">

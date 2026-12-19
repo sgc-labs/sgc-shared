@@ -47,6 +47,44 @@ public static class Tree
         return found;
     }
 
+    /// <summary>
+    /// The scroll areas a window puts in its own content where a mouse wheel turned over part of the area does not reach it: a point of the area, such as the gap between two lines or a margin,
+    /// that has no element of the area under it (the window's own element is then what Windows gives the wheel to, and nothing scrolls). Each is named as <see cref="UnstyledScrollAreas"/> names it,
+    /// with how many of the sampled points miss. A scroll area inside a control's template is the control's and is not counted.
+    /// </summary>
+    /// <param name="window">The window, shown and laid out.</param>
+    public static IReadOnlyList<string> ScrollAreasThatMissTheWheel(Window window)
+    {
+        ArgumentNullException.ThrowIfNull(window);
+        const int across = 9;
+        List<string> found = [];
+        foreach (ScrollViewer area in Descendants<ScrollViewer>(window))
+        {
+            if (area.TemplatedParent is not null || !area.IsVisible || area.ActualWidth < 4 || area.ActualHeight < 4) { continue; }
+            int missed = 0;
+            for (int row = 0; row < across; row++)
+            {
+                for (int column = 0; column < across; column++)
+                {
+                    Point inArea = new(2 + ((area.ActualWidth - 4) * column / (across - 1)), 2 + ((area.ActualHeight - 4) * row / (across - 1)));
+                    Point inWindow = area.TranslatePoint(inArea, window);
+                    if (!IsInside(window.InputHitTest(inWindow) as DependencyObject, area)) { missed++; }
+                }
+            }
+            if (missed > 0) { found.Add($"{NameOf(area)} ({missed} of {across * across} points)"); }
+        }
+        return found;
+    }
+
+    private static bool IsInside(DependencyObject? element, DependencyObject area)
+    {
+        for (DependencyObject? up = element; up is not null; up = up is Visual ? VisualTreeHelper.GetParent(up) : LogicalTreeHelper.GetParent(up))
+        {
+            if (ReferenceEquals(up, area)) { return true; }
+        }
+        return false;
+    }
+
     private static bool Wears(Style? style, Style family)
     {
         for (Style? s = style; s is not null; s = s.BasedOn)

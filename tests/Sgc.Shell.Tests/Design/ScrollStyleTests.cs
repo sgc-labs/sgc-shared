@@ -73,6 +73,55 @@ public sealed class ScrollStyleTests
         }
     });
 
+    /// <summary>sgc-labs/sgc-shared#84: a wheel turned over the margin or a gap in a family scroll area moves it, in every set; the style's own background takes the mouse where nothing else does.</summary>
+    [Fact]
+    public void TheWheelOverAMarginOrAGapMovesTheAreaInEverySet() => Sta.Run(() =>
+    {
+        foreach (BrandMode mode in Modes)
+        {
+            (Window window, ScrollViewer viewer) = Build(mode, 200);
+            Looks.ShowOutOfSight(window);
+            try
+            {
+                Assert.Empty(Tree.ScrollAreasThatMissTheWheel(window));
+                // the margin round the text (16 wide, nothing of the page's own under it) and the gap beside the scroll bar's column: the corner of the area
+                foreach (Point inArea in new[] { new Point(3, 3), new Point(8, 100) })
+                {
+                    viewer.ScrollToTop();
+                    viewer.UpdateLayout();
+                    if (window.InputHitTest(viewer.TranslatePoint(inArea, window)) is not UIElement under) { Assert.Fail($"{mode}: nothing at {inArea} takes the mouse"); return; }
+                    under.RaiseEvent(new System.Windows.Input.MouseWheelEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0, -120) { RoutedEvent = UIElement.MouseWheelEvent });
+                    viewer.UpdateLayout();
+                    Assert.True(viewer.VerticalOffset > 0, $"{mode}: the wheel over {under.GetType().Name} at {inArea} did not move the area");
+                }
+            }
+            finally
+            {
+                window.Close();
+            }
+        }
+    });
+
+    [Fact]
+    public void TheStylesTemplateRootHasABrushSoItTakesTheMouse() => Sta.Run(() =>
+    {
+        foreach (BrandMode mode in Modes)
+        {
+            (Window window, ScrollViewer viewer) = Build(mode, 200);
+            Looks.ShowOutOfSight(window);
+            try
+            {
+                viewer.ApplyTemplate();
+                Panel root = Assert.IsAssignableFrom<Panel>(VisualTreeHelper.GetChild(viewer, 0));
+                Assert.NotNull(root.Background);   // a null brush is not hit-tested: the wheel over a margin or a gap would miss the area
+            }
+            finally
+            {
+                window.Close();
+            }
+        }
+    });
+
     [Fact]
     public void NoBarIsDrawnWhileEverythingFits() => Sta.Run(() =>
     {
