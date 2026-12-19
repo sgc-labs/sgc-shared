@@ -7,15 +7,16 @@ Loads in Windows PowerShell 5.1 and PowerShell 7.
 - Get-AgyApiKey reads a generic credential from Windows Credential Manager (CredReadW, CRED_TYPE_GENERIC, freed with CredFree).
   The credential's blob is the key as UTF-16 text, as cmdkey and the Credential Manager window store a generic password.
 - Invoke-AgyProcess starts agy with UseShellExecute off and its own copy of this process's environment: with -ApiKey it adds
-  GEMINI_API_KEY to that copy (and removes the other sign-in routes and folder moves agy reads, $AgyOtherAuthAndHome),
-  without it removes GEMINI_API_KEY from it. This process's own environment, the user's and the
+  GEMINI_API_KEY to that copy (removes the other sign-in routes and folder moves agy reads, $AgyOtherAuthAndHome, and turns
+  agy's self-update off), without it removes GEMINI_API_KEY from it. This process's own environment, the user's and the
   machine's are never changed, and the key is never on the command line. agy reads the key only from that variable, and only
   when its settings say modelProvider "gemini" (antigravity.google/docs/cli/install); the runner sets that per run with
   agy's --settings, which is never saved.
 - Output is read as UTF-8 (agy is a Go program), stdout first, then stderr, and every copy of the key is replaced before
   anything is returned; KeyInOutput says whether there was one.
-- Test-AgyKeyModeSafe says why agy may not be given the key (not read-only, or its settings allow more than reading files),
-  Find-AgyKeyCopy finds the files written during a run that hold the key, Get-AgyModelId reads `agy models`.
+- Test-AgyKeyModeSafe says why agy may not be given the key (not read-only and on its own, or its settings allow more than
+  reading files), Find-AgyKeyCopy finds the files written during a run that hold the key, Get-AgySignIn reads from agy's log
+  how it signed in, Get-AgyModelId reads `agy models`.
 #>
 Set-StrictMode -Version 3
 # the environment variables a key run leaves out of agy's environment: other ways to sign in, and moves of agy's own folder
@@ -129,6 +130,7 @@ function Invoke-AgyProcess {
         # with the key, no other way to sign in, and agy's folder where the runner searches it afterwards (~\.gemini)
         # (the names are those in agy 1.6.1's program file)
         foreach ($n in $AgyOtherAuthAndHome) { [void]$envBlock.Remove($n) }
+        $envBlock['AGY_CLI_DISABLE_AUTO_UPDATE'] = 'true'   # no update of agy in the middle of a key run
         $envBlock['GEMINI_API_KEY'] = $ApiKey
     }
 
@@ -166,7 +168,11 @@ function Test-AgyKeyModeSafe {
         if ($a -eq '--mode') { $modes += $(if ($i + 1 -lt $ArgumentList.Count) { $ArgumentList[$i + 1] } else { '' }); $i++ }
         elseif ($a -like '--mode=*') { $modes += $a.Substring(7) }
         elseif ($a -like '--dangerously-skip-permissions*') { 'agy would approve its own tool use (--dangerously-skip-permissions)' }
+        elseif ($a -eq '--server' -or $a -like '--server=*' -or $a -like '--remote-control*' -or $a -like '--remote-agent*') {
+            "agy would use a shared or remote session, which may be signed in another way ($a)"
+        }
     }
+    if ($ArgumentList -notcontains '--no-server') { 'agy would not run on its own (--no-server)' }
     if ($modes.Count -ne 1 -or $modes[0] -ne 'plan') { 'agy would not run in read-only plan mode (--mode plan, once)' }
     if ($SettingsPath -and (Test-Path -LiteralPath $SettingsPath)) {
         $s = $null
@@ -212,9 +218,19 @@ function Find-AgyKeyCopy {
     }
 }
 
+# How agy says it signed in, from its log (--log-file): the "effective" route of its last "ChainedAuth: authenticated via"
+# line (gemini_api_key with the key, keyring for the signed-in account), or nothing when the log has no such line.
+function Get-AgySignIn([string]$LogPath) {
+    if (-not $LogPath -or -not (Test-Path -LiteralPath $LogPath -PathType Leaf)) { return }
+    $fs = New-Object IO.FileStream($LogPath, [IO.FileMode]::Open, [IO.FileAccess]::Read, ([IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete))
+    try { $text = (New-Object IO.StreamReader($fs, [Text.Encoding]::UTF8)).ReadToEnd() } finally { $fs.Dispose() }
+    $found = [regex]::Matches($text, 'ChainedAuth: authenticated via [A-Za-z0-9_]+ \(effective: ([A-Za-z0-9_]+)\)')
+    if ($found.Count) { $found[$found.Count - 1].Groups[1].Value }
+}
+
 # The model ids `agy models` lists (the first column of each line).
 function Get-AgyModelId([string[]]$Output) {
     foreach ($line in $Output) { if ($line -match '^([A-Za-z0-9][A-Za-z0-9._-]*)\t') { $Matches[1] } }
 }
 
-Export-ModuleMember -Function Get-AgyApiKey, ConvertTo-AgyCommandLineArgument, Invoke-AgyProcess, Test-AgyKeyModeSafe, Find-AgyKeyCopy, Get-AgyModelId
+Export-ModuleMember -Function Get-AgyApiKey, ConvertTo-AgyCommandLineArgument, Invoke-AgyProcess, Test-AgyKeyModeSafe, Find-AgyKeyCopy, Get-AgySignIn, Get-AgyModelId

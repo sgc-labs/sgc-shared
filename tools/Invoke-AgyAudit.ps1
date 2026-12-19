@@ -52,14 +52,18 @@ a plain one: the cap is a convention and a reminder, not a lock.
 .PARAMETER UseApiKey
 Run agy with a Gemini API key instead of the account agy is signed in to, for this run only. The key is read from Windows
 Credential Manager (a generic credential, target -ApiKeyTarget) after the secret test has passed, and given only to the agy
-process, as GEMINI_API_KEY in its own environment, with agy's per-session `--settings` (never saved: a file holding only
-{"modelProvider":"gemini"}, in a temporary folder of its own, deleted after the run) and `--no-server`. It is never put on a
-command line, in the prompt, a file, the report or the record. Needs -Model, which must be one of the models `agy models` lists
-with the key. The run is refused, before anything is sent, with no key stored, and unless agy runs in plan mode, approving
-nothing itself, with a settings.json that allows no tool but reading files. After the run, agy's output, the report and every
-file written during the run in the run folder, the settings folder and agy's own folder (~\.gemini) are searched for the key:
-on a find, the output is discarded, no report or record is saved, the files are named and the run exits with code 3.
-agy's settings.json is not changed. Off by default: without it, agy is given no GEMINI_API_KEY at all.
+process, as GEMINI_API_KEY in its own environment (which also loses the other ways agy can sign in, GOOGLE_API_KEY,
+AGY_ADC_AUTH and GOOGLE_APPLICATION_CREDENTIALS, and the moves of its folder, GEMINI_HOME and ANTIGRAVITY_APP_DATA_DIR, and has
+agy's self-update off), with agy's per-session `--settings` (never saved: a file holding only {"modelProvider":"gemini"}, in a
+temporary folder of its own, deleted after the run, with agy's log for the run) and `--no-server`. It is never put on a
+command line, in the prompt, a file, the report or the record. Needs -Model. The run is refused, before anything is sent, with
+no key stored; unless agy runs on its own (no shared or remote session) in plan mode, approving nothing itself, with a
+settings.json that allows no tool but reading files; and unless `agy models`, run first with the key, says in agy's log that it
+signed in with the key and lists the model. After the run, agy's output, the report and every file written during the run in
+the run folder, the settings folder and agy's own folder (~\.gemini) are searched for the key: on a find, the output is
+discarded, no report or record is saved, the files are deleted (agy's settings.json is only named) and the run exits with
+code 3. It exits with code 4, also saving nothing, when agy's log does not say it signed in with the key for the audit.
+agy's settings.json is never changed. Off by default: without it, agy is given no GEMINI_API_KEY at all.
 .PARAMETER ApiKeyTarget
 The Credential Manager target that holds the key (default SGC-Gemini-API-Key): a generic credential whose password is the
 key, as Credential Manager's "Add a generic credential" or `cmdkey /generic:SGC-Gemini-API-Key /user:gemini-api /pass` stores it
@@ -254,7 +258,9 @@ try {
         New-Item -ItemType Directory -Force $keyDir | Out-Null
         $settingsFile = Join-Path $keyDir 'settings.json'
         [IO.File]::WriteAllText($settingsFile, '{"modelProvider":"gemini"}')
-        $agyArgs += @('--no-server', '--settings', $settingsFile)
+        # agy's log for this run in that folder too: it says how agy signed in, and goes with the folder
+        $runLog = Join-Path $keyDir 'agy.log'
+        $agyArgs += @('--no-server', '--settings', $settingsFile, '--log-file', $runLog)
     }
     if ($Model) { $agyArgs += @('--model', $Model) } else { $agyArgs += @('--effort', 'high') }
     foreach ($e in $exports) { $agyArgs += @('--add-dir', $e) }
@@ -268,20 +274,26 @@ try {
         if (-not $key) { throw "-UseApiKey: Windows Credential Manager holds no Gemini API key under $ApiKeyTarget (a generic credential). Nothing was sent." }
     }
     $started = Get-Date
-    $refusal = $null; $leaks = @(); $ran = $null; $reportText = $null
+    $refusal = $null; $leaks = @(); $ran = $null; $reportText = $null; $signedIn = $null
     try {
         if ($UseApiKey) {
-            # the models agy has with the key can differ from the plan's, and an unknown --model only fails once agy runs
-            $listed = Invoke-AgyProcess -FilePath $agy -ArgumentList @('--no-server', '--settings', $settingsFile, 'models') -WorkingDirectory $keyDir -ApiKey $key
+            # first `agy models` with the key, which sends no prompt: agy's log must say it signed in with the key (a build
+            # that applied --settings only after signing in with the account would say keyring), and the model must be
+            # listed (the models agy has with the key can differ from the plan's, and an unknown --model only fails once agy runs)
+            $modelsLog = Join-Path $keyDir 'models.log'
+            $listed = Invoke-AgyProcess -FilePath $agy -ArgumentList @('--no-server', '--settings', $settingsFile, '--log-file', $modelsLog, 'models') -WorkingDirectory $keyDir -ApiKey $key
             $ids = @(Get-AgyModelId $listed.Output)
+            $via = Get-AgySignIn $modelsLog
             if ($listed.KeyInOutput) { $leaks += 'the output of agy models' }
             elseif ($listed.ExitCode -ne 0) { $refusal = "-UseApiKey: agy could not list its models with the API key (exit $($listed.ExitCode)): $(@($listed.Output | Where-Object { $_ }) -join ' '). Nothing was sent." }
+            elseif ($via -ne 'gemini_api_key') { $refusal = "-UseApiKey: agy did not sign in with the API key (its log says: $(if ($via) { $via } else { 'nothing about signing in' })). Nothing was sent." }
             elseif ($ids -notcontains $Model) { $refusal = "-UseApiKey: agy has no model $Model with the API key. Its models: $($ids -join ', '). Nothing was sent." }
         }
         if (-not $refusal -and -not $leaks.Count) {
             Write-Host "agy is auditing $repoName ($(if ($Baseline) { 'baseline' } else { "diff from $Base" }); $($images.Count) screenshots; $($exports.Count) repositories; signed in with: $provider). Up to $TimeoutMinutes minutes."
             $ran = Invoke-AgyProcess -FilePath $agy -ArgumentList $agyArgs -WorkingDirectory $run -ApiKey $key
             if ($ran.KeyInOutput) { $leaks += "agy's output" }
+            if ($UseApiKey) { $signedIn = Get-AgySignIn $runLog }
             $code = $ran.ExitCode
             $body = ($ran.Output | Where-Object { $_ -notmatch 'You are not logged into Antigravity' }) -join "`n"
             $verdict = ($body -split "`n" | Where-Object { $_.Trim() } | Select-Object -First 1)
@@ -303,10 +315,23 @@ try {
     }
     if ($leaks.Count) {
         $ran = $null; $body = $null; $reportText = $null
-        Write-Host ("The API key was found where it must never be. agy's output was discarded and no report or record was saved:`n  " + ($leaks -join "`n  ") + "`nDelete those copies and replace the key (a new key in Google AI Studio, then cmdkey /generic:$ApiKeyTarget /user:gemini-api /pass).")
+        # every file that holds the key is deleted, except agy's settings.json, which this runner never changes
+        $userSettings = [IO.Path]::GetFullPath((Join-Path $AgyHome 'antigravity-cli/settings.json'))
+        $listedLeaks = foreach ($l in $leaks) {
+            $file = $l -replace ' \(could not be read\)$', ''
+            if (-not [IO.Path]::IsPathRooted($file) -or -not (Test-Path -LiteralPath $file -PathType Leaf)) { $l; continue }
+            if ([IO.Path]::GetFullPath($file) -eq $userSettings) { "$file (agy's settings.json: take the key out by hand)"; continue }
+            Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue
+            if (Test-Path -LiteralPath $file) { "$file (could not be deleted: delete it by hand)" } else { "$file (deleted)" }
+        }
+        Write-Host ("The API key was found where it must never be. agy's output was discarded and no report or record was saved:`n  " + ($listedLeaks -join "`n  ") + "`nReplace the key: a new key in Google AI Studio, then cmdkey /generic:$ApiKeyTarget /user:gemini-api /pass.")
         exit 3
     }
     if ($refusal) { throw $refusal }
+    if ($UseApiKey -and $signedIn -ne 'gemini_api_key') {
+        Write-Host "agy's log does not say it signed in with the API key for the audit (it says: $(if ($signedIn) { $signedIn } else { 'nothing about signing in' })). agy's output was discarded and no report or record was saved."
+        exit 4
+    }
 
     # 7. save the report
     $reports = Join-Path $repoPath 'docs/audit/reports'
