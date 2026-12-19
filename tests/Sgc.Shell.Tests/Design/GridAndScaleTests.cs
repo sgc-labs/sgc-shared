@@ -25,6 +25,8 @@ public sealed partial class GridAndScaleTests
         ["Ellipse#APlate.Margin=6"] = "the info glyph's round plate, inset in its 44 px target",
         ["Ellipse#ARing.Margin=6"] = "the info glyph's focus ring, on the plate's edge",
         ["Border#APlate.Margin=3"] = "the scroll thumb: 6 px drawn in the middle of its 12 px bar ((12 - 6) / 2)",
+        ["Border#ATrack.Margin=3,0"] = "the scroll bar's track: 6 px drawn in the middle of its 12 px bar ((12 - 6) / 2), under the thumb",
+        ["Border#ATrack.Margin=0,3"] = "the horizontal scroll bar's track: the same 6 px in the middle of its 12 px bar",
         ["Setter#APlate.Margin=2"] = "the scroll thumb under the pointer or dragged: 8 px of its 12 px bar",
         ["new Thickness(1)"] ="the 2 px seam between two days of the calendar, part of the calendar's picture",
     };
