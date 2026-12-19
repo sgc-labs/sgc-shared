@@ -14,6 +14,7 @@ namespace Sgc.Shell.Tests.Design;
 /// Draws a list of names and values in a real window in every mode at 100% and 150%, wide and narrow.
 /// Narrow, every value goes under its name at the start; wide, each sits at the end of its line.
 /// </summary>
+[Trait("Screen", "Size")]
 public sealed class RowListPictureTests
 {
     private static readonly BrandMode[] Modes = [BrandMode.Light, BrandMode.Dark, BrandMode.HighContrast];
