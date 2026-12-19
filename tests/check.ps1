@@ -283,6 +283,7 @@ if (-not $NoSmoke) {
         $env:DOTNET_ROOT = Split-Path -Parent $dotnet
         try {
             $started = Get-Date
+            $already = @(Get-OtherCopiesRunning $app)   # a copy up in this sign-in session makes ours exit by itself (PuddleJumper#197): the failure then says so
             $p = Start-Process -FilePath $exe -PassThru
             Start-Sleep -Seconds 6
             $up = -not $p.HasExited
@@ -290,7 +291,7 @@ if (-not $NoSmoke) {
             if ($up) { try { $p.Refresh(); $net = @($p.Modules | Where-Object { $_.ModuleName -eq 'coreclr.dll' }).Count -gt 0 } catch { } }
             $crashed = Test-CrashedSince $exe $started
             if ($crashed) { $net = $false }
-            Say ($up -and $net) "smoke $app`: still running after 6 s$(if (-not $up) { ' (exit code 0x{0:X})' -f $p.ExitCode } elseif ($crashed) { ', but it crashed (Windows'' Application log)' } elseif (-not $net) { ', but .NET did not start in it' })"
+            Say ($up -and $net) "smoke $app`: still running after 6 s$(if (-not $up) { ' (exit code 0x{0:X})' -f $p.ExitCode } elseif ($crashed) { ', but it crashed (Windows'' Application log)' } elseif (-not $net) { ', but .NET did not start in it' })$(if (-not $up) { Get-OtherCopiesNote $app $already })"
             if ($up -and $net -and $app -eq 'PuddleJumper.App') {
                 $second = Start-Process -FilePath $exe -PassThru
                 $null = $second.WaitForExit(5000)
@@ -333,6 +334,7 @@ if ($Publish) {
         $exe = Join-Path $out 'PuddleJumper.App.exe'
         if (Test-Path -LiteralPath $exe) {
             $started = Get-Date
+            $already = @(Get-OtherCopiesRunning 'PuddleJumper.App')
             $p = Start-Process -FilePath $exe -ArgumentList '--tray' -PassThru
             Start-Sleep -Seconds 6
             $up = -not $p.HasExited
@@ -341,7 +343,7 @@ if ($Publish) {
             $runtime = ''
             if ($up) { try { $runtime = @($p.Modules | Where-Object { $_.ModuleName -eq 'coreclr.dll' } | ForEach-Object { $_.FileName })[0] } catch { } }
             $own = [bool]$runtime -and ([System.IO.Path]::GetDirectoryName($runtime) -eq [System.IO.Path]::GetFullPath($out).TrimEnd('\', '/'))
-            Say ($up -and -not $crashed -and $own) "smoke published PuddleJumper.App --tray: still running after 6 s$(if (-not $up) { ' (exit code 0x{0:X})' -f $p.ExitCode } elseif ($crashed) { ', but it crashed (Windows'' Application log)' } elseif (-not $own) { ', but not on the .NET beside it (coreclr.dll: ' + $(if ($runtime) { $runtime } else { 'not loaded' }) + ')' } else { ', on the .NET beside it' })"
+            Say ($up -and -not $crashed -and $own) "smoke published PuddleJumper.App --tray: still running after 6 s$(if (-not $up) { ' (exit code 0x{0:X})' -f $p.ExitCode } elseif ($crashed) { ', but it crashed (Windows'' Application log)' } elseif (-not $own) { ', but not on the .NET beside it (coreclr.dll: ' + $(if ($runtime) { $runtime } else { 'not loaded' }) + ')' } else { ', on the .NET beside it' })$(if (-not $up) { Get-OtherCopiesNote 'PuddleJumper.App' $already })"
             if ($up) { try { $p.Kill() } catch { } }
         }
         foreach ($helper in @('PuddleJumper.Elevated.Helper.exe', 'PuddleJumper.Elevated.exe' | ForEach-Object { Join-Path $out $_ } | Where-Object { Test-Path -LiteralPath $_ })) {

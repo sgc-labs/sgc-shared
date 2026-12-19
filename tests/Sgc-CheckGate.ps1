@@ -108,3 +108,22 @@ function Exit-CheckLock($Mutex, [string]$Common) {
     try { $Mutex.ReleaseMutex() } catch { }
     $Mutex.Dispose()
 }
+
+# The copies of a program (by process name) already running in this sign-in session, other than the ones in $Except. Puddle Jumper allows one copy per account, so a copy
+# started while another is up hands over to it and exits by itself with code 0 (sgc-labs/PuddleJumper#197); the smoke run reads this before it starts its own.
+function Get-OtherCopiesRunning([string]$ProcessName, [int[]]$Except = @()) {
+    $session = (Get-Process -Id $PID).SessionId
+    @(Get-Process -Name $ProcessName -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $session -and $Except -notcontains $_.Id } | ForEach-Object {
+        $path = ''
+        try { $path = $_.Path } catch { }
+        [pscustomobject]@{ Id = $_.Id; Path = $path }
+    })
+}
+
+# What to add to a failed smoke run's line when copies were running before it started: empty when there were none.
+function Get-OtherCopiesNote([string]$App, $Copies) {
+    $list = @($Copies)
+    if (-not $list.Count) { return '' }
+    $who = ($list | ForEach-Object { "pid $($_.Id)" + $(if ($_.Path) { " at $($_.Path)" }) }) -join '; '
+    " - another copy of $App was already running in this sign-in session ($who), and a second copy hands over to it and exits by itself: close it and run the check again"
+}

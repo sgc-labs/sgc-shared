@@ -198,6 +198,20 @@ try {
     $f = Save-PassStamp $common (& $sw @{}) 1 $clean $clean $started ''
     Assert (-not $f -and -not (Test-Path -LiteralPath $file)) 'a full run that fails on a commit takes back an earlier stamp of that commit'
 
+    # A copy of the program already up makes the smoke run's own copy exit by itself (sgc-labs/PuddleJumper#197): the helpers find it and the failure line names it
+    Write-Host 'Copies already running (sgc-labs/PuddleJumper#197)'
+    $other = Start-Process -FilePath (Join-Path ([Environment]::SystemDirectory) 'ping.exe') -ArgumentList '-n', '30', '127.0.0.1' -PassThru -WindowStyle Hidden
+    try {
+        $found = @(Get-OtherCopiesRunning 'ping')
+        Assert (@($found | Where-Object { $_.Id -eq $other.Id }).Count -eq 1) 'a copy running in this sign-in session is found by its process name'
+        Assert (@(Get-OtherCopiesRunning 'ping' @($other.Id) | Where-Object { $_.Id -eq $other.Id }).Count -eq 0) 'the copy the run started itself is left out'
+        Assert (@(Get-OtherCopiesRunning 'no-such-program-here').Count -eq 0) 'no copy is found when none is running'
+        $note = Get-OtherCopiesNote 'PuddleJumper.App' @($found | Where-Object { $_.Id -eq $other.Id })
+        Assert ($note -match "pid $($other.Id)" -and $note -match 'exits by itself' -and $note -match 'run the check again') 'the failure line names the other copy and says what to do'
+        Assert ((Get-OtherCopiesNote 'PuddleJumper.App' @()) -eq '') 'with no other copy the failure line is left as it was'
+    }
+    finally { try { $other.Kill() } catch { } }
+
     # Check.ps1 itself, on a stand-in repository with a one-test project and neither app: the steps for the apps it has not say SKIP, are not counted, and the exit code
     # is the number of real failures. It takes its own lock name (SGC_CHECK_LOCK_NAME) so it does not wait for the check that is running this test.
     Write-Host 'check.ps1 on a stand-in repository with neither Chappa''ai nor Puddle Jumper'
