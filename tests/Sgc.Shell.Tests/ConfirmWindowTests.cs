@@ -144,6 +144,36 @@ public sealed class ConfirmWindowTests
         keeps.Close();
     });
 
+    /// <summary>
+    /// A question whose yes is the safe, expected action (an update, a put-back, a save) makes it the one main button: blue, rightmost, with Enter and the keyboard,
+    /// and the way out ("Not now") is the quiet button before it that Esc presses. Without the flag the safe-first shape is unchanged (the tests above).
+    /// </summary>
+    [Fact]
+    public void AQuestionWhoseYesIsTheExpectedActionMakesItTheMainButtonAndTheWayOutIsQuiet() => Sta.Run(() =>
+    {
+        ConfirmCopy update = Asks("Update it?", "Update", "Not now") with { GoesAheadIsMain = true };
+        ConfirmWindow w = new(App, update);
+        Assert.Same(w.TryFindResource("Brand.Style.Button.Primary"), w.AYes.Style);
+        Assert.Same(w.TryFindResource("Brand.Style.Button.Secondary"), w.ANo.Style);
+        Assert.True(w.AYes.IsDefault && !w.AYes.IsCancel);
+        Assert.True(w.ANo.IsCancel && !w.ANo.IsDefault);
+        Assert.Equal(ConfirmWindow.GoesAheadHelp, AutomationProperties.GetHelpText(w.AYes));   // it still says what it does
+        Assert.Equal(ConfirmWindow.ChangesNothingHelp, AutomationProperties.GetHelpText(w.ANo));
+        Looks.ShowOutOfSight(w);
+        Assert.Same(w.AYes, Looks.Focused(w));
+        Assert.True(w.ANo.TranslatePoint(new Point(0, 0), w).X < w.AYes.TranslatePoint(new Point(0, 0), w).X);   // the blue button is rightmost
+        Click(w.AYes);
+        Assert.True(w.Chosen);
+        ConfirmWindow escaped = new(App, update);
+        Assert.True(Looks.DialogEndedByKey(escaped, Looks.Esc));
+        Assert.False(escaped.Chosen);                            // Esc is "Not now"
+        ConfirmWindow entered = new(App, update);
+        Assert.True(Looks.DialogEndedByKey(entered, Looks.Enter));
+        Assert.True(entered.Chosen);                             // Enter is the action
+        // a removal is never the main button (DESIGN_SYSTEM.md section 5): the two flags together are refused
+        Assert.Throws<ArgumentException>(() => new ConfirmWindow(App, update with { Removes = true }));
+    });
+
     [Fact]
     public void TheTextFollowsWindowsTextSizeAndScrollsReachablyWhenTooLong() => Sta.Run(() =>
     {

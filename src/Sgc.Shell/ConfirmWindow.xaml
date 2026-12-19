@@ -22,7 +22,8 @@
     <!-- A question, one line that says what happens, Learn more for the rest, and two buttons that say what they do
          (DESIGN_SYSTEM.md section 5, "Question / progress"), in an app window so it follows Windows' Text size (Windows' own message box does not). The title is the
          app's name, which the app passes in code. The text scrolls if the window is taller than the screen or the text is large; the buttons stay below it, always in
-         view. The safe button (the one that changes nothing) is the main one and has the keyboard: Enter and Esc both press it. A notice has the one button and no
+         view. The safe button (the one that changes nothing) is the main one and has the keyboard: Enter and Esc both press it. When the action is itself the expected
+         choice (an update, a save; ConfirmCopy.GoesAheadIsMain), the action is the main button and has Enter, and the way out is the quiet one that has Esc. A notice has the one button and no
          question. Every style is a dynamic resource: the application holds the family's look (App.xaml), and a window built without one (a test) is given it by
          BrandWindow.Prepare. -->
     <Grid>

@@ -48,6 +48,7 @@ public partial class ConfirmWindow : Window
         ArgumentException.ThrowIfNullOrWhiteSpace(copy.Yes);
         ArgumentException.ThrowIfNullOrWhiteSpace(copy.No);
         if (string.IsNullOrWhiteSpace(copy.Question) && string.IsNullOrWhiteSpace(copy.Line)) { throw new ArgumentException("A confirmation says something.", nameof(copy)); }
+        if (copy is { Removes: true, GoesAheadIsMain: true }) { throw new ArgumentException("A removal is never the main button.", nameof(copy)); }
         BrandWindow.Prepare(this);   // a window with no application look (a test) wears one of its own
         InitializeComponent();
         Title = appName;
@@ -80,6 +81,7 @@ public partial class ConfirmWindow : Window
             AutomationProperties.SetName(AQuestion, copy.Spoken);
         }
         Loaded += (_, _) => LiveRegion.Announce(spoken);
+        if (copy.GoesAheadIsMain) { MakeGoingAheadTheMainButton(); }
         ScrollAccess.FitToScreen(this);
         ScrollAccess.KeyboardReachable(AScroll, "The question, scrolling text");
         AYes.Click += (_, _) => Choose();
@@ -127,16 +129,25 @@ public partial class ConfirmWindow : Window
             return w;
         }
         // the fix is the main button, rightmost as in a question, and Enter presses it; Close stays the way out, by Esc as well
-        Panel row = (Panel)w.AYes.Parent;
-        row.Children.Remove(w.AYes);
-        _ = row.Children.Add(w.AYes);
-        w.AYes.SetResourceReference(StyleProperty, "Brand.Style.Button.Primary");
-        w.ANo.SetResourceReference(StyleProperty, "Brand.Style.Button.Secondary");
-        w.ANo.IsDefault = false;
-        w.AYes.IsDefault = true;
+        w.MakeGoingAheadTheMainButton();
         AutomationProperties.SetHelpText(w.AYes, FixesHelp);
-        FocusManager.SetFocusedElement(w, w.AYes);
         return w;
+    }
+
+    /// <summary>
+    /// Turns the question around for an action that is the safe, expected choice (an update, a put-back, a save): the action is the one main button, rightmost,
+    /// and Enter presses it, and the way out ("Not now") is the quiet button before it that Esc presses (<c>DESIGN_SYSTEM.md</c> section 5, one main button per window).
+    /// </summary>
+    private void MakeGoingAheadTheMainButton()
+    {
+        Panel row = (Panel)AYes.Parent;
+        row.Children.Remove(AYes);
+        _ = row.Children.Add(AYes);
+        AYes.SetResourceReference(StyleProperty, "Brand.Style.Button.Primary");
+        ANo.SetResourceReference(StyleProperty, "Brand.Style.Button.Secondary");
+        ANo.IsDefault = false;
+        AYes.IsDefault = true;
+        FocusManager.SetFocusedElement(this, AYes);
     }
 
     /// <summary>What a screen reader says a notice's fix button does.</summary>
