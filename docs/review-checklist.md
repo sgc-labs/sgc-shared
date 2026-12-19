@@ -23,6 +23,7 @@ Each line is a mistake made more than once. Go through it before a push. It is t
 ## Tests
 - [ ] Each test fails if the behaviour it names is removed (no `NotNull`-only asserts, no early `return` that makes it vacuous).
 - [ ] No test can touch a real service, a real tor, or a folder outside its own scratch folder under the profile (not AppData: a packaged host redirects it).
+- [ ] A test may instead use a folder of its own under `%TEMP%` (`[IO.Path]::GetTempPath()`), with a unique name, deleted when it ends, for files that only the test and the programs it starts read. A file an elevated program, a service or another account reads stays in the scratch folder under the profile.
 - [ ] An app change is smoke-run: start the real exe, confirm it stays up, close it.
 - [ ] `dotnet test` on the repository's solution passes (`tests\check.ps1` runs it); with `-Ps` too when PowerShell files changed, which adds the repository's PowerShell checks.
 - [ ] While working, `tests\check.ps1 -Quick` leaves out the tests marked `[Trait("Tier", "Slow")]`. The default run runs every test; `-Quick` given together with `-Push` is turned off (the script says so), so a push never rests on the quick set. Mark a new test `Slow` only when it takes several seconds: the full run and the push still run it, and `-Quick` is only for a look while working.
