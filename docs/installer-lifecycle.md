@@ -228,7 +228,7 @@ put in `C:\drop\sys` runs as SYSTEM, one in `C:\drop\user` in the test account's
 
 For the run the test lets UAC elevate without a prompt (the window steps are driven by UI Automation, which cannot reach a
 prompt on the secure desktop) and pauses the VM's reboot task; it keeps both settings as found and puts them back at the end, even after a
-failure (it warns when the VM has no such reboot task). It leaves the app removed. Hyper-V checkpoints are not used (they
+failure (a VM with no such reboot task has nothing to pause, and the run goes on without a word; a task that is there and cannot be paused fails the run). It leaves the app removed. Hyper-V checkpoints are not used (they
 need elevation on the test PC): the run cleans the VM itself, before each phase and at the end.
 
 For phase F the runner also changes the VM's network adapters from this PC, so each VM in that list names its Hyper-V

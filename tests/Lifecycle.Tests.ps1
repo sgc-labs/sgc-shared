@@ -970,6 +970,19 @@ try {
         It 'parses' {
             @($errs).Count | Should Be 0
         }
+        It 'says nothing when a VM has no reboot task, and lets a task that is there but cannot be paused fail the job' {
+            $r = Get-Content -LiteralPath $runner -Raw -Encoding UTF8
+            $r | Should Not Match 'has no task'
+            $r | Should Not Match 'rebootTaskFound'
+            $g = Get-Content -LiteralPath $guest -Raw -Encoding UTF8
+            # the guest pauses a task only after finding it, and that call is not silenced: a failure to pause it stops the job
+            $g | Should Match 'if \(\$RebootTask -and \(Get-ScheduledTask -TaskName \$RebootTask -ErrorAction SilentlyContinue\)\) \{ Disable-ScheduledTask -TaskName \$RebootTask \| Out-Null \}'
+            $g | Should Not Match 'Disable-ScheduledTask[^\r\n]*SilentlyContinue'
+            $g | Should Match "(?m)^\`$ErrorActionPreference = 'Stop'"
+            # a VM listed without a task is passed to the guest as an empty name, which it takes as none to pause
+            $r | Should Match 'ConvertTo-Quoted \$Machine\.rebootTask'
+            (& { param([string]$x) "'" + $x.Replace("'", "''") + "'" } $null) | Should Be "''"
+        }
         It 'packs an upgrade code the way Windows Installer keeps it' {
             $fn = $ast.Find({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'ConvertTo-Packed' }, $true)
             $fn | Should Not BeNullOrEmpty
@@ -1099,7 +1112,7 @@ $made
             foreach ($v in $vms) {
                 $v.address | Should Match '^192\.0\.2\.\d+$'   # the range kept for examples (RFC 5737)
                 $v.name | Should Match '^TESTVM'
-                foreach ($p in 'vmName', 'windows', 'user', 'credentialFile', 'rebootTask') { [string]$v.$p | Should Not BeNullOrEmpty }
+                foreach ($p in 'vmName', 'windows', 'user', 'credentialFile') { [string]$v.$p | Should Not BeNullOrEmpty }
             }
         }
         It 'must be there before a run starts' {

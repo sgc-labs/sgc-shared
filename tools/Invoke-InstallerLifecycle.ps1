@@ -321,8 +321,9 @@ foreach ($name in $toRun) {
 
         [void](Invoke-Guest $machine $drive 'sys' 'prepare' 'prepare' '' 120)
         if (-not (Test-Path -LiteralPath "$vmRun\out\prepare.json")) { throw 'it could not be prepared' }
-        $prep = Get-Content -LiteralPath "$vmRun\out\prepare.json" -Raw -Encoding UTF8 | ConvertFrom-Json
-        if ($prep.PSObject.Properties.Name -contains 'rebootTaskFound' -and $prep.rebootTaskFound -eq $false) { Say "  Warning: $name has no task $($machine.rebootTask) ($VmList): nothing was turned off, so a reboot may cut the run short" }
+        # A VM with no reboot task (none listed, or none in the VM) has nothing to pause: that is fine and says nothing. A task that is
+        # there and cannot be paused fails the job in the guest.
+        [void](Get-Content -LiteralPath "$vmRun\out\prepare.json" -Raw -Encoding UTF8 | ConvertFrom-Json)
         $otherSession = Test-LifecycleOtherSession $config
         $phase = ''
         foreach ($st in $plan) {
