@@ -10,8 +10,10 @@
 // permission to convey the resulting work. Corresponding Source for a non-source form of
 // such a combination shall include the source code for the parts of those libraries used
 // as well as that of the covered work.
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Interop;
 using Sgc.Core;
 using Sgc.Shell.Design;
 
@@ -108,7 +110,11 @@ public partial class ProgressWindow : Window
         if (model.Detail is null) { ASay.ClearValue(AutomationProperties.NameProperty); }
         else { AutomationProperties.SetName(ASay, model.Detail); }
         LiveRegion.Say(ASay, model.OnShow);   // a screen reader is told each new sentence; the window has nothing the keyboard could be on until it ends
-        if (model.Finished && !wasFinished) { _ = (_fix is null ? AClose : AFix).Focus(); }   // the run ended: Enter presses the fix when there is one, otherwise Close; Esc closes
+        if (model.Finished && !wasFinished)
+        {
+            ShowCloseCommand();   // the title bar's Close works again
+            _ = (_fix is null ? AClose : AFix).Focus();   // Enter presses the fix when there is one, otherwise Close; Esc closes
+        }
     }
 
     /// <summary>
@@ -156,13 +162,69 @@ public partial class ProgressWindow : Window
         // Windows' own or the brand's at once, and a window that wears a look of its own (the app has none) gets the colours Windows asks for now. An app that holds the look
         // has its body followed by the app.
         _following = BrandTheme.FollowWhile(_ownLook ? Resources : null, mode => BrandTitleBar.Apply(this, mode));
+        ShowCloseCommand();   // held open before it was made: the Close greys now
     }
 
     /// <summary>
     /// While true, the window refuses to close (Alt+F4, title bar Close) until the run ends, since it is the only place that shows the outcome.
     /// <see cref="ElevatedFlow"/> sets it for a run; a standalone window (a picture, a test) closes normally.
     /// </summary>
-    internal bool HeldOpen { get; set; }
+    internal bool HeldOpen
+    {
+        get => _heldOpen;
+        set
+        {
+            _heldOpen = value;
+            ShowCloseCommand();
+        }
+    }
+
+    private bool _heldOpen;
+
+    /// <summary>
+    /// Greys the title bar's Close (and the window menu's) while the window is held open, so it does not look like it would close it.
+    /// Windows draws the title bar's Close from the window menu's Close command. A window not made yet is set when it is made.
+    /// </summary>
+    private void ShowCloseCommand()
+    {
+        IntPtr handle = new WindowInteropHelper(this).Handle;
+        if (handle == IntPtr.Zero) { return; }
+        IntPtr menu = NativeMethods.GetSystemMenu(handle, false);
+        if (menu == IntPtr.Zero) { return; }
+        bool held = _heldOpen && !_model.Finished;
+        _ = NativeMethods.EnableMenuItem(menu, NativeMethods.ScClose, NativeMethods.MfByCommand | (held ? NativeMethods.MfGrayed : NativeMethods.MfEnabled));
+    }
+
+    /// <summary>Whether the window menu's Close command is greyed now: what the title bar's Close shows. For tests.</summary>
+    internal bool CloseCommandGreyed
+    {
+        get
+        {
+            IntPtr handle = new WindowInteropHelper(this).Handle;
+            IntPtr menu = handle == IntPtr.Zero ? IntPtr.Zero : NativeMethods.GetSystemMenu(handle, false);
+            return menu != IntPtr.Zero && (NativeMethods.GetMenuState(menu, NativeMethods.ScClose, NativeMethods.MfByCommand) & NativeMethods.MfGrayed) != 0;
+        }
+    }
+
+    private static class NativeMethods
+    {
+        internal const uint ScClose = 0xF060;
+        internal const uint MfByCommand = 0x0;
+        internal const uint MfEnabled = 0x0;
+        internal const uint MfGrayed = 0x1;
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        internal static extern IntPtr GetSystemMenu(IntPtr window, [MarshalAs(UnmanagedType.Bool)] bool revert);
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        internal static extern int EnableMenuItem(IntPtr menu, uint item, uint enable);
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        internal static extern uint GetMenuState(IntPtr menu, uint item, uint flags);
+    }
 
     /// <inheritdoc />
     protected override void OnClosing(System.ComponentModel.CancelEventArgs e)

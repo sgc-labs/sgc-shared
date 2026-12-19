@@ -396,6 +396,25 @@ public sealed class ProgressWindowTests
     });
 
     [Fact]
+    public void TheTitleBarCloseIsGreyWhileHeldAndWorksOnceItEnds() => Sta.Run(() =>
+    {
+        var w = new ProgressWindow { HeldOpen = true };   // held before it is made, as a run does
+        Looks.ShowOutOfSight(w);
+        Assert.True(w.CloseCommandGreyed);
+        w.Close();
+        Assert.True(w.IsVisible);   // Alt+F4 and the title bar are refused too
+        w.End(new ElevatedResult(true, null, false));
+        Assert.False(w.CloseCommandGreyed);
+        w.HeldOpen = false;
+        Assert.False(w.CloseCommandGreyed);
+        w.Close();
+        var plain = new ProgressWindow();
+        Looks.ShowOutOfSight(plain);
+        Assert.False(plain.CloseCommandGreyed);   // a window not held closes as any other
+        plain.Close();
+    });
+
+    [Fact]
     public void InHighContrastTheWindowIsWindowsOwnColoursNotTheBrands() => Sta.Run(() =>
     {
         using IDisposable high = Contrast.Force(true);
