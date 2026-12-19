@@ -13,7 +13,7 @@ After building, run an iterative quality loop (max 4 passes):
      and getting zero errors.
    - If the project has no tests or no leak-check script, write them first
      (under `tests/` and `tools/`) and say so.
-   - Tests: `tests\check.ps1` (exit code = failures), with `-Ps` where the repository has `tests\Test-Chappaai.ps1`.
+   - Tests: `tests\check.ps1` (exit code = failures), with `-Ps` (it parses every PowerShell file the repository tracks).
    - CPU/memory/leak check: the repository's own script under `tools\` (see its header for how
      to run it). Stop any running copy of the app first so only one instance is measured.
 2. Dispatch `strict-reviewer` in a fresh subagent context (no fork). Give it only

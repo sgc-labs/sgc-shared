@@ -17,16 +17,31 @@ function Get-TreeState([string]$Repo) {
     return [pscustomobject]@{ Head = $head.Trim(); Dirty = $dirty }
 }
 
-# the switches a full run needs in this repository: -Ps only where tests\Test-Chappaai.ps1 is, -Publish only where Puddle Jumper is (after the
-# split, a repository with neither must still be able to stamp). $Switches says it with NeedPs and NeedPublish; when it does not, both are needed
+# the switches a full run needs in this repository: -Ps only where git tracks a PowerShell file, -Publish only where Puddle Jumper is (a repository
+# with neither must still be able to stamp). $Switches says it with NeedPs and NeedPublish; when it does not, both are needed
 function Get-NeededSwitches($Switches) {
     @(@('Ps', 'Publish') | Where-Object { -not $Switches.ContainsKey('Need' + $_) -or $Switches['Need' + $_] })
 }
 
-# which app steps this repository has: NeedPs where tests\Test-Chappaai.ps1 is, NeedPublish where Puddle Jumper is. check.ps1 uses it both to say SKIP (not FAIL) for a
-# step whose app is elsewhere and to tell Save-PassStamp what a full run needs, so the two always agree
+# the PowerShell files git tracks in this repository (scripts, modules and data files), as full paths; a submodule's files are its own repository's
+function Get-PowerShellFiles([string]$Repo) {
+    $names = @(& git -C $Repo -c core.quotepath=off ls-files -- '*.ps1' '*.psm1' '*.psd1' 2>$null | ForEach-Object { [string]$_ } | Where-Object { $_ })
+    @($names | ForEach-Object { Join-Path $Repo ($_ -replace '/', '\') } | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf })
+}
+
+# parses each file with the parser of the PowerShell running this (Windows PowerShell 5.1 under check.ps1) and returns one line per error, '<file>:<line>: <message>'
+function Get-PowerShellParseErrors([string]$Repo, [string[]]$Files) {
+    foreach ($f in $Files) {
+        $tokens = $null; $errors = $null
+        [void][Management.Automation.Language.Parser]::ParseFile($f, [ref]$tokens, [ref]$errors)
+        foreach ($e in @($errors)) { '{0}:{1}: {2}' -f $f.Substring($Repo.TrimEnd('\').Length + 1), $e.Extent.StartLineNumber, $e.Message }
+    }
+}
+
+# which steps this repository has: NeedPs where git tracks a PowerShell file (every repository of the family: its check and its tools), NeedPublish where Puddle Jumper
+# is. check.ps1 uses it both to say SKIP (not FAIL) for a step with nothing to run and to tell Save-PassStamp what a full run needs, so the two always agree
 function Get-RepoNeeds([string]$Repo) {
-    return @{ NeedPs = (Test-Path -LiteralPath (Join-Path $Repo 'tests\Test-Chappaai.ps1')); NeedPublish = (Test-Path -LiteralPath (Join-Path $Repo 'src\PuddleJumper.App')) }
+    return @{ NeedPs = (@(Get-PowerShellFiles $Repo).Count -gt 0); NeedPublish = (Test-Path -LiteralPath (Join-Path $Repo 'src\PuddleJumper.App')) }
 }
 
 # says why a pass stamp must not be written, or '' when it may be

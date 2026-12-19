@@ -22,7 +22,8 @@
 #    test nobody marked);
 # 1c. builds Debug, which keeps real paths, and runs the DebugBuildStillNamesItsFolder tests there, the only place they run (the Release build is mapped to /_/ and
 #    they skip on it): the build-output checks must still see a real path, or they are blind (-Quick leaves it out);
-# 2. -Ps also runs tests\Test-Chappaai.ps1 (needed when a PowerShell file changed; only Chappa'ai's repository has it);
+# 2. -Ps also parses every PowerShell file git tracks here with Windows PowerShell 5.1's parser (one FAIL line naming the first errors), and runs
+#    tests\Test-Chappaai.ps1 where a repository still has it; a full run needs -Ps wherever git tracks a PowerShell file, which is every repository of the family;
 # 3. smoke-runs each WPF app that has an exe, on the SDK's own runtime: it must stay up for 6 seconds with .NET started in it, then it is stopped
 #    (-NoSmoke skips this; a second copy of Puddle Jumper must exit by itself);
 # 4. -Push pushes main, then checks that every pushed commit is Verified on GitHub, clears away finished worktrees and puts any open issue missing from the
@@ -205,9 +206,16 @@ if ($built -and -not $Quick) {
     foreach ($l in @($outDebug | Where-Object { $_ -match '^\s*Failed\s+[^!\s].*\[[^\]]*\]\s*$' } | Select-Object -First 10)) { '      ' + $l.Trim() }
 }
 
-# 2. PowerShell tests
-if ($Ps -and -not $needs.NeedPs) { Skip 'Test-Chappaai.ps1: not in this repository (the Chappaai repository has it)' }
+# 2. PowerShell checks
+if ($Ps -and -not $needs.NeedPs) { Skip 'PowerShell files: git tracks none in this repository' }
 elseif ($Ps) {
+    $psFiles = @(Get-PowerShellFiles $repo)
+    $psErrors = @(Get-PowerShellParseErrors $repo $psFiles)
+    Say ($psErrors.Count -eq 0) ("PowerShell files parse in Windows PowerShell 5.1: $($psFiles.Count) files, $($psErrors.Count) errors")
+    $counts += "`nPowerShell files: $($psFiles.Count) parsed, $($psErrors.Count) errors"
+    foreach ($l in @($psErrors | Select-Object -First 20)) { '      ' + $l }
+}
+if ($Ps -and (Test-Path -LiteralPath (Join-Path $repo 'tests\Test-Chappaai.ps1'))) {   # the PowerShell app's own tests, while a repository still has them
     $o = & (Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe') -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'tests\Test-Chappaai.ps1') 2>&1
     $last = ($o | ForEach-Object { [string]$_ } | Where-Object { $_ -match '\d+ passed, \d+ failed' } | Select-Object -Last 1)
     Say ($LASTEXITCODE -eq 0) "Test-Chappaai.ps1: $last"
