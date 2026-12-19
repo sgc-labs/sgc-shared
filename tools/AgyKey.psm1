@@ -125,12 +125,14 @@ public static class SgcAgyJob
         return job;
     }
     public static bool Assign(IntPtr job, IntPtr process) { return job != IntPtr.Zero && AssignProcessToJobObject(job, process); }
-    // ends every process in the job and closes it
-    public static void End(IntPtr job)
+    // ends every process in the job and closes it, once: the caller's handle is set to IntPtr.Zero before it is closed, so a
+    // second call (a stop that lands during the first) does nothing
+    public static void End(ref IntPtr job)
     {
-        if (job == IntPtr.Zero) return;
-        TerminateJobObject(job, 1);
-        CloseHandle(job);
+        IntPtr h = System.Threading.Interlocked.Exchange(ref job, IntPtr.Zero);
+        if (h == IntPtr.Zero) return;
+        TerminateJobObject(h, 1);
+        CloseHandle(h);
     }
 }
 '@
@@ -161,9 +163,10 @@ function ConvertTo-AgyCommandLineArgument([string]$Value) {
     $sb.ToString()
 }
 
-# Ends agy and every process it started: the job when there is one, otherwise the tree from agy down (Process.Kill(true) in
-# PowerShell 7, taskkill /T /F in Windows PowerShell 5.1, whose .NET Framework has no tree kill).
-function Stop-AgyProcessTree([Diagnostics.Process]$Process, [IntPtr]$Job, [bool]$InJob) {
+# Ends agy and every process it started: the job when there is one (and sets the caller's handle to zero, so it is closed
+# once), otherwise the tree from a still-running agy down (Process.Kill(true) in PowerShell 7, taskkill /T /F in Windows
+# PowerShell 5.1, whose .NET Framework has no tree kill). Without the job, what agy started cannot be found once agy has ended.
+function Stop-AgyProcessTree([Diagnostics.Process]$Process, [ref]$Job, [bool]$InJob) {
     [SgcAgyJob]::End($Job)
     try {
         if ($InJob -and $Process.WaitForExit(5000)) { return }
@@ -185,7 +188,9 @@ function Invoke-AgyProcess {
         [string[]]$ArgumentList = @(),
         [Parameter(Mandatory)][string]$WorkingDirectory,
         [string]$ApiKey,
-        [ValidateRange(1, 86400)][int]$TimeoutSeconds = 3600
+        [ValidateRange(1, 86400)][int]$TimeoutSeconds = 3600,
+        # no job: only the tests use it, to reach the tree kill that is used when agy cannot be put in a job
+        [Parameter(DontShow)][switch]$NoJob
     )
     $file = $FilePath
     $all = @($ArgumentList)
@@ -218,7 +223,7 @@ function Invoke-AgyProcess {
 
     $p = New-Object Diagnostics.Process
     $p.StartInfo = $psi
-    $job = [SgcAgyJob]::Create()
+    $job = $(if ($NoJob) { [IntPtr]::Zero } else { [SgcAgyJob]::Create() })
     $inJob = $false; $ended = $false; $timedOut = $false
     try {
         [void]$p.Start()
@@ -228,7 +233,7 @@ function Invoke-AgyProcess {
         $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
         while (-not $p.WaitForExit(250)) { if ([DateTime]::UtcNow -ge $deadline) { $timedOut = $true; break } }
         # whatever agy left running (or agy itself, out of time) ends before its output is read: nothing holds the pipes then
-        Stop-AgyProcessTree $p $job $inJob
+        Stop-AgyProcessTree $p ([ref]$job) $inJob
         $ended = $true
         $text = ''
         foreach ($t in $stdout, $stderr) {
@@ -244,7 +249,7 @@ function Invoke-AgyProcess {
         }
     } finally {
         # stopped part-way (Ctrl+C, an error): agy and all it started end here
-        if (-not $ended) { Stop-AgyProcessTree $p $job $inJob }
+        if (-not $ended) { Stop-AgyProcessTree $p ([ref]$job) $inJob }
         if ($ApiKey) { [void]$envBlock.Remove('GEMINI_API_KEY') }
         $p.Dispose()
     }
@@ -285,8 +290,9 @@ function Test-AgyKeyModeSafe {
 }
 
 # Every file under the given folders (or the given files) written since a time that holds the key, as UTF-8 or UTF-16 text,
-# as Path (its full path) and Result 'key'; and every file written since then, or folder, that could not be opened, so was
-# not checked, as Result 'unreadable'. Never the text around the key.
+# as Path (its full path) and Result 'key'; every file written since then that could not be opened, so was not checked, as
+# Result 'unreadable'; and every folder that could not be looked in (what is in it, of any age, was not checked), as Result
+# 'unlisted'. Never the text around the key.
 function Find-AgyKeyCopy {
     [CmdletBinding()]
     param(
@@ -303,7 +309,7 @@ function Find-AgyKeyCopy {
         if (Test-Path -LiteralPath $root -PathType Leaf) { $files = @(Get-Item -LiteralPath $root -Force) }
         else { $files = @(Get-ChildItem -LiteralPath $root -Recurse -File -Force -ErrorAction SilentlyContinue -ErrorVariable listErrors) }
         # a folder that could not be listed: what is in it was not checked
-        foreach ($e in @($listErrors)) { [pscustomobject]@{ Path = [string]$e.TargetObject; Result = 'unreadable' } }
+        foreach ($e in @($listErrors)) { [pscustomobject]@{ Path = [string]$e.TargetObject; Result = 'unlisted' } }
         foreach ($f in $files) {
             if ($f.LastWriteTimeUtc -lt $sinceUtc) { continue }
             $bytes = $null

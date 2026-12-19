@@ -55,19 +55,20 @@ Run agy with a Gemini API key instead of the account agy is signed in to, for th
 Credential Manager (a generic credential, target -ApiKeyTarget) after the secret test has passed, and given only to the agy
 process, as GEMINI_API_KEY in its own environment (which also loses the other ways agy can sign in, GOOGLE_API_KEY,
 AGY_ADC_AUTH and GOOGLE_APPLICATION_CREDENTIALS, and the moves of its folder, GEMINI_HOME and ANTIGRAVITY_APP_DATA_DIR, and has
-agy's self-update off), with agy's per-session `--settings` (never saved: a file holding only {"modelProvider":"gemini"}, in a
-folder of its own under %LOCALAPPDATA%\SGC Labs\agy-key, deleted after the run, with agy's log for the run) and
-`--no-server`. It is never put on a command line, in the prompt, a file, the report or the record. Needs -Model. The run is
-refused, before anything is sent, with no key stored; unless agy runs on its own (no shared or remote session) in plan
-mode, approving nothing itself, with a settings.json that allows no tool but reading files; and unless `agy models`, run
-first with the key (and ended if it takes more than two minutes), says in agy's log that it signed in with the key and
-lists the model. After the run, also when it was stopped or ran out of time, agy's output, the report and every file
-written during the run in the run folder, the settings folder and agy's own folder (~\.gemini) are searched for the key:
-on a find, the output is discarded, no report or record is saved, the files are deleted (agy's settings.json is only
-named) and the run exits with code 3. A file written during the run
-that cannot be opened (another program holds it) is named as not checked for the key and left as it is; the report, whose own
-text and agy's output are checked directly, is still saved. It exits with code 4, also saving nothing, when agy's log does not
-say it signed in with the key for the audit.
+agy's self-update off), with agy's per-session `--settings` (never saved: a file holding only {"modelProvider":"gemini"}, in
+a folder of its own under %LOCALAPPDATA%\SGC Labs\agy-key, deleted after the run, or named if it cannot be, with agy's log
+for the run) and `--no-server`. It is never put on a command line, in the prompt, a file, the report or the record. Needs
+-Model. The run is refused, before anything is sent, with no key stored; unless agy runs on its own (no shared or remote
+session) in plan mode, approving nothing itself, with a settings.json that allows no tool but reading files; and unless
+`agy models`, run first with the key (and ended if it takes more than two minutes), says in agy's log that it signed in
+with the key and lists the model. After the run, also when it was stopped or ran out of time, agy's output, the report and
+every file written during the run in the run folder, the settings folder and agy's own folder (~\.gemini) are searched for
+the key: on a find, the output is discarded, no report or record is saved, the files are deleted (agy's settings.json is
+only named) and the run exits with code 3. A file written during the run that cannot be opened (another program holds it),
+and a folder that cannot be looked in, is named as not checked for the key: in agy's own folder it is left as it is; in the
+run or settings folder it goes when that folder is deleted or, if that fails, is named to be deleted by hand. The report,
+whose own text and agy's output are checked directly, is still saved. It exits with code 4, also saving nothing, when
+agy's log does not say it signed in with the key for the audit.
 agy's settings.json is never changed. Off by default: without it, agy is given no GEMINI_API_KEY at all. What this relies on in
 agy and in Windows, and how each fact was checked: docs/audit/agy-runner.md.
 .PARAMETER ApiKeyTarget
@@ -99,6 +100,8 @@ param(
     [string]$ApiKeyTarget = 'SGC-Gemini-API-Key',
     # agy's own folder: its settings.json is read (never changed) and, with -UseApiKey, what agy wrote there is searched for the key (the tests give a stand-in)
     [Parameter(DontShow)][string]$AgyHome = (Join-Path $HOME '.gemini'),
+    # with -UseApiKey, where the run's settings folder is made, one folder per run (the tests give a folder of their own)
+    [Parameter(DontShow)][string]$KeySettingsRoot = (Join-Path (Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'SGC Labs') 'agy-key'),
     # when set, the limit in seconds for both `agy models` and the run, in place of 2 minutes and TimeoutMinutes plus 2 minutes (the tests' short limit)
     [Parameter(DontShow)][ValidateRange(0, 86400)][int]$KillAfterSeconds = 0
 )
@@ -192,6 +195,7 @@ if ($Release) {
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $run = Join-Path $Scratch "audit-$stamp"
 $keyDir = $null
+$unchecked = @(); $unlisted = @()
 New-Item -ItemType Directory -Force $run | Out-Null
 try {
     # 1. each repository goes in as an export of its committed files only (git archive HEAD), never the live folder: a
@@ -263,7 +267,7 @@ try {
         # the settings for this session: a file that holds only the provider, in a folder of its own outside what agy is
         # given (agy's --settings takes a file path, so no JSON has to pass through Windows quoting), deleted after the run
         # (under this user's own local app data, never a TEMP that may have been pointed somewhere shared)
-        $keyDir = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) ('SGC Labs/agy-key/sgc-agy-' + [guid]::NewGuid().ToString('N'))
+        $keyDir = Join-Path $KeySettingsRoot ('sgc-agy-' + [guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Force $keyDir | Out-Null
         $settingsFile = Join-Path $keyDir 'settings.json'
         [IO.File]::WriteAllText($settingsFile, '{"modelProvider":"gemini"}')
@@ -287,7 +291,7 @@ try {
     $modelsLimit = $(if ($KillAfterSeconds) { $KillAfterSeconds } else { 120 })
     $runLimit = $(if ($KillAfterSeconds) { $KillAfterSeconds } else { $TimeoutMinutes * 60 + 120 })
     $started = Get-Date
-    $refusal = $null; $leaks = @(); $unchecked = @(); $ran = $null; $reportText = $null; $signedIn = $null
+    $refusal = $null; $leaks = @(); $ran = $null; $reportText = $null; $signedIn = $null
     try {
         if ($UseApiKey) {
             # first `agy models` with the key, which sends no prompt: agy's log must say it signed in with the key (a build
@@ -332,6 +336,7 @@ try {
             $found = @(Find-AgyKeyCopy -ApiKey $key -Path @($run, $keyDir, $AgyHome) -Since $started.AddSeconds(-2))
             $leaks += @($found | Where-Object Result -EQ 'key' | ForEach-Object Path)
             $unchecked = @($found | Where-Object Result -EQ 'unreadable' | ForEach-Object Path)
+            $unlisted = @($found | Where-Object Result -EQ 'unlisted' | ForEach-Object Path)
         }
         $key = $null
         if ($leaks.Count) {
@@ -345,10 +350,6 @@ try {
                 if (Test-Path -LiteralPath $l) { "$l (could not be deleted: delete it by hand)" } else { "$l (deleted)" }
             }
             Write-Host ("The API key was found where it must never be. agy's output was discarded and no report or record was saved:`n  " + ($listedLeaks -join "`n  ") + "`nReplace the key: a new key in Google AI Studio, then cmdkey /generic:$ApiKeyTarget /user:gemini-api /pass.")
-        }
-        # a file another program held open was not read, so it is neither called a copy of the key nor deleted
-        if ($unchecked.Count) {
-            Write-Host ("These were written during the run but could not be opened, so they were not checked for the API key. Nothing was changed in them; look at them by hand:`n  " + ($unchecked -join "`n  "))
         }
     }
     if ($leaks.Count) { if ($refusal) { Write-Host $refusal }; exit 3 }
@@ -383,6 +384,28 @@ try {
     exit 0
 } finally {
     # the scratch folder is trusted by agy and must stay empty between runs
-    Remove-Item -LiteralPath $run -Recurse -Force -ErrorAction SilentlyContinue
-    if ($keyDir) { Remove-Item -LiteralPath $keyDir -Recurse -Force -ErrorAction SilentlyContinue }
+    $own = [ordered]@{ 'the run folder' = $run }
+    if ($keyDir) { $own['the settings folder'] = $keyDir }
+    foreach ($o in $own.GetEnumerator()) {
+        Remove-Item -LiteralPath $o.Value -Recurse -Force -ErrorAction SilentlyContinue
+        if (Test-Path -LiteralPath $o.Value) { Write-Host "Not all of $($o.Name) ($($o.Value)) could be deleted: delete it by hand before the next run." }
+    }
+    # with the key: what could not be opened, or looked in, was not checked for it, so it is neither called a copy of the key
+    # nor deleted on its own; what was in the run's own folders went with them, unless they could not be deleted
+    function Get-UncheckedLine([string]$Path, [string]$Outside) {
+        $full = [IO.Path]::GetFullPath($Path)
+        foreach ($o in $own.GetEnumerator()) {
+            $in = [IO.Path]::GetFullPath($o.Value).TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
+            if (-not $full.StartsWith($in, [StringComparison]::OrdinalIgnoreCase)) { continue }
+            if (Test-Path -LiteralPath $full) { return "$Path (in $($o.Name), which could not be deleted: delete it by hand)" }
+            return "$Path (deleted with $($o.Name))"
+        }
+        "$Path (left as it is: $Outside)"
+    }
+    if ($unchecked.Count) {
+        Write-Host ("These were written during the run but could not be opened, so they were not checked for the API key:`n  " + (@($unchecked | ForEach-Object { Get-UncheckedLine $_ 'look at it by hand' }) -join "`n  "))
+    }
+    if ($unlisted.Count) {
+        Write-Host ("These folders could not be looked in, so what is in them was not checked for the API key:`n  " + (@($unlisted | ForEach-Object { Get-UncheckedLine $_ 'look in it by hand' }) -join "`n  "))
+    }
 }

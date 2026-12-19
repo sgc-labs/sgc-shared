@@ -8,8 +8,10 @@
 # The last part runs tools\Invoke-AgyAudit.ps1 itself with a stand-in agy: what looks like a secret is never sent, and with
 # -UseApiKey (tools\AgyKey.psm1) a made-up key reaches only the stand-in's environment, never a file, its arguments or the record.
 # Outside the temporary folder, those tests add a made-up key to this user's Credential Manager (SGC-Test-Gemini-<random>) and
-# delete it again; the runner makes and removes its settings folders under %LOCALAPPDATA%\SGC Labs\agy-key; and this user's
-# agy settings.json (~\.gemini\antigravity-cli\settings.json) is only read, to show it is left as it was. No real agy is run.
+# delete it again; the runner's settings folders are made in the temporary folder (-KeySettingsRoot), and its own place for
+# them (%LOCALAPPDATA%\SGC Labs\agy-key) and this user's agy settings.json (~\.gemini\antigravity-cli\settings.json) are only
+# read, to show they are left as they were; a test of the time limit starts PowerShell 7 and PING.EXE and ends them again.
+# Every process a test ends is one it started, matched by its id and its start time. No real agy is run.
 #   powershell -NoProfile -Command "Import-Module Pester -MaximumVersion 4.99; Invoke-Pester tests\AuditSignOff.Tests.ps1"
 $root = Split-Path -Parent $PSScriptRoot
 $module = @((Join-Path $root 'tools\SgcAudit.psm1'), (Join-Path $root 'lib\sgc-shared\tools\SgcAudit.psm1')) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
@@ -418,12 +420,13 @@ $i = [array]::IndexOf($args, '--settings')
 $l = [array]::IndexOf($args, '--log-file')
 $step = if ($args -contains 'models') { 'models' } else { 'run' }
 if ($env:SGC_TEST_AGY_HANG -eq $step) {
-    # never ends: starts a program of its own that holds agy's output open, notes both process ids, and waits
+    # never ends: starts a program of its own that holds agy's output open, notes both process ids with their start times, and waits
     if ($step -eq 'run') { [IO.File]::WriteAllText((Join-Path (Get-Location) 'notes.txt'), "env: GEMINI_API_KEY=$env:GEMINI_API_KEY") }
     $psi = New-Object Diagnostics.ProcessStartInfo((Join-Path ([Environment]::SystemDirectory) 'PING.EXE'), '-n 600 127.0.0.1')
     $psi.UseShellExecute = $false
     $g = [Diagnostics.Process]::Start($psi)
-    [IO.File]::WriteAllText($env:SGC_TEST_AGY_PIDS, "$PID $($g.Id)")
+    $me = [Diagnostics.Process]::GetCurrentProcess()
+    [IO.File]::WriteAllText($env:SGC_TEST_AGY_PIDS, "$PID $($me.StartTime.ToFileTimeUtc()) $($g.Id) $($g.StartTime.ToFileTimeUtc())")
     Start-Sleep -Seconds 600
     exit 0
 }
@@ -453,12 +456,25 @@ switch ($env:SGC_TEST_AGY_LEAK) {
     'home' { New-Item -ItemType Directory -Force $brain | Out-Null; [IO.File]::WriteAllText((Join-Path $brain 'transcript.jsonl'), "{`"text`":`"$env:GEMINI_API_KEY`"}") }
     'home16' { New-Item -ItemType Directory -Force $brain | Out-Null; [IO.File]::WriteAllText((Join-Path $brain 'chat.db'), "x$env:GEMINI_API_KEY", [Text.Encoding]::Unicode) }
     'settings' { [IO.File]::WriteAllText((Join-Path $env:SGC_TEST_AGY_HOME 'antigravity-cli\settings.json'), "{`"apiKey`":`"$env:GEMINI_API_KEY`"}") }
-    'unreadable' {
-        # a file in agy's folder that this user may not read (as one another program holds open): it cannot be checked
+    'unchecked' {
+        # what this user may not read (as a file another program holds open) or look in, so cannot be checked: in agy's
+        # folder a file and a folder; in the run folder a file that can still be deleted (reading its data denied, nothing
+        # else); in the settings folder one that cannot (all reading denied)
+        $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
         New-Item -ItemType Directory -Force $brain | Out-Null
         $held = Join-Path $brain 'held.db'
         [IO.File]::WriteAllText($held, 'nothing secret')
-        & icacls $held /deny "*$([Security.Principal.WindowsIdentity]::GetCurrent().User.Value):(R)" | Out-Null
+        & icacls $held /deny "*${sid}:(R)" | Out-Null
+        $shut = Join-Path $env:SGC_TEST_AGY_HOME 'antigravity-cli\brain\shut'
+        New-Item -ItemType Directory -Force $shut | Out-Null
+        [IO.File]::WriteAllText((Join-Path $shut 'inner.txt'), 'nothing secret')
+        & icacls $shut /deny "*${sid}:(RD)" | Out-Null
+        $gone = Join-Path (Get-Location) 'gone.db'
+        [IO.File]::WriteAllText($gone, 'nothing secret')
+        & icacls $gone /deny "*${sid}:(RD)" | Out-Null
+        $stuck = Join-Path (Split-Path -Parent $args[$i + 1]) 'stuck.db'
+        [IO.File]::WriteAllText($stuck, 'nothing secret')
+        & icacls $stuck /deny "*${sid}:(R)" | Out-Null
     }
 }
 exit 0
@@ -476,22 +492,37 @@ function Add-RunFile([string]$Path, [string]$Text, $Encoding = (New-Object Text.
     [IO.File]::WriteAllText($p, $Text, $Encoding)
 }
 $AgyPids = Join-Path $RunDir 'agy-pids.txt'
-# The process ids a stand-in agy that never ends noted ("agy its-program"), of those still running after a few seconds' grace;
-# each is then ended, being this test's own
+# The processes a stand-in agy that never ends noted ("agy its-start its-program its-start": ids and start times), of those
+# still running after a few seconds' grace; each is then ended, being this test's own. A process counts only when its id and
+# its start time both match, so one that has ended and whose id Windows has given to another program is never touched.
 function Get-AgyLeftRunning([string]$PidFile) {
     if (-not (Test-Path -LiteralPath $PidFile)) { return 'no process ids were noted' }
-    $ids = @([IO.File]::ReadAllText($PidFile).Trim() -split ' ' | ForEach-Object { [int]$_ })
+    $noted = @([IO.File]::ReadAllText($PidFile).Trim() -split ' ')
+    if ($noted.Count % 2) { return "the process ids were not noted in pairs: $($noted -join ' ')" }
+    function Get-Ours {
+        for ($n = 0; $n -lt $noted.Count; $n += 2) {
+            $p = Get-Process -Id ([int]$noted[$n]) -ErrorAction SilentlyContinue
+            $start = $null
+            if ($p) { try { $start = $p.StartTime.ToFileTimeUtc() } catch { } }
+            if ($null -ne $start -and [string]$start -eq $noted[$n + 1]) { $p }
+        }
+    }
     $until = (Get-Date).AddSeconds(5)
     do {
-        $alive = @($ids | Where-Object { Get-Process -Id $_ -ErrorAction SilentlyContinue })
+        $alive = @(Get-Ours)
         if (-not $alive.Count) { return }
         Start-Sleep -Milliseconds 200
     } while ((Get-Date) -lt $until)
-    foreach ($id in $alive) { Stop-Process -Id $id -Force -ErrorAction SilentlyContinue }
-    "still running: $($alive -join ' ')"
+    $alive = @(Get-Ours)
+    foreach ($p in $alive) { try { $p.Kill() } catch { } }
+    "still running: $(@($alive | ForEach-Object Id) -join ' ')"
 }
-# The runner's settings folders for a key run (the names under %LOCALAPPDATA%\SGC Labs\agy-key)
-function Get-AgyKeyDir { @(Get-ChildItem -LiteralPath (Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'SGC Labs\agy-key') -Directory -Force -ErrorAction SilentlyContinue | ForEach-Object Name) -join ',' }
+# Where a key run's settings folders are made in the tests (-KeySettingsRoot), and what is in it: nothing, after every run
+$KeyRoot = Join-Path $RunDir 'key-settings'
+function Get-KeySettingsLeft { @(Get-ChildItem -LiteralPath $KeyRoot -Force -ErrorAction SilentlyContinue | ForEach-Object Name) -join ',' }
+# The runner's own settings folder in this user's local app data, as it stands: the tests add nothing there
+$RealKeyRoot = Join-Path (Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'SGC Labs') 'agy-key'
+function Get-RealKeyRootState { "$(Test-Path -LiteralPath $RealKeyRoot): " + (@(Get-ChildItem -LiteralPath $RealKeyRoot -Force -ErrorAction SilentlyContinue | ForEach-Object Name) -join ',') }
 # Stands in for Ctrl+C: runs the runner in a PowerShell of its own, stops it (as Ctrl+C does) once the stand-in agy has
 # noted its process ids, then writes what the runner wrote, and the runner's state
 $StopDriver = Join-Path $RunDir 'stop-runner.ps1'
@@ -734,27 +765,79 @@ Describe 'AgyKey.psm1 in Windows PowerShell 5.1' {
         [IO.File]::ReadAllText($held) | Should BeExactly $FakeKey
         @(Find-AgyKeyCopy -ApiKey $FakeKey -Path @($dir))[0].Result | Should BeExactly 'key'
     }
-    It 'ends agy, and every process it started, at the time limit' {
+    It 'names a folder it cannot look in as not looked in, whatever its age, and changes nothing in it' {
+        $dir = Join-Path $TestDir 'key-shut'
+        $shut = Join-Path $dir 'shut'
+        New-Item -ItemType Directory -Force -Path $shut | Out-Null
+        [IO.File]::WriteAllText((Join-Path $shut 'inner.txt'), $FakeKey)
+        $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+        & icacls $shut /deny "*${sid}:(RD)" | Out-Null
+        try { $found = @(Find-AgyKeyCopy -ApiKey $FakeKey -Path @($dir) -Since (Get-Date).AddDays(1)) }
+        finally { & icacls $shut /remove:d "*$sid" | Out-Null }
+        $found.Count | Should Be 1
+        $found[0].Path | Should BeExactly $shut
+        $found[0].Result | Should BeExactly 'unlisted'
+        [IO.File]::ReadAllText((Join-Path $shut 'inner.txt')) | Should BeExactly $FakeKey
+        @(Find-AgyKeyCopy -ApiKey $FakeKey -Path @($dir))[0].Result | Should BeExactly 'key'
+    }
+    It 'ends agy, and every process it started, at the time limit, <How>' -TestCases @(
+        @{ How = 'in a job'; NoJob = $false; Seven = $false }
+        @{ How = 'without a job (by its process tree, taskkill)'; NoJob = $true; Seven = $false }
+        @{ How = 'without a job, in PowerShell 7 (by its process tree, Process.Kill)'; NoJob = $true; Seven = $true }
+    ) {
+        param($How, $NoJob, $Seven)
         $probe = Join-Path $TestDir 'hang-probe.ps1'
         $pids = Join-Path $TestDir 'hang-pids.txt'
         Remove-Item -LiteralPath $pids -Force -ErrorAction SilentlyContinue
-        # starts a program that holds its output open, notes both process ids, and never ends
+        # starts a program that holds its output open, notes both process ids with their start times, and never ends
         [IO.File]::WriteAllText($probe, @'
 $psi = New-Object Diagnostics.ProcessStartInfo((Join-Path ([Environment]::SystemDirectory) 'PING.EXE'), '-n 600 127.0.0.1')
 $psi.UseShellExecute = $false
 $g = [Diagnostics.Process]::Start($psi)
-[IO.File]::WriteAllText($args[0], "$PID $($g.Id)")
+$me = [Diagnostics.Process]::GetCurrentProcess()
+[IO.File]::WriteAllText($args[0], "$PID $($me.StartTime.ToFileTimeUtc()) $($g.Id) $($g.StartTime.ToFileTimeUtc())")
 'started'
 Start-Sleep -Seconds 600
 '@)
         $clock = [Diagnostics.Stopwatch]::StartNew()
-        try { $r = Invoke-AgyProcess -FilePath $probe -ArgumentList @($pids) -WorkingDirectory $TestDir -TimeoutSeconds 5 }
-        finally { $clock.Stop(); $left = Get-AgyLeftRunning $pids }
+        try {
+            if ($Seven) {
+                # the same call from PowerShell 7, where the probe also runs in PowerShell 7
+                $driver = Join-Path $TestDir 'hang-driver.ps1'
+                [IO.File]::WriteAllText($driver, @'
+param($Module, $Probe, $Pids, $Dir)
+Import-Module $Module -Force
+$r = Invoke-AgyProcess -FilePath $Probe -ArgumentList @($Pids) -WorkingDirectory $Dir -TimeoutSeconds 5 -NoJob
+"SEVEN=$($PSVersionTable.PSVersion.Major)"; "TIMEDOUT=$($r.TimedOut)"; "EXIT=$($r.ExitCode)"; "STARTED=$($r.Output -contains 'started')"
+'@)
+                $o = @(& pwsh -NoProfile -File $driver (Join-Path $root 'tools\AgyKey.psm1') $probe $pids $TestDir 2>&1 | ForEach-Object { [string]$_ })
+                $o -contains 'SEVEN=7' | Should Be $true
+                $r = [pscustomobject]@{ TimedOut = $o -contains 'TIMEDOUT=True'; ExitCode = $(if ($o -contains 'EXIT=-1') { -1 } else { $o -join ' ' }); Output = $(if ($o -contains 'STARTED=True') { 'started' }) }
+            } else { $r = Invoke-AgyProcess -FilePath $probe -ArgumentList @($pids) -WorkingDirectory $TestDir -TimeoutSeconds 5 -NoJob:$NoJob }
+        } finally { $clock.Stop(); $left = Get-AgyLeftRunning $pids }
         $left | Should BeNullOrEmpty
         $r.TimedOut | Should Be $true
         $r.ExitCode | Should Be -1
         $r.Output -contains 'started' | Should Be $true
         $clock.Elapsed.TotalSeconds | Should BeLessThan 30
+    }
+    It 'counts and ends a noted process only when its start time matches too' {
+        $pids = Join-Path $TestDir 'match-pids.txt'
+        $psi = New-Object Diagnostics.ProcessStartInfo((Join-Path ([Environment]::SystemDirectory) 'PING.EXE'), '-n 600 127.0.0.1')
+        $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true; $psi.RedirectStandardOutput = $true
+        $g = [Diagnostics.Process]::Start($psi)
+        $id = $g.Id
+        try {
+            # the same id with another start time: as if Windows had given the id to another program
+            [IO.File]::WriteAllText($pids, "$($g.Id) $($g.StartTime.ToFileTimeUtc() - 1)")
+            $wrong = Get-AgyLeftRunning $pids
+            $g.HasExited | Should Be $false
+            [IO.File]::WriteAllText($pids, "$($g.Id) $($g.StartTime.ToFileTimeUtc())")
+            $right = Get-AgyLeftRunning $pids
+            $g.WaitForExit(5000) | Should Be $true
+        } finally { if (-not $g.HasExited) { $g.Kill() }; $g.Dispose() }
+        $wrong | Should BeNullOrEmpty
+        $right | Should BeExactly "still running: $id"
     }
     It 'reads from agy''s log how it signed in' {
         $log = Join-Path $TestDir 'agy-signin.log'
@@ -773,7 +856,8 @@ Start-Sleep -Seconds 600
 }
 
 Describe 'Invoke-AgyAudit.ps1 -UseApiKey' {
-    $KeyArgs = @('-UseApiKey', '-ApiKeyTarget', $KeyTarget, '-Model', 'gemini-test-high', '-AgyHome', $AgyHomeDir)
+    $KeyArgs = @('-UseApiKey', '-ApiKeyTarget', $KeyTarget, '-Model', 'gemini-test-high', '-AgyHome', $AgyHomeDir, '-KeySettingsRoot', $KeyRoot)
+    $RealKeyRootBefore = Get-RealKeyRootState
     It 'gives agy no key by default and records the plan' {
         New-RunRepo
         $saved = $env:GEMINI_API_KEY; $env:GEMINI_API_KEY = 'the-parent-value'
@@ -805,7 +889,9 @@ Describe 'Invoke-AgyAudit.ps1 -UseApiKey' {
         $sessionSettings = [regex]::Match($agyArgs, "--settings`n([^`n]+)").Groups[1].Value
         $sessionSettings | Should Match 'sgc-agy-[0-9a-f-]+[\\/]settings\.json$'
         $sessionSettings.StartsWith((Join-Path $RunDir 'scratch')) | Should Be $false
+        $sessionSettings.StartsWith($KeyRoot + [IO.Path]::DirectorySeparatorChar) | Should Be $true
         Test-Path -LiteralPath (Split-Path -Parent $sessionSettings) | Should Be $false
+        Get-KeySettingsLeft | Should BeNullOrEmpty
         # the model list was asked for first, with the key and the same settings file
         $r.Models | Should Match ([regex]::Escape("KEY<$FakeKey>"))
         $r.Models | Should Match ([regex]::Escape("PATH<$sessionSettings>"))
@@ -825,7 +911,6 @@ Describe 'Invoke-AgyAudit.ps1 -UseApiKey' {
     ) {
         param($What, $Hang, $Code, $Says)
         New-RunRepo
-        $before = Get-AgyKeyDir
         & cmdkey "/generic:$KeyTarget" /user:test "/pass:$FakeKey" | Out-Null
         try { $r = Invoke-Runner (@('-Baseline', '-KillAfterSeconds', '8') + $KeyArgs) -Hang $Hang }
         finally { & cmdkey "/delete:$KeyTarget" | Out-Null; $left = Get-AgyLeftRunning $AgyPids }
@@ -837,11 +922,10 @@ Describe 'Invoke-AgyAudit.ps1 -UseApiKey' {
         $r.Report | Should BeNullOrEmpty
         $r.Record | Should BeNullOrEmpty
         @(Get-ChildItem -LiteralPath (Join-Path $RunDir 'scratch') -Force).Count | Should Be 0
-        Get-AgyKeyDir | Should BeExactly $before
+        Get-KeySettingsLeft | Should BeNullOrEmpty
     }
     It 'when stopped (Ctrl+C) during the audit, ends agy and all it started, still searches for the key, and cleans up' {
         New-RunRepo
-        $before = Get-AgyKeyDir
         & cmdkey "/generic:$KeyTarget" /user:test "/pass:$FakeKey" | Out-Null
         try { $r = Invoke-Runner (@('-Baseline') + $KeyArgs) -Hang 'run' -Stop }
         finally { & cmdkey "/delete:$KeyTarget" | Out-Null; $left = Get-AgyLeftRunning $AgyPids }
@@ -853,23 +937,42 @@ Describe 'Invoke-AgyAudit.ps1 -UseApiKey' {
         $r.Report | Should BeNullOrEmpty
         $r.Record | Should BeNullOrEmpty
         @(Get-ChildItem -LiteralPath (Join-Path $RunDir 'scratch') -Force).Count | Should Be 0
-        Get-AgyKeyDir | Should BeExactly $before
+        Get-KeySettingsLeft | Should BeNullOrEmpty
     }
-    It 'names a file it could not open as not checked, never as a copy of the key, leaves it, and still saves the report' {
+    It 'names what it could not open or look in as not checked, never as a copy of the key, says where each is, and still saves the report' {
         New-RunRepo
+        $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
         $held = Join-Path $AgyHomeDir 'antigravity-cli\brain\one\held.db'
+        $shut = Join-Path $AgyHomeDir 'antigravity-cli\brain\shut'
         & cmdkey "/generic:$KeyTarget" /user:test "/pass:$FakeKey" | Out-Null
-        try { $r = Invoke-Runner (@('-Baseline') + $KeyArgs) -Leak 'unreadable' }
-        finally {
+        try {
+            $r = Invoke-Runner (@('-Baseline') + $KeyArgs) -Leak 'unchecked'
+            $stuck = @(Get-ChildItem -LiteralPath $KeyRoot -Recurse -Force -Filter 'stuck.db' -ErrorAction SilentlyContinue | ForEach-Object FullName)
+            $shutLeft = Test-Path -LiteralPath $shut
+        } finally {
             & cmdkey "/delete:$KeyTarget" | Out-Null
-            if (Test-Path -LiteralPath $held) { & icacls $held /remove:d "*$([Security.Principal.WindowsIdentity]::GetCurrent().User.Value)" | Out-Null }
+            foreach ($p in @($held, $shut) + @(Get-ChildItem -LiteralPath $KeyRoot -Recurse -Force -Filter 'stuck.db' -ErrorAction SilentlyContinue | ForEach-Object FullName)) {
+                if (Test-Path -LiteralPath $p) { & icacls $p /remove:d "*$sid" | Out-Null }
+            }
+            Remove-Item -LiteralPath $shut -Recurse -Force -ErrorAction SilentlyContinue
+            Get-ChildItem -LiteralPath $KeyRoot -Force -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
         }
+        $heldText = [IO.File]::ReadAllText($held)
         $r.Code | Should Be 0
-        $r.Out | Should Match 'could not be opened, so they were not checked for the API key\. Nothing was changed in them'
-        $r.Out | Should Match 'held\.db'
         $r.Out | Should Not Match 'found where it must never be'
-        [IO.File]::ReadAllText($held) | Should BeExactly 'nothing secret'
+        $r.Out | Should Not Match 'Nothing was changed in them'
+        $r.Out | Should Match '(?s)were written during the run but could not be opened, so they were not checked for the API key:.*held\.db \(left as it is: look at it by hand\)'
+        $r.Out | Should Match 'gone\.db \(deleted with the run folder\)'
+        $r.Out | Should Match 'stuck\.db \(in the settings folder, which could not be deleted: delete it by hand\)'
+        $r.Out | Should Match 'Not all of the settings folder \(.+\) could be deleted: delete it by hand before the next run'
+        $r.Out | Should Match '(?s)These folders could not be looked in, so what is in them was not checked for the API key:.*shut \(left as it is: look in it by hand\)'
+        $r.Out | Should Not Match 'Not all of the run folder'
+        $heldText | Should BeExactly 'nothing secret'
+        $shutLeft | Should Be $true
+        $stuck.Count | Should Be 1
         $r.Report | Should Match '- Signed in with: api key'
+        @(Get-ChildItem -LiteralPath (Join-Path $RunDir 'scratch') -Force).Count | Should Be 0
+        Get-KeySettingsLeft | Should BeNullOrEmpty
     }
     It 'saves nothing, deletes and names the copies when the key turns up <Where>' -TestCases @(
         @{ Where = 'in agy''s output'; Leak = 'output'; Names = 'agy.s output'; File = $null }
@@ -940,7 +1043,7 @@ Describe 'Invoke-AgyAudit.ps1 -UseApiKey' {
     }
     It 'asks for a model with the key' {
         New-RunRepo
-        $r = Invoke-Runner @('-Baseline', '-UseApiKey', '-ApiKeyTarget', $KeyTarget, '-AgyHome', $AgyHomeDir)
+        $r = Invoke-Runner @('-Baseline', '-UseApiKey', '-ApiKeyTarget', $KeyTarget, '-AgyHome', $AgyHomeDir, '-KeySettingsRoot', $KeyRoot)
         $r.Code | Should Not Be 0
         $r.Out | Should Match '-UseApiKey needs -Model'
         $r.Sent | Should BeNullOrEmpty
@@ -948,12 +1051,16 @@ Describe 'Invoke-AgyAudit.ps1 -UseApiKey' {
     }
     It 'sends nothing when the key is missing' {
         New-RunRepo
-        $r = Invoke-Runner @('-Baseline', '-UseApiKey', '-ApiKeyTarget', ($KeyTarget + '-missing'), '-Model', 'gemini-test-high', '-AgyHome', $AgyHomeDir)
+        $r = Invoke-Runner @('-Baseline', '-UseApiKey', '-ApiKeyTarget', ($KeyTarget + '-missing'), '-Model', 'gemini-test-high', '-AgyHome', $AgyHomeDir, '-KeySettingsRoot', $KeyRoot)
         $r.Code | Should Not Be 0
         $r.Out | Should Match 'holds no Gemini API key under SGC-Test-Gemini-[0-9a-f]+-missing .*Nothing was sent'
         $r.Sent | Should BeNullOrEmpty
         $r.Agy | Should BeNullOrEmpty
         $r.Report | Should BeNullOrEmpty
+    }
+    It 'made its settings folders only in the tests'' own folder, and left nothing there' {
+        Get-KeySettingsLeft | Should BeNullOrEmpty
+        Get-RealKeyRootState | Should BeExactly $RealKeyRootBefore
     }
 }
 
