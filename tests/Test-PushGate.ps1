@@ -438,6 +438,42 @@ try {
     Assert ($pdCode -eq 1 -and ($said -join ' ') -match 'found\.txt:2: public IPv4') 'the personal-data check names the file, the line and the rule of what it found'
     Assert (-not ($said -join ' ').Contains($found)) 'and never prints the match itself'
 
+    # the private list (sgc-labs/sgc-shared#125): on a PC without it the generic rules still run, the check says the list was not found, and a
+    # hit still stops it; -RequirePrivate keeps the hard stop; with the list there, it is read. APPDATA points at a folder of the test's own.
+    $pdHome = Join-Path $tmp 'pd-appdata'
+    New-Item -ItemType Directory -Force -Path $pdHome | Out-Null
+    $pdClean = Join-Path $tmp 'pd-clean.txt'; [IO.File]::WriteAllText($pdClean, "nothing personal here`n")
+    $pdHit = Join-Path $tmp 'pd-hit.txt'; [IO.File]::WriteAllText($pdHit, "an address $found here`n")
+    $pdName = Join-Path $tmp 'pd-name.txt'; [IO.File]::WriteAllText($pdName, "a name qzkxw here`n")
+    function Invoke-Pd([string[]]$PdArgs) {
+        $saved = $env:APPDATA; $env:APPDATA = $pdHome
+        try { $o = @(& $powershell -NoProfile -ExecutionPolicy Bypass -File $pdCheck @PdArgs 2>&1 | ForEach-Object { [string]$_ }); $c = $LASTEXITCODE } finally { $env:APPDATA = $saved }
+        [pscustomobject]@{ Code = $c; Out = ($o -join ' ') }
+    }
+    $r = Invoke-Pd @('-Path', $pdClean)
+    Assert ($r.Code -eq 0 -and $r.Out -match 'private list was not found' -and $r.Out -match 'Generic rules only') "without the private list, a clean file passes on the generic rules, and the check says the list was not found: $($r.Out)"
+    Assert (-not $r.Out.Contains($pdHome) -and $r.Out.Contains('%APPDATA%')) 'and it names the list''s place as %APPDATA%, never the user''s own folder'
+    $r = Invoke-Pd @('-Path', $pdHit)
+    Assert ($r.Code -eq 1 -and $r.Out -match 'pd-hit\.txt:1: public IPv4' -and $r.Out -match 'private list was not found') "without the private list, a generic hit still stops it: $($r.Out)"
+    $r = Invoke-Pd @('-Path', $pdClean, '-RequirePrivate')
+    Assert ($r.Code -eq 1 -and $r.Out -match 'is missing, so the check fails') "with -RequirePrivate, a missing private list fails the check: $($r.Out)"
+    $r = Invoke-Pd @('-Path', $pdClean, '-GenericOnly', '-RequirePrivate')
+    Assert ($r.Code -eq 1 -and $r.Out -match 'cannot be used together') "-GenericOnly with -RequirePrivate fails the check: $($r.Out)"
+    $r = Invoke-Pd @('-Path', $pdClean, '-GenericOnly')
+    Assert ($r.Code -eq 0 -and $r.Out -notmatch 'not found') "-GenericOnly (GitHub's Build) passes a clean file and does not ask for the list: $($r.Out)"
+    New-Item -ItemType Directory -Force -Path (Join-Path $pdHome 'Chappaai') | Out-Null
+    [IO.File]::WriteAllText((Join-Path $pdHome 'Chappaai\private-patterns.txt'), "# a test pattern`nqzkxw`n")
+    $r = Invoke-Pd @('-Path', $pdName)
+    Assert ($r.Code -eq 1 -and $r.Out -match 'pd-name\.txt:1: matches a private identifier' -and $r.Out -notmatch 'not found') "with the private list there, a private identifier stops it: $($r.Out)"
+    $r = Invoke-Pd @('-Path', $pdName, '-RequirePrivate')
+    Assert ($r.Code -eq 1 -and $r.Out -match 'matches a private identifier') "and with -RequirePrivate too: $($r.Out)"
+    $r = Invoke-Pd @('-Path', $pdClean, '-RequirePrivate')
+    Assert ($r.Code -eq 0 -and $r.Out -match '1 file\(s\) clean\.' -and $r.Out -notmatch 'Generic rules only') "with the private list there, a clean file passes on both lists: $($r.Out)"
+    $r = Invoke-Pd @('-Path', $pdHit)
+    Assert ($r.Code -eq 1 -and $r.Out -match 'public IPv4') "and the generic rules still run beside it: $($r.Out)"
+    $r = Invoke-Pd @('-Path', $pdName, '-GenericOnly')
+    Assert ($r.Code -eq 0) "-GenericOnly leaves the private list out: $($r.Out)"
+
     Write-Host ''
     Write-Host 'Open issues put on the roadmap board after a push (tools\Add-IssuesToBoard.ps1), with a stand-in gh'
     $boardScript = @((Join-Path $root 'tools\Add-IssuesToBoard.ps1'), (Join-Path $root 'lib\sgc-shared\tools\Add-IssuesToBoard.ps1')) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
@@ -739,6 +775,28 @@ try {
             return $made
         }
         Assert (Test-HookCommit { [IO.File]::WriteAllText((Join-Path $pc 'notes.md'), "more notes`n"); [void](Invoke-G $pc @('add', '-A')) }) "an ordinary commit goes through: $script:HookOut"
+        # on a PC without the private list (sgc-labs/sgc-shared#125) a commit goes through on the generic rules and says so, and a hit is still
+        # refused; where git's setting sgc.requirePrivatePatterns is set to anything but false, a missing list refuses every commit. The PC's own
+        # git settings are left out (GIT_CONFIG_GLOBAL, GIT_CONFIG_NOSYSTEM), so a maintainer who set it for themselves does not change the answer.
+        $pcSaved = $env:APPDATA, $env:GIT_CONFIG_GLOBAL, $env:GIT_CONFIG_NOSYSTEM
+        $env:APPDATA = Join-Path $tmp 'pd-none'; New-Item -ItemType Directory -Force -Path $env:APPDATA | Out-Null
+        $env:GIT_CONFIG_GLOBAL = Join-Path $tmp 'pd-none\gitconfig'; [IO.File]::WriteAllText($env:GIT_CONFIG_GLOBAL, ''); $env:GIT_CONFIG_NOSYSTEM = '1'
+        try {
+            $notes = { [IO.File]::WriteAllText((Join-Path $pc 'notes.md'), "more notes`n"); [void](Invoke-G $pc @('add', '-A')) }
+            Assert ((Test-HookCommit $notes) -and $script:HookOut -match 'private list was not found') "without the private list, a commit goes through on the generic rules and says so: $script:HookOut"
+            $leak = '8.8.' + '4.5'
+            Assert ((-not (Test-HookCommit { [IO.File]::WriteAllText((Join-Path $pc 'notes.md'), "an address $leak`n"); [void](Invoke-G $pc @('add', '-A')) })) -and $script:HookOut -match 'notes\.md:1: public IPv4') "without the private list, a generic hit is still refused: $script:HookOut"
+            foreach ($v in @('true', 'yes', 'maybe')) {
+                [void](Invoke-G $pc @('config', 'sgc.requirePrivatePatterns', $v))
+                Assert ((-not (Test-HookCommit $notes)) -and $script:HookOut -match 'is missing, so the check fails') "with sgc.requirePrivatePatterns=$v, a missing private list refuses the commit: $script:HookOut"
+            }
+            [void](Invoke-G $pc @('config', 'sgc.requirePrivatePatterns', 'false'))
+            Assert ((Test-HookCommit $notes) -and $script:HookOut -match 'private list was not found') "with sgc.requirePrivatePatterns=false, it is as if unset: $script:HookOut"
+        }
+        finally {
+            [void](Invoke-G $pc @('config', '--unset', 'sgc.requirePrivatePatterns'))
+            $env:APPDATA, $env:GIT_CONFIG_GLOBAL, $env:GIT_CONFIG_NOSYSTEM = $pcSaved
+        }
         Assert (-not (Test-HookCommit { [IO.File]::WriteAllText($pcProps, (& $propsText '0.9.1')); [void](Invoke-G $pc @('add', '-A')) })) "a bump of a commit that was not audited is refused: $script:HookOut"
         $hidden = [ordered]@{
             'a version file git is told not to diff'  = { New-Item -ItemType Directory -Force -Path (Split-Path -Parent $attributes) | Out-Null; [IO.File]::WriteAllText($attributes, "*.props -diff`n"); [IO.File]::WriteAllText($pcProps, (& $propsText '0.9.1')); [void](Invoke-G $pc @('add', '-A')) }

@@ -14,4 +14,10 @@ if git cat-file -e HEAD:docs/audit/release-gate.json 2>/dev/null || git cat-file
     fi
     powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$gate" -StagedBump </dev/null >&2 || exit 1
 fi
-exec powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/Test-PersonalData.ps1 -Staged
+# The private list is required where git's setting sgc.requirePrivatePatterns is set (the maintainer's PC) to anything but false;
+# elsewhere a missing list is said and the generic rules still run (sgc-labs/sgc-shared#125).
+strict=
+if git config --get sgc.requirePrivatePatterns >/dev/null 2>&1; then
+    [ "$(git config --bool --get sgc.requirePrivatePatterns 2>/dev/null)" = false ] || strict=-RequirePrivate
+fi
+exec powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/Test-PersonalData.ps1 -Staged $strict
