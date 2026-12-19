@@ -43,6 +43,9 @@
     <SolidColorBrush x:Key="Brand.FocusOnHeader" Color="#79B6FF" />
     <SolidColorBrush x:Key="Brand.Ring" Color="Transparent" />
     <SolidColorBrush x:Key="Brand.RingDisabled" Color="Transparent" />   <!-- the edge of a quiet button that is off -->
+    <!-- the window's own edge, and the second line inside a removal button's edge: shapes for high contrast, where colour is gone; nothing in light and dark -->
+    <Thickness x:Key="Brand.WindowEdge">0</Thickness>
+    <Thickness x:Key="Brand.DangerInset">0</Thickness>
 
     <!-- lines -->
     <SolidColorBrush x:Key="Brand.Border" Color="#D9DFE6" />

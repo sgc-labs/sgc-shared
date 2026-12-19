@@ -28,6 +28,9 @@
     <Style x:Key="Brand.Style.Window" TargetType="Window">
         <Setter Property="Background" Value="{DynamicResource Brand.Window}" />
         <Setter Property="Foreground" Value="{DynamicResource Brand.Text}" />
+        <!-- an edge round the window of Windows' text colour in high contrast (2 px), none in light and dark -->
+        <Setter Property="BorderBrush" Value="{DynamicResource Brand.Border}" />
+        <Setter Property="BorderThickness" Value="{DynamicResource Brand.WindowEdge}" />
         <Setter Property="FontFamily" Value="{StaticResource Brand.Font.Text}" />
         <Setter Property="shell:TextScale.FontSize" Value="{StaticResource Brand.Size.Body}" />
         <Setter Property="shell:TextScale.Grows" Value="True" />
@@ -146,6 +149,9 @@
                     BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{StaticResource Brand.Radius.Control}" Opacity="0" IsHitTestVisible="False" />
             <!-- in high contrast the ring is Windows' text colour, so hovering or pressing a button is seen without a brand colour; elsewhere it is clear -->
             <Border x:Name="ARing" BorderBrush="{DynamicResource Brand.Ring}" BorderThickness="0" CornerRadius="{StaticResource Brand.Radius.Control}" />
+            <!-- a removal button's second line, inside its edge, in the colour of its label; drawn in high contrast only (Brand.DangerInset is 0 elsewhere) -->
+            <Border x:Name="AInset" Visibility="Collapsed" Margin="4" BorderBrush="{TemplateBinding Foreground}" BorderThickness="{DynamicResource Brand.DangerInset}"
+                    CornerRadius="4" IsHitTestVisible="False" />
             <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True">
                 <ContentPresenter.Resources>
                     <Style TargetType="TextBlock" BasedOn="{StaticResource Brand.Style.Text.Label}" />
@@ -153,6 +159,9 @@
             </ContentPresenter>
         </Grid>
         <ControlTemplate.Triggers>
+            <Trigger Property="d:RemovalCue.IsOn" Value="True">
+                <Setter TargetName="AInset" Property="Visibility" Value="Visible" />
+            </Trigger>
             <Trigger Property="IsMouseOver" Value="True">
                 <Setter TargetName="ARing" Property="BorderThickness" Value="2" />
                 <Setter TargetName="AHover" Property="d:BrandMotion.Lit" Value="True" />
@@ -227,6 +236,8 @@
         <Setter Property="Foreground" Value="{DynamicResource Brand.DangerText}" />
         <!-- an outline in the danger colour (Windows' text colour in high contrast), so what sets Remove apart is a shape as well as a colour -->
         <Setter Property="BorderBrush" Value="{DynamicResource Brand.DangerText}" />
+        <!-- and, in high contrast, a second line inside the edge: the cue is a shape, never a colour (the template draws it; light and dark draw none) -->
+        <Setter Property="d:RemovalCue.IsOn" Value="True" />
         <Style.Triggers>
             <Trigger Property="IsEnabled" Value="False">
                 <Setter Property="Foreground" Value="{DynamicResource Brand.TextDisabled}" />
@@ -824,6 +835,13 @@
                             <Setter TargetName="AHover" Property="d:BrandMotion.Lit" Value="True" />
                             <Setter TargetName="ARing" Property="BorderThickness" Value="2" />
                         </Trigger>
+                        <!-- off: Windows' disabled colour for the words, the chevron and the edge (nothing to light on the way over) -->
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Foreground" Value="{DynamicResource Brand.TextDisabled}" />
+                            <Setter TargetName="ARing" Property="BorderBrush" Value="{DynamicResource Brand.RingDisabled}" />
+                            <Setter TargetName="ARing" Property="BorderThickness" Value="1" />
+                            <Setter TargetName="AHover" Property="d:BrandMotion.Lit" Value="False" />
+                        </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
@@ -890,6 +908,12 @@
                             <Setter TargetName="ARing" Property="StrokeThickness" Value="2" />
                             <Setter TargetName="AIcon" Property="Text" Value="&#xE711;" />
                             <Setter Property="Foreground" Value="{DynamicResource Brand.AccentText}" />
+                        </Trigger>
+                        <!-- off: Windows' disabled colour for the glyph, and nothing lights on the way over -->
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Foreground" Value="{DynamicResource Brand.TextDisabled}" />
+                            <Setter TargetName="APlate" Property="d:BrandMotion.Lit" Value="False" />
+                            <Setter TargetName="ARing" Property="StrokeThickness" Value="0" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
