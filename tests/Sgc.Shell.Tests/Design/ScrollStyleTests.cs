@@ -122,6 +122,37 @@ public sealed class ScrollStyleTests
         }
     });
 
+    /// <summary>The bar has a visible track, not only a thumb: with the thumb at the top, the stretch of the bar below it is drawn, in every set at 100% and 150%
+    /// (sgc-labs/PuddleJumper#243: at large text the thumb alone was faint and the person could not see how much more there was).</summary>
+    [Fact]
+    public void TheBarHasAVisibleTrackBelowTheThumbInEverySet() => Sta.Run(() =>
+    {
+        foreach (BrandMode mode in Modes)
+        {
+            (Window window, ScrollViewer viewer) = Build(mode, 200);
+            Looks.ShowOutOfSight(window);
+            try
+            {
+                ScrollBar bar = Bar(viewer);
+                Border track = (Border)bar.Template.FindName("ATrack", bar);
+                Assert.True(track.ActualHeight > 100, $"{mode}: the track is {track.ActualHeight:0.#} long");
+                Color back = ((SolidColorBrush)window.FindResource("Brand.Window")).Color;
+                foreach (double scale in Scales)
+                {
+                    Looks.LayOutAt(window, scale);
+                    BitmapSource picture = Looks.Picture(window, scale, back);
+                    Point at = track.TransformToAncestor(viewer).Transform(new Point(0, track.ActualHeight - 12));
+                    int x0 = (int)(at.X * scale), x1 = (int)((at.X + track.ActualWidth) * scale), y = (int)(at.Y * scale);
+                    Assert.True(new Looks.Pixels(picture).NotBackground(back, x0, y, x1, y + 2) > 0, $"{mode} at {scale:0.#}: no track is drawn below the thumb");
+                }
+            }
+            finally
+            {
+                window.Close();
+            }
+        }
+    });
+
     [Fact]
     public void NoBarIsDrawnWhileEverythingFits() => Sta.Run(() =>
     {
