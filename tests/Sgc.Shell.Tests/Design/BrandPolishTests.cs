@@ -478,6 +478,49 @@ public sealed class BrandPolishTests
         }
     });
 
+    [Theory]
+    [InlineData(BrandMode.Light)]
+    [InlineData(BrandMode.Dark)]
+    [InlineData(BrandMode.HighContrast)]
+    public void At225PercentTwoCardsWithLabelsOfOneAndTwoLinesKeepTheirFiguresOnOneLineAndLevel(BrandMode mode) => Sta.Run(() =>
+    {
+        using (TextScale.Force(225))
+        {
+            StatTile first = new() { Header = "Connections today", Content = "5", Detail = "350 KB" };
+            StatTile second = new() { Header = "Connections since 1 Dec", Content = "1,284", Detail = "12.9 GB" };
+            Grid row = new();
+            Grid.SetIsSharedSizeScope(row, true);
+            foreach (StatTile stat in new[] { first, second })
+            {
+                stat.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Stat");
+                Grid.SetColumn(stat, row.ColumnDefinitions.Count);
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(340) });
+                _ = row.Children.Add(stat);
+            }
+            Window window = new() { Content = row, Width = 720, Height = 700, ShowInTaskbar = false };
+            BrandTheme.Use(window, mode);
+            Looks.ShowOutOfSight(window);
+            try
+            {
+                Looks.Settle(window);
+                double Top(FrameworkElement e) => e.TransformToAncestor(row).Transform(default).Y;
+                TextBlock Name(StatTile t) => Find<TextBlock>(t)!;
+                Assert.True(Name(second).DesiredSize.Height > Name(first).DesiredSize.Height * 1.5, "one name takes two lines, so the test means something");
+                FigureFit one = Find<FigureFit>(first)!, two = Find<FigureFit>(second)!;
+                Assert.Equal(Top(one), Top(two), 0.5);
+                foreach ((StatTile tile, FigureFit fit) in new[] { (first, one), (second, two) })
+                {
+                    TextBlock text = (TextBlock)fit.Child;
+                    Assert.True(text.ActualHeight < text.FontSize * 2, $"\"{text.Text}\" takes more than one line: {text.ActualHeight} high at {text.FontSize}");
+                    Rect drawn = text.TransformToAncestor(row).TransformBounds(new Rect(text.RenderSize));
+                    Rect room = tile.TransformToAncestor(row).TransformBounds(new Rect(tile.RenderSize));
+                    Assert.True(drawn.Right <= room.Right + 0.5 && drawn.Left >= room.Left - 0.5, $"\"{text.Text}\" runs out of its card");
+                }
+            }
+            finally { window.Close(); }
+        }
+    });
+
     private static readonly int[] TextSizes = [100, 150, 225];
 
     [Fact]

@@ -42,6 +42,17 @@ public sealed class EdgeRow : Panel
         DependencyProperty.Register("Stacked", typeof(bool), typeof(EdgeRow),
             new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsArrange));
 
+    /// <summary>
+    /// A stacked row of a list that another row follows keeps <see cref="ListStep"/> clear below it, so the next name
+    /// does not read as the end of this row's value: the space between rows is twice the space inside one.
+    /// </summary>
+    internal static readonly DependencyProperty FollowedProperty =
+        DependencyProperty.Register("Followed", typeof(bool), typeof(EdgeRow),
+            new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsArrange));
+
+    /// <summary>The extra space under a stacked row that another follows (Brand.Space.2).</summary>
+    internal const double ListStep = 8;
+
     private bool _stacked;
     private List<List<UIElement>> _lines = [];
 
@@ -96,6 +107,7 @@ public sealed class EdgeRow : Panel
         _lines.Add(line);
         height += down + line.Max(c => c.DesiredSize.Height);
         width = Math.Max(width, used);
+        if ((bool)GetValue(StackedProperty) && (bool)GetValue(FollowedProperty)) { height += ListStep; }
         return new Size(Math.Min(width, availableSize.Width), height);
     }
 

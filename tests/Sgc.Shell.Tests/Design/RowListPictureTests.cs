@@ -93,4 +93,35 @@ public sealed class RowListPictureTests
             }
         }
     });
+
+    [Theory]
+    [InlineData(BrandMode.Light)]
+    [InlineData(BrandMode.Dark)]
+    [InlineData(BrandMode.HighContrast)]
+    public void At225PercentEveryValueIsUnderItsNameAndTheNextNameIsFartherAwayThanItsOwnValue(BrandMode mode) => Sta.Run(() =>
+    {
+        using (TextScale.Force(225))
+        {
+            (Window window, List<TextBlock> names, List<TextBlock> values) = Build(mode, 340);
+            Looks.ShowOutOfSight(window);
+            try
+            {
+                Looks.Settle(window);
+                for (int i = 0; i < values.Count; i++)
+                {
+                    Point name = names[i].TranslatePoint(new Point(0, 0), window);
+                    Point value = values[i].TranslatePoint(new Point(0, 0), window);
+                    Assert.Equal(name.X, value.X, 1);
+                    double within = value.Y - (name.Y + names[i].ActualHeight);   // the name's foot to its value
+                    Assert.True(within >= 0, $"{mode}: {Rows[i].Value} overlaps its name");
+                    Assert.True(value.X + values[i].ActualWidth <= 24 + 340 + 0.5, $"{mode}: {Rows[i].Value} runs past the list");
+                    if (i == values.Count - 1) { continue; }
+                    Point next = names[i + 1].TranslatePoint(new Point(0, 0), window);
+                    double between = next.Y - (value.Y + values[i].ActualHeight);   // a value's foot to the next name
+                    Assert.True(between >= within + 8 - 0.5, $"{mode}: the next month is {between} below {Rows[i].Value}, its own value {within} below its name");
+                }
+            }
+            finally { window.Close(); }
+        }
+    });
 }

@@ -30,7 +30,11 @@ public sealed class EdgeRowList : StackPanel
             bool hasButtons = row.Children.OfType<UIElement>().Count(c => c.Visibility != Visibility.Collapsed) > 1;   // words alone wrap in place and move nothing below
             stack |= hasButtons && row.DesiredSize.Width > constraint.Width + 0.01;
         }
-        foreach (EdgeRow row in rows) { row.SetValue(EdgeRow.StackedProperty, stack); }
+        for (int i = 0; i < rows.Length; i++)
+        {
+            rows[i].SetValue(EdgeRow.StackedProperty, stack);
+            rows[i].SetValue(EdgeRow.FollowedProperty, i < rows.Length - 1);
+        }
         return base.MeasureOverride(constraint);
     }
 }
