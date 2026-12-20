@@ -39,7 +39,7 @@ public static partial class SupportReport
         string version = appVersion is not null && VersionPattern().IsMatch(appVersion) ? appVersion : "unknown";
         StringBuilder text = new();
         void Line(string s = "") => text.Append(s).Append("\r\n");
-        Line($"Record for troubleshooting from {app}, version {version}");
+        Line($"Log file from {app}, version {version}");
         Line("Made " + Time(nowUtc));
         Line();
         Line("This lists what the helper that makes changes on this PC did, in order, and how long each part took. It is made only from a fixed list of words: it holds no names of files, folders, accounts or computers, and no addresses or ports.");
