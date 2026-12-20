@@ -26,6 +26,16 @@ public sealed class ElevatedHelperProjectsTests
     }
 
     [Fact]
+    public void AReleasePublishLeavesTheCommitIdOutOfTheProductVersion()
+    {
+        // the launcher takes its helper's version block, so a commit id there changes the launcher's bytes with every commit (docs/decisions.md, 21 Dec 2026)
+        XDocument props = XDocument.Load(Path.Combine(RepoRoot.Path, "src", "Release.Publish.props"));
+        XElement setting = props.Descendants("IncludeSourceRevisionInInformationalVersion").Single();
+        Assert.Equal("false", setting.Value);
+        Assert.Equal("'$(ReleasePublish)' == 'true'", (string?)setting.Parent!.Attribute("Condition"));   // a plain build and a test run keep it
+    }
+
+    [Fact]
     public void TheManifestAsksForNoMoreThanTheUserHasAndNoUserInterfaceAccess()
     {
         XDocument manifest = XDocument.Load(Path.Combine(RepoRoot.Path, "src", "Elevated.manifest"));

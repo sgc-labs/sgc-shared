@@ -19,6 +19,9 @@
          setup would be found by the person, so it is not trimmed until a tested run proves it (docs\packaging-puddle-jumper.md).
        - Not ReadyToRun: that needs a compiler package (crossgen2) that is not part of the SDK; the cost is a slower first start.
        - No symbols (Directory.Build.props sets DebugType=none for a ReleasePublish) and only the English resources in what is installed.
+       - No commit id in the product version (IncludeSourceRevisionInInformationalVersion=false): '0.9.0', not '0.9.0+<commit>'. The launcher
+         (src\Sgc.Launcher) takes its helper's version block, and Defender's machine-learning verdict on the unsigned launcher changed with those
+         characters alone (docs\decisions.md, 21 Dec 2026). Without them the same sources give the same program at any commit. A plain build keeps it.
 
        The folder it all goes in, and what else is placed there, is src\PuddleJumper.Publish.targets. -->
   <PropertyGroup Condition="'$(ReleasePublish)' == 'true'">
@@ -33,6 +36,7 @@
     <CopyOutputSymbolsToPublishDirectory>false</CopyOutputSymbolsToPublishDirectory>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <!-- if anyone ever publishes framework-dependent, an apphost looks for .NET beside itself only (never in DOTNET_ROOT or on the PATH) -->
     <AppHostDotNetSearch>AppLocal</AppHostDotNetSearch>
   </PropertyGroup>

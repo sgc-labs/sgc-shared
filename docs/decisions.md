@@ -5,6 +5,10 @@
 
 The family's design and architecture decisions, newest first. Each says what was decided and why. A decision here is changed only by a newer one below the date it replaces.
 
+## 21 Dec 2026
+
+**A release publish leaves the commit id out of every program's product version** (sgc-labs/PuddleJumper#271). Inside a git checkout the .NET SDK appends the commit id to the informational version, so a helper's ProductVersion read `0.9.0+<commit>`, and the launcher (`src/Sgc.Launcher`) copies its helper's version block. Defender's machine-learning detection quarantined Puddle Jumper's launcher built at two commits and passed it at others, with the same code. A build of the same sources with another commit's id was quarantined; exports with no id were clean and byte-identical across commits. `src/Release.Publish.props` now sets `IncludeSourceRevisionInInformationalVersion=false` for a release publish, the SDK's documented switch (Microsoft Learn, "MSBuild reference for .NET SDK projects" and "Source Link included in the .NET SDK"). An app and its helper both import the file, so their product versions stay equal. A plain build keeps the id. This makes a launcher steady across commits; it does not make it trusted. The verdict is a guess on the file's bytes, so a new version number is a new guess: scan the exact release files before publishing, and signing is the lasting cure. The measurements are in the app's own record (Puddle Jumper's `docs/decisions.md`).
+
 ## 20 Dec 2026
 
 **The setup window asks the app's copy in this session to close before it ends it, so its tray icon goes too** (#181; changes the 13 Dec decision below). Ending a copy with `TerminateProcess` leaves its icon in the notification area until the pointer passes over it. Restart Manager's guidance is the pattern: ask first, end only what does not close (learn.microsoft.com/windows/win32/rstmgr/guidelines-for-applications). A family app answers `WM_CLOSE` by hiding to the tray, so the request is the app's own:
