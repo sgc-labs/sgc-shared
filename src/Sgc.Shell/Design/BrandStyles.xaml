@@ -809,7 +809,14 @@
                     <Grid Background="Transparent">
                         <Border x:Name="AHover" CornerRadius="{StaticResource Brand.Radius.Small}" Background="{DynamicResource Brand.Well}" Opacity="0" Margin="-8,0" />
                         <Border x:Name="ARing" CornerRadius="{StaticResource Brand.Radius.Small}" BorderBrush="{DynamicResource Brand.Ring}" BorderThickness="0" Margin="-8,0" />
-                        <ContentPresenter VerticalAlignment="Center" RecognizesAccessKey="True" />
+                        <ContentPresenter VerticalAlignment="Center" RecognizesAccessKey="True">
+                            <ContentPresenter.Resources>
+                                <!-- a link inside the text is underlined, a shape, so it is told from the words round it in high contrast too, where colour is not enough -->
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="TextDecorations" Value="Underline" />
+                                </Style>
+                            </ContentPresenter.Resources>
+                        </ContentPresenter>
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">

@@ -274,12 +274,13 @@ public sealed class SetupScreensTests
     }
 
     [Fact]
-    public void AFailureIsAProblemWithItsCodeInLearnMoreAndOnlyClose()
+    public void AFailureIsAProblemWithItsCodeInLearnMoreAndOffersTryAgainOrClose()
     {
         SetupScreen s = SetupScreens.For(SetupStep.Failed, SetupJob.Update, SetupRefusal.None, Words, 1603);
         Assert.Equal(SummaryLevel.Problem, s.Level);
         Assert.Equal(["failed Update more, code 1603"], s.Page.LearnMore);
-        Assert.Equal((SetupButton.Close, SetupButton.None, SetupButton.None), (s.Primary, s.Secondary, s.Danger));
+        Assert.Equal((SetupButton.TryAgain, SetupButton.Close, SetupButton.None), (s.Primary, s.Secondary, s.Danger));
+        Assert.Equal("Try again", s.Label(s.Primary, Words));
         Assert.Equal(["failed Update more, code {code}"], Words.Failed[SetupJob.Update].LearnMore);   // the words themselves are not changed
     }
 
@@ -342,11 +343,49 @@ public sealed class SetupScreensTests
     }
 
     [Fact]
-    public void ACancelledRunSaysSoAndOffersClose()
+    public void ACancelledRunSaysSoAndOffersTryAgainOrClose()
     {
         SetupScreen s = SetupScreens.For(SetupStep.Cancelled, SetupJob.Install, SetupRefusal.None, Words);
         Assert.Equal("cancelled", s.Page.Headline);
-        Assert.Equal(SetupButton.Close, s.Primary);
+        Assert.Equal((SetupButton.TryAgain, SetupButton.Close), (s.Primary, s.Secondary));
+    }
+
+    /// <summary>A failed page says why on the page: the code is in the statement's line, the facts and Learn more, wherever the words put {code}.</summary>
+    [Fact]
+    public void AFailedPageNamesItsCodeWhereverTheWordsPutIt()
+    {
+        SetupWords words = Words with
+        {
+            Failed = new Dictionary<SetupJob, SetupPage>(Words.Failed)
+            {
+                [SetupJob.Repair] = Page("failed Repair") with { Line = "Windows stopped with error {code}.", Facts = ["Error {code}."], LearnMore = ["Code {code} again."] },
+            },
+        };
+        SetupScreen s = SetupScreens.For(SetupStep.Failed, SetupJob.Repair, SetupRefusal.None, words, 1603);
+        Assert.Equal("Windows stopped with error 1603.", s.Page.Line);
+        Assert.Equal(["Error 1603."], s.Page.Facts);
+        Assert.Equal(["Code 1603 again."], s.Page.LearnMore);
+    }
+
+    /// <summary>A removal that failed or was stopped, a job that stopped part way and a refusal have nothing a second try would meet as the first did: no Try again.</summary>
+    [Fact]
+    public void OnlyAFailureOrCancelOfAnInstallUpdateOrRepairOffersTryAgain()
+    {
+        foreach (SetupStep step in new[] { SetupStep.Failed, SetupStep.Cancelled })
+        {
+            SetupScreen removal = SetupScreens.For(step, SetupJob.Remove, SetupRefusal.None, Words, 1603);
+            Assert.DoesNotContain(SetupButton.TryAgain, new[] { removal.Primary, removal.Secondary, removal.Danger });
+            foreach (SetupJob job in new[] { SetupJob.Install, SetupJob.Update, SetupJob.Repair })
+            {
+                SetupScreen s = SetupScreens.For(step, job, SetupRefusal.None, Words, 1603);
+                Assert.Equal((SetupButton.TryAgain, SetupButton.Close), (s.Primary, s.Secondary));
+            }
+        }
+        foreach (SetupJob job in new[] { SetupJob.Update, SetupJob.Repair })
+        {
+            SetupScreen mid = SetupScreens.For(SetupStep.Failed, job, SetupRefusal.None, Words, 1603, begun: true, programThere: true);
+            Assert.DoesNotContain(SetupButton.TryAgain, new[] { mid.Primary, mid.Secondary, mid.Danger });
+        }
     }
 
     /// <summary>
@@ -466,9 +505,9 @@ public sealed class SetupScreensTests
         }
     }
 
-    /// <summary>When the app's program is not there to open (an earlier release kept it elsewhere), the same page offers only Close.</summary>
+    /// <summary>When the app's program is not there to open (an earlier release kept it elsewhere), the same page offers to try again, with Close beside it.</summary>
     [Fact]
-    public void WithoutTheProgramThereThePageAfterWindowsBeganChangingOffersOnlyClose()
+    public void WithoutTheProgramThereThePageAfterWindowsBeganChangingOffersTryAgainAndClose()
     {
         foreach (SetupJob job in new[] { SetupJob.Update, SetupJob.Repair })
         {
@@ -476,7 +515,7 @@ public sealed class SetupScreensTests
             {
                 SetupScreen s = SetupScreens.For(step, job, SetupRefusal.None, Words, 1603, begun: true, programThere: false);
                 Assert.Equal($"{(step == SetupStep.Cancelled ? "cancelled" : "failed")} mid {job}", s.Page.Headline);
-                Assert.Equal((SetupButton.Close, SetupButton.None, SetupButton.None), (s.Primary, s.Secondary, s.Danger));
+                Assert.Equal((SetupButton.TryAgain, SetupButton.Close, SetupButton.None), (s.Primary, s.Secondary, s.Danger));
             }
         }
     }
@@ -492,10 +531,10 @@ public sealed class SetupScreensTests
         {
             SetupScreen cancelled = SetupScreens.For(SetupStep.Cancelled, job, SetupRefusal.None, Words, begun: false, programThere: true);
             Assert.Equal("cancelled", cancelled.Page.Headline);
-            Assert.Equal((SetupButton.Close, SetupButton.None), (cancelled.Primary, cancelled.Secondary));
+            Assert.Equal((SetupButton.TryAgain, SetupButton.Close), (cancelled.Primary, cancelled.Secondary));
             SetupScreen failed = SetupScreens.For(SetupStep.Failed, job, SetupRefusal.None, Words, 1603, begun: false, programThere: true);
             Assert.Equal($"failed {job}", failed.Page.Headline);
-            Assert.Equal((SetupButton.Close, SetupButton.None), (failed.Primary, failed.Secondary));
+            Assert.Equal((SetupButton.TryAgain, SetupButton.Close), (failed.Primary, failed.Secondary));
         }
     }
 
@@ -572,7 +611,7 @@ public sealed class SetupScreensTests
             foreach (SetupStep step in new[] { SetupStep.Cancelled, SetupStep.Failed })
             {
                 SetupScreen s = SetupScreens.For(step, job, SetupRefusal.None, Words, 1603, begun: true, programThere: true);
-                Assert.Equal((SetupButton.Close, SetupButton.None), (s.Primary, s.Secondary));
+                Assert.Equal((SetupButton.TryAgain, SetupButton.Close), (s.Primary, s.Secondary));
             }
         }
     }
@@ -614,6 +653,6 @@ public sealed class SetupScreensTests
     {
         SetupWords blank = Words with { CancelledMidJob = new Dictionary<SetupJob, SetupPage> { [SetupJob.Update] = Page("cancelled mid Update") with { Primary = "" } } };
         Assert.Throws<InvalidOperationException>(() => SetupScreens.For(SetupStep.Cancelled, SetupJob.Update, SetupRefusal.None, blank, begun: true, programThere: true));
-        Assert.Equal(SetupButton.Close, SetupScreens.For(SetupStep.Cancelled, SetupJob.Update, SetupRefusal.None, blank, begun: true, programThere: false).Primary);   // no button, no words needed
+        Assert.Equal(SetupButton.TryAgain, SetupScreens.For(SetupStep.Cancelled, SetupJob.Update, SetupRefusal.None, blank, begun: true, programThere: false).Primary);   // no button, no words needed
     }
 }

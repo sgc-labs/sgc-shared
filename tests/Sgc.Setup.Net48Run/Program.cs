@@ -107,7 +107,7 @@ internal static class Program
     {
         if (args.Length < 4)
         {
-            Console.Error.WriteLine("Use: Sgc.Setup.Net48Run --setup <action> <display> installed|new|older [--fault <point>] [--end <point>] [--hold plan|apply] [--release <n|absent>] [--yes] [--plan-fails] [--notice-fails] [--press] [--cancel-then-go] [--cancel-on-checking] [--refuse-elevation] [--job-ends cancelled|failed] [--cancel-before-rollback] [--cancel-before-package] [--program-there] [--closes] [--open started|refused|no-desktop|no-answer|timed-out] [--choice on|off|unknown] [--tick <n>] [--save-fails] [--while-saving cancel|window-ends] [--privacy started|refused] [--places] [--upgrade]");
+            Console.Error.WriteLine("Use: Sgc.Setup.Net48Run --setup <action> <display> installed|new|older [--fault <point>] [--end <point>] [--hold plan|apply] [--release <n|absent>] [--yes] [--plan-fails] [--notice-fails] [--press] [--cancel-then-go] [--cancel-on-checking] [--refuse-elevation] [--job-ends cancelled|failed] [--cancel-before-rollback] [--cancel-before-package] [--program-there] [--try-again] [--closes] [--open started|refused|no-desktop|no-answer|timed-out] [--choice on|off|unknown] [--tick <n>] [--save-fails] [--while-saving cancel|window-ends] [--privacy started|refused] [--places] [--upgrade]");
             return 2;
         }
         LaunchAction action = (LaunchAction)Enum.Parse(typeof(LaunchAction), args[1]);
@@ -119,7 +119,8 @@ internal static class Program
         List<int> ticks = [];
         List<string> saved = [];
         string? privacyOpened = null;
-        bool addressShown = false;
+        bool addressShown = false, tryAgain = false, retried = false;
+        string? firstPage = null;
         using ManualResetEventSlim privacyAsked = new(false);
         bool yes = false, noticeFails = false, press = false, cancelThenGo = false, cancelOnChecking = false, planFails = false, refuseElevation = false, page = false, programThere = false, cancelBeforeRollback = false, closes = false, cancelBeforePackage = false;
         for (int i = 4; i < args.Length; i++)
@@ -138,6 +139,7 @@ internal static class Program
             else if (args[i] == "--job-ends" && i + 1 < args.Length) { jobEnds = args[++i]; }
             else if (args[i] == "--cancel-before-rollback") { cancelBeforeRollback = true; }
             else if (args[i] == "--program-there") { programThere = true; }
+            else if (args[i] == "--try-again") { tryAgain = true; }
             else if (args[i] == "--closes") { closes = true; }
             else if (args[i] == "--cancel-before-package") { cancelBeforePackage = true; }
             else if (args[i] == "--open" && i + 1 < args.Length) { open = args[++i]; }
@@ -150,7 +152,7 @@ internal static class Program
             else if (args[i] == "--while-saving" && i + 1 < args.Length) { whileSaving = args[++i]; }
             else { Console.Error.WriteLine("Unknown: " + args[i]); return 2; }
         }
-        bool reads = jobEnds is not null || programThere || open is not null;   // the last screen is read: its step and its primary button
+        bool reads = jobEnds is not null || programThere || open is not null || tryAgain;   // the last screen is read: its step and its primary button
         using StandInEngine engine = new(installed, args[3] == "older" ? "0.9.0" : null) { PlanFails = planFails, RefuseElevation = refuseElevation, JobEnds = jobEnds };
         using ManualResetEventSlim hold = new(false);
         if (held == "plan") { engine.PlanHold = hold; } else if (held == "apply") { engine.ApplyHold = hold; }   // Burn goes on once the session has ended
@@ -276,6 +278,15 @@ internal static class Program
             }
             if ((refuseElevation || reads || places || choice is not null) && point == "done")
             {
+                if (tryAgain && !retried && Application.Current.Windows.OfType<SetupWindow>().FirstOrDefault() is { } stopped)
+                {
+                    // the job ended badly and its page offers Try again: the person presses it, and the job (which now goes well) is run again from the start
+                    retried = true;
+                    firstPage = stopped.Screen.Step + " " + stopped.Screen.Primary + " " + stopped.Screen.Secondary;
+                    engine.JobEnds = null;
+                    setup.Press(SetupButton.TryAgain);
+                    return;
+                }
                 page = true;   // the last screen is on show: the person reads it and closes it, or with --open presses Open (a stand-in start: no program runs)
                 if (Application.Current.Windows.OfType<SetupWindow>().FirstOrDefault() is { } shown)
                 {
@@ -353,7 +364,7 @@ internal static class Program
         burn.Start();
         bool quit = engine.WaitForQuit(TimeSpan.FromMinutes(1));
         string apply = engine.Refused ? "refused" : engine.AppliedWith is null ? "none" : "handle";
-        Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "quit {0} plan {1} apply {2} notices {3}{4}{5}{6}{7}{8}{9}{10}{11}{12}{13}",
+        Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "quit {0} plan {1} apply {2} notices {3}{4}{5}{6}{7}{8}{9}{10}{11}{12}{13}{14}",
             engine.QuitWith?.ToString(CultureInfo.InvariantCulture) ?? "none", engine.Planned?.ToString() ?? "none", apply, notices, engine.QuitUnderJob ? " under-job" : string.Empty,
             release is null ? string.Empty : begun ? " window" : " no-window",
             opened is null ? string.Empty : " opened " + opened,
@@ -367,7 +378,8 @@ internal static class Program
                 + string.Concat(engine.Variables.Select(v => " set " + v.Key + "=" + v.Value))
                 + (told > 0 ? " told " + told.ToString(CultureInfo.InvariantCulture) : string.Empty) + during
                 + (privacy is null ? string.Empty : " privacy " + (privacyOpened ?? "none") + (addressShown ? " address-shown" : " address-hidden")),
-            !places ? string.Empty : " places " + (placesOf ?? "none")));
+            !places ? string.Empty : " places " + (placesOf ?? "none"),
+            !tryAgain ? string.Empty : " first " + (firstPage ?? "none")));
         lock (engine.Log) { foreach (string line in engine.Log) { Console.Error.WriteLine(line); } }
         return quit ? 0 : 3;
     }

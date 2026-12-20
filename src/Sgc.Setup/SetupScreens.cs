@@ -30,6 +30,9 @@ public enum SetupButton
     /// <summary>Closes the window.</summary>
     Close,
 
+    /// <summary>Runs the job again after it failed or was stopped before Windows changed anything, without the window closing (the page that follows the check offers it again).</summary>
+    TryAgain,
+
     /// <summary>
     /// Starts the app that was just installed, or that a job stopped part way may have closed, as the person signed in, and closes the window once it has started;
     /// when it could not, the window stays and says so (<see cref="SetupScreens.NotOpened"/>).
@@ -77,6 +80,7 @@ public sealed record SetupScreen(SetupStep Step, SetupJob Job, SummaryLevel Leve
             SetupButton.Go or SetupButton.Open or SetupButton.OpenAppsList or SetupButton.OpenWindowsUpdate => Page.Primary,
             SetupButton.Cancel => words.CancelButton,
             SetupButton.Close => words.CloseButton,
+            SetupButton.TryAgain => words.TryAgainButton,
             SetupButton.AskRemove => words.RemoveButton,
             _ => string.Empty,
         };
@@ -189,7 +193,7 @@ public static class SetupScreens
         {
             return new(step, job, SummaryLevel.Paused, words.RestartNeeded[job], false, SetupButton.Close, SetupButton.None, SetupButton.None, RestartStatus);
         }
-        // an update or a repair stopped once Windows began changing the PC: the app may have been closed, so the page says so and opens it again when it can; an install closes no app of its own, and a removal leaves none to open
+        // an update or a repair stopped once Windows began changing the PC: the app may have been closed, so the page says so and opens it again when it can, and when it cannot offers to try again; an install closes no app of its own, and a removal leaves none to open
         if (begun && step is (SetupStep.Cancelled or SetupStep.Failed) && job is (SetupJob.Update or SetupJob.Repair))
         {
             bool failed = step == SetupStep.Failed;
@@ -199,7 +203,7 @@ public static class SetupScreens
                 throw new InvalidOperationException($"SetupWords.{(failed ? nameof(SetupWords.FailedMidJob) : nameof(SetupWords.CancelledMidJob))}[{job}] needs the words of its Open button as Primary.");
             }
             return new(step, job, failed ? SummaryLevel.Problem : SummaryLevel.Paused, failed ? WithCode(page, errorCode) : page, false,
-                programThere ? SetupButton.Open : SetupButton.Close, programThere ? SetupButton.Close : SetupButton.None, SetupButton.None, failed ? NotFinishedStatus : StoppedStatus);
+                programThere ? SetupButton.Open : SetupButton.TryAgain, SetupButton.Close, SetupButton.None, failed ? NotFinishedStatus : StoppedStatus);
         }
         // a stopped or failed removal leaves the app where it was, closed perhaps: its page opens it when the words give that button and the program is there,
         // and never asks for it to be opened when there is no button to do that with
@@ -228,9 +232,12 @@ public static class SetupScreens
             // a job Windows refused its permission before anything ran changed nothing, and says so: a restart would not help
             SetupStep.Failed when !begun && errorCode == SetupFlow.PermissionBlocked =>
                 new(step, job, SummaryLevel.Problem, WithCode(words.Blocked[job], errorCode), false, SetupButton.Close, SetupButton.None, SetupButton.None, NotFinishedStatus),
-            SetupStep.Failed => new(step, job, SummaryLevel.Problem, WithCode(words.Failed[job], errorCode), false, SetupButton.Close, SetupButton.None, SetupButton.None, NotFinishedStatus),
+            // a job that failed can be run again from the page, with Close beside it; a removal is asked for again, never run by a button that says "again"
+            SetupStep.Failed => new(step, job, SummaryLevel.Problem, WithCode(words.Failed[job], errorCode), false, job == SetupJob.Remove ? SetupButton.Close : SetupButton.TryAgain,
+                job == SetupJob.Remove ? SetupButton.None : SetupButton.Close, SetupButton.None, NotFinishedStatus),
             // a removal stopped is not "nothing was changed": what the app's removal did before the setup started stays done
-            SetupStep.Cancelled => new(step, job, SummaryLevel.Paused, job == SetupJob.Remove ? words.RemoveCancelled : words.Cancelled, false, SetupButton.Close, SetupButton.None, SetupButton.None, StoppedStatus),
+            SetupStep.Cancelled => new(step, job, SummaryLevel.Paused, job == SetupJob.Remove ? words.RemoveCancelled : words.Cancelled, false,
+                job == SetupJob.Remove ? SetupButton.Close : SetupButton.TryAgain, job == SetupJob.Remove ? SetupButton.None : SetupButton.Close, SetupButton.None, StoppedStatus),
             // the fix is a button (DESIGN_SYSTEM.md section 11): the list where the earlier install is removed, with Close beside it
             SetupStep.Refused when refusal == SetupRefusal.RemoveEarlier => new(step, job, SummaryLevel.Problem, RemoveEarlierPage(words), false, SetupButton.OpenAppsList,
                 SetupButton.Close, SetupButton.None, RefusedStatus),
@@ -296,6 +303,15 @@ public static class SetupScreens
         _ => words.Install,
     };
 
-    private static SetupPage WithCode(SetupPage page, int code) =>
-        page with { LearnMore = [.. page.LearnMore.Select(p => p.Replace("{code}", code.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal))] };
+    // the error number goes where the page says {code}: in its line, among its facts and in what Learn more opens
+    private static SetupPage WithCode(SetupPage page, int code)
+    {
+        string number = code.ToString(CultureInfo.InvariantCulture);
+        return page with
+        {
+            Line = page.Line.Replace("{code}", number, StringComparison.Ordinal),
+            Facts = [.. page.Facts.Select(f => f.Replace("{code}", number, StringComparison.Ordinal))],
+            LearnMore = [.. page.LearnMore.Select(p => p.Replace("{code}", number, StringComparison.Ordinal))],
+        };
+    }
 }

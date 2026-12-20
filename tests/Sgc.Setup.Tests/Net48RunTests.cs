@@ -159,7 +159,7 @@ public sealed class Net48RunTests
     [Theory]
     [InlineData("Uninstall Passive installed --refuse-elevation", "quit 1602 plan Uninstall apply handle notices 0 page")]
     [InlineData("Uninstall Passive installed --job-ends failed", "quit 1603 plan Uninstall apply handle notices 0 last Failed Close \"Sample App was not removed\"")]
-    [InlineData("Install Passive new --job-ends failed", "quit 1603 plan Install apply handle notices 0 last Failed Close \"Sample App was not installed\"")]
+    [InlineData("Install Passive new --job-ends failed", "quit 1603 plan Install apply handle notices 0 last Failed TryAgain \"Sample App was not installed\"")]
     [InlineData("Uninstall Full installed --press --refuse-elevation", "quit 1602 plan Uninstall apply handle notices 0 page")]
     [InlineData("Install Passive new --refuse-elevation", "quit 1602 plan Install apply handle notices 0 page")]
     [InlineData("Uninstall None installed --refuse-elevation", "quit 1602 plan Uninstall apply handle notices 0 no-page")]
@@ -187,16 +187,18 @@ public sealed class Net48RunTests
     /// An update or a repair stopped once Windows began changing the PC: the app's installer may have closed the app, so the last
     /// page has its own words and, when the app's program is there, "Open" as its primary button (the run presses Close: Open would start a program). A no to
     /// Windows' permission prompt comes before anything changed, so its page stands; an install keeps its page, and a removal's offers Open only when the
-    /// program is there.
+    /// program is there. A failed or stopped install, update or repair offers Try again, and pressing it runs the job again from the start.
     /// </summary>
     [Theory]
     [InlineData("Repair Full installed --press --job-ends cancelled --program-there", "quit 1602 plan Repair apply handle notices 0 last Cancelled Open \"The repair was stopped\"")]
     [InlineData("Repair Full installed --press --job-ends failed --program-there", "quit 1603 plan Repair apply handle notices 0 last Failed Open \"Sample App was not repaired\"")]
-    [InlineData("Repair Full installed --press --job-ends cancelled", "quit 1602 plan Repair apply handle notices 0 last Cancelled Close \"The repair was stopped\"")]
-    [InlineData("Repair Full installed --press --refuse-elevation --program-there", "quit 1602 plan Repair apply handle notices 0 page last Cancelled Close \"Nothing was changed\"")]
-    [InlineData("Install Full new --press --job-ends cancelled --program-there", "quit 1602 plan Install apply handle notices 0 last Cancelled Close \"Nothing was changed\"")]
+    [InlineData("Repair Full installed --press --job-ends cancelled", "quit 1602 plan Repair apply handle notices 0 last Cancelled TryAgain \"The repair was stopped\"")]
+    [InlineData("Repair Full installed --press --refuse-elevation --program-there", "quit 1602 plan Repair apply handle notices 0 page last Cancelled TryAgain \"Nothing was changed\"")]
+    [InlineData("Install Full new --press --job-ends cancelled --program-there", "quit 1602 plan Install apply handle notices 0 last Cancelled TryAgain \"Nothing was changed\"")]
     [InlineData("Uninstall Full installed --press --job-ends failed --program-there", "quit 1603 plan Uninstall apply handle notices 0 last Failed Open \"Sample App was not removed\"")]
     [InlineData("Uninstall Full installed --press --job-ends failed", "quit 1603 plan Uninstall apply handle notices 0 last Failed Close \"Sample App was not removed\"")]
+    [InlineData("Install Full new --press --job-ends failed --try-again", "quit 0 plan Install apply handle notices 0 last Done Open \"Sample App is installed\" first Failed TryAgain Close")]
+    [InlineData("Install Full new --press --job-ends cancelled --try-again", "quit 0 plan Install apply handle notices 0 last Done Open \"Sample App is installed\" first Cancelled TryAgain Close")]
     public async Task AnUpdateOrRepairStoppedOnceWindowsBeganChangingThePcOffersToOpenTheApp(string how, string burnSaw)
     {
         (int code, string output, string errors) = await Run(TimeSpan.FromMinutes(2), ["--setup", .. how.Split(' ')]);
@@ -213,7 +215,7 @@ public sealed class Net48RunTests
     [InlineData("Repair Full installed --press --job-ends cancelled --program-there --closes", "quit 1602 plan Repair apply handle notices 0 last Cancelled Open \"The repair was stopped\" closes 1")]
     [InlineData("Uninstall None installed --job-ends failed --closes", "quit 1603 plan Uninstall apply handle notices 0 last none closes 1")]
     [InlineData("Repair Full installed --press --refuse-elevation --closes", "quit 1602 plan Repair apply handle notices 0 page closes 0")]
-    [InlineData("Repair Full installed --press --job-ends cancelled --cancel-before-package --closes", "quit 1602 plan Repair apply handle notices 0 last Cancelled Close \"Nothing was changed\" closes 0")]
+    [InlineData("Repair Full installed --press --job-ends cancelled --cancel-before-package --closes", "quit 1602 plan Repair apply handle notices 0 last Cancelled TryAgain \"Nothing was changed\" closes 0")]
     public async Task TheAppIsClosedJustBeforeItsPackageRuns(string how, string burnSaw)
     {
         (int code, string output, string errors) = await Run(TimeSpan.FromMinutes(2), ["--setup", .. how.Split(' ')]);

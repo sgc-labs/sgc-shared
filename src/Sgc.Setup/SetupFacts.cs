@@ -134,6 +134,9 @@ public sealed record SetupWords
     /// <summary>The button that closes the window once nothing more can be done.</summary>
     public required string CloseButton { get; init; }
 
+    /// <summary>The button on a page that says a job failed or was stopped, which runs the job again.</summary>
+    public string TryAgainButton { get; init; } = "Try again";
+
     /// <summary>The removal button beside Repair, with its ellipsis: it asks first (the Remove page).</summary>
     public required string RemoveButton { get; init; }
 

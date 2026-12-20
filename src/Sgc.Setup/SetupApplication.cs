@@ -58,6 +58,8 @@ public sealed class SetupApplication : BootstrapperApplication
     private SetupPicks? _wanted;   // SetupFacts.Choice: as the page showed it, and as it stood when the person said go
     private SetupJob _decidedJob;   // the job detection decided on, before any button changed it
     private volatile int _exit = Undecided;
+    private volatile bool _retrying;   // Try again was pressed: when the check that follows finds the same job and nothing against it, Decide starts it, as the person has said go already
+    private SetupJob _retryJob;   // the job the page that offered Try again was about
 
     private SetupApplication(SetupFacts facts)
     {
@@ -431,7 +433,10 @@ public sealed class SetupApplication : BootstrapperApplication
             if (unseen) { CloseWindow(); } else { OnWindow(w => w.Present(SetupScreens.For(SetupStep.Refused, _job, refusal, _facts.Words, programThere: refusal == SetupRefusal.NewerInstalled && ProgramThere(ProgramFile)))); }
             return;
         }
+        bool again = _retrying && _job == _retryJob;
+        _retrying = false;
         if (unseen) { Begin(); }
+        else if (again) { Begin(_wanted); }   // the person said go before: the same job is started again with what they chose
         else
         {
             _shown = StandingChoices();
@@ -550,6 +555,30 @@ public sealed class SetupApplication : BootstrapperApplication
         SetupPage say = _facts.Words.WindowFailed;
         try { Notice(say.Headline + Environment.NewLine + Environment.NewLine + say.Line, _facts.AppName); }
         finally { CloseWindow(); }
+    }
+
+    // Try again: what the failed or stopped run left is forgotten and the PC is looked at afresh, as Burn requires before another plan (src/burn/engine/core.cpp, CoreDetect
+    // resets the detected and planned state; CorePlan refuses to plan after an apply without a new detect), then the same job is started. The PC may have changed meanwhile
+    // (an install that rolled back is now nothing, one that did not is now a repair): when the check finds another job, or a refusal, its own page is shown instead
+    private void TryAgain()
+    {
+        lock (_gate)
+        {
+            if (_finishing || _over.Task.IsCompleted || _exit == Undecided) { return; }   // only a run that has ended, with its page on show
+            _retryJob = _job;
+            _retrying = true;
+            _started = false;
+            _cancel = false;
+            _changeBegan = false;
+            _thisInstalled = _older = _newer = false;
+            _decisionMade = false;
+            _decidedWithoutWindow = false;
+            _decided = false;
+            _exit = Undecided;
+        }
+        OnWindow(w => w.Present(SetupScreens.For(SetupStep.Checking, _retryJob, SetupRefusal.None, _facts.Words)));
+        // off the window's thread, as Burn's other calls are not made there while it waits on a button
+        _ = Task.Run(() => Guarded(() => engine.Detect()));
     }
 
     // wanted: the tick boxes of SetupFacts.Options as they stood when the person said go; kept only by the go that starts the job
@@ -805,6 +834,7 @@ public sealed class SetupApplication : BootstrapperApplication
                 SetupPicks? wanted = _window?.Picks;
                 Guarded(() => Begin(wanted));   // Burn refusing the plan ends the run, never leaves it on Working
                 break;
+            case SetupButton.TryAgain: Guarded(TryAgain); break;
             case SetupButton.AskRemove:
                 _job = SetupJob.Remove;
                 _window?.Present(SetupScreens.For(SetupStep.Ready, _job, SetupRefusal.None, _facts.Words));

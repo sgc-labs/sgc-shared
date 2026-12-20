@@ -86,11 +86,71 @@ public sealed class SetupWindowTests
         }
     });
 
+    /// <summary>The button that starts a job wears the UAC shield (DESIGN_SYSTEM.md section 10): Windows asks for permission the moment it is pressed. The label stays its content and its spoken name; no other button wears one.</summary>
+    [Fact]
+    public void OnlyTheButtonThatStartsAJobWearsTheShieldAndItsNameIsUnchanged() => Sta.Run(() =>
+    {
+        bool shieldAvailable = UacShield.Picture is not null;
+        int shielded = 0;
+        foreach ((SetupStep step, SetupJob job, SetupRefusal refusal) in SampleSetup.Screens)
+        {
+            SetupScreen screen = SetupScreens.For(step, job, refusal, Words, 1603, programThere: refusal == SetupRefusal.NewerInstalled);
+            SetupWindow w = Shown(step, job, refusal);
+            try
+            {
+                foreach ((Button button, SetupButton what) in new[] { (w.APrimary, screen.Primary), (w.ASecondary, screen.Secondary) })
+                {
+                    bool shouldWear = shieldAvailable && what == SetupButton.Go;
+                    Assert.True(shouldWear == (button.ContentTemplate is not null), $"{step} {job} {refusal}: {what} button, shield expected {shouldWear}");
+                    if (what == SetupButton.None) { continue; }
+                    Assert.Equal(screen.Label(what, Words), button.Content);
+                    Assert.Equal(screen.Label(what, Words), UIElementAutomationPeer.CreatePeerForElement(button).GetName());
+                    if (shouldWear) { shielded++; }
+                }
+            }
+            finally { w.MayClose = true; w.Close(); }
+        }
+        if (shieldAvailable) { Assert.True(shielded > 0, "no button wore the shield"); }
+    });
+
+    /// <summary>The privacy link reads as a link before anyone points at it: its words are underlined at rest (DESIGN_SYSTEM.md section 4).</summary>
+    [Fact]
+    public void ThePrivacyLinkIsUnderlinedAtRest() => Sta.Run(() =>
+    {
+        SetupFacts facts = SampleSetup.OptionsFacts with
+        {
+            Options = SampleSetup.Options with { PrivacyPage = "https://github.com/sgc-labs/sample-app/blob/main/docs/PRIVACY.md" },
+        };
+        SetupWindow w = new(facts);
+        try
+        {
+            w.Present(SetupScreens.For(SetupStep.Ready, SetupJob.Install, SetupRefusal.None, Words, 0));
+            w.Offer([true, true]);
+            w.AOptions.IsExpanded = true;
+            Looks.ShowOutOfSight(w);
+            Looks.Settle(w);
+            Assert.Equal(Visibility.Visible, w.APrivacy.Visibility);
+            TextBlock words = Descendants<TextBlock>(w.APrivacy).First(t => t.Text.Length > 0);
+            Assert.Contains(words.TextDecorations, d => d.Location == TextDecorationLocation.Underline);
+        }
+        finally { w.MayClose = true; w.Close(); }
+    });
+
+    private static IEnumerable<T> Descendants<T>(DependencyObject root) where T : DependencyObject
+    {
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            DependencyObject child = VisualTreeHelper.GetChild(root, i);
+            if (child is T found) { yield return found; }
+            foreach (T deeper in Descendants<T>(child)) { yield return deeper; }
+        }
+    }
+
     // where an element is in the window's client area
     private static Rect Box(SetupWindow w, FrameworkElement e) => e.TransformToAncestor(w).TransformBounds(new Rect(e.RenderSize));
 
     [Fact]
-    public void ThePrivacyAddressWrapsAndMovesNoTickBox() => Sta.Run(() =>
+    public void ThePrivacyAddressSitsPageWideBelowTheTickBoxesAndMovesNone() => Sta.Run(() =>
     {
         SetupFacts facts = SampleSetup.OptionsFacts with
         {
@@ -109,7 +169,12 @@ public sealed class SetupWindowTests
             Looks.Settle(w);
             Assert.Equal(before, Box(w, w.ATicks));
             Rect address = Box(w, w.APrivacyAddress);
-            Assert.True(address.Left >= before.Left - 0.5 && address.Right <= before.Right + 0.5, $"{address} runs outside the tick boxes {before}");
+            // under the tick boxes and the link, the whole page wide, so a long address stays on one line at the normal text size
+            Rect page = Box(w, w.APrivacyAddress.Parent as FrameworkElement ?? w.APrivacyAddress);
+            Assert.True(address.Left >= page.Left - 0.5 && address.Right <= page.Right + 0.5, $"{address} runs outside the page {page}");
+            Assert.True(address.Top >= before.Bottom - 0.5, $"{address} is not below the tick boxes {before}");
+            Assert.True(address.Width > before.Width, $"{address} is no wider than the tick boxes {before}");
+            Assert.True(w.APrivacyAddress.ActualHeight < w.APrivacyAddress.FontSize * 2, $"the address takes more than one line ({w.APrivacyAddress.ActualHeight})");
             Assert.True(w.APrivacyAddress.Margin.Bottom >= 8);
             if (Environment.GetEnvironmentVariable("SGC_LOOKS_DIR") is { Length: > 0 } folder)
             {
@@ -340,8 +405,10 @@ public sealed class SetupWindowTests
             }
             else
             {
-                Assert.Equal(Words.CloseButton, w.APrimary.Content);
-                Assert.Equal(Visibility.Collapsed, w.ASecondary.Visibility);
+                // nothing to open: the job can be run again, with Close beside it
+                Assert.Equal(Words.TryAgainButton, w.APrimary.Content);
+                Assert.Equal(Visibility.Visible, w.ASecondary.Visibility);
+                Assert.Equal(Words.CloseButton, w.ASecondary.Content);
             }
             Size client = Looks.ClientSize(w);
             foreach (Button b in new[] { w.ASecondary, w.APrimary }.Where(b => b.Visibility == Visibility.Visible))

@@ -20,10 +20,18 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="clr-namespace:Sgc.Shell.Design;assembly=Sgc.Shell"
         xmlns:shell="clr-namespace:Sgc.Shell;assembly=Sgc.Shell"
+        xmlns:local="clr-namespace:Sgc.Setup"
         Width="520" SizeToContent="Height" MinWidth="400" MinHeight="300"
         Style="{DynamicResource Brand.Style.Window}"
         WindowStartupLocation="CenterScreen" ResizeMode="CanMinimize">
     <Window.Resources>
+        <!-- a button whose task asks for permission at once wears Windows' UAC shield before its label (UacShield); the label is still the button's content and its spoken name; the shield is a Border filled from a brush set in code (AShieldBrush), since an Image in this template made the page measure thousands of pixels tall at 225% text -->
+        <DataTemplate x:Key="AShieldedLabel">
+            <StackPanel Orientation="Horizontal">
+                <Border Background="{DynamicResource AShieldBrush}" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center" SnapsToDevicePixels="True" />
+                <TextBlock Text="{Binding}" VerticalAlignment="Center" />
+            </StackPanel>
+        </DataTemplate>
         <DataTemplate x:Key="AFact">
             <TextBlock Text="{Binding}" Style="{DynamicResource Brand.Style.Text.Body}" TextWrapping="Wrap" TextAlignment="Center" Margin="0,0,0,8" />
         </DataTemplate>
@@ -67,13 +75,16 @@
                          together in the middle of the page, lined up on their left, with the privacy policy under them. 16 from Learn more, as Learn
                          more is from what is above it: the two links fill their 32 px height once the text is large, and 8 then read as one block -->
                     <d:Disclosure x:Name="AOptions" Style="{DynamicResource Brand.Style.Disclosure}" Margin="0,16,0,0" HorizontalContentAlignment="Center" Visibility="Collapsed">
-                        <StackPanel HorizontalAlignment="Center">
-                            <StackPanel x:Name="ATicks" />
-                            <Button x:Name="APrivacy" Style="{DynamicResource Brand.Style.Button.Link}" Visibility="Collapsed" />
-                            <!-- shown when Windows would not open the page: the address, to be typed into a browser. It wraps at the tick boxes' width,
-                                 so showing it neither widens the block nor moves it, and it keeps clear of the footer -->
-                            <TextBlock x:Name="APrivacyAddress" Style="{DynamicResource Brand.Style.Text.Secondary}" TextWrapping="Wrap" Visibility="Collapsed"
-                                       Width="{Binding ActualWidth, ElementName=ATicks}" HorizontalAlignment="Left" Margin="0,0,0,8" />
+                        <StackPanel>
+                            <StackPanel HorizontalAlignment="Center">
+                                <StackPanel x:Name="ATicks" />
+                                <Button x:Name="APrivacy" Style="{DynamicResource Brand.Style.Button.Link}" Visibility="Collapsed" />
+                            </StackPanel>
+                            <!-- shown when Windows would not open the page: the address, to be typed into a browser. It stands under the block, centred and as wide
+                                 as the page, so an address as long as a web address runs on one line before it wraps (at the tick boxes' width the file name
+                                 stood alone on the last line); the block above does not move, and the text keeps clear of the footer -->
+                            <TextBlock x:Name="APrivacyAddress" Style="{DynamicResource Brand.Style.Text.Secondary}" TextWrapping="Wrap" TextAlignment="Center"
+                                       Visibility="Collapsed" Margin="0,0,0,8" />
                         </StackPanel>
                     </d:Disclosure>
                 </StackPanel>
