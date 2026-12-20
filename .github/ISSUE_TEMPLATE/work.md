@@ -6,8 +6,8 @@ about: One piece of work, with how to tell it is done
 labels: enhancement
 ---
 
-Problem: what is wrong or missing, in plain words (what the person sees, not how we found out).
+Problem: What's wrong or missing, in plain words. What the person sees.
 
-Plan: what will be built or changed, and which existing types to reuse (read `docs/review-checklist.md` first). For anything the person reads: a button for every fix, no jargon.
+Plan: What we'll change, and which existing code to reuse (see `docs/review-checklist.md`). Anything the person reads gets a button for every fix and no jargon. If it touches an IPv4 address, NAT or a firewall, say what happens on IPv6 too.
 
-Done when: a check anyone can run (a test, a screenshot, a command and its result). The commit that finishes it says `closes #N`; if something is left, a comment says what.
+Done when: A check anyone can run: a test, a screenshot, a command and its result. The finishing commit says `closes #N`. If something's left, a comment says what.
