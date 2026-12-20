@@ -95,6 +95,33 @@ public sealed class ProgressWindowTests
         namedFailed.Close();
     });
 
+    [Fact]
+    public void AJobsHeadlinesNameWhatWasDoneOrNotInTheStatementAndTheTitle() => Sta.Run(() =>
+    {
+        ProgressHeadlines job = new("Sharing is set up", "Sharing was not set up");
+        var done = new ProgressWindow("Sample App") { Headlines = job };
+        done.End(new ElevatedResult(true, null, false));
+        Assert.Equal("Sharing is set up", done.AHero.Headline);
+        Assert.Equal("Sample App: Sharing is set up", done.Title);
+        Assert.Equal(ProgressWindow.FinishedStatus, done.AHero.Status);   // a screen reader still hears that it ended
+        done.Close();
+
+        var failed = new ProgressWindow("Sample App") { Headlines = job };
+        failed.End(new ElevatedResult(false, ElevatedRunner.PutBack, true));
+        Assert.Equal("Sharing was not set up", failed.AHero.Headline);
+        Assert.Equal("Sample App: Sharing was not set up", failed.Title);
+        Assert.Equal(ElevatedRunner.PutBack, failed.ASay.Text);           // the reason and its next step are still under it
+        failed.Close();
+
+        var plain = new ProgressWindow();
+        Assert.Same(ProgressHeadlines.Plain, plain.Headlines);              // an app that names no job keeps the plain pair
+        Assert.Equal((ProgressWindow.DoneTitle, ProgressWindow.FailedTitle), (ProgressHeadlines.Plain.Done, ProgressHeadlines.Plain.Failed));
+        Assert.Throws<ArgumentNullException>(() => plain.Headlines = null!);
+        plain.Close();
+        Assert.Throws<ArgumentException>(() => new ProgressHeadlines(" ", "Not done"));
+        Assert.Throws<ArgumentException>(() => new ProgressHeadlines("Done", ""));
+    });
+
     // ---- the family's look ----
 
     private static Style Resolved(FrameworkElement owner, string key) => (Style)owner.FindResource(key);

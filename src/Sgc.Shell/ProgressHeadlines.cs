@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 SGC Labs contributors
+namespace Sgc.Shell;
+
+/// <summary>
+/// The two statements a <see cref="ProgressWindow"/> can end with, which name the job: what is now done ("Sharing is set up"), or what was not done ("Sharing was not set up").
+/// Each is also the window's title after the app's name, so a screen reader names the job too. <see cref="Plain"/> ("Done", "It did not finish") is for a run that names none.
+/// </summary>
+public sealed record ProgressHeadlines
+{
+    /// <summary>Makes the pair.</summary>
+    /// <param name="done">What is now true when the run did everything, a few words with no full stop.</param>
+    /// <param name="failed">What was not done when the run did not finish, a few words with no full stop.</param>
+    public ProgressHeadlines(string done, string failed)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(done);
+        ArgumentException.ThrowIfNullOrWhiteSpace(failed);
+        Done = done;
+        Failed = failed;
+    }
+
+    /// <summary>What is now true when the run did everything.</summary>
+    public string Done { get; }
+
+    /// <summary>What was not done when the run did not finish.</summary>
+    public string Failed { get; }
+
+    /// <summary>The plain pair for a run that names no job: "Done" and "It did not finish".</summary>
+    public static ProgressHeadlines Plain { get; } = new(ProgressWindow.DoneTitle, ProgressWindow.FailedTitle);
+}

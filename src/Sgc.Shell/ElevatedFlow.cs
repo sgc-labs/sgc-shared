@@ -30,11 +30,12 @@ public static class ElevatedFlow
     /// <param name="cancel">Cancelled when the app is closing.</param>
     /// <param name="appName">The app's name, which is the window's title (so the person knows whose window it is); the plain "Working" when omitted.</param>
     /// <param name="onFix">What the button for a refusal's fix does (the window closes first); without it a refusal shows no button.</param>
+    /// <param name="headlines">What the window ends with, naming the job ("Sharing is set up", "Sharing was not set up"); the plain "Done" and "It did not finish" when omitted.</param>
     /// <returns>
     /// What the run came to, as soon as it has ended, while the window may still be on screen saying so. The app's windows stay held until the person closes it, so a caller
     /// that re-enables its own buttons then is still under it.
     /// </returns>
-    public static async Task<ElevatedOutcome> RunAsync(Window? owner, Func<Action<ElevatedProgress>, CancellationToken, Task<ElevatedOutcome>> run, CancellationToken cancel, string? appName = null, Action<ElevatedFix>? onFix = null)
+    public static async Task<ElevatedOutcome> RunAsync(Window? owner, Func<Action<ElevatedProgress>, CancellationToken, Task<ElevatedOutcome>> run, CancellationToken cancel, string? appName = null, Action<ElevatedFix>? onFix = null, ProgressHeadlines? headlines = null)
     {
         ArgumentNullException.ThrowIfNull(run);
         ProgressWindow? window = null;
@@ -44,6 +45,7 @@ public static class ElevatedFlow
         try
         {
             window = MakeWindow(appName);
+            if (headlines is not null) { window.Headlines = headlines; }
             held = ModalOwner.Hold(owner);   // the window about to show is not visible yet, so it is not held with them
             IDisposable release = held;
             window.Closed += (_, _) => release.Dispose();   // however it closes, the app's windows come back

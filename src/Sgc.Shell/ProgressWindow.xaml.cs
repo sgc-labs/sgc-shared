@@ -28,16 +28,24 @@ namespace Sgc.Shell;
 /// </summary>
 public partial class ProgressWindow : Window
 {
-    /// <summary>The window's title once the run has done everything: what a screen reader says about the window then.</summary>
+    /// <summary>The plain statement, and title, once the run has done everything, for a run that names no job (see <see cref="Headlines"/>).</summary>
     public const string DoneTitle = "Done";
 
-    /// <summary>The window's title once the run ended without finishing.</summary>
+    /// <summary>The plain statement, and title, once the run ended without finishing, for a run that names no job.</summary>
     public const string FailedTitle = "It did not finish";
 
     private readonly ElevatedProgressModel _model = new();
     private readonly bool _ownLook;
     private IDisposable? _following;
     private string _appName = "";
+    private ProgressHeadlines _headlines = ProgressHeadlines.Plain;
+
+    /// <summary>The statements the window ends with, which name the job; <see cref="ProgressHeadlines.Plain"/> unless the app sets them before the run ends.</summary>
+    public ProgressHeadlines Headlines
+    {
+        get => _headlines;
+        set => _headlines = value ?? throw new ArgumentNullException(nameof(value));
+    }
 
     /// <summary>Creates the window, waiting for approval.</summary>
     public ProgressWindow()
@@ -101,7 +109,7 @@ public partial class ProgressWindow : Window
     {
         bool wasFinished = AClose.Visibility == Visibility.Visible;
         ShowEnd(model, announce: !wasFinished);
-        if (model.Finished) { Title = (_appName.Length > 0 ? _appName + ": " : "") + (model.Succeeded ? DoneTitle : FailedTitle); }   // the title follows the sentence: a finished window is not "Working"
+        if (model.Finished) { Title = (_appName.Length > 0 ? _appName + ": " : "") + (model.Succeeded ? _headlines.Done : _headlines.Failed); }   // the title follows the sentence: a finished window is not "Working"
         AFooter.Visibility = model.Finished ? Visibility.Visible : Visibility.Collapsed;
         AClose.Visibility = model.Finished ? Visibility.Visible : Visibility.Collapsed;
         AFix.Visibility = model.Finished && _fix is not null ? Visibility.Visible : Visibility.Collapsed;
@@ -118,7 +126,7 @@ public partial class ProgressWindow : Window
     }
 
     /// <summary>
-    /// What the window shows once the run ends: the emblem and its statement (a circle and "Done", or a diamond and "It did not finish": a shape as well as a colour), the reason
+    /// What the window shows once the run ends: the emblem and its statement (a circle and what is done, or a diamond and what was not done, from <see cref="Headlines"/>: a shape as well as a colour), the reason
     /// under a failure as plain text (a long one as a short line, with the whole reason behind "Learn more"), and no bar. While it runs, the step and the bar only.
     /// The end is told to a screen reader here, whatever else is on show: the statement is the one thing that changes on a success (the sentence is hidden then, and
     /// what is not shown is not in what a screen reader sees), so it is announced itself, after it is on show.
@@ -128,7 +136,7 @@ public partial class ProgressWindow : Window
         if (!model.Finished) { return; }
         AHero.Level = model.Succeeded ? SummaryLevel.Good : SummaryLevel.Problem;
         AHero.Status = model.Succeeded ? FinishedStatus : NotFinishedStatus;   // what ended, not whether something is working: "Working" would be said of a window that has stopped
-        AHero.Headline = model.Succeeded ? DoneTitle : FailedTitle;
+        AHero.Headline = model.Succeeded ? _headlines.Done : _headlines.Failed;
         AHero.Breathes = false;   // the gate's halo breathes while something goes on; nothing does now
         AHero.Visibility = Visibility.Visible;
         ABar.Visibility = Visibility.Collapsed;

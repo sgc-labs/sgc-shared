@@ -61,6 +61,31 @@ public sealed class ElevatedFlowTests
     });
 
     [Fact]
+    public void TheJobsHeadlinesReachTheWindowItShows() => Sta.Run(() =>
+    {
+        Sta.UseDispatcherContext();
+        Func<string?, ProgressWindow> real = ElevatedFlow.MakeWindow;
+        List<ProgressWindow> made = [];
+        try
+        {
+            ElevatedFlow.MakeWindow = name => { ProgressWindow w = real(name); made.Add(w); return w; };
+            ProgressHeadlines job = new("Settings are saved", "Settings were not saved");
+            Task<ElevatedOutcome> named = ElevatedFlow.RunAsync(null, (_, _) => Task.FromResult(Done()), CancellationToken.None, "App", headlines: job);
+            Assert.True(Sta.Until(() => named.IsCompleted));
+            Assert.Equal("Settings are saved", made[0].AHero.Headline);
+            Assert.Equal("App: Settings are saved", made[0].Title);
+            Task<ElevatedOutcome> plain = ElevatedFlow.RunAsync(null, (_, _) => Task.FromResult(Done()), CancellationToken.None, "App");
+            Assert.True(Sta.Until(() => plain.IsCompleted));
+            Assert.Equal("App: " + ProgressWindow.DoneTitle, made[1].Title);   // no headlines: the plain pair, as before
+        }
+        finally
+        {
+            ElevatedFlow.MakeWindow = real;
+            foreach (ProgressWindow w in made) { w.Close(); }
+        }
+    });
+
+    [Fact]
     public void ADeclinedOrCancelledRunGivesTheOwnerBackAtOnce() => Sta.Run(() =>
     {
         Sta.UseDispatcherContext();
