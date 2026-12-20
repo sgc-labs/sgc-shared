@@ -31,7 +31,7 @@ public sealed record SetupChoice
     /// <summary>The tick box's words.</summary>
     public required string Label { get; init; }
 
-    /// <summary>One short line under the words (eight words or fewer) saying what it does; empty when the words say it all.</summary>
+    /// <summary>One short line under the words (aim for eight words) saying what it does; empty when the words say it all.</summary>
     public string Line { get; init; } = string.Empty;
 
     /// <summary>
@@ -63,7 +63,7 @@ public sealed record SetupChoice
     /// <summary>As <see cref="OnArguments"/>, for "off".</summary>
     public required string OffArguments { get; init; }
 
-    /// <summary>One short line (eight words or fewer) for the last page when the choice could not be saved: where to set it instead.</summary>
+    /// <summary>One short line (aim for eight words) for the last page when the choice could not be saved: where to set it instead.</summary>
     public required string NotSaved { get; init; }
 
     // a wrong one is a mistake in the app's setup program, found as it starts and not on the last page of a person's install. No tuples and no

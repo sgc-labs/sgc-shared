@@ -228,7 +228,7 @@ The installer is the first screen a person sees, so it is held to the same bar a
 ## 11. Voice
 
 - **Who reads it:** a beginner. Every fix is a button; never tell a person to start a service, open a file, edit a setting by hand or run a command.
-- **Say what, not why.** One statement per window, then at most one short line (eight words or fewer) that says what to do or what happens next. Reasons, history and detail go behind a closed "Learn more" or an info glyph. One exception: a question that asks a person to agree to something (remove, delete, replace, take a risk) states on its line every fact they must know before agreeing, whole, even past eight words (`ConfirmCopy`); its window's word budget still holds.
+- **Say what, not why.** One statement per window, then at most one short line (aim for eight words) that says what to do or what happens next. Reasons, history and detail go behind a closed "Learn more" or an info glyph. One exception: a question that asks a person to agree to something (remove, delete, replace, take a risk) states on its line every fact they must know before agreeing, whole, even past eight words (`ConfirmCopy`); its window's word budget still holds.
 - **Word budgets:** each window has a hard budget of words on show, tested (`WordBudgetTests` in Puddle Jumper; Chappa'ai and MALP get their own). Consent facts are never cut to meet a budget.
 - **No jargon:** broker, bridge (except where a fact is only about bridges), NAT, proxy, service, host, daemon, registry, port forwarding. Say "relay" for Chappa'ai's Tor relay.
 - **Honest:** every sentence is true to the code; nothing claims what has not been checked.

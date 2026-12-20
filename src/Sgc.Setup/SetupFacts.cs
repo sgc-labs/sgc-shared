@@ -15,7 +15,7 @@ using System.Windows;
 namespace Sgc.Setup;
 
 /// <summary>
-/// One page of the setup window (DESIGN_SYSTEM.md sections 10 and 11): a headline, an optional line of eight words or fewer, facts always on show
+/// One page of the setup window (DESIGN_SYSTEM.md sections 10 and 11): a headline, an optional short line (aim for eight words), facts always on show
 /// (such as an install's consent facts), the paragraphs behind "Learn more", and the primary button's words. An empty list or string means none.
 /// </summary>
 public sealed record SetupPage(string Headline, string Line, IReadOnlyList<string> Facts, IReadOnlyList<string> LearnMore, string Primary)
@@ -173,7 +173,7 @@ public sealed record SetupWords
 
     /// <summary>
     /// The line in place of a page's own when the thing its button opens could not be opened (the app, or a Settings page): the window then stays, with only Close.
-    /// Eight words or fewer, saying what to do, such as "Open {name} from the Start menu.": <c>{name}</c> is replaced with the app's name or <see cref="SettingsName"/>.
+    /// A short line (aim for eight words) saying what to do, such as "Open {name} from the Start menu.": <c>{name}</c> is replaced with the app's name or <see cref="SettingsName"/>.
     /// </summary>
     public required string NotOpened { get; init; }
 
@@ -183,7 +183,7 @@ public sealed record SetupWords
 
     /// <summary>
     /// The sentence above the lines of <see cref="SetupChoice.NotSaved"/> on the last page, so the page does not read as a complete success when a choice could
-    /// not be saved. An app may give its own; eight words or fewer.
+    /// not be saved. An app may give its own; aim for eight words.
     /// </summary>
     public string NotSavedHeading { get; init; } = "Some choices were not saved.";
 

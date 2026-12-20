@@ -631,7 +631,7 @@ public sealed class SetupScreensTests
     }
 
     /// <summary>
-    /// These pages follow the voice in DESIGN_SYSTEM.md section 11: one statement, a line of eight words or fewer.
+    /// These pages follow the voice in DESIGN_SYSTEM.md section 11: one statement and a short line, which this test holds at eight words or fewer.
     /// They never say nothing was changed, since that is no longer known.
     /// </summary>
     [Fact]

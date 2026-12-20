@@ -58,7 +58,7 @@ public sealed record SetupAddition
     /// <summary>The tick box's words.</summary>
     public required string Label { get; init; }
 
-    /// <summary>One short line under the words (eight words or fewer); empty when the words say it all.</summary>
+    /// <summary>One short line under the words (aim for eight words); empty when the words say it all.</summary>
     public string Line { get; init; } = string.Empty;
 
     /// <summary>The bundle's variable, declared in the app's bundle with an empty value.</summary>
