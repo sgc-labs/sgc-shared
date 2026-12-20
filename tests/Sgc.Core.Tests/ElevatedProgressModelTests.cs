@@ -67,7 +67,9 @@ public sealed class ElevatedProgressModelTests
         ElevatedProgressModel m = new();
         m.End(new ElevatedResult(false, reason, undone, why));
         Assert.Equal(reason, m.Detail);                                                                  // the whole reason is behind Learn more
-        Assert.True(ElevatedProgressModel.Words(m.OnShow) <= ElevatedProgressModel.MostWordsOnShow, m.OnShow);
+        // the three lines that ask for the SGC Labs folder to be checked may use two more words (ElevatedReasons.MostWordsAskingForTheFolder); every other keeps the budget
+        int most = ElevatedReasons.AsksForTheFolder(why) ? ElevatedReasons.MostWordsAskingForTheFolder : ElevatedProgressModel.MostWordsOnShow;
+        Assert.True(ElevatedProgressModel.Words(m.OnShow) <= most, m.OnShow);
         Assert.StartsWith(undone ? ElevatedProgressModel.NothingChangedLine : ElevatedProgressModel.PartDoneLine, m.OnShow, StringComparison.Ordinal);
         Assert.NotEqual(undone ? ElevatedProgressModel.NothingChangedLine : ElevatedProgressModel.PartDoneLine, m.OnShow);   // never the consequence alone for a reason the app gives
         if (SaysWhatToDo(reason)) { Assert.True(SaysWhatToDo(m.OnShow), $"\"{m.OnShow}\" does not say what \"{reason}\" says to do"); }

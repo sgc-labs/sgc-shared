@@ -77,8 +77,8 @@ public sealed class ElevatedReasonsTests
         Assert.Contains("did not recognise", ElevatedReasons.Say(ElevatedWhy.NotThisProxy), StringComparison.Ordinal);
         Assert.Contains("did not recognise", ElevatedReasons.OnShow(ElevatedWhy.NotThisProxy), StringComparison.Ordinal);
         Assert.DoesNotContain("did not set up", ElevatedReasons.OnShow(ElevatedWhy.NotThisProxy), StringComparison.Ordinal);
-        // "Ask ... to check" alone did not say what to check: the folder
-        Assert.Contains("check the folder",ElevatedReasons.OnShow(ElevatedWhy.FolderNotSafe), StringComparison.Ordinal);
+        // "Ask ... to check" alone did not say what to check, and "the folder" alone did not say which: the SGC Labs folder
+        Assert.Contains("check the SGC Labs folder", ElevatedReasons.OnShow(ElevatedWhy.FolderNotSafe), StringComparison.Ordinal);
         // the warning that was not shown is Sample App's, not Tor's own
         Assert.Contains("Sample App's warning about it was not shown", ElevatedReasons.Say(ElevatedWhy.TorBridgeNotConfirmed), StringComparison.Ordinal);
     }
@@ -184,8 +184,8 @@ public sealed class ElevatedReasonsTests
         // An app clears its own leftovers itself, so this reason is left for files it cannot show are its own; uninstalling leaves those as they are
         Assert.Equal("The folder Sample App keeps its files in holds files Sample App did not recognise, so nothing was changed. Ask whoever looks after this PC to check it.",
             ElevatedReasons.Say(ElevatedWhy.FolderInTheWay));
-        Assert.Equal("Nothing was changed. Ask whoever looks after this PC to check the folder.", ElevatedReasons.OnShow(ElevatedWhy.FolderInTheWay));
-        Assert.True(ElevatedProgressModel.Words(ElevatedReasons.OnShow(ElevatedWhy.FolderInTheWay)) <= ElevatedProgressModel.MostWordsOnShow);
+        Assert.Equal("Nothing was changed. Ask whoever looks after this PC to check the SGC Labs folder.", ElevatedReasons.OnShow(ElevatedWhy.FolderInTheWay));
+        Assert.Equal(ElevatedReasons.MostWordsAskingForTheFolder, ElevatedProgressModel.Words(ElevatedReasons.OnShow(ElevatedWhy.FolderInTheWay)));   // two past the window's budget, for the folder lines only
         Assert.Equal("folder-in-the-way", ElevatedReasons.NameOf(ElevatedWhy.FolderInTheWay));
         Assert.False(ElevatedReasons.FixedByInstallingAgain(ElevatedWhy.FolderInTheWay));
         Assert.Equal("the folder for Sample App's files held files it did not recognise (folder-in-the-way).", SupportReport.Say(ElevatedWhy.FolderInTheWay));
@@ -202,8 +202,8 @@ public sealed class ElevatedReasonsTests
     {
         Assert.Equal("The SGC Labs folder that Sample App keeps its files in can be changed by other people or programs on this PC, so nothing was changed. Ask whoever looks after this PC to check it.",
             ElevatedReasons.Say(ElevatedWhy.SharedFolderBlocks));
-        Assert.Equal("Nothing was changed. Ask whoever looks after this PC to check the folder.", ElevatedReasons.OnShow(ElevatedWhy.SharedFolderBlocks));   // the same person as the full sentence
-        Assert.True(ElevatedProgressModel.Words(ElevatedReasons.OnShow(ElevatedWhy.SharedFolderBlocks)) <= ElevatedProgressModel.MostWordsOnShow);
+        Assert.Equal("Nothing was changed. Ask whoever looks after this PC to check the SGC Labs folder.", ElevatedReasons.OnShow(ElevatedWhy.SharedFolderBlocks));   // the same person as the full sentence
+        Assert.Equal(ElevatedReasons.MostWordsAskingForTheFolder, ElevatedProgressModel.Words(ElevatedReasons.OnShow(ElevatedWhy.SharedFolderBlocks)));   // two past the window's budget, for the folder lines only
         foreach (string text in new[] { ElevatedReasons.Say(ElevatedWhy.SharedFolderBlocks), ElevatedReasons.OnShow(ElevatedWhy.SharedFolderBlocks) })
         {
             Assert.DoesNotContain("ProgramData", text, StringComparison.OrdinalIgnoreCase);

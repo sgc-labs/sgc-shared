@@ -97,11 +97,11 @@ public static class ElevatedReasons
             "Nothing was changed. Sharing is already on this PC."),
         // Only for files the app cannot show are its own: it clears its own leftovers itself, and uninstalling leaves files it does not recognise, so it is not advised
         (ElevatedWhy.FolderInTheWay, "folder-in-the-way", "The folder {app} keeps its files in holds files {app} did not recognise, so nothing was changed. Ask whoever looks after this PC to check it.",
-            "Nothing was changed. Ask whoever looks after this PC to check the folder."),
+            "Nothing was changed. Ask whoever looks after this PC to check the SGC Labs folder."),
         (ElevatedWhy.NameInUse, "name-in-use", "Something else on this PC already uses the name {app} needs, so nothing was changed.",
             "Nothing was changed. Something else uses the name {app} needs."),
         (ElevatedWhy.FolderNotSafe, "folder-not-safe", "The folder {app} keeps its files in can be changed by other people or programs on this PC, so nothing was changed. Ask whoever looks after this PC to check it.",
-            "Nothing was changed. Ask whoever looks after this PC to check the folder."),
+            "Nothing was changed. Ask whoever looks after this PC to check the SGC Labs folder."),
         (ElevatedWhy.ProgramNotAsBuilt, "program-not-as-built", "A file {app} needs is missing or has been changed, so nothing was changed. Open the download page and install {app} again.",
             "Nothing was changed. Install {app} again."),
         (ElevatedWhy.TorBridgeNotConfirmed, "tor-bridge-not-confirmed", "Tor is set up on this PC and {app}'s warning about it was not shown, so nothing was changed. Press Start sharing again to see it.",
@@ -130,7 +130,7 @@ public static class ElevatedReasons
         (ElevatedWhy.TorFoundNotChecked, "tor-found-not-checked", "Tor was found on this PC after all, and its settings could not be read or fully checked, so nothing was changed.",
             "Nothing was changed. Tor was found on this PC after all."),
         (ElevatedWhy.SharedFolderBlocks, "shared-folder-blocks", "The SGC Labs folder that {app} keeps its files in can be changed by other people or programs on this PC, so nothing was changed. Ask whoever looks after this PC to check it.",
-            "Nothing was changed. Ask whoever looks after this PC to check the folder."),
+            "Nothing was changed. Ask whoever looks after this PC to check the SGC Labs folder."),
     ];
 
     /// <summary>Every reason that has a sentence (all but <see cref="ElevatedWhy.None"/>).</summary>
@@ -149,6 +149,19 @@ public static class ElevatedReasons
     /// and its two kinds (<see cref="ElevatedWhy.TorBridgeFound"/>, <see cref="ElevatedWhy.TorFoundNotChecked"/>). An app that asks again picks its warning by the kind, and for the old one looks again itself.
     /// </summary>
     public static bool FoundTor(ElevatedWhy why) => why is ElevatedWhy.TorBridgeNotConfirmed or ElevatedWhy.TorBridgeFound or ElevatedWhy.TorFoundNotChecked;
+
+    /// <summary>
+    /// The refusals whose line asks for the SGC Labs folder to be checked (<see cref="ElevatedWhy.FolderInTheWay"/>, <see cref="ElevatedWhy.FolderNotSafe"/>,
+    /// <see cref="ElevatedWhy.SharedFolderBlocks"/>). Their line may use <see cref="MostWordsAskingForTheFolder"/> words.
+    /// </summary>
+    public static bool AsksForTheFolder(ElevatedWhy why) => why is ElevatedWhy.FolderInTheWay or ElevatedWhy.FolderNotSafe or ElevatedWhy.SharedFolderBlocks;
+
+    /// <summary>
+    /// The most words of the line on show for a refusal that <see cref="AsksForTheFolder"/>: two past <see cref="ElevatedProgressModel.MostWordsOnShow"/>, for these three lines only.
+    /// "Check the folder" did not say which folder, and the person who is asked has to find it, so being clear matters more than being short here.
+    /// The line wraps to a second line in the progress window; every other line keeps the window's budget.
+    /// </summary>
+    public const int MostWordsAskingForTheFolder = 15;
 
     /// <summary>The plain sentence for a reason; empty for <see cref="ElevatedWhy.None"/> and for a value that is not a member of the list.</summary>
     public static string Say(ElevatedWhy why)
