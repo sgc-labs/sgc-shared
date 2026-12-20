@@ -108,8 +108,6 @@ obj/
 !/CLAUDE.md
 !/DESIGN_SYSTEM.md
 !/tools/Invoke-AgyAudit.ps1
-# its -UseApiKey: a Gemini API key from Credential Manager for one agy process (sgc-labs/sgc-shared#169)
-!/tools/AgyKey.psm1
 !/tools/Test-ReleaseGate.ps1
 !/tools/Test-ReleaseHook.ps1
 # the installer lifecycle test and its record (sgc-labs/sgc-shared#69)
