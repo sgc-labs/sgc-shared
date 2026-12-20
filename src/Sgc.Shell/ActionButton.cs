@@ -36,9 +36,24 @@ public static class ActionButton
     /// <summary>Gives a button the look of the action it now does (a resource reference, so it follows the theme).</summary>
     /// <param name="button">The footer action's button.</param>
     /// <param name="removes">True when the action removes or deletes something.</param>
-    public static void Dress(Button button, bool removes)
+    /// <param name="asksForPermission">True when pressing the button always makes Windows ask for permission straight away (<see cref="Shield"/>).</param>
+    public static void Dress(Button button, bool removes, bool asksForPermission = false)
     {
         ArgumentNullException.ThrowIfNull(button);
         button.SetResourceReference(FrameworkElement.StyleProperty, StyleKey(removes));
+        Shield(button, asksForPermission);
+    }
+
+    /// <summary>
+    /// Puts the UAC shield before the button's label, or takes it off (<c>DESIGN_SYSTEM.md</c> section 5, "Buttons that ask Windows for permission"). Only for an action that
+    /// always ends in Windows' permission prompt, never one that asks only sometimes: the shield promises the prompt. The label stays the button's content and its spoken name.
+    /// Where Windows gives no shield the button is left as it is.
+    /// </summary>
+    /// <param name="button">The button.</param>
+    /// <param name="asksForPermission">True to wear the shield, false to take it off.</param>
+    public static void Shield(Button button, bool asksForPermission)
+    {
+        ArgumentNullException.ThrowIfNull(button);
+        button.ContentTemplate = asksForPermission ? UacShield.CreateLabelTemplate() : null;
     }
 }

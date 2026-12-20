@@ -30,7 +30,9 @@ namespace Sgc.Shell;
 /// <param name="GoesAheadIsMain">True for a question whose "yes" is the safe, expected action (an update, a put-back, a save): the action is then the one main button, rightmost,
 /// with the keyboard, and the way out ("Not now", "Do not save") is the quiet button beside it that Esc presses (<c>DESIGN_SYSTEM.md</c> section 5, "Question / progress").
 /// Never with <paramref name="Removes"/>: a removal is never the main button.</param>
-public sealed record ConfirmCopy(string Question, string Line, string More, string Yes, string No, string? NoHelp = null, bool Removes = false, bool GoesAheadIsMain = false)
+/// <param name="AsksForPermission">True when going ahead always ends in Windows' permission prompt (a removal, an update or a save that needs rights): the button that goes ahead
+/// then wears the UAC shield, as Windows' guideline asks (<see cref="UacShield"/>). Not for a question whose permission prompt comes only sometimes.</param>
+public sealed record ConfirmCopy(string Question, string Line, string More, string Yes, string No, string? NoHelp = null, bool Removes = false, bool GoesAheadIsMain = false, bool AsksForPermission = false)
 {
     /// <summary>What a screen reader is given as the window's description, and the question's name: the question and its line, so that what is being agreed to is heard before a button is pressed.</summary>
     public string Spoken => string.Join(" ", new[] { Question, Line }.Where(part => !string.IsNullOrWhiteSpace(part)));

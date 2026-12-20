@@ -25,13 +25,6 @@
         Style="{DynamicResource Brand.Style.Window}"
         WindowStartupLocation="CenterScreen" ResizeMode="CanMinimize">
     <Window.Resources>
-        <!-- a button whose task asks for permission at once wears Windows' UAC shield before its label (UacShield); the label is still the button's content and its spoken name; the shield is a Border filled from a brush set in code (AShieldBrush), since an Image in this template made the page measure thousands of pixels tall at 225% text -->
-        <DataTemplate x:Key="AShieldedLabel">
-            <StackPanel Orientation="Horizontal">
-                <Border Background="{DynamicResource AShieldBrush}" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center" SnapsToDevicePixels="True" />
-                <TextBlock Text="{Binding}" VerticalAlignment="Center" />
-            </StackPanel>
-        </DataTemplate>
         <DataTemplate x:Key="AFact">
             <TextBlock Text="{Binding}" Style="{DynamicResource Brand.Style.Text.Body}" TextWrapping="Wrap" TextAlignment="Center" Margin="0,0,0,8" />
         </DataTemplate>
