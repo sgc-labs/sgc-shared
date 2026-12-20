@@ -14,6 +14,7 @@ using Sgc.TestSupport;
 namespace Sgc.Shell.Tests.Design;
 
 /// <summary>When the breath runs and how often it draws.</summary>
+[Trait("Tier", "Window")]
 public sealed class BrandMotionTests
 {
     private static (Window Window, Border Halo, ScaleTransform Scale) Shown()

@@ -52,6 +52,9 @@
 !/tests/Run-Hidden.ps1
 !/tests/Sgc-CheckGate.ps1
 !/tests/Test-PushGate.ps1
+!/tests/Sgc-CheckSteps.ps1
+!/tests/fast.ps1
+!/tests/check-parts.json
 !/tests/Test-AuditAttestation.ps1
 !/tests/Run-ElevatedTests.ps1
 !/tests/PgpTestSigner.cs

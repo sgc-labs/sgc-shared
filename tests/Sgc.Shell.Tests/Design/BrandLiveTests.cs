@@ -20,6 +20,7 @@ namespace Sgc.Shell.Tests.Design;
 /// <c>PjBrandStartTests</c> holds that the real App.xaml has the shape this test uses, so the one stays a fair stand-in for the other.
 /// </para>
 /// </summary>
+[Trait("Tier", "Window")]
 public sealed class BrandLiveTests
 {
     [Fact]

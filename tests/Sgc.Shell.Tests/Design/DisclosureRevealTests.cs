@@ -16,6 +16,7 @@ namespace Sgc.Shell.Tests.Design;
 /// <see cref="Looks.FocusWithoutActivating"/> moves the keyboard without asking Windows for the foreground, which a desktop in use may refuse
 /// and which would let a window nobody can see take the keys of whoever is at the PC.
 /// </summary>
+[Trait("Tier", "Window")]
 public sealed class DisclosureRevealTests
 {
     private const double Fold = 300;   // what the scroll viewer shows

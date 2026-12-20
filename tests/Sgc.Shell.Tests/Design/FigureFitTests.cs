@@ -15,6 +15,7 @@ namespace Sgc.Shell.Tests.Design;
 /// the drawn glyphs, with and without the family's style (whole-pixel layout), at 100, 125, 150 and 225 percent text.
 /// </summary>
 [Trait("Screen", "Size")]   // also run on the runner's small screen emulated (tests\check.ps1, Sgc.TestSupport's ScreenLimits)
+[Trait("Tier", "Window")]
 public sealed class FigureFitTests
 {
     private static readonly string[] Figures = ["5", "1,234", "9,999", "12,345", "123,456", "1,234,567", "123,456,789,012"];

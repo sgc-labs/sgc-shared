@@ -10,6 +10,7 @@ namespace Sgc.Shell.Tests;
 /// <summary>
 /// A picture of a framed window covers only its client area. Sized to the whole window, it showed a strip of backdrop at the right and bottom.
 /// </summary>
+[Trait("Tier", "Window")]
 public sealed class LooksPictureTests
 {
     [Fact]

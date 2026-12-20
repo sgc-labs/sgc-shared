@@ -10,6 +10,7 @@ namespace Sgc.Shell.Tests;
 /// An element's text and boxes follow a change at once while the app runs. Each app's tests check its own windows.
 /// </summary>
 [Collection("TextScale")]
+[Trait("Tier", "Window")]
 public sealed class TextScaleSettingTests
 {
     /// <summary>A key of the tests' own under the current user, gone when the test ends. Never Windows' real Accessibility key.</summary>

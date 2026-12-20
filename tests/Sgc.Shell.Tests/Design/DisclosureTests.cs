@@ -17,6 +17,7 @@ namespace Sgc.Shell.Tests.Design;
 /// "Learn more" (<c>Brand.Style.Disclosure</c>): a screen reader is told expanded or collapsed, not on or off, and Enter and Space on its header open and
 /// close it and never press the window's default button (in a consent window that would agree to what the person only meant to read).
 /// </summary>
+[Trait("Tier", "Window")]
 public sealed class DisclosureTests
 {
     /// <summary>A window with a "Learn more" and a default button that counts presses. Disposing closes the window, so a failed test leaves none open.</summary>

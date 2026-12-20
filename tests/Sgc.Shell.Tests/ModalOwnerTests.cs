@@ -7,6 +7,7 @@ namespace Sgc.Shell.Tests;
 
 // A question over a window holds the window under it, and every other window of the app that is open under the same question.
 /// <summary>What <see cref="ModalOwner"/> does to the windows under a question.</summary>
+[Trait("Tier", "Window")]
 public sealed class ModalOwnerTests
 {
     private static void OutOfSight(Window w)

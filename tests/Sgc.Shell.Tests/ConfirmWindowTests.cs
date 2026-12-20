@@ -8,6 +8,7 @@ using System.Windows.Controls.Primitives;
 namespace Sgc.Shell.Tests;
 
 /// <summary>The question every app asks in a window of its own, in place of Windows' message box, with neutral sample words.</summary>
+[Trait("Tier", "Window")]
 public sealed class ConfirmWindowTests
 {
     private const string App = "Sample App";

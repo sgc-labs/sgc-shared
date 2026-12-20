@@ -19,6 +19,7 @@ namespace Sgc.Shell.Tests;
 /// </summary>
 [Collection("TextScale")]
 [Trait("Screen", "Size")]   // also run on the runner's small screen emulated (tests\check.ps1, Sgc.TestSupport's ScreenLimits)
+[Trait("Tier", "Window")]
 public sealed class ScreenFollowerTests
 {
     /// <summary>The main screen: 1920 by 1040 usable, at 100%, at the far corner.</summary>

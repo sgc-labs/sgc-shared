@@ -1,0 +1,394 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 SGC Labs contributors
+# Sgc-CheckSteps.ps1 - the steps of tests\check.ps1 as units that can run side by side, for Windows PowerShell 5.1.
+# check.ps1 and tests\fast.ps1 dot-source it; nothing here runs by itself.
+#   A unit is one program run: check.ps1 -Visible -Step <name> -StepDir <folder>. It writes the tool's whole output to output.log and its lines (PASS, FAIL, SKIP, the
+#   indented detail under them, then COUNT, TESTS and LISTED marks and a last line END) to result.txt, and exits with the number of its FAIL lines.
+#   The parent starts the units in lanes (each lane one unit after another, the lanes side by side, each unit on a desktop of its own through tests\Run-Hidden.ps1),
+#   then reads every result.txt and prints the lines in the order the check has always printed them. A unit that left no result, said nothing, ran no test or
+#   was stopped is a FAIL, with the path of its full output.
+# Units: pd (the personal-data check), pushgate, attest, lifecycle, signoff, chappaai (the PowerShell tests), small (the window tests on the runner's small screen),
+#   debug (the Debug build still names its folder), test:<project> (one test project), part:<project>:<n> (one part of a test project, tests\check-parts.json),
+#   listing:<project> (the test names of a project, for the parts guard), fast:<project> (the plain tests of a project, for tests\fast.ps1),
+#   class:<project>:<class> (one test class, for tests\fast.ps1 -Test).
+
+function Get-WindowsPowerShell { Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe' }
+
+# the test projects of the solution, in its order: the projects dotnet test runs (Microsoft.NET.Test.Sdk, and not <IsTestProject>false). Window is true where a
+# class is marked [Trait("Tier", "Window")]: such a project runs in a lane of its own
+function Get-TestProjects([string]$Repo, [string]$Sln) {
+    foreach ($m in [regex]::Matches((Get-Content -LiteralPath $Sln -Raw), '(?m)^Project\("[^"]+"\) = "([^"]+)", "([^"]+\.csproj)"')) {
+        $path = Join-Path $Repo $m.Groups[2].Value
+        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { continue }
+        $text = Get-Content -LiteralPath $path -Raw
+        if ($text -notmatch 'Include="Microsoft\.NET\.Test\.Sdk"' -or $text -match '<IsTestProject>\s*false\s*</IsTestProject>') { continue }
+        $dir = Split-Path -Parent $path
+        $window = $false
+        foreach ($f in @(Get-ChildItem -LiteralPath $dir -Filter '*.cs' -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notmatch '\\(bin|obj)\\' })) {
+            if ((Get-Content -LiteralPath $f.FullName -Raw).Contains('Trait("Tier", "Window")')) { $window = $true; break }
+        }
+        [pscustomobject]@{ Name = $m.Groups[1].Value; Path = $path; Dir = $dir; Window = $window }
+    }
+}
+
+# tests\check-parts.json: {"projects": {"<project>": {"parts": [["Class", "Class.Method"], ...], "everyPart": ["Class"]}}}. Each listed part is the tests the
+# entries name (a class, or one method of it, under the project's namespace, which is the project's name); one more part is the rest. everyPart entries run
+# in every part (none so far). Returns @{ Projects = @{ name = @{ Parts; EveryPart } }; Problem = '' }
+function Read-CheckParts([string]$Repo) {
+    $file = Join-Path $Repo 'tests\check-parts.json'
+    $result = @{ Projects = @{}; Problem = '' }
+    if (-not (Test-Path -LiteralPath $file)) { return $result }
+    try { $json = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json } catch { $result.Problem = "tests\check-parts.json does not read as JSON: $($_.Exception.Message)"; return $result }
+    if (-not $json.projects) { return $result }
+    foreach ($p in $json.projects.PSObject.Properties) {
+        $parts = New-Object System.Collections.ArrayList
+        foreach ($part in @($p.Value.parts)) { [void]$parts.Add([string[]]@($part | ForEach-Object { [string]$_ })) }
+        $every = [string[]]@($p.Value.everyPart | Where-Object { $_ } | ForEach-Object { [string]$_ })
+        $bad = @(@($parts | ForEach-Object { $_ }) + $every | Where-Object { $_ -notmatch '^[A-Za-z0-9_.]+$' })
+        if ($p.Name -notmatch '^[A-Za-z0-9_.]+$' -or $bad.Count) { $result.Problem = "tests\check-parts.json: $($p.Name) has a name that is not letters, digits, dots and underscores: $(@($bad)[0])"; continue }
+        if (-not $parts.Count -or @($parts | Where-Object { -not $_.Count }).Count) { $result.Problem = "tests\check-parts.json: $($p.Name) needs at least one listed part, and no empty one"; continue }
+        $result.Projects[$p.Name] = @{ Parts = $parts; EveryPart = $every }
+    }
+    return $result
+}
+
+# the dotnet test filter of part $Number (1-based) of a project: a listed part is its entries; the last part is everything no part lists; everyPart joins each
+function Get-PartFilter([string]$Root, $Parts, [string[]]$EveryPart, [int]$Number) {
+    $one = { param($e) "FullyQualifiedName~$Root.$e.|FullyQualifiedName=$Root.$e" }
+    $every = @($EveryPart | Where-Object { $_ } | ForEach-Object { & $one $_ })
+    if ($Number -le $Parts.Count) { return (@($Parts[$Number - 1] | ForEach-Object { & $one $_ }) + $every) -join '|' }
+    $not = @(foreach ($p in $Parts) { foreach ($e in $p) { "FullyQualifiedName!=$Root.$e&FullyQualifiedName!~$Root.$e." } }) -join '&'
+    $f = '(' + $not + ')'
+    if ($every.Count) { $f += '|' + ($every -join '|') }
+    return $f
+}
+
+# the test methods a listing (dotnet test --list-tests) or a TRX names: Namespace.Class.Method, the arguments of a theory's cases left out
+function Get-ListedMethods([string]$File) {
+    $lines = @(Get-Content -LiteralPath $File -ErrorAction SilentlyContinue)
+    $at = -1
+    for ($i = 0; $i -lt $lines.Count; $i++) { if ($lines[$i] -match 'The following Tests are available:') { $at = $i; break } }
+    if ($at -lt 0) { return @() }
+    @($lines[($at + 1)..($lines.Count - 1)] | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ -and $_ -notmatch '\s' -or $_ -match '\(' } |
+        ForEach-Object { ($_ -replace '\(.*$', '').Trim() } | Where-Object { $_ } | Select-Object -Unique)
+}
+function Get-TrxMethods([string]$File) {
+    $x = [xml](Get-Content -LiteralPath $File -Raw)
+    @(foreach ($t in @($x.TestRun.TestDefinitions.UnitTest)) {
+        if (-not $t) { continue }
+        $name = [string]$t.name
+        if ($name -notmatch '\.') { $name = [string]$t.TestMethod.className + '.' + [string]$t.TestMethod.name }
+        $name -replace '\(.*$', ''
+    }) | Select-Object -Unique
+}
+
+# the parts guard: every test method of the project ran in exactly one part (an everyPart one in all of them), every listed entry names a test, no part is empty
+function Test-PartCoverage([string]$Project, $Config, [string]$Listing, [string[]]$Trx) {
+    $m = $Trx.Count
+    $all = @(Get-ListedMethods $Listing)
+    if (-not $all.Count) { return @{ Ok = $false; Text = "$Project in $m parts: the listing of its tests is empty ($Listing)" } }
+    $isEvery = { param($t) foreach ($e in $Config.EveryPart) { if ($t -eq "$Project.$e" -or $t.StartsWith("$Project.$e.")) { return $true } }; $false }
+    # looked at before the sets are made: a return inside @( ) would leave the function with nothing
+    $lost = @(for ($k = 0; $k -lt $m; $k++) { if (-not (Test-Path -LiteralPath $Trx[$k])) { $k + 1 } })
+    if ($lost.Count) { return @{ Ok = $false; Text = "$Project in $m parts: part " + ($lost -join ', ') + ' left no results.trx' } }
+    $ran = @(for ($k = 0; $k -lt $m; $k++) {
+        $set = New-Object 'System.Collections.Generic.HashSet[string]'
+        foreach ($t in @(Get-TrxMethods $Trx[$k])) { [void]$set.Add($t) }
+        , $set
+    })
+    $problems = @()
+    $empty = @(for ($k = 0; $k -lt $m; $k++) { if (-not $ran[$k].Count) { $k + 1 } })
+    if ($empty.Count) { $problems += 'part ' + ($empty -join ', ') + ' ran nothing' }
+    $none = @(); $twice = @(); $notEvery = @()
+    foreach ($t in $all) {
+        $n = @($ran | Where-Object { $_.Contains($t) }).Count
+        if (& $isEvery $t) { if ($n -ne $m) { $notEvery += $t } }
+        elseif ($n -eq 0) { $none += $t }
+        elseif ($n -gt 1) { $twice += $t }
+    }
+    if ($none.Count) { $problems += "$($none.Count) in no part: " + (($none | Select-Object -First 5) -join ', ') }
+    if ($twice.Count) { $problems += "$($twice.Count) in more than one part: " + (($twice | Select-Object -First 5) -join ', ') }
+    if ($notEvery.Count) { $problems += "$($notEvery.Count) of everyPart missing from a part: " + (($notEvery | Select-Object -First 5) -join ', ') }
+    $unmatched = @(foreach ($e in @(@($Config.Parts | ForEach-Object { $_ }) + $Config.EveryPart)) {
+        if (-not $e) { continue }
+        if (-not @($all | Where-Object { $_ -eq "$Project.$e" -or $_.StartsWith("$Project.$e.") }).Count) { $e }
+    })
+    if ($unmatched.Count) { $problems += 'listed in tests\check-parts.json but no such test: ' + (($unmatched | Select-Object -First 5) -join ', ') }
+    if ($problems.Count) { return @{ Ok = $false; Text = "$Project in $m parts: " + ($problems -join '; ') } }
+    $everyCount = @($all | Where-Object { & $isEvery $_ }).Count
+    return @{ Ok = $true; Text = "$Project in $m parts: every one of its $($all.Count - $everyCount) test methods ran in exactly one part" + $(if ($everyCount) { ", and $everyCount in every part" }) }
+}
+
+# ---- one unit, in the child ------------------------------------------------------------------------------------------------------------------------------
+
+function New-UnitResult { @{ Lines = New-Object System.Collections.Generic.List[string]; Counts = New-Object System.Collections.Generic.List[string]; Total = 0; Failed = 0; Listed = -1; Fails = 0 } }
+function Add-UnitSay($R, [bool]$Ok, [string]$Text) { if (-not $Ok) { $R.Fails++ }; $R.Lines.Add(('{0}  {1}' -f $(if ($Ok) { 'PASS' } else { 'FAIL' }), $Text)) }
+
+# what dotnet test said, as the check has always said it: one line per summary ('Passed!' or 'Failed!'), the failing tests' names under it (with the first lines of
+# each one's error), then the aborted-run and no-result lines. Returns $true when it found a summary
+function Add-DotnetTestLines($R, [string[]]$Lines, [string]$Prefix, [switch]$Count) {
+    $summary = @($Lines | Where-Object { $_ -match '^\s*(Passed|Failed)!\s' })
+    foreach ($l in $summary) {
+        $t = $l.Trim() -replace '\s+', ' '
+        Add-UnitSay $R ($l -match 'Passed!' -and $l -match 'Failed:\s+0,') ($Prefix + $t)
+        if ($Count) { $R.Counts.Add('dotnet ' + $Prefix + $t) }
+        $mt = [regex]::Match($l, 'Total:\s+(\d+)'); if ($mt.Success) { $R.Total += [int]$mt.Groups[1].Value }
+        $mf = [regex]::Match($l, 'Failed:\s+(\d+)'); if ($mf.Success) { $R.Failed += [int]$mf.Groups[1].Value }
+    }
+    # the failing tests' names, which the summary line does not give ("  Failed Namespace.Class.Method [12 ms]"; the summary lines are "Failed!"), at most 30
+    $shown = 0
+    for ($i = 0; $i -lt $Lines.Count -and $shown -lt 30; $i++) {
+        if ($Lines[$i] -notmatch '^\s*Failed\s+[^!\s].*\[[^\]]*\]\s*$') { continue }
+        $R.Lines.Add('      ' + $Lines[$i].Trim()); $shown++
+        if ($i + 1 -lt $Lines.Count -and $Lines[$i + 1].Trim() -eq 'Error Message:') {
+            $said = 0
+            for ($j = $i + 2; $j -lt $Lines.Count -and $said -lt 4; $j++) {
+                $e = $Lines[$j].Trim()
+                if (-not $e -or $e -eq 'Stack Trace:' -or $e -match '^(Failed|Passed|Skipped)\s') { break }
+                $R.Lines.Add('        ' + $e); $said++
+            }
+        }
+    }
+    return [bool]$summary.Count
+}
+
+# One Pester file in its own Windows PowerShell; the exit code is the number of failures. The file's path reaches the script block as an argument, through the
+# child's environment, and is never pasted into the command's text: an apostrophe in the path of the checkout is then only a letter.
+function Invoke-PesterFile([string]$File, [string]$Label) {
+    $savedArgs = $env:SGC_PESTER_FILE, $env:SGC_PESTER_LABEL
+    $env:SGC_PESTER_FILE = $File; $env:SGC_PESTER_LABEL = $Label
+    $command = '& { param($File, $Label) Import-Module Pester -MaximumVersion 4.99 -ErrorAction Stop; $r = Invoke-Pester -Script $File -PassThru; ''{0}: {1} passed, {2} failed'' -f $Label, $r.PassedCount, $r.FailedCount; exit $r.FailedCount } $env:SGC_PESTER_FILE $env:SGC_PESTER_LABEL'
+    try { & (Get-WindowsPowerShell) -NoProfile -ExecutionPolicy Bypass -Command $command 2>&1 | ForEach-Object { [string]$_ } }
+    finally { $env:SGC_PESTER_FILE, $env:SGC_PESTER_LABEL = $savedArgs }
+}
+
+# runs one unit and writes output.log and result.txt into $Dir; returns the number of FAIL lines
+function Invoke-CheckUnit([string]$Name, [string]$Dir, [string]$Repo, [string]$Dotnet, [string]$Sln, [bool]$Quick, [bool]$EmulateAll) {
+    New-Item -ItemType Directory -Force -Path $Dir | Out-Null
+    $R = New-UnitResult
+    $out = @()
+    $kind, $arg1, $arg2 = $Name -split ':', 3
+    $tests = { param($p) @(Get-TestProjects $Repo $Sln) | Where-Object { $_.Name -eq $p } | Select-Object -First 1 }
+    switch ($kind) {
+        'pd' {
+            $pdScript = Join-Path $Repo 'tools\Test-PersonalData.ps1'
+            $tracked = @(& git -C $Repo ls-files | ForEach-Object { [string]$_ } | Where-Object { Test-Path -LiteralPath (Join-Path $Repo $_) -PathType Leaf })
+            # in this process, as the Build runs it (every tracked file's name would not fit on a new command line); *>&1 keeps what it says with Write-Host, and an
+            # error it throws (it runs with $ErrorActionPreference Stop) is a FAIL here, not the end of the check
+            try {
+                $out = @(& $pdScript -GenericOnly -Path $tracked *>&1 | ForEach-Object { [string]$_ })
+                $clean = ($LASTEXITCODE -eq 0)
+            }
+            catch { $out = @("it stopped: $($_.Exception.Message)"); $clean = $false }
+            Add-UnitSay $R $clean ("the personal-data check's generic rules on every tracked file, as the Build runs them" + $(if (-not $clean) { ': ' + (($out | Where-Object { $_.Trim() } | Select-Object -First 3) -join ' | ') }))
+        }
+        { $_ -in 'pushgate', 'attest', 'chappaai' } {
+            $file = @{ pushgate = 'Test-PushGate.ps1'; attest = 'Test-AuditAttestation.ps1'; chappaai = 'Test-Chappaai.ps1' }[$kind]
+            $out = @(& (Get-WindowsPowerShell) -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Repo "tests\$file") 2>&1 | ForEach-Object { [string]$_ })
+            $code = $LASTEXITCODE
+            $last = ($out | Where-Object { $_ -match '\d+ passed, \d+ failed' } | Select-Object -Last 1)
+            Add-UnitSay $R ($code -eq 0) "$file`: $last"
+            $R.Counts.Add("other $file`: $last")
+            $mc = [regex]::Match([string]$last, '(\d+) passed, (\d+) failed'); if ($mc.Success) { $R.Total += [int]$mc.Groups[1].Value + [int]$mc.Groups[2].Value; $R.Failed += [int]$mc.Groups[2].Value }
+            foreach ($l in @($out | Where-Object { $_ -match '^\s*FAIL\s' } | Select-Object -First 20)) { $R.Lines.Add('      ' + $l.Trim()) }
+        }
+        { $_ -in 'lifecycle', 'signoff' } {
+            $label, $file = if ($kind -eq 'lifecycle') { 'Lifecycle', 'Lifecycle.Tests.ps1' } else { 'SignOff', 'AuditSignOff.Tests.ps1' }
+            $out = @(Invoke-PesterFile (Join-Path $Repo "tests\$file") $label)
+            $code = $LASTEXITCODE
+            $last = ($out | Where-Object { $_ -match "^$label`: \d+ passed, \d+ failed" } | Select-Object -Last 1)
+            if (-not $last) { $last = 'did not run: ' + (($out | Select-Object -Last 3) -join ' ') }
+            $text = $last -replace "^$label`: ", ''
+            Add-UnitSay $R ($code -eq 0 -and $last -match ', 0 failed') "$file`: $text"
+            $R.Counts.Add("other $file`: $text")
+            $mc = [regex]::Match($text, '^(\d+) passed, (\d+) failed'); if ($mc.Success) { $R.Total += [int]$mc.Groups[1].Value + [int]$mc.Groups[2].Value; $R.Failed += [int]$mc.Groups[2].Value }
+            foreach ($l in @($out | Where-Object { $_ -match '^\s*\[-\]' } | Select-Object -First 20)) { $R.Lines.Add('      ' + $l.Trim()) }
+        }
+        'small' {
+            # the window tests whose answer depends on the screen (marked [Trait("Screen", "Size")]) once more on the small screen GitHub's runner has (1024 x 768),
+            # emulated: the parent set SGC_EMULATE_SMALL_SCREEN for this unit only. -EmulateAll leaves the Screen=Size mark out of the filter
+            $emulated = if ($EmulateAll) { if ($Quick) { @('--filter', 'Tier!=Slow') } else { @() } } else { @('--filter', $(if ($Quick) { 'Tier!=Slow&Screen=Size' } else { 'Screen=Size' })) }
+            $out = @(& $Dotnet test $Sln -c Release --no-build --nologo -m:1 @emulated 2>&1 | ForEach-Object { [string]$_ })
+            $found = Add-DotnetTestLines $R $out 'on the runner''s small screen, emulated: '
+            # a repository whose tests make up no screen (MALP's, so far) has no test marked Screen=Size: dotnet then says so for each test project, which is a pass
+            $noneMarked = @($out | Where-Object { $_ -match '^\s*No test matches the given testcase filter' })
+            if (-not $found -and $noneMarked.Count -and -not $EmulateAll) { Add-UnitSay $R $true 'on the runner''s small screen, emulated: no test in this repository is marked [Trait("Screen", "Size")], so there is nothing to run again' }
+            elseif (-not $found) { Add-UnitSay $R $false 'on the runner''s small screen, emulated: no test results found (no test is marked [Trait("Screen", "Size")], or the run was aborted?)' }
+            if ($out -match 'Test Run Aborted|test host process crashed') { Add-UnitSay $R $false 'a test run on the small screen was aborted' }
+        }
+        'debug' {
+            # the build-output checks are not blind: on a Debug build, which keeps real paths, the /_/ and user-folder checks must find them. The Release build is mapped
+            # to /_/, so these tests skip there and on GitHub; this is the one place they run (each repository's *.BuildOutputTests DebugBuildStillNamesItsFolder).
+            # The parent made the Debug build before the units started, so no two programs build at once
+            $out = @(& $Dotnet test $Sln -c Debug --no-build --nologo -m:1 --filter 'FullyQualifiedName~DebugBuildStillNamesItsFolder' 2>&1 | ForEach-Object { [string]$_ })
+            $summary = @($out | Where-Object { $_ -match '^\s*(Passed|Failed)!\s' })
+            $ran = @($summary | Where-Object { $_ -match 'Passed:\s+[1-9]' })
+            $ok = ($summary.Count -gt 0) -and -not @($summary | Where-Object { $_ -notmatch 'Passed!' -or $_ -notmatch 'Failed:\s+0,' }).Count
+            foreach ($l in $summary) { $mt = [regex]::Match($l, 'Total:\s+(\d+)'); if ($mt.Success) { $R.Total += [int]$mt.Groups[1].Value }; $mf = [regex]::Match($l, 'Failed:\s+(\d+)'); if ($mf.Success) { $R.Failed += [int]$mf.Groups[1].Value } }
+            if (-not $summary.Count -and @($out | Where-Object { $_ -match '^\s*No test matches the given testcase filter' }).Count -and -not @($out | Where-Object { $_ -match ' error [A-Z]+\d+' }).Count) { Add-UnitSay $R $true 'the Debug build still names its folder: no such test in this repository' }
+            else { Add-UnitSay $R ($ok -and $ran.Count -gt 0) ('the Debug build still names its folder, so the build-output checks can see one: ' + $(if ($summary.Count) { ($summary | ForEach-Object { $_.Trim() -replace '\s+', ' ' -replace ', Duration: .*$', '' }) -join ' ; ' } else { (@($out | Where-Object { $_ -match ' error [A-Z]+\d+' } | Select-Object -First 1) + @('no test results') | Select-Object -First 1).Trim() })) }
+            foreach ($l in @($out | Where-Object { $_ -match '^\s*Failed\s+[^!\s].*\[[^\]]*\]\s*$' } | Select-Object -First 10)) { $R.Lines.Add('      ' + $l.Trim()) }
+        }
+        { $_ -in 'test', 'part', 'fast', 'class' } {
+            $p = & $tests $arg1
+            if (-not $p) { Add-UnitSay $R $false "$arg1`: no such test project in the solution"; break }
+            $filter = @(); $prefix = ''; $trx = @()
+            if ($kind -eq 'test' -and $Quick) { $filter = @('--filter', 'Tier!=Slow') }
+            if ($kind -eq 'fast') { $filter = @('--filter', 'Tier!=Window&Tier!=Slow') }
+            if ($kind -eq 'class') { $filter = @('--filter', "FullyQualifiedName~.$arg2.") }
+            if ($kind -eq 'part') {
+                $config = (Read-CheckParts $Repo).Projects[$arg1]
+                if (-not $config) { Add-UnitSay $R $false "$arg1 part $arg2`: tests\check-parts.json does not split it"; break }
+                $m = $config.Parts.Count + 1
+                $filter = @('--filter', (Get-PartFilter $arg1 $config.Parts $config.EveryPart ([int]$arg2)))
+                $prefix = "$arg1 part $arg2 of $m`: "
+            }
+            # a part's and a fast run's results: for the parts guard, and for fast.ps1's count of the tests it left to the full check
+            if ($kind -in 'part', 'fast') { $trx = @('--logger', 'trx;LogFileName=results.trx', '--results-directory', $Dir) }
+            $out = @(& $Dotnet test $p.Path -c Release --no-build --nologo -m:1 @filter @trx 2>&1 | ForEach-Object { [string]$_ })
+            $noMatch = @($out | Where-Object { $_ -match '^\s*No test matches the given testcase filter' }).Count -gt 0
+            $found = Add-DotnetTestLines $R $out $prefix -Count:($kind -in 'test', 'part')
+            if (-not $found -and $noMatch -and $kind -eq 'fast') { Add-UnitSay $R $true "$arg1`: every test is marked Tier=Window or Tier=Slow, so the full check runs them all" }
+            elseif (-not $found -and $noMatch -and $kind -eq 'test' -and $Quick) { Add-UnitSay $R $true "$arg1`: every test is marked Tier=Slow, so the quick run has none of them" }
+            elseif (-not $found -and $noMatch -and $kind -eq 'class') { Add-UnitSay $R $false "$arg1`: no test in a class named $arg2" }
+            elseif (-not $found) { Add-UnitSay $R $false ($prefix + 'no test results found (the run was aborted?)') }
+            elseif ($R.Total -eq 0) { Add-UnitSay $R $false ($prefix + 'no test ran') }
+            if ($out -match 'Test Run Aborted|test host process crashed') { Add-UnitSay $R $false ($prefix + 'a test run was aborted') }
+        }
+        'listing' {
+            $p = & $tests $arg1
+            if (-not $p) { Add-UnitSay $R $false "$arg1`: no such test project in the solution"; break }
+            $out = @(& $Dotnet test $p.Path -c Release --no-build --nologo --list-tests 2>&1 | ForEach-Object { [string]$_ })
+            [IO.File]::WriteAllLines((Join-Path $Dir 'listing.txt'), [string[]]$out)
+            $R.Listed = @(Get-ListedMethods (Join-Path $Dir 'listing.txt')).Count
+            if ($LASTEXITCODE -ne 0 -or $R.Listed -le 0) { Add-UnitSay $R $false "the test names of $arg1 could not be listed: " + ((@($out | Where-Object { $_ -match ' error ' } | Select-Object -First 1) + @("dotnet test --list-tests exited $LASTEXITCODE") | Select-Object -First 1).Trim()) }
+        }
+        default { Add-UnitSay $R $false "no such step: $Name" }
+    }
+    [IO.File]::WriteAllLines((Join-Path $Dir 'output.log'), [string[]]@($out), (New-Object System.Text.UTF8Encoding($false)))
+    $text = @($R.Lines) + @($R.Counts | ForEach-Object { "COUNT $_" }) + @("TESTS $($R.Total) $($R.Failed)")
+    if ($R.Listed -ge 0) { $text += "LISTED $($R.Listed)" }
+    $text += 'END'
+    [IO.File]::WriteAllLines((Join-Path $Dir 'result.txt'), [string[]]$text, (New-Object System.Text.UTF8Encoding($false)))
+    return $R.Fails
+}
+
+# ---- the parent: start the units, run the lanes, read the results ------------------------------------------------------------------------------------------
+
+# one argument as Windows' command-line rules read it back (CommandLineToArgvW): quoted when it has a space or a quote, backslashes before a quote doubled
+function ConvertTo-ArgText([string]$a) {
+    if ($a -ne '' -and $a -notmatch '[\s"]') { return $a }
+    '"' + (($a -replace '(\\*)"', '$1$1\"') -replace '(\\+)$', '$1$1') + '"'
+}
+
+# the folder of this run's logs, beside the pass stamps in the git directory (never in the working tree): <common>\sgc-check\logs\<when>-<pid>; fast runs start
+# with fast-. The newest five of each kind are kept; an older one is removed only when it is over three hours old, so a run still going is never touched
+function New-CheckLogFolder([string]$Common, [string]$Kind = '') {
+    $root = Join-Path $Common 'sgc-check\logs'
+    New-Item -ItemType Directory -Force -Path $root | Out-Null
+    $pattern = if ($Kind) { "^$Kind-\d{8}-\d{6}-\d+$" } else { '^\d{8}-\d{6}-\d+$' }
+    $old = @(Get-ChildItem -LiteralPath $root -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -match $pattern } | Sort-Object Name -Descending | Select-Object -Skip 4)
+    foreach ($d in $old) { if ($d.LastWriteTime -lt (Get-Date).AddHours(-3)) { Remove-Item -LiteralPath $d.FullName -Recurse -Force -ErrorAction SilentlyContinue } }
+    $name = $(if ($Kind) { "$Kind-" }) + (Get-Date).ToString('yyyyMMdd-HHmmss') + "-$PID"
+    $dir = Join-Path $root $name
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    return $dir
+}
+
+function New-CheckUnit([string]$Name, [string]$LogDir) {
+    @{ Name = $Name; Dir = (Join-Path $LogDir ($Name -replace ':', '-')); Small = ($Name -eq 'small'); Process = $null; Exit = $null; Seconds = 0.0; TimedOut = $false }
+}
+
+# starts one unit: check.ps1 -Visible -Step, on a desktop of its own through Run-Hidden.ps1 when $Hidden (side by side), in view otherwise (one at a time). Only
+# the small-screen unit gets SGC_EMULATE_SMALL_SCREEN. In view, Run-Hidden's build settings are set here: no build servers or reused nodes outlive the unit
+function Start-CheckUnit($Unit, [string]$Repo, [string]$CheckScript, [bool]$Hidden, [string[]]$Pass) {
+    New-Item -ItemType Directory -Force -Path $Unit.Dir | Out-Null
+    $ps = Get-WindowsPowerShell
+    $inner = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $CheckScript, '-Visible', '-Step', $Unit.Name, '-StepDir', $Unit.Dir) + @($Pass)
+    $list = if ($Hidden) { @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path (Split-Path -Parent $CheckScript) 'Run-Hidden.ps1'), $ps) + $inner } else { $inner }
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = $ps
+    $psi.Arguments = (@($list | ForEach-Object { ConvertTo-ArgText ([string]$_) }) -join ' ')
+    $psi.WorkingDirectory = $Repo
+    $psi.UseShellExecute = $false
+    $psi.CreateNoWindow = $true
+    $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true; $psi.RedirectStandardInput = $true
+    if ($Unit.Small) { $psi.EnvironmentVariables['SGC_EMULATE_SMALL_SCREEN'] = '1' } else { $psi.EnvironmentVariables.Remove('SGC_EMULATE_SMALL_SCREEN') }
+    if (-not $Hidden) { $psi.EnvironmentVariables['MSBUILDDISABLENODEREUSE'] = '1'; $psi.EnvironmentVariables['UseSharedCompilation'] = 'false'; $psi.EnvironmentVariables['DOTNET_CLI_USE_MSBUILD_SERVER'] = '0' }
+    $Unit.Started = Get-Date
+    $Unit.Process = [System.Diagnostics.Process]::Start($psi)
+    $Unit.Process.StandardInput.Close()
+    $Unit.Out = $Unit.Process.StandardOutput.ReadToEndAsync()
+    $Unit.Err = $Unit.Process.StandardError.ReadToEndAsync()
+}
+
+function Complete-CheckUnit($Unit) {
+    $Unit.Process.WaitForExit()
+    $Unit.Exit = if ($Unit.TimedOut) { 124 } else { $Unit.Process.ExitCode }
+    $Unit.Seconds = ((Get-Date) - $Unit.Started).TotalSeconds
+    $console = ''
+    try { $console = [string]$Unit.Out.Result + [string]$Unit.Err.Result } catch { }
+    try { [IO.File]::WriteAllText((Join-Path $Unit.Dir 'console.log'), $console) } catch { }
+    $Unit.Process.Dispose()
+    $Unit.Process = $null
+}
+
+# runs the lanes side by side: in each lane one unit after another. A unit still going after $TimeoutSeconds is ended with everything it started (Run-Hidden
+# ends its own program after 90 minutes; this is the guard behind it)
+function Invoke-CheckLanes($Lanes, [string]$Repo, [string]$CheckScript, [bool]$Hidden, [string[]]$Pass, [int]$TimeoutSeconds = 6000) {
+    $state = @(foreach ($l in $Lanes) { @{ Units = @($l); Next = 0; Cur = $null } })
+    while ($true) {
+        $busy = $false
+        foreach ($s in $state) {
+            if ($s.Cur) {
+                $u = $s.Cur
+                if (-not $u.Process.HasExited) {
+                    if (((Get-Date) - $u.Started).TotalSeconds -lt $TimeoutSeconds) { $busy = $true; continue }
+                    $u.TimedOut = $true
+                    & (Join-Path ([Environment]::SystemDirectory) 'taskkill.exe') /T /F /PID $u.Process.Id 2>&1 | Out-Null
+                    [void]$u.Process.WaitForExit(30000)
+                }
+                Complete-CheckUnit $u
+                $s.Cur = $null
+            }
+            if ($s.Next -lt $s.Units.Count) {
+                $u = $s.Units[$s.Next]; $s.Next++
+                Start-CheckUnit $u $Repo $CheckScript $Hidden $Pass
+                $s.Cur = $u; $busy = $true
+            }
+        }
+        if (-not $busy) { break }
+        Start-Sleep -Milliseconds 250
+    }
+}
+
+# what a unit said, with the guard against a lost result: no result.txt or no END (it crashed or was ended), stopped after the time limit, an exit code that
+# does not match its FAIL lines, or no PASS, FAIL or SKIP line (a listing says none when it passes). Returns @{ Lines; Counts; Total; Failed; Listed; Fails }
+function Read-CheckUnit($Unit) {
+    $R = New-UnitResult
+    $file = Join-Path $Unit.Dir 'result.txt'
+    $lines = @(if (Test-Path -LiteralPath $file) { Get-Content -LiteralPath $file -Encoding UTF8 })
+    $label = "the step $($Unit.Name)"
+    if ($Unit.TimedOut -or $Unit.Exit -eq 124) { Add-UnitSay $R $false "$label was stopped: it ran past the time limit" }
+    elseif (-not $lines.Count -or $lines[-1] -ne 'END') { Add-UnitSay $R $false "$label left no result (it ended with exit code $($Unit.Exit))" }
+    else {
+        foreach ($l in $lines) {
+            if ($l -eq 'END') { continue }
+            if ($l -match '^COUNT (.*)$') { $R.Counts.Add($Matches[1]); continue }
+            if ($l -match '^TESTS (\d+) (\d+)$') { $R.Total += [int]$Matches[1]; $R.Failed += [int]$Matches[2]; continue }
+            if ($l -match '^LISTED (-?\d+)$') { $R.Listed = [int]$Matches[1]; continue }
+            if ($l -match '^FAIL  ') { $R.Fails++ }
+            $R.Lines.Add($l)
+        }
+        $said = @($R.Lines | Where-Object { $_ -match '^(PASS|FAIL|SKIP)  ' }).Count
+        if (-not $said -and -not $Unit.Name.StartsWith('listing:')) { Add-UnitSay $R $false "$label said nothing (exit code $($Unit.Exit))" }
+        elseif ($Unit.Exit -ne $R.Fails) { Add-UnitSay $R $false "$label ended with exit code $($Unit.Exit), but said $($R.Fails) FAIL line(s)" }
+    }
+    return $R
+}
+
+function Format-Seconds([double]$s) {
+    $s = [math]::Round($s)
+    if ($s -lt 60) { return "$s s" }
+    return ('{0} m {1} s' -f [math]::Floor($s / 60), ($s % 60))
+}

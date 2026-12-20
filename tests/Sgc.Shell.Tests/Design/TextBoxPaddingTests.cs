@@ -15,6 +15,7 @@ namespace Sgc.Shell.Tests.Design;
 /// text (<c>TextBoxBase.OnScrollViewerPropertyChanged</c>), and both the built-in ScrollViewer template and the Fluent theme's put it round their content,
 /// so the box's own template must not add it again: when it did, a 64 px number box left 12 px for its text and "100" was drawn as "10". Measured in a real window, in the classic theme and in the Fluent one the apps turn on with <c>ThemeMode</c>.
 /// </summary>
+[Trait("Tier", "Window")]
 public sealed class TextBoxPaddingTests
 {
     private static readonly BrandMode[] Modes = [BrandMode.Light, BrandMode.Dark, BrandMode.HighContrast];

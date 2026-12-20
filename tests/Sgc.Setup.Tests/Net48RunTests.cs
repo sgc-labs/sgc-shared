@@ -20,6 +20,7 @@ namespace Sgc.Setup.Tests;
 /// sources for 4.8, loads the family's look, shows every screen of every job in every set and draws each at 100% and 150%. The rest of this project's tests run
 /// the .NET 11 build; this is the one that runs the build that ships.
 /// </summary>
+[Trait("Tier", "Slow")]
 public sealed class Net48RunTests
 {
 #if DEBUG

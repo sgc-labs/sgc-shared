@@ -7,6 +7,7 @@ using System.Windows;
 namespace Sgc.Shell.Tests;
 
 /// <summary>What <see cref="LookWatcher"/> does when Windows' look may have changed.</summary>
+[Trait("Tier", "Window")]
 public sealed class LookWatcherTests
 {
     private static Delegate[] ParameterListeners()

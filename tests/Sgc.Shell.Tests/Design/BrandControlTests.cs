@@ -13,6 +13,7 @@ using Sgc.TestSupport;
 namespace Sgc.Shell.Tests.Design;
 
 /// <summary>The design system's controls: what a screen reader is told, and the one motion the family has.</summary>
+[Trait("Tier", "Window")]
 public sealed class BrandControlTests
 {
     private static Border Host(params UIElement[] children)

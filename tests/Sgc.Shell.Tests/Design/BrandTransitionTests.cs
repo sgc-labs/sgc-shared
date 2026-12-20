@@ -18,6 +18,7 @@ namespace Sgc.Shell.Tests.Design;
 /// Everyday motion (DESIGN_SYSTEM.md section 9): each transition takes Windows' own duration and curve tokens, runs once,
 /// and jumps to its final state when Windows asks for stillness or nobody can see it.
 /// </summary>
+[Trait("Tier", "Window")]
 public sealed partial class BrandTransitionTests
 {
     // ---- the tokens ----

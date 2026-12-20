@@ -12,6 +12,7 @@ namespace Sgc.Shell.Tests.Design;
 /// <see cref="Heading.LevelProperty"/>: one way to make a heading that builds for .NET 11 and .NET Framework 4.8. On .NET 11, which these tests run on,
 /// it must set Narrator's heading level exactly as <c>AutomationProperties.HeadingLevel</c> did, so every window keeps its headings.
 /// </summary>
+[Trait("Tier", "Window")]
 public sealed class HeadingTests
 {
     private static readonly string[] SharedProjects = ["Sgc.Shell", "Sgc.Setup"];

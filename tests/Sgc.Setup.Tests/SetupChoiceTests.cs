@@ -30,6 +30,7 @@ namespace Sgc.Setup.Tests;
 /// written here is a key of the test's own, removed afterwards; when it is saved and when not is in Net48RunTests, on the framework the setup ships on.
 /// </summary>
 [Trait("Screen", "Size")]
+[Trait("Tier", "Window")]
 public sealed class SetupChoiceTests : IDisposable
 {
     // a key of this test's own, with the shape of an app's: <root>\Family\App

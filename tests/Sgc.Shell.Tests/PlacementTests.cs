@@ -14,6 +14,7 @@ namespace Sgc.Shell.Tests;
 /// </summary>
 [Collection("TextScale")]
 [Trait("Screen", "Size")]   // also run on the runner's small screen emulated (tests\check.ps1, Sgc.TestSupport's ScreenLimits)
+[Trait("Tier", "Window")]
 public sealed class PlacementTests : IDisposable
 {
     private readonly string _folder = Path.Combine(Path.GetTempPath(), "sgc-placement-" + Guid.NewGuid().ToString("N"));

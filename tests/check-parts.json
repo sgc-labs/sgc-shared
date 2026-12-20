@@ -1,0 +1,17 @@
+{
+  "projects": {
+    "Sgc.Setup.Tests": {
+      "parts": [
+        [
+          "Net48RunTests.TheSetupFailsClosedWhereverItFails",
+          "Net48RunTests.ACancelDuringTheJobNeverCancelsTheRollback"
+        ],
+        [
+          "Net48RunTests.WhatThePersonMayTurnOffOrAddIsShownAsItStandsAndActedOnOnlyOnAFirstInstall",
+          "Net48RunTests.TheAppIsClosedJustBeforeItsPackageRuns"
+        ]
+      ],
+      "everyPart": []
+    }
+  }
+}

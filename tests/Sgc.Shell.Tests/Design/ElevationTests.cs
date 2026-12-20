@@ -12,6 +12,7 @@ using Sgc.Shell.Design;
 namespace Sgc.Shell.Tests.Design;
 
 /// <summary>DESIGN_SYSTEM section 4: a tile lies on the page with a card's soft shadow, a menu and a tooltip float with one, and high contrast has none.</summary>
+[Trait("Tier", "Window")]
 public sealed class ElevationTests
 {
     private static double Shadow(Control control)

@@ -16,6 +16,7 @@ namespace Sgc.Shell.Tests.Design;
 /// Draws the notice and state mark in a real window in every mode at 100% and 150%.
 /// Checks that the ring mark is hollow and the others filled, and that neither control takes keyboard focus or adds its own content for a screen reader.
 /// </summary>
+[Trait("Tier", "Window")]
 public sealed class NoticePictureTests
 {
     private static readonly BrandMode[] Modes = [BrandMode.Light, BrandMode.Dark, BrandMode.HighContrast];

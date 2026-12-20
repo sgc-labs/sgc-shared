@@ -33,6 +33,7 @@ namespace Sgc.Setup.Tests;
 /// </summary>
 [Collection("TextScale")]
 [Trait("Screen", "Size")]
+[Trait("Tier", "Window")]
 public sealed class SetupWindowTests
 {
     // the sample app's words and mark, and the list of screens, are SampleSetup's: the .NET Framework 4.8 run of this window uses the same (Net48RunTests)

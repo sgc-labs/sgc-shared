@@ -19,6 +19,7 @@ namespace Sgc.Shell.Tests.Design;
 /// With <c>SGC_LOOKS_DIR</c> set to a folder, writes <c>motion-sheet-{set}-{scale}.png</c> there for the light, dark and high contrast sets
 /// at 100% and 150%; otherwise only checks that every row moves.
 /// </summary>
+[Trait("Tier", "Window")]
 public sealed class MotionSheetTests
 {
     private const int Frames = 5;

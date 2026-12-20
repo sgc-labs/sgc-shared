@@ -15,6 +15,7 @@ namespace Sgc.Shell.Tests.Design;
 /// Checks that an on, disabled switch is filled grey, not accent, so it does not look pressable.
 /// </summary>
 [Trait("Screen", "Size")]
+[Trait("Tier", "Window")]
 public sealed class SwitchPictureTests
 {
     private static readonly BrandMode[] Modes = [BrandMode.Light, BrandMode.Dark, BrandMode.HighContrast];

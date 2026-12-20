@@ -11,6 +11,7 @@ namespace Sgc.Setup.Tests;
 /// shared file and fail the build that would ship one with a sku; these tests prove that on the library's own setup program, the 4.8 runner, and prove the
 /// checks every app's tests run (SetupProgramConfig, SetupProgramProject in Sgc.TestSupport) catch what they are for.
 /// </summary>
+[Trait("Tier", "Slow")]
 public sealed class SetupProgramTests
 {
     private const string Runner = "tests/Sgc.Setup.Net48Run/Sgc.Setup.Net48Run.csproj";

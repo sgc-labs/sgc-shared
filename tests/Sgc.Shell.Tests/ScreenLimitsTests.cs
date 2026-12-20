@@ -11,6 +11,7 @@ namespace Sgc.Shell.Tests;
 /// than the one a test makes up, such as GitHub's runner, windows stop at 788.
 /// </summary>
 [Trait("Screen", "Size")]
+[Trait("Tier", "Window")]
 public sealed class ScreenLimitsTests
 {
     [Theory]

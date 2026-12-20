@@ -13,6 +13,7 @@ namespace Sgc.Shell.Tests.Design;
 /// <summary>Draws the tick box and link button (setup's Options) in a real window, in every set at 100% and 150%.
 /// Checks that an empty box shows its edge, a ticked one fills with the accent, and both grow with the text.</summary>
 [Trait("Screen", "Size")]
+[Trait("Tier", "Window")]
 public sealed class CheckBoxPictureTests
 {
     private static readonly BrandMode[] Modes = [BrandMode.Light, BrandMode.Dark, BrandMode.HighContrast];

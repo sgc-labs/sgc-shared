@@ -18,6 +18,7 @@ using Sgc.TestSupport;
 namespace Sgc.Shell.Tests;
 
 /// <summary>History's 12-month chart and calendar: the colours, what a screen reader is given, the keyboard, and the pixels.</summary>
+[Trait("Tier", "Window")]
 public sealed class HistoryViewsTests
 {
     private static readonly DateTime Now = new(2026, 11, 20, 12, 0, 0);

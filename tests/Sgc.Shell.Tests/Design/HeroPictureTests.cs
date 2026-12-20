@@ -15,6 +15,7 @@ namespace Sgc.Shell.Tests.Design;
 /// The status hero's four states and its checking ring side by side, drawn in a real window in every set at 100% and 150%. The picture is
 /// checked as well as written: the checking emblem's middle is the bare disc, with no state shape in it, while each state's is not.
 /// </summary>
+[Trait("Tier", "Window")]
 public sealed class HeroPictureTests
 {
     private static readonly BrandMode[] Modes = [BrandMode.Light, BrandMode.Dark, BrandMode.HighContrast];

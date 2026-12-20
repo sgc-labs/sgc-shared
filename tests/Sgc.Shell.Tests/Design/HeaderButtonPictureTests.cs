@@ -15,6 +15,7 @@ namespace Sgc.Shell.Tests.Design;
 /// and checks that its edge shows against the band.
 /// </summary>
 [Trait("Screen", "Size")]
+[Trait("Tier", "Window")]
 public sealed class HeaderButtonPictureTests
 {
     private static readonly BrandMode[] Modes = [BrandMode.Light, BrandMode.Dark, BrandMode.HighContrast];

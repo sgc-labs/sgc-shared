@@ -7,6 +7,7 @@ using Sgc.Shell.Design;
 namespace Sgc.Shell.Tests;
 
 /// <summary>What <see cref="BrandWindow"/> does for a window that has no application look, and for its title bar.</summary>
+[Trait("Tier", "Window")]
 public sealed class BrandWindowTests
 {
     [Fact]

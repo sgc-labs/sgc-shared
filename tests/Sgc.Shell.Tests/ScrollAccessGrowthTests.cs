@@ -8,6 +8,7 @@ namespace Sgc.Shell.Tests;
 
 /// <summary>What <see cref="ScrollAccess"/> does for a window: keeps it on the screen as it grows, and makes its scroll area a tab stop only when there is something to scroll to.</summary>
 [Trait("Screen", "Size")]   // also run on the runner's small screen emulated (tests\check.ps1, Sgc.TestSupport's ScreenLimits)
+[Trait("Tier", "Window")]
 public sealed class ScrollAccessGrowthTests
 {
     /// <summary>A screen's usable area far from any real screen, so a window moved to keep inside it is never seen by anyone.</summary>

@@ -16,6 +16,7 @@ namespace Sgc.Shell.Tests.Design;
 /// Shared-style checks for low vision, large text and high contrast: a quiet button keeps an edge, the focus ring shows on
 /// the dark band, a big figure fits its tile, an opened "Learn more" is in view, and a menu tick grows with its text.
 /// </summary>
+[Trait("Tier", "Window")]
 public sealed class BrandPolishTests
 {
     private static Border Host(BrandMode mode, double width, params UIElement[] children)

@@ -217,7 +217,7 @@ try {
     Write-Host 'check.ps1 on a stand-in repository with neither Chappa''ai nor Puddle Jumper'
     $stand = Join-Path $tmp 'stand-in o''check'   # an apostrophe in the path of the checkout is only a letter
     New-Item -ItemType Directory -Force -Path (Join-Path $stand 'tests'), (Join-Path $stand 'T') | Out-Null
-    foreach ($f in 'check.ps1', 'Sgc-CheckGate.ps1', 'Run-Hidden.ps1') { Copy-Item -LiteralPath (Join-Path $PSScriptRoot $f) -Destination (Join-Path $stand "tests\$f") }
+    foreach ($f in 'check.ps1', 'Sgc-CheckGate.ps1', 'Sgc-CheckSteps.ps1', 'Run-Hidden.ps1') { Copy-Item -LiteralPath (Join-Path $PSScriptRoot $f) -Destination (Join-Path $stand "tests\$f") }
     # the test tools' versions follow a test project of this repository (the library's Sgc.Core.Tests, or an app's own), so a Dependabot bump reaches this stand-in too;
     # a repository with no such project gets the versions the library used when this was written
     $coreProj = ''
@@ -257,12 +257,13 @@ try {
     [IO.File]::WriteAllText((Join-Path $bare 'broken.ps1'), "function Get-Two {`n    if (1 -eq 1 {`n")
     $parse = @(Get-PowerShellParseErrors $bare @((Join-Path $bare 'good.ps1'), (Join-Path $bare 'broken.ps1')))
     Assert ($parse.Count -ge 1 -and -not @($parse | Where-Object { $_ -notmatch '^broken\.ps1:\d+: ' }).Count) "a broken file gives errors that name it and its line, a good one none ($($parse -join ' | '))"
-    $runCheck = {   # (the repository's two Pester steps are in it as files with one test each)
+    $runCheck = {   # (the repository's two Pester steps are in it as files with one test each); its arguments are check.ps1's, -Visible -Ps -Publish when none are given
+        param([string[]]$How = @('-Visible', '-Ps', '-Publish'))
         $env:SGC_CHECK_LOCK_NAME = 'Local\SgcLabsFullCheckTest-' + [guid]::NewGuid().ToString('N')
         # started from a folder that is not the repository: relative paths must still be the repository's
         $savedDir = [Environment]::CurrentDirectory
         [Environment]::CurrentDirectory = $tmp
-        try { $o = @(& (Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe') -NoProfile -ExecutionPolicy Bypass -File (Join-Path $stand 'tests\check.ps1') -Visible -Ps -Publish 2>&1 | ForEach-Object { [string]$_ }); $code = $LASTEXITCODE }
+        try { $o = @(& (Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe') -NoProfile -ExecutionPolicy Bypass -File (Join-Path $stand 'tests\check.ps1') @How 2>&1 | ForEach-Object { [string]$_ }); $code = $LASTEXITCODE }
         finally { Remove-Item Env:\SGC_CHECK_LOCK_NAME -ErrorAction SilentlyContinue; [Environment]::CurrentDirectory = $savedDir }
         [pscustomobject]@{ Code = $code; Out = $o }
     }
@@ -334,7 +335,110 @@ try {
     Assert ($r.Code -eq 1 -and $failLines.Count -eq 1 -and -not (Test-Path -LiteralPath (Join-Path $stand ('.git\sgc-check\passed\' + $standHead4)))) "and that is the one failure, with no stamp (it exited $($r.Code), $($failLines.Count) FAIL lines)"
     if ($r.Code -ne 1) { $r.Out | Select-Object -First 30 | ForEach-Object { Write-Host "      $_" } }
 
-    Write-Host 'The tree state and the common git directory'
+    # sgc-shared#190: a step's result as check.ps1 reads it. A step that left no result, or no END (it crashed or was ended part way), said nothing, ran past the time
+    # limit, or exited with a code that is not its number of FAIL lines is a FAIL of its own, never a quiet pass
+    Write-Host 'A step''s result as check.ps1 reads it (sgc-shared#190)'
+    & {
+        . (Join-Path $PSScriptRoot 'Sgc-CheckSteps.ps1')
+        $u = New-CheckUnit 'pd' (Join-Path $tmp 'unit-logs')
+        New-Item -ItemType Directory -Force -Path $u.Dir | Out-Null
+        $resultFile = Join-Path $u.Dir 'result.txt'
+        $u.Exit = 0
+        $r = Read-CheckUnit $u
+        Assert ($r.Fails -eq 1 -and $r.Lines[-1] -eq 'FAIL  the step pd left no result (it ended with exit code 0)') 'a step that left no result is a FAIL, though it exited 0'
+        [IO.File]::WriteAllLines($resultFile, [string[]]@('PASS  something'))
+        $r = Read-CheckUnit $u
+        Assert ($r.Fails -eq 1 -and $r.Lines[-1] -match '^FAIL  the step pd left no result') 'and so is one whose result has no END (it was ended part way)'
+        [IO.File]::WriteAllLines($resultFile, [string[]]@('PASS  something', 'END'))
+        $r = Read-CheckUnit $u
+        Assert ($r.Fails -eq 0 -and $r.Lines.Count -eq 1 -and $r.Lines[0] -eq 'PASS  something') 'a whole result is read as it was written'
+        $u.Exit = 2
+        $r = Read-CheckUnit $u
+        Assert ($r.Fails -eq 1 -and $r.Lines[-1] -eq 'FAIL  the step pd ended with exit code 2, but said 0 FAIL line(s)') 'an exit code that is not the step''s number of FAIL lines is a FAIL'
+        $u.Exit = 0
+        [IO.File]::WriteAllLines($resultFile, [string[]]@('END'))
+        $r = Read-CheckUnit $u
+        Assert ($r.Fails -eq 1 -and $r.Lines[-1] -match '^FAIL  the step pd said nothing') 'a step that said no PASS, FAIL or SKIP line is a FAIL'
+        [IO.File]::WriteAllLines($resultFile, [string[]]@('PASS  something', 'END'))
+        $u.TimedOut = $true
+        $r = Read-CheckUnit $u
+        Assert ($r.Fails -eq 1 -and $r.Lines.Count -eq 1 -and $r.Lines[0] -eq 'FAIL  the step pd was stopped: it ran past the time limit') 'a step stopped after the time limit is a FAIL, whatever it wrote'
+    }
+
+    # sgc-shared#191: the parts guard. Every test method of a project split into parts ran in exactly one part; a listed name that matches no test, a part that
+    # ran nothing or left no results, a test in two parts or in none, and an empty listing are each a FAIL, never a quiet pass
+    Write-Host 'The parts guard (sgc-shared#191)'
+    & {
+        . (Join-Path $PSScriptRoot 'Sgc-CheckSteps.ps1')
+        $g = Join-Path $tmp 'parts-guard'
+        New-Item -ItemType Directory -Force -Path $g | Out-Null
+        $listing = Join-Path $g 'listing.txt'
+        [IO.File]::WriteAllLines($listing, [string[]]@('Build started', 'The following Tests are available:', '    T.A.One', '    T.A.Two', '    T.B.Three'))
+        $trx = {
+            param([string]$name, [string[]]$tests)
+            $f = Join-Path $g "$name.trx"
+            $defs = (@($tests) | ForEach-Object { $c = $_ -replace '\.[^.]+$', ''; $m = $_ -replace '^.*\.', ''; "<UnitTest name=`"$m`"><TestMethod className=`"$c`" name=`"$m`" /></UnitTest>" }) -join ''
+            [IO.File]::WriteAllText($f, "<?xml version=`"1.0`" encoding=`"utf-8`"?><TestRun xmlns=`"http://microsoft.com/schemas/VisualStudio/TeamTest/2010`"><TestDefinitions>$defs</TestDefinitions></TestRun>")
+            $f
+        }
+        $config = { param([string[]]$first) $list = New-Object System.Collections.ArrayList; [void]$list.Add($first); @{ Parts = $list; EveryPart = [string[]]@() } }
+        $one = & $config @('A')
+        $c = Test-PartCoverage 'T' $one $listing @((& $trx 'good1' @('T.A.One', 'T.A.Two')), (& $trx 'good2' @('T.B.Three')))
+        Assert ($c.Ok -and $c.Text -eq 'T in 2 parts: every one of its 3 test methods ran in exactly one part') "a good split passes and says so (it said: $($c.Text))"
+        $c = Test-PartCoverage 'T' (& $config @('A', 'Gone')) $listing @((& $trx 'gone1' @('T.A.One', 'T.A.Two')), (& $trx 'gone2' @('T.B.Three')))
+        Assert (-not $c.Ok -and $c.Text -match 'listed in tests\\check-parts\.json but no such test: Gone$') "a listed name that matches no test is a FAIL (it said: $($c.Text))"
+        $c = Test-PartCoverage 'T' $one $listing @((& $trx 'empty1' @('T.A.One', 'T.A.Two')), (& $trx 'empty2' @()))
+        Assert (-not $c.Ok -and $c.Text -match 'part 2 ran nothing') "a part that ran nothing is a FAIL (it said: $($c.Text))"
+        $c = Test-PartCoverage 'T' $one $listing @((& $trx 'twice1' @('T.A.One', 'T.A.Two')), (& $trx 'twice2' @('T.A.One', 'T.B.Three')))
+        Assert (-not $c.Ok -and $c.Text -match '1 in more than one part: T\.A\.One$') "a test that ran in two parts is a FAIL (it said: $($c.Text))"
+        $c = Test-PartCoverage 'T' $one $listing @((& $trx 'none1' @('T.A.One')), (& $trx 'none2' @('T.B.Three')))
+        Assert (-not $c.Ok -and $c.Text -match '1 in no part: T\.A\.Two$') "a test that ran in no part is a FAIL (it said: $($c.Text))"
+        $c = Test-PartCoverage 'T' $one $listing @((& $trx 'lost1' @('T.A.One', 'T.A.Two')), (Join-Path $g 'missing.trx'))
+        Assert ($c -and -not $c.Ok -and $c.Text -eq 'T in 2 parts: part 2 left no results.trx') "a part that left no results is a FAIL (it said: $($c.Text))"
+        $c = Test-PartCoverage 'T' $one (Join-Path $g 'no-listing.txt') @((& $trx 'list1' @('T.A.One')), (& $trx 'list2' @('T.B.Three')))
+        Assert (-not $c.Ok -and $c.Text -match 'the listing of its tests is empty') "an empty listing is a FAIL (it said: $($c.Text))"
+    }
+
+    # sgc-shared#190, #191: side by side (-Inner, each step on a desktop of its own) and one at a time (-Serial) print the same lines in the same order. A project that
+    # tests\check-parts.json splits runs in its parts, and the parts guard finds each of its test methods in exactly one; the exit code is the number of FAIL
+    # lines; and the small-screen setting reaches the small-screen step and no other (each test that looks writes what it saw to a file of its own)
+    Write-Host 'check.ps1 side by side and one at a time, with a project in parts (sgc-shared#190, #191)'
+    $probe = Join-Path $tmp 'screen-probe'
+    $partsTest = @'
+namespace T {
+    public class OneTest { [Fact] public void Passes() => Assert.True(true); }
+    public class Two { [Fact] public void A() => Assert.True(true); [Fact] public void B() => Assert.True(false); }
+    public class Screen {
+        static void Say(string what) => System.IO.File.WriteAllText(System.IO.Path.Combine(System.Environment.GetEnvironmentVariable("SGC_STAND_PROBE"), what + "-" + System.Guid.NewGuid().ToString("N")), System.Environment.GetEnvironmentVariable("SGC_EMULATE_SMALL_SCREEN") ?? "none");
+        [Fact, Trait("Screen", "Size")] public void Sized() => Say("sized");
+        [Fact] public void Plain() => Say("plain");
+    }
+}
+'@
+    [IO.File]::WriteAllText((Join-Path $stand 'T\OneTest.cs'), ($partsTest -replace "`r", ''))
+    [IO.File]::WriteAllText((Join-Path $stand 'tests\check-parts.json'), "{ `"projects`": { `"T`": { `"parts`": [ [ `"Two`" ] ], `"everyPart`": [] } } }`n")
+    [void](Invoke-G $stand @('add', '-A')); [void](Invoke-G $stand @('commit', '-q', '-m', 'a project in two parts'))
+    $said = @{}
+    foreach ($how in 'side by side', 'one at a time') {
+        if (Test-Path -LiteralPath $probe) { Remove-Item -LiteralPath $probe -Recurse -Force }
+        New-Item -ItemType Directory -Force -Path $probe | Out-Null
+        $env:SGC_STAND_PROBE = $probe
+        try { $r = & $runCheck (@('-Visible', '-Inner') + @(if ($how -eq 'one at a time') { '-Serial' })) } finally { Remove-Item Env:\SGC_STAND_PROBE -ErrorAction SilentlyContinue }
+        $failLines = @($r.Out | Where-Object { $_ -match '^FAIL' })
+        Assert ($r.Code -eq 1 -and $failLines.Count -eq 1 -and $failLines[0] -match '^FAIL  T part 1 of 2: Failed! - Failed: 1, Passed: 1,') "$how`: the failing test in part 1 is the one FAIL line, and the exit code is 1 (it exited $($r.Code), $($failLines.Count) FAIL lines)"
+        Assert (@($r.Out | Where-Object { $_ -match '^\s+Failed T\.Two\.B ' }).Count -eq 1) "$how`: and its name is printed under it"
+        Assert (@($r.Out | Where-Object { $_ -match '^PASS  T in 2 parts: every one of its 5 test methods ran in exactly one part$' }).Count -eq 1) "$how`: the parts guard finds each of the 5 test methods in exactly one part"
+        Assert (@($r.Out | Where-Object { $_ -match "^TIME  .*\d+ steps $how " }).Count -eq 1) "$how`: the steps ran $how"
+        $seen = (@(Get-ChildItem -LiteralPath $probe -File | ForEach-Object { ($_.Name -replace '-.*$', '') + ' ' + [IO.File]::ReadAllText($_.FullName).Trim() }) | Sort-Object) -join ', '
+        Assert ($seen -eq 'plain none, sized 1, sized none') "$how`: the small-screen setting reaches the small-screen step and no other (the tests saw: $seen)"
+        $said[$how] = @($r.Out | Where-Object { $_ -match '^(PASS|FAIL|SKIP)  |^\s+\S' -and $_ -notmatch '^\s+full output: ' } | ForEach-Object { $_ -replace 'Duration: [^-]*- ', '' -replace '\s*\[[^\]]*\]\s*$', '' })
+        if ($r.Code -ne 1) { $r.Out | Select-Object -First 30 | ForEach-Object { Write-Host "      $_" } }
+    }
+    $diff = if ($said['side by side'].Count -and $said['one at a time'].Count) { @(Compare-Object $said['side by side'] $said['one at a time'] -SyncWindow 0) } else { @() }
+    Assert ($said['side by side'].Count -gt 0 -and $said['one at a time'].Count -gt 0 -and -not $diff.Count) ('side by side and one at a time print the same lines in the same order' + $(if ($diff.Count) { ': ' + ((@($diff | Select-Object -First 3) | ForEach-Object { $_.SideIndicator + ' ' + $_.InputObject }) -join ' | ') }))
+    if (Test-Path -LiteralPath $probe) { Remove-Item -LiteralPath $probe -Recurse -Force }
+
+
     $t0 = Get-TreeState $work
     Assert ($t0.Head -eq @(Invoke-G $work @('rev-parse', 'HEAD'))[0].Trim() -and $t0.Dirty.Count -eq 0) 'Get-TreeState: a clean tree has no changes'
     [IO.File]::WriteAllText((Join-Path $work 'untracked.txt'), 'x')
@@ -1113,7 +1217,9 @@ try {
     Assert ($r.Code -eq 2 -and $r.Out -match 'nothing was checked') "an error inside the hook blocks: $($r.Out)"
 }
 finally {
-    Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -match 'SgcLabsFullCheckTest-' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    # only what this run started: the lock holder, and any step of the stand-in check left running (their command lines name this run's folder); never another run's
+    if ($child -and -not $child.HasExited) { Stop-Process -Id $child.Id -Force -ErrorAction SilentlyContinue }
+    Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -and $_.CommandLine.Contains($tmp) } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
     if (Test-Path -LiteralPath $tmp) { & git -C (Join-Path $tmp 'work') worktree prune 2>$null; & git -C (Join-Path $tmp 'fw') worktree prune 2>$null; Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }
 }
 Write-Host ''
