@@ -182,7 +182,7 @@ public static partial class SupportReport
     private static string Sentence(ElevatedWhy why) => why switch
     {
         ElevatedWhy.ProxyExists => $"{AppIdentity.Name} was already set up on this PC.",
-        ElevatedWhy.FolderInTheWay => "part of an earlier set-up was still on this PC.",
+        ElevatedWhy.FolderInTheWay => $"the folder for {AppIdentity.Name}'s files held files it did not recognise.",
         ElevatedWhy.NameInUse => $"something else on this PC already used a name {AppIdentity.Name} needs.",
         ElevatedWhy.SharedFolderBlocks => "the SGC Labs folder could be changed by other people or programs.",
         ElevatedWhy.FolderNotSafe => $"the folder for {AppIdentity.Name}'s files could be changed by other people or programs.",
