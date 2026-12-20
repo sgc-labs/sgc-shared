@@ -501,7 +501,7 @@ public sealed class ElevatedLauncherTests
         Assert.Contains("Nothing was changed", ElevatedLauncher.AdministratorProtection, StringComparison.Ordinal);
         foreach (string never in new[] { "turn", "switch", "off", "disable", "try again", "account", "yet" })   // no advice to weaken the PC, nothing that cannot work, and no promise of support not decided
         {
-            Assert.DoesNotContain(never, ElevatedLauncher.AdministratorProtection, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain(never, ElevatedLauncher.AdministratorProtection.Replace('\u00A0', ' '), StringComparison.OrdinalIgnoreCase);   // a no-break space (#202) is read as a space
         }
         foreach (string s in new[] { ElevatedLauncher.NoAnswer, ElevatedLauncher.NotTheHelper, ElevatedLauncher.DidNotStart, ElevatedRunner.PutBack, ElevatedRunner.CouldNotGoAhead, ElevatedRunner.NotAllPutBack, ElevatedRunner.StoppedNotAllPutBack }) { Assert.True(s.EndsWith(" " + ElevatedProgressModel.TryAgainLine, StringComparison.Ordinal) || s.Contains(ElevatedProgressModel.TryAgain + "; ", StringComparison.Ordinal), s); }   // the window offers only Close: the line names the button
         // a line shown in the window never ends on "again." alone: "try again." at the end of a sentence is held together by a no-break space (#202)

@@ -109,7 +109,7 @@ public sealed class ElevatedProgressModelTests
     /// <summary>The words that tell a person what to do.</summary>
     private static readonly string[] NextSteps = ["try again", "press ", "install", "open ", "ask ", "sign in", "remove sharing", "check ", "wait", "look at"];
 
-    private static bool SaysWhatToDo(string text) => NextSteps.Any(s => text.Contains(s, StringComparison.OrdinalIgnoreCase));
+    private static bool SaysWhatToDo(string text) => NextSteps.Any(s => text.Replace('\u00A0', ' ').Contains(s, StringComparison.OrdinalIgnoreCase));   // "try again." keeps a no-break space (#202)
 
     [Theory]
     [MemberData(nameof(LongReasons))]
