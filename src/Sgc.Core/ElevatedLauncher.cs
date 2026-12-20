@@ -125,6 +125,7 @@ public sealed class RunAsHelperStarter(bool keepSupportLog = true) : IHelperStar
             try
             {
                 held.DangerousAddRef(ref added);
+                WhileReadingExit?.Invoke();
                 exited.TrySetResult(NativeMethods.GetExitCodeProcess(held, out uint code) ? unchecked((int)code) : -1);
             }
             catch (ObjectDisposedException) { exited.TrySetResult(-1); }   // let go of meanwhile: nobody is waiting any more
@@ -135,9 +136,22 @@ public sealed class RunAsHelperStarter(bool keepSupportLog = true) : IHelperStar
         }, null, Timeout.Infinite, executeOnlyOnce: true);
     }
 
+    /// <summary>A test's seam: runs on the pool thread as the exit is read, so a test can hold the read open while the process is let go of.</summary>
+    internal Action? WhileReadingExit { get; set; }
+
+    /// <summary>
+    /// Stops the wait, and waits for it to be stopped, before the handle is closed. Windows' behaviour is undefined when a handle is closed while a wait
+    /// on it is pending (Microsoft Learn, WaitForMultipleObjects), and the event given to Unregister is set only once the wait is unregistered and any
+    /// callback in progress has finished (Microsoft Learn, RegisteredWaitHandle.Unregister). Never called from the callback itself, which must not wait
+    /// for its own unregistering (Microsoft Learn, UnregisterWaitEx); the exit's continuations run asynchronously, so none runs on that thread either.
+    /// </summary>
     private void LetGo()
     {
-        _wait?.Unregister(null);
+        if (_wait is { } wait)
+        {
+            using ManualResetEvent stopped = new(false);
+            if (wait.Unregister(stopped)) { stopped.WaitOne(); }
+        }
         _wait = null;
         _waitOn?.Dispose();
         _waitOn = null;

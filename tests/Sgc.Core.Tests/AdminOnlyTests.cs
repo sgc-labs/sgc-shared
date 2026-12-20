@@ -34,6 +34,56 @@ public sealed class AdminOnlyTests
     }
 
     [Theory]
+    [InlineData("S-1-5-21-1004336348-1177238915-682003330-1001")]   // an account of this PC or a domain
+    [InlineData("S-1-12-1-1234567890-1234567890-1234567890-1234567890")]   // a work or school (Microsoft Entra) account: its name is an email address
+    [InlineData("S-1-5-64-10")]   // NTLM authentication: well known, but not one a reason needs to name
+    [InlineData("S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464")]   // a service's own identity
+    [InlineData("S-1-15-3-1")]    // an app capability
+    public void AccountsOutsideWindowsOwnAreNamedByNumberOnly(string value)
+    {
+        // Looking these up may ask a domain controller over the network, and can give a person's email address: the number is enough.
+        Assert.False(AdminOnly.NamedLocally(value));
+        Assert.Equal(value, AdminOnly.Describe(new System.Security.Principal.SecurityIdentifier(value)));
+    }
+
+    [Theory]
+    [InlineData("S-1-1-0")]        // Everyone
+    [InlineData("S-1-3-0")]        // Creator Owner
+    [InlineData("S-1-5-11")]       // Authenticated Users
+    [InlineData("S-1-5-18")]       // SYSTEM
+    [InlineData("S-1-5-32-545")]   // Users
+    [InlineData("S-1-15-2-1")]     // All Application Packages
+    public void WindowsOwnAccountsAreNamedWithTheirNumber(string value)
+    {
+        Assert.True(AdminOnly.NamedLocally(value));
+        string named = AdminOnly.Describe(new System.Security.Principal.SecurityIdentifier(value));
+        Assert.EndsWith($" ({value})", named, StringComparison.Ordinal);   // the name is in the PC's language, so only its form is pinned
+        Assert.True(named.Length > value.Length + 3, named);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("S-1")]
+    [InlineData("S-1-5")]
+    [InlineData("S-1-5-x")]
+    [InlineData("S-1-5--18")]
+    [InlineData("s-1-5-18")]
+    [InlineData("S-1-2-2")]
+    [InlineData("S-1-3-5")]
+    [InlineData("S-1-15-2-3")]
+    [InlineData("S-1-5-32-545-1")]
+    public void AnythingElseIsNotNamedLocally(string value)
+    {
+        Assert.False(AdminOnly.NamedLocally(value));
+    }
+
+    [Fact]
+    public void NoOneIsDescribedAsNoOne()
+    {
+        Assert.Equal("no one", AdminOnly.Describe(null));
+    }
+
+    [Theory]
     [InlineData("0x2")]         // write data / add file
     [InlineData("0x4")]         // append data / add subfolder
     [InlineData("0x10")]        // write extended attributes

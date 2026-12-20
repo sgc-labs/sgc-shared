@@ -237,12 +237,16 @@ public static class AdminOnly
 
     private static bool IsTrusted(string sid) => sid is AdministratorsSid or SystemSid or TrustedInstallerSid;
 
-    private static string Describe(SecurityIdentifier? sid)
+    /// <summary>
+    /// Who a reason names. Only Windows' own groups and accounts, which Windows names without asking anyone (Microsoft Learn, LookupAccountSid:
+    /// well-known identities are looked up first, on this PC), are named; every other account is named by number only. Looking one of those up can
+    /// ask a domain controller or a trusted domain over the network, which an elevated check must not wait on, and its name can be a person's
+    /// work or school email address, which a reason must not carry.
+    /// </summary>
+    internal static string Describe(SecurityIdentifier? sid)
     {
         if (sid is null) { return "no one"; }
-        // Accounts of this PC or a domain (S-1-5-21-...) are named by number only: looking one up can ask a
-        // domain controller, and an elevated check must not wait on the network. Windows' own are named.
-        if (sid.Value.StartsWith("S-1-5-21-", StringComparison.Ordinal)) { return sid.Value; }
+        if (!NamedLocally(sid.Value)) { return sid.Value; }
         try
         {
             return $"{sid.Translate(typeof(NTAccount)).Value} ({sid.Value})";
@@ -251,5 +255,29 @@ public static class AdminOnly
         {
             return sid.Value;
         }
+    }
+
+    /// <summary>
+    /// True for Windows' own well-known identities (Microsoft Learn, "Well-known SIDs"): Everyone (S-1-1-0), Local and Console Logon (S-1-2-0, S-1-2-1),
+    /// the Creator identities (S-1-3-0 to S-1-3-4), the NT Authority accounts and groups with one number after S-1-5 (SYSTEM S-1-5-18, Authenticated
+    /// Users S-1-5-11 and the like), the Builtin groups (S-1-5-32-n, such as Users S-1-5-32-545) and All Application Packages (S-1-15-2-1, S-1-15-2-2).
+    /// False for everything else: accounts of this PC or a domain (S-1-5-21-...), Microsoft Entra accounts (S-1-12-1-...), service and other
+    /// numbered identities.
+    /// </summary>
+    internal static bool NamedLocally(string sid)
+    {
+        string[] parts = sid.Split('-');
+        if (parts.Length < 4 || parts[0] != "S" || parts[1] != "1" || !parts.Skip(2).All(p => p.Length > 0 && p.All(char.IsAsciiDigit))) { return false; }
+        string authority = parts[2];
+        int count = parts.Length - 3;   // the numbers after the authority
+        return authority switch
+        {
+            "1" => count == 1 && parts[3] == "0",
+            "2" => count == 1 && parts[3] is "0" or "1",
+            "3" => count == 1 && parts[3] is "0" or "1" or "2" or "3" or "4",
+            "5" => count == 1 || (count == 2 && parts[3] == "32"),
+            "15" => count == 2 && parts[3] == "2" && parts[4] is "1" or "2",
+            _ => false,
+        };
     }
 }
