@@ -114,10 +114,10 @@ public partial class ProgressWindow : Window
         AClose.Visibility = model.Finished ? Visibility.Visible : Visibility.Collapsed;
         AFix.Visibility = model.Finished && _fix is not null ? Visibility.Visible : Visibility.Collapsed;
         ABar.Value = model.Fraction;
-        // A reason too long to be on show is shown as a short line, but a screen reader is told all of it: what it hears is the whole reason.
-        if (model.Detail is null) { ASay.ClearValue(AutomationProperties.NameProperty); }
-        else { AutomationProperties.SetName(ASay, model.Detail); }
-        LiveRegion.Say(ASay, model.OnShow);   // a screen reader is told each new sentence; the window has nothing the keyboard could be on until it ends
+        // a screen reader is told each new step; the window has nothing the keyboard could be on until it ends. The end is told by the statement (ShowEnd), so the
+        // sentence, hidden then, is set without a word: the end is heard once.
+        if (model.Finished) { ASay.Text = model.OnShow; }
+        else { LiveRegion.Say(ASay, model.OnShow); }
         if (model.Finished && !wasFinished)
         {
             ShowCloseCommand();   // the title bar's Close works again
@@ -127,8 +127,8 @@ public partial class ProgressWindow : Window
 
     /// <summary>
     /// What the window shows once the run ends: the emblem and its statement (a circle and what is done, or a diamond and what was not done, from <see cref="Headlines"/>: a shape as well as a colour), the reason
-    /// under a failure as plain text (a long one as a short line, with the whole reason behind "Learn more"), and no bar. While it runs, the step and the bar only.
-    /// The end is told to a screen reader here, whatever else is on show: the statement is the one thing that changes on a success (the sentence is hidden then, and
+    /// under a failure as the statement's line (a long one as a short line, with the whole reason behind "Learn more" and in what a screen reader hears), and no bar. While it runs, the step and the bar only.
+    /// The end is told to a screen reader here, whatever else is on show: the statement is the one thing that changes (the sentence is hidden then, and
     /// what is not shown is not in what a screen reader sees), so it is announced itself, after it is on show.
     /// </summary>
     private void ShowEnd(ElevatedProgressModel model, bool announce)
@@ -137,18 +137,16 @@ public partial class ProgressWindow : Window
         AHero.Level = model.Succeeded ? SummaryLevel.Good : SummaryLevel.Problem;
         AHero.Status = model.Succeeded ? FinishedStatus : NotFinishedStatus;   // what ended, not whether something is working: "Working" would be said of a window that has stopped
         AHero.Headline = model.Succeeded ? _headlines.Done : _headlines.Failed;
+        // a failure's reason is the statement's own line, drawn as the main window's line under its headline is; a reason too long to be on show is a short line,
+        // and a screen reader hears all of it. Set before the statement is on show, so the end is one announcement.
+        AHero.Line = model.Succeeded ? string.Empty : model.OnShow;
+        AHero.SpokenLine = model.Succeeded ? string.Empty : model.Detail ?? string.Empty;
         AHero.Breathes = false;   // the gate's halo breathes while something goes on; nothing does now
         AHero.Visibility = Visibility.Visible;
         ABar.Visibility = Visibility.Collapsed;
-        if (model.Succeeded)
+        ASay.Visibility = Visibility.Collapsed;   // the statement says it; the sentence is still set, for what reads the window's text
+        if (!model.Succeeded)
         {
-            ASay.Visibility = Visibility.Collapsed;   // the statement says it; the sentence is still set, for what reads the window's text
-        }
-        else
-        {
-            ASay.SetResourceReference(StyleProperty, "Brand.Style.Text.Body");   // a reason is read, not a step: the body size, centred under the emblem
-            ASay.HorizontalAlignment = HorizontalAlignment.Center;
-            ASay.TextAlignment = TextAlignment.Center;
             AWhy.Text = model.Detail ?? string.Empty;
             AMore.Visibility = model.Detail is null ? Visibility.Collapsed : Visibility.Visible;
         }

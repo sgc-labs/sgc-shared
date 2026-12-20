@@ -53,6 +53,15 @@ public sealed class BrandControlTests
         Assert.Equal("Paused", UIElementAutomationPeer.CreatePeerForElement(hero).GetName());
     });
 
+    [Fact]
+    public void TheHeroSaysTheWholeSentenceInPlaceOfAShortLineButNeverALineThatIsNotOnShow() => Sta.Run(() =>
+    {
+        StatusHero hero = new() { Level = SummaryLevel.Problem, Headline = "It did not finish", Line = "Nothing was changed.", SpokenLine = "Nothing was changed, because the helper is not where it should be." };
+        Assert.Equal("It did not finish. Nothing was changed, because the helper is not where it should be.", UIElementAutomationPeer.CreatePeerForElement(hero).GetName());
+        hero.Line = string.Empty;   // no line on show: nothing under the headline is said either
+        Assert.Equal("It did not finish", UIElementAutomationPeer.CreatePeerForElement(hero).GetName());
+    });
+
     [Theory]
     [InlineData("Checking…", "It will be a moment.", "Checking… It will be a moment.")]   // not "Checking…. It will be a moment."
     [InlineData("Paused.", "Continue when you are ready.", "Paused. Continue when you are ready.")]

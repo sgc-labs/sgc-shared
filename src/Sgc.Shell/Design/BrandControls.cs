@@ -114,6 +114,13 @@ public sealed class StatusHero : Control
     public static readonly DependencyProperty LineProperty =
         DependencyProperty.Register(nameof(Line), typeof(string), typeof(StatusHero), new PropertyMetadata(string.Empty, OnChanged));
 
+    /// <summary>
+    /// What a screen reader hears in place of <see cref="Line"/> when the line on show is a short form of a longer sentence (a failed run's reason, whose whole is behind
+    /// "Learn more"); empty for the line itself.
+    /// </summary>
+    public static readonly DependencyProperty SpokenLineProperty =
+        DependencyProperty.Register(nameof(SpokenLine), typeof(string), typeof(StatusHero), new PropertyMetadata(string.Empty, OnChanged));
+
     /// <summary>Set when the halo should breathe (the state is good and the person has not asked for stillness).</summary>
     public static readonly DependencyProperty BreathesProperty =
         DependencyProperty.Register(nameof(Breathes), typeof(bool), typeof(StatusHero), new PropertyMetadata(false));
@@ -160,6 +167,13 @@ public sealed class StatusHero : Control
     {
         get => (string)GetValue(LineProperty);
         set => SetValue(LineProperty, value);
+    }
+
+    /// <summary>What a screen reader hears in place of the line; empty for the line itself.</summary>
+    public string SpokenLine
+    {
+        get => (string)GetValue(SpokenLineProperty);
+        set => SetValue(SpokenLineProperty, value);
     }
 
     /// <summary>The lines shown beneath the statement, said after the line.</summary>
@@ -299,7 +313,8 @@ public sealed class StatusHero : Control
         // a headline that already ends in a stop ("Checking…") is not given a second one
         protected override string GetNameCore()
         {
-            string said = owner.Line.Length == 0 ? owner.Headline : Then(owner.Headline, owner.Line);
+            string line = owner.Line.Length == 0 ? string.Empty : owner.SpokenLine.Length > 0 ? owner.SpokenLine : owner.Line;   // the whole of a short line, where there is one
+            string said = line.Length == 0 ? owner.Headline : Then(owner.Headline, line);
             foreach (string more in owner.More ?? []) { said = Then(said, more); }
             return said;
         }

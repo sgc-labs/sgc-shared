@@ -62,7 +62,7 @@ public sealed class ProgressWindowTests
         var w = new ProgressWindow();
         w.Step(new ElevatedProgress(3, 4, "Third"));
         w.End(new ElevatedResult(false, ElevatedRunner.PutBack, true));
-        Assert.Equal(ElevatedRunner.PutBack, w.ASay.Text);
+        Assert.Equal(ElevatedRunner.PutBack, w.AHero.Line);
         Assert.Equal(0.5, w.ABar.Value);
         Assert.Equal(Visibility.Visible, w.AClose.Visibility);
         w.Close();
@@ -110,7 +110,7 @@ public sealed class ProgressWindowTests
         failed.End(new ElevatedResult(false, ElevatedRunner.PutBack, true));
         Assert.Equal("Sharing did not start", failed.AHero.Headline);
         Assert.Equal("Sample App: Sharing did not start", failed.Title);
-        Assert.Equal(ElevatedRunner.PutBack, failed.ASay.Text);           // the reason and its next step are still under it
+        Assert.Equal(ElevatedRunner.PutBack, failed.AHero.Line);          // the reason and its next step are still under it
         failed.Close();
 
         var plain = new ProgressWindow();
@@ -162,7 +162,7 @@ public sealed class ProgressWindowTests
     });
 
     [Fact]
-    public void WhenNotFinishedItShowsTheDiamondAndTheReasonUnderItInBodyTextAndCloseAndNoBar() => Sta.Run(() =>
+    public void WhenNotFinishedItShowsTheDiamondAndTheReasonAsTheStatementsLineAndCloseAndNoBar() => Sta.Run(() =>
     {
         var w = new ProgressWindow("Sample App");
         w.Step(new ElevatedProgress(3, 4, "Third"));
@@ -171,10 +171,14 @@ public sealed class ProgressWindowTests
         Assert.Equal(Visibility.Visible, w.AHero.Visibility);
         Assert.Equal(SummaryLevel.Problem, w.AHero.Level);
         Assert.Equal("It did not finish", w.AHero.Headline);
-        Assert.Equal(ElevatedRunner.PutBack, w.ASay.Text);
-        Assert.True(w.ASay.IsVisible);
-        Assert.Same(Resolved(w, "Brand.Style.Text.Body"), w.ASay.Style);     // a reason is read, not a step
-        Assert.Equal(TextAlignment.Center, w.ASay.TextAlignment);
+        Assert.Equal(ElevatedRunner.PutBack, w.AHero.Line);                // the statement's own line, drawn as the main window's line under its headline is
+        Assert.False(w.ASay.IsVisible);                                      // one way to draw a headline and its line, in every window
+        w.UpdateLayout();
+        var line = (System.Windows.Controls.TextBlock)w.AHero.Template.FindName("ALine", w.AHero);
+        Assert.True(line.IsVisible);
+        Assert.Equal(ElevatedRunner.PutBack, line.Text);
+        Assert.Equal(TextAlignment.Center, line.TextAlignment);
+        Assert.Equal(TextWrapping.Wrap, line.TextWrapping);                  // a long reason wraps under the statement, never runs off the window
         Assert.False(w.ABar.IsVisible);
         Assert.True(w.AClose.IsVisible);
         Assert.Equal(0.5, w.ABar.Value);                                    // where it stopped, for anything that reads the bar
@@ -198,7 +202,7 @@ public sealed class ProgressWindowTests
     });
 
     [Fact]
-    public void TheStateIsToldToAScreenReaderInWordsAndTheSentenceIsStillAnAnnouncedLiveRegion() => Sta.Run(() =>
+    public void TheStateIsToldToAScreenReaderInWordsWithTheReasonAfterIt() => Sta.Run(() =>
     {
         var w = new ProgressWindow();
         Looks.ShowOutOfSight(w);
@@ -211,10 +215,9 @@ public sealed class ProgressWindowTests
         Looks.ShowOutOfSight(failed);
         failed.End(new ElevatedResult(false, "It did not work.", true));
         System.Windows.Automation.Peers.AutomationPeer notDone = System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(failed.AHero);
-        Assert.Equal("It did not finish", notDone.GetName());
+        Assert.Equal("It did not finish. It did not work.", notDone.GetName());   // what it is, then why
         Assert.Equal("Not finished", notDone.GetItemStatus());   // the diamond is a picture: the state is said in words, and not as "Not working", which a person takes for the app being broken
         Assert.Equal(System.Windows.Automation.AutomationLiveSetting.Polite, System.Windows.Automation.AutomationProperties.GetLiveSetting(failed.AHero));
-        Assert.Equal(System.Windows.Automation.AutomationLiveSetting.Polite, System.Windows.Automation.AutomationProperties.GetLiveSetting(failed.ASay));
         failed.Close();
     });
 
@@ -251,11 +254,9 @@ public sealed class ProgressWindowTests
         {
             w.End(new ElevatedResult(false, ElevatedRunner.PutBack, true));
         }
-        Assert.Equal(1, heard.Count(e => ReferenceEquals(e, w.AHero)));
-        Assert.Equal(1, heard.Count(e => ReferenceEquals(e, w.ASay)));
-        Assert.True(heard.IndexOf(w.AHero) < heard.IndexOf(w.ASay), "what it is, then why");
-        Assert.True(w.ASay.IsVisible);
-        Assert.Equal(ElevatedRunner.PutBack, System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(w.ASay).GetName());
+        Assert.Equal(1, heard.Count(e => ReferenceEquals(e, w.AHero)));      // what it is, then why, in one announcement
+        Assert.Equal(0, heard.Count(e => ReferenceEquals(e, w.ASay)));       // the hidden sentence is not told as well
+        Assert.Equal("It did not finish. " + ElevatedRunner.PutBack, System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(w.AHero).GetName());
         w.Close();
     });
 
@@ -274,7 +275,7 @@ public sealed class ProgressWindowTests
             w.End(new ElevatedResult(true, null, false));     // a second end changes nothing and says nothing
         }
         Assert.Equal(1, heard.Count(e => ReferenceEquals(e, w.AHero)));
-        Assert.Equal(3, heard.Count(e => ReferenceEquals(e, w.ASay)));   // First, Second, Done.
+        Assert.Equal(2, heard.Count(e => ReferenceEquals(e, w.ASay)));   // First, Second: the end is told by the statement, once
         w.Close();
     });
 
@@ -372,7 +373,7 @@ public sealed class ProgressWindowTests
         var shortOne = new ProgressWindow();
         Looks.ShowOutOfSight(shortOne);
         shortOne.End(new ElevatedResult(false, ElevatedRunner.PutBack, true));
-        Assert.Equal(ElevatedRunner.PutBack, shortOne.ASay.Text);
+        Assert.Equal(ElevatedRunner.PutBack, shortOne.AHero.Line);
         Assert.False(shortOne.AMore.IsVisible);
         shortOne.Close();
 
@@ -380,8 +381,8 @@ public sealed class ProgressWindowTests
         var longOne = new ProgressWindow();
         Looks.ShowOutOfSight(longOne);
         longOne.End(new ElevatedResult(false, whole, true));
-        Assert.StartsWith(ElevatedProgressModel.NothingChangedLine, longOne.ASay.Text);   // what matters most, true of every such reason, and the short line adds the next step
-        Assert.Equal("Nothing was changed. Install the app with its installer first.", longOne.ASay.Text);
+        Assert.StartsWith(ElevatedProgressModel.NothingChangedLine, longOne.AHero.Line);   // what matters most, true of every such reason, and the short line adds the next step
+        Assert.Equal("Nothing was changed. Install the app with its installer first.", longOne.AHero.Line);
         Assert.True(longOne.AMore.IsVisible);
         Assert.False(longOne.AMore.IsExpanded);
         Assert.False(longOne.AWhy.IsVisible);                           // closed: not on show
@@ -394,7 +395,7 @@ public sealed class ProgressWindowTests
 
         var partly = new ProgressWindow();
         partly.End(new ElevatedResult(false, ElevatedRunner.NotAllPutBack, false));
-        Assert.Equal("It may be only part done. Press the same button to try again.", partly.ASay.Text);   // not every change was put back: the line says so and the next step, and it never says "nothing was changed"
+        Assert.Equal("It may be only part done. Press the same button to try again.", partly.AHero.Line);   // not every change was put back: the line says so and the next step, and it never says "nothing was changed"
         Assert.Equal(ElevatedRunner.NotAllPutBack, partly.AWhy.Text);
         partly.Close();
     });
@@ -405,7 +406,8 @@ public sealed class ProgressWindowTests
         var w = new ProgressWindow();
         Looks.ShowOutOfSight(w);
         w.End(new ElevatedResult(false, ElevatedLauncher.NotProtected, true));
-        Assert.Equal(ElevatedLauncher.NotProtected, System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(w.ASay).GetName());
+        Assert.Equal("Nothing was changed. Install the app with its installer first.", w.AHero.Line);
+        Assert.Equal("It did not finish. " + ElevatedLauncher.NotProtected, System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(w.AHero).GetName());   // the whole reason, not the short line, after the statement
         w.Close();
     });
 
