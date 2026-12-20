@@ -81,7 +81,7 @@ public enum ElevatedWhy
     /// </summary>
     TorFoundNotChecked,
 
-    /// <summary>At set-up, the folder above the proxy's is there with things in it and other accounts can change it: an administrator deleting it clears the way.</summary>
+    /// <summary>When sharing is set up, the folder above the proxy's is there with things in it and other accounts can change it: an administrator deleting it clears the way.</summary>
     SharedFolderBlocks,
 }
 
@@ -95,7 +95,7 @@ public static class ElevatedReasons
     [
         (ElevatedWhy.ProxyExists, "proxy-exists", "{app} is already set up on this PC, so nothing was changed.",
             "Nothing was changed. {app} is already set up."),
-        (ElevatedWhy.FolderInTheWay, "folder-in-the-way", "Part of an earlier set-up is still on this PC, so nothing was changed. Uninstall {app} in Windows Settings, then install it again.",
+        (ElevatedWhy.FolderInTheWay, "folder-in-the-way", "Part of sharing set up earlier is still on this PC, so nothing was changed. Uninstall {app} in Windows Settings, then install it again.",
             "Nothing was changed. Uninstall {app}, then install it again."),
         (ElevatedWhy.NameInUse, "name-in-use", "Something else on this PC already uses the name {app} needs, so nothing was changed.",
             "Nothing was changed. Something else uses the name {app} needs."),
