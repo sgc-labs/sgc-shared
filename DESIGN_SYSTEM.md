@@ -130,6 +130,8 @@ Every top-level window of every app is one of three kinds. Nothing else.
 | **Secondary** | Settings, a long form | branded title bar showing the window's name, `Title` heading on the page, cards, footer bar |
 | **Question / progress** | confirm dialogs, the elevated helper's progress | branded title bar showing the window's name, the question or step, one line, Learn more, footer bar |
 
+- **Band links:** links side by side on the band sit 8 px apart (`Brand.Space.2`) across and down, so in high contrast, where each is boxed, two never touch; `HeaderButtonPictureTests` pins it and draws the pair.
+- **Window edge in pictures:** a picture of a window's client area gets the edge Windows draws round it, on the left, right and bottom, in `Brand.HeaderRim` (one pixel at 100%, two at 150%; `WindowEdge`), so a high contrast window's black page does not run into the black behind the picture.
 - **Title bar:** `BrandTitleBar.Apply` colours it with `Header` so it reads as part of the band (Windows 11). Windows draws its buttons. Above a band it draws no title and no icon, on every Windows and in high contrast, so the band says the name once. On Windows 10 it is Windows' own dark title bar (see gaps, §13).
 - **Footer bar:** every window that has buttons keeps them in a footer bar that is always in view; content scrolls above it. Buttons right-aligned, the safe or primary one rightmost, in a wrapping row (`ButtonRow`), 8 px apart across and down, so wrapped buttons never touch.
 - **One primary button per window**, and it is the safe or expected choice. Removal is never primary.
