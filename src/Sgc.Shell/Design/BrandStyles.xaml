@@ -161,7 +161,14 @@
                     CornerRadius="4" IsHitTestVisible="False" />
             <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True">
                 <ContentPresenter.Resources>
-                    <Style TargetType="TextBlock" BasedOn="{StaticResource Brand.Style.Text.Label}" />
+                    <!-- a link that is reached (LinkCue) has its words underlined: a shape, so it is seen in high contrast too -->
+                    <Style TargetType="TextBlock" BasedOn="{StaticResource Brand.Style.Text.Label}">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding RelativeSource={RelativeSource AncestorType=Button}, Path=(d:LinkCue.IsUnderlined)}" Value="True">
+                                <Setter Property="TextDecorations" Value="Underline" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
                 </ContentPresenter.Resources>
             </ContentPresenter>
         </Grid>
@@ -226,7 +233,7 @@
     <Style x:Key="Brand.Style.Button.Quiet" TargetType="Button" BasedOn="{StaticResource Brand.Style.Button.Base}">
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="Foreground" Value="{DynamicResource Brand.AccentText}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource Brand.Ring}" />   <!-- clear in light and dark; Windows' text colour in high contrast, so a button with no fill still has an edge -->
+        <Setter Property="BorderBrush" Value="{DynamicResource Brand.QuietEdge}" />   <!-- a one pixel outline in the label's colour (Windows' text colour in high contrast), so a button with no fill still reads as a button -->
         <Setter Property="Padding" Value="16,8" />
         <Setter Property="MinWidth" Value="0" />
         <Setter Property="d:BrandMotion.HoverFill" Value="{DynamicResource Brand.Well}" />
@@ -253,10 +260,10 @@
         </Style.Triggers>
     </Style>
 
-    <!-- a link in the dark header (Settings, About): muted until it is reached -->
+    <!-- a link in the dark header (Settings, About): full-strength words, and when it is reached (pointer over it, the keyboard on it, pressed) a fill and its words underlined -->
     <Style x:Key="Brand.Style.Button.Header" TargetType="Button" BasedOn="{StaticResource Brand.Style.Button.Base}">
         <Setter Property="Background" Value="Transparent" />
-        <Setter Property="Foreground" Value="{DynamicResource Brand.HeaderMuted}" />
+        <Setter Property="Foreground" Value="{DynamicResource Brand.HeaderText}" />
         <Setter Property="BorderBrush" Value="{DynamicResource Brand.Ring}" />
         <Setter Property="FocusVisualStyle" Value="{StaticResource Brand.Style.FocusVisual.OnHeader}" />
         <Setter Property="FontWeight" Value="Normal" />
@@ -267,14 +274,18 @@
         <Setter Property="d:BrandMotion.PressFill" Value="{DynamicResource Brand.HeaderPressed}" />
         <Style.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
-                <Setter Property="Foreground" Value="{DynamicResource Brand.HeaderText}" />
+                <Setter Property="d:LinkCue.IsUnderlined" Value="True" />
+            </Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter Property="d:LinkCue.IsUnderlined" Value="True" />
             </Trigger>
             <Trigger Property="IsPressed" Value="True">
-                <Setter Property="Foreground" Value="{DynamicResource Brand.HeaderText}" />
+                <Setter Property="d:LinkCue.IsUnderlined" Value="True" />
             </Trigger>
             <Trigger Property="IsEnabled" Value="False">
                 <Setter Property="Foreground" Value="{DynamicResource Brand.TextDisabled}" />
                 <Setter Property="BorderBrush" Value="{DynamicResource Brand.RingDisabled}" />
+                <Setter Property="d:LinkCue.IsUnderlined" Value="False" />
             </Trigger>
         </Style.Triggers>
     </Style>

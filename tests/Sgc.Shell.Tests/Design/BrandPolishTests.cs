@@ -48,20 +48,117 @@ public sealed class BrandPolishTests
     // ---- a button with no fill still has an edge in high contrast ----
 
     [Theory]
-    [InlineData("Brand.Style.Button.Quiet", BrandMode.Light, false)]
-    [InlineData("Brand.Style.Button.Quiet", BrandMode.Dark, false)]
-    [InlineData("Brand.Style.Button.Quiet", BrandMode.HighContrast, true)]
     [InlineData("Brand.Style.Button.Header", BrandMode.Light, false)]
     [InlineData("Brand.Style.Button.Header", BrandMode.Dark, false)]
     [InlineData("Brand.Style.Button.Header", BrandMode.HighContrast, true)]
-    public void AButtonWithNoFillHasNoEdgeInLightAndDarkAndWindowsTextColourEdgeInHighContrast(string style, BrandMode mode, bool edge) => Sta.Run(() =>
+    public void AHeaderLinkHasNoEdgeInLightAndDarkAndWindowsTextColourEdgeInHighContrast(string style, BrandMode mode, bool edge) => Sta.Run(() =>
     {
-        Button button = new() { Content = "Quiet" };
+        Button button = new() { Content = "Settings" };
         button.SetResourceReference(FrameworkElement.StyleProperty, style);
         _ = Host(mode, 300, button);
         SolidColorBrush border = Assert.IsType<SolidColorBrush>(button.BorderBrush);
         if (edge) { Assert.Equal(SystemColors.WindowTextColor, border.Color); }
         else { Assert.Equal(Colors.Transparent, border.Color); }
+    });
+
+    // ---- a quiet button reads as a button: a one pixel outline in its label's colour in every set (sgc-shared#176) ----
+
+    [Theory]
+    [InlineData(BrandMode.Light)]
+    [InlineData(BrandMode.Dark)]
+    [InlineData(BrandMode.HighContrast)]
+    public void AQuietButtonHasAOneLineOutlineInItsLabelColourAndWindowsTextColourInHighContrast(BrandMode mode) => Sta.Run(() =>
+    {
+        Button button = new() { Content = "Delete logs..." };
+        button.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Button.Quiet");
+        Border host = Host(mode, 300, button);
+        Assert.Equal(1, button.BorderThickness.Left);
+        SolidColorBrush edge = Assert.IsType<SolidColorBrush>(button.BorderBrush);
+        SolidColorBrush label = Assert.IsType<SolidColorBrush>(button.Foreground);
+        Assert.Same(host.FindResource("Brand.QuietEdge"), button.BorderBrush);
+        Assert.NotEqual(Colors.Transparent, edge.Color);
+        if (mode == BrandMode.HighContrast) { Assert.Equal(SystemColors.WindowTextColor, edge.Color); }
+        else
+        {
+            Assert.Equal(label.Color, edge.Color);   // the outline is the label's colour
+            foreach (string surface in (string[])["Window", "Card", "Well"])
+            {
+                Color on = ((SolidColorBrush)host.FindResource("Brand." + surface)).Color;
+                Assert.True(BrandContrast.Ratio(edge.Color, on) >= BrandContrast.Shape, $"{mode}: the outline {edge.Color} on {surface} {on}");
+            }
+        }
+    });
+
+    [Fact]
+    public void AQuietButtonThatIsOffDrawsNoBrightOutline() => Sta.Run(() =>
+    {
+        Button button = new() { Content = "Delete logs...", IsEnabled = false };
+        button.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Button.Quiet");
+        Border host = Host(BrandMode.Light, 300, button);
+        Assert.Same(host.FindResource("Brand.RingDisabled"), button.BorderBrush);
+        Assert.Equal(Colors.Transparent, ((SolidColorBrush)button.BorderBrush).Color);
+    });
+
+    /// <summary>Sets a state WPF only lets the input system set (the pointer over a button, the keyboard on it), as the input system does.</summary>
+    private static void SetReadOnly(UIElement element, string keyField, bool value)
+    {
+        System.Reflection.FieldInfo field = typeof(UIElement).GetField(keyField, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)
+            ?? throw new InvalidOperationException(keyField + " is not on UIElement in this version of WPF");
+        element.SetValue((DependencyPropertyKey)field.GetValue(null)!, value);
+    }
+
+    // ---- a link on the dark band is full strength, and shows when it is reached (sgc-shared#176) ----
+
+    [Theory]
+    [InlineData(BrandMode.Light)]
+    [InlineData(BrandMode.Dark)]
+    [InlineData(BrandMode.HighContrast)]
+    public void AHeaderLinkIsAtFullTextStrengthAndUnderlinedOnlyWhileItIsReached(BrandMode mode) => Sta.Run(() =>
+    {
+        Button link = new() { Content = "Settings" };
+        link.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Button.Header");
+        Border host = Host(mode, 300, link);
+        Assert.Same(host.FindResource("Brand.HeaderText"), link.Foreground);
+        TextBlock words = Assert.IsType<TextBlock>(Find<TextBlock>(link));
+        Assert.False(LinkCue.GetIsUnderlined(link));
+        Assert.Empty(words.TextDecorations);
+
+        // the pointer over it: the link is reached, and its words are underlined
+        SetReadOnly(link, "IsMouseOverPropertyKey", true);
+        host.UpdateLayout();
+        Assert.True(LinkCue.GetIsUnderlined(link));
+        Assert.Single(words.TextDecorations);
+        Assert.Equal(TextDecorationLocation.Underline, words.TextDecorations[0].Location);
+
+        SetReadOnly(link, "IsMouseOverPropertyKey", false);
+        host.UpdateLayout();
+        Assert.False(LinkCue.GetIsUnderlined(link));
+        Assert.Empty(words.TextDecorations);
+
+        // off: no cue, whatever reaches it
+        link.IsEnabled = false;
+        host.UpdateLayout();
+        Assert.False(LinkCue.GetIsUnderlined(link));
+        Assert.Empty(words.TextDecorations);
+    });
+
+    [Fact]
+    public void AHeaderLinkIsUnderlinedWhileItHasTheKeyboardAndAnyOtherButtonIsNever() => Sta.Run(() =>
+    {
+        Button link = new() { Content = "About" };
+        link.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Button.Header");
+        Button quiet = new() { Content = "Quiet" };
+        quiet.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Button.Quiet");
+        Border host = Host(BrandMode.Light, 300, link, quiet);
+        SetReadOnly(link, "IsKeyboardFocusedPropertyKey", true);   // what the keyboard on it sets
+        host.UpdateLayout();
+        Assert.True(LinkCue.GetIsUnderlined(link));
+        Assert.Single(Assert.IsType<TextBlock>(Find<TextBlock>(link)).TextDecorations);
+
+        SetReadOnly(quiet, "IsMouseOverPropertyKey", true);
+        host.UpdateLayout();
+        Assert.False(LinkCue.GetIsUnderlined(quiet));
+        Assert.Empty(Assert.IsType<TextBlock>(Find<TextBlock>(quiet)).TextDecorations);
     });
 
     [Theory]
@@ -122,7 +219,7 @@ public sealed class BrandPolishTests
         Assert.NotEqual(Colors.Transparent, edge.Color);
         if (mode == BrandMode.HighContrast) { Assert.Equal(SystemColors.WindowTextColor, edge.Color); }   // Windows' colour, not the design's red
         else { Assert.True(BrandContrast.Ratio(edge.Color, window.Color) >= BrandContrast.Shape, $"{mode}: the outline {edge.Color} on the window {window.Color}"); }
-        // a quiet button that is not a removal one keeps no outline in light and dark, so the outline is what sets removal apart
+        // a quiet button that is not a removal one has an outline in its own colour (the accent) in light and dark, so a removal is told apart by its colour and its second line
         Button quiet = new() { Content = "Quiet" };
         quiet.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Button.Quiet");
         _ = Host(mode, 300, quiet);

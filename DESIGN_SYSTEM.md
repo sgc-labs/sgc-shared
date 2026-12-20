@@ -65,8 +65,9 @@ All colour comes from tokens (`Brand.<Name>`), referenced as `DynamicResource`. 
 | `Focus` | #1B66C9 | #79B6FF | Highlight | 2 px keyboard ring |
 | `Border` | #D9DFE6 | #2D333B | WindowText | card edges, dividers (decoration only) |
 | `BorderDisabled` | #D9DFE6 | #2D333B | GrayText | the edge of a button or box that is off |
-| `Ring` | clear | clear | WindowText | the edge of a quiet button and of Learn more, so they have one in high contrast |
-| `RingDisabled` | clear | clear | GrayText | the edge of a quiet button that is off |
+| `Ring` | clear | clear | WindowText | the edge of Learn more, so it has one in high contrast |
+| `QuietEdge` | #165CB8 | #6AADF5 | WindowText | the 1 px outline of a quiet button, in its label's colour, so it reads as a button and not as plain text |
+| `RingDisabled` | clear | clear | GrayText | the edge of a quiet button or of Learn more that is off |
 | `BorderControl` | #7A8594 | #7C8591 | WindowText | edges of controls a person uses |
 | `Pressed` | #D9DFE6 | #2D333B | Window | a secondary or quiet button while it is pressed (high contrast shows the press by its ring) |
 
@@ -137,7 +138,7 @@ Every top-level window of every app is one of three kinds. Nothing else.
 
 ## 6. Controls
 
-Only the family's controls, from `Sgc.Shell`: window, band, banner (About), status hero, stat tile (a row of them shares row heights, so the figures stand level), card, notice, state mark, primary/secondary/quiet/quiet-danger/header buttons, the edged header button (something to press on the dark band, such as a newer version under the version in About), switch (a setting in a window, which takes effect at once; never a bare check box there), tick box and link button (setup's Options only, §10: what is ticked takes effect when the person presses Install), number box, progress bar, disclosure ("Learn more"), info glyph, scroll area (`Brand.Style.ScrollViewer`: a thin thumb on `BorderControl` over a thin track in `Well` with a `Border` edge, so how much there is and where the person is stays visible at large text; no arrow buttons), footer bar and its button row, divider, menu, tooltip. An app that needs a control the family lacks adds it to `Sgc.Shell` with tests and gallery pictures first; it never styles one inside an app.
+Only the family's controls, from `Sgc.Shell`: window, band, banner (About), status hero, stat tile (a row of them shares row heights, so the figures stand level), card, notice, state mark, primary/secondary/quiet/quiet-danger/header buttons (a quiet button has a 1 px outline in its label's colour, `Brand.QuietEdge`; a header link is at full text strength and is underlined while the pointer is on it, the keyboard is on it or it is pressed, `LinkCue`), the edged header button (something to press on the dark band, such as a newer version under the version in About), switch (a setting in a window, which takes effect at once; never a bare check box there), tick box and link button (setup's Options only, §10: what is ticked takes effect when the person presses Install), number box, progress bar, disclosure ("Learn more"), info glyph, scroll area (`Brand.Style.ScrollViewer`: a thin thumb on `BorderControl` over a thin track in `Well` with a `Border` edge, so how much there is and where the person is stays visible at large text; no arrow buttons), footer bar and its button row, divider, menu, tooltip. An app that needs a control the family lacks adds it to `Sgc.Shell` with tests and gallery pictures first; it never styles one inside an app.
 
 A control that cannot be used is drawn in the disabled colours and never keeps the accent: a switch or tick box that is on and greyed out is filled with `TextDisabled`.
 

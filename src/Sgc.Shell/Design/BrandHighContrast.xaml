@@ -41,6 +41,7 @@
     <SolidColorBrush x:Key="Brand.OnAccent" Color="{DynamicResource {x:Static SystemColors.HighlightTextColorKey}}" />
     <SolidColorBrush x:Key="Brand.Focus" Color="{DynamicResource {x:Static SystemColors.HighlightColorKey}}" />
     <SolidColorBrush x:Key="Brand.FocusOnHeader" Color="{DynamicResource {x:Static SystemColors.HighlightColorKey}}" />
+    <SolidColorBrush x:Key="Brand.QuietEdge" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />   <!-- the outline of a quiet button: Windows' text colour -->
     <SolidColorBrush x:Key="Brand.Ring" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
     <SolidColorBrush x:Key="Brand.RingDisabled" Color="{DynamicResource {x:Static SystemColors.GrayTextColorKey}}" />   <!-- a control that is off: Windows' disabled colour, its edge as its text -->
     <!-- the window's own edge, and the second line inside a removal button's edge: shapes for high contrast, where colour is gone; nothing in light and dark -->

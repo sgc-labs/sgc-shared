@@ -124,6 +124,7 @@ public sealed partial class BrandTokenTests
         ["Paused"] = ["Window", "Card"],                 // the hero's shapes, and its ring while checking (on the card's edge, over the window)
         ["Warning"] = ["Window", "Card"],
         ["Problem"] = ["Window", "Card"],
+        ["QuietEdge"] = ["Window", "Card", "Well"],      // the outline of a quiet button
     };
 
     [Fact]
@@ -275,7 +276,7 @@ public sealed partial class BrandTokenTests
         // the dark band's buttons go off too, and there the quiet colour they are told from is its own
         double band = BrandContrast.Ratio(Of("TextDisabled"), Of("Header"));
         Assert.True(band >= least, $"{mode}: Brand.TextDisabled on Brand.Header: {band:0.00}");
-        Assert.True(BrandContrast.Ratio(Of("HeaderMuted"), Of("Header")) > band + 1, $"{mode}: off text is as strong as a link on Brand.Header");
+        Assert.True(BrandContrast.Ratio(Of("HeaderText"), Of("Header")) > band + 1, $"{mode}: off text is as strong as a link on Brand.Header");
     });
 
     [Fact]
