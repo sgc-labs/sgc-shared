@@ -84,7 +84,7 @@ public enum SupportStep
     /// <summary>"Removing the proxy's folder".</summary>
     RemoveFolder,
 
-    /// <summary>"Checking this is your proxy".</summary>
+    /// <summary>"Checking that this sharing is yours".</summary>
     CheckProxy,
 
     /// <summary>"Waiting for the proxy to be ready".</summary>
@@ -280,7 +280,7 @@ public static class SupportVocabulary
         ["Removing its record of what happens"] = SupportStep.RemoveEventSource,
         ["Removing its speed limit"] = SupportStep.RemoveSpeedLimit,
         ["Removing its files"] = SupportStep.RemoveFolder,
-        ["Checking this is your {app}"] = SupportStep.CheckProxy,
+        ["Checking that this sharing is yours"] = SupportStep.CheckProxy,
         ["Waiting for {app} to be ready"] = SupportStep.WaitReady,
         ["Saving your settings"] = SupportStep.SaveSettings,
         ["Setting how fast it can send"] = SupportStep.SetSpeedLimit,
