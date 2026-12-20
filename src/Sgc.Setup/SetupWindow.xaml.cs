@@ -168,7 +168,8 @@ public sealed partial class SetupWindow : Window
         AHero.Headline = screen.Page.Headline;
         AHero.Line = screen.ShowsProgress ? string.Empty : screen.Page.Line;   // while a job runs its line is the step under the bar
         AHero.Status = screen.Status;
-        AFacts.ItemTemplate = (DataTemplate)FindResource(screen.Step == SetupStep.Done ? "ADoneFact" : "AFact");
+        // after a job, its facts (where the app is, the error number) are quieter than the statement's line, as a note is; before one, an install's consent facts are read
+        AFacts.ItemTemplate = (DataTemplate)FindResource(screen.Step is SetupStep.Done or SetupStep.Failed ? "ADoneFact" : "AFact");
         AFacts.ItemsSource = screen.Page.Facts;
         AHero.More = screen.Page.Facts;
         ASaid.Visibility = screen.Page.Facts.Count > 0 ? Visibility.Visible : Visibility.Collapsed;

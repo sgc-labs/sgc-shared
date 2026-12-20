@@ -340,6 +340,31 @@ public sealed class SetupWindowTests
     public void ASpokenNameLeavesOutOnlyATrailingEllipsis(string label, string spoken) => Assert.Equal(spoken, SetupWindow.SpokenName(label));
 
     [Theory]
+    [InlineData(SetupJob.Install, false, 1603)]
+    [InlineData(SetupJob.Remove, false, 1603)]
+    [InlineData(SetupJob.Update, true, 1603)]   // stopped part way: its own page, with the error among its facts
+    [InlineData(SetupJob.Install, false, SetupFlow.PermissionBlocked)]   // Windows did not give the permission
+    public void AFailedJobsErrorIsQuieterThanItsLineAsAFinishedJobsFactsAre(SetupJob job, bool begun, int code) => Sta.Run(() =>
+    {
+        // the error number among the page's facts, as an app's pages have it (the sample keeps it behind Learn more)
+        static IReadOnlyDictionary<SetupJob, SetupPage> WithError(IReadOnlyDictionary<SetupJob, SetupPage> pages) =>
+            pages.ToDictionary(page => page.Key, page => page.Value with { Facts = ["Windows stopped it (error {code})."] });
+        SetupWords words = Words with { Failed = WithError(Words.Failed), FailedMidJob = WithError(Words.FailedMidJob), Blocked = WithError(Words.Blocked) };
+        SetupWindow failed = new(Facts);
+        failed.Present(SetupScreens.For(SetupStep.Failed, job, SetupRefusal.None, words, code, begun: begun, programThere: true));
+        Looks.ShowOutOfSight(failed);
+        Looks.Settle(failed);
+        try
+        {
+            TextBlock[] facts = [.. Tree.Descendants<TextBlock>(failed.AFacts)];
+            Assert.NotEmpty(facts);   // the error number
+            Assert.Contains(facts, f => f.Text.Contains(code.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal));
+            Assert.All(facts, f => Assert.Same(failed.FindResource("Brand.Style.Text.Secondary"), f.Style));   // not darker than the line above it
+        }
+        finally { failed.MayClose = true; failed.Close(); }
+    });
+
+    [Theory]
     [InlineData(SetupJob.Install)]
     [InlineData(SetupJob.Update)]
     [InlineData(SetupJob.Repair)]
