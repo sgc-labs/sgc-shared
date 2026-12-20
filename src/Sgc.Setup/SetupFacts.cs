@@ -137,6 +137,24 @@ public sealed record SetupWords
     /// <summary>The button on a page that says a job failed or was stopped, which runs the job again.</summary>
     public string TryAgainButton { get; init; } = "Try again";
 
+    /// <summary>
+    /// What <c>/?</c>, <c>/h</c> or <c>/help</c> shows, in Windows' own message box titled with the app's name: the options the setup takes from a command line.
+    /// Each is one Burn reads itself (WiX v7, src/burn/engine/core.cpp, <c>ParseCommandLine</c>); with none, Burn asks for an install, which finds a repair when the
+    /// same version is installed (<see cref="SetupFlow.JobFor"/>), and the Repair page offers Remove beside it.
+    /// </summary>
+    public string Switches { get; init; } = SharedSwitches;
+
+    /// <summary>The family's words for <see cref="Switches"/>.</summary>
+    public const string SharedSwitches =
+        "You can start this setup with these options:\n\n"
+        + "/repair: repairs the app\n"
+        + "/uninstall: removes the app\n"
+        + "/passive: shows progress, with no questions\n"
+        + "/quiet: shows nothing\n"
+        + "/log file: writes what the setup does to that file\n"
+        + "/layout folder: copies the setup's files into that folder\n\n"
+        + "With none, the setup installs or updates the app, or repairs it if this version is installed.";
+
     /// <summary>The removal button beside Repair, with its ellipsis: it asks first (the Remove page).</summary>
     public required string RemoveButton { get; init; }
 
@@ -197,6 +215,11 @@ public sealed record SetupFacts(string AppName, Func<FrameworkElement> Mark, Set
     /// <summary>The name the app keeps window places under (<c>Sgc.Shell.Placement.Use</c>), or null. After a successful removal the setup deletes that file for the person
     /// who ran it (<see cref="Sgc.Core.WindowPlacesFile"/>), but not when a newer version's setup removes the old one, so places survive an update.</summary>
     public string? WindowPlacesApp { get; init; }
+
+    /// <summary>The name of the app's one-copy lock (<c>Sgc.Shell.SingleInstance</c>), or null. Before the app's package runs, the setup asks the app's copy in this session to
+    /// close, as Close in its tray menu does, so its tray icon goes with it, and ends it only if it is still open after a short wait (<see cref="Sgc.Core.AppCloseSignal"/>).
+    /// With null, open copies are ended at once.</summary>
+    public string? OneCopyName { get; init; }
 
     /// <summary>What the person may turn off or add before a first install, under one "Options" link; null for an app with nothing of the kind.</summary>
     public SetupOptions? Options { get; init; }

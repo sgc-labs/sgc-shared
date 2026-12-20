@@ -15,30 +15,43 @@ namespace Sgc.Shell;
 /// <summary>
 /// One copy of an app at a time. The first copy holds a named lock and listens for a "show yourself" signal; a second copy
 /// sends the signal and gets no lock, so it can exit. If another account made the lock's name first, the app runs without the
-/// lock (a second copy then simply runs) instead of failing. Names are session-local.
+/// lock (a second copy then simply runs) instead of failing. Names are session-local. The first copy may also listen for its
+/// setup's request to close (<see cref="Sgc.Core.AppCloseSignal"/>), which it answers as Close in its tray menu does.
 /// </summary>
 public sealed class SingleInstance : IDisposable
 {
     private readonly Mutex? _lock;
     private readonly EventWaitHandle? _show;
     private readonly RegisteredWaitHandle? _wait;
+    private readonly EventWaitHandle? _close;
+    private readonly RegisteredWaitHandle? _closeWait;
 
     private readonly string? _name;
     private int _disposed;
 
-    private SingleInstance(Mutex? held, EventWaitHandle? show, RegisteredWaitHandle? wait, string? name)
+    private SingleInstance(Mutex? held, EventWaitHandle? show, RegisteredWaitHandle? wait, EventWaitHandle? close, RegisteredWaitHandle? closeWait, string? name)
     {
-        (_lock, _show, _wait, _name) = (held, show, wait, name);
+        (_lock, _show, _wait, _close, _closeWait, _name) = (held, show, wait, close, closeWait, name);
     }
 
     /// <summary>
     /// Takes the lock for <paramref name="name"/> (letters and digits), or asks the copy holding it to show itself and returns null.
     /// <paramref name="onShowRequested"/> runs on a pool thread; marshal to the UI thread.
     /// </summary>
-    public static SingleInstance? TryAcquire(string name, Action onShowRequested) => TryAcquire(name, onShowRequested, locked: null);
+    public static SingleInstance? TryAcquire(string name, Action onShowRequested) => TryAcquire(name, onShowRequested, onCloseRequested: null, locked: null);
+
+    /// <summary>
+    /// The same, and the copy that takes the lock also listens for its setup's request to close (<see cref="Sgc.Core.AppCloseSignal"/>):
+    /// <paramref name="onCloseRequested"/> runs on a pool thread; marshal to the UI thread and close as Close in the tray menu does.
+    /// </summary>
+    public static SingleInstance? TryAcquire(string name, Action onShowRequested, Action onCloseRequested)
+    {
+        ArgumentNullException.ThrowIfNull(onCloseRequested);
+        return TryAcquire(name, onShowRequested, onCloseRequested, locked: null);
+    }
 
     /// <summary>The same, with a test's look at the moment the lock is taken and the copy is not yet listening.</summary>
-    internal static SingleInstance? TryAcquire(string name, Action onShowRequested, Action? locked)
+    internal static SingleInstance? TryAcquire(string name, Action onShowRequested, Action? onCloseRequested, Action? locked)
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
         ArgumentNullException.ThrowIfNull(onShowRequested);
@@ -65,8 +78,30 @@ public sealed class SingleInstance : IDisposable
         }
         locked?.Invoke();
         RegisteredWaitHandle? wait = show is null ? null : ThreadPool.RegisterWaitForSingleObject(show, (_, _) => onShowRequested(), null, Timeout.Infinite, executeOnlyOnce: false);
+        (EventWaitHandle? close, RegisteredWaitHandle? closeWait) = onCloseRequested is null ? (null, null) : ListenForClose(name, onCloseRequested);
         if (held is not null) { lock (s_heldHere) { _ = s_heldHere.Add(lockName); } }
-        return new SingleInstance(held, show, wait, held is null ? null : lockName);
+        return new SingleInstance(held, show, wait, close, closeWait, held is null ? null : lockName);
+    }
+
+    /// <summary>
+    /// Makes (or opens) the close signal and listens on it. Made only by the copy that holds the lock, after it took it, so a second copy never answers it.
+    /// A request left from before this copy listened is cleared first: only one sent while it runs closes it. If the signal cannot be made or opened
+    /// (another account made the name first), the app runs without it and its setup ends it instead.
+    /// </summary>
+    private static (EventWaitHandle?, RegisteredWaitHandle?) ListenForClose(string name, Action onCloseRequested)
+    {
+        EventWaitHandle? close = null;
+        try
+        {
+            close = new EventWaitHandle(false, EventResetMode.AutoReset, Sgc.Core.AppCloseSignal.EventName(name));
+            _ = close.Reset();
+            return (close, ThreadPool.RegisterWaitForSingleObject(close, (_, _) => onCloseRequested(), null, Timeout.Infinite, executeOnlyOnce: false));
+        }
+        catch (Exception e) when (e is UnauthorizedAccessException or WaitHandleCannotBeOpenedException)
+        {
+            close?.Dispose();
+            return (null, null);
+        }
     }
 
     private static readonly HashSet<string> s_heldHere = new(StringComparer.OrdinalIgnoreCase);   // the locks this program holds (Windows' names are not case sensitive)
@@ -93,6 +128,8 @@ public sealed class SingleInstance : IDisposable
         if (Interlocked.Exchange(ref _disposed, 1) != 0) { return; }   // once: the lock cannot be released after its handle is closed
         _ = _wait?.Unregister(null);
         _show?.Dispose();
+        _ = _closeWait?.Unregister(null);
+        _close?.Dispose();
         if (_lock is not null)
         {
             try { _lock.ReleaseMutex(); }

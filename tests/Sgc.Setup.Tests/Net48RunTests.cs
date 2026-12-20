@@ -150,6 +150,29 @@ public sealed class Net48RunTests
         Assert.Equal(burnSaw, output.Trim());
     }
 
+    // what /? shows, as the runner writes it: the title, then the text with each line break as |
+    private const string Told = "Sample App: You can start this setup with these options:||/repair: repairs the app|/uninstall: removes the app|/passive: shows progress, with no questions|/quiet: shows nothing|/log file: writes what the setup does to that file|/layout folder: copies the setup's files into that folder||With none, the setup installs or updates the app, or repairs it if this version is installed.\"";
+
+    /// <summary>
+    /// <c>/?</c> (Burn's Help) shows the options the setup takes in Windows' own message box, titled with the app's name, and ends with 0: nothing is looked at,
+    /// planned or changed, and the window is never begun. A quiet run shows nothing. Copying the setup's files (<c>/layout</c>) never shows the window, not even
+    /// while Burn looks at the PC: its screens are about installing. The window is still made, since Burn applies only with one.
+    /// </summary>
+    [Theory]
+    [InlineData("Help Full new --shown", "quit 0 plan none apply none notices 1 never-shown told \"" + Told)]
+    [InlineData("Help Passive installed --shown", "quit 0 plan none apply none notices 1 never-shown told \"" + Told)]
+    [InlineData("Help None new --shown", "quit 0 plan none apply none notices 0 never-shown")]
+    [InlineData("Help Full new --shown --release absent", "quit 0 plan none apply none notices 1 no-window never-shown told \"" + Told)]
+    [InlineData("Layout Full new --shown", "quit 0 plan Layout apply handle notices 0 never-shown")]
+    [InlineData("Layout Passive new --shown", "quit 0 plan Layout apply handle notices 0 never-shown")]
+    [InlineData("Install Full new --press --fault done --shown", "quit 0 plan Install apply handle notices 0 shown")]
+    public async Task HelpShowsTheOptionsAndALayoutNeverShowsTheWindow(string how, string burnSaw)
+    {
+        (int code, string output, string errors) = await Run(TimeSpan.FromMinutes(2), ["--setup", .. how.Split(' ')]);
+        Assert.True(code == 0, $"the setup did not quit ({code}): {output}{errors}");
+        Assert.Equal(burnSaw, output.Trim());
+    }
+
     /// <summary>
     /// The person says no to Windows' permission prompt (Burn ends the job with ERROR_INSTALL_USEREXIT, exit code 1602). Someone is there to read the outcome,
     /// so even a passive run, which closes itself only when its job is done, shows its cancelled screen and waits for Close: an app that starts its own

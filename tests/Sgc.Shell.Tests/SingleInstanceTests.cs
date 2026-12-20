@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 SGC Labs contributors
+using Sgc.Core;
 using Sgc.Shell;
 
 namespace Sgc.Shell.Tests;
 
-/// <summary>One copy at a time, and a second copy waking the first one's window.</summary>
+/// <summary>One copy at a time, a second copy waking the first one's window, and the app's setup asking the first copy to close.</summary>
 public sealed class SingleInstanceTests
 {
     private static readonly TimeSpan Late = TimeSpan.FromSeconds(45);   // a wait that succeeds returns at once; this is only how long a loaded build machine may take before it counts as stuck
@@ -42,7 +43,7 @@ public sealed class SingleInstanceTests
         string name = Name();
         using ManualResetEventSlim woken = new();
         bool secondGotNone = false;
-        using SingleInstance? first = SingleInstance.TryAcquire(name, woken.Set, () =>
+        using SingleInstance? first = SingleInstance.TryAcquire(name, woken.Set, onCloseRequested: null, locked: () =>
         {
             // the lock is taken and the first copy is not listening yet: the second copy comes now, on a thread of its own
             Thread second = new(() => secondGotNone = SingleInstance.TryAcquire(name, () => { }) is null);
@@ -99,5 +100,66 @@ public sealed class SingleInstanceTests
     {
         Assert.Throws<ArgumentException>(() => SingleInstance.TryAcquire("", () => { }));
         Assert.Throws<ArgumentNullException>(() => SingleInstance.TryAcquire("x", null!));
+        Assert.Throws<ArgumentNullException>(() => SingleInstance.TryAcquire("x", () => { }, null!));
+    }
+
+    [Fact]
+    public void TheCopyHoldingTheLockClosesWhenItsSetupAsksAndTheRequestIsClearedOnceWithdrawn()
+    {
+        string name = Name();
+        using ManualResetEventSlim closed = new();
+        using ManualResetEventSlim shown = new();
+        using SingleInstance? first = SingleInstance.TryAcquire(name, shown.Set, closed.Set);
+        Assert.NotNull(first);
+        IDisposable? sent = new AppCloseSignal(name).Send();
+        Assert.NotNull(sent);
+        Assert.True(closed.Wait(Late), "the copy was asked to close");
+        Assert.False(shown.IsSet);   // a close request is not a show request
+        sent.Dispose();
+        using EventWaitHandle signal = EventWaitHandle.OpenExisting(AppCloseSignal.EventName(name));
+        Assert.False(signal.WaitOne(0));   // nothing is left for a copy that starts later
+    }
+
+    [Fact]
+    public void NoRequestIsSentWhereNoCopyListensForIt()
+    {
+        string name = Name();
+        Assert.Null(new AppCloseSignal(name).Send());   // no copy at all
+        using (SingleInstance? deaf = SingleInstance.TryAcquire(name, () => { }))
+        {
+            Assert.NotNull(deaf);
+            Assert.Null(new AppCloseSignal(name).Send());   // a copy that does not listen for it
+        }
+        SingleInstance? first = SingleInstance.TryAcquire(name, () => { }, () => { });
+        Assert.NotNull(first);
+        first.Dispose();
+        Assert.Null(new AppCloseSignal(name).Send());   // a copy that has ended
+        Assert.Null(new AppCloseSignal(string.Empty).Send());
+    }
+
+    [Fact]
+    public void ASecondCopyNeverListensSoOnlyTheFirstAnswers()
+    {
+        string name = Name();
+        using ManualResetEventSlim closed = new();
+        using SingleInstance? first = SingleInstance.TryAcquire(name, () => { });   // the first copy does not listen for it
+        Assert.NotNull(first);
+        Assert.Null(SingleInstance.TryAcquire(name, () => { }, closed.Set));   // the second copy: no lock, and no signal made
+        Assert.Null(new AppCloseSignal(name).Send());
+        Assert.False(closed.IsSet);
+    }
+
+    [Fact]
+    public void ARequestLeftFromBeforeTheCopyListenedDoesNotCloseItButANewOneDoes()
+    {
+        string name = Name();
+        using ManualResetEventSlim closed = new();
+        using EventWaitHandle left = new(true, EventResetMode.AutoReset, AppCloseSignal.EventName(name));   // made and set before the copy starts
+        using SingleInstance? first = SingleInstance.TryAcquire(name, () => { }, closed.Set);
+        Assert.NotNull(first);
+        Assert.False(closed.Wait(TimeSpan.FromSeconds(1)));   // the old request was cleared, not answered
+        using IDisposable? sent = new AppCloseSignal(name).Send();
+        Assert.NotNull(sent);
+        Assert.True(closed.Wait(Late), "a request sent while it runs closes it");
     }
 }

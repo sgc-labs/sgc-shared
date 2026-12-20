@@ -67,6 +67,7 @@ public sealed class SetupApplication : BootstrapperApplication
         SetupScreens.CheckMidJobWords(facts.Words);   // a missing page would otherwise fail later, on the window's thread, and leave the progress page on show
         facts.Options?.Check();
         _facts = facts;
+        EndApp = path => EnderFor(facts, new Sgc.Core.WindowsProcessTable()).EndRunning(path, TimeSpan.FromSeconds(10));
     }
 
     /// <summary>For the tests (tests/Sgc.Setup.Net48Run): the setup with a stand-in for Burn's engine and command line, run in this process.</summary>
@@ -80,6 +81,9 @@ public sealed class SetupApplication : BootstrapperApplication
 
     /// <summary>How a person is told the window could not open: Windows' own message box, which needs nothing of WPF, since WPF may be what failed. For the tests, a stand-in.</summary>
     internal Action<string, string> Notice { get; set; } = (text, title) => _ = NativeMethods.MessageBoxW(IntPtr.Zero, text, title, NativeMethods.MessageBoxOkError);
+
+    /// <summary>How a person is told something that is no fault (the options <c>/?</c> asks for): Windows' own message box, with the information mark. For the tests, a stand-in.</summary>
+    internal Action<string, string> Tell { get; set; } = (text, title) => _ = NativeMethods.MessageBoxW(IntPtr.Zero, text, title, NativeMethods.MessageBoxOkInformation);
 
     /// <summary>
     /// The PC's .NET Framework <c>Release</c> value, or null when there is none (<see cref="FrameworkCheck.ReadRelease"/>). For the tests, a stand-in, so a PC without
@@ -107,9 +111,14 @@ public sealed class SetupApplication : BootstrapperApplication
 
     /// <summary>
     /// Ends every running copy of the program at the given path that this process may end, and says how many it ended (<see cref="Sgc.Core.InstalledAppEnder"/>,
-    /// at most 10 seconds in all). For the tests, a stand-in.
+    /// at most 10 seconds in all). The copy in this session is asked to close first when the app names its one-copy lock (<see cref="SetupFacts.OneCopyName"/>).
+    /// For the tests, a stand-in.
     /// </summary>
-    internal Func<string, int> EndApp { get; set; } = path => new Sgc.Core.InstalledAppEnder(new Sgc.Core.WindowsProcessTable()).EndRunning(path, TimeSpan.FromSeconds(10));
+    internal Func<string, int> EndApp { get; set; }
+
+    /// <summary>The family's ender for <paramref name="facts"/>' app: it asks the app's copy in this session to close first when the app names its one-copy lock.</summary>
+    internal static Sgc.Core.InstalledAppEnder EnderFor(SetupFacts facts, Sgc.Core.IProcessTable processes) =>
+        new(processes, closeSignal: facts.OneCopyName is { Length: > 0 } name ? new Sgc.Core.AppCloseSignal(name) : null);
 
     /// <summary>The person's <see cref="SetupChoice"/> as it stands, or null when Windows will not say (<see cref="PersonChoice.Read(SetupChoice)"/>). For the tests, a stand-in.</summary>
     internal Func<SetupChoice, bool?> ReadChoice { get; set; } = PersonChoice.Read;
@@ -155,6 +164,16 @@ public sealed class SetupApplication : BootstrapperApplication
             _passive = display == Display.Passive;
             _ourVersion = engine.GetVariableVersion("WixBundleVersion");
             Log($"display {display}, action {_command?.Action}, version {_ourVersion}");
+            if (_command?.Action == LaunchAction.Help)
+            {
+                // /?, /h or /help: the options, in Windows' own message box, and nothing else; no window is begun and nothing is looked at or changed
+                _exit = 0;
+                if (!_quiet) { Tell(_facts.Words.Switches, _facts.AppName); }
+                return;   // the run quits with 0 (finally)
+            }
+            // copying the setup's files (layout; cache, which only another program asks for): the window's screens are about installing, so it is never shown.
+            // It is still made, since Burn applies only with a window (WindowThread)
+            _noScreens = _command?.Action is LaunchAction.Layout or LaunchAction.Cache;
             // before the window's thread is begun: the window is built for .NET Framework 4.8, so without it the window is not begun. A removal
             // goes on without it, as it does when its window fails (SetupFlow.GoesOnWithoutTheWindow), so the app can always be taken off. Anything else stops,
             // changing nothing: a quiet or passive run asks nothing, so nothing can hold it open, and only a run with the window says what is missing
@@ -253,7 +272,7 @@ public sealed class SetupApplication : BootstrapperApplication
                 _handle = new WindowInteropHelper(window).EnsureHandle();   // Burn applies only with a window, shown or not
                 _window = window;
                 BeforeShow?.Invoke(window);
-                if (!_quiet) { window.Show(); }
+                if (!_quiet && !_noScreens) { window.Show(); }
             }
             catch (Exception e) when (e is not OutOfMemoryException)
             {
@@ -390,20 +409,20 @@ public sealed class SetupApplication : BootstrapperApplication
         if (status < 0) { Finish(status, false); return; }   // Finish keeps a cancel that came first
         if (requested is LaunchAction.Help or LaunchAction.Unknown)
         {
+            // Help ended in Run; Burn gives no Unknown (with no action asked, it asks for an install), but should one come, nothing is done
             lock (_gate) { if (_exit == Undecided) { _exit = 0; } }
             CloseWindow();
             return;
         }
         if (requested is LaunchAction.Layout or LaunchAction.Cache)
         {
-            // copying the setup's files for later: the window's screens are about installing, so none is shown; Burn's own code ends the run
+            // copying the setup's files for later: the window was never shown (Run); Burn's own code ends the run
             lock (_gate)
             {
                 if (_over.Task.IsCompleted || _exit != Undecided) { return; }
-                _noScreens = true;
                 _started = true;
             }
-            OnWindow(w => { w.MayClose = true; w.Hide(); });
+            OnWindow(w => w.MayClose = true);
             TryLog($"{requested}: no screens, Burn's code ends the run");
             engine.Plan(requested, BundleScope.Default);
             return;
@@ -686,8 +705,9 @@ public sealed class SetupApplication : BootstrapperApplication
     /// Ends the app's open copies before its package runs, for every job, by exact path (<see cref="Sgc.Core.InstalledAppEnder"/>). In a major upgrade, RemoveExistingProducts
     /// after InstallInitialize removes the earlier release before any deferred step of the new MSI (such as util:CloseApplication's ending step), so only something
     /// that runs before the package can close the app in time. It ends every copy this process may end: all of them in a quiet run as the system, else the person's own;
-    /// another account's copy is left to the app's MSI. Windows are not asked to close first, since the copy is ended anyway (a WPF app that does not cancel <c>SessionEnding</c>
-    /// shuts down on WM_QUERYENDSESSION with ENDSESSION_CLOSEAPP, which the MSI relies on: dotnet/wpf, <c>Application.WmQueryEndSession</c>). No error in this step fails the job.
+    /// another account's copy is left to the app's MSI. The copy in this session is first asked to close through the app's own close signal (<see cref="SetupFacts.OneCopyName"/>),
+    /// as Close in its tray menu does, so its tray icon goes too, and is ended only if still open after a short wait; Windows' WM_CLOSE would only hide a family app's window
+    /// to the tray. No error in this step fails the job.
     /// </summary>
     private void CloseTheApp()
     {
@@ -961,6 +981,7 @@ public sealed class SetupApplication : BootstrapperApplication
     private static class NativeMethods
     {
         internal const uint MessageBoxOkError = 0x00000010;   // MB_OK | MB_ICONERROR (Microsoft Learn, "MessageBoxW function")
+        internal const uint MessageBoxOkInformation = 0x00000040;   // MB_OK | MB_ICONINFORMATION (the same page)
         internal const uint MessageBoxYesNoWarningNoFirst = 0x00000134;   // MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2: No is the default, the safe choice (the same page)
         internal const int IdYes = 6;   // IDYES, what MessageBoxW returns for Yes (the same page)
         internal const uint WsPopup = 0x80000000;   // WS_POPUP, without WS_VISIBLE: never shown (Microsoft Learn, "Window Styles")

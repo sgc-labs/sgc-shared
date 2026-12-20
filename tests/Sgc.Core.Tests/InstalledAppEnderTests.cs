@@ -7,27 +7,35 @@ namespace Sgc.Core.Tests;
 
 /// <summary>
 /// Ending the installed app a silent removal finds open: only the process whose full image path is exactly the app's file, read from the
-/// handle that ends it, in bounded time, never failing the removal. The real process table is tried on a harmless program of this PC's own.
+/// handle that ends it, in bounded time, never failing the removal. The copy in this session is asked to close first, given the app's close signal.
+/// The real process table is tried on a harmless program of this PC's own.
 /// </summary>
 public sealed class InstalledAppEnderTests
 {
     private const string App = @"C:\Program Files\Fake\current\Fake.App.exe";
 
-    private sealed class FakeProcess(string? path, List<string> log, int id, bool accepts = true, Action? onTerminate = null) : IOpenedProcess
+    private sealed class FakeProcess(string? path, List<string> log, int id, bool accepts = true, Action? onTerminate = null, bool here = false, bool closes = false, Action<TimeSpan>? onWait = null) : IOpenedProcess
     {
+        private bool _ended;
+
         public string? ImagePath => path;
+
+        public bool InThisSession => here;
 
         public bool Terminate()
         {
             log.Add("terminate " + id);
             onTerminate?.Invoke();
+            _ended = accepts;
             return accepts;
         }
 
         public bool WaitForExit(TimeSpan span)
         {
-            log.Add("wait " + id);
-            return true;
+            log.Add(FormattableString.Invariant($"wait {id} {span.TotalSeconds}"));
+            bool gone = _ended || closes;
+            if (!gone) { onWait?.Invoke(span); }   // a copy that stays open takes the whole wait
+            return gone;
         }
 
         public void Dispose() => log.Add("dispose " + id);
@@ -108,6 +116,101 @@ public sealed class InstalledAppEnderTests
         public IOpenedProcess? Open(int id) => new FakeProcess(paths[id], log, id, accepts: false);
     }
 
+    private static TimeSpan Still() => TimeSpan.Zero;   // a clock that does not move, so each wait shows the whole time it was given
+
+    private sealed class ListTable(params IOpenedProcess[] opened) : IProcessTable
+    {
+        public IReadOnlyList<int> IdsNamed(string imageName) => [.. Enumerable.Range(0, opened.Length)];
+
+        public IOpenedProcess? Open(int id) => opened[id];
+    }
+
+    private sealed class FakeSignal(List<string> log, bool listens = true, bool throws = false) : IAppCloseSignal
+    {
+        public IDisposable? Send()
+        {
+            log.Add("send");
+            if (throws) { throw new UnauthorizedAccessException(); }
+            return listens ? new Withdraw(log) : null;
+        }
+
+        private sealed class Withdraw(List<string> log) : IDisposable
+        {
+            public void Dispose() => log.Add("withdraw");
+        }
+    }
+
+    [Fact]
+    public void TheCopyInThisSessionIsAskedToCloseFirstAndOneThatDoesIsNeverEnded()
+    {
+        List<string> log = [];
+        InstalledAppEnder ender = new(new ListTable(new FakeProcess(App, log, 1, here: true, closes: true)), Still, new FakeSignal(log));
+        Assert.Equal(1, ender.EndRunning(App, TimeSpan.FromSeconds(10)));
+        Assert.Equal(["send", "wait 1 3", "withdraw", "dispose 1"], log);   // asked, closed within the wait, request withdrawn, handle closed: never terminated
+    }
+
+    [Fact]
+    public void ACopyThatStaysOpenIsEndedOnceTheCloseWaitIsOver()
+    {
+        TimeSpan now = TimeSpan.Zero;
+        List<string> log = [];
+        FakeProcess stays = new(App, log, 1, here: true, onWait: span => now += span);
+        InstalledAppEnder ender = new(new ListTable(stays), () => now, new FakeSignal(log));
+        Assert.Equal(1, ender.EndRunning(App, TimeSpan.FromSeconds(10)));
+        Assert.Equal(["send", "wait 1 3", "withdraw", "terminate 1", "wait 1 7", "dispose 1"], log);   // three seconds asked, then ended within what was left of ten
+        Assert.Equal(TimeSpan.FromSeconds(3), now);
+    }
+
+    [Fact]
+    public void TheCloseWaitIsSharedAndNeverOutlastsTheLimit()
+    {
+        TimeSpan now = TimeSpan.Zero;
+        List<string> log = [];
+        void Wait(TimeSpan span) => now += span;
+        InstalledAppEnder ender = new(new ListTable(new FakeProcess(App, log, 1, here: true, onWait: Wait), new FakeProcess(App, log, 2, here: true, onWait: Wait)), () => now, new FakeSignal(log));
+        Assert.Equal(2, ender.EndRunning(App, TimeSpan.FromSeconds(10)));
+        Assert.Equal(["send", "wait 1 3", "wait 2 0", "withdraw"], log.Take(4));   // the second copy gets what is left of the same three seconds
+
+        now = TimeSpan.Zero;
+        log.Clear();
+        InstalledAppEnder hurried = new(new ListTable(new FakeProcess(App, log, 1, here: true, onWait: Wait)), () => now, new FakeSignal(log), TimeSpan.FromSeconds(30));
+        Assert.Equal(1, hurried.EndRunning(App, TimeSpan.FromSeconds(2)));
+        Assert.Equal(["send", "wait 1 2", "withdraw", "terminate 1", "wait 1 0", "dispose 1"], log);   // a longer close wait is cut to the limit
+    }
+
+    [Fact]
+    public void WhenNoCopyListensOrTheRequestFailsEachCopyIsEndedAtOnce()
+    {
+        List<string> deaf = [];
+        Assert.Equal(1, new InstalledAppEnder(new ListTable(new FakeProcess(App, deaf, 1, here: true)), Still, new FakeSignal(deaf, listens: false)).EndRunning(App, TimeSpan.FromSeconds(10)));
+        Assert.Equal(["send", "terminate 1", "wait 1 10", "dispose 1"], deaf);   // an earlier release, which does not listen: no wait
+
+        List<string> refused = [];
+        Assert.Equal(1, new InstalledAppEnder(new ListTable(new FakeProcess(App, refused, 1, here: true)), Still, new FakeSignal(refused, throws: true)).EndRunning(App, TimeSpan.FromSeconds(10)));
+        Assert.Equal(["send", "terminate 1", "wait 1 10", "dispose 1"], refused);
+    }
+
+    [Fact]
+    public void ACopyInAnotherSessionIsNotAskedForTheRequestCannotReachIt()
+    {
+        List<string> log = [];
+        Assert.Equal(1, new InstalledAppEnder(new ListTable(new FakeProcess(App, log, 1, here: false, closes: true)), Still, new FakeSignal(log)).EndRunning(App, TimeSpan.FromSeconds(10)));
+        Assert.Equal(["terminate 1", "wait 1 10", "dispose 1"], log);
+
+        List<string> mixed = [];
+        InstalledAppEnder ender = new(new ListTable(new FakeProcess(App, mixed, 1, here: true, closes: true), new FakeProcess(App, mixed, 2, here: false)), Still, new FakeSignal(mixed));
+        Assert.Equal(2, ender.EndRunning(App, TimeSpan.FromSeconds(10)));
+        Assert.Equal(["send", "wait 1 3", "withdraw", "terminate 2"], mixed.Take(4));   // only this session's copy waited on; the other ended
+    }
+
+    [Fact]
+    public void NothingIsAskedWhenNoCopyOfTheAppRuns()
+    {
+        List<string> log = [];
+        Assert.Equal(0, new InstalledAppEnder(new ListTable(new FakeProcess(@"D:\Downloads\Fake.App.exe", log, 1, here: true)), Still, new FakeSignal(log)).EndRunning(App, TimeSpan.FromSeconds(10)));
+        Assert.Equal(["dispose 1"], log);   // a copy elsewhere on the PC is not the app: neither asked nor ended
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("   ")]
@@ -155,7 +258,13 @@ public sealed class InstalledAppEnderTests
             using Process bystander = Process.Start(Start(theirs))!;
             try
             {
-                Assert.Equal(1, new InstalledAppEnder(new WindowsProcessTable()).EndRunning(mine.ToUpperInvariant(), TimeSpan.FromSeconds(10)));
+                using (IOpenedProcess? opened = new WindowsProcessTable().Open(target.Id))
+                {
+                    Assert.NotNull(opened);
+                    Assert.True(opened.InThisSession);   // started by this test, so in its session
+                }
+                Assert.Equal(1, new InstalledAppEnder(new WindowsProcessTable(), closeSignal: new AppCloseSignal("SgcEnderTestNoListener" + Guid.NewGuid().ToString("N")))
+                    .EndRunning(mine.ToUpperInvariant(), TimeSpan.FromSeconds(10)));   // asked first through a signal nobody listens on: ended at once
                 Assert.True(target.WaitForExit(5000));
                 Assert.False(bystander.HasExited);   // same name, another folder: untouched
                 Assert.Equal(0, new InstalledAppEnder(new WindowsProcessTable()).EndRunning(Path.Combine(folder, "NeverRun.exe"), TimeSpan.FromSeconds(2)));

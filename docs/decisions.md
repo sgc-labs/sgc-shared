@@ -5,6 +5,17 @@
 
 The family's design and architecture decisions, newest first. Each says what was decided and why. A decision here is changed only by a newer one below the date it replaces.
 
+## 20 Dec 2026
+
+**The setup window asks the app's copy in this session to close before it ends it, so its tray icon goes too** (#181; changes the 13 Dec decision below). Ending a copy with `TerminateProcess` leaves its icon in the notification area until the pointer passes over it. Restart Manager's guidance is the pattern: ask first, end only what does not close (learn.microsoft.com/windows/win32/rstmgr/guidelines-for-applications). A family app answers `WM_CLOSE` by hiding to the tray, so the request is the app's own:
+- The copy that holds an app's one-copy lock (`Sgc.Shell.SingleInstance`) also makes a named event, `Local\<one-copy name>.Close` (`Sgc.Core.AppCloseSignal`), clears any request left from before it listened, and answers a request as Close in its tray menu does. A second copy never makes it.
+- An app that names its one-copy lock in `SetupFacts.OneCopyName` is asked through that event just before its package runs. Its copies in this session are given 3 seconds in all (`InstalledAppEnder.CloseWait`), within the 10-second limit; what is still open, a copy of another session, and every copy of a release that does not listen are ended at once, as before. The request is cleared before the ender returns.
+- `Local\` names are per session (learn.microsoft.com/windows/win32/termserv/kernel-object-namespaces), so only this session's copy is reached. The event has the default security of the copy that made it, so only a process of the same account at the same or higher integrity can set it, and such a process can already end the app.
+- Whether a copy runs in this session is asked with `ProcessIdToSessionId`; where Windows refuses (it needs PROCESS_QUERY_INFORMATION), the copy counts as another session's and is ended unasked.
+- The elevated helper's ender (`docs/elevated-helper.md`) runs as LocalSystem in session 0 and keeps no signal: no copy there listens.
+
+**The setup's `/?` shows the switches it acts on, and `/layout` never shows the window** (#181). `/?` used to close with nothing on screen; it now shows, in a plain message box, the switches Burn itself acts on (`ParseCommandLine` in WiX v7.0.1's `src/burn/engine/core.cpp`) and what a run with none does, and exits with 0. `/layout` (and a cache-only run a bootstrapper asks for) makes no window at all: the setup window used to show while it worked out what was installed. Burn has no `/cache` switch, so the list does not name one.
+
 ## 15 Dec 2026
 
 **A complete removal takes the choices an app kept for a person** (#122). An app names its key and values (`PersonalValues`), and the uninstall step deletes them for the accounts signed in at the time, as it does the sign-in entry. They used to stay so that a reinstall would keep them; but a removal is described as taking everything, and a first install asks again. An account that is not signed in keeps its own: opening its registry file as the system, for a switch, is not worth the risk. An update and a repair do not run this step.
