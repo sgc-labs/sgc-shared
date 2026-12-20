@@ -238,6 +238,18 @@ public sealed class BrandPolishTests
 
     // ---- the info glyph has a 44 pixel touch target around the 32 pixel circle it draws ----
 
+    [Fact]
+    public void TheInfoGlyphStaysAnIWhileItsNoteIsOpenAndNeverBecomesACross() => Sta.Run(() =>
+    {
+        InfoGlyphButton glyph = new();
+        glyph.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.InfoGlyph");
+        _ = Host(BrandMode.Light, 300, glyph);
+        System.Windows.Controls.TextBlock icon = Find<System.Windows.Controls.TextBlock>(glyph) ?? throw new InvalidOperationException(Dump(glyph));
+        Assert.Equal("\uE946", icon.Text);   // Info, outlined
+        glyph.IsChecked = true;
+        Assert.Equal("\uF167", icon.Text);   // InfoSolid: the same "i", filled, not Cancel (E711), which reads as "clear the box"
+    });
+
     [Theory]
     [InlineData(100)]
     [InlineData(150)]
