@@ -254,16 +254,17 @@ public static class ElevatedLauncher
     public const string RefusedAfterApproval = "Windows gave permission, but the app could not make this change, so nothing was changed.";
 
     /// <summary>Said when, after approval, the helper ended before being asked anything for another reason (the launcher could not start it, or it stopped).</summary>
-    public const string DidNotStart = "Windows gave permission, but the change did not start, so nothing was changed. Press the same button to try again.";
+    /// <remarks>This sentence and the three below end "try again." with a no-break space between the two words, so the window never ends a line on one word alone (sgc-labs/sgc-shared#202).</remarks>
+    public const string DidNotStart = "Windows gave permission, but the change did not start, so nothing was changed. Press the same button to try\u00A0again.";
 
     /// <summary>Said when the part of the app that makes changes did not connect or answer.</summary>
-    public const string NoAnswer = "Windows' permission step did not finish, so nothing was changed. Press the same button to try again.";
+    public const string NoAnswer = "Windows' permission step did not finish, so nothing was changed. Press the same button to try\u00A0again.";
 
     /// <summary>Said when something other than the app's own helper connected to the pipe.</summary>
-    public const string NotTheHelper = "Windows' permission step went wrong, so nothing was changed. Press the same button to try again.";
+    public const string NotTheHelper = "Windows' permission step went wrong, so nothing was changed. Press the same button to try\u00A0again.";
 
     /// <summary>Said when the helper stopped answering after it had begun: what it changed before then is not known.</summary>
-    public const string LostTouch = "The change stopped part-way and the app could not tell how far it got. Look at the app's state, then try again.";
+    public const string LostTouch = "The change stopped part-way and the app could not tell how far it got. Look at the app's state, then try\u00A0again.";
 
     private static readonly TimeSpan ConnectWithin = TimeSpan.FromSeconds(30);
 

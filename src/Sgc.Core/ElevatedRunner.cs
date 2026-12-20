@@ -46,9 +46,12 @@ public static class ElevatedRunner
     /// </summary>
     public const string TroubleshootingAdvice = "if it happens again, save a log file from About.";
 
-    /// <summary>What the person is told, by outcome.</summary>
+    /// <summary>
+    /// What the person is told, by outcome. A sentence that ends "try again." holds those two words together with a no-break space, so the window never ends a line on one
+    /// word alone (sgc-labs/sgc-shared#202); where "try again;" runs on into the advice it is a plain space.
+    /// </summary>
     public const string NotUnderstood = "That request was not understood, so nothing was changed.",
-        PutBack = "The changes were undone. Press the same button to try again.",   // under the heading "It did not finish", which says what went wrong; the window offers only Close, so the line names the button to press
+        PutBack = "The changes were undone. Press the same button to try\u00A0again.",   // under the heading "It did not finish", which says what went wrong; the window offers only Close, so the line names the button to press
         NotAllPutBack = "Something went wrong, and not every change could be put back. Press the same button to try again; " + TroubleshootingAdvice,
         Stopped = "It was stopped, so the changes were undone.",
         StoppedNotAllPutBack = "It was stopped, and not every change could be put back. Press the same button to try again; " + TroubleshootingAdvice,

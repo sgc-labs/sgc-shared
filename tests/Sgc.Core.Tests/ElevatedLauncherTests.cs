@@ -503,7 +503,13 @@ public sealed class ElevatedLauncherTests
         {
             Assert.DoesNotContain(never, ElevatedLauncher.AdministratorProtection, StringComparison.OrdinalIgnoreCase);
         }
-        foreach (string s in new[] { ElevatedLauncher.NoAnswer, ElevatedLauncher.NotTheHelper, ElevatedLauncher.DidNotStart, ElevatedRunner.PutBack, ElevatedRunner.CouldNotGoAhead, ElevatedRunner.NotAllPutBack, ElevatedRunner.StoppedNotAllPutBack }) { Assert.Contains(ElevatedProgressModel.TryAgain, s, StringComparison.Ordinal); }   // the window offers only Close: the line names the button
+        foreach (string s in new[] { ElevatedLauncher.NoAnswer, ElevatedLauncher.NotTheHelper, ElevatedLauncher.DidNotStart, ElevatedRunner.PutBack, ElevatedRunner.CouldNotGoAhead, ElevatedRunner.NotAllPutBack, ElevatedRunner.StoppedNotAllPutBack }) { Assert.True(s.EndsWith(" " + ElevatedProgressModel.TryAgainLine, StringComparison.Ordinal) || s.Contains(ElevatedProgressModel.TryAgain + "; ", StringComparison.Ordinal), s); }   // the window offers only Close: the line names the button
+        // a line shown in the window never ends on "again." alone: "try again." at the end of a sentence is held together by a no-break space (#202)
+        string[] shown = [ElevatedRunner.NotUnderstood, ElevatedRunner.CouldNotGoAhead, ElevatedRunner.PutBack, ElevatedRunner.NotAllPutBack, ElevatedRunner.Stopped, ElevatedRunner.StoppedNotAllPutBack, ElevatedRunner.CouldNotFinish,
+            ElevatedLauncher.NeedsAdministrator, ElevatedLauncher.AdministratorProtection, ElevatedLauncher.NotProtected, ElevatedLauncher.NotProtectedButInstalled, ElevatedLauncher.UnsupportedAccount,
+            ElevatedLauncher.RefusedAfterApproval, ElevatedLauncher.DidNotStart, ElevatedLauncher.NoAnswer, ElevatedLauncher.NotTheHelper, ElevatedLauncher.LostTouch, ElevatedProgressModel.NotTheHelperLine,
+            .. Enum.GetValues<ElevatedWhy>().Where(w => w != ElevatedWhy.None).SelectMany(w => new[] { ElevatedReasons.Say(w), ElevatedReasons.OnShow(w) })];
+        foreach (string s in shown) { Assert.False(s.EndsWith(" try again.", StringComparison.Ordinal), s); }
         Assert.DoesNotContain("again", ElevatedLauncher.RefusedAfterApproval, StringComparison.OrdinalIgnoreCase);   // the same account would be refused the same way
         Assert.Contains("Sign in to a local or Microsoft account", ElevatedLauncher.UnsupportedAccount, StringComparison.Ordinal);
         Assert.DoesNotContain("yet", ElevatedLauncher.UnsupportedAccount, StringComparison.OrdinalIgnoreCase);   // no promise of support not decided

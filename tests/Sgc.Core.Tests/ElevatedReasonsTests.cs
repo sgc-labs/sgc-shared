@@ -90,7 +90,7 @@ public sealed class ElevatedReasonsTests
         const string sentence = "Some programs on this PC could not be checked for Tor or other sharing, so nothing was changed. Restart the PC; if it happens again, save a log file from About.";
         Assert.Equal("could-not-check-pc", ElevatedReasons.NameOf(ElevatedWhy.CouldNotCheckPc));
         Assert.Equal(sentence, ElevatedReasons.Say(ElevatedWhy.CouldNotCheckPc));
-        Assert.Equal("Nothing was changed. Restart the PC, then try again.", ElevatedReasons.OnShow(ElevatedWhy.CouldNotCheckPc));
+        Assert.Equal("Nothing was changed. Restart the PC, then try\u00A0again.", ElevatedReasons.OnShow(ElevatedWhy.CouldNotCheckPc));
         Assert.False(ElevatedReasons.FixedByInstallingAgain(ElevatedWhy.CouldNotCheckPc));
         Assert.DoesNotContain("is set up", sentence, StringComparison.Ordinal);
         Assert.DoesNotContain("already", sentence, StringComparison.Ordinal);

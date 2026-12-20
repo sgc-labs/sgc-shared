@@ -140,17 +140,17 @@ public sealed class ElevatedProgressModel
     {
         if (result.Why != ElevatedWhy.None) { return result.Undone && ElevatedReasons.OnShow(result.Why) is { Length: > 0 } line ? line : null; }   // a refusal's line says nothing was changed: only when that is so
         string consequence = result.Undone ? NothingChangedLine : PartDoneLine;
-        if (reason.EndsWith(" " + TryAgain + "; " + ElevatedRunner.TroubleshootingAdvice, StringComparison.Ordinal)) { return consequence + " " + TryAgain + "."; }
+        if (reason.EndsWith(" " + TryAgain + "; " + ElevatedRunner.TroubleshootingAdvice, StringComparison.Ordinal)) { return consequence + " " + TryAgainLine; }
         return reason switch
         {
-            ElevatedLauncher.LostTouch => consequence + $" Check {AppIdentity.Name}, then try again.",
-            ElevatedLauncher.NeedsAdministrator => consequence + " Sign in to an administrator account, then try again.",
+            ElevatedLauncher.LostTouch => consequence + $" Check {AppIdentity.Name}, then try\u00A0again.",   // no-break space: see TryAgainLine
+            ElevatedLauncher.NeedsAdministrator => consequence + " Sign in to an administrator account, then try\u00A0again.",
             ElevatedLauncher.AdministratorProtection => consequence + " This change cannot be made with Windows' Administrator protection on.",
             ElevatedLauncher.NotProtected => consequence + " Install the app with its installer first.",
             ElevatedLauncher.NotProtectedButInstalled => consequence + " Open the installed copy instead.",
             ElevatedLauncher.UnsupportedAccount => consequence + " Sign in to a local or Microsoft account.",
             ElevatedLauncher.RefusedAfterApproval => consequence + " The app could not make this change.",
-            ElevatedLauncher.DidNotStart or ElevatedLauncher.NoAnswer => consequence + " " + TryAgain + ".",
+            ElevatedLauncher.DidNotStart or ElevatedLauncher.NoAnswer => consequence + " " + TryAgainLine,
             ElevatedLauncher.NotTheHelper => NotTheHelperLine,   // another program answered: never the calm line, the cause stays on show
             _ => null,
         };
@@ -162,8 +162,14 @@ public sealed class ElevatedProgressModel
     /// </summary>
     public const string TryAgain = "Press the same button to try again";
 
+    /// <summary>
+    /// <see cref="TryAgain"/> as the end of a line, with its full stop. "try again." is held together by a no-break space, so the window never ends a line on one word
+    /// alone at any width or text size (sgc-labs/sgc-shared#202). <see cref="TryAgain"/> keeps a plain space: it runs on into the advice ("try again; if it happens again").
+    /// </summary>
+    public const string TryAgainLine = "Press the same button to try\u00A0again.";
+
     /// <summary>The short line when something other than the app's own helper answered Windows' permission step: it keeps the cause on show (the whole sentence, with "nothing was changed", is behind Learn more).</summary>
-    public const string NotTheHelperLine = "Windows' permission step went wrong. " + TryAgain + ".";
+    public const string NotTheHelperLine = "Windows' permission step went wrong. " + TryAgainLine;
 
     /// <summary>The short line for a long reason when every step taken was put back.</summary>
     public const string NothingChangedLine = "Nothing was changed.";
@@ -192,6 +198,6 @@ public sealed class ElevatedProgressModel
     public static int Words(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        return text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
+        return text.Split([' ', '\u00A0'], StringSplitOptions.RemoveEmptyEntries).Length;   // "try again." is two words, though a no-break space holds them together
     }
 }
