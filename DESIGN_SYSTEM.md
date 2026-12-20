@@ -92,6 +92,8 @@ A state is never colour alone: it always has its shape and a word. In high contr
 
 Text 4.5:1, any shape or edge a person must see 3:1 (WCAG 2.2 AA), in light and dark, against every surface it sits on. Every pair is listed in `BrandContrast.Pairings` and tested. A new pair is added there before it is used.
 
+In high contrast the colours are Windows' own, so the same pairs are tested on the four Windows contrast themes (the colours in `C:\Windows\Resources\Ease of Access Themes`). `ContrastTableTests` prints every pair's ratio in light, dark and each theme to the test output and writes it to `contrast-table.md` in the test output folder; a pair below its least ratio fails it, and so does a colour of words that no text pair covers.
+
 ## 3. Type
 
 Segoe UI Variable (Text and Display) on Windows 11, Segoe UI on Windows 10. No other typeface, no web font, no bundled font. Sizes at 100%; every style hands size and line height to `TextScale`, so all text follows Windows' Text size setting.

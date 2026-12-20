@@ -22,7 +22,7 @@ public sealed record BrandPairing(string Foreground, string Background, double M
 
 /// <summary>
 /// The design's colour pairings and their contrast check, in one place so the tests and the design document's generated table agree.
-/// High contrast has no pairings: its colours are Windows' and Windows checks them.
+/// High contrast has no colours of its own: each token is one of Windows' colours, and the same pairings are tested on Windows' four contrast themes (<c>ContrastTableTests</c>).
 /// </summary>
 public static class BrandContrast
 {
