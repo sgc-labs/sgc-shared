@@ -151,6 +151,10 @@ public static class SetupScreens
         {
             throw new InvalidOperationException($"SetupWords.{nameof(SetupWords.SettingsName)} is missing.");
         }
+        if (string.IsNullOrWhiteSpace(words.NotSavedHeading))
+        {
+            throw new InvalidOperationException($"SetupWords.{nameof(SetupWords.NotSavedHeading)} is blank.");
+        }
         _ = WindowsUpdatesPage(words);
     }
 

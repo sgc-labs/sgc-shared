@@ -507,7 +507,11 @@ public sealed class SetupChoiceTests : IDisposable
             Assert.True(w.ANotSaved.IsVisible);
             Assert.False(w.AOptions.IsVisible);
             Assert.Equal(SampleSetup.Choice.NotSaved + Environment.NewLine + SampleSetup.StartChoice.NotSaved, w.ANotSavedLine.Text);
+            // the page says first that something was not saved, so it cannot be read as a complete success
+            Assert.Equal("Some choices were not saved.", w.ANotSavedHeading.Text);
             string heard = UIElementAutomationPeer.CreatePeerForElement(w.AHero).GetName();
+            Assert.Contains(w.ANotSavedHeading.Text, heard, StringComparison.Ordinal);
+            Assert.True(heard.IndexOf(w.ANotSavedHeading.Text, StringComparison.Ordinal) < heard.IndexOf(SampleSetup.Choice.NotSaved, StringComparison.Ordinal));
             Assert.Contains(SampleSetup.Choice.NotSaved, heard, StringComparison.Ordinal);
             Assert.Contains(SampleSetup.StartChoice.NotSaved, heard, StringComparison.Ordinal);
             // heard there only, and pointing at the lines finds the statement

@@ -132,7 +132,7 @@ public enum SupportStep
     /// <summary>"Keeping it off your home network": the firewall rule that stops the sharing program sending to the home network. New at the end: the numbers of the others never change.</summary>
     MakeHomeNetworkBlock,
 
-    /// <summary>"Removing your home network protection".</summary>
+    /// <summary>"Removing the sharing program's home network rule" (older logs say "Removing your home network protection").</summary>
     RemoveHomeNetworkBlock,
 
     /// <summary>"Clearing what was left from before, if needed": a folder of the app's own (proven by its marker, or empty) left by a set-up or removal cut short, taken away before a new set-up. New at the end: the numbers of the others never change.</summary>
@@ -299,8 +299,14 @@ public static class SupportVocabulary
         ["Replacing the sharing program"] = SupportStep.SwapProgram,
         ["Removing the old sharing program"] = SupportStep.RemoveOldProgram,
         ["Keeping it off your home network"] = SupportStep.MakeHomeNetworkBlock,
-        ["Removing your home network protection"] = SupportStep.RemoveHomeNetworkBlock,
+        ["Removing the sharing program's home network rule"] = SupportStep.RemoveHomeNetworkBlock,
         ["Clearing what was left from before, if needed"] = SupportStep.ClearLeftovers,
+    }.ToFrozenDictionary(StringComparer.Ordinal);
+
+    /// <summary>Sentences an earlier version showed for a step, still recognised in older logs. Never shown, never listed as a current step: <see cref="SentenceOf"/> answers with the current one.</summary>
+    private static readonly FrozenDictionary<string, SupportStep> OlderSteps = new Dictionary<string, SupportStep>(StringComparer.Ordinal)
+    {
+        ["Removing your home network protection"] = SupportStep.RemoveHomeNetworkBlock,
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     private static readonly FrozenDictionary<string, SupportOutcome> Outcomes = new Dictionary<string, SupportOutcome>(StringComparer.Ordinal)
@@ -324,7 +330,13 @@ public static class SupportVocabulary
     public static SupportOp OpOf(string? name) => name is not null && Ops.TryGetValue(name, out SupportOp op) ? op : SupportOp.Other;
 
     /// <summary>The step with exactly this sentence, or <see cref="SupportStep.Unnamed"/>.</summary>
-    public static SupportStep StepOf(string? say) => say is not null && Steps.TryGetValue(AppIdentity.Neutral(say), out SupportStep step) ? step : SupportStep.Unnamed;
+    public static SupportStep StepOf(string? say)
+    {
+        if (say is null) { return SupportStep.Unnamed; }
+        string neutral = AppIdentity.Neutral(say);
+        if (Steps.TryGetValue(neutral, out SupportStep step)) { return step; }
+        return OlderSteps.TryGetValue(neutral, out step) ? step : SupportStep.Unnamed;
+    }
 
     /// <summary>How a result ended: <see cref="SupportOutcome.Worked"/> when done, otherwise the outcome whose sentence the reason is, or <see cref="SupportOutcome.Other"/>.</summary>
     public static SupportOutcome OutcomeOf(ElevatedResult result)

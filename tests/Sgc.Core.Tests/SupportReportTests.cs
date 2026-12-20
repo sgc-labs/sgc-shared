@@ -191,6 +191,19 @@ public sealed class SupportReportTests
     }
 
     [Fact]
+    public void AnOlderSentenceOfAStepIsStillNamedButTheCurrentOneIsWhatTheReportSays()
+    {
+        const string Now = "Removing the sharing program's home network rule";
+        const string Older = "Removing your home network protection";
+        Assert.Equal(SupportStep.RemoveHomeNetworkBlock, SupportVocabulary.StepOf(Now));
+        Assert.Equal(SupportStep.RemoveHomeNetworkBlock, SupportVocabulary.StepOf(Older));
+        Assert.Equal(Now, SupportVocabulary.SentenceOf(SupportStep.RemoveHomeNetworkBlock));
+        Assert.Contains(Now, SupportVocabulary.KnownStepSentences);
+        Assert.DoesNotContain(Older, SupportVocabulary.KnownStepSentences);
+        Assert.Equal(SupportStep.Unnamed, SupportVocabulary.StepOf("Removing something else"));
+    }
+
+    [Fact]
     public void NoSentenceOfTheReportCanHoldAPathOrAnAddress()
     {
         IEnumerable<string> all = Enum.GetValues<SupportOp>().Select(SupportReport.Say)
