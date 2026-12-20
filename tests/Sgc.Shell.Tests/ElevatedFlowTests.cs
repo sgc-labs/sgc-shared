@@ -27,6 +27,36 @@ public sealed class ElevatedFlowTests
     });
 
     [Fact]
+    public void TheLaunchersYesReachesTheWindowAndTakesItsWaitAway() => Sta.Run(() =>
+    {
+        Sta.UseDispatcherContext();
+        Func<string?, ProgressWindow> real = ElevatedFlow.MakeWindow;
+        ManualClock clock = new();
+        ProgressWindow? made = null;
+        TaskCompletionSource<ElevatedOutcome> ends = new();
+        try
+        {
+            ElevatedFlow.MakeWindow = name => { made = real(name); made.Clock = clock; return made; };
+            Task<ElevatedOutcome> flow = ElevatedFlow.RunAsync(null, async (progress, _) =>
+            {
+                await Task.Run(() => progress(ElevatedProgress.Approved), CancellationToken.None);   // as the launcher reports it, from a pool thread
+                return await ends.Task;
+            }, CancellationToken.None, "App");
+            Assert.True(Sta.Until(() => made is { IsVisible: true } && clock.Set == 0));   // the wait was started as it showed, and the yes stopped it
+            clock.Advance(TimeSpan.FromMinutes(1));
+            Assert.Equal(System.Windows.Visibility.Collapsed, made!.AHint.Visibility);
+            Assert.Equal("Waiting for Windows' approval…", made.ASay.Text);
+            ends.SetResult(Done());
+            Assert.True(Sta.Until(() => flow.IsCompleted));
+            made.Close();
+        }
+        finally
+        {
+            ElevatedFlow.MakeWindow = real;
+        }
+    });
+
+    [Fact]
     public void TheOwnerIsHeldFromTheStartOfARunUntilItsWindowIsClosedAndTheWindowCannotBeClosedMidRun() => Sta.Run(() =>
     {
         Sta.UseDispatcherContext();

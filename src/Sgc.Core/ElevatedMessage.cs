@@ -22,9 +22,20 @@ namespace Sgc.Core;
 public sealed record ElevatedRequest(string Op, IReadOnlyDictionary<string, JsonElement> Args, string Id);
 
 /// <summary>One step of progress for the app's progress window. <paramref name="Say"/> is one plain sentence, never a path, name or error code.</summary>
-/// <param name="Step">Counts from 1.</param>
+/// <param name="Step">Counts from 1; 0 only in <see cref="Approved"/>.</param>
 /// <param name="Of">The total number of steps.</param>
-public sealed record ElevatedProgress(int Step, int Of, string Say);
+public sealed record ElevatedProgress(int Step, int Of, string Say)
+{
+    /// <summary>
+    /// What the launcher reports, through the same callback, the moment Windows' permission step is answered yes, before the helper has said anything (<see cref="ElevatedLauncher"/>).
+    /// Step 0 is reserved for it: the helper never sends it (<see cref="ElevatedMessage.ToLine(ElevatedProgress)"/> refuses a step below 1, and so does
+    /// <see cref="ElevatedMessage.TryReadProgress"/>), so a line on the pipe can never pass for it. It is not a step: <see cref="ElevatedProgressModel.Step"/> shows nothing new for it.
+    /// </summary>
+    public static ElevatedProgress Approved { get; } = new(0, 1, "Approved.");
+
+    /// <summary>True for <see cref="Approved"/>, which is not a step.</summary>
+    public bool IsApproval => Step == 0;
+}
 
 /// <summary>How a run ended.</summary>
 /// <param name="Done">True when every step worked.</param>

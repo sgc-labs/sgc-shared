@@ -33,6 +33,8 @@
                 <!-- the end of the run: a shape as well as a colour (circle: done, diamond: it did not finish), told to a screen reader as it appears -->
                 <d:StatusHero x:Name="AHero" Style="{DynamicResource Brand.Style.Hero}" Margin="0,0,0,24" Visibility="Collapsed" />
                 <TextBlock x:Name="ASay" Style="{DynamicResource Brand.Style.Text.Subtitle}" AutomationProperties.LiveSetting="Polite" />
+                <!-- While Windows' question has gone unanswered for a while (ElevatedProgressModel.WaitingHint): where to find it. Told once; gone without a word once it is answered. -->
+                <TextBlock x:Name="AHint" Style="{DynamicResource Brand.Style.Text.Secondary}" Margin="0,8,0,0" AutomationProperties.LiveSetting="Polite" Visibility="Collapsed" />
                 <!-- A reason too long to be on show (ElevatedProgressModel.Detail): the line above is the short one, and the whole reason is here, closed until opened. -->
                 <d:Disclosure x:Name="AMore" Header="Learn more" Style="{DynamicResource Brand.Style.Disclosure}" Margin="0,12,0,0" HorizontalContentAlignment="Center"
                           AutomationProperties.Name="Learn more" Visibility="Collapsed">

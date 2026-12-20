@@ -15,6 +15,58 @@ public sealed class ElevatedProgressModelTests
     }
 
     [Fact]
+    public void TheHintShowsOnlyWhileWindowsQuestionIsUnansweredAndNothingBringsItBack()
+    {
+        ElevatedProgressModel waiting = new();
+        Assert.Null(waiting.Hint);                                     // not at the start
+        waiting.WaitedLong();
+        Assert.Equal(ElevatedProgressModel.WaitingHint, waiting.Hint);
+        Assert.Equal(ElevatedProgressModel.WaitingLine, waiting.OnShow);   // the line is unchanged: the hint is under it
+        Assert.Equal(0, waiting.Fraction);
+
+        foreach (Action<ElevatedProgressModel> answered in new Action<ElevatedProgressModel>[]
+        {
+            m => m.Approved(),
+            m => m.Step(ElevatedProgress.Approved),                    // what the launcher reports, through the callback
+            m => m.Step(new ElevatedProgress(1, 3, "Checking")),
+            m => m.End(new ElevatedResult(true, null, false)),
+            m => m.End(new ElevatedResult(false, ElevatedRunner.PutBack, true)),
+        })
+        {
+            ElevatedProgressModel shown = new();
+            shown.WaitedLong();
+            answered(shown);
+            Assert.Null(shown.Hint);                                   // each clears it
+            shown.WaitedLong();
+            Assert.Null(shown.Hint);                                   // and the wait running out after it brings nothing back
+            Assert.False(shown.Waiting);
+            ElevatedProgressModel early = new();
+            answered(early);
+            early.WaitedLong();
+            Assert.Null(early.Hint);                                   // answered before the wait ran out: never shown
+        }
+    }
+
+    [Fact]
+    public void BeingApprovedIsNotAStepAndChangesNeitherTheLineNorTheBar()
+    {
+        ElevatedProgressModel m = new();
+        m.Step(ElevatedProgress.Approved);
+        Assert.Equal((ElevatedProgressModel.WaitingLine, ElevatedProgressModel.WaitingLine, 0d, false), (m.Say, m.OnShow, m.Fraction, m.Finished));
+        m.Step(new ElevatedProgress(2, 3, "Setting the speed limit"));
+        Assert.Equal(("Setting the speed limit…", 1 / 3d), (m.OnShow, m.Fraction));
+    }
+
+    [Fact]
+    public void TheHintSaysWhatToDoInFewWords()
+    {
+        // ten words; eleven at most, so it stays one short line under "Waiting for Windows' approval…" at every text size the window is drawn at
+        Assert.True(ElevatedProgressModel.Words(ElevatedProgressModel.WaitingHint) <= 11);
+        Assert.EndsWith(".", ElevatedProgressModel.WaitingHint, StringComparison.Ordinal);
+        Assert.Equal(TimeSpan.FromSeconds(8), ElevatedProgressModel.WaitingHintAfter);
+    }
+
+    [Fact]
     public void AReasonOfThirteenWordsOrFewerIsOnShowWholeAndALongerOneIsAShortLineWithTheWholeBehindIt()
     {
         ElevatedProgressModel shortOne = new();

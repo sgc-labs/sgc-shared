@@ -21,6 +21,99 @@ public sealed class ProgressWindowTests
         w.Close();
     });
 
+    private static ProgressWindow Waiting(ManualClock clock, List<UIElement> said)
+    {
+        var w = new ProgressWindow("Sample App") { Clock = clock };
+        Looks.ShowOutOfSight(w);                                              // shown: Windows' question is being asked, and the wait starts
+        Assert.Equal(1, clock.Set);
+        Assert.Equal(Visibility.Collapsed, w.AHint.Visibility);
+        Assert.DoesNotContain(w.AHint, said);
+        return w;
+    }
+
+    [Fact]
+    public void AfterALongWaitItSaysOnceWhereWindowsQuestionIsAndKeepsItsLine() => Sta.Run(() =>
+    {
+        ManualClock clock = new();
+        List<UIElement> said = [];
+        using (LiveRegion.Watch(said))
+        {
+            var w = Waiting(clock, said);
+            clock.Advance(ElevatedProgressModel.WaitingHintAfter - TimeSpan.FromMilliseconds(100));
+            Looks.Settle(w);
+            Assert.Equal(Visibility.Collapsed, w.AHint.Visibility);         // not yet
+            clock.Advance(TimeSpan.FromMilliseconds(100));
+            Looks.Settle(w);
+            Assert.Equal(Visibility.Visible, w.AHint.Visibility);
+            Assert.Equal("Not seeing Windows' question? Click the shield on the taskbar.", w.AHint.Text);
+            Assert.Equal("Waiting for Windows' approval…", w.ASay.Text);   // the line stays; the hint is under it, quieter
+            Assert.Equal(0, w.ABar.Value);
+            clock.Advance(TimeSpan.FromMinutes(5));
+            Looks.Settle(w);
+            Assert.Single(said, e => ReferenceEquals(e, w.AHint));           // told once, never again
+            Assert.Equal(0, clock.Set);
+            int before = said.Count;
+            w.Step(ElevatedProgress.Approved);                               // answered: it goes, with nothing said
+            Looks.Settle(w);
+            Assert.Equal(Visibility.Collapsed, w.AHint.Visibility);
+            Assert.Equal("Waiting for Windows' approval…", w.ASay.Text);   // and the line stays until the first step
+            Assert.Equal(before, said.Count);
+            w.Close();
+        }
+    });
+
+    [Fact]
+    public void AnAnswerBeforeTheWaitRunsOutMeansTheHintNeverShows() => Sta.Run(() =>
+    {
+        ManualClock clock = new();
+        List<UIElement> said = [];
+        using (LiveRegion.Watch(said))
+        {
+            var w = Waiting(clock, said);
+            clock.Advance(TimeSpan.FromSeconds(3));
+            w.Step(ElevatedProgress.Approved);
+            Assert.Equal(0, clock.Set);                                       // the wait is stopped
+            clock.Advance(TimeSpan.FromMinutes(1));
+            Looks.Settle(w);
+            Assert.Equal(Visibility.Collapsed, w.AHint.Visibility);
+            Assert.DoesNotContain(w.AHint, said);
+            w.Close();
+        }
+    });
+
+    [Fact]
+    public void AStepOrTheEndTakesTheHintAwayAndClosingStopsTheWait() => Sta.Run(() =>
+    {
+        ManualClock clock = new();
+        List<UIElement> said = [];
+        using (LiveRegion.Watch(said))
+        {
+            var stepped = Waiting(clock, said);
+            clock.Advance(ElevatedProgressModel.WaitingHintAfter);
+            Looks.Settle(stepped);
+            Assert.True(stepped.AHint.IsVisible);
+            stepped.Step(new ElevatedProgress(1, 3, "Checking"));             // a helper that never reported the yes still takes the hint away
+            Assert.Equal(Visibility.Collapsed, stepped.AHint.Visibility);
+            Assert.Equal("Checking…", stepped.ASay.Text);
+            stepped.Close();
+
+            ManualClock endClock = new();
+            var ended = Waiting(endClock, said);
+            ended.End(new ElevatedResult(false, ElevatedLauncher.NothingChanged, true));
+            Assert.Equal(0, endClock.Set);
+            endClock.Advance(TimeSpan.FromMinutes(1));
+            Looks.Settle(ended);
+            Assert.Equal(Visibility.Collapsed, ended.AHint.Visibility);       // a finished window never points to a question
+            Assert.DoesNotContain(ended.AHint, said);
+            ended.Close();
+
+            ManualClock closeClock = new();
+            var closed = Waiting(closeClock, said);
+            closed.Close();
+            Assert.Equal(0, closeClock.Set);
+        }
+    });
+
     [Fact]
     public void ItShowsEachStepAndHowFarAlong() => Sta.Run(() =>
     {

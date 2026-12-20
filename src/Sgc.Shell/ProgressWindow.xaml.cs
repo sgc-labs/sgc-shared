@@ -36,6 +36,8 @@ public partial class ProgressWindow : Window
 
     private readonly ElevatedProgressModel _model = new();
     private readonly bool _ownLook;
+    private ITimer? _hintClock;
+    private bool _closed;
     private IDisposable? _following;
     private string _appName = "";
     private ProgressHeadlines _headlines = ProgressHeadlines.Plain;
@@ -70,11 +72,57 @@ public partial class ProgressWindow : Window
         Title = appName;
     }
 
-    /// <summary>A step was announced (call on the window's thread).</summary>
+    /// <summary>The clock the waiting hint is timed by; a test sets one it moves by hand, before the window is shown.</summary>
+    internal TimeProvider Clock { get; set; } = TimeProvider.System;
+
+    /// <summary>A step was announced, or Windows' question was answered (<see cref="ElevatedProgress.Approved"/>); call on the window's thread.</summary>
     public void Step(ElevatedProgress progress)
     {
+        ArgumentNullException.ThrowIfNull(progress);
         _model.Step(progress);
+        StopHintClock();   // answered: the hint can never be needed now
+        if (progress.IsApproval)
+        {
+            ShowHint();   // nothing else changes: the line stays until the first step
+            return;
+        }
         Show(_model);
+    }
+
+    /// <summary>
+    /// Starts the one wait after which the window says where Windows' question is (<see cref="ElevatedProgressModel.WaitingHintAfter"/>), when it is first shown
+    /// and only while it waits. The timer's callback comes back to the window's thread.
+    /// </summary>
+    private void StartHintClock()
+    {
+        if (_hintClock is not null || !_model.Waiting) { return; }
+        _hintClock = Clock.CreateTimer(_ => Dispatcher.InvokeAsync(WaitedLong), null, ElevatedProgressModel.WaitingHintAfter, Timeout.InfiniteTimeSpan);
+    }
+
+    private void StopHintClock()
+    {
+        _hintClock?.Dispose();
+        _hintClock = null;
+    }
+
+    private void WaitedLong()
+    {
+        if (_closed) { return; }
+        _model.WaitedLong();
+        ShowHint();
+    }
+
+    /// <summary>The hint on show and told once, or gone without a word.</summary>
+    private void ShowHint()
+    {
+        if (_model.Hint is not { } hint)
+        {
+            AHint.Visibility = Visibility.Collapsed;
+            AHint.Text = string.Empty;
+            return;
+        }
+        AHint.Visibility = Visibility.Visible;   // on show before it is told: what is not shown is not in what a screen reader sees
+        LiveRegion.Say(AHint, hint);
     }
 
     /// <summary>
@@ -85,6 +133,7 @@ public partial class ProgressWindow : Window
     public void End(ElevatedResult result, ElevatedFix? fix = null, Action<ElevatedFix>? onFix = null)
     {
         _model.End(result);
+        StopHintClock();
         if (!result.Done && fix is not null && onFix is not null)
         {
             _fix = fix;
@@ -108,6 +157,7 @@ public partial class ProgressWindow : Window
     private void Show(ElevatedProgressModel model)
     {
         bool wasFinished = AClose.Visibility == Visibility.Visible;
+        ShowHint();   // a step or the end takes the hint away
         ShowEnd(model, announce: !wasFinished);
         if (model.Finished) { Title = (_appName.Length > 0 ? _appName + ": " : "") + (model.Succeeded ? _headlines.Done : _headlines.Failed); }   // the title follows the sentence: a finished window is not "Working"
         AFooter.Visibility = model.Finished ? Visibility.Visible : Visibility.Collapsed;
@@ -169,6 +219,7 @@ public partial class ProgressWindow : Window
         // has its body followed by the app.
         _following = BrandTheme.FollowWhile(_ownLook ? Resources : null, mode => BrandTitleBar.Apply(this, mode));
         ShowCloseCommand();   // held open before it was made: the Close greys now
+        StartHintClock();   // shown now: Windows' question is about to be asked
     }
 
     /// <summary>
@@ -243,6 +294,8 @@ public partial class ProgressWindow : Window
     /// <inheritdoc />
     protected override void OnClosed(EventArgs e)
     {
+        _closed = true;
+        StopHintClock();
         _following?.Dispose();
         _following = null;
         base.OnClosed(e);

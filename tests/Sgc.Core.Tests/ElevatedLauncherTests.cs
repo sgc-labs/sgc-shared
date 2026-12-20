@@ -57,7 +57,7 @@ public sealed class ElevatedLauncherTests
         ElevatedOutcome o = await ElevatedLauncher.RunAsync(@"C:\Program Files\Fake\helper.exe", "fake-op", NoArgs, starter, p => said.Add($"{p.Step}/{p.Of} {p.Say}"), CancellationToken.None, checkFolder: _ => null, canApproveItself: () => true, administratorProtection: () => false, peers: new FakePeers(client: new ElevatedPeer(string.Empty, @"C:\Program Files\Fake\helper.exe"), clientPid: Started));
         Assert.True(o.Result.Done);
         Assert.False(o.Declined);
-        Assert.Equal(["1/2 Doing the first thing", "2/2 Doing the second thing"], said);
+        Assert.Equal(["0/1 Approved.", "1/2 Doing the first thing", "2/2 Doing the second thing"], said);   // the yes is told once, first, before any step
         Assert.Equal("fake-op", starter.Operation);
         Assert.Equal(@"C:\Program Files\Fake\helper.exe", starter.ExePath);
         Assert.Equal(ElevatedHost.Worked, await starter.Helper!);
@@ -80,8 +80,10 @@ public sealed class ElevatedLauncherTests
     {
         List<string> log = [];
         InProcessStarter starter = new(Ops(log), accept: false);
-        ElevatedOutcome o = await ElevatedLauncher.RunAsync("helper.exe", "fake-op", NoArgs, starter, _ => { }, CancellationToken.None, checkFolder: _ => null, canApproveItself: () => true, administratorProtection: () => false, peers: HelperPeers);
+        List<ElevatedProgress> said = [];
+        ElevatedOutcome o = await ElevatedLauncher.RunAsync("helper.exe", "fake-op", NoArgs, starter, said.Add, CancellationToken.None, checkFolder: _ => null, canApproveItself: () => true, administratorProtection: () => false, peers: HelperPeers);
         Assert.True(o.Declined);
+        Assert.Empty(said);   // a no is never told as approved
         Assert.Equal(ElevatedLauncher.NothingChanged, o.Result.Reason);
         Assert.Empty(log);
     }

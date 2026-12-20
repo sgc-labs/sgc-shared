@@ -93,6 +93,10 @@ public sealed class ElevatedMessageTests
         }
         Assert.Throws<ArgumentException>(() => ElevatedMessage.ToLine(new ElevatedProgress(1, 2, new string('x', 201))));
         Assert.Throws<ArgumentException>(() => ElevatedMessage.ToLine(new ElevatedProgress(3, 2, "x")));
+        // step 0 is the launcher's own "approved", never a line from the helper: it can be neither written nor read
+        Assert.True(ElevatedProgress.Approved.IsApproval);
+        Assert.Throws<ArgumentException>(() => ElevatedMessage.ToLine(ElevatedProgress.Approved));
+        Assert.False(ElevatedMessage.TryReadProgress("""{"step":0,"of":1,"say":"Approved."}""", out _));
         Assert.Throws<ArgumentException>(() => ElevatedMessage.ToLine(new ElevatedResult(false, null, true)));
     }
 

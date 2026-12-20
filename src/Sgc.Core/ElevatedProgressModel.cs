@@ -21,6 +21,42 @@ public sealed class ElevatedProgressModel
     /// <summary>Shown until Windows' permission step is answered.</summary>
     public const string WaitingLine = "Waiting for Windows' approval…";
 
+    /// <summary>
+    /// Shown under <see cref="WaitingLine"/> once the wait has gone on for <see cref="WaitingHintAfter"/> with no answer. Windows holds its question back as a shield on the
+    /// taskbar when another program has the foreground (Microsoft Learn, SetForegroundWindow: Windows flashes the taskbar button instead), so this says where to look.
+    /// Not "flashing": the button stops flashing after a set number of times and stays lit.
+    /// </summary>
+    public const string WaitingHint = "Not seeing Windows' question? Click the shield on the taskbar.";
+
+    /// <summary>
+    /// How long the window waits for Windows' question to be answered before it shows <see cref="WaitingHint"/>. The question normally comes up within a second or two
+    /// (Windows checks the file and switches to the secure desktop); eight seconds leaves room for a slow PC or a virus scan of the helper, and tells someone who is stuck
+    /// where to look before they would give up. Once the question is answered the hint never shows, so reading it slowly never brings it up.
+    /// </summary>
+    public static readonly TimeSpan WaitingHintAfter = TimeSpan.FromSeconds(8);
+
+    /// <summary><see cref="WaitingHint"/> while it is on show; otherwise null.</summary>
+    public string? Hint { get; private set; }
+
+    /// <summary>True while Windows' question has not been answered: not approved, no step and not ended.</summary>
+    public bool Waiting => !_approved && !_stepped && !Finished;
+
+    private bool _approved;
+    private bool _stepped;
+
+    /// <summary>The wait has gone on for <see cref="WaitingHintAfter"/>: the hint shows, only while still <see cref="Waiting"/>.</summary>
+    public void WaitedLong()
+    {
+        if (Waiting) { Hint = WaitingHint; }
+    }
+
+    /// <summary>Windows' question was answered yes (<see cref="ElevatedProgress.Approved"/>): the hint goes and never comes back. The line and bar are unchanged.</summary>
+    public void Approved()
+    {
+        _approved = true;
+        Hint = null;
+    }
+
     /// <summary>Shown when the helper is done. In this window, a line about what is happening now ends in an ellipsis (<see cref="ProgressLine"/>); an outcome sentence ends in a full stop.</summary>
     public const string DoneSentence = "Done.";
 
@@ -56,7 +92,14 @@ public sealed class ElevatedProgressModel
     public void Step(ElevatedProgress progress)
     {
         ArgumentNullException.ThrowIfNull(progress);
+        if (progress.IsApproval)
+        {
+            Approved();   // not a step: nothing to say, and the bar does not move
+            return;
+        }
         if (Finished) { return; }
+        _stepped = true;
+        Hint = null;
         Say = ProgressLine.Ongoing(progress.Say);
         OnShow = Say;
         Fraction = Math.Max(Fraction, (progress.Step - 1) / (double)progress.Of);
@@ -67,6 +110,7 @@ public sealed class ElevatedProgressModel
     {
         ArgumentNullException.ThrowIfNull(result);
         Finished = true;
+        Hint = null;
         Succeeded = result.Done;
         if (result.Done)
         {

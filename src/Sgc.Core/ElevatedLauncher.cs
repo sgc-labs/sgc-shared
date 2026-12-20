@@ -275,7 +275,7 @@ public static class ElevatedLauncher
     /// <param name="operation">The operation's name.</param>
     /// <param name="args">Its arguments.</param>
     /// <param name="starter">How to start the helper (<see cref="RunAsHelperStarter"/> in the app). One that is <see cref="IDisposable"/> is disposed when the run is over.</param>
-    /// <param name="progress">Called for each progress message, on a pool thread.</param>
+    /// <param name="progress">Called for each progress message, on a pool thread; first with <see cref="ElevatedProgress.Approved"/> once Windows' question is answered yes.</param>
     /// <param name="cancel">Cancelled when the app is closing.</param>
     /// <param name="checkFolder">Returns a reason when the helper's folder is not protected, or null; defaults to <see cref="AdminOnly.CheckInstall"/> (the helper, every folder above it and everything in its own folder).</param>
     /// <param name="silentWithin">The longest the helper may say nothing; defaults to <see cref="SilentWithin"/>.</param>
@@ -326,6 +326,7 @@ public static class ElevatedLauncher
         string name = ElevatedPipe.NewName();
         await using NamedPipeServerStream pipe = ElevatedPipe.CreateServer(name);
         if (!await starter.StartAsync(helperExe, name, operation, cancel).ConfigureAwait(false)) { return new ElevatedOutcome(new ElevatedResult(false, NothingChanged, Undone: true), Declined: true); }
+        progress(ElevatedProgress.Approved);   // Windows' question was answered yes (the start returns only then): the window stops pointing to where the question might be
         if (starter.StartedProcessId is not { } startedId) { return Failed(NoAnswer); }   // who may connect is not known, so nobody is answered: the pipe is closed and a helper finds no one there
         bool began = false;   // once a step has been announced the helper may have changed things, so "nothing was changed" is no longer known
         try
