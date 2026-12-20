@@ -57,9 +57,10 @@ public static class Placement
         return (string?)element.GetValue(RemembersProperty);
     }
 
-    /// <summary>Starts remembering, for the person running the app. Called once, before its first window is made.</summary>
+    /// <summary>Starts remembering, for the person running the app. Called once, before its first window is made.
+    /// With no full path for the person's local data folder, nothing is remembered: windows open where they would anyway, and no file lands in the current folder.</summary>
     /// <param name="app">The app's name, the same one its setup is given (<c>SetupFacts.WindowPlacesApp</c>), which deletes the file when the app is removed.</param>
-    public static void Use(string app) => s_store = new PlaceStore(WindowPlacesFile.PathFor(app));
+    public static void Use(string app) => s_store = WindowPlacesFile.PathFor(app) is { } path ? new PlaceStore(path) : null;
 
     /// <summary>For tests and the gallery: saves to <paramref name="path"/> and uses fake screens on this thread until disposed.</summary>
     /// <param name="screens">Maps a rectangle to its screen's usable area (or null for none), in device pixels; if omitted, Windows is asked.</param>

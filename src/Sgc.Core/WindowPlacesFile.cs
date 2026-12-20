@@ -24,15 +24,21 @@ public static class WindowPlacesFile
     private const string Family = "SGC Labs";
     private const string Name = "windows.json";
 
-    /// <summary>The file, for the person running this process.</summary>
+    /// <summary>The file, for the person running this process, or null when Windows gives no full path for their local data folder.</summary>
     /// <param name="app">The app's name, which is its folder's name.</param>
-    public static string PathFor(string app) => PathIn(LocalAppData, app);
+    public static string? PathFor(string app)
+    {
+        string localAppData = LocalAppData;
+        if (!IsFolderName(app)) { throw new ArgumentException("not a plain folder name", nameof(app)); }
+        return IsProfileFolder(localAppData) ? PathIn(localAppData, app) : null;
+    }
 
     /// <summary>The file, under a profile's local data folder.</summary>
-    /// <param name="localAppData">That folder.</param>
+    /// <param name="localAppData">That folder: a full path, never one taken from the current folder.</param>
     /// <param name="app">The app's name.</param>
     public static string PathIn(string localAppData, string app)
     {
+        if (!IsProfileFolder(localAppData)) { throw new ArgumentException("not a full path", nameof(localAppData)); }
         if (!IsFolderName(app)) { throw new ArgumentException("not a plain folder name", nameof(app)); }
         return Path.Combine(localAppData, Family, app, Name);
     }
@@ -70,7 +76,7 @@ public static class WindowPlacesFile
         ArgumentNullException.ThrowIfNull(log);
         try
         {
-            if (string.IsNullOrEmpty(localAppData) || !Path.IsPathRooted(localAppData))
+            if (!IsProfileFolder(localAppData))
             {
                 log("window places: not looked for (no profile folder)");
                 return;
@@ -101,6 +107,8 @@ public static class WindowPlacesFile
     }
 
     private static string LocalAppData => Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify);
+
+    private static bool IsProfileFolder(string? folder) => folder is { Length: > 0 } && Path.IsPathFullyQualified(folder);   // a pattern, which the net48 build also reads as not null
 
     private static bool IsFolderName(string? app) =>
         app is { Length: > 0 } && app.IndexOfAny(Path.GetInvalidFileNameChars()) < 0 && app.Trim(' ', '.').Length == app.Length;

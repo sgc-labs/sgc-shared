@@ -30,7 +30,10 @@ public enum SetupButton
     /// <summary>Closes the window.</summary>
     Close,
 
-    /// <summary>Runs the job again after it failed or was stopped before Windows changed anything, without the window closing (the page that follows the check offers it again).</summary>
+    /// <summary>
+    /// Runs the job again without the window closing (the page that follows the check offers it again): after an install, update or repair failed or was stopped
+    /// before Windows changed anything, and after an update or repair failed or was stopped part way when the app's program is not there to open.
+    /// </summary>
     TryAgain,
 
     /// <summary>

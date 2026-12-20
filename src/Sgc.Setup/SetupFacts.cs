@@ -70,7 +70,7 @@ public sealed record SetupWords
     /// <summary>
     /// The person stopped an update or repair after Windows began changing the PC; keyed by <see cref="SetupJob.Update"/> and <see cref="SetupJob.Repair"/>.
     /// Windows restored the old version, but the app's installer may have closed the app and the setup cannot tell, so never say nothing changed or that the app was closed.
-    /// <see cref="SetupPage.Primary"/> is the Open button's words ("Open &lt;App&gt;"), offered when the app's program is there; otherwise only Close shows,
+    /// <see cref="SetupPage.Primary"/> is the Open button's words ("Open &lt;App&gt;"), offered when the app's program is there; otherwise Try again and Close show,
     /// so the words must not send the person to open the app.
     /// </summary>
     public required IReadOnlyDictionary<SetupJob, SetupPage> CancelledMidJob { get; init; }

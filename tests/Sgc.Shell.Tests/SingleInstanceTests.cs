@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 SGC Labs contributors
+using System.Security.AccessControl;
+using System.Security.Principal;
 using Sgc.Core;
 using Sgc.Shell;
 
@@ -135,6 +137,21 @@ public sealed class SingleInstanceTests
         first.Dispose();
         Assert.Null(new AppCloseSignal(name).Send());   // a copy that has ended
         Assert.Null(new AppCloseSignal(string.Empty).Send());
+    }
+
+    [Fact]
+    public void ACopyThatCouldNotOpenTheLockRunsButNeverListens()
+    {
+        string name = Name();
+        MutexSecurity shut = new();
+        shut.AddAccessRule(new MutexAccessRule(WindowsIdentity.GetCurrent().User!, MutexRights.FullControl, AccessControlType.Deny));
+        using Mutex other = MutexAcl.Create(false, @"Local\" + name, out bool made, shut);   // another account's lock, which this one may not open
+        Assert.True(made);
+        using ManualResetEventSlim closed = new();
+        using SingleInstance? unlocked = SingleInstance.TryAcquire(name, () => { }, closed.Set);
+        Assert.NotNull(unlocked);   // it runs, as before
+        Assert.Null(new AppCloseSignal(name).Send());   // but makes no close signal: it holds no lock, so its setup ends it instead
+        Assert.False(closed.IsSet);
     }
 
     [Fact]

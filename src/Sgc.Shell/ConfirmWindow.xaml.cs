@@ -21,8 +21,9 @@ namespace Sgc.Shell;
 /// A question with two buttons named for what they do, or a notice with Close and an optional fix button.
 /// The text is the question, one line on what happens, and Learn more (<see cref="ConfirmCopy"/>).
 /// It is an app window, not a Windows message box, so it follows Windows' Text size.
-/// The button that changes nothing is the default and has focus; Enter and Esc both press it, as in a message box.
-/// Going ahead takes a click or Tab and Space. The title is the app name passed in.
+/// The button that changes nothing is the default and has focus; Enter and Esc both press it, as in a message box, and going ahead takes a click or Tab and Space.
+/// A question whose going ahead is the safe, expected action (<see cref="ConfirmCopy.GoesAheadIsMain"/>) is the other way round: going ahead is the default and has
+/// focus, so Enter presses it, and Esc still changes nothing. The title is the app name passed in.
 /// </summary>
 public partial class ConfirmWindow : Window
 {

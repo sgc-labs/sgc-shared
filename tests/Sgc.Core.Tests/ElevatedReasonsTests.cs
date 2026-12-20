@@ -202,7 +202,8 @@ public sealed class ElevatedReasonsTests
     {
         Assert.Equal("The SGC Labs folder that Sample App keeps its files in can be changed by other people or programs on this PC, so nothing was changed. Ask whoever looks after this PC to check it.",
             ElevatedReasons.Say(ElevatedWhy.SharedFolderBlocks));
-        Assert.Equal("Nothing was changed. Ask this PC's administrator to check the SGC Labs folder.", ElevatedReasons.OnShow(ElevatedWhy.SharedFolderBlocks));
+        Assert.Equal("Nothing was changed. Ask whoever looks after this PC to check the folder.", ElevatedReasons.OnShow(ElevatedWhy.SharedFolderBlocks));   // the same person as the full sentence
+        Assert.True(ElevatedProgressModel.Words(ElevatedReasons.OnShow(ElevatedWhy.SharedFolderBlocks)) <= ElevatedProgressModel.MostWordsOnShow);
         foreach (string text in new[] { ElevatedReasons.Say(ElevatedWhy.SharedFolderBlocks), ElevatedReasons.OnShow(ElevatedWhy.SharedFolderBlocks) })
         {
             Assert.DoesNotContain("ProgramData", text, StringComparison.OrdinalIgnoreCase);

@@ -77,8 +77,7 @@ public sealed class ElevatedProgressModel
         else
         {
             Say = result.Reason ?? ElevatedLauncher.NoAnswer;   // the bar stays where it stopped
-            // Another program answering Windows' permission step is not an ordinary refusal, and is never made to look like one: it is shown whole, however long.
-            if (Words(Say) <= MostWordsOnShow || Say == ElevatedLauncher.NotTheHelper)
+            if (Words(Say) <= MostWordsOnShow)
             {
                 OnShow = Say;
                 return;
@@ -130,7 +129,7 @@ public sealed class ElevatedProgressModel
         if (result.Done || string.IsNullOrWhiteSpace(result.Reason)) { return result.Done ? DoneSentence : consequence; }
         ElevatedProgressModel model = new();
         model.End(result with { Reason = result.Reason.Trim() });
-        // the progress window's own line is never cut (another program answering Windows' permission step is shown whole); a place with less room than that gets what is true of the PC
+        // the progress window's own line is never cut; a place with less room than that gets what is true of the PC
         return mostWords >= MostWordsOnShow || Words(model.OnShow) <= mostWords ? model.OnShow : consequence;
     }
 

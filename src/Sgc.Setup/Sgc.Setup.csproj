@@ -43,6 +43,8 @@
          of the token that decides it; taken as source for the same reason -->
     <Compile Include="..\Sgc.Core\UnelevatedShell.cs" Link="Core\UnelevatedShell.cs" />
     <Compile Include="..\Sgc.Core\ProcessToken.cs" Link="Core\ProcessToken.cs" />
+    <!-- whether this account can approve Set up in the app, read as the app reads it, so the setup says the same -->
+    <Compile Include="..\Sgc.Core\WindowsElevation.cs" Link="Core\WindowsElevation.cs" />
   </ItemGroup>
 
   <ItemGroup>

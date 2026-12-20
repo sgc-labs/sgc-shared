@@ -24,11 +24,11 @@ public static class WindowsElevation
 {
     /// <summary>False for a standard account, whose token is neither elevated nor the limited half of an administrator's pair.
     /// True otherwise, including when Windows will not say (the prompt then decides).</summary>
-    public static bool CanApproveItself() => CanApproveItself(ElevationOfThisProcess);
+    public static bool CanApproveItself() => CanApproveItself(ProcessToken.OfThisProcess());
 
-    /// <summary>The rule alone: the token's elevation type (1 default, 2 full, 3 limited) and whether it is elevated; null when Windows would not say.</summary>
-    internal static bool CanApproveItself((int Type, bool Elevated)? token) =>
-        token is not { } t || new ProcessToken(t.Type, t.Elevated).CanApproveItself;
+    /// <summary>The rule alone: the token's elevation type (1 default, 2 full, 3 limited) and whether it is elevated; null when Windows would not say.
+    /// No tuple here: the setup's .NET Framework build takes this file, and .NET Framework 4.6.2 has no <c>ValueTuple</c>.</summary>
+    internal static bool CanApproveItself(ProcessToken? token) => token is not { } t || t.CanApproveItself;
 
     /// <summary>
     /// True when Windows' administrator protection is on: approval runs the elevated program as a separate system-managed account
@@ -50,12 +50,9 @@ public static class WindowsElevation
             using RegistryKey? key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System", writable: false);
             return key?.GetValue("TypeOfAdminApprovalMode") is int value ? value : null;
         }
-        catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException)
+        catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or System.IO.IOException)
         {
             return null;
         }
     }
-
-    // the family's one reader of the token (ProcessToken), in the form the rule above takes
-    private static (int Type, bool Elevated)? ElevationOfThisProcess => ProcessToken.OfThisProcess() is { } token ? (token.ElevationType, token.Elevated) : null;
 }

@@ -29,7 +29,7 @@ public sealed record AllowanceStatus(double Used, double Limit, long Percent, Da
     public string CorrectionText => Correction?.Text(Used) ?? string.Empty;
 
     /// <summary>
-    /// The line both apps show: 'Data allowance: 12.34 GB of 50 GB used (24%), starts again 1 Dec'.
+    /// The line both apps show: 'Data allowance: 12.3 GB of 50 GB used (24%), starts again 1 Dec'.
     /// An app that leaves some traffic out says so after it. An allowance for one network names it: 'Data allowance on Phone hotspot: ...'.
     /// </summary>
     public string Text(double limitGB)

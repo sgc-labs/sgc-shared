@@ -191,7 +191,10 @@ public sealed partial class SetupWindow : Window
         if (before?.Page != screen.Page) { AMore.IsExpanded = AOptions.IsExpanded = false; }
         Dress(APrimary, screen.Primary, screen, words);
         Dress(ASecondary, screen.Secondary, screen, words);
-        // the button that starts the job wears the UAC shield, as Windows' guideline asks: setup asks for permission as soon as it is pressed, for every job
+        // the button that starts the job wears the UAC shield, as Windows' guideline asks: setup asks for permission as soon as it is pressed, for every job.
+        // Try again does not wear it: Burn keeps the elevated engine it started until setup closes (wixtoolset/wix src/burn/engine/core.cpp elevates only
+        // while there is no companion pipe), so a second try asks only when the first was refused permission, and only an action that always asks wears
+        // the shield (DESIGN_SYSTEM.md section 6)
         ActionButton.Shield(APrimary, screen.Primary == SetupButton.Go);
         ActionButton.Shield(ASecondary, screen.Secondary == SetupButton.Go);
         // on the removal question Remove sits where a plain button would, so there it wears the quiet danger look, as the confirmation window's removal does

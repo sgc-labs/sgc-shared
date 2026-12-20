@@ -116,11 +116,26 @@ public sealed class WindowPlacesFileTests : IDisposable
         Assert.Contains("stopped", Assert.Single(_log), StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void ARelativeProfileFolderIsRefused()
+    [Theory]
+    [InlineData("relative")]
+    [InlineData("")]
+    [InlineData("C:relative")]
+    [InlineData("{0}rooted")]
+    public void ARelativeProfileFolderIsRefused(string folder)
     {
-        WindowPlacesFile.RemoveFrom("relative", App, _log.Add);
+        folder = folder.Replace("{0}", Path.DirectorySeparatorChar.ToString(), StringComparison.Ordinal);
+        Assert.Throws<ArgumentException>(() => WindowPlacesFile.PathIn(folder, App));   // never a file under the current folder or drive
+        WindowPlacesFile.RemoveFrom(folder, App, _log.Add);
         Assert.Contains("no profile folder", Assert.Single(_log), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ThisPersonsFileIsUnderAFullPath()
+    {
+        string? file = WindowPlacesFile.PathFor(App);
+        Assert.NotNull(file);   // a test run has a profile
+        Assert.True(Path.IsPathFullyQualified(file));
+        Assert.Throws<ArgumentException>(() => WindowPlacesFile.PathFor(".."));
     }
 
     [Fact]

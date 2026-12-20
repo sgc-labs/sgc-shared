@@ -19,7 +19,7 @@ namespace Sgc.Core;
 /// <param name="Bytes">To today for the current period; includes the correction when <paramref name="Corrected"/>.</param>
 /// <param name="HasData">True when any day was recorded or a correction gives a figure; false before the history began.</param>
 /// <param name="Label">'Nov', or '15 Nov' when periods start on a day other than the 1st.</param>
-/// <param name="Tip">Hover text: 'November 2026: 123.45 GB', plus the share of the allowance when one is set.</param>
+/// <param name="Tip">Hover text: 'November 2026: 123 GB', plus the share of the allowance when one is set.</param>
 /// <param name="FirstDay">The first recorded day when the history began part way through the period (the tip then says 'from 28 Oct'); otherwise null.</param>
 /// <param name="Corrected">True for the current period when the allowance's correction is in its figure.</param>
 public sealed record MonthBar(DateTime Start, DateTime End, double Bytes, bool HasData, bool Partial, string Label, string Tip, DateTime? FirstDay = null, bool Corrected = false)

@@ -424,7 +424,7 @@ public sealed class ElevatedLauncherTests
     [InlineData(3, false, true)]    // the limited half of an administrator's pair: Windows asks yes or no
     public void OnlyAnUnsplitTokenThatIsNotElevatedIsAStandardAccount(int type, bool elevated, bool canApprove)
     {
-        Assert.Equal(canApprove, WindowsElevation.CanApproveItself((type, elevated)));
+        Assert.Equal(canApprove, WindowsElevation.CanApproveItself(new ProcessToken(type, elevated)));
         Assert.Equal(canApprove, new ProcessToken(type, elevated).CanApproveItself);
     }
 

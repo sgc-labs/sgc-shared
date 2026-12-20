@@ -366,14 +366,14 @@ public sealed class ElevatedUninstallTests
     }
 
     [Fact]
-    public async Task WhenEndingTheAppUsedUpTheWholeRunsTimeTheRemovalIsNotStartedOnlyToBeCutShortAndIsLoggedAsNotBegun()
+    public async Task WhenEndingTheAppUsedUpTheWholeRunsTimeTheRemovalIsNotStartedOnlyToBeCutShortAndIsLoggedAsNotFinished()
     {
         List<string> ran = [];
         RecordingLog log = new();
         ElevatedUninstallJob job = new(_ => new Op(ran), () => true, whole: TimeSpan.FromMilliseconds(200), appEnder: new SlowEnder(TimeSpan.FromSeconds(1)));
         Assert.Equal(ElevatedHost.Worked, await RunAsync(Uninstall, new Env { Log = log }, job));
-        Assert.Empty(ran);   // never planned, never begun: nothing was changed
-        Assert.Equal(["start " + SupportVocabulary.OpOf("fake-remove"), "end CouldNotGoAhead 0"], log.Lines);
+        Assert.Empty(ran);   // never planned, never begun
+        Assert.Equal(["start " + SupportVocabulary.OpOf("fake-remove"), "end CouldNotFinish 0"], log.Lines);   // the start entries and personal values went before it: not finished, not unchanged
     }
 
     /// <summary>An ender that notes whether the account's start value was still there when the app was ended.</summary>

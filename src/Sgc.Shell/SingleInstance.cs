@@ -78,7 +78,7 @@ public sealed class SingleInstance : IDisposable
         }
         locked?.Invoke();
         RegisteredWaitHandle? wait = show is null ? null : ThreadPool.RegisterWaitForSingleObject(show, (_, _) => onShowRequested(), null, Timeout.Infinite, executeOnlyOnce: false);
-        (EventWaitHandle? close, RegisteredWaitHandle? closeWait) = onCloseRequested is null ? (null, null) : ListenForClose(name, onCloseRequested);
+        (EventWaitHandle? close, RegisteredWaitHandle? closeWait) = onCloseRequested is null || held is null ? (null, null) : ListenForClose(name, onCloseRequested);   // only the copy holding the lock
         if (held is not null) { lock (s_heldHere) { _ = s_heldHere.Add(lockName); } }
         return new SingleInstance(held, show, wait, close, closeWait, held is null ? null : lockName);
     }

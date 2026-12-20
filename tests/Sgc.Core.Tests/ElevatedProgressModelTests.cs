@@ -106,8 +106,8 @@ public sealed class ElevatedProgressModelTests
     [Fact]
     public void AnotherProgramAnsweringThePermissionStepIsShownWholeNeverAsTheCalmLine()
     {
-        // An unusual security event, not an ordinary refusal; the window's budget is raised for it on purpose (design, section 10)
-        Assert.True(ElevatedProgressModel.Words(ElevatedLauncher.NotTheHelper) > ElevatedProgressModel.MostWordsOnShow);
+        // within the window's thirteen words, so it needs no exception to be shown whole
+        Assert.InRange(ElevatedProgressModel.Words(ElevatedLauncher.NotTheHelper), 1, ElevatedProgressModel.MostWordsOnShow);
         ElevatedProgressModel m = new();
         m.End(new ElevatedResult(false, ElevatedLauncher.NotTheHelper, Undone: true));
         Assert.Equal((ElevatedLauncher.NotTheHelper, null), (m.OnShow, m.Detail));
@@ -180,7 +180,7 @@ public sealed class ElevatedProgressModelTests
     [InlineData("   ", true, 13, ElevatedProgressModel.NothingChangedLine)]                                  // spaces are no reason
     [InlineData("   ", false, 8, ElevatedProgressModel.PartDoneLine)]
     [InlineData(null, false, 13, ElevatedProgressModel.PartDoneLine)]
-    [InlineData(ElevatedLauncher.NotTheHelper, true, 13, ElevatedLauncher.NotTheHelper)]                     // never shortened in the progress window's own room
+    [InlineData(ElevatedLauncher.NotTheHelper, true, 13, ElevatedLauncher.NotTheHelper)]                     // eleven words: shown whole in the progress window's own room
     [InlineData(ElevatedLauncher.NotTheHelper, true, 8, ElevatedProgressModel.NothingChangedLine)]
     public void TheFailureLineIsTheOneTheProgressWindowShowsOrWhatIsTrueOfThePcWhenThePlaceHasLessRoom(string? reason, bool undone, int mostWords, string line)
     {

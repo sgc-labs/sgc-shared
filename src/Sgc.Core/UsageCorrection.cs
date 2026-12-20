@@ -103,7 +103,7 @@ public sealed record UsageCorrection(DateTime PeriodStart, DateTime SetAt, doubl
 
     /// <summary>
     /// The one line that explains a corrected figure, from the corrected total now:
-    /// 'Corrected to your provider's 12.00 GB on 5 Nov 14:20, plus 3.50 GB counted since'.
+    /// 'Corrected to your provider's 12 GB on 5 Nov 14:20, plus 3.5 GB counted since'.
     /// </summary>
     public string Text(double usedNow)
     {

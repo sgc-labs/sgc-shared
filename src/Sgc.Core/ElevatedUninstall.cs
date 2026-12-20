@@ -182,9 +182,10 @@ public static partial class ElevatedEntry
             if (wholeRun.IsCompleted)
             {
                 // Ending the app and the start entries used up the run's time, so don't start a removal that would stop part-way.
-                // Nothing changed: log it as could not go ahead and exit 0 like any run cut short; the person's own button removes it.
+                // The start entries and personal values are already gone, so this is a removal not finished, not one that changed nothing:
+                // log it as such and exit 0 like any run cut short; the person's own button removes the rest.
                 log.RunStarted(SupportVocabulary.OpOf(operation.Name));
-                log.RunEnded(SupportOutcome.CouldNotGoAhead, ElevatedHost.Worked, took.Elapsed);
+                log.RunEnded(SupportOutcome.CouldNotFinish, ElevatedHost.Worked, took.Elapsed);
                 return ElevatedHost.Worked;
             }
             ElevatedRequest request = new(operation.Name, new Dictionary<string, JsonElement>(), Guid.NewGuid().ToString("D"));
