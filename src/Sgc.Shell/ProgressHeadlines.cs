@@ -13,7 +13,7 @@
 namespace Sgc.Shell;
 
 /// <summary>
-/// The two statements a <see cref="ProgressWindow"/> can end with, which name the job: what is now done ("Sharing is set up"), or what was not done ("Sharing was not set up").
+/// The two statements a <see cref="ProgressWindow"/> can end with, which name the job: what is now done ("Sharing has started"), or what was not done ("Sharing did not start").
 /// Each is also the window's title after the app's name, so a screen reader names the job too. <see cref="Plain"/> ("Done", "It did not finish") is for a run that names none.
 /// </summary>
 public sealed record ProgressHeadlines

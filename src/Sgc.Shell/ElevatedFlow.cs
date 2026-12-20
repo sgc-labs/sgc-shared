@@ -30,7 +30,7 @@ public static class ElevatedFlow
     /// <param name="cancel">Cancelled when the app is closing.</param>
     /// <param name="appName">The app's name, which is the window's title (so the person knows whose window it is); the plain "Working" when omitted.</param>
     /// <param name="onFix">What the button for a refusal's fix does (the window closes first); without it a refusal shows no button.</param>
-    /// <param name="headlines">What the window ends with, naming the job ("Sharing is set up", "Sharing was not set up"); the plain "Done" and "It did not finish" when omitted.</param>
+    /// <param name="headlines">What the window ends with, naming the job ("Sharing has started", "Sharing did not start"); the plain "Done" and "It did not finish" when omitted.</param>
     /// <returns>
     /// What the run came to, as soon as it has ended, while the window may still be on screen saying so. The app's windows stay held until the person closes it, so a caller
     /// that re-enables its own buttons then is still under it.
