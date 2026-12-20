@@ -151,8 +151,9 @@ public sealed partial class SetupWindow : Window
         bool say = _notSaved.Count > 0 && _screen is { Step: SetupStep.Done };
         ANotSaved.Visibility = say ? Visibility.Visible : Visibility.Collapsed;
         ANotSaved.Margin = new Thickness(0, ASaid.Visibility == Visibility.Visible ? 8 : 16, 0, 0);   // 16 units either way: a fact has 8 below it
+        ANotSavedHeading.Text = _facts.Words.NotSavedHeading;
         ANotSavedLine.Text = string.Join(Environment.NewLine, _notSaved);
-        if (say) { AHero.More = [.. _screen!.Page.Facts, .. _notSaved]; }   // heard with the statement
+        if (say) { AHero.More = [.. _screen!.Page.Facts, _facts.Words.NotSavedHeading, .. _notSaved]; }   // heard with the statement, the heading first
     }
 
     /// <summary>Shows a screen. The ring locks in (DESIGN_SYSTEM.md section 9.3) when a job has just finished well, once.</summary>

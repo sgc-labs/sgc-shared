@@ -263,6 +263,7 @@ public sealed class SetupScreensTests
         Assert.Contains(nameof(SetupWords.NotOpened), Assert.Throws<InvalidOperationException>(() => SetupScreens.CheckMidJobWords(Words with { NotOpened = "not opened" })).Message, StringComparison.Ordinal);
         Assert.Contains(nameof(SetupWords.NotOpenedYet), Assert.Throws<InvalidOperationException>(() => SetupScreens.CheckMidJobWords(Words with { NotOpenedYet = null! })).Message, StringComparison.Ordinal);
         Assert.Contains(nameof(SetupWords.SettingsName), Assert.Throws<InvalidOperationException>(() => SetupScreens.CheckMidJobWords(Words with { SettingsName = " " })).Message, StringComparison.Ordinal);
+        Assert.Contains(nameof(SetupWords.NotSavedHeading), Assert.Throws<InvalidOperationException>(() => SetupScreens.CheckMidJobWords(Words with { NotSavedHeading = " " })).Message, StringComparison.Ordinal);
     }
 
     [Theory]

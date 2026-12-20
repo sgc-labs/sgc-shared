@@ -181,6 +181,12 @@ public sealed record SetupWords
     /// either way, such as "{name} has not opened yet.".</summary>
     public required string NotOpenedYet { get; init; }
 
+    /// <summary>
+    /// The sentence above the lines of <see cref="SetupChoice.NotSaved"/> on the last page, so the page does not read as a complete success when a choice could
+    /// not be saved. An app may give its own; eight words or fewer.
+    /// </summary>
+    public string NotSavedHeading { get; init; } = "Some choices were not saved.";
+
     /// <summary>The name of Windows' Settings, in <see cref="NotOpened"/> and <see cref="NotOpenedYet"/> for the buttons that open a page of it.</summary>
     public required string SettingsName { get; init; }
 }

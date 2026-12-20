@@ -66,7 +66,10 @@
                     </StackPanel>
                     <!-- on the last page when a choice under Options could not be saved: where to set it instead. The statement's name says it too -->
                     <d:SaidByStatement x:Name="ANotSaved" Margin="0,16,0,0" Visibility="Collapsed">
-                        <TextBlock x:Name="ANotSavedLine" Style="{DynamicResource Brand.Style.Text.Secondary}" TextWrapping="Wrap" TextAlignment="Center" />
+                        <StackPanel>
+                            <TextBlock x:Name="ANotSavedHeading" Style="{DynamicResource Brand.Style.Text.Body}" TextWrapping="Wrap" TextAlignment="Center" Margin="0,0,0,4" />
+                            <TextBlock x:Name="ANotSavedLine" Style="{DynamicResource Brand.Style.Text.Secondary}" TextWrapping="Wrap" TextAlignment="Center" />
+                        </StackPanel>
                     </d:SaidByStatement>
                     <d:Disclosure x:Name="AMore" Style="{DynamicResource Brand.Style.Disclosure}" Margin="0,16,0,0" HorizontalContentAlignment="Center">
                         <StackPanel x:Name="AParagraphs" />
