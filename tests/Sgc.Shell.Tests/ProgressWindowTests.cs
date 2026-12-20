@@ -394,7 +394,7 @@ public sealed class ProgressWindowTests
 
         var partly = new ProgressWindow();
         partly.End(new ElevatedResult(false, ElevatedRunner.NotAllPutBack, false));
-        Assert.Equal("It may be only part done. Try again.", partly.ASay.Text);   // not every change was put back: the line says so and the next step, and it never says "nothing was changed"
+        Assert.Equal("It may be only part done. Press the same button to try again.", partly.ASay.Text);   // not every change was put back: the line says so and the next step, and it never says "nothing was changed"
         Assert.Equal(ElevatedRunner.NotAllPutBack, partly.AWhy.Text);
         partly.Close();
     });

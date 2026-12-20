@@ -20,7 +20,7 @@ public sealed class ElevatedProgressModelTests
         ElevatedProgressModel shortOne = new();
         shortOne.End(new ElevatedResult(false, ElevatedRunner.PutBack, true));
         Assert.Equal((ElevatedRunner.PutBack, null), (shortOne.OnShow, shortOne.Detail));
-        Assert.Equal(6, ElevatedProgressModel.Words(ElevatedRunner.PutBack));
+        Assert.Equal(11, ElevatedProgressModel.Words(ElevatedRunner.PutBack));
         string fourteen = "One two three four five six seven eight nine ten eleven twelve thirteen fourteen.";
         ElevatedProgressModel longOne = new();
         longOne.End(new ElevatedResult(false, fourteen, true));
@@ -47,7 +47,8 @@ public sealed class ElevatedProgressModelTests
             { ElevatedLauncher.UnsupportedAccount, true, ElevatedWhy.None },
             { ElevatedLauncher.RefusedAfterApproval, true, ElevatedWhy.None },
             { ElevatedLauncher.DidNotStart, true, ElevatedWhy.None },
-            { "It did not finish. Try again; " + ElevatedRunner.TroubleshootingAdvice, false, ElevatedWhy.None },   // ElevatedFlow.DidNotFinish (Sgc.Shell)
+            { ElevatedLauncher.NoAnswer, true, ElevatedWhy.None },
+            { "It did not finish. Press the same button to try again; " + ElevatedRunner.TroubleshootingAdvice, false, ElevatedWhy.None },   // ElevatedFlow.DidNotFinish (Sgc.Shell)
         };
         foreach (ElevatedWhy why in ElevatedReasons.All.Where(w => ElevatedProgressModel.Words(ElevatedReasons.Say(w)) > ElevatedProgressModel.MostWordsOnShow)) { all.Add(ElevatedReasons.Say(why), true, why); }
         return all;
@@ -85,8 +86,9 @@ public sealed class ElevatedProgressModelTests
             m.End(new ElevatedResult(false, reason, undone, why));
             return m.OnShow;
         }
-        Assert.Equal("It may be only part done. Try again.", OnShow(ElevatedRunner.NotAllPutBack, false));
-        Assert.Equal("Nothing was changed. Try again.", OnShow(ElevatedRunner.CouldNotGoAhead, true));
+        Assert.Equal("It may be only part done. Press the same button to try again.", OnShow(ElevatedRunner.NotAllPutBack, false));
+        Assert.Equal("Nothing was changed. Press the same button to try again.", OnShow(ElevatedRunner.CouldNotGoAhead, true));
+        Assert.Equal("Nothing was changed. Press the same button to try again.", OnShow(ElevatedLauncher.NoAnswer, true));
         Assert.Equal("It may be only part done. Check Sample App, then try again.", OnShow(ElevatedLauncher.LostTouch, false));
         Assert.Equal("Nothing was changed. Install Sample App again.", OnShow(ElevatedReasons.Say(ElevatedWhy.ProgramNotAsBuilt), true, ElevatedWhy.ProgramNotAsBuilt));
         Assert.Equal("Nothing was changed. Install Sample App again.", OnShow(ElevatedReasons.Say(ElevatedWhy.ListsMissing), true, ElevatedWhy.ListsMissing));
@@ -97,22 +99,24 @@ public sealed class ElevatedProgressModelTests
 
     [Theory]
     [InlineData(ElevatedRunner.CouldNotFinish)]   // press the same button again
-    [InlineData(ElevatedLauncher.NoAnswer)]       // try again
-    public void TheReasonsOfTwelveAndThirteenWordsAreOnShowWholeWithTheirNextStep(string reason)
+    [InlineData(ElevatedRunner.PutBack)]          // press the same button to try again
+    public void TheReasonsWithinThirteenWordsAreOnShowWholeWithTheirNextStep(string reason)
     {
         ElevatedProgressModel m = new();
-        m.End(new ElevatedResult(false, reason, reason == ElevatedLauncher.NoAnswer));
+        m.End(new ElevatedResult(false, reason, reason == ElevatedRunner.PutBack));
         Assert.Equal((reason, null), (m.OnShow, m.Detail));
     }
 
     [Fact]
     public void AnotherProgramAnsweringThePermissionStepIsShownWholeNeverAsTheCalmLine()
     {
-        // within the window's thirteen words, so it needs no exception to be shown whole
-        Assert.InRange(ElevatedProgressModel.Words(ElevatedLauncher.NotTheHelper), 1, ElevatedProgressModel.MostWordsOnShow);
+        // the line on show keeps the cause and the next step; the whole sentence, with "nothing was changed", is behind Learn more
+        Assert.InRange(ElevatedProgressModel.Words(ElevatedProgressModel.NotTheHelperLine), 1, ElevatedProgressModel.MostWordsOnShow);
         ElevatedProgressModel m = new();
         m.End(new ElevatedResult(false, ElevatedLauncher.NotTheHelper, Undone: true));
-        Assert.Equal((ElevatedLauncher.NotTheHelper, null), (m.OnShow, m.Detail));
+        Assert.Equal((ElevatedProgressModel.NotTheHelperLine, ElevatedLauncher.NotTheHelper), (m.OnShow, m.Detail));
+        Assert.NotEqual(ElevatedProgressModel.NothingChangedLine, m.OnShow);
+        Assert.StartsWith("Windows' permission step went wrong.", m.OnShow, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -172,17 +176,17 @@ public sealed class ElevatedProgressModelTests
     }
 
     [Theory]
-    [InlineData(ElevatedRunner.NotAllPutBack, false, 13, "It may be only part done. Try again.")]          // a long reason: the progress window's short line
-    [InlineData(ElevatedRunner.CouldNotGoAhead, true, 13, "Nothing was changed. Try again.")]
+    [InlineData(ElevatedRunner.NotAllPutBack, false, 13, "It may be only part done. Press the same button to try again.")]          // a long reason: the progress window's short line
+    [InlineData(ElevatedRunner.CouldNotGoAhead, true, 13, "Nothing was changed. Press the same button to try again.")]
     [InlineData(ElevatedLauncher.LostTouch, false, 13, "It may be only part done. Check Sample App, then try again.")]
     [InlineData(ElevatedLauncher.LostTouch, false, 8, ElevatedProgressModel.PartDoneLine)]                  // a place with less room: what is true of the PC alone
     [InlineData(ElevatedRunner.PutBack, true, 13, ElevatedRunner.PutBack)]                                   // thirteen words or fewer: the reason itself
-    [InlineData(ElevatedRunner.PutBack, true, 8, ElevatedRunner.PutBack)]                                    // seven words: it fits the place with less room too
+    [InlineData(ElevatedRunner.PutBack, true, 8, ElevatedProgressModel.NothingChangedLine)]                  // eleven words: a place with less room shows what is true of the PC
     [InlineData("It did not work.", false, 8, "It did not work.")]
     [InlineData("   ", true, 13, ElevatedProgressModel.NothingChangedLine)]                                  // spaces are no reason
     [InlineData("   ", false, 8, ElevatedProgressModel.PartDoneLine)]
     [InlineData(null, false, 13, ElevatedProgressModel.PartDoneLine)]
-    [InlineData(ElevatedLauncher.NotTheHelper, true, 13, ElevatedLauncher.NotTheHelper)]                     // eleven words: shown whole in the progress window's own room
+    [InlineData(ElevatedLauncher.NotTheHelper, true, 13, ElevatedProgressModel.NotTheHelperLine)]            // the cause and the next step in the progress window's own room
     [InlineData(ElevatedLauncher.NotTheHelper, true, 8, ElevatedProgressModel.NothingChangedLine)]
     public void TheFailureLineIsTheOneTheProgressWindowShowsOrWhatIsTrueOfThePcWhenThePlaceHasLessRoom(string? reason, bool undone, int mostWords, string line)
     {

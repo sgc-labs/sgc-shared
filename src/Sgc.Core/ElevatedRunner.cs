@@ -48,11 +48,11 @@ public static class ElevatedRunner
 
     /// <summary>What the person is told, by outcome.</summary>
     public const string NotUnderstood = "That request was not understood, so nothing was changed.",
-        PutBack = "The changes were undone. Try again.",   // under the heading "It did not finish", which says what went wrong; one line at the window's width
-        NotAllPutBack = "Something went wrong, and not every change could be put back. Try again; " + TroubleshootingAdvice,
+        PutBack = "The changes were undone. Press the same button to try again.",   // under the heading "It did not finish", which says what went wrong; the window offers only Close, so the line names the button to press
+        NotAllPutBack = "Something went wrong, and not every change could be put back. Press the same button to try again; " + TroubleshootingAdvice,
         Stopped = "It was stopped, so the changes were undone.",
-        StoppedNotAllPutBack = "It was stopped, and not every change could be put back. Try again; " + TroubleshootingAdvice,
-        CouldNotGoAhead = "It could not go ahead, so nothing was changed. Try again; " + TroubleshootingAdvice,
+        StoppedNotAllPutBack = "It was stopped, and not every change could be put back. Press the same button to try again; " + TroubleshootingAdvice,
+        CouldNotGoAhead = "It could not go ahead, so nothing was changed. Press the same button to try again; " + TroubleshootingAdvice,
         CouldNotFinish = "It could not be finished. Press the same button again to finish it.";
 
     /// <summary>Does the operation, already found on the allowlist by the request's name, for a request.</summary>

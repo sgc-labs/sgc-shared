@@ -501,7 +501,7 @@ public sealed class ElevatedLauncherTests
         {
             Assert.DoesNotContain(never, ElevatedLauncher.AdministratorProtection, StringComparison.OrdinalIgnoreCase);
         }
-        foreach (string s in new[] { ElevatedLauncher.NoAnswer, ElevatedLauncher.NotTheHelper, ElevatedLauncher.DidNotStart, ElevatedRunner.PutBack, ElevatedRunner.CouldNotGoAhead }) { Assert.Contains("Try again", s, StringComparison.Ordinal); }
+        foreach (string s in new[] { ElevatedLauncher.NoAnswer, ElevatedLauncher.NotTheHelper, ElevatedLauncher.DidNotStart, ElevatedRunner.PutBack, ElevatedRunner.CouldNotGoAhead, ElevatedRunner.NotAllPutBack, ElevatedRunner.StoppedNotAllPutBack }) { Assert.Contains(ElevatedProgressModel.TryAgain, s, StringComparison.Ordinal); }   // the window offers only Close: the line names the button
         Assert.DoesNotContain("again", ElevatedLauncher.RefusedAfterApproval, StringComparison.OrdinalIgnoreCase);   // the same account would be refused the same way
         Assert.Contains("Sign in to a local or Microsoft account", ElevatedLauncher.UnsupportedAccount, StringComparison.Ordinal);
         Assert.DoesNotContain("yet", ElevatedLauncher.UnsupportedAccount, StringComparison.OrdinalIgnoreCase);   // no promise of support not decided

@@ -30,7 +30,7 @@ public sealed class ElevatedProgressModel
     /// <summary>
     /// The most words the window shows of why a run did not finish. A longer reason sits behind a closed "Learn more" (see <see cref="Detail"/>) and a short line is on show in
     /// its place (see <see cref="OnShow"/>): the window's word budget (docs/design/puddle-jumper-design.md, section 10) holds with the headline, this and a button or two.
-    /// Thirteen, so that "It could not be finished. Press the same button again to finish it." and "Windows' permission step did not finish, so nothing was changed. Try again." are on show whole.
+    /// Thirteen, so that "It could not be finished. Press the same button again to finish it." and "The changes were undone. Press the same button to try again." are on show whole.
     /// </summary>
     public const int MostWordsOnShow = 13;
 
@@ -90,13 +90,13 @@ public sealed class ElevatedProgressModel
 
     /// <summary>
     /// Short line for a long known reason: a refusal's own (<see cref="ElevatedReasons.OnShow"/>), or the consequence plus the next step for the runner's
-    /// and launcher's sentences; null for an unknown reason. "Try again" is shown; the troubleshooting-record advice is for later and stays behind Learn more.
+    /// and launcher's sentences; null for an unknown reason. <see cref="TryAgain"/> is shown; the troubleshooting-record advice is for later and stays behind Learn more.
     /// </summary>
     private static string? ShortLine(ElevatedResult result, string reason)
     {
         if (result.Why != ElevatedWhy.None) { return result.Undone && ElevatedReasons.OnShow(result.Why) is { Length: > 0 } line ? line : null; }   // a refusal's line says nothing was changed: only when that is so
         string consequence = result.Undone ? NothingChangedLine : PartDoneLine;
-        if (reason.EndsWith(" Try again; " + ElevatedRunner.TroubleshootingAdvice, StringComparison.Ordinal)) { return consequence + " Try again."; }
+        if (reason.EndsWith(" " + TryAgain + "; " + ElevatedRunner.TroubleshootingAdvice, StringComparison.Ordinal)) { return consequence + " " + TryAgain + "."; }
         return reason switch
         {
             ElevatedLauncher.LostTouch => consequence + $" Check {AppIdentity.Name}, then try again.",
@@ -106,10 +106,20 @@ public sealed class ElevatedProgressModel
             ElevatedLauncher.NotProtectedButInstalled => consequence + " Open the installed copy instead.",
             ElevatedLauncher.UnsupportedAccount => consequence + " Sign in to a local or Microsoft account.",
             ElevatedLauncher.RefusedAfterApproval => consequence + " The app could not make this change.",
-            ElevatedLauncher.DidNotStart => consequence + " Try again.",
+            ElevatedLauncher.DidNotStart or ElevatedLauncher.NoAnswer => consequence + " " + TryAgain + ".",
+            ElevatedLauncher.NotTheHelper => NotTheHelperLine,   // another program answered: never the calm line, the cause stays on show
             _ => null,
         };
     }
+
+    /// <summary>
+    /// The next step after a run that a second press may finish. The window that shows it offers only Close, so a bare "Try again" would point at nothing: this names the
+    /// button that started the run (every helper run in the family is started by a button; the tray's Start sharing does what the window's button does).
+    /// </summary>
+    public const string TryAgain = "Press the same button to try again";
+
+    /// <summary>The short line when something other than the app's own helper answered Windows' permission step: it keeps the cause on show (the whole sentence, with "nothing was changed", is behind Learn more).</summary>
+    public const string NotTheHelperLine = "Windows' permission step went wrong. " + TryAgain + ".";
 
     /// <summary>The short line for a long reason when every step taken was put back.</summary>
     public const string NothingChangedLine = "Nothing was changed.";

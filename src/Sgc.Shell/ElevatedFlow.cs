@@ -92,7 +92,7 @@ public static class ElevatedFlow
     }
 
     /// <summary>What a run that threw after the helper was asked says: not what was or was not changed, because that is not known.</summary>
-    public const string DidNotFinish = "It did not finish. Try again; " + ElevatedRunner.TroubleshootingAdvice;
+    public const string DidNotFinish = "It did not finish. Press the same button to try again; " + ElevatedRunner.TroubleshootingAdvice;
 
     private static void Finish(ProgressWindow window, ElevatedOutcome outcome, Action<ElevatedFix>? onFix, IDisposable? held)
     {
