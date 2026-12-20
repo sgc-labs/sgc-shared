@@ -81,7 +81,7 @@ public enum ElevatedWhy
     /// </summary>
     TorFoundNotChecked,
 
-    /// <summary>At set-up, the folder above the proxy's is there with things in it and other accounts can change it: an administrator deleting it clears the way.</summary>
+    /// <summary>When sharing is set up, the folder above the proxy's is there with things in it and other accounts can change it: an administrator deleting it clears the way.</summary>
     SharedFolderBlocks,
 }
 
@@ -122,7 +122,7 @@ public static class ElevatedReasons
             "Nothing was changed. Wait for the other change, then try again."),
         (ElevatedWhy.SettingsNotUsable, "settings-not-usable", "{app}'s saved settings could not be read, so nothing was changed. Remove sharing, then set it up again.",
             "Nothing was changed. Remove sharing, then set it up again."),
-        (ElevatedWhy.CouldNotCheckPc, "could-not-check-pc", "Some programs on this PC could not be checked for Tor or other sharing, so nothing was changed. Restart the PC; if it happens again, save a record for troubleshooting from About.",
+        (ElevatedWhy.CouldNotCheckPc, "could-not-check-pc", "Some programs on this PC could not be checked for Tor or other sharing, so nothing was changed. Restart the PC; if it happens again, save a log file from About.",
             "Nothing was changed. Restart the PC, then try again."),
         // What happened, and no "Press Set up again": an app that asks again says so itself, and one that does not says what to do in its own words
         (ElevatedWhy.TorBridgeFound, "tor-bridge-found", "Tor was found on this PC after all, set up to give people whose internet is censored a private way into Tor, so nothing was changed.",

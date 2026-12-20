@@ -27,6 +27,7 @@
   <ItemGroup>
     <Compile Include="..\Sgc.Setup.Tests\SampleSetup.cs" Link="SampleSetup.cs" />
     <Compile Include="..\Sgc.TestSupport\ContrastStandIn.cs" Link="ContrastStandIn.cs" />
+    <Compile Include="..\Sgc.TestSupport\WindowEdge.cs" Link="WindowEdge.cs" />
   </ItemGroup>
 
 </Project>

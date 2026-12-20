@@ -514,10 +514,10 @@ public sealed class ElevatedLauncherTests
     {
         // Each app's tests (Puddle Jumper's PjAboutSupportReportTests) check its About window
         // has the button these messages point to.
-        Assert.Contains("record for troubleshooting from About", ElevatedRunner.NotAllPutBack, StringComparison.Ordinal);
-        Assert.Contains("record for troubleshooting from About", ElevatedRunner.StoppedNotAllPutBack, StringComparison.Ordinal);
-        Assert.Contains("record for troubleshooting from About", ElevatedRunner.CouldNotGoAhead, StringComparison.Ordinal);
-        Assert.Equal("if it happens again, save a record for troubleshooting from About.", ElevatedRunner.TroubleshootingAdvice);
+        Assert.Contains("log file from About", ElevatedRunner.NotAllPutBack, StringComparison.Ordinal);
+        Assert.Contains("log file from About", ElevatedRunner.StoppedNotAllPutBack, StringComparison.Ordinal);
+        Assert.Contains("log file from About", ElevatedRunner.CouldNotGoAhead, StringComparison.Ordinal);
+        Assert.Equal("if it happens again, save a log file from About.", ElevatedRunner.TroubleshootingAdvice);
     }
 
     [Fact]

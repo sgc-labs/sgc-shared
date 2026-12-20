@@ -640,7 +640,7 @@ public sealed class DisclosureHeader : ToggleButton
 
 /// <summary>
 /// The small round "i" that shows or hides a setting's note. A toggle to the keyboard; a screen reader hears "collapsed" and "expanded", not "off" and "on".
-/// Its shape shows the state (an "i" closed, a cross open), not colour alone. Style: <c>Brand.Style.InfoGlyph</c>.
+/// Its shape shows the state (an outlined "i" closed, a solid one open), not colour alone. Style: <c>Brand.Style.InfoGlyph</c>.
 /// </summary>
 public sealed class InfoGlyphButton : ToggleButton
 {

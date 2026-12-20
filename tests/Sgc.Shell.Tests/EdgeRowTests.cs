@@ -28,13 +28,29 @@ public sealed class EdgeRowTests
         EdgeRow fits = new() { Gap = 10, Children = { Piece(100), Piece(80) } };
         EdgeRow wide = new() { Gap = 10, Children = { Piece(200), Piece(180) } };
         EdgeRowList list = new() { Children = { fits, wide } };
-        foreach ((double width, double row) in new[] { (500.0, 20.0), (300.0, 44.0), (500.0, 20.0) })   // on two lines, the smallest step apart
+        foreach ((double width, double row, double step) in new[] { (500.0, 20.0, 0.0), (300.0, 44.0, 8.0), (500.0, 20.0, 0.0) })   // on two lines, the smallest step apart; the first is followed by a row, so it keeps 8 clear below
         {
             list.Measure(new Size(width, double.PositiveInfinity));
             list.Arrange(new Rect(0, 0, width, list.DesiredSize.Height));
-            Assert.Equal(row, fits.DesiredSize.Height);
-            Assert.Equal(row, wide.DesiredSize.Height);
+            Assert.Equal(row + step, fits.DesiredSize.Height);
+            Assert.Equal(row, wide.DesiredSize.Height);   // the last row keeps nothing below
         }
+    });
+
+    [Fact]
+    public void InAListOnTwoLinesTheNextNameIsTwiceAsFarFromAValueAsItsOwnValueIsFromItsName() => Sta.Run(() =>
+    {
+        Border name = Piece(100), value = Piece(80), nextName = Piece(200), nextValue = Piece(180);
+        EdgeRowList list = new() { Children = { new EdgeRow { Gap = 10, Children = { name, value } }, new EdgeRow { Gap = 10, Children = { nextName, nextValue } } } };
+        list.Measure(new Size(300, double.PositiveInfinity));
+        list.Arrange(new Rect(0, 0, 300, list.DesiredSize.Height));
+        double within = Place(value).Y - (Place(name).Y + 20);   // from the name down to its value
+        double between = ((EdgeRow)list.Children[1]).TranslatePoint(default, list).Y - (((EdgeRow)list.Children[0]).TranslatePoint(default, list).Y + 44);   // from one value down to the next name
+        Assert.Equal(4, within);
+        Assert.Equal(8, between);
+        list.Measure(new Size(500, double.PositiveInfinity));
+        list.Arrange(new Rect(0, 0, 500, list.DesiredSize.Height));
+        Assert.Equal(40, list.DesiredSize.Height);   // on one line each, the rows stand as the app spaced them
     });
 
     [Fact]

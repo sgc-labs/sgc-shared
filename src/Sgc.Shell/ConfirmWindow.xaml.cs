@@ -61,6 +61,7 @@ public partial class ConfirmWindow : Window
         AYes.Content = copy.Yes;
         ANo.Content = copy.No;
         if (copy.Removes) { AYes.SetResourceReference(StyleProperty, "Brand.Style.Button.QuietDanger"); }   // a removal looks like one wherever it is offered
+        ActionButton.Shield(AYes, copy.AsksForPermission);   // the shield before the label, where going ahead always ends in Windows' permission prompt
         AutomationProperties.SetName(AYes, copy.Yes);
         AutomationProperties.SetName(ANo, copy.No);
         // The question and its line are the window's description, announced on Loaded.

@@ -40,7 +40,6 @@ public sealed partial class SetupWindow : Window
         _facts = facts;
         BrandWindow.Prepare(this);
         InitializeComponent();
-        if (UacShield.Picture is { } shieldPicture) Resources["AShieldBrush"] = new System.Windows.Media.ImageBrush(shieldPicture);   // the shield template looks it up when a button asks for it
         Title = facts.AppName;
         ASaid.SaidBy = AHero;
         ANotSaved.SaidBy = AHero;
@@ -192,8 +191,9 @@ public sealed partial class SetupWindow : Window
         if (before?.Page != screen.Page) { AMore.IsExpanded = AOptions.IsExpanded = false; }
         Dress(APrimary, screen.Primary, screen, words);
         Dress(ASecondary, screen.Secondary, screen, words);
-        Shield(APrimary, screen.Primary);
-        Shield(ASecondary, screen.Secondary);
+        // the button that starts the job wears the UAC shield, as Windows' guideline asks: setup asks for permission as soon as it is pressed, for every job
+        ActionButton.Shield(APrimary, screen.Primary == SetupButton.Go);
+        ActionButton.Shield(ASecondary, screen.Secondary == SetupButton.Go);
         // on the removal question Remove sits where a plain button would, so there it wears the quiet danger look, as the confirmation window's removal does
         ASecondary.SetResourceReference(StyleProperty, screen is { Job: SetupJob.Remove, Secondary: SetupButton.Go } ? "Brand.Style.Button.QuietDanger" : "Brand.Style.Button.Secondary");
         Dress(ADanger, screen.Danger, screen, words);
@@ -219,13 +219,6 @@ public sealed partial class SetupWindow : Window
     /// <summary>Says which step of the job is running, under the progress bar, ending in an ellipsis as every progress line does.</summary>
     /// <param name="step">The step's words.</param>
     public void Step(string step) => AStep.Text = ProgressLine.Ongoing(step);
-
-    // the button that starts the job wears the UAC shield, as Windows' guideline asks: setup asks for permission as soon as it is pressed, for every job
-    private void Shield(Button button, SetupButton what)
-    {
-        bool shield = what == SetupButton.Go && UacShield.Picture is not null;
-        button.ContentTemplate = shield ? (DataTemplate)FindResource("AShieldedLabel") : null;
-    }
 
     private static void Dress(Button button, SetupButton what, SetupScreen screen, SetupWords words)
     {

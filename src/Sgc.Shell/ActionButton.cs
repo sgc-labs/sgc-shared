@@ -19,7 +19,7 @@ namespace Sgc.Shell;
 /// The look of a window's one action button, which changes with what the action does (<c>DESIGN_SYSTEM.md</c> section 5: one main button per window, and removal is never
 /// the main button). An action that removes something wears the quiet-danger look, as a removal does wherever else it is offered (a question's "yes", setup's Remove,
 /// Settings' removal buttons). An action that gives way, because the window shows a button the state asks for more (an update that waits), is the secondary button,
-/// and that other button wears the main look. Every other action is the main, blue button. An app dresses its footer action with <see cref="Dress(Button, bool, bool)"/>
+/// and that other button wears the main look. Every other action is the main, blue button. An app dresses its footer action with <see cref="Dress(Button, bool, bool, bool)"/>
 /// each time the action or the other button changes, so a removal can never be given the filled style by a forgotten case, and the window never shows two.
 /// </summary>
 public static class ActionButton
@@ -45,16 +45,13 @@ public static class ActionButton
     /// <summary>Gives a button the look of the action it now does (a resource reference, so it follows the theme).</summary>
     /// <param name="button">The footer action's button.</param>
     /// <param name="removes">True when the action removes or deletes something.</param>
-    public static void Dress(Button button, bool removes) => Dress(button, removes, givesWay: false);
-
-    /// <summary>Gives a button the look of the action it now does (a resource reference, so it follows the theme).</summary>
-    /// <param name="button">The footer action's button.</param>
-    /// <param name="removes">True when the action removes or deletes something.</param>
     /// <param name="givesWay">True while the window shows another button as the main one.</param>
-    public static void Dress(Button button, bool removes, bool givesWay)
+    /// <param name="asksForPermission">True when pressing the button always makes Windows ask for permission straight away (<see cref="Shield"/>).</param>
+    public static void Dress(Button button, bool removes, bool givesWay = false, bool asksForPermission = false)
     {
         ArgumentNullException.ThrowIfNull(button);
         button.SetResourceReference(FrameworkElement.StyleProperty, StyleKey(removes, givesWay));
+        Shield(button, asksForPermission);
     }
 
     /// <summary>Gives the button the state asks for most the main look, or the secondary look while it is not that (a resource reference, so it follows the theme).</summary>
@@ -64,5 +61,18 @@ public static class ActionButton
     {
         ArgumentNullException.ThrowIfNull(button);
         button.SetResourceReference(FrameworkElement.StyleProperty, leads ? MainStyleKey : GivesWayStyleKey);
+    }
+
+    /// <summary>
+    /// Puts the UAC shield before the button's label, or takes it off (<c>DESIGN_SYSTEM.md</c> section 5, "Buttons that ask Windows for permission"). Only for an action that
+    /// always ends in Windows' permission prompt, never one that asks only sometimes: the shield promises the prompt. The label stays the button's content and its spoken name.
+    /// Where Windows gives no shield the button is left as it is.
+    /// </summary>
+    /// <param name="button">The button.</param>
+    /// <param name="asksForPermission">True to wear the shield, false to take it off.</param>
+    public static void Shield(Button button, bool asksForPermission)
+    {
+        ArgumentNullException.ThrowIfNull(button);
+        button.ContentTemplate = asksForPermission ? UacShield.CreateLabelTemplate() : null;
     }
 }

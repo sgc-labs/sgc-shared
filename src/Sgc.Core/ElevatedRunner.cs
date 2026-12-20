@@ -41,10 +41,10 @@ public interface IElevatedOperation
 public static class ElevatedRunner
 {
     /// <summary>
-    /// What a failed run's sentences advise, in one place so every one of them names the same button: the app's About window has "Save a record for troubleshooting" (each app's tests check
+    /// What a failed run's sentences advise, in one place so every one of them names the same button: the app's About window has "Save a log file" (each app's tests check
     /// that its About window has a button of that name).
     /// </summary>
-    public const string TroubleshootingAdvice = "if it happens again, save a record for troubleshooting from About.";
+    public const string TroubleshootingAdvice = "if it happens again, save a log file from About.";
 
     /// <summary>What the person is told, by outcome.</summary>
     public const string NotUnderstood = "That request was not understood, so nothing was changed.",

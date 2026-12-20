@@ -545,6 +545,10 @@ internal static class Program
         {
             throw new InvalidOperationException($"{name}: the high contrast set does not draw with the stand-in's colours.");
         }
+        if (mode == BrandMode.HighContrast && (w.TryFindResource("Brand.HeaderRim") is not SolidColorBrush { Color: var rim } || rim != Colors.White))
+        {
+            throw new InvalidOperationException($"{name}: the window's edge is not the stand-in's white in the high contrast set.");
+        }
         FrameworkElement hero = (FrameworkElement)w.FindName("AHero"), header = (FrameworkElement)w.FindName("AHeader");
         if (hero.ActualHeight <= 0 || header.ActualHeight <= 0) { throw new InvalidOperationException($"{name}: the band or the statement is not laid out."); }
         if (w.Screen.Primary != SetupButton.None)
@@ -557,15 +561,16 @@ internal static class Program
         }
     }
 
-    // the window's client area as it is drawn, at a display scale
-    private static RenderTargetBitmap Picture(Window window, double scale)
+    // the window's client area as it is drawn, at a display scale, with the edge Windows draws round a window (left, right and bottom; sgc-labs/sgc-shared#178)
+    private static BitmapSource Picture(Window window, double scale)
     {
         UIElement root = (UIElement)VisualTreeHelper.GetChild(window, 0);
         Size size = root.RenderSize;
         RenderTargetBitmap bitmap = new((int)Math.Floor(size.Width * scale), (int)Math.Floor(size.Height * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
         bitmap.Render(window);
         bitmap.Freeze();
-        return bitmap;
+        if (window.TryFindResource("Brand.HeaderRim") is not SolidColorBrush rim) { throw new InvalidOperationException("the window has no rim colour for its edge."); }
+        return Sgc.TestSupport.WindowEdge.Add(bitmap, rim.Color, scale);
     }
 
     private static string Slug(BrandMode mode) => mode switch { BrandMode.Light => "light", BrandMode.Dark => "dark", _ => "high-contrast" };

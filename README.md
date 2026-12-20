@@ -56,7 +56,7 @@ Change a file an app keeps a copy of and the app's build says so: run its `tools
 ## Taking part
 
 [CONTRIBUTING.md](CONTRIBUTING.md) for changes and problems; [SECURITY.md](SECURITY.md) for a security problem, reported
-privately.
+privately. [How SGC Labs apps are built](docs/how-apps-are-built.md) says who writes the code and how it is checked.
 
 ## Licence
 

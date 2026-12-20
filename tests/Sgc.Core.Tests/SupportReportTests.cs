@@ -4,7 +4,7 @@ using System.Text;
 
 namespace Sgc.Core.Tests;
 
-/// <summary>The record for troubleshooting the person saves and gives to whoever is helping: made only from the log's vocabulary, whatever the file it is made from holds.</summary>
+/// <summary>The log file the person saves and gives to whoever is helping: made only from the log's vocabulary, whatever the file it is made from holds.</summary>
 public sealed class SupportReportTests
 {
     private static readonly DateTime At = new(2026, 12, 2, 10, 15, 0, DateTimeKind.Utc);
@@ -33,7 +33,7 @@ public sealed class SupportReportTests
         });
         string? report = SupportReport.Build(bytes, "Sample App", "0.9.0", Now);
         Assert.Equal(
-            "Record for troubleshooting from Sample App, version 0.9.0\r\n" +
+            "Log file from Sample App, version 0.9.0\r\n" +
             "Made 3 Dec 2026 08:30 UTC\r\n" +
             "\r\n" +
             "This lists what the helper that makes changes on this PC did, in order, and how long each part took. It is made only from a fixed list of words: it holds no names of files, folders, accounts or computers, and no addresses or ports.\r\n" +
@@ -138,7 +138,7 @@ public sealed class SupportReportTests
     public void TheAppNameIsPrintedOnlyWhenItIsPlainLetters(string name, string printed)
     {
         string report = SupportReport.Build(LogOf(l => l.Refused(SupportRefusal.NoRequest)), name, "0.9.0", Now)!;
-        Assert.StartsWith($"Record for troubleshooting from {printed}, version 0.9.0\r\n", report, StringComparison.Ordinal);
+        Assert.StartsWith($"Log file from {printed}, version 0.9.0\r\n", report, StringComparison.Ordinal);
         Assert.DoesNotContain("alice", report, StringComparison.OrdinalIgnoreCase);
     }
 
@@ -153,7 +153,7 @@ public sealed class SupportReportTests
     public void TheVersionIsPrintedOnlyWhenItIsAVersion(string version, string printed)
     {
         string report = SupportReport.Build(LogOf(l => l.Refused(SupportRefusal.NoRequest)), "Sample App", version, Now)!;
-        Assert.StartsWith($"Record for troubleshooting from Sample App, version {printed}\r\n", report, StringComparison.Ordinal);
+        Assert.StartsWith($"Log file from Sample App, version {printed}\r\n", report, StringComparison.Ordinal);
     }
 
     [Fact]
