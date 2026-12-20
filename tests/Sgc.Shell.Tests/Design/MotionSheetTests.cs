@@ -61,7 +61,7 @@ public sealed class MotionSheetTests
     [
         new("Button hover, 167 ms, enter", BrandMotion.Fast, t =>
         {
-            Button button = Styled(new Button { Content = "Set up" }, "Brand.Style.Button.Primary");
+            Button button = Styled(new Button { Content = "Start sharing" }, "Brand.Style.Button.Primary");
             Part<Border>(button, "AHover").Opacity = At(BrandMotion.EaseEnter, t);
             return button;
         }),

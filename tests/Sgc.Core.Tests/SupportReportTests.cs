@@ -40,10 +40,10 @@ public sealed class SupportReportTests
             "\r\n" +
             "1 entry, newest last.\r\n" +
             "\r\n" +
-            "Entry 1: Setting up sharing, 2 Dec 2026 10:15 UTC\r\n" +
+            "Entry 1: Starting sharing for the first time, 2 Dec 2026 10:15 UTC\r\n" +
             "  Step 1 of 3 (Checking your computer): worked, 12 ms\r\n" +
-            "  Step 2 of 3 (Setting up sharing): did not work, Windows refused access, 1.5 s\r\n" +
-            "  Putting step 2 of 3 (Setting up sharing) back: done, 3 ms\r\n" +
+            "  Step 2 of 3 (Adding sharing to Windows): did not work, Windows refused access, 1.5 s\r\n" +
+            "  Putting step 2 of 3 (Adding sharing to Windows) back: done, 3 ms\r\n" +
             "  Ended: something went wrong, so the changes were undone (exit code 1), 2.8 s in all\r\n",
             report);
     }
@@ -81,7 +81,7 @@ public sealed class SupportReportTests
         string report = SupportReport.Build(store.Bytes, "Sample App", "0.9.0", Now)!;
         Assert.Contains("2 entries, newest last.", report, StringComparison.Ordinal);
         Assert.Contains(
-            "Entry 1: Setting up sharing, 2 Dec 2026 10:15 UTC\r\n" +
+            "Entry 1: Starting sharing for the first time, 2 Dec 2026 10:15 UTC\r\n" +
             "  Step 1 of 2 (Checking your computer): worked, 12 ms\r\n" +
             "  Ended: it worked (exit code 0), 40 ms in all\r\n" +
             "\r\n" +

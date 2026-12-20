@@ -26,7 +26,7 @@ public sealed class DisclosureTests
         {
             Expander = new Disclosure { Header = "Learn more", Content = new TextBlock { Text = "The rest of it." }, Margin = new Thickness(0, 0, 0, 8) };
             AutomationProperties.SetName(Expander, "Learn more about this");
-            Default = new Button { Content = "Set up", IsDefault = true };
+            Default = new Button { Content = "Start sharing", IsDefault = true };
             Default.Click += (_, _) => Pressed++;
             StackPanel panel = new();
             _ = panel.Children.Add(Expander);
@@ -274,7 +274,7 @@ public sealed class DisclosureTests
     {
         Window window = new() { Width = 300, Height = 200, ShowInTaskbar = false };
         int pressed = 0;
-        Button defaultButton = new() { Content = "Set up", IsDefault = true };
+        Button defaultButton = new() { Content = "Start sharing", IsDefault = true };
         defaultButton.Click += (_, _) => pressed++;
         ToggleButton plain = new() { Content = "Learn more" };
         KeyboardNavigation.SetAcceptsReturn(plain, false);
@@ -299,7 +299,7 @@ public sealed class DisclosureTests
         // the control: a check box in the same place (a stock toggle button handles Enter itself, a check box does not), so the window's default button gets the key. The test above is not vacuous: Press does reach a default button.
         Window window = new() { Width = 300, Height = 200, ShowInTaskbar = false };
         int pressed = 0;
-        Button defaultButton = new() { Content = "Set up", IsDefault = true };
+        Button defaultButton = new() { Content = "Start sharing", IsDefault = true };
         defaultButton.Click += (_, _) => pressed++;
         CheckBox plain = new() { Content = "Learn more" };
         StackPanel panel = new();

@@ -93,8 +93,8 @@ public static class ElevatedReasons
 {
     private static readonly (ElevatedWhy Why, string Name, string Sentence, string OnShow)[] Table =
     [
-        (ElevatedWhy.ProxyExists, "proxy-exists", "{app} is already set up on this PC, so nothing was changed.",
-            "Nothing was changed. {app} is already set up."),
+        (ElevatedWhy.ProxyExists, "proxy-exists", "Sharing is already on this PC, so nothing was changed.",
+            "Nothing was changed. Sharing is already on this PC."),
         // Only for files the app cannot show are its own: it clears its own leftovers itself, and uninstalling leaves files it does not recognise, so it is not advised
         (ElevatedWhy.FolderInTheWay, "folder-in-the-way", "The folder {app} keeps its files in holds files {app} did not recognise, so nothing was changed. Ask whoever looks after this PC to check it.",
             "Nothing was changed. Ask whoever looks after this PC to check the folder."),
@@ -104,8 +104,8 @@ public static class ElevatedReasons
             "Nothing was changed. Ask whoever looks after this PC to check the folder."),
         (ElevatedWhy.ProgramNotAsBuilt, "program-not-as-built", "A file {app} needs is missing or has been changed, so nothing was changed. Open the download page and install {app} again.",
             "Nothing was changed. Install {app} again."),
-        (ElevatedWhy.TorBridgeNotConfirmed, "tor-bridge-not-confirmed", "Tor is set up on this PC and {app}'s warning about it was not shown, so nothing was changed. Press Set up again to see it.",
-            "Nothing was changed. Press Set up again to see the warning."),
+        (ElevatedWhy.TorBridgeNotConfirmed, "tor-bridge-not-confirmed", "Tor is set up on this PC and {app}'s warning about it was not shown, so nothing was changed. Press Start sharing again to see it.",
+            "Nothing was changed. Press Start sharing again to see the warning."),
         (ElevatedWhy.OtherProxy, "other-proxy", "Another program on this PC is already sharing its internet connection in the same way, so nothing was changed.",
             "Nothing was changed. Another program already shares this way."),
         (ElevatedWhy.SpeedLimitInTheWay, "speed-limit-in-the-way", "A Windows speed limit named {limit} is already there, so nothing was changed.",
@@ -114,17 +114,17 @@ public static class ElevatedReasons
             "Nothing was changed. {app} did not recognise the sharing here."),
         (ElevatedWhy.ProxyBusy, "proxy-busy", "{app} is starting or stopping, so nothing was changed. Wait a minute, then try again.",
             "Nothing was changed. Wait a minute, then try again."),
-        (ElevatedWhy.NoProxy, "no-proxy", "{app} is not set up on this PC, so nothing was changed.",
-            "Nothing was changed. {app} is not set up."),
+        (ElevatedWhy.NoProxy, "no-proxy", "Sharing is not on this PC, so nothing was changed.",
+            "Nothing was changed. Sharing is not on this PC."),
         (ElevatedWhy.ListsMissing, "lists-missing", "The list of countries that comes with {app} is missing or cannot be used, so nothing was changed. Open the download page and install {app} again.",
             "Nothing was changed. Install {app} again."),
         (ElevatedWhy.Busy, "busy", "Another change to {app} is being made right now, so nothing was changed. Wait for it to finish, then try again.",
             "Nothing was changed. Wait for the other change, then try again."),
-        (ElevatedWhy.SettingsNotUsable, "settings-not-usable", "{app}'s saved settings could not be read, so nothing was changed. Remove sharing, then set it up again.",
-            "Nothing was changed. Remove sharing, then set it up again."),
+        (ElevatedWhy.SettingsNotUsable, "settings-not-usable", "{app}'s saved settings could not be read, so nothing was changed. Remove sharing, then start sharing again.",
+            "Nothing was changed. Remove sharing, then start sharing again."),
         (ElevatedWhy.CouldNotCheckPc, "could-not-check-pc", "Some programs on this PC could not be checked for Tor or other sharing, so nothing was changed. Restart the PC; if it happens again, save a log file from About.",
             "Nothing was changed. Restart the PC, then try again."),
-        // What happened, and no "Press Set up again": an app that asks again says so itself, and one that does not says what to do in its own words
+        // What happened, and no "Press Start sharing again": an app that asks again says so itself, and one that does not says what to do in its own words
         (ElevatedWhy.TorBridgeFound, "tor-bridge-found", "Tor was found on this PC after all, set up to give people whose internet is censored a private way into Tor, so nothing was changed.",
             "Nothing was changed. Tor was found on this PC after all."),
         (ElevatedWhy.TorFoundNotChecked, "tor-found-not-checked", "Tor was found on this PC after all, and its settings could not be read or fully checked, so nothing was changed.",

@@ -135,7 +135,7 @@ public static partial class SupportReport
     /// <summary>What the person reads for an operation.</summary>
     internal static string Say(SupportOp op) => op switch
     {
-        SupportOp.SnowflakeSetup => "Setting up sharing",
+        SupportOp.SnowflakeSetup => "Starting sharing for the first time",
         SupportOp.SnowflakeRemove => "Removing sharing",
         SupportOp.SnowflakeSettings => $"Changing {AppIdentity.Name}'s settings",
         SupportOp.SnowflakeGeoIp => "Adding or updating the list of countries",
@@ -181,7 +181,7 @@ public static partial class SupportReport
 
     private static string Sentence(ElevatedWhy why) => why switch
     {
-        ElevatedWhy.ProxyExists => $"{AppIdentity.Name} was already set up on this PC.",
+        ElevatedWhy.ProxyExists => "sharing was already on this PC.",
         ElevatedWhy.FolderInTheWay => $"the folder for {AppIdentity.Name}'s files held files it did not recognise.",
         ElevatedWhy.NameInUse => $"something else on this PC already used a name {AppIdentity.Name} needs.",
         ElevatedWhy.SharedFolderBlocks => "the SGC Labs folder could be changed by other people or programs.",
@@ -192,7 +192,7 @@ public static partial class SupportReport
         ElevatedWhy.SpeedLimitInTheWay => AppIdentity.Fill("a Windows speed limit named " + AppIdentity.SpeedLimitPlaceholder + " was already there."),
         ElevatedWhy.NotThisProxy => $"the sharing on this PC did not look like {AppIdentity.Name}'s.",
         ElevatedWhy.ProxyBusy => $"{AppIdentity.Name} was starting or stopping.",
-        ElevatedWhy.NoProxy => $"{AppIdentity.Name} was not set up on this PC.",
+        ElevatedWhy.NoProxy => "sharing was not on this PC.",
         ElevatedWhy.ListsMissing => "the list of countries that comes with the app was missing or not usable.",
         ElevatedWhy.Busy => $"another change to {AppIdentity.Name} was being made.",
         ElevatedWhy.SettingsNotUsable => $"{AppIdentity.Name}'s saved settings could not be read.",

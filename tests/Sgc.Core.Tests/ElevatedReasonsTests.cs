@@ -118,7 +118,7 @@ public sealed class ElevatedReasonsTests
         foreach (string text in new[] { ElevatedReasons.Say(why), ElevatedReasons.OnShow(why) })
         {
             Assert.Contains("after all", text, StringComparison.Ordinal);
-            foreach (string untrue in new[] { "Press", "Set up again", "was not shown", "not confirmed", "gate", "bridge" })
+            foreach (string untrue in new[] { "Press", "Start sharing again", "Set up again", "was not shown", "not confirmed", "gate", "bridge" })
             {
                 Assert.DoesNotContain(untrue, text, StringComparison.OrdinalIgnoreCase);
             }
@@ -139,8 +139,8 @@ public sealed class ElevatedReasonsTests
         Assert.Equal(15, (int)ElevatedWhy.CouldNotCheckPc);
         Assert.Equal(6, (int)ElevatedWhy.TorBridgeNotConfirmed);
         Assert.Equal("tor-bridge-not-confirmed", ElevatedReasons.NameOf(ElevatedWhy.TorBridgeNotConfirmed));
-        Assert.Equal("Tor is set up on this PC and Sample App's warning about it was not shown, so nothing was changed. Press Set up again to see it.", ElevatedReasons.Say(ElevatedWhy.TorBridgeNotConfirmed));
-        Assert.Equal("Nothing was changed. Press Set up again to see the warning.", ElevatedReasons.OnShow(ElevatedWhy.TorBridgeNotConfirmed));
+        Assert.Equal("Tor is set up on this PC and Sample App's warning about it was not shown, so nothing was changed. Press Start sharing again to see it.", ElevatedReasons.Say(ElevatedWhy.TorBridgeNotConfirmed));
+        Assert.Equal("Nothing was changed. Press Start sharing again to see the warning.", ElevatedReasons.OnShow(ElevatedWhy.TorBridgeNotConfirmed));
         Assert.Equal([ElevatedWhy.TorBridgeNotConfirmed, ElevatedWhy.TorBridgeFound, ElevatedWhy.TorFoundNotChecked], ElevatedReasons.All.Where(ElevatedReasons.FoundTor));
         Assert.False(ElevatedReasons.FoundTor(ElevatedWhy.None));
         Assert.False(ElevatedReasons.FoundTor(ElevatedWhy.CouldNotCheckPc));   // could not look is not found

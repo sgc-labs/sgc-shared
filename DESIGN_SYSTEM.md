@@ -239,7 +239,7 @@ The installer is the first screen a person sees, so it is held to the same bar a
 - **No jargon:** broker, bridge (except where a fact is only about bridges), NAT, proxy, service, host, daemon, registry, port forwarding. Say "relay" for Chappa'ai's Tor relay.
 - **Honest:** every sentence is true to the code; nothing claims what has not been checked.
 - **Names:** Puddle Jumper, Chappa'ai, MALP, SGC Labs. No other product's name or imagery. Every app that runs Tor software says it is not made by the Tor Project.
-- **Mechanics:** sentence case; buttons are verbs naming what they do ("Set up", "Pause sharing", "Remove Puddle Jumper…"); an ellipsis on a button that asks a question first; a line about what is happening now ends in an ellipsis, as Windows' progress text does ("Checking this PC…", "Installing files…"; the shared progress and setup windows add it, `ProgressLine`), and an outcome in a full stop; numbers as figures; dates as "1 Dec"; no exclamation marks; no "please"; no "oops".
+- **Mechanics:** sentence case; buttons are verbs naming what they do ("Start sharing", "Pause sharing", "Remove Puddle Jumper…"); an ellipsis on a button that asks a question first; a line about what is happening now ends in an ellipsis, as Windows' progress text does ("Checking this PC…", "Installing files…"; the shared progress and setup windows add it, `ProgressLine`), and an outcome in a full stop; numbers as figures; dates as "1 Dec"; no exclamation marks; no "please"; no "oops".
 - **Documentation** (README, release notes, help pages) uses the same voice, the same names and pictures from the gallery or the real app, never mock-ups passed off as real.
 
 ## 12. Accessibility, DPI and states

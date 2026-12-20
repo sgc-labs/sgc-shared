@@ -51,10 +51,10 @@ public enum SupportStep
     /// <summary>"Looking for the list of countries".</summary>
     FindLists,
 
-    /// <summary>"Setting up the proxy".</summary>
+    /// <summary>"Adding sharing to Windows".</summary>
     MakeService,
 
-    /// <summary>"Setting up its record of what happens".</summary>
+    /// <summary>"Adding its record of what happens".</summary>
     MakeEventSource,
 
     /// <summary>"Putting the proxy in its own folder".</summary>
@@ -272,8 +272,8 @@ public static class SupportVocabulary
     {
         ["Checking your computer"] = SupportStep.CheckPc,
         ["Looking for the list of countries"] = SupportStep.FindLists,
-        ["Setting up sharing"] = SupportStep.MakeService,
-        ["Setting up its record of what happens"] = SupportStep.MakeEventSource,
+        ["Adding sharing to Windows"] = SupportStep.MakeService,
+        ["Adding its record of what happens"] = SupportStep.MakeEventSource,
         ["Putting its files in their own folder"] = SupportStep.MakeFolder,
         ["Limiting how fast it can send"] = SupportStep.MakeSpeedLimit,
         ["Letting you start and pause it"] = SupportStep.GrantUser,
@@ -307,6 +307,9 @@ public static class SupportVocabulary
     private static readonly FrozenDictionary<string, SupportStep> OlderSteps = new Dictionary<string, SupportStep>(StringComparer.Ordinal)
     {
         ["Removing your home network protection"] = SupportStep.RemoveHomeNetworkBlock,
+        // Until 0.9.1 the first start of sharing was called Set up, and its steps said so
+        ["Setting up sharing"] = SupportStep.MakeService,
+        ["Setting up its record of what happens"] = SupportStep.MakeEventSource,
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     private static readonly FrozenDictionary<string, SupportOutcome> Outcomes = new Dictionary<string, SupportOutcome>(StringComparer.Ordinal)

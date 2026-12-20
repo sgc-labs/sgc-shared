@@ -98,18 +98,18 @@ public sealed class ProgressWindowTests
     [Fact]
     public void AJobsHeadlinesNameWhatWasDoneOrNotInTheStatementAndTheTitle() => Sta.Run(() =>
     {
-        ProgressHeadlines job = new("Sharing is set up", "Sharing was not set up");
+        ProgressHeadlines job = new("Sharing has started", "Sharing did not start");
         var done = new ProgressWindow("Sample App") { Headlines = job };
         done.End(new ElevatedResult(true, null, false));
-        Assert.Equal("Sharing is set up", done.AHero.Headline);
-        Assert.Equal("Sample App: Sharing is set up", done.Title);
+        Assert.Equal("Sharing has started", done.AHero.Headline);
+        Assert.Equal("Sample App: Sharing has started", done.Title);
         Assert.Equal(ProgressWindow.FinishedStatus, done.AHero.Status);   // a screen reader still hears that it ended
         done.Close();
 
         var failed = new ProgressWindow("Sample App") { Headlines = job };
         failed.End(new ElevatedResult(false, ElevatedRunner.PutBack, true));
-        Assert.Equal("Sharing was not set up", failed.AHero.Headline);
-        Assert.Equal("Sample App: Sharing was not set up", failed.Title);
+        Assert.Equal("Sharing did not start", failed.AHero.Headline);
+        Assert.Equal("Sample App: Sharing did not start", failed.Title);
         Assert.Equal(ElevatedRunner.PutBack, failed.ASay.Text);           // the reason and its next step are still under it
         failed.Close();
 
