@@ -68,6 +68,7 @@ public sealed class AppShellTests
         public readonly Handle Watch = new();
         public bool AnotherCopyRuns;
         public Action? ShowRequested;
+        public Action? CloseRequested;
         public Action? OnAcquire;
         public Action? Changed;
         public AppShell<FakeWindow>? TrayGot;
@@ -83,7 +84,7 @@ public sealed class AppShellTests
         public Rig()
         {
             Shell = new AppShell<FakeWindow>(new ShellParts<FakeWindow>(
-                show => { ShowRequested = show; OnAcquire?.Invoke(); return AnotherCopyRuns ? null : Single; },
+                (show, close) => { (ShowRequested, CloseRequested) = (show, close); OnAcquire?.Invoke(); return AnotherCopyRuns ? null : Single; },
                 () => { WindowsMade++; return Window; },
                 shell => { TraysMade++; TrayGot = shell; return Tray; },
                 changed => { Changed = changed; return Watch; },
@@ -128,7 +129,7 @@ public sealed class AppShellTests
     [Fact]
     public void AShellNeedsTheAppsNoteAboutClosingToTheTray()
     {
-        static ShellParts<FakeWindow> With(string note) => new(_ => null, () => new FakeWindow(), _ => new FakeTray(), _ => new Handle(), () => { }, () => { }, note);
+        static ShellParts<FakeWindow> With(string note) => new((_, _) => null, () => new FakeWindow(), _ => new FakeTray(), _ => new Handle(), () => { }, () => { }, note);
         Assert.Throws<ArgumentException>(() => new AppShell<FakeWindow>(With(" ")));
         Assert.Throws<ArgumentNullException>(() => new AppShell<FakeWindow>(null!));
     }
@@ -230,6 +231,18 @@ public sealed class AppShellTests
         Assert.True(rig.Window.Close());             // WPF closing the window as the app ends: not held back
         Assert.Empty(rig.Tray.Said);
         Assert.DoesNotContain("hide", rig.Window.Calls);
+    }
+
+    [Fact]
+    public void TheAppsSetupAskingItToCloseEndsItAsCloseInTheTrayMenuDoes()
+    {
+        using Rig rig = new();
+        _ = rig.Shell.Start(["--tray"]);
+        rig.CloseRequested!();
+        Assert.Equal(1, rig.ShutdownCalls);
+        Assert.True(rig.Shell.IsExiting);
+        Assert.True(rig.Window.Close());             // the window then really closes, with no "still running in the tray" note
+        Assert.Empty(rig.Tray.Said);
     }
 
     [Fact]

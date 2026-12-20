@@ -104,6 +104,61 @@ public sealed class SupportLogStoreTests
         Assert.Null(SupportLogStore.ReadFrom(helper, _ => null));
     }
 
+    [Fact]
+    public void AFolderAnotherHelperMakesAtTheSameMomentIsFoundAndUsed()
+    {
+        // Two helpers start at once: both look, find no support folder, and make one. The second's make finds it there; it must use that one, not fail.
+        using TestFolder temp = new();
+        string helper = temp.MakeDirectory("helper");
+        using SafeNode root = SafeFs.OpenRoot(helper, directory: true);
+        using (SafeNode folder = SupportLogStore.OpenOrCreate(root, SupportLogStore.FolderName, directory: true, sddl: null, SafeAccess.None, exclusive: false,
+            beforeMake: () => Directory.CreateDirectory(LogFolderIn(helper))))
+        {
+            Assert.True(folder.IsDirectory);
+        }
+        File.WriteAllBytes(SupportLogStore.PathFor(helper), Sample);
+        Assert.Equal(Sample, SupportLogStore.ReadFrom(helper, _ => null));   // the other helper's folder, used as found
+    }
+
+    [Fact]
+    public void AFileAnotherHelperMakesAtTheSameMomentIsOpenedAsItIsNotMadeAfresh()
+    {
+        using TestFolder temp = new();
+        string helper = temp.MakeDirectory("helper");
+        _ = Directory.CreateDirectory(LogFolderIn(helper));
+        using SafeNode root = SafeFs.OpenRoot(helper, directory: true);
+        using SafeNode folder = SafeFs.OpenChild(root, SupportLogStore.FolderName, directory: true, SafeAccess.None);
+        using (SafeNode file = SupportLogStore.OpenOrCreate(folder, SupportLogStore.FileName, directory: false, sddl: null, SafeAccess.ReadWrite, exclusive: false,
+            beforeMake: () => File.WriteAllBytes(SupportLogStore.PathFor(helper), Sample)))
+        {
+            Assert.Equal(Sample, SafeFs.ReadAll(file, 1024));   // the other helper's lines are kept
+        }
+    }
+
+    [Fact]
+    public void AnUnsharedFileMadeAtTheSameMomentIsLeftToTheCallerToTryAgain()
+    {
+        // The lock and the guard are opened unshared: the other helper holds the one it made, so the caller's own retry decides (busy, or wait).
+        using TestFolder temp = new();
+        string helper = temp.MakeDirectory("helper");
+        using SafeNode root = SafeFs.OpenRoot(helper, directory: true);
+        IOException refused = Assert.ThrowsAny<IOException>(() => SupportLogStore.OpenOrCreate(root, SupportLogStore.GuardName, directory: false, sddl: null, SafeAccess.ReadWrite, exclusive: true,
+            beforeMake: () => File.WriteAllBytes(Path.Combine(helper, SupportLogStore.GuardName), [])));
+        Assert.IsNotType<UnsafePathException>(refused);
+        Assert.Equal(183, Assert.IsType<System.ComponentModel.Win32Exception>(refused.InnerException).NativeErrorCode);   // already exists
+    }
+
+    [Fact]
+    public void ALinkMadeAtTheSameMomentIsStillNeverFollowed()
+    {
+        using TestFolder temp = new();
+        string helper = temp.MakeDirectory("helper");
+        string elsewhere = temp.MakeDirectory("elsewhere");
+        using SafeNode root = SafeFs.OpenRoot(helper, directory: true);
+        _ = Assert.Throws<UnsafePathException>(() => SupportLogStore.OpenOrCreate(root, SupportLogStore.FolderName, directory: true, sddl: null, SafeAccess.None, exclusive: false,
+            beforeMake: () => Host.MakeJunction(LogFolderIn(helper), elsewhere)));
+    }
+
     [NotElevatedFact]
     public void WithoutAdministratorRightsNothingIsMadeAndThereIsNoLog()
     {

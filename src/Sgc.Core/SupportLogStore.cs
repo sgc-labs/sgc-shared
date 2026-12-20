@@ -175,8 +175,16 @@ public sealed class SupportLogStore : ISupportStore
         _folder.Dispose();
     }
 
-    /// <summary>The child if it is there (never a link); otherwise made, with its permissions set at creation.</summary>
-    internal static SafeNode OpenOrCreate(SafeNode parent, string name, bool directory, string? sddl, SafeAccess access, bool exclusive = false)
+    /// <summary>
+    /// The child if it is there (never a link); otherwise made, with its permissions set at creation. When another process makes it between the
+    /// look and the make (two helpers starting at once), the one it made is opened and used, the same way as one found there; the caller checks
+    /// it as it checks one found. An unshared (<paramref name="exclusive"/>) open is left to the caller, which tries again: the other process holds it.
+    /// </summary>
+    internal static SafeNode OpenOrCreate(SafeNode parent, string name, bool directory, string? sddl, SafeAccess access, bool exclusive = false) =>
+        OpenOrCreate(parent, name, directory, sddl, access, exclusive, beforeMake: null);
+
+    /// <param name="beforeMake">A test's seam: runs after the child was not found and before it is made, where another process can make it.</param>
+    internal static SafeNode OpenOrCreate(SafeNode parent, string name, bool directory, string? sddl, SafeAccess access, bool exclusive, Action? beforeMake)
     {
         try
         {
@@ -184,7 +192,15 @@ public sealed class SupportLogStore : ISupportStore
         }
         catch (Exception e) when (e is not UnsafePathException && e is IOException { InnerException: System.ComponentModel.Win32Exception { NativeErrorCode: ErrorFileNotFound or ErrorPathNotFound } })
         {
-            return SafeFs.CreateChild(parent, name, directory, sddl is null ? null : SafeFs.FromSddl(sddl), exclusive);
+            beforeMake?.Invoke();
+            try
+            {
+                return SafeFs.CreateChild(parent, name, directory, sddl is null ? null : SafeFs.FromSddl(sddl), exclusive);
+            }
+            catch (Exception made) when (!exclusive && made is not UnsafePathException && made is IOException { InnerException: System.ComponentModel.Win32Exception { NativeErrorCode: FileExists or AlreadyExists } })
+            {
+                return SafeFs.OpenChild(parent, name, directory, access);   // made at the same moment by another process: found
+            }
         }
     }
 }

@@ -95,8 +95,9 @@ public static class ElevatedReasons
     [
         (ElevatedWhy.ProxyExists, "proxy-exists", "{app} is already set up on this PC, so nothing was changed.",
             "Nothing was changed. {app} is already set up."),
-        (ElevatedWhy.FolderInTheWay, "folder-in-the-way", "Part of an earlier set-up is still on this PC, so nothing was changed. Uninstall {app} in Windows Settings, then install it again.",
-            "Nothing was changed. Uninstall {app}, then install it again."),
+        // Only for files the app cannot show are its own: it clears its own leftovers itself, and uninstalling leaves files it does not recognise, so it is not advised
+        (ElevatedWhy.FolderInTheWay, "folder-in-the-way", "The folder {app} keeps its files in holds files {app} did not recognise, so nothing was changed. Ask whoever looks after this PC to check it.",
+            "Nothing was changed. Ask whoever looks after this PC to check the folder."),
         (ElevatedWhy.NameInUse, "name-in-use", "Something else on this PC already uses the name {app} needs, so nothing was changed.",
             "Nothing was changed. Something else uses the name {app} needs."),
         (ElevatedWhy.FolderNotSafe, "folder-not-safe", "The folder {app} keeps its files in can be changed by other people or programs on this PC, so nothing was changed. Ask whoever looks after this PC to check it.",

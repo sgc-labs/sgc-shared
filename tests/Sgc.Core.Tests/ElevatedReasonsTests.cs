@@ -179,6 +179,25 @@ public sealed class ElevatedReasonsTests
     }
 
     [Fact]
+    public void AFolderInTheWayIsNotSentToUninstallWhichLeavesFilesItDoesNotRecogniseAndAsksForHelp()
+    {
+        // An app clears its own leftovers itself, so this reason is left for files it cannot show are its own; uninstalling leaves those as they are
+        Assert.Equal("The folder Sample App keeps its files in holds files Sample App did not recognise, so nothing was changed. Ask whoever looks after this PC to check it.",
+            ElevatedReasons.Say(ElevatedWhy.FolderInTheWay));
+        Assert.Equal("Nothing was changed. Ask whoever looks after this PC to check the folder.", ElevatedReasons.OnShow(ElevatedWhy.FolderInTheWay));
+        Assert.True(ElevatedProgressModel.Words(ElevatedReasons.OnShow(ElevatedWhy.FolderInTheWay)) <= ElevatedProgressModel.MostWordsOnShow);
+        Assert.Equal("folder-in-the-way", ElevatedReasons.NameOf(ElevatedWhy.FolderInTheWay));
+        Assert.False(ElevatedReasons.FixedByInstallingAgain(ElevatedWhy.FolderInTheWay));
+        Assert.Equal("the folder for Sample App's files held files it did not recognise (folder-in-the-way).", SupportReport.Say(ElevatedWhy.FolderInTheWay));
+        foreach (string text in new[] { ElevatedReasons.Say(ElevatedWhy.FolderInTheWay), ElevatedReasons.OnShow(ElevatedWhy.FolderInTheWay), SupportReport.Say(ElevatedWhy.FolderInTheWay) })
+        {
+            Assert.DoesNotContain("install", text, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("delete", text, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("ProgramData", text, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    [Fact]
     public void TheSharedFolderSentenceAsksForHelpAndDeletesNothing()
     {
         Assert.Equal("The SGC Labs folder that Sample App keeps its files in can be changed by other people or programs on this PC, so nothing was changed. Ask whoever looks after this PC to check it.",

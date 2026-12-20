@@ -134,6 +134,9 @@ public enum SupportStep
 
     /// <summary>"Removing your home network protection".</summary>
     RemoveHomeNetworkBlock,
+
+    /// <summary>"Clearing what was left from before, if needed": a folder of the app's own (proven by its marker, or empty) left by a set-up or removal cut short, taken away before a new set-up. New at the end: the numbers of the others never change.</summary>
+    ClearLeftovers,
 }
 
 /// <summary>What kind of failure a step had: the kind of exception, never its message (which can hold a path, a name or an address).</summary>
@@ -297,6 +300,7 @@ public static class SupportVocabulary
         ["Removing the old sharing program"] = SupportStep.RemoveOldProgram,
         ["Keeping it off your home network"] = SupportStep.MakeHomeNetworkBlock,
         ["Removing your home network protection"] = SupportStep.RemoveHomeNetworkBlock,
+        ["Clearing what was left from before, if needed"] = SupportStep.ClearLeftovers,
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     private static readonly FrozenDictionary<string, SupportOutcome> Outcomes = new Dictionary<string, SupportOutcome>(StringComparer.Ordinal)

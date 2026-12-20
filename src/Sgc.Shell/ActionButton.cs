@@ -18,8 +18,9 @@ namespace Sgc.Shell;
 /// <summary>
 /// The look of a window's one action button, which changes with what the action does (<c>DESIGN_SYSTEM.md</c> section 5: one main button per window, and removal is never
 /// the main button). An action that removes something wears the quiet-danger look, as a removal does wherever else it is offered (a question's "yes", setup's Remove,
-/// Settings' removal buttons); every other action is the main, blue button. An app dresses its footer action with <see cref="Dress"/> each time the action changes,
-/// so a removal can never be given the filled style by a forgotten case.
+/// Settings' removal buttons). An action that gives way, because the window shows a button the state asks for more (an update that waits), is the secondary button,
+/// and that other button wears the main look. Every other action is the main, blue button. An app dresses its footer action with <see cref="Dress(Button, bool, bool)"/>
+/// each time the action or the other button changes, so a removal can never be given the filled style by a forgotten case, and the window never shows two.
 /// </summary>
 public static class ActionButton
 {
@@ -29,16 +30,39 @@ public static class ActionButton
     /// <summary>The style key of a removal action: the quiet-danger button, never the filled main one.</summary>
     public const string RemovalStyleKey = "Brand.Style.Button.QuietDanger";
 
+    /// <summary>The style key of an action that gives way to another main button in the same window: the secondary button.</summary>
+    public const string GivesWayStyleKey = "Brand.Style.Button.Secondary";
+
     /// <summary>The style key an action wears.</summary>
     /// <param name="removes">True when the action removes or deletes something.</param>
-    public static string StyleKey(bool removes) => removes ? RemovalStyleKey : MainStyleKey;
+    public static string StyleKey(bool removes) => StyleKey(removes, givesWay: false);
+
+    /// <summary>The style key an action wears. A removal keeps the quiet-danger look whether or not it gives way.</summary>
+    /// <param name="removes">True when the action removes or deletes something.</param>
+    /// <param name="givesWay">True while the window shows another button as the main one.</param>
+    public static string StyleKey(bool removes, bool givesWay) => removes ? RemovalStyleKey : givesWay ? GivesWayStyleKey : MainStyleKey;
 
     /// <summary>Gives a button the look of the action it now does (a resource reference, so it follows the theme).</summary>
     /// <param name="button">The footer action's button.</param>
     /// <param name="removes">True when the action removes or deletes something.</param>
-    public static void Dress(Button button, bool removes)
+    public static void Dress(Button button, bool removes) => Dress(button, removes, givesWay: false);
+
+    /// <summary>Gives a button the look of the action it now does (a resource reference, so it follows the theme).</summary>
+    /// <param name="button">The footer action's button.</param>
+    /// <param name="removes">True when the action removes or deletes something.</param>
+    /// <param name="givesWay">True while the window shows another button as the main one.</param>
+    public static void Dress(Button button, bool removes, bool givesWay)
     {
         ArgumentNullException.ThrowIfNull(button);
-        button.SetResourceReference(FrameworkElement.StyleProperty, StyleKey(removes));
+        button.SetResourceReference(FrameworkElement.StyleProperty, StyleKey(removes, givesWay));
+    }
+
+    /// <summary>Gives the button the state asks for most the main look, or the secondary look while it is not that (a resource reference, so it follows the theme).</summary>
+    /// <param name="button">A button outside the footer that can be the window's main one, such as an update's.</param>
+    /// <param name="leads">True while it is the window's main button; the footer action is then dressed as giving way.</param>
+    public static void Lead(Button button, bool leads)
+    {
+        ArgumentNullException.ThrowIfNull(button);
+        button.SetResourceReference(FrameworkElement.StyleProperty, leads ? MainStyleKey : GivesWayStyleKey);
     }
 }

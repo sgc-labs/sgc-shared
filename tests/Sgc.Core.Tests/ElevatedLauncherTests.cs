@@ -648,6 +648,27 @@ public sealed class ElevatedLauncherTests
     }
 
     [Fact]
+    public async Task LettingGoWaitsForTheExitBeingReadBeforeTheHandleIsClosed()
+    {
+        // The exit is being read on the pool thread when the app lets go: the handle must stay open until that read is over (closing a handle a wait
+        // or a read still uses is undefined), and only then be closed.
+        using ManualResetEventSlim reading = new(false), release = new(false);
+        System.Diagnostics.Process started = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/d /c exit 3") { UseShellExecute = false, CreateNoWindow = true })!;
+        RunAsHelperStarter starter = new() { WhileReadingExit = () => { reading.Set(); release.Wait(TimeSpan.FromSeconds(30)); } };
+        starter.Hold(started);
+        Task<int> exited = starter.Exited!;
+        Assert.True(reading.Wait(TimeSpan.FromSeconds(30)), "the exit was not read");
+        Task lettingGo = Task.Run(starter.Dispose);
+        _ = await Assert.ThrowsAsync<TimeoutException>(() => lettingGo.WaitAsync(TimeSpan.FromMilliseconds(300)));   // not let go of while the exit is still being read
+        Assert.NotNull(starter.Held);
+        release.Set();
+        await lettingGo.WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.Equal(3, await exited.WaitAsync(TimeSpan.FromSeconds(30)));
+        Assert.Null(starter.Held);
+        Assert.Null(starter.Exited);
+    }
+
+    [Fact]
     public void LettingGoOfAProcessStillRunningStopsTheWaitAndLeavesTheProcessAlone()
     {
         System.Diagnostics.Process started = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "PING.EXE"), "-n 30 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true })!;

@@ -53,7 +53,8 @@ public interface IShellTray : IDisposable
 
 /// <summary>What <see cref="AppShell{TWindow}"/> reaches the outside through. The app passes the real ones; a test swaps each.</summary>
 /// <typeparam name="TWindow">The app's main window, as the shell and the app's tray entries use it.</typeparam>
-/// <param name="AcquireSingleInstance">Takes the one-copy lock, or null when another copy has it; the callback is called on the UI thread when a second copy asks this one to show itself.</param>
+/// <param name="AcquireSingleInstance">Takes the one-copy lock, or null when another copy has it. Its first callback is to be called on the UI thread when a second copy asks this one
+/// to show itself, its second when the app's setup asks it to close (<see cref="SingleInstance.TryAcquire(string, Action, Action)"/>).</param>
 /// <param name="CreateWindow">Makes the main window (not shown).</param>
 /// <param name="CreateTray">Makes the tray icon; its entries reach the window through the shell it is given (<see cref="AppShell{TWindow}.ShowWindow"/>, <see cref="AppShell{TWindow}.ShowWindowThen"/>, <see cref="AppShell{TWindow}.CloseApp"/>).</param>
 /// <param name="WatchLook">Calls back, on the UI thread, when Windows' theme, high contrast or scaling may have changed; dispose it to stop.</param>
@@ -61,7 +62,7 @@ public interface IShellTray : IDisposable
 /// <param name="Shutdown">Ends the app.</param>
 /// <param name="ClosedToTrayNote">What the person is told, in the app's own words, the first time the window is closed to the tray.</param>
 public sealed record ShellParts<TWindow>(
-    Func<Action, IDisposable?> AcquireSingleInstance,
+    Func<Action, Action, IDisposable?> AcquireSingleInstance,
     Func<TWindow> CreateWindow,
     Func<AppShell<TWindow>, IShellTray> CreateTray,
     Func<Action, IDisposable> WatchLook,
@@ -123,7 +124,7 @@ public sealed class AppShell<TWindow> : IDisposable
     public bool Start(IEnumerable<string> args)
     {
         ArgumentNullException.ThrowIfNull(args);
-        _single = _parts.AcquireSingleInstance(ShowWindow);
+        _single = _parts.AcquireSingleInstance(ShowWindow, CloseApp);
         if (_single is null) { return false; }
         _window = _parts.CreateWindow();
         _window.Closing += OnClosing;
@@ -165,7 +166,7 @@ public sealed class AppShell<TWindow> : IDisposable
     /// <param name="text">What to say.</param>
     public void Say(string text) => _tray?.Say(text);
 
-    /// <summary>Ends the app (Close in the tray menu): closing the window then really closes it.</summary>
+    /// <summary>Ends the app (Close in the tray menu, or the app's setup asking it to close): closing the window then really closes it.</summary>
     public void CloseApp()
     {
         _exiting = true;
@@ -186,7 +187,7 @@ public sealed class AppShell<TWindow> : IDisposable
         _single = null;
         if (!startOther())
         {
-            _single = _parts.AcquireSingleInstance(ShowWindow);
+            _single = _parts.AcquireSingleInstance(ShowWindow, CloseApp);
             if (_single is not null) { return false; }
         }
         CloseApp();

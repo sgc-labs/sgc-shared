@@ -97,6 +97,7 @@ internal static class Program
     /// presses the privacy link on the Ready screen; the line then ends <c>privacy &lt;address&gt; address-shown|address-hidden</c>. <c>--places</c> gives the sample app
     /// a name to remember its windows under, and the line then ends <c>places none|&lt;name&gt;</c>, whose remembered places were deleted (only noted: nothing is),
     /// and Close is pressed on the last screen if one is shown;
+    /// <c>--shown</c> ends the line <c>shown</c> or <c>never-shown</c>, whether the window was ever on show, then <c>told "&lt;title&gt;: &lt;text&gt;"</c> when the setup told the person something that is no fault (each line break written as |);
     /// <c>--upgrade</c> has Burn run this setup as the earlier version a newer one takes off. The window is made off every screen
     /// and takes no keyboard: nothing shows on the PC the tests run on.
     /// Questions count among the notices. The program ends only once the setup's window thread has ended too, so a run that leaves it going never ends:
@@ -107,14 +108,15 @@ internal static class Program
     {
         if (args.Length < 4)
         {
-            Console.Error.WriteLine("Use: Sgc.Setup.Net48Run --setup <action> <display> installed|new|older [--fault <point>] [--end <point>] [--hold plan|apply] [--release <n|absent>] [--yes] [--plan-fails] [--notice-fails] [--press] [--cancel-then-go] [--cancel-on-checking] [--refuse-elevation] [--job-ends cancelled|failed] [--cancel-before-rollback] [--cancel-before-package] [--program-there] [--try-again] [--closes] [--open started|refused|no-desktop|no-answer|timed-out] [--choice on|off|unknown] [--tick <n>] [--save-fails] [--while-saving cancel|window-ends] [--privacy started|refused] [--places] [--upgrade]");
+            Console.Error.WriteLine("Use: Sgc.Setup.Net48Run --setup <action> <display> installed|new|older [--fault <point>] [--end <point>] [--hold plan|apply] [--release <n|absent>] [--yes] [--plan-fails] [--notice-fails] [--press] [--cancel-then-go] [--cancel-on-checking] [--refuse-elevation] [--job-ends cancelled|failed] [--cancel-before-rollback] [--cancel-before-package] [--program-there] [--try-again] [--closes] [--open started|refused|no-desktop|no-answer|timed-out] [--choice on|off|unknown] [--tick <n>] [--save-fails] [--while-saving cancel|window-ends] [--privacy started|refused] [--places] [--upgrade] [--shown]");
             return 2;
         }
         LaunchAction action = (LaunchAction)Enum.Parse(typeof(LaunchAction), args[1]);
         Display display = (Display)Enum.Parse(typeof(Display), args[2]);
         bool installed = args[3] == "installed";
         string? fault = null, end = null, held = null, release = null, jobEnds = null, last = null, open = null, stayed = null, choice = null, whileSaving = null, during = null, privacy = null;
-        bool choiceShown = false, saveFails = false, places = false, upgrade = false;
+        bool choiceShown = false, saveFails = false, places = false, upgrade = false, shownAsked = false, everShown = false;
+        string? toldText = null;
         int choiceReads = 0, told = 0;
         List<int> ticks = [];
         List<string> saved = [];
@@ -149,6 +151,7 @@ internal static class Program
             else if (args[i] == "--save-fails") { saveFails = true; }
             else if (args[i] == "--places") { places = true; }
             else if (args[i] == "--upgrade") { upgrade = true; }
+            else if (args[i] == "--shown") { shownAsked = true; }
             else if (args[i] == "--while-saving" && i + 1 < args.Length) { whileSaving = args[++i]; }
             else { Console.Error.WriteLine("Unknown: " + args[i]); return 2; }
         }
@@ -210,6 +213,7 @@ internal static class Program
             w.WindowStartupLocation = WindowStartupLocation.Manual;
             (w.Left, w.Top) = (-32000, -32000);
             (w.ShowActivated, w.ShowInTaskbar) = (false, false);
+            w.IsVisibleChanged += (_, e) => everShown |= (bool)e.NewValue;
         };
         int notices = 0;
         bool begun = false;
@@ -309,6 +313,11 @@ internal static class Program
             _ = Interlocked.Increment(ref notices);
             if (noticeFails) { throw new InvalidOperationException("the notice was made to fail"); }
         };
+        setup.Tell = (text, title) =>
+        {
+            _ = Interlocked.Increment(ref notices);
+            toldText = title + ": " + text;
+        };
         string? opened = null;
         if (release is not null)
         {
@@ -353,8 +362,10 @@ internal static class Program
         setup.EndApp = path =>
         {
             _ = Interlocked.Increment(ref endCalls);
-            // the family's ender itself, as built for 4.8, over a stand-in list of processes: one copy at the program (in other capitals), one elsewhere
-            int ended = new Sgc.Core.InstalledAppEnder(new StandInProcesses(path)).EndRunning(path, TimeSpan.FromSeconds(10));
+            // the family's ender itself, as built for 4.8 and as the setup makes it, over a stand-in list of processes: one copy at the program (in other capitals), one elsewhere;
+            // its close signal is the real one, under a name no app listens on, so the copy is asked first, none answers, and it is ended at once
+            SetupFacts asking = SampleSetup.Facts with { OneCopyName = "SgcNet48RunNoListener" + Guid.NewGuid().ToString("N") };
+            int ended = SetupApplication.EnderFor(asking, new StandInProcesses(path)).EndRunning(path, TimeSpan.FromSeconds(10));
             endedTheProgram &= path.EndsWith("\\" + SampleSetup.Facts.ProgramPath, StringComparison.Ordinal) && ended == 1;
             return ended;
         };
@@ -364,7 +375,7 @@ internal static class Program
         burn.Start();
         bool quit = engine.WaitForQuit(TimeSpan.FromMinutes(1));
         string apply = engine.Refused ? "refused" : engine.AppliedWith is null ? "none" : "handle";
-        Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "quit {0} plan {1} apply {2} notices {3}{4}{5}{6}{7}{8}{9}{10}{11}{12}{13}{14}",
+        Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "quit {0} plan {1} apply {2} notices {3}{4}{5}{6}{7}{8}{9}{10}{11}{12}{13}{14}{15}",
             engine.QuitWith?.ToString(CultureInfo.InvariantCulture) ?? "none", engine.Planned?.ToString() ?? "none", apply, notices, engine.QuitUnderJob ? " under-job" : string.Empty,
             release is null ? string.Empty : begun ? " window" : " no-window",
             opened is null ? string.Empty : " opened " + opened,
@@ -379,7 +390,8 @@ internal static class Program
                 + (told > 0 ? " told " + told.ToString(CultureInfo.InvariantCulture) : string.Empty) + during
                 + (privacy is null ? string.Empty : " privacy " + (privacyOpened ?? "none") + (addressShown ? " address-shown" : " address-hidden")),
             !places ? string.Empty : " places " + (placesOf ?? "none"),
-            !tryAgain ? string.Empty : " first " + (firstPage ?? "none")));
+            !tryAgain ? string.Empty : " first " + (firstPage ?? "none"),
+            !shownAsked ? string.Empty : (everShown ? " shown" : " never-shown") + (toldText is null ? string.Empty : " told \"" + toldText.Replace("\n", "|") + "\"")));
         lock (engine.Log) { foreach (string line in engine.Log) { Console.Error.WriteLine(line); } }
         return quit ? 0 : 3;
     }
@@ -396,6 +408,7 @@ internal static class Program
         private sealed class Opened(string path) : Sgc.Core.IOpenedProcess
         {
             public string? ImagePath => path;
+            public bool InThisSession => true;
             public bool Terminate() => true;
             public bool WaitForExit(TimeSpan span) => true;
             public void Dispose() { }

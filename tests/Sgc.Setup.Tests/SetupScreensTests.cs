@@ -49,6 +49,19 @@ public sealed class SetupScreensTests
 
     private static readonly SetupJob[] AllJobs = Enum.GetValues<SetupJob>();
 
+    /// <summary>
+    /// What <c>/?</c> shows is the family's own list unless an app gives its own, and it names only switches Burn 7.0.1 itself acts on
+    /// (src/burn/engine/core.cpp, ParseCommandLine): a switch Burn hands on unread, such as <c>/norestart</c>, is never offered.
+    /// </summary>
+    [Fact]
+    public void HelpListsOnlyTheSwitchesBurnActsOn()
+    {
+        Assert.Equal(SetupWords.SharedSwitches, Words.Switches);
+        string[] offered = [.. SetupWords.SharedSwitches.Split('\n').Where(l => l.StartsWith('/')).Select(l => l.Split(' ', ':')[0])];
+        Assert.Equal(["/repair", "/uninstall", "/passive", "/quiet", "/log", "/layout"], offered);
+        Assert.DoesNotContain("restart", SetupWords.SharedSwitches, StringComparison.OrdinalIgnoreCase);
+    }
+
     [Fact]
     public void CheckingShowsTheShapelessRingItsStatusAndOnlyCancel()
     {
