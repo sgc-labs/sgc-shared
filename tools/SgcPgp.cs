@@ -12,7 +12,9 @@
 //   key as its issuer. One that names another key counts only if the key designates a revoker
 //   (RFC 9580 5.2.3, Revocation Key), as that key's signatures cannot be checked here. A 0x20
 //   or 0x28 too damaged to read counts as well, a stricter reading than RFC 9580 5.2.5. A
-//   revoked key or subkey is refused whatever the dates.
+//   revoked key or subkey is refused whatever the dates. A key whose every user ID is revoked
+//   is still read (SigningKeyFingerprints marks it "user ID revoked: ") and refused when
+//   verifying, so a fresh copy that says so is not passed over for an older one.
 // - Expiry is judged at the time the file's signature says it was made: a signature made while
 //   the key and its signing subkey were alive stays good after they expire. That time is the
 //   signer's own claim, so a caller that needs a recent signature refuses old ones itself.
@@ -31,6 +33,7 @@ public static class SgcPgp {
     sealed class Key {
         public byte[] Body, Fpr; public uint Created; public bool Rsa; public RSAParameters P; public int Bits;
         public bool Revoked; public bool Valid; public long Expires = -1; public int Flags = -1;
+        public bool UidRevoked;                                                    // the primary: every user ID it certified has been revoked
         public bool Bound; public uint BestBind;                                   // a subkey: whether a binding was counted, and the newest one's time
     }
 
@@ -321,8 +324,10 @@ public static class SgcPgp {
             certified = true;
             if (s.Flags >= 0 && (!flagsSeen || s.Created >= bestFlags)) { flagsSeen = true; bestFlags = s.Created; primary.Flags = s.Flags; }
         }
-        if (!certified && certs.Count > 0) throw new InvalidDataException("the key's user ID has been revoked");
-        if (!certified) throw new InvalidDataException("the key has no valid self-certification");
+        // A revoked user ID is a verdict on a key that could be read, not a failure to read it: it is recorded and
+        // VerifyDetached refuses, so a current copy that says so decides rather than an older one that does not.
+        if (!certified && certs.Count > 0) primary.UidRevoked = true;
+        else if (!certified) throw new InvalidDataException("the key has no valid self-certification");
         primary.Expires = directExpiry && bestDirect > bestCert ? directExpires : certExpires;
         List<Key> keys = new List<Key>();
         if (primary.Flags < 0 || (primary.Flags & 0x02) != 0) keys.Add(primary);
@@ -336,6 +341,7 @@ public static class SgcPgp {
         try {
             Key primary; List<Key> keys = SigningKeys(Dearmor(keyArmor), pinnedFingerprint, nowUnix, out primary);
             if (primary.Revoked) return "the Tor Browser Developers key has been revoked";
+            if (primary.UidRevoked) return "the key's user ID has been revoked";
             List<Packet> sp = Packets(Dearmor(sigArmor));
             if (sp.Count != 1 || sp[0].Tag != 2) return "the signature file does not hold exactly one signature";
             Sig s = ParseSig(sp[0].Body);
@@ -367,7 +373,8 @@ public static class SgcPgp {
         Key primary; List<Key> keys = SigningKeys(Dearmor(keyArmor), pinnedFingerprint, DateTimeOffset.UtcNow.ToUnixTimeSeconds(), out primary);
         List<string> r = new List<string>();
         foreach (Key k in keys) r.Add(Hex(k.Fpr) + (k.Expires >= 0 ? " until " + DateTimeOffset.FromUnixTimeSeconds(k.Created + k.Expires).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : "") + (k.Revoked ? " revoked" : ""));
-        return string.Join("; ", r.ToArray());
+        // a key whose user ID is revoked is still read and listed (the caller's current copy then decides), marked as such
+        return (primary.UidRevoked ? "user ID revoked: " : "") + string.Join("; ", r.ToArray());
     }
 
     // ---- .tar.gz: the named regular files, read into memory (at most maxTotal bytes in all)

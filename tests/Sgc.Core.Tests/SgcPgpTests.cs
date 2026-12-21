@@ -15,15 +15,22 @@ public sealed class SgcPgpTests
     private static readonly uint T0 = (uint)(Now - (400 * 86400));
     private static readonly byte[] File = Encoding.UTF8.GetBytes("a release file");
 
-    // a primary (certifies), its signing subkey and a stranger: RSA key making is slow, so once for the class
-    private static readonly Lazy<(PgpTestKey Primary, PgpTestKey Sub, PgpTestKey Stranger)> Keys = new(() =>
-        (PgpTestSigner.NewKey(2048, T0), PgpTestSigner.NewKey(2048, T0 + 10), PgpTestSigner.NewKey(2048, T0)));
+    // the exact refusals, so a revocation counted against the wrong part of the key cannot pass as another
+    private const string KeyRevoked = "the Tor Browser Developers key has been revoked";
+    private const string SubRevoked = "the signing subkey has been revoked";
+    private const string UidRevoked = "the key's user ID has been revoked";
+
+    // a primary (certifies), two signing subkeys and a stranger: RSA key making is slow, so once for the class
+    private static readonly Lazy<(PgpTestKey Primary, PgpTestKey Sub, PgpTestKey Stranger, PgpTestKey Sub2)> Keys = new(() =>
+        (PgpTestSigner.NewKey(2048, T0), PgpTestSigner.NewKey(2048, T0 + 10), PgpTestSigner.NewKey(2048, T0), PgpTestSigner.NewKey(2048, T0 + 10)));
 
     private static PgpTestKey P => Keys.Value.Primary;
 
     private static PgpTestKey S => Keys.Value.Sub;
 
     private static PgpTestKey X => Keys.Value.Stranger;
+
+    private static PgpTestKey S2 => Keys.Value.Sub2;
 
     private static string Pin => Convert.ToHexString(P.Fpr);
 
@@ -40,35 +47,48 @@ public sealed class SgcPgpTests
 
     private static byte[] KeyRevocation(PgpTestKey by, int hash = 10, bool issuer = true) => Sig(by, 0x20, PgpTestSigner.KeyData(P), Day(300), hash, issuer: issuer);
 
-    private static byte[] SubRevocation(PgpTestKey by, int hash = 10) => Sig(by, 0x28, PgpTestSigner.BindData(P, S), Day(300), hash);
+    private static byte[] SubRevocation(PgpTestKey by, int hash = 10, PgpTestKey? sub = null) => Sig(by, 0x28, PgpTestSigner.BindData(P, sub ?? S), Day(300), hash);
 
     private static byte[] UidRevocation(PgpTestKey by, string uid = Uid) => Sig(by, 0x30, PgpTestSigner.UidData(P, uid), Day(300));
 
-    /// <summary>The key block: primary, user ID and its certification, signing subkey and its binding, with packets added after each part.</summary>
+    /// <summary>
+    /// The key block: primary, user ID and its certification, signing subkey and its binding, with packets added after each part;
+    /// with <paramref name="secondSub"/>, a second signing subkey and its binding last, then <paramref name="afterSub2"/>.
+    /// </summary>
     private static string KeyBlock(byte[]? afterPrimary = null, byte[]? afterUid = null, byte[]? afterSub = null, byte[]? certExtra = null,
-        uint? keyExpires = null, uint? subExpires = null)
+        uint? keyExpires = null, uint? subExpires = null, bool secondSub = false, byte[]? afterSub2 = null)
     {
-        byte[] bind = PgpTestSigner.BindData(P, S);
-        byte[] back = PgpTestSigner.SigBody(S, 0x19, 10, Cat(PgpTestSigner.Time(Day(0) + 20), PgpTestSigner.IssuerFpr(S)), null, bind);
         byte[] certSubs = Cat(PgpTestSigner.Flags(1), keyExpires is uint k ? PgpTestSigner.Expire(9, k) : [], certExtra ?? []);
-        byte[] bindSubs = Cat(PgpTestSigner.Flags(2), subExpires is uint s ? PgpTestSigner.Expire(9, s) : []);
         byte[] packets = Cat(
             PgpTestSigner.Packet(6, P.Body),
             afterPrimary ?? [],
             PgpTestSigner.Packet(13, Encoding.UTF8.GetBytes(Uid)),
             Sig(P, 0x13, PgpTestSigner.UidData(P, Uid), Day(0) + 1, extra: certSubs),
             afterUid ?? [],
-            PgpTestSigner.Packet(14, S.Body),
-            PgpTestSigner.Packet(2, PgpTestSigner.SigBody(P, 0x18, 10, Cat(PgpTestSigner.Time(Day(0) + 20), bindSubs, PgpTestSigner.IssuerFpr(P)), PgpTestSigner.Sub(32, back, false), bind)),
-            afterSub ?? []);
+            Subkey(S, subExpires),
+            afterSub ?? [],
+            secondSub ? Subkey(S2, null) : [],
+            afterSub2 ?? []);
         return PgpTestSigner.Armor("PUBLIC KEY BLOCK", packets);
     }
 
-    /// <summary>The subkey's signature over the file, made on the given day after the keys were made.</summary>
-    private static string Signed(int day) =>
-        PgpTestSigner.Armor("SIGNATURE", Sig(S, 0, File, Day(day)));
+    /// <summary>A signing subkey's packet and its binding, with the subkey's back-signature inside.</summary>
+    private static byte[] Subkey(PgpTestKey sub, uint? expires)
+    {
+        byte[] bind = PgpTestSigner.BindData(P, sub);
+        byte[] back = PgpTestSigner.SigBody(sub, 0x19, 10, Cat(PgpTestSigner.Time(Day(0) + 20), PgpTestSigner.IssuerFpr(sub)), null, bind);
+        byte[] bindSubs = Cat(PgpTestSigner.Flags(2), expires is uint s ? PgpTestSigner.Expire(9, s) : []);
+        return Cat(
+            PgpTestSigner.Packet(14, sub.Body),
+            PgpTestSigner.Packet(2, PgpTestSigner.SigBody(P, 0x18, 10, Cat(PgpTestSigner.Time(Day(0) + 20), bindSubs, PgpTestSigner.IssuerFpr(P)), PgpTestSigner.Sub(32, back, false), bind)));
+    }
 
-    private static string Verify(string keyBlock, int signedOnDay = 390) => SgcPgp.VerifyDetached(keyBlock, Pin, Signed(signedOnDay), File, Now);
+    /// <summary>A subkey's signature over the file, made on the given day after the keys were made.</summary>
+    private static string Signed(int day, PgpTestKey? by = null) =>
+        PgpTestSigner.Armor("SIGNATURE", Sig(by ?? S, 0, File, Day(day)));
+
+    private static string Verify(string keyBlock, int signedOnDay = 390, PgpTestKey? by = null) =>
+        SgcPgp.VerifyDetached(keyBlock, Pin, Signed(signedOnDay, by), File, Now);
 
     /// <summary>A signature packet whose body is cut short, so it cannot be read.</summary>
     private static byte[] Truncated(byte[] packet) => PgpTestSigner.Packet(2, Body(packet)[..^40]);
@@ -93,16 +113,16 @@ public sealed class SgcPgpTests
     [Fact]
     public void ARevocationTheKeyMadeIsRefused()
     {
-        Assert.Contains("revoked", Verify(KeyBlock(afterPrimary: KeyRevocation(P))), StringComparison.Ordinal);
-        Assert.Contains("revoked", Verify(KeyBlock(afterSub: SubRevocation(P))), StringComparison.Ordinal);
+        Assert.Equal(KeyRevoked, Verify(KeyBlock(afterPrimary: KeyRevocation(P))));
+        Assert.Equal(SubRevoked, Verify(KeyBlock(afterSub: SubRevocation(P))));
     }
 
     [Fact]
     public void AKeyRevocationThatCannotBeReadIsRefused()
     {
-        Assert.Contains("revoked", Verify(KeyBlock(afterPrimary: Truncated(KeyRevocation(P)))), StringComparison.Ordinal);
-        Assert.Contains("revoked", Verify(KeyBlock(afterPrimary: Version(KeyRevocation(P), 5))), StringComparison.Ordinal);
-        Assert.Contains("revoked", Verify(KeyBlock(afterSub: Truncated(SubRevocation(P)))), StringComparison.Ordinal);
+        Assert.Equal(KeyRevoked, Verify(KeyBlock(afterPrimary: Truncated(KeyRevocation(P)))));
+        Assert.Equal(KeyRevoked, Verify(KeyBlock(afterPrimary: Version(KeyRevocation(P), 5))));
+        Assert.Equal(SubRevoked, Verify(KeyBlock(afterSub: Truncated(SubRevocation(P)))));
     }
 
     [Fact]
@@ -110,21 +130,21 @@ public sealed class SgcPgpTests
     {
         // RFC 9580 5.2.2: version 3, the hashed length 5, then the type, the time, the issuer's key ID, the algorithms, two hash bytes, the number
         byte[] body = Cat([3, 5, 0x20], [0, 0, 0, 1], P.Fpr[12..], [1, 10, 0, 0], [0, 8, 1]);
-        Assert.Contains("revoked", Verify(KeyBlock(afterPrimary: PgpTestSigner.Packet(2, body))), StringComparison.Ordinal);
+        Assert.Equal(KeyRevoked, Verify(KeyBlock(afterPrimary: PgpTestSigner.Packet(2, body))));
     }
 
     [Fact]
     public void ARevocationWhoseSignatureCannotBeCheckedIsRefused()
     {
         // SHA-1, which this checker does not accept
-        Assert.Contains("revoked", Verify(KeyBlock(afterPrimary: KeyRevocation(P, hash: 2))), StringComparison.Ordinal);
-        Assert.Contains("revoked", Verify(KeyBlock(afterSub: SubRevocation(P, hash: 2))), StringComparison.Ordinal);
+        Assert.Equal(KeyRevoked, Verify(KeyBlock(afterPrimary: KeyRevocation(P, hash: 2))));
+        Assert.Equal(SubRevoked, Verify(KeyBlock(afterSub: SubRevocation(P, hash: 2))));
         // one whose signature does not match
         byte[] broken = KeyRevocation(P);
         broken[^1] ^= 0x55;
-        Assert.Contains("revoked", Verify(KeyBlock(afterPrimary: broken)), StringComparison.Ordinal);
+        Assert.Equal(KeyRevoked, Verify(KeyBlock(afterPrimary: broken)));
         // one that does not say who made it
-        Assert.Contains("revoked", Verify(KeyBlock(afterPrimary: KeyRevocation(P, issuer: false))), StringComparison.Ordinal);
+        Assert.Equal(KeyRevoked, Verify(KeyBlock(afterPrimary: KeyRevocation(P, issuer: false))));
     }
 
     [Fact]
@@ -133,14 +153,14 @@ public sealed class SgcPgpTests
         // RFC 9580 5.2.1, Key and Subkey Revocation Signature: only the key itself, or a revoker it names
         Assert.Equal("", Verify(KeyBlock(afterPrimary: KeyRevocation(X))));
         Assert.Equal("", Verify(KeyBlock(afterSub: SubRevocation(X))));
-        Assert.Contains("revoked", Verify(KeyBlock(afterPrimary: KeyRevocation(X), certExtra: NamesRevoker(X))), StringComparison.Ordinal);
-        Assert.Contains("revoked", Verify(KeyBlock(afterSub: SubRevocation(X), certExtra: NamesRevoker(X))), StringComparison.Ordinal);
+        Assert.Equal(KeyRevoked, Verify(KeyBlock(afterPrimary: KeyRevocation(X), certExtra: NamesRevoker(X))));
+        Assert.Equal(SubRevoked, Verify(KeyBlock(afterSub: SubRevocation(X), certExtra: NamesRevoker(X))));
     }
 
     [Fact]
     public void AUserIdTheKeyRevokedNoLongerCertifiesIt()
     {
-        Assert.Contains("user ID has been revoked", Verify(KeyBlock(afterUid: UidRevocation(P))), StringComparison.Ordinal);
+        Assert.Equal(UidRevoked, Verify(KeyBlock(afterUid: UidRevocation(P))));
         // another key withdrawing its own certification, as several have on the real key, changes nothing
         Assert.Equal("", Verify(KeyBlock(afterUid: UidRevocation(X))));
     }
@@ -167,7 +187,32 @@ public sealed class SgcPgpTests
     public void ARevokedKeyIsRefusedWhenItSignedBeforeTheRevocation()
     {
         // the revocations are dated day 300; the file was signed on day 100
-        Assert.Contains("revoked", Verify(KeyBlock(afterPrimary: KeyRevocation(P)), signedOnDay: 100), StringComparison.Ordinal);
-        Assert.Contains("revoked", Verify(KeyBlock(afterSub: SubRevocation(P)), signedOnDay: 100), StringComparison.Ordinal);
+        Assert.Equal(KeyRevoked, Verify(KeyBlock(afterPrimary: KeyRevocation(P)), signedOnDay: 100));
+        Assert.Equal(SubRevoked, Verify(KeyBlock(afterSub: SubRevocation(P)), signedOnDay: 100));
+    }
+
+    [Fact]
+    public void ARevokedSubkeyStopsOnlyItsOwnSignatures()
+    {
+        // the real key has a revoked signing subkey beside current ones: revoking one leaves the other's signatures good
+        Assert.Equal("", Verify(KeyBlock(secondSub: true)));
+        Assert.Equal("", Verify(KeyBlock(secondSub: true), by: S2));
+        Assert.Equal(SubRevoked, Verify(KeyBlock(afterSub: SubRevocation(P), secondSub: true)));
+        Assert.Equal("", Verify(KeyBlock(afterSub: SubRevocation(P), secondSub: true), by: S2));
+        Assert.Equal("", Verify(KeyBlock(secondSub: true, afterSub2: SubRevocation(P, sub: S2))));
+        Assert.Equal(SubRevoked, Verify(KeyBlock(secondSub: true, afterSub2: SubRevocation(P, sub: S2)), by: S2));
+    }
+
+    [Fact]
+    public void AKeyWhoseUserIdIsRevokedIsStillReadSoTheCurrentCopyDecides()
+    {
+        // the download tools read a fresh copy with SigningKeyFingerprints and fall back to an older copy only when it throws:
+        // a revoked user ID is a verdict on a copy that could be read, so it must not throw there, and VerifyDetached refuses
+        string revoked = KeyBlock(afterUid: UidRevocation(P));
+        string listed = SgcPgp.SigningKeyFingerprints(revoked, Pin);
+        Assert.StartsWith("user ID revoked: ", listed, StringComparison.Ordinal);
+        Assert.Contains(Convert.ToHexString(S.Fpr), listed, StringComparison.Ordinal);
+        Assert.Equal(UidRevoked, Verify(revoked));
+        Assert.DoesNotContain("revoked", SgcPgp.SigningKeyFingerprints(KeyBlock(), Pin), StringComparison.Ordinal);
     }
 }

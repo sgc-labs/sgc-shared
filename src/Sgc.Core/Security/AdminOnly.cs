@@ -215,7 +215,8 @@ public static class AdminOnly
     /// <summary>
     /// A reason when the full path is not on a fixed drive, otherwise null. A removable drive's permissions are only
     /// what the last computer it was in wrote, and anyone holding it can change them there (the launcher checks the
-    /// same, in src\Sgc.Launcher\folder.go). Called after <see cref="SafeFs.NotLocalReason"/>, so the path is a drive path.
+    /// same, in src\Sgc.Launcher\folder.go). A hard disk plugged in by USB, Thunderbolt or eSATA is fixed to Windows
+    /// (GetDriveTypeW), so it is not caught here: docs/decisions.md, #141. Called after <see cref="SafeFs.NotLocalReason"/>, so the path is a drive path.
     /// </summary>
     internal static string? NotFixedReason(string fullPath, Func<string, DriveType> driveType)
     {
