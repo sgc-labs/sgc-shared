@@ -96,20 +96,24 @@ $Vm = @($Vm | ForEach-Object { ([string]$_) -split '[;,]' } | ForEach-Object { $
 # One run at a time in each VM on this PC: a machine-wide mutex per VM (its Hyper-V name, or its address), taken before anything is
 # done to the VM and held until the run ends. Windows lets go of it when the run's process ends, however it ends; the next run to
 # take it is then told the holder died (AbandonedMutexException) and owns it.
+# A mutex belongs to the thread that holds it, and that thread may take it again (Mutex.WaitOne): so the run also keeps the keys it
+# holds, and one VM named twice in a run is refused before anything is done, never locked twice.
 $script:vmLocks = New-Object System.Collections.Generic.List[object]
+function Get-VmLockKey($Machine) { if ($Machine.PSObject.Properties.Name -contains 'vmName' -and [string]$Machine.vmName) { "vm:$($Machine.vmName)" } else { "address:$($Machine.address)" } }
 function Enter-VmLock($Machine) {
-    $key = if ($Machine.PSObject.Properties.Name -contains 'vmName' -and [string]$Machine.vmName) { "vm:$($Machine.vmName)" } else { "address:$($Machine.address)" }
+    $key = Get-VmLockKey $Machine
+    foreach ($l in $script:vmLocks.ToArray()) { if ($l.key -eq $key) { return $false } }
     $sha = [Security.Cryptography.SHA256]::Create()
     try { $hash = -join @($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($key.ToLowerInvariant())) | ForEach-Object { $_.ToString('x2') }) } finally { $sha.Dispose() }
     $m = New-Object System.Threading.Mutex($false, "Global\SgcLabsLifecycleVm-$hash")
     $got = $false
     try { $got = $m.WaitOne(0) } catch [System.Threading.AbandonedMutexException] { $got = $true }
     if (-not $got) { $m.Dispose(); return $false }
-    $script:vmLocks.Add($m)
+    $script:vmLocks.Add([pscustomobject]@{ key = $key; mutex = $m })
     return $true
 }
 function Exit-VmLocks {
-    foreach ($m in $script:vmLocks.ToArray()) { try { $m.ReleaseMutex() } catch { }; $m.Dispose() }
+    foreach ($l in $script:vmLocks.ToArray()) { try { $l.mutex.ReleaseMutex() } catch { }; $l.mutex.Dispose() }
     $script:vmLocks.Clear()
 }
 # Whether a VM may be put back to its checkpoint now, never under another run: '' when it may, or why not. Off: it may. Running: only
@@ -177,6 +181,16 @@ $configured = @($config.vms | ForEach-Object { [string]$_ })
 foreach ($n in $configured + $Vm) { if (-not @($table | Where-Object { $_.name -eq $n }).Count) { Stop-Run "$n is not a test VM in $VmList." } }
 $toRun = @($configured | Where-Object { -not $Vm.Count -or $Vm -contains $_ })
 if (-not $toRun.Count) { Stop-Run 'No VM to run: -Vm names none of the VMs docs/audit/lifecycle.json lists.' }
+# each VM once, by the key its lock goes by (its Hyper-V name, or its address)
+$lockedBy = @{}
+foreach ($n in $toRun) {
+    $k = Get-VmLockKey @($table | Where-Object { $_.name -eq $n })[0]
+    if ($lockedBy.ContainsKey($k)) {
+        if ($lockedBy[$k] -eq $n) { Stop-Run "$n is named twice in docs/audit/lifecycle.json: name it once." }
+        Stop-Run "$($lockedBy[$k]) and $n are one VM in $VmList (both $($k -replace '^vm:', 'Hyper-V name ' -replace '^address:', 'address ')): name it once."
+    }
+    $lockedBy[$k] = $n
+}
 $allowed = (@($table | ForEach-Object { [string]$_.name }) -join ',')
 if ($config.PSObject.Properties.Name -contains 'sharing' -and $null -ne $config.sharing) {
     # the sharing proof gives each VM the internet through Hyper-V: it needs the VM's name there, and the right to change it
@@ -382,140 +396,143 @@ $script:runError = @()
 $ready = New-Object System.Collections.Generic.List[object]
 $refused = @()
 $i = 0
-foreach ($name in $toRun) {
-    $i++
-    $machine = @($table | Where-Object { $_.name -eq $name })[0]
-    $script:VmEvidence = Join-Path $evidence $name
-    New-Item -ItemType Directory -Force -Path $script:VmEvidence | Out-Null
-    $drive = "SGCL$i"
-    $restored = $false
-    Say "$name ($($machine.address)), Windows $($machine.windows)"
-    try {
-        $saved = Import-Clixml -LiteralPath ([Environment]::ExpandEnvironmentVariables([string]$machine.credentialFile))
-        $cred = New-Object Management.Automation.PSCredential ([string]$machine.user), $saved.Password
-        if (-not (Enter-VmLock $machine)) { throw [InvalidOperationException]::new('it is in use by another run on this PC') }
-        if (Test-HasCheckpoint $machine) {
-            # never under another run: one that an older copy of this tool started takes no mutex, so its drop share is read too
-            $no = Get-RestoreRefusal ([string](Get-VM -Name ([string]$machine.vmName) -ErrorAction Stop).State) {
-                try {
-                    Connect-Drop $machine $drive $cred $false
-                    [bool]@(Get-ChildItem -LiteralPath "${drive}:\" -Force -ErrorAction Stop | Where-Object { $_.Name -eq 'lifecycle.lock' }).Count
-                } finally { Remove-PSDrive -Name $drive -Force -ErrorAction SilentlyContinue }
+# however the loops end (an error, exit, or Ctrl+C: about_Try_Catch_Finally), the PC's locks on the VMs are let go
+try {
+    foreach ($name in $toRun) {
+        $i++
+        $machine = @($table | Where-Object { $_.name -eq $name })[0]
+        $script:VmEvidence = Join-Path $evidence $name
+        New-Item -ItemType Directory -Force -Path $script:VmEvidence | Out-Null
+        $drive = "SGCL$i"
+        $restored = $false
+        Say "$name ($($machine.address)), Windows $($machine.windows)"
+        try {
+            $saved = Import-Clixml -LiteralPath ([Environment]::ExpandEnvironmentVariables([string]$machine.credentialFile))
+            $cred = New-Object Management.Automation.PSCredential ([string]$machine.user), $saved.Password
+            if (-not (Enter-VmLock $machine)) { throw [InvalidOperationException]::new('it is in use by another run on this PC') }
+            if (Test-HasCheckpoint $machine) {
+                # never under another run: one that an older copy of this tool started takes no mutex, so its drop share is read too
+                $no = Get-RestoreRefusal ([string](Get-VM -Name ([string]$machine.vmName) -ErrorAction Stop).State) {
+                    try {
+                        Connect-Drop $machine $drive $cred $false
+                        [bool]@(Get-ChildItem -LiteralPath "${drive}:\" -Force -ErrorAction Stop | Where-Object { $_.Name -eq 'lifecycle.lock' }).Count
+                    } finally { Remove-PSDrive -Name $drive -Force -ErrorAction SilentlyContinue }
+                }
+                if ($no) { throw [InvalidOperationException]::new("${no}: it was not put back to its checkpoint") }
+                Restore-TestCheckpoint $machine 'Before the run'
+                $restored = $true
             }
-            if ($no) { throw [InvalidOperationException]::new("${no}: it was not put back to its checkpoint") }
-            Restore-TestCheckpoint $machine 'Before the run'
-            $restored = $true
+            Connect-Drop $machine $drive $cred $restored
+        } catch {
+            $script:runError += "$name could not be reached: $($_.Exception.Message)"; Say "  $($script:runError[-1])"
+            if ($restored) { try { Restore-TestCheckpoint $machine 'After the run' } catch { $script:runError += "$name was not put back to its checkpoint '$($machine.checkpoint)': $($_.Exception.Message)"; Say "  $($script:runError[-1])" } }
+            continue
         }
-        Connect-Drop $machine $drive $cred $restored
-    } catch {
-        $script:runError += "$name could not be reached: $($_.Exception.Message)"; Say "  $($script:runError[-1])"
-        if ($restored) { try { Restore-TestCheckpoint $machine 'After the run' } catch { $script:runError += "$name was not put back to its checkpoint '$($machine.checkpoint)': $($_.Exception.Message)"; Say "  $($script:runError[-1])" } }
-        continue
-    }
-    # one run at a time in a VM: the lock is made only if there is none, and removed only by the run that made it
-    $lock = (Get-PSDrive $drive).Root + '\lifecycle.lock'
-    try {
-        $fs = [IO.File]::Open($lock, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write)
-        try { $b = $utf8.GetBytes("$runId $((Get-Date).ToString('o'))`n"); $fs.Write($b, 0, $b.Length) } finally { $fs.Dispose() }
-    } catch {
-        $age = try { '{0:0} min old' -f ((Get-Date) - (Get-Item -LiteralPath $lock).LastWriteTime).TotalMinutes } catch { 'of unknown age' }
-        $script:runError += "$name is in use by another run (its lock $lock is $age; remove it only when no run is going)"
-        Say "  $($script:runError[-1])"
-        Remove-PSDrive -Name $drive -Force -ErrorAction SilentlyContinue
-        continue
-    }
-    $box = [pscustomobject]@{ name = $name; machine = $machine; drive = $drive; lock = $lock; vmRun = "${drive}:\lifecycle\$runId"; evidence = $script:VmEvidence; online = $false }
-    $vmRun = $box.vmRun
-    try {
-        foreach ($d in @('sys', 'user', 'out')) { if (-not (Test-Path -LiteralPath "${drive}:\$d")) { throw "its drop share has no $d folder (is the guest agent set up?)" } }
-        New-Item -ItemType Directory -Force -Path "$vmRun\out\shots" | Out-Null
-        Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'lifecycle/Lifecycle-Guest.ps1') -Destination "$vmRun\Lifecycle-Guest.ps1"
-        if ($sharing) {
-            foreach ($f in @('lifecycle/Lifecycle-Sharing.ps1', 'lifecycle/Probe.cs', 'SgcLifecycle.psm1')) { Copy-Item -LiteralPath (Join-Path $PSScriptRoot $f) -Destination "$vmRun\$(Split-Path -Leaf $f)" }
+        # one run at a time in a VM: the lock is made only if there is none, and removed only by the run that made it
+        $lock = (Get-PSDrive $drive).Root + '\lifecycle.lock'
+        try {
+            $fs = [IO.File]::Open($lock, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write)
+            try { $b = $utf8.GetBytes("$runId $((Get-Date).ToString('o'))`n"); $fs.Write($b, 0, $b.Length) } finally { $fs.Dispose() }
+        } catch {
+            $age = try { '{0:0} min old' -f ((Get-Date) - (Get-Item -LiteralPath $lock).LastWriteTime).TotalMinutes } catch { 'of unknown age' }
+            $script:runError += "$name is in use by another run (its lock $lock is $age; remove it only when no run is going)"
+            Say "  $($script:runError[-1])"
+            Remove-PSDrive -Name $drive -Force -ErrorAction SilentlyContinue
+            continue
         }
-        [IO.File]::WriteAllText(((Get-PSDrive $drive).Root + "\lifecycle\$runId\config.json"), $committed.Text, $utf8)
-        $files = [ordered]@{ installer = $runInfo.installer.name; previous = $(if ($prev) { $prev.name } else { '' }) }
-        [IO.File]::WriteAllText(((Get-PSDrive $drive).Root + "\lifecycle\$runId\files.json"), ($files | ConvertTo-Json), $utf8)
-        Say '  copying the installer in'
-        Copy-Item -LiteralPath $installerPath -Destination "$vmRun\$($runInfo.installer.name)"
-        if ($prev) { Copy-Item -LiteralPath $prev.path -Destination "$vmRun\$($prev.name)" }
-
-        # (a VM just started from its checkpoint may take a while to run its agent)
-        [void](Invoke-Guest $machine $drive 'sys' 'prepare' 'prepare' '' $(if ($restored) { 480 } else { 120 }))
-        if (-not (Test-Path -LiteralPath "$vmRun\out\prepare.json")) { throw 'it could not be prepared' }
-        # A VM with no reboot task (none listed, or none in the VM) has nothing to pause: that is fine and says nothing. A task that is
-        # there and cannot be paused fails the job in the guest.
-        [void](Get-Content -LiteralPath "$vmRun\out\prepare.json" -Raw -Encoding UTF8 | ConvertFrom-Json)
-        if ($sharing) {
-            # the same reading the record is judged by (SgcLifecycle.psm1); a check that could not be made refuses the VM like one that failed
-            $why = try {
-                [void](Invoke-Guest $machine $drive 'sys' 'sharing-precheck' 'sharing-precheck' '' 120)
-                Get-LifecycleSharingPrecheckProblem (Read-GuestJson $drive 'sharing-precheck.json') ([string]$name)
-            } catch { "the check before the run could not be made: $($_.Exception.Message)" }
-            if ($why) { $refused += "${name}: $why"; Say "  $($refused[-1])" }
-        }
-        $ready.Add($box)
-    } catch {
-        $script:runError += "$name stopped: $($_.Exception.Message)"
-        Say "  $($script:runError[-1])"
-        Close-Vm $box
-    }
-}
-
-if ($refused.Count) {
-    foreach ($box in $ready) { Close-Vm $box }
-    foreach ($e in $script:runError) { Say "  $e" }
-    Stop-Run ("No step was run. " + ($refused -join ' ') + " (Evidence: $evidence.)")
-}
-
-foreach ($box in $ready) {
-    $name = $box.name; $machine = $box.machine; $drive = $box.drive; $vmRun = $box.vmRun
-    $script:VmEvidence = $box.evidence
-    Say "$name, the steps"
-    try {
-        $otherSession = Test-LifecycleOtherSession $config
-        $phase = ''
-        foreach ($st in $plan) {
-            if ($st.Phase -ne $phase) {
-                $phase = $st.Phase
-                Reset-Vm $machine $drive "reset-$phase"
+        $box = [pscustomobject]@{ name = $name; machine = $machine; drive = $drive; lock = $lock; vmRun = "${drive}:\lifecycle\$runId"; evidence = $script:VmEvidence; online = $false }
+        $vmRun = $box.vmRun
+        try {
+            foreach ($d in @('sys', 'user', 'out')) { if (-not (Test-Path -LiteralPath "${drive}:\$d")) { throw "its drop share has no $d folder (is the guest agent set up?)" } }
+            New-Item -ItemType Directory -Force -Path "$vmRun\out\shots" | Out-Null
+            Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'lifecycle/Lifecycle-Guest.ps1') -Destination "$vmRun\Lifecycle-Guest.ps1"
+            if ($sharing) {
+                foreach ($f in @('lifecycle/Lifecycle-Sharing.ps1', 'lifecycle/Probe.cs', 'SgcLifecycle.psm1')) { Copy-Item -LiteralPath (Join-Path $PSScriptRoot $f) -Destination "$vmRun\$(Split-Path -Leaf $f)" }
             }
-            Say "  $($st.Id)"
-            $kind = if ($st.Action -in @('window-installer', 'window-apps', 'start-app', 'previous-open', 'set-up-sharing', 'open-app', 'save-places')) { 'user' } elseif ($st.Action -eq 'previous-install' -and [string]$config.previous.session -eq 'user') { 'user' } else { 'sys' }
-            $limit = if ($kind -eq 'user' -and $st.Action -notin @('previous-install', 'open-app', 'save-places')) { $windowSeconds } else { $quietSeconds }
-            # a repair is tried on a damaged app: its program is taken away first, and the repair must put it back (not with the app open)
-            if ($st.Damage -eq $true) { [void](Invoke-Guest $machine $drive 'sys' 'damage' $st.Id '' 120) }
-            # sharing is set up only once a firewall rule is seen to block its program from the internet (the guest refuses otherwise)
-            if ($st.Action -eq 'set-up-sharing') { [void](Invoke-Guest $machine $drive 'sys' 'sharing-guard' $st.Id '' 120) }
-            if ($st.Action -eq 'prove-network') {
-                $mac = ''
-                $box.online = $true
-                try { $mac = Add-InternetAdapter $machine } catch { Say "    the VM could not be given the internet: $($_.Exception.Message)" }
-                [void](Invoke-Sharing $machine $drive 'sys' 'prove-network' $st.Id 900 $mac)
-                # without a proof sharing is never let out, so the VM has no more use for the internet (sharing is still turned off at the end)
-                $proof = Read-GuestJson $drive "$($st.Id).run.json"
-                if ($null -eq $proof -or $proof.ok -ne $true) { Remove-InternetAdapter $machine }
-            } elseif ($st.Action -eq 'prove-sharing') {
-                Invoke-SharingProof $machine $drive $st
-                Remove-InternetAdapter $machine
-                $box.online = $false
-            } elseif ($st.Action -ne 'state') { [void](Invoke-Guest $machine $drive $kind $st.Action $st.Id $st.Rules $limit $st.OpenedBy) }
-            # the second copy, in session 0, opened with the first and left running for the job after it
-            if ($st.Action -eq 'open-app' -and $otherSession) { [void](Invoke-Guest $machine $drive 'sys' 'open-other' $st.Id '' $quietSeconds) }
-            # no state after an opening: taking a state ends the app's processes, and the job after it is to find them running
-            # (save-places ends the app itself)
-            if ($st.Expect -notin @('hash', 'started', 'running', 'network-proved', 'sharing-proved', 'places-saved')) { [void](Invoke-Guest $machine $drive 'sys' 'state' $st.Id '' 120) }
-        }
-        Reset-Vm $machine $drive 'reset-end'
-    } catch {
-        $script:runError += "$name stopped: $($_.Exception.Message)"
-        Say "  $($script:runError[-1])"
-    } finally {
-        Close-Vm $box
-    }
-}
+            [IO.File]::WriteAllText(((Get-PSDrive $drive).Root + "\lifecycle\$runId\config.json"), $committed.Text, $utf8)
+            $files = [ordered]@{ installer = $runInfo.installer.name; previous = $(if ($prev) { $prev.name } else { '' }) }
+            [IO.File]::WriteAllText(((Get-PSDrive $drive).Root + "\lifecycle\$runId\files.json"), ($files | ConvertTo-Json), $utf8)
+            Say '  copying the installer in'
+            Copy-Item -LiteralPath $installerPath -Destination "$vmRun\$($runInfo.installer.name)"
+            if ($prev) { Copy-Item -LiteralPath $prev.path -Destination "$vmRun\$($prev.name)" }
 
-Exit-VmLocks
+            # (a VM just started from its checkpoint may take a while to run its agent)
+            [void](Invoke-Guest $machine $drive 'sys' 'prepare' 'prepare' '' $(if ($restored) { 480 } else { 120 }))
+            if (-not (Test-Path -LiteralPath "$vmRun\out\prepare.json")) { throw 'it could not be prepared' }
+            # A VM with no reboot task (none listed, or none in the VM) has nothing to pause: that is fine and says nothing. A task that is
+            # there and cannot be paused fails the job in the guest.
+            [void](Get-Content -LiteralPath "$vmRun\out\prepare.json" -Raw -Encoding UTF8 | ConvertFrom-Json)
+            if ($sharing) {
+                # the same reading the record is judged by (SgcLifecycle.psm1); a check that could not be made refuses the VM like one that failed
+                $why = try {
+                    [void](Invoke-Guest $machine $drive 'sys' 'sharing-precheck' 'sharing-precheck' '' 120)
+                    Get-LifecycleSharingPrecheckProblem (Read-GuestJson $drive 'sharing-precheck.json') ([string]$name)
+                } catch { "the check before the run could not be made: $($_.Exception.Message)" }
+                if ($why) { $refused += "${name}: $why"; Say "  $($refused[-1])" }
+            }
+            $ready.Add($box)
+        } catch {
+            $script:runError += "$name stopped: $($_.Exception.Message)"
+            Say "  $($script:runError[-1])"
+            Close-Vm $box
+        }
+    }
+
+    if ($refused.Count) {
+        foreach ($box in $ready) { Close-Vm $box }
+        foreach ($e in $script:runError) { Say "  $e" }
+        Stop-Run ("No step was run. " + ($refused -join ' ') + " (Evidence: $evidence.)")
+    }
+
+    foreach ($box in $ready) {
+        $name = $box.name; $machine = $box.machine; $drive = $box.drive; $vmRun = $box.vmRun
+        $script:VmEvidence = $box.evidence
+        Say "$name, the steps"
+        try {
+            $otherSession = Test-LifecycleOtherSession $config
+            $phase = ''
+            foreach ($st in $plan) {
+                if ($st.Phase -ne $phase) {
+                    $phase = $st.Phase
+                    Reset-Vm $machine $drive "reset-$phase"
+                }
+                Say "  $($st.Id)"
+                $kind = if ($st.Action -in @('window-installer', 'window-apps', 'start-app', 'previous-open', 'set-up-sharing', 'open-app', 'save-places')) { 'user' } elseif ($st.Action -eq 'previous-install' -and [string]$config.previous.session -eq 'user') { 'user' } else { 'sys' }
+                $limit = if ($kind -eq 'user' -and $st.Action -notin @('previous-install', 'open-app', 'save-places')) { $windowSeconds } else { $quietSeconds }
+                # a repair is tried on a damaged app: its program is taken away first, and the repair must put it back (not with the app open)
+                if ($st.Damage -eq $true) { [void](Invoke-Guest $machine $drive 'sys' 'damage' $st.Id '' 120) }
+                # sharing is set up only once a firewall rule is seen to block its program from the internet (the guest refuses otherwise)
+                if ($st.Action -eq 'set-up-sharing') { [void](Invoke-Guest $machine $drive 'sys' 'sharing-guard' $st.Id '' 120) }
+                if ($st.Action -eq 'prove-network') {
+                    $mac = ''
+                    $box.online = $true
+                    try { $mac = Add-InternetAdapter $machine } catch { Say "    the VM could not be given the internet: $($_.Exception.Message)" }
+                    [void](Invoke-Sharing $machine $drive 'sys' 'prove-network' $st.Id 900 $mac)
+                    # without a proof sharing is never let out, so the VM has no more use for the internet (sharing is still turned off at the end)
+                    $proof = Read-GuestJson $drive "$($st.Id).run.json"
+                    if ($null -eq $proof -or $proof.ok -ne $true) { Remove-InternetAdapter $machine }
+                } elseif ($st.Action -eq 'prove-sharing') {
+                    Invoke-SharingProof $machine $drive $st
+                    Remove-InternetAdapter $machine
+                    $box.online = $false
+                } elseif ($st.Action -ne 'state') { [void](Invoke-Guest $machine $drive $kind $st.Action $st.Id $st.Rules $limit $st.OpenedBy) }
+                # the second copy, in session 0, opened with the first and left running for the job after it
+                if ($st.Action -eq 'open-app' -and $otherSession) { [void](Invoke-Guest $machine $drive 'sys' 'open-other' $st.Id '' $quietSeconds) }
+                # no state after an opening: taking a state ends the app's processes, and the job after it is to find them running
+                # (save-places ends the app itself)
+                if ($st.Expect -notin @('hash', 'started', 'running', 'network-proved', 'sharing-proved', 'places-saved')) { [void](Invoke-Guest $machine $drive 'sys' 'state' $st.Id '' 120) }
+            }
+            Reset-Vm $machine $drive 'reset-end'
+        } catch {
+            $script:runError += "$name stopped: $($_.Exception.Message)"
+            Say "  $($script:runError[-1])"
+        } finally {
+            Close-Vm $box
+        }
+    }
+} finally {
+    Exit-VmLocks
+}
 $runInfo.finished = (Get-Date).ToString('o')
 $runInfo.problems = @($script:runError)
 [IO.File]::WriteAllText((Join-Path $evidence 'run.json'), (($runInfo | ConvertTo-Json -Depth 6) + "`n"), $utf8)

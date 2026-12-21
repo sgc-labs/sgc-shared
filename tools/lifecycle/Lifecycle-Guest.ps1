@@ -408,8 +408,10 @@ function Invoke-Window([string]$Exe, [string]$Arguments, [string[]]$RuleList, [i
 # The enabled rules that block a program from sending anything: outbound, to any address, through any interface and interface type,
 # any protocol, every profile, for every user, service and package. A rule narrowed in any of these ways (the installer test's own
 # LifecycleGuard rules leave WARP out) is not one: each is a condition the traffic must match for the rule to apply (New-NetFirewallRule).
+# The firewall is read as it is in force (the active store: local rules and settings merged with Group Policy's, and local rules left
+# out where policy says they do not apply), never the local store alone, which the cmdlets read by default.
 function Get-AllBlockRules([string]$Program) {
-    foreach ($f in @(Get-NetFirewallApplicationFilter -ErrorAction Stop | Where-Object { [Environment]::ExpandEnvironmentVariables([string]$_.Program) -eq $Program })) {
+    foreach ($f in @(Get-NetFirewallApplicationFilter -PolicyStore ActiveStore -ErrorAction Stop | Where-Object { [Environment]::ExpandEnvironmentVariables([string]$_.Program) -eq $Program })) {
         foreach ($r in @($f | Get-NetFirewallRule)) {
             if ([string]$r.Enabled -ne 'True' -or [string]$r.Direction -ne 'Outbound' -or [string]$r.Action -ne 'Block') { continue }
             $ad = $r | Get-NetFirewallAddressFilter; $if = $r | Get-NetFirewallInterfaceFilter; $pf = $r | Get-NetFirewallPortFilter; $it = $r | Get-NetFirewallInterfaceTypeFilter
@@ -425,9 +427,9 @@ function Get-AllBlockRules([string]$Program) {
 # What keeps a block rule from holding at all, one line each: a firewall profile turned off, the firewall service stopped, or an
 # enabled rule that overrides block rules (the same test as the sharing proof's, Lifecycle-Sharing.ps1 Get-RuleProblem).
 function Get-FirewallProblem {
-    foreach ($p in @(Get-NetFirewallProfile -ErrorAction Stop)) { if ([string]$p.Enabled -ne 'True') { "firewall profile $($p.Name) is off" } }
+    foreach ($p in @(Get-NetFirewallProfile -PolicyStore ActiveStore -ErrorAction Stop)) { if ([string]$p.Enabled -ne 'True') { "firewall profile $($p.Name) is off" } }
     if ([string](Get-Service MpsSvc -ErrorAction Stop).Status -ne 'Running') { 'the Windows Defender Firewall service is not running' }
-    $over = @(Get-NetFirewallSecurityFilter -All -ErrorAction Stop | Where-Object { [string]$_.OverrideBlockRules -eq 'True' } | ForEach-Object {
+    $over = @(Get-NetFirewallSecurityFilter -All -PolicyStore ActiveStore -ErrorAction Stop | Where-Object { [string]$_.OverrideBlockRules -eq 'True' } | ForEach-Object {
             $r = $_ | Get-NetFirewallRule -ErrorAction Stop
             if ($r -and [string]$r.Enabled -eq 'True') { [string]$r.DisplayName }
         })
@@ -443,7 +445,7 @@ function Get-SharingPrecheck([string]$Program) {
         $fw = @(Get-FirewallProblem)
         # each by its name and the name shown, so the judge can leave out the installer test's own rules by either
         $own = @(@(Get-AllBlockRules $Program) | Where-Object { -not (& $guard $_) } | ForEach-Object { [pscustomobject]@{ name = [string]$_.Name; displayName = [string]$_.DisplayName } })
-        $left = @(@(Get-NetFirewallRule -ErrorAction Stop) | Where-Object { & $guard $_ } | ForEach-Object { [string]$_.Name })
+        $left = @(@(Get-NetFirewallRule -PolicyStore ActiveStore -ErrorAction Stop) | Where-Object { & $guard $_ } | ForEach-Object { [string]$_.Name })
     } catch { $err = $_.Exception.Message }
     return [pscustomobject]@{ program = $Program; ok = [bool]($own.Count -and -not $left.Count -and -not $fw.Count -and -not $err); rules = $own; leftovers = $left; firewall = $fw; error = $err }
 }

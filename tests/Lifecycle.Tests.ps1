@@ -1183,16 +1183,28 @@ try {
             (& $sb) | Should Be '87654321CBA90FED21436587A9CBED0F'
         }
         $guestFn = { param($name) $ast.Find({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $name }, $true).Extent.Text }
-        # stand-ins for the firewall cmdlets: each rule carries its filters, an application filter per rule
+        # stand-ins for the firewall cmdlets: each rule carries its filters, an application filter per rule. $script:policy is what Group
+        # Policy does, seen only in the active store: turns a profile off (profileOff), keeps local rules from applying (noLocal), adds a
+        # rule that overrides block rules (override)
         $firewall = @'
-function Get-NetFirewallApplicationFilter { if ($script:failRead) { throw 'Access is denied' }; foreach ($r in $rules) { [pscustomobject]@{ Program = $r.Program; Package = $r.Package; Rule = $r } } }
-function Get-NetFirewallRule { $in = @($input); if ($in.Count) { foreach ($f in $in) { $f.Rule } } else { if ($script:failList) { throw 'Access is denied' }; $rules } }
+function Get-StoreRules([string]$Store) {
+    if ($Store -ne 'ActiveStore' -or -not $script:policy) { return $rules }
+    if (-not $script:policy.noLocal) { $rules }
+    if ($script:policy.override) { [pscustomobject]@{ Name = 'Policy override'; DisplayName = 'Policy override'; Program = 'C:\Other\other.exe'; Enabled = 'True'; Direction = 'Inbound'; Action = 'Allow'
+            Profile = 'Any'; RemoteAddress = 'Any'; LocalAddress = 'Any'; InterfaceAlias = 'Any'; Protocol = 'Any'; InterfaceType = 'Any'
+            Service = 'Any'; Package = ''; Owner = $null; LocalUser = 'Any'; RemoteUser = 'Any'; RemoteMachine = 'Any'; OverrideBlockRules = 'True' } }
+}
+function Get-NetFirewallApplicationFilter([string]$PolicyStore) { if ($script:failRead) { throw 'Access is denied' }; foreach ($r in @(Get-StoreRules $PolicyStore)) { [pscustomobject]@{ Program = $r.Program; Package = $r.Package; Rule = $r } } }
+function Get-NetFirewallRule([string]$PolicyStore) { $in = @($input); if ($in.Count) { foreach ($f in $in) { $f.Rule } } else { if ($script:failList) { throw 'Access is denied' }; Get-StoreRules $PolicyStore } }
 function Get-NetFirewallServiceFilter { foreach ($r in @($input)) { [pscustomobject]@{ Service = $r.Service } } }
-function Get-NetFirewallSecurityFilter([switch]$All) {
-    $from = if ($All) { $rules } else { @($input) }
+function Get-NetFirewallSecurityFilter([switch]$All, [string]$PolicyStore) {
+    $from = if ($All) { @(Get-StoreRules $PolicyStore) } else { @($input) }
     foreach ($r in $from) { [pscustomobject]@{ LocalUser = $r.LocalUser; RemoteUser = $r.RemoteUser; RemoteMachine = $r.RemoteMachine; OverrideBlockRules = $r.OverrideBlockRules; Rule = $r } }
 }
-function Get-NetFirewallProfile { foreach ($n in 'Domain', 'Private', 'Public') { [pscustomobject]@{ Name = $n; Enabled = $(if ($script:profileOff -eq $n) { 'False' } else { 'True' }) } } }
+function Get-NetFirewallProfile([string]$PolicyStore) {
+    $off = @($script:profileOff) + $(if ($PolicyStore -eq 'ActiveStore' -and $script:policy) { @($script:policy.profileOff) } else { @() })
+    foreach ($n in 'Domain', 'Private', 'Public') { [pscustomobject]@{ Name = $n; Enabled = $(if ($off -contains $n) { 'False' } else { 'True' }) } }
+}
 function Get-Service([string]$Name) { if ($script:failService) { throw "Cannot find any service with service name '$Name'." }; [pscustomobject]@{ Name = $Name; Status = $(if ($script:serviceStopped) { 'Stopped' } else { 'Running' }) } }
 function Get-NetFirewallAddressFilter { foreach ($r in @($input)) { [pscustomobject]@{ RemoteAddress = $r.RemoteAddress; LocalAddress = $r.LocalAddress } } }
 function Get-NetFirewallInterfaceFilter { foreach ($r in @($input)) { [pscustomobject]@{ InterfaceAlias = $r.InterfaceAlias } } }
@@ -1206,7 +1218,35 @@ function Get-NetFirewallInterfaceTypeFilter { foreach ($r in @($input)) { [pscus
             foreach ($k in $Set.Keys) { $r[$k] = $Set[$k] }
             [pscustomobject]$r
         }
-        $precheck = [scriptblock]::Create("param(`$rules, `$failRead, `$failList, `$profileOff, `$serviceStopped, `$failService)`n`$script:failRead = `$failRead; `$script:failList = `$failList; `$script:profileOff = `$profileOff; `$script:serviceStopped = `$serviceStopped; `$script:failService = `$failService`n" + $firewall + "`n" + (& $guestFn 'Get-AllBlockRules') + "`n" + (& $guestFn 'Get-FirewallProblem') + "`n" + (& $guestFn 'Get-SharingPrecheck') + "`nGet-SharingPrecheck 'C:\ProgramData\Test App\share.exe'")
+        $precheck = [scriptblock]::Create("param(`$rules, `$failRead, `$failList, `$profileOff, `$serviceStopped, `$failService, `$policy)`n`$script:failRead = `$failRead; `$script:failList = `$failList; `$script:profileOff = `$profileOff; `$script:serviceStopped = `$serviceStopped; `$script:failService = `$failService; `$script:policy = `$policy`n" + $firewall + "`n" + (& $guestFn 'Get-AllBlockRules') + "`n" + (& $guestFn 'Get-FirewallProblem') + "`n" + (& $guestFn 'Get-SharingPrecheck') + "`nGet-SharingPrecheck 'C:\ProgramData\Test App\share.exe'")
+        It 'reads the firewall as Group Policy leaves it in force, not the local store alone' {
+            $own = & $rule 'Own block'
+            $c = & $precheck @($own) -policy @{ profileOff = 'Public' }
+            "$($c.ok) $(@($c.firewall) -join '|')" | Should Be 'False firewall profile Public is off'
+            $c = & $precheck @($own) -policy @{ noLocal = $true }
+            "$($c.ok) $(@($c.rules).Count)" | Should Be 'False 0'
+            $c = & $precheck @($own) -policy @{ override = $true }
+            "$($c.ok) $(@($c.firewall) -join '|')" | Should Be 'False rules override block rules: Policy override'
+            # with no policy the active store is the local one
+            (& $precheck @($own) -policy @{}).ok | Should Be $true
+        }
+        It 'reads every firewall setting the precheck and the sharing proof judge from the active store' {
+            $read = 'Get-NetFirewallRule', 'Get-NetFirewallProfile', 'Get-NetFirewallSecurityFilter', 'Get-NetFirewallApplicationFilter'
+            $sharingAst = [Management.Automation.Language.Parser]::ParseFile((Join-Path (Split-Path -Parent $guest) 'Lifecycle-Sharing.ps1'), [ref]$null, [ref]$null)
+            $fns = @('Get-AllBlockRules', 'Get-FirewallProblem', 'Get-SharingPrecheck' | ForEach-Object { $n = $_; $ast.Find({ param($x) $x -is [Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -eq $n }, $true) }) +
+                @($sharingAst.Find({ param($x) $x -is [Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -eq 'Get-RuleProblem' }, $true))
+            $seen = 0
+            foreach ($fn in $fns) {
+                $fn | Should Not BeNullOrEmpty
+                foreach ($c in @($fn.FindAll({ param($x) $x -is [Management.Automation.Language.CommandAst] -and $read -contains $x.GetCommandName() }, $true))) {
+                    # one fed through the pipeline reads the store of what it is given
+                    if ($c.Parent -is [Management.Automation.Language.PipelineAst] -and $c.Parent.PipelineElements.IndexOf($c) -gt 0) { continue }
+                    $seen++
+                    "$($fn.Name): $($c.Extent.Text)" | Should Match '-PolicyStore ActiveStore\b'
+                }
+            }
+            $seen | Should Be 7
+        }
         It 'finds before the run the VM''s own rule that blocks the sharing program from everything' {
             $c = & $precheck @((& $rule 'Own block'), (& $rule 'Something else' @{ Program = 'C:\Other\other.exe' }))
             "$($c.ok) $((@($c.rules) | ForEach-Object { "$($_.name)/$($_.displayName)" }) -join ',') $(@($c.leftovers).Count) $(@($c.firewall).Count) $($c.error)".Trim() | Should Be 'True Own block/Own block 0 0'
@@ -1316,7 +1356,15 @@ function Get-NetFirewallInterfaceTypeFilter { foreach ($r in @($input)) { [pscus
             $r.IndexOf('if (-not (Enter-VmLock $machine)) {') | Should BeGreaterThan 0
             # every way out lets go of the PC's locks
             foreach ($way in @('function Stop-Run', 'trap {')) { ($r.Substring($r.IndexOf($way), 120)) | Should Match 'Exit-VmLocks;' }
-            $r | Should Match 'Exit-VmLocks\r?\n\$runInfo\.finished' 
+            # and however the loops over the VMs end, Ctrl+C included, a finally lets go of them
+            $loops = @($runnerAst.FindAll({ param($x) $x -is [Management.Automation.Language.ForEachStatementAst] -and $x.Variable.VariablePath.UserPath -in 'name', 'box' -and $x.Condition.Extent.Text -in '$toRun', '$ready' -and $x.Body.Statements.Count -gt 3 }, $true))
+            @($loops | ForEach-Object { $_.Condition.Extent.Text }) -join ' ' | Should Be '$toRun $ready'
+            foreach ($l in $loops) {
+                $try = $l.Parent.Parent
+                $try -is [Management.Automation.Language.TryStatementAst] | Should Be $true
+                $try.Finally.Extent.Text | Should Match '^\{\s*Exit-VmLocks\s*\}$'
+            }
+            $r | Should Match '\}\r?\n\$runInfo\.finished'
         }
         It 'keeps each VM it runs as an object, never under the name of one of its typed parameters' {
             # PowerShell names ignore case and a typed parameter keeps its type: a $vm here would be made a [string[]] like -Vm
@@ -1331,11 +1379,11 @@ function Get-NetFirewallInterfaceTypeFilter { foreach ($r in @($input)) { [pscus
             @($sets | Where-Object { $_.Right.Extent.Text -match '^\s*(\[(pscustomobject|ordered|hashtable)\]\s*)?@\{' }).Count | Should Be 0
             # and the loops over the VMs use one name throughout
             $r = Get-Content -LiteralPath $runner -Raw
-            $r | Should Match '(?m)^    \$box = \[pscustomobject\]@\{ name = \$name;'
-            $r | Should Match '(?m)^foreach \(\$box in \$ready\) \{'
+            $r | Should Match '(?m)^        \$box = \[pscustomobject\]@\{ name = \$name;'
+            $r | Should Match '(?m)^    foreach \(\$box in \$ready\) \{'
         }
         It 'lets only one run on this PC hold a VM, and lets go when that run ends' {
-            $f = @('Enter-VmLock', 'Exit-VmLocks' | ForEach-Object { $n = $_; $runnerAst.Find({ param($x) $x -is [Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -eq $n }, $true).Extent.Text }) -join "`n"
+            $f = @('Get-VmLockKey', 'Enter-VmLock', 'Exit-VmLocks' | ForEach-Object { $n = $_; $runnerAst.Find({ param($x) $x -is [Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -eq $n }, $true).Extent.Text }) -join "`n"
             $vmName = 'SgcLifecycleTest-' + [guid]::NewGuid().ToString('N')
             $probe = Join-Path $TestDrive 'vmlock.ps1'
             $go = Join-Path $TestDrive 'vmlock.go'
@@ -1358,6 +1406,9 @@ function Get-NetFirewallInterfaceTypeFilter { foreach ($r in @($input)) { [pscus
                 $script:vmLocks.Count | Should Be 0
                 # another VM is not
                 (Enter-VmLock ([pscustomobject]@{ vmName = "$vmName-other"; address = '192.0.2.10' })) | Should Be $true
+                # nor taken twice by the run that holds it, though a mutex lets its own thread take it again
+                (Enter-VmLock ([pscustomobject]@{ vmName = "$vmName-OTHER"; address = '192.0.2.12' })) | Should Be $false
+                $script:vmLocks.Count | Should Be 1
                 Exit-VmLocks
                 $script:vmLocks.Count | Should Be 0
                 Set-Content -LiteralPath $go -Value x
@@ -1508,7 +1559,7 @@ $made
         }
         $listOf = { param([string]$File, [hashtable]$Extra)
             $vms = foreach ($n in 'VM11', 'VM10') {
-                $v = [ordered]@{ name = $n; windows = $n.Substring(2); address = '192.0.2.1'; user = "$n\Tester"; credentialFile = (Join-Path $base 'no-such-credential.clixml') }
+                $v = [ordered]@{ name = $n; windows = $n.Substring(2); address = "192.0.2.$($n.Substring(2))"; user = "$n\Tester"; credentialFile = (Join-Path $base 'no-such-credential.clixml') }
                 if ($n -eq 'VM11') { foreach ($k in $Extra.Keys) { $v[$k] = $Extra[$k] } }
                 $v
             }
@@ -1530,6 +1581,31 @@ $made
             $r = & $run (& $listOf 'cp-missing.json' @{ checkpoint = 'clean'; vmName = 'sgc-no-such-test-vm' })
             $r.Code | Should Be 2
             $r.Out | Should Match 'Hyper-V cannot list the checkpoints of sgc-no-such-test-vm for VM11|sgc-no-such-test-vm has no checkpoint named ''clean'''
+            (& $evidenceMade) | Should Be 0
+        }
+        It 'refuses one VM named twice, before anything is done' {
+            $two = { param([string]$File, [object[]]$Vms) $p = Join-Path $base $File; [IO.File]::WriteAllText($p, ([ordered]@{ vms = $Vms } | ConvertTo-Json -Depth 4)); $p }
+            $vm = { param($n, $a, $h) $v = [ordered]@{ name = $n; windows = '11'; address = $a; user = "$n\Tester"; credentialFile = (Join-Path $base 'no-such-credential.clixml') }; if ($h) { $v.vmName = $h }; $v }
+            $r = & $run (& $two 'twice-hv.json' @((& $vm 'VM11' '192.0.2.11' 'sgc-same-test-vm'), (& $vm 'VM10' '192.0.2.10' 'SGC-Same-Test-VM')))
+            $r.Code | Should Be 2
+            $r.Out | Should Match 'VM11 and VM10 are one VM in .*twice-hv\.json \(both Hyper-V name SGC-Same-Test-VM\): name it once'
+            $r = & $run (& $two 'twice-ip.json' @((& $vm 'VM11' '192.0.2.10' ''), (& $vm 'VM10' '192.0.2.10' '')))
+            $r.Code | Should Be 2
+            $r.Out | Should Match 'VM11 and VM10 are one VM in .*twice-ip\.json \(both address 192\.0\.2\.10\)'
+            $file = Join-Path $repo 'docs\audit\lifecycle.json'
+            $keep = [IO.File]::ReadAllText($file)
+            try {
+                $c = $keep | ConvertFrom-Json
+                $c.vms = @('VM11', 'VM10', 'VM11')
+                [IO.File]::WriteAllText($file, ($c | ConvertTo-Json -Depth 8))
+                & git -C $repo commit -qam 'one VM twice'
+                $r = & $run (& $listOf 'twice-name.json' @{})
+                $r.Code | Should Be 2
+                $r.Out | Should Match 'VM11 is named twice in docs/audit/lifecycle\.json'
+            } finally {
+                [IO.File]::WriteAllText($file, $keep)
+                & git -C $repo commit -qam 'each VM once'
+            }
             (& $evidenceMade) | Should Be 0
         }
         It 'goes on as before for a list that names no checkpoint' {

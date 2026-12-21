@@ -125,11 +125,12 @@ function Get-AllBlocks {
     }
 }
 
-# What is wrong with this run's two rules and the firewall under them, one line each.
+# What is wrong with this run's two rules and the firewall under them, one line each, as the firewall is in force (the active store,
+# with Group Policy's settings and rules merged in), not as the local store alone says.
 function Get-RuleProblem {
     $must = @(Get-MustBlock)
     foreach ($n in @($ruleOut, $ruleIn)) {
-        $r = Get-NetFirewallRule -Name $n -ErrorAction SilentlyContinue
+        $r = Get-NetFirewallRule -Name $n -PolicyStore ActiveStore -ErrorAction SilentlyContinue
         if (-not $r) { "rule $n is missing"; continue }
         $app = $r | Get-NetFirewallApplicationFilter; $if = $r | Get-NetFirewallInterfaceFilter; $ad = $r | Get-NetFirewallAddressFilter; $pf = $r | Get-NetFirewallPortFilter
         if ([string]$r.Enabled -ne 'True' -or [string]$r.Action -ne 'Block' -or [string]$r.Profile -ne 'Any') { "rule $n is $($r.Enabled) $($r.Action) $($r.Profile)" }
@@ -139,9 +140,9 @@ function Get-RuleProblem {
         $missing = @($must | Where-Object { $covered -notcontains $_ })
         if ($missing.Count) { "rule $n does not cover: $($missing -join ', ')" }
     }
-    foreach ($p in @(Get-NetFirewallProfile)) { if ([string]$p.Enabled -ne 'True') { "firewall profile $($p.Name) is off" } }
+    foreach ($p in @(Get-NetFirewallProfile -PolicyStore ActiveStore)) { if ([string]$p.Enabled -ne 'True') { "firewall profile $($p.Name) is off" } }
     if ([string](Get-Service MpsSvc).Status -ne 'Running') { 'the Windows Defender Firewall service is not running' }
-    $over = @(Get-NetFirewallSecurityFilter -All -ErrorAction SilentlyContinue | Where-Object { [string]$_.OverrideBlockRules -eq 'True' } | ForEach-Object {
+    $over = @(Get-NetFirewallSecurityFilter -All -PolicyStore ActiveStore -ErrorAction SilentlyContinue | Where-Object { [string]$_.OverrideBlockRules -eq 'True' } | ForEach-Object {
             $r = $_ | Get-NetFirewallRule -ErrorAction SilentlyContinue
             if ($r -and [string]$r.Enabled -eq 'True') { [string]$r.DisplayName }
         })
