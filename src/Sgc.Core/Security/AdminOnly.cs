@@ -124,7 +124,7 @@ public static class AdminOnly
         ArgumentException.ThrowIfNullOrEmpty(folder);
         if (!Path.IsPathFullyQualified(folder)) { return $"{folder} is not a full path"; }
         string full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
-        string? notLocal = SafeFs.NotLocalReason(full);
+        string? notLocal = SafeFs.NotLocalReason(full) ?? NotFixedReason(full, DriveTypeOf);
         if (notLocal is not null) { return notLocal; }
         try
         {
@@ -212,12 +212,28 @@ public static class AdminOnly
         return null;
     }
 
+    /// <summary>
+    /// A reason when the full path is not on a fixed drive, otherwise null. A removable drive's permissions are only
+    /// what the last computer it was in wrote, and anyone holding it can change them there (the launcher checks the
+    /// same, in src\Sgc.Launcher\folder.go). Called after <see cref="SafeFs.NotLocalReason"/>, so the path is a drive path.
+    /// </summary>
+    internal static string? NotFixedReason(string fullPath, Func<string, DriveType> driveType)
+    {
+        ArgumentNullException.ThrowIfNull(driveType);
+        string? root = Path.GetPathRoot(fullPath);
+        if (root is not { Length: 3 } || !char.IsAsciiLetter(root[0]) || root[1] != ':') { return $"{fullPath} is not on a drive; refused."; }
+        DriveType type = driveType(root);
+        return type == DriveType.Fixed ? null : $"{fullPath} is not on a fixed drive ({type}); refused.";
+    }
+
+    private static DriveType DriveTypeOf(string root) => new DriveInfo(root).DriveType;
+
     private static string? CheckPath(string path, bool parent)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
         if (!Path.IsPathFullyQualified(path)) { return $"{path} is not a full path"; }
         // Before anything touches the path: a network name would be looked up on the network.
-        string? notLocal = SafeFs.NotLocalReason(Path.GetFullPath(path));
+        string? notLocal = SafeFs.NotLocalReason(Path.GetFullPath(path)) ?? NotFixedReason(Path.GetFullPath(path), DriveTypeOf);
         if (notLocal is not null) { return notLocal; }
         try
         {

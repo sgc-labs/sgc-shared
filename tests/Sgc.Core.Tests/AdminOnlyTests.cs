@@ -285,6 +285,21 @@ public sealed class AdminOnlyTests
         Assert.Contains("not on a local drive", reason, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void OnlyAFixedDriveCanHoldAnAdminOnlyFolder()
+    {
+        Assert.Null(AdminOnly.NotFixedReason(@"C:\Program Files\X", _ => DriveType.Fixed));
+        foreach (DriveType other in new[] { DriveType.Removable, DriveType.CDRom, DriveType.Ram, DriveType.Unknown, DriveType.NoRootDirectory, DriveType.Network })
+        {
+            Assert.Contains("is not on a fixed drive", AdminOnly.NotFixedReason(@"E:\X", _ => other), StringComparison.Ordinal);
+        }
+        string asked = "";
+        AdminOnly.NotFixedReason(@"e:\a\b", root => { asked = root; return DriveType.Fixed; });
+        Assert.Equal(@"e:\", asked);
+        Assert.Contains("is not on a drive", AdminOnly.NotFixedReason(@"\\server\share\x", _ => DriveType.Fixed), StringComparison.Ordinal);
+        Assert.Null(AdminOnly.Check(Environment.SystemDirectory));   // the real drive type: Windows' own drive is fixed
+    }
+
     [NotElevatedFact]
     public void MakingAFolderNeedsAnElevatedProcess()
     {

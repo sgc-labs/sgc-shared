@@ -58,9 +58,13 @@ func TestTheEnvironmentIsFixed(t *testing.T) {
 }
 
 // The launcher and a stand-in helper, built as the real ones are named, in a folder with a space in its name.
+// Elevated, as on GitHub's machines, the folder is one only administrators can change, or the launcher would refuse it.
 func build(t *testing.T) (launcher, folder string) {
 	t.Helper()
 	folder = filepath.Join(t.TempDir(), "in stall")
+	if elevated() {
+		folder = filepath.Join(adminOnlyDir(t, ""), "in stall")
+	}
 	// Cleanups run last-first, so this runs after the helpers are ended and before the test folder's removal.
 	// A just-ended program, or a scanner checking a fresh build, can hold a file longer than Go's removal waits.
 	t.Cleanup(func() { removeAllRetrying(folder, 15*time.Second) })
@@ -72,6 +76,7 @@ func build(t *testing.T) (launcher, folder string) {
 			t.Fatalf("%s: %v %s", out, err, b)
 		}
 	}
+	adminOnly(t, folder)
 	return launcher, folder
 }
 
@@ -247,7 +252,6 @@ func TestTheHelperGoesOnWhenTheLauncherIsEnded(t *testing.T) {
 
 const (
 	queryLimited  = 0x1000 // PROCESS_QUERY_LIMITED_INFORMATION
-	readControl   = 0x20000
 	writeDac      = 0x40000
 	writeOwner    = 0x80000
 	accessDenied  = syscall.Errno(5)
@@ -685,6 +689,21 @@ func TestNoHelperIsLeftWheneverTheLauncherIsEnded(t *testing.T) {
 	}
 }
 
+// Started by its 8.3 short path, it still starts its own helper (and, elevated, its folder still passes).
+func TestAShortPathStartsTheSameHelper(t *testing.T) {
+	launcher, _ := build(t)
+	short := pathCall(t, getShortPathName, launcher)
+	if short == launcher {
+		t.Skip("this drive makes no short names")
+	}
+	out := filepath.Join(t.TempDir(), "what it got.txt")
+	if err := exec.Command(short, "--pipe", out).Run(); err == nil {
+		t.Fatalf("%s: ended with 0", short)
+	} else if e, ok := err.(*exec.ExitError); !ok || e.ExitCode() != 37 {
+		t.Fatalf("%s: %v", short, err)
+	}
+}
+
 func TestAHelperThatCannotBeStartedIsNotTheHelpersOwnRefusal(t *testing.T) {
 	launcher, folder := build(t)
 	helper := filepath.Join(folder, "T.Elevated.Helper.exe")
@@ -771,6 +790,7 @@ func TestLibrariesComeFromSystem32AloneOnceItRuns(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	adminOnly(t, folder)
 	if code := exitCode(exec.Command(launcher, "--pipe", filepath.Join(t.TempDir(), "got.txt"), "as-the-launcher").Run()); code != 73 {
 		t.Errorf("exit code %d (70: no library beside a program is ever loaded, 71: the helper did not run, 72: one was loaded after the launcher's start)", code)
 	}

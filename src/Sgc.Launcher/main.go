@@ -9,8 +9,9 @@
 // environment variables (HKCU\Environment), and .NET loads code and writes files they name
 // before any of the helper's own code runs.
 //
-// It reads only the file of the helper it starts: not the environment, the current folder
-// or the PATH. The only packages are syscall and unsafe. Go's runtime itself reads
+// It reads only the file of the helper it starts and, elevated, the permissions of its own
+// folder, what is in it and the folders above it (folder.go): not the environment, the
+// current folder or the PATH. The only packages are syscall and unsafe. Go's runtime itself reads
 // GODEBUG, GOGC, GOMEMLIMIT, GOMAXPROCS and GOTRACEBACK: none of them names a file or a
 // library, so they can only slow or stop this program. Go loads Windows' libraries from
 // System32 alone.
@@ -58,6 +59,7 @@ var (
 	kernel32                          = syscall.NewLazyDLL("kernel32.dll") // already loaded: this program is linked to it
 	setDefaultDllDirectories          = kernel32.NewProc("SetDefaultDllDirectories")
 	getModuleFileName                 = kernel32.NewProc("GetModuleFileNameW")
+	getLongPathName                   = kernel32.NewProc("GetLongPathNameW")
 	getSystemDirectory                = kernel32.NewProc("GetSystemDirectoryW")
 	getSystemWindowsDirectory         = kernel32.NewProc("GetSystemWindowsDirectoryW")
 	getCommandLine                    = kernel32.NewProc("GetCommandLineW")
@@ -100,7 +102,7 @@ func run() (code uint32) {
 	if !ok {
 		return cannotStart // without the DACL a program of the user's could end what the helper starts
 	}
-	helper, folder, ok := helperBeside(pathFrom(getModuleFileName, true))
+	helper, folder, ok := helperBeside(longName(pathFrom(getModuleFileName, true)))
 	windows, system := pathFrom(getSystemWindowsDirectory, false), pathFrom(getSystemDirectory, false)
 	if !ok || !fullPath(windows) || !fullPath(system) {
 		return cannotStart
@@ -112,6 +114,9 @@ func run() (code uint32) {
 	rest := arguments(commandLine(line))
 	if !helperWords(rest) {
 		return cannotStart
+	}
+	if elevated() && checkInstall(folder, trustedSID) != "" {
+		return cannotStart // the helper and what .NET loads beside it could be changed by someone else (folder.go)
 	}
 	command := append(wide(`"`+helper+`"`), rest...)
 	return start(helper, command, folder, environment(windows, system), helperList)
@@ -265,6 +270,22 @@ func pathFrom(call *syscall.LazyProc, module bool) string {
 	}
 	if n == 0 || n >= uintptr(len(buf)) {
 		return ""
+	}
+	return syscall.UTF16ToString(buf[:n])
+}
+
+// longName gives a path in its long form: started by an 8.3 short path, the launcher would name a
+// helper that is not there, and its folder check refuses a short name. The path as it is when
+// Windows will not say.
+func longName(p string) string {
+	in, err := syscall.UTF16PtrFromString(p)
+	if err != nil {
+		return p
+	}
+	buf := make([]uint16, longestPath)
+	n, _, _ := getLongPathName.Call(uintptr(unsafe.Pointer(in)), uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)))
+	if n == 0 || n >= uintptr(len(buf)) {
+		return p
 	}
 	return syscall.UTF16ToString(buf[:n])
 }
