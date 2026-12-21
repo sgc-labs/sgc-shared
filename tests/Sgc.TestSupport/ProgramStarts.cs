@@ -18,14 +18,16 @@ public sealed record ProgramStart(string File, int Line, string Kind);
 /// from, is on a list with what it is for, so a new one fails until someone has looked at it and listed it. A copy of an app that carries on
 /// with administrator rights opens pages and files through <c>Sgc.Core.AsThePerson</c>, so what it opens runs as the signed-in person; a start
 /// made directly would pass the rights on, and this is where that is caught.
-/// <para>It reads the code as text, with comments and the words of strings blanked (the code inside an interpolated string's braces is read), and
+/// <para>It reads the code as text, with comments, <c>#</c> lines and the words of strings blanked (the code inside an interpolated string's
+/// braces is read, up to the colon that says how the value is written), and
 /// looks for the forms a start is written in: a call split over lines, a method group, <c>new Process</c>, and <c>new()</c> where the type is
 /// declared with it (a variable, a field, a property or a member written with <c>=&gt;</c>) or where what it sets says what it is
 /// (<c>StartInfo</c>; <c>UseShellExecute</c>, <c>FileName</c>, <c>ArgumentList</c>), and a native start imported under another name
 /// (<c>EntryPoint</c>). Another name given to <c>Process</c>, <c>ProcessStartInfo</c>, their namespace or one of the family's own starts
 /// (<c>using P = …</c>, <c>using static …</c>) always fails, listed or not, because a start under another name is not found.</para>
 /// <para>It is a check for mistakes, not a wall. Not found: a bare <c>new()</c> whose type is declared elsewhere (a field filled later, a
-/// <c>return</c>, an argument), a start reached through reflection, and anything outside the C# files of the folders it is given (a new
+/// <c>return</c>, an argument) or is inside another type (a list, an array, a tuple or a delegate of them), a start reached through reflection
+/// or under a name written to hide it, and anything outside the C# files of the folders it is given (a new
 /// project is not read until its folder is given; folders named <c>bin</c> and <c>obj</c> are build output and skipped). The list counts
 /// starts by file and kind: it does not say what each one opens, which is the reader's to check when the count changes.</para>
 /// </summary>
@@ -41,7 +43,7 @@ public static class ProgramStarts
 
     // a declaration with a target-typed new in what it is given: "T x = new(", "T? x = new {", "T X { get; } = new(", "T X => new(",
     // "T Make(int a) => new(", "T x = ok ? new(a) : new(b)", "T X => _x ??= new()"
-    private const string DeclaredNew = @"\s*\??\s+\w+\s*(?:\([^()]*\)\s*)?(?:\{[^{}]*\}\s*)?=>?[^;]*?\bnew\s*[({]";
+    private const string DeclaredNew = @"\s*\??\s+\w+\s*(?:\([^()]*\)\s*)?(?:\{[^{}]*\}\s*)?=>?[^;]{0,400}?\bnew\s*[({]";
 
     private const string Named = @"(?:Process|ProcessStartInfo|UnelevatedShell|AsThePerson|ScExe)";
 
@@ -113,8 +115,8 @@ public static class ProgramStarts
     }
 
     // A native start imported under another name: [DllImport("shell32.dll", EntryPoint = "ShellExecuteW")] static extern nint Open(...). The name
-    // is in a string, so this one is looked for in the text as written.
-    private static readonly Regex ImportedByName = new(@"\bEntryPoint\s*=\s*""(?:CreateProcess|ShellExecute|WinExec)\w*""", RegexOptions.CultureInvariant);
+    // is in a string, so this one is looked for in the text as written (and so is found in a comment too).
+    private static readonly Regex ImportedByName = new(@"\bEntryPoint\s*=\s*@?""(?:CreateProcess|ShellExecute|WinExec)\w*""", RegexOptions.CultureInvariant);
 
     /// <summary>Every start in one file's <paramref name="text"/>, named <paramref name="file"/>.</summary>
     public static IReadOnlyList<ProgramStart> FindIn(string file, string text)
@@ -160,12 +162,22 @@ public static class ProgramStarts
     /// </summary>
     private static void Code(string text, ref int i, StringBuilder s, int closing)
     {
-        int depth = 0;
+        int depth = 0;   // the brackets of every kind open in the braces' own code
         while (i < text.Length)
         {
             char c = text[i];
             char next = i + 1 < text.Length ? text[i + 1] : '\0';
-            if (c == '/' && next == '/')
+            if (c == '#' && FirstOnItsLine(text, i))
+            {
+                while (i < text.Length && text[i] != '\n') { s.Append(' '); i++; }   // #region, #error, #pragma: words, not code
+            }
+            else if (closing > 0 && depth == 0 && c == ':' && next != ':' && (i == 0 || text[i - 1] != ':'))
+            {
+                // {value:format}: from the colon to the closing brace is how the value is written, not code ("HH//mm" is not a comment)
+                while (i < text.Length && text[i] != '}') { s.Append(text[i] == '\n' ? '\n' : ' '); i++; }
+                return;
+            }
+            else if (c == '/' && next == '/')
             {
                 while (i < text.Length && text[i] != '\n') { s.Append(' '); i++; }
             }
@@ -194,7 +206,7 @@ public static class ProgramStarts
             else if (c == '\'')
             {
                 int j = i + 1;
-                while (j < text.Length && text[j] != '\'' && text[j] != '\n') { j += text[j] == '\\' ? 2 : 1; }
+                while (j < text.Length && text[j] != '\'' && text[j] != '\n') { j += text[j] == '\\' && j + 1 < text.Length && text[j + 1] != '\n' ? 2 : 1; }
                 int end = Math.Min(j + 1, text.Length);
                 s.Append(c);
                 Blank(s, text, i + 1, end - 1);
@@ -207,12 +219,22 @@ public static class ProgramStarts
             }
             else
             {
-                if (closing > 0 && c == '{') { depth++; }
-                if (closing > 0 && c == '}') { depth--; }
+                if (closing > 0 && c is '{' or '(' or '[') { depth++; }
+                if (closing > 0 && c is '}' or ')' or ']' && depth > 0) { depth--; }
                 s.Append(c);
                 i++;
             }
         }
+    }
+
+    /// <summary>Whether only spaces and tabs come before <paramref name="i"/> on its line.</summary>
+    private static bool FirstOnItsLine(string text, int i)
+    {
+        for (int k = i - 1; k >= 0 && text[k] != '\n'; k--)
+        {
+            if (text[k] is not (' ' or '\t')) { return false; }
+        }
+        return true;
     }
 
     /// <summary>Reads the string whose first quotation mark is at <paramref name="i"/>, blanking its words and keeping the code in its braces.</summary>

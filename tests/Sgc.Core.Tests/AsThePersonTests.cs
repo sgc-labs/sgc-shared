@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 SGC Labs contributors
 using System.Diagnostics;
+using System.Reflection;
+using Microsoft.Win32.SafeHandles;
 using Sgc.Core;
 
 namespace Sgc.Core.Tests;
@@ -104,6 +106,13 @@ public sealed class AsThePersonTests
         { "ending in .exe", new ProcessStartInfo(@"C:\Sample\readme.txt") { UseShellExecute = false } },
         { "ending in .exe", new ProcessStartInfo(@"C:\Sample\script.cmd") { UseShellExecute = false } },
         { "ending in .exe", new ProcessStartInfo(@"C:\Sample\tool.exe.lnk") { UseShellExecute = false } },
+        // a colon after the drive's names a stream inside a file: "tool.exe" here is the stream's name, and the file is a text file or a batch file
+        { "ending in .exe", new ProcessStartInfo(@"C:\Sample\notes.txt:tool.exe") { UseShellExecute = false } },
+        { "ending in .exe", new ProcessStartInfo(@"C:\Sample\tool.exe::$DATA") { UseShellExecute = false } },
+        { "ending in .exe", new ProcessStartInfo(@"\\?\C:\Sample\script.cmd:tool.exe") { UseShellExecute = false } },
+        // Windows takes a path that begins \\?\ as written: the file is "tool.exe." or "tool.exe ", which is no program's name
+        { "ending in .exe", new ProcessStartInfo(@"\\?\C:\Sample\tool.exe.") { UseShellExecute = false } },
+        { "ending in .exe", new ProcessStartInfo(@"\\?\C:\Sample\tool.exe ") { UseShellExecute = false } },
         // by less than its full path the shell looks from the starting program's folder: this app's, or the desktop shell's
         { "named in full", new ProcessStartInfo("notepad.exe") { UseShellExecute = true } },
         { "named in full", new ProcessStartInfo("notepad") { UseShellExecute = true } },
@@ -123,14 +132,20 @@ public sealed class AsThePersonTests
         { "given arguments", new ProcessStartInfo(@"C:\Sample\script.bat", "a") { UseShellExecute = true } },
         { "given arguments", new ProcessStartInfo(@"C:\Sample\tool", "a") { UseShellExecute = true } },
         { "given arguments", new ProcessStartInfo(@"C:\Sample\tool.lnk", "a") { UseShellExecute = true } },
+        { "given arguments", new ProcessStartInfo(@"C:\Sample\script.bat:tool.exe", "a") { UseShellExecute = true } },
+        { "given arguments", new ProcessStartInfo(@"\\?\C:\Sample\tool.exe.", "a") { UseShellExecute = true } },
         { "given arguments", new ProcessStartInfo(@"C:\Sample\notes.txt") { UseShellExecute = true, ArgumentList = { "a" } } },
         { "given arguments", new ProcessStartInfo("https://www.example.org/", "a") { UseShellExecute = true } },
         // Windows would cut the name or the line at the null character
         { "null character", new ProcessStartInfo("https://www.example.org/\0.example.net/") { UseShellExecute = true } },
         { "null character", new ProcessStartInfo(Notepad, "a\0b") { UseShellExecute = true } },
-        // "edit" would open a script in an editor; "open", which is all this start does, would run it
+        { "null character", new ProcessStartInfo(Notepad) { UseShellExecute = false, ArgumentList = { "before\0after" } } },
+        { "an argument is null", new ProcessStartInfo(Notepad) { UseShellExecute = false, ArgumentList = { "a", null! } } },   // the list takes it; no command line can say it
+        // "edit" would open a script in an editor; "open", which is all this start does, would run it. Any verb is refused, "open" too:
+        // without administrator rights the start uses the file type's default verb, which is not always "open"
         { "Verb", new ProcessStartInfo(@"C:\Sample\script.cmd") { UseShellExecute = true, Verb = "edit" } },
         { "Verb", new ProcessStartInfo(Notepad) { UseShellExecute = true, Verb = "runas" } },
+        { "Verb", new ProcessStartInfo(Notepad) { UseShellExecute = true, Verb = "open" } },
         { "UserName", new ProcessStartInfo(Notepad) { UseShellExecute = false, UserName = "someone" } },
         { "Domain", new ProcessStartInfo(Notepad) { UseShellExecute = false, Domain = "SAMPLE" } },
         { "Password", new ProcessStartInfo(Notepad) { UseShellExecute = false, Password = new System.Security.SecureString() } },
@@ -147,7 +162,41 @@ public sealed class AsThePersonTests
         { "CreateNewProcessGroup", new ProcessStartInfo(Notepad) { UseShellExecute = false, CreateNewProcessGroup = true } },
         { "WindowStyle", new ProcessStartInfo(Notepad) { UseShellExecute = true, WindowStyle = ProcessWindowStyle.Hidden } },
         { "ErrorDialog", new ProcessStartInfo(Notepad) { UseShellExecute = true, ErrorDialog = true } },
+        { "ErrorDialogParentHandle", new ProcessStartInfo(Notepad) { UseShellExecute = true, ErrorDialogParentHandle = 1 } },
+        { "UseCredentialsForNetworkingOnly", new ProcessStartInfo(Notepad) { UseShellExecute = false, UseCredentialsForNetworkingOnly = true } },
+        // what is opened is the desktop shell's child or the shell's own start: it could not be given this app's handles, held back, or tied to this app
+        { "StandardInputHandle", new ProcessStartInfo(Notepad) { UseShellExecute = false, StandardInputHandle = NoHandle } },
+        { "StandardOutputHandle", new ProcessStartInfo(Notepad) { UseShellExecute = false, StandardOutputHandle = NoHandle } },
+        { "StandardErrorHandle", new ProcessStartInfo(Notepad) { UseShellExecute = false, StandardErrorHandle = NoHandle } },
+        { "InheritedHandles", new ProcessStartInfo(Notepad) { UseShellExecute = false, InheritedHandles = [] } },
+        { "StartSuspended", new ProcessStartInfo(Notepad) { UseShellExecute = false, StartSuspended = true } },
+        { "StartDetached", new ProcessStartInfo(Notepad) { UseShellExecute = false, StartDetached = true } },
+        { "KillOnParentExit", new ProcessStartInfo(Notepad) { UseShellExecute = false, KillOnParentExit = true } },
     };
+
+    /// <summary>A handle that is no file's and closes nothing: only that one was set is looked at.</summary>
+    private static SafeFileHandle NoHandle => new(IntPtr.Zero, ownsHandle: false);
+
+    [Fact]
+    public void EverySettingAStartCanCarryIsReadRefusedOrLeftOnPurpose()
+    {
+        // when .NET gives ProcessStartInfo a new setting, this fails until the setting is read, refused (with a row above) or left on purpose
+        string[] read = [nameof(ProcessStartInfo.FileName), nameof(ProcessStartInfo.Arguments), nameof(ProcessStartInfo.ArgumentList), nameof(ProcessStartInfo.UseShellExecute)];
+        // the environment is not carried; Verbs sets nothing, it says what the file type offers
+        string[] left = [nameof(ProcessStartInfo.Environment), nameof(ProcessStartInfo.EnvironmentVariables), nameof(ProcessStartInfo.Verbs)];
+        HashSet<string> refused = [.. NotAsAsked().Select(row => (string)row[0])];
+        string[] undecided = [.. typeof(ProcessStartInfo).GetProperties(BindingFlags.Public | BindingFlags.Instance).Select(p => p.Name)
+            .Where(name => !read.Contains(name) && !left.Contains(name) && !refused.Contains(name))];
+        Assert.True(undecided.Length == 0, "not read, refused or left on purpose: " + string.Join(", ", undecided));
+    }
+
+    [Fact]
+    public void AStartWithNothingSetButItsNameIsTaken()
+    {
+        // every refusal is of a setting changed from what a new start has: one with nothing changed is taken, with the shell and without it
+        Assert.Null(AsThePerson.NotAsAsked(new ProcessStartInfo(Notepad)));
+        Assert.Null(AsThePerson.NotAsAsked(new ProcessStartInfo(Notepad) { UseShellExecute = true }));
+    }
 
     [Theory]
     [MemberData(nameof(NotAsAsked))]
@@ -167,14 +216,15 @@ public sealed class AsThePersonTests
         ProcessStartInfo info = new(Notepad) { UseShellExecute = false };
         info.ArgumentList.Add("before\0after");   // Windows would end the command line at the null character
         InvalidOperationException e = Assert.Throws<InvalidOperationException>(() => AsThePerson.Start(info, shell.Open));
-        Assert.IsType<ArgumentException>(e.InnerException);
+        Assert.Contains("null character", e.Message, StringComparison.Ordinal);
+        Assert.NotNull(AsThePerson.NotAsAsked(info));   // an app's test that asks first is told the same
         Assert.Empty(shell.Asked);
 
         info = new(Notepad) { UseShellExecute = false };
         info.ArgumentList.Add(null!);   // the list takes it; no command line can say it
         e = Assert.Throws<InvalidOperationException>(() => AsThePerson.Start(info, shell.Open));
         Assert.StartsWith("Nothing was opened: ", e.Message, StringComparison.Ordinal);
-        Assert.IsType<ArgumentException>(e.InnerException);
+        Assert.NotNull(AsThePerson.NotAsAsked(info));
         Assert.Empty(shell.Asked);
     }
 
@@ -208,6 +258,11 @@ public sealed class AsThePersonTests
         Assert.Null(AsThePerson.NotAsAsked(new ProcessStartInfo(@"C:\Sample\Tool.EXE. ") { UseShellExecute = false }));   // Windows drops the full stop and the space
         Assert.Null(AsThePerson.NotAsAsked(new ProcessStartInfo(@"C:\Sample\script.cmd") { UseShellExecute = true }));    // a batch file with no arguments
         Assert.Null(AsThePerson.NotAsAsked(new ProcessStartInfo(@"C:\Sample\Tool.EXE. ", "a") { UseShellExecute = true }));   // a program, with arguments, through the shell
+        // device paths: \\?\ is taken as written, \\.\ is tidied as any path is
+        Assert.Null(AsThePerson.NotAsAsked(new ProcessStartInfo(@"\\?\C:\Sample\tool.exe", "a") { UseShellExecute = false }));
+        Assert.Null(AsThePerson.NotAsAsked(new ProcessStartInfo(@"\\.\C:\Sample\tool.exe. ", "a") { UseShellExecute = false }));
+        Assert.Null(AsThePerson.NotAsAsked(new ProcessStartInfo(@"\\?\UNC\server\share\tool.exe", "a") { UseShellExecute = false }));
+        Assert.Null(AsThePerson.NotAsAsked(new ProcessStartInfo("ms-settings:windowsdefender") { UseShellExecute = true }));
     }
 
     [Fact]

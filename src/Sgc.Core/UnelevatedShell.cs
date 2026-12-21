@@ -98,8 +98,9 @@ public static class UnelevatedShell
     /// C runtime ("Parsing C command-line arguments"). An empty argument, and one with white space or a quotation mark in it, is put in quotation marks;
     /// inside them a quotation mark gets a backslash, and the backslashes just before a quotation mark, or at the end, are doubled. It is the rule .NET's
     /// own <c>ProcessStartInfo.ArgumentList</c> follows. An argument with a null character in it is refused: Windows would end the command line there.
-    /// The line is for a program that reads it by those rules. A batch file does not: <c>cmd.exe</c> reads its line by its own, where
-    /// <c>&amp; | ^ % &lt; &gt;</c> mean something, so no argument that is not the app's own goes to one.
+    /// The line is for a program that reads it by those rules. A batch file, <c>cmd.exe</c> and the script hosts do not: <c>cmd.exe</c> reads a
+    /// line by its own, where <c>&amp; | ^ % &lt; &gt;</c> mean something. Nothing here stops a caller giving one of them arguments, so a caller
+    /// gives such a program none that is not the app's own.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is null or has a null character in it.</exception>
     public static string CommandLine(IEnumerable<string> arguments)

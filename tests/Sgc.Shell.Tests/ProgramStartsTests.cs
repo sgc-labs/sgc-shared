@@ -159,6 +159,16 @@ public sealed class ProgramStartsTests
             "Log($\"{t.Trim('\"')} {u.Trim('}')}\"); _ = Process.Start(info);",
             "Log($\"{value:N2} {name,-10}\"); _ = Process.Start(info);",
             "Log($\"{{\"); _ = Process.Start(info);",
+            // after the colon is how the value is written, not code: a comment's marks or an apostrophe there hide nothing that follows
+            "Log($\"{DateTime.Now:HH//mm}\"); _ = Process.Start(info);",
+            "Log($\"{value:0/*}\"); _ = Process.Start(info);",
+            "Log($\"{n:0'x}\"); _ = Process.Start(info);",
+            "Log($\"{count:0 \\\"files\\\"}\"); _ = Process.Start(info);",
+            "Log($$\"\"\"{{value:N2}} {value:Process.Start(}\"\"\"); _ = Process.Start(info);",
+            // and a colon that is the code's own is not that one
+            "Log($\"{(ok ? a : b)} {global::System.IO.Path.GetTempPath()} {Process.Start(info)?.Id}\");",
+            "Log($\"{list[ok ? 1 : 2]:N0} {Process.Start(info)?.Id:X}\");",
+            "Log($\"{Make(name: 1)} {Process.Start(info)?.Id}\");",
         })
         {
             ProgramStart found = Assert.Single(ProgramStarts.FindIn("Sample.cs", line));
@@ -201,6 +211,31 @@ public sealed class ProgramStartsTests
             ProgramStart found = Assert.Single(ProgramStarts.FindIn("Sample.cs", before + " _ = Process.Start(info);"));
             Assert.Equal("Process.Start", found.Kind);
         }
+    }
+
+    [Fact]
+    public void ALineForTheCompilerIsNotCodeAndHidesNothingAfterIt()
+    {
+        // #region, #error and #pragma lines are words: an apostrophe or a backslash in one does not reach the next line, and a start named in one is none
+        foreach (string before in new[] { "#region Don't", "#error it's under C:\\", "    #pragma warning disable CA1416 // 'x", "#if DEBUG", "#region Process.Start(info)" })
+        {
+            ProgramStart found = Assert.Single(ProgramStarts.FindIn("Sample.cs", before + "\n_ = Process.Start(info);\n#endregion"));
+            Assert.Equal(2, found.Line);
+        }
+        // and outside one, a character that is not closed on its line ends with the line
+        Assert.Equal(2, Assert.Single(ProgramStarts.FindIn("Sample.cs", "char c = '\\\n_ = Process.Start(info);")).Line);
+        // a # that is not first on its line is code
+        Assert.Single(ProgramStarts.FindIn("Sample.cs", "int a = 1; # _ = Process.Start(info);"));
+    }
+
+    [Fact]
+    public void ALongFileWithFewSemicolonsIsStillReadQuickly()
+    {
+        // the declaration pattern looks a bounded way ahead, so text with no end of statement costs no more per line
+        string text = string.Concat(Enumerable.Range(0, 20000).Select(n => "ProcessStartInfo x" + n + " = Make(a, b, c)\n"));
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        Assert.Empty(ProgramStarts.FindIn("Sample.cs", text));
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20), "reading took " + watch.Elapsed);
     }
 
     [Fact]

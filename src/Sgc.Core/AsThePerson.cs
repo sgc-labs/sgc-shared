@@ -11,14 +11,17 @@ namespace Sgc.Core;
 /// rights still gets Windows' own prompt, as it would from Explorer. "The signed-in person" is whoever the desktop belongs to when this copy has
 /// administrator rights; without them the start is this copy's own, as whoever runs it.
 /// <para><see cref="Start(ProcessStartInfo)"/> has the shape of <see cref="Process.Start(ProcessStartInfo)"/>, so a window takes it where a test
-/// gives a stand-in. It reads the file name and the arguments and nothing else, and it is always the shell's ordinary open: the verb "open" through
-/// the desktop's shell when this copy has administrator rights, the file type's default verb otherwise. A start that asks for one of the things
-/// <see cref="NotAsAsked"/> names is refused, never done differently from how it was asked. Environment variables set on the start are not read
-/// and not carried: what is opened has the signed-in person's own. A program opens in its own folder, not this app's current one, so a file given
-/// to it as an argument is given by its full path.</para>
+/// gives a stand-in. It reads the file name, the arguments and whether the shell was asked for, and it is always the shell's ordinary open: the
+/// verb "open" through the desktop's shell when this copy has administrator rights, the file type's default verb otherwise. A start with any
+/// other setting changed from what a new <see cref="ProcessStartInfo"/> has is refused (<see cref="NotAsAsked"/>), never done differently from
+/// how it was asked; a verb is refused even when it is "open". The one setting not looked at is the environment: variables set on the start are
+/// not carried. Without administrator rights what is opened has this app's own environment, as from any start; with them, the desktop's. A program
+/// opens in its own folder, not this app's current one, so a file given to it as an argument is given by its full path.</para>
 /// <para>What is opened is the caller's to choose, and named in full: an address with its scheme or a full path the app itself holds, never text
-/// from a file, the network or a person. A document opens in whatever program the person has set for it, as it would from Explorer. Each app
-/// lists every place it starts a program in a test (<c>Sgc.TestSupport.ProgramStarts</c>).</para>
+/// from a file, the network or a person. A document opens in whatever program the person has set for it, as it would from Explorer. Arguments are
+/// quoted for a program that reads its command line as C programs do (<see cref="UnelevatedShell.CommandLine"/>), so only a program by its full
+/// path is given any; a program that reads its line another way (<c>cmd.exe</c>, a script host) must be given none that is not the app's own.
+/// Each app lists every place it starts a program in a test (<c>Sgc.TestSupport.ProgramStarts</c>).</para>
 /// </summary>
 public static class AsThePerson
 {
@@ -49,10 +52,12 @@ public static class AsThePerson
     /// Why <paramref name="info"/> cannot be opened as it asks, or null when it can. For a log, never shown to a person; and for an app's tests,
     /// which give it the starts the app's windows build, since it opens nothing. Refused: nothing to open;
     /// both <see cref="ProcessStartInfo.Arguments"/> and <see cref="ProcessStartInfo.ArgumentList"/> (as <see cref="Process.Start(ProcessStartInfo)"/>
-    /// refuses them); a null character in the name or the arguments; with <see cref="ProcessStartInfo.UseShellExecute"/> off, anything but a
-    /// program by its full path ending in ".exe"; with it on, a name that is neither a full path nor an address with its scheme; arguments for
-    /// anything but a program by its full path ending in ".exe"; and a verb, another account or its password, a working folder, redirected streams
-    /// or their encodings, no window, a window style, a process group of its own, or Windows' own error box.
+    /// refuses them); a null character in the name or an argument, or an argument that is null; with <see cref="ProcessStartInfo.UseShellExecute"/>
+    /// off, anything but a program by its full path ending in ".exe"; with it on, a name that is neither a full path nor an address with its
+    /// scheme; arguments for anything but a program by its full path ending in ".exe"; and every other setting that is not as a new
+    /// <see cref="ProcessStartInfo"/> has it: a verb, another account, its password or its profile, a working folder, redirected streams, their
+    /// encodings or handles, handles to pass on, no window, a window style, a process group of its own, a start suspended, detached or ended with
+    /// this app, and Windows' own error box. The environment is not looked at.
     /// </summary>
     public static string? NotAsAsked(ProcessStartInfo info)
     {
@@ -61,9 +66,13 @@ public static class AsThePerson
         if (string.IsNullOrWhiteSpace(name)) { return "Nothing was opened: the start names nothing to open."; }
         if (info.ArgumentList.Count > 0 && !string.IsNullOrEmpty(info.Arguments)) { return "Nothing was opened: the start gives both Arguments and ArgumentList."; }
         // Windows ends a name and a command line at a null character, so what was opened would not be what was asked for
-        if (name.Contains('\0', StringComparison.Ordinal) || info.Arguments.Contains('\0', StringComparison.Ordinal)) { return "Nothing was opened: the start has a null character in it."; }
+        if (name.Contains('\0', StringComparison.Ordinal) || info.Arguments.Contains('\0', StringComparison.Ordinal) || info.ArgumentList.Any(a => a is not null && a.Contains('\0', StringComparison.Ordinal)))
+        {
+            return "Nothing was opened: the start has a null character in it.";
+        }
+        if (info.ArgumentList.Any(a => a is null)) { return "Nothing was opened: an argument is null."; }
         bool full = Path.IsPathFullyQualified(name);
-        bool program = full && EndsWith(name, ".exe");
+        bool program = full && IsProgram(name);
         // Without the shell a name is a program, found where Windows looks for programs. The shell looks elsewhere and opens anything by its file type,
         // so only a full path to a program means the same to both.
         if (!info.UseShellExecute && !program) { return "Nothing was opened: a program started without the shell is named by its full path, ending in .exe."; }
@@ -92,12 +101,32 @@ public static class AsThePerson
             : info.CreateNewProcessGroup ? nameof(info.CreateNewProcessGroup)
             : info.WindowStyle != ProcessWindowStyle.Normal ? nameof(info.WindowStyle)
             : info.ErrorDialog ? nameof(info.ErrorDialog)
+            : info.ErrorDialogParentHandle != IntPtr.Zero ? nameof(info.ErrorDialogParentHandle)
+            : info.UseCredentialsForNetworkingOnly ? nameof(info.UseCredentialsForNetworkingOnly)
+            : info.StandardInputHandle is not null ? nameof(info.StandardInputHandle)
+            : info.StandardOutputHandle is not null ? nameof(info.StandardOutputHandle)
+            : info.StandardErrorHandle is not null ? nameof(info.StandardErrorHandle)
+            : info.InheritedHandles is not null ? nameof(info.InheritedHandles)
+            : info.StartSuspended ? nameof(info.StartSuspended)
+            : info.StartDetached ? nameof(info.StartDetached)
+            : info.KillOnParentExit ? nameof(info.KillOnParentExit)
             : null;
         return more is null ? null : "Nothing was opened: a start as the signed-in person cannot take " + more + ".";
     }
 
-    /// <summary>Whether the file <paramref name="name"/> is of the type <paramref name="extension"/>: Windows drops the spaces and full stops a name ends with.</summary>
-    private static bool EndsWith(string name, string extension) => name.TrimEnd(' ', '.').EndsWith(extension, StringComparison.OrdinalIgnoreCase);
+    /// <summary>
+    /// Whether the full path <paramref name="name"/> names a program: a file whose name ends in ".exe". Windows drops the spaces and full stops a
+    /// name ends with, except in a path that begins <c>\\?\</c>, which it takes as written. A colon anywhere but after the drive's letter names a
+    /// stream inside a file ("notes.txt:tool.exe"), which is not the file's type.
+    /// </summary>
+    private static bool IsProgram(string name)
+    {
+        bool asWritten = name.StartsWith(@"\\?\", StringComparison.Ordinal) || name.StartsWith(@"\??\", StringComparison.Ordinal);
+        string path = asWritten || name.StartsWith(@"\\.\", StringComparison.Ordinal) ? name[4..] : name;
+        int colon = path.IndexOf(':', StringComparison.Ordinal);
+        if (colon >= 0 && (colon != 1 || path.IndexOf(':', 2) >= 0)) { return false; }
+        return (asWritten ? name : name.TrimEnd(' ', '.')).EndsWith(".exe", StringComparison.OrdinalIgnoreCase);
+    }
 
     /// <summary>
     /// Whether <paramref name="name"/> begins as an address does (RFC 3986, section 3.1): a letter, then letters, digits, "+" or "-", then a colon.
