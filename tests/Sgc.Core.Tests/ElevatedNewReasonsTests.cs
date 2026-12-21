@@ -3,7 +3,7 @@
 namespace Sgc.Core.Tests;
 
 /// <summary>
-/// The refusals for a sharing program that needs an update and for Windows Firewall not running (sgc-labs/PuddleJumper#275, #268), and the firewall button.
+/// The refusals for a sharing program that needs an update and for Windows Firewall turned off (sgc-labs/PuddleJumper#275, #268), and the firewall button.
 /// The helper's protocol: new names at the end, nothing earlier changes its number or name, a name off the list is not believed.
 /// </summary>
 public sealed class ElevatedNewReasonsTests
@@ -60,7 +60,7 @@ public sealed class ElevatedNewReasonsTests
         Assert.Equal("The sharing on this PC needs an update before this change, so nothing was changed. Update it first, then try\u00A0again.",
             ElevatedReasons.Say(ElevatedWhy.ProgramNeedsUpdate));
         Assert.Equal("Nothing was changed. Update the sharing on this PC, then try\u00A0again.", ElevatedReasons.OnShow(ElevatedWhy.ProgramNeedsUpdate));
-        Assert.Equal("Windows Firewall is not running, so nothing was changed. Open firewall settings, turn it on, then try\u00A0again.",
+        Assert.Equal("Windows Firewall is turned off, so nothing was changed. Open firewall settings, turn it on, then try\u00A0again.",
             ElevatedReasons.Say(ElevatedWhy.FirewallNotRunning));
         Assert.Equal("Nothing was changed. Turn on Windows Firewall, then try\u00A0again.", ElevatedReasons.OnShow(ElevatedWhy.FirewallNotRunning));
         foreach (ElevatedWhy why in new[] { ElevatedWhy.ProgramNeedsUpdate, ElevatedWhy.FirewallNotRunning })
@@ -76,7 +76,7 @@ public sealed class ElevatedNewReasonsTests
             }
         }
         Assert.Equal("the sharing on this PC needed an update before this change (program-needs-update).", SupportReport.Say(ElevatedWhy.ProgramNeedsUpdate));
-        Assert.Equal("Windows Firewall was not running (firewall-not-running).", SupportReport.Say(ElevatedWhy.FirewallNotRunning));
+        Assert.Equal("Windows Firewall was turned off (firewall-not-running).", SupportReport.Say(ElevatedWhy.FirewallNotRunning));
     }
 
     [Fact]
@@ -113,7 +113,7 @@ public sealed class ElevatedNewReasonsTests
     [InlineData("FIREWALL-NOT-RUNNING")]
     [InlineData("19")]
     [InlineData("open-firewall-settings")]
-    public void ANameCloseToANewOneIsNotBelievedAsAnOlderAppDoesNotBelieveTheNewOnes(string name)
+    public void ANameCloseToANewOneIsNotBelievedNorIsANewOneByAnAppThatPredatesIt(string name)
     {
         // An older app's list ends at shared-folder-blocks: these two names read there as any name off the list does here, and the whole result is not believed.
         Assert.False(ElevatedReasons.TryParse(name, out ElevatedWhy why));
@@ -131,6 +131,23 @@ public sealed class ElevatedNewReasonsTests
         string line = ElevatedMessage.ToLine(new ElevatedResult(false, ElevatedReasons.Say(ElevatedWhy.FirewallNotRunning), Undone: true, ElevatedWhy.FirewallNotRunning));
         Assert.DoesNotContain("windowsdefender", line, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("fix", line, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void ANamedRefusalThatSaysSomethingWasLeftChangedIsNeitherSentNorBelieved()
+    {
+        // every named sentence says nothing was changed, so a name beside "not all put back" contradicts itself: the helper cannot send it and the app does not believe it
+        foreach (ElevatedWhy why in ElevatedReasons.All)
+        {
+            Assert.Throws<ArgumentException>(() => ElevatedMessage.ToLine(new ElevatedResult(false, ElevatedReasons.Say(why), Undone: false, why)));
+            Assert.False(ElevatedMessage.TryReadResult("{\"done\":false,\"reason\":\"One thing.\",\"undone\":false,\"why\":\"" + ElevatedReasons.NameOf(why) + "\"}", out ElevatedResult? read));
+            Assert.Null(read);
+            Assert.True(ElevatedMessage.TryReadResult("{\"done\":false,\"reason\":\"One thing.\",\"undone\":true,\"why\":\"" + ElevatedReasons.NameOf(why) + "\"}", out read));
+            Assert.Equal((why, true), (read!.Why, read.Undone));
+        }
+        // without a name, "not all put back" is read as before
+        Assert.True(ElevatedMessage.TryReadResult("{\"done\":false,\"reason\":\"One thing.\",\"undone\":false}", out ElevatedResult? plain));
+        Assert.Equal((ElevatedWhy.None, false), (plain!.Why, plain.Undone));
     }
 
     [Fact]

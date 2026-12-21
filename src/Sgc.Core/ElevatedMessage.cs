@@ -78,6 +78,7 @@ public static partial class ElevatedMessage
         if (!result.Done && (result.Reason is null || !Sentence(result.Reason))) { throw new ArgumentException("A failed result needs a plain sentence as its reason."); }
         if (result.Done && result.Why != ElevatedWhy.None) { throw new ArgumentException("A result that worked has no reason for refusing."); }
         if (result.Why != ElevatedWhy.None && ElevatedReasons.NameOf(result.Why).Length == 0) { throw new ArgumentException("Not a reason on the list."); }
+        if (result.Why != ElevatedWhy.None && !result.Undone) { throw new ArgumentException("A named refusal says nothing was changed, so everything must have been put back."); }
         Dictionary<string, object?> fields = new() { ["done"] = result.Done };
         if (!result.Done)
         {
@@ -139,6 +140,8 @@ public static partial class ElevatedMessage
         {
             // Only a name on the closed list is accepted, and the app then says its own sentence for it, never the helper's.
             if (!Text(root, "why", out string? name) || !ElevatedReasons.TryParse(name, out why)) { return false; }
+            // Every named sentence says nothing was changed: a name with something left changed is not believed, so no button or "nothing was changed" goes with it
+            if (!undone.GetBoolean()) { return false; }
             reason = ElevatedReasons.Say(why);
         }
         result = new ElevatedResult(false, reason, undone.GetBoolean(), why);

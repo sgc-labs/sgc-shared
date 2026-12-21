@@ -283,15 +283,22 @@ public static class ElevatedLauncher
     /// <param name="peers">Who connected to the pipe; defaults to Windows' own answer. Only the program the app started is sent a request.</param>
     /// <param name="canApproveItself">False when the app's account cannot give administrator approval itself (a standard account); defaults to <see cref="WindowsElevation.CanApproveItself()"/>.</param>
     /// <param name="administratorProtection">True when Windows' administrator protection is on; defaults to <see cref="WindowsElevation.AdministratorProtectionOn()"/>.</param>
-    /// <param name="findFix">Given the refused helper's path, the button to offer with the refusal for a folder that is not protected (or null for none); by default none. Runs off the caller's thread.</param>
+    /// <param name="findFix">Given the refused helper's path, the button to offer with the refusal for a folder that is not protected (or null for none); by default none. Runs off the caller's thread.
+    /// Only <see cref="ElevatedFixKind.OpenInstalledCopy"/> and <see cref="ElevatedFixKind.GetInstaller"/> are taken; any other kind it returns gives no button.</param>
     /// <param name="userSid">The account the app runs as; defaults to Windows' own answer (<see cref="System.Security.Principal.WindowsIdentity.GetCurrent()"/>).</param>
-    /// <param name="installAgain">The button to offer with a refusal that only installing the app again fixes (<see cref="ElevatedReasons.FixedByInstallingAgain"/>), such as the page the installer is downloaded from; by default none.</param>
-    /// <param name="offerFirewallSettings">True to offer the button that opens Windows Security's firewall page (<see cref="ElevatedFix.FirewallSettings"/>) with the refusal for Windows Firewall not running (<see cref="ElevatedReasons.FixedByTurningOnFirewall"/>), whose sentence names it; by default none. The library makes the button itself, so its address is always that page.</param>
+    /// <param name="installAgain">The button to offer with a refusal that only installing the app again fixes (<see cref="ElevatedReasons.FixedByInstallingAgain"/>): the page the installer is downloaded from,
+    /// so only a <see cref="ElevatedFixKind.GetInstaller"/> button (any other kind throws); by default none.</param>
+    /// <remarks>
+    /// The refusal for Windows Firewall turned off (<see cref="ElevatedReasons.FixedByTurningOnFirewall"/>) always comes with <see cref="ElevatedFix.FirewallSettings"/>, which its sentence
+    /// names. The library makes that button itself, so no app and no helper can point it anywhere else; an app's button handler opens it with <see cref="ElevatedFix.OpenAsThePerson"/>.
+    /// A button comes only with a refusal that put everything back (<see cref="ElevatedResult.Undone"/>), the only kind whose sentence says nothing was changed.
+    /// </remarks>
     public static async Task<ElevatedOutcome> RunAsync(string helperExe, string operation, IReadOnlyDictionary<string, JsonElement> args,
         IHelperStarter starter, Action<ElevatedProgress> progress, CancellationToken cancel, Func<string, string?>? checkFolder = null, IPipePeers? peers = null, TimeSpan? silentWithin = null,
-        Func<bool>? canApproveItself = null, Func<string, ElevatedFix?>? findFix = null, ElevatedFix? installAgain = null, Func<bool>? administratorProtection = null, Func<string?>? userSid = null, bool offerFirewallSettings = false)
+        Func<bool>? canApproveItself = null, Func<string, ElevatedFix?>? findFix = null, ElevatedFix? installAgain = null, Func<bool>? administratorProtection = null, Func<string?>? userSid = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(helperExe);
+        if (installAgain is not null && installAgain.Kind != ElevatedFixKind.GetInstaller) { throw new ArgumentException("The install-again button opens the download page.", nameof(installAgain)); }
         ArgumentNullException.ThrowIfNull(starter);
         ArgumentNullException.ThrowIfNull(progress);
         try
@@ -304,7 +311,8 @@ public static class ElevatedLauncher
             (bool protectedFolder, bool mayApprove, bool protectionOn, bool accountHandled, ElevatedFix? fix) = await Task.Run(() =>
             {
                 bool isProtected = check(helperExe) is null;
-                return (isProtected, approves(), shadowAccount(), AppPeerRule.HasUserSidShape(who()), isProtected ? null : findFix?.Invoke(helperExe));
+                ElevatedFix? found = isProtected ? null : findFix?.Invoke(helperExe);
+                return (isProtected, approves(), shadowAccount(), AppPeerRule.HasUserSidShape(who()), found?.Kind is ElevatedFixKind.OpenInstalledCopy or ElevatedFixKind.GetInstaller ? found : null);
             }, CancellationToken.None).ConfigureAwait(false);
             if (!protectedFolder) { return Failed(fix?.Kind == ElevatedFixKind.OpenInstalledCopy ? NotProtectedButInstalled : NotProtected) with { Fix = fix }; }
             if (!mayApprove) { return Failed(NeedsAdministrator); }
@@ -314,9 +322,10 @@ public static class ElevatedLauncher
             if (!accountHandled) { return Failed(UnsupportedAccount); }
             ElevatedOutcome outcome = await RunStartedAsync(helperExe, operation, args, starter, progress, peers ?? new WindowsPipePeers(), silentWithin ?? SilentWithin, cancel).ConfigureAwait(false);
             // A refusal whose sentence says to install the app again comes with the button that leads there, as every other refusal a person can fix does.
-            return outcome.Result is not { Done: false } r ? outcome
+            // Only a refusal that put everything back says nothing was changed, so only that one gets a button.
+            return outcome.Result is not { Done: false, Undone: true } r ? outcome
                 : ElevatedReasons.FixedByInstallingAgain(r.Why) && installAgain is not null ? outcome with { Fix = installAgain }
-                : ElevatedReasons.FixedByTurningOnFirewall(r.Why) && offerFirewallSettings ? outcome with { Fix = ElevatedFix.FirewallSettings }
+                : ElevatedReasons.FixedByTurningOnFirewall(r.Why) ? outcome with { Fix = ElevatedFix.FirewallSettings }
                 : outcome;
         }
         finally

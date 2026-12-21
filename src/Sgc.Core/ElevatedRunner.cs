@@ -132,13 +132,14 @@ public static class ElevatedRunner
                 log.UndoEnded(i + 1, steps.Count, name, SupportVocabulary.ErrorOf(e), Stopwatch.GetElapsedTime(began));
             }
         }
-        if (onlyChecked && !stopped && ElevatedReasons.Say(refusedFor).Length != 0)
+        if (onlyChecked && !stopped && allBack && ElevatedReasons.Say(refusedFor).Length != 0)
         {
-            // A check refused, for a reason on the list: nothing was changed, and the person is told why.
+            // A check refused, for a reason on the list, and everything is as it was: nothing was changed, and the person is told why.
+            // A check whose undo failed, or one marked as not undoable, says what was left instead (below), never "nothing was changed".
             return new ElevatedResult(false, ElevatedReasons.Say(refusedFor), allBack, refusedFor);
         }
         string reason = stopped ? (allBack ? Stopped : StoppedNotAllPutBack)
-            : onlyChecked ? CouldNotGoAhead
+            : onlyChecked && allBack ? CouldNotGoAhead   // "nothing was changed" only when a check's undo did not fail
             : allBack ? PutBack : irreversible ? CouldNotFinish : NotAllPutBack;
         return new ElevatedResult(false, reason, allBack);
     }

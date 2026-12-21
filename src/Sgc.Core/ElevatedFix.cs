@@ -10,6 +10,8 @@
 // permission to convey the resulting work. Corresponding Source for a non-source form of
 // such a combination shall include the source code for the parts of those libraries used
 // as well as that of the covered work.
+using System.Diagnostics;
+
 namespace Sgc.Core;
 
 /// <summary>What a button beside a refusal does. Kept in the app: a kind never goes over the helper's pipe. New kinds go at the end.</summary>
@@ -30,8 +32,9 @@ public enum ElevatedFixKind
 
 /// <summary>A button shown with a refusal the person can fix: its label, screen reader text and target.</summary>
 /// <remarks>
-/// Only a kind on the list makes a button, and the firewall button only with its own address: anything else throws when it is made, so a button never says one
-/// thing and opens another.
+/// Only a kind on the list makes a button, and the firewall button only with its own address: anything else throws when it is made, so neither an app nor a helper
+/// can make the firewall button open anything else. The other two targets are the app's own (the path of its installed copy, its download page) and are not checked here.
+/// Made with its kind and target (no positional deconstruction, no init setters), so every button goes through that check.
 /// </remarks>
 public sealed record ElevatedFix
 {
@@ -72,7 +75,8 @@ public sealed record ElevatedFix
     {
         ElevatedFixKind.OpenInstalledCopy => "Open the installed copy",
         ElevatedFixKind.GetInstaller => "Open the download page",
-        _ => "Open firewall settings",   // the only other kind: the constructor refuses any value off the list
+        ElevatedFixKind.OpenFirewallSettings => "Open firewall settings",
+        _ => throw new UnreachableException(),   // the constructor refuses any value off the list, and a new kind gets its own words here
     };
 
     /// <summary>What a screen reader says the button does.</summary>
@@ -80,15 +84,20 @@ public sealed record ElevatedFix
     {
         ElevatedFixKind.OpenInstalledCopy => "Closes this copy and opens the copy that is installed on this PC.",
         ElevatedFixKind.GetInstaller => "Opens the web page where you can download the installer, in your browser.",
-        _ => "Opens Windows Security, where you can turn on Windows Firewall.",
+        ElevatedFixKind.OpenFirewallSettings => "Opens Windows Security, where you can turn on Windows Firewall.",
+        _ => throw new UnreachableException(),
     };
 
     /// <summary>
     /// Opens the web page or Windows Security page the button leads to, as the person signed in and never with administrator rights, even from an elevated
     /// process (<see cref="UnelevatedShell.Open"/>). Not for <see cref="ElevatedFixKind.OpenInstalledCopy"/>, which the app hands over to itself.
+    /// From an elevated process it can wait for Explorer for up to <see cref="UnelevatedShell.Wait"/>, so call it off the window's thread.
     /// </summary>
     /// <returns>What became of the start; <see cref="ShellStartResult.Started"/> is false when nothing was opened.</returns>
-    public ShellStartResult OpenAsThePerson() => Kind == ElevatedFixKind.OpenInstalledCopy
-        ? throw new InvalidOperationException("The installed copy is opened by handing over to it, not by the shell.")
-        : UnelevatedShell.Open(Target);
+    public ShellStartResult OpenAsThePerson() => Kind switch
+    {
+        ElevatedFixKind.GetInstaller or ElevatedFixKind.OpenFirewallSettings => UnelevatedShell.Open(Target),
+        ElevatedFixKind.OpenInstalledCopy => throw new InvalidOperationException("The installed copy is opened by handing over to it, not by the shell."),
+        _ => throw new UnreachableException(),
+    };
 }
