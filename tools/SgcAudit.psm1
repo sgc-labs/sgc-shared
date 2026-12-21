@@ -27,12 +27,15 @@ $script:FindingHeading = '^(?i:finding\s+)?#?(\d+)\s*[.):]?\s+(\S.*)$'
 # a line that reads as the title of a finding without being a heading: "**2. Title**", "2. **Title**"
 $script:TitleLine = '^\s{0,3}(?:\*\*\s*(?i:finding\s+)?#?\d+\s*[.):]?\s+.*\S\s*\*\*|\d+[.)]\s+\*\*.*\S\*\*\s*:?)\s*$'
 # a verify report's section on the findings of the audit it follows (docs/audit/agy-verify-prompt.md), and one line of it:
-# "MAJOR 3: FIXED (where it was checked)" or "MAJOR 6: NOT FIXED (why)"
+# "MAJOR 3: FIXED (where it was checked)" or "MAJOR 6: NOT FIXED (why)". A note is taken only in brackets after the word
+# (brackets inside it one deep), so that nothing after FIXED can take it back ("FIXED - but it is still broken").
 $script:EarlierHeading = '^(?i)earlier\s+findings$'
-$script:EarlierLine = '^(?i)(?:[-*+]\s+)?(BLOCKER|MAJOR|MINOR)\s+(\d+)\s*:\s*(NOT\s+FIXED|FIXED)(?:\s*$|\s*([(:;,.\-\u2013\u2014].*)$)'
+$script:EarlierLine = '^(?i)(?:[-*+]\s+)?(BLOCKER|MAJOR|MINOR)\s+(\d+)\s*:\s*(NOT\s+FIXED|FIXED)\s*(\([^()]*(?:\([^()]*\)[^()]*)*\))?\s*\.?\s*$'
 # the limit of a verify run: past it, the change is audited in full
 $script:VerifyMaxFiles = 150
 $script:VerifyMaxLines = 6000
+# what a binary file's change counts toward that limit: the patch cannot show it, but it is no less to check
+$script:VerifyBinaryLines = 100
 
 # A heading's or line's words without Markdown emphasis or code marks.
 function ConvertTo-PlainText([string]$Text) {
@@ -193,7 +196,7 @@ function Read-AuditReport([string]$Path) {
                 $plainLine = ConvertTo-PlainText $line
                 if (-not $plainLine) { continue }
                 if (($plainLine -replace '_', '') -match '^(?i)(no findings?|none)\.?$') { $earlier.Empty = $true; continue }
-                if ($plainLine -notmatch $script:EarlierLine) { $problems.Add("its Earlier findings section has a line that is not in the form 'MAJOR <number>: FIXED' or 'MAJOR <number>: NOT FIXED': '$($line.Trim())'"); continue }
+                if ($plainLine -notmatch $script:EarlierLine) { $problems.Add("its Earlier findings section has a line that is not in the form 'MAJOR <number>: FIXED' or 'MAJOR <number>: NOT FIXED', with any note in brackets after it: '$($line.Trim())'"); continue }
                 $sev = $Matches[1].ToUpperInvariant(); $num = [int]$Matches[2]
                 $status = ($Matches[3].ToUpperInvariant() -replace '\s+', ' ')
                 $id = "$sev $num"
@@ -397,9 +400,10 @@ function Test-PathMatch([string]$Path, [string]$Pattern) {
 What changed from the commit $Base to the commit $Commit in the repository $Repo, as a verify run sends it and as the gate
 re-counts it: git diff with each submodule's own change written out in full (--submodule=diff), 20 lines of context around each
 change. Returns Patch (its text), Files (each changed path, a submodule's under its folder), Lines (added and removed lines,
-counted hunk by hunk from the hunk headers), Within (at most 150 files and 6,000 lines: past that the change is audited in full),
-Sensitive (the changed paths that a pattern of $SensitivePaths names), DesignChanged (the design spec or the shared design
-code changed) and Problems (every reason the change cannot be told in full: then it is not a verify run's to audit).
+counted hunk by hunk from the hunk headers, and 100 for each binary file changed), Within (at most 150 files and 6,000
+lines: past that the change is audited in full), Sensitive (the changed paths that a pattern of $SensitivePaths names),
+DesignChanged (the design spec or the shared design code changed) and Problems (every reason the change cannot be told in
+full: then it is not a verify run's to audit).
 Windows PowerShell 5.1 and PowerShell 7: git writes the patch to a file, so its bytes do not pass through the console.
 #>
 function Get-VerifyScope([string]$Repo, [string]$Base, [string]$Commit, [string[]]$SensitivePaths = @()) {
@@ -444,6 +448,11 @@ function Get-VerifyScope([string]$Repo, [string]$Base, [string]$Commit, [string[
             }
             if ($null -eq $path) { $problems.Add("the patch names a file in a way that cannot be read: '$line'"); continue }
             if ($files.Contains($path)) { $problems.Add("the patch names $path twice") } else { $files.Add($path) }
+            continue
+        }
+        if ($line -match '^Binary files .* differ$') {
+            # the patch cannot show a binary file's change, so it counts as a fixed number of lines toward the limit
+            $lines += $script:VerifyBinaryLines
             continue
         }
         if ($line.StartsWith('Submodule ')) {

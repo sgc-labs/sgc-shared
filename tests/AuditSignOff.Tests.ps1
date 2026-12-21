@@ -393,13 +393,22 @@ Describe 'Test-AuditSignOff: a PASS passes only when its report lists no BLOCKER
 # A verify report (docs\audit\agy-verify-prompt.md): its Earlier findings section says which findings of the audit it follows are fixed.
 Describe 'Read-AuditReport and Earlier findings' {
     It 'reads each line of an Earlier findings section' {
-        $p = New-Report "PASS`n`n## Earlier findings`n`n- MAJOR 3: FIXED (MainWindow.xaml:12 uses the style)`n- **BLOCKER 1**: fixed - modal now`n* BLOCKER 2: FIXED`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings`n"
+        $p = New-Report "PASS`n`n## Earlier findings`n`n- MAJOR 3: FIXED (MainWindow.xaml:12 uses the style)`n- **BLOCKER 1**: fixed (modal now (see Main.cs))`n* BLOCKER 2: FIXED.`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings`n"
         $r = Read-AuditReport $p
         @($r.Problems).Count | Should Be 0
         $r.HasEarlier | Should Be $true
         @($r.Earlier | ForEach-Object { "$($_.Id)=$($_.Status)" }) -join ', ' | Should Be 'MAJOR 3=FIXED, BLOCKER 1=FIXED, BLOCKER 2=FIXED'
         ($r.Earlier | Where-Object Id -eq 'MAJOR 3').Note | Should Be '(MainWindow.xaml:12 uses the style)'
         $r.Findings.Count | Should Be 0
+    }
+    It 'takes the two forms exactly as the verify prompt shows them, and the prompt asks for nothing after the brackets' {
+        $prompt = Get-Content -LiteralPath (Join-Path $root 'docs/audit/agy-verify-prompt.md') -Raw
+        $forms = @([regex]::Matches($prompt, '(?m)^- `((?:BLOCKER|MAJOR) \d+: [^`]+)`\s*$') | ForEach-Object { $_.Groups[1].Value })
+        $forms.Count | Should Be 2
+        $prompt | Should Match '(?m)^Put any note inside the brackets, and nothing after them\.\s*$'
+        $r = Read-AuditReport (New-Report "FAIL`n`n## Earlier findings`n`n$($forms[0] -replace '3:', '1:')`n$($forms[1])`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings`n")
+        @($r.Problems).Count | Should Be 0
+        @($r.Earlier | ForEach-Object { "$($_.Id)=$($_.Status)" }) -join ', ' | Should Be 'MAJOR 1=FIXED, MAJOR 3=NOT FIXED'
     }
     It 'takes a FAIL whose only failure is an earlier finding not fixed' {
         $p = New-Report "FAIL`n`n## Earlier findings`n`nMAJOR 3: NOT FIXED (the stock scroll bar is still there)`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings`n"
@@ -422,6 +431,13 @@ Describe 'Read-AuditReport and Earlier findings' {
         @{ Why = 'a line in another form'; Body = "PASS`n`n## Earlier findings`n`nMAJOR 3 is fixed`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings`n"; Says = 'not in the form' }
         @{ Why = 'a status that is neither'; Body = "PASS`n`n## Earlier findings`n`nMAJOR 3: PARTLY FIXED`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings`n"; Says = 'not in the form' }
         @{ Why = 'a status with more words run on'; Body = "PASS`n`n## Earlier findings`n`nMAJOR 3: FIXEDISH`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings`n"; Says = 'not in the form' }
+        @{ Why = 'a note after FIXED that is not in brackets'; Body = "PASS`n`n## Earlier findings`n`nMAJOR 3: FIXED - but it is still broken`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings`n"; Says = 'not in the form' }
+        @{ Why = 'a note after FIXED after a colon'; Body = "PASS`n`n## Earlier findings`n`nMAJOR 3: FIXED: not in the dialog`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings`n"; Says = 'not in the form' }
+        @{ Why = 'a note after FIXED after a comma'; Body = "PASS`n`n## Earlier findings`n`nMAJOR 3: FIXED, mostly`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings`n"; Says = 'not in the form' }
+        @{ Why = 'a note after FIXED after a dash'; Body = "PASS`n`n## Earlier findings`n`nMAJOR 3: FIXED $([char]0x2014) not really`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings`n"; Says = 'not in the form' }
+        @{ Why = 'words after the bracketed note'; Body = "PASS`n`n## Earlier findings`n`nMAJOR 3: FIXED (in Main.cs) but still broken (in Setup.cs)`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings`n"; Says = 'not in the form' }
+        @{ Why = 'a bracket left open'; Body = "PASS`n`n## Earlier findings`n`nMAJOR 3: FIXED (in Main.cs`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings`n"; Says = 'not in the form' }
+        @{ Why = 'a note after NOT FIXED that is not in brackets'; Body = "FAIL`n`n## Earlier findings`n`nMAJOR 3: NOT FIXED - the scroll bar`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings`n"; Says = 'not in the form' }
         @{ Why = 'a finding named twice'; Body = "PASS`n`n## Earlier findings`n`nMAJOR 3: FIXED`nMAJOR 3: FIXED`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings`n"; Says = 'twice' }
         @{ Why = 'a heading inside the section'; Body = "PASS`n`n## Earlier findings`n`n### MAJOR 3`n`nFIXED`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings`n"; Says = 'heading inside' }
         @{ Why = 'two Earlier findings sections'; Body = "PASS`n`n## Earlier findings`n`nMAJOR 3: FIXED`n`n## Earlier findings`n`nMAJOR 4: FIXED`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings`n"; Says = 'two Earlier' }
@@ -480,14 +496,24 @@ Describe 'Get-VerifyScope' {
         $s3 = Get-VerifyScope $ScopeRepo $a $c
         $s3.Lines | Should Be 33
     }
-    It 'counts a binary file as a file of no lines' {
+    It 'counts a binary file as 100 lines toward the limit' {
         $a = New-ScopeRepo
         Set-ScopeFile 'art/mark.png' ([byte[]](0, 1, 2, 0, 255, 0))
+        Set-ScopeFile 'docs/note.md' "A note.`n"
         $b = Save-Scope
         $s = Get-VerifyScope $ScopeRepo $a $b
         @($s.Problems).Count | Should Be 0
-        @($s.Files) -join ', ' | Should Be 'art/mark.png'
-        $s.Lines | Should Be 0
+        @($s.Files) -join ', ' | Should Be 'art/mark.png, docs/note.md'
+        $s.Lines | Should Be 101
+    }
+    It 'counts binary files toward the line limit, past which the change is audited in full' {
+        $a = New-ScopeRepo
+        foreach ($i in 1..61) { Set-ScopeFile "art/mark$i.png" ([byte[]](0, 1, 2, 0, 255, $i)) }
+        $b = Save-Scope
+        $s = Get-VerifyScope $ScopeRepo $a $b
+        @($s.Problems).Count | Should Be 0
+        $s.Lines | Should Be 6100
+        $s.Within | Should Be $false
     }
     It 'names the changed paths a sensitive pattern covers' {
         $a = New-ScopeRepo

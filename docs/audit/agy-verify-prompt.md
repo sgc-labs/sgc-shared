@@ -8,5 +8,6 @@ Scope:
 Output: the format above, with one more section. After the verdict line and before the BLOCKER findings, add a section headed `## Earlier findings` with one line for every finding in earlier-findings.md, by its name, in one of these two forms:
 - `MAJOR 3: FIXED (where it was checked)`
 - `MAJOR 3: NOT FIXED (what is still wrong, and where)`
+Put any note inside the brackets, and nothing after them.
 If earlier-findings.md lists no findings, write `No findings` under that heading.
 Number the findings of this run from 1, as in a full audit. The verdict covers both parts: `FAIL` when an earlier finding is NOT FIXED or this run finds a BLOCKER or MAJOR.
