@@ -80,6 +80,11 @@ the step does nothing and fails. The test VMs keep such a rule of their own (mat
 counts as something the app left). Setting up lets nothing out: the block stays on what was set up, the step ends the
 app's processes, and every phase starts with `sharing.services` stopped and deleted.
 
+Before any step, each VM is checked the same way, as SYSTEM: the VM's own rule must be there (an installer test's own
+`LifecycleGuard-*` rules never count), and no `LifecycleGuard-*` rule may be left from an earlier run that stopped part way.
+A VM that fails this stops the whole run before any step is run in any VM (exit code 2, no record), and the record would fail
+every step of a VM without this check in its evidence.
+
 ### Sharing is proved to work, through Cloudflare WARP only
 
 A sharing program that is installed and set up may still share nothing, so phase F lets it out once and looks
@@ -228,8 +233,14 @@ put in `C:\drop\sys` runs as SYSTEM, one in `C:\drop\user` in the test account's
 
 For the run the test lets UAC elevate without a prompt (the window steps are driven by UI Automation, which cannot reach a
 prompt on the secure desktop) and pauses the VM's reboot task; it keeps both settings as found and puts them back at the end, even after a
-failure (a VM with no such reboot task has nothing to pause, and the run goes on without a word; a task that is there and cannot be paused fails the run). It leaves the app removed. Hyper-V checkpoints are not used (they
-need elevation on the test PC): the run cleans the VM itself, before each phase and at the end.
+failure (a VM with no such reboot task has nothing to pause, and the run goes on without a word; a task that is there and cannot be paused fails the run). It leaves the app removed. The run cleans the VM itself, before each phase and at the end.
+
+A VM may also name a Hyper-V checkpoint (`checkpoint` in that list, with its `vmName`), one made while the VM was clean. The
+run then turns the VM off and puts it back to that checkpoint before the run (only when no other run holds the VM's lock),
+starts it and waits for its drop share, and puts it back again after the run, however the run went. Everything done in the VM
+since the checkpoint is thrown away. Hyper-V Administrators may do this without elevation. The run does not start when a
+named checkpoint is not there, exactly once, under that name. After any trial by hand in a test VM, put the VM back to its
+checkpoint: shutting it down is not enough, as a firewall rule or a setting it changed stays.
 
 For phase F the runner also changes the VM's network adapters from this PC, so each VM in that list names its Hyper-V
 VM (`vmName`) and the account that runs the test must be in Hyper-V Administrators. The run does not start without both.

@@ -705,6 +705,25 @@ function Get-LifecycleStepResult($Step, $Run, $Config, [string]$VmDir, [string]$
     return [pscustomobject]@{ vm = $Vm; step = $Step.Id; category = $Step.Category; result = 'pass'; why = '' }
 }
 
+# With sharing: what was wrong with the VM before the run (sharing-precheck.json, Lifecycle-Guest.ps1 as SYSTEM, right after prepare), or ''.
+# The VM's own rule must block the sharing program from the internet (the installer test's LifecycleGuard rules never count), and no
+# LifecycleGuard rule may be left from an earlier run: a VM left so by a run that stopped part way fails here, before any step, not
+# half an hour in. Read from the evidence alone, whatever the guest said of itself.
+function Get-LifecycleSharingPrecheckProblem($Check, [string]$Vm) {
+    $back = 'roll the VM back to its checkpoint'
+    if ($null -eq $Check) { return 'the VM was not checked before the run for its own firewall rule that blocks the sharing program' }
+    if ([string]$Check.computer -ne $Vm) { return "the check before the run was made on $($Check.computer), not $Vm" }
+    if ((Test-HasValue $Check 'error') -and [string]$Check.error) { return "the VM's firewall rules could not be read before the run: $($Check.error)" }
+    # (an empty list is a value here: Test-HasValue takes it for none)
+    if ($Check.PSObject.Properties.Name -notcontains 'leftovers') { return 'the check before the run did not look for firewall rules left by an earlier run' }
+    $left = @(@($Check.leftovers) | Where-Object { $null -ne $_ -and [string]$_ -ne '' })
+    if ($left.Count) { return ("firewall rules of an earlier installer test are still in the VM ($((@($left | Select-Object -First 4)) -join ', ')): $back") }
+    $own = @(@($(if (Test-HasValue $Check 'rules') { $Check.rules })) | Where-Object { $null -ne $_ -and [string]$_ -ne '' -and [string]$_ -notlike 'LifecycleGuard-*' })
+    if (-not $own.Count) { return "before the run no firewall rule of the VM's own blocked the sharing program $($Check.program) from the internet: $back" }
+    if ($Check.ok -ne $true) { return 'the check before the run did not pass' }
+    return ''
+}
+
 # The outcome of a run, from its evidence folder: every configured VM, every planned step. A step with no evidence is a fail.
 function Get-LifecycleOutcome([string]$EvidenceDir, $Config, $Run) {
     $plan = Get-LifecyclePlan $Config
@@ -717,6 +736,13 @@ function Get-LifecycleOutcome([string]$EvidenceDir, $Config, $Run) {
         if ($ranVms -notcontains $vm -or $null -eq $prep -or [string]$prep.computer -ne $vm) {
             foreach ($st in $plan) { $steps.Add([pscustomobject]@{ vm = $vm; step = $st.Id; category = $st.Category; result = 'fail'; why = 'the VM was not run' }) }
             continue
+        }
+        if (Test-HasValue $Config 'sharing') {
+            $why = Get-LifecycleSharingPrecheckProblem (Read-LifecycleJson (Join-Path $vmDir 'sharing-precheck.json')) $vm
+            if ($why) {
+                foreach ($st in $plan) { $steps.Add([pscustomobject]@{ vm = $vm; step = $st.Id; category = $st.Category; result = 'fail'; why = $why }) }
+                continue
+            }
         }
         $w = [string]$prep.windows
         if ($w -and -not $windows.Contains($w)) { $windows.Add($w) }
@@ -851,4 +877,4 @@ function Test-LifecycleRecord([string]$RecordPath, [string]$Root) {
     return $problems.ToArray()
 }
 
-Export-ModuleMember -Function Get-LifecycleKillSwitchProblem, Get-LifecyclePlan,Test-LifecycleOpenBefore, Test-LifecycleOtherSession, Find-LifecycleInUseLine, Find-LifecycleProgramOp, Get-OpenTimingProblem, Get-LifecycleStepRules,Get-LifecycleStepResult, Get-LifecycleOutcome, Write-LifecycleManifest, New-LifecycleRecord, Test-LifecycleRecord, Get-LifecycleCommittedConfig, Get-LifecycleCommittedFile, ConvertTo-LifecycleVersion, Get-LifecycleSha256
+Export-ModuleMember -Function Get-LifecycleKillSwitchProblem, Get-LifecyclePlan,Test-LifecycleOpenBefore, Test-LifecycleOtherSession, Find-LifecycleInUseLine, Find-LifecycleProgramOp, Get-OpenTimingProblem, Get-LifecycleStepRules,Get-LifecycleStepResult, Get-LifecycleOutcome, Get-LifecycleSharingPrecheckProblem, Write-LifecycleManifest, New-LifecycleRecord, Test-LifecycleRecord, Get-LifecycleCommittedConfig, Get-LifecycleCommittedFile, ConvertTo-LifecycleVersion, Get-LifecycleSha256

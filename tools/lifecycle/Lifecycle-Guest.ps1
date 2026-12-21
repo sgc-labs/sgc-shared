@@ -11,6 +11,8 @@ it writes what it saw to <Run>\out\ as JSON (and the setup's own logs and pictur
   state             (as SYSTEM) everything of the app on the PC (what docs/audit/lifecycle.json says it owns), and any look it could not make; then ends the app's processes
   damage            (as SYSTEM) before a repair: ends the app and deletes its program (app.program), so the repair must put it back
   sharing-guard     (as SYSTEM) whether a firewall rule blocks the sharing program (lifecycle.json sharing.block) from the internet
+  sharing-precheck  (as SYSTEM) before the run: whether the VM's own rule blocks the sharing program from the internet, as it must be
+                    found before any step (an installer test's rules do not count), and no installer test's rules are left from another run
   open-app          (the signed-in person's session) before a job done with the app open: opens it and leaves it running
   open-other        (as SYSTEM) the same, a second copy in session 0 (lifecycle.json app.otherSession)
   quiet-install, quiet-repair, quiet-remove, previous-install, reset   (as SYSTEM)
@@ -374,6 +376,31 @@ function Invoke-Window([string]$Exe, [string]$Arguments, [string[]]$RuleList, [i
     return $r
 }
 
+# The enabled rules that block a program from sending anything: outbound, to any address, through any interface and interface type,
+# any protocol, every profile. A rule narrowed in any of these ways (the installer test's own LifecycleGuard rules leave WARP out) is not one.
+function Get-AllBlockRules([string]$Program) {
+    foreach ($f in @(Get-NetFirewallApplicationFilter -ErrorAction Stop | Where-Object { [Environment]::ExpandEnvironmentVariables([string]$_.Program) -eq $Program })) {
+        foreach ($r in @($f | Get-NetFirewallRule)) {
+            if ([string]$r.Enabled -ne 'True' -or [string]$r.Direction -ne 'Outbound' -or [string]$r.Action -ne 'Block') { continue }
+            $ad = $r | Get-NetFirewallAddressFilter; $if = $r | Get-NetFirewallInterfaceFilter; $pf = $r | Get-NetFirewallPortFilter; $it = $r | Get-NetFirewallInterfaceTypeFilter
+            $any = { param($v) (@($v) -join ',') -eq 'Any' }
+            if ((& $any $ad.RemoteAddress) -and (& $any $ad.LocalAddress) -and (& $any $if.InterfaceAlias) -and (& $any $pf.Protocol) -and [string]$it.InterfaceType -eq 'Any' -and [string]$r.Profile -eq 'Any') { $r }
+        }
+    }
+}
+
+# Before the run, as SYSTEM: the VM's own rule (not one the installer test makes, LifecycleGuard-*) must block the sharing program
+# from everything, and no LifecycleGuard rule may be left from a run that stopped part way. Anything it cannot read is not a pass.
+function Get-SharingPrecheck([string]$Program) {
+    $own = @(); $left = @(); $err = ''
+    $guard = { param($r) [string]$r.Name -like 'LifecycleGuard-*' -or [string]$r.DisplayName -like 'LifecycleGuard-*' }
+    try {
+        $own = @(@(Get-AllBlockRules $Program) | Where-Object { -not (& $guard $_) } | ForEach-Object { [string]$_.DisplayName })
+        $left = @(@(Get-NetFirewallRule -ErrorAction Stop) | Where-Object { & $guard $_ } | ForEach-Object { [string]$_.Name })
+    } catch { $err = $_.Exception.Message }
+    return [pscustomobject]@{ program = $Program; ok = [bool]($own.Count -and -not $left.Count -and -not $err); rules = $own; leftovers = $left; error = $err }
+}
+
 $logPath = Join-Path $out "$Step.log"
 $ruleList = @()
 if ($Rules) { $ruleList = @($config.window.$Rules) }
@@ -478,17 +505,14 @@ switch ($Action) {
         # program (sharing.block) from sending anything, to any address, on any network, so nothing is shared from the VM
         $block = [Environment]::ExpandEnvironmentVariables([string]$config.sharing.block)
         $found = @(); $err = ''
-        try {
-            foreach ($f in @(Get-NetFirewallApplicationFilter -ErrorAction Stop | Where-Object { [Environment]::ExpandEnvironmentVariables([string]$_.Program) -eq $block })) {
-                $r = $f | Get-NetFirewallRule
-                if ([string]$r.Enabled -ne 'True' -or [string]$r.Direction -ne 'Outbound' -or [string]$r.Action -ne 'Block') { continue }
-                $ad = $r | Get-NetFirewallAddressFilter; $if = $r | Get-NetFirewallInterfaceFilter; $pf = $r | Get-NetFirewallPortFilter; $it = $r | Get-NetFirewallInterfaceTypeFilter
-                $any = { param($v) (@($v) -join ',') -eq 'Any' }
-                if ((& $any $ad.RemoteAddress) -and (& $any $ad.LocalAddress) -and (& $any $if.InterfaceAlias) -and (& $any $pf.Protocol) -and [string]$it.InterfaceType -eq 'Any' -and [string]$r.Profile -eq 'Any') { $found += [string]$r.DisplayName }
-            }
-        } catch { $err = $_.Exception.Message }
+        try { $found = @(@(Get-AllBlockRules $block) | ForEach-Object { [string]$_.DisplayName }) } catch { $err = $_.Exception.Message }
         Save-Json "$Step.guard.json" ([pscustomobject]@{ computer = $env:COMPUTERNAME; time = (Get-Date).ToString('o'); program = $block; ok = [bool]($found.Count -and -not $err); rules = $found; error = $err })
         'guarded'
+    }
+    'sharing-precheck' {
+        $c = Get-SharingPrecheck ([Environment]::ExpandEnvironmentVariables([string]$config.sharing.block))
+        Save-Json 'sharing-precheck.json' ([pscustomobject]@{ computer = $env:COMPUTERNAME; time = (Get-Date).ToString('o'); program = $c.program; ok = $c.ok; rules = $c.rules; leftovers = $c.leftovers; error = $c.error })
+        'checked'
     }
     'set-up-sharing' {
         # (the person's session) sharing set up as a person does: the app started and its buttons pressed (sharing.rules), until one of

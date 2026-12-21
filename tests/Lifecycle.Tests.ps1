@@ -661,6 +661,45 @@ try {
             $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup)
             "$($rec.verdict) $($rec.uninstall)" | Should Be 'PASS pass'
         }
+        It 'fails every step of a VM that was not checked before the run, or was found then without its own rule that blocks the sharing program' {
+            $back = 'roll the VM back to its checkpoint'
+            $cases = [ordered]@{
+                none = 'the VM was not checked before the run for its own firewall rule that blocks the sharing program'
+                guardonly = "before the run no firewall rule of the VM's own blocked the sharing program C:\ProgramData\Test App\share.exe from the internet: $back"
+                noown = "before the run no firewall rule of the VM's own blocked the sharing program C:\ProgramData\Test App\share.exe from the internet: $back"
+                leftover = "firewall rules of an earlier installer test are still in the VM (LifecycleGuard-In): $back"
+                error = "the VM's firewall rules could not be read before the run: Access is denied"
+                nolookleft = 'the check before the run did not look for firewall rules left by an earlier run'
+                otherpc = 'the check before the run was made on ELSEWHERE, not VM11'
+                notok = 'the check before the run did not pass'
+            }
+            foreach ($k in $cases.Keys) {
+                $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Precheck $k)
+                "$k $($rec.verdict) $($rec.install) $($rec.uninstall)" | Should Be "$k FAIL fail fail"
+                $mine = @($rec.steps | Where-Object { $_.vm -eq 'VM11' })
+                $mine.Count | Should BeGreaterThan 0
+                @($mine | Where-Object { $_.result -ne 'fail' -or $_.why -ne $cases[$k] }).Count | Should Be 0
+            }
+        }
+        It 'needs no check before the run when lifecycle.json has no sharing' {
+            $plain = Join-Path $base 'sharing-none'
+            $plainCommit = New-LifecycleTestRepo $plain
+            $plainSetup = New-TestInstaller $plain 'TestAppSetup.exe' 'the tested installer'
+            $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $plain) -Root $plain -Commit $plainCommit -InstallerPath $plainSetup -Precheck 'none')
+            $rec.verdict | Should Be 'PASS'
+        }
+        It 'reads the check before the run from the evidence alone' {
+            $ok = [pscustomobject]@{ computer = 'VM11'; program = 'C:\x.exe'; ok = $true; rules = @('Own block'); leftovers = @(); error = '' }
+            (Get-LifecycleSharingPrecheckProblem $ok 'VM11') | Should Be ''
+            # the guest's own word is not enough: a guard rule, an empty name or a missing list is not the VM's own rule
+            $guardOnly = [pscustomobject]@{ computer = 'VM11'; program = 'C:\x.exe'; ok = $true; rules = @('LifecycleGuard-Out', ''); leftovers = @(); error = '' }
+            (Get-LifecycleSharingPrecheckProblem $guardOnly 'VM11') | Should Match "^before the run no firewall rule of the VM's own"
+            $noRules = [pscustomobject]@{ computer = 'VM11'; program = 'C:\x.exe'; ok = $true; leftovers = @(); error = '' }
+            (Get-LifecycleSharingPrecheckProblem $noRules 'VM11') | Should Match "^before the run no firewall rule of the VM's own"
+            $left = [pscustomobject]@{ computer = 'VM11'; program = 'C:\x.exe'; ok = $true; rules = @('Own block'); leftovers = @('LifecycleGuard-Out', 'LifecycleGuard-In'); error = '' }
+            (Get-LifecycleSharingPrecheckProblem $left 'VM11') | Should Be 'firewall rules of an earlier installer test are still in the VM (LifecycleGuard-Out, LifecycleGuard-In): roll the VM back to its checkpoint'
+            (Get-LifecycleSharingPrecheckProblem $ok 'VM10') | Should Be 'the check before the run was made on VM11, not VM10'
+        }
         It 'fails when no firewall rule was seen to block the sharing program' {
             $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break @{ '14-set-up-sharing' = 'unguarded' })
             $rec.verdict | Should Be 'FAIL'
@@ -989,6 +1028,92 @@ try {
             $sb = [scriptblock]::Create($fn.Extent.Text + "`nConvertTo-Packed '{12345678-9ABC-DEF0-1234-56789ABCDEF0}'")
             (& $sb) | Should Be '87654321CBA90FED21436587A9CBED0F'
         }
+        $guestFn = { param($name) $ast.Find({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $name }, $true).Extent.Text }
+        # stand-ins for the firewall cmdlets: each rule carries its filters, an application filter per rule
+        $firewall = @'
+function Get-NetFirewallApplicationFilter { if ($script:failRead) { throw 'Access is denied' }; foreach ($r in $rules) { [pscustomobject]@{ Program = $r.Program; Rule = $r } } }
+function Get-NetFirewallRule { $in = @($input); if ($in.Count) { foreach ($f in $in) { $f.Rule } } else { if ($script:failList) { throw 'Access is denied' }; $rules } }
+function Get-NetFirewallAddressFilter { foreach ($r in @($input)) { [pscustomobject]@{ RemoteAddress = $r.RemoteAddress; LocalAddress = $r.LocalAddress } } }
+function Get-NetFirewallInterfaceFilter { foreach ($r in @($input)) { [pscustomobject]@{ InterfaceAlias = $r.InterfaceAlias } } }
+function Get-NetFirewallPortFilter { foreach ($r in @($input)) { [pscustomobject]@{ Protocol = $r.Protocol } } }
+function Get-NetFirewallInterfaceTypeFilter { foreach ($r in @($input)) { [pscustomobject]@{ InterfaceType = $r.InterfaceType } } }
+'@
+        $rule = { param([string]$Name, [hashtable]$Set = @{})
+            $r = [ordered]@{ Name = $Name; DisplayName = $Name; Program = 'C:\ProgramData\Test App\share.exe'; Enabled = 'True'; Direction = 'Outbound'; Action = 'Block'
+                Profile = 'Any'; RemoteAddress = 'Any'; LocalAddress = 'Any'; InterfaceAlias = 'Any'; Protocol = 'Any'; InterfaceType = 'Any' }
+            foreach ($k in $Set.Keys) { $r[$k] = $Set[$k] }
+            [pscustomobject]$r
+        }
+        $precheck = [scriptblock]::Create("param(`$rules, `$failRead, `$failList)`n`$script:failRead = `$failRead; `$script:failList = `$failList`n" + $firewall + "`n" + (& $guestFn 'Get-AllBlockRules') + "`n" + (& $guestFn 'Get-SharingPrecheck') + "`nGet-SharingPrecheck 'C:\ProgramData\Test App\share.exe'")
+        It 'finds before the run the VM''s own rule that blocks the sharing program from everything' {
+            $c = & $precheck @((& $rule 'Own block'), (& $rule 'Something else' @{ Program = 'C:\Other\other.exe' }))
+            "$($c.ok) $($c.rules -join ',') $(@($c.leftovers).Count) $($c.error)".Trim() | Should Be 'True Own block 0'
+            $c = & $precheck @((& $rule 'Own block' @{ Program = '%ProgramData%\Test App\share.exe' }))
+            $c.ok | Should Be $true
+        }
+        It 'does not take an installer test''s own rule, or a narrowed, turned off or other rule, for the VM''s own' {
+            $guard = & $rule 'LifecycleGuard-Out' @{ RemoteAddress = @('0.0.0.0-198.51.100.9', '198.51.100.11-255.255.255.255') }
+            $narrow = @(
+                (& $rule 'LifecycleGuard-Out'),
+                (& $rule 'Off' @{ Enabled = 'False' }), (& $rule 'In' @{ Direction = 'Inbound' }), (& $rule 'Allow' @{ Action = 'Allow' }),
+                (& $rule 'One address' @{ RemoteAddress = @('203.0.113.7') }), (& $rule 'Local' @{ LocalAddress = @('10.0.0.2') }),
+                (& $rule 'One adapter' @{ InterfaceAlias = @('Ethernet') }), (& $rule 'TCP only' @{ Protocol = 'TCP' }),
+                (& $rule 'Wired only' @{ InterfaceType = 'Wired' }), (& $rule 'Private only' @{ Profile = 'Private' }),
+                (& $rule 'Other program' @{ Program = 'C:\ProgramData\Test App\share2.exe' }))
+            foreach ($r in @($guard) + $narrow) {
+                $c = & $precheck @($r)
+                "$($r.Name) $($c.ok) $(@($c.rules).Count)" | Should Be "$($r.Name) False 0"
+            }
+        }
+        It 'refuses a VM with an earlier installer test''s rules left in it, even beside its own' {
+            $c = & $precheck @((& $rule 'Own block'), (& $rule 'LifecycleGuard-In' @{ Direction = 'Inbound'; Program = 'C:\Other\other.exe' }))
+            "$($c.ok) $($c.leftovers -join ',')" | Should Be 'False LifecycleGuard-In'
+        }
+        It 'refuses a VM whose firewall rules could not be read' {
+            $c = & $precheck @((& $rule 'Own block')) $true $false
+            "$($c.ok) $($c.error)" | Should Be 'False Access is denied'
+            $c = & $precheck @((& $rule 'Own block')) $false $true
+            "$($c.ok) $($c.error)" | Should Be 'False Access is denied'
+        }
+        It 'still sets sharing up only behind the same rule as before, and writes what it found before the run for the judge' {
+            $g = Get-Content -LiteralPath $guest -Raw -Encoding UTF8
+            $g | Should Match "try \{ \`$found = @\(@\(Get-AllBlockRules \`$block\) \| ForEach-Object \{ \[string\]\`$_\.DisplayName \}\) \} catch \{ \`$err = \`$_\.Exception\.Message \}"
+            $g | Should Match "Save-Json 'sharing-precheck\.json' \(\[pscustomobject\]@\{ computer = \`$env:COMPUTERNAME; time = \(Get-Date\)\.ToString\('o'\); program = \`$c\.program; ok = \`$c\.ok; rules = \`$c\.rules; leftovers = \`$c\.leftovers; error = \`$c\.error \}\)"
+            # a guard rule that is not narrowed still counts for setting up (it blocks everything), as it did
+            $sb = [scriptblock]::Create("param(`$rules)`n" + $firewall + "`n" + (& $guestFn 'Get-AllBlockRules') + "`n@(Get-AllBlockRules 'C:\ProgramData\Test App\share.exe' | ForEach-Object { `$_.Name }) -join ','")
+            (& $sb @((& $rule 'LifecycleGuard-Out'), (& $rule 'Own block'), (& $rule 'Off' @{ Enabled = 'False' }))) | Should Be 'LifecycleGuard-Out,Own block'
+        }
+        $runnerAst = [Management.Automation.Language.Parser]::ParseFile($runner, [ref]$tokens, [ref]$errs)
+        It 'checks every VM before any step and stops the run, with every VM let go, when one is refused' {
+            $r = Get-Content -LiteralPath $runner -Raw -Encoding UTF8
+            $r | Should Match "Invoke-Guest \`$machine \`$drive 'sys' 'sharing-precheck' 'sharing-precheck' '' 120\)"
+            $r | Should Match "\`$why = Get-LifecycleSharingPrecheckProblem \(Read-GuestJson \`$drive 'sharing-precheck\.json'\) \(\[string\]\`$name\)"
+            $r | Should Match "(?s)if \(\`$refused\.Count\) \{\s+foreach \(\`$vm in \`$ready\) \{ Close-Vm \`$vm \}.*?Stop-Run \("
+            # the steps come only after the check of every VM
+            $r.IndexOf('if ($refused.Count)') | Should BeLessThan $r.IndexOf('foreach ($st in $plan)')
+            $r.IndexOf("'sharing-precheck' 'sharing-precheck'") | Should BeLessThan $r.IndexOf('if ($refused.Count)')
+        }
+        It 'puts a VM back to a checkpoint only when the list names one' {
+            $calls = @($runnerAst.FindAll({ param($n) $n -is [Management.Automation.Language.CommandAst] -and $n.GetCommandName() -in @('Restore-VMCheckpoint', 'Restore-VMSnapshot', 'Stop-VM', 'Start-VM') }, $true))
+            $calls.Count | Should Be 3
+            foreach ($c in $calls) {
+                $p = $c.Parent; while ($p -and -not ($p -is [Management.Automation.Language.FunctionDefinitionAst])) { $p = $p.Parent }
+                "$($c.GetCommandName()) in $($p.Name)" | Should Match ' in (Restore-TestCheckpoint|Connect-Drop)$'
+            }
+            # Start-VM only after a restore
+            ($runnerAst.Find({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Connect-Drop' }, $true).Extent.Text) | Should Match "if \(\`$Restored -and \[string\]\(Get-VM"
+            $uses = @($runnerAst.FindAll({ param($n) $n -is [Management.Automation.Language.CommandAst] -and $n.GetCommandName() -eq 'Restore-TestCheckpoint' }, $true))
+            $uses.Count | Should Be 3
+            foreach ($u in $uses) {
+                $p = $u.Parent; $guarded = $false
+                while ($p) { if ($p -is [Management.Automation.Language.IfStatementAst] -and ($p.Clauses | Where-Object { $_.Item1.Extent.Text -match '^(Test-HasCheckpoint \$machine|\$restored)$' })) { $guarded = $true; break }; $p = $p.Parent }
+                "$($u.Extent.StartLineNumber) $guarded" | Should Be "$($u.Extent.StartLineNumber) True"
+            }
+            $sb = [scriptblock]::Create("param(`$m)`n" + ($runnerAst.Find({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Test-HasCheckpoint' }, $true).Extent.Text) + "`nTest-HasCheckpoint `$m")
+            (& $sb ([pscustomobject]@{ name = 'VM11' })) | Should Be $false
+            (& $sb ([pscustomobject]@{ name = 'VM11'; checkpoint = $null })) | Should Be $false
+            (& $sb ([pscustomobject]@{ name = 'VM11'; checkpoint = 'clean' })) | Should Be $true
+        }
         $sharing = Join-Path (Split-Path -Parent $module) 'lifecycle\Lifecycle-Sharing.ps1'
         $shareAst = [Management.Automation.Language.Parser]::ParseFile($sharing, [ref]$tokens, [ref]$errs)
         It 'parses the sharing proof script' {
@@ -1124,6 +1249,38 @@ $made
             $r = & $run $example
             $r.Code | Should Be 2
             $r.Out | Should Match 'VM1[01] is not a test VM in .*test-vms\.example\.json'
+        }
+        $listOf = { param([string]$File, [hashtable]$Extra)
+            $vms = foreach ($n in 'VM11', 'VM10') {
+                $v = [ordered]@{ name = $n; windows = $n.Substring(2); address = '192.0.2.1'; user = "$n\Tester"; credentialFile = (Join-Path $base 'no-such-credential.clixml') }
+                if ($n -eq 'VM11') { foreach ($k in $Extra.Keys) { $v[$k] = $Extra[$k] } }
+                $v
+            }
+            $path = Join-Path $base $File
+            [IO.File]::WriteAllText($path, ([ordered]@{ vms = @($vms) } | ConvertTo-Json -Depth 4))
+            $path
+        }
+        $evidenceMade = { @(Get-ChildItem -LiteralPath (Join-Path $repo 'docs\audit\reports') -Directory -ErrorAction SilentlyContinue).Count }
+        It 'may name a checkpoint for a VM, only with its name in Hyper-V, before anything is done' {
+            $r = & $run (& $listOf 'cp-novm.json' @{ checkpoint = 'clean' })
+            $r.Code | Should Be 2
+            $r.Out | Should Match "VM11 has no vmName in .*cp-novm\.json, needed to put it back to its checkpoint 'clean'"
+            $r = & $run (& $listOf 'cp-empty.json' @{ checkpoint = ' '; vmName = 'sgc-no-such-test-vm' })
+            $r.Code | Should Be 2
+            $r.Out | Should Match 'VM11 names an empty checkpoint in .*cp-empty\.json'
+            (& $evidenceMade) | Should Be 0
+        }
+        It 'does not start when Hyper-V gives no such checkpoint' {
+            $r = & $run (& $listOf 'cp-missing.json' @{ checkpoint = 'clean'; vmName = 'sgc-no-such-test-vm' })
+            $r.Code | Should Be 2
+            $r.Out | Should Match 'Hyper-V cannot list the checkpoints of sgc-no-such-test-vm for VM11|sgc-no-such-test-vm has no checkpoint named ''clean'''
+            (& $evidenceMade) | Should Be 0
+        }
+        It 'goes on as before for a list that names no checkpoint' {
+            $r = & $run (& $listOf 'cp-none.json' @{})
+            $r.Out | Should Not Match 'checkpoint'
+            $r.Out | Should Match 'VM11 could not be reached'
+            $r.Code | Should Be 1
         }
     }
 

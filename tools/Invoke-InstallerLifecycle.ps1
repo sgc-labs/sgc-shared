@@ -55,6 +55,14 @@ never written or changed by hand. A failed step makes the record FAIL; the recor
 One run at a time in a VM: a run makes <drop>\lifecycle.lock and refuses a VM that has one (a run that was killed leaves it,
 to be removed by hand once no run is going).
 
+With sharing, every VM is checked as SYSTEM before any step: its own firewall rule must block lifecycle.json sharing.block
+from the internet, and no LifecycleGuard-* rule may be left from an earlier run. One VM that fails it stops the run before any
+step in any VM (exit code 2, no record).
+
+A VM whose entry in the list names a Hyper-V checkpoint (checkpoint, with vmName) is turned off and put back to it before the
+run (not while another run holds its lock) and again after it, which throws away everything done in it since. Hyper-V
+Administrators may do this without elevation; the run does not start when the checkpoint is not there exactly once.
+
 In each VM it keeps UAC's two settings and the VM's reboot task as found, lets UAC elevate without a prompt for the run (the
 window steps are driven by UI Automation, which cannot reach a prompt on the secure desktop), and puts both back at the end. It
 leaves the app removed. The VMs are listed in $HOME\.sgc-labs\test-vms.json, a file of this PC that is not committed
@@ -146,6 +154,18 @@ if ($config.PSObject.Properties.Name -contains 'sharing' -and $null -ne $config.
         try { Import-Module Hyper-V; [void](Get-VM -Name ([string]$m.vmName)) } catch { Stop-Run "Hyper-V gives no VM $($m.vmName) for $n, needed for the sharing proof (Hyper-V Administrators): $($_.Exception.Message)" }
     }
 }
+# A VM whose entry names a checkpoint is put back to it before the run and again after it, which throws away everything done in
+# the VM since: so only when the list says so, and only to a checkpoint that is there.
+foreach ($n in $toRun) {
+    $m = @($table | Where-Object { $_.name -eq $n })[0]
+    if ($m.PSObject.Properties.Name -notcontains 'checkpoint' -or $null -eq $m.checkpoint) { continue }
+    $cp = [string]$m.checkpoint
+    if (-not $cp.Trim()) { Stop-Run "$n names an empty checkpoint in ${VmList}: name one, or leave checkpoint out." }
+    if ($m.PSObject.Properties.Name -notcontains 'vmName' -or -not [string]$m.vmName) { Stop-Run "$n has no vmName in $VmList, needed to put it back to its checkpoint '$cp'." }
+    $found = @()
+    try { Import-Module Hyper-V; $found = @(Get-VMCheckpoint -VMName ([string]$m.vmName) -ErrorAction Stop | Where-Object { [string]$_.Name -eq $cp }) } catch { Stop-Run "Hyper-V cannot list the checkpoints of $($m.vmName) for $n (Hyper-V Administrators): $($_.Exception.Message)" }
+    if ($found.Count -ne 1) { Stop-Run "$($m.vmName) has $(if ($found.Count) { "$($found.Count) checkpoints" } else { 'no checkpoint' }) named '$cp' (the checkpoint $VmList names for $n): it must have exactly one." }
+}
 
 if (-not $ReportsDir) {
     $common = @(& git -C $root rev-parse --path-format=absolute --git-common-dir 2>$null)
@@ -162,7 +182,10 @@ $runInfo = [ordered]@{
     tool = 'Invoke-InstallerLifecycle'; commit = $commitId; config = $committed.Text; expectedVersion = $committed.Version
     installer = [ordered]@{ name = [IO.Path]::GetFileName($installerPath); sha256 = $installerSha }
     previous = $(if ($prev) { [ordered]@{ name = $prev.name; sha256 = $prev.sha256 } } else { $null })
-    vms = @($toRun | ForEach-Object { [ordered]@{ name = $_ } })
+    vms = @($toRun | ForEach-Object {
+            $n = $_; $m = @($table | Where-Object { $_.name -eq $n })[0]
+            if ($m.PSObject.Properties.Name -contains 'checkpoint' -and $null -ne $m.checkpoint) { [ordered]@{ name = $n; checkpoint = [string]$m.checkpoint } } else { [ordered]@{ name = $n } }
+        })
     started = (Get-Date).ToString('o'); finished = ''
 }
 Say "Testing $([IO.Path]::GetFileName($installerPath)) (SHA-256 $installerSha) for $($config.displayName) $($committed.Version) at $($commitId.Substring(0, 9)) in $($toRun -join ', ')."
@@ -275,9 +298,57 @@ function Invoke-SharingProof($Machine, [string]$Drive, $Step) {
     }
 }
 
+# --- putting a VM back to its checkpoint ------------------------------------------------------------------------------------
+# Restore-VMCheckpoint throws away everything since the checkpoint, and it cannot be undone. The VM is turned off first (what it held
+# is thrown away anyway). Once a production checkpoint (Hyper-V's default) is applied the VM is off, and after a standard one it may
+# be saved: either way it is started, and the run waits for its drop share. Hyper-V Administrators may do all of it.
+function Restore-TestCheckpoint($Machine, [string]$When) {
+    $vmName = [string]$Machine.vmName; $cp = [string]$Machine.checkpoint
+    Say "  $When, putting $($Machine.name) back to its checkpoint '$cp' (everything in it since that checkpoint is thrown away)"
+    if ([string](Get-VM -Name $vmName -ErrorAction Stop).State -ne 'Off') { Stop-VM -Name $vmName -TurnOff -Force -ErrorAction Stop }
+    Restore-VMCheckpoint -VMName $vmName -Name $cp -Confirm:$false -ErrorAction Stop
+}
+function Test-HasCheckpoint($Machine) { return ($Machine.PSObject.Properties.Name -contains 'checkpoint' -and $null -ne $Machine.checkpoint) }
+
+# The VM's drop share as a drive; after a restore the VM is started and given up to ten minutes to offer it.
+function Connect-Drop($Machine, [string]$Drive, $Credential, [bool]$Restored) {
+    if ($Restored -and [string](Get-VM -Name ([string]$Machine.vmName)).State -ne 'Running') { Start-VM -Name ([string]$Machine.vmName) -ErrorAction Stop }
+    $until = (Get-Date).AddSeconds($(if ($Restored) { 600 } else { 0 }))
+    while ($true) {
+        try { New-PSDrive -Name $Drive -PSProvider FileSystem -Root "\\$($Machine.address)\drop" -Credential $Credential -ErrorAction Stop | Out-Null; return }
+        catch { if ((Get-Date) -ge $until) { throw } }
+        Start-Sleep -Seconds 10
+    }
+}
+
+# A VM set up for the run, then let go however the run went: sharing off and no way to the internet left, put back as found, its
+# evidence copied, its lock removed (only the one this run made), and back to its checkpoint when it names one.
+function Close-Vm($Vm) {
+    $name = $Vm.name; $machine = $Vm.machine; $drive = $Vm.drive
+    $script:VmEvidence = $Vm.evidence
+    if ($Vm.online) {
+        try { [void](Invoke-Sharing $machine $drive 'sys' 'sharing-off' 'sharing-off-end' 600) } catch { $script:runError += "$name may not have turned sharing off: $($_.Exception.Message)"; Say "  $($script:runError[-1])" }
+        try { Remove-InternetAdapter $machine } catch { $script:runError += "$name still has the network adapter '$adapterName' on the internet: remove it in Hyper-V ($($_.Exception.Message))"; Say "  $($script:runError[-1])" }
+    }
+    try { [void](Invoke-Guest $machine $drive 'sys' 'restore' 'restore' '' 120) } catch { $script:runError += "$name was not put back as found: $($_.Exception.Message)"; Say "  $($script:runError[-1])" }
+    if (Test-Path -LiteralPath "$($Vm.vmRun)\out") { Copy-Item -Path "$($Vm.vmRun)\out\*" -Destination $Vm.evidence -Recurse -Force }
+    Remove-Item -LiteralPath $Vm.vmRun -Recurse -Force -ErrorAction SilentlyContinue
+    $mine = try { ([IO.File]::ReadAllText($Vm.lock)).StartsWith("$runId ") } catch { $false }
+    if ($mine) { Remove-Item -LiteralPath $Vm.lock -Force -ErrorAction SilentlyContinue }
+    Remove-PSDrive -Name $drive -Force -ErrorAction SilentlyContinue
+    if (Test-HasCheckpoint $machine) {
+        try { Restore-TestCheckpoint $machine 'After the run' } catch { $script:runError += "$name was not put back to its checkpoint '$($machine.checkpoint)': $($_.Exception.Message)"; Say "  $($script:runError[-1])" }
+    }
+}
+
 # --- each VM -------------------------------------------------------------------------------------------------------------------
+# First every VM is reached, locked, prepared and (with sharing) checked; a VM found without its own rule that blocks the sharing
+# program, or with an earlier test's rules left in it, stops the whole run before any step, rather than half an hour in. Then the
+# steps run, one VM after the other.
 $sharing = [bool]($config.PSObject.Properties.Name -contains 'sharing' -and $null -ne $config.sharing)
-$runError = @()
+$script:runError = @()
+$ready = New-Object System.Collections.Generic.List[object]
+$refused = @()
 $i = 0
 foreach ($name in $toRun) {
     $i++
@@ -285,12 +356,28 @@ foreach ($name in $toRun) {
     $script:VmEvidence = Join-Path $evidence $name
     New-Item -ItemType Directory -Force -Path $script:VmEvidence | Out-Null
     $drive = "SGCL$i"
+    $restored = $false
     Say "$name ($($machine.address)), Windows $($machine.windows)"
     try {
         $saved = Import-Clixml -LiteralPath ([Environment]::ExpandEnvironmentVariables([string]$machine.credentialFile))
         $cred = New-Object Management.Automation.PSCredential ([string]$machine.user), $saved.Password
-        New-PSDrive -Name $drive -PSProvider FileSystem -Root "\\$($machine.address)\drop" -Credential $cred | Out-Null
-    } catch { $runError += "$name could not be reached: $($_.Exception.Message)"; Say "  $($runError[-1])"; continue }
+        if (Test-HasCheckpoint $machine) {
+            # never under another run: a VM that is running is restored only when its drop share has no lock
+            if ([string](Get-VM -Name ([string]$machine.vmName)).State -eq 'Running') {
+                $held = $false
+                try { Connect-Drop $machine $drive $cred $false; $held = Test-Path -LiteralPath "${drive}:\lifecycle.lock" } catch { }
+                Remove-PSDrive -Name $drive -Force -ErrorAction SilentlyContinue
+                if ($held) { throw [InvalidOperationException]::new('it is in use by another run (its drop share has lifecycle.lock): it was not put back to its checkpoint') }
+            }
+            Restore-TestCheckpoint $machine 'Before the run'
+            $restored = $true
+        }
+        Connect-Drop $machine $drive $cred $restored
+    } catch {
+        $script:runError += "$name could not be reached: $($_.Exception.Message)"; Say "  $($script:runError[-1])"
+        if ($restored) { try { Restore-TestCheckpoint $machine 'After the run' } catch { $script:runError += "$name was not put back to its checkpoint '$($machine.checkpoint)': $($_.Exception.Message)"; Say "  $($script:runError[-1])" } }
+        continue
+    }
     # one run at a time in a VM: the lock is made only if there is none, and removed only by the run that made it
     $lock = (Get-PSDrive $drive).Root + '\lifecycle.lock'
     try {
@@ -298,13 +385,13 @@ foreach ($name in $toRun) {
         try { $b = $utf8.GetBytes("$runId $((Get-Date).ToString('o'))`n"); $fs.Write($b, 0, $b.Length) } finally { $fs.Dispose() }
     } catch {
         $age = try { '{0:0} min old' -f ((Get-Date) - (Get-Item -LiteralPath $lock).LastWriteTime).TotalMinutes } catch { 'of unknown age' }
-        $runError += "$name is in use by another run (its lock $lock is $age; remove it only when no run is going)"
-        Say "  $($runError[-1])"
+        $script:runError += "$name is in use by another run (its lock $lock is $age; remove it only when no run is going)"
+        Say "  $($script:runError[-1])"
         Remove-PSDrive -Name $drive -Force -ErrorAction SilentlyContinue
         continue
     }
-    $vmRun = "${drive}:\lifecycle\$runId"
-    $online = $false   # the VM has (or may have) the second adapter
+    $vm = [pscustomobject]@{ name = $name; machine = $machine; drive = $drive; lock = $lock; vmRun = "${drive}:\lifecycle\$runId"; evidence = $script:VmEvidence; online = $false }
+    $vmRun = $vm.vmRun
     try {
         foreach ($d in @('sys', 'user', 'out')) { if (-not (Test-Path -LiteralPath "${drive}:\$d")) { throw "its drop share has no $d folder (is the guest agent set up?)" } }
         New-Item -ItemType Directory -Force -Path "$vmRun\out\shots" | Out-Null
@@ -319,11 +406,37 @@ foreach ($name in $toRun) {
         Copy-Item -LiteralPath $installerPath -Destination "$vmRun\$($runInfo.installer.name)"
         if ($prev) { Copy-Item -LiteralPath $prev.path -Destination "$vmRun\$($prev.name)" }
 
-        [void](Invoke-Guest $machine $drive 'sys' 'prepare' 'prepare' '' 120)
+        # (a VM just started from its checkpoint may take a while to run its agent)
+        [void](Invoke-Guest $machine $drive 'sys' 'prepare' 'prepare' '' $(if ($restored) { 480 } else { 120 }))
         if (-not (Test-Path -LiteralPath "$vmRun\out\prepare.json")) { throw 'it could not be prepared' }
         # A VM with no reboot task (none listed, or none in the VM) has nothing to pause: that is fine and says nothing. A task that is
         # there and cannot be paused fails the job in the guest.
         [void](Get-Content -LiteralPath "$vmRun\out\prepare.json" -Raw -Encoding UTF8 | ConvertFrom-Json)
+        if ($sharing) {
+            # the same reading the record is judged by (SgcLifecycle.psm1)
+            [void](Invoke-Guest $machine $drive 'sys' 'sharing-precheck' 'sharing-precheck' '' 120)
+            $why = Get-LifecycleSharingPrecheckProblem (Read-GuestJson $drive 'sharing-precheck.json') ([string]$name)
+            if ($why) { $refused += "${name}: $why"; Say "  $($refused[-1])" }
+        }
+        $ready.Add($vm)
+    } catch {
+        $script:runError += "$name stopped: $($_.Exception.Message)"
+        Say "  $($script:runError[-1])"
+        Close-Vm $vm
+    }
+}
+
+if ($refused.Count) {
+    foreach ($vm in $ready) { Close-Vm $vm }
+    foreach ($e in $script:runError) { Say "  $e" }
+    Stop-Run ("No step was run. " + ($refused -join ' ') + " (Evidence: $evidence.)")
+}
+
+foreach ($vm in $ready) {
+    $name = $vm.name; $machine = $vm.machine; $drive = $vm.drive; $vmRun = $vm.vmRun
+    $script:VmEvidence = $vm.evidence
+    Say "$name, the steps"
+    try {
         $otherSession = Test-LifecycleOtherSession $config
         $phase = ''
         foreach ($st in $plan) {
@@ -340,7 +453,7 @@ foreach ($name in $toRun) {
             if ($st.Action -eq 'set-up-sharing') { [void](Invoke-Guest $machine $drive 'sys' 'sharing-guard' $st.Id '' 120) }
             if ($st.Action -eq 'prove-network') {
                 $mac = ''
-                $online = $true
+                $vm.online = $true
                 try { $mac = Add-InternetAdapter $machine } catch { Say "    the VM could not be given the internet: $($_.Exception.Message)" }
                 [void](Invoke-Sharing $machine $drive 'sys' 'prove-network' $st.Id 900 $mac)
                 # without a proof sharing is never let out, so the VM has no more use for the internet (sharing is still turned off at the end)
@@ -349,7 +462,7 @@ foreach ($name in $toRun) {
             } elseif ($st.Action -eq 'prove-sharing') {
                 Invoke-SharingProof $machine $drive $st
                 Remove-InternetAdapter $machine
-                $online = $false
+                $vm.online = $false
             } elseif ($st.Action -ne 'state') { [void](Invoke-Guest $machine $drive $kind $st.Action $st.Id $st.Rules $limit $st.OpenedBy) }
             # the second copy, in session 0, opened with the first and left running for the job after it
             if ($st.Action -eq 'open-app' -and $otherSession) { [void](Invoke-Guest $machine $drive 'sys' 'open-other' $st.Id '' $quietSeconds) }
@@ -358,30 +471,20 @@ foreach ($name in $toRun) {
         }
         Reset-Vm $machine $drive 'reset-end'
     } catch {
-        $runError += "$name stopped: $($_.Exception.Message)"
-        Say "  $($runError[-1])"
+        $script:runError += "$name stopped: $($_.Exception.Message)"
+        Say "  $($script:runError[-1])"
     } finally {
-        # a run that stopped part way: sharing off in the VM, and in any case no way to the internet left
-        if ($online) {
-            try { [void](Invoke-Sharing $machine $drive 'sys' 'sharing-off' 'sharing-off-end' 600) } catch { $runError += "$name may not have turned sharing off: $($_.Exception.Message)"; Say "  $($runError[-1])" }
-            try { Remove-InternetAdapter $machine } catch { $runError += "$name still has the network adapter '$adapterName' on the internet: remove it in Hyper-V ($($_.Exception.Message))"; Say "  $($runError[-1])" }
-        }
-        try { [void](Invoke-Guest $machine $drive 'sys' 'restore' 'restore' '' 120) } catch { $runError += "$name was not put back as found: $($_.Exception.Message)"; Say "  $($runError[-1])" }
-        if (Test-Path -LiteralPath "$vmRun\out") { Copy-Item -Path "$vmRun\out\*" -Destination $script:VmEvidence -Recurse -Force }
-        Remove-Item -LiteralPath $vmRun -Recurse -Force -ErrorAction SilentlyContinue
-        $mine = try { ([IO.File]::ReadAllText($lock)).StartsWith("$runId ") } catch { $false }
-        if ($mine) { Remove-Item -LiteralPath $lock -Force -ErrorAction SilentlyContinue }
-        Remove-PSDrive -Name $drive -Force -ErrorAction SilentlyContinue
+        Close-Vm $vm
     }
 }
 
 $runInfo.finished = (Get-Date).ToString('o')
-$runInfo.problems = @($runError)
+$runInfo.problems = @($script:runError)
 [IO.File]::WriteAllText((Join-Path $evidence 'run.json'), (($runInfo | ConvertTo-Json -Depth 6) + "`n"), $utf8)
 $recordPath = New-LifecycleRecord $evidence
 $record = Get-Content -LiteralPath $recordPath -Raw | ConvertFrom-Json
 Say "Record: $recordPath"
 Say "Verdict: $($record.verdict) (install $($record.install), repair $($record.repair), upgrade $($record.upgrade), uninstall $($record.uninstall)); Windows $(@($record.windows) -join ', ')"
 foreach ($s in @($record.steps | Where-Object { $_.result -ne 'pass' })) { Say "  FAIL $($s.vm) $($s.step): $($s.why)" }
-foreach ($e in $runError) { Say "  $e" }
+foreach ($e in $script:runError) { Say "  $e" }
 if ($record.verdict -eq 'PASS') { exit 0 } else { exit 1 }

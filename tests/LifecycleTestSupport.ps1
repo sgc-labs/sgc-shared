@@ -104,12 +104,16 @@ function New-LifecycleTestTries {
 # delete at the next restart), 'pendingtemp' (only a setup engine's temporary file is), 'norenames' (the renames were not read);
 # with window.updateOpen, 'notopened' (the Open button started no copy), 'oldversion' (it started another version), 'oldprogram'
 # (it started the previous release's program).
+# -Precheck, with sharing, the check of each VM before the run (sharing-precheck.json): 'ok', 'none' (no file), 'guardonly' (only
+# the installer test's own rules block the sharing program), 'noown' (no rule blocks it), 'leftover' (a LifecycleGuard rule is
+# left from an earlier run), 'error' (the rules could not be read), 'nolookleft' (no list of rules left by an earlier run),
+# 'otherpc' (made on another computer), 'notok' (the VM said it did not pass).
 # Returns the record's path.
 function New-LifecycleTestEvidence {
     param(
         [string]$ReportsDir, [string]$Root, [string]$Commit, [string]$InstallerPath,
         [hashtable]$Break = @{}, [string]$Stamp = '20260101-000000', [string]$Finished = '2026-01-01T00:30:00.0000000+00:00',
-        [string[]]$OnlyVms = @()
+        [string[]]$OnlyVms = @(), [string]$Precheck = 'ok'
     )
     $committed = Get-LifecycleCommittedConfig $Root $Commit
     if ($committed -is [string]) { throw $committed }
@@ -133,6 +137,18 @@ function New-LifecycleTestEvidence {
         $vd = Join-Path $dir $vm
         New-Item -ItemType Directory -Force -Path $vd | Out-Null
         & $save (Join-Path $vd 'prepare.json') ([ordered]@{ computer = $vm; windows = $(if ($i % 2) { '11' } else { '10' }); build = 22631; netFrameworkRelease = 533320 })
+        if ($config.PSObject.Properties.Name -contains 'sharing' -and $null -ne $config.sharing -and $Precheck -ne 'none') {
+            $pc = [ordered]@{ computer = $(if ($Precheck -eq 'otherpc') { 'ELSEWHERE' } else { $vm }); time = '2026-01-01T00:00:30.0000000+00:00'; program = [string]$config.sharing.block
+                ok = ($Precheck -eq 'ok'); rules = @('BLOCK test sharing'); leftovers = @(); error = '' }
+            switch ($Precheck) {
+                'guardonly' { $pc.rules = @('LifecycleGuard-Out') }
+                'noown' { $pc.rules = @() }
+                'leftover' { $pc.leftovers = @('LifecycleGuard-In') }
+                'error' { $pc.error = 'Access is denied' }
+                'nolookleft' { $pc.Remove('leftovers') }
+            }
+            & $save (Join-Path $vd 'sharing-precheck.json') $pc
+        }
         foreach ($st in (Get-LifecyclePlan $config)) {
             $how = [string]$Break[$st.Id]
             if ($how -eq 'missing') { continue }
