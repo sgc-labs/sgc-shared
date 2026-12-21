@@ -8,6 +8,7 @@ using Sgc.TestSupport;
 namespace Sgc.Shell.Tests;
 
 /// <summary>A window's one action button wears the main look, unless the action removes something: then it is the quiet-danger one (<c>DESIGN_SYSTEM.md</c> section 5).</summary>
+[Trait("Tier", "Window")]
 public sealed class ActionButtonTests
 {
     private static Border Host(BrandMode mode, Button button)

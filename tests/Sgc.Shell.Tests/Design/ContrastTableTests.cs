@@ -16,6 +16,7 @@ namespace Sgc.Shell.Tests.Design;
 /// themes: 4.5 to 1 for text and 3 to 1 for shapes and focus (WCAG 2.2, 1.4.3 and 1.4.11). The whole table is printed to the test output and
 /// written to <c>contrast-table.md</c> in the test output folder, so a reviewer sees every ratio, not only the failures.
 /// </summary>
+[Trait("Tier", "Window")]
 public sealed partial class ContrastTableTests(ITestOutputHelper output)
 {
     /// <summary>

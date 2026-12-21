@@ -17,6 +17,7 @@ namespace Sgc.Shell.Tests.Design;
 /// spoken name, and the shield is drawn in every set at every scale and at 225% text.
 /// </summary>
 [Trait("Screen", "Size")]
+[Trait("Tier", "Window")]
 public sealed class ShieldButtonTests
 {
     private static readonly BrandMode[] Modes = [BrandMode.Light, BrandMode.Dark, BrandMode.HighContrast];

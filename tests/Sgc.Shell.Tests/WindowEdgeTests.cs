@@ -11,6 +11,7 @@ namespace Sgc.Shell.Tests;
 /// The pictures of a window's client area show the edge Windows draws round it, as the high contrast ones must (sgc-labs/sgc-shared#178): the setup window's black page
 /// on a black picture had no edge at all.
 /// </summary>
+[Trait("Tier", "Window")]
 public sealed class WindowEdgeTests
 {
     [Theory]

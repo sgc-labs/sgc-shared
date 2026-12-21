@@ -15,6 +15,7 @@ namespace Sgc.Shell.Tests.Design;
 /// Narrow, every value goes under its name at the start; wide, each sits at the end of its line.
 /// </summary>
 [Trait("Screen", "Size")]
+[Trait("Tier", "Window")]
 public sealed class RowListPictureTests
 {
     private static readonly BrandMode[] Modes = [BrandMode.Light, BrandMode.Dark, BrandMode.HighContrast];

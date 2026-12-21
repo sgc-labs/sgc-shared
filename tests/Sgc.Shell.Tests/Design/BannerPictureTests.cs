@@ -15,6 +15,7 @@ namespace Sgc.Shell.Tests.Design;
 /// The About banner at the largest text (225%), drawn in a real window as wide as an About window in every set at 100% and 150%. The mark
 /// stops growing at one and a half times its token, so the banner leaves the words below it room on a 720-high screen.
 /// </summary>
+[Trait("Tier", "Window")]
 public sealed class BannerPictureTests
 {
     private static readonly BrandMode[] Modes = [BrandMode.Light, BrandMode.Dark, BrandMode.HighContrast];
