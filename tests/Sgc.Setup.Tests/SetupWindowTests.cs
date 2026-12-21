@@ -345,12 +345,14 @@ public sealed class SetupWindowTests
     [InlineData(SetupJob.Remove, false, 1603)]
     [InlineData(SetupJob.Update, true, 1603)]   // stopped part way: its own page, with the error among its facts
     [InlineData(SetupJob.Install, false, SetupFlow.PermissionBlocked)]   // Windows did not give the permission
+    [InlineData(SetupJob.Update, true, SetupFlow.PolicyForbidden)]   // Windows Installer refused it by policy
+    [InlineData(SetupJob.Install, true, SetupFlow.InstallerBusy)]   // Windows Installer was busy with another installation
     public void AFailedJobsErrorIsQuieterThanItsLineAsAFinishedJobsFactsAre(SetupJob job, bool begun, int code) => Sta.Run(() =>
     {
         // the error number among the page's facts, as an app's pages have it (the sample keeps it behind Learn more)
         static IReadOnlyDictionary<SetupJob, SetupPage> WithError(IReadOnlyDictionary<SetupJob, SetupPage> pages) =>
             pages.ToDictionary(page => page.Key, page => page.Value with { Facts = ["Windows stopped it (error {code})."] });
-        SetupWords words = Words with { Failed = WithError(Words.Failed), FailedMidJob = WithError(Words.FailedMidJob), Blocked = WithError(Words.Blocked) };
+        SetupWords words = Words with { Failed = WithError(Words.Failed), FailedMidJob = WithError(Words.FailedMidJob), Blocked = WithError(Words.Blocked), Busy = WithError(Words.Busy) };
         SetupWindow failed = new(Facts);
         failed.Present(SetupScreens.For(SetupStep.Failed, job, SetupRefusal.None, words, code, begun: begun, programThere: true));
         Looks.ShowOutOfSight(failed);

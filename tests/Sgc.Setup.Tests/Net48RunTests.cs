@@ -84,7 +84,7 @@ public sealed class Net48RunTests
             (int code, string output, string errors) = await Run(TimeSpan.FromMinutes(4), "--out", folder);
             Assert.True(code == 0, $"the 4.8 run ended with {code}: {output}{errors}");
             Assert.StartsWith(".NET Framework 4.8", output, StringComparison.Ordinal);
-            int screens = (SampleSetup.Screens.Count + SampleSetup.BegunScreens.Count + SampleSetup.RemovalScreens.Count + 4 + 4) * 3;   // and each job Windows refused its permission, and each needing a restart, in each set
+            int screens = (SampleSetup.Screens.Count + SampleSetup.BegunScreens.Count + SampleSetup.RemovalScreens.Count + 4 + 4 + 5) * 3;   // and each job Windows refused its permission, each needing a restart, and five Windows Installer refused, in each set
             Assert.Contains($"drew {screens} screens", output, StringComparison.Ordinal);
             Assert.Contains("drew 9 more at 225% text or with Learn more open", output, StringComparison.Ordinal);   // in each set: Ready to install and to repair at 225% text, and Learn more open
             Assert.Contains("drew 9 where what a button opens was not opened", output, StringComparison.Ordinal);   // in each set: the app not opened, not opened yet, Settings not opened
@@ -103,6 +103,9 @@ public sealed class Net48RunTests
                     Assert.True(File.Exists(Path.Combine(folder, $"setup-failed-{job}-{set}-blocked-150.png")));
                     Assert.True(File.Exists(Path.Combine(folder, $"setup-done-{job}-{set}-restart-150.png")));
                 }
+                Assert.True(File.Exists(Path.Combine(folder, $"setup-failed-install-begun-{set}-busy-150.png")));
+                Assert.True(File.Exists(Path.Combine(folder, $"setup-failed-update-begun-open-{set}-busy-150.png")));
+                Assert.True(File.Exists(Path.Combine(folder, $"setup-failed-update-begun-open-{set}-policy-150.png")));
             }
         }
         finally

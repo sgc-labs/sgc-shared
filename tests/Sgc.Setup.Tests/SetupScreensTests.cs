@@ -27,6 +27,7 @@ public sealed class SetupScreensTests
         RemoveCancelled = Page("remove cancelled"),
         RemoveStoppedWithoutApp = "stopped without the app",
         Blocked = Jobs("blocked"),
+        Busy = Jobs("busy"),
         WindowFailed = Page("no window"),
         FrameworkNeeded = Page("no framework"),
         NewerInstalled = Page("newer"),
@@ -441,6 +442,109 @@ public sealed class SetupScreensTests
         string begun = job is SetupJob.Update or SetupJob.Repair ? $"failed mid {job}" : $"failed {job}";
         Assert.Equal(begun, SetupScreens.For(SetupStep.Failed, job, SetupRefusal.None, Words, 1260, begun: true).Page.Headline);
         Assert.Equal(job == SetupJob.Remove ? "remove cancelled" : "cancelled", SetupScreens.For(SetupStep.Cancelled, job, SetupRefusal.None, Words, 1260).Page.Headline);
+    }
+
+    /// <summary>
+    /// The table of codes in DESIGN_SYSTEM.md section 10: this PC's settings refused a job when Windows refused the administrator's permission before any package
+    /// ran (1260, every job) or Windows Installer refused it by policy (1625, all but a removal, begun or not). The Windows Installer service out of reach (1601),
+    /// a remote session's refusal (1640, 1645), patch and transform policy (1643, 1644, 1649) and any other failure are not, nor is 1719, a message number
+    /// that is no return code.
+    /// </summary>
+    [Fact]
+    public void OnlyThePolicyCodesInTheTableAreARefusal()
+    {
+        foreach (SetupJob job in AllJobs)
+        {
+            foreach (bool begun in NoYes)
+            {
+                Assert.Equal(!begun, SetupScreens.RefusedByPolicy(1260, job, begun));
+                Assert.Equal(job != SetupJob.Remove, SetupScreens.RefusedByPolicy(1625, job, begun));
+                foreach (int other in new[] { 0, 1601, 1603, 1618, 1640, 1643, 1644, 1645, 1649, 1719 })
+                {
+                    Assert.False(SetupScreens.RefusedByPolicy(other, job, begun));
+                }
+            }
+        }
+        Assert.Equal((1260, 1625, 1618), (SetupFlow.PermissionBlocked, SetupFlow.PolicyForbidden, SetupFlow.InstallerBusy));
+        Assert.Equal(1625, SetupFlow.ExitCodeFor(unchecked((int)0x80070659), false));   // the status Burn ends with when Windows Installer refuses the package by policy
+        Assert.Equal(1618, SetupFlow.ExitCodeFor(unchecked((int)0x80070652), false));   // and when another installation is running
+    }
+
+    /// <summary>
+    /// Windows Installer refusing an install, an update or a repair by policy (1625) shows the refusal page, with its code and only Close, not the failed page's
+    /// restart advice, whether or not the package had begun; a removal keeps its failed page, as the app's own removal steps ran before the setup.
+    /// </summary>
+    [Theory]
+    [InlineData(SetupJob.Install)]
+    [InlineData(SetupJob.Update)]
+    [InlineData(SetupJob.Repair)]
+    public void AJobWindowsInstallerRefusedByPolicyHasTheRefusalPage(SetupJob job)
+    {
+        foreach (bool begun in NoYes)
+        {
+            SetupScreen s = SetupScreens.For(SetupStep.Failed, job, SetupRefusal.None, Words, SetupFlow.PolicyForbidden, begun);
+            Assert.Equal($"blocked {job}", s.Page.Headline);
+            Assert.Equal(SummaryLevel.Problem, s.Level);
+            Assert.Equal([$"blocked {job} more, code 1625"], s.Page.LearnMore);
+            Assert.Equal((SetupButton.Close, SetupButton.None, SetupButton.None), (s.Primary, s.Secondary, s.Danger));
+            Assert.Equal(SetupScreens.NotFinishedStatus, s.Status);
+        }
+        SetupScreen removal = SetupScreens.For(SetupStep.Failed, SetupJob.Remove, SetupRefusal.None, Words, SetupFlow.PolicyForbidden, begun: true, programThere: true);
+        Assert.Equal(("failed Remove", SetupButton.Open), (removal.Page.Headline, removal.Primary));
+    }
+
+    /// <summary>
+    /// Windows Installer refuses as the package starts, after the setup closed the app's open copies: a refused or busy update's or repair's page then opens the
+    /// app again when its program is there, with the words of the FailedMidJob page's Open button, and Close beside it; an install has no app of its own to open.
+    /// </summary>
+    [Theory]
+    [InlineData(SetupJob.Update, SetupFlow.PolicyForbidden, "blocked")]
+    [InlineData(SetupJob.Repair, SetupFlow.PolicyForbidden, "blocked")]
+    [InlineData(SetupJob.Update, SetupFlow.InstallerBusy, "busy")]
+    [InlineData(SetupJob.Repair, SetupFlow.InstallerBusy, "busy")]
+    public void ARefusedUpdateOrRepairOpensTheAppTheSetupClosed(SetupJob job, int code, string page)
+    {
+        SetupScreen s = SetupScreens.For(SetupStep.Failed, job, SetupRefusal.None, Words, code, begun: true, programThere: true);
+        Assert.Equal(($"{page} {job}", $"failed mid {job} go"), (s.Page.Headline, s.Page.Primary));
+        Assert.Equal((SetupButton.Open, SetupButton.Close, SetupButton.None), (s.Primary, s.Secondary, s.Danger));
+        Assert.Equal($"failed mid {job} go", s.Label(s.Primary, Words));
+        SetupScreen install = SetupScreens.For(SetupStep.Failed, SetupJob.Install, SetupRefusal.None, Words, code, begun: true, programThere: true);
+        Assert.NotEqual(SetupButton.Open, install.Primary);
+    }
+
+    /// <summary>
+    /// Windows Installer busy with another installation (1618) is not a failure to restart for: an install, an update or a repair has its own page, waiting
+    /// rather than a problem, with its code, Try again and Close. A removal keeps its failed page.
+    /// </summary>
+    [Theory]
+    [InlineData(SetupJob.Install)]
+    [InlineData(SetupJob.Update)]
+    [InlineData(SetupJob.Repair)]
+    public void AJobWindowsInstallerWasTooBusyForHasItsOwnPage(SetupJob job)
+    {
+        foreach (bool begun in NoYes)
+        {
+            SetupScreen s = SetupScreens.For(SetupStep.Failed, job, SetupRefusal.None, Words, SetupFlow.InstallerBusy, begun);
+            Assert.Equal($"busy {job}", s.Page.Headline);
+            Assert.Equal(SummaryLevel.Paused, s.Level);
+            Assert.Equal([$"busy {job} more, code 1618"], s.Page.LearnMore);
+            Assert.Equal((SetupButton.TryAgain, SetupButton.Close, SetupButton.None), (s.Primary, s.Secondary, s.Danger));
+            Assert.Equal(SetupScreens.NotFinishedStatus, s.Status);
+        }
+        SetupScreen removal = SetupScreens.For(SetupStep.Failed, SetupJob.Remove, SetupRefusal.None, Words, SetupFlow.InstallerBusy, begun: true, programThere: false);
+        Assert.Equal(("failed Remove", SetupButton.Close), (removal.Page.Headline, removal.Primary));
+    }
+
+    /// <summary>Words missing the busy page of an install, an update or a repair are refused when the setup is built; a removal needs none.</summary>
+    [Fact]
+    public void ABusyPageMissingForAJobIsRefused()
+    {
+        Dictionary<SetupJob, SetupPage> pages = new(Words.Busy);
+        pages.Remove(SetupJob.Remove);
+        SetupScreens.CheckMidJobWords(Words with { Busy = pages });
+        pages.Remove(SetupJob.Update);
+        InvalidOperationException e = Assert.Throws<InvalidOperationException>(() => SetupScreens.CheckMidJobWords(Words with { Busy = pages }));
+        Assert.Equal("SetupWords.Busy has no page for Update.", e.Message);
     }
 
     /// <summary>Words missing a job's blocked page are refused when the setup is built, not after a failure, on the window's thread.</summary>

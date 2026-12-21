@@ -57,7 +57,14 @@ internal static class SampleSetup
         FailedMidJob = Jobs(j => Page($"Sample App was not {Past(j)}", "Sample App may have been closed.", more: ["Windows stopped with error {code}."], primary: "Open Sample App")),
         RemoveCancelled = Page("Sample App was not removed", "Open it to check what it still does.", primary: "Open Sample App"),
         RemoveStoppedWithoutApp = "It may have stopped working.",
-        Blocked = Jobs(j => Page($"Sample App was not {Past(j)}", "Nothing on this PC was changed.", more: ["Windows did not give the permission it needs (error {code}). Ask an administrator of this PC."])),
+        Blocked = Jobs(j => Page($"Sample App was not {Past(j)}", "Nothing on this PC was changed.", more: ["This PC's settings refused it (error {code}). Ask an administrator of this PC."])),
+        // Windows Installer was busy with another installation: no removal, which keeps its failed page
+        Busy = new Dictionary<SetupJob, SetupPage>
+        {
+            [SetupJob.Install] = Page("Sample App was not installed", "Windows is busy with another installation.", more: ["Let it finish, then try again (error {code})."]),
+            [SetupJob.Update] = Page("Sample App was not updated", "Windows is busy with another installation.", more: ["Let it finish, then try again (error {code})."]),
+            [SetupJob.Repair] = Page("Sample App was not repaired", "Windows is busy with another installation.", more: ["Let it finish, then try again (error {code})."]),
+        },
         WindowFailed = Page("Sample App's setup could not open its window", "Nothing was changed."),
         FrameworkNeeded = Page("Sample App needs .NET Framework 4.8", "Open Microsoft's page to get it?"),
         NewerInstalled = Page("A newer Sample App is installed", "Nothing was changed.", primary: "Open Sample App"),

@@ -462,6 +462,15 @@ internal static class Program
                 Shoot(facts, mode, SetupStep.Failed, job, SetupRefusal.None, folder, "-blocked", [1, 1.5], null, code: SetupFlow.PermissionBlocked);
                 drawn++;
             }
+            // a job Windows Installer refused as its package started, after the app was closed: busy with another installation, or forbidden by policy
+            foreach (SetupJob job in new[] { SetupJob.Install, SetupJob.Update, SetupJob.Repair })
+            {
+                Shoot(facts, mode, SetupStep.Failed, job, SetupRefusal.None, folder, "-busy", [1, 1.5], null, begun: true, code: SetupFlow.InstallerBusy);
+                drawn++;
+            }
+            Shoot(facts, mode, SetupStep.Failed, SetupJob.Update, SetupRefusal.None, folder, "-busy", [1, 1.5], null, begun: true, programThere: true, code: SetupFlow.InstallerBusy);
+            Shoot(facts, mode, SetupStep.Failed, SetupJob.Update, SetupRefusal.None, folder, "-policy", [1, 1.5], null, begun: true, programThere: true, code: SetupFlow.PolicyForbidden);
+            drawn += 2;
             // a job that needs a restart to finish
             foreach (SetupJob job in new[] { SetupJob.Install, SetupJob.Update, SetupJob.Repair, SetupJob.Remove })
             {

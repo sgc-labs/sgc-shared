@@ -113,6 +113,21 @@ public static class SetupFlow
     /// </summary>
     public const int PermissionBlocked = 1260;
 
+    /// <summary>
+    /// ERROR_INSTALL_PACKAGE_REJECTED (Microsoft Learn, "MsiExec.exe and InstMsi.exe error messages"): "This installation is forbidden by system policy.
+    /// Contact your system administrator." Windows Installer refuses the package as it is started, as with the DisableMSI policy, so the MSI changes nothing;
+    /// Burn has begun the package by then, so the setup may have closed the app.
+    /// </summary>
+    public const int PolicyForbidden = 1625;
+
+    /// <summary>
+    /// ERROR_INSTALL_ALREADY_RUNNING (Microsoft Learn, "MsiExec.exe and InstMsi.exe error messages"): "Another installation is already in progress.
+    /// Complete that installation before proceeding with this install." Windows Installer runs one installation at a time and refuses this one as it is
+    /// started, so the MSI changes nothing; Burn 7 does not wait or try again (its apply lock is compiled out), and has begun the package by then, so the
+    /// setup may have closed the app.
+    /// </summary>
+    public const int InstallerBusy = 1618;
+
     /// <summary>Windows' code for an installer whose window could not be started (ERROR_INSTALL_UI_FAILURE): the run changed nothing (<see cref="GoesOnWithoutTheWindow"/>).</summary>
     public const int WindowFailed = 1621;
 
