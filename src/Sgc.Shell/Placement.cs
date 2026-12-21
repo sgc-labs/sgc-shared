@@ -24,6 +24,7 @@ namespace Sgc.Shell;
 /// </summary>
 /// <remarks>
 /// Saved when the window is asked to close (going to the tray and the app ending raise the same event): its place in device pixels, whether it is maximised, and its size only if the person changed it, so a redesigned window opens at its new size. A minimised or maximised window is saved at its previous place and never opens minimised; a snapped one is saved as snapped.
+/// The place is taken on the window's thread and written on a background one, so a slow disk never holds a window as it hides; the newest places win, and the app waits for the last write as it ends.
 /// Restored once the window has a handle, before it is shown, if its place is on a current screen; otherwise it opens at its designed place. Size is kept in window units at 100% text (for <c>TextScale.Grows</c>) and applied once the window is on its screen, so screen scale and text size do not skew it. <see cref="ScreenFollower"/> then keeps it on screen.
 /// </remarks>
 public static class Placement
@@ -32,7 +33,11 @@ public static class Placement
     public static readonly DependencyProperty RemembersProperty = DependencyProperty.RegisterAttached(
         "Remembers", typeof(string), typeof(Placement), new PropertyMetadata(null, OnRemembersChanged));
 
+    /// <summary>How long the app's end waits for the last places to be written: far longer than a small file takes, short enough that a stuck disk does not hold the app open.</summary>
+    private static readonly TimeSpan EndWait = TimeSpan.FromSeconds(3);
+
     private static PlaceStore? s_store;
+    private static bool s_waitsAtEnd;
 
     [ThreadStatic]
     private static PlaceStore? s_testStore;
@@ -60,7 +65,13 @@ public static class Placement
     /// <summary>Starts remembering, for the person running the app. Called once, before its first window is made.
     /// With no full path for the person's local data folder, nothing is remembered: windows open where they would anyway, and no file lands in the current folder.</summary>
     /// <param name="app">The app's name, the same one its setup is given (<c>SetupFacts.WindowPlacesApp</c>), which deletes the file when the app is removed.</param>
-    public static void Use(string app) => s_store = WindowPlacesFile.PathFor(app) is { } path ? new PlaceStore(path) : null;
+    public static void Use(string app)
+    {
+        s_store = WindowPlacesFile.PathFor(app) is { } path ? new PlaceStore(path) : null;
+        if (s_waitsAtEnd) { return; }
+        s_waitsAtEnd = true;
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => s_store?.Finish(EndWait);   // the writes run on background threads, which end with the app
+    }
 
     /// <summary>For tests and the gallery: saves to <paramref name="path"/> and uses fake screens on this thread until disposed.</summary>
     /// <param name="screens">Maps a rectangle to its screen's usable area (or null for none), in device pixels; if omitted, Windows is asked.</param>
@@ -68,19 +79,23 @@ public static class Placement
     {
         (PlaceStore? store, Func<PixelRect, PixelRect?>? before) = (s_testStore, s_testScreens);
         (s_testStore, s_testScreens) = (new PlaceStore(path), screens);
-        return new Undo(() => (s_testStore, s_testScreens) = (store, before));
+        return new Undo(() =>
+        {
+            _ = s_testStore?.Finish(EndWait);   // as the app's end does
+            (s_testStore, s_testScreens) = (store, before);
+        });
     }
+
+    /// <summary>For tests: waits for the places taken so far to be written, as the app's end does. True when they were.</summary>
+    internal static bool FinishSaving() => Store?.Finish(EndWait) ?? true;
 
     private static PlaceStore? Store => s_testStore ?? s_store;
 
     /// <summary>
     /// Saves nothing more for the rest of this run (<see cref="AppShell{TWindow}"/>, when the app's setup asks it to close): setup is removing the app or putting
-    /// another version in its place, and a file written as the app ends could land after a removal has taken it away.
+    /// another version in its place, and a file written as the app ends could land after a removal has taken it away. A write already under way is waited for.
     /// </summary>
-    internal static void StopSaving()
-    {
-        if (Store is { } store) { store.Stopped = true; }
-    }
+    internal static void StopSaving() => Store?.Stop(EndWait);
 
     /// <summary>For tests: whether a window that closes now saves its place.</summary>
     internal static bool Saves => Store is { Stopped: false };
@@ -190,41 +205,108 @@ public static class Placement
     /// <summary>Where one window was left. <c>Bounds</c> is its normal rectangle in device pixels; <c>Size</c> is the size the person gave it, in its own units at 100% text, or null.</summary>
     internal readonly record struct Place(PixelRect Bounds, Size? Size, bool Maximized);
 
-    /// <summary>The places of an app's windows, in its one small file. A file that is missing, damaged or of another version holds none, and the next save replaces it.</summary>
+    /// <summary>
+    /// The places of an app's windows, in its one small file. A file that is missing, damaged or of another version holds none, and the next save replaces it.
+    /// <see cref="Keep"/> takes a place on the caller's thread and hands the file's new text to one background writer, which writes the newest text it has been given and
+    /// skips any older one still waiting, so two quick saves never leave the older place behind.
+    /// </summary>
     internal sealed class PlaceStore
     {
         private const int Version = 1;
         private const int MostBytes = 65536;
 
         private readonly string _path;
-        private readonly Dictionary<string, Place> _places;
-        private bool _unsaved;   // the last write failed: the next close tries again, wherever the window is
+        private readonly Action<string, byte[]> _write;
+        private readonly object _gate = new();
+        private readonly Dictionary<string, Place> _places;   // under _gate, as are the fields below
+        private byte[]? _next;                                 // the newest text not yet taken by the writer
+        private bool _writing;                                 // the writer is running; it takes _next before it ends
+        private Task _writer = Task.CompletedTask;
+        private bool _unsaved;                                 // the last write failed: the next close tries again, wherever the window is
+        private bool _stopped;
 
-        /// <summary>True once the app's setup asked it to close: nothing more is saved (<see cref="StopSaving"/>).</summary>
-        internal bool Stopped { get; set; }
-
-        internal PlaceStore(string path)
+        /// <param name="path">The file.</param>
+        /// <param name="write">For tests: writes the text to the file in place of <see cref="WriteFile"/>, on the writer's thread.</param>
+        internal PlaceStore(string path, Action<string, byte[]>? write = null)
         {
             _path = path;
+            _write = write ?? WriteFile;
             _places = Read(path);
         }
 
-        internal Place? Find(string key) => _places.TryGetValue(key, out Place place) ? place : null;
+        /// <summary>True once the app's setup asked it to close: nothing more is saved (<see cref="StopSaving"/>).</summary>
+        internal bool Stopped
+        {
+            get { lock (_gate) { return _stopped; } }
+        }
+
+        internal Place? Find(string key)
+        {
+            lock (_gate) { return _places.TryGetValue(key, out Place place) ? place : null; }
+        }
 
         internal void Keep(string key, Place place)
         {
-            if (!_unsaved && _places.TryGetValue(key, out Place had) && had == place) { return; }
-            _places[key] = place;
-            _unsaved = true;
-            try
+            lock (_gate)
             {
-                _ = Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
-                string unfinished = WindowPlacesFile.Unfinished(_path);
-                File.WriteAllBytes(unfinished, Written());
-                File.Move(unfinished, _path, overwrite: true);
-                _unsaved = false;
+                if (_stopped || (!_unsaved && _places.TryGetValue(key, out Place had) && had == place)) { return; }
+                _places[key] = place;
+                _next = Written();
+                if (_writing) { return; }   // the writer takes it once the write under way ends
+                _writing = true;
+                _writer = Task.Run(WriteNewest);
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }   // it opens at its designed place next time: nothing to bother a person with
+        }
+
+        /// <summary>Saves nothing more, drops what is waiting and waits up to <paramref name="most"/> for a write already under way.</summary>
+        internal void Stop(TimeSpan most)
+        {
+            lock (_gate) { (_stopped, _next) = (true, null); }
+            _ = Finish(most);
+        }
+
+        /// <summary>Waits up to <paramref name="most"/> for every place kept so far to be written, or to have failed. True when the writer is done.</summary>
+        internal bool Finish(TimeSpan most)
+        {
+            Task writer;
+            lock (_gate) { writer = _writer; }
+            return writer.Wait(most);   // WriteNewest never throws
+        }
+
+        private void WriteNewest()
+        {
+            while (true)
+            {
+                byte[] text;
+                lock (_gate)
+                {
+                    if (_next is null || _stopped)
+                    {
+                        (_next, _writing) = (null, false);
+                        return;
+                    }
+                    (text, _next) = (_next, null);
+                }
+                bool written;
+                try
+                {
+                    _write(_path, text);
+                    written = true;
+                }
+                catch (Exception)
+                {
+                    written = false;   // it opens at its designed place next time: nothing to bother a person with, and nothing to end the app for
+                }
+                lock (_gate) { _unsaved = !written; }
+            }
+        }
+
+        private static void WriteFile(string path, byte[] text)
+        {
+            _ = Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            string unfinished = WindowPlacesFile.Unfinished(path);
+            File.WriteAllBytes(unfinished, text);
+            File.Move(unfinished, path, overwrite: true);
         }
 
         private byte[] Written()
