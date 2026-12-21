@@ -50,6 +50,13 @@ public sealed class Net48RunTests
         Assert.All(built, SetupProgramConfig.AssertBuiltProgramNamesDotNetFramework4AndNoSku);
     }
 
+    /// <summary>
+    /// The runner carries the manifest every app's setup program ships with (src/app.manifest), so its pictures are drawn as the shipped program draws:
+    /// per-monitor DPI aware, version 2, where Windows hands it each screen's own scale and stretches nothing.
+    /// </summary>
+    [Fact]
+    public void TheRunnerSaysItIsPerMonitorDpiAwareAsTheShippedSetupProgramDoes() => ProgramManifest.AssertProgramDeclaresPerMonitorDpiAwarenessVersionTwo(Runner());
+
     // runs the runner with these arguments, within a time limit, and gives its exit code, what it wrote, and what it wrote as errors
     private static async Task<(int Code, string Output, string Errors)> Run(TimeSpan limit, params string[] args)
     {

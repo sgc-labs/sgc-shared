@@ -24,9 +24,12 @@ public static partial class ProgramManifest
     private static partial Regex AssemblyElement();
 
     /// <summary>The program draws sharply on every screen: it says, in itself, that it is per-monitor DPI aware (version 2).</summary>
-    public static void AssertDeclaresPerMonitorDpiAwarenessVersionTwo(string project)
+    public static void AssertDeclaresPerMonitorDpiAwarenessVersionTwo(string project) => AssertProgramDeclaresPerMonitorDpiAwarenessVersionTwo(BuiltOutput.Exe(project));
+
+    /// <summary>The same, for a built program found by its path (a test program outside src, such as the setup window's 4.8 runner).</summary>
+    public static void AssertProgramDeclaresPerMonitorDpiAwarenessVersionTwo(string exe)
     {
-        XElement manifest = ManifestOf(BuiltOutput.Exe(project));
+        XElement manifest = ManifestOf(exe);
         XNamespace old = "http://schemas.microsoft.com/SMI/2005/WindowsSettings", current = "http://schemas.microsoft.com/SMI/2016/WindowsSettings";
         XElement[] settings = [.. manifest.Descendants().Where(e => e.Name.LocalName == "windowsSettings")];
         Assert.Single(settings);

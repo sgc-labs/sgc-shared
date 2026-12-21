@@ -12,6 +12,8 @@
     <UseWPF>true</UseWPF>
     <PlatformTarget>x64</PlatformTarget>
     <IsPackable>false</IsPackable>
+    <!-- the manifest every app's setup program ships with, so the runner draws as the shipped program does: per-monitor DPI aware (version 2) -->
+    <ApplicationManifest>$(SgcRoot)src\app.manifest</ApplicationManifest>
     <!-- the setup window's WiX package needs the same acceptance as the library (src/Sgc.Setup/Sgc.Setup.csproj says when and by whom) -->
     <AcceptEula>wix7</AcceptEula>
   </PropertyGroup>
