@@ -256,17 +256,112 @@ with tempfile.TemporaryDirectory() as tmp:
     m2 = m1
     write(moved, {"notes.txt": "".join(KEY_TEXT), "readme.md": "plain-2\n"})
     m3 = commit(moved, "key text")
-    diff = review.changes(moved, m2, m3)
-    check("key text in an ordinary file is caught before sending", review.secret_in(diff), True)
-    check("the message names the file", review.secret_part(diff), "notes.txt")
+    out = refused(moved, m2, m3)
+    check("key text in an ordinary file is refused, the file named", out, "REFUSED notes.txt holds text that looks like a private key or an access token. Nothing was sent.")
+    check("secret_part still names the file of a diff with key text", review.secret_part("diff --git a/n.txt b/n.txt\n+" + KEY_TEXT[1]), "n.txt")
     old_argv = sys.argv
     sys.argv = ["review.py", "--repo", str(moved), "--base", m2, "--out", str(tmp / "never.md")]
     try:
         rc = review.main()
+    except SystemExit as e:
+        rc = f"stopped: {e}"
     finally:
         sys.argv = old_argv
-    check("the review stops before sending key text", rc, 2)
+    check("the review stops before sending key text", str(rc).startswith("stopped: notes.txt holds text"), True)
     check("the review wrote no report", (tmp / "never.md").exists(), False)
+
+    # 4c. Content, not git's pairing, decides. A key-like file and an identical ordinary file added in one
+    #     commit: git pairs nothing, both are additions.
+    twin = new_repo(tmp / "twin", {"readme.md": "plain\n"})
+    t0 = run(twin, "rev-parse", "HEAD")
+    write(twin, {"prod.env": "password=plain-words-twin\n", "notes/config-copy.txt": "password=plain-words-twin\n"})
+    t1 = commit(twin, "twins")
+    out = refused(twin, t0, t1)
+    check("an ordinary file with a key-like file's very content is refused", out, "REFUSED notes/config-copy.txt holds the same content as a file that looks like a secret file. Nothing was sent.")
+    # the same blob already at the base, the ordinary copy only edited around: still the key-like content
+    write(twin, {"readme.md": "plain, edited\n"})
+    t2 = commit(twin, "edit")
+    check("an ordinary change beside an unchanged key-like file is still sent", refused(twin, t1, t2).startswith("SENT"), True)
+    # renamed and edited past half: git shows a deletion and an addition, not a move
+    lines = [f"setting_{i:02d}=long-value-that-is-private-{i:02d}\n" for i in range(10)]
+    edited = new_repo(tmp / "edited", {"prod.env": "".join(lines), "readme.md": "plain\n"})
+    e0 = run(edited, "rev-parse", "HEAD")
+    run(edited, "rm", "-q", "prod.env")
+    write(edited, {"prod-settings.txt": "".join(lines[:3]) + "".join(f"other_{i:02d}=different-and-ordinary\n" for i in range(12))})
+    e1 = commit(edited, "rename and edit")
+    check("control: git does not pair this rename", "R" in run(edited, "diff", "--name-status", "-M", e0, e1).split()[0::2], False)
+    out = refused(edited, e0, e1)
+    check("a key-like file renamed and edited past git's pairing is refused", out.startswith("REFUSED The diff holds lines of a file that looks like a secret file"), True)
+    check("its lines are not in the message", "long-value" in out, False)
+    # one long line of a key-like file quoted in a document is enough when that is all the file has
+    one = new_repo(tmp / "one", {".env": "API_PASSWORD=correct-horse-battery\n", "readme.md": "plain\n"})
+    o0 = run(one, "rev-parse", "HEAD")
+    prose = "".join(f"Step {i}: an ordinary line of the guide.\n" for i in range(12))
+    write(one, {"docs.md": prose + "API_PASSWORD=correct-horse-battery\n"})
+    o1 = commit(one, "doc")
+    check("the only long line of a key-like file is refused", refused(one, o0, o1).startswith("REFUSED The diff holds lines"), True)
+    run(one, "reset", "-q", "--hard", o0)
+    write(one, {"docs.md": prose + "API_PASSWORD=something-else-entirely\n"})
+    o2 = commit(one, "other")
+    check("a line that only looks alike is still sent", refused(one, o0, o2).startswith("SENT"), True)
+    # key text in an ordinary file whose hunk shows none of the key's markers
+    keyfile = "".join(KEY_TEXT[:1]) + "".join(f"QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFB{i:02d}\n" for i in range(20)) + "-----END " + "OPENSSH PRIVATE KEY-----\n"
+    hunk = new_repo(tmp / "hunk", {"deploy-notes.txt": keyfile, "readme.md": "plain\n"})
+    h0 = run(hunk, "rev-parse", "HEAD")
+    write(hunk, {"deploy-notes.txt": keyfile.replace("QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFB10", "changed-middle-line")})
+    h1 = commit(hunk, "edit the middle")
+    check("control: the hunk alone shows no key marker", review.secret_in(run(hunk, "diff", h0, h1)), False)
+    check("key text anywhere in a file the diff shows is refused", refused(hunk, h0, h1), "REFUSED deploy-notes.txt holds text that looks like a private key or an access token. Nothing was sent.")
+    # a key-like name git's ASCII-only icase lets through (KELVIN SIGN for K) is still refused
+    kelvin = new_repo(tmp / "kelvin", {"readme.md": "plain\n"})
+    k0 = run(kelvin, "rev-parse", "HEAD")
+    write(kelvin, {"a.\u212aey": "SECRET-kelvin-0\n"})
+    k1 = commit(kelvin, "kelvin")
+    out = refused(kelvin, k0, k1)
+    check("a key-like name outside ASCII is refused", out.startswith("REFUSED a.\u212aey looks like a secret file"), True)
+    check("its content is not in the message", leaks(out), [])
+    # the list of changed files leaves key-like names out, and says how many
+    statr = new_repo(tmp / "statr", {"readme.md": "plain\n"})
+    s0 = run(statr, "rev-parse", "HEAD")
+    write(statr, {"deploy/customer-acme-prod.pem": "SECRET-stat-0\n", "readme.md": "plain, more\n"})
+    commit(statr, "stat")
+    captured = {}
+
+    class Stop(Exception):
+        pass
+
+    real = review.anthropic.Anthropic
+
+    def fake(*a, **k):
+        raise Stop()
+    old_argv = sys.argv
+    sys.argv = ["review.py", "--repo", str(statr), "--base", s0, "--out", str(tmp / "never2.md")]
+    real_secret_in = review.secret_in
+
+    def spy(text):
+        if "<stat>" in text:
+            captured["user"] = text
+        return real_secret_in(text)
+    review.anthropic.Anthropic = fake
+    review.secret_in = spy
+    try:
+        review.main()
+    except Stop:
+        pass
+    finally:
+        review.anthropic.Anthropic = real
+        review.secret_in = real_secret_in
+        sys.argv = old_argv
+    user = captured.get("user", "")
+    check("the list of changed files reached the request", "readme.md" in user, True)
+    check("the list of changed files leaves a key-like name out", "customer-acme" in user, False)
+    check("the list says how many were left out", "1 file(s) that look like secret files are left out" in user, True)
+    # read_file_at_base reads files only: a folder would list key-like names
+    fb = {t.name: t for t in review.make_tools(names, run(names, "rev-parse", "HEAD"))}
+    for p in ("", "./", "d", "d/"):
+        out = str(fb["read_file_at_base"].call({"path": p}))
+        check(f"read_file_at_base({p!r}) lists no folder", "K.PEM" in out or ".env" in out or "id_ed25519" in out, False)
+    check("read_file_at_base still reads a file", "plain-" in str(fb["read_file_at_base"].call({"path": "readme.md"})), True)
     mt = {t.name: t for t in review.make_tools(moved, m2)}
     check("read_file does not show key text", str(mt["read_file"].call({"path": "notes.txt"})), review.HIDDEN)
     check("search does not show key text", "notes.txt" in str(mt["search"].call({"pattern": "."})), False)
