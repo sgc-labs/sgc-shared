@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 SGC Labs contributors
+using System.IO;
 using System.Windows;
 using Sgc.TestSupport;
 
@@ -43,6 +44,35 @@ public sealed class TextScaleGrowthTests
         Assert.Equal(580, w.Height, 0.5);
         w.Close();
     });
+
+    /// <summary>
+    /// DESIGN_SYSTEM.md section 5: the 92% limit holds only while a window grows with the text. At 100% a window is its designed size even where that is
+    /// more than 92% of the screen (a 620-unit work area: 570 at most), so the designed size is the one to fit the smallest screen; growing, it is held to 92%.
+    /// </summary>
+    [Fact]
+    public void TheScreenLimitHoldsOnlyWhileTheWindowGrowsWithTheText() => Sta.Run(() =>
+    {
+        using IDisposable area = ScrollAccess.UseWorkArea(_ => new Rect(-10000, -10000, 1100, 620));
+        Window w = Grower();
+        Assert.Equal(580, w.Height, 0.5);   // over 92% of 620, and kept
+        using (TextScale.Force(150)) { Assert.Equal(620 * 0.92, w.Height, 0.5); }
+        Assert.Equal(580, w.Height, 0.5);
+        w.Close();
+    });
+
+    /// <summary>The document says what <see cref="TheScreenLimitHoldsOnlyWhileTheWindowGrowsWithTheText"/> checks, and names the smallest screen a designed size fits.</summary>
+    [Fact]
+    public void TheDesignSystemSaysTheLimitIsOnGrowthAndADesignedSizeFitsTheSmallestScreen()
+    {
+        string text = File.ReadAllText(Path.Combine(Repo.Library, "DESIGN_SYSTEM.md"));
+        int start = text.IndexOf("- **Size and place:**", StringComparison.Ordinal);
+        Assert.True(start >= 0, "DESIGN_SYSTEM.md section 5 has no Size and place");
+        string rule = text[start..text.IndexOf('\n', start)];
+        Assert.Contains("The 92% limit holds only while a window grows", rule, StringComparison.Ordinal);
+        Assert.Contains("1366 x 768 screen at 100% with its 720-unit work area: at most 1256 units wide and 662 tall", rule, StringComparison.Ordinal);
+        Assert.Equal((1256, 662), ((int)(1366 * 0.92), (int)(720 * 0.92)));
+        Assert.DoesNotContain("grow with text size, stay within 92%", rule, StringComparison.Ordinal);
+    }
 
     [Fact]
     public void ASizeThePersonChoseWhileTheTextWasBigIsKeptInProportion() => Sta.Run(() =>
