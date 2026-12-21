@@ -93,23 +93,37 @@ $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'SgcLifecycle.psm1') -Force
 . (Join-Path $PSScriptRoot 'lifecycle/Get-PreviousRelease.ps1')
 $Vm = @($Vm | ForEach-Object { ([string]$_) -split '[;,]' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
-# One run at a time in each VM on this PC: a machine-wide mutex per VM (its Hyper-V name, or its address), taken before anything is
+# One run at a time in each VM on this PC: a machine-wide mutex for each name the list gives a VM (its Hyper-V name and its address,
+# so two entries that share either are one VM), all taken before anything is
 # done to the VM and held until the run ends. Windows lets go of it when the run's process ends, however it ends; the next run to
 # take it is then told the holder died (AbandonedMutexException) and owns it.
 # A mutex belongs to the thread that holds it, and that thread may take it again (Mutex.WaitOne): so the run also keeps the keys it
 # holds, and one VM named twice in a run is refused before anything is done, never locked twice.
 $script:vmLocks = New-Object System.Collections.Generic.List[object]
-function Get-VmLockKey($Machine) { if ($Machine.PSObject.Properties.Name -contains 'vmName' -and [string]$Machine.vmName) { "vm:$($Machine.vmName)" } else { "address:$($Machine.address)" } }
+function Get-VmLockKey($Machine) {
+    if ($Machine.PSObject.Properties.Name -contains 'vmName' -and [string]$Machine.vmName) { "vm:$($Machine.vmName)" }
+    if ([string]$Machine.address) { "address:$($Machine.address)" }
+}
 function Enter-VmLock($Machine) {
-    $key = Get-VmLockKey $Machine
-    foreach ($l in $script:vmLocks.ToArray()) { if ($l.key -eq $key) { return $false } }
-    $sha = [Security.Cryptography.SHA256]::Create()
-    try { $hash = -join @($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($key.ToLowerInvariant())) | ForEach-Object { $_.ToString('x2') }) } finally { $sha.Dispose() }
-    $m = New-Object System.Threading.Mutex($false, "Global\SgcLabsLifecycleVm-$hash")
-    $got = $false
-    try { $got = $m.WaitOne(0) } catch [System.Threading.AbandonedMutexException] { $got = $true }
-    if (-not $got) { $m.Dispose(); return $false }
-    $script:vmLocks.Add([pscustomobject]@{ key = $key; mutex = $m })
+    $keys = @(Get-VmLockKey $Machine)
+    if (-not $keys.Count) { return $false }
+    foreach ($l in $script:vmLocks.ToArray()) { if ($keys -contains $l.key) { return $false } }
+    $taken = New-Object System.Collections.Generic.List[object]
+    foreach ($key in $keys) {
+        $sha = [Security.Cryptography.SHA256]::Create()
+        try { $hash = -join @($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($key.ToLowerInvariant())) | ForEach-Object { $_.ToString('x2') }) } finally { $sha.Dispose() }
+        $m = New-Object System.Threading.Mutex($false, "Global\SgcLabsLifecycleVm-$hash")
+        $got = $false
+        try { $got = $m.WaitOne(0) } catch [System.Threading.AbandonedMutexException] { $got = $true }
+        if (-not $got) {
+            # all or none: let go of what this VM already took
+            $m.Dispose()
+            foreach ($t in $taken.ToArray()) { try { $t.mutex.ReleaseMutex() } catch { }; $t.mutex.Dispose() }
+            return $false
+        }
+        $taken.Add([pscustomobject]@{ key = $key; mutex = $m })
+    }
+    foreach ($t in $taken.ToArray()) { $script:vmLocks.Add($t) }
     return $true
 }
 function Exit-VmLocks {
@@ -181,15 +195,16 @@ $configured = @($config.vms | ForEach-Object { [string]$_ })
 foreach ($n in $configured + $Vm) { if (-not @($table | Where-Object { $_.name -eq $n }).Count) { Stop-Run "$n is not a test VM in $VmList." } }
 $toRun = @($configured | Where-Object { -not $Vm.Count -or $Vm -contains $_ })
 if (-not $toRun.Count) { Stop-Run 'No VM to run: -Vm names none of the VMs docs/audit/lifecycle.json lists.' }
-# each VM once, by the key its lock goes by (its Hyper-V name, or its address)
+# each VM once, by the keys its lock goes by (its Hyper-V name and its address)
 $lockedBy = @{}
 foreach ($n in $toRun) {
-    $k = Get-VmLockKey @($table | Where-Object { $_.name -eq $n })[0]
-    if ($lockedBy.ContainsKey($k)) {
-        if ($lockedBy[$k] -eq $n) { Stop-Run "$n is named twice in docs/audit/lifecycle.json: name it once." }
-        Stop-Run "$($lockedBy[$k]) and $n are one VM in $VmList (both $($k -replace '^vm:', 'Hyper-V name ' -replace '^address:', 'address ')): name it once."
+    foreach ($k in @(Get-VmLockKey @($table | Where-Object { $_.name -eq $n })[0])) {
+        if ($lockedBy.ContainsKey($k)) {
+            if ($lockedBy[$k] -eq $n) { Stop-Run "$n is named twice in docs/audit/lifecycle.json: name it once." }
+            Stop-Run "$($lockedBy[$k]) and $n are one VM in $VmList (both $($k -replace '^vm:', 'Hyper-V name ' -replace '^address:', 'address ')): name it once."
+        }
+        $lockedBy[$k] = $n
     }
-    $lockedBy[$k] = $n
 }
 $allowed = (@($table | ForEach-Object { [string]$_.name }) -join ',')
 if ($config.PSObject.Properties.Name -contains 'sharing' -and $null -ne $config.sharing) {

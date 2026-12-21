@@ -852,6 +852,21 @@ try {
             # blank entries are no problem, as in the list of rules left behind
             $blank = [pscustomobject]@{ computer = 'VM11'; program = 'C:\x.exe'; ok = $true; rules = @($own); leftovers = @(); firewall = @('', $null); error = '' }
             (Get-LifecycleSharingPrecheckProblem $blank 'VM11') | Should Be ''
+            # only what the guest writes: each list an array, ok a true boolean; read back from JSON as the judge reads it
+            $json = { param($o) $o | ConvertTo-Json -Depth 4 | ConvertFrom-Json }
+            $shape = { param([hashtable]$Set) $o = [ordered]@{ computer = 'VM11'; program = 'C:\x.exe'; ok = $true; rules = @($own); leftovers = @(); firewall = @(); error = '' }; foreach ($k in $Set.Keys) { $o[$k] = $Set[$k] }; & $json ([pscustomobject]$o) }
+            foreach ($bad in @($null, @{}, 'x', 1)) {
+                $t = if ($null -eq $bad) { 'null' } else { $bad.GetType().Name }
+                "leftovers $t $(Get-LifecycleSharingPrecheckProblem (& $shape @{ leftovers = $bad }) 'VM11')" | Should Be "leftovers $t the check before the run did not look for firewall rules left by an earlier run"
+                "firewall $t $(Get-LifecycleSharingPrecheckProblem (& $shape @{ firewall = $bad }) 'VM11')" | Should Be "firewall $t the check before the run did not look at whether the firewall is on"
+            }
+            foreach ($bad in @('true', 'True', 1, @(1), $null, @{})) {
+                $t = if ($null -eq $bad) { 'null' } else { "$($bad.GetType().Name) $bad" }
+                "ok $t $(Get-LifecycleSharingPrecheckProblem (& $shape @{ ok = $bad }) 'VM11')" | Should Be "ok $t the check before the run did not pass"
+            }
+            # an empty list or one entry, as JSON gives them back from the guest, still pass
+            (Get-LifecycleSharingPrecheckProblem (& $shape @{ leftovers = @(); firewall = @('') }) 'VM11') | Should Be ''
+            (Get-LifecycleSharingPrecheckProblem ('{"computer":"VM11","program":"C:\\x.exe","ok":true,"rules":[{"name":"{5d}","displayName":"Own"}],"leftovers":[],"firewall":[],"error":""}' | ConvertFrom-Json) 'VM11') | Should Be ''
             (Get-LifecycleSharingPrecheckProblem $ok 'VM10') | Should Be 'the check before the run was made on VM11, not VM10'
         }
         It 'fails when no firewall rule was seen to block the sharing program' {
@@ -1185,7 +1200,7 @@ try {
         $guestFn = { param($name) $ast.Find({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $name }, $true).Extent.Text }
         # stand-ins for the firewall cmdlets: each rule carries its filters, an application filter per rule. $script:policy is what Group
         # Policy does, seen only in the active store: turns a profile off (profileOff), keeps local rules from applying (noLocal), adds a
-        # rule that overrides block rules (override)
+        # rule that overrides block rules (override). $script:skipIf names, by profile, the interfaces a profile leaves out.
         $firewall = @'
 function Get-StoreRules([string]$Store) {
     if ($Store -ne 'ActiveStore' -or -not $script:policy) { return $rules }
@@ -1194,31 +1209,48 @@ function Get-StoreRules([string]$Store) {
             Profile = 'Any'; RemoteAddress = 'Any'; LocalAddress = 'Any'; InterfaceAlias = 'Any'; Protocol = 'Any'; InterfaceType = 'Any'
             Service = 'Any'; Package = ''; Owner = $null; LocalUser = 'Any'; RemoteUser = 'Any'; RemoteMachine = 'Any'; OverrideBlockRules = 'True' } }
 }
-function Get-NetFirewallApplicationFilter([string]$PolicyStore) { if ($script:failRead) { throw 'Access is denied' }; foreach ($r in @(Get-StoreRules $PolicyStore)) { [pscustomobject]@{ Program = $r.Program; Package = $r.Package; Rule = $r } } }
+function Get-NetFirewallApplicationFilter([string]$PolicyStore) {
+    $in = @($input)
+    $from = if ($in.Count) { $in } else { if ($script:failRead) { throw 'Access is denied' }; @(Get-StoreRules $PolicyStore) }
+    foreach ($r in $from) { [pscustomobject]@{ Program = $r.Program; Package = $r.Package; Rule = $r } }
+}
 function Get-NetFirewallRule([string]$PolicyStore) { $in = @($input); if ($in.Count) { foreach ($f in $in) { $f.Rule } } else { if ($script:failList) { throw 'Access is denied' }; Get-StoreRules $PolicyStore } }
 function Get-NetFirewallServiceFilter { foreach ($r in @($input)) { [pscustomobject]@{ Service = $r.Service } } }
 function Get-NetFirewallSecurityFilter([switch]$All, [string]$PolicyStore) {
     $from = if ($All) { @(Get-StoreRules $PolicyStore) } else { @($input) }
-    foreach ($r in $from) { [pscustomobject]@{ LocalUser = $r.LocalUser; RemoteUser = $r.RemoteUser; RemoteMachine = $r.RemoteMachine; OverrideBlockRules = $r.OverrideBlockRules; Rule = $r } }
+    foreach ($r in $from) { [pscustomobject]@{ LocalUser = $r.LocalUser; RemoteUser = $r.RemoteUser; RemoteMachine = $r.RemoteMachine; Authentication = $r.Authentication; Encryption = $r.Encryption; OverrideBlockRules = $r.OverrideBlockRules; Rule = $r } }
 }
 function Get-NetFirewallProfile([string]$PolicyStore) {
     $off = @($script:profileOff) + $(if ($PolicyStore -eq 'ActiveStore' -and $script:policy) { @($script:policy.profileOff) } else { @() })
-    foreach ($n in 'Domain', 'Private', 'Public') { [pscustomobject]@{ Name = $n; Enabled = $(if ($off -contains $n) { 'False' } else { 'True' }) } }
+    foreach ($n in 'Domain', 'Private', 'Public') {
+        # unset, as Windows shows it: NotConfigured, or nothing
+        $skip = if ($script:skipIf -and $script:skipIf.ContainsKey($n)) { @($script:skipIf[$n]) } elseif ($n -eq 'Domain') { @('NotConfigured') } else { @() }
+        [pscustomobject]@{ Name = $n; Enabled = $(if ($off -contains $n) { 'False' } else { 'True' }); DisabledInterfaceAliases = $skip }
+    }
 }
 function Get-Service([string]$Name) { if ($script:failService) { throw "Cannot find any service with service name '$Name'." }; [pscustomobject]@{ Name = $Name; Status = $(if ($script:serviceStopped) { 'Stopped' } else { 'Running' }) } }
 function Get-NetFirewallAddressFilter { foreach ($r in @($input)) { [pscustomobject]@{ RemoteAddress = $r.RemoteAddress; LocalAddress = $r.LocalAddress } } }
 function Get-NetFirewallInterfaceFilter { foreach ($r in @($input)) { [pscustomobject]@{ InterfaceAlias = $r.InterfaceAlias } } }
-function Get-NetFirewallPortFilter { foreach ($r in @($input)) { [pscustomobject]@{ Protocol = $r.Protocol } } }
+function Get-NetFirewallPortFilter {
+    foreach ($r in @($input)) {
+        $p = [ordered]@{ Protocol = $r.Protocol; LocalPort = $r.LocalPort; RemotePort = $r.RemotePort; IcmpType = $r.IcmpType; DynamicTarget = $r.DynamicTarget; DynamicTransport = $r.DynamicTransport }
+        # an older Windows has only the older name
+        foreach ($k in @($r.NoPort)) { if ($k) { $p.Remove($k) } }
+        [pscustomobject]$p
+    }
+}
 function Get-NetFirewallInterfaceTypeFilter { foreach ($r in @($input)) { [pscustomobject]@{ InterfaceType = $r.InterfaceType } } }
 '@
         $rule = { param([string]$Name, [hashtable]$Set = @{})
             $r = [ordered]@{ Name = $Name; DisplayName = $Name; Program = 'C:\ProgramData\Test App\share.exe'; Enabled = 'True'; Direction = 'Outbound'; Action = 'Block'
                 Profile = 'Any'; RemoteAddress = 'Any'; LocalAddress = 'Any'; InterfaceAlias = 'Any'; Protocol = 'Any'; InterfaceType = 'Any'
-                Service = 'Any'; Package = ''; Owner = $null; LocalUser = 'Any'; RemoteUser = 'Any'; RemoteMachine = 'Any'; OverrideBlockRules = 'False' }
+                Service = 'Any'; Package = ''; Owner = $null; LocalUser = 'Any'; RemoteUser = 'Any'; RemoteMachine = 'Any'; OverrideBlockRules = 'False'
+                Platform = @(); PolicyAppId = ''; PackageFamilyName = ''; RemoteDynamicKeywordAddresses = @(); LocalPort = 'Any'; RemotePort = 'Any'; IcmpType = 'Any'
+                DynamicTarget = 'Any'; DynamicTransport = 'Any'; NoPort = @(); Authentication = 'NotRequired'; Encryption = 'NotRequired' }
             foreach ($k in $Set.Keys) { $r[$k] = $Set[$k] }
             [pscustomobject]$r
         }
-        $precheck = [scriptblock]::Create("param(`$rules, `$failRead, `$failList, `$profileOff, `$serviceStopped, `$failService, `$policy)`n`$script:failRead = `$failRead; `$script:failList = `$failList; `$script:profileOff = `$profileOff; `$script:serviceStopped = `$serviceStopped; `$script:failService = `$failService; `$script:policy = `$policy`n" + $firewall + "`n" + (& $guestFn 'Get-AllBlockRules') + "`n" + (& $guestFn 'Get-FirewallProblem') + "`n" + (& $guestFn 'Get-SharingPrecheck') + "`nGet-SharingPrecheck 'C:\ProgramData\Test App\share.exe'")
+        $precheck = [scriptblock]::Create("param(`$rules, `$failRead, `$failList, `$profileOff, `$serviceStopped, `$failService, `$policy, `$skipIf)`n`$script:failRead = `$failRead; `$script:failList = `$failList; `$script:profileOff = `$profileOff; `$script:serviceStopped = `$serviceStopped; `$script:failService = `$failService; `$script:policy = `$policy; `$script:skipIf = `$skipIf`n" + $firewall + "`n" + (& $guestFn 'Test-BlocksEverything') + "`n" + (& $guestFn 'Get-AllBlockRules') + "`n" + (& $guestFn 'Get-FirewallProblem') + "`n" + (& $guestFn 'Get-SharingPrecheck') + "`nGet-SharingPrecheck 'C:\ProgramData\Test App\share.exe'")
         It 'reads the firewall as Group Policy leaves it in force, not the local store alone' {
             $own = & $rule 'Own block'
             $c = & $precheck @($own) -policy @{ profileOff = 'Public' }
@@ -1233,7 +1265,7 @@ function Get-NetFirewallInterfaceTypeFilter { foreach ($r in @($input)) { [pscus
         It 'reads every firewall setting the precheck and the sharing proof judge from the active store' {
             $read = 'Get-NetFirewallRule', 'Get-NetFirewallProfile', 'Get-NetFirewallSecurityFilter', 'Get-NetFirewallApplicationFilter'
             $sharingAst = [Management.Automation.Language.Parser]::ParseFile((Join-Path (Split-Path -Parent $guest) 'Lifecycle-Sharing.ps1'), [ref]$null, [ref]$null)
-            $fns = @('Get-AllBlockRules', 'Get-FirewallProblem', 'Get-SharingPrecheck' | ForEach-Object { $n = $_; $ast.Find({ param($x) $x -is [Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -eq $n }, $true) }) +
+            $fns = @('Test-BlocksEverything', 'Get-AllBlockRules', 'Get-FirewallProblem', 'Get-SharingPrecheck' | ForEach-Object { $n = $_; $ast.Find({ param($x) $x -is [Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -eq $n }, $true) }) +
                 @($sharingAst.Find({ param($x) $x -is [Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -eq 'Get-RuleProblem' }, $true))
             $seen = 0
             foreach ($fn in $fns) {
@@ -1252,6 +1284,8 @@ function Get-NetFirewallInterfaceTypeFilter { foreach ($r in @($input)) { [pscus
             "$($c.ok) $((@($c.rules) | ForEach-Object { "$($_.name)/$($_.displayName)" }) -join ',') $(@($c.leftovers).Count) $(@($c.firewall).Count) $($c.error)".Trim() | Should Be 'True Own block/Own block 0 0'
             $c = & $precheck @((& $rule 'Own block' @{ Program = '%ProgramData%\Test App\share.exe' }))
             $c.ok | Should Be $true
+            # on a Windows with only one of the two names for the dynamic-target condition
+            foreach ($gone in 'DynamicTarget', 'DynamicTransport') { "$gone $((& $precheck @((& $rule 'Own block' @{ NoPort = @($gone) }))).ok)" | Should Be "$gone True" }
         }
         It 'does not take an installer test''s own rule, or a narrowed, turned off or other rule, for the VM''s own' {
             $guard = & $rule 'LifecycleGuard-Out' @{ RemoteAddress = @('0.0.0.0-198.51.100.9', '198.51.100.11-255.255.255.255') }
@@ -1265,7 +1299,14 @@ function Get-NetFirewallInterfaceTypeFilter { foreach ($r in @($input)) { [pscus
                 (& $rule 'One service' @{ Service = 'TestAppSvc' }), (& $rule 'One package' @{ Package = 'S-1-15-2-1-2-3-4-5-6-7' }),
                 (& $rule 'One owner' @{ Owner = 'S-1-5-21-1-2-3-1001' }), (& $rule 'One user' @{ LocalUser = 'O:LSD:(A;;CC;;;S-1-5-21-1-2-3-1001)' }),
                 (& $rule 'One remote user' @{ RemoteUser = 'O:LSD:(A;;CC;;;S-1-5-21-1-2-3-1002)' }),
-                (& $rule 'One remote machine' @{ RemoteMachine = 'O:LSD:(A;;CC;;;S-1-5-21-1-2-3-1003)' }))
+                (& $rule 'One remote machine' @{ RemoteMachine = 'O:LSD:(A;;CC;;;S-1-5-21-1-2-3-1003)' }),
+                (& $rule 'One platform' @{ Platform = @('10.0+') }), (& $rule 'One app container' @{ PolicyAppId = 'TestApp.Policy' }),
+                (& $rule 'One package family' @{ PackageFamilyName = 'TestApp_8wekyb3d8bbwe' }),
+                (& $rule 'One keyword' @{ RemoteDynamicKeywordAddresses = @('{0c6b1a52-3c61-4f2e-9d6d-1a2b3c4d5e6f}') }),
+                (& $rule 'One local port' @{ Protocol = 'TCP'; LocalPort = '49152' }), (& $rule 'One remote port' @{ RemotePort = '443' }),
+                (& $rule 'One ICMP type' @{ IcmpType = '8' }), (& $rule 'Nearby apps' @{ DynamicTarget = 'ProximityApps' }),
+                (& $rule 'Nearby apps, old name' @{ DynamicTransport = 'ProximityApps' }),
+                (& $rule 'Authenticated only' @{ Authentication = 'Required' }), (& $rule 'Encrypted only' @{ Encryption = 'Required' }))
             foreach ($r in @($guard) + $narrow) {
                 $c = & $precheck @($r)
                 "$($r.Name) $($c.ok) $(@($c.rules).Count)" | Should Be "$($r.Name) False 0"
@@ -1287,6 +1328,11 @@ function Get-NetFirewallInterfaceTypeFilter { foreach ($r in @($input)) { [pscus
             "$($c.ok) $(@($c.firewall).Count)" | Should Be 'True 0'
             $c = & $precheck @((& $rule 'Own block')) $false $false '' $false $true
             "$($c.ok) $($c.error)" | Should Be "False Cannot find any service with service name 'MpsSvc'."
+            # a profile that leaves interfaces out applies none of its rules to them
+            $c = & $precheck @((& $rule 'Own block')) $false $false '' $false $false $null @{ Public = @('Ethernet', 'Wi-Fi') }
+            "$($c.ok) $($c.firewall -join '; ')" | Should Be 'False firewall profile Public is off for Ethernet, Wi-Fi'
+            $c = & $precheck @((& $rule 'Own block')) $false $false '' $false $false $null @{ Private = @('NotConfigured'); Public = @('', $null) }
+            "$($c.ok) $(@($c.firewall).Count)" | Should Be 'True 0'
         }
         It 'refuses a VM whose firewall rules could not be read' {
             $c = & $precheck @((& $rule 'Own block')) $true $false
@@ -1299,7 +1345,7 @@ function Get-NetFirewallInterfaceTypeFilter { foreach ($r in @($input)) { [pscus
             $g | Should Match "try \{ \`$found = @\(@\(Get-AllBlockRules \`$block\) \| ForEach-Object \{ \[string\]\`$_\.DisplayName \}\) \} catch \{ \`$err = \`$_\.Exception\.Message \}"
             $g | Should Match "Save-Json 'sharing-precheck\.json' \(\[pscustomobject\]@\{ computer = \`$env:COMPUTERNAME; time = \(Get-Date\)\.ToString\('o'\); program = \`$c\.program; ok = \`$c\.ok; rules = \`$c\.rules; leftovers = \`$c\.leftovers; firewall = \`$c\.firewall; error = \`$c\.error \}\)"
             # a guard rule that is not narrowed still counts for setting up (it blocks everything), as it did
-            $sb = [scriptblock]::Create("param(`$rules)`n" + $firewall + "`n" + (& $guestFn 'Get-AllBlockRules') + "`n@(Get-AllBlockRules 'C:\ProgramData\Test App\share.exe' | ForEach-Object { `$_.Name }) -join ','")
+            $sb = [scriptblock]::Create("param(`$rules)`n" + $firewall + "`n" + (& $guestFn 'Test-BlocksEverything') + "`n" + (& $guestFn 'Get-AllBlockRules') + "`n@(Get-AllBlockRules 'C:\ProgramData\Test App\share.exe' | ForEach-Object { `$_.Name }) -join ','")
             (& $sb @((& $rule 'LifecycleGuard-Out'), (& $rule 'Own block'), (& $rule 'Off' @{ Enabled = 'False' }))) | Should Be 'LifecycleGuard-Out,Own block'
         }
         $runnerAst = [Management.Automation.Language.Parser]::ParseFile($runner, [ref]$tokens, [ref]$errs)
@@ -1416,11 +1462,19 @@ function Get-NetFirewallInterfaceTypeFilter { foreach ($r in @($input)) { [pscus
                 # the same VM, by another spelling of its name, is held
                 (Enter-VmLock ([pscustomobject]@{ vmName = $vmName.ToUpperInvariant(); address = '192.0.2.11' })) | Should Be $false
                 $script:vmLocks.Count | Should Be 0
-                # another VM is not
-                (Enter-VmLock ([pscustomobject]@{ vmName = "$vmName-other"; address = '192.0.2.10' })) | Should Be $true
+                # nor is it free by its address, under another name or none: every key a VM has is taken, all or none
+                (Enter-VmLock ([pscustomobject]@{ vmName = "$vmName-alias"; address = '192.0.2.10' })) | Should Be $false
+                (Enter-VmLock ([pscustomobject]@{ address = '192.0.2.10' })) | Should Be $false
+                $script:vmLocks.Count | Should Be 0
+                # and a VM with neither is never taken
+                (Enter-VmLock ([pscustomobject]@{ vmName = ''; address = '' })) | Should Be $false
+                # another VM is not held
+                (Enter-VmLock ([pscustomobject]@{ vmName = "$vmName-other"; address = '192.0.2.13' })) | Should Be $true
+                $script:vmLocks.Count | Should Be 2
                 # nor taken twice by the run that holds it, though a mutex lets its own thread take it again
                 (Enter-VmLock ([pscustomobject]@{ vmName = "$vmName-OTHER"; address = '192.0.2.12' })) | Should Be $false
-                $script:vmLocks.Count | Should Be 1
+                (Enter-VmLock ([pscustomobject]@{ vmName = "$vmName-third"; address = '192.0.2.13' })) | Should Be $false
+                $script:vmLocks.Count | Should Be 2
                 Exit-VmLocks
                 $script:vmLocks.Count | Should Be 0
                 Set-Content -LiteralPath $go -Value x
@@ -1456,6 +1510,26 @@ function Get-NetFirewallInterfaceTypeFilter { foreach ($r in @($input)) { [pscus
                 [pscustomobject]@{ Path = 'C:\Program Files\Test App\share.exe' }, [pscustomobject]@{ Path = $null })
             (& $sb $processes $at) | Should Be 2
             (& $sb @() $at) | Should Be 0
+        }
+        It 'judges the VM''s own block rules in the sharing proof as the check before the run does' {
+            (& $fnText 'Test-BlocksEverything') | Should Be (& $guestFn 'Test-BlocksEverything')
+            $sb = [scriptblock]::Create("param(`$rules, `$skipIf)`n`$script:skipIf = `$skipIf`n`$program = 'C:\ProgramData\Test App\share.exe'; `$ruleOut = 'LifecycleGuard-Out'; `$ruleIn = 'LifecycleGuard-In'`n" + $firewall + "`n" + (& $fnText 'Test-BlocksEverything') + "`n" + (& $fnText 'Get-ProgramRules') + "`n" + (& $fnText 'Get-AllBlocks') + "`n@(Get-AllBlocks | ForEach-Object { `$_.Name }) -join ','")
+            $own = @((& $rule 'Own block'), (& $rule 'Own, off' @{ Enabled = 'False' }), (& $rule 'LifecycleGuard-Out'))
+            (& $sb $own) | Should Be 'Own block,Own, off'
+            foreach ($n in @(
+                    (& $rule 'One service' @{ Service = 'TestAppSvc' }), (& $rule 'One package' @{ Package = 'S-1-15-2-1-2-3-4-5-6-7' }),
+                    (& $rule 'One owner' @{ Owner = 'S-1-5-21-1-2-3-1001' }), (& $rule 'One user' @{ LocalUser = 'O:LSD:(A;;CC;;;S-1-5-21-1-2-3-1001)' }),
+                    (& $rule 'One remote port' @{ RemotePort = '443' }), (& $rule 'One platform' @{ Platform = @('10.0+') }),
+                    (& $rule 'Encrypted only' @{ Encryption = 'Required' }))) {
+                "$($n.Name) $(& $sb @($n))" | Should Be "$($n.Name) "
+            }
+        }
+        It 'refuses in the sharing proof a profile that leaves interfaces out' {
+            $p = & $fnText 'Get-RuleProblem'
+            $p | Should Match ([regex]::Escape('if ($skip.Count) { "firewall profile $($p.Name) is off for $($skip -join '', '')" }'))
+            $sb = [scriptblock]::Create("param(`$skipIf)`n`$script:skipIf = `$skipIf`n`$rules = @()`n" + $firewall + "`nfunction Get-MustBlock { @() }`nfunction Get-NetFirewallRule { }`n" + $p + "`n@(Get-RuleProblem | Where-Object { `$_ -like 'firewall profile*' }) -join '; '")
+            (& $sb @{ Private = @('Ethernet') }) | Should Be 'firewall profile Private is off for Ethernet'
+            (& $sb @{}) | Should Be ''
         }
         It 'takes away every folder it made for the proof program, and none that was there or holds a file' {
             $sb = [scriptblock]::Create("param(`$path, `$keep)`n" + (& $fnText 'Get-FirstMissingFolder') + "`n" + (& $fnText 'Remove-MadeFolder') + @'
@@ -1604,6 +1678,12 @@ $made
             $r = & $run (& $two 'twice-ip.json' @((& $vm 'VM11' '192.0.2.10' ''), (& $vm 'VM10' '192.0.2.10' '')))
             $r.Code | Should Be 2
             $r.Out | Should Match 'VM11 and VM10 are one VM in .*twice-ip\.json \(both address 192\.0\.2\.10\)'
+            # one address, by a Hyper-V name in one entry and none (or another) in the other, is still one VM
+            foreach ($h in '', 'sgc-other-test-vm') {
+                $r = & $run (& $two 'twice-mixed.json' @((& $vm 'VM11' '192.0.2.10' 'sgc-same-test-vm'), (& $vm 'VM10' '192.0.2.10' $h)))
+                $r.Code | Should Be 2
+                $r.Out | Should Match 'VM11 and VM10 are one VM in .*twice-mixed\.json \(both address 192\.0\.2\.10\)'
+            }
             $file = Join-Path $repo 'docs\audit\lifecycle.json'
             $keep = [IO.File]::ReadAllText($file)
             try {

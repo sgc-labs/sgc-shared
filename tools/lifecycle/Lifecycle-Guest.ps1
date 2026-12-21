@@ -405,29 +405,48 @@ function Invoke-Window([string]$Exe, [string]$Arguments, [string[]]$RuleList, [i
     return $r
 }
 
-# The enabled rules that block a program from sending anything: outbound, to any address, through any interface and interface type,
-# any protocol, every profile, for every user, service and package. A rule narrowed in any of these ways (the installer test's own
-# LifecycleGuard rules leave WARP out) is not one: each is a condition the traffic must match for the rule to apply (New-NetFirewallRule).
+# Whether a rule (enabled or not) blocks a program from sending anything: outbound, to any address and port, through any interface and
+# interface type, any protocol, every profile and platform, for every user, service, package and app, unauthenticated traffic
+# included. Each other value is a condition the traffic must match for the rule to apply (New-NetFirewallRule), so a rule with any
+# of them set is narrower. The same text is in Lifecycle-Guest.ps1 and Lifecycle-Sharing.ps1, and a test holds them equal.
+function Test-BlocksEverything($Rule) {
+    if ([string]$Rule.Direction -ne 'Outbound' -or [string]$Rule.Action -ne 'Block' -or [string]$Rule.Profile -ne 'Any') { return $false }
+    $any = { param($v) (@($v) -join ',') -eq 'Any' }
+    $none = { param($v) (@(@($v) | Where-Object { $null -ne $_ -and [string]$_ -ne '' }) -join '') -eq '' }
+    # a condition this Windows does not have (an older name, or one added later) narrows nothing
+    $anyIf = { param($o, $n) $o.PSObject.Properties.Name -notcontains $n -or (& $any $o.$n) }
+    $app = $Rule | Get-NetFirewallApplicationFilter; $ad = $Rule | Get-NetFirewallAddressFilter; $if = $Rule | Get-NetFirewallInterfaceFilter
+    $pf = $Rule | Get-NetFirewallPortFilter; $it = $Rule | Get-NetFirewallInterfaceTypeFilter; $sv = $Rule | Get-NetFirewallServiceFilter
+    $sf = $Rule | Get-NetFirewallSecurityFilter
+    return [bool]((& $none $Rule.Owner) -and (& $none $Rule.Platform) -and (& $none $Rule.PackageFamilyName) -and (& $none $Rule.PolicyAppId) -and
+        (& $none $Rule.RemoteDynamicKeywordAddresses) -and (& $none $app.Package) -and
+        (& $any $ad.RemoteAddress) -and (& $any $ad.LocalAddress) -and (& $any $if.InterfaceAlias) -and [string]$it.InterfaceType -eq 'Any' -and
+        (& $any $pf.Protocol) -and (& $any $pf.LocalPort) -and (& $any $pf.RemotePort) -and (& $any $pf.IcmpType) -and (& $anyIf $pf 'DynamicTarget') -and (& $anyIf $pf 'DynamicTransport') -and
+        (& $any $sv.Service) -and (& $any $sf.LocalUser) -and (& $any $sf.RemoteUser) -and (& $any $sf.RemoteMachine) -and
+        [string]$sf.Authentication -eq 'NotRequired' -and [string]$sf.Encryption -eq 'NotRequired')
+}
+
+# The enabled rules that block a program from sending anything (Test-BlocksEverything). A narrower rule (the installer test's own
+# LifecycleGuard rules leave WARP out) is not one.
 # The firewall is read as it is in force (the active store: local rules and settings merged with Group Policy's, and local rules left
 # out where policy says they do not apply), never the local store alone, which the cmdlets read by default.
 function Get-AllBlockRules([string]$Program) {
     foreach ($f in @(Get-NetFirewallApplicationFilter -PolicyStore ActiveStore -ErrorAction Stop | Where-Object { [Environment]::ExpandEnvironmentVariables([string]$_.Program) -eq $Program })) {
         foreach ($r in @($f | Get-NetFirewallRule)) {
-            if ([string]$r.Enabled -ne 'True' -or [string]$r.Direction -ne 'Outbound' -or [string]$r.Action -ne 'Block') { continue }
-            $ad = $r | Get-NetFirewallAddressFilter; $if = $r | Get-NetFirewallInterfaceFilter; $pf = $r | Get-NetFirewallPortFilter; $it = $r | Get-NetFirewallInterfaceTypeFilter
-            $sv = $r | Get-NetFirewallServiceFilter; $sf = $r | Get-NetFirewallSecurityFilter
-            $any = { param($v) (@($v) -join ',') -eq 'Any' }
-            $none = { param($v) (@($v) -join '') -eq '' }
-            if ((& $any $ad.RemoteAddress) -and (& $any $ad.LocalAddress) -and (& $any $if.InterfaceAlias) -and (& $any $pf.Protocol) -and [string]$it.InterfaceType -eq 'Any' -and [string]$r.Profile -eq 'Any' -and
-                (& $any $sv.Service) -and (& $none $f.Package) -and (& $none $r.Owner) -and (& $any $sf.LocalUser) -and (& $any $sf.RemoteUser) -and (& $any $sf.RemoteMachine)) { $r }
+            if ([string]$r.Enabled -eq 'True' -and (Test-BlocksEverything $r)) { $r }
         }
     }
 }
 
-# What keeps a block rule from holding at all, one line each: a firewall profile turned off, the firewall service stopped, or an
-# enabled rule that overrides block rules (the same test as the sharing proof's, Lifecycle-Sharing.ps1 Get-RuleProblem).
+# What keeps a block rule from holding at all, one line each: a firewall profile turned off, or off for some interfaces, the firewall
+# service stopped, or an enabled rule that overrides block rules (the same test as the sharing proof's, Lifecycle-Sharing.ps1 Get-RuleProblem).
 function Get-FirewallProblem {
-    foreach ($p in @(Get-NetFirewallProfile -PolicyStore ActiveStore -ErrorAction Stop)) { if ([string]$p.Enabled -ne 'True') { "firewall profile $($p.Name) is off" } }
+    foreach ($p in @(Get-NetFirewallProfile -PolicyStore ActiveStore -ErrorAction Stop)) {
+        if ([string]$p.Enabled -ne 'True') { "firewall profile $($p.Name) is off" }
+        # the profile's settings, its rules among them, do not apply to these interfaces (Set-NetFirewallProfile -DisabledInterfaceAliases)
+        $skip = @(@($p.DisabledInterfaceAliases) | ForEach-Object { [string]$_ } | Where-Object { $_ -and $_ -ne 'NotConfigured' })
+        if ($skip.Count) { "firewall profile $($p.Name) is off for $($skip -join ', ')" }
+    }
     if ([string](Get-Service MpsSvc -ErrorAction Stop).Status -ne 'Running') { 'the Windows Defender Firewall service is not running' }
     $over = @(Get-NetFirewallSecurityFilter -All -PolicyStore ActiveStore -ErrorAction Stop | Where-Object { [string]$_.OverrideBlockRules -eq 'True' } | ForEach-Object {
             $r = $_ | Get-NetFirewallRule -ErrorAction Stop
