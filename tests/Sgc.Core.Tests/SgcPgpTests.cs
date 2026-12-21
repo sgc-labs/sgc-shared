@@ -273,6 +273,71 @@ public sealed class SgcPgpTests
         Assert.Contains("not valid when this was signed", Verify(KeyBlock(afterPrimary: withdrawn, keyExpires: 200 * 86400), signedOnDay: 300), StringComparison.Ordinal);
     }
 
+    /// <summary>A direct-key signature (0x1F) and a direct-key withdrawal (0x30 over the key alone) by <paramref name="by"/>.</summary>
+    private static byte[] Direct(int day, byte[] subs) => Sig(P, 0x1F, PgpTestSigner.KeyData(P), Day(day), extra: subs);
+
+    private static byte[] Withdraw(int day, PgpTestKey? by = null, int hash = 10, bool issuer = true, byte[]? claims = null) =>
+        Sig(by ?? P, 0x30, PgpTestSigner.KeyData(P), Day(day), hash, claims, issuer && claims is null);
+
+    [Fact]
+    public void OnlyTheKeysOwnCheckedWithdrawalLiftsADirectKeyExpiry()
+    {
+        // withdrawing a direct-key signature can widen what the key may do, so an added packet must not be able to do it
+        byte[] dies = Direct(1, PgpTestSigner.Expire(9, 200 * 86400));
+        const string Expired = "not valid when this was signed";
+        Assert.Contains(Expired, Verify(KeyBlock(afterPrimary: dies), signedOnDay: 300), StringComparison.Ordinal);
+        Assert.Equal("", Verify(KeyBlock(afterPrimary: Cat(dies, Withdraw(2))), signedOnDay: 300));
+        Assert.Contains(Expired, Verify(KeyBlock(afterPrimary: Cat(dies, Withdraw(2, by: X, claims: PgpTestSigner.IssuerFpr(P)))), signedOnDay: 300), StringComparison.Ordinal);
+        Assert.Contains(Expired, Verify(KeyBlock(afterPrimary: Cat(dies, Withdraw(2, by: X, issuer: false))), signedOnDay: 300), StringComparison.Ordinal);
+        Assert.Contains(Expired, Verify(KeyBlock(afterPrimary: Cat(dies, Withdraw(2, issuer: false))), signedOnDay: 300), StringComparison.Ordinal);
+        Assert.Contains(Expired, Verify(KeyBlock(afterPrimary: Cat(dies, Withdraw(2, hash: 2))), signedOnDay: 300), StringComparison.Ordinal);
+        // after a user attribute, a user ID or a subkey it is no direct-key withdrawal
+        byte[] attribute = PgpTestSigner.Packet(17, [0, 1, 2, 3]);
+        Assert.Contains(Expired, Verify(KeyBlock(afterPrimary: dies, afterUid: Cat(attribute, Withdraw(2))), signedOnDay: 300), StringComparison.Ordinal);
+        Assert.Equal(UidRevoked, Verify(KeyBlock(afterPrimary: dies, afterUid: Withdraw(2)), signedOnDay: 300));   // after a user ID it withdraws that
+        Assert.Contains(Expired, Verify(KeyBlock(afterPrimary: dies, afterSub: Withdraw(2)), signedOnDay: 300), StringComparison.Ordinal);
+        // it withdraws only the ones made no later than it, wherever it comes in the block
+        Assert.Contains(Expired, Verify(KeyBlock(afterPrimary: Cat(Withdraw(2), Direct(5, PgpTestSigner.Expire(9, 200 * 86400)))), signedOnDay: 300), StringComparison.Ordinal);
+        Assert.Contains(Expired, Verify(KeyBlock(afterPrimary: Cat(Direct(5, PgpTestSigner.Expire(9, 200 * 86400)), Withdraw(2))), signedOnDay: 300), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void OnlyTheKeysOwnCheckedWithdrawalLiftsADirectKeyFlagsLimit()
+    {
+        // the certification lets the primary sign; a newer direct-key signature says it may only certify
+        string signedByPrimary(byte[] afterPrimary) => Verify(KeyBlock(afterPrimary: afterPrimary, certExtra: PgpTestSigner.Flags(3)), by: P);
+        byte[] certifyOnly = Direct(1, PgpTestSigner.Flags(1));
+        Assert.Equal("", signedByPrimary([]));
+        Assert.Contains("not made by a current signing key", signedByPrimary(certifyOnly), StringComparison.Ordinal);
+        Assert.Contains("not made by a current signing key", signedByPrimary(Cat(certifyOnly, Withdraw(2, by: X, claims: PgpTestSigner.IssuerFpr(P)))), StringComparison.Ordinal);
+        Assert.Equal("", signedByPrimary(Cat(certifyOnly, Withdraw(2))));
+    }
+
+    [Fact]
+    public void RevocationVerdictReadsPastASubkeyItCannotReadAndNamesARevokedUserId()
+    {
+        string Ask(string keyBlock) => SgcPgp.RevocationVerdict(keyBlock, Pin, Signed(390));
+        byte[] v5 = S2.Body.ToArray(); v5[0] = 5;
+        byte[] strange = PgpTestSigner.Packet(14, v5);
+        Assert.Equal(KeyRevoked, Ask(NoUserId(afterPrimary: KeyRevocation(P), afterSub: strange)));
+        // a subkey revocation after the strange subkey is that subkey's, not the one before it
+        Assert.Equal("", Ask(NoUserId(afterSub: Cat(strange, SubRevocation(P)))));
+        Assert.Equal(SubRevoked, Ask(NoUserId(afterSub: Cat(SubRevocation(P), strange))));
+        // verifying, a subkey that cannot be read still makes the copy unreadable, as before
+        Assert.Contains("only version 4 keys", Verify(KeyBlock(afterSub: strange)), StringComparison.Ordinal);
+        Assert.Throws<InvalidDataException>(() => SgcPgp.SigningKeyFingerprints(KeyBlock(afterSub: strange), Pin));
+        Assert.Equal(UidRevoked, Ask(KeyBlock(afterUid: UidRevocation(P))));
+        Assert.StartsWith("key revoked: ", SgcPgp.SigningKeyFingerprints(NoUserId(afterPrimary: KeyRevocation(P)), Pin), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ARevokerNamedWithAFingerprintOfTheWrongLengthRevokesTheKeyButNoUserId()
+    {
+        byte[] badRevoker = PgpTestSigner.Sub(12, Cat([0x80, 1], X.Fpr[..19]), false);
+        Assert.Equal("", Verify(KeyBlock(afterUid: UidRevocation(X), certExtra: badRevoker)));
+        Assert.Equal(KeyRevoked, Verify(KeyBlock(afterSub: KeyRevocation(X), certExtra: badRevoker)));
+    }
+
     [Fact]
     public void AUserIdOrSubkeyThatComesTwiceIsOne()
     {
