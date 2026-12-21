@@ -798,7 +798,13 @@ function Get-LifecycleSharingPrecheckProblem($Check, [string]$Vm) {
     if ($Check.PSObject.Properties.Name -notcontains 'leftovers') { return 'the check before the run did not look for firewall rules left by an earlier run' }
     $left = @(@($Check.leftovers) | Where-Object { $null -ne $_ -and [string]$_ -ne '' })
     if ($left.Count) { return ("firewall rules of an earlier installer test are still in the VM ($((@($left | Select-Object -First 4)) -join ', ')): $back") }
-    $own = @(@($(if (Test-HasValue $Check 'rules') { $Check.rules })) | Where-Object { $null -ne $_ -and [string]$_ -ne '' -and [string]$_ -notlike 'LifecycleGuard-*' })
+    if ($Check.PSObject.Properties.Name -notcontains 'firewall') { return 'the check before the run did not look at whether the firewall is on' }
+    $fw = @(@($Check.firewall) | Where-Object { $null -ne $_ -and [string]$_ -ne '' })
+    if ($fw.Count) { return ("the VM's firewall would not hold its block rule ($((@($fw | Select-Object -First 4)) -join '; ')): $back") }
+    # each rule as the guest writes it, { name; displayName }: one with no name, or either name a LifecycleGuard one, is not the VM's own
+    $own = @(@($(if (Test-HasValue $Check 'rules') { $Check.rules })) | Where-Object {
+            $null -ne $_ -and $_ -isnot [string] -and $_ -isnot [ValueType] -and (@($_.PSObject.Properties.Name) -contains 'name') -and (@($_.PSObject.Properties.Name) -contains 'displayName') -and
+            [string]$_.name -ne '' -and [string]$_.name -notlike 'LifecycleGuard-*' -and [string]$_.displayName -notlike 'LifecycleGuard-*' })
     if (-not $own.Count) { return "before the run no firewall rule of the VM's own blocked the sharing program $($Check.program) from the internet: $back" }
     if ($Check.ok -ne $true) { return 'the check before the run did not pass' }
     return ''

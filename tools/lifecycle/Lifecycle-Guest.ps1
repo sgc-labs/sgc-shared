@@ -406,28 +406,46 @@ function Invoke-Window([string]$Exe, [string]$Arguments, [string[]]$RuleList, [i
 }
 
 # The enabled rules that block a program from sending anything: outbound, to any address, through any interface and interface type,
-# any protocol, every profile. A rule narrowed in any of these ways (the installer test's own LifecycleGuard rules leave WARP out) is not one.
+# any protocol, every profile, for every user, service and package. A rule narrowed in any of these ways (the installer test's own
+# LifecycleGuard rules leave WARP out) is not one: each is a condition the traffic must match for the rule to apply (New-NetFirewallRule).
 function Get-AllBlockRules([string]$Program) {
     foreach ($f in @(Get-NetFirewallApplicationFilter -ErrorAction Stop | Where-Object { [Environment]::ExpandEnvironmentVariables([string]$_.Program) -eq $Program })) {
         foreach ($r in @($f | Get-NetFirewallRule)) {
             if ([string]$r.Enabled -ne 'True' -or [string]$r.Direction -ne 'Outbound' -or [string]$r.Action -ne 'Block') { continue }
             $ad = $r | Get-NetFirewallAddressFilter; $if = $r | Get-NetFirewallInterfaceFilter; $pf = $r | Get-NetFirewallPortFilter; $it = $r | Get-NetFirewallInterfaceTypeFilter
+            $sv = $r | Get-NetFirewallServiceFilter; $sf = $r | Get-NetFirewallSecurityFilter
             $any = { param($v) (@($v) -join ',') -eq 'Any' }
-            if ((& $any $ad.RemoteAddress) -and (& $any $ad.LocalAddress) -and (& $any $if.InterfaceAlias) -and (& $any $pf.Protocol) -and [string]$it.InterfaceType -eq 'Any' -and [string]$r.Profile -eq 'Any') { $r }
+            $none = { param($v) (@($v) -join '') -eq '' }
+            if ((& $any $ad.RemoteAddress) -and (& $any $ad.LocalAddress) -and (& $any $if.InterfaceAlias) -and (& $any $pf.Protocol) -and [string]$it.InterfaceType -eq 'Any' -and [string]$r.Profile -eq 'Any' -and
+                (& $any $sv.Service) -and (& $none $f.Package) -and (& $none $r.Owner) -and (& $any $sf.LocalUser) -and (& $any $sf.RemoteUser) -and (& $any $sf.RemoteMachine)) { $r }
         }
     }
+}
+
+# What keeps a block rule from holding at all, one line each: a firewall profile turned off, the firewall service stopped, or an
+# enabled rule that overrides block rules (the same test as the sharing proof's, Lifecycle-Sharing.ps1 Get-RuleProblem).
+function Get-FirewallProblem {
+    foreach ($p in @(Get-NetFirewallProfile -ErrorAction Stop)) { if ([string]$p.Enabled -ne 'True') { "firewall profile $($p.Name) is off" } }
+    if ([string](Get-Service MpsSvc -ErrorAction Stop).Status -ne 'Running') { 'the Windows Defender Firewall service is not running' }
+    $over = @(Get-NetFirewallSecurityFilter -All -ErrorAction Stop | Where-Object { [string]$_.OverrideBlockRules -eq 'True' } | ForEach-Object {
+            $r = $_ | Get-NetFirewallRule -ErrorAction Stop
+            if ($r -and [string]$r.Enabled -eq 'True') { [string]$r.DisplayName }
+        })
+    if ($over.Count) { "rules override block rules: $($over -join ', ')" }
 }
 
 # Before the run, as SYSTEM: the VM's own rule (not one the installer test makes, LifecycleGuard-*) must block the sharing program
 # from everything, and no LifecycleGuard rule may be left from a run that stopped part way. Anything it cannot read is not a pass.
 function Get-SharingPrecheck([string]$Program) {
-    $own = @(); $left = @(); $err = ''
+    $own = @(); $left = @(); $fw = @(); $err = ''
     $guard = { param($r) [string]$r.Name -like 'LifecycleGuard-*' -or [string]$r.DisplayName -like 'LifecycleGuard-*' }
     try {
-        $own = @(@(Get-AllBlockRules $Program) | Where-Object { -not (& $guard $_) } | ForEach-Object { [string]$_.DisplayName })
+        $fw = @(Get-FirewallProblem)
+        # each by its name and the name shown, so the judge can leave out the installer test's own rules by either
+        $own = @(@(Get-AllBlockRules $Program) | Where-Object { -not (& $guard $_) } | ForEach-Object { [pscustomobject]@{ name = [string]$_.Name; displayName = [string]$_.DisplayName } })
         $left = @(@(Get-NetFirewallRule -ErrorAction Stop) | Where-Object { & $guard $_ } | ForEach-Object { [string]$_.Name })
     } catch { $err = $_.Exception.Message }
-    return [pscustomobject]@{ program = $Program; ok = [bool]($own.Count -and -not $left.Count -and -not $err); rules = $own; leftovers = $left; error = $err }
+    return [pscustomobject]@{ program = $Program; ok = [bool]($own.Count -and -not $left.Count -and -not $fw.Count -and -not $err); rules = $own; leftovers = $left; firewall = $fw; error = $err }
 }
 
 $logPath = Join-Path $out "$Step.log"
@@ -570,7 +588,7 @@ switch ($Action) {
     }
     'sharing-precheck' {
         $c = Get-SharingPrecheck ([Environment]::ExpandEnvironmentVariables([string]$config.sharing.block))
-        Save-Json 'sharing-precheck.json' ([pscustomobject]@{ computer = $env:COMPUTERNAME; time = (Get-Date).ToString('o'); program = $c.program; ok = $c.ok; rules = $c.rules; leftovers = $c.leftovers; error = $c.error })
+        Save-Json 'sharing-precheck.json' ([pscustomobject]@{ computer = $env:COMPUTERNAME; time = (Get-Date).ToString('o'); program = $c.program; ok = $c.ok; rules = $c.rules; leftovers = $c.leftovers; firewall = $c.firewall; error = $c.error })
         'checked'
     }
     'set-up-sharing' {

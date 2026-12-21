@@ -79,14 +79,16 @@ a removal done with the app open; in phase F, right after the install, before sh
 SYSTEM in session 0. Each opening records the app's processes in its own session, by name and process id.
 
 Sharing is set up only once the VM has checked, as SYSTEM and just before, that an enabled Windows Firewall rule blocks
-`sharing.block` from sending anything (outbound, to any address, on any network, any protocol, every profile); without one
+`sharing.block` from sending anything (outbound, to any address, on any network, any protocol, every profile, for every user,
+service and package); without one
 the step does nothing and fails. The test VMs keep such a rule of their own (matched by program, not name, so it never
 counts as something the app left). Setting up lets nothing out: the block stays on what was set up, the step ends the
 app's processes, and every phase starts with `sharing.services` stopped and deleted.
 
 Before any step, each VM is checked the same way, as SYSTEM: the VM's own rule must be there (an installer test's own
-`LifecycleGuard-*` rules never count), and no `LifecycleGuard-*` rule may be left from an earlier run that stopped part way.
-A VM that fails this stops the whole run before any step is run in any VM (exit code 2, no record), and the record would fail
+`LifecycleGuard-*` rules never count), no `LifecycleGuard-*` rule may be left from an earlier run that stopped part way, and
+the firewall must hold it: every profile on, the Windows Defender Firewall service running, and no enabled rule that overrides
+block rules. A VM that fails this, or that cannot be checked, stops the whole run before any step is run in any VM (exit code 2, no record), and the record would fail
 every step of a VM without this check in its evidence.
 
 ### Sharing is proved to work, through Cloudflare WARP only
@@ -244,7 +246,7 @@ prompt on the secure desktop) and pauses the VM's reboot task; it keeps both set
 failure (a VM with no such reboot task has nothing to pause, and the run goes on without a word; a task that is there and cannot be paused fails the run). It leaves the app removed. The run cleans the VM itself, before each phase and at the end.
 
 A VM may also name a Hyper-V checkpoint (`checkpoint` in that list, with its `vmName`), one made while the VM was clean. The
-run then turns the VM off and puts it back to that checkpoint before the run (only when no other run holds the VM's lock),
+run then turns the VM off and puts it back to that checkpoint before the run (only when no other run can be using it, below),
 starts it and waits for its drop share, and puts it back again after the run, however the run went. Everything done in the VM
 since the checkpoint is thrown away. Hyper-V Administrators may do this without elevation. The run does not start when a
 named checkpoint is not there, exactly once, under that name. After any trial by hand in a test VM, put the VM back to its
@@ -255,7 +257,11 @@ VM (`vmName`) and the account that runs the test must be in Hyper-V Administrato
 While the adapter is there the whole VM has the internet; only the sharing program is held to WARP.
 
 One run at a time in a VM: a run makes `lifecycle.lock` in the VM's drop share and leaves out a VM that already has one
-(the record then fails that VM). A run that was killed leaves its lock; remove it by hand once no run is going.
+(the record then fails that VM). A run that was killed leaves its lock; remove it by hand once no run is going. A run also
+holds a lock on this PC for each of its VMs, from before anything is done to the VM until the run ends, and leaves out a VM
+another run on this PC holds. Before the checkpoint is put back, a VM that is running must have a drop share that can be read
+and has no `lifecycle.lock`; a VM that is saved, paused or starting, or whose share cannot be read, is left out, as whether a
+run is using it cannot then be seen: turn it off first.
 
 ## The record
 

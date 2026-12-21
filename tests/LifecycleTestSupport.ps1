@@ -117,7 +117,8 @@ function New-LifecycleTestTries {
 # -Precheck, with sharing, the check of each VM before the run (sharing-precheck.json): 'ok', 'none' (no file), 'guardonly' (only
 # the installer test's own rules block the sharing program), 'noown' (no rule blocks it), 'leftover' (a LifecycleGuard rule is
 # left from an earlier run), 'error' (the rules could not be read), 'nolookleft' (no list of rules left by an earlier run),
-# 'otherpc' (made on another computer), 'notok' (the VM said it did not pass).
+# 'firewalloff' (a firewall profile is off), 'nolookfirewall' (no word on the firewall itself), 'otherpc' (made on another
+# computer), 'notok' (the VM said it did not pass).
 # Returns the record's path.
 function New-LifecycleTestEvidence {
     param(
@@ -149,13 +150,15 @@ function New-LifecycleTestEvidence {
         & $save (Join-Path $vd 'prepare.json') ([ordered]@{ computer = $vm; windows = $(if ($i % 2) { '11' } else { '10' }); build = 22631; netFrameworkRelease = 533320 })
         if ($config.PSObject.Properties.Name -contains 'sharing' -and $null -ne $config.sharing -and $Precheck -ne 'none') {
             $pc = [ordered]@{ computer = $(if ($Precheck -eq 'otherpc') { 'ELSEWHERE' } else { $vm }); time = '2026-01-01T00:00:30.0000000+00:00'; program = [string]$config.sharing.block
-                ok = ($Precheck -eq 'ok'); rules = @('BLOCK test sharing'); leftovers = @(); error = '' }
+                ok = ($Precheck -eq 'ok'); rules = @([ordered]@{ name = '{5d1c7f4e-0b9a-4c3e-9f1a-2b6e8d7c4a10}'; displayName = 'BLOCK test sharing' }); leftovers = @(); firewall = @(); error = '' }
             switch ($Precheck) {
-                'guardonly' { $pc.rules = @('LifecycleGuard-Out') }
+                'guardonly' { $pc.rules = @([ordered]@{ name = 'LifecycleGuard-Out'; displayName = 'Installer test: kept off every adapter but WARP (out)' }) }
                 'noown' { $pc.rules = @() }
                 'leftover' { $pc.leftovers = @('LifecycleGuard-In') }
                 'error' { $pc.error = 'Access is denied' }
                 'nolookleft' { $pc.Remove('leftovers') }
+                'firewalloff' { $pc.firewall = @('firewall profile Public is off') }
+                'nolookfirewall' { $pc.Remove('firewall') }
             }
             & $save (Join-Path $vd 'sharing-precheck.json') $pc
         }
