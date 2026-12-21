@@ -27,8 +27,10 @@ public sealed class HistoryPalette
     /// <summary>How far each calendar shade (1 to 4) is blended from the surface toward the blue; shade 0 is the surface itself.</summary>
     private static readonly double[] s_blend = [0.0, 0.12, 0.24, 0.36, 0.48];
 
-    /// <summary>The light and dark sets' colours, read once from their token files (colours, not brushes, so any thread may use them).</summary>
-    private static readonly Lazy<Set> s_light = new(() => Set.Read(BrandMode.Light)), s_dark = new(() => Set.Read(BrandMode.Dark));
+    /// <summary>The light and dark sets' colours, read once from their token files (colours, not brushes, so any thread may use them).
+    /// A read that fails is not kept: the next use reads again (publication-only, which caches no exception).</summary>
+    private static readonly Lazy<Set> s_light = new(() => Set.Read(BrandMode.Light), LazyThreadSafetyMode.PublicationOnly),
+        s_dark = new(() => Set.Read(BrandMode.Dark), LazyThreadSafetyMode.PublicationOnly);
 
     private HistoryPalette(bool dark, bool high, Color surface, Color text, Color use, Color limit, Color otherText)
     {

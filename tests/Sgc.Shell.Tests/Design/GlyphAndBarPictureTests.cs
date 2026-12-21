@@ -53,7 +53,7 @@ public sealed class GlyphAndBarPictureTests
         menu.ItemsPanel = new ItemsPanelTemplate(new FrameworkElementFactory(typeof(StackPanel)));
         menu.SetResourceReference(Control.BackgroundProperty, "Brand.Card");   // a context menu's surface; the menu itself opens in a popup, which a picture cannot hold
 
-        ProgressBar bar = Styled(new ProgressBar { Value = 60, Width = 240, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 12) }, "Brand.Style.ProgressBar");
+        ProgressBar bar = Styled(new ProgressBar { Value = 0.6, Width = 240, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 12) }, "Brand.Style.ProgressBar");
 
         TextBlock lines = Styled(new TextBlock { Text = string.Join("\n", Enumerable.Range(1, 40).Select(n => $"Line {n}")) }, "Brand.Style.Text.Body");
         ScrollViewer scroll = Styled(new ScrollViewer { Content = lines, Height = 64, Width = 240, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 12) }, "Brand.Style.ScrollViewer");

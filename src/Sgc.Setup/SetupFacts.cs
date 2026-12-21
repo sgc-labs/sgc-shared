@@ -94,7 +94,8 @@ public sealed record SetupWords
     /// <summary>
     /// When this PC's settings refused a job (<see cref="SetupScreens.RefusedByPolicy"/>), keyed by every <see cref="SetupJob"/>: Windows refused the administrator's
     /// permission it needs before any package ran (<see cref="SetupFlow.PermissionBlocked"/>), or Windows Installer refused an install, an update or a repair
-    /// by policy as its package started (<see cref="SetupFlow.PolicyForbidden"/>). Windows changed nothing. In the second case the setup has already closed the
+    /// by policy as its package started (<see cref="SetupFlow.PolicyForbidden"/>). Windows changed nothing: the family's bundles carry one package, the app's,
+    /// so a refusal as it starts comes before any change (a bundle that carried a second package would have to say which one ran first). In the second case the setup has already closed the
     /// app's open copies, so for an update or a repair the page offers Open, with the words of the <see cref="FailedMidJob"/> page's button, when the program
     /// is there, and these words must not say the app is still open. A removal refused by Windows Installer is not shown here, as the app's own removal steps
     /// ran before the setup. For a removal refused permission, "nothing was changed" holds only where those steps could not have run either, as with the
@@ -106,7 +107,8 @@ public sealed record SetupWords
 
     /// <summary>
     /// When Windows Installer was busy with another installation and refused an install, an update or a repair as its package started
-    /// (<see cref="SetupFlow.InstallerBusy"/>), keyed by those three jobs. Windows changed nothing; the advice is to let the other installation finish,
+    /// (<see cref="SetupFlow.InstallerBusy"/>), keyed by those three jobs. Windows changed nothing, as the bundle's one package was refused as it started
+    /// (the same rule as <see cref="Blocked"/>); the advice is to let the other installation finish,
     /// then try again, which the page offers. The setup has already closed the app's open copies, so for an update or a repair the page offers Open instead,
     /// with the words of the <see cref="FailedMidJob"/> page's button, when the program is there. A removal is not shown here, as the app's own removal
     /// steps ran before the setup. "{code}" in a "Learn more" paragraph is replaced with the error's number.
