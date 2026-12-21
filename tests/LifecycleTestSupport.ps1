@@ -8,8 +8,9 @@
 # the jobs are also done with the app open (phases G, H, I); -OtherSession: with a second copy open in session 0 as well;
 # -CancelUpdate: an update by the window cancelled while it runs (phase J); -KeptByQuiet: previous.userPathsKeptByQuiet, a quiet
 # update leaves what the opened previous release put in the profile (needs -PreviousOpen); -UpdateOpen: the update by the window
-# with the app open ends on the finished page's Open button (window.updateOpen).
-function New-LifecycleTestConfigText([switch]$Previous, [switch]$PreviousOpen, [switch]$Sharing, [switch]$OpenBefore, [switch]$OtherSession, [switch]$CancelUpdate, [switch]$KeptByQuiet, [switch]$UpdateOpen, [string[]]$Vms = @('VM11', 'VM10')) {
+# with the app open ends on the finished page's Open button (window.updateOpen); -WindowsFile: the app keeps its window places in
+# AppData\Local\Test App\windows.json (app.windowsFile, in owns.userPaths), which a quiet removal may leave.
+function New-LifecycleTestConfigText([switch]$Previous, [switch]$PreviousOpen, [switch]$Sharing, [switch]$OpenBefore, [switch]$OtherSession, [switch]$CancelUpdate, [switch]$KeptByQuiet, [switch]$UpdateOpen, [switch]$WindowsFile, [string[]]$Vms = @('VM11', 'VM10')) {
     $c = [ordered]@{
         displayName = 'Test App'
         version = [ordered]@{ file = 'Directory.Build.props'; pattern = '<VersionPrefix>([^<]+)</VersionPrefix>' }
@@ -27,6 +28,10 @@ function New-LifecycleTestConfigText([switch]$Previous, [switch]$PreviousOpen, [
         $c.app.openBefore = $true
         if ($OtherSession) { $c.app.otherSession = $true }
         $c.owns.processPathPattern = 'Test App'
+    }
+    if ($WindowsFile) {
+        $c.owns.userPaths = @('AppData\Local\Test App')
+        $c.app.windowsFile = 'AppData\Local\Test App\windows.json'
     }
     if ($CancelUpdate) { $c.window.cancelUpdate = @('APrimary=^Update$', 'working:ASecondary=^Cancel$', 'APrimary|ASecondary=^Close$') }
     if ($UpdateOpen) { $c.window.updateOpen = @('APrimary=^Update$', 'APrimary=^Open$') }
@@ -103,7 +108,12 @@ function New-LifecycleTestTries {
 # (not recorded), 'noop' (no Windows Installer line removes or replaces the program), 'pendingapp' (a file of the app is left to
 # delete at the next restart), 'pendingtemp' (only a setup engine's temporary file is), 'norenames' (the renames were not read);
 # with window.updateOpen, 'notopened' (the Open button started no copy), 'oldversion' (it started another version), 'oldprogram'
-# (it started the previous release's program).
+# (it started the previous release's program). With app.windowsFile, on the step that saves it: 'notclosed' (the app's window was
+# not closed), 'notsaved' (closing it saved nothing), 'oldsave' (the file is older than the opening), 'otherfile' (another file was
+# saved), 'saveelsewhere' (it was saved outside C:\Users); on a removal: 'windowsleft' (the file and its folder are left in the
+# profile), 'nowindowsfile' (after a quiet removal its folder is left without it), 'besidefile' (another file is left beside it),
+# 'otherroot' (its folder is left in another profile too), 'windowselsewhere' (the state names it outside a profile),
+# 'windowsnotlooked' and 'besidenotlooked' (the state does not say).
 # -Precheck, with sharing, the check of each VM before the run (sharing-precheck.json): 'ok', 'none' (no file), 'guardonly' (only
 # the installer test's own rules block the sharing program), 'noown' (no rule blocks it), 'leftover' (a LifecycleGuard rule is
 # left from an earlier run), 'error' (the rules could not be read), 'nolookleft' (no list of rules left by an earlier run),
@@ -179,6 +189,20 @@ function New-LifecycleTestEvidence {
                 if ($how -eq 'lognotlooked') { $state.Remove('supportLog') }
             }
             if ($how -eq 'version' -and @($state.appsEntries).Count) { $state.appsEntries[0].version = '0.0.1' }
+            $wf = if ($config.app.PSObject.Properties.Name -contains 'windowsFile') { [string]$config.app.windowsFile } else { '' }
+            if ($wf) {
+                # app.windowsFile in each profile, and what is beside it: a quiet removal leaves it in its folder, as another account's would
+                $mine = "C:\Users\<you>\$wf"; $root = 'C:\Users\<you>\AppData\Local\Test App'
+                $state.windowsFiles = @(); $state.besideWindowsFile = @()
+                $kept = $st.Expect -eq 'clean' -and $st.Action -eq 'quiet-remove'
+                if (($kept -and $how -ne 'nowindowsfile') -or $how -eq 'windowsleft') { $state.windowsFiles = @($mine) }
+                if ($kept -or $how -eq 'windowsleft') { $state.items = @($state.items) + @([ordered]@{ kind = 'userPath'; name = $root }) }
+                if ($how -eq 'besidefile') { $state.besideWindowsFile = @("$root\cache.db") }
+                if ($how -eq 'otherroot') { $state.items = @($state.items) + @([ordered]@{ kind = 'userPath'; name = 'C:\Users\<you>2\AppData\Local\Test App' }) }
+                if ($how -eq 'windowselsewhere') { $state.windowsFiles = @("D:\Users\<you>\$wf") }
+                if ($how -eq 'windowsnotlooked') { $state.Remove('windowsFiles') }
+                if ($how -eq 'besidenotlooked') { $state.Remove('besideWindowsFile') }
+            }
             if ($st.Action -ne 'state') {
                 $act = [ordered]@{ computer = $vm; step = $st.Id; action = $st.Action; exitCode = $(if ($how -eq 'exit') { 1603 } else { 0 }); timedOut = $false; seconds = 12.5 }
                 if ($st.Action -in @('window-installer', 'window-apps')) {
@@ -225,6 +249,13 @@ function New-LifecycleTestEvidence {
                             & $save (Join-Path $vd "$($st.Id).off.json") ([ordered]@{ computer = $vm; ok = ($how -notin @('leftopen', 'appleft')); errors = @($(if ($how -eq 'leftopen') { 'the block rule could not be turned on' } elseif ($how -eq 'appleft') { 'the app is still running' })); sharingStopped = $true; blockOn = ($how -ne 'leftopen') })
                         }
                     }
+                }
+                if ($st.Action -eq 'save-places') {
+                    # the app opened and its window closed, which saved app.windowsFile in the person's profile after the opening
+                    $act = [ordered]@{ computer = $vm; step = $st.Id; action = 'save-places'; file = "C:\Users\<you>\$wf"; saved = ($how -ne 'notsaved'); closed = ($how -ne 'notclosed')
+                        openedTicks = 639000000000000000; savedTicks = $(if ($how -eq 'oldsave') { 638999999990000000 } else { 639000000100000000 }); existedBefore = $false; error = '' }
+                    if ($how -eq 'otherfile') { $act.file = 'C:\Users\<you>\AppData\Roaming\Test App\windows.json' }
+                    if ($how -eq 'saveelsewhere') { $act.file = "D:\Users\<you>\$wf" }
                 }
                 if ($st.Action -eq 'previous-open') { $act = [ordered]@{ computer = $vm; step = $st.Id; action = 'previous-open'; alive = ($how -ne 'unopened'); seconds = 20; processes = @('TestApp(42)') } }
                 if ($st.Action -eq 'open-app') {
@@ -302,19 +333,19 @@ function New-LifecycleTestEvidence {
                 & $save (Join-Path $vd "$($st.Id).run.json") $act
                 if ($how -ne 'noburnlog') { [IO.File]::WriteAllText((Join-Path $vd "$($st.Id).log"), (($burnLog -join "`r`n") + "`r`n"), $utf8) }
             }
-            if ($st.Expect -notin @('hash', 'started', 'running', 'network-proved', 'sharing-proved')) { & $save (Join-Path $vd "$($st.Id).state.json") $state }
+            if ($st.Expect -notin @('hash', 'started', 'running', 'network-proved', 'sharing-proved', 'places-saved')) { & $save (Join-Path $vd "$($st.Id).state.json") $state }
         }
     }
     return (New-LifecycleRecord $dir)
 }
 
 # A stand-in app repository with the gate's and the lifecycle config committed. Returns the commit.
-function New-LifecycleTestRepo([string]$Path, [string]$Version = '0.9.0', [switch]$Previous, [switch]$PreviousOpen, [switch]$Sharing, [switch]$OpenBefore, [switch]$OtherSession, [switch]$CancelUpdate, [switch]$KeptByQuiet, [switch]$UpdateOpen) {
+function New-LifecycleTestRepo([string]$Path, [string]$Version = '0.9.0', [switch]$Previous, [switch]$PreviousOpen, [switch]$Sharing, [switch]$OpenBefore, [switch]$OtherSession, [switch]$CancelUpdate, [switch]$KeptByQuiet, [switch]$UpdateOpen, [switch]$WindowsFile) {
     New-Item -ItemType Directory -Force -Path (Join-Path $Path 'docs\audit') | Out-Null
     & git -C $Path init -q -b main 2>$null
     foreach ($kv in @(@('user.name', 'Test'), @('user.email', 'lifecycle-test'), @('commit.gpgsign', 'false'), @('core.hooksPath', '.git/no-hooks'), @('core.autocrlf', 'false'))) { & git -C $Path config $kv[0] $kv[1] }
     [IO.File]::WriteAllText((Join-Path $Path 'Directory.Build.props'), "<Project>`n  <PropertyGroup>`n    <VersionPrefix>$Version</VersionPrefix>`n  </PropertyGroup>`n</Project>`n")
-    [IO.File]::WriteAllText((Join-Path $Path 'docs\audit\lifecycle.json'), (New-LifecycleTestConfigText -Previous:($Previous -or $PreviousOpen) -PreviousOpen:$PreviousOpen -Sharing:$Sharing -OpenBefore:$OpenBefore -OtherSession:$OtherSession -CancelUpdate:$CancelUpdate -KeptByQuiet:$KeptByQuiet -UpdateOpen:$UpdateOpen))
+    [IO.File]::WriteAllText((Join-Path $Path 'docs\audit\lifecycle.json'), (New-LifecycleTestConfigText -Previous:($Previous -or $PreviousOpen) -PreviousOpen:$PreviousOpen -Sharing:$Sharing -OpenBefore:$OpenBefore -OtherSession:$OtherSession -CancelUpdate:$CancelUpdate -KeptByQuiet:$KeptByQuiet -UpdateOpen:$UpdateOpen -WindowsFile:$WindowsFile))
     [IO.File]::WriteAllText((Join-Path $Path 'docs\audit\release-gate.json'), '{ "versionFiles": ["Directory.Build.props"], "versionLine": "<Version(Prefix|Suffix)?>", "installer": true }')
     [IO.File]::WriteAllText((Join-Path $Path '.gitignore'), "/docs/audit/reports/`n/*.exe`n")
     & git -C $Path add -A 2>$null

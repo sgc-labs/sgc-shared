@@ -74,6 +74,12 @@ function Get-LifecycleCommittedConfig([string]$Root, [string]$Commit) {
             return "previous.userPathsKeptByQuiet in docs/audit/lifecycle.json at $Commit needs previous.open and previous.userPaths"
         }
     }
+    if ((Test-HasValue $config 'app') -and $null -ne $config.app.PSObject.Properties['windowsFile']) {
+        # the file the app keeps its window places in, in the person's profile: a quiet removal, run by another account, may leave
+        # it and nothing else, while the person's own removal must delete it
+        $why = Get-LifecycleWindowsFileProblem $config
+        if ($why) { return "app.windowsFile in docs/audit/lifecycle.json at $Commit $why" }
+    }
     $vf = Get-LifecycleCommittedFile $Root $Commit ([string]$config.version.file)
     if ($null -eq $vf) { return "the version file $($config.version.file) is not committed at $Commit" }
     $m = [regex]::Match($vf, [string]$config.version.pattern)
@@ -83,6 +89,35 @@ function Get-LifecycleCommittedConfig([string]$Root, [string]$Commit) {
 
 function Test-HasValue($Object, [string]$Name) {
     return ($null -ne $Object -and $null -ne $Object.PSObject.Properties[$Name] -and $null -ne $Object.$Name)
+}
+
+# app.windowsFile: the file, relative to the profile, the app keeps its window places in when its window is closed. It must lie in
+# one of owns.userPaths, which still say what the app may put in a profile; those that hold it are its roots.
+function Get-LifecycleWindowsFile($Config) {
+    if (-not (Test-HasValue $Config 'app') -or -not (Test-HasValue $Config.app 'windowsFile') -or $Config.app.windowsFile -isnot [string]) { return '' }
+    return [string]$Config.app.windowsFile
+}
+function Get-LifecycleWindowsRoots($Config) {
+    $w = Get-LifecycleWindowsFile $Config
+    if (-not $w -or -not (Test-HasValue $Config 'owns') -or -not (Test-HasValue $Config.owns 'userPaths')) { return @() }
+    return @(@($Config.owns.userPaths) | Where-Object { $null -ne $_ -and $_ -is [string] -and $_.TrimEnd('\') } | ForEach-Object { $_.TrimEnd('\') } |
+            Where-Object { $w.Equals($_, [StringComparison]::OrdinalIgnoreCase) -or $w.StartsWith($_ + '\', [StringComparison]::OrdinalIgnoreCase) })
+}
+function Get-LifecycleWindowsFileProblem($Config) {
+    $w = $Config.app.windowsFile
+    if ($w -isnot [string] -or -not $w) { return 'is not a path in the profile' }
+    if ($w -match '[/:*?"<>|\[\]]' -or $w -ne $w.Trim() -or @($w.Split('\') | Where-Object { $_ -in @('', '.', '..') }).Count) {
+        return 'is not a plain path in the profile, such as AppData\Local\MyApp\windows.json'
+    }
+    if (-not ((Test-HasValue $Config.app 'program') -and [string]$Config.app.program)) { return 'needs app.program, which is opened and closed to write it' }
+    if (-not @(Get-LifecycleWindowsRoots $Config).Count) { return 'is not in any of owns.userPaths' }
+    return ''
+}
+# A list the state holds, or $null when the VM did not look (an empty list is a look that found nothing).
+function Get-LifecycleStateList($State, [string]$Name) {
+    $p = if ($null -ne $State) { $State.PSObject.Properties[$Name] } else { $null }
+    if ($null -eq $p -or $null -eq $p.Value) { return $null }
+    return , @(@($p.Value) | Where-Object { $null -ne $_ -and [string]$_ -ne '' } | ForEach-Object { [string]$_ })
 }
 
 # 0.8.0, 0.8.0.0 and 0.8.0-beta.2 name the same product version: Windows' Apps list and the MSI carry the numeric part only.
@@ -121,21 +156,32 @@ function Get-LifecyclePlan($Config) {
     & $add 'A' 'clean-start' 'install' 'state' '' 'clean'
     & $add 'A' 'install-window' 'install' 'window-installer' 'install' 'installed'
     if ((Test-HasValue $Config 'app') -and (Test-HasValue $Config.app 'program')) { & $add 'A' 'start-app' 'install' 'start-app' '' 'started' }
+    # with app.windowsFile, before each removal: the app opened and its window closed as a person closes it, so the file it keeps
+    # its window places in is there for the removal to be judged on (before the opening, for a removal done with the app open)
+    $places = {
+        param($phase)
+        if (Get-LifecycleWindowsFile $Config) { & $add $phase 'save-places' 'uninstall' 'save-places' '' 'places-saved' }
+    }
     & $add 'A' 'repair-window' 'repair' 'window-installer' 'repair' 'installed'
+    & $places 'A'
     & $add 'A' 'remove-window' 'uninstall' 'window-installer' 'remove' 'clean'
     & $add 'B' 'install-quiet' 'install' 'quiet-install' '' 'installed'
     & $add 'B' 'repair-quiet' 'repair' 'quiet-repair' '' 'installed'
+    & $places 'B'
     & $add 'B' 'remove-apps' 'uninstall' 'window-apps' 'removeFromApps' 'clean'
     & $add 'C' 'install-quiet' 'install' 'quiet-install' '' 'installed'
+    & $places 'C'
     & $add 'C' 'remove-quiet' 'uninstall' 'quiet-remove' '' 'clean'
     if (Test-HasValue $Config 'previous') {
         & $add 'D' 'previous-install' 'upgrade' 'previous-install' '' 'previous'
         # the previous release opened by the person first, when what that leaves in their profile is for the update to remove (previous.open, previous.userPaths)
         if ((Test-HasValue $Config.previous 'open') -and [string]$Config.previous.open) { & $add 'D' 'previous-open' 'upgrade' 'previous-open' '' 'opened' }
         & $add 'D' 'upgrade-window' 'upgrade' 'window-installer' 'update' 'upgraded'
+        & $places 'D'
         & $add 'D' 'remove-quiet' 'uninstall' 'quiet-remove' '' 'clean'
         & $add 'E' 'previous-install' 'upgrade' 'previous-install' '' 'previous'
         & $add 'E' 'upgrade-quiet' 'upgrade' 'quiet-install' '' 'upgraded'
+        & $places 'E'
         & $add 'E' 'remove-apps' 'uninstall' 'window-apps' 'removeFromApps' 'clean'
     }
     if (Test-HasValue $Config 'sharing') {
@@ -144,6 +190,8 @@ function Get-LifecyclePlan($Config) {
         # the internet. Then, only after the VM's network is proven to let that program out through Cloudflare WARP and no other way,
         # it is let out and the app must show that it is sharing.
         & $add 'F' 'install-quiet' 'install' 'quiet-install' '' 'installed'
+        # (before sharing is set up, so opening the app again never starts sharing outside its proof)
+        & $places 'F'
         & $add 'F' 'prove-network' 'uninstall' 'prove-network' '' 'network-proved'
         & $add 'F' 'set-up-sharing' 'uninstall' 'set-up-sharing' '' 'shared'
         & $add 'F' 'prove-sharing' 'uninstall' 'prove-sharing' '' 'sharing-proved'
@@ -155,15 +203,18 @@ function Get-LifecyclePlan($Config) {
         & $add 'G' 'install-quiet' 'install' 'quiet-install' '' 'installed'
         & $withOpen 'G' 'repair-window' 'repair' 'window-installer' 'repair' 'installed'
         & $withOpen 'G' 'repair-quiet' 'repair' 'quiet-repair' '' 'installed'
+        & $places 'G'
         & $withOpen 'G' 'remove-apps' 'uninstall' 'window-apps' 'removeFromApps' 'clean'
         if (Test-HasValue $Config 'previous') {
             & $add 'H' 'previous-install' 'upgrade' 'previous-install' '' 'previous'
             # with window.updateOpen, the update by the window ends on its Open button, and the copy that starts must be the new release
             $updateRules = if (Test-HasValue $Config.window 'updateOpen') { 'updateOpen' } else { 'update' }
             & $withOpen 'H' 'upgrade-window' 'upgrade' 'window-installer' $updateRules 'upgraded' 'previous'
+            & $places 'H'
             & $withOpen 'H' 'remove-quiet' 'uninstall' 'quiet-remove' '' 'clean'
             & $add 'I' 'previous-install' 'upgrade' 'previous-install' '' 'previous'
             & $withOpen 'I' 'upgrade-quiet' 'upgrade' 'quiet-install' '' 'upgraded' 'previous'
+            & $places 'I'
             & $withOpen 'I' 'remove-window' 'uninstall' 'window-installer' 'remove' 'clean'
             if (Test-HasValue $Config.window 'cancelUpdate') {
                 # an update by the window cancelled while it runs (window.cancelUpdate): it ends cancelled and the previous release stays
@@ -547,7 +598,7 @@ function Get-LifecycleStepResult($Step, $Run, $Config, [string]$VmDir, [string]$
         if ([string]$act.computer -ne $Vm) { return (& $fail "ran on $($act.computer), not $Vm") }
     }
     $state = $null
-    if ($Step.Expect -notin @('hash', 'started', 'running', 'network-proved', 'sharing-proved')) {
+    if ($Step.Expect -notin @('hash', 'started', 'running', 'network-proved', 'sharing-proved', 'places-saved')) {
         $state = Read-LifecycleJson (Join-Path $VmDir "$($Step.Id).state.json")
         if ($null -eq $state) { return (& $fail 'no state was taken after it') }
         if ([string]$state.computer -ne $Vm) { return (& $fail "state taken on $($state.computer), not $Vm") }
@@ -563,7 +614,7 @@ function Get-LifecycleStepResult($Step, $Run, $Config, [string]$VmDir, [string]$
         if ([string]$dmg.computer -ne $Vm) { return (& $fail "the damage was done on $($dmg.computer), not $Vm") }
         if ($dmg.removed -ne $true) { return (& $fail "the app's program could not be removed before the repair$(if ((Test-HasValue $dmg 'error') -and [string]$dmg.error) { ": $($dmg.error)" })") }
     }
-    if ($null -ne $act -and $Step.Action -notin @('hash', 'start-app', 'previous-open', 'set-up-sharing', 'open-app', 'prove-network', 'prove-sharing')) {
+    if ($null -ne $act -and $Step.Action -notin @('hash', 'start-app', 'previous-open', 'set-up-sharing', 'open-app', 'prove-network', 'prove-sharing', 'save-places')) {
         if ((Test-HasValue $act 'error') -and [string]$act.error) { return (& $fail ([string]$act.error)) }
         if ($act.timedOut -eq $true) {
             # the last page or message the window showed, when it stopped on one no rule presses
@@ -608,6 +659,24 @@ function Get-LifecycleStepResult($Step, $Run, $Config, [string]$VmDir, [string]$
                 if ($state.supportLog) { return (& $fail "left behind: the support log at $($Config.sharing.supportLog)") }
             }
             $left = @(@($state.items) | Where-Object { $null -ne $_ })
+            $wf = Get-LifecycleWindowsFile $Config
+            if ($wf -and $Step.Action -in @('quiet-remove', 'window-installer', 'window-apps')) {
+                # the file the app keeps its window places in (app.windowsFile), saved just before: a quiet removal runs as another
+                # account and may leave it in the person's profile, and nothing else; the person's own removal (the setup window, or
+                # Windows' Apps list) must delete it
+                $files = Get-LifecycleStateList $state 'windowsFiles'
+                if ($null -eq $files) { return (& $fail "$wf was not looked for in each profile after the removal") }
+                $own = '^C:\\Users\\[^\\]+\\' + [regex]::Escape($wf) + '$'
+                $odd = @($files | Where-Object { $_ -notmatch $own })
+                if ($odd.Count) { return (& $fail "the state names $($odd[0]) as $wf in a profile") }
+                if ($Step.Action -eq 'quiet-remove') {
+                    $beside = Get-LifecycleStateList $state 'besideWindowsFile'
+                    if ($null -eq $beside) { return (& $fail "what is beside $wf was not looked at after the removal") }
+                    if ($beside.Count) { return (& $fail ("left behind beside ${wf}: " + ((@($beside | Select-Object -First 6)) -join '; ') + $(if ($beside.Count -gt 6) { "; and $($beside.Count - 6) more" } else { '' }))) }
+                    $kept = @(foreach ($f in $files) { $prof = $f.Substring(0, $f.Length - $wf.Length - 1); foreach ($r in @(Get-LifecycleWindowsRoots $Config)) { "$prof\$r" } })
+                    $left = @($left | Where-Object { -not ([string]$_.kind -eq 'userPath' -and $kept -contains ([string]$_.name).TrimEnd('\')) })
+                } elseif ($files.Count) { return (& $fail "the person's own removal left their $wf`: $($files -join '; ')") }
+            }
             if ($left.Count) { return (& $fail ('left behind: ' + ((@($left | Select-Object -First 6 | ForEach-Object { "$($_.kind) $($_.name)" })) -join '; ') + $(if ($left.Count -gt 6) { "; and $($left.Count - 6) more" } else { '' }))) }
         }
         'shared' {
@@ -642,6 +711,17 @@ function Get-LifecycleStepResult($Step, $Run, $Config, [string]$VmDir, [string]$
         'sharing-proved' {
             $why = Get-SharingProofProblem $Step $act $Config $VmDir $Vm
             if ($why) { return (& $fail $why) }
+        }
+        'places-saved' {
+            # the app was opened and its window closed as a person closes it, and that saved app.windowsFile in their profile
+            $wf = Get-LifecycleWindowsFile $Config
+            if ((Test-HasValue $act 'error') -and [string]$act.error) { return (& $fail ([string]$act.error)) }
+            if ($act.closed -ne $true) { return (& $fail "the app's window was not closed as a person closes it, so $wf was not saved") }
+            if ($act.saved -ne $true) { return (& $fail "closing the app's window did not save $wf") }
+            if (-not (Test-HasValue $act 'file') -or [string]$act.file -notmatch ('^C:\\Users\\[^\\]+\\' + [regex]::Escape($wf) + '$')) { return (& $fail "$wf was not saved in the person's profile") }
+            $opened = if (Test-HasValue $act 'openedTicks') { [string]$act.openedTicks } else { '' }
+            $saved = if (Test-HasValue $act 'savedTicks') { [string]$act.savedTicks } else { '' }
+            if ($opened -notmatch '^[1-9]\d{0,18}$' -or $saved -notmatch '^[1-9]\d{0,18}$' -or [long]$saved -lt [long]$opened) { return (& $fail "$wf was not seen to be saved after the app was opened") }
         }
         'started' {
             if ($act.alive -ne $true) { return (& $fail "the app was not running $($act.seconds) s after it was started (exit code $($act.exitCode))") }

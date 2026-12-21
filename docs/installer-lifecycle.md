@@ -46,6 +46,7 @@ Committed in each app that ships an installer (`"installer": true` in `docs/audi
 | `window.cancelUpdate` | when set (it needs `app.openBefore` and `previous`), phase J: the buttons that start an update and cancel it while it runs, such as `["APrimary=^Update$", "working:ASecondary=^Cancel$", "APrimary\|ASecondary=^Close$"]`. A rule that starts with `working:` is pressed only while the window's progress bar (`ABar`) is on show, so the Cancel lands in the middle of the job and not on the page before it. Ids joined by `\|` are alternatives: the first enabled button among them whose name matches is pressed (a cancel that lands before the job began ends on a page whose Close is another button than one that lands after) |
 | `window.updateOpen` | when set (it needs `app.openBefore` and `previous`, and must end with the Open button, such as `["APrimary=^Update$", "APrimary=^Open"]`, for a button named "Open" and the app's name): the update with the window in phase H, done with the app open, ends with the finished page's Open button instead of `window.update`, and the copy it starts is judged (see below) |
 | `app.program`, `app.startSeconds` | the app's program, started after the first install; it must still be running after this many seconds (default 10). It is also what each repair must put back (see below) |
+| `app.windowsFile` | the file the app keeps its window places in, under the profile, such as `AppData\Local\MyApp\windows.json`; it must be inside one of `owns.userPaths` and needs `app.program`. Before each removal the app is opened as the signed-in person and its window closed as a person closes it (the close message its system menu sends), and the file must then be written. A quiet removal, run as another account, may leave that file and the folders that hold it, and nothing else under those `userPaths`; the person's own removal (the setup window, or Windows' Apps list) must delete it like everything else |
 | `app.openBefore` | `true`: phases G, H and I, where the app is open when each update, repair and removal starts (needs `app.program` and `owns.processPathPattern`, which must match the program's process name as well as its path: a copy left running after Windows Installer moved its file aside no longer matches by path) |
 | `app.otherSession` | `true`: before each of those jobs a second copy is also opened as SYSTEM, in session 0 (needs `app.openBefore`). This is another session, not a second signed-in person; an app that allows one copy per PC may close it at once, and then the opening fails |
 | `owns` | everything the app may put on a PC, all of which must be gone after a removal: `paths` (files and folders), `userPaths` (under each user profile), `registry`, `userRegistry` (under each user's hive), `runValuePattern` (Run values), `namePattern` (services, scheduled tasks, firewall rules, event sources, QoS policies, Apps entries), `processPathPattern` (running programs, matched against each one's path and its process name, so it must match both), `packageCachePattern` (the Package Cache), `upgradeCodes` (the MSI's Windows Installer upgrade codes) |
@@ -70,6 +71,9 @@ failure, and anything of `previous.userPaths` in a profile) is removed first, re
 | H | install the previous release; open it (by `previous.open` when set, otherwise `app.program`), then update with the window; open the app, then remove quietly (only with `app.openBefore` and `previous`) |
 | I | install the previous release; open it, then update quietly; open the app, then remove with the window (only with `app.openBefore` and `previous`) |
 | J | install the previous release; open it, then start an update with the window and cancel it while it runs (only with `window.cancelUpdate`) |
+
+With `app.windowsFile`, every phase also opens the app and closes its window just before each removal (before the opening, for
+a removal done with the app open; in phase F, right after the install, before sharing is set up).
 
 "Open" is done as the signed-in person, who leaves the app running; with `app.otherSession` a second copy is then opened as
 SYSTEM in session 0. Each opening records the app's processes in its own session, by name and process id.
@@ -142,7 +146,11 @@ from a VM). A step passes only when:
   between two of them with its services running, and afterwards sharing was off and the block on again. A step that did not
   run, was refused or left anything unread fails; there is no skipping it;
 - after a removal: nothing in `owns` is left; after the removal in phase F, also the file `sharing.supportLog` was looked
-  for and is gone (sgc-labs/sgc-shared#103);
+  for and is gone (sgc-labs/sgc-shared#103). With `app.windowsFile`, the VM looked for it in each profile: after a quiet
+  removal it and the folders that hold it may be left, with nothing beside it under those `userPaths`; after the removal by
+  the setup window or Windows' Apps list it is gone (sgc-labs/sgc-shared#211);
+- after the app is opened and its window closed (`app.windowsFile`): the window took the close message, and `app.windowsFile`
+  was written in the person's profile after the opening;
 - after an opening: it read no error, and the app was running in that session `app.startSeconds` later (with
   `app.otherSession`, in session 0 too);
 - after a job done with the app open: its exit code is exactly 0 (3010, a restart needed, fails); it was opened just

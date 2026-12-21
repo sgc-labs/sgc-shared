@@ -310,6 +310,119 @@ try {
         }
     }
 
+    Describe 'The file the app keeps its window places in (app.windowsFile)' {
+        # a quiet removal runs as another account and may leave that file in the person's profile, and nothing beside it; the
+        # person's own removal (the setup window, or Windows' Apps list) must delete it
+        $repo = Join-Path $base 'windows-file'
+        $commit = New-LifecycleTestRepo $repo -OpenBefore -WindowsFile
+        $setup = New-TestInstaller $repo 'TestAppSetup.exe' 'the tested installer'
+        $run = { param($break) Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break $break) }
+        $cfg = (New-LifecycleTestConfigText -OpenBefore -WindowsFile) | ConvertFrom-Json
+        $plan = @(Get-LifecyclePlan $cfg)
+        $removals = @($plan | Where-Object { $_.Expect -eq 'clean' -and $_.Action -in @('quiet-remove', 'window-installer', 'window-apps') })
+        $wf = 'AppData\Local\Test App\windows.json'
+        It 'opens the app and closes its window before each removal, before the opening of one done with the app open' {
+            $removals.Count | Should BeGreaterThan 3
+            @($plan | Where-Object { $_.Action -eq 'save-places' }).Count | Should Be $removals.Count
+            foreach ($r in $removals) {
+                $i = [array]::IndexOf($plan, $r)
+                $before = if ($plan[$i - 1].Action -eq 'open-app') { $plan[$i - 2] } else { $plan[$i - 1] }
+                "$($r.Id) $($before.Action) $($before.Expect) $($before.Category) $($before.Phase)" | Should Be "$($r.Id) save-places places-saved uninstall $($r.Phase)"
+            }
+        }
+        It 'leaves the plan as it was without app.windowsFile' {
+            $plain = (New-LifecycleTestConfigText -OpenBefore) | ConvertFrom-Json
+            @(Get-LifecyclePlan $plain | Where-Object { $_.Action -eq 'save-places' -or $_.Expect -eq 'places-saved' }).Count | Should Be 0
+            (@(Get-LifecyclePlan $plain | ForEach-Object { $_.Action }) -join ' ') | Should Be (@($plan | Where-Object { $_.Action -ne 'save-places' } | ForEach-Object { $_.Action }) -join ' ')
+        }
+        It 'passes when every quiet removal leaves only that file and its folder' {
+            $rec = & $run @{}
+            "$($rec.verdict) $($rec.uninstall)" | Should Be 'PASS pass'
+            $q = @($removals | Where-Object { $_.Action -eq 'quiet-remove' })
+            $q.Count | Should BeGreaterThan 0
+            foreach ($s in $q) { (Get-Step $rec 'VM11' $s.Id).result | Should Be 'pass' }
+        }
+        It 'fails a quiet removal that leaves anything beside it, its folder without it, or the folder in another profile' {
+            $id = @($removals | Where-Object { $_.Action -eq 'quiet-remove' })[0].Id
+            $rec = & $run @{ $id = 'besidefile' }
+            "$($rec.verdict) $($rec.uninstall)" | Should Be 'FAIL fail'
+            (Get-Step $rec 'VM11' $id).why | Should Be "left behind beside ${wf}: C:\Users\<you>\AppData\Local\Test App\cache.db"
+            (Get-Step (& $run @{ $id = 'nowindowsfile' }) 'VM11' $id).why | Should Be 'left behind: userPath C:\Users\<you>\AppData\Local\Test App'
+            (Get-Step (& $run @{ $id = 'otherroot' }) 'VM11' $id).why | Should Be 'left behind: userPath C:\Users\<you>2\AppData\Local\Test App'
+        }
+        It 'fails a quiet removal whose state names the file outside a profile, or does not say where it and what is beside it are' {
+            $id = @($removals | Where-Object { $_.Action -eq 'quiet-remove' })[0].Id
+            (Get-Step (& $run @{ $id = 'windowselsewhere' }) 'VM11' $id).why | Should Be "the state names D:\Users\<you>\$wf as $wf in a profile"
+            (Get-Step (& $run @{ $id = 'windowsnotlooked' }) 'VM11' $id).why | Should Be "$wf was not looked for in each profile after the removal"
+            (Get-Step (& $run @{ $id = 'besidenotlooked' }) 'VM11' $id).why | Should Be "what is beside $wf was not looked at after the removal"
+        }
+        It 'fails every removal by the setup window or the Apps list that leaves it, with the app open or not' {
+            $own = @($removals | Where-Object { $_.Action -ne 'quiet-remove' })
+            @($own | Where-Object { $_.Action -eq 'window-installer' }).Count | Should BeGreaterThan 0
+            @($own | Where-Object { $_.Action -eq 'window-apps' }).Count | Should BeGreaterThan 0
+            @($own | Where-Object { $_.Open }).Count | Should BeGreaterThan 0
+            foreach ($s in $own) {
+                $rec = & $run @{ $s.Id = 'windowsleft' }
+                "$($s.Id) $($rec.verdict)" | Should Be "$($s.Id) FAIL"
+                (Get-Step $rec 'VM11' $s.Id).why | Should Be "the person's own removal left their ${wf}: C:\Users\<you>\$wf"
+            }
+            (Get-Step (& $run @{ $own[0].Id = 'windowsnotlooked' }) 'VM11' $own[0].Id).why | Should Be "$wf was not looked for in each profile after the removal"
+        }
+        It 'still fails a quiet removal that leaves it in the profile with something else of the app''s' {
+            $id = @($removals | Where-Object { $_.Action -eq 'quiet-remove' })[0].Id
+            (Get-Step (& $run @{ $id = 'leftover' }) 'VM11' $id).why | Should Be 'left behind: path C:\Program Files\Test App'
+        }
+        It 'fails the uninstall when the app''s window was not closed, closing it saved nothing, or the file is old or elsewhere' {
+            $id = @($plan | Where-Object { $_.Action -eq 'save-places' })[0].Id
+            foreach ($b in @(
+                    @('notclosed', "the app's window was not closed as a person closes it, so $wf was not saved"),
+                    @('notsaved', "closing the app's window did not save $wf"),
+                    @('oldsave', "$wf was not seen to be saved after the app was opened"),
+                    @('otherfile', "$wf was not saved in the person's profile"),
+                    @('saveelsewhere', "$wf was not saved in the person's profile"))) {
+                $rec = & $run @{ $id = $b[0] }
+                "$($b[0]) $($rec.verdict) $($rec.uninstall)" | Should Be "$($b[0]) FAIL fail"
+                (Get-Step $rec 'VM11' $id).why | Should Be $b[1]
+            }
+        }
+        It 'refuses a windowsFile that is not a plain path in the profile, in owns.userPaths, beside app.program' {
+            $bad = Join-Path $base 'windows-file-bad'
+            [void](New-LifecycleTestRepo $bad -WindowsFile)
+            $path = Join-Path $bad 'docs\audit\lifecycle.json'
+            $orig = Get-Content -LiteralPath $path -Raw
+            $try = {
+                param($value, [switch]$NoProgram)
+                $c = $orig | ConvertFrom-Json
+                $c.app.windowsFile = $value
+                if ($NoProgram) { $c.app.PSObject.Properties.Remove('program') }
+                [IO.File]::WriteAllText($path, ($c | ConvertTo-Json -Depth 6)); & git -C $bad commit -q -a -m "fix: try $([guid]::NewGuid())" 2>$null
+                Get-LifecycleCommittedConfig $bad (@(& git -C $bad rev-parse HEAD)[0].Trim())
+            }
+            foreach ($v in @($null, '', 5)) { (& $try $v) | Should Match 'app\.windowsFile in docs/audit/lifecycle\.json at [0-9a-f]+ is not a path in the profile$' }
+            foreach ($v in @('C:\Users\<you>\AppData\Local\Test App\windows.json', 'D:\Test App\windows.json', '\AppData\Local\Test App\windows.json', 'AppData\Local\Test App\', 'AppData\Local\Test App\..\..\Roaming\x.json',
+                    'AppData\Local\Test App\.\windows.json', 'AppData/Local/Test App/windows.json', ' AppData\Local\Test App\windows.json', 'AppData\Local\Test App\w*.json', 'AppData\Local\Test App\\windows.json')) {
+                "$v -> $(& $try $v)" | Should Match ([regex]::Escape($v) + ' -> app\.windowsFile in docs/audit/lifecycle\.json at [0-9a-f]+ is not a plain path in the profile')
+            }
+            (& $try 'AppData\Roaming\Test App\windows.json') | Should Match 'is not in any of owns\.userPaths$'
+            (& $try 'AppData\Local\Test Apps\windows.json') | Should Match 'is not in any of owns\.userPaths$'
+            (& $try $wf -NoProgram) | Should Match 'needs app\.program'
+            (& $try $wf).Config.app.windowsFile | Should Be $wf
+            (& $try 'AppData\Local\Test App').Config.app.windowsFile | Should Be 'AppData\Local\Test App'
+        }
+        $runner = Join-Path (Split-Path -Parent $module) 'Invoke-InstallerLifecycle.ps1'
+        $guest = Join-Path (Split-Path -Parent $module) 'lifecycle\Lifecycle-Guest.ps1'
+        It 'runs the step in the person''s session, and closes the window with the close message a person''s closing sends' {
+            $r = Get-Content -LiteralPath $runner -Raw -Encoding UTF8
+            $r | Should Match "\`$kind = if \(\`$st\.Action -in @\([^)]*'save-places'[^)]*\)\) \{ 'user' \}"
+            $g = Get-Content -LiteralPath $guest -Raw -Encoding UTF8
+            $m = [regex]::Match($g, "(?s)\n    'save-places' \{.*?\n    \}")
+            $m.Success | Should Be $true
+            $m.Value | Should Match 'CloseMainWindow\(\)'
+            $m.Value | Should Match 'LastWriteTimeUtc\.Ticks -ge \$opened'
+            $m.Value.IndexOf('CloseMainWindow') | Should BeLessThan $m.Value.IndexOf('Stop-Process')
+        }
+    }
+
     Describe 'Each job done with the app open' {
         $repo = Join-Path $base 'open-before'
         $commit = New-LifecycleTestRepo $repo -Previous -OpenBefore

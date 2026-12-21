@@ -445,8 +445,8 @@ foreach ($vm in $ready) {
                 Reset-Vm $machine $drive "reset-$phase"
             }
             Say "  $($st.Id)"
-            $kind = if ($st.Action -in @('window-installer', 'window-apps', 'start-app', 'previous-open', 'set-up-sharing', 'open-app')) { 'user' } elseif ($st.Action -eq 'previous-install' -and [string]$config.previous.session -eq 'user') { 'user' } else { 'sys' }
-            $limit = if ($kind -eq 'user' -and $st.Action -notin @('previous-install', 'open-app')) { $windowSeconds } else { $quietSeconds }
+            $kind = if ($st.Action -in @('window-installer', 'window-apps', 'start-app', 'previous-open', 'set-up-sharing', 'open-app', 'save-places')) { 'user' } elseif ($st.Action -eq 'previous-install' -and [string]$config.previous.session -eq 'user') { 'user' } else { 'sys' }
+            $limit = if ($kind -eq 'user' -and $st.Action -notin @('previous-install', 'open-app', 'save-places')) { $windowSeconds } else { $quietSeconds }
             # a repair is tried on a damaged app: its program is taken away first, and the repair must put it back (not with the app open)
             if ($st.Damage -eq $true) { [void](Invoke-Guest $machine $drive 'sys' 'damage' $st.Id '' 120) }
             # sharing is set up only once a firewall rule is seen to block its program from the internet (the guest refuses otherwise)
@@ -467,7 +467,8 @@ foreach ($vm in $ready) {
             # the second copy, in session 0, opened with the first and left running for the job after it
             if ($st.Action -eq 'open-app' -and $otherSession) { [void](Invoke-Guest $machine $drive 'sys' 'open-other' $st.Id '' $quietSeconds) }
             # no state after an opening: taking a state ends the app's processes, and the job after it is to find them running
-            if ($st.Expect -notin @('hash', 'started', 'running', 'network-proved', 'sharing-proved')) { [void](Invoke-Guest $machine $drive 'sys' 'state' $st.Id '' 120) }
+            # (save-places ends the app itself)
+            if ($st.Expect -notin @('hash', 'started', 'running', 'network-proved', 'sharing-proved', 'places-saved')) { [void](Invoke-Guest $machine $drive 'sys' 'state' $st.Id '' 120) }
         }
         Reset-Vm $machine $drive 'reset-end'
     } catch {

@@ -16,7 +16,9 @@ it writes what it saw to <Run>\out\ as JSON (and the setup's own logs and pictur
   open-app          (the signed-in person's session) before a job done with the app open: opens it and leaves it running
   open-other        (as SYSTEM) the same, a second copy in session 0 (lifecycle.json app.otherSession)
   quiet-install, quiet-repair, quiet-remove, previous-install, reset   (as SYSTEM)
-  window-installer, window-apps, start-app, previous-open, set-up-sharing, reset-user   (in the signed-in person's session)
+  window-installer, window-apps, start-app, previous-open, set-up-sharing, save-places, reset-user   (in the signed-in person's session)
+  save-places       (the signed-in person's session) before a removal, with lifecycle.json app.windowsFile: opens the app, closes its
+                    window as a person closes it (the close message its system menu sends) and waits for that file in this profile
 
 A job done with the app open (-Opened, the step that opened it) also records when each copy that opening recorded ended, and
 Windows' pending file renames before and after it.
@@ -102,6 +104,14 @@ function Get-AppProcesses {
             ($processPattern -and ($path -match $processPattern -or $_.Name -match $processPattern)) -and $path -notlike "$Run*"
         })
 }
+# app.windowsFile (relative to the profile), and those of owns.userPaths that hold it
+function Get-WindowsFile { if ($config.app.PSObject.Properties.Name -contains 'windowsFile' -and $config.app.windowsFile -is [string]) { return [string]$config.app.windowsFile } return '' }
+function Get-WindowsRoots {
+    $w = Get-WindowsFile
+    if (-not $w) { return @() }
+    @(@(Get-Owns 'userPaths') | Where-Object { $_ -is [string] -and $_.TrimEnd('\') } | ForEach-Object { $_.TrimEnd('\') } |
+            Where-Object { $w.Equals($_, [StringComparison]::OrdinalIgnoreCase) -or $w.StartsWith($_ + '\', [StringComparison]::OrdinalIgnoreCase) })
+}
 function Stop-Setups { @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Name -match $setupPattern }) | ForEach-Object { Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue; "$($_.Name)($($_.Id))" } }
 
 function Get-State {
@@ -113,6 +123,24 @@ function Get-State {
     foreach ($p in @(Get-Owns 'paths')) { if ($p -and (Test-Path -LiteralPath ([Environment]::ExpandEnvironmentVariables($p)))) { & $add 'path' $p } }
     $profiles = @(Get-ChildItem C:\Users -Directory -Force -ErrorAction SilentlyContinue -ErrorVariable ev | Where-Object { $_.Name -notin 'Public', 'Default', 'Default User', 'All Users' }); & $note 'profiles' $ev
     foreach ($u in $profiles) { foreach ($rel in @(Get-Owns 'userPaths')) { if ($rel -and (Test-Path -LiteralPath (Join-Path $u.FullName $rel))) { & $add 'userPath' (Join-Path $u.FullName $rel) } } }
+    # app.windowsFile: where it is in each profile, and everything else under the userPaths that hold it, so a quiet removal may be
+    # judged to have left that file and nothing beside it
+    $windowsFiles = $null; $besideWindowsFile = $null
+    $wf = Get-WindowsFile
+    if ($wf) {
+        $windowsFiles = @(foreach ($u in $profiles) { $f = Join-Path $u.FullName $wf; if (Test-Path -LiteralPath $f -PathType Leaf) { $f } })
+        $besideWindowsFile = @(foreach ($u in $profiles) {
+                foreach ($r in @(Get-WindowsRoots)) {
+                    $root = Join-Path $u.FullName $r
+                    if (-not (Test-Path -LiteralPath $root -PathType Container)) { continue }
+                    # the file itself and the folders between it and this root
+                    $keep = @(); $k = Join-Path $u.FullName $wf
+                    while ($k.Length -gt $root.Length) { $keep += $k; $k = Split-Path -Path $k -Parent }
+                    foreach ($e in @(Get-ChildItem -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue -ErrorVariable ev)) { if ($keep -notcontains $e.FullName) { $e.FullName } }
+                    & $note "beside $wf in $root" $ev
+                }
+            })
+    }
     # what the previous release leaves in a profile when it is opened, judged on its own after an update
     $previousLeft = @(foreach ($u in $profiles) { foreach ($rel in @(Get-PreviousUserPaths)) { if (Test-Path -LiteralPath (Join-Path $u.FullName $rel)) { Join-Path $u.FullName $rel } } })
     foreach ($k in @(Get-Owns 'registry')) { if ($k -and (Test-Path -LiteralPath "Registry::$k")) { & $add 'registry' $k } }
@@ -165,6 +193,7 @@ function Get-State {
     [pscustomobject]@{
         computer = $env:COMPUTERNAME; time = (Get-Date).ToString('o'); items = $items.ToArray(); appsEntries = $apps; upgradeCodes = $codes
         program = $program; stopped = $stopped; errors = $errors.ToArray(); previousLeft = $previousLeft; supportLog = $supportLog
+        windowsFiles = $windowsFiles; besideWindowsFile = $besideWindowsFile
     }
 }
 
@@ -500,6 +529,36 @@ switch ($Action) {
         }
         'done'
     }
+    'save-places' {
+        # app.windowsFile: the app is opened and its main window sent the close message a person's closing sends (Process.CloseMainWindow),
+        # so it saves its window places in this person's profile; it must be written after the opening, an older copy does not count
+        $exe = [string]$config.app.program
+        $wait = if ($config.app.PSObject.Properties.Name -contains 'startSeconds') { [int]$config.app.startSeconds } else { 10 }
+        $file = Join-Path ([Environment]::GetFolderPath('UserProfile')) (Get-WindowsFile)
+        $existed = Test-Path -LiteralPath $file -PathType Leaf
+        $opened = [DateTime]::UtcNow.Ticks
+        if (-not (Test-Path -LiteralPath $exe)) { Save-Run @{ file = $file; saved = $false; closed = $false; openedTicks = $opened; savedTicks = $null; existedBefore = $existed; error = "$exe is not there" } }
+        else {
+            $session = (Get-Process -Id $PID).SessionId
+            $p = Start-Process -FilePath $exe -PassThru; $null = $p.Handle
+            Start-Sleep -Seconds $wait
+            $closed = $false
+            $mine = @(@($p) + @(Get-AppProcesses) | Where-Object { $_.SessionId -eq $session -and -not $(try { $_.HasExited } catch { $true }) } | Sort-Object Id -Unique)
+            foreach ($q in $mine) { try { $q.Refresh(); if ($q.MainWindowHandle -ne [IntPtr]::Zero -and $q.CloseMainWindow()) { $closed = $true } } catch { } }
+            $saved = $false; $savedTicks = $null
+            $until = (Get-Date).AddSeconds(15)
+            while ($closed) {
+                $f = Get-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue
+                if ($f -and -not $f.PSIsContainer -and $f.LastWriteTimeUtc.Ticks -ge $opened) { $saved = $true; $savedTicks = $f.LastWriteTimeUtc.Ticks; break }
+                if ((Get-Date) -ge $until) { break }
+                Start-Sleep -Milliseconds 500
+            }
+            $why = if (-not $closed) { "the app had no window to close $wait s after it was opened" } elseif (-not $saved) { "$file was not written within 15 s of closing the app's window" } else { '' }
+            Save-Run @{ file = $file; saved = $saved; closed = $closed; openedTicks = $opened; savedTicks = $savedTicks; existedBefore = $existed; error = $why }
+            @(Get-AppProcesses) | ForEach-Object { Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue }
+        }
+        'done'
+    }
     'sharing-guard' {
         # (as SYSTEM, which can read the firewall) before sharing is set up: an enabled Windows Firewall rule must block the sharing
         # program (sharing.block) from sending anything, to any address, on any network, so nothing is shared from the VM
@@ -596,6 +655,20 @@ switch ($Action) {
             foreach ($rel in @(Get-PreviousUserPaths)) {
                 $p = Join-Path $u.FullName $rel
                 if (Test-Path -LiteralPath $p) { try { Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction Stop; $did += "removed $p" } catch { $did += "could not remove $p`: $($_.Exception.Message)" } }
+            }
+            # app.windowsFile, which a quiet removal may leave, and the folders it leaves empty up to the userPaths that hold it
+            $wf = Get-WindowsFile
+            if ($wf) {
+                $p = Join-Path $u.FullName $wf
+                if (Test-Path -LiteralPath $p -PathType Leaf) { try { Remove-Item -LiteralPath $p -Force -ErrorAction Stop; $did += "removed $p" } catch { $did += "could not remove $p`: $($_.Exception.Message)" } }
+                $top = @(Get-WindowsRoots | Sort-Object Length | Select-Object -First 1)
+                if ($top.Count) {
+                    $stop = Join-Path $u.FullName $top[0]; $d = Split-Path -Path $p -Parent
+                    while ($d.Length -ge $stop.Length -and (Test-Path -LiteralPath $d -PathType Container) -and -not @(Get-ChildItem -LiteralPath $d -Force -ErrorAction SilentlyContinue).Count) {
+                        try { Remove-Item -LiteralPath $d -Force -ErrorAction Stop; $did += "removed $d" } catch { break }
+                        $d = Split-Path -Path $d -Parent
+                    }
+                }
             }
         }
         Save-Run @{ did = $did }
