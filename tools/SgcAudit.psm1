@@ -26,6 +26,13 @@ $script:SeverityHeading = '^(?i)(blocker|major|minor)s?(?:\s+(?:findings?|issues
 $script:FindingHeading = '^(?i:finding\s+)?#?(\d+)\s*[.):]?\s+(\S.*)$'
 # a line that reads as the title of a finding without being a heading: "**2. Title**", "2. **Title**"
 $script:TitleLine = '^\s{0,3}(?:\*\*\s*(?i:finding\s+)?#?\d+\s*[.):]?\s+.*\S\s*\*\*|\d+[.)]\s+\*\*.*\S\*\*\s*:?)\s*$'
+# a verify report's section on the findings of the audit it follows (docs/audit/agy-verify-prompt.md), and one line of it:
+# "MAJOR 3: FIXED (where it was checked)" or "MAJOR 6: NOT FIXED (why)"
+$script:EarlierHeading = '^(?i)earlier\s+findings$'
+$script:EarlierLine = '^(?i)(?:[-*+]\s+)?(BLOCKER|MAJOR|MINOR)\s+(\d+)\s*:\s*(NOT\s+FIXED|FIXED)(?:\s*$|\s*([(:;,.\-\u2013\u2014].*)$)'
+# the limit of a verify run: past it, the change is audited in full
+$script:VerifyMaxFiles = 150
+$script:VerifyMaxLines = 6000
 
 # A heading's or line's words without Markdown emphasis or code marks.
 function ConvertTo-PlainText([string]$Text) {
@@ -87,7 +94,7 @@ function Get-AuditVerdict([string]$Body) {
     foreach ($line in @($Body -split "`r?`n")) {
         if (-not $line.Trim()) { continue }
         $heading = Get-HeadingText $line
-        if ($null -ne $heading -and $heading -match $script:SeverityHeading) { break }
+        if ($null -ne $heading -and ($heading -match $script:SeverityHeading -or $heading -match $script:EarlierHeading)) { break }
         if (++$seen -gt 5) { break }
         $plain = (($line -replace '[*`_]', '' -replace '\s+', ' ').Trim() -replace '^[#>\s]+', '' -replace '^[-+]\s+', '').Trim()
         if ($plain -notmatch '(?i)\b(pass|fail)\b') { continue }
@@ -131,13 +138,17 @@ function Test-SeverityMentions([string]$Line, [hashtable]$Counts, [Collections.G
 <#
 Reads a report written by tools/Invoke-AgyAudit.ps1: the runner's header (above the first --- line) and agy's body. Returns
 Verdict, Repo and Commit (the first folder the header names: the repository under audit), Findings (Severity, Number, Id such as
-"MAJOR 4", Title) and Problems: every reason the report cannot be read with certainty. Findings are the numbered headings under the
-## BLOCKER, ## MAJOR and ## MINOR headings, as docs/audit/agy-audit-prompt.md asks for them.
+"MAJOR 4", Title, Text: the finding's whole text, its heading included), Earlier, HasEarlier and Problems: every reason the report
+cannot be read with certainty. Findings are the numbered headings under the ## BLOCKER, ## MAJOR and ## MINOR headings, as
+docs/audit/agy-audit-prompt.md asks for them. A verify report (docs/audit/agy-verify-prompt.md) also has an ## Earlier findings
+section, one line for each finding of the audit it follows: Earlier holds them (Severity, Number, Id, Status FIXED or NOT FIXED,
+Note), and any other line in that section is a problem.
 #>
 function Read-AuditReport([string]$Path) {
     $problems = New-Object 'Collections.Generic.List[string]'
     $findings = New-Object 'Collections.Generic.List[object]'
-    $result = [pscustomobject]@{ Verdict = 'UNKNOWN'; Repo = ''; Commit = ''; Findings = $findings; Problems = $problems }
+    $earlierList = New-Object 'Collections.Generic.List[object]'
+    $result = [pscustomobject]@{ Verdict = 'UNKNOWN'; Repo = ''; Commit = ''; Findings = $findings; Earlier = $earlierList; HasEarlier = $false; Problems = $problems }
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { $problems.Add("the report $Path does not exist"); return $result }
     $lines = @([IO.File]::ReadAllText($Path) -split "`r?`n")
     $split = -1
@@ -155,7 +166,7 @@ function Read-AuditReport([string]$Path) {
     if ($regions.OpenFence) { $problems.Add('it ends inside a code block (a ``` or ~~~ fence that is never closed), so what follows the fence cannot be told') }
     $sections = @{}          # severity -> @{ Level; Empty; Claimed }
     $claims = @{ BLOCKER = @(); MAJOR = @() }
-    $section = $null; $finding = $null
+    $section = $null; $finding = $null; $earlier = $null; $earlierSeen = $null
     for ($i = 0; $i -lt $body.Count; $i++) {
         $line = $body[$i]
         if ($regions.Kind[$i] -eq 'comment') {
@@ -174,9 +185,33 @@ function Read-AuditReport([string]$Path) {
             $problems.Add("it has an indented heading$(if ($section) { " in its $($section.Severity) section" }): '$($line.Trim())'")
         }
         $heading = if ($line -match '^(#{1,6})\s+(.*?)\s*#*\s*$') { $Matches } else { $null }
+        if ($earlier) {
+            # the Earlier findings section: one line per finding of the audit it follows, until a heading of its level or above
+            if ($heading -and $heading[1].Length -le $earlier.Level) { $earlier = $null }
+            elseif ($heading) { $problems.Add("it has a heading inside its Earlier findings section: '$($line.Trim())'"); continue }
+            else {
+                $plainLine = ConvertTo-PlainText $line
+                if (-not $plainLine) { continue }
+                if (($plainLine -replace '_', '') -match '^(?i)(no findings?|none)\.?$') { $earlier.Empty = $true; continue }
+                if ($plainLine -notmatch $script:EarlierLine) { $problems.Add("its Earlier findings section has a line that is not in the form 'MAJOR <number>: FIXED' or 'MAJOR <number>: NOT FIXED': '$($line.Trim())'"); continue }
+                $sev = $Matches[1].ToUpperInvariant(); $num = [int]$Matches[2]
+                $status = ($Matches[3].ToUpperInvariant() -replace '\s+', ' ')
+                $id = "$sev $num"
+                if (@($earlierList | Where-Object { $_.Id -eq $id }).Count) { $problems.Add("its Earlier findings section names $id twice"); continue }
+                $earlierList.Add([pscustomobject]@{ Severity = $sev; Number = $num; Id = $id; Status = $status; Note = ([string]$Matches[4]).Trim() })
+                continue
+            }
+        }
         if ($heading) {
             $level = $heading[1].Length; $text = ConvertTo-PlainText $heading[2]
             $plain = $text -replace '[:.]+$', ''
+            if ($plain -match $script:EarlierHeading) {
+                if ($result.HasEarlier) { $problems.Add('it has two Earlier findings sections') }
+                if ($section -and $level -gt $section.Level) { $problems.Add("it has an Earlier findings heading inside its $($section.Severity) section: '$($line.Trim())'") }
+                $result.HasEarlier = $true
+                $earlier = @{ Level = $level; Empty = $false }; $earlierSeen = $earlier; $section = $null; $finding = $null
+                continue
+            }
             if ($plain -match $script:SeverityHeading) {
                 $sev = $Matches[1].ToUpperInvariant()
                 $claimed = if ($Matches[2]) { [int]$Matches[2] } else { -1 }
@@ -199,7 +234,7 @@ function Read-AuditReport([string]$Path) {
                 foreach ($m in [regex]::Matches($title, '\b(BLOCKER|MAJOR|MINOR)\b')) {
                     if ($m.Value -ne $section.Severity) { $problems.Add("finding $id is headed $($m.Value) in its title: '$text'") }
                 }
-                $findings.Add([pscustomobject]@{ Severity = $section.Severity; Number = $num; Id = $id; Title = $title })
+                $findings.Add([pscustomobject]@{ Severity = $section.Severity; Number = $num; Id = $id; Title = $title; Text = ''; Start = $i; Level = $level })
                 $section.Found++
                 $finding = @{ Level = $level; Severity = $section.Severity; Id = $id }
                 continue
@@ -243,10 +278,58 @@ function Read-AuditReport([string]$Path) {
         $s = $sections['MINOR']
         if ($s.Claimed -ge 0 -and $s.Claimed -ne $s.Found) { $problems.Add("its MINOR heading counts $($s.Claimed) findings, and $($s.Found) are listed") }
     }
-    if ($result.Verdict -eq 'FAIL' -and -not @($findings | Where-Object { $_.Severity -ne 'MINOR' }).Count) {
+    $notFixed = @($earlierList | Where-Object { $_.Status -ne 'FIXED' })
+    if ($result.Verdict -eq 'FAIL' -and -not @($findings | Where-Object { $_.Severity -ne 'MINOR' }).Count -and -not $notFixed.Count) {
         $problems.Add('it says FAIL and lists no BLOCKER or MAJOR, so what failed cannot be told')
     }
+    if ($notFixed.Count -and $result.Verdict -ne 'FAIL') { $problems.Add("it says $($result.Verdict) and finds $($notFixed[0].Id) of the earlier audit not fixed") }
+    if ($earlierSeen -and $earlierSeen.Empty -and $earlierList.Count) { $problems.Add('its Earlier findings section names findings and also says it has none') }
+    # each finding's whole text: from its heading to the next heading of its level or above, outside code blocks
+    foreach ($f in $findings) {
+        $end = $body.Count
+        for ($j = $f.Start + 1; $j -lt $body.Count; $j++) {
+            if ($regions.Kind[$j] -eq '' -and $body[$j] -match '^(#{1,6})\s' -and $Matches[1].Length -le $f.Level) { $end = $j; break }
+        }
+        $f.Text = (@($body[$f.Start..($end - 1)]) -join "`n").TrimEnd()
+    }
     return $result
+}
+
+<#
+Reads the Product Owner's sign-off <report>.approved.md of a report whose file has the SHA-256 $Hash and whose reading is
+$Report (Read-AuditReport): Named (the findings it names, as "MAJOR 4") and Problems (every reason it does not count as written).
+#>
+function Read-SignOffFile([string]$Path, [string]$Hash, $Report) {
+    $problems = New-Object 'Collections.Generic.List[string]'
+    $named = New-Object 'Collections.Generic.List[string]'
+    $hashes = @()
+    $signLines = @([IO.File]::ReadAllText($Path) -split "`r?`n")
+    $regions = Get-MarkdownRegions $signLines
+    for ($i = 0; $i -lt $signLines.Count; $i++) {
+        $line = $signLines[$i]
+        if ($regions.Kind[$i] -eq 'fence') { continue }
+        if ($regions.Kind[$i] -eq 'comment') {
+            # hidden when the sign-off is shown: it must not name anything there
+            if ($line -match '(?i)signed\s*off|report\s*sha') { $problems.Add("the sign-off has a Signed off or Report SHA-256 line inside an HTML comment, where it is hidden: '$($line.Trim())'") }
+            continue
+        }
+        $l = $line.TrimEnd()
+        if ($l -cmatch '^Signed off: (BLOCKER|MAJOR|MINOR) (\d+)$') {
+            $id = "$($Matches[1]) $([int]$Matches[2])"
+            if ($named.Contains($id)) { $problems.Add("the sign-off names $id twice") } else { $named.Add($id) }
+            continue
+        }
+        if ($l -match '^\s*(?i:signed off)\b') { $problems.Add("the sign-off has a line that is not in the form 'Signed off: MAJOR <number>': '$($l.Trim())'"); continue }
+        if ($l -cmatch '^Report SHA-256: ([0-9a-fA-F]{64})$') { $hashes += $Matches[1].ToLowerInvariant(); continue }
+        if ($l -match '^\s*(?i:report sha-?256)\b') { $problems.Add("the sign-off has a line that is not in the form 'Report SHA-256: <64 hex digits>': '$($l.Trim())'") }
+    }
+    if ($hashes.Count -eq 0) { $problems.Add('the sign-off does not name the report it covers (Report SHA-256)') }
+    elseif ($hashes.Count -gt 1) { $problems.Add('the sign-off names the report it covers more than once') }
+    elseif ($hashes[0] -ne $Hash) { $problems.Add('the sign-off is of another report, or of this report before it changed (its Report SHA-256 differs)') }
+    foreach ($n in $named) {
+        if (-not @($Report.Findings | Where-Object { $_.Id -eq $n }).Count) { $problems.Add("the sign-off names $n, which the report does not have") }
+    }
+    return [pscustomobject]@{ Named = $named; Problems = $problems }
 }
 
 <#
@@ -291,34 +374,9 @@ function Test-AuditSignOff($Record) {
         $out.Unnamed = @($needed | ForEach-Object { "$($_.Id) ($($_.Title))" })
         return $out
     }
-    $named = New-Object 'Collections.Generic.List[string]'
-    $hashes = @()
-    $signLines = @([IO.File]::ReadAllText($out.Approval) -split "`r?`n")
-    $regions = Get-MarkdownRegions $signLines
-    for ($i = 0; $i -lt $signLines.Count; $i++) {
-        $line = $signLines[$i]
-        if ($regions.Kind[$i] -eq 'fence') { continue }
-        if ($regions.Kind[$i] -eq 'comment') {
-            # hidden when the sign-off is shown: it must not name anything there
-            if ($line -match '(?i)signed\s*off|report\s*sha') { $problems.Add("the sign-off has a Signed off or Report SHA-256 line inside an HTML comment, where it is hidden: '$($line.Trim())'") }
-            continue
-        }
-        $l = $line.TrimEnd()
-        if ($l -cmatch '^Signed off: (BLOCKER|MAJOR|MINOR) (\d+)$') {
-            $id = "$($Matches[1]) $([int]$Matches[2])"
-            if ($named.Contains($id)) { $problems.Add("the sign-off names $id twice") } else { $named.Add($id) }
-            continue
-        }
-        if ($l -match '^\s*(?i:signed off)\b') { $problems.Add("the sign-off has a line that is not in the form 'Signed off: MAJOR <number>': '$($l.Trim())'"); continue }
-        if ($l -cmatch '^Report SHA-256: ([0-9a-fA-F]{64})$') { $hashes += $Matches[1].ToLowerInvariant(); continue }
-        if ($l -match '^\s*(?i:report sha-?256)\b') { $problems.Add("the sign-off has a line that is not in the form 'Report SHA-256: <64 hex digits>': '$($l.Trim())'") }
-    }
-    if ($hashes.Count -eq 0) { $problems.Add('the sign-off does not name the report it covers (Report SHA-256)') }
-    elseif ($hashes.Count -gt 1) { $problems.Add('the sign-off names the report it covers more than once') }
-    elseif ($hashes[0] -ne $hash) { $problems.Add('the sign-off is of another report, or of this report before it changed (its Report SHA-256 differs)') }
-    foreach ($n in $named) {
-        if (-not @($report.Findings | Where-Object { $_.Id -eq $n }).Count) { $problems.Add("the sign-off names $n, which the report does not have") }
-    }
+    $sign = Read-SignOffFile $out.Approval $hash $report
+    foreach ($p in $sign.Problems) { $problems.Add($p) }
+    $named = $sign.Named
     $out.Named = @($named)
     $out.Unnamed = @($needed | Where-Object { -not $named.Contains($_.Id) } | ForEach-Object { "$($_.Id) ($($_.Title))" })
     if ($out.Unnamed.Count) { $problems.Add("the sign-off does not name $($out.Unnamed.Count) of the report's BLOCKER and MAJOR findings") }
@@ -326,4 +384,152 @@ function Test-AuditSignOff($Record) {
     return $out
 }
 
-Export-ModuleMember -Function Get-AuditVerdict, Read-AuditReport, Test-AuditSignOff
+# True when a path (forward slashes, from the repository's top) is one a pattern of release-gate.json sensitivePaths names: a
+# pattern ending in / names a folder and everything in it; any other is a -like pattern (* and ?) for the whole path. Case is ignored.
+function Test-PathMatch([string]$Path, [string]$Pattern) {
+    $p = $Pattern.Replace('\', '/').Trim()
+    if (-not $p) { return $false }
+    if ($p.EndsWith('/')) { return $Path.StartsWith($p, [StringComparison]::OrdinalIgnoreCase) }
+    return ($Path -like $p)
+}
+
+<#
+What changed from the commit $Base to the commit $Commit in the repository $Repo, as a verify run sends it and as the gate
+re-counts it: git diff with each submodule's own change written out in full (--submodule=diff), 20 lines of context around each
+change. Returns Patch (its text), Files (each changed path, a submodule's under its folder), Lines (added and removed lines,
+counted hunk by hunk from the hunk headers), Within (at most 150 files and 6,000 lines: past that the change is audited in full),
+Sensitive (the changed paths that a pattern of $SensitivePaths names), DesignChanged (the design spec or the shared design
+code changed) and Problems (every reason the change cannot be told in full: then it is not a verify run's to audit).
+Windows PowerShell 5.1 and PowerShell 7: git writes the patch to a file, so its bytes do not pass through the console.
+#>
+function Get-VerifyScope([string]$Repo, [string]$Base, [string]$Commit, [string[]]$SensitivePaths = @()) {
+    $ErrorActionPreference = 'Continue'   # git's own words on stderr are read, not thrown (Windows PowerShell 5.1)
+    $problems = New-Object 'Collections.Generic.List[string]'
+    $files = New-Object 'Collections.Generic.List[string]'
+    $out = [pscustomobject]@{ Patch = ''; Files = $files; Lines = 0; Within = $false; Sensitive = @(); DesignChanged = $false; Problems = $problems }
+    $tmp = [IO.Path]::Combine([IO.Path]::GetTempPath(), "sgc-verify-scope-$([guid]::NewGuid().ToString('N')).diff")
+    try {
+        $err = & git -C $Repo -c core.quotepath=off diff --no-color --no-ext-diff --no-textconv --no-renames --patch --submodule=diff -U20 "--output=$tmp" $Base $Commit 2>&1
+        if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $tmp)) { $problems.Add("git could not show the change from $Base to ${Commit}: $((@($err) | ForEach-Object { "$_" }) -join ' ')"); return $out }
+        $out.Patch = [IO.File]::ReadAllText($tmp, (New-Object Text.UTF8Encoding($false)))
+    } finally { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
+    $old = 0; $new = 0; $lines = 0
+    foreach ($raw in ($out.Patch -split "`n")) {
+        $line = $raw.TrimEnd("`r")
+        if ($old -gt 0 -or $new -gt 0) {
+            # inside a hunk: every line is context, removed, added, or git's note that a file has no newline at its end
+            switch -CaseSensitive ($line.Substring(0, [Math]::Min(1, $line.Length))) {
+                ' ' { $old--; $new-- }
+                '' { $old--; $new-- }   # a context line that was empty (some tools strip its space)
+                '-' { $old--; $lines++ }
+                '+' { $new--; $lines++ }
+                '\' { }
+                default { $problems.Add("the patch has a hunk that ends early, at '$line'"); $old = 0; $new = 0 }
+            }
+            continue
+        }
+        if ($line -match '^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@') {
+            $old = if ($Matches[1]) { [int]$Matches[1] } else { 1 }
+            $new = if ($Matches[2]) { [int]$Matches[2] } else { 1 }
+            continue
+        }
+        if ($line.StartsWith('diff --git ')) {
+            # renames are off, so the two paths are the same: a/<path> b/<path>, each in quotes when git quotes it
+            $rest = $line.Substring(11)
+            $path = $null
+            if ($rest -match '^"a/(.*)" "b/(.*)"$' -and $Matches[1] -eq $Matches[2]) { $path = $Matches[1] }
+            elseif ($rest.Length -ge 5 -and ($rest.Length - 5) % 2 -eq 0) {
+                $p = $rest.Substring(2, ($rest.Length - 5) / 2)
+                if ($rest -ceq "a/$p b/$p") { $path = $p }
+            }
+            if ($null -eq $path) { $problems.Add("the patch names a file in a way that cannot be read: '$line'"); continue }
+            if ($files.Contains($path)) { $problems.Add("the patch names $path twice") } else { $files.Add($path) }
+            continue
+        }
+        if ($line.StartsWith('Submodule ')) {
+            # --submodule=diff heads each submodule's change "Submodule <path> <from>..<to>:"; anything else (commits not
+            # present, a submodule added or removed) means its change is not written out in full
+            if ($line -notmatch '^Submodule \S+ [0-9a-f]{7,40}\.\.[0-9a-f]{7,40}:$') { $problems.Add("a submodule's change cannot be shown in full: '$line'") }
+        }
+    }
+    if ($old -gt 0 -or $new -gt 0) { $problems.Add('the patch ends inside a hunk') }
+    $out.Lines = $lines
+    $out.Within = ($problems.Count -eq 0 -and $files.Count -gt 0 -and $files.Count -le $script:VerifyMaxFiles -and $lines -le $script:VerifyMaxLines)
+    $out.Sensitive = @($files | Where-Object { $f = $_; @($SensitivePaths | Where-Object { Test-PathMatch $f ([string]$_) }).Count })
+    $out.DesignChanged = [bool]@($files | Where-Object { $_ -match '^(?i)(lib/sgc-shared/)?(DESIGN_SYSTEM\.md$|src/Sgc\.Shell/Design/)' }).Count
+    return $out
+}
+
+<#
+Whether a verify record (mode 'verify', written by tools/Invoke-AgyAudit.ps1 -Release -Verify) stands on the full release audit it
+follows, so that the gate may take it for its commit. $Records are the audit records found on this PC; $Repo is the repository.
+Passes only when all of these hold: the base record is there (its commit and its report's SHA-256, as the verify record names
+them), a clean release audit of the whole repository; its report is unchanged, reads with certainty and is of that commit; any
+sign-off beside it counts as written; the base commit is an ancestor of the verify commit; the change between them, counted
+again now, is within the limit and is the change the verify record says it audited; and the verify report's Earlier findings
+section says FIXED for every BLOCKER and MAJOR of the base report that the base's sign-off does not name, and names no finding
+the base report does not have. A finding the base's sign-off names may be left out, or found not fixed. Returns Passed, Problems,
+Base (the base record) and Carried (the base's signed-off BLOCKER and MAJOR findings not shown FIXED: the sign-off still covers them).
+#>
+function Test-VerifyChain($Record, $Records, [string]$Repo) {
+    $ErrorActionPreference = 'Continue'
+    $problems = New-Object 'Collections.Generic.List[string]'
+    $out = [pscustomobject]@{ Passed = $false; Problems = $problems; Base = $null; Carried = @() }
+    $names = @($Record.PSObject.Properties.Name)
+    if ([string]$Record.mode -ne 'verify') { $problems.Add('it is not a verify record'); return $out }
+    if ($Record.release -ne $true -or $Record.clean -ne $true) { $problems.Add('it is not a release audit of a clean tree'); return $out }
+    foreach ($k in 'base', 'baseReportSha256', 'changedFiles', 'changedLines') { if ($names -notcontains $k) { $problems.Add("the verify record has no $k"); return $out } }
+    $baseCommit = ([string]$Record.base).ToLowerInvariant(); $baseHash = ([string]$Record.baseReportSha256).ToLowerInvariant()
+    $base = $null
+    foreach ($r in @($Records)) {
+        if ($r.kind -eq 'audit' -and ([string]$r.commit).ToLowerInvariant() -eq $baseCommit -and ([string]$r.reportSha256).ToLowerInvariant() -eq $baseHash) { $base = $r; break }
+    }
+    if (-not $base) { $problems.Add("the full release audit it follows (commit $baseCommit, report SHA-256 $baseHash) is not on this PC"); return $out }
+    $out.Base = $base
+    if ($base.release -ne $true -or $base.clean -ne $true -or [string]$base.mode -ne 'baseline') { $problems.Add('the audit it follows is not a full release audit of a clean tree'); return $out }
+    $baseReport = [string]$base.report
+    if (-not $baseReport -or -not (Test-Path -LiteralPath $baseReport -PathType Leaf)) { $problems.Add("the report of the audit it follows ($baseReport) does not exist"); return $out }
+    if ((Get-FileHash -LiteralPath $baseReport -Algorithm SHA256).Hash.ToLowerInvariant() -ne $baseHash) { $problems.Add('the report of the audit it follows has changed since it was written'); return $out }
+
+    & git -C $Repo merge-base --is-ancestor $baseCommit ([string]$Record.commit) 2>$null
+    if ($LASTEXITCODE -ne 0) { $problems.Add("the commit of the audit it follows ($($baseCommit.Substring(0, [Math]::Min(9, $baseCommit.Length)))) is not an ancestor of $([string]$Record.commit)"); return $out }
+    $scope = Get-VerifyScope $Repo $baseCommit ([string]$Record.commit)
+    foreach ($p in $scope.Problems) { $problems.Add("the change since the audit it follows cannot be told in full: $p") }
+    if (-not $scope.Problems.Count) {
+        if (-not $scope.Within) { $problems.Add("the change since the audit it follows ($($scope.Files.Count) files, $($scope.Lines) lines) is past the limit of a verify run ($script:VerifyMaxFiles files, $script:VerifyMaxLines lines)") }
+        if ($scope.Files.Count -ne [int]$Record.changedFiles -or $scope.Lines -ne [int]$Record.changedLines) { $problems.Add("the change since the audit it follows is $($scope.Files.Count) files and $($scope.Lines) lines, and the verify record says $($Record.changedFiles) files and $($Record.changedLines) lines") }
+    }
+
+    $earlierReport = Read-AuditReport $baseReport
+    foreach ($p in $earlierReport.Problems) { $problems.Add("the report of the audit it follows cannot be read with certainty: $p") }
+    if ($earlierReport.Commit -and -not $baseCommit.StartsWith($earlierReport.Commit)) { $problems.Add("the report of the audit it follows is of commit $($earlierReport.Commit), and its record of $baseCommit") }
+    $signed = @()
+    $approval = $baseReport -replace '\.md$', '.approved.md'
+    if (Test-Path -LiteralPath $approval -PathType Leaf) {
+        $sign = Read-SignOffFile $approval $baseHash $earlierReport
+        foreach ($p in $sign.Problems) { $problems.Add("the sign-off of the audit it follows does not count: $p") }
+        $signed = @($sign.Named)
+    }
+    $serious = @($earlierReport.Findings | Where-Object { $_.Severity -ne 'MINOR' })
+    $verifyPath = [string]$Record.report
+    if (-not $verifyPath -or -not (Test-Path -LiteralPath $verifyPath -PathType Leaf)) { $problems.Add("its report $verifyPath does not exist"); return $out }
+    $verify = Read-AuditReport $verifyPath
+    foreach ($p in $verify.Problems) { $problems.Add("the verify report cannot be read with certainty: $p") }
+    if (-not $verify.HasEarlier) { $problems.Add('the verify report has no Earlier findings section, so whether the findings of the audit it follows are fixed cannot be told') }
+    $said = @{}; foreach ($e in $verify.Earlier) { $said[$e.Id] = $e }
+    foreach ($e in $verify.Earlier) {
+        if (-not @($serious | Where-Object { $_.Id -eq $e.Id }).Count) { $problems.Add("the verify report's Earlier findings name $($e.Id), which is not a BLOCKER or MAJOR of the audit it follows") }
+    }
+    foreach ($f in $serious) {
+        $st = if ($said.ContainsKey($f.Id)) { $said[$f.Id].Status } else { '' }
+        if ($signed -contains $f.Id) { continue }
+        if ($st -eq 'FIXED') { continue }
+        if ($st) { $problems.Add("the verify report finds $($f.Id) ($($f.Title)) of the audit it follows not fixed") }
+        else { $problems.Add("the verify report does not say whether $($f.Id) ($($f.Title)) of the audit it follows is fixed") }
+    }
+    $out.Carried = @($serious | Where-Object { $signed -contains $_.Id -and -not ($said.ContainsKey($_.Id) -and $said[$_.Id].Status -eq 'FIXED') } | ForEach-Object { $_.Id })
+    $out.Passed = ($problems.Count -eq 0)
+    return $out
+}
+
+Export-ModuleMember -Function Get-AuditVerdict, Read-AuditReport, Read-SignOffFile, Test-AuditSignOff, Get-VerifyScope, Test-VerifyChain, Test-PathMatch

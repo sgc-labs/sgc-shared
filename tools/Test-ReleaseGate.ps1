@@ -16,6 +16,10 @@ An audit covers a commit when it was made on a clean tree at that commit, or at 
 lines in the repository's version files have changed: so the audit comes before the version bump, and the bump needs no
 second audit. A version file that changed as binary, or an edit of docs/audit/release-gate.json itself, is never only a
 version line.
+A verify (Invoke-AgyAudit.ps1 -Release -Verify), which audited only the change since a full release audit and that audit's
+findings, counts only while it stands on that full audit (Test-VerifyChain): the full audit's record, report and sign-off
+unchanged and as written, its commit an ancestor, the change within the limit and as recorded, and every BLOCKER and MAJOR of it
+either shown FIXED by the verify or named in its sign-off. A verify that leans on that sign-off is attested SIGNED-OFF.
 
 Three stages. Bump (a version change) and Build (a final release package is made) need the audit only: an installer can
 be tested only once it is built. Release (a tag, a GitHub release) needs the audit and the installer test. For -Stage
@@ -247,20 +251,38 @@ foreach ($d in $dirs) {
 }
 $records = @($records | Sort-Object { [datetime]::Parse([string]$_.time, [Globalization.CultureInfo]::InvariantCulture) } -Descending)
 
+$auditModule = Join-Path $PSScriptRoot 'SgcAudit.psm1'
+if (-not (Test-Path -LiteralPath $auditModule)) { Write-Broken "$auditModule is missing, so the audit report cannot be checked." }
+Import-Module $auditModule -Force
+
+# A verify (Invoke-AgyAudit.ps1 -Release -Verify) audited only the change since a full release audit, and the findings of that
+# audit, so it counts only while it stands on it (tools/SgcAudit.psm1, Test-VerifyChain): the full audit's record and report
+# unchanged, its commit an ancestor, the change within the limit and as recorded, and every BLOCKER and MAJOR of it shown FIXED
+# or named in its sign-off. One that does not is passed over, and the reason given if no other audit covers the commit.
 $audit = $null
+$chain = $null
+$passedOver = @()
 foreach ($r in $records) {
     if ($r.kind -ne 'audit' -or $r.release -ne $true -or $r.clean -ne $true) { continue }
-    if (Test-Covers ([string]$r.commit) $target) { $audit = $r; break }
+    if (-not (Test-Covers ([string]$r.commit) $target)) { continue }
+    if ([string]$r.mode -eq 'verify') {
+        # fails closed: a chain the check cannot even read through is refused like a broken one
+        $c = try { Test-VerifyChain $r $records $script:Root } catch { [pscustomobject]@{ Passed = $false; Problems = @("it could not be checked ($($_.Exception.Message))"); Base = $null; Carried = @() } }
+        if (-not $c.Passed) { $passedOver += "$(Split-Path -Leaf ([string]$r.report)): $(@($c.Problems) -join '; ')"; continue }
+        $chain = $c
+    }
+    $audit = $r; break
 }
-if (-not $audit) { Write-Refusal "No release audit covers $short (none made on a clean tree at it, or at an earlier commit that differs from it only in version lines)." }
+if (-not $audit) {
+    $why = "No release audit covers $short (none made on a clean tree at it, or at an earlier commit that differs from it only in version lines)."
+    if ($passedOver.Count) { $why = "No release audit covers ${short}: the verify runs of it do not stand on a full release audit ($($passedOver -join ' | ')). Run the full audit (Invoke-AgyAudit.ps1 -Release without -Verify)." }
+    Write-Refusal $why
+}
 $reportName = Split-Path -Leaf ([string]$audit.report)
 if ($audit.verdict -cin @('PASS', 'PASS WITH MINOR FIXES', 'FAIL')) {
     # The report is read whatever the verdict (tools/SgcAudit.psm1, the one reader of verdicts and sign-offs): a PASS passes only
     # when its report is the one recorded, reads with certainty and lists no BLOCKER or MAJOR; any BLOCKER or MAJOR, under any
     # verdict, passes only when the Product Owner's sign-off names it.
-    $auditModule = Join-Path $PSScriptRoot 'SgcAudit.psm1'
-    if (-not (Test-Path -LiteralPath $auditModule)) { Write-Broken "$auditModule is missing, so the audit report cannot be checked." }
-    Import-Module $auditModule -Force
     # fails closed: a report or sign-off the check cannot even read through is refused like a missing one
     $signOff = try { Test-AuditSignOff $audit } catch { [pscustomobject]@{ Passed = $false; SignOffNeeded = $true; Problems = @("it could not be checked ($($_.Exception.Message))"); Unnamed = @(); Named = @(); Approval = ''; ReportSha256 = '' } }
     if (-not $signOff.Passed) {
@@ -274,6 +296,11 @@ if ($audit.verdict -cin @('PASS', 'PASS WITH MINOR FIXES', 'FAIL')) {
         Write-Refusal $why
     }
     $auditSays = if (-not $signOff.SignOffNeeded) { "the release audit $reportName says PASS and lists no BLOCKER or MAJOR" } else { "the release audit $reportName says $($audit.verdict), signed off by the Product Owner in $(Split-Path -Leaf $signOff.Approval) finding by finding ($(if (@($signOff.Named).Count) { @($signOff.Named) -join ', ' } else { 'no BLOCKER or MAJOR in it' }))" }
+    if ($chain) {
+        $baseName = Split-Path -Leaf ([string]$chain.Base.report)
+        $auditSays += ", a verify of the change since the full release audit $baseName, which shows every BLOCKER and MAJOR of it fixed"
+        if (@($chain.Carried).Count) { $auditSays += " but $(@($chain.Carried) -join ', '), signed off by the Product Owner in $($baseName -replace '\.md$', '.approved.md')" }
+    }
 } else {
     Write-Refusal "The newest release audit covering $short says $($audit.verdict) ($($audit.report)), which neither passes nor can be signed off."
 }
@@ -329,8 +356,9 @@ if ($Stage -eq 'Release' -and $config.installer -eq $true) {
     $auditSays += ", on these exact files"
 }
 if ($AttestationFile) {
-    # PASS only for a clean PASS; a PASS whose BLOCKER or MAJOR findings the Product Owner signed off is SIGNED-OFF, like the rest
-    $verdictWord = if (-not $signOff.SignOffNeeded) { 'PASS' } else { 'SIGNED-OFF' }
+    # PASS only for a clean PASS; a PASS whose BLOCKER or MAJOR findings the Product Owner signed off is SIGNED-OFF, like the rest,
+    # and so is a verify that leans on the full audit's sign-off for a finding it does not show fixed
+    $verdictWord = if (-not $signOff.SignOffNeeded -and -not ($chain -and @($chain.Carried).Count)) { 'PASS' } else { 'SIGNED-OFF' }
     [IO.File]::WriteAllText($AttestationFile, ([ordered]@{ commit = $target; audited = ([string]$audit.commit).ToLowerInvariant(); verdict = $verdictWord } | ConvertTo-Json -Compress))
 }
 Write-Host "Release gate: PASS for $short ($Stage): $auditSays."

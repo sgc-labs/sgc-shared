@@ -390,6 +390,294 @@ Describe 'Test-AuditSignOff: a PASS passes only when its report lists no BLOCKER
     }
 }
 
+# A verify report (docs\audit\agy-verify-prompt.md): its Earlier findings section says which findings of the audit it follows are fixed.
+Describe 'Read-AuditReport and Earlier findings' {
+    It 'reads each line of an Earlier findings section' {
+        $p = New-Report "PASS`n`n## Earlier findings`n`n- MAJOR 3: FIXED (MainWindow.xaml:12 uses the style)`n- **BLOCKER 1**: fixed - modal now`n* BLOCKER 2: FIXED`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings`n"
+        $r = Read-AuditReport $p
+        @($r.Problems).Count | Should Be 0
+        $r.HasEarlier | Should Be $true
+        @($r.Earlier | ForEach-Object { "$($_.Id)=$($_.Status)" }) -join ', ' | Should Be 'MAJOR 3=FIXED, BLOCKER 1=FIXED, BLOCKER 2=FIXED'
+        ($r.Earlier | Where-Object Id -eq 'MAJOR 3').Note | Should Be '(MainWindow.xaml:12 uses the style)'
+        $r.Findings.Count | Should Be 0
+    }
+    It 'takes a FAIL whose only failure is an earlier finding not fixed' {
+        $p = New-Report "FAIL`n`n## Earlier findings`n`nMAJOR 3: NOT FIXED (the stock scroll bar is still there)`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings`n"
+        $r = Read-AuditReport $p
+        @($r.Problems).Count | Should Be 0
+        $r.Earlier[0].Status | Should Be 'NOT FIXED'
+    }
+    It 'takes an empty Earlier findings section that says so' {
+        $r = Read-AuditReport (New-Report "PASS`n`n## Earlier findings`n`nNo findings`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings`n")
+        @($r.Problems).Count | Should Be 0
+        $r.HasEarlier | Should Be $true
+        $r.Earlier.Count | Should Be 0
+    }
+    It 'does not take the Earlier findings heading for the verdict' {
+        Get-AuditVerdict "## Earlier findings`n`nMAJOR 1: FIXED`n`nPASS" | Should Be 'UNKNOWN'
+    }
+    It 'refuses <Why>' -TestCases @(
+        @{ Why = 'a PASS with an earlier finding not fixed'; Body = "PASS`n`n## Earlier findings`n`nMAJOR 3: NOT FIXED`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings`n"; Says = 'not fixed' }
+        @{ Why = 'a PASS WITH MINOR FIXES with an earlier finding not fixed'; Body = "PASS WITH MINOR FIXES`n`n## Earlier findings`n`nMAJOR 3: NOT FIXED`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings`n"; Says = 'not fixed' }
+        @{ Why = 'a line in another form'; Body = "PASS`n`n## Earlier findings`n`nMAJOR 3 is fixed`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings`n"; Says = 'not in the form' }
+        @{ Why = 'a status that is neither'; Body = "PASS`n`n## Earlier findings`n`nMAJOR 3: PARTLY FIXED`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings`n"; Says = 'not in the form' }
+        @{ Why = 'a status with more words run on'; Body = "PASS`n`n## Earlier findings`n`nMAJOR 3: FIXEDISH`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings`n"; Says = 'not in the form' }
+        @{ Why = 'a finding named twice'; Body = "PASS`n`n## Earlier findings`n`nMAJOR 3: FIXED`nMAJOR 3: FIXED`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings`n"; Says = 'twice' }
+        @{ Why = 'a heading inside the section'; Body = "PASS`n`n## Earlier findings`n`n### MAJOR 3`n`nFIXED`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings`n"; Says = 'heading inside' }
+        @{ Why = 'two Earlier findings sections'; Body = "PASS`n`n## Earlier findings`n`nMAJOR 3: FIXED`n`n## Earlier findings`n`nMAJOR 4: FIXED`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings`n"; Says = 'two Earlier' }
+        @{ Why = 'none and a finding in one section'; Body = "PASS`n`n## Earlier findings`n`nNo findings`nMAJOR 3: FIXED`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings`n"; Says = 'also says it has none' }
+        @{ Why = 'an Earlier findings heading inside a MAJOR section'; Body = "PASS`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings`n`n### Earlier findings`n`nMAJOR 3: FIXED`n"; Says = 'inside its MAJOR section' }
+    ) {
+        param($Why, $Body, $Says)
+        Get-Problems (New-Report $Body) | Should Match $Says
+    }
+    It 'gives each finding its whole text, to the next heading of its level' {
+        $r = Read-AuditReport (New-Report $FailBody)
+        $t = ($r.Findings | Where-Object Id -eq 'BLOCKER 1').Text
+        $t | Should Match '^### 1\. Modeless window allows focus theft'
+        $t | Should Match 'make it modal\.$'
+        $t | Should Not Match 'Restart outcomes'
+        ($r.Findings | Where-Object Id -eq 'MAJOR 3').Text | Should Not Match 'Spacing'
+    }
+}
+
+# A throwaway repository for the change between two commits; a stand-in for the app with the shared library in it.
+$ScopeRepo = Join-Path $TestDir 'scope'
+function New-ScopeRepo {
+    Remove-Item -LiteralPath $ScopeRepo -Recurse -Force -ErrorAction SilentlyContinue
+    New-Item -ItemType Directory -Force -Path $ScopeRepo | Out-Null
+    & git init -q $ScopeRepo
+    foreach ($kv in @(@('user.name', 'Test'), @('user.email', 'gate-test'), @('commit.gpgsign', 'false'), @('core.hooksPath', 'none'), @('core.autocrlf', 'false'))) { & git -C $ScopeRepo config $kv[0] $kv[1] }
+    Set-ScopeFile 'readme.md' "An app.`n"
+    return (Save-Scope)
+}
+function Set-ScopeFile([string]$Path, $Text) {
+    $p = Join-Path $ScopeRepo $Path
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $p) | Out-Null
+    if ($Text -is [byte[]]) { [IO.File]::WriteAllBytes($p, $Text) } else { [IO.File]::WriteAllText($p, $Text, (New-Object Text.UTF8Encoding($false))) }
+}
+function Save-Scope { & git -C $ScopeRepo add -A; & git -C $ScopeRepo commit -q -m 'a commit' --allow-empty; return ((& git -C $ScopeRepo rev-parse HEAD) | Out-String).Trim() }
+
+Describe 'Get-VerifyScope' {
+    It 'counts the files and the added and removed lines git counts' {
+        $a = New-ScopeRepo
+        Set-ScopeFile 'readme.md' "An app.`nIt shares.`n"
+        Set-ScopeFile 'src/One.cs' ((1..30 | ForEach-Object { "line $_" }) -join "`n")
+        Set-ScopeFile 'docs/a file with spaces.md' "text`n"
+        Set-ScopeFile "docs/caf$([char]0xE9).md" "text`n"
+        $b = Save-Scope
+        Set-ScopeFile 'src/One.cs' ((1..30 | ForEach-Object { if ($_ % 7) { "line $_" } else { "changed $_" } }) -join "`n")
+        $c = Save-Scope
+        $s = Get-VerifyScope $ScopeRepo $a $b
+        @($s.Problems).Count | Should Be 0
+        @($s.Files) -join ', ' | Should Be "docs/a file with spaces.md, docs/caf$([char]0xE9).md, readme.md, src/One.cs"
+        $s.Lines | Should Be 33
+        $s.Within | Should Be $true
+        $s.Patch | Should Match 'diff --git a/readme\.md b/readme\.md'
+        $s2 = Get-VerifyScope $ScopeRepo $b $c
+        $s2.Lines | Should Be 8
+        @($s2.Files).Count | Should Be 1
+        $s3 = Get-VerifyScope $ScopeRepo $a $c
+        $s3.Lines | Should Be 33
+    }
+    It 'counts a binary file as a file of no lines' {
+        $a = New-ScopeRepo
+        Set-ScopeFile 'art/mark.png' ([byte[]](0, 1, 2, 0, 255, 0))
+        $b = Save-Scope
+        $s = Get-VerifyScope $ScopeRepo $a $b
+        @($s.Problems).Count | Should Be 0
+        @($s.Files) -join ', ' | Should Be 'art/mark.png'
+        $s.Lines | Should Be 0
+    }
+    It 'names the changed paths a sensitive pattern covers' {
+        $a = New-ScopeRepo
+        Set-ScopeFile 'src/App.Elevated/Helper.cs' "x`n"
+        Set-ScopeFile 'lib/sgc-shared/src/Sgc.Core/ElevatedRunner.cs' "x`n"
+        Set-ScopeFile 'src/App/Main.cs' "x`n"
+        $b = Save-Scope
+        $s = Get-VerifyScope $ScopeRepo $a $b @('src/app.elevated/', 'lib/sgc-shared/src/Sgc.Core/Elevated*', 'installer/')
+        @($s.Sensitive) -join ', ' | Should Be 'lib/sgc-shared/src/Sgc.Core/ElevatedRunner.cs, src/App.Elevated/Helper.cs'
+        (Get-VerifyScope $ScopeRepo $a $b).Sensitive.Count | Should Be 0
+    }
+    It 'tells when the design changed: <Path>' -TestCases @(
+        @{ Path = 'DESIGN_SYSTEM.md'; Expected = $true }
+        @{ Path = 'lib/sgc-shared/DESIGN_SYSTEM.md'; Expected = $true }
+        @{ Path = 'lib/sgc-shared/src/Sgc.Shell/Design/Tokens.xaml'; Expected = $true }
+        @{ Path = 'src/Sgc.Shell/Design/Tokens.xaml'; Expected = $true }
+        @{ Path = 'src/Sgc.Shell/Windows/About.xaml'; Expected = $false }
+        @{ Path = 'docs/DESIGN_SYSTEM.md.bak'; Expected = $false }
+    ) {
+        param($Path, $Expected)
+        $a = New-ScopeRepo
+        Set-ScopeFile $Path "x`n"
+        $b = Save-Scope
+        (Get-VerifyScope $ScopeRepo $a $b).DesignChanged | Should Be $Expected
+    }
+    It 'is past the limit at 151 files' {
+        $a = New-ScopeRepo
+        1..151 | ForEach-Object { Set-ScopeFile "many/f$_.txt" "x`n" }
+        $b = Save-Scope
+        $s = Get-VerifyScope $ScopeRepo $a $b
+        @($s.Files).Count | Should Be 151
+        $s.Within | Should Be $false
+    }
+    It 'is past the limit at 6,001 lines' {
+        $a = New-ScopeRepo
+        Set-ScopeFile 'big.txt' (((1..6001) | ForEach-Object { "l$_" }) -join "`n")
+        $b = Save-Scope
+        $s = Get-VerifyScope $ScopeRepo $a $b
+        $s.Lines | Should Be 6001
+        $s.Within | Should Be $false
+        Set-ScopeFile 'big.txt' (((1..6000) | ForEach-Object { "l$_" }) -join "`n")
+        $c = Save-Scope
+        (Get-VerifyScope $ScopeRepo $a $c).Within | Should Be $true
+    }
+    It 'is not within when nothing changed, or git cannot show the change' {
+        $a = New-ScopeRepo
+        (Get-VerifyScope $ScopeRepo $a $a).Within | Should Be $false
+        $s = Get-VerifyScope $ScopeRepo ('1' * 40) $a
+        $s.Within | Should Be $false
+        @($s.Problems) -join ' ' | Should Match 'git could not show'
+    }
+    It 'shows a submodule''s change in full, and refuses one it cannot show' {
+        $lib = Join-Path $TestDir 'scope-lib'
+        Remove-Item -LiteralPath $lib -Recurse -Force -ErrorAction SilentlyContinue
+        & git init -q $lib
+        foreach ($kv in @(@('user.name', 'Test'), @('user.email', 'gate-test'), @('commit.gpgsign', 'false'), @('core.hooksPath', 'none'))) { & git -C $lib config $kv[0] $kv[1] }
+        [IO.File]::WriteAllText((Join-Path $lib 'Lib.cs'), "one`n"); & git -C $lib add -A; & git -C $lib commit -q -m 'lib'
+        $a = New-ScopeRepo
+        & git -C $ScopeRepo -c protocol.file.allow=always submodule add -q $lib lib/sgc-shared 2>$null
+        $b = Save-Scope
+        [IO.File]::WriteAllText((Join-Path $ScopeRepo 'lib/sgc-shared/Lib.cs'), "one`ntwo`n"); & git -C (Join-Path $ScopeRepo 'lib/sgc-shared') -c user.name=Test -c user.email=gate-test -c commit.gpgsign=false commit -q -am 'two'
+        $c = Save-Scope
+        $s = Get-VerifyScope $ScopeRepo $b $c
+        @($s.Problems).Count | Should Be 0
+        @($s.Files) -join ', ' | Should Be 'lib/sgc-shared/Lib.cs'
+        $s.Lines | Should Be 1
+        # a submodule added: its change is not written out as a diff of its files
+        $s2 = Get-VerifyScope $ScopeRepo $a $b
+        $s2.Within | Should Be $false
+        @($s2.Problems) -join ' ' | Should Match 'cannot be shown in full'
+        # its commits gone from this PC
+        Remove-Item -LiteralPath (Join-Path $ScopeRepo '.git/modules') -Recurse -Force
+        Remove-Item -LiteralPath (Join-Path $ScopeRepo 'lib/sgc-shared') -Recurse -Force
+        $s3 = Get-VerifyScope $ScopeRepo $b $c
+        $s3.Within | Should Be $false
+        @($s3.Problems) -join ' ' | Should Match 'cannot be shown in full'
+    }
+}
+
+# A full release audit of commit $Base, and the verify record of a later commit that follows it.
+function New-BaseAudit([string]$Commit, [string]$Body = $FailBody, [string]$SignOff) {
+    $p = New-Report $Body $Commit
+    if ($SignOff) { Set-SignOff $p ($SignOff + "`nReport SHA-256: $(Get-Hash $p)`n") }
+    return (New-Record $p 'FAIL' @{ commit = $Commit; mode = 'baseline' })
+}
+function New-VerifyRecord($BaseRecord, [string]$Commit, [string]$Body, [hashtable]$Change = @{}) {
+    $p = New-Report $Body $Commit
+    $s = Get-VerifyScope $ScopeRepo $BaseRecord.commit $Commit
+    $c = @{ commit = $Commit; mode = 'verify'; base = $BaseRecord.commit; baseReport = $BaseRecord.report; baseReportSha256 = $BaseRecord.reportSha256; changedFiles = @($s.Files).Count; changedLines = $s.Lines }
+    foreach ($k in $Change.Keys) { $c[$k] = $Change[$k] }
+    return (New-Record $p ((Get-AuditVerdict $Body)) $c)
+}
+$AllFixed = "PASS`n`n## Earlier findings`n`n- BLOCKER 1: FIXED (modal)`n- BLOCKER 2: FIXED (3010 says restart)`n- MAJOR 3: FIXED (styled)`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings`n"
+
+Describe 'Test-VerifyChain' {
+    BeforeEach {
+        $script:A = New-ScopeRepo
+        Set-ScopeFile 'src/Main.cs' "fixed`n"
+        $script:B = Save-Scope
+    }
+    It 'passes a verify that finds every earlier BLOCKER and MAJOR fixed' {
+        $base = New-BaseAudit $A
+        $v = New-VerifyRecord $base $B $AllFixed
+        $t = Test-VerifyChain $v @($v, $base) $ScopeRepo
+        @($t.Problems) -join ' | ' | Should BeNullOrEmpty
+        $t.Passed | Should Be $true
+        @($t.Carried).Count | Should Be 0
+        $t.Base.commit | Should Be $A
+        (Test-AuditSignOff $v).Passed | Should Be $true
+    }
+    It 'carries a signed-off earlier finding the verify does not name' {
+        $base = New-BaseAudit $A -SignOff "Signed off: MAJOR 3"
+        $v = New-VerifyRecord $base $B "PASS`n`n## Earlier findings`n`n- BLOCKER 1: FIXED`n- BLOCKER 2: FIXED`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings`n"
+        $t = Test-VerifyChain $v @($v, $base) $ScopeRepo
+        @($t.Problems) -join ' | ' | Should BeNullOrEmpty
+        $t.Passed | Should Be $true
+        @($t.Carried) -join ', ' | Should Be 'MAJOR 3'
+    }
+    It 'carries nothing when the verify finds the signed-off finding fixed too' {
+        $base = New-BaseAudit $A -SignOff "Signed off: MAJOR 3"
+        $v = New-VerifyRecord $base $B $AllFixed
+        $t = Test-VerifyChain $v @($v, $base) $ScopeRepo
+        $t.Passed | Should Be $true
+        @($t.Carried).Count | Should Be 0
+    }
+    It 'refuses <Why>' -TestCases @(
+        @{ Why = 'an earlier BLOCKER not fixed'; Body = "FAIL`n`n## Earlier findings`n`n- BLOCKER 1: NOT FIXED (still modeless)`n- BLOCKER 2: FIXED`n- MAJOR 3: FIXED`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings`n"; Says = 'finds BLOCKER 1 .* not fixed' }
+        @{ Why = 'an earlier MAJOR left out'; Body = "PASS`n`n## Earlier findings`n`n- BLOCKER 1: FIXED`n- BLOCKER 2: FIXED`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings`n"; Says = 'does not say whether MAJOR 3' }
+        @{ Why = 'a finding the earlier audit does not have'; Body = "PASS`n`n## Earlier findings`n`n- BLOCKER 1: FIXED`n- BLOCKER 2: FIXED`n- MAJOR 3: FIXED`n- MAJOR 9: FIXED`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings`n"; Says = 'name MAJOR 9' }
+        @{ Why = 'an earlier MINOR named'; Body = "PASS`n`n## Earlier findings`n`n- BLOCKER 1: FIXED`n- BLOCKER 2: FIXED`n- MAJOR 3: FIXED`n- MINOR 4: FIXED`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings`n"; Says = 'name MINOR 4' }
+        @{ Why = 'no Earlier findings section'; Body = "PASS`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings`n"; Says = 'no Earlier findings section' }
+    ) {
+        param($Why, $Body, $Says)
+        $base = New-BaseAudit $A
+        $v = New-VerifyRecord $base $B $Body
+        $t = Test-VerifyChain $v @($v, $base) $ScopeRepo
+        $t.Passed | Should Be $false
+        @($t.Problems) -join ' | ' | Should Match $Says
+    }
+    It 'refuses when <Why>' -TestCases @(
+        @{ Why = 'the base record is not on this PC'; Do = { param($base, $v, $recs) @($v) } ; Says = 'is not on this PC' }
+        @{ Why = 'the base report has changed'; Do = { param($base, $v, $recs) Add-Content -LiteralPath $base.report 'x'; $recs }; Says = 'changed since it was written' }
+        @{ Why = 'the base report is gone'; Do = { param($base, $v, $recs) Remove-Item -LiteralPath $base.report; $recs }; Says = 'does not exist' }
+        @{ Why = 'the base is not a release audit'; Do = { param($base, $v, $recs) $base.release = $false; $recs }; Says = 'not a full release audit' }
+        @{ Why = 'the base is a diff audit'; Do = { param($base, $v, $recs) $base.mode = 'diff from main'; $recs }; Says = 'not a full release audit' }
+        @{ Why = 'the base is itself a verify'; Do = { param($base, $v, $recs) $base.mode = 'verify'; $recs }; Says = 'not a full release audit' }
+        @{ Why = 'the base is of a dirty tree'; Do = { param($base, $v, $recs) $base.clean = $false; $recs }; Says = 'not a full release audit' }
+        @{ Why = 'the record counts another change'; Do = { param($base, $v, $recs) $v.changedLines = 0; $recs }; Says = 'the verify record says' }
+        @{ Why = 'the record names another base report'; Do = { param($base, $v, $recs) $v.baseReportSha256 = '0' * 64; $recs }; Says = 'is not on this PC' }
+        @{ Why = 'the base sign-off is of another report'; Do = { param($base, $v, $recs) Set-SignOff $base.report "Signed off: MAJOR 3`nReport SHA-256: $('0' * 64)`n"; $recs }; Says = 'sign-off of the audit it follows does not count' }
+        @{ Why = 'the record is not a verify'; Do = { param($base, $v, $recs) $v.mode = 'baseline'; $recs }; Says = 'not a verify record' }
+        @{ Why = 'the verify is of a dirty tree'; Do = { param($base, $v, $recs) $v.clean = $false; $recs }; Says = 'not a release audit of a clean tree' }
+        @{ Why = 'the verify is not a release audit'; Do = { param($base, $v, $recs) $v.release = $false; $recs }; Says = 'not a release audit of a clean tree' }
+    ) {
+        param($Why, $Do, $Says)
+        $base = New-BaseAudit $A
+        $v = New-VerifyRecord $base $B $AllFixed
+        $recs = & $Do $base $v @($v, $base)
+        $t = Test-VerifyChain $v $recs $ScopeRepo
+        $t.Passed | Should Be $false
+        @($t.Problems) -join ' | ' | Should Match $Says
+    }
+    It 'refuses a base that is not an ancestor' {
+        & git -C $ScopeRepo checkout -q -b side $A
+        Set-ScopeFile 'src/Side.cs' "side`n"
+        $side = Save-Scope
+        $base = New-BaseAudit $side
+        $v = New-VerifyRecord $base $B $AllFixed @{ changedFiles = 1; changedLines = 1 }
+        $t = Test-VerifyChain $v @($v, $base) $ScopeRepo
+        $t.Passed | Should Be $false
+        @($t.Problems) -join ' | ' | Should Match 'not an ancestor'
+    }
+    It 'refuses a change past the limit since the base' {
+        1..151 | ForEach-Object { Set-ScopeFile "many/f$_.txt" "x`n" }
+        $c = Save-Scope
+        $base = New-BaseAudit $A
+        $v = New-VerifyRecord $base $c $AllFixed
+        $t = Test-VerifyChain $v @($v, $base) $ScopeRepo
+        $t.Passed | Should Be $false
+        @($t.Problems) -join ' | ' | Should Match 'past the limit'
+    }
+    It 'refuses a base report that cannot be read with certainty' {
+        $base = New-BaseAudit $A "FAIL`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings`n"
+        $v = New-VerifyRecord $base $B "PASS`n`n## Earlier findings`n`nNo findings`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings`n"
+        $t = Test-VerifyChain $v @($v, $base) $ScopeRepo
+        $t.Passed | Should Be $false
+        @($t.Problems) -join ' | ' | Should Match 'the audit it follows cannot be read with certainty'
+    }
+}
+
 # The audit runner, in PowerShell 7 on a throwaway repository, with a stand-in agy first on the PATH that only notes that it was started and what it was given.
 $runner = Join-Path (Split-Path -Parent $module) 'Invoke-AgyAudit.ps1'
 $RunDir = Join-Path $TestDir 'runner'
@@ -401,7 +689,10 @@ function New-RunRepo {
     [IO.File]::WriteAllText((Join-Path $RunDir 'bin\agy.ps1'), @'
 if ($args -contains '--version') { 'stand-in'; exit 0 }
 [IO.File]::WriteAllText($env:SGC_TEST_AGY_LOG, ((Get-ChildItem -Recurse -File -Force -Name) -join "`n"))
-"PASS`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings"
+[IO.File]::WriteAllText("$env:SGC_TEST_AGY_LOG.args", (($args | Select-Object -SkipLast 1) -join ' '))
+[IO.File]::WriteAllText("$env:SGC_TEST_AGY_LOG.prompt", $args[-1])
+if (Test-Path -LiteralPath 'earlier-findings.md') { Copy-Item -LiteralPath 'earlier-findings.md' -Destination "$env:SGC_TEST_AGY_LOG.earlier" }
+if ($env:SGC_TEST_AGY_BODY) { $env:SGC_TEST_AGY_BODY } else { "PASS`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings" }
 exit 0
 '@)
     & git init -q $RunRepo
@@ -416,18 +707,24 @@ function Add-RunFile([string]$Path, [string]$Text, $Encoding = (New-Object Text.
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $p) | Out-Null
     [IO.File]::WriteAllText($p, $Text, $Encoding)
 }
-function Invoke-Runner([string[]]$More = @('-Baseline')) {
+function Invoke-Runner([string[]]$More = @('-Baseline'), [string]$Body) {
     $ErrorActionPreference = 'Continue'
     & git -C $RunRepo add -A; & git -C $RunRepo commit -q -m 'a commit'
     if ($script:After) { & $script:After }
+    foreach ($f in $AgyLog, "$AgyLog.args", "$AgyLog.prompt", "$AgyLog.earlier") { Remove-Item -LiteralPath $f -ErrorAction SilentlyContinue }
     $savedPath = $env:Path
-    $env:SGC_TEST_AGY_LOG = $AgyLog
+    $env:SGC_TEST_AGY_LOG = $AgyLog; $env:SGC_TEST_AGY_BODY = $Body
     $env:Path = (Join-Path $RunDir 'bin') + ';' + $env:Path
     try { $out = @(& pwsh -NoProfile -File $runner -Repo $RunRepo -Scratch (Join-Path $RunDir 'scratch') @More 2>&1 | ForEach-Object { [string]$_ }) -join "`n" }
-    finally { $env:Path = $savedPath; $env:SGC_TEST_AGY_LOG = $null; $script:After = $null }
+    finally { $env:Path = $savedPath; $env:SGC_TEST_AGY_LOG = $null; $env:SGC_TEST_AGY_BODY = $null; $script:After = $null }
     $code = $LASTEXITCODE
     $out = $out -replace '\x1b\[[0-9;]*m', '' -replace '\r?\n\s*\|\s*', ' '   # PowerShell 7 colours an error and folds it over several lines
-    [pscustomobject]@{ Code = $code; Out = $out; Sent = $(if (Test-Path -LiteralPath $AgyLog) { [IO.File]::ReadAllText($AgyLog) }) }
+    $read = { param($p) if (Test-Path -LiteralPath $p) { [IO.File]::ReadAllText($p) } }
+    $newest = Get-ChildItem -LiteralPath (Join-Path $RunRepo 'docs/audit/reports') -Filter '*.json' -File -ErrorAction SilentlyContinue | Sort-Object Name | Select-Object -Last 1
+    [pscustomobject]@{
+        Code = $code; Out = $out; Sent = (& $read $AgyLog); Args = (& $read "$AgyLog.args"); Prompt = (& $read "$AgyLog.prompt"); Earlier = (& $read "$AgyLog.earlier")
+        Record = $(if ($newest) { Get-Content -LiteralPath $newest.FullName -Raw | ConvertFrom-Json })
+    }
 }
 # made here in two pieces, so that no file of the repository holds text that looks like a secret
 $Token = 'ghp_' + ('a1B2' * 9)
@@ -479,6 +776,163 @@ Describe 'Invoke-AgyAudit.ps1 and secrets' {
         $r.Code | Should Not Be 0
         $r.Sent | Should BeNullOrEmpty
         $r.Out | Should Match 'Nothing was sent'
+    }
+}
+
+$VerifyPass = "PASS`n`n## Earlier findings`n`n- BLOCKER 1: FIXED (MainWindow.xaml.cs)`n- BLOCKER 2: FIXED (Setup.cs)`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings`n"
+# a full release audit of the first commit that finds $FailBody's findings, MAJOR 3 signed off; then a fix on top of it
+$GateRules = '{ "versionFiles": ["version.txt"], "versionLine": "^v[0-9.]+$", "installer": false }'
+function New-VerifyRepo([string]$GateConfig, [string[]]$More = @('-Release')) {
+    New-RunRepo
+    if ($GateConfig) { Add-RunFile 'docs/audit/release-gate.json' $GateConfig; & git -C $RunRepo add -f 'docs/audit/release-gate.json' }
+    Add-RunFile 'src/Main.cs' "modeless`n"
+    $full = Invoke-Runner $More $FailBody
+    $full.Record.mode | Should Be 'baseline'
+    Set-SignOff $full.Record.report "Signed off: MAJOR 3`nReport SHA-256: $($full.Record.reportSha256)`n"
+    return $full
+}
+Describe 'Invoke-AgyAudit.ps1 -Verify' {
+    It 'sends the change since the full audit and its findings not signed off, and the gate takes the answer' {
+        $full = New-VerifyRepo
+        Add-RunFile 'src/Main.cs' "modal`n"
+        $r = Invoke-Runner @('-Release', '-Verify') $VerifyPass
+        $r.Out | Should Match 'The release gate takes this verify .*signed off there and not shown fixed: MAJOR 3'
+        $r.Code | Should Be 0
+        $r.Sent | Should Match 'change\.diff'
+        $r.Sent | Should Match 'earlier-findings\.md'
+        $r.Sent | Should Match 'App.src.Main\.cs'
+        $r.Earlier | Should Match '## BLOCKER 1'
+        $r.Earlier | Should Match 'Modeless window allows focus theft'
+        $r.Earlier | Should Match '## BLOCKER 2'
+        $r.Earlier | Should Not Match 'MAJOR 3|Scroll viewer|MINOR 4|Spacing'
+        $r.Prompt | Should Match 'This run is a follow-up audit'
+        $r.Prompt | Should Match 'Earlier findings: earlier-findings\.md in the current folder \(2\)'
+        $r.Args | Should Match '--model gemini-4-neon-high'
+        $v = $r.Record
+        $v.mode | Should Be 'verify'
+        $v.base | Should Be $full.Record.commit
+        $v.baseReportSha256 | Should Be $full.Record.reportSha256
+        $v.changedFiles | Should Be 1
+        $v.changedLines | Should Be 2
+        $v.model | Should Be 'gemini-4-neon-high'
+        $v.modelReason | Should Be "a verify's default model"
+        @($v.sensitive).Count | Should Be 0
+        $full.Record.model | Should Be 'default model, effort high'
+    }
+    It 'asks nothing of a finding the sign-off names, and says so when none are left' {
+        $null = New-VerifyRepo
+        $report = (Get-ChildItem -LiteralPath (Join-Path $RunRepo 'docs/audit/reports') -Filter '*.md' | Where-Object Name -NotMatch 'approved' | Select-Object -First 1).FullName
+        Set-SignOff $report "Signed off: BLOCKER 1`nSigned off: BLOCKER 2`nSigned off: MAJOR 3`nReport SHA-256: $(Get-Hash $report)`n"
+        Add-RunFile 'src/Main.cs' "modal`n"
+        $r = Invoke-Runner @('-Release', '-Verify') "PASS`n`n## Earlier findings`n`nNo findings`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings`n"
+        $r.Code | Should Be 0
+        $r.Earlier | Should Match 'No findings\.'
+        $r.Prompt | Should Match '\(0\)'
+        $r.Out | Should Match 'The release gate takes this verify'
+    }
+    It 'says when the gate will not take the answer' {
+        $null = New-VerifyRepo
+        Add-RunFile 'src/Main.cs' "modal`n"
+        $r = Invoke-Runner @('-Release', '-Verify') "PASS`n`n## Earlier findings`n`n- BLOCKER 1: FIXED`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings`n"
+        $r.Out | Should Match 'The release gate will not take this verify: .*BLOCKER 2'
+    }
+    It "uses the full audit's model when the change touches a sensitive path" {
+        $null = New-VerifyRepo '{ "sensitivePaths": ["src/Elevated/"] }' @('-Release', '-Model', 'gemini-4-carbon-high')
+        Add-RunFile 'src/Elevated/Helper.cs' "checked`n"
+        $r = Invoke-Runner @('-Release', '-Verify') $VerifyPass
+        $r.Code | Should Be 0
+        $r.Args | Should Match '--model gemini-4-carbon-high'
+        $r.Record.model | Should Be 'gemini-4-carbon-high'
+        $r.Record.modelReason | Should Match 'security boundary \(src/Elevated/Helper\.cs\)'
+        @($r.Record.sensitive) -join ',' | Should Be 'src/Elevated/Helper.cs'
+    }
+    It "uses agy's default at effort high when the full audit did, for a sensitive path" {
+        $null = New-VerifyRepo '{ "sensitivePaths": ["src/*.cs"] }'
+        Add-RunFile 'src/Main.cs' "modal`n"
+        $r = Invoke-Runner @('-Release', '-Verify') $VerifyPass
+        $r.Code | Should Be 0
+        $r.Args | Should Match '--effort high'
+        $r.Args | Should Not Match '--model'
+        $r.Record.model | Should Be 'default model, effort high'
+    }
+    It 'takes the model -Model names, sensitive or not' {
+        $null = New-VerifyRepo '{ "sensitivePaths": ["src/"] }'
+        Add-RunFile 'src/Main.cs' "modal`n"
+        $r = Invoke-Runner @('-Release', '-Verify', '-Model', 'gemini-4-neon-high') $VerifyPass
+        $r.Args | Should Match '--model gemini-4-neon-high'
+        $r.Record.modelReason | Should Be 'named with -Model'
+    }
+    It 'reads the model of an older full audit from its report' {
+        $full = New-VerifyRepo '{ "sensitivePaths": ["src/"] }' @('-Release', '-Model', 'gemini-4-carbon-high')
+        # a record written before records named their model
+        $j = Get-Content -LiteralPath ($full.Record.report -replace '\.md$', '.json') -Raw | ConvertFrom-Json
+        $j.PSObject.Properties.Remove('model'); $j.PSObject.Properties.Remove('modelReason')
+        Set-Content -LiteralPath ($full.Record.report -replace '\.md$', '.json') -Value ($j | ConvertTo-Json -Depth 4)
+        Add-RunFile 'src/Main.cs' "modal`n"
+        $r = Invoke-Runner @('-Release', '-Verify') $VerifyPass
+        $r.Args | Should Match '--model gemini-4-carbon-high'
+    }
+    It 'refuses, sending nothing, when <Why>' -TestCases @(
+        @{ Why = 'there is no full audit'; Setup = { New-RunRepo; Add-RunFile 'src/Main.cs' "x`n" }; Says = 'No full release audit of an earlier commit' }
+        @{ Why = 'the full audit is of this very commit'; Setup = { $null = New-VerifyRepo }; NoChange = $true; Says = 'No full release audit of an earlier commit' }
+        @{ Why = 'the full audit report has changed'; Setup = { $f = New-VerifyRepo; Add-Content -LiteralPath $f.Record.report 'x'; Add-RunFile 'src/Main.cs' "modal`n" }; Says = 'has changed since it was written' }
+        @{ Why = 'the sign-off does not count'; Setup = { $f = New-VerifyRepo; Set-SignOff $f.Record.report "Signed off: MAJOR 3`nReport SHA-256: $('0' * 64)`n"; Add-RunFile 'src/Main.cs' "modal`n" }; Says = 'sign-off .* does not count as written' }
+        @{ Why = 'the change is past the limit'; Setup = { $null = New-VerifyRepo; 1..151 | ForEach-Object { Add-RunFile "many/f$_.txt" "x`n" } }; Says = '151 files .* past the limit of a verify' }
+        @{ Why = 'a changed file has the name of a secret'; Setup = { $null = New-VerifyRepo; Add-RunFile 'keys/app.pfx' 'x' }; Says = 'looks like a secret file' }
+        @{ Why = 'the change holds a token'; Setup = { $null = New-VerifyRepo; Add-RunFile 'src/Main.cs' "key: $Token`n" }; Says = 'Nothing was sent' }
+    ) {
+        param($Why, $Setup, $Says, $NoChange)
+        & $Setup
+        $r = Invoke-Runner @('-Release', '-Verify') $VerifyPass
+        $r.Code | Should Not Be 0
+        $r.Sent | Should BeNullOrEmpty
+        $r.Out | Should Match $Says
+        $r.Out.Contains($Token) | Should Be $false
+    }
+    It 'passes the release gate <As> when <Why>' -TestCases @(
+        @{ Why = 'the full audit''s sign-off still covers a finding'; As = 'SIGNED-OFF'; Body = $VerifyPass; Says = 'shows every BLOCKER and MAJOR of it fixed but MAJOR 3, signed off' }
+        @{ Why = 'every finding of the full audit is fixed'; As = 'PASS'; Body = $VerifyPass.Replace('- BLOCKER 2: FIXED (Setup.cs)', "- BLOCKER 2: FIXED (Setup.cs)`n- MAJOR 3: FIXED (List.xaml)"); Says = 'shows every BLOCKER and MAJOR of it fixed\.' }
+    ) {
+        param($Why, $As, $Body, $Says)
+        $null = New-VerifyRepo $GateRules
+        Add-RunFile 'src/Main.cs' "modal`n"
+        $r = Invoke-Runner @('-Release', '-Verify') $Body
+        $r.Code | Should Be 0
+        $att = Join-Path $TestDir 'attestation.json'
+        Remove-Item -LiteralPath $att -ErrorAction SilentlyContinue
+        $out = & pwsh -NoProfile -File (Join-Path $root 'tools/Test-ReleaseGate.ps1') -Repo $RunRepo -Stage Bump -AttestationFile $att 2>&1 | Out-String
+        $LASTEXITCODE | Should Be 0
+        $out | Should Match "Release gate: PASS .*$Says"
+        $a = Get-Content -LiteralPath $att -Raw | ConvertFrom-Json
+        $a.verdict | Should Be $As
+        $a.audited | Should Be $r.Record.commit
+    }
+    It 'refuses at the release gate a verify that <Why>' -TestCases @(
+        @{ Why = 'does not say a finding is fixed'; Body = "PASS`n`n## Earlier findings`n`n- BLOCKER 1: FIXED`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings`n"; Says = 'does not say whether BLOCKER 2' }
+        @{ Why = 'finds a finding not fixed'; Body = $VerifyPass.Replace('BLOCKER 2: FIXED (Setup.cs)', 'BLOCKER 2: NOT FIXED (Setup.cs still opens it)'); Says = 'finds BLOCKER 2 .* not fixed' }
+        @{ Why = 'follows a full audit whose report changed since'; Body = $VerifyPass; After = { param($f) Add-Content -LiteralPath $f.Record.report 'x' }; Says = 'has changed since it was written' }
+        @{ Why = 'follows a full audit that is gone'; Body = $VerifyPass; After = { param($f) Remove-Item -LiteralPath ($f.Record.report -replace '\.md$', '.json') }; Says = 'is not on this PC' }
+    ) {
+        param($Why, $Body, $After, $Says)
+        $full = New-VerifyRepo $GateRules
+        Add-RunFile 'src/Main.cs' "modal`n"
+        $null = Invoke-Runner @('-Release', '-Verify') $Body
+        if ($After) { & $After $full }
+        $out = & pwsh -NoProfile -File (Join-Path $root 'tools/Test-ReleaseGate.ps1') -Repo $RunRepo -Stage Bump 2>&1 | Out-String
+        $LASTEXITCODE | Should Be 1
+        $out | Should Match 'do not stand on a full release audit'
+        $out | Should Match $Says
+    }
+    It 'refuses <Flags>' -TestCases @(
+        @{ Flags = '-Verify without -Release'; More = @('-Verify'); Says = 'use -Verify with -Release' }
+        @{ Flags = '-Verify with -Baseline'; More = @('-Release', '-Verify', '-Baseline'); Says = 'use -Verify without -Baseline' }
+    ) {
+        param($Flags, $More, $Says)
+        New-RunRepo
+        $r = Invoke-Runner $More
+        $r.Code | Should Not Be 0
+        $r.Sent | Should BeNullOrEmpty
+        $r.Out | Should Match $Says
     }
 }
 
