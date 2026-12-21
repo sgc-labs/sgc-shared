@@ -351,6 +351,9 @@ func allow(t *testing.T, path, entries string) {
 // Before the check, each of these started the helper, which exits 37.
 func TestAFolderOthersCanChangeStartsNothing(t *testing.T) {
 	if !elevated() {
+		if os.Getenv("GITHUB_ACTIONS") == "true" {
+			t.Fatal("GitHub's machines run these tests elevated; here they are not, so this test would prove nothing")
+		}
 		t.Skip("only an elevated launcher checks its folder; GitHub's machines run these tests elevated")
 	}
 	starts := func(launcher string) (int, bool) {
