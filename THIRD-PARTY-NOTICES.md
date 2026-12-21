@@ -19,9 +19,9 @@ Also used by the developer, and not shipped:
 
 - **`govulncheck` v1.11.0** (module `golang.org/x/vuln`, BSD-3-Clause, Copyright 2009 The Go Authors): Go's scanner for known security
   holes. The launcher build downloads and runs it unless its tests are skipped; nothing of it is kept in this repository.
-- **The `anthropic` Python package** (2.17.0, Apache-2.0), pinned in `tools/claude/requirements.txt`: the tools there install it into a
-  private environment on the developer's PC when first run, and nothing of it is kept in this repository. pip installs what it needs
-  with it. Only `anthropic` is pinned, so the other versions can differ; these were installed when this list was written:
+- **The `anthropic` Python package** (2.17.0, Apache-2.0), with what it needs, each pinned with its hashes in
+  `tools/claude/requirements.txt`: the tools there install them into a private environment on the developer's PC when first run, and
+  nothing of them is kept in this repository. What it needs, at the versions that file pins:
   MIT: `annotated-types`, `anyio`, `docstring_parser`, `h11`, `jiter`, `pydantic`, `pydantic_core`, `truststore`, `typing-inspection`.
   BSD-3-Clause: `httpcore2`, `httpx2`, `idna`. Apache-2.0: `opentelemetry-api`. MIT or Apache-2.0: `sniffio`. PSF-2.0: `typing_extensions`.
 

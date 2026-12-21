@@ -36,6 +36,9 @@
 /tools/claude/*
 !/tools/claude/README.md
 !/tools/claude/requirements.txt
+!/tools/claude/requirements.in
+!/tools/claude/gitenv.py
+!/tools/claude/test_review.py
 !/tools/claude/ClaudeTools.ps1
 !/tools/claude/Set-ClaudeKey.ps1
 !/tools/claude/Invoke-ClaudeReview.ps1

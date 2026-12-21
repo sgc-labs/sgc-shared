@@ -8,7 +8,11 @@ What the reviewer can do: read the diff it is given, list and read the repositor
 files (submodules included), search them, and read a file as it was at the base commit. It
 cannot write, run or fetch anything. Tracked files only: what git tracks is what GitHub holds,
 so nothing private on the PC (untracked notes, keys, the bridge's files) is in reach, and key-like
-file types are refused even when tracked.
+files are refused even when tracked. The diff leaves the same key-like files out, in the
+repository and in each submodule it changes, so a key committed on the branch is not sent; their
+names still appear in the list of changed files. A key moved or copied to an ordinary name (in the
+change or in any one of its commits), or key or token text in any file, is not sent either: the review stops, or the tool does not show that file. git
+runs without the API key in its environment.
 
 The report is Markdown. Every finding must name a file and line and a concrete failure, and the
 person or agent pushing checks each one before acting on it: this is a second pair of eyes, not
@@ -32,6 +36,7 @@ from anthropic import beta_tool
 # tools folder, which holds cachediag.py beside this file, is added by name. Only that folder.
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import cachediag  # noqa: E402
+from gitenv import git_env  # noqa: E402
 
 # Prices per million tokens: input, output, cache read, cache write (5-minute). Only for the
 # estimate printed at the end; the Console's usage page is the real bill.
@@ -41,15 +46,57 @@ PRICES = {
     "claude-fable-5-2": (8.00, 40.00, 0.20, 10.00),
 }
 
+# Key-like files, by name. Every name the audit runner refuses (Invoke-AgyAudit.ps1, $SecretNames) is here
+# too, and test_review.py checks that it stays so. Letter case is ignored.
+SECRET_EXTS = ("clixml", "pfx", "p12", "pem", "key", "snk", "keystore", "jks", "kdbx", "dat", "ppk", "p8", "pvk",
+               "publishsettings", "env")
+SECRET_COPIES = ("", ".bak", ".old", ".orig", ".backup", ".save", ".tmp", "~")  # a key's copy is a key
+SECRET_STEMS = ("id_rsa", "id_dsa", "id_ecdsa", "id_ed25519", "secret_id_key", "secret_onion_key")
+SECRET_FILES = (".npmrc", ".netrc", ".git-credentials", ".envrc", "credentials.json", "secrets.json")
+SECRET_FOLDERS = (".env", "authorized_clients")  # a file of that name, and everything inside a folder of it
+
 BLOCKED = [
     re.compile(p, re.IGNORECASE)
     for p in (
         r"(^|/)\.git(/|$)",
-        r"\.(clixml|pfx|p12|pem|key|snk|keystore|kdbx|dat)$",
-        r"(^|/)(id_rsa|id_ed25519)[^/]*$",
-        r"(^|/)\.env(\.|$)",
+        r"\.(" + "|".join(SECRET_EXTS) + r")(" + "|".join(re.escape(c) for c in SECRET_COPIES if c) + r")?$",
+        r"(^|/)(" + "|".join(SECRET_STEMS) + r")[^/]*$",
+        r"_secret_key$",
+        r"(^|/)(" + "|".join(re.escape(n) for n in SECRET_FILES) + r")$",
+        r"(^|/)(" + "|".join(re.escape(n) for n in SECRET_FOLDERS) + r")(/|$)",
+        r"(^|/)\.env\.",
     )
 ]
+
+# The same files as git pathspecs, which leave them out of the diff. git never tracks a path through a
+# .git folder, so the first pattern has no counterpart here. A glob's * stops at a /, so a file inside a
+# folder named .env or .env.<anything> needs its own line. test_review.py checks that both lists block the
+# same names.
+BLOCKED_DIFF = [
+    f":(exclude,icase,glob){g}"
+    for g in (
+        *(f"**/*.{ext}{c}" for ext in SECRET_EXTS for c in SECRET_COPIES),
+        *(f"**/{s}*" for s in SECRET_STEMS),
+        "**/*_secret_key",
+        *(f"**/{n}" for n in SECRET_FILES),
+        *(f"**/{n}" for n in SECRET_FOLDERS),
+        *(f"**/{n}/**" for n in SECRET_FOLDERS),
+        "**/.env.*",
+        "**/.env.*/**",
+    )
+]
+
+# Text that is a private key or an access token, whatever file it is in: the audit runner's $SecretText
+# (test_review.py checks it is here word for word), then a Tor relay's or onion service's ed25519 key.
+# Nothing that matches is sent: not in the diff, the log or a file a tool reads.
+SECRET_TEXT = re.compile(
+    r"---- ?BEGIN [A-Z0-9 ]*PRIVATE KEY( BLOCK)? ?----|PuTTY-User-Key-File-[0-9]+:|sk-ant-[A-Za-z0-9_-]{10,}|gh[pousr]_[A-Za-z0-9_]{30,}|npm_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,}"
+    r"|== ed25519v1-secret: type[0-9]+ ==",
+    re.IGNORECASE,
+)
+HIDDEN = "That file holds text that looks like a private key or an access token, so it is not shown."
+
+ZERO = re.compile(r"^0+$")
 
 MAX_DIFF_CHARS = 1_500_000  # about 400k tokens: past that, review in parts instead
 MAX_READ_LINES = 1500
@@ -93,17 +140,93 @@ never "start the Windows service".
 - Commits are Conventional Commits with the issue number."""
 
 
-def git(repo: pathlib.Path, *args: str, check: bool = True) -> str:
+def git(repo: pathlib.Path, *args: str, check: bool = True, stdin: str = "") -> str:
     r = subprocess.run(
         ["git", "-C", str(repo), *args],
+        input=stdin,
         capture_output=True,
         text=True,
         encoding="utf-8",
         errors="replace",
+        env=git_env(),
     )
     if check and r.returncode != 0:
         raise SystemExit(f"git {' '.join(args)} failed: {r.stderr.strip()}")
     return r.stdout
+
+
+def git_ok(repo: pathlib.Path, *args: str) -> bool:
+    return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, env=git_env()).returncode == 0
+
+
+MOVE_FLAGS = ["--name-status", "-z", "--no-ext-diff", "-M", "-C", "--find-copies-harder", "-l0"]
+STATUS = re.compile(r"[ACDMRTUXB][0-9]*")
+
+
+def refuse_moves(repo: pathlib.Path, old: str, new: str, prefix: str = "") -> None:
+    """Refuse when a key-like file is renamed or copied to an ordinary name: the diff would show it whole as
+    an added file, its old name being left out. Looked for across the whole change and in each commit of it,
+    since a file added and then moved inside the change shows in the whole change as an ordinary added file.
+    Every file counts as a copy source (--find-copies-harder), not only changed ones, and no file count stops
+    the search (-l0). A move git does not pair is caught by the text test in main."""
+    lists = [git(repo, "diff", *MOVE_FLAGS, old, new, "--", ".")]
+    # old is the merge base, or the empty tree for a submodule the change adds: then every commit of new counts
+    span = f"{old}..{new}" if git_ok(repo, "rev-parse", "--verify", "--quiet", f"{old}^{{commit}}") else new
+    lists.append(git(repo, "log", "--format=", "-m", *MOVE_FLAGS, span, "--", "."))
+    for listing in lists:
+        fields = [f for f in listing.split("\0")]
+        i = 0
+        while i < len(fields):
+            status = fields[i].strip("\n")
+            if not status:
+                i += 1
+                continue
+            if not STATUS.fullmatch(status):
+                raise SystemExit(f"git listed a change this script cannot read ({status[:40]!r}). Nothing was sent.")
+            if status[:1] in ("R", "C"):
+                if i + 2 >= len(fields):
+                    raise SystemExit("git listed a move this script cannot read. Nothing was sent.")
+                src, dst = fields[i + 1], fields[i + 2]
+                if is_blocked(src) and not is_blocked(dst):
+                    raise SystemExit(f"{prefix}{dst} was moved or copied from {prefix}{src}, which looks like a secret file. Nothing was sent.")
+                i += 3
+            else:
+                i += 2
+
+
+def changes(repo: pathlib.Path, old: str, new: str, prefix: str = "") -> str:
+    """The diff old..new without the key-like files, then the same for each submodule the change
+    moves, its paths shown under the submodule's folder. git's own --submodule=diff would show a
+    submodule's files without the pathspecs, so each submodule is diffed here, in its own checkout."""
+    flags = ["--no-color", "--no-ext-diff", "--no-textconv"]
+    if prefix:
+        flags += [f"--src-prefix=a/{prefix}", f"--dst-prefix=b/{prefix}"]
+    refuse_moves(repo, old, new, prefix)
+    parts = [git(repo, "diff", *flags, "-M", "--submodule=short", old, new, "--", ".", *BLOCKED_DIFF)]
+    fields = git(repo, "diff", "--raw", "-z", "--no-abbrev", "--no-renames", old, new, "--", ".", *BLOCKED_DIFF).split("\0")
+    for meta, path in zip(fields[0::2], fields[1::2]):
+        if not meta.startswith(":"):
+            continue
+        old_mode, new_mode, old_id, new_id = meta[1:].split()[:4]
+        if "160000" not in (old_mode, new_mode):
+            continue
+        name = f"{prefix}{path}"
+        if new_mode != "160000":
+            parts.append(f"Submodule {name}: removed, so its files are not shown.\n")
+            continue
+        sub = repo / path
+        # an empty folder is a submodule that was never checked out: git would answer there for the outer repository
+        if not ((sub / ".git").exists() and git_ok(sub, "rev-parse", "--git-dir")):
+            parts.append(f"Submodule {name}: not checked out here, so its changes are not shown.\n")
+            continue
+        # a submodule the change adds is shown from the empty tree, as git shows an added file
+        start = old_id if old_mode == "160000" and not ZERO.match(old_id) else git(sub, "hash-object", "-t", "tree", "--stdin").strip()
+        if not all(git_ok(sub, "cat-file", "-e", f"{c}^{{tree}}") for c in (start, new_id)):
+            parts.append(f"Submodule {name} {old_id[:7]}..{new_id[:7]}: its commits are not in the checkout, so its changes are not shown.\n")
+            continue
+        parts.append(f"Submodule {name} {old_id[:7]}..{new_id[:7]}:\n")
+        parts.append(changes(sub, start, new_id, f"{name}/"))
+    return "".join(parts)
 
 
 def clean(path: str) -> str:
@@ -115,6 +238,20 @@ def clean(path: str) -> str:
 
 def is_blocked(path: str) -> bool:
     return any(p.search(path) for p in BLOCKED)
+
+
+def secret_in(text: str) -> bool:
+    return bool(SECRET_TEXT.search(text.replace("\0", "")))
+
+
+def secret_part(diff: str) -> str:
+    """The file of the diff whose text looks like a key or token, for the message; '' if none."""
+    for part in re.split(r"(?m)^(?=diff --git )", diff):
+        if secret_in(part):
+            first = part.split("\n", 1)[0]
+            m = re.match(r"diff --git a/.* b/(.*)$", first)
+            return m.group(1) if m else first[:200]
+    return ""
 
 
 def make_tools(repo: pathlib.Path, base: str):
@@ -168,6 +305,8 @@ def make_tools(repo: pathlib.Path, base: str):
         except ValueError as e:
             return str(e)
         text = (repo / p).read_text(encoding="utf-8", errors="replace")
+        if secret_in(text):
+            return HIDDEN
         return numbered(text.splitlines(), start_line, end_line)
 
     @beta_tool
@@ -188,9 +327,12 @@ def make_tools(repo: pathlib.Path, base: str):
             text=True,
             encoding="utf-8",
             errors="replace",
+            env=git_env(),
         )
         if r.returncode != 0:
             return f"{path} did not exist at the base commit (or is in a submodule)."
+        if secret_in(r.stdout):
+            return HIDDEN
         return numbered(r.stdout.splitlines(), start_line, end_line)
 
     @beta_tool
@@ -219,7 +361,10 @@ def make_tools(repo: pathlib.Path, base: str):
                 continue
             if b"\0" in data[:8000]:
                 continue
-            for n, line in enumerate(data.decode("utf-8", errors="replace").splitlines(), 1):
+            text = data.decode("utf-8", errors="replace")
+            if secret_in(text):
+                continue
+            for n, line in enumerate(text.splitlines(), 1):
                 if rx.search(line):
                     out.append(f"{p}:{n}: {line.strip()[:300]}")
                     if len(out) >= MAX_HITS:
@@ -276,7 +421,7 @@ def main() -> int:
         print("Nothing to review: HEAD has no commits that the base does not.", file=sys.stderr)
         return 2
 
-    diff = git(repo, "diff", "--no-color", "-M", "--submodule=diff", f"{merge_base}..{head}")
+    diff = changes(repo, merge_base, head)
     if len(diff) > MAX_DIFF_CHARS:
         print(
             f"The diff is {len(diff):,} characters, over the {MAX_DIFF_CHARS:,} this review takes in one go. "
@@ -285,8 +430,8 @@ def main() -> int:
         )
         return 2
     log = git(repo, "log", "--no-color", "--format=%h %s", f"{merge_base}..{head}")
-    stat = git(repo, "diff", "--no-color", "--stat=200", "-M", f"{merge_base}..{head}")
-    dirty = git(repo, "status", "--porcelain", "--untracked-files=no").strip()
+    stat = git(repo, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--stat=200", "-M", f"{merge_base}..{head}")
+    dirty = git(repo, "-c", "core.fsmonitor=false", "status", "--porcelain", "--untracked-files=no").strip()
 
     checklist = ""
     for cand in ("docs/review-checklist.md", "lib/sgc-shared/docs/review-checklist.md"):
@@ -303,6 +448,10 @@ def main() -> int:
         + (f"Look especially hard at: {a.focus}\n" if a.focus else "")
         + "Review these changes and write the report."
     )
+    if secret_in(user):
+        where = secret_part(diff) or "the commit messages, the file list, the checklist or --focus"
+        print(f"Nothing was sent: {where} holds text that looks like a private key or an access token.", file=sys.stderr)
+        return 2
 
     client = anthropic.Anthropic(max_retries=4)
     runner = client.beta.messages.tool_runner(

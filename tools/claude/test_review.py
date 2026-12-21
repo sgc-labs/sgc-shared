@@ -1,0 +1,316 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 SGC Labs contributors
+"""Tests for what the review tools hand out (review.py, bulk.py, gitenv.py, the pinned packages). No
+network and nothing charged: each test builds throwaway repositories in a temporary folder. Run with
+the tools' own Python:
+    & "$HOME\\.sgc-labs\\claude-venv\\Scripts\\python.exe" tools\\claude\\test_review.py
+Exits with the number of failures."""
+
+import os
+import pathlib
+import re
+import subprocess
+import sys
+import tempfile
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import bulk  # noqa: E402
+import review  # noqa: E402
+from gitenv import git_env  # noqa: E402
+
+HERE = pathlib.Path(__file__).resolve().parent
+fails = 0
+
+
+def check(label, got, want):
+    global fails
+    if got != want:
+        fails += 1
+        print(f"FAIL  {label}: {got!r}, wanted {want!r}")
+
+
+# git for the test repositories only: no signing, a fixed author, local submodules allowed, and none of
+# the PC's own settings. These reach review.git too, through the environment it copies.
+os.environ.update({
+    "GIT_CONFIG_GLOBAL": os.devnull,
+    "GIT_CONFIG_NOSYSTEM": "1",
+    "GIT_CONFIG_COUNT": "5",
+    "GIT_CONFIG_KEY_0": "commit.gpgsign", "GIT_CONFIG_VALUE_0": "false",
+    "GIT_CONFIG_KEY_1": "user.name", "GIT_CONFIG_VALUE_1": "test",
+    "GIT_CONFIG_KEY_2": "user.email", "GIT_CONFIG_VALUE_2": "nobody",
+    "GIT_CONFIG_KEY_3": "protocol.file.allow", "GIT_CONFIG_VALUE_3": "always",
+    "GIT_CONFIG_KEY_4": "init.defaultBranch", "GIT_CONFIG_VALUE_4": "main",
+})
+
+
+def run(repo, *args):
+    r = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True,
+                       encoding="utf-8", errors="replace")
+    if r.returncode != 0:
+        raise SystemExit(f"test setup: git {' '.join(args)} failed: {r.stderr.strip()}")
+    return r.stdout.strip()
+
+
+def write(repo, files):
+    for name, text in files.items():
+        f = repo / name
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(text, encoding="utf-8")
+
+
+def commit(repo, msg):
+    run(repo, "add", "-A")
+    run(repo, "commit", "-q", "-m", msg)
+    return run(repo, "rev-parse", "HEAD")
+
+
+def new_repo(path, files):
+    path.mkdir(parents=True)
+    run(path, "init", "-q")
+    write(path, files)
+    commit(path, "start")
+    return path
+
+
+# Key-like names, each with its own marker as content: none of the markers may reach the diff.
+SECRET_NAMES = ["top.key", "d/K.PEM", ".env", ".env.local", "d/e/.ENV.prod", "d/id_ed25519.pub", "id_rsa",
+                "x/cert.Pfx", "a.p12", "s.snk", "j.keystore", "k.kdbx", "w.dat", "c.clixml",
+                "cfg/.env.prod/keys.json", "d/.ENV/x.txt", ".env.d/a/b.txt",
+                "keys/secret_id_key", "keys/ed25519_master_id_secret_key", "x.ppk", "prod.env", ".npmrc",
+                "d/.git-credentials", "secrets.json", "id_ecdsa", ".envrc", "x.jks", "x.p8", "x.pvk", "a.pem.bak",
+                "b.KEY~", "hs/authorized_clients/alice.auth", "credentials.json", ".netrc", "p.publishsettings"]
+PLAIN_NAMES = ["readme.md", "d/code.ps1", "d/e/env.txt", "keys.txt", "id.txt", "a.env-example", "pem.md", "d/x.env/a.txt",
+               "d/env/b.txt", "pem.bak.md", "secret_key_notes.md", "authorized_clients.md", "env.json", "credentials.md"]
+
+# Key and token text, put together here so that this file holds none: the review must send none of it.
+KEY_TEXT = ["-----BEGIN " + "OPENSSH PRIVATE KEY-----\nb3BlbnNzaA\n", "token: gh" + "p_" + "a1B2" * 9 + "\n",
+            "PuTTY-User-" + "Key-File-3: ssh-ed25519\n", "x = 'sk-" + "ant-" + "api03-abcdefghijkl'\n",
+            "== ed25519v1" + "-secret: type0 ==\n"]
+
+
+def secrets(prefix):
+    return {n: f"SECRET-{prefix}-{i}\n" for i, n in enumerate(SECRET_NAMES)}
+
+
+def plain(prefix):
+    return {n: f"plain-{prefix}-{i}\n" for i, n in enumerate(PLAIN_NAMES)}
+
+
+def leaks(text):
+    return sorted(set(re.findall(r"SECRET-[a-z]+-\d+", text)))
+
+
+def plain_seen(text, prefix):
+    return all(f"plain-{prefix}-{i}" in text for i in range(len(PLAIN_NAMES)))
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    tmp = pathlib.Path(tmp)
+
+    # 1. The diff leaves key-like files out: at the top, nested, in any letter case, inside a submodule the
+    #    change moves, inside one it adds, and inside a submodule of a submodule.
+    deep = new_repo(tmp / "deep", {"start.txt": "deep\n"})
+    sub = new_repo(tmp / "sub", {"start.txt": "sub\n"})
+    run(sub, "submodule", "add", "-q", str(deep), "inner")
+    commit(sub, "inner")
+    fresh = new_repo(tmp / "fresh", {"start.txt": "fresh\n"})
+    write(fresh, {**secrets("fresh"), **plain("fresh")})
+    commit(fresh, "fresh files")
+
+    outer = new_repo(tmp / "outer", {"start.txt": "outer\n"})
+    run(outer, "submodule", "add", "-q", str(sub), "lib/sub")
+    run(outer, "submodule", "update", "-q", "--init", "--recursive")
+    base = commit(outer, "with sub")
+
+    write(outer, {**secrets("outer"), **plain("outer")})
+    inner = outer / "lib/sub/inner"
+    write(inner, {**secrets("deep"), **plain("deep")})
+    commit(inner, "deep files")
+    write(outer / "lib/sub", {**secrets("sub"), **plain("sub")})
+    commit(outer / "lib/sub", "sub files")
+    run(outer, "submodule", "add", "-q", str(fresh), "lib/fresh")
+    head = commit(outer, "everything")
+
+    got = review.changes(outer, base, head)
+    check("no key-like file's content in the diff", leaks(got), [])
+    for p in ("outer", "sub", "deep", "fresh"):
+        check(f"the ordinary files of {p} are in the diff", plain_seen(got, p), True)
+    check("a submodule's paths are shown under its folder", "b/lib/sub/readme.md" in got, True)
+    check("a nested submodule's paths are shown under both folders", "b/lib/sub/inner/d/code.ps1" in got, True)
+    check("an added submodule is shown from the empty tree", "b/lib/fresh/readme.md" in got, True)
+
+    # The old way, for the record: git's own --submodule=diff ignores the pathspecs inside a submodule.
+    old = review.git(outer, "diff", "--no-color", "-M", "--submodule=diff", base, head, "--", ".", *review.BLOCKED_DIFF)
+    check("the old diff did leak a submodule's key files (so test 1 can fail)", bool(leaks(old)), True)
+
+    # A diff text filter or external diff program set in the repository does not run.
+    (outer / ".gitattributes").write_text("*.md diff=shout\n", encoding="utf-8")
+    run(outer, "config", "diff.shout.textconv", "false")
+    run(outer, "config", "diff.external", "false")
+    write(outer, {"readme.md": "plain-changed\n"})
+    head2 = commit(outer, "change readme")
+    got2 = review.changes(outer, head, head2)
+    check("the diff ignores textconv and external diff settings", "plain-changed" in got2, True)
+
+    # 2. A submodule the checkout does not have is named, with nothing of its content.
+    gone = new_repo(tmp / "gone", {"start.txt": "outer\n"})
+    run(gone, "submodule", "add", "-q", str(sub), "lib/sub")
+    g0 = commit(gone, "with sub")
+    write(gone / "lib/sub", secrets("gone"))
+    commit(gone / "lib/sub", "sub key")
+    g1 = commit(gone, "bump")
+    clone = tmp / "clone"
+    subprocess.run(["git", "clone", "-q", str(gone), str(clone)], check=True, capture_output=True)
+    got3 = review.changes(clone, g0, g1)
+    check("an uncloned submodule shows no content", leaks(got3), [])
+    check("an uncloned submodule is named", "Submodule lib/sub: not checked out here" in got3, True)
+    run(gone, "rm", "-q", "lib/sub")
+    g2 = commit(gone, "drop sub")
+    got4 = review.changes(gone, g1, g2)
+    check("a removed submodule shows no content", leaks(got4), [])
+    check("a removed submodule is named", "Submodule lib/sub: removed" in got4, True)
+
+    # 3. The pathspecs and the tools' own list block the same names.
+    names = new_repo(tmp / "names", {**secrets("n"), **plain("n")})
+    kept = set(run(names, "ls-files", "--", ".", *review.BLOCKED_DIFF).splitlines())
+    for n in SECRET_NAMES + PLAIN_NAMES:
+        check(f"{n}: blocked by the tools as by the diff", review.is_blocked(n), n not in kept)
+    check("every key-like name is blocked by the tools", all(review.is_blocked(n) for n in SECRET_NAMES), True)
+    check("no ordinary name is blocked by the tools", any(review.is_blocked(n) for n in PLAIN_NAMES), False)
+
+    # Every name the audit runner refuses is refused here too, by the tools and by the diff, at the top and nested;
+    # and the runner's key and token text is in this tool's test word for word, letter case ignored as -match does.
+    agy = (HERE.parent / "Invoke-AgyAudit.ps1").read_text(encoding="utf-8")
+    found = re.search(r"(?ms)^\$SecretNames = @\((.*?)\)\s*$", agy)
+    agy_names = re.findall(r"'([^']+)'", found.group(1)) if found else []
+    check("the audit runner's names were read", len(agy_names) >= 20, True)
+    samples = [n.replace("*", "x") for n in agy_names]
+    samples += ["d/" + s for s in samples]
+    agyrepo = new_repo(tmp / "agynames", {s: "x\n" for s in samples})
+    kept_agy = set(run(agyrepo, "ls-files", "--", ".", *review.BLOCKED_DIFF).splitlines())
+    for s in samples:
+        check(f"{s} (an audit runner name) is blocked by the tools", review.is_blocked(s), True)
+        check(f"{s} (an audit runner name) is left out of the diff", s in kept_agy, False)
+    text = re.search(r"(?m)^\$SecretText = '([^']+)'", agy)
+    check("the audit runner's key text is here word for word", bool(text) and review.SECRET_TEXT.pattern.startswith(text.group(1) + "|"), True)
+    check("the key text ignores letter case", bool(review.SECRET_TEXT.flags & re.IGNORECASE), True)
+    for k in KEY_TEXT:
+        check(f"key text is seen: {k[:14]!r}", review.secret_in(k), True)
+    check("review.py's own source is not taken for a key", review.secret_in((HERE / "review.py").read_text(encoding="utf-8")), False)
+    check("this test's source is not taken for a key", review.secret_in((HERE / "test_review.py").read_text(encoding="utf-8")), False)
+    check("the audit runner's source is not taken for a key", review.secret_in(agy), False)
+
+    # 4. The tools still refuse a tracked key file.
+    tools = {t.name: t for t in review.make_tools(names, run(names, "rev-parse", "HEAD"))}
+    for tool in ("read_file", "read_file_at_base"):
+        try:
+            out = tools[tool].call({"path": "d/K.PEM"})
+        except Exception as e:  # noqa: BLE001
+            out = str(e)
+        check(f"{tool} refuses a key file", "SECRET" in str(out), False)
+    check("list_files leaves key files out", "K.PEM" in str(tools["list_files"].call({"glob": "*"})), False)
+
+    # 4b. A key moved or copied to an ordinary name is refused whole; key text in an ordinary file is not sent.
+    moved = new_repo(tmp / "moved", {"server.key": "SECRET-moved-0\n" * 20, "readme.md": "plain\n"})
+    m0 = run(moved, "rev-parse", "HEAD")
+    run(moved, "mv", "server.key", "server-key.txt")
+    m1 = commit(moved, "rename")
+    try:
+        out = review.changes(moved, m0, m1)
+    except SystemExit as e:
+        out = f"REFUSED {e}"
+    check("a key renamed to an ordinary name is refused", out.startswith("REFUSED server-key.txt was moved or copied from server.key"), True)
+    check("a key renamed to an ordinary name is not in the diff", leaks(out), [])
+
+    def refused(repo, a, b):
+        try:
+            return f"SENT {review.changes(repo, a, b)}"
+        except SystemExit as e:
+            return f"REFUSED {e}"
+
+    # a password file with no key or token format in it, copied while unchanged: git pairs a copy only from a
+    # changed file unless every file is a source, and the text test would not catch a plain password
+    copied = new_repo(tmp / "copied", {".env": "password=plain-words-0\n" * 20, "readme.md": "plain\n"})
+    c0 = run(copied, "rev-parse", "HEAD")
+    write(copied, {"env.txt": "password=plain-words-0\n" * 20})
+    c1 = commit(copied, "copy")
+    out = refused(copied, c0, c1)
+    check("an unchanged key-like file copied to an ordinary name is refused", out.startswith("REFUSED env.txt was moved or copied from .env"), True)
+    check("its copy is not in the diff", "plain-words" in out, False)
+    # added, then moved, inside the change: the whole change shows only an added env.txt
+    later = new_repo(tmp / "later", {"readme.md": "plain\n"})
+    l0 = run(later, "rev-parse", "HEAD")
+    write(later, {".env": "password=plain-words-1\n" * 20})
+    commit(later, "add")
+    run(later, "mv", ".env", "env.txt")
+    l1 = commit(later, "move")
+    out = refused(later, l0, l1)
+    check("a key-like file added then moved inside the change is refused", out.startswith("REFUSED env.txt was moved or copied from .env"), True)
+    check("its moved copy is not in the diff", "plain-words" in out, False)
+    # an ordinary file copied or moved to an ordinary name still goes through
+    write(later, {"copy.md": "plain\n"})
+    run(later, "mv", "readme.md", "renamed.md")
+    l2 = commit(later, "ordinary")
+    out = refused(later, l1, l2)
+    check("an ordinary copy and move are still sent", out.startswith("SENT") and "copy.md" in out and "renamed.md" in out, True)
+    m2 = m1
+    write(moved, {"notes.txt": "".join(KEY_TEXT), "readme.md": "plain-2\n"})
+    m3 = commit(moved, "key text")
+    diff = review.changes(moved, m2, m3)
+    check("key text in an ordinary file is caught before sending", review.secret_in(diff), True)
+    check("the message names the file", review.secret_part(diff), "notes.txt")
+    old_argv = sys.argv
+    sys.argv = ["review.py", "--repo", str(moved), "--base", m2, "--out", str(tmp / "never.md")]
+    try:
+        rc = review.main()
+    finally:
+        sys.argv = old_argv
+    check("the review stops before sending key text", rc, 2)
+    check("the review wrote no report", (tmp / "never.md").exists(), False)
+    mt = {t.name: t for t in review.make_tools(moved, m2)}
+    check("read_file does not show key text", str(mt["read_file"].call({"path": "notes.txt"})), review.HIDDEN)
+    check("search does not show key text", "notes.txt" in str(mt["search"].call({"pattern": "."})), False)
+    check("search still shows ordinary files", "readme.md" in str(mt["search"].call({"pattern": "."})), True)
+    write(moved, {"notes.txt": "clean now\n"})
+    commit(moved, "clean")
+    mb = {t.name: t for t in review.make_tools(moved, m3)}
+    check("read_file_at_base does not show key text", str(mb["read_file_at_base"].call({"path": "notes.txt"})), review.HIDDEN)
+    check("read_file shows an ordinary file", "clean now" in str(mb["read_file"].call({"path": "notes.txt"})), True)
+
+    # 5. git runs without the API key, in review.py and in bulk.py; a control shows git would see it.
+    os.environ["ANTHROPIC_API_KEY"] = "sk-marker-not-a-key"
+    os.environ["anthropic_other"] = "lower-marker"
+    show = ["-c", "alias.showenv=!env", "showenv"]
+    control = subprocess.run(["git", "-C", str(names), *show], capture_output=True, text=True).stdout
+    check("control: git sees the key without the clean environment", "sk-marker-not-a-key" in control, True)
+    check("review.git does not pass the key to git", "sk-marker-not-a-key" in review.git(names, *show), False)
+    check("bulk.git does not pass the key to git", "sk-marker-not-a-key" in bulk.git(names, *show), False)
+    check("git_env drops ANTHROPIC_ in any letter case", "lower-marker" in str(git_env()), False)
+    check("git_env keeps the rest", git_env().get("GIT_CONFIG_COUNT"), "5")
+    del os.environ["ANTHROPIC_API_KEY"], os.environ["anthropic_other"]
+
+# 6. Every package is pinned with its hashes, and the installer insists on them.
+req = (HERE / "requirements.txt").read_text(encoding="utf-8").replace("\r\n", "\n")
+logical = req.replace("\\\n", " ").splitlines()
+pins = [line for line in logical if line.strip() and not line.lstrip().startswith("#")]
+check("every requirement line is a pin with hashes", all("==" in p and "--hash=" in p for p in pins), True)
+check("requirements.txt pins anthropic", any(p.startswith("anthropic==") for p in pins), True)
+for p in pins:
+    name = p.split("==")[0].strip()
+    check(f"{name} is pinned exactly", bool(re.match(r"^[A-Za-z0-9._-]+==[^\s;]+", p)), True)
+    check(f"{name} has a hash", "--hash=sha256:" in p, True)
+check("requirements.in names anthropic", "anthropic==" in (HERE / "requirements.in").read_text(encoding="utf-8"), True)
+ps = (HERE / "ClaudeTools.ps1").read_text(encoding="utf-8")
+install = [line for line in ps.splitlines() if "pip install" in line and not line.lstrip().startswith("#")]
+check("ClaudeTools.ps1 installs once", len(install), 1)
+check("the install needs the hashes", "--require-hashes" in install[0], True)
+check("the install takes wheels only", "--only-binary ':all:'" in install[0], True)
+# pip keeps a package already there at the pinned version without checking its hash, and never removes one the pins
+# stopped naming: the environment is made again from empty before every install.
+makes = [line for line in ps.splitlines() if "-m venv" in line and not line.lstrip().startswith("#")]
+check("ClaudeTools.ps1 makes the environment once", len(makes), 1)
+check("the environment is made from empty", "--clear" in makes[0] if makes else False, True)
+check("the environment is made before the install", ps.find(makes[0]) < ps.find(install[0]) if makes else False, True)
+
+print(f"{fails} failure(s)" if fails else "all passed")
+sys.exit(fails)

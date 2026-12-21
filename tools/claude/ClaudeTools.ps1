@@ -23,7 +23,7 @@ function Get-SgcClaudeHome {
 function Get-SgcClaudeKeyPath { Join-Path (Get-SgcClaudeHome) 'claude-key.dat' }
 
 function Get-SgcClaudePython {
-    # The venv with the pinned SDK; made on first use. Returns the path of its python.exe.
+    # The venv with the pinned SDK; made on first use, and brought up to date when requirements.txt changes. Returns the path of its python.exe.
     $venv = Join-Path (Get-SgcClaudeHome) 'claude-venv'
     $py = Join-Path $venv 'Scripts\python.exe'
     $req = Join-Path $PSScriptRoot 'requirements.txt'
@@ -34,14 +34,20 @@ function Get-SgcClaudePython {
 
     $launcher = Get-Command py -ErrorAction SilentlyContinue
     if (-not $launcher) { $launcher = Get-Command python -ErrorAction SilentlyContinue }
-    if (-not $launcher) { throw 'Python 3.10 or later is needed (the "py" launcher from python.org). None was found.' }
+    if (-not $launcher) { throw 'Python 3.11 or later is needed (the "py" launcher from python.org). None was found.' }
     Write-Host 'Setting up the Python tools for Claude (once; about a minute)...'
-    if (-not (Test-Path -LiteralPath $py)) {
-        & $launcher.Source -m venv $venv
-        if ($LASTEXITCODE -ne 0) { throw "Could not make the Python environment in $venv." }
-    }
-    & $py -m pip install --quiet --disable-pip-version-check -r $req
-    if ($LASTEXITCODE -ne 0) { throw 'Could not install the Claude SDK (pip failed). Check the internet connection and try again.' }
+    # Made again from empty each time the pins change: pip keeps a package already there at the pinned version without
+    # checking its hash, and leaves alone any package the pins no longer name, so only an empty environment holds just
+    # what the hashes allow.
+    & $launcher.Source -m venv --clear $venv
+    if ($LASTEXITCODE -ne 0) { throw "Could not make the Python environment in $venv. If a review or a bulk job is running, let it finish and run this again." }
+    # the pinned httpx2, httpcore2 and jiter need 3.11; say so plainly instead of leaving pip's "no matching distribution"
+    & $py -c 'import sys; sys.exit(sys.version_info < (3, 11))'
+    if ($LASTEXITCODE -ne 0) { throw "Python 3.11 or later is needed; the environment in $venv has an older one. Install a newer Python from python.org, delete that folder and run this again." }
+    # every package is pinned with its hashes (requirements.txt, made from requirements.in): pip installs nothing else and nothing
+    # whose download does not match. Wheels only, so no source package runs its own build on this PC.
+    & $py -m pip install --quiet --disable-pip-version-check --require-hashes --only-binary ':all:' -r $req
+    if ($LASTEXITCODE -ne 0) { throw 'Could not install the Claude SDK (pip failed; its message is above). Check the internet connection. If that is fine, a pinned package may have no build for this version of Python: requirements.txt names the Python it was made with.' }
     Set-Content -LiteralPath $stamp -Value $want -NoNewline
     $py
 }

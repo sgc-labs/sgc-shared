@@ -26,7 +26,7 @@ The commands below assume the four repositories are cloned side by side in `$HOM
 
    Paste the key when asked; it won't show on screen. The script checks the key with one tiny request, then saves it.
 
-The first run also sets up the Python packages in `requirements.txt`, which takes about a minute. It needs Python 3.10 or later from python.org, with the `py` launcher.
+The first run also sets up the Python packages in `requirements.txt`, which takes about a minute. It needs Python 3.11 or later from python.org, with the `py` launcher. Every package there is pinned with its hashes, so pip installs nothing else and nothing whose download does not match, and it takes only ready-built packages (wheels), so no package runs its own build on your PC. The file is made from `requirements.in` with `pip-compile --generate-hashes --strip-extras requirements.in` (from `pip-tools`); change `requirements.in`, never the list itself.
 
 ## Where things are kept
 
@@ -55,7 +55,7 @@ Review the commits on the current branch that aren't on `origin/main`:
 & "$HOME\sgc-labs\sgc-shared\tools\claude\Invoke-ClaudeReview.ps1" -Repo "$HOME\sgc-labs\PuddleJumper" -Focus 'the new elevation path'
 ```
 
-- The reviewer reads the diff, then whichever **tracked** files it needs: what git tracks is what GitHub holds, so untracked notes and keys are out of reach. Key-like file types are refused even when tracked.
+- The reviewer reads the diff, then whichever **tracked** files it needs: what git tracks is what GitHub holds, so untracked notes and keys are out of reach. Key-like files are refused even when tracked, and the diff it is sent leaves them out, in the repository and in each submodule the change moves: every name the audit runner refuses, and more (`review.py` lists them: key, certificate and password-store types and their `.bak`-style copies, SSH and Tor key names, credential files, and `.env` files and folders), in any letter case. Their names still show in the list of changed files. A change that moves or copies such a file to an ordinary name, in the change as a whole or in any one of its commits, is refused whole. Nothing that looks like a private key or an access token is sent either, whatever file it is in: the review stops before sending if the diff, the commit messages or the list of changed files holds one, and the tools do not show a file that does. git runs without the key in its environment.
 - It writes `reports\review-<repo>-<commit>.md` and prints an estimate of the cost.
 - Each finding names a file, a line and a failure. Check every finding against the code before acting on it: the review is a second pair of eyes, not a gate.
 
@@ -90,4 +90,4 @@ The report's last lines say how the prompt cache behaved, so a silent regression
 - **Review** (`Invoke-ClaudeReview.ps1`) opts in to the API's cache diagnostics on every request, chained to the previous response (`cachediag.py`; docs: platform.claude.com, "Cache diagnostics"). When a request misses the cache because the model, the system prompt, the tools or an earlier message changed, the footer names which and about how many tokens. It also says so when no request read from the cache and no reason was given. Nothing is printed when the cache worked.
 - **Bulk** (`Invoke-ClaudeBulk.ps1`) cannot chain: a batch's requests are all made before any response exists to point at. It only prints a note when a batch of two or more requests read nothing from the cache. Caching in a batch is best-effort, so that note is a prompt to look, not a fault.
 
-`test_cachediag.py` runs both against a fake local API (no network, nothing charged): `& "$HOME\.sgc-labs\claude-venv\Scripts\python.exe" tools\claude\test_cachediag.py`. Run it after changing these scripts.
+`test_cachediag.py` runs both against a fake local API (no network, nothing charged): `& "$HOME\.sgc-labs\claude-venv\Scripts\python.exe" tools\claude\test_cachediag.py`. Run it after changing these scripts. `test_review.py` checks what they hand out, in throwaway repositories: that the diff leaves key-like files out (submodules included) and covers every name the audit runner refuses, that a key moved to an ordinary name or written into an ordinary file is not sent, that the tools refuse them, that git runs without the key, and that every package is pinned with its hashes. Run it the same way.

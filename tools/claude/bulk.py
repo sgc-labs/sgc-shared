@@ -36,6 +36,7 @@ from anthropic.types.messages.batch_create_params import Request
 # Add only that folder so cachediag.py next to this file can be imported.
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import cachediag  # noqa: E402
+from gitenv import git_env  # noqa: E402
 
 HOME = pathlib.Path.home() / ".sgc-labs"
 STATE = HOME / "batches"
@@ -157,7 +158,7 @@ ISSUES_SCHEMA = {
 
 def git(repo: pathlib.Path, *args: str) -> str:
     r = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True,
-                       encoding="utf-8", errors="replace")
+                       encoding="utf-8", errors="replace", env=git_env())
     if r.returncode != 0:
         raise SystemExit(f"git {' '.join(args)} failed: {r.stderr.strip()}")
     return r.stdout
