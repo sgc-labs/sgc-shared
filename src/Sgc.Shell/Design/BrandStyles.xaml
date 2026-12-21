@@ -475,7 +475,7 @@
                             <Ellipse Canvas.Left="402" Canvas.Top="146" Width="2" Height="2" Fill="{DynamicResource Brand.Star}" Opacity="0.5" />
                         </Canvas>
                         <StackPanel Margin="28,32,28,28" HorizontalAlignment="Center">
-                            <ContentPresenter Content="{TemplateBinding Mark}" Width="{StaticResource Brand.Size.Mark.About}" Height="{StaticResource Brand.Size.Mark.About}" HorizontalAlignment="Center" shell:TextScale.Zoom="True" />
+                            <ContentPresenter Content="{TemplateBinding Mark}" Width="{StaticResource Brand.Size.Mark.About}" Height="{StaticResource Brand.Size.Mark.About}" HorizontalAlignment="Center" shell:TextScale.ZoomLimit="1.5" shell:TextScale.Zoom="True" />
                             <TextBlock x:Name="AName" Text="{TemplateBinding Title}" Margin="0,16,0,0" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"
                                        FontFamily="{StaticResource Brand.Font.Display}" FontWeight="SemiBold" shell:TextScale.FontSize="{StaticResource Brand.Size.Hero}" shell:TextScale.LineHeight="{StaticResource Brand.Line.Hero}"
                                        Foreground="{DynamicResource Brand.HeaderText}" d:Heading.Level="1" />

@@ -301,6 +301,26 @@ public sealed class BrandControlTests
         Assert.True(token > (double)host.FindResource("Brand.Size.Mark.Setup"), "the largest mark of all");
     });
 
+    [Fact]
+    public void TheAboutBannersMarkGrowsWithTheTextButNeverPastOneAndAHalfTimes() => Sta.Run(() =>
+    {
+        Viewbox mark = new() { Child = new Ellipse { Width = 10, Height = 10, Stroke = Brushes.Gray } };
+        BrandHeader header = new() { Title = "Sample App", Mark = mark };
+        header.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Banner");
+        Border host = Host(header);
+        double token = (double)host.FindResource("Brand.Size.Mark.About");
+        double Height()
+        {
+            host.UpdateLayout();
+            return mark.TransformToAncestor(host).TransformBounds(new Rect(mark.RenderSize)).Height;
+        }
+        Assert.Equal(token, Height(), 0.5);
+        using (TextScale.Force(125)) { Assert.Equal(token * 1.25, Height(), 0.5); }   // follows the text up to its limit, as the hero's emblem does
+        using (TextScale.Force(150)) { Assert.Equal(token * 1.5, Height(), 0.5); }
+        using (TextScale.Force(225)) { Assert.Equal(token * 1.5, Height(), 0.5); }    // and no further: at the biggest text it would push the About words below the fold
+        Assert.True(token * 1.5 > (double)host.FindResource("Brand.Size.Mark.Setup") * 2.25, "still the largest mark of all at every text size");
+    });
+
     [Theory]
     [InlineData("Brand.Style.Header", "Brand.Size.Mark")]
     [InlineData("Brand.Style.Header.Setup", "Brand.Size.Mark.Setup")]
