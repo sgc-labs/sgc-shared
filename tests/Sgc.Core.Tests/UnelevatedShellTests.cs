@@ -244,6 +244,10 @@ public sealed class UnelevatedShellTests
     [InlineData("a\\\"b", "\"a\\\\\\\"b\"")]   // a backslash before a quotation mark is doubled, and the mark gets one of its own
     [InlineData("tab\there", "\"tab\there\"")]
     [InlineData("line\nbreak", "\"line\nbreak\"")]
+    // every white space .NET's own ArgumentList quotes, not only the four Puddle Jumper 0.9.1 listed: quoting more never changes what is read back
+    [InlineData("a\u00A0b", "\"a\u00A0b\"")]
+    [InlineData("a\u3000b", "\"a\u3000b\"")]
+    [InlineData("a\rb", "\"a\rb\"")]
     public void AnArgumentIsQuotedTheWayWindowsReadsItBack(string argument, string expected) =>
         Assert.Equal(expected, UnelevatedShell.CommandLine([argument]));
 

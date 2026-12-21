@@ -5,9 +5,9 @@ using System.IO;
 namespace Sgc.Shell.Tests;
 
 /// <summary>
-/// The check of every program started (<see cref="ProgramStarts"/>), which each app runs over its own code: that it sees every form a start is
-/// written in and nothing in a comment or a string, that it fails on a start that is not listed and on a listed one that has gone, and the
-/// library's own list.
+/// The check of every program started (<see cref="ProgramStarts"/>), which each app runs over its own code: that it sees the forms a start is
+/// written in, the code inside an interpolated string's braces, and nothing in a comment or in a string's words; that it fails on a start that
+/// is not listed, on a listed one that has gone and on another name for <c>Process</c>; and the library's own list.
 /// </summary>
 public sealed class ProgramStartsTests
 {
@@ -19,7 +19,7 @@ public sealed class ProgramStartsTests
         ["src/Sgc.Core/UnelevatedShell.cs: Process.Start"] = 1,
         ["src/Sgc.Core/UnelevatedShell.cs: new ProcessStartInfo"] = 1,
         ["src/Sgc.Core/UnelevatedShell.cs: native start"] = 2,
-        // The start a window is given: handed to UnelevatedShell.Open, once where the app calls it and once where it is named for the tests.
+        // The start a window is given: handed to UnelevatedShell.Open, with its arguments joined by UnelevatedShell.CommandLine.
         ["src/Sgc.Core/AsThePerson.cs: UnelevatedShell"] = 2,
         // An app's elevated helper, by its full path with "runas": the one start that asks Windows for administrator rights (docs/elevated-helper.md).
         ["src/Sgc.Core/ElevatedLauncher.cs: Process.Start"] = 1,
@@ -33,9 +33,13 @@ public sealed class ProgramStartsTests
         ["src/Sgc.Setup/SetupChoice.cs: UnelevatedShell"] = 1,
     };
 
+    /// <summary>
+    /// The C# the library ships to the apps (<c>src</c>) and its tools. The launcher (<c>src/Sgc.Launcher</c>) is Go, which this check does not
+    /// read: it starts the app it sits beside, and nothing else.
+    /// </summary>
     [Fact]
     public void EveryProgramTheLibraryStartsIsOneItMeansToStart() =>
-        ProgramStarts.AssertOnlyTheIntended(Repo.Library, ["src/Sgc.Core", "src/Sgc.Shell", "src/Sgc.Setup"], Intended);
+        ProgramStarts.AssertOnlyTheIntended(Repo.Library, ["src", "tools"], Intended);
 
     [Fact]
     public void TheCheckSeesEveryForm()
@@ -62,19 +66,105 @@ public sealed class ProgramStartsTests
             _ = ShellExecuteEx(ref execute);
             _ = CreateProcessAsUser(token, null, line);
             _ = WinExec("x", 1);
+            Process Field { get; } = new();
+            Process? Made(int a) => new() { EnableRaisingEvents = true };
+            ProcessStartInfo Info { get; init; } = new("y");
+            ProcessStartInfo Build(string y) => new(y);
+            ProcessStartInfo Build2 => new(Path);
+            _held = new() { StartInfo = info };
+            return new() { CreateNoWindow = true, UseShellExecute = false };
+            Use(new("y") { ArgumentList = { "a" } });
+            later = new() { FileName = "y" };
+            _ = Windows.System.Launcher.LaunchUriAsync(address);
+            _ = Microsoft.VisualBasic.Interaction.Shell("x");
+            Process? maybe = wanted ? new() : null;
+            ProcessStartInfo either = online ? new(address) : new(path);
+            ProcessStartInfo chosen = kind switch { 1 => new(address), _ => new(path) };
+            Process Child => _child ??= new() { StartInfo = info };
+            [DllImport("shell32.dll", EntryPoint = "ShellExecuteW")] static extern nint Open(nint window);
+            [LibraryImport("kernel32.dll", EntryPoint = "CreateProcessW")] static partial int Run(nint a);
             """);
         Assert.Equal(
         [
+            "native start:37", "native start:38",   // imported under another name: read from the text as written, before the rest
             "Process.Start:4", "Process.Start:6",
-            "new Process:7", "new Process:8", "new Process:9", "new Process:10",
+            "new Process:7", "new Process:8", "new Process:9", "new Process:10", "new Process:22", "new Process:23", "new Process:27", "new Process:33", "new Process:36",
             "new ProcessStartInfo:5", "new ProcessStartInfo:11", "new ProcessStartInfo:12", "new ProcessStartInfo:13",
-            "another name for Process:1", "another name for Process:2", "another name for Process:3",
+            "new ProcessStartInfo:24", "new ProcessStartInfo:25", "new ProcessStartInfo:26", "new ProcessStartInfo:28", "new ProcessStartInfo:29", "new ProcessStartInfo:30",
+            "new ProcessStartInfo:34", "new ProcessStartInfo:35",
+            "another name for a start:1", "another name for a start:2", "another name for a start:3",
             "AsThePerson:14", "AsThePerson:15",
             "UnelevatedShell:17",
             "ScExe.StartWithoutPrivileges:18",
             "native start:19", "native start:20", "native start:21",
+            "other start:31", "other start:32",
         ], found.Select(s => s.Kind + ":" + s.Line));
         Assert.All(found, s => Assert.Equal("Sample.cs", s.File));
+    }
+
+    [Theory]
+    [InlineData("using D = System.Diagnostics;")]
+    [InlineData("global using D = global::System.Diagnostics;")]
+    [InlineData("using P = System.Diagnostics.Process;")]
+    [InlineData("using Info = System . Diagnostics . ProcessStartInfo ;")]
+    [InlineData("using static System.Diagnostics.Process;")]
+    [InlineData("using static System.Diagnostics.ProcessStartInfo;")]
+    [InlineData("using static Sgc.Core.UnelevatedShell;")]
+    [InlineData("using static global::Sgc.Core.AsThePerson;")]
+    [InlineData("using Open = Sgc.Core.AsThePerson;")]
+    [InlineData("using static Sgc.Core.ScExe;")]
+    public void AnotherNameForAStartIsFound(string line) =>
+        Assert.Equal(ProgramStarts.AnotherName, Assert.Single(ProgramStarts.FindIn("Sample.cs", line)).Kind);
+
+    [Fact]
+    public void WhatIsNotAStartIsNotTakenForOne()
+    {
+        Assert.Empty(ProgramStarts.FindIn("Sample.cs", """
+            using System.Diagnostics;
+            using static System.Diagnostics.Debug;
+            using Watch = System.Diagnostics.Stopwatch;
+            using Style = System.Diagnostics.ProcessWindowStyle;
+            using static System.Math;
+            using Sgc.Core;
+            Process? none = null; Thing made = new();
+            ProcessStartInfo given = Build(path); Thing other = new("x");
+            [DllImport("user32.dll", EntryPoint = "FindWindowW")] static extern nint Find(string a);
+            Process? Start(ProcessStartInfo info) => Start(info, open);
+            Process[] all = Process.GetProcessesByName("x");
+            foreach (Process p in all) { p.Dispose(); }
+            Processor chip = new();
+            ProcessStartInfoBuilder builder = new();
+            Thing t = new() { Name = "x" };
+            Thing u = new("x") { File = name };
+            var w = new Window { Title = "x" };
+            var dialog = new OpenFileDialog { FileName = "x" };
+            timer.Start(); Launcher launcher = other; launcher.Open();
+            """));
+    }
+
+    [Fact]
+    public void TheCodeInsideAnInterpolatedStringsBracesIsRead()
+    {
+        // the words of the string are blanked; what is between its braces is code, and a start there is a start
+        foreach (string line in new[]
+        {
+            "Log($\"opened {Process.Start(info)?.Id}\");",
+            "Log($\"opened {{not this}} {Process.Start(info)?.Id} Process.Start(\");",
+            "Log($@\"opened \"\"{Process.Start(info)?.Id}\"\" \");",
+            "Log(@$\"opened {Process.Start(info)?.Id}\");",
+            "Log($\"\"\"opened \"{Process.Start(info)?.Id}\" \"\"\");",
+            "Log($$\"\"\"opened {Process.Start(} {{Process.Start(info)?.Id}} \"\"\");",
+            "Log($\"{(ok ? \"Process.Start(\" : $\"{Process.Start(info)?.Id}\")}\");",
+            "Log($\"{new { A = 1 }.A} {Process.Start(info)?.Id}\");",
+            "Log($\"{t.Trim('\"')} {u.Trim('}')}\"); _ = Process.Start(info);",
+            "Log($\"{value:N2} {name,-10}\"); _ = Process.Start(info);",
+            "Log($\"{{\"); _ = Process.Start(info);",
+        })
+        {
+            ProgramStart found = Assert.Single(ProgramStarts.FindIn("Sample.cs", line));
+            Assert.Equal("Process.Start", found.Kind);
+            Assert.Equal(line.Length, ProgramStarts.CodeOnly(line).Length);
+        }
     }
 
     [Fact]
@@ -160,6 +250,12 @@ public sealed class ProgramStartsTests
             File.WriteAllText(Path.Combine(app, "Windows", "About.xaml.cs"), "// nothing started\n");
             Exception gone = Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => ProgramStarts.AssertOnlyTheIntended(root, ["src/SampleApp.App"], listed));
             Assert.Contains("About.xaml.cs: AsThePerson: 0 in the code, 1 on the list", gone.Message, StringComparison.Ordinal);
+
+            // another name for Process fails even when it is listed: a start under that name would not be found
+            File.WriteAllText(Path.Combine(app, "Windows", "About.xaml.cs"), "using P = System.Diagnostics.Process;\n");
+            Dictionary<string, int> named = new(StringComparer.Ordinal) { ["src/SampleApp.App/Windows/About.xaml.cs: " + ProgramStarts.AnotherName] = 1 };
+            Exception alias = Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => ProgramStarts.AssertOnlyTheIntended(root, ["src/SampleApp.App"], named));
+            Assert.Contains("About.xaml.cs:1: " + ProgramStarts.AnotherName, alias.Message, StringComparison.Ordinal);
 
             // a folder that is not there is a mistake in the test, never a pass
             Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => ProgramStarts.AssertOnlyTheIntended(root, ["src/SampleApp.Core"], new Dictionary<string, int>()));

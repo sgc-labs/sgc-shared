@@ -100,16 +100,53 @@ public sealed class AsThePersonTests
         { "full path", new ProcessStartInfo("notepad.exe") { UseShellExecute = false } },
         { "full path", new ProcessStartInfo(@"System32\notepad.exe") { UseShellExecute = false } },
         { "full path", new ProcessStartInfo("https://www.example.org/") { UseShellExecute = false } },
+        // without the shell Windows runs a program or fails; the shell would open a document or run a script by its file type instead
+        { "ending in .exe", new ProcessStartInfo(@"C:\Sample\readme.txt") { UseShellExecute = false } },
+        { "ending in .exe", new ProcessStartInfo(@"C:\Sample\script.cmd") { UseShellExecute = false } },
+        { "ending in .exe", new ProcessStartInfo(@"C:\Sample\tool.exe.lnk") { UseShellExecute = false } },
+        // by less than its full path the shell looks from the starting program's folder: this app's, or the desktop shell's
+        { "named in full", new ProcessStartInfo("notepad.exe") { UseShellExecute = true } },
+        { "named in full", new ProcessStartInfo("notepad") { UseShellExecute = true } },
+        { "named in full", new ProcessStartInfo(@"docs\readme.txt") { UseShellExecute = true } },
+        { "named in full", new ProcessStartInfo(@"..\readme.txt") { UseShellExecute = true } },
+        { "named in full", new ProcessStartInfo(@"\Sample\readme.txt") { UseShellExecute = true } },
+        { "named in full", new ProcessStartInfo("C:readme.txt") { UseShellExecute = true } },           // a drive's current folder, not a scheme
+        { "named in full", new ProcessStartInfo(" https://www.example.org/") { UseShellExecute = true } },
+        { "named in full", new ProcessStartInfo("www.example.org/page") { UseShellExecute = true } },
+        { "named in full", new ProcessStartInfo("1http://www.example.org/") { UseShellExecute = true } },
+        { "named in full", new ProcessStartInfo("ht tp://www.example.org/") { UseShellExecute = true } },
+        { "named in full", new ProcessStartInfo("www.example.org:8080/page") { UseShellExecute = true } },   // a host and its port, not a scheme
+        { "named in full", new ProcessStartInfo("notes.txt:stream") { UseShellExecute = true } },
+        // cmd.exe reads a batch file's line by its own rules, so no quoting carries arguments to one safely; and the shell may run one for a name
+        // that does not say so (no ending, a shortcut), so only a program by its full path is given any
+        { "given arguments", new ProcessStartInfo(@"C:\Sample\script.cmd") { UseShellExecute = true, ArgumentList = { "a&b" } } },
+        { "given arguments", new ProcessStartInfo(@"C:\Sample\script.bat", "a") { UseShellExecute = true } },
+        { "given arguments", new ProcessStartInfo(@"C:\Sample\tool", "a") { UseShellExecute = true } },
+        { "given arguments", new ProcessStartInfo(@"C:\Sample\tool.lnk", "a") { UseShellExecute = true } },
+        { "given arguments", new ProcessStartInfo(@"C:\Sample\notes.txt") { UseShellExecute = true, ArgumentList = { "a" } } },
+        { "given arguments", new ProcessStartInfo("https://www.example.org/", "a") { UseShellExecute = true } },
+        // Windows would cut the name or the line at the null character
+        { "null character", new ProcessStartInfo("https://www.example.org/\0.example.net/") { UseShellExecute = true } },
+        { "null character", new ProcessStartInfo(Notepad, "a\0b") { UseShellExecute = true } },
         // "edit" would open a script in an editor; "open", which is all this start does, would run it
         { "Verb", new ProcessStartInfo(@"C:\Sample\script.cmd") { UseShellExecute = true, Verb = "edit" } },
         { "Verb", new ProcessStartInfo(Notepad) { UseShellExecute = true, Verb = "runas" } },
         { "UserName", new ProcessStartInfo(Notepad) { UseShellExecute = false, UserName = "someone" } },
+        { "Domain", new ProcessStartInfo(Notepad) { UseShellExecute = false, Domain = "SAMPLE" } },
+        { "Password", new ProcessStartInfo(Notepad) { UseShellExecute = false, Password = new System.Security.SecureString() } },
+        { "PasswordInClearText", new ProcessStartInfo(Notepad) { UseShellExecute = false, PasswordInClearText = "" } },
+        { "LoadUserProfile", new ProcessStartInfo(Notepad) { UseShellExecute = false, LoadUserProfile = true } },
         { "WorkingDirectory", new ProcessStartInfo(Notepad) { UseShellExecute = true, WorkingDirectory = @"C:\Sample" } },
         { "RedirectStandardInput", new ProcessStartInfo(Notepad) { UseShellExecute = false, RedirectStandardInput = true } },
         { "RedirectStandardOutput", new ProcessStartInfo(Notepad) { UseShellExecute = false, RedirectStandardOutput = true } },
         { "RedirectStandardError", new ProcessStartInfo(Notepad) { UseShellExecute = false, RedirectStandardError = true } },
+        { "StandardInputEncoding", new ProcessStartInfo(Notepad) { UseShellExecute = false, StandardInputEncoding = System.Text.Encoding.UTF8 } },
+        { "StandardOutputEncoding", new ProcessStartInfo(Notepad) { UseShellExecute = false, StandardOutputEncoding = System.Text.Encoding.UTF8 } },
+        { "StandardErrorEncoding", new ProcessStartInfo(Notepad) { UseShellExecute = false, StandardErrorEncoding = System.Text.Encoding.UTF8 } },
         { "CreateNoWindow", new ProcessStartInfo(Notepad) { UseShellExecute = false, CreateNoWindow = true } },
+        { "CreateNewProcessGroup", new ProcessStartInfo(Notepad) { UseShellExecute = false, CreateNewProcessGroup = true } },
         { "WindowStyle", new ProcessStartInfo(Notepad) { UseShellExecute = true, WindowStyle = ProcessWindowStyle.Hidden } },
+        { "ErrorDialog", new ProcessStartInfo(Notepad) { UseShellExecute = true, ErrorDialog = true } },
     };
 
     [Theory]
@@ -132,6 +169,25 @@ public sealed class AsThePersonTests
         InvalidOperationException e = Assert.Throws<InvalidOperationException>(() => AsThePerson.Start(info, shell.Open));
         Assert.IsType<ArgumentException>(e.InnerException);
         Assert.Empty(shell.Asked);
+
+        info = new(Notepad) { UseShellExecute = false };
+        info.ArgumentList.Add(null!);   // the list takes it; no command line can say it
+        e = Assert.Throws<InvalidOperationException>(() => AsThePerson.Start(info, shell.Open));
+        Assert.StartsWith("Nothing was opened: ", e.Message, StringComparison.Ordinal);
+        Assert.IsType<ArgumentException>(e.InnerException);
+        Assert.Empty(shell.Asked);
+    }
+
+    [Fact]
+    public void EnvironmentVariablesSetOnTheStartAreNotReadOrCarried()
+    {
+        // what is opened has the signed-in person's own; and the start is not changed by being looked at, so the caller can still give it to Process.Start
+        FakeShell shell = new();
+        ProcessStartInfo info = new(Notepad) { UseShellExecute = false };
+        info.Environment["SAMPLE_ONLY_HERE"] = "1";
+        Assert.Null(AsThePerson.Start(info, shell.Open));
+        Assert.Equal([(Notepad, "")], shell.Asked);
+        Assert.Equal("1", info.Environment["SAMPLE_ONLY_HERE"]);
     }
 
     [Fact]
@@ -143,6 +199,15 @@ public sealed class AsThePersonTests
         ProcessStartInfo notepad = new(Notepad) { UseShellExecute = false };
         notepad.ArgumentList.Add(@"C:\Program Files\Sample App\current\LICENSE");
         Assert.Null(AsThePerson.NotAsAsked(notepad));
+        // and the other full names: a document by its full path, a share, a path written with forward slashes, other schemes, a program with one line of arguments
+        foreach (string full in new[] { @"C:\Program Files\Sample App\LICENSE", @"\\server\share\notes.txt", "C:/Sample/notes.txt", "//server/share/notes.txt", "ms-windows-store://home", "x-sample+a-1:page", "HTTPS://www.example.org/" })
+        {
+            Assert.Null(AsThePerson.NotAsAsked(new ProcessStartInfo(full) { UseShellExecute = true }));
+        }
+        Assert.Null(AsThePerson.NotAsAsked(new ProcessStartInfo(Notepad, "/p \"C:\\a b\\c.txt\"") { UseShellExecute = true }));
+        Assert.Null(AsThePerson.NotAsAsked(new ProcessStartInfo(@"C:\Sample\Tool.EXE. ") { UseShellExecute = false }));   // Windows drops the full stop and the space
+        Assert.Null(AsThePerson.NotAsAsked(new ProcessStartInfo(@"C:\Sample\script.cmd") { UseShellExecute = true }));    // a batch file with no arguments
+        Assert.Null(AsThePerson.NotAsAsked(new ProcessStartInfo(@"C:\Sample\Tool.EXE. ", "a") { UseShellExecute = true }));   // a program, with arguments, through the shell
     }
 
     [Fact]
@@ -157,6 +222,7 @@ public sealed class AsThePersonTests
     public void NullsAreTheCallersMistake()
     {
         Assert.Throws<ArgumentNullException>(() => AsThePerson.Start(null!));
+        Assert.Throws<ArgumentNullException>(() => AsThePerson.NotAsAsked(null!));
         Assert.Throws<ArgumentNullException>(() => AsThePerson.Start(new ProcessStartInfo(Notepad), null!));
     }
 }
