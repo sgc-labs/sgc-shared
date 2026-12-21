@@ -20,6 +20,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Sgc.Core\Sgc.Core.csproj" />
+    <ProjectReference Include="..\..\tools\SgcPgpCheck\SgcPgpCheck.csproj" />
+    <ProjectReference Include="..\Sgc.PgpTestSigner\Sgc.PgpTestSigner.csproj" />
   </ItemGroup>
 
 </Project>

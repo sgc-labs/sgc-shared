@@ -23,8 +23,8 @@ public sealed class DependencyRuleTests
     /// <summary>The test support every test project may use (the shared library's, and the made-up OpenPGP keys the signature tests share).</summary>
     private static readonly string[] TestSupport = ["Sgc.TestSupport", "Sgc.PgpTestSigner"];
 
-    /// <summary>The tools that belong to one app, so only that app's tests may build on them.</summary>
-    private static readonly Dictionary<string, string> ToolOwners = new(StringComparer.Ordinal) { ["PjPack"] = "puddlejumper", ["GeoIpExtract"] = "puddlejumper" };
+    /// <summary>The tools that belong to one app (or to the library), so only that app's (or the library's) tests may build on them.</summary>
+    private static readonly Dictionary<string, string> ToolOwners = new(StringComparer.Ordinal) { ["PjPack"] = "puddlejumper", ["GeoIpExtract"] = "puddlejumper", ["SgcPgpCheck"] = "sgc" };
 
     /// <summary>The projects under <c>src</c> (by name) and the projects each refers to, read from its .csproj and from the .props and .targets files it imports.</summary>
     internal static Dictionary<string, string[]> ReadSrc(string root) => ReadProjects(root, "src");
