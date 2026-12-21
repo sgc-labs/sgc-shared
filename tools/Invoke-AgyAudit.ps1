@@ -11,10 +11,11 @@ change under audit (a git diff, or the whole repository with -Baseline), the sha
 the screenshots in <Repo>/docs/audit/screenshots/. Sibling or shared repositories are mounted with -AddDir (as exports of their committed
 files) so agy can compare them side by side. No explanation of the change is added: the audit sees only what the user and the code show.
 
-agy runs as `agy --mode plan --effort high -p` (plan mode is read-only), from the trusted scratch folder
-($HOME/agy-scratch by default), which is emptied again afterwards. The report is saved, with a header naming the commits
-and inputs, to <Repo>/docs/audit/reports/<time>-<repo>.md. Reports stay on this PC (git-ignored): they can describe
-weaknesses that are not fixed yet.
+agy runs as `agy --mode plan --effort high --output-format json -p` (plan mode is read-only), from the trusted scratch
+folder ($HOME/agy-scratch by default), which is emptied again afterwards. The report is the response in agy's JSON
+envelope (everything agy printed when there is no envelope), saved with a header naming the commits and inputs to
+<Repo>/docs/audit/reports/<time>-<repo>.md. Reports stay on this PC (git-ignored): they can describe weaknesses that are
+not fixed yet.
 
 No password, key or token may go to agy: keep them out of what is audited. Three kinds of content go, each copied into the
 run folder first:
@@ -59,13 +60,18 @@ or cannot be read with certainty, and when the change is past the limit of a ver
 then run the full audit. The model, unless -Model names one: gemini-4-neon-high, or the full audit's own model when the
 change touches a path that sensitivePaths in docs/audit/release-gate.json names (a folder when it ends in /, otherwise a
 wildcard pattern), the security boundary. The gate takes a verify for its commit only as tools/SgcAudit.psm1
-Test-VerifyChain allows.
+Test-VerifyChain allows. A verify is shown only the pictures that changed since the full audit, as its picture manifest
+records them, with INDEX.md; every picture when the change touches DESIGN_SYSTEM.md or src/Sgc.Shell/Design/ (in the
+repository or in lib/sgc-shared), or when the full audit has no manifest that can be read.
 
 Every finished run also writes <report>.json beside the report: the commit, whether the tree was clean, whether it was a
 release audit, the verdict (read by tools/SgcAudit.psm1, as the gate reads it), the report's SHA-256 (reportSha256),
-which a sign-off of the report names, and the model with why it was chosen. A verify's record also names the full audit
-it follows (base, baseReport, baseReportSha256), the size of the change (changedFiles, changedLines) and the sensitive
-paths it touches.
+which a sign-off of the report names, the model with why it was chosen, the pictures sent and how many there were
+(screenshots, screenshotsTotal), and the tokens the run used (usage: input, output, thinking, cache-read and total, from
+agy's envelope; null when agy gave none) with agy's conversation id. A verify's record also names the full audit it
+follows (base, baseReport, baseReportSha256), the size of the change (changedFiles, changedLines), the sensitive paths it
+touches and which pictures it was sent (screenshotsChoice). Any other run also writes <report>.screenshots.sha256, its
+picture manifest: the SHA-256 and path of every picture it was shown, in the format of sha256sum.
 
 .EXAMPLE
 pwsh -File lib/sgc-shared/tools/Invoke-AgyAudit.ps1 -Repo . -Base origin/main -AddDir lib/sgc-shared
@@ -128,6 +134,19 @@ function Get-AuditModel($Record) {
         if ($line -match '^- Tool: .*, model (\S+), plan mode;') { return $Matches[1] }
     }
     return $null
+}
+
+# A picture's path from the screenshots folder, with forward slashes: its name in a picture manifest and in the run folder.
+function Get-ShotPath([string]$Folder, $File) { [IO.Path]::GetRelativePath($Folder, $File.FullName).Replace('\', '/') }
+
+# A picture manifest, written beside a full audit's report as <report>.screenshots.sha256: one line per picture it was
+# shown, "<SHA-256>  <path>" (the format of sha256sum). Returns path -> hash, or $null when a line is not in that format.
+function Read-PictureManifest([string]$Path) {
+    $m = @{}
+    foreach ($line in [IO.File]::ReadAllLines($Path)) {
+        if ($line -match '^([0-9a-f]{64})  (\S.*)$') { $m[$Matches[2]] = $Matches[1] } elseif ($line.Trim()) { return $null }
+    }
+    return $m
 }
 
 # A verify run's default model: the family's everyday audit model.
@@ -284,18 +303,39 @@ try {
     # 3. the spec and the screenshots, copied into the trusted run folder
     Copy-Item -LiteralPath $specPath -Destination (Join-Path $run 'DESIGN_SYSTEM.md')
     $shotsDir = Join-Path $repoPath 'docs/audit/screenshots'
-    $shots = @()
+    $shots = @(); $hashes = [ordered]@{}
     if (Test-Path -LiteralPath $shotsDir) {
+        $shots = @(Get-ChildItem -LiteralPath $shotsDir -Recurse -File | Where-Object { $_.Extension -in '.png', '.jpg', '.jpeg', '.md' } | Sort-Object FullName)
+        foreach ($s in $shots) { if ($s.Extension -ne '.md') { $hashes[(Get-ShotPath $shotsDir $s)] = (Get-FileHash -LiteralPath $s.FullName -Algorithm SHA256).Hash.ToLowerInvariant() } }
+    }
+    $images = @($shots | Where-Object { $_.Extension -ne '.md' })
+    $send = $shots; $shotsChoice = 'all'
+    if ($Verify) {
+        # a verify is shown the pictures that changed since the full audit, unless the design itself changed or the full audit has no manifest
+        $known = $null
+        $earlierManifest = $baseReport -replace '\.md$', '.screenshots.sha256'
+        if (Test-Path -LiteralPath $earlierManifest -PathType Leaf) { $known = Read-PictureManifest $earlierManifest }
+        if ($scope.DesignChanged) { $shotsChoice = 'all: the design spec or the shared design code changed' }
+        elseif (-not (Test-Path -LiteralPath $earlierManifest -PathType Leaf)) { $shotsChoice = 'all: the full audit has no picture manifest' }
+        elseif ($null -eq $known) { $shotsChoice = "all: the full audit's picture manifest cannot be read" }
+        else {
+            $shotsChoice = 'changed since the full audit'
+            $send = @($shots | Where-Object { $_.Extension -eq '.md' -or $known[(Get-ShotPath $shotsDir $_)] -ne $hashes[(Get-ShotPath $shotsDir $_)] })
+        }
+    }
+    if ($send.Count) {
         New-Item -ItemType Directory -Force (Join-Path $run 'screenshots') | Out-Null
-        $shots = @(Get-ChildItem -LiteralPath $shotsDir -Recurse -File | Where-Object { $_.Extension -in '.png', '.jpg', '.jpeg', '.md' })
-        foreach ($s in $shots) {
-            $rel = [IO.Path]::GetRelativePath($shotsDir, $s.FullName)
-            $dest = Join-Path (Join-Path $run 'screenshots') $rel
+        foreach ($s in $send) {
+            $dest = Join-Path (Join-Path $run 'screenshots') (Get-ShotPath $shotsDir $s)
             New-Item -ItemType Directory -Force (Split-Path -Parent $dest) | Out-Null
             Copy-Item -LiteralPath $s.FullName -Destination $dest
         }
     }
-    $images = @($shots | Where-Object { $_.Extension -ne '.md' })
+    $sentImages = @($send | Where-Object { $_.Extension -ne '.md' })
+    $unchanged = $images.Count - $sentImages.Count
+    $shotsText = if ($sentImages.Count) {
+        "Screenshots: $($sentImages.Count) images in the screenshots folder of the current folder$(if ($unchanged) { ", those changed since the full audit ($unchanged others unchanged)" })$(if ($send | Where-Object Extension -eq '.md') { ', with INDEX.md naming what each one shows' })."
+    } elseif ($images.Count) { "Screenshots: none changed since the full audit ($($images.Count) unchanged)." } else { 'Screenshots: none.' }
 
     # 4. the prompt: the saved audit prompt verbatim, then the list of inputs (facts only, no explanation)
     $inputs = @(
@@ -303,7 +343,7 @@ try {
         "Under audit: $what.",
         $(if ($Verify) { "Earlier findings: earlier-findings.md in the current folder ($($earlier.Count))." }),
         "Shared design spec: DESIGN_SYSTEM.md in the current folder.",
-        $(if ($images.Count) { "Screenshots: $($images.Count) images in the screenshots folder of the current folder$(if ($shots | Where-Object Extension -eq '.md') { ', with INDEX.md naming what each one shows' })." } else { 'Screenshots: none.' }),
+        $shotsText,
         "Mounted repositories (read them directly):", ($commits -join "`n"),
         'This is a read-only audit: do not edit any file and do not run any command.'
     ) | Where-Object { $null -ne $_ }
@@ -318,17 +358,20 @@ try {
     if ($secrets.Count) { throw ("These files look like they hold a password, key or token. Nothing was sent:`n  " + ($secrets -join "`n  ")) }
 
     # 6. run agy, read-only
-    $agyArgs = @('--mode', 'plan', '--print-timeout', "$($TimeoutMinutes * 60)s")
+    $agyArgs = @('--mode', 'plan', '--print-timeout', "$($TimeoutMinutes * 60)s", '--output-format', 'json')
     if ($Model) { $agyArgs += @('--model', $Model) } else { $agyArgs += @('--effort', 'high') }
     foreach ($e in $exports) { $agyArgs += @('--add-dir', $e) }
     $agyArgs += @('-p', $prompt)
     $modeText = if ($Verify) { "verify since $baseShort" } elseif ($Baseline) { 'baseline' } else { "diff from $Base" }
-    Write-Host "agy is auditing $repoName ($modeText; $($images.Count) screenshots; $($exports.Count) repositories; $(if ($Model) { "model $Model" } else { 'default model, effort high' }): $modelReason). Up to $TimeoutMinutes minutes."
+    Write-Host "agy is auditing $repoName ($modeText; $($sentImages.Count) screenshots$(if ($unchanged) { " of $($images.Count)" }); $($exports.Count) repositories; $(if ($Model) { "model $Model" } else { 'default model, effort high' }): $modelReason). Up to $TimeoutMinutes minutes."
     $started = Get-Date
     Push-Location -LiteralPath $run
     try { $out = & $agy @agyArgs 2>&1 | ForEach-Object { "$_" } } finally { Pop-Location }
     $code = $LASTEXITCODE
-    $body = ($out | Where-Object { $_ -notmatch 'You are not logged into Antigravity' }) -join "`n"
+    # the envelope of --output-format json: the report is its response; the tokens it used go in the record
+    $envelope = Read-AgyEnvelope @($out | Where-Object { $_ -notmatch 'You are not logged into Antigravity' })
+    $body = $envelope.Body
+    $finished = $code -eq 0 -and (-not $envelope.Read -or $envelope.Status -eq 'SUCCESS')
 
     # 7. save the report
     $reports = Join-Path $repoPath 'docs/audit/reports'
@@ -337,15 +380,17 @@ try {
     $verdict = ($body -split "`n" | Where-Object { $_.Trim() } | Select-Object -First 1)
     $header = @(
         "# Audit of $repoName, $(Get-Date -Format 'd MMM yyyy HH:mm')", '',
-        "- Tool: agy $((& $agy --version) -join ' '), $(if ($Model) { "model $Model" } else { 'default model, effort high' }), plan mode; $([int]((Get-Date) - $started).TotalMinutes) min; exit $code",
+        "- Tool: agy $((& $agy --version) -join ' '), $(if ($Model) { "model $Model" } else { 'default model, effort high' }), plan mode; $([int]((Get-Date) - $started).TotalMinutes) min; exit $code$(if ($envelope.Read) { ", status $($envelope.Status)" } else { ', output not read as JSON' })",
         "- Under audit: $what",
-        "- Screenshots: $($images.Count)",
+        "- Screenshots: $(if ($unchanged) { "$($sentImages.Count) of $($images.Count) (the others unchanged since the full audit)" } else { $sentImages.Count })",
         '- Folders:', ($commits -join "`n"), '', '---', ''
     ) -join "`n"
     Set-Content -LiteralPath $report -Value ($header + $body) -Encoding utf8NoBOM
     Write-Host "Report: $report"
     Write-Host "Verdict: $verdict"
-    if ($code -ne 0) { exit 2 }
+    if ($envelope.Usage) { Write-Host "Tokens: $($envelope.Usage.total_tokens) in all ($($envelope.Usage.input_tokens) in, $($envelope.Usage.output_tokens) out, $($envelope.Usage.thinking_tokens) thinking, $($envelope.Usage.cache_read_tokens) read from cache)." }
+    else { Write-Host 'Tokens: agy gave no count.' }
+    if (-not $finished) { exit 2 }
     # the record the release gate reads (tools/Test-ReleaseGate.ps1): only for a finished run
     # the verdict, read as the gate reads it (tools/SgcAudit.psm1); the report's SHA-256 binds a sign-off to this very report
     $word = Get-AuditVerdict $body
@@ -354,8 +399,15 @@ try {
         kind = 'audit'; repo = $repoName; commit = $repoHead; clean = $stillClean; release = [bool]$Release
         mode = $(if ($Verify) { 'verify' } elseif ($Baseline) { 'baseline' } else { "diff from $Base" }); verdict = $word; report = $report
         reportSha256 = (Get-FileHash -LiteralPath $report -Algorithm SHA256).Hash.ToLowerInvariant()
-        time = (Get-Date).ToString('o'); screenshots = $images.Count; mounted = @($commits)
+        time = (Get-Date).ToString('o'); screenshots = $sentImages.Count; screenshotsTotal = $images.Count; mounted = @($commits)
         model = $(if ($Model) { $Model } else { 'default model, effort high' }); modelReason = $modelReason
+        usage = $envelope.Usage; conversationId = $envelope.ConversationId
+    }
+    if ($Verify) { $record.screenshotsChoice = $shotsChoice }
+    else {
+        # the pictures this audit was shown, for the verify runs that follow it
+        $manifest = @($hashes.Keys | Sort-Object | ForEach-Object { "$($hashes[$_])  $_" })
+        [IO.File]::WriteAllText(($report -replace '\.md$', '.screenshots.sha256'), $(if ($manifest.Count) { ($manifest -join "`n") + "`n" } else { '' }))
     }
     if ($Verify) {
         $record.base = [string]$fullAudit.commit; $record.baseReport = $baseReport; $record.baseReportSha256 = ([string]$fullAudit.reportSha256).ToLowerInvariant()

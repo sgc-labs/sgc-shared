@@ -532,4 +532,40 @@ function Test-VerifyChain($Record, $Records, [string]$Repo) {
     return $out
 }
 
-Export-ModuleMember -Function Get-AuditVerdict, Read-AuditReport, Read-SignOffFile, Test-AuditSignOff, Get-VerifyScope, Test-VerifyChain, Test-PathMatch
+<#
+What agy printed in print mode with --output-format json: one line of JSON on stdout (the envelope), with what agy says on
+stderr around it. Returns Read (an envelope was found), Body (its response, or what went wrong when there is none), Status,
+ConversationId and Usage (input, output, thinking, cache-read and total tokens; $null when the envelope gives none). With no
+envelope that can be read, Body is everything printed and Usage is $null: a run is never lost to its output format.
+#>
+function Read-AgyEnvelope([string[]]$Lines) {
+    $Lines = @($Lines | Where-Object { $null -ne $_ })
+    $out = [pscustomobject]@{ Read = $false; Body = ($Lines -join "`n"); Status = $null; ConversationId = $null; Usage = $null }
+    for ($i = $Lines.Count - 1; $i -ge 0; $i--) {
+        $t = $Lines[$i].Trim()
+        if (-not ($t.StartsWith('{') -and $t.EndsWith('}'))) { continue }
+        try { $j = ConvertFrom-Json -InputObject $t -ErrorAction Stop } catch { continue }
+        if ($null -eq $j -or $j -isnot [pscustomobject]) { continue }
+        $names = @($j.PSObject.Properties.Name)
+        if ($names -notcontains 'status' -or ($names -notcontains 'response' -and $names -notcontains 'error')) { continue }
+        $out.Read = $true
+        $out.Status = [string]$j.status
+        if ($names -contains 'conversation_id') { $out.ConversationId = [string]$j.conversation_id }
+        $response = if ($names -contains 'response') { [string]$j.response } else { '' }
+        $err = if ($names -contains 'error') { [string]$j.error } else { '' }
+        $out.Body = if ($response.Trim()) { $response } else { "agy ended with status $($out.Status)$(if ($err) { ": $err" })" }
+        if ($names -contains 'usage' -and $j.usage -is [pscustomobject]) {
+            $u = [ordered]@{}
+            foreach ($k in 'input_tokens', 'output_tokens', 'thinking_tokens', 'cache_read_tokens', 'total_tokens') {
+                $v = if (@($j.usage.PSObject.Properties.Name) -contains $k) { $j.usage.$k } else { $null }
+                $n = 0L
+                $u[$k] = $(if ($null -ne $v -and [long]::TryParse([string]$v, [ref]$n)) { $n } else { $null })
+            }
+            $out.Usage = $u
+        }
+        break
+    }
+    return $out
+}
+
+Export-ModuleMember -Function Get-AuditVerdict, Read-AuditReport, Read-SignOffFile, Test-AuditSignOff, Get-VerifyScope, Test-VerifyChain, Test-PathMatch, Read-AgyEnvelope

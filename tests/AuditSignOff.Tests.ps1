@@ -678,6 +678,46 @@ Describe 'Test-VerifyChain' {
     }
 }
 
+Describe 'Read-AgyEnvelope: what agy prints with --output-format json' {
+    $usage = '"usage":{"input_tokens":1200,"output_tokens":300,"thinking_tokens":450,"cache_read_tokens":800,"total_tokens":1950}'
+    It 'takes the report from the response and the tokens from the usage, past what agy says on stderr' {
+        $e = Read-AgyEnvelope @('Signed in.', "{""conversation_id"":""c1"",""status"":""SUCCESS"",""response"":""PASS\n\n## BLOCKER\n\nNo findings"",""duration_seconds"":3.2,""num_turns"":1,$usage}")
+        $e.Read | Should Be $true
+        $e.Status | Should Be 'SUCCESS'
+        $e.ConversationId | Should Be 'c1'
+        $e.Body | Should Be "PASS`n`n## BLOCKER`n`nNo findings"
+        $e.Usage.input_tokens | Should Be 1200
+        $e.Usage.output_tokens | Should Be 300
+        $e.Usage.thinking_tokens | Should Be 450
+        $e.Usage.cache_read_tokens | Should Be 800
+        $e.Usage.total_tokens | Should Be 1950
+    }
+    It 'says what went wrong when a run ended in an error' {
+        $e = Read-AgyEnvelope @('{"conversation_id":"","status":"ERROR","response":"","error":"unknown model"}')
+        $e.Read | Should Be $true
+        $e.Status | Should Be 'ERROR'
+        $e.Body | Should Be 'agy ended with status ERROR: unknown model'
+        $e.Usage | Should BeNullOrEmpty
+    }
+    It 'keeps everything printed, and no count, when there is no envelope' {
+        $e = Read-AgyEnvelope @('PASS', '', '## BLOCKER', '{ not json }', 'No findings')
+        $e.Read | Should Be $false
+        $e.Body | Should Be "PASS`n`n## BLOCKER`n{ not json }`nNo findings"
+        $e.Usage | Should BeNullOrEmpty
+        $e.ConversationId | Should BeNullOrEmpty
+    }
+    It 'takes no other JSON for the envelope' {
+        $e = Read-AgyEnvelope @('{"note":"a line of JSON that is not the envelope"}')
+        $e.Read | Should Be $false
+    }
+    It 'leaves out a count that is not a number' {
+        $e = Read-AgyEnvelope @('{"status":"SUCCESS","response":"PASS","usage":{"input_tokens":"many","total_tokens":9}}')
+        $e.Usage.input_tokens | Should BeNullOrEmpty
+        $e.Usage.total_tokens | Should Be 9
+        $e.Usage.output_tokens | Should BeNullOrEmpty
+    }
+}
+
 # The audit runner, in PowerShell 7 on a throwaway repository, with a stand-in agy first on the PATH that only notes that it was started and what it was given.
 $runner = Join-Path (Split-Path -Parent $module) 'Invoke-AgyAudit.ps1'
 $RunDir = Join-Path $TestDir 'runner'
@@ -692,8 +732,14 @@ if ($args -contains '--version') { 'stand-in'; exit 0 }
 [IO.File]::WriteAllText("$env:SGC_TEST_AGY_LOG.args", (($args | Select-Object -SkipLast 1) -join ' '))
 [IO.File]::WriteAllText("$env:SGC_TEST_AGY_LOG.prompt", $args[-1])
 if (Test-Path -LiteralPath 'earlier-findings.md') { Copy-Item -LiteralPath 'earlier-findings.md' -Destination "$env:SGC_TEST_AGY_LOG.earlier" }
-if ($env:SGC_TEST_AGY_BODY) { $env:SGC_TEST_AGY_BODY } else { "PASS`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings" }
-exit 0
+$body = if ($env:SGC_TEST_AGY_BODY) { $env:SGC_TEST_AGY_BODY } else { "PASS`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings" }
+# as agy prints with --output-format json: a notice on stderr, then the envelope on one line of stdout
+[Console]::Error.WriteLine('Signed in.')
+if ($env:SGC_TEST_AGY_RAW) { $body; exit 0 }
+$status = if ($env:SGC_TEST_AGY_STATUS) { $env:SGC_TEST_AGY_STATUS } else { 'SUCCESS' }
+[ordered]@{ conversation_id = 'c0ffee'; status = $status; response = $body; duration_seconds = 12.5; num_turns = 1
+    usage = [ordered]@{ input_tokens = 1200; output_tokens = 300; thinking_tokens = 450; cache_read_tokens = 800; total_tokens = 1950 } } | ConvertTo-Json -Compress
+exit $(if ($status -eq 'SUCCESS') { 0 } else { 1 })
 '@)
     & git init -q $RunRepo
     foreach ($kv in @(@('user.name', 'Test'), @('user.email', 'gate-test'), @('commit.gpgsign', 'false'), @('core.hooksPath', 'none'), @('core.autocrlf', 'false'))) { & git -C $RunRepo config $kv[0] $kv[1] }
@@ -716,7 +762,7 @@ function Invoke-Runner([string[]]$More = @('-Baseline'), [string]$Body) {
     $env:SGC_TEST_AGY_LOG = $AgyLog; $env:SGC_TEST_AGY_BODY = $Body
     $env:Path = (Join-Path $RunDir 'bin') + ';' + $env:Path
     try { $out = @(& pwsh -NoProfile -File $runner -Repo $RunRepo -Scratch (Join-Path $RunDir 'scratch') @More 2>&1 | ForEach-Object { [string]$_ }) -join "`n" }
-    finally { $env:Path = $savedPath; $env:SGC_TEST_AGY_LOG = $null; $env:SGC_TEST_AGY_BODY = $null; $script:After = $null }
+    finally { $env:Path = $savedPath; $env:SGC_TEST_AGY_LOG = $null; $env:SGC_TEST_AGY_BODY = $null; $env:SGC_TEST_AGY_RAW = $null; $env:SGC_TEST_AGY_STATUS = $null; $script:After = $null }
     $code = $LASTEXITCODE
     $out = $out -replace '\x1b\[[0-9;]*m', '' -replace '\r?\n\s*\|\s*', ' '   # PowerShell 7 colours an error and folds it over several lines
     $read = { param($p) if (Test-Path -LiteralPath $p) { [IO.File]::ReadAllText($p) } }
@@ -776,6 +822,41 @@ Describe 'Invoke-AgyAudit.ps1 and secrets' {
         $r.Code | Should Not Be 0
         $r.Sent | Should BeNullOrEmpty
         $r.Out | Should Match 'Nothing was sent'
+    }
+}
+
+Describe 'Invoke-AgyAudit.ps1 and what agy prints' {
+    It 'saves the response as the report and the tokens in the record' {
+        New-RunRepo
+        $r = Invoke-Runner
+        $r.Code | Should Be 0
+        $r.Args | Should Match '--output-format json'
+        $r.Record.verdict | Should Be 'PASS'
+        $r.Record.usage.total_tokens | Should Be 1950
+        $r.Record.usage.thinking_tokens | Should Be 450
+        $r.Record.conversationId | Should Be 'c0ffee'
+        $text = [IO.File]::ReadAllText($r.Record.report)
+        $text | Should Match 'exit 0, status SUCCESS'
+        $text | Should Match '(?m)^---\r?\nPASS\r?\n'
+        $text | Should Not Match 'conversation_id|Signed in'
+        $r.Out | Should Match 'Tokens: 1950 in all'
+    }
+    It 'saves what agy printed, and no count, when it is not an envelope' {
+        New-RunRepo
+        $env:SGC_TEST_AGY_RAW = '1'
+        $r = Invoke-Runner
+        $r.Code | Should Be 0
+        $r.Record.verdict | Should Be 'PASS'
+        $r.Record.usage | Should BeNullOrEmpty
+        [IO.File]::ReadAllText($r.Record.report) | Should Match 'output not read as JSON'
+        $r.Out | Should Match 'Tokens: agy gave no count'
+    }
+    It 'writes no record when the run ended in an error' {
+        New-RunRepo
+        $env:SGC_TEST_AGY_STATUS = 'ERROR'
+        $r = Invoke-Runner
+        $r.Code | Should Be 2
+        $r.Record | Should BeNullOrEmpty
     }
 }
 
@@ -871,6 +952,48 @@ Describe 'Invoke-AgyAudit.ps1 -Verify' {
         Add-RunFile 'src/Main.cs' "modal`n"
         $r = Invoke-Runner @('-Release', '-Verify') $VerifyPass
         $r.Args | Should Match '--model gemini-4-carbon-high'
+    }
+    It 'notes every picture a full audit was shown, and a verify sends only those changed since' {
+        $full = New-VerifyRepo
+        $manifest = $full.Record.report -replace '\.md$', '.screenshots.sha256'
+        [IO.File]::ReadAllText($manifest) | Should Be "$(Get-Hash (Join-Path $RunRepo 'docs/audit/screenshots/one.png'))  one.png`n"
+        Add-RunFile 'docs/audit/screenshots/rendered/two.png' 'a new picture'
+        Add-RunFile 'src/Main.cs' "modal`n"
+        $r = Invoke-Runner @('-Release', '-Verify') $VerifyPass
+        $r.Code | Should Be 0
+        $r.Sent | Should Match 'screenshots.rendered.two\.png'
+        $r.Sent | Should Match 'screenshots.INDEX\.md'
+        $r.Sent | Should Not Match 'screenshots.one\.png'
+        $r.Prompt | Should Match 'Screenshots: 1 images in the screenshots folder of the current folder, those changed since the full audit \(1 others unchanged\), with INDEX\.md'
+        $r.Record.screenshots | Should Be 1
+        $r.Record.screenshotsTotal | Should Be 2
+        $r.Record.screenshotsChoice | Should Be 'changed since the full audit'
+        Test-Path -LiteralPath ($r.Record.report -replace '\.md$', '.screenshots.sha256') | Should Be $false
+    }
+    It 'says when no picture changed' {
+        $null = New-VerifyRepo
+        Add-RunFile 'src/Main.cs' "modal`n"
+        $r = Invoke-Runner @('-Release', '-Verify') $VerifyPass
+        $r.Sent | Should Not Match 'one\.png'
+        $r.Prompt | Should Match 'Screenshots: none changed since the full audit \(1 unchanged\)\.'
+        $r.Record.screenshots | Should Be 0
+    }
+    It 'sends every picture when <Why>' -TestCases @(
+        @{ Why = 'the full audit has no picture manifest'; After = { param($f) Remove-Item -LiteralPath ($f.Record.report -replace '\.md$', '.screenshots.sha256') }; Choice = 'all: the full audit has no picture manifest' }
+        @{ Why = 'its manifest cannot be read'; After = { param($f) Set-Content -LiteralPath ($f.Record.report -replace '\.md$', '.screenshots.sha256') -Value 'one.png' }; Choice = "all: the full audit's picture manifest cannot be read" }
+        @{ Why = 'the design spec changed'; After = { param($f) Add-RunFile 'DESIGN_SYSTEM.md' "# Design`n" }; Choice = 'all: the design spec or the shared design code changed' }
+        @{ Why = 'the shared design code changed'; After = { param($f) Add-RunFile 'lib/sgc-shared/src/Sgc.Shell/Design/Colours.xaml' "<x/>`n" }; Choice = 'all: the design spec or the shared design code changed' }
+    ) {
+        param($Why, $After, $Choice)
+        $full = New-VerifyRepo
+        & $After $full
+        Add-RunFile 'src/Main.cs' "modal`n"
+        $r = Invoke-Runner @('-Release', '-Verify') $VerifyPass
+        $r.Code | Should Be 0
+        $r.Sent | Should Match 'screenshots.one\.png'
+        $r.Prompt | Should Match 'Screenshots: 1 images in the screenshots folder of the current folder, with INDEX\.md'
+        $r.Record.screenshots | Should Be 1
+        $r.Record.screenshotsChoice | Should Be $Choice
     }
     It 'refuses, sending nothing, when <Why>' -TestCases @(
         @{ Why = 'there is no full audit'; Setup = { New-RunRepo; Add-RunFile 'src/Main.cs' "x`n" }; Says = 'No full release audit of an earlier commit' }
