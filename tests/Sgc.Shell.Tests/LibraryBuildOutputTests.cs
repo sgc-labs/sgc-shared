@@ -16,6 +16,22 @@ public sealed class LibraryBuildOutputTests
     [InlineData("Sgc.Shell")]
     public void NothingInTheSharedLibraryReferencesVelopack(string project) => BuiltOutput.AssertReferencesNoVelopack(project);   // only an app that has an installer may, and the shared code is shared with apps that have none
 
+    /// <summary>
+    /// Each shared library's file says it is SGC Labs' in every app that ships it: the product and the company are set once, in this repository's own
+    /// Directory.Build.props, which is the one the library's projects read wherever they are built, so no app has to set them.
+    /// </summary>
+    [Fact]
+    public void EachSharedLibraryNamesSgcLabsAsItsProductAndCompany()
+    {
+        foreach (System.Reflection.Assembly library in new[] { typeof(Sgc.Core.WindowPlacesFile).Assembly, typeof(Sgc.Shell.UacShield).Assembly })
+        {
+            System.Diagnostics.FileVersionInfo info = System.Diagnostics.FileVersionInfo.GetVersionInfo(library.Location);
+            Assert.Equal("SGC Labs", info.ProductName);
+            Assert.Equal("SGC Labs", info.CompanyName);
+            Assert.Equal(library.GetName().Name, info.FileDescription);   // the file description still says which library it is
+        }
+    }
+
     // Release, and Debug when GITHUB_ACTIONS is true
     [MappedBuildFact]
     public void ReleaseBuildNamesNoUserFolder() => OwnBuildOutput.AssertNamesNoUserFolder(Projects);

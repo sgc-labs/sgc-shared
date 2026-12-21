@@ -21,7 +21,7 @@
     <Deterministic>true</Deterministic>
     <InvariantGlobalization>false</InvariantGlobalization>
     <Company>SGC Labs</Company>
-    <Product>Sgc shared library</Product>
+    <Product>SGC Labs</Product>   <!-- the shared libraries' projects read this file in every app that has them (lib\sgc-shared), so each app ships them under the family's name -->
     <Copyright>Copyright (C) 2026 SGC Labs contributors</Copyright>
     <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>
     <Version>0.9.0</Version>
