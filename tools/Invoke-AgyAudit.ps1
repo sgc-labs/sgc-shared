@@ -59,10 +59,12 @@ findings section saying FIXED or NOT FIXED for each. Refused when there is no su
 or cannot be read with certainty, and when the change is past the limit of a verify (150 files or 6,000 changed lines):
 then run the full audit. The model, unless -Model names one: gemini-4-neon-high, or the full audit's own model when the
 change touches a path that sensitivePaths in docs/audit/release-gate.json names (a folder when it ends in /, otherwise a
-wildcard pattern), the security boundary. The gate takes a verify for its commit only as tools/SgcAudit.psm1
-Test-VerifyChain allows. A verify is shown only the pictures that changed since the full audit, as its picture manifest
-records them, with INDEX.md; every picture when the change touches DESIGN_SYSTEM.md or src/Sgc.Shell/Design/ (in the
-repository or in lib/sgc-shared), or when the full audit has no manifest that can be read.
+wildcard pattern), the security boundary. When the change touches such a path, a -Model other than the full audit's
+is refused unless -OwnerApprovedVerifyModel is given, a plain switch used only on the Product Owner's word. The gate
+takes a verify for its commit only as tools/SgcAudit.psm1 Test-VerifyChain allows. A verify is shown only the pictures
+that changed since the full audit, as its picture manifest records them, with INDEX.md; every picture when the change
+touches DESIGN_SYSTEM.md or src/Sgc.Shell/Design/ (in the repository or in lib/sgc-shared), or when the full audit has no
+manifest that can be read.
 
 Every finished run also writes <report>.json beside the report: the commit, whether the tree was clean, whether it was a
 release audit, the verdict (read by tools/SgcAudit.psm1, as the gate reads it), the report's SHA-256 (reportSha256),
@@ -91,7 +93,8 @@ param(
     [string]$Scratch = (Join-Path $HOME 'agy-scratch'),
     [switch]$Release,
     [switch]$Verify,
-    [switch]$OwnerApprovedExtraCycle
+    [switch]$OwnerApprovedExtraCycle,
+    [switch]$OwnerApprovedVerifyModel
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 3
@@ -236,6 +239,18 @@ if ($Verify) {
     if ($scope.Problems.Count) { throw "The change since the full audit of $baseShort cannot be shown in full ($($scope.Problems -join '; ')): run the full audit." }
     if (-not $scope.Within) { throw "The change since the full audit of $baseShort is $($scope.Files.Count) files and $($scope.Lines) changed lines, past the limit of a verify (150 files, 6,000 lines): run the full audit." }
 
+    if ($Model -and $scope.Sensitive.Count) {
+        # the security boundary is read again by the model that read it in full, unless the Product Owner says otherwise
+        $fullModel = Get-AuditModel $fullAudit
+        $where = "$(@($scope.Sensitive | Select-Object -First 3) -join ', ')$(if ($scope.Sensitive.Count -gt 3) { ', ...' })"
+        if ($Model -ne $fullModel) {
+            if (-not $OwnerApprovedVerifyModel) {
+                $shown = if ($null -eq $fullModel) { 'which cannot be told' } elseif ($fullModel) { $fullModel } else { "agy's default model at effort high" }
+                throw "The change touches the security boundary ($where), so a verify runs on the full audit's model ($shown), not $Model. Leave -Model out$(if ($fullModel) { ' or name that model' }); only with the Product Owner's word, run again with -OwnerApprovedVerifyModel."
+            }
+            $modelReason = "named with -Model, on the Product Owner's word, in place of the full audit's model on the security boundary ($where)"
+        }
+    }
     if (-not $Model) {
         if ($scope.Sensitive.Count) {
             $fullModel = Get-AuditModel $fullAudit

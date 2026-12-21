@@ -989,12 +989,47 @@ Describe 'Invoke-AgyAudit.ps1 -Verify' {
         $r.Args | Should Not Match '--model'
         $r.Record.model | Should Be 'default model, effort high'
     }
-    It 'takes the model -Model names, sensitive or not' {
+    It 'takes the model -Model names when the change does not touch the security boundary' {
+        $null = New-VerifyRepo '{ "sensitivePaths": ["tools/"] }'
+        Add-RunFile 'src/Main.cs' "modal`n"
+        $r = Invoke-Runner @('-Release', '-Verify', '-Model', 'gemini-4-carbon-medium') $VerifyPass
+        $r.Args | Should Match '--model gemini-4-carbon-medium'
+        $r.Record.modelReason | Should Be 'named with -Model'
+    }
+    It 'refuses, sending nothing, a -Model other than the full audit''s when the change touches the security boundary' {
+        $null = New-VerifyRepo '{ "sensitivePaths": ["src/"] }' @('-Release', '-Model', 'gemini-4-carbon-high')
+        Add-RunFile 'src/Main.cs' "modal`n"
+        $r = Invoke-Runner @('-Release', '-Verify', '-Model', 'gemini-4-neon-high') $VerifyPass
+        $r.Code | Should Not Be 0
+        $r.Out | Should Match 'security boundary \(src/Main\.cs\), so a verify runs on the full audit''s model \(gemini-4-carbon-high\), not gemini-4-neon-high'
+        $r.Out | Should Match '-OwnerApprovedVerifyModel'
+        $r.Sent | Should BeNullOrEmpty
+        $r.Record.mode | Should Be 'baseline'
+    }
+    It 'refuses a -Model on the security boundary when the full audit ran on agy''s default model' {
         $null = New-VerifyRepo '{ "sensitivePaths": ["src/"] }'
         Add-RunFile 'src/Main.cs' "modal`n"
         $r = Invoke-Runner @('-Release', '-Verify', '-Model', 'gemini-4-neon-high') $VerifyPass
-        $r.Args | Should Match '--model gemini-4-neon-high'
+        $r.Code | Should Not Be 0
+        $r.Out | Should Match "full audit's model \(agy's default model at effort high\)"
+        $r.Sent | Should BeNullOrEmpty
+    }
+    It 'takes the full audit''s own model named with -Model on the security boundary' {
+        $null = New-VerifyRepo '{ "sensitivePaths": ["src/"] }' @('-Release', '-Model', 'gemini-4-carbon-high')
+        Add-RunFile 'src/Main.cs' "modal`n"
+        $r = Invoke-Runner @('-Release', '-Verify', '-Model', 'gemini-4-carbon-high') $VerifyPass
+        $r.Code | Should Be 0
+        $r.Args | Should Match '--model gemini-4-carbon-high'
         $r.Record.modelReason | Should Be 'named with -Model'
+    }
+    It 'takes another -Model on the security boundary with -OwnerApprovedVerifyModel, and records why' {
+        $null = New-VerifyRepo '{ "sensitivePaths": ["src/"] }' @('-Release', '-Model', 'gemini-4-carbon-high')
+        Add-RunFile 'src/Main.cs' "modal`n"
+        $r = Invoke-Runner @('-Release', '-Verify', '-Model', 'gemini-4-neon-high', '-OwnerApprovedVerifyModel') $VerifyPass
+        $r.Code | Should Be 0
+        $r.Args | Should Match '--model gemini-4-neon-high'
+        $r.Record.model | Should Be 'gemini-4-neon-high'
+        $r.Record.modelReason | Should Match "on the Product Owner's word, in place of the full audit's model on the security boundary \(src/Main\.cs\)"
     }
     It 'reads the model of an older full audit from its report' {
         $full = New-VerifyRepo '{ "sensitivePaths": ["src/"] }' @('-Release', '-Model', 'gemini-4-carbon-high')
