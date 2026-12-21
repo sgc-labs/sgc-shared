@@ -7,6 +7,11 @@ The family's design and architecture decisions, newest first. Each says what was
 
 ## 22 Dec 2026
 
+**The library stays a git submodule until someone outside the family needs it on its own** (#168). Each app takes `sgc-shared` as a git submodule at `lib/sgc-shared`, pinned to one commit, and takes a change with a submodule bump and its full check (AGENTS.md section 3). No NuGet package of the library is published and none is planned.
+- Why: the four repositories move together, and the pinned commit is what each app's build, check and release audit name. A package would add a feed, a version to keep in step and a publish step, and give apps built from the same family nothing they lack.
+- It is published as a package only once someone outside the family needs to use it on its own, and that is a new decision.
+- This replaces Chappa'ai's entry of 2 Dec 2026 ("Shared library delivery"), which said the library is published to nuget.org from its first release.
+
 **A refusal name for Windows Firewall turned off, and a firewall button the library makes itself** (#224, sgc-labs/PuddleJumper#268). An app refused a change with a name that did not say why when Windows Firewall was turned off. `ElevatedWhy` gains `FirewallNotRunning` (`firewall-not-running`) at its end, so every earlier number and name stays as it was, and an older app, which believes only names on its own list, does not believe a result with it.
 - No name for a sharing program that needs an update first (sgc-labs/PuddleJumper#275): from 0.9.2 the setup program updates it and the app's Start sharing button puts it right (sgc-labs/PuddleJumper#278), so the app has no update button for such a sentence to send the person to. The refusal it would have named stays the app's own guard.
 - The firewall button opens `windowsdefender://network/`, Windows Security's "Firewall and network protection" page: the shortcut Microsoft Learn's "Windows Firewall tools" page gives. Learn's `ms-settings:` list has only `ms-settings:windowsdefender`, the Windows Security page in Settings, one step further away. The address is a constant in `ElevatedFix`; the record refuses a firewall button with any other address and any kind off its list, so the button's words always match what it opens.
