@@ -1,8 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 SGC Labs contributors
 # Refuses personal details in what is about to be shared. Used by the Git pre-commit hook
-# (-Staged: scans exactly what is being committed, from the index, not the working files)
-# and usable on any files (-Path).
+# (-Staged: scans exactly what is being committed, from the index, not the working files),
+# by the full check and GitHub's Build (-Tracked: every file git tracks in the repository that holds
+# -Repo, the current folder by default) and usable on any files (-Path).
+# -Tracked reads git's list NUL-separated, so a name with spaces or letters outside ASCII comes back as it
+# is (git quotes and escapes such names in its plain output, and Test-Path then never found them), and
+# it stops when a listed file is not there: a tracked file is never left out without a word. A
+# submodule pin is not a file here: its own repository checks its files.
 #
 # Checks: the maintainer's private identifiers, one regex per line, from
 # private-patterns.txt in the app's settings folder (kept outside the project on purpose); any e-mail
@@ -19,8 +24,18 @@
 # -RequirePrivate: the private list must be there, or the check fails. For a release build and any run
 # that must not go without the list; the commit hook passes it where git's setting
 # sgc.requirePrivatePatterns is set to anything but false (the maintainer's PC).
-param([switch]$Staged, [string[]]$Path = @(), [switch]$GenericOnly, [switch]$RequirePrivate)
+param([switch]$Staged, [string[]]$Path = @(), [switch]$Tracked, [string]$Repo = '', [switch]$GenericOnly, [switch]$RequirePrivate)
 $ErrorActionPreference = 'Stop'
+
+# one source of files per run: a second one given beside it would be silently ignored
+if (@(@($Staged.IsPresent, $Tracked.IsPresent, ($Path.Count -gt 0)) | Where-Object { $_ }).Count -gt 1) {
+    Write-Host 'Personal-data check: give only one of -Staged, -Tracked and -Path, so the check fails.' -ForegroundColor Red
+    exit 1
+}
+if ($Repo -and -not $Tracked) {
+    Write-Host 'Personal-data check: -Repo goes only with -Tracked, so the check fails.' -ForegroundColor Red
+    exit 1
+}
 
 # the app's settings folder; said as %APPDATA%, so no user name is printed
 $patFile = Join-Path $env:APPDATA 'Chappaai\private-patterns.txt'
@@ -66,9 +81,11 @@ $binary = '(?i)\.(ico|png)$'
 # Git's raw output as bytes: no console code page decodes it and no shell expands %VAR% in a
 # file name. A git that fails stops the check: a file that cannot be
 # read is never passed as empty.
-function Invoke-GitBytes([string[]]$GitArgs, [string]$What) {
+function Invoke-GitBytes([string[]]$GitArgs, [string]$What, [string]$In = '') {
     $psi = New-Object System.Diagnostics.ProcessStartInfo 'git'
     $psi.Arguments = ($GitArgs | ForEach-Object { '"' + $_ + '"' }) -join ' '   # Windows names hold no '"'
+    # the folder is given to the process, not on its command line, where a trailing \ would escape the closing quote
+    if ($In) { $psi.WorkingDirectory = $In }
     $psi.UseShellExecute = $false
     $psi.RedirectStandardOutput = $true
     $psi.RedirectStandardError = $true
@@ -97,6 +114,42 @@ if ($Staged) {
         # text is read as ReadAllText reads a file for -Path: UTF-8, unless a byte-order mark says UTF-16 or UTF-32 (the mark itself is dropped)
         $text = if ($n -match $binary) { Get-BinaryText $bytes } else { (New-Object IO.StreamReader((New-Object IO.MemoryStream(, $bytes)), $utf8, $true)).ReadToEnd() }
         $items += , @($n, $text)
+    }
+} elseif ($Tracked) {
+    # the whole repository, whichever of its folders -Repo names; a folder outside any repository stops the check
+    $start = if ($Repo) { $Repo } else { (Get-Location -PSProvider FileSystem).ProviderPath }
+    if (-not (Test-Path -LiteralPath $start -PathType Container)) {
+        Write-Host "Personal-data check: the folder $start was not found, so the check fails." -ForegroundColor Red
+        exit 1
+    }
+    $top = $utf8.GetString((Invoke-GitBytes @('rev-parse', '--show-toplevel') 'the repository''s top folder' $start)).Trim()
+    if (-not $top) {
+        Write-Host 'Personal-data check: git named no top folder for the repository, so the check fails.' -ForegroundColor Red
+        exit 1
+    }
+    # -s gives each entry's mode, then a TAB, then the name; -z ends each entry with NUL and never quotes the name. An unmerged file has one
+    # entry per stage, so a name is taken once.
+    $list = Invoke-GitBytes @('-c', 'core.quotepath=off', 'ls-files', '-s', '-z') 'the list of tracked files' $top
+    $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
+    $missing = New-Object 'System.Collections.Generic.List[string]'
+    foreach ($entry in @($utf8.GetString($list).Split([char]0) | Where-Object { $_ })) {
+        $tab = $entry.IndexOf("`t")
+        if ($tab -lt 0) {
+            Write-Host 'Personal-data check: git''s list of tracked files could not be read, so the check fails.' -ForegroundColor Red
+            exit 1
+        }
+        $n = $entry.Substring($tab + 1)
+        if ($entry.StartsWith('160000 ', [StringComparison]::Ordinal)) { continue }   # a submodule pin
+        if (-not $seen.Add($n)) { continue }
+        $full = Join-Path $top $n
+        if (-not (Test-Path -LiteralPath $full -PathType Leaf)) { $missing.Add($n); continue }
+        $text = if ($n -match $binary) { Get-BinaryText ([IO.File]::ReadAllBytes($full)) } else { [IO.File]::ReadAllText($full) }
+        $items += , @($n, $text)
+    }
+    if ($missing.Count) {
+        Write-Host 'Stopped: git tracks these files, but they are not in the working folder, so they could not be checked:' -ForegroundColor Red
+        $missing | ForEach-Object { Write-Host "  $_" }
+        exit 1
     }
 } else {
     foreach ($p in $Path) {

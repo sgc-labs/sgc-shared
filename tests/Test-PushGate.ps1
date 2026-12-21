@@ -963,6 +963,60 @@ namespace T {
     $r = Invoke-Pd @('-Path', $pdName, '-GenericOnly')
     Assert ($r.Code -eq 0) "-GenericOnly leaves the private list out: $($r.Out)"
 
+    # every tracked file (sgc-labs/sgc-shared#153): git quotes and escapes a name with letters outside ASCII in its plain list, so Test-Path never found
+    # such a file and it was left out of the check without a word. -Tracked reads the list NUL-separated, checks the whole repository from any of its
+    # folders, leaves a submodule pin to its own repository, and stops when a tracked file is not in the working folder.
+    Write-Host 'The personal-data check on every tracked file (-Tracked), names outside ASCII included'
+    $pt = Join-Path $tmp 'pd-tracked'
+    New-Item -ItemType Directory -Force -Path $pt | Out-Null
+    [void](Invoke-G $pt @('init', '-q', '-b', 'main'))
+    foreach ($kv in @(@('user.name', 'Test'), @('user.email', 'gate-test'), @('commit.gpgsign', 'false'), @('core.autocrlf', 'false'))) { [void](Invoke-G $pt @('config', $kv[0], $kv[1])) }
+    $accDir = 'caf' + [char]0xE9 + ' folder'                      # "cafe folder" with an accented e, and a space
+    $accName = 'notes-' + [char]0xFC + [char]0xF1 + '.txt'           # "notes-un.txt" with u-umlaut and n-tilde
+    New-Item -ItemType Directory -Force -Path (Join-Path $pt $accDir) | Out-Null
+    [IO.File]::WriteAllText((Join-Path $pt 'plain.txt'), "nothing personal here`n")
+    [IO.File]::WriteAllText((Join-Path $pt $accName), "nothing personal here either`n")
+    [IO.File]::WriteAllText((Join-Path (Join-Path $pt $accDir) 'inner.txt'), "still nothing`n")
+    [void](Invoke-G $pt @('add', '-A'))
+    # a submodule pin with no folder behind it, as an app's lib/sgc-shared is before its submodule is fetched
+    [void](Invoke-G $pt @('update-index', '--add', '--cacheinfo', '160000,3d6ead9b252b109c7c5fe51230f8d663f55616ef,lib/pin'))
+    [void](Invoke-G $pt @('commit', '-q', '-m', 'files with names outside ASCII'))
+    $plainList = @(& git -C $pt ls-files | ForEach-Object { [string]$_ } | Where-Object { Test-Path -LiteralPath (Join-Path $pt $_) -PathType Leaf -ErrorAction SilentlyContinue })
+    Assert ($plainList.Count -eq 1 -and $plainList[0] -eq 'plain.txt') "git's plain list, as the check read it before, loses both files with names outside ASCII (it found: $($plainList -join ', '))"
+    $r = Invoke-Pd @('-Tracked', '-GenericOnly', '-Repo', $pt)
+    Assert ($r.Code -eq 0 -and $r.Out -match '3 file\(s\) clean\.') "-Tracked reads all three tracked files and leaves the submodule pin to its own repository: $($r.Out)"
+    [IO.File]::WriteAllText((Join-Path $pt $accName), "first line`nan address $found here`n")
+    [void](Invoke-G $pt @('commit', '-q', '-a', '-m', 'a hit in the file with the accented name'))
+    $r = Invoke-Pd @('-Tracked', '-GenericOnly', '-Repo', $pt)
+    Assert ($r.Code -eq 1 -and $r.Out -match 'notes-.{1,8}\.txt:2: public IPv4' -and -not $r.Out.Contains($found)) "a hit in a file whose name is outside ASCII stops it, named by file, line and rule, without the match: $($r.Out)"
+    Push-Location -LiteralPath (Join-Path $pt $accDir)
+    try { $r = Invoke-Pd @('-Tracked', '-GenericOnly') } finally { Pop-Location }
+    Assert ($r.Code -eq 1 -and $r.Out -match 'notes-.{1,8}\.txt:2: public IPv4') "started in a folder of the repository with no -Repo, it still checks the whole repository: $($r.Out)"
+    [IO.File]::WriteAllText((Join-Path $pt $accName), "nothing personal here either`n")
+    [void](Invoke-G $pt @('commit', '-q', '-a', '-m', 'clean again'))
+    Remove-Item -LiteralPath (Join-Path (Join-Path $pt $accDir) 'inner.txt') -Force
+    $r = Invoke-Pd @('-Tracked', '-GenericOnly', '-Repo', $pt)
+    Assert ($r.Code -eq 1 -and $r.Out -match 'not in the working folder' -and $r.Out -match 'inner\.txt') "a tracked file missing from the working folder stops it, and is named: $($r.Out)"
+    [void](Invoke-G $pt @('checkout', '--', '.'))
+    $r = Invoke-Pd @('-Tracked', '-GenericOnly', '-Repo', $pt)
+    Assert ($r.Code -eq 0) "and with the file back it passes again: $($r.Out)"
+    $r = Invoke-Pd @('-Tracked', '-GenericOnly', '-Repo', $pt, '-Path', $pdClean)
+    Assert ($r.Code -eq 1 -and $r.Out -match 'only one of -Staged, -Tracked and -Path') "-Tracked with -Path is refused, so neither list is silently dropped: $($r.Out)"
+    Push-Location -LiteralPath $pt
+    try { $r = Invoke-Pd @('-Tracked', '-Staged', '-GenericOnly') } finally { Pop-Location }
+    Assert ($r.Code -eq 1 -and $r.Out -match 'only one of') "-Tracked with -Staged is refused: $($r.Out)"
+    $r = Invoke-Pd @('-Path', $pdClean, '-Repo', $pt, '-GenericOnly')
+    Assert ($r.Code -eq 1 -and $r.Out -match '-Repo goes only with -Tracked') "-Repo without -Tracked is refused: $($r.Out)"
+    $r = Invoke-Pd @('-Tracked', '-GenericOnly', '-Repo', $pdHome)
+    Assert ($r.Code -eq 1 -and $r.Out -match 'could not read') "a folder outside any repository stops it: $($r.Out)"
+    $r = Invoke-Pd @('-Tracked', '-GenericOnly', '-Repo', (Join-Path $tmp 'no-such-folder'))
+    Assert ($r.Code -eq 1 -and $r.Out -match 'was not found') "a folder that is not there stops it: $($r.Out)"
+    $buildYml = Join-Path $root '.github\workflows\build.yml'
+    if (Test-Path -LiteralPath $buildYml) {
+        $yml = [IO.File]::ReadAllText($buildYml)
+        Assert ($yml -match 'Test-PersonalData\.ps1 -GenericOnly -Tracked' -and $yml -notmatch 'git ls-files \|') 'GitHub''s Build lists the tracked files with -Tracked, not with git''s plain list'
+    }
+
     Write-Host ''
     Write-Host 'Open issues put on the roadmap board after a push (tools\Add-IssuesToBoard.ps1), with a stand-in gh'
     $boardScript = @((Join-Path $root 'tools\Add-IssuesToBoard.ps1'), (Join-Path $root 'lib\sgc-shared\tools\Add-IssuesToBoard.ps1')) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1

@@ -79,8 +79,7 @@ jobs:
         if: ${{ !cancelled() }}
         shell: powershell
         run: |
-          $files = @(git ls-files | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf })
-          & .\tools\Test-PersonalData.ps1 -GenericOnly -Path $files
+          & .\tools\Test-PersonalData.ps1 -GenericOnly -Tracked
           exit $LASTEXITCODE
 
       - name: Keep the test results
