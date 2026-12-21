@@ -428,6 +428,35 @@ try {
         [IO.File]::WriteAllText((Join-Path $quiet 'tests\Test-PushGate.ps1'), "Write-Host '3 passed, 0 failed'`r`nexit 0`r`n")
         $n = Invoke-CheckUnit 'pushgate' (Join-Path $quiet 'unit2') $quiet '' '' $false $false
         Assert ($n -eq 0) 'and one that printed its count and exited 0 passes'
+        # a count of none passed is no pass
+        [IO.File]::WriteAllText((Join-Path $quiet 'tests\Test-PushGate.ps1'), "Write-Host '0 passed, 0 failed'`r`nexit 0`r`n")
+        $n = Invoke-CheckUnit 'pushgate' (Join-Path $quiet 'unit3') $quiet '' '' $false $false
+        Assert ($n -eq 1) 'a test script that ran no test is a FAIL, though it printed a count and exited 0'
+    }
+
+    # sgc-shared#190: dotnet test's own exit code and its words for an aborted run count, not only the summary line: a stand-in for dotnet (a script that prints
+    # what dotnet test prints) runs one test project of a stand-in solution
+    Write-Host 'dotnet test''s exit code and an aborted run are FAILs (sgc-shared#190)'
+    & {
+        . (Join-Path $PSScriptRoot 'Sgc-CheckSteps.ps1')
+        $d = Join-Path $tmp 'dotnet-exit'
+        New-Item -ItemType Directory -Force -Path (Join-Path $d 'T') | Out-Null
+        [IO.File]::WriteAllText((Join-Path $d 'T\T.csproj'), "<Project Sdk=`"Microsoft.NET.Sdk`"><ItemGroup><PackageReference Include=`"Microsoft.NET.Test.Sdk`" Version=`"1.0.0`" /></ItemGroup></Project>`r`n")
+        $sln = Join-Path $d 'S.sln'
+        [IO.File]::WriteAllText($sln, "Project(`"{9A19103F-16F7-4668-BE54-9A1E7A4F7556}`") = `"T`", `"T\T.csproj`", `"{11111111-1111-1111-1111-111111111111}`"`r`nEndProject`r`n")
+        $passed = "Write-Output '  Passed!  - Failed:     0, Passed:     1, Skipped:     0, Total:     1, Duration: 5 ms - T.dll (net11.0)'"
+        $cases = @(
+            @{ Name = 'exit1'; Body = "$passed`r`nexit 1`r`n"; Fails = 1; Says = 'dotnet test exited 1, though it said no test failed'; What = 'a run that said it passed and exited 1 is a FAIL that says so' },
+            @{ Name = 'aborted'; Body = "Write-Output 'The active test run was aborted. Reason: Test host process crashed'`r`nexit 0`r`n"; Fails = 2; Says = 'a test run was aborted'; What = 'a run aborted in dotnet''s newer words is a FAIL, though it exited 0' },
+            @{ Name = 'clean'; Body = "$passed`r`nexit 0`r`n"; Fails = 0; Says = ''; What = 'a run that passed and exited 0 passes' })
+        foreach ($c in $cases) {
+            $fake = Join-Path $d "dotnet-$($c.Name).ps1"
+            [IO.File]::WriteAllText($fake, $c.Body)
+            $unit = Join-Path $d "unit-$($c.Name)"
+            $n = Invoke-CheckUnit 'test:T' $unit $d $fake $sln $false $false
+            $said = @(Get-Content -LiteralPath (Join-Path $unit 'result.txt') | Where-Object { $_ -match '^FAIL  ' })
+            Assert ($n -eq $c.Fails -and $said.Count -eq $c.Fails -and (-not $c.Says -or @($said | Where-Object { $_.Contains($c.Says) }).Count -eq 1)) "$($c.What) ($($said -join ' | '))"
+        }
     }
 
     # sgc-shared#190: the test projects the check runs. A project file names one in either quote and any case; one that names a test framework but cannot be
@@ -542,6 +571,56 @@ namespace T {
     $diff = if ($said['side by side'].Count -and $said['one at a time'].Count) { @(Compare-Object $said['side by side'] $said['one at a time'] -SyncWindow 0) } else { @() }
     Assert ($said['side by side'].Count -gt 0 -and $said['one at a time'].Count -gt 0 -and -not $diff.Count) ('side by side and one at a time print the same lines in the same order' + $(if ($diff.Count) { ': ' + ((@($diff | Select-Object -First 3) | ForEach-Object { $_.SideIndicator + ' ' + $_.InputObject }) -join ' | ') }))
     if (Test-Path -LiteralPath $probe) { Remove-Item -LiteralPath $probe -Recurse -Force }
+
+    # sgc-shared#192: tests\fast.ps1 on the stand-in. The plain run runs the tests with no Tier mark, counts the ones it left to the full check, and writes no
+    # stamp; a full check of this worktree that holds the lock (its holder file names this worktree and a running PowerShell) stops it, a holder file whose
+    # process number is now another program's does not; -Test runs one class whatever its marks; a class no project has, -Project with no -Test and a build that
+    # fails are FAILs, and a run with a FAIL gives no count of what it left
+    Write-Host 'tests\fast.ps1 on the stand-in (sgc-shared#192)'
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'fast.ps1') -Destination (Join-Path $stand 'tests\fast.ps1')
+    $tiersTest = @'
+namespace T {
+    public class OneTest { [Fact] public void Passes() => Assert.True(true); }
+    [Trait("Tier", "Window")]
+    public class Shown { [Fact] public void Opens() => Assert.True(true); }
+    public class Slowly { [Fact, Trait("Tier", "Slow")] public void Waits() => Assert.True(true); }
+}
+'@
+    [IO.File]::WriteAllText((Join-Path $stand 'T\OneTest.cs'), ($tiersTest -replace "`r", ''))
+    Remove-Item -LiteralPath (Join-Path $stand 'tests\check-parts.json') -Force
+    [void](Invoke-G $stand @('add', '-A')); [void](Invoke-G $stand @('commit', '-q', '-m', 'tests with tier marks'))
+    $standHead5 = @(Invoke-G $stand @('rev-parse', 'HEAD'))[0].Trim()
+    $runFast = {
+        param([string[]]$How = @())
+        $o = @(& (Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe') -NoProfile -ExecutionPolicy Bypass -File (Join-Path $stand 'tests\fast.ps1') -Visible @How 2>&1 | ForEach-Object { [string]$_ })
+        [pscustomobject]@{ Code = $LASTEXITCODE; Out = $o; Done = [string](@($o | Where-Object { $_ -match '^DONE  ' }) + @('') | Select-Object -First 1) }
+    }
+    $holderFile = Join-Path $stand '.git\sgc-check\lock-holder.txt'
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $holderFile) | Out-Null
+    try {
+        [IO.File]::WriteAllText($holderFile, "$stand`npid 4`nsince $((Get-Date).ToString('s'))`n")   # 4 is Windows' own System process, never a PowerShell
+        $r = & $runFast
+        Assert ($r.Code -eq 0 -and -not @($r.Out | Where-Object { $_ -match '^FAIL' }).Count -and $r.Done -match '^DONE  pass \| 1 tests \| 0 failed \| 2 test methods left to the full check \|') "the plain run passes, runs the one test with no mark and counts the two it left (it exited $($r.Code): $($r.Done))"
+        Assert (-not (Test-Path -LiteralPath (Join-Path $stand ('.git\sgc-check\passed\' + $standHead5)))) 'and writes no stamp for that commit'
+        if ($r.Code -ne 0) { $r.Out | Select-Object -First 30 | ForEach-Object { Write-Host "      $_" } }
+        [IO.File]::WriteAllText($holderFile, "$stand`npid $PID`nsince $((Get-Date).ToString('s'))`n")   # this test's own Windows PowerShell
+        $r = & $runFast
+        Assert ($r.Code -eq 1 -and @($r.Out | Where-Object { $_ -match '^FAIL  a full check is running in this worktree' }).Count -eq 1) "a full check of this worktree that holds the lock stops it (it exited $($r.Code))"
+    }
+    finally { Remove-Item -LiteralPath $holderFile -Force -ErrorAction SilentlyContinue }
+    $r = & $runFast @('-Test', 'Shown')
+    Assert ($r.Code -eq 0 -and @($r.Out | Where-Object { $_ -match '^PASS  Passed! - Failed: 0, Passed: 1, Skipped: 0, Total: 1,' }).Count -eq 1 -and $r.Done -match '^DONE  pass \| 1 tests \| 0 failed \|') "-Test runs the class it names, though it is marked Tier=Window (it exited $($r.Code): $($r.Done))"
+    if ($r.Code -ne 0) { $r.Out | Select-Object -First 30 | ForEach-Object { Write-Host "      $_" } }
+    $r = & $runFast @('-Test', 'Nope')
+    Assert ($r.Code -eq 1 -and @($r.Out | Where-Object { $_ -match '^FAIL  no test project has a class named Nope' }).Count -eq 1) "-Test with a class no project has is a FAIL (it exited $($r.Code))"
+    $r = & $runFast @('-Project', 'T')
+    Assert ($r.Code -eq 1 -and @($r.Out | Where-Object { $_ -match '^FAIL  -Project says which test project' }).Count -eq 1) "-Project with no -Test is a FAIL, not a quiet plain run (it exited $($r.Code))"
+    [IO.File]::WriteAllText((Join-Path $stand 'T\Broken.cs'), "public class Broken { int x = ; }`n")
+    try {
+        $r = & $runFast
+        Assert ($r.Code -eq 1 -and @($r.Out | Where-Object { $_ -match '^FAIL  Release build with warnings as errors: .*error CS' }).Count -eq 1 -and $r.Done -match '^DONE  fail \|' -and $r.Done -notmatch 'left to the full check') "a build that fails is a FAIL, and the run gives no count of what it left (it exited $($r.Code): $($r.Done))"
+    }
+    finally { Remove-Item -LiteralPath (Join-Path $stand 'T\Broken.cs') -Force -ErrorAction SilentlyContinue }
 
 
     $t0 = Get-TreeState $work

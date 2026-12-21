@@ -2,15 +2,16 @@
 # Copyright (C) 2026 SGC Labs contributors
 # fast.ps1 - a quick answer while working, for Windows PowerShell 5.1. It never stands in for tests\check.ps1 and writes no pass stamp.
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tests\fast.ps1 [-Test <Class>] [-Project <test project>] [-Visible]
-# With -Test: builds only the test project that holds the class (Release, warnings as errors), then runs that class's tests. -Project says which project when
-#   two have a class of that name.
+# With -Test: the Release build with warnings as errors (incremental: what changed is built again, the companion programs the tests start included), then that
+#   class's tests, all of them, whatever their marks. -Project says which test project when two have a class of that name, and is refused without -Test.
 # With no -Test: the checks before the build that tests\check.ps1 makes (the shared files are the library's copies; the personal-data check's generic rules),
 #   the Release build with warnings as errors, then every plain test: each test project's tests not marked [Trait("Tier", "Window")] or [Trait("Tier", "Slow")],
-#   the projects side by side. The last line says how many test methods it left to the full check.
+#   the projects side by side. The last line says how many test methods it left to the full check, when every step passed (a failed one leaves it uncounted).
 # Each step runs on a desktop of its own (tests\Run-Hidden.ps1), as the steps of tests\check.ps1 do (tests\Sgc-CheckSteps.ps1); -Visible runs them in view, one at a
 # time. Prints a PASS or FAIL line for each, the path of a failing step's whole output, and a last DONE line with the folder of this run's logs
 # (<git common dir>\sgc-check\logs\fast-*, the newest five kept). It does not start while the full check that holds this PC's check lock is running in this
-# worktree (it would build under it); a full check in another worktree, or one started by hand without the lock, it cannot see.
+# worktree (it would build under it): the holder file names this worktree and a PowerShell with its process number still runs. A full check in another
+# worktree, or one started by hand without the lock, it cannot see.
 # Exits with the number of FAIL lines.
 param(
 [string]$Test,
@@ -21,6 +22,7 @@ $ErrorActionPreference = 'Continue'
 $repo = Split-Path -Parent $PSScriptRoot
 $fail = 0
 function Say([bool]$ok, [string]$text) { if (-not $ok) { $script:fail++ }; ('{0}  {1}' -f $(if ($ok) { 'PASS' } else { 'FAIL' }), $text) }
+if ($Project -and -not $Test) { Write-Host 'FAIL  -Project says which test project holds the class -Test names: give -Test too'; exit 1 }
 Set-Location -LiteralPath $repo
 [Environment]::CurrentDirectory = $repo
 . (Join-Path $PSScriptRoot 'Sgc-CheckGate.ps1')
@@ -33,7 +35,9 @@ $holder = if ($common) { Join-Path $common 'sgc-check\lock-holder.txt' } else { 
 if ($holder -and (Test-Path -LiteralPath $holder)) {
     $h = @(Get-Content -LiteralPath $holder -ErrorAction SilentlyContinue)
     $holderPid = if (($h -join "`n") -match '(?m)^pid (\d+)') { [int]$Matches[1] } else { 0 }
-    if ($h.Count -and ([string]$h[0]).Trim().TrimEnd('\') -eq $repo.TrimEnd('\') -and $holderPid -and (Get-Process -Id $holderPid -ErrorAction SilentlyContinue)) {
+    # the process number must still be a PowerShell's: a number Windows has given to another program since does not hold the lock
+    $holderProcess = if ($holderPid) { Get-Process -Id $holderPid -ErrorAction SilentlyContinue }
+    if ($h.Count -and ([string]$h[0]).Trim().TrimEnd('\') -eq $repo.TrimEnd('\') -and $holderProcess -and $holderProcess.ProcessName -in 'powershell', 'pwsh') {
         Write-Host 'FAIL  a full check is running in this worktree (tests\check.ps1): run this when it has ended'
         exit 1
     }
@@ -48,14 +52,18 @@ $checkScript = Join-Path $PSScriptRoot 'check.ps1'
 $projects = @(Get-TestProjects $repo $sln[0].FullName)
 $units = New-Object System.Collections.ArrayList
 function New-Step([string]$name) { $u = New-CheckUnit $name $script:logDir; [void]$script:units.Add($u); $u }
-function Get-StepLog($u) { @((Join-Path $u.Dir 'output.log'), (Join-Path $u.Dir 'console.log')) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1 }
-$testsRun = 0; $testsFailed = 0
-function Format-Step($u) {
-    $r = Read-CheckUnit $u
-    $script:fail += $r.Fails; $script:testsRun += $r.Total; $script:testsFailed += $r.Failed
-    $r.Lines | Select-Object -First 40
-    if ($r.Fails) { '      full output: ' + $(if (Get-StepLog $u) { Get-StepLog $u } else { $u.Dir }) }
+$testsRun = 0; $testsFailed = 0; $detailBudget = @{ Left = 100 }
+# each unit's result is read once, and counted once
+$results = @{}
+function Get-StepResult($u) {
+    if (-not $script:results.ContainsKey($u.Name)) {
+        $r = Read-CheckUnit $u
+        $script:results[$u.Name] = $r
+        $script:fail += $r.Fails; $script:testsRun += $r.Total; $script:testsFailed += $r.Failed
+    }
+    $script:results[$u.Name]
 }
+function Format-Step($u) { Format-CheckUnitLines (Get-StepResult $u) $u $script:detailBudget }
 function Format-Build([bool]$ok, [string[]]$lines, [string]$what, [string]$log) {
     [IO.File]::WriteAllLines($log, $lines)
     Say $ok ("$what with warnings as errors: " + $(if ($ok) { 'made' } else { (@($lines | Where-Object { $_ -match ' (error|warning) [A-Z]+\d+' } | Select-Object -First 1) + @('it failed') | Select-Object -First 1).Trim() + '; the tests were not run' }))
@@ -74,9 +82,11 @@ if ($Test) {
     elseif ($holders.Count -gt 1) { Say $false ("more than one test project has a class named $Test (" + (($holders | ForEach-Object { $_.Name }) -join ', ') + '): say which with -Project') }
     else {
         $p = $holders[0]
-        $build = @(& $dotnet build $p.Path -c Release -warnaserror --nologo -v:minimal 2>&1 | ForEach-Object { [string]$_ })
+        # the whole solution, as the full check builds it: a test may start a program another project makes (a .NET Framework build, a helper), which a build of
+        # the test project alone would leave as it was
+        $build = @(& $dotnet build $sln[0].FullName -c Release -warnaserror --nologo -v:minimal 2>&1 | ForEach-Object { [string]$_ })
         $built = ($LASTEXITCODE -eq 0)
-        Format-Build $built $build "Release build of $($p.Name)" (Join-Path $logDir 'release-build.log')
+        Format-Build $built $build 'Release build' (Join-Path $logDir 'release-build.log')
         if ($built) {
             $u = New-Step "class:$($p.Name):$Test"
             Invoke-CheckLanes @(, $units) $repo $checkScript (-not $Visible) @()
@@ -110,15 +120,19 @@ else {
         if ($Visible) { Invoke-CheckLanes @(, $units) $repo $checkScript $false @() } else { Invoke-CheckLanes @($lanes) $repo $checkScript $true @() }
     }
     foreach ($u in @($units | Where-Object { $_.Name -eq 'pd' })) { Format-Step $u }
-    $methodsLeft = 0
+    # the count of the test methods left to the full check: all a project's tests (its listing) less the ones its plain run ran (its results file). Given only
+    # when the build and every plain run and listing passed: a run that failed may have left a results file short, and a count from it would be wrong
+    $left = 0; $counted = $built
     foreach ($pair in $pairs) {
         Format-Step $pair.Fast
-        foreach ($l in (Format-Step $pair.Listing)) { $l }
+        Format-Step $pair.Listing
+        if ((Get-StepResult $pair.Fast).Fails -or (Get-StepResult $pair.Listing).Fails) { $counted = $false; continue }
         $all = @(Get-ListedMethods (Join-Path $pair.Listing.Dir 'listing.txt'))
         $trx = Join-Path $pair.Fast.Dir 'results.trx'
         $ran = @(if (Test-Path -LiteralPath $trx) { Get-TrxMethods $trx })
-        $methodsLeft += @($all | Where-Object { $ran -notcontains $_ }).Count
+        $left += @($all | Where-Object { $ran -notcontains $_ }).Count
     }
+    if ($counted) { $methodsLeft = $left }
 }
 $total = Format-Seconds ((Get-Date) - $startedAt).TotalSeconds
 # the last line: never PASS or FAIL, so it is not counted as one of them

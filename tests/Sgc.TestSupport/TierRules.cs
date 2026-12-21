@@ -26,8 +26,9 @@ public static partial class TierRules
     [GeneratedRegex(@"\[\w*(Fact|Theory)\b", RegexOptions.CultureInvariant)]
     private static partial Regex HoldsTests();
 
-    // the mark as an attribute on a line of its own, so a mark in a comment or a string does not count
-    [GeneratedRegex(@"^\s*\[Trait\(""Tier"", ""Window""\)\]", RegexOptions.CultureInvariant | RegexOptions.Multiline)]
+    // the mark in an attribute list that starts a line, alone or beside other attributes ([Trait("Tier", "Window"), Collection("x")]), so a mark in a comment
+    // or a string does not count
+    [GeneratedRegex(@"^\s*\[[^\]\r\n]*\bTrait\(""Tier"", ""Window""\)", RegexOptions.CultureInvariant | RegexOptions.Multiline)]
     private static partial Regex Marked();
 
     /// <summary>
@@ -38,8 +39,19 @@ public static partial class TierRules
     {
         string root = Repo.File(projectFolder);
         Assert.True(Directory.Exists(root), $"no folder {projectFolder} in {Repo.Root}");
+        List<string> unmarked = FindUnmarked(root, out int testFiles);
+        Assert.True(testFiles > 0, $"no test file was found in {projectFolder}: the check is looking in the wrong place");
+        Assert.True(unmarked.Count == 0, "these test files open windows and have no " + WindowMark + " on their class (tests\\fast.ps1 would run them): " + string.Join(", ", unmarked));
+    }
+
+    /// <summary>
+    /// The test files under <paramref name="root"/> that open windows and carry no <see cref="WindowMark"/>, by their path in it; the files under bin and obj,
+    /// and the files that hold no test (helpers), are left out. <paramref name="testFiles"/> is how many test files it looked at.
+    /// </summary>
+    public static List<string> FindUnmarked(string root, out int testFiles)
+    {
         List<string> unmarked = [];
-        int testFiles = 0;
+        testFiles = 0;
         foreach (string file in Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories))
         {
             string inProject = Path.GetRelativePath(root, file);
@@ -49,7 +61,7 @@ public static partial class TierRules
             testFiles++;
             if (OpensWindows().IsMatch(text) && !Marked().IsMatch(text)) { unmarked.Add(inProject); }
         }
-        Assert.True(testFiles > 0, $"no test file was found in {projectFolder}: the check is looking in the wrong place");
-        Assert.True(unmarked.Count == 0, "these test files open windows and have no " + WindowMark + " on their class (tests\\fast.ps1 would run them): " + string.Join(", ", unmarked));
+        unmarked.Sort(StringComparer.Ordinal);
+        return unmarked;
     }
 }

@@ -113,7 +113,7 @@ function Push-Main {
 # take the keyboard, and the steps after the build run side by side, each on a desktop of its own (-Inner). -Visible runs it in view, one step at a time.
 if (-not $Visible) {
     $powershell = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'
-    & $powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Run-Hidden.ps1') $powershell -NoProfile -ExecutionPolicy Bypass -File $PSCommandPath -Visible -Inner @($PSBoundParameters.Keys | Where-Object { $PSBoundParameters[$_] -and $_ -ne 'Push' } | ForEach-Object { "-$_" })
+    & $powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Run-Hidden.ps1') $powershell -NoProfile -ExecutionPolicy Bypass -File $PSCommandPath -Visible -Inner @($PSBoundParameters.Keys | Where-Object { $PSBoundParameters[$_] -and $_ -notin 'Push', 'Inner', 'Step', 'StepDir' } | ForEach-Object { "-$_" })
     $fail = $LASTEXITCODE
     if ($Push) { Set-Location -LiteralPath $repo; if ($fail) { Say $false 'not pushed: something above failed' } else { Push-Main } }   # in view: git may ask to sign in
     exit $fail
@@ -280,7 +280,7 @@ if ($units.Count) {
 $times.Add("$($units.Count) steps $stepsWord $(Format-Seconds $clock.Elapsed.TotalSeconds): " + ((@($units | Sort-Object { $_.Seconds } -Descending) | ForEach-Object { "$($_.Name) $(Format-Seconds $_.Seconds)" }) -join ', ')); $clock.Restart()
 
 # what the steps said, in the order of the slots: at most 30 lines of detail a step and 100 in all, then where the whole output is
-$testsRun = 0; $testsFailed = 0; $detailShown = 0
+$testsRun = 0; $testsFailed = 0; $detailBudget = @{ Left = 100 }
 $dotnetCounts = New-Object System.Collections.Generic.List[string]
 $otherCounts = New-Object System.Collections.Generic.List[string]
 $results = @{}
@@ -294,17 +294,7 @@ function Get-StepResult($u) {
     }
     $script:results[$u.Name]
 }
-function Get-StepLog($u) { @((Join-Path $u.Dir 'output.log'), (Join-Path $u.Dir 'console.log')) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1 }
-function Format-Step($u) {
-    $r = Get-StepResult $u
-    $shown = 0; $cut = 0
-    foreach ($l in $r.Lines) {
-        if ($l -notmatch '^\s') { $l; continue }
-        if ($shown -lt 30 -and $script:detailShown -lt 100) { $l; $shown++; $script:detailShown++ } else { $cut++ }
-    }
-    if ($cut) { "      ... and $cut more line(s) in the full output" }
-    if ($r.Fails) { '      full output: ' + $(if (Get-StepLog $u) { Get-StepLog $u } else { $u.Dir }) }
-}
+function Format-Step($u) { Format-CheckUnitLines (Get-StepResult $u) $u $script:detailBudget }
 function Format-PartsGuard($g) {
     $l = Get-StepResult $g.Listing
     foreach ($line in (Format-Step $g.Listing)) { $line }
@@ -324,9 +314,9 @@ foreach ($c in $otherCounts) { $counts += "`n$c" }
 # -FullLog: every step's whole output, each line indented so that none of it reads as a PASS, FAIL or SKIP line of the check
 if ($FullLog) {
     foreach ($u in $units) {
-        $log = Get-StepLog $u
+        $log = Get-CheckUnitLog $u
         "----- $($u.Name): $log"
-        if ($log) { Get-Content -LiteralPath $log | ForEach-Object { '    ' + $_ } }
+        if (Test-Path -LiteralPath $log -PathType Leaf) { Get-Content -LiteralPath $log | ForEach-Object { '    ' + $_ } }
     }
 }
 
