@@ -5,6 +5,14 @@
 
 The family's design and architecture decisions, newest first. Each says what was decided and why. A decision here is changed only by a newer one below the date it replaces.
 
+## 22 Dec 2026
+
+**Two new refusal names, and a firewall button the library makes itself** (#224, sgc-labs/PuddleJumper#268, #275). An app refused a change in two cases with a name that did not say why: Windows Firewall not running, and a sharing program that this version does not know can take the change. `ElevatedWhy` gains `ProgramNeedsUpdate` (`program-needs-update`) and `FirewallNotRunning` (`firewall-not-running`) at its end, so every earlier number and name stays as it was, and an older app, which believes only names on its own list, does not believe a result with either.
+- `program-needs-update`, not "too old": the helper knows only that the program is not one this version knows can take the change, which is also true of a program that could not be read. The library's sentence names no app's program; an app shows its own words for the name where it has its own button.
+- The firewall button opens `windowsdefender://network/`, Windows Security's "Firewall and network protection" page: the shortcut Microsoft Learn's "Windows Firewall tools" page gives. Learn's `ms-settings:` list has only `ms-settings:windowsdefender`, the Windows Security page in Settings, one step further away. The address is a constant in `ElevatedFix`; the record refuses a firewall button with any other address and any kind off its list, so the button's words always match what it opens.
+- A fix kind never crosses the helper's pipe. The launcher attaches the library's own `ElevatedFix.FirewallSettings` to a `FirewallNotRunning` refusal only when the app passes `offerFirewallSettings: true`: an app whose button handler predates the kind gets no button it cannot open. The button opens as the person signed in, never with administrator rights (`ElevatedFix.OpenAsThePerson`, `UnelevatedShell`).
+- Considered and not taken: a target passed in by the app, as `installAgain` is (one more place for the address to be wrong); sending the fix over the pipe (the helper would choose what the app opens).
+
 ## 21 Dec 2026
 
 **A fix is confirmed by a verify audit, not a second full audit** (#207). A full release audit reads the whole repository and the family beside it; most of a re-audit's allowance went on reading again what had not changed. `tools/Invoke-AgyAudit.ps1 -Release -Verify` sends the change since the newest full release audit of an earlier commit made since the last release tag (this checkout's reports and, from a worktree, the main checkout's, as the gate reads them), the files it touches, that audit's `BLOCKER` and `MAJOR` findings not signed off, and the pictures that changed since it. The auditor names each earlier finding `FIXED` or `NOT FIXED` and reports new problems in the change like any finding.

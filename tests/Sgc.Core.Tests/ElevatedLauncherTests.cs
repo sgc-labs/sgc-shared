@@ -191,13 +191,67 @@ public sealed class ElevatedLauncherTests
         Assert.Null(none.Fix);
     }
 
+    private static Task<ElevatedOutcome> RefusedFor(ElevatedWhy why, ElevatedFix? installAgain = null, bool offerFirewallSettings = false) =>
+        ElevatedLauncher.RunAsync("helper.exe", "fake-op", NoArgs, new InProcessStarter(new Dictionary<string, IElevatedOperation> { ["fake-op"] = new Refuses(why) }), _ => { }, CancellationToken.None,
+            checkFolder: _ => null, canApproveItself: () => true, administratorProtection: () => false, peers: HelperPeers, installAgain: installAgain, offerFirewallSettings: offerFirewallSettings);
+
+    [Fact]
+    public async Task TheFirewallRefusalComesWithTheLibrarysOwnFirewallButtonWhenTheAppAsksForIt()
+    {
+        ElevatedFix download = new(ElevatedFixKind.GetInstaller, "https://example.test/releases");
+        ElevatedOutcome o = await RefusedFor(ElevatedWhy.FirewallNotRunning, installAgain: download, offerFirewallSettings: true);
+        Assert.Equal((false, ElevatedWhy.FirewallNotRunning, ElevatedReasons.Say(ElevatedWhy.FirewallNotRunning)), (o.Result.Done, o.Result.Why, o.Result.Reason));
+        Assert.Same(ElevatedFix.FirewallSettings, o.Fix);   // never the download page, though the app gave one
+        Assert.Equal(ElevatedFix.FirewallSettingsAddress, o.Fix!.Target);
+        Assert.Contains(o.Fix.ButtonText, o.Result.Reason, StringComparison.OrdinalIgnoreCase);   // the sentence names the button it comes with
+        // an app that does not ask (its button handler may not know the kind) gets the refusal with no button
+        ElevatedOutcome unasked = await RefusedFor(ElevatedWhy.FirewallNotRunning, installAgain: download);
+        Assert.Equal(ElevatedWhy.FirewallNotRunning, unasked.Result.Why);
+        Assert.Null(unasked.Fix);
+    }
+
+    [Fact]
+    public async Task NoOtherRefusalFailureOrRunGetsTheFirewallButton()
+    {
+        ElevatedFix download = new(ElevatedFixKind.GetInstaller, "https://example.test/releases");
+        foreach (ElevatedWhy why in ElevatedReasons.All.Where(w => !ElevatedReasons.FixedByTurningOnFirewall(w)))
+        {
+            ElevatedOutcome refused = await RefusedFor(why, installAgain: download, offerFirewallSettings: true);
+            Assert.Equal(why, refused.Result.Why);
+            Assert.Equal(ElevatedReasons.FixedByInstallingAgain(why) ? download : null, refused.Fix);   // the install refusals keep their own button
+        }
+        ElevatedOutcome failed = await ElevatedLauncher.RunAsync("helper.exe", "fake-op", NoArgs, new InProcessStarter(Ops([], fail: true)), _ => { }, CancellationToken.None, checkFolder: _ => null, canApproveItself: () => true, administratorProtection: () => false, peers: HelperPeers, offerFirewallSettings: true);
+        Assert.False(failed.Result.Done);
+        Assert.Null(failed.Fix);
+        ElevatedOutcome worked = await ElevatedLauncher.RunAsync("helper.exe", "fake-op", NoArgs, new InProcessStarter(Ops([])), _ => { }, CancellationToken.None, checkFolder: _ => null, canApproveItself: () => true, administratorProtection: () => false, peers: HelperPeers, offerFirewallSettings: true);
+        Assert.True(worked.Result.Done);
+        Assert.Null(worked.Fix);
+        // a refusal before the helper is started never gets it either
+        ElevatedOutcome standard = await ElevatedLauncher.RunAsync("helper.exe", "fake-op", NoArgs, new InProcessStarter(Ops([])), _ => { }, CancellationToken.None, checkFolder: _ => null, canApproveItself: () => false, administratorProtection: () => false, peers: HelperPeers, offerFirewallSettings: true);
+        Assert.Null(standard.Fix);
+    }
+
+    [Fact]
+    public async Task AHelperCannotTurnAnotherRefusalIntoTheFirewallButtonOrPointItElsewhere()
+    {
+        // what the helper sends beside the name is not read: the reason sentence is the app's own and the button is the library's
+        ElevatedOutcome forged = await ElevatedLauncher.RunAsync("helper.exe", "fake-op", NoArgs, new InProcessStarter(new Dictionary<string, IElevatedOperation> { ["fake-op"] = new Refuses(ElevatedWhy.Busy) }), _ => { }, CancellationToken.None,
+            checkFolder: _ => null, canApproveItself: () => true, administratorProtection: () => false, peers: HelperPeers, offerFirewallSettings: true);
+        Assert.Equal(ElevatedWhy.Busy, forged.Result.Why);
+        Assert.Null(forged.Fix);
+        ElevatedOutcome real = await RefusedFor(ElevatedWhy.FirewallNotRunning, offerFirewallSettings: true);
+        Assert.Equal((ElevatedFixKind.OpenFirewallSettings, "windowsdefender://network/"), (real.Fix!.Kind, real.Fix.Target));
+    }
+
     [Fact]
     public void EachFixSaysWhatItDoesInPlainWordsForTheButtonAndTheScreenReader()
     {
-        ElevatedFix open = new(ElevatedFixKind.OpenInstalledCopy, "x"), get = new(ElevatedFixKind.GetInstaller, "y");
+        ElevatedFix open = new(ElevatedFixKind.OpenInstalledCopy, "x"), get = new(ElevatedFixKind.GetInstaller, "y"), firewall = ElevatedFix.FirewallSettings;
         Assert.Equal("Open the installed copy", open.ButtonText);
         Assert.Equal("Open the download page", get.ButtonText);
-        foreach (ElevatedFix f in new[] { open, get })
+        Assert.Equal("Open firewall settings", firewall.ButtonText);
+        Assert.Equal(3, new[] { open.HelpText, get.HelpText, firewall.HelpText }.Distinct().Count());
+        foreach (ElevatedFix f in new[] { open, get, firewall })
         {
             foreach (string s in new[] { f.ButtonText, f.HelpText })
             {

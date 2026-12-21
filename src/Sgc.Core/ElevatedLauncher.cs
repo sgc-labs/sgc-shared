@@ -286,9 +286,10 @@ public static class ElevatedLauncher
     /// <param name="findFix">Given the refused helper's path, the button to offer with the refusal for a folder that is not protected (or null for none); by default none. Runs off the caller's thread.</param>
     /// <param name="userSid">The account the app runs as; defaults to Windows' own answer (<see cref="System.Security.Principal.WindowsIdentity.GetCurrent()"/>).</param>
     /// <param name="installAgain">The button to offer with a refusal that only installing the app again fixes (<see cref="ElevatedReasons.FixedByInstallingAgain"/>), such as the page the installer is downloaded from; by default none.</param>
+    /// <param name="offerFirewallSettings">True to offer the button that opens Windows Security's firewall page (<see cref="ElevatedFix.FirewallSettings"/>) with the refusal for Windows Firewall not running (<see cref="ElevatedReasons.FixedByTurningOnFirewall"/>), whose sentence names it; by default none. The library makes the button itself, so its address is always that page.</param>
     public static async Task<ElevatedOutcome> RunAsync(string helperExe, string operation, IReadOnlyDictionary<string, JsonElement> args,
         IHelperStarter starter, Action<ElevatedProgress> progress, CancellationToken cancel, Func<string, string?>? checkFolder = null, IPipePeers? peers = null, TimeSpan? silentWithin = null,
-        Func<bool>? canApproveItself = null, Func<string, ElevatedFix?>? findFix = null, ElevatedFix? installAgain = null, Func<bool>? administratorProtection = null, Func<string?>? userSid = null)
+        Func<bool>? canApproveItself = null, Func<string, ElevatedFix?>? findFix = null, ElevatedFix? installAgain = null, Func<bool>? administratorProtection = null, Func<string?>? userSid = null, bool offerFirewallSettings = false)
     {
         ArgumentException.ThrowIfNullOrEmpty(helperExe);
         ArgumentNullException.ThrowIfNull(starter);
@@ -313,7 +314,10 @@ public static class ElevatedLauncher
             if (!accountHandled) { return Failed(UnsupportedAccount); }
             ElevatedOutcome outcome = await RunStartedAsync(helperExe, operation, args, starter, progress, peers ?? new WindowsPipePeers(), silentWithin ?? SilentWithin, cancel).ConfigureAwait(false);
             // A refusal whose sentence says to install the app again comes with the button that leads there, as every other refusal a person can fix does.
-            return outcome.Result is { Done: false } r && ElevatedReasons.FixedByInstallingAgain(r.Why) && installAgain is not null ? outcome with { Fix = installAgain } : outcome;
+            return outcome.Result is not { Done: false } r ? outcome
+                : ElevatedReasons.FixedByInstallingAgain(r.Why) && installAgain is not null ? outcome with { Fix = installAgain }
+                : ElevatedReasons.FixedByTurningOnFirewall(r.Why) && offerFirewallSettings ? outcome with { Fix = ElevatedFix.FirewallSettings }
+                : outcome;
         }
         finally
         {

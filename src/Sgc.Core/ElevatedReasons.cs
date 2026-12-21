@@ -83,6 +83,18 @@ public enum ElevatedWhy
 
     /// <summary>When sharing is set up, the folder above the proxy's is there with things in it and other accounts can change it: an administrator deleting it clears the way.</summary>
     SharedFolderBlocks,
+
+    /// <summary>
+    /// The change needs the program that shares to be one this version knows can take it, and the one on this PC is not (an earlier one, or one that could not be read):
+    /// updating it first clears the way. New at the end: the numbers of the others never change, and an older app does not believe a result with this name.
+    /// </summary>
+    ProgramNeedsUpdate,
+
+    /// <summary>
+    /// Windows Firewall is not running, so a change that needs its rules cannot be made: the app may offer the button that opens Windows Security's firewall page
+    /// (<see cref="ElevatedFix.FirewallSettings"/>, <see cref="ElevatedLauncher.RunAsync"/>). New at the end.
+    /// </summary>
+    FirewallNotRunning,
 }
 
 /// <summary>
@@ -131,6 +143,13 @@ public static class ElevatedReasons
             "Nothing was changed. Tor was found on this PC after all."),
         (ElevatedWhy.SharedFolderBlocks, "shared-folder-blocks", "The SGC Labs folder that {app} keeps its files in can be changed by other people or programs on this PC, so nothing was changed. Ask whoever looks after this PC to check it.",
             "Nothing was changed. Ask whoever looks after this PC to check the SGC Labs folder."),
+        // "Needs an update", not "is too old": the helper knows only that the program there is not one this version knows can take the change.
+        // The library names no app's program or button; an app with its own button for the update says so in its own words for this reason.
+        (ElevatedWhy.ProgramNeedsUpdate, "program-needs-update", "The sharing on this PC needs an update before this change, so nothing was changed. Update it first, then try\u00A0again.",
+            "Nothing was changed. Update the sharing on this PC, then try\u00A0again."),
+        // The sentence names the button the launcher gives it when the app asks for it (ElevatedFix.FirewallSettings), as the install-again ones do
+        (ElevatedWhy.FirewallNotRunning, "firewall-not-running", "Windows Firewall is not running, so nothing was changed. Open firewall settings, turn it on, then try\u00A0again.",
+            "Nothing was changed. Turn on Windows Firewall, then try\u00A0again."),
     ];
 
     /// <summary>Every reason that has a sentence (all but <see cref="ElevatedWhy.None"/>).</summary>
@@ -143,6 +162,12 @@ public static class ElevatedReasons
     /// reinstalling does not fix is a Tor relay's lists going away in between, on a build that ships no lists of its own.
     /// </summary>
     public static bool FixedByInstallingAgain(ElevatedWhy why) => why is ElevatedWhy.ProgramNotAsBuilt or ElevatedWhy.ListsMissing;
+
+    /// <summary>
+    /// The refusal that turning Windows Firewall on fixes (<see cref="ElevatedWhy.FirewallNotRunning"/>). Its sentence names the "Open firewall settings" button,
+    /// which <see cref="ElevatedLauncher"/> offers when the app asks for it (<see cref="ElevatedFix.FirewallSettings"/>).
+    /// </summary>
+    public static bool FixedByTurningOnFirewall(ElevatedWhy why) => why is ElevatedWhy.FirewallNotRunning;
 
     /// <summary>
     /// The refusals for Tor found on this PC that the person was not shown a warning about and did not say yes to: the old one, which does not say what was found (<see cref="ElevatedWhy.TorBridgeNotConfirmed"/>, from older helpers),

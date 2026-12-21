@@ -12,7 +12,7 @@
 // as well as that of the covered work.
 namespace Sgc.Core;
 
-/// <summary>What a button beside a refusal does.</summary>
+/// <summary>What a button beside a refusal does. Kept in the app: a kind never goes over the helper's pipe. New kinds go at the end.</summary>
 public enum ElevatedFixKind
 {
     /// <summary>Opens the copy of the app that is installed on this PC, in place of this one.</summary>
@@ -20,17 +20,75 @@ public enum ElevatedFixKind
 
     /// <summary>Opens the web page the installer is downloaded from.</summary>
     GetInstaller,
+
+    /// <summary>
+    /// Opens Windows Security's "Firewall and network protection" page, where Windows Firewall is turned on, as the person signed in (<see cref="ElevatedFix.FirewallSettings"/>).
+    /// Its address is fixed (<see cref="ElevatedFix.FirewallSettingsAddress"/>), so no app and no helper can point the button anywhere else.
+    /// </summary>
+    OpenFirewallSettings,
 }
 
 /// <summary>A button shown with a refusal the person can fix: its label, screen reader text and target.</summary>
-/// <param name="Target">Full path of the installed copy's program for <see cref="ElevatedFixKind.OpenInstalledCopy"/>, or the web page address for <see cref="ElevatedFixKind.GetInstaller"/>.</param>
-public sealed record ElevatedFix(ElevatedFixKind Kind, string Target)
+/// <remarks>
+/// Only a kind on the list makes a button, and the firewall button only with its own address: anything else throws when it is made, so a button never says one
+/// thing and opens another.
+/// </remarks>
+public sealed record ElevatedFix
 {
+    /// <summary>
+    /// The address of Windows Security's "Firewall and network protection" page. Microsoft Learn's "Windows Firewall tools" page gives this shortcut for opening it
+    /// (Windows Security, "Firewall and network protection"). Learn's list of <c>ms-settings:</c> addresses has only <c>ms-settings:windowsdefender</c>, the Windows Security
+    /// page in Settings, not the firewall page.
+    /// </summary>
+    public const string FirewallSettingsAddress = "windowsdefender://network/";
+
+    /// <summary>The button for <see cref="ElevatedWhy.FirewallNotRunning"/>: opens Windows Security's firewall page.</summary>
+    public static ElevatedFix FirewallSettings { get; } = new(ElevatedFixKind.OpenFirewallSettings, FirewallSettingsAddress);
+
+    /// <summary>A button of this kind with this target.</summary>
+    /// <param name="kind">What it does; a value that is not on the list throws.</param>
+    /// <param name="target">Full path of the installed copy's program for <see cref="ElevatedFixKind.OpenInstalledCopy"/>, the web page address for <see cref="ElevatedFixKind.GetInstaller"/>,
+    /// and exactly <see cref="FirewallSettingsAddress"/> for <see cref="ElevatedFixKind.OpenFirewallSettings"/>.</param>
+    public ElevatedFix(ElevatedFixKind kind, string target)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        if (!Enum.IsDefined(kind)) { throw new ArgumentOutOfRangeException(nameof(kind), kind, "Not a kind of button on the list."); }
+        if (kind == ElevatedFixKind.OpenFirewallSettings && !string.Equals(target, FirewallSettingsAddress, StringComparison.Ordinal))
+        {
+            throw new ArgumentException("The firewall button opens only Windows Security's firewall page.", nameof(target));
+        }
+        Kind = kind;
+        Target = target;
+    }
+
+    /// <summary>What the button does.</summary>
+    public ElevatedFixKind Kind { get; }
+
+    /// <summary>What it opens (see the constructor).</summary>
+    public string Target { get; }
+
     /// <summary>The words on the button.</summary>
-    public string ButtonText => Kind == ElevatedFixKind.OpenInstalledCopy ? "Open the installed copy" : "Open the download page";
+    public string ButtonText => Kind switch
+    {
+        ElevatedFixKind.OpenInstalledCopy => "Open the installed copy",
+        ElevatedFixKind.GetInstaller => "Open the download page",
+        _ => "Open firewall settings",   // the only other kind: the constructor refuses any value off the list
+    };
 
     /// <summary>What a screen reader says the button does.</summary>
-    public string HelpText => Kind == ElevatedFixKind.OpenInstalledCopy
-        ? "Closes this copy and opens the copy that is installed on this PC."
-        : "Opens the web page where you can download the installer, in your browser.";
+    public string HelpText => Kind switch
+    {
+        ElevatedFixKind.OpenInstalledCopy => "Closes this copy and opens the copy that is installed on this PC.",
+        ElevatedFixKind.GetInstaller => "Opens the web page where you can download the installer, in your browser.",
+        _ => "Opens Windows Security, where you can turn on Windows Firewall.",
+    };
+
+    /// <summary>
+    /// Opens the web page or Windows Security page the button leads to, as the person signed in and never with administrator rights, even from an elevated
+    /// process (<see cref="UnelevatedShell.Open"/>). Not for <see cref="ElevatedFixKind.OpenInstalledCopy"/>, which the app hands over to itself.
+    /// </summary>
+    /// <returns>What became of the start; <see cref="ShellStartResult.Started"/> is false when nothing was opened.</returns>
+    public ShellStartResult OpenAsThePerson() => Kind == ElevatedFixKind.OpenInstalledCopy
+        ? throw new InvalidOperationException("The installed copy is opened by handing over to it, not by the shell.")
+        : UnelevatedShell.Open(Target);
 }
