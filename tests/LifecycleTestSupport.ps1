@@ -112,7 +112,8 @@ function New-LifecycleTestTries {
 # not closed), 'notsaved' (closing it saved nothing), 'oldsave' (the file is older than the opening), 'otherfile' (another file was
 # saved), 'saveelsewhere' (it was saved outside C:\Users); on a removal: 'windowsleft' (the file and its folder are left in the
 # profile), 'nowindowsfile' (after a quiet removal its folder is left without it), 'besidefile' (another file is left beside it),
-# 'otherroot' (its folder is left in another profile too), 'windowselsewhere' (the state names it outside a profile),
+# 'otherroot' (its folder is left in another profile too), 'windowsother' (it and its folder are left in another profile too),
+# 'windowselsewhere' (the state names it outside a profile),
 # 'windowsnotlooked' and 'besidenotlooked' (the state does not say).
 # -Precheck, with sharing, the check of each VM before the run (sharing-precheck.json): 'ok', 'none' (no file), 'guardonly' (only
 # the installer test's own rules block the sharing program), 'noown' (no rule blocks it), 'leftover' (a LifecycleGuard rule is
@@ -203,6 +204,10 @@ function New-LifecycleTestEvidence {
                 if ($how -eq 'besidefile') { $state.besideWindowsFile = @("$root\cache.db") }
                 if ($how -eq 'otherroot') { $state.items = @($state.items) + @([ordered]@{ kind = 'userPath'; name = 'C:\Users\<you>2\AppData\Local\Test App' }) }
                 if ($how -eq 'windowselsewhere') { $state.windowsFiles = @("D:\Users\<you>\$wf") }
+                if ($how -eq 'windowsother') {
+                    $state.windowsFiles = @($state.windowsFiles) + @("C:\Users\<you>2\$wf")
+                    $state.items = @($state.items) + @([ordered]@{ kind = 'userPath'; name = 'C:\Users\<you>2\AppData\Local\Test App' })
+                }
                 if ($how -eq 'windowsnotlooked') { $state.Remove('windowsFiles') }
                 if ($how -eq 'besidenotlooked') { $state.Remove('besideWindowsFile') }
             }
@@ -259,6 +264,8 @@ function New-LifecycleTestEvidence {
                         openedTicks = 639000000000000000; savedTicks = $(if ($how -eq 'oldsave') { 638999999990000000 } else { 639000000100000000 }); existedBefore = $false; error = '' }
                     if ($how -eq 'otherfile') { $act.file = 'C:\Users\<you>\AppData\Roaming\Test App\windows.json' }
                     if ($how -eq 'saveelsewhere') { $act.file = "D:\Users\<you>\$wf" }
+                    if ($how -eq 'savedother') { $act.file = "C:\Users\<you>2\$wf" }
+                    if ($how -eq 'savednofile') { $act.Remove('file') }
                 }
                 if ($st.Action -eq 'previous-open') { $act = [ordered]@{ computer = $vm; step = $st.Id; action = 'previous-open'; alive = ($how -ne 'unopened'); seconds = 20; processes = @('TestApp(42)') } }
                 if ($st.Action -eq 'open-app') {

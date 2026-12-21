@@ -670,6 +670,13 @@ function Get-LifecycleStepResult($Step, $Run, $Config, [string]$VmDir, [string]$
                 $odd = @($files | Where-Object { $_ -notmatch $own })
                 if ($odd.Count) { return (& $fail "the state names $($odd[0]) as $wf in a profile") }
                 if ($Step.Action -eq 'quiet-remove') {
+                    # only the one file the app was seen to save just before (its phase's save-places step): the same file in any
+                    # other profile was not written by this test, and the removal was not shown to leave only what Windows cannot reach
+                    $placed = @(Get-LifecyclePlan $Config | Where-Object { $_.Phase -eq $Step.Phase -and $_.Action -eq 'save-places' })
+                    $saved = if ($placed.Count -eq 1) { Read-LifecycleJson (Join-Path $VmDir "$($placed[0].Id).run.json") }
+                    if ($null -eq $saved -or -not (Test-HasValue $saved 'file') -or [string]$saved.file -notmatch $own) { return (& $fail "the profile $wf was saved in before the removal was not recorded") }
+                    $other = @($files | Where-Object { $_ -ine [string]$saved.file })
+                    if ($other.Count) { return (& $fail "left behind: $wf in a profile it was not saved in by this test: $($other -join '; ')") }
                     $beside = Get-LifecycleStateList $state 'besideWindowsFile'
                     if ($null -eq $beside) { return (& $fail "what is beside $wf was not looked at after the removal") }
                     if ($beside.Count) { return (& $fail ("left behind beside ${wf}: " + ((@($beside | Select-Object -First 6)) -join '; ') + $(if ($beside.Count -gt 6) { "; and $($beside.Count - 6) more" } else { '' }))) }

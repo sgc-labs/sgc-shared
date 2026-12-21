@@ -350,6 +350,22 @@ try {
             (Get-Step (& $run @{ $id = 'nowindowsfile' }) 'VM11' $id).why | Should Be 'left behind: userPath C:\Users\<you>\AppData\Local\Test App'
             (Get-Step (& $run @{ $id = 'otherroot' }) 'VM11' $id).why | Should Be 'left behind: userPath C:\Users\<you>2\AppData\Local\Test App'
         }
+        It 'keeps for a quiet removal only the one file the app was seen to save just before, in that profile' {
+            $q = @($removals | Where-Object { $_.Action -eq 'quiet-remove' })
+            foreach ($s in $q) {
+                $saveId = @($plan | Where-Object { $_.Phase -eq $s.Phase -and $_.Action -eq 'save-places' })[0].Id
+                # the same file in a second profile, and its folder, are not kept for it
+                $rec = & $run @{ $s.Id = 'windowsother' }
+                "$($s.Id) $($rec.verdict) $((Get-Step $rec 'VM11' $s.Id).why)" | Should Be "$($s.Id) FAIL left behind: $wf in a profile it was not saved in by this test: C:\Users\<you>2\$wf"
+                # saved in one profile, left in another
+                $rec = & $run @{ $saveId = 'savedother' }
+                (Get-Step $rec 'VM11' $saveId).result | Should Be 'pass'
+                "$($s.Id) $($rec.verdict) $((Get-Step $rec 'VM11' $s.Id).why)" | Should Be "$($s.Id) FAIL left behind: $wf in a profile it was not saved in by this test: C:\Users\<you>\$wf"
+                # with no record of where it was saved, nothing is kept for it
+                $rec = & $run @{ $saveId = 'savednofile' }
+                "$($s.Id) $((Get-Step $rec 'VM11' $s.Id).why)" | Should Be "$($s.Id) the profile $wf was saved in before the removal was not recorded"
+            }
+        }
         It 'fails a quiet removal whose state names the file outside a profile, or does not say where it and what is beside it are' {
             $id = @($removals | Where-Object { $_.Action -eq 'quiet-remove' })[0].Id
             (Get-Step (& $run @{ $id = 'windowselsewhere' }) 'VM11' $id).why | Should Be "the state names D:\Users\<you>\$wf as $wf in a profile"
