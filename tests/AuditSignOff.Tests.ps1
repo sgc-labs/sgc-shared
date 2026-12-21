@@ -1043,7 +1043,51 @@ Describe 'Invoke-AgyAudit.ps1 -Verify' {
         if ($After) { & $After $full }
         $out = & pwsh -NoProfile -File (Join-Path $root 'tools/Test-ReleaseGate.ps1') -Repo $RunRepo -Stage Bump 2>&1 | Out-String
         $LASTEXITCODE | Should Be 1
-        $out | Should Match 'do not stand on a full release audit'
+        $out | Should Match 'is a verify .*does not stand on a full release audit'
+        $out | Should Match $Says
+    }
+    It 'refuses at the release gate a newer verify that <Why>, over an older full audit of the same commit that says PASS' -TestCases @(
+        @{ Why = 'finds a finding not fixed'; Body = $VerifyPass.Replace('BLOCKER 2: FIXED (Setup.cs)', 'BLOCKER 2: NOT FIXED (Setup.cs still opens it)'); Says = 'finds BLOCKER 2 .* not fixed' }
+        @{ Why = 'follows a full audit whose report changed since'; Body = $VerifyPass; After = { param($f) Add-Content -LiteralPath $f.Record.report 'x' }; Says = 'has changed since it was written' }
+    ) {
+        param($Why, $Body, $After, $Says)
+        $full = New-VerifyRepo $GateRules
+        Add-RunFile 'src/Main.cs' "modal`n"
+        $pass = Invoke-Runner @('-Release')
+        $pass.Record.verdict | Should Be 'PASS'
+        $v = Invoke-Runner @('-Release', '-Verify') $Body
+        $v.Record.commit | Should Be $pass.Record.commit
+        $v.Record.base | Should Be $full.Record.commit
+        if ($After) { & $After $full }
+        $out = & pwsh -NoProfile -File (Join-Path $root 'tools/Test-ReleaseGate.ps1') -Repo $RunRepo -Stage Bump 2>&1 | Out-String
+        $LASTEXITCODE | Should Be 1
+        $out | Should Match 'The newest release audit covering .* is a verify .*does not stand on a full release audit'
+        $out | Should Match $Says
+    }
+    It 'passes the release gate on a newer full audit that says PASS, over an older verify of the same commit that fails' {
+        $null = New-VerifyRepo $GateRules
+        Add-RunFile 'src/Main.cs' "modal`n"
+        $null = Invoke-Runner @('-Release', '-Verify') $VerifyPass.Replace('BLOCKER 2: FIXED (Setup.cs)', 'BLOCKER 2: NOT FIXED (Setup.cs)')
+        $pass = Invoke-Runner @('-Release')
+        $out = & pwsh -NoProfile -File (Join-Path $root 'tools/Test-ReleaseGate.ps1') -Repo $RunRepo -Stage Bump 2>&1 | Out-String
+        $LASTEXITCODE | Should Be 0
+        $out | Should Match "Release gate: PASS .*the release audit $([regex]::Escape((Split-Path -Leaf $pass.Record.report))) says PASS and lists no BLOCKER or MAJOR\."
+        $out | Should Not Match 'a verify'
+    }
+    It '<What> a version-only bump after a verify that <Why>' -TestCases @(
+        @{ What = 'passes'; Why = 'stands on its full audit'; Body = $VerifyPass; Code = 0; Says = 'Release gate: PASS .*a verify of the change since the full release audit' }
+        @{ What = 'refuses'; Why = 'finds a finding not fixed'; Body = $VerifyPass.Replace('BLOCKER 2: FIXED (Setup.cs)', 'BLOCKER 2: NOT FIXED (Setup.cs)'); Code = 1; Says = 'is a verify .*finds BLOCKER 2 .* not fixed' }
+    ) {
+        param($What, $Why, $Body, $Code, $Says)
+        $null = New-VerifyRepo $GateRules
+        Add-RunFile 'src/Main.cs' "modal`n"
+        Add-RunFile 'version.txt' "v0.1.0`n"
+        $v = Invoke-Runner @('-Release', '-Verify') $Body
+        Add-RunFile 'version.txt' "v0.2.0`n"
+        & git -C $RunRepo commit -q -am 'the bump'
+        (& git -C $RunRepo rev-parse HEAD) | Should Not Be $v.Record.commit
+        $out = & pwsh -NoProfile -File (Join-Path $root 'tools/Test-ReleaseGate.ps1') -Repo $RunRepo -Stage Build 2>&1 | Out-String
+        $LASTEXITCODE | Should Be $Code
         $out | Should Match $Says
     }
     It 'refuses <Flags>' -TestCases @(

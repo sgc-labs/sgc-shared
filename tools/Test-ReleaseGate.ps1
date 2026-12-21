@@ -19,7 +19,9 @@ version line.
 A verify (Invoke-AgyAudit.ps1 -Release -Verify), which audited only the change since a full release audit and that audit's
 findings, counts only while it stands on that full audit (Test-VerifyChain): the full audit's record, report and sign-off
 unchanged and as written, its commit an ancestor, the change within the limit and as recorded, and every BLOCKER and MAJOR of it
-either shown FIXED by the verify or named in its sign-off. A verify that leans on that sign-off is attested SIGNED-OFF.
+either shown FIXED by the verify or named in its sign-off. A verify that leans on that sign-off is attested SIGNED-OFF. The
+newest release audit covering the commit decides, full or verify: a verify that does not stand on its full audit is refused,
+never passed over for an older audit of the same commit.
 
 Three stages. Bump (a version change) and Build (a final release package is made) need the audit only: an installer can
 be tested only once it is built. Release (a tag, a GitHub release) needs the audit and the installer test. For -Stage
@@ -258,25 +260,24 @@ Import-Module $auditModule -Force
 # A verify (Invoke-AgyAudit.ps1 -Release -Verify) audited only the change since a full release audit, and the findings of that
 # audit, so it counts only while it stands on it (tools/SgcAudit.psm1, Test-VerifyChain): the full audit's record and report
 # unchanged, its commit an ancestor, the change within the limit and as recorded, and every BLOCKER and MAJOR of it shown FIXED
-# or named in its sign-off. One that does not is passed over, and the reason given if no other audit covers the commit.
+# or named in its sign-off. The newest release audit covering the commit decides, full or verify: a verify that does not stand
+# on its full audit is refused with the reason, never passed over for an older audit of the same commit.
 $audit = $null
 $chain = $null
-$passedOver = @()
 foreach ($r in $records) {
     if ($r.kind -ne 'audit' -or $r.release -ne $true -or $r.clean -ne $true) { continue }
     if (-not (Test-Covers ([string]$r.commit) $target)) { continue }
-    if ([string]$r.mode -eq 'verify') {
-        # fails closed: a chain the check cannot even read through is refused like a broken one
-        $c = try { Test-VerifyChain $r $records $script:Root } catch { [pscustomobject]@{ Passed = $false; Problems = @("it could not be checked ($($_.Exception.Message))"); Base = $null; Carried = @() } }
-        if (-not $c.Passed) { $passedOver += "$(Split-Path -Leaf ([string]$r.report)): $(@($c.Problems) -join '; ')"; continue }
-        $chain = $c
-    }
     $audit = $r; break
 }
 if (-not $audit) {
-    $why = "No release audit covers $short (none made on a clean tree at it, or at an earlier commit that differs from it only in version lines)."
-    if ($passedOver.Count) { $why = "No release audit covers ${short}: the verify runs of it do not stand on a full release audit ($($passedOver -join ' | ')). Run the full audit (Invoke-AgyAudit.ps1 -Release without -Verify)." }
-    Write-Refusal $why
+    Write-Refusal "No release audit covers $short (none made on a clean tree at it, or at an earlier commit that differs from it only in version lines)."
+}
+if ([string]$audit.mode -eq 'verify') {
+    # fails closed: a chain the check cannot even read through is refused like a broken one
+    $chain = try { Test-VerifyChain $audit $records $script:Root } catch { [pscustomobject]@{ Passed = $false; Problems = @("it could not be checked ($($_.Exception.Message))"); Base = $null; Carried = @() } }
+    if (-not $chain.Passed) {
+        Write-Refusal "The newest release audit covering $short is a verify ($(Split-Path -Leaf ([string]$audit.report))), and it does not stand on a full release audit: $(@($chain.Problems) -join '; '). Run the full audit (Invoke-AgyAudit.ps1 -Release without -Verify)."
+    }
 }
 $reportName = Split-Path -Leaf ([string]$audit.report)
 if ($audit.verdict -cin @('PASS', 'PASS WITH MINOR FIXES', 'FAIL')) {
