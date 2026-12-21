@@ -191,6 +191,21 @@ public sealed class ElevatedLauncherTests
         Assert.Null(none.Fix);
     }
 
+    private sealed class DisposableStarter : IHelperStarter, IDisposable
+    {
+        public bool Disposed { get; private set; }
+
+        public bool Started { get; private set; }
+
+        public Task<bool> StartAsync(string exePath, string pipeName, string operation, CancellationToken cancel)
+        {
+            Started = true;
+            return Task.FromResult(false);
+        }
+
+        public void Dispose() => Disposed = true;
+    }
+
     private static Task<ElevatedOutcome> RefusedFor(ElevatedWhy why, ElevatedFix? installAgain = null) =>
         ElevatedLauncher.RunAsync("helper.exe", "fake-op", NoArgs, new InProcessStarter(new Dictionary<string, IElevatedOperation> { ["fake-op"] = new Refuses(why) }), _ => { }, CancellationToken.None,
             checkFolder: _ => null, canApproveItself: () => true, administratorProtection: () => false, peers: HelperPeers, installAgain: installAgain);
@@ -237,6 +252,11 @@ public sealed class ElevatedLauncherTests
         foreach (ElevatedFix wrong in new[] { ElevatedFix.FirewallSettings, new ElevatedFix(ElevatedFixKind.OpenInstalledCopy, @"C:\Program Files\App\App.exe") })
         {
             await Assert.ThrowsAsync<ArgumentException>(() => RefusedFor(ElevatedWhy.ProgramNotAsBuilt, installAgain: wrong));
+            // and the starter is still disposed, as RunAsync promises, and never started
+            DisposableStarter starter = new();
+            await Assert.ThrowsAsync<ArgumentException>(() => ElevatedLauncher.RunAsync("helper.exe", "fake-op", NoArgs, starter, _ => { }, CancellationToken.None,
+                checkFolder: _ => null, canApproveItself: () => true, administratorProtection: () => false, peers: HelperPeers, installAgain: wrong));
+            Assert.Equal((true, false), (starter.Disposed, starter.Started));
         }
         // the button found for a folder that is not protected is an installed copy or the download page, never the firewall page
         ElevatedOutcome notProtected = await ElevatedLauncher.RunAsync("helper.exe", "fake-op", NoArgs, new InProcessStarter(Ops([])), _ => { }, CancellationToken.None,

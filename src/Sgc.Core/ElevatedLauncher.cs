@@ -290,7 +290,7 @@ public static class ElevatedLauncher
     /// so only a <see cref="ElevatedFixKind.GetInstaller"/> button (any other kind throws); by default none.</param>
     /// <remarks>
     /// The refusal for Windows Firewall turned off (<see cref="ElevatedReasons.FixedByTurningOnFirewall"/>) always comes with <see cref="ElevatedFix.FirewallSettings"/>, which its sentence
-    /// names. The library makes that button itself, so no app and no helper can point it anywhere else; an app's button handler opens it with <see cref="ElevatedFix.OpenAsThePerson"/>.
+    /// names. The library makes that button itself, and this launcher puts it on no other result; an app's button handler opens it with <see cref="ElevatedFix.OpenAsThePerson"/>.
     /// A button comes only with a refusal that put everything back (<see cref="ElevatedResult.Undone"/>), the only kind whose sentence says nothing was changed.
     /// </remarks>
     public static async Task<ElevatedOutcome> RunAsync(string helperExe, string operation, IReadOnlyDictionary<string, JsonElement> args,
@@ -298,11 +298,12 @@ public static class ElevatedLauncher
         Func<bool>? canApproveItself = null, Func<string, ElevatedFix?>? findFix = null, ElevatedFix? installAgain = null, Func<bool>? administratorProtection = null, Func<string?>? userSid = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(helperExe);
-        if (installAgain is not null && installAgain.Kind != ElevatedFixKind.GetInstaller) { throw new ArgumentException("The install-again button opens the download page.", nameof(installAgain)); }
         ArgumentNullException.ThrowIfNull(starter);
         ArgumentNullException.ThrowIfNull(progress);
         try
         {
+            // inside the try, so a starter that is IDisposable is still disposed when the app passes the wrong button
+            if (installAgain is not null && installAgain.Kind != ElevatedFixKind.GetInstaller) { throw new ArgumentException("The install-again button opens the download page.", nameof(installAgain)); }
             // Reading permissions through a tree of files and the account's token is disk work: off the window's thread (the caller is on it).
             Func<string, string?> check = checkFolder ?? AdminOnly.CheckInstall;
             Func<bool> approves = canApproveItself ?? WindowsElevation.CanApproveItself;
