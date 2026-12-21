@@ -62,6 +62,11 @@
     <SolidColorBrush x:Key="Brand.Paused" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
     <SolidColorBrush x:Key="Brand.Warning" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
     <SolidColorBrush x:Key="Brand.Problem" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
+    <!-- the states on the header band, which is the window colour here -->
+    <SolidColorBrush x:Key="Brand.GoodOnHeader" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
+    <SolidColorBrush x:Key="Brand.PausedOnHeader" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
+    <SolidColorBrush x:Key="Brand.WarningOnHeader" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
+    <SolidColorBrush x:Key="Brand.ProblemOnHeader" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
     <SolidColorBrush x:Key="Brand.GoodTint" Color="Transparent" />
     <SolidColorBrush x:Key="Brand.PausedTint" Color="Transparent" />
     <SolidColorBrush x:Key="Brand.WarningTint" Color="Transparent" />

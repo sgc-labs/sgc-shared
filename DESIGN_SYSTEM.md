@@ -84,6 +84,8 @@ Exactly four states, in every app, everywhere a state is shown (window, tray, no
 
 A state is never colour alone: it always has its shape and a word. In high contrast all four are `WindowText` and differ by shape and word.
 
+On the band (`Header`, dark in both themes) a state mark uses `GoodOnHeader`, `PausedOnHeader`, `WarningOnHeader` and `ProblemOnHeader`: the dark colours in light and dark, `WindowText` in high contrast. `StateMark` takes them when `OnHeader` is set.
+
 ### 2.3 The brand pair
 
 `Blue` #338CED and `Orange` #E76624 are the family's colours (taken from the marks). They are used in exactly three places: the 3 px **hairline** under the band (a blue-to-orange gradient), the **progress bar** fill (the same gradient), and the **ring** of the working emblem (blue alone, never blue-to-orange). Nowhere else: not on buttons, text, icons or backgrounds.

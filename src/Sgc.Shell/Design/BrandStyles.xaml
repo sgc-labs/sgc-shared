@@ -372,6 +372,15 @@
                             <Setter TargetName="AWarning" Property="Visibility" Value="Visible" />
                             <Setter TargetName="APaused" Property="Visibility" Value="Collapsed" />
                         </Trigger>
+                        <!-- on the dark band: the colours that stand out from it in every theme -->
+                        <Trigger Property="OnHeader" Value="True">
+                            <Setter TargetName="AProblem" Property="Fill" Value="{DynamicResource Brand.ProblemOnHeader}" />
+                            <Setter TargetName="AProblem" Property="Stroke" Value="{DynamicResource Brand.ProblemOnHeader}" />
+                            <Setter TargetName="APaused" Property="Stroke" Value="{DynamicResource Brand.PausedOnHeader}" />
+                            <Setter TargetName="AGood" Property="Fill" Value="{DynamicResource Brand.GoodOnHeader}" />
+                            <Setter TargetName="AWarning" Property="Fill" Value="{DynamicResource Brand.WarningOnHeader}" />
+                            <Setter TargetName="AWarning" Property="Stroke" Value="{DynamicResource Brand.WarningOnHeader}" />
+                        </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>

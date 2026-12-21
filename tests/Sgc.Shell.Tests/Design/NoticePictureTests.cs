@@ -106,6 +106,59 @@ public sealed class NoticePictureTests
     });
 
     [Fact]
+    public void OnTheDarkBandEachMarkTakesItsOnHeaderColourAndStandsOutFromTheBandInEverySet() => Sta.Run(() =>
+    {
+        // the band is dark in light and dark alike, so the light set's state colours are too faint on it (WCAG 2.2, 1.4.11: 3 to 1);
+        // drawn, not only the tokens: the colour at the middle of each shape, and on the ring's line
+        string? dir = Environment.GetEnvironmentVariable("SGC_LOOKS_DIR") is { Length: > 0 } d ? d : null;
+        foreach (BrandMode mode in Modes)
+        {
+            StackPanel row = new() { Orientation = Orientation.Horizontal };
+            List<StateMark> marks = [];
+            foreach (SummaryLevel level in Levels)
+            {
+                StateMark mark = new() { Level = level, OnHeader = true, Margin = new Thickness(0, 0, 12, 0) };
+                mark.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.StateMark");
+                marks.Add(mark);
+                _ = row.Children.Add(mark);
+            }
+            Border band = new() { Padding = new Thickness(16), Child = row };
+            band.SetResourceReference(Border.BackgroundProperty, "Brand.Header");
+            Window window = new() { Content = band, SizeToContent = SizeToContent.WidthAndHeight, WindowStyle = WindowStyle.None, ShowInTaskbar = false };
+            BrandTheme.Use(window, mode);
+            Looks.ShowOutOfSight(window);
+            try
+            {
+                Color header = ((SolidColorBrush)window.FindResource("Brand.Header")).Color;
+                foreach (double scale in Scales)
+                {
+                    Looks.LayOutAt(window, scale);
+                    BitmapSource picture = Looks.Picture(window, scale, header);
+                    Looks.Pixels pixels = new(picture);
+                    foreach (StateMark mark in marks)
+                    {
+                        Color token = ((SolidColorBrush)window.FindResource($"Brand.{mark.Level}OnHeader")).Color;
+                        Point at = mark.TransformToAncestor(band).Transform(mark.Level == SummaryLevel.Paused ? new Point(2.5, 9) : new Point(9, 11));
+                        Color drawn = pixels.At((int)(at.X * scale), (int)(at.Y * scale));
+                        Assert.True(drawn == token, $"{mode} at {scale:0.#}: the {mark.Level} mark is drawn in {drawn}, not Brand.{mark.Level}OnHeader {token}");
+                        double ratio = Looks.Ratio(drawn, header);
+                        Assert.True(ratio >= BrandContrast.Shape, $"{mode} at {scale:0.#}: the {mark.Level} mark on the band is {ratio:0.00} to 1");
+                    }
+                    if (dir is null) { continue; }
+                    PngBitmapEncoder png = new();
+                    png.Frames.Add(BitmapFrame.Create(picture));
+                    using FileStream file = File.Create(Path.Combine(dir, $"marks-on-header-{mode.ToString().ToLowerInvariant()}-{scale * 100:0}.png"));
+                    png.Save(file);
+                }
+            }
+            finally
+            {
+                window.Close();
+            }
+        }
+    });
+
+    [Fact]
     public void NeitherTakesTheKeyboardNorSaysAnythingOfItsOwnToAScreenReader() => Sta.Run(() =>
     {
         (Window window, _, ContentControl notice, List<StateMark> marks) = Build(BrandMode.Light);
@@ -121,6 +174,7 @@ public sealed class NoticePictureTests
             Assert.Contains(view, p => p.GetName() == "A newer version is ready.");   // what is inside the notice is still found
             Assert.Contains(view, p => p.GetName() == "Update");
             Assert.Equal(SummaryLevel.Paused, new StateMark().Level);   // a ring unless told otherwise
+            Assert.False(new StateMark().OnHeader);                     // on the window or a card unless told otherwise
         }
         finally
         {

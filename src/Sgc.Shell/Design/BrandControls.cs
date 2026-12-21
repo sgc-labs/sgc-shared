@@ -725,6 +725,17 @@ public sealed class StateMark : Control
         set => SetValue(LevelProperty, value);
     }
 
+    /// <summary>Whether it sits on the dark band (<c>Brand.Header</c>), where it takes the <c>Brand.*OnHeader</c> colours.</summary>
+    public static readonly DependencyProperty OnHeaderProperty =
+        DependencyProperty.Register(nameof(OnHeader), typeof(bool), typeof(StateMark), new PropertyMetadata(false));
+
+    /// <summary>True on the dark band (an About window's band), so the shape stands out from it in light as in dark; false, the default, on the window or a card.</summary>
+    public bool OnHeader
+    {
+        get => (bool)GetValue(OnHeaderProperty);
+        set => SetValue(OnHeaderProperty, value);
+    }
+
     /// <summary>No peer: the words beside it say the state, and a shape with no name would only be noise to a screen reader.</summary>
     protected override AutomationPeer? OnCreateAutomationPeer() => null;
 }

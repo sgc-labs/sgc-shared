@@ -61,6 +61,11 @@
     <SolidColorBrush x:Key="Brand.Paused" Color="#5B6675" />
     <SolidColorBrush x:Key="Brand.Warning" Color="#9A5B00" />
     <SolidColorBrush x:Key="Brand.Problem" Color="#C23030" />
+    <!-- the states on the header band, which is dark in both themes: the dark theme's colours -->
+    <SolidColorBrush x:Key="Brand.GoodOnHeader" Color="#3DBB78" />
+    <SolidColorBrush x:Key="Brand.PausedOnHeader" Color="#9AA5B4" />
+    <SolidColorBrush x:Key="Brand.WarningOnHeader" Color="#E8A93A" />
+    <SolidColorBrush x:Key="Brand.ProblemOnHeader" Color="#FF7B7B" />
     <SolidColorBrush x:Key="Brand.GoodTint" Color="#381C7C45" />
     <SolidColorBrush x:Key="Brand.PausedTint" Color="#385B6675" />
     <SolidColorBrush x:Key="Brand.WarningTint" Color="#389A5B00" />

@@ -124,6 +124,9 @@ public sealed partial class BrandTokenTests
         ["Paused"] = ["Window", "Card"],                 // the hero's shapes, and its ring while checking (on the card's edge, over the window)
         ["Warning"] = ["Window", "Card"],
         ["Problem"] = ["Window", "Card"],
+        ["PausedOnHeader"] = ["Header"],                 // a state mark on the dark band: the ring and the two edged shapes
+        ["WarningOnHeader"] = ["Header"],
+        ["ProblemOnHeader"] = ["Header"],
         ["QuietEdge"] = ["Window", "Card", "Well"],      // the outline of a quiet button
     };
 
