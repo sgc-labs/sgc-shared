@@ -122,6 +122,8 @@ public sealed class ShieldButtonTests
                 Looks.LayOutAt(w, scale);
                 Looks.Settle(w);
                 UacShieldMark shield = ShieldOf(w.AYes) ?? throw new InvalidOperationException("no shield");
+                UacShield.SetEdged(shield, false);   // the shield alone: its keyline is checked on its own below
+                Looks.Settle(w);
                 BitmapSource source = Assert.IsAssignableFrom<BitmapSource>(shield.Shown);
                 int side = UacShield.PixelsAt(scale);
                 Assert.Equal(side, source.PixelWidth);
@@ -151,6 +153,131 @@ public sealed class ShieldButtonTests
         }
         finally { w.Close(); }
     });
+
+    /// <summary>The keyline's shape is the shield's grown by one device pixel at 100% and two at 150%, on a square that much wider each way; read once and kept.</summary>
+    [Fact]
+    public void TheKeylineIsTheShieldsShapeGrownByAboutOnePixel()
+    {
+        if (!ShieldAvailable) { return; }
+        foreach ((double scale, int grow) in new[] { (1.0, 1), (1.25, 1), (1.5, 2), (2.0, 2), (3.0, 3) })
+        {
+            Assert.Equal(grow, UacShield.EdgePixelsAt(scale));
+            BitmapSource edge = Assert.IsAssignableFrom<BitmapSource>(UacShield.EdgeAt(scale));
+            int side = UacShield.PixelsAt(scale) + (2 * grow);
+            Assert.Equal((side, side), (edge.PixelWidth, edge.PixelHeight));
+            Assert.True(edge.IsFrozen);
+            Assert.Same(edge, UacShield.EdgeAt(scale));
+        }
+        Assert.Equal(1, UacShield.EdgePixelsAt(double.NaN));
+        Assert.Throws<ArgumentNullException>(() => UacShield.GetEdged(null!));
+    }
+
+    /// <summary>
+    /// On the primary button, in every set and at both scales, the shield wears a keyline in the label's colour: every pixel the grown shape covers and the shield does
+    /// not is the label's colour, and that colour stands out from the button's fill by at least 3:1, so the shield's outline does too.
+    /// </summary>
+    [Fact]
+    public void ThePrimaryButtonsShieldWearsAKeylineInTheLabelsColourInEverySet() => Sta.Run(() =>
+    {
+        if (!ShieldAvailable) { return; }
+        foreach (BrandMode mode in Modes)
+        {
+            ConfirmWindow w = new("Sample App", Asks(true));
+            BrandTheme.Use(w, mode);
+            Looks.ShowOutOfSight(w);
+            try
+            {
+                if (mode == BrandMode.HighContrast) { ContrastStandIn.Set(w.Resources, on: true); }
+                foreach (double scale in Scales)
+                {
+                    Looks.LayOutAt(w, scale);
+                    Looks.Settle(w);
+                    string where = $"{mode} at {scale:0.#}";
+                    UacShieldMark shield = ShieldOf(w.AYes) ?? throw new InvalidOperationException("no shield");
+                    Color label = Assert.IsType<SolidColorBrush>(w.AYes.Foreground, exactMatch: false).Color;
+                    Assert.Equal(label, Assert.IsType<SolidColorBrush>(shield.Edge, exactMatch: false).Color);
+                    BitmapSource picture = Looks.Picture(w, scale, Colors.Magenta);
+                    Point corner = shield.TransformToAncestor(w).Transform(new Point(0, 0));
+                    int x = (int)Math.Round(corner.X * scale), y = (int)Math.Round(corner.Y * scale);
+                    int side = UacShield.PixelsAt(scale), grow = UacShield.EdgePixelsAt(scale), outer = side + (2 * grow);
+                    byte[] shieldPixels = new byte[side * side * 4];
+                    new FormatConvertedBitmap(Assert.IsAssignableFrom<BitmapSource>(shield.Shown), PixelFormats.Pbgra32, null, 0).CopyPixels(shieldPixels, side * 4, 0);
+                    byte[] edgeAlpha = Alphas(UacShield.EdgeAt(scale)!, outer);
+                    Looks.Pixels window = new(picture);
+                    Color fill = window.At(x - grow - 3, y + (side / 2));   // the button's fill, just before the keyline
+                    Assert.True(Looks.Ratio(label, fill) >= 3, $"{where}: the label's colour stands out from the fill by only {Looks.Ratio(label, fill):0.##}:1");
+                    int keyline = 0, worst = 0;
+                    for (int row = 0; row < outer; row++)
+                    {
+                        for (int col = 0; col < outer; col++)
+                        {
+                            if (edgeAlpha[(row * outer) + col] != 255) { continue; }   // fully inside the grown shape: the label's colour, with the shield laid over it
+                            int sr = row - grow, sc = col - grow, i = ((sr * side) + sc) * 4;
+                            bool inSquare = sr >= 0 && sc >= 0 && sr < side && sc < side;
+                            double keep = inSquare ? 1 - (shieldPixels[i + 3] / 255.0) : 1;
+                            if (keep <= 0) { continue; }
+                            if (keep >= 0.5) { keyline++; }   // a pixel where the keyline, not the shield, is most of what shows
+                            Color drawn = window.At(x - grow + col, y - grow + row);
+                            worst = Math.Max(worst, (int)Math.Ceiling(Math.Abs(drawn.B - ((inSquare ? shieldPixels[i] : 0) + (label.B * keep)))));
+                            worst = Math.Max(worst, (int)Math.Ceiling(Math.Abs(drawn.G - ((inSquare ? shieldPixels[i + 1] : 0) + (label.G * keep)))));
+                            worst = Math.Max(worst, (int)Math.Ceiling(Math.Abs(drawn.R - ((inSquare ? shieldPixels[i + 2] : 0) + (label.R * keep)))));
+                        }
+                    }
+                    Assert.True(keyline >= side * 3 / 2, $"{where}: the keyline shows on only {keyline} pixels");
+                    Assert.True(worst <= 3, $"{where}: the keyline is not the label's colour under the shield (a channel is off by {worst})");
+                }
+            }
+            finally { w.Close(); }
+        }
+    });
+
+    /// <summary>
+    /// Any other button keeps the shield as Windows draws it in light and dark, where its own fill sets the shield off, and wears the keyline in high contrast, where the
+    /// theme's colours decide everything: a removal that asks for permission is a quiet danger button. Written as pictures with <c>SGC_LOOKS_DIR</c> set.
+    /// </summary>
+    [Fact]
+    public void AnyOtherButtonsShieldWearsAKeylineOnlyInHighContrast() => Sta.Run(() =>
+    {
+        if (!ShieldAvailable) { return; }
+        string? dir = Environment.GetEnvironmentVariable("SGC_LOOKS_DIR") is { Length: > 0 } d ? d : null;
+        foreach (BrandMode mode in Modes)
+        {
+            ConfirmWindow w = new("Sample App", Asks(true, removes: true));
+            BrandTheme.Use(w, mode);
+            Looks.ShowOutOfSight(w);
+            try
+            {
+                if (mode == BrandMode.HighContrast) { ContrastStandIn.Set(w.Resources, on: true); }
+                foreach (double scale in Scales)
+                {
+                    Looks.LayOutAt(w, scale);
+                    Looks.Settle(w);
+                    UacShieldMark shield = ShieldOf(w.AYes) ?? throw new InvalidOperationException("no shield");
+                    if (mode == BrandMode.HighContrast)
+                    {
+                        Color label = Assert.IsType<SolidColorBrush>(w.AYes.Foreground, exactMatch: false).Color;
+                        Assert.Equal(label, Assert.IsType<SolidColorBrush>(shield.Edge, exactMatch: false).Color);
+                    }
+                    else { Assert.Null(shield.Edge); }
+                    if (dir is null) { continue; }
+                    PngBitmapEncoder png = new();
+                    png.Frames.Add(BitmapFrame.Create(Looks.Picture(w, scale, Colors.Magenta)));
+                    using FileStream file = File.Create(Path.Combine(dir, $"confirm-shield-removes-{mode.ToString().ToLowerInvariant()}-{scale * 100:0}.png"));
+                    png.Save(file);
+                }
+            }
+            finally { w.Close(); }
+        }
+    });
+
+    private static byte[] Alphas(BitmapSource picture, int side)
+    {
+        byte[] pixels = new byte[side * side * 4];
+        new FormatConvertedBitmap(picture, PixelFormats.Bgra32, null, 0).CopyPixels(pixels, side * 4, 0);
+        byte[] alpha = new byte[side * side];
+        for (int i = 0; i < alpha.Length; i++) { alpha[i] = pixels[(i * 4) + 3]; }
+        return alpha;
+    }
 
     /// <summary>The shield is a picture in front of the label: drawn, in every set, at 100%, 150% and 225% text, with the label after it and neither cut off by the button.</summary>
     [Fact]

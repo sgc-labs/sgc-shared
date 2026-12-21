@@ -79,4 +79,7 @@
     <SolidColorBrush x:Key="Brand.Star" Color="Transparent" />
 
     <sys:Double x:Key="Brand.ShadowOpacity">0</sys:Double>
+
+    <!-- the UAC shield's keyline in the label's colour (one of Windows' colours) on every button: its outline is drawn in the contrast theme's own colours -->
+    <sys:Boolean x:Key="Brand.ShieldEdged">True</sys:Boolean>
 </ResourceDictionary>

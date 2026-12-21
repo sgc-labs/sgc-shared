@@ -196,6 +196,7 @@
         <Setter Property="MinWidth" Value="96" />
         <Setter Property="FocusVisualStyle" Value="{StaticResource Brand.Style.FocusVisual}" />
         <Setter Property="Template" Value="{StaticResource Brand.Style.ButtonTemplate}" />
+        <Setter Property="shell:UacShield.Edged" Value="{DynamicResource Brand.ShieldEdged}" />   <!-- a UAC shield's keyline: in high contrast only, but for the primary button -->
     </Style>
 
     <Style x:Key="Brand.Style.Button.Primary" TargetType="Button" BasedOn="{StaticResource Brand.Style.Button.Base}">
@@ -206,6 +207,7 @@
         <Setter Property="d:BrandMotion.HoverEdge" Value="{DynamicResource Brand.AccentHover}" />
         <Setter Property="d:BrandMotion.PressFill" Value="{DynamicResource Brand.AccentPressed}" />
         <Setter Property="d:BrandMotion.PressEdge" Value="{DynamicResource Brand.AccentPressed}" />
+        <Setter Property="shell:UacShield.Edged" Value="True" />   <!-- the shield's blue half on the accent fill: a keyline in the label's colour keeps its shape -->
         <Style.Triggers>
             <Trigger Property="IsEnabled" Value="False">
                 <Setter Property="Background" Value="{DynamicResource Brand.Well}" />

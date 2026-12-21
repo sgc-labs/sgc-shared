@@ -80,4 +80,7 @@
     </LinearGradientBrush>
 
     <sys:Double x:Key="Brand.ShadowOpacity">0.35</sys:Double>
+
+    <!-- the UAC shield's keyline in the label's colour: on the primary button only (its style sets it), where the shield sits on the accent fill -->
+    <sys:Boolean x:Key="Brand.ShieldEdged">False</sys:Boolean>
 </ResourceDictionary>

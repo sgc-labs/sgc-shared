@@ -82,4 +82,7 @@
 
     <!-- elevation: how strong the card's shadow is (0 where Windows draws its own colours) -->
     <sys:Double x:Key="Brand.ShadowOpacity">0.10</sys:Double>
+
+    <!-- the UAC shield's keyline in the label's colour: on the primary button only (its style sets it), where the shield sits on the accent fill -->
+    <sys:Boolean x:Key="Brand.ShieldEdged">False</sys:Boolean>
 </ResourceDictionary>

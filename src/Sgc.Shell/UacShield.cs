@@ -15,6 +15,7 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
+using System.Windows.Documents;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -40,6 +41,7 @@ public static class UacShield
     public const double Side = 16;
 
     private static readonly Dictionary<int, ImageSource?> s_read = [];
+    private static readonly Dictionary<(int Side, int Grow), BitmapSource> s_edges = [];
     private static readonly object s_lock = new();
     private static (string File, int Index)? s_where;
     private static bool s_located;
@@ -66,7 +68,85 @@ public static class UacShield
     }
 
     /// <summary>The shield's side in device pixels on a screen at <paramref name="scale"/>: 16 at 100%, 20 at 125%, 24 at 150%, 32 at 200%.</summary>
-    public static int PixelsAt(double scale) => Math.Max(1, (int)Math.Round(Side * (scale > 0 && scale < 64 ? scale : 1.0), MidpointRounding.AwayFromZero));
+    public static int PixelsAt(double scale) => Math.Max(1, (int)Math.Round(Side * Usable(scale), MidpointRounding.AwayFromZero));
+
+    /// <summary>
+    /// Whether a button's shield wears a keyline: a thin outline round the shield's own shape, in the colour of the button's label. The primary button's style sets it,
+    /// since the shield's blue half is lost on the accent fill, and in high contrast every button's style does, so the outline is drawn in the theme's own colours;
+    /// the label's colour stands out from the button's fill by the design's text contrast (<see cref="Design.BrandContrast"/>), so the shield's edge always does.
+    /// Inherited, so the shield inside the button's label template reads it.
+    /// </summary>
+    public static readonly DependencyProperty EdgedProperty = DependencyProperty.RegisterAttached(
+        "Edged", typeof(bool), typeof(UacShield), new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.Inherits | FrameworkPropertyMetadataOptions.AffectsRender));
+
+    /// <summary>Whether the shields inside <paramref name="element"/> wear a keyline.</summary>
+    public static bool GetEdged(DependencyObject element)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        return (bool)element.GetValue(EdgedProperty);
+    }
+
+    /// <summary>Sets whether the shields inside <paramref name="element"/> wear a keyline.</summary>
+    public static void SetEdged(DependencyObject element, bool value)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        element.SetValue(EdgedProperty, value);
+    }
+
+    /// <summary>The keyline's width in device pixels on a screen at <paramref name="scale"/>: one at 100%, two at 150% and 200%, so it is about one pixel wide at any scale.</summary>
+    public static int EdgePixelsAt(double scale) => Math.Max(1, (int)Math.Round(Usable(scale), MidpointRounding.AwayFromZero));
+
+    /// <summary>
+    /// The keyline's shape at <paramref name="scale"/>: the shield's own shape grown by <see cref="EdgePixelsAt"/> device pixels on every side (a round pen, so corners stay
+    /// round), on a square that many pixels wider each way than <see cref="PictureAt"/>. White, so only its alpha counts: it is used as a mask over the label's colour.
+    /// Frozen; read once per size; null when Windows gives no shield.
+    /// </summary>
+    public static BitmapSource? EdgeAt(double scale)
+    {
+        if (PictureAt(scale) is not BitmapSource shield) { return null; }
+        int grow = EdgePixelsAt(scale);
+        lock (s_lock)
+        {
+            if (s_edges.TryGetValue((shield.PixelWidth, grow), out BitmapSource? known)) { return known; }
+            BitmapSource edge = Grown(shield, grow);
+            s_edges[(shield.PixelWidth, grow)] = edge;
+            return edge;
+        }
+    }
+
+    private static double Usable(double scale) => scale > 0 && scale < 64 ? scale : 1.0;
+
+    private static BitmapSource Grown(BitmapSource shield, int grow)
+    {
+        int side = shield.PixelWidth, height = shield.PixelHeight;
+        byte[] source = new byte[side * height * 4];
+        new FormatConvertedBitmap(shield, PixelFormats.Bgra32, null, 0).CopyPixels(source, side * 4, 0);
+        int outSide = side + (2 * grow), outHeight = height + (2 * grow);
+        byte[] grown = new byte[outSide * outHeight * 4];
+        for (int y = 0; y < outHeight; y++)
+        {
+            for (int x = 0; x < outSide; x++)
+            {
+                byte alpha = 0;
+                for (int dy = -grow; dy <= grow; dy++)
+                {
+                    for (int dx = -grow; dx <= grow; dx++)
+                    {
+                        if ((dx * dx) + (dy * dy) > (grow * grow) + grow) { continue; }   // a round pen: a corner further than the width (and a half) is left out
+                        int sx = x - grow + dx, sy = y - grow + dy;
+                        if (sx < 0 || sy < 0 || sx >= side || sy >= height) { continue; }
+                        alpha = Math.Max(alpha, source[(((sy * side) + sx) * 4) + 3]);
+                    }
+                }
+                int i = ((y * outSide) + x) * 4;
+                grown[i] = grown[i + 1] = grown[i + 2] = 255;
+                grown[i + 3] = alpha;
+            }
+        }
+        BitmapSource edge = BitmapSource.Create(outSide, outHeight, 96, 96, PixelFormats.Bgra32, null, grown, outSide * 4);
+        edge.Freeze();
+        return edge;
+    }
 
     /// <summary>
     /// The content template of a button that wears the shield: the shield (<see cref="UacShieldMark"/>), 16 by 16 and eight pixels before the label, which is still
@@ -141,7 +221,8 @@ public static class UacShield
 
 /// <summary>
 /// The UAC shield as drawn on a button (<see cref="UacShield.CreateLabelTemplate"/>): <see cref="UacShield.Side"/> by <see cref="UacShield.Side"/>, drawn from the picture
-/// Windows gives at the device pixels of the screen it is on, and drawn again from the right picture when the window moves to a screen at another scale.
+/// Windows gives at the device pixels of the screen it is on, and drawn again from the right picture when the window moves to a screen at another scale. Where the
+/// button asks for it (<see cref="UacShield.EdgedProperty"/>) a keyline in the label's colour is drawn round the shield's shape first, just outside its square.
 /// </summary>
 public sealed class UacShieldMark : FrameworkElement
 {
@@ -155,8 +236,22 @@ public sealed class UacShieldMark : FrameworkElement
         Focusable = false;
     }
 
+    /// <summary>The colour of the button's label, inherited from the button: the keyline's colour.</summary>
+    public static readonly DependencyProperty ForegroundProperty = TextElement.ForegroundProperty.AddOwner(
+        typeof(UacShieldMark), new FrameworkPropertyMetadata(SystemColors.ControlTextBrush, FrameworkPropertyMetadataOptions.Inherits | FrameworkPropertyMetadataOptions.AffectsRender));
+
+    /// <summary>The colour of the button's label, which the keyline is drawn in.</summary>
+    public Brush Foreground
+    {
+        get => (Brush)GetValue(ForegroundProperty);
+        set => SetValue(ForegroundProperty, value);
+    }
+
     /// <summary>The picture this mark draws at its present scale, or null when Windows gives no shield.</summary>
     public ImageSource? Shown => UacShield.PictureAt(VisualTreeHelper.GetDpi(this).DpiScaleX);
+
+    /// <summary>The keyline's colour when this mark wears one (its button asks for it and Windows gives a shield), or null.</summary>
+    public Brush? Edge => UacShield.GetEdged(this) && Shown is not null ? Foreground : null;
 
     /// <inheritdoc />
     protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
@@ -169,6 +264,17 @@ public sealed class UacShieldMark : FrameworkElement
     protected override void OnRender(DrawingContext drawingContext)
     {
         ArgumentNullException.ThrowIfNull(drawingContext);
-        if (Shown is { } picture) { drawingContext.DrawImage(picture, new Rect(0, 0, UacShield.Side, UacShield.Side)); }
+        double scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
+        if (UacShield.PictureAt(scale) is not { } picture) { return; }
+        if (Edge is { } edge && UacShield.EdgeAt(scale) is { } shape)
+        {
+            // the grown shape as a mask over the label's colour, on the same device pixels as the shield and that many pixels further out on every side
+            double grow = UacShield.EdgePixelsAt(scale) / scale;
+            Rect around = new(-grow, -grow, UacShield.Side + (2 * grow), UacShield.Side + (2 * grow));
+            drawingContext.PushOpacityMask(new ImageBrush(shape));
+            drawingContext.DrawRectangle(edge, null, around);
+            drawingContext.Pop();
+        }
+        drawingContext.DrawImage(picture, new Rect(0, 0, UacShield.Side, UacShield.Side));
     }
 }
