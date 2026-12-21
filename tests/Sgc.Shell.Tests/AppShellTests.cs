@@ -157,6 +157,10 @@ public sealed class AppShellTests
         Assert.Equal(1, acquires);
         Assert.Equal(0, rig.ShutdownCalls);
         Assert.False(rig.Shell.IsExiting);
+        using IDisposable places = Placement.UseFile(Path.Combine(Path.GetTempPath(), "sgc-shell-" + Guid.NewGuid().ToString("N"), "windows.json"));
+        rig.CloseRequested!();                       // the lock taken again answers setup as the first did
+        Assert.Equal(1, rig.ShutdownCalls);
+        Assert.False(Placement.Saves);
     }
 
     [Fact]
@@ -223,24 +227,29 @@ public sealed class AppShellTests
     public void CloseInTheTrayMenuEndsTheAppAndTheWindowThenReallyCloses()
     {
         using Rig rig = new();
+        using IDisposable places = Placement.UseFile(Path.Combine(Path.GetTempPath(), "sgc-shell-" + Guid.NewGuid().ToString("N"), "windows.json"));
         _ = rig.Shell.Start([]);
         Assert.False(rig.Shell.IsExiting);
         rig.TrayGot!.CloseApp();
         Assert.Equal(1, rig.ShutdownCalls);
         Assert.True(rig.Shell.IsExiting);
+        Assert.True(Placement.Saves);                // the windows keep their places as they close
         Assert.True(rig.Window.Close());             // WPF closing the window as the app ends: not held back
         Assert.Empty(rig.Tray.Said);
         Assert.DoesNotContain("hide", rig.Window.Calls);
     }
 
     [Fact]
-    public void TheAppsSetupAskingItToCloseEndsItAsCloseInTheTrayMenuDoes()
+    public void TheAppsSetupAskingItToCloseEndsItAsCloseInTheTrayMenuDoesButSavesNoPlaces()
     {
         using Rig rig = new();
+        using IDisposable places = Placement.UseFile(Path.Combine(Path.GetTempPath(), "sgc-shell-" + Guid.NewGuid().ToString("N"), "windows.json"));
         _ = rig.Shell.Start(["--tray"]);
+        Assert.True(Placement.Saves);
         rig.CloseRequested!();
         Assert.Equal(1, rig.ShutdownCalls);
         Assert.True(rig.Shell.IsExiting);
+        Assert.False(Placement.Saves);               // setup may be removing the app: no file written behind it
         Assert.True(rig.Window.Close());             // the window then really closes, with no "still running in the tray" note
         Assert.Empty(rig.Tray.Said);
     }

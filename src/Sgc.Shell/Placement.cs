@@ -73,6 +73,18 @@ public static class Placement
 
     private static PlaceStore? Store => s_testStore ?? s_store;
 
+    /// <summary>
+    /// Saves nothing more for the rest of this run (<see cref="AppShell{TWindow}"/>, when the app's setup asks it to close): setup is removing the app or putting
+    /// another version in its place, and a file written as the app ends could land after a removal has taken it away.
+    /// </summary>
+    internal static void StopSaving()
+    {
+        if (Store is { } store) { store.Stopped = true; }
+    }
+
+    /// <summary>For tests: whether a window that closes now saves its place.</summary>
+    internal static bool Saves => Store is { Stopped: false };
+
     private static void OnRemembersChanged(DependencyObject element, DependencyPropertyChangedEventArgs e)
     {
         if (element is not Window window || e.OldValue is not null || e.NewValue is null) { return; }
@@ -104,7 +116,7 @@ public static class Placement
 
     private static void Save(Window window)
     {
-        if (GetRemembers(window) is not { } key || Store is not { } store || BoundsOf(window) is not { } bounds) { return; }
+        if (GetRemembers(window) is not { } key || Store is not { Stopped: false } store || BoundsOf(window) is not { } bounds) { return; }
         bool maximized = window.WindowState == WindowState.Maximized || (window.WindowState == WindowState.Minimized && ScreenFollower.Of(window).WasMaximised);
         store.Keep(key, new Place(bounds, TextScale.ChosenSize(window), maximized));
     }
@@ -187,6 +199,9 @@ public static class Placement
         private readonly string _path;
         private readonly Dictionary<string, Place> _places;
         private bool _unsaved;   // the last write failed: the next close tries again, wherever the window is
+
+        /// <summary>True once the app's setup asked it to close: nothing more is saved (<see cref="StopSaving"/>).</summary>
+        internal bool Stopped { get; set; }
 
         internal PlaceStore(string path)
         {

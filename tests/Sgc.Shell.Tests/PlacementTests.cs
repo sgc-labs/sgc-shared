@@ -636,6 +636,21 @@ public sealed class PlacementTests : IDisposable
     });
 
     [Fact]
+    public void OnceTheAppsSetupAskedItToCloseNoWindowSavesItsPlace() => Sta.Run(() =>
+    {
+        using Desk desk = NewDesk();
+        Window w = desk.Open(MainWindow());
+        Window settings = desk.Open(new Window { Content = new Grid(), Width = 300, Height = 200, Owner = w, WindowStartupLocation = WindowStartupLocation.Manual, Left = Big.Left + 100, Top = Big.Top + 100 });
+        Placement.SetRemembers(settings, "settings");
+        Put(w, 400, 200);
+        Placement.StopSaving();
+        w.Close();   // with the window it owns
+        Assert.False(File.Exists(PlacesFile));   // setup may be removing the app: nothing written behind it
+        desk.StartAgain();
+        Assert.True(Placement.Saves);   // the next run saves again
+    });
+
+    [Fact]
     public void AWindowThatWasNeverShownSavesNothing() => Sta.Run(() =>
     {
         using Desk desk = NewDesk();

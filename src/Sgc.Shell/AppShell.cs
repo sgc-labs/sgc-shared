@@ -124,7 +124,7 @@ public sealed class AppShell<TWindow> : IDisposable
     public bool Start(IEnumerable<string> args)
     {
         ArgumentNullException.ThrowIfNull(args);
-        _single = _parts.AcquireSingleInstance(ShowWindow, CloseApp);
+        _single = _parts.AcquireSingleInstance(ShowWindow, CloseForSetup);
         if (_single is null) { return false; }
         _window = _parts.CreateWindow();
         _window.Closing += OnClosing;
@@ -166,11 +166,21 @@ public sealed class AppShell<TWindow> : IDisposable
     /// <param name="text">What to say.</param>
     public void Say(string text) => _tray?.Say(text);
 
-    /// <summary>Ends the app (Close in the tray menu, or the app's setup asking it to close): closing the window then really closes it.</summary>
+    /// <summary>Ends the app (Close in the tray menu): closing the window then really closes it.</summary>
     public void CloseApp()
     {
         _exiting = true;
         _parts.Shutdown();
+    }
+
+    /// <summary>
+    /// The app's setup asked it to close, to remove it or put another version in its place: ends it as <see cref="CloseApp"/> does, but the windows'
+    /// places are not saved as they close (<see cref="Placement.StopSaving"/>), so no file is written after a removal has taken it away.
+    /// </summary>
+    private void CloseForSetup()
+    {
+        Placement.StopSaving();
+        CloseApp();
     }
 
     /// <summary>
@@ -187,7 +197,7 @@ public sealed class AppShell<TWindow> : IDisposable
         _single = null;
         if (!startOther())
         {
-            _single = _parts.AcquireSingleInstance(ShowWindow, CloseApp);
+            _single = _parts.AcquireSingleInstance(ShowWindow, CloseForSetup);
             if (_single is not null) { return false; }
         }
         CloseApp();
