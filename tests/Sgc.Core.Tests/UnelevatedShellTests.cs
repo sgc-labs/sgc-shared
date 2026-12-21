@@ -232,4 +232,73 @@ public sealed class UnelevatedShellTests
         // and one asked for with no window
         Assert.Equal(ShellStartOutcome.Started, UnelevatedShell.ThroughDesktopUnseen(Path.Combine(Environment.SystemDirectory, "rundll32.exe"), "").Outcome);
     }
+
+    [Theory]
+    [InlineData("--tray", "--tray")]
+    [InlineData("a b", "\"a b\"")]
+    [InlineData("", "\"\"")]
+    [InlineData("say \"hi\"", "\"say \\\"hi\\\"\"")]
+    [InlineData("C:\\a b\\", "\"C:\\a b\\\\\"")]
+    [InlineData("C:\\ab\\c", "C:\\ab\\c")]
+    [InlineData("C:\\ab\\", "C:\\ab\\")]   // nothing to quote, so its last backslash stays one
+    [InlineData("a\\\"b", "\"a\\\\\\\"b\"")]   // a backslash before a quotation mark is doubled, and the mark gets one of its own
+    [InlineData("tab\there", "\"tab\there\"")]
+    [InlineData("line\nbreak", "\"line\nbreak\"")]
+    public void AnArgumentIsQuotedTheWayWindowsReadsItBack(string argument, string expected) =>
+        Assert.Equal(expected, UnelevatedShell.CommandLine([argument]));
+
+    [Fact]
+    public void ArgumentsAreJoinedByOneSpaceAndNoneGivesAnEmptyLine()
+    {
+        Assert.Equal("--tray --restarted-unelevated", UnelevatedShell.CommandLine(["--tray", "--restarted-unelevated"]));
+        Assert.Equal("\"C:\\Program Files\\Sample App\\LICENSE\" \"\" -x", UnelevatedShell.CommandLine([@"C:\Program Files\Sample App\LICENSE", "", "-x"]));
+        Assert.Equal("", UnelevatedShell.CommandLine([]));
+    }
+
+    /// <summary>Arguments chosen to break a quoting rule: every mix of backslashes, quotation marks and white space at the start, the middle and the end.</summary>
+    public static TheoryData<string[]> HardArguments()
+    {
+        string[] pieces = ["", "a", " ", "\t", "\"", "\\", "\\\\", "\\\"", "\\\\\"", "\" \"", "&", "%PATH%", "^", "|", "'", "\u00A0", "\r\n"];
+        TheoryData<string[]> data = [];
+        // each piece alone, each pair, and each triple that begins and ends alike: 17 + 289 + 289 arguments, sent a few at a time
+        List<string> all = [.. pieces];
+        foreach (string a in pieces) { foreach (string b in pieces) { all.Add(a + b); all.Add(a + b + a); } }
+        foreach (string[] group in all.Chunk(40)) { data.Add(group); }
+        data.Add([@"C:\Program Files\Sample App\", "--name=\"quoted value\"", @"\\server\share\", "end\\"]);
+        data.Add(["https://www.example.org/?a=1&b=\"2\"", "x\" & calc.exe & \"", "\" \"calc.exe"]);
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(HardArguments))]
+    public void WindowsOwnParserReadsBackExactlyTheArgumentsThatWereGiven(string[] arguments)
+    {
+        // CommandLineToArgvW is the documented reader of a command line (Microsoft Learn); a line built from N arguments must come back as those N, in order
+        string line = "program.exe " + UnelevatedShell.CommandLine(arguments);
+        IntPtr argv = CommandLineToArgvW(line, out int count);
+        Assert.NotEqual(IntPtr.Zero, argv);
+        try
+        {
+            string[] read = new string[count];
+            for (int i = 0; i < count; i++) { read[i] = Marshal.PtrToStringUni(Marshal.ReadIntPtr(argv, i * IntPtr.Size))!; }
+            Assert.Equal(["program.exe", .. arguments], read);
+        }
+        finally { _ = LocalFree(argv); }
+    }
+
+    [Fact]
+    public void AnArgumentWindowsCouldNotCarryIsRefused()
+    {
+        Assert.Throws<ArgumentException>(() => UnelevatedShell.CommandLine(["before\0after"]));   // Windows ends a command line at a null character: what follows would be lost
+        Assert.Throws<ArgumentException>(() => UnelevatedShell.CommandLine(["ok", null!]));
+        Assert.Throws<ArgumentNullException>(() => UnelevatedShell.CommandLine(null!));
+    }
+
+    [DllImport("shell32.dll", ExactSpelling = true, CharSet = CharSet.Unicode, SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern IntPtr CommandLineToArgvW(string commandLine, out int count);
+
+    [DllImport("kernel32.dll", ExactSpelling = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern IntPtr LocalFree(IntPtr memory);
 }

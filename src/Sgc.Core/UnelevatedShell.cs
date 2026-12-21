@@ -10,11 +10,14 @@
 // permission to convey the resulting work. Corresponding Source for a non-source form of
 // such a combination shall include the source code for the parts of those libraries used
 // as well as that of the covered work.
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -88,6 +91,37 @@ public static class UnelevatedShell
     /// <param name="arguments">Already quoted.</param>
     public static ShellStartResult ThroughDesktopUnseen(string program, string arguments) =>
         Start(program, arguments, null, true, DesktopShell.Instance, PlainStart, Wait, unseen: true);
+
+    /// <summary>
+    /// The arguments as one command line after the program's name, for <see cref="Open"/>, <see cref="ThroughDesktop"/> and <see cref="ThroughDesktopUnseen"/>:
+    /// each quoted so that the program reads back exactly what was given, by the rules Microsoft Learn gives for <c>CommandLineToArgvW</c> and for the
+    /// C runtime ("Parsing C command-line arguments"). An empty argument, and one with white space or a quotation mark in it, is put in quotation marks;
+    /// inside them a quotation mark gets a backslash, and the backslashes just before a quotation mark, or at the end, are doubled. It is the rule .NET's
+    /// own <c>ProcessStartInfo.ArgumentList</c> follows. An argument with a null character in it is refused: Windows would end the command line there.
+    /// </summary>
+    /// <exception cref="ArgumentException">An argument is null or has a null character in it.</exception>
+    public static string CommandLine(IEnumerable<string> arguments)
+    {
+        ArgumentNullException.ThrowIfNull(arguments);
+        return string.Join(" ", arguments.Select(Quote));
+    }
+
+    private static string Quote(string argument)
+    {
+        if (argument is null) { throw new ArgumentException("An argument is null.", nameof(argument)); }
+        if (argument.Contains('\0')) { throw new ArgumentException("An argument has a null character in it.", nameof(argument)); }
+        if (argument.Length > 0 && !argument.Any(c => char.IsWhiteSpace(c) || c == '"')) { return argument; }
+        StringBuilder quoted = new("\"");
+        int backslashes = 0;
+        foreach (char c in argument)
+        {
+            if (c == '\\') { backslashes++; continue; }
+            if (c == '"') { quoted.Append('\\', backslashes * 2 + 1).Append('"'); }
+            else { quoted.Append('\\', backslashes).Append(c); }
+            backslashes = 0;
+        }
+        return quoted.Append('\\', backslashes * 2).Append('"').ToString();
+    }
 
     /// <summary>The rule: the desktop's shell is used unless the token is known not to be elevated.</summary>
     internal static bool MustUseDesktop(ProcessToken? token) => token is not { Elevated: false };

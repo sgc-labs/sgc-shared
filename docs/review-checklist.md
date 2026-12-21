@@ -18,6 +18,7 @@ Each line is a mistake made more than once. Go through it before a push. It is t
 - [ ] A time limit covers the whole operation, not just the first part (headers and body, process and its pipes).
 - [ ] A button cannot be pressed twice; what a press came to is shown at once and stays long enough to read; keyboard focus is kept.
 - [ ] No path from an environment variable. No link followed. No elevated work from a folder others can change.
+- [ ] A page, a Settings page or a file is opened with `Sgc.Core.AsThePerson.Start`, never `Process.Start`, so a copy with administrator rights does not pass them on. A new place that starts a program is added to the app's list (`ProgramStarts` in its tests), with what it is for.
 - [ ] A new dependency: licence is in `THIRD-PARTY-NOTICES.md` at the version used.
 
 ## Tests
