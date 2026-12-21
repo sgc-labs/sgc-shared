@@ -207,19 +207,11 @@ if ($Release) {
 
 $modelReason = if ($Model) { 'named with -Model' } else { "agy's default model at effort high" }
 if ($Verify) {
-    # the full release audit it follows: the newest one on this PC of an earlier commit on this line of history
-    $fullAudit = $null
-    if (Test-Path -LiteralPath $reportsDir) {
-        # newest first by file name, which starts with the time of the run (yyyyMMdd-HHmmss)
-        foreach ($f in @(Get-ChildItem -LiteralPath $reportsDir -Filter '*.json' -File | Sort-Object Name -Descending)) {
-            $r = try { Get-Content -LiteralPath $f.FullName -Raw | ConvertFrom-Json } catch { $null }
-            if (-not $r -or $r.kind -ne 'audit' -or $r.release -ne $true -or $r.clean -ne $true -or [string]$r.mode -ne 'baseline') { continue }
-            if (([string]$r.commit).ToLowerInvariant() -eq $repoHead) { continue }
-            git -C $repoPath merge-base --is-ancestor $r.commit HEAD 2>$null; if ($LASTEXITCODE -ne 0) { continue }
-            $fullAudit = $r; break
-        }
-    }
-    if (-not $fullAudit) { throw 'No full release audit of an earlier commit on this line of history is on this PC: run the full audit (-Release without -Verify).' }
+    # the full release audit it follows: the newest one on this PC (this checkout's reports and, from a worktree, the main
+    # checkout's, as the release gate reads them) of an earlier commit on this line of history, made since the last release tag
+    # reachable from HEAD; tools/SgcAudit.psm1, Find-VerifyBase, which the gate asks for the same audit
+    $fullAudit = Find-VerifyBase @(Get-AuditRecords $repoPath) $repoPath $repoHead
+    if (-not $fullAudit) { throw 'No full release audit of an earlier commit on this line of history, since the last release tag, is on this PC: run the full audit (-Release without -Verify).' }
     $baseShort = ([string]$fullAudit.commit).Substring(0, 9)
     $baseReport = [string]$fullAudit.report
     if (-not (Test-Path -LiteralPath $baseReport -PathType Leaf)) { throw "The report of the full audit of $baseShort ($baseReport) is not on this PC: run the full audit." }
@@ -418,7 +410,7 @@ try {
     if ($word -eq 'UNKNOWN') { Write-Host 'The report does not start with PASS, PASS WITH MINOR FIXES or FAIL: the release gate counts it as not passed.' }
     if ($Verify) {
         # whether the gate will take it: the same check the gate makes (tools/SgcAudit.psm1 Test-VerifyChain)
-        $all = @(Get-ChildItem -LiteralPath $reportsDir -Filter '*.json' -File | ForEach-Object { try { Get-Content -LiteralPath $_.FullName -Raw | ConvertFrom-Json } catch { } })
+        $all = @(Get-AuditRecords $repoPath)
         $chain = Test-VerifyChain (Get-Content -LiteralPath $recordPath -Raw | ConvertFrom-Json) $all $repoPath
         if ($chain.Passed) {
             Write-Host "The release gate takes this verify as following the full audit of $baseShort$(if ($chain.Carried.Count) { "; signed off there and not shown fixed: $($chain.Carried -join ', ')" })."

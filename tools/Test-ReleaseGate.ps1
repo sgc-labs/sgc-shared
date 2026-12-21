@@ -236,26 +236,13 @@ if ($StagedBump) {
     else { Write-Host "Release gate: this commit changes a version line ($($bump[0])), so HEAD must have passed the release audit first." }
 }
 
-# the records: this checkout's, and the main checkout's when this is a worktree
-$dirs = @(Join-Path $script:Root 'docs/audit/reports')
-$common = Invoke-Git @('rev-parse', '--path-format=absolute', '--git-common-dir')
-if ($common.Count -and (Split-Path -Leaf $common[0].Trim()) -eq '.git') {
-    $main = Join-Path (Split-Path -Parent $common[0].Trim()) 'docs/audit/reports'
-    if ($dirs -notcontains $main) { $dirs += $main }
-}
-$records = @()
-foreach ($d in $dirs) {
-    if (-not (Test-Path -LiteralPath $d)) { continue }
-    foreach ($f in Get-ChildItem -LiteralPath $d -Filter '*.json' -File) {
-        try { $r = Get-Content -LiteralPath $f.FullName -Raw | ConvertFrom-Json } catch { continue }
-        if ($r.kind -and $r.commit -and $r.time) { $r | Add-Member -NotePropertyName File -NotePropertyValue $f.FullName -Force; $records += $r }
-    }
-}
-$records = @($records | Sort-Object { [datetime]::Parse([string]$_.time, [Globalization.CultureInfo]::InvariantCulture) } -Descending)
-
 $auditModule = Join-Path $PSScriptRoot 'SgcAudit.psm1'
 if (-not (Test-Path -LiteralPath $auditModule)) { Write-Broken "$auditModule is missing, so the audit report cannot be checked." }
 Import-Module $auditModule -Force
+
+# the records: this checkout's, and the main checkout's when this is a worktree (tools/SgcAudit.psm1, Get-AuditRecords: the
+# runner reads the same ones, so it picks the full audit a verify follows from them too)
+$records = @(Get-AuditRecords $script:Root)
 
 # A verify (Invoke-AgyAudit.ps1 -Release -Verify) audited only the change since a full release audit, and the findings of that
 # audit, so it counts only while it stands on it (tools/SgcAudit.psm1, Test-VerifyChain): the full audit's record and report

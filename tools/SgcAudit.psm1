@@ -461,11 +461,75 @@ function Get-VerifyScope([string]$Repo, [string]$Base, [string]$Commit, [string[
 }
 
 <#
+The audit records on this PC that the release gate reads, newest first by their time: the JSON files in $Repo's
+docs/audit/reports, and in the main checkout's when $Repo is a worktree, each with File (its path). Invoke-AgyAudit.ps1 and
+tools/Test-ReleaseGate.ps1 both read them here, so they find the same full audit for a verify.
+#>
+function Get-AuditRecords([string]$Repo) {
+    $ErrorActionPreference = 'Continue'
+    $dirs = @(Join-Path $Repo 'docs/audit/reports')
+    $common = @(& git -C $Repo rev-parse --path-format=absolute --git-common-dir 2>$null)
+    if ($LASTEXITCODE -eq 0 -and $common.Count -and (Split-Path -Leaf $common[0].Trim()) -eq '.git') {
+        $main = Join-Path (Split-Path -Parent $common[0].Trim()) 'docs/audit/reports'
+        if (($dirs | ForEach-Object { [IO.Path]::GetFullPath($_) }) -notcontains [IO.Path]::GetFullPath($main)) { $dirs += $main }
+    }
+    $records = @()
+    foreach ($d in $dirs) {
+        if (-not (Test-Path -LiteralPath $d)) { continue }
+        foreach ($f in Get-ChildItem -LiteralPath $d -Filter '*.json' -File) {
+            try { $r = Get-Content -LiteralPath $f.FullName -Raw | ConvertFrom-Json } catch { continue }
+            if ($r.kind -and $r.commit -and $r.time) { $r | Add-Member -NotePropertyName File -NotePropertyValue $f.FullName -Force; $records += $r }
+        }
+    }
+    return @($records | Sort-Object { [datetime]::Parse([string]$_.time, [Globalization.CultureInfo]::InvariantCulture) } -Descending)
+}
+
+# The tags reachable from $Commit, each with the commit it names (Name, Commit), but those on $Commit itself.
+function Get-ReleaseTagCommits([string]$Repo, [string]$Commit) {
+    $ErrorActionPreference = 'Continue'
+    $target = ([string]$Commit).ToLowerInvariant()
+    $tags = @()
+    foreach ($t in @(& git -C $Repo tag --merged $Commit 2>$null | Where-Object { $_ })) {
+        $c = @(& git -C $Repo rev-parse --verify --quiet "$t^{commit}" 2>$null)
+        if ($LASTEXITCODE -ne 0 -or -not $c.Count) { continue }
+        $c = $c[0].Trim().ToLowerInvariant()
+        if ($c -ne $target) { $tags += [pscustomobject]@{ Name = $t; Commit = $c } }
+    }
+    return $tags
+}
+
+<#
+The full release audit a verify of $Commit follows (Invoke-AgyAudit.ps1 -Release -Verify picks it, and Test-VerifyChain asks
+for it): of all $Records (Get-AuditRecords), the newest clean release audit of the whole repository whose commit is an ancestor
+of $Commit and not $Commit itself, and comes after every tag reachable from $Commit (a tag on $Commit itself aside), so that
+a verify never follows an audit of an earlier release. $null when there is none. Records are taken newest first by their time.
+#>
+function Find-VerifyBase($Records, [string]$Repo, [string]$Commit) {
+    $ErrorActionPreference = 'Continue'
+    $target = ([string]$Commit).ToLowerInvariant()
+    $tags = @(Get-ReleaseTagCommits $Repo $target)
+    $sorted = @($Records | Where-Object { $_ } | Sort-Object { [datetime]::Parse([string]$_.time, [Globalization.CultureInfo]::InvariantCulture) } -Descending)
+    foreach ($r in $sorted) {
+        if ($r.kind -ne 'audit' -or $r.release -ne $true -or $r.clean -ne $true -or [string]$r.mode -ne 'baseline') { continue }
+        $c = ([string]$r.commit).ToLowerInvariant()
+        if (-not $c -or $c -eq $target) { continue }
+        & git -C $Repo merge-base --is-ancestor $c $target 2>$null; if ($LASTEXITCODE -ne 0) { continue }
+        $released = $false
+        foreach ($t in $tags) { & git -C $Repo merge-base --is-ancestor $c $t.Commit 2>$null; if ($LASTEXITCODE -eq 0) { $released = $true; break } }
+        if ($released) { continue }
+        return $r
+    }
+    return $null
+}
+
+<#
 Whether a verify record (mode 'verify', written by tools/Invoke-AgyAudit.ps1 -Release -Verify) stands on the full release audit it
 follows, so that the gate may take it for its commit. $Records are the audit records found on this PC; $Repo is the repository.
 Passes only when all of these hold: the base record is there (its commit and its report's SHA-256, as the verify record names
 them), a clean release audit of the whole repository; its report is unchanged, reads with certainty and is of that commit; any
-sign-off beside it counts as written; the base commit is an ancestor of the verify commit; the change between them, counted
+sign-off beside it counts as written; the base commit is an ancestor of the verify commit and not at or before a tag reachable
+from it (a tag on the verify commit aside); the base is the one Find-VerifyBase gives, the newest such audit in $Records, so a
+newer full release audit of an earlier commit is never passed over; the change between them, counted
 again now, is within the limit and is the change the verify record says it audited; and the verify report's Earlier findings
 section says FIXED for every BLOCKER and MAJOR of the base report that the base's sign-off does not name, and names no finding
 the base report does not have. A finding the base's sign-off names may be left out, or found not fixed. Returns Passed, Problems,
@@ -493,6 +557,15 @@ function Test-VerifyChain($Record, $Records, [string]$Repo) {
 
     & git -C $Repo merge-base --is-ancestor $baseCommit ([string]$Record.commit) 2>$null
     if ($LASTEXITCODE -ne 0) { $problems.Add("the commit of the audit it follows ($($baseCommit.Substring(0, [Math]::Min(9, $baseCommit.Length)))) is not an ancestor of $([string]$Record.commit)"); return $out }
+    foreach ($t in @(Get-ReleaseTagCommits $Repo ([string]$Record.commit))) {
+        & git -C $Repo merge-base --is-ancestor $baseCommit $t.Commit 2>$null
+        if ($LASTEXITCODE -eq 0) { $problems.Add("the audit it follows is of a commit at or before the tag $($t.Name), so of an earlier release: a verify follows a full release audit made since"); return $out }
+    }
+    $newest = Find-VerifyBase $Records $Repo ([string]$Record.commit)
+    if (-not $newest -or ([string]$newest.commit).ToLowerInvariant() -ne $baseCommit -or ([string]$newest.reportSha256).ToLowerInvariant() -ne $baseHash) {
+        $newer = if ($newest) { "$(Split-Path -Leaf ([string]$newest.report)), of commit $(([string]$newest.commit).Substring(0, [Math]::Min(9, ([string]$newest.commit).Length)))" } else { 'none found' }
+        $problems.Add("the audit it follows is not the newest full release audit of an earlier commit on this PC ($newer): a verify follows the newest")
+    }
     $scope = Get-VerifyScope $Repo $baseCommit ([string]$Record.commit)
     foreach ($p in $scope.Problems) { $problems.Add("the change since the audit it follows cannot be told in full: $p") }
     if (-not $scope.Problems.Count) {
@@ -568,4 +641,4 @@ function Read-AgyEnvelope([string[]]$Lines) {
     return $out
 }
 
-Export-ModuleMember -Function Get-AuditVerdict, Read-AuditReport, Read-SignOffFile, Test-AuditSignOff, Get-VerifyScope, Test-VerifyChain, Test-PathMatch, Read-AgyEnvelope
+Export-ModuleMember -Function Get-AuditVerdict, Read-AuditReport, Read-SignOffFile, Test-AuditSignOff, Get-VerifyScope, Get-AuditRecords, Get-ReleaseTagCommits, Find-VerifyBase, Test-VerifyChain, Test-PathMatch, Read-AgyEnvelope

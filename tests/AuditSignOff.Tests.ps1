@@ -669,6 +669,59 @@ Describe 'Test-VerifyChain' {
         $t.Passed | Should Be $false
         @($t.Problems) -join ' | ' | Should Match 'past the limit'
     }
+    It 'refuses a verify that follows an older full audit when a newer one of a later earlier commit is on this PC' {
+        $old = New-BaseAudit $A $FailBody; $old.time = '2026-01-01T01:00:00Z'
+        $newer = New-BaseAudit $B $FailBody; $newer.time = '2026-01-01T02:00:00Z'
+        Set-ScopeFile 'src/More.cs' "more`n"
+        $c = Save-Scope
+        $v = New-VerifyRecord $old $c $AllFixed @{ time = '2026-01-01T03:00:00Z' }
+        $t = Test-VerifyChain $v @($v, $old, $newer) $ScopeRepo
+        $t.Passed | Should Be $false
+        @($t.Problems) -join ' | ' | Should Match "not the newest full release audit of an earlier commit on this PC \($([regex]::Escape((Split-Path -Leaf $newer.report))), of commit $($B.Substring(0, 9))\)"
+        (Find-VerifyBase @($v, $old, $newer) $ScopeRepo $c).report | Should Be $newer.report
+    }
+    It 'passes a verify that follows the newest full audit, whatever the order of the records' {
+        $old = New-BaseAudit $A $FailBody; $old.time = '2026-01-01T01:00:00Z'
+        $newer = New-BaseAudit $B $FailBody; $newer.time = '2026-01-01T02:00:00Z'
+        Set-ScopeFile 'src/More.cs' "more`n"
+        $c = Save-Scope
+        $v = New-VerifyRecord $newer $c $AllFixed @{ time = '2026-01-01T03:00:00Z' }
+        $t = Test-VerifyChain $v @($old, $v, $newer) $ScopeRepo
+        @($t.Problems) -join ' | ' | Should BeNullOrEmpty
+        $t.Passed | Should Be $true
+    }
+    It 'refuses a verify that follows a full audit at or before a release tag: <Why>' -TestCases @(
+        @{ Why = 'a tag on the audited commit'; Tag = { param($a, $b) & git -C $ScopeRepo tag 'v0.9.0' $a } }
+        @{ Why = 'a tag on a later commit'; Tag = { param($a, $b) & git -C $ScopeRepo tag 'v0.9.0' $b } }
+        @{ Why = 'an annotated tag'; Tag = { param($a, $b) & git -C $ScopeRepo -c tag.gpgSign=false tag -a -m 'v0.9.0' 'v0.9.0' $b } }
+    ) {
+        param($Why, $Tag)
+        & $Tag $A $B
+        Set-ScopeFile 'src/More.cs' "more`n"
+        $c = Save-Scope
+        $base = New-BaseAudit $A
+        $v = New-VerifyRecord $base $c $AllFixed
+        $t = Test-VerifyChain $v @($v, $base) $ScopeRepo
+        $t.Passed | Should Be $false
+        @($t.Problems) -join ' | ' | Should Match 'at or before the tag v0\.9\.0, so of an earlier release'
+        Find-VerifyBase @($v, $base) $ScopeRepo $c | Should BeNullOrEmpty
+    }
+    It 'takes a full audit made after a release tag, and a tag on the verified commit itself' {
+        & git -C $ScopeRepo tag 'v0.8.0' $A
+        $base = New-BaseAudit $A
+        $v = New-VerifyRecord $base $B $AllFixed
+        $t = Test-VerifyChain $v @($v, $base) $ScopeRepo
+        $t.Passed | Should Be $false
+        @($t.Problems) -join ' | ' | Should Match 'tag v0\.8\.0'
+        Set-ScopeFile 'src/More.cs' "more`n"
+        $c = Save-Scope
+        & git -C $ScopeRepo tag 'v0.9.1' $c
+        $after = New-BaseAudit $B
+        $v2 = New-VerifyRecord $after $c "PASS`n`n## Earlier findings`n`n- BLOCKER 1: FIXED`n- BLOCKER 2: FIXED`n- MAJOR 3: FIXED`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings`n"
+        $t2 = Test-VerifyChain $v2 @($v2, $after) $ScopeRepo
+        @($t2.Problems) -join ' | ' | Should BeNullOrEmpty
+        $t2.Passed | Should Be $true
+    }
     It 'refuses a base report that cannot be read with certainty' {
         $base = New-BaseAudit $A "FAIL`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings`n"
         $v = New-VerifyRecord $base $B "PASS`n`n## Earlier findings`n`nNo findings`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings`n"
@@ -1089,6 +1142,47 @@ Describe 'Invoke-AgyAudit.ps1 -Verify' {
         $out = & pwsh -NoProfile -File (Join-Path $root 'tools/Test-ReleaseGate.ps1') -Repo $RunRepo -Stage Build 2>&1 | Out-String
         $LASTEXITCODE | Should Be $Code
         $out | Should Match $Says
+    }
+    It 'refuses at the release gate a verify when a newer full audit of a later earlier commit lists a BLOCKER' {
+        $full = New-VerifyRepo $GateRules
+        Add-RunFile 'src/Other.cs' "other`n"
+        & git -C $RunRepo add -A; & git -C $RunRepo commit -q -m 'a later commit'
+        $middle = ((& git -C $RunRepo rev-parse HEAD) | Out-String).Trim()
+        Add-RunFile 'src/Main.cs' "modal`n"
+        $v = Invoke-Runner @('-Release', '-Verify') $VerifyPass
+        $v.Record.base | Should Be $full.Record.commit
+        $branch = ((& git -C $RunRepo rev-parse --abbrev-ref HEAD) | Out-String).Trim()
+        & git -C $RunRepo checkout -q $middle
+        $newer = Invoke-Runner @('-Release') $FailBody
+        $newer.Record.commit | Should Be $middle
+        & git -C $RunRepo checkout -q $branch
+        $out = & pwsh -NoProfile -File (Join-Path $root 'tools/Test-ReleaseGate.ps1') -Repo $RunRepo -Stage Bump 2>&1 | Out-String
+        $LASTEXITCODE | Should Be 1
+        $out | Should Match "is a verify .*not the newest full release audit of an earlier commit on this PC \($([regex]::Escape((Split-Path -Leaf $newer.Record.report)))"
+    }
+    It 'refuses, sending nothing, a verify whose only full audit is of a commit at or before a release tag' {
+        $null = New-VerifyRepo $GateRules
+        & git -C $RunRepo tag 'v0.9.0'
+        Add-RunFile 'src/Main.cs' "modal`n"
+        $r = Invoke-Runner @('-Release', '-Verify') $VerifyPass
+        $r.Code | Should Not Be 0
+        $r.Sent | Should BeNullOrEmpty
+        $r.Out | Should Match 'No full release audit of an earlier commit on this line of history, since the last release tag'
+    }
+    It 'finds, from a worktree, the full audit in the main checkout, as the gate does' {
+        $full = New-VerifyRepo $GateRules
+        $wt = Join-Path $RunDir 'wt/App'
+        & git -C $RunRepo worktree add -q -b fix $wt 2>$null
+        $RunRepo = $wt   # Invoke-Runner reads it from here
+        Add-RunFile 'src/Main.cs' "modal`n"
+        $r = Invoke-Runner @('-Release', '-Verify') $VerifyPass
+        $r.Code | Should Be 0
+        $r.Record.mode | Should Be 'verify'
+        $r.Record.base | Should Be $full.Record.commit
+        $r.Out | Should Match 'The release gate takes this verify'
+        $out = & pwsh -NoProfile -File (Join-Path $root 'tools/Test-ReleaseGate.ps1') -Repo $wt -Stage Bump 2>&1 | Out-String
+        $LASTEXITCODE | Should Be 0
+        $out | Should Match 'Release gate: PASS .*a verify of the change since the full release audit'
     }
     It 'refuses <Flags>' -TestCases @(
         @{ Flags = '-Verify without -Release'; More = @('-Verify'); Says = 'use -Verify with -Release' }
