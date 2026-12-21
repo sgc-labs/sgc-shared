@@ -41,7 +41,7 @@ public sealed class ShieldButtonTests
         }
     }
 
-    private static Border? ShieldOf(Button button) => Drawn<Border>(button).FirstOrDefault(border => border.Background is ImageBrush);
+    private static UacShieldMark? ShieldOf(Button button) => Drawn<UacShieldMark>(button).FirstOrDefault();
 
     [Fact]
     public void OnlyTheYesOfAQuestionThatAlwaysAsksWearsTheShieldAndTheLabelIsUnchanged() => Sta.Run(() =>
@@ -86,6 +86,72 @@ public sealed class ShieldButtonTests
         Assert.True(Asks(true, removes: true).AsksForPermission);
     }
 
+    /// <summary>Windows gives the shield at each screen's own size: 16 pixels at 100%, 20 at 125%, 24 at 150%, 32 at 200%, each read once and kept.</summary>
+    [Fact]
+    public void TheShieldIsReadAtTheDevicePixelsOfEachScale()
+    {
+        if (!ShieldAvailable) { return; }
+        foreach ((double scale, int pixels) in new[] { (1.0, 16), (1.25, 20), (1.5, 24), (1.75, 28), (2.0, 32), (3.0, 48) })
+        {
+            Assert.Equal(pixels, UacShield.PixelsAt(scale));
+            BitmapSource picture = Assert.IsAssignableFrom<BitmapSource>(UacShield.PictureAt(scale));
+            Assert.Equal((pixels, pixels), (picture.PixelWidth, picture.PixelHeight));
+            Assert.True(picture.IsFrozen);
+            Assert.Same(picture, UacShield.PictureAt(scale));
+        }
+        Assert.Same(UacShield.Picture, UacShield.PictureAt(1.0));
+        Assert.Equal(16, UacShield.PixelsAt(double.NaN));
+        Assert.Equal(16, UacShield.PixelsAt(0));
+    }
+
+    /// <summary>
+    /// On a screen at 150% the button's shield is the 24-pixel picture Windows gives, drawn on whole device pixels and pixel for pixel: each pixel of the window's
+    /// picture is that picture's pixel laid over the button, so nothing was stretched or blurred. Laid out again at 100%, the same mark draws the 16-pixel one.
+    /// </summary>
+    [Fact]
+    public void TheShieldIsDrawnPixelForPixelFromThePictureForItsScreensScale() => Sta.Run(() =>
+    {
+        if (!ShieldAvailable) { return; }
+        ConfirmWindow w = new("Sample App", Asks(true));
+        BrandTheme.Use(w, BrandMode.Light);
+        Looks.ShowOutOfSight(w);
+        try
+        {
+            foreach (double scale in Scales)
+            {
+                Looks.LayOutAt(w, scale);
+                Looks.Settle(w);
+                UacShieldMark shield = ShieldOf(w.AYes) ?? throw new InvalidOperationException("no shield");
+                BitmapSource source = Assert.IsAssignableFrom<BitmapSource>(shield.Shown);
+                int side = UacShield.PixelsAt(scale);
+                Assert.Equal(side, source.PixelWidth);
+                BitmapSource picture = Looks.Picture(w, scale, Colors.Magenta);
+                Point corner = shield.TransformToAncestor(w).Transform(new Point(0, 0));
+                double x = corner.X * scale, y = corner.Y * scale;
+                Assert.True(Math.Abs(x - Math.Round(x)) < 0.01 && Math.Abs(y - Math.Round(y)) < 0.01, $"at {scale:0.#} the shield starts between device pixels ({x}, {y})");
+                Looks.Pixels window = new(picture);
+                Color under = window.At((int)Math.Round(x) - 3, (int)Math.Round(y) + (side / 2));   // the button's fill, just before the shield
+                byte[] shieldPixels = new byte[side * side * 4];
+                new FormatConvertedBitmap(source, PixelFormats.Pbgra32, null, 0).CopyPixels(shieldPixels, side * 4, 0);
+                int worst = 0;
+                for (int row = 0; row < side; row++)
+                {
+                    for (int col = 0; col < side; col++)
+                    {
+                        int i = ((row * side) + col) * 4;
+                        double keep = 1 - (shieldPixels[i + 3] / 255.0);
+                        Color drawn = window.At((int)Math.Round(x) + col, (int)Math.Round(y) + row);
+                        worst = Math.Max(worst, (int)Math.Ceiling(Math.Abs(drawn.B - (shieldPixels[i] + (under.B * keep)))));
+                        worst = Math.Max(worst, (int)Math.Ceiling(Math.Abs(drawn.G - (shieldPixels[i + 1] + (under.G * keep)))));
+                        worst = Math.Max(worst, (int)Math.Ceiling(Math.Abs(drawn.R - (shieldPixels[i + 2] + (under.R * keep)))));
+                    }
+                }
+                Assert.True(worst <= 3, $"at {scale:0.#} the shield is not drawn pixel for pixel from the {side}-pixel picture (a channel is off by {worst})");
+            }
+        }
+        finally { w.Close(); }
+    });
+
     /// <summary>The shield is a picture in front of the label: drawn, in every set, at 100%, 150% and 225% text, with the label after it and neither cut off by the button.</summary>
     [Fact]
     public void TheShieldIsDrawnBeforeTheLabelInEverySetAtEveryScaleAndAtLargeText() => Sta.Run(() =>
@@ -108,7 +174,7 @@ public sealed class ShieldButtonTests
                         Looks.LayOutAt(w, scale);
                         Looks.Settle(w);
                         BitmapSource picture = Looks.Picture(w, scale, Colors.Magenta);
-                        Border shield = ShieldOf(w.AYes) ?? throw new InvalidOperationException("no shield");
+                        UacShieldMark shield = ShieldOf(w.AYes) ?? throw new InvalidOperationException("no shield");
                         TextBlock label = Drawn<TextBlock>(w.AYes).First(block => block.Text == "Remove sample");
                         Rect mark = shield.TransformToAncestor(w).TransformBounds(new Rect(0, 0, shield.ActualWidth, shield.ActualHeight));
                         Rect words = label.TransformToAncestor(w).TransformBounds(new Rect(0, 0, label.ActualWidth, label.ActualHeight));
