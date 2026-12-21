@@ -185,7 +185,6 @@ public static partial class SupportReport
         ElevatedWhy.FolderInTheWay => $"the folder for {AppIdentity.Name}'s files held files it did not recognise.",
         ElevatedWhy.NameInUse => $"something else on this PC already used a name {AppIdentity.Name} needs.",
         ElevatedWhy.SharedFolderBlocks => "the SGC Labs folder could be changed by other people or programs.",
-        ElevatedWhy.ProgramNeedsUpdate => "the sharing on this PC needed an update before this change.",
         ElevatedWhy.FirewallNotRunning => "Windows Firewall was turned off.",
         ElevatedWhy.FolderNotSafe => $"the folder for {AppIdentity.Name}'s files could be changed by other people or programs.",
         ElevatedWhy.ProgramNotAsBuilt => $"a file {AppIdentity.Name} needs was missing or had been changed.",

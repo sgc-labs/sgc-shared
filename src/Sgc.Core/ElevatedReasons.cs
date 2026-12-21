@@ -85,12 +85,6 @@ public enum ElevatedWhy
     SharedFolderBlocks,
 
     /// <summary>
-    /// The change needs the program that shares to be one this version knows can take it, and the one on this PC is not (an earlier one, or one that could not be read):
-    /// updating it first clears the way. New at the end: the numbers of the others never change, and an older app does not believe a result with this name.
-    /// </summary>
-    ProgramNeedsUpdate,
-
-    /// <summary>
     /// Windows Firewall is turned off for the network the PC is on, so a change that needs its rules cannot be made. "Off" is the firewall's own on or off setting for
     /// that kind of network (domain, private or public; <c>INetFwPolicy2.FirewallEnabled</c>), which Windows Security's firewall page turns on; never the firewall's
     /// service stopped, which Microsoft Learn says is not a supported way to turn it off and which that page cannot start ("Windows Firewall", Microsoft Learn).
@@ -145,10 +139,6 @@ public static class ElevatedReasons
             "Nothing was changed. Tor was found on this PC after all."),
         (ElevatedWhy.SharedFolderBlocks, "shared-folder-blocks", "The SGC Labs folder that {app} keeps its files in can be changed by other people or programs on this PC, so nothing was changed. Ask whoever looks after this PC to check it.",
             "Nothing was changed. Ask whoever looks after this PC to check the SGC Labs folder."),
-        // "Needs an update", not "is too old": the helper knows only that the program there is not one this version knows can take the change.
-        // No button comes with it: the library names no app's program, and the update is the app's own to offer (ElevatedFix opens only a page or a program).
-        (ElevatedWhy.ProgramNeedsUpdate, "program-needs-update", "The sharing on this PC needs an update before this change, so nothing was changed. Update it first, then try\u00A0again.",
-            "Nothing was changed. Update the sharing on this PC, then try\u00A0again."),
         // The sentence names the button the launcher always gives it (ElevatedFix.FirewallSettings), as the install-again ones do
         (ElevatedWhy.FirewallNotRunning, "firewall-not-running", "Windows Firewall is turned off, so nothing was changed. Open firewall settings, turn it on, then try\u00A0again.",
             "Nothing was changed. Turn on Windows Firewall, then try\u00A0again."),
