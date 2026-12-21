@@ -42,7 +42,7 @@ The apps and their installers look custom-made and expensive, with a restrained 
 - **Our own glyphs.** The few glyphs the family uses (the info glyph, the disclosure chevron) are drawn for it, in the ring's stroke weight, instead of taken from a system icon font. Windows' title bar buttons stay Windows'.
 - **The installer is the showpiece.** It is the first thing a person sees, so its band carries the mark larger than any app window's band does (48 px, `Brand.Size.Mark.Setup`, against 36, `Brand.Size.Mark`; both grow with text size), and the ring locks in when the install is done (§10). The largest mark of all stays the About window's moving one (96, `Brand.Size.Mark.About`, §9.4).
 
-The full set is for 1.0.0. The installer's part comes in 0.9.0, with the setup window (sgc-labs/PuddleJumper#109, #42). Until each piece ships, the section it replaces (§7 glyphs) stands as written. Type stays Segoe UI (§3): a display typeface was tried and not adopted (`docs/decisions.md`, 9 Dec 2026).
+The full set is for 1.0.0. The installer's part comes in 0.9.0, with the setup window (sgc-labs/PuddleJumper#109, #42). The glyphs came first, in 0.9.2 (§7, sgc-shared#147). Type stays Segoe UI (§3): a display typeface was tried and not adopted (`docs/decisions.md`, 9 Dec 2026).
 
 ## 2. Colour
 
@@ -70,6 +70,8 @@ All colour comes from tokens (`Brand.<Name>`), referenced as `DynamicResource`. 
 | `RingDisabled` | clear | clear | GrayText | the edge of a quiet button or of Learn more that is off |
 | `BorderControl` | #7A8594 | #7C8591 | WindowText | edges of controls a person uses |
 | `Pressed` | #D9DFE6 | #2D333B | Window | a secondary or quiet button while it is pressed (high contrast shows the press by its ring) |
+| `ChartUse` | #1F5FBF | #3D8BFF | Highlight | the history charts' bars, and the calendar's shades (blended from `Card` toward it) |
+| `ChartLimit` | #9A7000 | #F2C230 | WindowText | the history chart's allowance line (dashed in high contrast); blue and yellow stay apart for red-green colour blindness |
 
 ### 2.2 State colours
 
@@ -119,7 +121,7 @@ Rules: sentence case everywhere; no all capitals; no italics; no underline excep
 - **Gutter:** 28 px each side of a window (`Brand.Gutter`); 20 px inside a card's rows; 16 px around the footer's buttons.
 - **Control height:** 36 px minimum (`Brand.Size.Control`), the band's links included; "Learn more", "Options" and a link button, links in secondary type inside the text, and a tick box's row, 32 px; touch targets 44 px for glyph buttons.
 - **Alignment:** within a card, labels share one left edge, number boxes share one left edge, units share one left edge, glyphs share one right edge. A nested option's words start where its parent switch's words start (past the switch and its gap, at every text size), and its own box sits on the parent's column.
-- **Radius:** 6 small (tooltip), 8 control, 12 card/tile/menu, pill for switches. Nothing else.
+- **Radius:** 6 small (tooltip, the line inside a removal button, and the thin progress and scroll bars, whose ends it rounds fully), 8 control, 12 card/tile/menu, pill for switches. Nothing else.
 - **Elevation:** 0 page; 1 card (1 px `Border` + soft shadow, opacity 0.10 light / 0.35 dark / 0 high contrast); 2 menu/tooltip. Windows draw their own shadow.
 
 ## 5. Window chrome
@@ -157,7 +159,7 @@ Every control: an accessible name, help text where its label is not enough, a vi
 
 ## 7. Icons and marks
 
-- **Glyphs:** Segoe Fluent Icons (Windows 11), Segoe MDL2 Assets (Windows 10), from `Brand.Font.Icon`. Used only for the info glyph and a menu's tick (§13); the disclosure chevron is a drawn path, and Windows draws its own title bar buttons. No icon packs, no emoji, no stock clip art.
+- **Glyphs:** drawn for the family (§1.1) in one 1.6 px stroke with round ends, growing with text size: the info glyph (an "i" in a ring, and the same "i" cut out of a solid disc while its note is open, never a cross, which reads as "clear the box"), a menu's tick, a tick box's tick and the disclosure chevron. No icon font; Windows draws its own title bar buttons. No icon packs, no emoji, no stock clip art.
 - **State shapes** are vectors (circle, ring, triangle, diamond), never font glyphs.
 - **Each app's mark** lives in its own repository (`assets/logo-<app>/`) and follows one construction: a ring with the app's own object, the family blue `#338CED` for the ring, one accent of `#E76624` at most, light details `#F2F4F6`; a dark tile `#1E2227` for the app icon; hand-drawn pixel maps at 16, 20 and 24 px (no scaled-down vector at tray sizes); light-taskbar variants; a mono version. The three marks must never read alike at 16 px.
 - **App icon (.ico):** 16, 20, 24, 32, 40, 48, 64, 128, 256 px, from the pixel maps and vectors in the mark's folder.
@@ -265,7 +267,7 @@ The installer is the first screen a person sees, so it is held to the same bar a
 
 ## 13. Where the family falls short today
 
-Checked on 8 Dec 2026 against the code and real screenshots, and each row again as it changed. Each is to be fixed or decided; none is accepted as the standard. A fixed row is removed, and its number is not reused: rows 3 and 4 (the stock installer pages and the empty setup band, replaced by the family's setup window, `src/Sgc.Setup`), 5 (tray badge colours, sgc-shared#49), 7 and 8 (Puddle Jumper's Settings and main window: the day box is on the number-box column, the removal buttons share one width, Learn more is centred and the problem state has its footer button, sgc-labs/PuddleJumper#119; a Settings window without a band is allowed by §5) and 10 (this document's token tables, now held by `DesignDocumentTokenTests`, sgc-shared#52) were fixed.
+Checked on 8 Dec 2026 against the code and real screenshots, and each row again as it changed. Each is to be fixed or decided; none is accepted as the standard. A fixed row is removed, and its number is not reused: rows 3 and 4 (the stock installer pages and the empty setup band, replaced by the family's setup window, `src/Sgc.Setup`), 5 (tray badge colours, sgc-shared#49), 7 and 8 (Puddle Jumper's Settings and main window: the day box is on the number-box column, the removal buttons share one width, Learn more is centred and the problem state has its footer button, sgc-labs/PuddleJumper#119; a Settings window without a band is allowed by §5), 10 (this document's token tables, now held by `DesignDocumentTokenTests`, sgc-shared#52), and 14, 15 and 16 (every corner a radius token, the glyphs drawn for the family, and the history charts' colours the tokens `ChartUse` and `ChartLimit`, sgc-shared#147) were fixed.
 
 | # | Where | Gap | Severity |
 |---|---|---|---|
@@ -276,9 +278,6 @@ Checked on 8 Dec 2026 against the code and real screenshots, and each row again 
 | 11 | Chappa'ai and MALP word budgets, galleries, design documents | None exist yet. | major for their 0.9.0 |
 | 12 | Chappa'ai's and MALP's windows | They do not use `Placement` yet (§5, "Where windows reopen"): each opens centred on the screen or on its owner every time. Chappa'ai's desk widget is the one exception. | minor, for their 0.9.0 |
 | 13 | The setup window | It runs on .NET Framework 4.8, which Windows has built in, so the setup program carries no .NET (sgc-shared#60). WPF on 4.8 has no heading levels, so Narrator cannot move from heading to heading there (§12); every other name, role and announcement is as in the apps. Accepted on 9 Dec 2026 (`docs/decisions.md`). Where 4.8 is missing (Windows 10 LTSC 1607 and 1809 may lack it), the window is not begun: an install, update or repair changes nothing and ends with 1654; a run with the window asks in Windows' own message, No first, whether to open Microsoft's 4.8 page; a quiet or passive run shows nothing; a removal goes on without the window (`docs/decisions.md`, 9 Dec 2026). Not yet proven on the Windows 10 LTSC 1809 test machine (sgc-labs/PuddleJumper#117). | heading levels: minor, accepted; the 4.8 check: accepted on 10 Dec 2026, unproven until sgc-labs/PuddleJumper#117 |
-| 14 | Radius (§4) | The progress bar's track and fill and the scroll bar's thumb use a radius of 4, written in place, which is not one of the tokens. | minor |
-| 15 | Glyphs (§1) | The info glyph (and the solid "i" it becomes while its note is open, never a cross, which reads as "clear the box") is the system icon font's, not drawn for the family, and so is a menu's tick. | minor |
-| 16 | History charts (§2) | Their light and dark colours are fixed values in `HistoryPalette`, not tokens (high contrast uses Windows' own). | minor |
 
 ## 14. How work is checked against this
 

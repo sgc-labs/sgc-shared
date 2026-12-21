@@ -101,6 +101,21 @@ public sealed class HistoryViewsTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheChartsColoursAreTheFamilysTokens(bool darkTheme) => Sta.Run(() =>
+    {
+        HistoryPalette p = HistoryPalette.Resolve(darkTheme ? Colors.White : Colors.Black, false);
+        ResourceDictionary tokens = BrandTheme.Tokens(darkTheme ? BrandMode.Dark : BrandMode.Light);
+        Color Token(string name) => ((SolidColorBrush)tokens["Brand." + name]).Color;
+        Assert.Equal(Token("Card"), p.Surface);
+        Assert.Equal(Token("Text"), p.Text);
+        Assert.Equal(Token("ChartUse"), p.Use);
+        Assert.Equal(Token("ChartLimit"), p.Limit);
+        Assert.Equal(Token("Card"), p.Shade(0));   // nothing used: the card itself
+    });
+
+    [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]
     [InlineData(false, true)]

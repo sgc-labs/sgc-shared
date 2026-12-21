@@ -12,21 +12,25 @@
 // as well as that of the covered work.
 using System.Windows;
 using System.Windows.Media;
+using Sgc.Shell.Design;
 
 namespace Sgc.Shell;
 
 /// <summary>
-/// Colours for the History charts, derived from the window's text colour so they follow light and dark themes.
-/// Blue marks use and yellow the allowance, a pair that stays distinct for red-green colour blindness
-/// (as the "Colour-blind safe" graph colours in the script). In high contrast every colour is Windows' own,
-/// with no blending or tinting, and amounts are also drawn as heights, not shade alone.
+/// Colours for the History charts, from the family's tokens (DESIGN_SYSTEM section 2.1): the card the charts sit on, the text, and the two chart
+/// colours <c>ChartUse</c> and <c>ChartLimit</c>. The window's text colour says which set: light text means the dark set, so the charts follow light
+/// and dark themes. Blue marks use and yellow the allowance, a pair that stays distinct for red-green colour blindness. In high contrast every
+/// colour is Windows' own, with no blending or tinting, and amounts are also drawn as heights, not shade alone.
 /// </summary>
 public sealed class HistoryPalette
 {
     /// <summary>How far each calendar shade (1 to 4) is blended from the surface toward the blue; shade 0 is the surface itself.</summary>
     private static readonly double[] s_blend = [0.0, 0.12, 0.24, 0.36, 0.48];
 
-    private HistoryPalette(bool dark, bool high, Color surface, Color text, Color use, Color limit)
+    /// <summary>The light and dark sets' colours, read once from their token files (colours, not brushes, so any thread may use them).</summary>
+    private static readonly Lazy<Set> s_light = new(() => Set.Read(BrandMode.Light)), s_dark = new(() => Set.Read(BrandMode.Dark));
+
+    private HistoryPalette(bool dark, bool high, Color surface, Color text, Color use, Color limit, Color otherText)
     {
         Dark = dark;
         High = high;
@@ -34,10 +38,14 @@ public sealed class HistoryPalette
         Text = text;
         Use = use;
         Limit = limit;
+        _otherText = otherText;
         var shades = new Color[s_blend.Length];
         for (int i = 0; i < shades.Length; i++) { shades[i] = high ? surface : Blend(surface, use, s_blend[i]); }
         Shades = shades;
     }
+
+    /// <summary>The other set's text colour: what numbers are drawn in on a shade the text colour does not read on.</summary>
+    private readonly Color _otherText;
 
     /// <summary>True for a dark theme (light text).</summary>
     public bool Dark { get; }
@@ -45,35 +53,34 @@ public sealed class HistoryPalette
     /// <summary>True for a high contrast theme.</summary>
     public bool High { get; }
 
-    /// <summary>The window's colour, what the charts are drawn on.</summary>
+    /// <summary>The card's colour, what the charts are drawn on (<c>Card</c>).</summary>
     public Color Surface { get; }
 
-    /// <summary>The text and line colour.</summary>
+    /// <summary>The text and line colour (<c>Text</c>).</summary>
     public Color Text { get; }
 
-    /// <summary>The bars: blue.</summary>
+    /// <summary>The bars: blue (<c>ChartUse</c>).</summary>
     public Color Use { get; }
 
-    /// <summary>The allowance line: yellow, or the text colour in high contrast (a dashed line there).</summary>
+    /// <summary>The allowance line: yellow, or the text colour in high contrast (a dashed line there) (<c>ChartLimit</c>).</summary>
     public Color Limit { get; }
 
     /// <summary>The five calendar shades, 0 (nothing used) to 4 (near the month's busiest day).</summary>
     public IReadOnlyList<Color> Shades { get; }
 
     /// <summary>
-    /// Picks colours from the window's text colour: light text means a dark theme; missing or see-through text counts as dark.
-    /// With <paramref name="high"/> (high contrast), uses Windows' own colours.
+    /// Picks the token set from the window's text colour: light text means the dark set; missing or see-through text counts as dark text.
+    /// With <paramref name="high"/> (high contrast), uses Windows' own colours, as the high contrast set does.
     /// </summary>
     public static HistoryPalette Resolve(Color? text, bool high)
     {
         if (high)
         {
-            return new HistoryPalette(false, true, SystemColors.WindowColor, SystemColors.WindowTextColor, SystemColors.HighlightColor, SystemColors.WindowTextColor);
+            return new HistoryPalette(false, true, SystemColors.WindowColor, SystemColors.WindowTextColor, SystemColors.HighlightColor, SystemColors.WindowTextColor, SystemColors.WindowTextColor);
         }
         bool dark = text is Color t && t.A > 0 && Luminance(t) > 0.5;
-        return dark
-            ? new HistoryPalette(true, false, Color.FromRgb(0x20, 0x20, 0x20), Color.FromRgb(0xF3, 0xF3, 0xF3), Color.FromRgb(0x3D, 0x8B, 0xFF), Color.FromRgb(0xF2, 0xC2, 0x30))
-            : new HistoryPalette(false, false, Color.FromRgb(0xF3, 0xF3, 0xF3), Color.FromRgb(0x1A, 0x1A, 0x1A), Color.FromRgb(0x1F, 0x5F, 0xBF), Color.FromRgb(0x9A, 0x70, 0x00));
+        Set own = dark ? s_dark.Value : s_light.Value, other = dark ? s_light.Value : s_dark.Value;
+        return new HistoryPalette(dark, false, own.Card, own.Text, own.Use, own.Limit, other.Text);
     }
 
     /// <summary>The colour for a brush, or null when the brush is not one plain colour.</summary>
@@ -84,13 +91,12 @@ public sealed class HistoryPalette
     /// <param name="band">The day's shade.</param>
     public Color Shade(int band) => Shades[Math.Clamp(band, 0, Shades.Count - 1)];
 
-    /// <summary>The colour numbers and marks are drawn in on a cell: whichever of the text colour and its opposite reads better on it.</summary>
+    /// <summary>The colour numbers and marks are drawn in on a cell: whichever of the text colour and the other set's text colour reads better on it.</summary>
     /// <param name="background">The cell's colour.</param>
     public Color TextOn(Color background)
     {
         if (High) { return Text; }
-        Color other = Dark ? Color.FromRgb(0, 0, 0) : Color.FromRgb(255, 255, 255);
-        return Ratio(Text, background) >= Ratio(other, background) ? Text : other;
+        return Ratio(Text, background) >= Ratio(_otherText, background) ? Text : _otherText;
     }
 
     /// <summary>The contrast ratio of two colours as WCAG states it: 1 (none) to 21 (black on white).</summary>
@@ -123,5 +129,16 @@ public sealed class HistoryPalette
             return s <= 0.03928 ? s / 12.92 : Math.Pow((s + 0.055) / 1.055, 2.4);
         }
         return 0.2126 * Lin(c.R) + 0.7152 * Lin(c.G) + 0.0722 * Lin(c.B);
+    }
+
+    /// <summary>One token set's colours for the charts.</summary>
+    private readonly record struct Set(Color Card, Color Text, Color Use, Color Limit)
+    {
+        internal static Set Read(BrandMode mode)
+        {
+            ResourceDictionary tokens = BrandTheme.Tokens(mode);
+            Color Token(string name) => ((SolidColorBrush)tokens["Brand." + name]).Color;
+            return new Set(Token("Card"), Token("Text"), Token("ChartUse"), Token("ChartLimit"));
+        }
     }
 }

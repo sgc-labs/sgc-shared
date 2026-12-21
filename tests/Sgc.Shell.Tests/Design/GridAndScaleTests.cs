@@ -31,11 +31,8 @@ public sealed partial class GridAndScaleTests
         ["new Thickness(1)"] ="the 2 px seam between two days of the calendar, part of the calendar's picture",
     };
 
-    /// <summary>Text drawn at a size of its own, and why.</summary>
-    private static readonly Dictionary<string, string> GlyphSizes = new(StringComparer.Ordinal)
-    {
-        ["TextBlock#AIcon.FontSize=16"] = "the info glyph: an icon at Windows' standard 16 px icon size, not text",
-    };
+    /// <summary>Text drawn at a size of its own, and why (none: the glyphs are drawn paths, DESIGN_SYSTEM section 7).</summary>
+    private static readonly Dictionary<string, string> GlyphSizes = new(StringComparer.Ordinal);
 
     private static IEnumerable<string> Xaml() => Directory.EnumerateFiles(Repo.Src("Sgc.Shell"), "*.xaml", SearchOption.AllDirectories)
         .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal) && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal));

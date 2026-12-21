@@ -96,6 +96,10 @@ public static class BrandContrast
         new("Orange", "Card", Shape, "the progress bar's fill, orange end, on its track"),
         new("Blue", "Window", Shape, "the progress bar's fill, blue end, on the window"),
         new("Orange", "Window", Shape, "the progress bar's fill, orange end, on the window"),
+        new("ChartUse", "Card", Shape, "the history charts' bars on a card"),
+        new("ChartUse", "Window", Shape, "the history charts' bars on the window"),
+        new("ChartLimit", "Card", Shape, "the history chart's allowance line on a card"),
+        new("ChartLimit", "Window", Shape, "the history chart's allowance line on the window"),
     ];
 
     /// <summary>

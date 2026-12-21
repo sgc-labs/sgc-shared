@@ -70,6 +70,10 @@
     <SolidColorBrush x:Key="Brand.WarningTint" Color="#40E8A93A" />
     <SolidColorBrush x:Key="Brand.ProblemTint" Color="#40FF7B7B" />
 
+    <!-- the history charts: blue for what was used, yellow for the allowance: a pair that stays apart for red-green colour blindness -->
+    <SolidColorBrush x:Key="Brand.ChartUse" Color="#3D8BFF" />
+    <SolidColorBrush x:Key="Brand.ChartLimit" Color="#F2C230" />
+
     <!-- the logo's own two colours -->
     <SolidColorBrush x:Key="Brand.Blue" Color="#338CED" />
     <SolidColorBrush x:Key="Brand.Orange" Color="#E76624" />

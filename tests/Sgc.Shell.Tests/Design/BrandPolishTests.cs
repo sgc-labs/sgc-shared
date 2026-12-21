@@ -245,10 +245,15 @@ public sealed class BrandPolishTests
         InfoGlyphButton glyph = new();
         glyph.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.InfoGlyph");
         _ = Host(BrandMode.Light, 300, glyph);
-        System.Windows.Controls.TextBlock icon = Find<System.Windows.Controls.TextBlock>(glyph) ?? throw new InvalidOperationException(Dump(glyph));
-        Assert.Equal("\uE946", icon.Text);   // Info, outlined
+        FrameworkElement Part(string name) => (FrameworkElement)glyph.Template.FindName(name, glyph);
+        Assert.Equal(Visibility.Visible, Part("AOutline").Visibility);   // the outlined "i"
+        Assert.Equal(Visibility.Visible, Part("ALetter").Visibility);
+        Assert.Equal(Visibility.Collapsed, Part("ASolid").Visibility);
         glyph.IsChecked = true;
-        Assert.Equal("\uF167", icon.Text);   // InfoSolid: the same "i", filled, not Cancel (E711), which reads as "clear the box"
+        Assert.Equal(Visibility.Collapsed, Part("AOutline").Visibility);   // the same "i", cut out of a solid disc: never a cross, which reads as "clear the box"
+        Assert.Equal(Visibility.Collapsed, Part("ALetter").Visibility);
+        Assert.Equal(Visibility.Visible, Part("ASolid").Visibility);
+        Assert.Equal(16, Part("AIcon").ActualWidth, 0.01);   // Windows' standard 16 px icon size, inside the zoomed target
     });
 
     [Theory]
@@ -676,19 +681,21 @@ public sealed class BrandPolishTests
     // ---- a menu's tick grows with its words ----
 
     [Theory]
-    [InlineData(100, 13, 24)]
-    [InlineData(225, 29.25, 54)]
-    public void ATickInAMenuAndItsColumnGrowWithTheText(int percent, double size, double column) => Sta.Run(() =>
+    [InlineData(100, 1, 24)]
+    [InlineData(225, 2.25, 54)]
+    public void ATickInAMenuAndItsColumnGrowWithTheText(int percent, double zoom, double column) => Sta.Run(() =>
     {
         using (TextScale.Force(percent))
         {
             MenuItem item = new() { Header = "Ticked entry", IsCheckable = true, IsChecked = true };
             item.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.MenuItem");
             _ = Host(BrandMode.Light, 400, new Menu { Items = { item } });
-            TextBlock tick = (TextBlock)item.Template.FindName("ATick", item);
-            Assert.Equal(size, tick.FontSize, 0.01);
-            Assert.Equal(column, ((FrameworkElement)tick.Parent).Width, 0.01);
+            System.Windows.Shapes.Path tick = (System.Windows.Shapes.Path)item.Template.FindName("ATick", item);
+            FrameworkElement zoomed = (FrameworkElement)tick.Parent;
+            Assert.Equal(zoom, ((ScaleTransform)zoomed.LayoutTransform).ScaleX, 0.01);   // the drawn tick grows with the words
+            Assert.Equal(column, ((FrameworkElement)zoomed.Parent).Width, 0.01);
             Assert.Equal(Visibility.Visible, tick.Visibility);
+            Assert.True(zoomed.ActualWidth * 2 <= column);   // and stays within its column
         }
     });
 
@@ -752,7 +759,7 @@ public sealed class BrandPolishTests
         Menu menu = new() { Items = { first, second } };
         _ = Host(BrandMode.Light, 400, menu);
         static FrameworkElement Column(MenuItem item) => (FrameworkElement)item.Template.FindName("ATickColumn", item);
-        static TextBlock Tick(MenuItem item) => (TextBlock)item.Template.FindName("ATick", item);
+        static FrameworkElement Tick(MenuItem item) => (FrameworkElement)item.Template.FindName("ATick", item);
 
         Assert.False(first.IsCheckable);
         Assert.Equal(Visibility.Visible, Column(first).Visibility);

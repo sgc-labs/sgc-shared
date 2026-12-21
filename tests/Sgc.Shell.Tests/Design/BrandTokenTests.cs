@@ -129,6 +129,7 @@ public sealed partial class BrandTokenTests
         ["WarningOnHeader"] = ["Header"],
         ["ProblemOnHeader"] = ["Header"],
         ["QuietEdge"] = ["Window", "Card", "Well"],      // the outline of a quiet button
+        ["TextSecondary"] = ["Window", "Card"],          // the info glyph's ring at rest (AccentText on Well when hovered)
     };
 
     [Fact]

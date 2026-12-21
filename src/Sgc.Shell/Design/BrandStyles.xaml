@@ -158,7 +158,7 @@
             <Border x:Name="ARing" BorderBrush="{DynamicResource Brand.Ring}" BorderThickness="0" CornerRadius="{StaticResource Brand.Radius.Control}" />
             <!-- a removal button's second line, inside its edge, in the colour of its label; drawn in high contrast only (Brand.DangerInset is 0 elsewhere) -->
             <Border x:Name="AInset" Visibility="Collapsed" Margin="4" BorderBrush="{TemplateBinding Foreground}" BorderThickness="{DynamicResource Brand.DangerInset}"
-                    CornerRadius="4" IsHitTestVisible="False" />
+                    CornerRadius="{StaticResource Brand.Radius.Small}" IsHitTestVisible="False" />
             <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True">
                 <ContentPresenter.Resources>
                     <!-- a link that is reached (LinkCue) has its words underlined: a shape, so it is seen in high contrast too -->
@@ -791,11 +791,11 @@
                          its mask is a picture of AReach, at its own size, from the left. AReach under it, the same rounded shape,
                          is covered by it. -->
                     <Grid>
-                        <Border x:Name="PART_Track" Background="{DynamicResource Brand.Card}" BorderBrush="{DynamicResource Brand.BorderControl}" BorderThickness="1" CornerRadius="4" />
+                        <Border x:Name="PART_Track" Background="{DynamicResource Brand.Card}" BorderBrush="{DynamicResource Brand.BorderControl}" BorderThickness="1" CornerRadius="{StaticResource Brand.Radius.Small}" />
                         <!-- WPF sizes the indicator to the value at once, so it draws nothing; AReach is the same shape, eased to the value over 250 ms (DESIGN_SYSTEM section 9.2) -->
-                        <Border x:Name="PART_Indicator" HorizontalAlignment="Left" Background="Transparent" CornerRadius="4" />
-                        <Border x:Name="AReach" HorizontalAlignment="Left" Width="0" Background="{DynamicResource Brand.Hairline}" CornerRadius="4" d:BrandMotion.Reach="{TemplateBinding Value}" />
-                        <Border x:Name="AFill" Background="{DynamicResource Brand.Hairline}" CornerRadius="4">
+                        <Border x:Name="PART_Indicator" HorizontalAlignment="Left" Background="Transparent" CornerRadius="{StaticResource Brand.Radius.Small}" />
+                        <Border x:Name="AReach" HorizontalAlignment="Left" Width="0" Background="{DynamicResource Brand.Hairline}" CornerRadius="{StaticResource Brand.Radius.Small}" d:BrandMotion.Reach="{TemplateBinding Value}" />
+                        <Border x:Name="AFill" Background="{DynamicResource Brand.Hairline}" CornerRadius="{StaticResource Brand.Radius.Small}">
                             <Border.OpacityMask>
                                 <VisualBrush Visual="{Binding ElementName=AReach}" Stretch="None" AlignmentX="Left" AlignmentY="Top" />
                             </Border.OpacityMask>
@@ -934,8 +934,31 @@
                     <Grid Background="Transparent" shell:TextScale.Zoom="True">
                         <Ellipse x:Name="APlate" Fill="{DynamicResource Brand.Well}" Opacity="0" Margin="6" />
                         <Ellipse x:Name="ARing" Stroke="{DynamicResource Brand.Ring}" StrokeThickness="0" Margin="6" />
-                        <TextBlock x:Name="AIcon" Text="&#xE946;" FontFamily="{StaticResource Brand.Font.Icon}" FontSize="16" Foreground="{TemplateBinding Foreground}"
-                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        <!-- the "i" in a 16 px circle, drawn in the family's 1.6 px stroke: outlined at rest, and the same "i" cut out of a solid disc while its note is open -->
+                        <Grid x:Name="AIcon" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <Path x:Name="AOutline" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.6">
+                                <Path.Data>
+                                    <EllipseGeometry Center="8,8" RadiusX="7.2" RadiusY="7.2" />
+                                </Path.Data>
+                            </Path>
+                            <Path x:Name="ALetter" Fill="{TemplateBinding Foreground}">
+                                <Path.Data>
+                                    <GeometryGroup>
+                                        <EllipseGeometry Center="8,4.9" RadiusX="1" RadiusY="1" />
+                                        <RectangleGeometry Rect="7.2,6.75,1.6,5" RadiusX="0.8" RadiusY="0.8" />
+                                    </GeometryGroup>
+                                </Path.Data>
+                            </Path>
+                            <Path x:Name="ASolid" Fill="{TemplateBinding Foreground}" Visibility="Collapsed">
+                                <Path.Data>
+                                    <GeometryGroup FillRule="EvenOdd">
+                                        <EllipseGeometry Center="8,8" RadiusX="8" RadiusY="8" />
+                                        <EllipseGeometry Center="8,4.9" RadiusX="1" RadiusY="1" />
+                                        <RectangleGeometry Rect="7.2,6.75,1.6,5" RadiusX="0.8" RadiusY="0.8" />
+                                    </GeometryGroup>
+                                </Path.Data>
+                            </Path>
+                        </Grid>
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
@@ -947,7 +970,9 @@
                         <Trigger Property="IsChecked" Value="True">
                             <Setter TargetName="APlate" Property="d:BrandMotion.Lit" Value="True" />
                             <Setter TargetName="ARing" Property="StrokeThickness" Value="2" />
-                            <Setter TargetName="AIcon" Property="Text" Value="&#xF167;" />
+                            <Setter TargetName="AOutline" Property="Visibility" Value="Collapsed" />
+                            <Setter TargetName="ALetter" Property="Visibility" Value="Collapsed" />
+                            <Setter TargetName="ASolid" Property="Visibility" Value="Visible" />
                             <Setter Property="Foreground" Value="{DynamicResource Brand.AccentText}" />
                         </Trigger>
                         <!-- off: Windows' disabled colour for the glyph, and nothing lights on the way over -->
@@ -994,7 +1019,7 @@
             <Setter.Value>
                 <ControlTemplate TargetType="Thumb">
                     <Grid Background="Transparent">
-                        <Border x:Name="APlate" Margin="3" CornerRadius="4" Background="{DynamicResource Brand.BorderControl}" />
+                        <Border x:Name="APlate" Margin="3" CornerRadius="{StaticResource Brand.Radius.Small}" Background="{DynamicResource Brand.BorderControl}" />
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
@@ -1021,7 +1046,7 @@
             <Setter.Value>
                 <ControlTemplate TargetType="ScrollBar">
                     <Grid Background="Transparent">
-                        <Border x:Name="ATrack" Margin="3,0" CornerRadius="4" BorderThickness="1" Background="{DynamicResource Brand.Well}" BorderBrush="{DynamicResource Brand.Border}" />
+                        <Border x:Name="ATrack" Margin="3,0" CornerRadius="{StaticResource Brand.Radius.Small}" BorderThickness="1" Background="{DynamicResource Brand.Well}" BorderBrush="{DynamicResource Brand.Border}" />
                         <Track x:Name="PART_Track" IsDirectionReversed="True">
                             <Track.DecreaseRepeatButton>
                                 <RepeatButton Style="{StaticResource Brand.Style.ScrollBar.Page}" Command="ScrollBar.PageUpCommand" />
@@ -1047,7 +1072,7 @@
                     <Setter.Value>
                         <ControlTemplate TargetType="ScrollBar">
                             <Grid Background="Transparent">
-                                <Border x:Name="ATrack" Margin="0,3" CornerRadius="4" BorderThickness="1" Background="{DynamicResource Brand.Well}" BorderBrush="{DynamicResource Brand.Border}" />
+                                <Border x:Name="ATrack" Margin="0,3" CornerRadius="{StaticResource Brand.Radius.Small}" BorderThickness="1" Background="{DynamicResource Brand.Well}" BorderBrush="{DynamicResource Brand.Border}" />
                                 <Track x:Name="PART_Track">
                                     <Track.DecreaseRepeatButton>
                                         <RepeatButton Style="{StaticResource Brand.Style.ScrollBar.Page}" Command="ScrollBar.PageLeftCommand" />
@@ -1125,8 +1150,11 @@
                                         <Binding Path="IsChecked" RelativeSource="{RelativeSource TemplatedParent}" />
                                     </MultiBinding>
                                 </Border.Visibility>
-                                <TextBlock x:Name="ATick" Text="&#xE73E;" FontFamily="{StaticResource Brand.Font.Icon}" shell:TextScale.FontSize="{StaticResource Brand.Size.Secondary}" VerticalAlignment="Center"
-                                           Foreground="{DynamicResource Brand.AccentText}" Visibility="Collapsed" />
+                                <!-- the tick box's tick, drawn in the chevron's 1.6 px stroke with round ends -->
+                                <Grid HorizontalAlignment="Left" VerticalAlignment="Center" shell:TextScale.Zoom="True">
+                                    <Path x:Name="ATick" Data="M0.8,4 L3.6,6.8 L8.8,0.8" Stroke="{DynamicResource Brand.AccentText}" StrokeThickness="1.6" StrokeStartLineCap="Round"
+                                          StrokeEndLineCap="Round" StrokeLineJoin="Round" Visibility="Collapsed" />
+                                </Grid>
                             </Border>
                             <ContentPresenter Grid.Column="1" ContentSource="Header" RecognizesAccessKey="True" VerticalAlignment="Center" />
                             <TextBlock Grid.Column="2" Text="{TemplateBinding InputGestureText}" Margin="24,0,0,0" Foreground="{DynamicResource Brand.TextSecondary}" VerticalAlignment="Center" />
