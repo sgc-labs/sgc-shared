@@ -17,6 +17,7 @@ namespace Sgc.Shell.Tests.Design;
 /// The family's drawn glyphs, its thin bars and the history chart and calendar on one page, in every set, at 100%, 150% and 225% text and
 /// at 100% and 150% display scale, with the pictures written for the gallery (sgc-shared#147).
 /// </summary>
+[Trait("Tier", "Window")]
 public sealed class GlyphAndBarPictureTests
 {
     private static readonly BrandMode[] Modes = [BrandMode.Light, BrandMode.Dark, BrandMode.HighContrast];
