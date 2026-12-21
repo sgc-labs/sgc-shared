@@ -9,7 +9,8 @@
 #   the projects side by side. The last line says how many test methods it left to the full check.
 # Each step runs on a desktop of its own (tests\Run-Hidden.ps1), as the steps of tests\check.ps1 do (tests\Sgc-CheckSteps.ps1); -Visible runs them in view, one at a
 # time. Prints a PASS or FAIL line for each, the path of a failing step's whole output, and a last DONE line with the folder of this run's logs
-# (<git common dir>\sgc-check\logs\fast-*, the newest five kept). It does not start while a full check is running in this worktree (it would build under it).
+# (<git common dir>\sgc-check\logs\fast-*, the newest five kept). It does not start while the full check that holds this PC's check lock is running in this
+# worktree (it would build under it); a full check in another worktree, or one started by hand without the lock, it cannot see.
 # Exits with the number of FAIL lines.
 param(
 [string]$Test,
@@ -24,6 +25,7 @@ Set-Location -LiteralPath $repo
 [Environment]::CurrentDirectory = $repo
 . (Join-Path $PSScriptRoot 'Sgc-CheckGate.ps1')
 . (Join-Path $PSScriptRoot 'Sgc-CheckSteps.ps1')
+foreach ($f in 'Get-CheckCommon', 'Invoke-CheckLanes') { if (-not (Get-Command $f -ErrorAction SilentlyContinue)) { Write-Host "FAIL  the check's helpers did not load (tests\Sgc-CheckGate.ps1, tests\Sgc-CheckSteps.ps1): $f is missing"; exit 1 } }
 $startedAt = Get-Date
 $common = Get-CheckCommon $repo
 # a full check of this worktree holds the machine-wide lock and names this worktree in lock-holder.txt: building now would change what it is testing
@@ -98,6 +100,7 @@ else {
     $built = ($LASTEXITCODE -eq 0)
     Format-Build $built $build 'Release build' (Join-Path $logDir 'release-build.log')
     $pairs = @()
+    foreach ($n in @(Get-UnpickedTestProjects $repo $sln[0].FullName)) { Say $false "$n names a test framework, but the check cannot tell it is a test project: give it Microsoft.NET.Test.Sdk, or say <IsTestProject>false</IsTestProject>" }
     if ($built) {
         # each project's plain tests, then the names of all its tests (to count what was left out), in a lane of its own
         $pairs = @(foreach ($p in $projects) { [pscustomobject]@{ Fast = (New-Step "fast:$($p.Name)"); Listing = (New-Step "listing:$($p.Name)") } })

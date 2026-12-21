@@ -17,13 +17,18 @@ public static partial class TierRules
     /// <summary>The mark, as a test file writes it.</summary>
     public const string WindowMark = "[Trait(\"Tier\", \"Window\")]";
 
-    // the usual ways a test opens a window or needs a window's thread: the shared runner, a shown window, the hidden-desktop test attribute
-    [GeneratedRegex(@"\bSta\.Run(OnNewThread)?\(|\bHiddenDesktop\.RunThread\(|\bShowOutOfSight\(|\bShowingOutOfSight\(|\.Show\(\)|\[HiddenDesktopFact\b", RegexOptions.CultureInvariant)]
+    // the usual ways a test opens a window or needs a window's thread: the shared runner, a shown window or dialog, the hidden-desktop test attribute. The
+    // check is per file: a file with a marked class and an unmarked one that opens windows passes it (one class per file is the rule in these projects)
+    [GeneratedRegex(@"\bSta\.Run(OnNewThread)?\(|\bHiddenDesktop\.RunThread\(|\bShowOutOfSight\(|\bShowingOutOfSight\(|\.Show\(\)|\bShowDialog\(|\[HiddenDesktopFact\b", RegexOptions.CultureInvariant)]
     private static partial Regex OpensWindows();
 
-    // a file that holds tests
-    [GeneratedRegex(@"\[(Fact|Theory|HiddenDesktopFact)\b", RegexOptions.CultureInvariant)]
+    // a file that holds tests: xUnit's attributes and the family's own (HiddenDesktopFact, RealScreenFact, EmulatedScreenFact and the like)
+    [GeneratedRegex(@"\[\w*(Fact|Theory)\b", RegexOptions.CultureInvariant)]
     private static partial Regex HoldsTests();
+
+    // the mark as an attribute on a line of its own, so a mark in a comment or a string does not count
+    [GeneratedRegex(@"^\s*\[Trait\(""Tier"", ""Window""\)\]", RegexOptions.CultureInvariant | RegexOptions.Multiline)]
+    private static partial Regex Marked();
 
     /// <summary>
     /// Every test file in the test project at <paramref name="projectFolder"/> (its path in the repository, such as <c>tests/Sgc.Shell.Tests</c>) that opens
@@ -42,7 +47,7 @@ public static partial class TierRules
             string text = File.ReadAllText(file);
             if (!HoldsTests().IsMatch(text)) { continue; }
             testFiles++;
-            if (OpensWindows().IsMatch(text) && !text.Contains(WindowMark, StringComparison.Ordinal)) { unmarked.Add(inProject); }
+            if (OpensWindows().IsMatch(text) && !Marked().IsMatch(text)) { unmarked.Add(inProject); }
         }
         Assert.True(testFiles > 0, $"no test file was found in {projectFolder}: the check is looking in the wrong place");
         Assert.True(unmarked.Count == 0, "these test files open windows and have no " + WindowMark + " on their class (tests\\fast.ps1 would run them): " + string.Join(", ", unmarked));

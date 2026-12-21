@@ -14,14 +14,39 @@
 
 function Get-WindowsPowerShell { Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe' }
 
-# the test projects of the solution, in its order: the projects dotnet test runs (Microsoft.NET.Test.Sdk, and not <IsTestProject>false). Window is true where a
+# a project file's text names it a test project: it takes Microsoft.NET.Test.Sdk (either quote, any case) or says <IsTestProject>true, and does not say false
+function Test-IsTestProjectText([string]$Text) {
+    if ($Text -match '(?i)<IsTestProject>\s*false\s*</IsTestProject>') { return $false }
+    return ($Text -match '(?i)Include\s*=\s*["'']\s*Microsoft\.NET\.Test\.Sdk\s*["'']' -or $Text -match '(?i)<IsTestProject>\s*true\s*</IsTestProject>')
+}
+
+# the projects of the solution the check would leave out although they look like tests: they name a test framework (Test.Sdk, xunit, NUnit, MSTest) or
+# IsTestProject, are not picked by Get-TestProjects, and do not say <IsTestProject>false. Also any Directory.Build.props or .targets of the repository that
+# names Test.Sdk or IsTestProject, which the project files' text cannot show. dotnet test on the solution would run such a project; the check must not drop it
+# without a word, so each one is a FAIL
+function Get-UnpickedTestProjects([string]$Repo, [string]$Sln) {
+    $picked = @(Get-TestProjects $Repo $Sln | ForEach-Object { $_.Path })
+    foreach ($m in [regex]::Matches((Get-Content -LiteralPath $Sln -Raw), '(?m)^Project\("[^"]+"\) = "([^"]+)", "([^"]+\.csproj)"')) {
+        $path = Join-Path $Repo $m.Groups[2].Value
+        if (-not (Test-Path -LiteralPath $path -PathType Leaf) -or $picked -contains $path) { continue }
+        $text = Get-Content -LiteralPath $path -Raw
+        if ($text -match '(?i)<IsTestProject>\s*false\s*</IsTestProject>') { continue }
+        if ($text -match '(?i)Microsoft\.NET\.Test\.Sdk|["'']xunit|["'']NUnit|["'']MSTest|IsTestProject') { $m.Groups[1].Value }
+    }
+    foreach ($f in @(& git -C $Repo ls-files -- '*Directory.Build.props' '*Directory.Build.targets' | ForEach-Object { [string]$_ })) {
+        $full = Join-Path $Repo $f
+        if ((Test-Path -LiteralPath $full -PathType Leaf) -and (Get-Content -LiteralPath $full -Raw) -match '(?i)Microsoft\.NET\.Test\.Sdk|IsTestProject') { $f }
+    }
+}
+
+# the test projects of the solution, in its order: the projects dotnet test runs (Test-IsTestProjectText). Window is true where a
 # class is marked [Trait("Tier", "Window")]: such a project runs in a lane of its own
 function Get-TestProjects([string]$Repo, [string]$Sln) {
     foreach ($m in [regex]::Matches((Get-Content -LiteralPath $Sln -Raw), '(?m)^Project\("[^"]+"\) = "([^"]+)", "([^"]+\.csproj)"')) {
         $path = Join-Path $Repo $m.Groups[2].Value
         if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { continue }
         $text = Get-Content -LiteralPath $path -Raw
-        if ($text -notmatch 'Include="Microsoft\.NET\.Test\.Sdk"' -or $text -match '<IsTestProject>\s*false\s*</IsTestProject>') { continue }
+        if (-not (Test-IsTestProjectText $text)) { continue }
         $dir = Split-Path -Parent $path
         $window = $false
         foreach ($f in @(Get-ChildItem -LiteralPath $dir -Filter '*.cs' -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notmatch '\\(bin|obj)\\' })) {
@@ -34,6 +59,7 @@ function Get-TestProjects([string]$Repo, [string]$Sln) {
 # tests\check-parts.json: {"projects": {"<project>": {"parts": [["Class", "Class.Method"], ...], "everyPart": ["Class"]}}}. Each listed part is the tests the
 # entries name (a class, or one method of it, under the project's namespace, which is the project's name); one more part is the rest. everyPart entries run
 # in every part (none so far). Returns @{ Projects = @{ name = @{ Parts; EveryPart } }; Problem = '' }
+function Join-Problem([string]$Before, [string]$More) { if ($Before) { "$Before; $More" } else { $More } }
 function Read-CheckParts([string]$Repo) {
     $file = Join-Path $Repo 'tests\check-parts.json'
     $result = @{ Projects = @{}; Problem = '' }
@@ -45,8 +71,8 @@ function Read-CheckParts([string]$Repo) {
         foreach ($part in @($p.Value.parts)) { [void]$parts.Add([string[]]@($part | ForEach-Object { [string]$_ })) }
         $every = [string[]]@($p.Value.everyPart | Where-Object { $_ } | ForEach-Object { [string]$_ })
         $bad = @(@($parts | ForEach-Object { $_ }) + $every | Where-Object { $_ -notmatch '^[A-Za-z0-9_.]+$' })
-        if ($p.Name -notmatch '^[A-Za-z0-9_.]+$' -or $bad.Count) { $result.Problem = "tests\check-parts.json: $($p.Name) has a name that is not letters, digits, dots and underscores: $(@($bad)[0])"; continue }
-        if (-not $parts.Count -or @($parts | Where-Object { -not $_.Count }).Count) { $result.Problem = "tests\check-parts.json: $($p.Name) needs at least one listed part, and no empty one"; continue }
+        if ($p.Name -notmatch '^[A-Za-z0-9_.]+$' -or $bad.Count) { $result.Problem = Join-Problem $result.Problem "tests\check-parts.json: $($p.Name) has a name that is not letters, digits, dots and underscores: $(@($bad)[0])"; continue }
+        if (-not $parts.Count -or @($parts | Where-Object { -not $_.Count }).Count) { $result.Problem = Join-Problem $result.Problem "tests\check-parts.json: $($p.Name) needs at least one listed part, and no empty one"; continue }
         $result.Projects[$p.Name] = @{ Parts = $parts; EveryPart = $every }
     }
     return $result
@@ -63,14 +89,14 @@ function Get-PartFilter([string]$Root, $Parts, [string[]]$EveryPart, [int]$Numbe
     return $f
 }
 
-# the test methods a listing (dotnet test --list-tests) or a TRX names: Namespace.Class.Method, the arguments of a theory's cases left out
+# the test methods a listing (dotnet test --list-tests) or a TRX names: Namespace.Class.Method, the arguments of a theory's cases left out. Every line after
+# the heading counts, so a name of another shape (a DisplayName, a line dotnet added) is not dropped: it matches no part's results and the parts guard FAILs
 function Get-ListedMethods([string]$File) {
     $lines = @(Get-Content -LiteralPath $File -ErrorAction SilentlyContinue)
     $at = -1
     for ($i = 0; $i -lt $lines.Count; $i++) { if ($lines[$i] -match 'The following Tests are available:') { $at = $i; break } }
-    if ($at -lt 0) { return @() }
-    @($lines[($at + 1)..($lines.Count - 1)] | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ -and $_ -notmatch '\s' -or $_ -match '\(' } |
-        ForEach-Object { ($_ -replace '\(.*$', '').Trim() } | Where-Object { $_ } | Select-Object -Unique)
+    if ($at -lt 0 -or $at -ge $lines.Count - 1) { return @() }
+    @($lines[($at + 1)..($lines.Count - 1)] | ForEach-Object { ([string]$_ -replace '\(.*$', '').Trim() } | Where-Object { $_ } | Select-Object -Unique)
 }
 function Get-TrxMethods([string]$File) {
     $x = [xml](Get-Content -LiteralPath $File -Raw)
@@ -187,7 +213,8 @@ function Invoke-CheckUnit([string]$Name, [string]$Dir, [string]$Repo, [string]$D
             $out = @(& (Get-WindowsPowerShell) -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Repo "tests\$file") 2>&1 | ForEach-Object { [string]$_ })
             $code = $LASTEXITCODE
             $last = ($out | Where-Object { $_ -match '\d+ passed, \d+ failed' } | Select-Object -Last 1)
-            Add-UnitSay $R ($code -eq 0) "$file`: $last"
+            if (-not $last) { $last = 'printed no count of passed and failed tests: ' + ((@($out | Where-Object { [string]$_ -match '\S' }) | Select-Object -Last 3) -join ' | ') }
+            Add-UnitSay $R ($code -eq 0 -and $last -match '\d+ passed, 0 failed') "$file`: $last"
             $R.Counts.Add("other $file`: $last")
             $mc = [regex]::Match([string]$last, '(\d+) passed, (\d+) failed'); if ($mc.Success) { $R.Total += [int]$mc.Groups[1].Value + [int]$mc.Groups[2].Value; $R.Failed += [int]$mc.Groups[2].Value }
             foreach ($l in @($out | Where-Object { $_ -match '^\s*FAIL\s' } | Select-Object -First 20)) { $R.Lines.Add('      ' + $l.Trim()) }
@@ -261,7 +288,7 @@ function Invoke-CheckUnit([string]$Name, [string]$Dir, [string]$Repo, [string]$D
             $out = @(& $Dotnet test $p.Path -c Release --no-build --nologo --list-tests 2>&1 | ForEach-Object { [string]$_ })
             [IO.File]::WriteAllLines((Join-Path $Dir 'listing.txt'), [string[]]$out)
             $R.Listed = @(Get-ListedMethods (Join-Path $Dir 'listing.txt')).Count
-            if ($LASTEXITCODE -ne 0 -or $R.Listed -le 0) { Add-UnitSay $R $false "the test names of $arg1 could not be listed: " + ((@($out | Where-Object { $_ -match ' error ' } | Select-Object -First 1) + @("dotnet test --list-tests exited $LASTEXITCODE") | Select-Object -First 1).Trim()) }
+            if ($LASTEXITCODE -ne 0 -or $R.Listed -le 0) { Add-UnitSay $R $false ("the test names of $arg1 could not be listed: " + ((@($out | Where-Object { $_ -match ' error ' } | Select-Object -First 1) + @("dotnet test --list-tests exited $LASTEXITCODE") | Select-Object -First 1).Trim())) }
         }
         default { Add-UnitSay $R $false "no such step: $Name" }
     }
@@ -296,7 +323,8 @@ function New-CheckLogFolder([string]$Common, [string]$Kind = '') {
 }
 
 function New-CheckUnit([string]$Name, [string]$LogDir) {
-    @{ Name = $Name; Dir = (Join-Path $LogDir ($Name -replace ':', '-')); Small = ($Name -eq 'small'); Process = $null; Exit = $null; Seconds = 0.0; TimedOut = $false }
+    # After: the units that must have ended before this one starts (the small-screen step runs the same test assemblies, which write the same files)
+    @{ Name = $Name; Dir = (Join-Path $LogDir ($Name -replace ':', '-')); Small = ($Name -eq 'small'); Process = $null; Exit = $null; Seconds = 0.0; TimedOut = $false; After = @() }
 }
 
 # starts one unit: check.ps1 -Visible -Step, on a desktop of its own through Run-Hidden.ps1 when $Hidden (side by side), in view otherwise (one at a time). Only
@@ -316,29 +344,40 @@ function Start-CheckUnit($Unit, [string]$Repo, [string]$CheckScript, [bool]$Hidd
     if ($Unit.Small) { $psi.EnvironmentVariables['SGC_EMULATE_SMALL_SCREEN'] = '1' } else { $psi.EnvironmentVariables.Remove('SGC_EMULATE_SMALL_SCREEN') }
     if (-not $Hidden) { $psi.EnvironmentVariables['MSBUILDDISABLENODEREUSE'] = '1'; $psi.EnvironmentVariables['UseSharedCompilation'] = 'false'; $psi.EnvironmentVariables['DOTNET_CLI_USE_MSBUILD_SERVER'] = '0' }
     $Unit.Started = Get-Date
-    $Unit.Process = [System.Diagnostics.Process]::Start($psi)
+    # a unit that cannot be started has ended at once, with a FAIL that says why (Read-CheckUnit), and its lane goes on
+    try { $Unit.Process = [System.Diagnostics.Process]::Start($psi) }
+    catch { $Unit.Process = $null; $Unit.StartError = $_.Exception.Message; $Unit.Exit = 127; return }
     $Unit.Process.StandardInput.Close()
     $Unit.Out = $Unit.Process.StandardOutput.ReadToEndAsync()
     $Unit.Err = $Unit.Process.StandardError.ReadToEndAsync()
 }
 
+# the unit has ended (or was ended): its exit code and what it printed. Every wait has a limit: a program it started that still holds its output (or a unit that
+# would not end) is a FAIL that says so (Read-CheckUnit), never a check that hangs
 function Complete-CheckUnit($Unit) {
-    $Unit.Process.WaitForExit()
-    $Unit.Exit = if ($Unit.TimedOut) { 124 } else { $Unit.Process.ExitCode }
+    $ended = $Unit.Process.WaitForExit(60000)
+    $Unit.Exit = if ($Unit.TimedOut) { 124 } elseif (-not $ended) { 125 } else { $Unit.Process.ExitCode }
     $Unit.Seconds = ((Get-Date) - $Unit.Started).TotalSeconds
     $console = ''
-    try { $console = [string]$Unit.Out.Result + [string]$Unit.Err.Result } catch { }
+    $Unit.OutputOpen = -not [System.Threading.Tasks.Task]::WaitAll([System.Threading.Tasks.Task[]]@($Unit.Out, $Unit.Err), 60000)
+    if ($Unit.OutputOpen) { $console = 'its output was still open a minute after it ended: a program it started still holds it' }
+    else { try { $console = [string]$Unit.Out.Result + [string]$Unit.Err.Result } catch { } }
     try { [IO.File]::WriteAllText((Join-Path $Unit.Dir 'console.log'), $console) } catch { }
     $Unit.Process.Dispose()
     $Unit.Process = $null
 }
 
-# runs the lanes side by side: in each lane one unit after another. A unit still going after $TimeoutSeconds is ended with everything it started (Run-Hidden
-# ends its own program after 90 minutes; this is the guard behind it)
-function Invoke-CheckLanes($Lanes, [string]$Repo, [string]$CheckScript, [bool]$Hidden, [string[]]$Pass, [int]$TimeoutSeconds = 6000) {
+# true while a unit in the After list of $Unit has not ended
+function Test-CheckUnitWaits($Unit) { [bool]@(@($Unit.After) | Where-Object { $_ -and $null -eq $_.Exit }).Count }
+
+# runs the lanes side by side: in each lane one unit after another, a unit only once every unit in its After list has ended. A unit still going after
+# $TimeoutSeconds is ended with everything it started, and is a FAIL that names it: 40 minutes, four times the longest step, and well inside the 90 minutes
+# after which Run-Hidden ends the whole check (which would say only that it ran too long)
+function Invoke-CheckLanes($Lanes, [string]$Repo, [string]$CheckScript, [bool]$Hidden, [string[]]$Pass, [int]$TimeoutSeconds = 2400) {
     $state = @(foreach ($l in $Lanes) { @{ Units = @($l); Next = 0; Cur = $null } })
     while ($true) {
         $busy = $false
+        $waiting = @()
         foreach ($s in $state) {
             if ($s.Cur) {
                 $u = $s.Cur
@@ -352,10 +391,19 @@ function Invoke-CheckLanes($Lanes, [string]$Repo, [string]$CheckScript, [bool]$H
                 $s.Cur = $null
             }
             if ($s.Next -lt $s.Units.Count) {
-                $u = $s.Units[$s.Next]; $s.Next++
+                $u = $s.Units[$s.Next]
+                if (Test-CheckUnitWaits $u) { $waiting += $s; $busy = $true; continue }
+                $s.Next++
                 Start-CheckUnit $u $Repo $CheckScript $Hidden $Pass
-                $s.Cur = $u; $busy = $true
+                if ($u.Process) { $s.Cur = $u }
+                $busy = $true
             }
+        }
+        # a unit waiting for units that no lane runs any more would wait for ever: when nothing runs, every lane with units left is waiting, and each still waits
+        # (a unit it waits on may have ended later in this same pass), it ends, unstarted, as a FAIL that says so
+        if ($waiting.Count -and -not @($state | Where-Object { $_.Cur }).Count -and $waiting.Count -eq @($state | Where-Object { $_.Next -lt $_.Units.Count }).Count -and
+            -not @($waiting | Where-Object { -not (Test-CheckUnitWaits $_.Units[$_.Next]) }).Count) {
+            foreach ($s in $waiting) { $u = $s.Units[$s.Next]; $s.Next++; $u.Exit = 126 }
         }
         if (-not $busy) { break }
         Start-Sleep -Milliseconds 250
@@ -370,6 +418,10 @@ function Read-CheckUnit($Unit) {
     $lines = @(if (Test-Path -LiteralPath $file) { Get-Content -LiteralPath $file -Encoding UTF8 })
     $label = "the step $($Unit.Name)"
     if ($Unit.TimedOut -or $Unit.Exit -eq 124) { Add-UnitSay $R $false "$label was stopped: it ran past the time limit" }
+    elseif ($Unit.Exit -eq 125) { Add-UnitSay $R $false "$label did not end when it was ended" }
+    elseif ($Unit.Exit -eq 126) { Add-UnitSay $R $false "$label never started: the steps it runs after never ended" }
+    elseif ($Unit.Exit -eq 127) { Add-UnitSay $R $false "$label could not be started: $($Unit.StartError)" }
+    elseif ($Unit.OutputOpen) { Add-UnitSay $R $false "$label ended, but a program it started still held its output a minute later" }
     elseif (-not $lines.Count -or $lines[-1] -ne 'END') { Add-UnitSay $R $false "$label left no result (it ended with exit code $($Unit.Exit))" }
     else {
         foreach ($l in $lines) {

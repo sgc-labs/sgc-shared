@@ -363,6 +363,102 @@ try {
         $u.TimedOut = $true
         $r = Read-CheckUnit $u
         Assert ($r.Fails -eq 1 -and $r.Lines.Count -eq 1 -and $r.Lines[0] -eq 'FAIL  the step pd was stopped: it ran past the time limit') 'a step stopped after the time limit is a FAIL, whatever it wrote'
+        $u.TimedOut = $false; $u.Exit = 125
+        $r = Read-CheckUnit $u
+        Assert ($r.Fails -eq 1 -and $r.Lines.Count -eq 1 -and $r.Lines[0] -eq 'FAIL  the step pd did not end when it was ended') 'a step that would not end is a FAIL, whatever it wrote'
+        $u.Exit = 0; $u.OutputOpen = $true
+        $r = Read-CheckUnit $u
+        Assert ($r.Fails -eq 1 -and $r.Lines.Count -eq 1 -and $r.Lines[0] -match '^FAIL  the step pd ended, but a program it started still held its output') 'a step whose output a program it started still held is a FAIL, whatever it wrote'
+    }
+
+    # sgc-shared#190: the lanes end a step that runs past the time limit, with everything it started, and that is a FAIL; the check goes on to its end
+    Write-Host 'A step past the time limit is ended (sgc-shared#190)'
+    & {
+        . (Join-Path $PSScriptRoot 'Sgc-CheckSteps.ps1')
+        $slow = Join-Path $tmp 'slow-step'
+        New-Item -ItemType Directory -Force -Path $slow | Out-Null
+        $slowScript = Join-Path $slow 'check.ps1'
+        [IO.File]::WriteAllText($slowScript, "Start-Sleep -Seconds 300`r`n")
+        $u = New-CheckUnit 'pd' (Join-Path $slow 'logs')
+        $watch = [Diagnostics.Stopwatch]::StartNew()
+        Invoke-CheckLanes @(, [System.Collections.ArrayList]@($u)) $slow $slowScript $false @() 3
+        $r = Read-CheckUnit $u
+        Assert ($u.TimedOut -and $watch.Elapsed.TotalSeconds -lt 60 -and $r.Fails -eq 1 -and $r.Lines[0] -eq 'FAIL  the step pd was stopped: it ran past the time limit') "a step past the time limit is ended and is a FAIL ($([int]$watch.Elapsed.TotalSeconds) s; it said: $($r.Lines -join ' | '))"
+    }
+
+    # sgc-shared#190: a step with an After list starts only once those steps have ended (the small-screen step runs the same test assemblies as the test steps,
+    # which write the same files); a step that waits on steps no lane runs, or that cannot be started, ends as a FAIL that says so, and the lanes go on
+    Write-Host 'A step waits for the steps it runs after (sgc-shared#190)'
+    & {
+        . (Join-Path $PSScriptRoot 'Sgc-CheckSteps.ps1')
+        $ord = Join-Path $tmp 'order-step'
+        New-Item -ItemType Directory -Force -Path $ord | Out-Null
+        $ordScript = Join-Path $ord 'check.ps1'
+        [IO.File]::WriteAllText($ordScript, "param([switch]`$Visible, [string]`$Step, [string]`$StepDir)`r`nif (`$Step -eq 'pd') { Start-Sleep -Seconds 4 }`r`n[IO.File]::AppendAllText((Join-Path `$PSScriptRoot 'order.txt'), `"`$Step`r`n`")`r`n")
+        $first = New-CheckUnit 'pd' (Join-Path $ord 'logs')
+        $after = New-CheckUnit 'small' (Join-Path $ord 'logs')
+        $after.After = @($first)
+        # the waiting lane comes first, so the step it waits on ends later in the same pass of the lanes: it must still start, not end as never started
+        Invoke-CheckLanes @([System.Collections.ArrayList]@($after), [System.Collections.ArrayList]@($first)) $ord $ordScript $false @() 120
+        $order = @(Get-Content -LiteralPath (Join-Path $ord 'order.txt') -ErrorAction SilentlyContinue)
+        Assert (($order -join ',') -eq 'pd,small' -and $after.Started -ge $first.Started.AddSeconds($first.Seconds - 1)) "the step started only once the step it runs after had ended (order: $($order -join ', '))"
+        $orphan = New-CheckUnit 'small' (Join-Path $ord 'logs2')
+        $orphan.After = @(New-CheckUnit 'pd' (Join-Path $ord 'logs2'))
+        $watch = [Diagnostics.Stopwatch]::StartNew()
+        Invoke-CheckLanes @(, [System.Collections.ArrayList]@($orphan)) $ord $ordScript $false @() 120
+        $r = Read-CheckUnit $orphan
+        Assert ($orphan.Exit -eq 126 -and $watch.Elapsed.TotalSeconds -lt 30 -and $r.Fails -eq 1 -and $r.Lines[0] -eq 'FAIL  the step small never started: the steps it runs after never ended') "a step waiting on steps no lane runs ends at once as a FAIL ($($r.Lines -join ' | '))"
+        $bad = New-CheckUnit 'pd' (Join-Path $ord 'logs3')
+        $next = New-CheckUnit 'small' (Join-Path $ord 'logs3')
+        Invoke-CheckLanes @(, [System.Collections.ArrayList]@($bad, $next)) (Join-Path $ord 'no-such-folder') $ordScript $false @() 120
+        $r = Read-CheckUnit $bad
+        Assert ($bad.Exit -eq 127 -and $next.Exit -eq 127 -and $r.Fails -eq 1 -and $r.Lines[0] -match '^FAIL  the step pd could not be started: \S') "a step that cannot be started is a FAIL that says why, and its lane goes on ($($r.Lines -join ' | '))"
+    }
+
+    # sgc-shared#190: a PowerShell test script that printed no count of passed and failed tests is a FAIL, though it exited 0
+    Write-Host 'A test script that prints no count is a FAIL (sgc-shared#190)'
+    & {
+        . (Join-Path $PSScriptRoot 'Sgc-CheckSteps.ps1')
+        $quiet = Join-Path $tmp 'quiet-repo'
+        New-Item -ItemType Directory -Force -Path (Join-Path $quiet 'tests') | Out-Null
+        [IO.File]::WriteAllText((Join-Path $quiet 'tests\Test-PushGate.ps1'), "Write-Host 'starting'`r`nexit 0`r`n")
+        $n = Invoke-CheckUnit 'pushgate' (Join-Path $quiet 'unit') $quiet '' '' $false $false
+        $said = @(Get-Content -LiteralPath (Join-Path $quiet 'unit\result.txt') | Where-Object { $_ -match '^FAIL  ' })
+        Assert ($n -eq 1 -and $said.Count -eq 1 -and $said[0] -match 'printed no count of passed and failed tests: starting') "a test script with no count is a FAIL ($($said -join ' | '))"
+        [IO.File]::WriteAllText((Join-Path $quiet 'tests\Test-PushGate.ps1'), "Write-Host '3 passed, 0 failed'`r`nexit 0`r`n")
+        $n = Invoke-CheckUnit 'pushgate' (Join-Path $quiet 'unit2') $quiet '' '' $false $false
+        Assert ($n -eq 0) 'and one that printed its count and exited 0 passes'
+    }
+
+    # sgc-shared#190: the test projects the check runs. A project file names one in either quote and any case; one that names a test framework but cannot be
+    # told a test project, or a Directory.Build.props that names one, is a FAIL of its own (dotnet test on the solution would run it), never left out quietly
+    Write-Host 'The test projects the check runs (sgc-shared#190)'
+    & {
+        . (Join-Path $PSScriptRoot 'Sgc-CheckSteps.ps1')
+        $d = Join-Path $tmp 'projects'
+        $sln = Join-Path $d 'S.sln'
+        $make = {
+            param([string]$name, [string]$text)
+            New-Item -ItemType Directory -Force -Path (Join-Path $d $name) | Out-Null
+            [IO.File]::WriteAllText((Join-Path $d "$name\$name.csproj"), "<Project Sdk=`"Microsoft.NET.Sdk`">$text</Project>")
+            "Project(`"{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}`") = `"$name`", `"$name\$name.csproj`", `"{00000000-0000-0000-0000-000000000000}`""
+        }
+        $lines = @(
+            (& $make 'Quoted' "<ItemGroup><PackageReference Include='microsoft.net.test.sdk' Version='1' /></ItemGroup>"),
+            (& $make 'Marked' '<PropertyGroup><IsTestProject>true</IsTestProject></PropertyGroup>'),
+            (& $make 'Support' '<PropertyGroup><IsTestProject>false</IsTestProject></PropertyGroup><ItemGroup><PackageReference Include="Microsoft.NET.Test.Sdk" /><PackageReference Include="xunit" /></ItemGroup>'),
+            (& $make 'Hidden' '<ItemGroup><PackageReference Include="xunit" Version="1" /></ItemGroup>'),
+            (& $make 'Plain' '<ItemGroup><PackageReference Include="Other" /></ItemGroup>'))
+        [IO.File]::WriteAllLines($sln, [string[]]$lines)
+        $picked = @(Get-TestProjects $d $sln | ForEach-Object { $_.Name }) -join ', '
+        Assert ($picked -eq 'Quoted, Marked') "a project file names a test project in either quote and any case, or with IsTestProject (it found: $picked)"
+        $left = @(Get-UnpickedTestProjects $d $sln) -join ', '
+        Assert ($left -eq 'Hidden') "a project that names a test framework but cannot be told a test project is found (it found: $left)"
+        & git -C $d init -q 2>&1 | Out-Null
+        [IO.File]::WriteAllText((Join-Path $d 'Directory.Build.props'), '<Project><PropertyGroup><IsTestProject>true</IsTestProject></PropertyGroup></Project>')
+        & git -C $d add Directory.Build.props 2>&1 | Out-Null
+        $left = @(Get-UnpickedTestProjects $d $sln) -join ', '
+        Assert ($left -eq 'Hidden, Directory.Build.props') "and so is a Directory.Build.props that names one (it found: $left)"
     }
 
     # sgc-shared#191: the parts guard. Every test method of a project split into parts ran in exactly one part; a listed name that matches no test, a part that
@@ -397,6 +493,15 @@ try {
         Assert ($c -and -not $c.Ok -and $c.Text -eq 'T in 2 parts: part 2 left no results.trx') "a part that left no results is a FAIL (it said: $($c.Text))"
         $c = Test-PartCoverage 'T' $one (Join-Path $g 'no-listing.txt') @((& $trx 'list1' @('T.A.One')), (& $trx 'list2' @('T.B.Three')))
         Assert (-not $c.Ok -and $c.Text -match 'the listing of its tests is empty') "an empty listing is a FAIL (it said: $($c.Text))"
+        $named = Join-Path $g 'named.txt'
+        [IO.File]::WriteAllLines($named, [string[]]@('The following Tests are available:', '    T.A.One', '    T.A.Two', '    T.B.Three', '    A test with a name of its own'))
+        $c = Test-PartCoverage 'T' $one $named @((& $trx 'named1' @('T.A.One', 'T.A.Two')), (& $trx 'named2' @('T.B.Three')))
+        Assert (-not $c.Ok -and $c.Text -match '1 in no part: A test with a name of its own$') "a listed test of another shape is not dropped: one no part ran is a FAIL (it said: $($c.Text))"
+        $twoBad = Join-Path $g 'two-bad'
+        New-Item -ItemType Directory -Force -Path (Join-Path $twoBad 'tests') | Out-Null
+        [IO.File]::WriteAllText((Join-Path $twoBad 'tests\check-parts.json'), '{"projects": {"Bad name": {"parts": [["A"]]}, "Empty": {"parts": []}}}')
+        $p = Read-CheckParts $twoBad
+        Assert ($p.Problem -match 'Bad name has a name' -and $p.Problem -match 'Empty needs at least one listed part' -and -not $p.Projects.Count) "every problem of tests\check-parts.json is said, not only the last (it said: $($p.Problem))"
     }
 
     # sgc-shared#190, #191: side by side (-Inner, each step on a desktop of its own) and one at a time (-Serial) print the same lines in the same order. A project that
@@ -1219,7 +1324,7 @@ namespace T {
 finally {
     # only what this run started: the lock holder, and any step of the stand-in check left running (their command lines name this run's folder); never another run's
     if ($child -and -not $child.HasExited) { Stop-Process -Id $child.Id -Force -ErrorAction SilentlyContinue }
-    Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -and $_.CommandLine.Contains($tmp) } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -and $_.CommandLine.Contains($tmp + '\') } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
     if (Test-Path -LiteralPath $tmp) { & git -C (Join-Path $tmp 'work') worktree prune 2>$null; & git -C (Join-Path $tmp 'fw') worktree prune 2>$null; Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }
 }
 Write-Host ''

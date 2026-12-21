@@ -67,7 +67,7 @@ $ErrorActionPreference = 'Continue'   # git and gh write progress to stderr; eve
 $repo = Split-Path -Parent $PSScriptRoot
 $fail = 0
 function Say([bool]$ok, [string]$text) { if (-not $ok) { $script:fail++ }; ('{0}  {1}' -f $(if ($ok) { 'PASS' } else { 'FAIL' }), $text) }
-# one step, started by the check itself: it writes its lines to result.txt and the tool's whole output to output.log, takes no lock and writes no stamp
+# one step, started by the check itself: it writes its lines to result.txt and the tool's whole output to output.log, takes no lock and writes no stamp (by design: the run that started it holds the lock for it, and writes the stamp once every step has passed)
 if ($Step) {
     if (-not $StepDir) { Write-Host 'FAIL  -Step needs -StepDir'; exit 1 }
     $env:SGC_VISIBLE_TESTS = '1'
@@ -123,6 +123,8 @@ Set-Location -LiteralPath $repo
 [Environment]::CurrentDirectory = $repo   # Windows PowerShell's Set-Location leaves the process's own folder, which .NET reads relative paths from, where the run was started
 . (Join-Path $PSScriptRoot 'Sgc-CheckGate.ps1')
 . (Join-Path $PSScriptRoot 'Sgc-CheckSteps.ps1')
+# a missing or broken helper file would leave the steps undefined, and each would fail as an unknown command: one FAIL that names the file instead
+foreach ($f in 'Get-CheckCommon', 'Invoke-CheckLanes') { if (-not (Get-Command $f -ErrorAction SilentlyContinue)) { Write-Host "FAIL  the check's helpers did not load (tests\Sgc-CheckGate.ps1, tests\Sgc-CheckSteps.ps1): $f is missing"; exit 1 } }
 $startedAt = Get-Date
 $common = Get-CheckCommon $repo
 $needs = Get-RepoNeeds $repo   # which app steps this repository has; the pass stamp at the end is told the same
@@ -213,6 +215,7 @@ if ($built) {
     if ($partsConfig.Problem) { Add-Slot (Say $false $partsConfig.Problem) }
     foreach ($name in @($partsConfig.Projects.Keys)) { if (-not @($projects | Where-Object { $_.Name -eq $name }).Count) { Add-Slot (Say $false "tests\check-parts.json splits $name, which is not a test project of the solution") } }
     if (-not $projects.Count) { Add-Slot (Say $false 'no test results found (the solution has no test project)') }
+    foreach ($n in @(Get-UnpickedTestProjects $repo $sln[0].FullName)) { Add-Slot (Say $false "$n names a test framework, but the check cannot tell it is a test project: give it Microsoft.NET.Test.Sdk, or say <IsTestProject>false</IsTestProject>") }
     foreach ($p in $projects) {
         $config = $partsConfig.Projects[$p.Name]
         if ($config -and -not $Quick) {
@@ -232,8 +235,11 @@ if ($built) {
     if ($Quick) { Add-Slot (Say $true 'quick run: the tests marked Tier=Slow were left out; the default run and -Push run them all') }
     # 1b. the window tests whose answer depends on the screen (marked [Trait("Screen", "Size")]) once more on the small screen GitHub's runner has (1024 x 768),
     # emulated: the runner's screen is smaller than the monitors the tests are written on, and some passed here and failed there. The build is the one just made; the same tests, so the same tier filter; SGC_EMULATE_SMALL_SCREEN
-    # is set for this step only (Sgc.TestSupport's ScreenLimits says what it changes and what it does not). It runs after the plain tests, in their lane
-    $small = New-Step 'small'; Add-Slot $small; [void]$plainLane.Add($small)
+    # is set for this step only (Sgc.TestSupport's ScreenLimits says what it changes and what it does not). It runs the same test assemblies as the steps above,
+    # which write the same picture and result files, so it starts only once every one of them has ended (a lane of its own, waiting on them all)
+    $small = New-Step 'small'; Add-Slot $small
+    $small.After = @($units | Where-Object { $_.Name -match '^(test|part):' })
+    [void]$lanes.Add([System.Collections.ArrayList]@($small))
     # 1c, second half: the DebugBuildStillNamesItsFolder tests on the Debug build made above
     if (-not $Quick) {
         if ($debugBuilt) { $debugUnit = New-Step 'debug'; Add-Slot $debugUnit }
@@ -266,6 +272,8 @@ foreach ($l in @($plainLane, $scriptLane, $pdLane)) { if ($l.Count) { [void]$lan
 # run them: side by side, or one at a time in the order they are printed (-Serial, -Visible). The steps are the same either way
 $stepsWord = if ($sideBySide) { 'side by side' } else { 'one at a time' }
 if ($units.Count) {
+    # said now, before the wait: a run that is ended from outside still shows where each step's log is
+    if ($sideBySide) { Write-Host "NOTE  $($units.Count) steps running side by side; each step's log: $logDir" }
     if ($sideBySide) { Invoke-CheckLanes @($lanes) $repo $PSCommandPath $true $unitPass }
     else { Invoke-CheckLanes @(, $units) $repo $PSCommandPath $false $unitPass }
 }
