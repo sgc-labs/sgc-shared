@@ -410,6 +410,13 @@ Describe 'Read-AuditReport and Earlier findings' {
         @($r.Problems).Count | Should Be 0
         @($r.Earlier | ForEach-Object { "$($_.Id)=$($_.Status)" }) -join ', ' | Should Be 'MAJOR 1=FIXED, MAJOR 3=NOT FIXED'
     }
+    It 'agrees with AGENTS.md: a verify names the earlier findings that are not signed off, and a signed-off one stays covered by its sign-off' {
+        $rules = (Get-Content -LiteralPath (Join-Path $root 'AGENTS.md') -Raw) -replace '\s+', ' '
+        $rules | Should Match 'every earlier `BLOCKER` and `MAJOR` that is not signed off named as fixed or not'
+        $rules | Should Match 'and accounts for every `BLOCKER` and `MAJOR` of that audit that is not signed off\.'
+        $rules | Should Not Match 'every earlier `BLOCKER` and `MAJOR` named as fixed'
+        $rules | Should Not Match 'every `BLOCKER` and `MAJOR` of that audit\.'
+    }
     It 'takes a FAIL whose only failure is an earlier finding not fixed' {
         $p = New-Report "FAIL`n`n## Earlier findings`n`nMAJOR 3: NOT FIXED (the stock scroll bar is still there)`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings`n"
         $r = Read-AuditReport $p
