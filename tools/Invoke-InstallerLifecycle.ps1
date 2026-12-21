@@ -361,7 +361,7 @@ function Connect-Drop($Machine, [string]$Drive, $Credential, [bool]$Restored) {
     if ($Restored -and [string](Get-VM -Name ([string]$Machine.vmName)).State -ne 'Running') { Start-VM -Name ([string]$Machine.vmName) -ErrorAction Stop }
     $until = (Get-Date).AddSeconds($(if ($Restored) { 600 } else { 0 }))
     while ($true) {
-        try { New-PSDrive -Name $Drive -PSProvider FileSystem -Root "\\$($Machine.address)\drop" -Credential $Credential -ErrorAction Stop | Out-Null; return }
+        try { New-PSDrive -Name $Drive -PSProvider FileSystem -Root "\\$($Machine.address)\drop" -Credential $Credential -Scope Script -ErrorAction Stop | Out-Null; return }
         catch { if ((Get-Date) -ge $until) { throw } }
         Start-Sleep -Seconds 10
     }

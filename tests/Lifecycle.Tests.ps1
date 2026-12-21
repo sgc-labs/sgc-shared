@@ -1312,6 +1312,18 @@ function Get-NetFirewallInterfaceTypeFilter { foreach ($r in @($input)) { [pscus
             $r.IndexOf('if ($refused.Count)') | Should BeLessThan $r.IndexOf('foreach ($st in $plan)')
             $r.IndexOf("'sharing-precheck' 'sharing-precheck'") | Should BeLessThan $r.IndexOf('if ($refused.Count)')
         }
+        It 'keeps the drop drive Connect-Drop makes for the rest of the run' {
+            $fn = $runnerAst.Find({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Connect-Drop' }, $true).Extent.Text
+            $base = Join-Path ([IO.Path]::GetTempPath()) ('sgc-drop-' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Force -Path (Join-Path $base 'drop') | Out-Null
+            try {
+                & ([scriptblock]::Create($fn + "`nConnect-Drop ([pscustomobject]@{ address = '?\$base'; vmName = 'none' }) 'SGCDROPTEST' `$null `$false"))
+                (Get-PSDrive -Name SGCDROPTEST -ErrorAction SilentlyContinue).Root | Should Be "\\?\$base\drop"
+            }
+            finally { Remove-PSDrive -Name SGCDROPTEST -Scope Script -ErrorAction SilentlyContinue; Remove-Item -LiteralPath $base -Recurse -Force }
+            # every drive the runner makes outlives the function that makes it
+            foreach ($c in @($runnerAst.FindAll({ param($n) $n -is [Management.Automation.Language.CommandAst] -and $n.GetCommandName() -eq 'New-PSDrive' }, $true))) { $c.Extent.Text | Should Match ' -Scope (Script|Global) ' }
+        }
         It 'puts a VM back to a checkpoint only when the list names one' {
             $calls = @($runnerAst.FindAll({ param($n) $n -is [Management.Automation.Language.CommandAst] -and $n.GetCommandName() -in @('Restore-VMCheckpoint', 'Restore-VMSnapshot', 'Stop-VM', 'Start-VM') }, $true))
             $calls.Count | Should Be 3
