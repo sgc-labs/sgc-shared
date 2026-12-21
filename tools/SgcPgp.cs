@@ -10,11 +10,16 @@
 //   (0x28) after a subkey, or a certification revocation (0x30) after a user ID counts whatever
 //   its reason or date, and whether or not its own signature checks out, unless it names another
 //   key as its issuer. One that names another key counts only if the key designates a revoker
-//   (RFC 9580 5.2.3, Revocation Key), as that key's signatures cannot be checked here. A 0x20
-//   or 0x28 too damaged to read counts as well, a stricter reading than RFC 9580 5.2.5. A
-//   revoked key or subkey is refused whatever the dates. A key whose every user ID is revoked
-//   is still read (SigningKeyFingerprints marks it "user ID revoked: ") and refused when
-//   verifying, so a fresh copy that says so is not passed over for an older one.
+//   (RFC 9580 5.2.3, Revocation Key), as that key's signatures cannot be checked here: a 0x20 or
+//   0x28 whichever key it names, a 0x30 only when it names that revoker (other keys withdrawing
+//   their own certifications are routine). An own 0x30 before any user ID withdraws the key's
+//   direct-key signatures. A 0x20 or 0x28 too damaged to read counts as well, a stricter reading
+//   than RFC 9580 5.2.5. A repeated user ID or subkey is one, revoked if any copy is. A revoked
+//   key or subkey is refused whatever the dates. A key whose every user ID is revoked is still
+//   read (SigningKeyFingerprints marks it "user ID revoked: ") and refused when verifying, so a
+//   fresh copy that says so is not passed over for an older one; so is a revoked key with no
+//   user ID left. RevocationVerdict reads a copy that has no user ID at all, as keys.openpgp.org
+//   serves a key whose user ID was revoked, so a caller can still heed what it revokes.
 // - Expiry is judged at the time the file's signature says it was made: a signature made while
 //   the key and its signing subkey were alive stays good after they expire. That time is the
 //   signer's own claim, so a caller that needs a recent signature refuses old ones itself.
@@ -41,6 +46,7 @@ public static class SgcPgp {
         public int Type, PkAlgo, HashAlgo; public byte[] HashedPart, Left16, Mpi;
         public uint Created; public long KeyExpire = -1, SigExpire = -1; public int Flags = -1;
         public byte[] IssuerFpr, IssuerId; public Sig Embedded; public bool BadCritical; public bool HasKeyExpire; public bool NamesRevoker;
+        public List<byte[]> Revokers = new List<byte[]>();                       // the fingerprints of the revokers it names (subpacket 12)
     }
 
     // ---- armor and packets
@@ -168,7 +174,9 @@ public static class SgcPgp {
                     if (hashed) { uint v = U32(b, p); if (t == 2) s.Created = v; else if (t == 3) s.SigExpire = v; else { s.KeyExpire = v == 0 ? -1L : (long)v; s.HasKeyExpire = true; } }   // a key expiry of 0 means never
                     break;
                 case 27: if (hashed && pl > 0) s.Flags = b[p]; break;
-                case 12: if (hashed) s.NamesRevoker = true; known = false; break;   // a designated revoker: noted; critical still makes the signature invalid
+                case 12:                                                           // a designated revoker: noted; critical still makes the signature invalid
+                    if (hashed) { s.NamesRevoker = true; if (pl == 22) s.Revokers.Add(Slice(b, p + 2, 20)); }   // class, algorithm, a v4 fingerprint
+                    known = false; break;
                 case 16: s.IssuerId = Slice(b, p, pl); break;
                 case 33: if (pl == 21 && b[p] == 4) s.IssuerFpr = Slice(b, p + 1, 20); break;
                 case 32:
@@ -246,6 +254,11 @@ public static class SgcPgp {
     static bool Counts(Sig s, long now) { return s.Created != 0 && !Expired(s, now); }
 
     static List<Key> SigningKeys(byte[] block, string pinned, long now, out Key primary) {
+        List<Key> all; return SigningKeys(block, pinned, now, true, out primary, out all);
+    }
+
+    // needCertification false: read the revocations of a copy with no certification left (RevocationVerdict)
+    static List<Key> SigningKeys(byte[] block, string pinned, long now, bool needCertification, out Key primary, out List<Key> subs) {
         List<Packet> ps = Packets(block);
         if (ps.Count == 0 || ps[0].Tag != 6) throw new InvalidDataException("not a public key");
         primary = ParseKey(ps[0].Body);
@@ -254,21 +267,33 @@ public static class SgcPgp {
         if (!primary.Rsa || primary.Bits < 2048) throw new InvalidDataException("the primary key is not a supported RSA key");
         primary.Valid = true;
         Key pk = primary;
-        List<Key> subs = new List<Key>();
+        subs = new List<Key>();
+        // a user ID or subkey that comes twice is one: its signatures and revocations add up, whichever copy they follow
+        Dictionary<string, int> uidIds = new Dictionary<string, int>(); Dictionary<string, Key> subIds = new Dictionary<string, Key>();
         // The newest valid self-signature wins, in any read order. Primary expiry: newest user-ID certification
         // (none stated: never expires), unless a newer direct-key signature states one. Flags: newest
         // self-signature that states flags. Subkey: newest binding. Expired or undated self-signatures don't count.
         Key curSub = null; byte[] curUid = null; int uid = -1; bool directExpiry = false, flagsSeen = false;
         uint bestDirect = 0, bestFlags = 0; long directExpires = -1;
+        int directFlags = -1; uint bestDirectFlags = 0; bool directRevoked = false;
         // Revocations (see the header): a designated revoker's count only if the key names one, which may come later in the block.
         bool namesRevoker = false, foreignKeyRevocation = false; List<Key> foreignSubRevocations = new List<Key>();
+        List<byte[]> revokers = new List<byte[]>(); List<Sig> foreignUidRevocations = new List<Sig>(); List<int> foreignUidRevoked = new List<int>();
         // Certifications are weighed once the whole block is read, as a user ID's revocation may come after them.
         List<Sig> certs = new List<Sig>(); List<int> certUid = new List<int>(); HashSet<int> revokedUids = new HashSet<int>();
         for (int i = 1; i < ps.Count; i++) {
             Packet p = ps[i];
-            if (p.Tag == 13) { curUid = p.Body; uid++; curSub = null; continue; }
+            if (p.Tag == 13) {
+                string u = Hex(p.Body); int id;
+                if (!uidIds.TryGetValue(u, out id)) { id = uidIds.Count; uidIds[u] = id; }
+                curUid = p.Body; uid = id; curSub = null; continue;
+            }
             if (p.Tag == 17) { curUid = null; curSub = null; continue; }          // user attribute: not used
-            if (p.Tag == 14) { curSub = ParseKey(p.Body); curUid = null; subs.Add(curSub); continue; }
+            if (p.Tag == 14) {
+                Key k = ParseKey(p.Body); string f = Hex(k.Fpr); Key seen;
+                if (subIds.TryGetValue(f, out seen)) k = seen; else { subIds[f] = k; subs.Add(k); }
+                curSub = k; curUid = null; continue;
+            }
             if (p.Tag != 2) continue;
             Sig s; try { s = ParseSig(p.Body); } catch { s = null; }
             if (s == null) {
@@ -280,10 +305,14 @@ public static class SgcPgp {
                 continue;
             }
             bool own = IssuedBy(s, pk), foreign = !own && (s.IssuerFpr != null || s.IssuerId != null);
-            if (own && s.NamesRevoker) namesRevoker = true;
+            if (own && s.NamesRevoker) { namesRevoker = true; revokers.AddRange(s.Revokers); }
             if (s.Type == 0x20) { if (foreign) foreignKeyRevocation = true; else primary.Revoked = true; continue; }
             if (s.Type == 0x28) { if (curSub != null) { if (foreign) foreignSubRevocations.Add(curSub); else curSub.Revoked = true; } continue; }
-            if (s.Type == 0x30) { if (curUid != null && !foreign) revokedUids.Add(uid); continue; }
+            if (s.Type == 0x30) {
+                if (curUid != null) { if (foreign) { foreignUidRevocations.Add(s); foreignUidRevoked.Add(uid); } else revokedUids.Add(uid); }
+                else if (curSub == null && !foreign) directRevoked = true;          // RFC 9580 5.2.1: it may revoke a direct-key signature
+                continue;
+            }
             if (!own) continue;                                                    // third-party signatures are not used
             byte[] pkPre = Prefix(0x99, pk.Body);
             try {
@@ -291,7 +320,7 @@ public static class SgcPgp {
                     if (s.Type == 0x1F && Counts(s, now) && Check(pk, s, h => Feed(h, pkPre))) {
                         // a direct-key signature that states no expiry says nothing about it (one made to add a revoker, say)
                         if (s.HasKeyExpire && (!directExpiry || s.Created >= bestDirect)) { directExpiry = true; bestDirect = s.Created; directExpires = s.KeyExpire; }
-                        if (s.Flags >= 0 && (!flagsSeen || s.Created >= bestFlags)) { flagsSeen = true; bestFlags = s.Created; primary.Flags = s.Flags; }
+                        if (s.Flags >= 0 && (directFlags < 0 || s.Created >= bestDirectFlags)) { bestDirectFlags = s.Created; directFlags = s.Flags; }
                     }
                 } else if (curUid != null && s.Type >= 0x10 && s.Type <= 0x13) {
                     byte[] u = curUid; byte[] uh = new byte[5]; uh[0] = 0xB4; uh[1] = (byte)(u.Length >> 24); uh[2] = (byte)(u.Length >> 16); uh[3] = (byte)(u.Length >> 8); uh[4] = (byte)u.Length;
@@ -315,7 +344,13 @@ public static class SgcPgp {
         if (namesRevoker) {
             if (foreignKeyRevocation) primary.Revoked = true;
             foreach (Key k in foreignSubRevocations) k.Revoked = true;
+            for (int r = 0; r < foreignUidRevocations.Count; r++)
+                foreach (byte[] f in revokers)
+                    if (IssuedBy(foreignUidRevocations[r], new Key { Fpr = f })) revokedUids.Add(foreignUidRevoked[r]);
         }
+        // an own 0x30 before any user ID withdraws the direct-key signatures: their expiry and flags no longer count
+        if (directRevoked) directExpiry = false;
+        else if (directFlags >= 0) { flagsSeen = true; bestFlags = bestDirectFlags; primary.Flags = directFlags; }
         bool certified = false; uint bestCert = 0; long certExpires = -1;
         for (int c = 0; c < certs.Count; c++) {
             if (revokedUids.Contains(certUid[c])) continue;
@@ -326,8 +361,9 @@ public static class SgcPgp {
         }
         // A revoked user ID is a verdict on a key that could be read, not a failure to read it: it is recorded and
         // VerifyDetached refuses, so a current copy that says so decides rather than an older one that does not.
-        if (!certified && certs.Count > 0) primary.UidRevoked = true;
-        else if (!certified) throw new InvalidDataException("the key has no valid self-certification");
+        // So is a revoked key with no user ID left (keys.openpgp.org serves no revoked user ID): VerifyDetached refuses it as revoked.
+        if (!certified && (certs.Count > 0 || revokedUids.Count > 0)) primary.UidRevoked = true;
+        else if (!certified && needCertification && !primary.Revoked) throw new InvalidDataException("the key has no valid self-certification");
         primary.Expires = directExpiry && bestDirect > bestCert ? directExpires : certExpires;
         List<Key> keys = new List<Key>();
         if (primary.Flags < 0 || (primary.Flags & 0x02) != 0) keys.Add(primary);
@@ -375,6 +411,21 @@ public static class SgcPgp {
         foreach (Key k in keys) r.Add(Hex(k.Fpr) + (k.Expires >= 0 ? " until " + DateTimeOffset.FromUnixTimeSeconds(k.Created + k.Expires).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : "") + (k.Revoked ? " revoked" : ""));
         // a key whose user ID is revoked is still read and listed (the caller's current copy then decides), marked as such
         return (primary.UidRevoked ? "user ID revoked: " : "") + string.Join("; ", r.ToArray());
+    }
+
+    // '' unless this copy of the key revokes the pinned key or the subkey that made $sigArmor; otherwise the reason.
+    // Unlike the others it needs no certification, so it reads a copy whose user ID is gone (keys.openpgp.org serves
+    // no revoked user ID): a caller that falls back to an older copy asks it of the fresh one first. Throws when the
+    // copy is not the pinned key or cannot be read at all.
+    public static string RevocationVerdict(string keyArmor, string pinnedFingerprint, string sigArmor) {
+        Key primary; List<Key> subs;
+        SigningKeys(Dearmor(keyArmor), pinnedFingerprint, DateTimeOffset.UtcNow.ToUnixTimeSeconds(), false, out primary, out subs);
+        if (primary.Revoked) return "the Tor Browser Developers key has been revoked";
+        List<Packet> sp = Packets(Dearmor(sigArmor));
+        if (sp.Count != 1 || sp[0].Tag != 2) throw new InvalidDataException("not a single signature");
+        Sig s = ParseSig(sp[0].Body);
+        foreach (Key k in subs) if (k.Revoked && IssuedBy(s, k)) return "the signing subkey has been revoked";
+        return "";
     }
 
     // ---- .tar.gz: the named regular files, read into memory (at most maxTotal bytes in all)

@@ -215,4 +215,71 @@ public sealed class SgcPgpTests
         Assert.Equal(UidRevoked, Verify(revoked));
         Assert.DoesNotContain("revoked", SgcPgp.SigningKeyFingerprints(KeyBlock(), Pin), StringComparison.Ordinal);
     }
+
+    /// <summary>A key block as keys.openpgp.org serves a key whose user ID was revoked: no user ID at all.</summary>
+    private static string NoUserId(byte[]? afterPrimary = null, byte[]? afterSub = null) =>
+        PgpTestSigner.Armor("PUBLIC KEY BLOCK", Cat(PgpTestSigner.Packet(6, P.Body), afterPrimary ?? [], Subkey(S, null), afterSub ?? [], Subkey(S2, null)));
+
+    /// <summary>A user ID whose only certification is made with SHA-1, which is not counted.</summary>
+    private static byte[] Sha1OnlyUid() =>
+        Cat(PgpTestSigner.Packet(13, Encoding.UTF8.GetBytes(Uid)), Sig(P, 0x13, PgpTestSigner.UidData(P, Uid), Day(0) + 1, hash: 2, extra: PgpTestSigner.Flags(1)));
+
+    [Fact]
+    public void ARevokedKeyWithNoUserIdLeftIsStillReadSoTheCurrentCopyDecides()
+    {
+        // the download tools fall back to an older copy when SigningKeyFingerprints throws: a copy that revokes the key must not throw
+        string revoked = NoUserId(afterPrimary: KeyRevocation(P));
+        Assert.Contains(Convert.ToHexString(S.Fpr), SgcPgp.SigningKeyFingerprints(revoked, Pin), StringComparison.Ordinal);
+        Assert.Equal(KeyRevoked, Verify(revoked));
+        string sha1Revoked = PgpTestSigner.Armor("PUBLIC KEY BLOCK", Cat(PgpTestSigner.Packet(6, P.Body), KeyRevocation(P), Sha1OnlyUid(), Subkey(S, null)));
+        Assert.Equal(KeyRevoked, Verify(sha1Revoked));
+        // a user ID the key revoked whose only certification is not counted: revoked, not unreadable
+        string uidGone = PgpTestSigner.Armor("PUBLIC KEY BLOCK", Cat(PgpTestSigner.Packet(6, P.Body), Sha1OnlyUid(), UidRevocation(P), Subkey(S, null)));
+        Assert.StartsWith("user ID revoked: ", SgcPgp.SigningKeyFingerprints(uidGone, Pin), StringComparison.Ordinal);
+        Assert.Equal(UidRevoked, Verify(uidGone));
+        // with nothing revoked and no user ID, it still cannot be read, as before
+        Assert.Throws<InvalidDataException>(() => SgcPgp.SigningKeyFingerprints(NoUserId(), Pin));
+    }
+
+    [Fact]
+    public void ACopyWithNoUserIdStillSaysWhichKeysItRevokes()
+    {
+        // RevocationVerdict needs no certification: it is the question a tool asks of a fresh copy before it falls back to an older one
+        string Ask(string keyBlock, PgpTestKey by) => SgcPgp.RevocationVerdict(keyBlock, Pin, Signed(390, by));
+        Assert.Equal("", Ask(NoUserId(), S));
+        Assert.Equal(KeyRevoked, Ask(NoUserId(afterPrimary: KeyRevocation(P)), S));
+        Assert.Equal(SubRevoked, Ask(NoUserId(afterSub: SubRevocation(P)), S));
+        Assert.Equal("", Ask(NoUserId(afterSub: SubRevocation(P)), S2));
+        Assert.Equal(SubRevoked, Ask(KeyBlock(afterSub: SubRevocation(P)), S));
+        Assert.Equal("", Ask(KeyBlock(afterSub: SubRevocation(X)), S));
+        Assert.Throws<InvalidDataException>(() => SgcPgp.RevocationVerdict(NoUserId(), Convert.ToHexString(X.Fpr), Signed(390)));
+    }
+
+    [Fact]
+    public void TheNamedRevokerCanRevokeAUserIdAndNoOtherKeyCan()
+    {
+        Assert.Equal(UidRevoked, Verify(KeyBlock(afterUid: UidRevocation(X), certExtra: NamesRevoker(X))));
+        // other keys withdrawing their own certifications stay routine, even on a key that names a revoker
+        Assert.Equal("", Verify(KeyBlock(afterUid: UidRevocation(S2), certExtra: NamesRevoker(X))));
+    }
+
+    [Fact]
+    public void AnOwnCertificationRevocationBeforeAnyUserIdWithdrawsTheDirectKeySignatures()
+    {
+        // the certification says the key lives 200 days; a newer direct-key signature says it never expires
+        byte[] direct = Sig(P, 0x1F, PgpTestSigner.KeyData(P), Day(1), extra: PgpTestSigner.Expire(9, 0));
+        Assert.Equal("", Verify(KeyBlock(afterPrimary: direct, keyExpires: 200 * 86400), signedOnDay: 300));
+        byte[] withdrawn = Cat(direct, Sig(P, 0x30, PgpTestSigner.KeyData(P), Day(2)));
+        Assert.Contains("not valid when this was signed", Verify(KeyBlock(afterPrimary: withdrawn, keyExpires: 200 * 86400), signedOnDay: 300), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AUserIdOrSubkeyThatComesTwiceIsOne()
+    {
+        byte[] uidAgain = PgpTestSigner.Packet(13, Encoding.UTF8.GetBytes(Uid));
+        Assert.Equal(UidRevoked, Verify(KeyBlock(afterSub: Cat(uidAgain, UidRevocation(P)))));
+        Assert.Equal(SubRevoked, Verify(KeyBlock(afterSub2: Cat(PgpTestSigner.Packet(14, S.Body), SubRevocation(P)))));
+        // and a repeated user ID still certifies the key
+        Assert.Equal("", Verify(KeyBlock(afterSub: uidAgain)));
+    }
 }
