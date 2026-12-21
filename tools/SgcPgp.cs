@@ -20,9 +20,10 @@
 //   key or subkey is refused whatever the dates. A key whose every user ID is revoked is still
 //   read (SigningKeyFingerprints marks it "user ID revoked: ") and refused when verifying, so a
 //   fresh copy that says so is not passed over for an older one; so is a revoked key with no
-//   user ID left. RevocationVerdict reads a copy that has no user ID at all, as keys.openpgp.org
-//   serves a key whose user ID was revoked, so a caller that falls back to an older copy must ask
-//   it of the fresh one first. A revoked user ID is not seen in such a copy: keys.openpgp.org drops
+//   user ID left (marked "key revoked: "). RevocationVerdict reads a copy that has no user ID at
+//   all, as keys.openpgp.org serves a key whose user ID was revoked, so a caller that falls back
+//   to an older copy must ask it of the fresh one first, for every signature it checks, and refuse
+//   on any answer. A revoked user ID is not seen in such a copy: keys.openpgp.org drops
 //   the user ID and its revocation together.
 // - Expiry is judged at the time the file's signature says it was made: a signature made while
 //   the key and its signing subkey were alive stays good after they expire. That time is the
@@ -283,7 +284,7 @@ public static class SgcPgp {
         uint bestDirect = 0, bestFlags = 0; long directExpires = -1;
         int directFlags = -1; uint bestDirectFlags = 0; bool directRevoked = false; uint directRevokedAt = 0;
         List<Sig> directSigs = new List<Sig>();                                    // checked direct-key signatures, weighed once every withdrawal is known
-        bool attr = false;                                                          // after a user attribute: no signature there is a direct-key one
+        bool attr = false;                                                          // after a user attribute: a 0x30 there withdraws no direct-key signature (a 0x1F there still counts: it is hashed over the key alone)
         Key skipped = new Key();                                                    // a subkey RevocationVerdict could not read: what follows it is not another subkey's
         // Revocations (see the header): a designated revoker's count only if the key names one, which may come later in the block.
         bool namesRevoker = false, foreignKeyRevocation = false; List<Key> foreignSubRevocations = new List<Key>();
@@ -432,7 +433,7 @@ public static class SgcPgp {
         return (primary.Revoked ? "key revoked: " : "") + (primary.UidRevoked ? "user ID revoked: " : "") + string.Join("; ", r.ToArray());
     }
 
-    // '' unless this copy of the key revokes the pinned key, its user ID or the subkey that made $sigArmor; otherwise the reason.
+    // '' unless this copy of the key revokes the pinned key, every user ID it certifies or the subkey that made $sigArmor; otherwise the reason.
     // Unlike the others it needs no certification, so it reads a copy whose user ID is gone (keys.openpgp.org serves
     // no revoked user ID): a caller that falls back to an older copy must ask it of the fresh one first, once for each
     // signature it will check, and refuse on any reason. It reads past a subkey it cannot read. Throws when the copy is
