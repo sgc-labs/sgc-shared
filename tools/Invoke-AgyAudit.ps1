@@ -526,9 +526,9 @@ try {
     }
     if ($null -ne $layoutsText) {
         $wording = [Collections.Hashtable]::new([StringComparer]::Ordinal)
-        if ($null -ne $layouts -and $layouts -is [Management.Automation.PSCustomObject] -and @($layouts.PSObject.Properties.Name) -contains 'layouts') {
+        if ($null -ne $layouts -and $layouts -is [Management.Automation.PSCustomObject] -and @($layouts.PSObject.Properties | ForEach-Object { $_.Name }) -contains 'layouts') {
             foreach ($l in @($layouts.layouts)) {
-                if ($l -is [Management.Automation.PSCustomObject] -and @($l.PSObject.Properties.Name) -contains 'text' -and $l.text -is [string] -and $l.text -cmatch '^[A-Za-z0-9_-][A-Za-z0-9._-]*\.[mM][dD]$' -and $l.text -ine 'INDEX.md') {
+                if ($l -is [Management.Automation.PSCustomObject] -and @($l.PSObject.Properties | ForEach-Object { $_.Name }) -contains 'text' -and $l.text -is [string] -and $l.text -cmatch '^[A-Za-z0-9_-][A-Za-z0-9._-]*\.[mM][dD]$' -and $l.text -ine 'INDEX.md') {
                     # the file of exactly that name, case included: a name that differs only in case is no wording, so its states are shown
                     $wordingPath = Join-Path $shotsDir $l.text
                     $fresh = $hashes.Contains($l.text)

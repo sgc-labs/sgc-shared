@@ -2200,6 +2200,8 @@ Describe 'Invoke-AgyAudit.ps1 and layouts.json' {
     }
     It 'shows every picture, and says why, when layouts.json <What>' -TestCases @(
         @{ What = 'is not JSON'; Json = '{ layouts'; Says = 'docs/audit/layouts\.json is not JSON that can be read' }
+        @{ What = 'holds nothing'; Json = '{}'; Says = 'it lists no layouts' }
+        @{ What = 'has a layout that holds nothing'; Json = '{ "layouts": [ {} ] }'; Says = 'a layout has no name' }
         @{ What = 'names a state with no picture'; Json = '{ "layouts": [ { "name": "A", "show": ["gone"] } ] }'; Says = 'shows gone, which has no picture' }
         @{ What = 'names a wording file with a colon'; Json = '{ "layouts": [ { "name": "A", "show": ["one"], "text": "confirm.md:hidden.md" } ] }'; Says = 'names the wording file confirm\.md:hidden\.md' }
         @{ What = 'names a wording file in another folder'; Json = '{ "layouts": [ { "name": "A", "show": ["one"], "text": "../confirm.md" } ] }'; Says = 'names the wording file \.\./confirm\.md' }

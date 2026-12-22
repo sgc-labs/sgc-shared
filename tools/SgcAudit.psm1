@@ -835,14 +835,14 @@ function Select-AuditPictures([string[]]$Pictures, $Layouts, [hashtable]$Wording
     $problems = New-Object 'Collections.Generic.List[string]'
     $out = [pscustomobject]@{ Send = @(); Wording = @(); WordingText = (New-Object Collections.Hashtable ([StringComparer]::Ordinal)); Index = ''; Problems = $problems; WordingStates = (New-Object Collections.Hashtable ([StringComparer]::Ordinal)); Reworded = @() }
     $list = $null
-    if ($null -ne $Layouts -and @($Layouts.PSObject.Properties.Name) -contains 'layouts') { $list = @($Layouts.layouts) }
+    if ($null -ne $Layouts -and @($Layouts.PSObject.Properties | ForEach-Object { $_.Name }) -contains 'layouts') { $list = @($Layouts.layouts) }
     if ($null -eq $list -or -not $list.Count) { $problems.Add('it lists no layouts'); return $out }
-    foreach ($p in @($Layouts.PSObject.Properties.Name)) { if (@('layouts', 'notes') -notcontains $p) { $problems.Add("it has the unknown key $p"); return $out } }
-    if (@($Layouts.PSObject.Properties.Name) -contains 'notes' -and $Layouts.notes -isnot [string]) { $problems.Add('its notes are not text'); return $out }
+    foreach ($p in @($Layouts.PSObject.Properties | ForEach-Object { $_.Name })) { if (@('layouts', 'notes') -notcontains $p) { $problems.Add("it has the unknown key $p"); return $out } }
+    if (@($Layouts.PSObject.Properties | ForEach-Object { $_.Name }) -contains 'notes' -and $Layouts.notes -isnot [string]) { $problems.Add('its notes are not text'); return $out }
     $known = @('name', 'show', 'states', 'text', 'notes')
     foreach ($l in $list) {
         if ($l -isnot [Management.Automation.PSCustomObject]) { $problems.Add('a layout is not an object'); return $out }
-        $props = @($l.PSObject.Properties.Name)
+        $props = @($l.PSObject.Properties | ForEach-Object { $_.Name })
         foreach ($p in $props) { if ($known -notcontains $p) { $problems.Add("a layout has the unknown key $p"); return $out } }
         if ($props -notcontains 'name' -or [string]::IsNullOrWhiteSpace([string]$l.name) -or $l.name -isnot [string]) { $problems.Add('a layout has no name'); return $out }
         # the name is a heading of the index: a short title, never text of its own for the auditor
@@ -881,7 +881,7 @@ function Select-AuditPictures([string[]]$Pictures, $Layouts, [hashtable]$Wording
         foreach ($l in $list) { if (@($l.show) -ccontains $st.Name) { $st.Layout = $l; $st.Show = $true; break } }
         if ($null -eq $st.Layout) {
             foreach ($l in $list) {
-                if (@($l.PSObject.Properties.Name) -contains 'states' -and @(@($l.states) | Where-Object { $st.Name -clike $_ }).Count) { $st.Layout = $l; break }
+                if (@($l.PSObject.Properties | ForEach-Object { $_.Name }) -contains 'states' -and @(@($l.states) | Where-Object { $st.Name -clike $_ }).Count) { $st.Layout = $l; break }
             }
         }
     }
