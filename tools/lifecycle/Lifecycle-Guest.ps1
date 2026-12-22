@@ -439,12 +439,20 @@ function Get-AllBlockRules([string]$Program) {
 }
 
 # What keeps a block rule from holding at all, one line each: a firewall profile turned off, or off for some interfaces, the firewall
-# service stopped, or an enabled rule that overrides block rules (the same test as the sharing proof's, Lifecycle-Sharing.ps1 Get-RuleProblem).
+# service stopped, or an enabled rule that overrides block rules (the same function is in Lifecycle-Sharing.ps1, for the sharing proof).
 function Get-FirewallProblem {
-    foreach ($p in @(Get-NetFirewallProfile -PolicyStore ActiveStore -ErrorAction Stop)) {
+    # the interfaces a profile leaves out are read from the PC's own settings and from Group Policy's as well: nothing documents that
+    # the active store carries them
+    $skips = @{}
+    $active = @(Get-NetFirewallProfile -PolicyStore ActiveStore -ErrorAction Stop)
+    foreach ($p in @($active) + @(foreach ($store in 'PersistentStore', 'RSOP') { Get-NetFirewallProfile -PolicyStore $store -ErrorAction Stop })) {
+        $skips["$($p.Name)"] = @(@($skips["$($p.Name)"]) + @(@($p.DisabledInterfaceAliases) | ForEach-Object { [string]$_ }) | Where-Object { $_ -and $_ -ne 'NotConfigured' } | Select-Object -Unique)
+    }
+    if (-not $active.Count) { 'the firewall has no profile in force' }
+    foreach ($p in $active) {
         if ([string]$p.Enabled -ne 'True') { "firewall profile $($p.Name) is off" }
         # the profile's settings, its rules among them, do not apply to these interfaces (Set-NetFirewallProfile -DisabledInterfaceAliases)
-        $skip = @(@($p.DisabledInterfaceAliases) | ForEach-Object { [string]$_ } | Where-Object { $_ -and $_ -ne 'NotConfigured' })
+        $skip = @($skips["$($p.Name)"])
         if ($skip.Count) { "firewall profile $($p.Name) is off for $($skip -join ', ')" }
     }
     if ([string](Get-Service MpsSvc -ErrorAction Stop).Status -ne 'Running') { 'the Windows Defender Firewall service is not running' }
@@ -604,7 +612,9 @@ switch ($Action) {
         $block = [Environment]::ExpandEnvironmentVariables([string]$config.sharing.block)
         $found = @(); $err = ''
         try { $found = @(@(Get-AllBlockRules $block) | ForEach-Object { [string]$_.DisplayName }) } catch { $err = $_.Exception.Message }
-        Save-Json "$Step.guard.json" ([pscustomobject]@{ computer = $env:COMPUTERNAME; time = (Get-Date).ToString('o'); program = $block; ok = [bool]($found.Count -and -not $err); rules = $found; error = $err })
+        # and the firewall must hold it now, not only when it was checked before the run
+        $fw = @(); if (-not $err) { try { $fw = @(Get-FirewallProblem) } catch { $err = $_.Exception.Message } }
+        Save-Json "$Step.guard.json" ([pscustomobject]@{ computer = $env:COMPUTERNAME; time = (Get-Date).ToString('o'); program = $block; ok = [bool]($found.Count -and -not $fw.Count -and -not $err); rules = $found; firewall = $fw; error = $err })
         'guarded'
     }
     'sharing-precheck' {
@@ -616,7 +626,7 @@ switch ($Action) {
         # (the person's session) sharing set up as a person does: the app started and its buttons pressed (sharing.rules), until one of
         # its windows says it is done or did not finish (sharing.endTitle). Never without the guard's word, just before, in this run.
         $g = try { Get-Content -LiteralPath (Join-Path $out "$Step.guard.json") -Raw | ConvertFrom-Json } catch { $null }
-        if (-not $g -or $g.ok -ne $true) { Save-Run @{ error = 'sharing was not set up: no firewall rule was seen to block the sharing program first'; pressed = @(); window = @() } }
+        if (-not $g -or $g.ok -ne $true) { Save-Run @{ error = 'sharing was not set up: the firewall was not seen to block the sharing program first'; pressed = @(); window = @() } }
         else {
             $s = $config.sharing
             $close = if ($s.PSObject.Properties.Name -contains 'close') { [string]$s.close } else { '' }

@@ -80,14 +80,15 @@ SYSTEM in session 0. Each opening records the app's processes in its own session
 
 Sharing is set up only once the VM has checked, as SYSTEM and just before, that an enabled Windows Firewall rule blocks
 `sharing.block` from sending anything (outbound, to any address and port, on any network and interface, any protocol,
-every profile and platform, for every user, service, app and package, whether or not the traffic is authenticated); without one
-the step does nothing and fails. The test VMs keep such a rule of their own (matched by program, not name, so it never
+every profile and platform, for every user, service, app and package, whether or not the traffic is authenticated), and that
+the firewall holds it (below); without both the step does nothing and fails. The rule must say Any for its profile and its
+interface type: one that names Domain, Private and Public instead is refused. The test VMs keep such a rule of their own (matched by program, not name, so it never
 counts as something the app left). Setting up lets nothing out: the block stays on what was set up, the step ends the
 app's processes, and every phase starts with `sharing.services` stopped and deleted.
 
 Before any step, each VM is checked the same way, as SYSTEM: the VM's own rule must be there (an installer test's own
 `LifecycleGuard-*` rules never count), no `LifecycleGuard-*` rule may be left from an earlier run that stopped part way, and
-the firewall must hold it: every profile on and on for every interface, the Windows Defender Firewall service running, and
+the firewall must hold it: every profile on, and on for every interface (in force, in the PC's own settings and in Group Policy's), the Windows Defender Firewall service running, and
 no enabled rule that overrides block rules. A VM that fails this, or that cannot be checked, stops the whole run before any step is run in any VM (exit code 2, no record), and the record would fail
 every step of a VM without this check in its evidence.
 
@@ -261,7 +262,8 @@ One run at a time in a VM: a run makes `lifecycle.lock` in the VM's drop share a
 (the record then fails that VM). A run that was killed leaves its lock; remove it by hand once no run is going. A run also
 holds a lock on this PC for each of its VMs, by its Hyper-V name and by its address, from before anything is done to the VM
 until the run ends, and leaves out a VM another run on this PC holds by either. Two entries in the list with the same Hyper-V
-name or address are one VM, and a run that names both does not start. Before the checkpoint is put back, a VM that is running must have a drop share that can be read
+name or address are one VM, and a run that names both does not start. Write a VM's address the same way in every list: the lock
+compares it as text. Before the checkpoint is put back, a VM that is running must have a drop share that can be read
 and has no `lifecycle.lock`; a VM that is saved, paused or starting, or whose share cannot be read, is left out, as whether a
 run is using it cannot then be seen: turn it off first.
 

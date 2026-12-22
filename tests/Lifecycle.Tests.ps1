@@ -874,6 +874,11 @@ try {
             $rec.verdict | Should Be 'FAIL'
             (Get-Step $rec 'VM11' '14-set-up-sharing').why | Should Be 'no firewall rule blocked the sharing program C:\ProgramData\Test App\share.exe from the internet, so sharing was not set up'
         }
+        It 'fails when the firewall would not hold the rule that blocks the sharing program' {
+            $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break @{ '14-set-up-sharing' = 'firewalloff' })
+            $rec.verdict | Should Be 'FAIL'
+            (Get-Step $rec 'VM11' '14-set-up-sharing').why | Should Be 'the firewall would not hold the rule that blocks the sharing program (firewall profile Public is off), so sharing was not set up'
+        }
         It 'fails when the app''s window said setting up sharing did not finish' {
             $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break @{ '14-set-up-sharing' = 'failedsetup' })
             (Get-Step $rec 'VM11' '14-set-up-sharing').why | Should Be 'setting up sharing did not finish: the app''s window said ''Test App: It did not finish'''
@@ -1222,9 +1227,12 @@ function Get-NetFirewallSecurityFilter([switch]$All, [string]$PolicyStore) {
 }
 function Get-NetFirewallProfile([string]$PolicyStore) {
     $off = @($script:profileOff) + $(if ($PolicyStore -eq 'ActiveStore' -and $script:policy) { @($script:policy.profileOff) } else { @() })
+    if ($script:failStore -and $PolicyStore -eq $script:failStore) { throw 'Access is denied' }
     foreach ($n in 'Domain', 'Private', 'Public') {
-        # unset, as Windows shows it: NotConfigured, or nothing
-        $skip = if ($script:skipIf -and $script:skipIf.ContainsKey($n)) { @($script:skipIf[$n]) } elseif ($n -eq 'Domain') { @('NotConfigured') } else { @() }
+        # with no Group Policy that store has no profiles
+        if ($PolicyStore -eq 'RSOP' -and -not ($script:skipIf -and $script:skipIf.ContainsKey("RSOP/$n"))) { continue }
+        # unset, as Windows shows it: NotConfigured, or nothing. A key with a store's name before it is set in that store alone.
+        $skip = if ($script:skipIf -and $script:skipIf.ContainsKey("$PolicyStore/$n")) { @($script:skipIf["$PolicyStore/$n"]) } elseif ($script:skipIf -and $script:skipIf.ContainsKey($n)) { @($script:skipIf[$n]) } elseif ($n -eq 'Domain') { @('NotConfigured') } else { @() }
         [pscustomobject]@{ Name = $n; Enabled = $(if ($off -contains $n) { 'False' } else { 'True' }); DisabledInterfaceAliases = $skip }
     }
 }
@@ -1267,17 +1275,19 @@ function Get-NetFirewallInterfaceTypeFilter { foreach ($r in @($input)) { [pscus
             $sharingAst = [Management.Automation.Language.Parser]::ParseFile((Join-Path (Split-Path -Parent $guest) 'Lifecycle-Sharing.ps1'), [ref]$null, [ref]$null)
             $fns = @('Test-BlocksEverything', 'Get-AllBlockRules', 'Get-FirewallProblem', 'Get-SharingPrecheck' | ForEach-Object { $n = $_; $ast.Find({ param($x) $x -is [Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -eq $n }, $true) }) +
                 @($sharingAst.Find({ param($x) $x -is [Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -eq 'Get-RuleProblem' }, $true))
-            $seen = 0
+            $seen = 0; $others = 0
             foreach ($fn in $fns) {
                 $fn | Should Not BeNullOrEmpty
                 foreach ($c in @($fn.FindAll({ param($x) $x -is [Management.Automation.Language.CommandAst] -and $read -contains $x.GetCommandName() }, $true))) {
                     # one fed through the pipeline reads the store of what it is given
                     if ($c.Parent -is [Management.Automation.Language.PipelineAst] -and $c.Parent.PipelineElements.IndexOf($c) -gt 0) { continue }
+                    # the interfaces a profile leaves out are read from the other two stores as well, never instead
+                    if ($c.Extent.Text -eq 'Get-NetFirewallProfile -PolicyStore $store -ErrorAction Stop') { $others++; continue }
                     $seen++
                     "$($fn.Name): $($c.Extent.Text)" | Should Match '-PolicyStore ActiveStore\b'
                 }
             }
-            $seen | Should Be 7
+            "$seen $others" | Should Be '5 1'
         }
         It 'finds before the run the VM''s own rule that blocks the sharing program from everything' {
             $c = & $precheck @((& $rule 'Own block'), (& $rule 'Something else' @{ Program = 'C:\Other\other.exe' }))
@@ -1331,6 +1341,10 @@ function Get-NetFirewallInterfaceTypeFilter { foreach ($r in @($input)) { [pscus
             # a profile that leaves interfaces out applies none of its rules to them
             $c = & $precheck @((& $rule 'Own block')) $false $false '' $false $false $null @{ Public = @('Ethernet', 'Wi-Fi') }
             "$($c.ok) $($c.firewall -join '; ')" | Should Be 'False firewall profile Public is off for Ethernet, Wi-Fi'
+            foreach ($store in 'PersistentStore', 'RSOP') {
+                $c = & $precheck @((& $rule 'Own block')) $false $false '' $false $false $null @{ "$store/Public" = @('Ethernet') }
+                "$store $($c.ok) $($c.firewall -join '; ')" | Should Be "$store False firewall profile Public is off for Ethernet"
+            }
             $c = & $precheck @((& $rule 'Own block')) $false $false '' $false $false $null @{ Private = @('NotConfigured'); Public = @('', $null) }
             "$($c.ok) $(@($c.firewall).Count)" | Should Be 'True 0'
         }
@@ -1344,6 +1358,15 @@ function Get-NetFirewallInterfaceTypeFilter { foreach ($r in @($input)) { [pscus
             $g = Get-Content -LiteralPath $guest -Raw -Encoding UTF8
             $g | Should Match "try \{ \`$found = @\(@\(Get-AllBlockRules \`$block\) \| ForEach-Object \{ \[string\]\`$_\.DisplayName \}\) \} catch \{ \`$err = \`$_\.Exception\.Message \}"
             $g | Should Match "Save-Json 'sharing-precheck\.json' \(\[pscustomobject\]@\{ computer = \`$env:COMPUTERNAME; time = \(Get-Date\)\.ToString\('o'\); program = \`$c\.program; ok = \`$c\.ok; rules = \`$c\.rules; leftovers = \`$c\.leftovers; firewall = \`$c\.firewall; error = \`$c\.error \}\)"
+            # and the firewall is read again just before sharing is set up: the same steps, with the firewall holding the rule and not
+            $clause = $ast.Find({ param($n) $n -is [Management.Automation.Language.SwitchStatementAst] -and @($n.Clauses | Where-Object { $_.Item1.Extent.Text -eq "'sharing-guard'" }).Count }, $true).Clauses | Where-Object { $_.Item1.Extent.Text -eq "'sharing-guard'" }
+            $now = [scriptblock]::Create("param(`$rules, `$profileOff, `$skipIf, `$failStore)`n`$script:profileOff = `$profileOff; `$script:skipIf = `$skipIf; `$script:failStore = `$failStore; `$Step = 'S'; `$config = [pscustomobject]@{ sharing = [pscustomobject]@{ block = 'C:\ProgramData\Test App\share.exe' } }`n" + $firewall + "`nfunction Save-Json(`$n, `$o) { `$script:saved = `$o }`n" + (& $guestFn 'Test-BlocksEverything') + "`n" + (& $guestFn 'Get-AllBlockRules') + "`n" + (& $guestFn 'Get-FirewallProblem') + "`n[void](& " + $clause.Item2.Extent.Text + ")`n`$script:saved")
+            $own = & $rule 'Own block'
+            $c = & $now @($own); "$($c.ok) $(@($c.firewall).Count) $($c.error)" | Should Be 'True 0 '
+            $c = & $now @($own) 'Public'; "$($c.ok) $($c.firewall -join '; ')" | Should Be 'False firewall profile Public is off'
+            $c = & $now @($own) '' @{ 'PersistentStore/Private' = @('Wi-Fi') }; "$($c.ok) $($c.firewall -join '; ')" | Should Be 'False firewall profile Private is off for Wi-Fi'
+            $c = & $now @($own) '' $null 'ActiveStore'; "$($c.ok) $($c.error)" | Should Be 'False Access is denied'
+            (& $now @()).ok | Should Be $false
             # a guard rule that is not narrowed still counts for setting up (it blocks everything), as it did
             $sb = [scriptblock]::Create("param(`$rules)`n" + $firewall + "`n" + (& $guestFn 'Test-BlocksEverything') + "`n" + (& $guestFn 'Get-AllBlockRules') + "`n@(Get-AllBlockRules 'C:\ProgramData\Test App\share.exe' | ForEach-Object { `$_.Name }) -join ','")
             (& $sb @((& $rule 'LifecycleGuard-Out'), (& $rule 'Own block'), (& $rule 'Off' @{ Enabled = 'False' }))) | Should Be 'LifecycleGuard-Out,Own block'
@@ -1412,6 +1435,8 @@ function Get-NetFirewallInterfaceTypeFilter { foreach ($r in @($input)) { [pscus
             $r.IndexOf('$no = Get-RestoreRefusal') | Should BeLessThan $r.IndexOf('if ($no) { throw')
             $r.IndexOf('if ($no) { throw') | Should BeLessThan $at
             $r.IndexOf('if (-not (Enter-VmLock $machine)) {') | Should BeGreaterThan 0
+            # a VM with nothing to lock by is told so, not that another run has it
+            $r | Should Match "if \(-not @\(Get-VmLockKey \`$machine\)\.Count\) \{ throw [^\r\n]*neither a Hyper-V name \(vmName\) nor an address'\) \}\s+if \(-not \(Enter-VmLock \`$machine\)\)"
             # every way out lets go of the PC's locks
             foreach ($way in @('function Stop-Run', 'trap {')) { ($r.Substring($r.IndexOf($way), 120)) | Should Match 'Exit-VmLocks;' }
             # and however the loops over the VMs end, Ctrl+C included, a finally lets go of them
@@ -1525,10 +1550,11 @@ function Get-NetFirewallInterfaceTypeFilter { foreach ($r in @($input)) { [pscus
             }
         }
         It 'refuses in the sharing proof a profile that leaves interfaces out' {
-            $p = & $fnText 'Get-RuleProblem'
-            $p | Should Match ([regex]::Escape('if ($skip.Count) { "firewall profile $($p.Name) is off for $($skip -join '', '')" }'))
+            (& $fnText 'Get-FirewallProblem') | Should Be (& $guestFn 'Get-FirewallProblem')
+            $p = (& $fnText 'Get-FirewallProblem') + "`n" + (& $fnText 'Get-RuleProblem')
             $sb = [scriptblock]::Create("param(`$skipIf)`n`$script:skipIf = `$skipIf`n`$rules = @()`n" + $firewall + "`nfunction Get-MustBlock { @() }`nfunction Get-NetFirewallRule { }`n" + $p + "`n@(Get-RuleProblem | Where-Object { `$_ -like 'firewall profile*' }) -join '; '")
             (& $sb @{ Private = @('Ethernet') }) | Should Be 'firewall profile Private is off for Ethernet'
+            (& $sb @{ 'PersistentStore/Private' = @('Ethernet') }) | Should Be 'firewall profile Private is off for Ethernet'
             (& $sb @{}) | Should Be ''
         }
         It 'takes away every folder it made for the proof program, and none that was there or holds a file' {

@@ -143,6 +143,30 @@ function Get-AllBlocks {
     }
 }
 
+# What keeps a block rule from holding at all (the same function as Lifecycle-Guest.ps1's, where it is described).
+function Get-FirewallProblem {
+    # the interfaces a profile leaves out are read from the PC's own settings and from Group Policy's as well: nothing documents that
+    # the active store carries them
+    $skips = @{}
+    $active = @(Get-NetFirewallProfile -PolicyStore ActiveStore -ErrorAction Stop)
+    foreach ($p in @($active) + @(foreach ($store in 'PersistentStore', 'RSOP') { Get-NetFirewallProfile -PolicyStore $store -ErrorAction Stop })) {
+        $skips["$($p.Name)"] = @(@($skips["$($p.Name)"]) + @(@($p.DisabledInterfaceAliases) | ForEach-Object { [string]$_ }) | Where-Object { $_ -and $_ -ne 'NotConfigured' } | Select-Object -Unique)
+    }
+    if (-not $active.Count) { 'the firewall has no profile in force' }
+    foreach ($p in $active) {
+        if ([string]$p.Enabled -ne 'True') { "firewall profile $($p.Name) is off" }
+        # the profile's settings, its rules among them, do not apply to these interfaces (Set-NetFirewallProfile -DisabledInterfaceAliases)
+        $skip = @($skips["$($p.Name)"])
+        if ($skip.Count) { "firewall profile $($p.Name) is off for $($skip -join ', ')" }
+    }
+    if ([string](Get-Service MpsSvc -ErrorAction Stop).Status -ne 'Running') { 'the Windows Defender Firewall service is not running' }
+    $over = @(Get-NetFirewallSecurityFilter -All -PolicyStore ActiveStore -ErrorAction Stop | Where-Object { [string]$_.OverrideBlockRules -eq 'True' } | ForEach-Object {
+            $r = $_ | Get-NetFirewallRule -ErrorAction Stop
+            if ($r -and [string]$r.Enabled -eq 'True') { [string]$r.DisplayName }
+        })
+    if ($over.Count) { "rules override block rules: $($over -join ', ')" }
+}
+
 # What is wrong with this run's two rules and the firewall under them, one line each, as the firewall is in force (the active store,
 # with Group Policy's settings and rules merged in), not as the local store alone says.
 function Get-RuleProblem {
@@ -158,18 +182,7 @@ function Get-RuleProblem {
         $missing = @($must | Where-Object { $covered -notcontains $_ })
         if ($missing.Count) { "rule $n does not cover: $($missing -join ', ')" }
     }
-    foreach ($p in @(Get-NetFirewallProfile -PolicyStore ActiveStore)) {
-        if ([string]$p.Enabled -ne 'True') { "firewall profile $($p.Name) is off" }
-        # the profile's settings, its rules among them, do not apply to these interfaces (Set-NetFirewallProfile -DisabledInterfaceAliases)
-        $skip = @(@($p.DisabledInterfaceAliases) | ForEach-Object { [string]$_ } | Where-Object { $_ -and $_ -ne 'NotConfigured' })
-        if ($skip.Count) { "firewall profile $($p.Name) is off for $($skip -join ', ')" }
-    }
-    if ([string](Get-Service MpsSvc).Status -ne 'Running') { 'the Windows Defender Firewall service is not running' }
-    $over = @(Get-NetFirewallSecurityFilter -All -PolicyStore ActiveStore -ErrorAction SilentlyContinue | Where-Object { [string]$_.OverrideBlockRules -eq 'True' } | ForEach-Object {
-            $r = $_ | Get-NetFirewallRule -ErrorAction SilentlyContinue
-            if ($r -and [string]$r.Enabled -eq 'True') { [string]$r.DisplayName }
-        })
-    if ($over.Count) { "rules override block rules: $($over -join ', ')" }
+    Get-FirewallProblem
 }
 
 function Get-SharingProcesses { @(Get-Process -Name $programName -ErrorAction SilentlyContinue) }

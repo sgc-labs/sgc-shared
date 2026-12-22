@@ -424,6 +424,7 @@ try {
         try {
             $saved = Import-Clixml -LiteralPath ([Environment]::ExpandEnvironmentVariables([string]$machine.credentialFile))
             $cred = New-Object Management.Automation.PSCredential ([string]$machine.user), $saved.Password
+            if (-not @(Get-VmLockKey $machine).Count) { throw [InvalidOperationException]::new('the list gives it neither a Hyper-V name (vmName) nor an address') }
             if (-not (Enter-VmLock $machine)) { throw [InvalidOperationException]::new('it is in use by another run on this PC') }
             if (Test-HasCheckpoint $machine) {
                 # never under another run: one that an older copy of this tool started takes no mutex, so its drop share is read too

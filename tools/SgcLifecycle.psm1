@@ -692,6 +692,8 @@ function Get-LifecycleStepResult($Step, $Run, $Config, [string]$VmDir, [string]$
             $guard = Read-LifecycleJson (Join-Path $VmDir "$($Step.Id).guard.json")
             if ($null -eq $guard) { return (& $fail 'the sharing program was not checked to be blocked from the internet first') }
             if ([string]$guard.computer -ne $Vm) { return (& $fail "the block was checked on $($guard.computer), not $Vm") }
+            $fw = @(@(if ($guard.PSObject.Properties.Name -contains 'firewall') { $guard.firewall }) | Where-Object { [string]$_ })
+            if ($fw.Count) { return (& $fail "the firewall would not hold the rule that blocks the sharing program ($($fw -join '; ')), so sharing was not set up") }
             if ($guard.ok -ne $true) { return (& $fail "no firewall rule blocked the sharing program $($guard.program) from the internet, so sharing was not set up") }
             if ((Test-HasValue $act 'error') -and [string]$act.error) { return (& $fail ([string]$act.error)) }
             $rules = @(Get-LifecycleStepRules $Config $Step)
