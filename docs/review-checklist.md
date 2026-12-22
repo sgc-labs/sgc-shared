@@ -11,6 +11,16 @@ Each line is a mistake made more than once. Go through it before a push. It is t
 - [ ] Plain Australian English. A problem that clears by itself says so; a problem the person cannot fix is not shown as one they can.
 - [ ] Colour is never the only signal: the sentence, a shape and a screen-reader name say the same.
 
+## Windows (a change to a window, dialog, tray menu or setup page)
+- [ ] Looked at, not only tested: light, dark and high contrast, 100% and 150% display scale, and 225% text on a 1366 x 768 screen. Nothing clipped, nothing off the screen.
+- [ ] A window takes its size from the screen it is on, also when screens have different scales.
+- [ ] The tray, its tooltip and the window say the same state, from the same reading.
+- [ ] A timer or animation stops while its window is hidden, minimised, locked away or closed.
+- [ ] Everything works from the keyboard. Focus is never lost, Enter presses the main button and Esc closes.
+- [ ] A screen reader hears a change once, politely, and every control has a name.
+- [ ] The words fit the window's recorded word count.
+- [ ] What was run and what was only read from the code is said: which Windows, which screen reader.
+
 ## Code
 - [ ] No `async void` without a catch that cannot end the app (and `OperationCanceledException` handled for exit).
 - [ ] File, process and network work runs off the UI thread; results come back on it.
@@ -22,7 +32,7 @@ Each line is a mistake made more than once. Go through it before a push. It is t
 - [ ] A new dependency: licence is in `THIRD-PARTY-NOTICES.md` at the version used.
 
 ## Tests
-- [ ] Each test fails if the behaviour it names is removed (no `NotNull`-only asserts, no early `return` that makes it vacuous).
+- [ ] Each test fails if the behaviour it names is removed (no `NotNull`-only asserts, no early `return` that makes it vacuous). Check it: break the behaviour, see the test fail, put it back.
 - [ ] No test can touch a real service, a real tor, or a folder outside its own scratch folder under the profile (not AppData: a packaged host redirects it).
 - [ ] A test may instead use a folder of its own under `%TEMP%` (`[IO.Path]::GetTempPath()`), with a unique name, deleted when it ends, for files that only the test and the programs it starts read. A file an elevated program, a service or another account reads stays in the scratch folder under the profile.
 - [ ] An app change is smoke-run: start the real exe, confirm it stays up, close it.
@@ -43,6 +53,9 @@ Each line is a mistake made more than once. Go through it before a push. It is t
   - A run that does smoke runs takes a machine-wide lock (the mutex `Global\SgcLabsFullCheck`), because two at once fail the smoke run falsely (an app runs once per account). The second run says once which worktree holds it (`<git common dir>\sgc-check\lock-holder.txt`), waits, and gives up after 45 minutes. `-NoSmoke` runs do not take it.
   - The helpers are in `tests\Sgc-CheckGate.ps1`; `tests\Test-PushGate.ps1` (in the library on every run of `check.ps1`; in an app when the library, a shared file or a script changed since it last passed, or with `-All`) tests the hook against a throwaway repository and a local bare remote, never GitHub, the stamp, tree-state and lock helpers, and `check.ps1` itself on a stand-in repository: side by side and one at a time print the same lines, a step that left no result is a FAIL, and the small-screen setting reaches only its step.
 - [ ] Window tests get a thread made ahead (the shared library's `tests\Sgc.TestSupport\StaSpares.cs`): on the hidden desktop the first text box on a new thread was observed to wait about two seconds (cause not found), and a test that made its own thread would pay that itself.
+
+## Report (a reviewer's)
+- [ ] Each finding says the file and line, what goes wrong and for whom, how it was checked, and how bad it is. Worst first. What was not looked at is named.
 
 ## Commit
 - [ ] Conventional Commit, signed, issue number in the subject; the issue says "done when" and is closed by the commit or has a comment saying what is left.

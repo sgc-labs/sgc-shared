@@ -241,7 +241,7 @@ What follows from it:
 
 **Windows reopen where they were last left.** `DESIGN_SYSTEM.md` §5 said only that windows open at their designed size. Primary and Secondary windows now reopen where the person last left them, on that screen if it is still there, and a resizable one at the size they gave it. Otherwise they open at their designed place and size. Questions and progress keep opening centred on the window that asked: each is about what is happening now, and one that turns up where some other window was once left is easy to miss. This follows Microsoft's window guidance (Learn, Windows UX guidelines, "Window management", Persistence): keep a window's monitor, size, place and maximised state, but not where people would want to start over. If the last place is no longer visible, it falls back to the default place. The research and the plan are in #58. Built as `Placement` in `Sgc.Shell`: the place is kept in device pixels and the size at 100% text, and only when the person changed it, so a window whose design changes opens at its new size for everyone who left it alone. The file is the person's own, not the PC's, so setup deletes it only for the person who removes the app: it never reaches into another account's profile.
 
-**The family keeps Segoe UI Variable: no display typeface** (the side-by-side is in `docs/research/display-typeface.md`). Sora, Geist and Space Grotesk were drawn in Puddle Jumper's real main window: the band, the hero and the tile figures, in light, dark and high contrast. Next to Segoe UI Variable Display the difference was too small to notice. A bundled font would cost 91 to 128 KB in every app and installer, a licence notice, and a fallback to Segoe UI for scripts it lacks, so §3 stays as it is. The custom look comes from the ring, the glyphs and the motion (§1.1), not from type.
+**The family keeps Segoe UI Variable: no display typeface**. Sora, Geist and Space Grotesk were drawn in Puddle Jumper's real main window: the band, the hero and the tile figures, in light, dark and high contrast. Next to Segoe UI Variable Display the difference was too small to notice. A bundled font would cost 91 to 128 KB in every app and installer, a licence notice, and a fallback to Segoe UI for scripts it lacks, so §3 stays as it is. The custom look comes from the ring, the glyphs and the motion (§1.1), not from type.
 
 **Motion follows Fluent, in short transitions, with one signature moment per app.** `DESIGN_SYSTEM.md` §9 was "one motion only" (the breath, and since 8 Dec the mark in About). It is now a motion system based on Windows' own:
 - everyday controls move in 167 or 250 ms with Fluent's easing: the switch knob slides, hover and press, the hero crossfading between states, Learn more opening, the progress bar easing to its value, and a subtle entrance for dialogs;
@@ -258,7 +258,12 @@ Every motion follows Windows' animation setting, Remote Desktop, and whether the
 - Not Velopack: its stub was flagged by 10 of 73 antivirus engines on a test build, and it has no themed setup window.
 - Not Inno Setup or NSIS: neither makes an MSI for IT departments, and each would be a second toolchain.
 - 0.9.x ships unsigned, and the release notes say what that means for Smart App Control and SmartScreen. Signing comes later through the SignPath Foundation (sgc-labs/PuddleJumper#110).
-- The research behind this is in `docs/research/installer/`.
+- Not MSIX: a Windows service in one needs a restricted capability, and the elevated helper would have to be rebuilt around it.
+- Not a stock WiX window: it cannot take the family's look.
+- x64 only. Windows 11 on Arm runs x64 programs by emulation; Windows 10 on Arm cannot. A native build would double the Go, .NET and MSI work.
+- The setup window links WiX's API library (MS-RL), which stays a file of its own. The family's sources carry the extra permission this needs, under section 7 of the GPL (sgc-labs/PuddleJumper#109).
+
+**The elevated launcher stays in Go** (13 Dec 2026, #45). A C# build was tried. No source shows that antivirus programs flag it less, and a switch would mean checking and pinning it again in every app.
 
 ## 8 Dec 2026
 
