@@ -54,22 +54,37 @@ public sealed class ElevatedHelperReferencesTests
     [InlineData(@"<ProjectReference Include=""..\Sgc.Core\Sgc.Core.csproj"" />", "", null)]
     [InlineData("", "", null)]
     [InlineData(Core, @"<Import Project=""..\Other.props"" />", null)]
+    [InlineData(Core, "<PropertyGroup><UseWPF>true</UseWPF></PropertyGroup>", null)]
+    [InlineData(Core, @"<PropertyGroup><SgcRoot>..\..\Other\</SgcRoot></PropertyGroup>", null)]
+    [InlineData(Core, "<PropertyGroup><CustomBeforeMicrosoftCommonTargets>Other.targets</CustomBeforeMicrosoftCommonTargets></PropertyGroup>", null)]
+    [InlineData(Core, @"<Target Name=""More"" />", null)]
+    [InlineData(Core, @"<Sdk Name=""Other.Sdk"" />", null)]
+    [InlineData(@"<ProjectReference Include=""$(SgcRoot)src\Sgc.Core\Sgc.Core.csproj"" AdditionalProperties=""UseWPF=true"" />", "", null)]
+    [InlineData(Core, "", "Chappaai.Tor.csproj.user")]
     [InlineData(Core, "", "Directory.Build.props")]
     [InlineData(Core, "", "Directory.Build.targets")]
     public void ChappaaisHelperIsRefusedWhenItsRelayLibraryBringsInMore(string torItems, string torExtra, string? torFile) =>
         Assert.ThrowsAny<XunitException>(() => AssertReferences("Chappaai", Tor, torItems, torExtra, torFile));
 
-    private static void AssertReferences(string family, string items, string torItems = Core + TorTests, string torExtra = "", string? torFile = null)
+    [Fact]
+    public void TheRelayLibraryIsForOneHelperAndHasTheUsualSdk()
     {
+        Assert.ThrowsAny<XunitException>(() => AssertReferences("Chappaai", Tor, helper: "Chappaai.Other.Elevated"));
+        Assert.ThrowsAny<XunitException>(() => AssertReferences("Chappaai", Tor, sdk: "Microsoft.NET.Sdk.WindowsDesktop"));
+    }
+
+    private static void AssertReferences(string family, string items, string torItems = Core + TorTests, string torExtra = "", string? torFile = null, string? helper = null, string sdk = "Microsoft.NET.Sdk")
+    {
+        helper ??= family + ".Elevated";
         DirectoryInfo root = Directory.CreateTempSubdirectory("sgc-helper-");
         try
         {
-            string helper = root.CreateSubdirectory(family + ".Elevated").FullName;
-            File.WriteAllText(Path.Combine(helper, family + ".Elevated.csproj"), $"<Project><ItemGroup>{items}</ItemGroup></Project>");
+            string folder = root.CreateSubdirectory(helper).FullName;
+            File.WriteAllText(Path.Combine(folder, helper + ".csproj"), $"<Project><ItemGroup>{items}</ItemGroup></Project>");
             string tor = root.CreateSubdirectory("Chappaai.Tor").FullName;
-            File.WriteAllText(Path.Combine(tor, "Chappaai.Tor.csproj"), $"<Project>{torExtra}<ItemGroup>{torItems}</ItemGroup></Project>");
+            File.WriteAllText(Path.Combine(tor, "Chappaai.Tor.csproj"), $"<Project Sdk=\"{sdk}\">{torExtra}<ItemGroup>{torItems}</ItemGroup></Project>");
             if (torFile is not null) { File.WriteAllText(Path.Combine(tor, torFile), "<Project />"); }
-            ElevatedHelperProject.AssertOnlyTheReferencesOfItsApp(helper);
+            ElevatedHelperProject.AssertOnlyTheReferencesOfItsApp(folder);
         }
         finally
         {

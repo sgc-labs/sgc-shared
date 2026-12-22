@@ -38,6 +38,7 @@ public sealed class SettingsStore
 
     private readonly Dictionary<string, object?> _values = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, object?> _defaults = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, object?> _inFile = new(StringComparer.OrdinalIgnoreCase);   // the settings as last read from the file or saved to it; the defaults until then
     private readonly List<string> _order = [];
     private readonly string[] _fileOnlyKeys;
     private readonly Action<string, Exception>? _logError;
@@ -53,7 +54,7 @@ public sealed class SettingsStore
         ArgumentException.ThrowIfNullOrEmpty(path);
         ArgumentNullException.ThrowIfNull(defaults);
         Path = path;
-        foreach (KeyValuePair<string, object> kv in defaults) { this[kv.Key] = kv.Value; _defaults[kv.Key] = kv.Value; }
+        foreach (KeyValuePair<string, object> kv in defaults) { this[kv.Key] = kv.Value; _defaults[kv.Key] = kv.Value; _inFile[kv.Key] = kv.Value; }
         // only declared settings are read from the file, file-only ones included
         _fileOnlyKeys = fileOnlyKeys?.Where(_defaults.ContainsKey).ToArray() ?? [];
         _logError = logError;
@@ -136,7 +137,7 @@ public sealed class SettingsStore
         try
         {
             ReadInto(_order.ToArray(), out bool there);
-            if (there) { _loadProblem = null; _known = true; }   // a file that is away for a moment has not been read
+            if (there) { NowInFile(); }   // a file that is away for a moment has not been read
             else if (!_known) { _loadProblem ??= StandardInUse; }   // so one that comes back is not overwritten with the defaults
         }
         catch (Exception ex)
@@ -181,8 +182,7 @@ public sealed class SettingsStore
             string tmp = WriteBeside();
             if (_loadProblem is null && File.Exists(Path)) { File.Replace(tmp, Path, null); }
             else { File.Move(tmp, Path); }   // fails when a file has come back since the look above
-            _loadProblem = null;   // the file now holds these settings
-            _known = true;
+            NowInFile();
             return true;
         }
         catch (Exception ex)
@@ -193,25 +193,38 @@ public sealed class SettingsStore
     }
 
     /// <summary>
-    /// What <see cref="FixLabel"/> does while <see cref="Unreadable"/> is set, and the sentence to show after it. The file is read again first: when it can be, its settings are used, in place of any
-    /// changed since, and nothing is moved. When it cannot, it is kept beside the settings file under another name (the last <see cref="MostKept"/> are), and the settings in use are saved as a new file. When that
+    /// What <see cref="FixLabel"/> does while <see cref="Unreadable"/> is set, and the sentence to show after it. The file is read again first: when it can be, its settings are used, but for those
+    /// changed in the app since, which are saved to it, and nothing is moved. When it cannot, it is kept beside the settings file under another name (the last <see cref="MostKept"/> are), and the settings in use are saved as a new file. When that
     /// cannot be done, the settings and the file stay as they were and what is given back is <see cref="Unreadable"/>, still set. Empty when there is nothing to fix.
     /// </summary>
     public string Fix()
     {
         if (Unreadable.Length == 0) { return ""; }
+        // what the person changed while the file could not be read is newer than what it holds; a file-only setting is only ever changed in the file
+        KeyValuePair<string, object?>[] changed = [.. _values.Where(v => !Equals(v.Value, _inFile.GetValueOrDefault(v.Key)) && !_fileOnlyKeys.Contains(v.Key, StringComparer.OrdinalIgnoreCase))];
+        bool read = false;
         try
         {
-            if (ReadInto(_order.ToArray(), out _) > 0)
-            {
-                _loadProblem = null;
-                _known = true;
-                return "Your settings are back.";
-            }
+            read = ReadInto(_order.ToArray(), out _) > 0;
         }
         catch (Exception ex)
         {
             _logError?.Invoke("reading settings", ex);
+        }
+        if (read)
+        {
+            foreach (KeyValuePair<string, object?> c in changed) { this[c.Key] = c.Value; }
+            try
+            {
+                if (changed.Length > 0) { File.Replace(WriteBeside(), Path, null); }
+            }
+            catch (Exception ex)
+            {
+                _logError?.Invoke("saving settings", ex);
+                return Unreadable = _loadProblem ?? NotBeingSaved;
+            }
+            NowInFile();
+            return "Your settings are back.";
         }
 
         // The file cannot be read, or holds none of the settings; or it is gone or empty, so there is nothing to keep
@@ -231,9 +244,16 @@ public sealed class SettingsStore
             return Unreadable;
         }
         Unreadable = "";
+        NowInFile();
+        return saved + kept;
+    }
+
+    /// <summary>The file holds the settings in use.</summary>
+    private void NowInFile()
+    {
         _loadProblem = null;
         _known = true;
-        return saved + kept;
+        foreach (string k in _order) { _inFile[k] = _values[k]; }
     }
 
     /// <summary>Puts the file that cannot be read aside and the new one in its place. Gives back the name it is kept under and, when it took the place of an older one, that it did.</summary>
@@ -242,17 +262,20 @@ public sealed class SettingsStore
         string[] names = [.. Enumerable.Range(1, MostKept).Select(i => System.IO.Path.GetFileNameWithoutExtension(Path) + "-unreadable" + (i == 1 ? "" : "-" + i.ToString(CultureInfo.InvariantCulture)) + System.IO.Path.GetExtension(Path))];
         string dir = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(Path))!;
         string? free = names.FirstOrDefault(n => !System.IO.Path.Exists(System.IO.Path.Combine(dir, n)));
-        string name = free ?? names.MinBy(n => File.GetLastWriteTimeUtc(System.IO.Path.Combine(dir, n)))!;
+        // the time on a kept file is when it was put aside; a folder with one of the names is not ours to replace, so when all three are folders the move fails
+        string name = free ?? names.Where(n => File.Exists(System.IO.Path.Combine(dir, n))).MinBy(n => File.GetLastWriteTimeUtc(System.IO.Path.Combine(dir, n))) ?? names[0];
         string aside = System.IO.Path.Combine(dir, name);
         string oldest = aside + ".tmp";   // the oldest waits here until the new file is in
+        FileAttributes marks = File.GetAttributes(Path);
         if (free is null) { File.Move(aside, oldest, overwrite: true); }
         try
         {
-            File.Move(Path, aside);
-            try { File.Move(tmp, Path); }
-            catch (Exception) when (!File.Exists(Path))
+            File.SetAttributes(Path, marks & ~FileAttributes.ReadOnly);   // Windows does not replace a read-only file
+            try { File.Replace(tmp, Path, aside); }   // in one step, so a stop in the middle does not leave the app without its file
+            catch (Exception)
             {
-                File.Move(aside, Path);   // the new file could not go in: the old one goes back, as nothing was fixed
+                if (!File.Exists(Path) && File.Exists(aside)) { File.Move(aside, Path); }   // the new file could not go in: the old one goes back, as nothing was fixed
+                File.SetAttributes(Path, marks);
                 throw;
             }
         }
@@ -261,11 +284,12 @@ public sealed class SettingsStore
             File.Move(oldest, aside);
             throw;
         }
-        if (free is null)
+        try
         {
-            try { File.Delete(oldest); }
-            catch (Exception ex) { _logError?.Invoke("saving settings", ex); }   // the settings are saved all the same
+            File.SetLastWriteTimeUtc(aside, DateTime.UtcNow);
+            if (free is null) { File.Delete(oldest); }
         }
+        catch (Exception ex) { _logError?.Invoke("saving settings", ex); }   // the settings are saved all the same
         return free is null ? name + ", in place of the oldest of three" : name;
     }
 
@@ -308,6 +332,7 @@ public sealed class SettingsStore
     private int ReadInto(string[] keys, out bool there)
     {
         using JsonDocument? raw = ReadFile(out there);
+        if (raw is not null && raw.RootElement.ValueKind != JsonValueKind.Object) { throw new JsonException("The settings file holds no settings."); }   // so that a save does not replace it
         Unreadable = "";
         if (raw is null) { return 0; }
         int had = 0;

@@ -211,9 +211,68 @@ public sealed class SettingsStoreTests : IDisposable
         s["Opacity"] = 0.5;
         Assert.False(s.Save());
         Assert.Equal((back, SettingsStore.StandardInUse), (File.ReadAllText(_path), s.Unreadable));
-        Assert.Equal("Your settings are back.", s.Fix());   // the file's, in place of what was changed since
-        Assert.Equal("KB/s", s["Unit"]);
+        Assert.Equal("Your settings are back.", s.Fix());   // the file's, and what was changed since
+        Assert.Equal(("KB/s", 0.5), (s["Unit"], s["Opacity"]));
         Assert.True(s.Save());
+    }
+
+    [Fact]
+    public void FixKeepsAndSavesWhatWasChangedWhileTheFileCouldNotBeRead()
+    {
+        File.WriteAllText(_path, "{\"Unit\": \"KB/s\", \"Opacity\": 0.4, \"MetricsPort\": 9036}");
+        SettingsStore s = NewStore();
+        s.Load();
+        s["Unit"] = "MB/s";
+        using (new FileStream(_path, FileMode.Open, FileAccess.Read, FileShare.None)) { Assert.False(s.Save()); }
+        Assert.Equal(SettingsStore.NotBeingSaved, s.Unreadable);
+        File.WriteAllText(_path, "{\"Unit\": \"KB/s\", \"Opacity\": 0.6, \"MetricsPort\": 9037}");   // and changed by hand meanwhile
+        Assert.Equal("Your settings are back.", s.Fix());
+        SettingsStore again = NewStore();
+        again.Load();
+        Assert.Equal(("MB/s", 0.6, 9037), (again["Unit"], again["Opacity"], again["MetricsPort"]));
+        Assert.Equal(("MB/s", 0.6, 9037), (s["Unit"], s["Opacity"], s["MetricsPort"]));
+        Assert.Equal([_path], Directory.GetFiles(_dir));
+    }
+
+    [Fact]
+    public void ChangesThatCannotBeSavedByFixAreKeptAndTheSentenceStays()
+    {
+        File.WriteAllText(_path, "{");
+        SettingsStore s = NewStore();
+        s.Load();
+        s["Unit"] = "KB/s";
+        const string repaired = "{\"Opacity\": 0.4}";
+        File.WriteAllText(_path, repaired);
+        using (new FileStream(_path, FileMode.Open, FileAccess.Read, FileShare.Read)) { Assert.Equal(SettingsStore.StandardInUse, s.Fix()); }
+        Assert.Equal((repaired, "KB/s"), (File.ReadAllText(_path), s["Unit"]));
+        Assert.Equal("Your settings are back.", s.Fix());
+        Assert.Equal(("KB/s", 0.4), (s["Unit"], s["Opacity"]));
+    }
+
+    [Fact]
+    public void AReadOnlyOldFileIsReplacedInItsTurnAndTheOldestIsTheOnePutAsideFirst()
+    {
+        foreach (string content in new[] { "{1", "{2", "{3", "{4" })
+        {
+            File.WriteAllText(_path, content);
+            File.SetLastWriteTimeUtc(_path, new DateTime(2030 - content[1], 1, 1, 0, 0, 0, DateTimeKind.Utc));   // each file older than the one put aside before it
+            File.SetAttributes(_path, FileAttributes.ReadOnly);
+            SettingsStore s = NewStore();
+            s.Load();
+            Assert.Contains("is kept as", s.Fix(), StringComparison.Ordinal);
+            Thread.Sleep(20);   // the times on the kept files are to be apart
+        }
+        Assert.Equal(["{2", "{3", "{4"], Directory.GetFiles(_dir, "settings-unreadable*.json").Select(File.ReadAllText).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void AFileThatHoldsAListIsNotOverwritten()
+    {
+        File.WriteAllText(_path, "[1]");
+        SettingsStore s = NewStore();
+        s.Load();
+        Assert.False(s.Save());
+        Assert.Equal(("[1]", SettingsStore.StandardInUse), (File.ReadAllText(_path), s.Unreadable));
     }
 
     [Fact]
