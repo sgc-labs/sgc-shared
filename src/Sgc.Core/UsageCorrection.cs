@@ -105,12 +105,12 @@ public sealed record UsageCorrection(DateTime PeriodStart, DateTime SetAt, doubl
 
     /// <summary>
     /// The one line that explains a corrected figure, from the corrected total now:
-    /// 'Corrected to your provider's 12 GB on 5 Nov 14:20, plus 3.5 GB counted since'.
+    /// 'Corrected to your provider's 123.45 GB on 5 Nov 14:20, plus 3.5 GB counted since'.
     /// </summary>
     public string Text(double usedNow)
     {
         CultureInfo au = CultureInfo.GetCultureInfo("en-AU");
-        return "Corrected to your provider's " + Formats.FormatTotal(ProviderBytes) + " on " + SetAt.ToString("d MMM HH:mm", au) +
+        return "Corrected to your provider's " + Formats.FormatAmount(ProviderBytes / 1e9) + " GB on " + SetAt.ToString("d MMM HH:mm", au) +
                ", plus " + Formats.FormatTotal(Math.Max(0.0, usedNow - ProviderBytes)) + " counted since";
     }
 

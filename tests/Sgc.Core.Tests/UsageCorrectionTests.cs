@@ -63,6 +63,17 @@ public sealed class UsageCorrectionTests : IDisposable
         Assert.Equal("Corrected to your provider's 2 GB on 5 Nov 12:00, plus 0 KB counted since", c.Text(1e9));
     }
 
+    [Theory]
+    [InlineData(123.45, "123.45 GB")]
+    [InlineData(1234.5, "1,234.5 GB")]
+    [InlineData(0.75, "0.75 GB")]
+    [InlineData(0, "0 GB")]
+    public void TheProvidersFigureShowsAsItWasTyped(double typed, string shown)
+    {
+        UsageCorrection c = UsageCorrection.Create(Days(), typed, 1, true, new DateTime(2026, 11, 5, 14, 20, 0));
+        Assert.Equal("Corrected to your provider's " + shown + " on 5 Nov 14:20, plus 0 KB counted since", c.Text(c.ProviderBytes));
+    }
+
     [Fact]
     public void ItClearsAtTheResetDay()
     {
