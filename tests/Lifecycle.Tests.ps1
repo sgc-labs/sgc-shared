@@ -879,6 +879,16 @@ try {
             $rec.verdict | Should Be 'FAIL'
             (Get-Step $rec 'VM11' '14-set-up-sharing').why | Should Be 'the firewall would not hold the rule that blocks the sharing program (firewall profile Public is off), so sharing was not set up'
         }
+        It 'fails when the check of the block could not read the firewall, or is not as the VM writes it' {
+            foreach ($c in @(
+                    @('guarderror', 'whether the firewall blocks the sharing program could not be read (Access is denied), so sharing was not set up'),
+                    @('guardnofirewall', 'whether the firewall is on was not checked first'),
+                    @('guardnorule', 'no firewall rule blocked the sharing program C:\ProgramData\Test App\share.exe from the internet, so sharing was not set up'),
+                    @('guardtext', 'no firewall rule blocked the sharing program C:\ProgramData\Test App\share.exe from the internet, so sharing was not set up'))) {
+                $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break @{ '14-set-up-sharing' = $c[0] })
+                "$($rec.verdict) $((Get-Step $rec 'VM11' '14-set-up-sharing').why)" | Should Be "FAIL $($c[1])"
+            }
+        }
         It 'fails when the app''s window said setting up sharing did not finish' {
             $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break @{ '14-set-up-sharing' = 'failedsetup' })
             (Get-Step $rec 'VM11' '14-set-up-sharing').why | Should Be 'setting up sharing did not finish: the app''s window said ''Test App: It did not finish'''
@@ -1233,7 +1243,8 @@ function Get-NetFirewallProfile([string]$PolicyStore) {
         if ($PolicyStore -eq 'RSOP' -and -not ($script:skipIf -and $script:skipIf.ContainsKey("RSOP/$n"))) { continue }
         # unset, as Windows shows it: NotConfigured, or nothing. A key with a store's name before it is set in that store alone.
         $skip = if ($script:skipIf -and $script:skipIf.ContainsKey("$PolicyStore/$n")) { @($script:skipIf["$PolicyStore/$n"]) } elseif ($script:skipIf -and $script:skipIf.ContainsKey($n)) { @($script:skipIf[$n]) } elseif ($n -eq 'Domain') { @('NotConfigured') } else { @() }
-        [pscustomobject]@{ Name = $n; Enabled = $(if ($off -contains $n) { 'False' } else { 'True' }); DisabledInterfaceAliases = $skip }
+        [pscustomobject]@{ Name = $n; Enabled = $(if ($off -contains $n) { 'False' } else { 'True' }); DisabledInterfaceAliases = $skip
+            AllowLocalFirewallRules = $(if ($PolicyStore -eq 'ActiveStore' -and $script:policy.noLocalProfile -eq $n) { 'False' } else { 'NotConfigured' }) }
     }
 }
 function Get-Service([string]$Name) { if ($script:failService) { throw "Cannot find any service with service name '$Name'." }; [pscustomobject]@{ Name = $Name; Status = $(if ($script:serviceStopped) { 'Stopped' } else { 'Running' }) } }
@@ -1549,10 +1560,39 @@ function Get-NetFirewallInterfaceTypeFilter { foreach ($r in @($input)) { [pscus
                 "$($n.Name) $(& $sb @($n))" | Should Be "$($n.Name) "
             }
         }
+        It 'says the block is on again, and starts sharing''s services, only when the firewall holds it' {
+            $sharing = [Management.Automation.Language.Parser]::ParseFile((Join-Path (Split-Path -Parent $guest) 'Lifecycle-Sharing.ps1'), [ref]$null, [ref]$null)
+            $off = @($sharing.FindAll({ param($n) $n -is [Management.Automation.Language.SwitchStatementAst] }, $true) | ForEach-Object { $_.Clauses } | Where-Object { $_.Item1.Extent.Text -eq "'sharing-off'" })[0].Item2.Extent.Text
+            $fns = @('Test-BlocksEverything', 'Get-ProgramRules', 'Get-AllBlocks', 'Get-FirewallProblem', 'Get-BlockProblem' | ForEach-Object { & $fnText $_ }) -join "`n"
+            $sb = [scriptblock]::Create(@'
+param($rules, $profileOff, $failStore, $policy)
+$script:profileOff = $profileOff; $script:failStore = $failStore; $script:policy = $policy
+$program = 'C:\ProgramData\Test App\share.exe'; $ruleOut = 'LifecycleGuard-Out'; $ruleIn = 'LifecycleGuard-In'; $services = @('TestShare'); $Step = 'S'; $warpCli = 'none'
+$script:did = New-Object System.Collections.Generic.List[string]
+'@ + "`n" + $firewall + "`n" + $fns + "`n" + @'
+function Get-Now { 'now' }; function Stop-App { $true }; function Stop-Sharing { $true }; function Hide-Address($t) { $t }
+function Get-RunState { [pscustomobject]@{ disabledBlocks = @('Own block'); warpInstalledByRun = $false; warpConnectedByRun = $false; msi = '' } }
+function Enable-NetFirewallRule { }; function Remove-NetFirewallRule([string]$Name) { $script:did.Add("removed $Name") }
+function Start-Service([string]$Name) { $script:did.Add("started $Name") }
+function Save-Json($n, $o) { $script:saved = $o }
+'@ + "`n[void](& " + $off + ")`n`"`$(`$script:saved.ok) `$(`$script:saved.blockOn) [`$(`$script:did -join ', ')] `$(`$script:saved.errors -join '; ')`"")
+            $own = & $rule 'Own block'
+            (& $sb @($own)) | Should Be 'True True [removed LifecycleGuard-Out, removed LifecycleGuard-In, started TestShare] '
+            (& $sb @($own) 'Public') | Should Be 'False False [] firewall profile Public is off'
+            (& $sb @($own) '' 'ActiveStore') | Should Be 'False False [] whether the sharing program is blocked again could not be read: Access is denied'
+            (& $sb @((& $rule 'Own block' @{ Enabled = 'False' }))) | Should Be 'False False [] no rule blocks the sharing program from everything again'
+            # a rule Group Policy keeps from applying is not in force
+            (& $sb @($own) '' '' @{ noLocal = $true }) | Should Be 'False False [] no rule blocks the sharing program from everything again'
+            # nor where the rule is listed still but its profile takes only Group Policy's rules
+            (& $sb @($own) '' '' @{ noLocalProfile = 'Public' }) | Should Be "False False [] firewall profile Public leaves out the PC's own rules"
+            # the network proof ends on the same check
+            (& $fnText 'Get-BlockProblem') | Should Not BeNullOrEmpty
+            $sharing.Extent.Text | Should Match '\$O\.blockPutBack = -not @\(Get-BlockProblem\)\.Count'
+        }
         It 'refuses in the sharing proof a profile that leaves interfaces out' {
             (& $fnText 'Get-FirewallProblem') | Should Be (& $guestFn 'Get-FirewallProblem')
             $p = (& $fnText 'Get-FirewallProblem') + "`n" + (& $fnText 'Get-RuleProblem')
-            $sb = [scriptblock]::Create("param(`$skipIf)`n`$script:skipIf = `$skipIf`n`$rules = @()`n" + $firewall + "`nfunction Get-MustBlock { @() }`nfunction Get-NetFirewallRule { }`n" + $p + "`n@(Get-RuleProblem | Where-Object { `$_ -like 'firewall profile*' }) -join '; '")
+            $sb = [scriptblock]::Create("param(`$skipIf)`n`$script:skipIf = `$skipIf; `$script:policy = `$null`n`$rules = @()`n" + $firewall + "`nfunction Get-MustBlock { @() }`nfunction Get-NetFirewallRule { }`n" + $p + "`n@(Get-RuleProblem | Where-Object { `$_ -like 'firewall profile*' }) -join '; '")
             (& $sb @{ Private = @('Ethernet') }) | Should Be 'firewall profile Private is off for Ethernet'
             (& $sb @{ 'PersistentStore/Private' = @('Ethernet') }) | Should Be 'firewall profile Private is off for Ethernet'
             (& $sb @{}) | Should Be ''

@@ -692,9 +692,12 @@ function Get-LifecycleStepResult($Step, $Run, $Config, [string]$VmDir, [string]$
             $guard = Read-LifecycleJson (Join-Path $VmDir "$($Step.Id).guard.json")
             if ($null -eq $guard) { return (& $fail 'the sharing program was not checked to be blocked from the internet first') }
             if ([string]$guard.computer -ne $Vm) { return (& $fail "the block was checked on $($guard.computer), not $Vm") }
-            $fw = @(@(if ($guard.PSObject.Properties.Name -contains 'firewall') { $guard.firewall }) | Where-Object { [string]$_ })
+            if ((Test-HasValue $guard 'error') -and [string]$guard.error) { return (& $fail "whether the firewall blocks the sharing program could not be read ($($guard.error)), so sharing was not set up") }
+            # the lists and ok as the guest writes them, as for the check before the run: null, a string or 1 is not what it writes
+            if ($guard.PSObject.Properties.Name -notcontains 'firewall' -or $guard.firewall -isnot [array]) { return (& $fail 'whether the firewall is on was not checked first') }
+            $fw = @($guard.firewall | Where-Object { $null -ne $_ -and [string]$_ -ne '' })
             if ($fw.Count) { return (& $fail "the firewall would not hold the rule that blocks the sharing program ($($fw -join '; ')), so sharing was not set up") }
-            if ($guard.ok -ne $true) { return (& $fail "no firewall rule blocked the sharing program $($guard.program) from the internet, so sharing was not set up") }
+            if (-not ($guard.ok -is [bool] -and $guard.ok) -or -not (Test-HasValue $guard 'rules') -or -not @($guard.rules | Where-Object { [string]$_ }).Count) { return (& $fail "no firewall rule blocked the sharing program $($guard.program) from the internet, so sharing was not set up") }
             if ((Test-HasValue $act 'error') -and [string]$act.error) { return (& $fail ([string]$act.error)) }
             $rules = @(Get-LifecycleStepRules $Config $Step)
             $pressed = @(@($(if (Test-HasValue $act 'pressed') { $act.pressed })) | Where-Object { $_ })

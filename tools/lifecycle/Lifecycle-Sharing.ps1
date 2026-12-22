@@ -110,8 +110,8 @@ function Get-MustBlock {
     @($all | Where-Object { $_ -notmatch '^Loopback Pseudo-Interface' -and (-not $warp -or $_ -ne [string]$warp.Name) })
 }
 
-function Get-ProgramRules {
-    @(Get-NetFirewallApplicationFilter -ErrorAction Stop | Where-Object { [Environment]::ExpandEnvironmentVariables([string]$_.Program) -eq $program } | ForEach-Object { $_ | Get-NetFirewallRule })
+function Get-ProgramRules([string]$Store = 'PersistentStore') {
+    @(Get-NetFirewallApplicationFilter -PolicyStore $Store -ErrorAction Stop | Where-Object { [Environment]::ExpandEnvironmentVariables([string]$_.Program) -eq $program } | ForEach-Object { $_ | Get-NetFirewallRule })
 }
 
 # Whether a rule (enabled or not) blocks a program from sending anything: outbound, to any address and port, through any interface and
@@ -137,8 +137,8 @@ function Test-BlocksEverything($Rule) {
 
 # The VM's own rules that block the sharing program from everything (Test-BlocksEverything, as Lifecycle-Guest.ps1's sharing-guard
 # judges them), enabled or not. A narrower rule, such as the app's own for the home network, is not one of them and is never touched.
-function Get-AllBlocks {
-    foreach ($r in @(Get-ProgramRules)) {
+function Get-AllBlocks([string]$Store = 'PersistentStore') {
+    foreach ($r in @(Get-ProgramRules $Store)) {
         if ($r.Name -notin @($ruleOut, $ruleIn) -and (Test-BlocksEverything $r)) { $r }
     }
 }
@@ -155,6 +155,8 @@ function Get-FirewallProblem {
     if (-not $active.Count) { 'the firewall has no profile in force' }
     foreach ($p in $active) {
         if ([string]$p.Enabled -ne 'True') { "firewall profile $($p.Name) is off" }
+        # then only Group Policy's own rules apply, and a rule made on the PC, block or not, does nothing (AllowLocalFirewallRules)
+        if ([string]$p.AllowLocalFirewallRules -eq 'False') { "firewall profile $($p.Name) leaves out the PC's own rules" }
         # the profile's settings, its rules among them, do not apply to these interfaces (Set-NetFirewallProfile -DisabledInterfaceAliases)
         $skip = @($skips["$($p.Name)"])
         if ($skip.Count) { "firewall profile $($p.Name) is off for $($skip -join ', ')" }
@@ -165,6 +167,15 @@ function Get-FirewallProblem {
             if ($r -and [string]$r.Enabled -eq 'True') { [string]$r.DisplayName }
         })
     if ($over.Count) { "rules override block rules: $($over -join ', ')" }
+}
+
+# Why the VM's own block is not on again, one line each; none when it is: a rule of its own in force, and a firewall that holds it.
+# What cannot be read is a reason too.
+function Get-BlockProblem {
+    try {
+        if (-not @(Get-AllBlocks 'ActiveStore' | Where-Object { [string]$_.Enabled -eq 'True' }).Count) { 'no rule blocks the sharing program from everything again' }
+        Get-FirewallProblem
+    } catch { "whether the sharing program is blocked again could not be read: $($_.Exception.Message)" }
 }
 
 # What is wrong with this run's two rules and the firewall under them, one line each, as the firewall is in force (the active store,
@@ -337,7 +348,7 @@ function Invoke-NetworkProof($O, $State) {
         Remove-MadeFolder $made
         Remove-Item -LiteralPath $free -Force -ErrorAction SilentlyContinue
         foreach ($n in @($State.disabledBlocks)) { Enable-NetFirewallRule -Name $n -ErrorAction SilentlyContinue }
-        $O.blockPutBack = [bool]@(Get-AllBlocks | Where-Object { [string]$_.Enabled -eq 'True' }).Count
+        $O.blockPutBack = -not @(Get-BlockProblem).Count
         $O.probeLeft = [bool]($put -and (Test-Path -LiteralPath $program))
     }
 }
@@ -458,12 +469,11 @@ switch ($Action) {
         if (-not $o.appEnded) { $errors.Add('the app is still running') }
         $o.sharingStopped = Stop-Sharing
         if (-not $o.sharingStopped) { $errors.Add('the sharing program is still running') }
-        try {
-            foreach ($n in @($state.disabledBlocks | Where-Object { $_ })) { Enable-NetFirewallRule -Name $n -ErrorAction SilentlyContinue }
-            $o.blockOn = [bool]@(Get-AllBlocks | Where-Object { [string]$_.Enabled -eq 'True' }).Count
-        } catch { $o.blockOn = $false; $errors.Add((Hide-Address $_.Exception.Message)) }
-        if (-not $o.blockOn) { $errors.Add('no rule blocks the sharing program from everything again') }
-        # this run's rules stay while nothing else blocks the program
+        foreach ($n in @($state.disabledBlocks | Where-Object { $_ })) { Enable-NetFirewallRule -Name $n -ErrorAction SilentlyContinue }
+        $not = @(Get-BlockProblem)
+        $o.blockOn = -not $not.Count
+        foreach ($p in $not) { $errors.Add((Hide-Address $p)) }
+        # this run's rules stay, and the services stay stopped, while nothing else blocks the program
         if ($o.blockOn) { foreach ($n in @($ruleOut, $ruleIn)) { Remove-NetFirewallRule -Name $n -ErrorAction SilentlyContinue } }
         try {
             if ($state.warpInstalledByRun) {

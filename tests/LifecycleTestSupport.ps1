@@ -83,7 +83,8 @@ function New-LifecycleTestTries {
 # the setup's), 'oldproduct' (the previous release's product is still registered at its own version), 'hash' (the installer in
 # the VM had another SHA-256), 'leftbehind' (after an update, the previous release's folder is still in a profile), 'unopened'
 # (the previous release was not running after it was opened), 'nothingleft' (opening it left nothing in the profile), 'unguarded'
-# (no firewall rule was seen to block the sharing program, so it was not set up), 'firewalloff' (the rule was there, a firewall profile was off), 'failedsetup' (the app's window said setting up
+# (no firewall rule was seen to block the sharing program, so it was not set up), 'firewalloff' (the rule was there, a firewall profile was off), 'guarderror' (the firewall could not be read), 'guardnofirewall',
+# 'guardnorule' and 'guardtext' (the check left out the firewall, named no rule, or wrote ok as text), 'failedsetup' (the app's window said setting up
 # sharing did not finish), 'noservice' (sharing was said to be set up but its service is not there); with sharing, 'nolog' (the
 # support log is not there), 'logleft' (it is), 'lognotlooked' (the state does not say). On the network proof, 'pastwarp' (the
 # sharing program got out with WARP disconnected), 'noproof' (the VM could not make it), 'otherprogram' (it was made for another
@@ -223,7 +224,7 @@ function New-LifecycleTestEvidence {
                 if ($st.Action -eq 'start-app') { $act = [ordered]@{ computer = $vm; step = $st.Id; action = 'start-app'; alive = $true; exitCode = $null; seconds = 5 } }
                 if ($st.Action -eq 'set-up-sharing') {
                     $guarded = $how -notin 'unguarded', 'firewalloff'
-                    & $save (Join-Path $vd "$($st.Id).guard.json") ([ordered]@{ computer = $vm; time = '2026-01-01T00:20:00.0000000+00:00'; program = [string]$config.sharing.block; ok = $guarded; rules = @($(if ($guarded) { 'BLOCK test sharing' })); firewall = @($(if ($how -eq 'firewalloff') { 'firewall profile Public is off' })); error = '' })
+                    & $save (Join-Path $vd "$($st.Id).guard.json") ([ordered]@{ computer = $vm; time = '2026-01-01T00:20:00.0000000+00:00'; program = [string]$config.sharing.block; ok = $(if ($how -eq 'guardtext') { 'true' } else { $guarded }); rules = @($(if ($guarded -and $how -ne 'guardnorule') { 'BLOCK test sharing' })); firewall = $(if ($how -eq 'guardnofirewall') { $null } else { , @($(if ($how -eq 'firewalloff') { 'firewall profile Public is off' })) }); error = $(if ($how -eq 'guarderror') { 'Access is denied' } else { '' }) })
                     $act = [ordered]@{ computer = $vm; step = $st.Id; action = 'set-up-sharing'; seconds = 9.5; timedOut = $false; ended = @('TestApp(42)') }
                     if ($guarded) {
                         $act.endTitle = $(if ($how -eq 'failedsetup') { 'Test App: It did not finish' } else { 'Test App: Done' })

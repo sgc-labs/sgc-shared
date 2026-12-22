@@ -428,8 +428,8 @@ function Test-BlocksEverything($Rule) {
 
 # The enabled rules that block a program from sending anything (Test-BlocksEverything). A narrower rule (the installer test's own
 # LifecycleGuard rules leave WARP out) is not one.
-# The firewall is read as it is in force (the active store: local rules and settings merged with Group Policy's, and local rules left
-# out where policy says they do not apply), never the local store alone, which the cmdlets read by default.
+# The firewall is read as it is in force (the active store: the sum of the PC's own and Group Policy's rules and settings), never the
+# local store alone, which the cmdlets read by default.
 function Get-AllBlockRules([string]$Program) {
     foreach ($f in @(Get-NetFirewallApplicationFilter -PolicyStore ActiveStore -ErrorAction Stop | Where-Object { [Environment]::ExpandEnvironmentVariables([string]$_.Program) -eq $Program })) {
         foreach ($r in @($f | Get-NetFirewallRule)) {
@@ -438,8 +438,8 @@ function Get-AllBlockRules([string]$Program) {
     }
 }
 
-# What keeps a block rule from holding at all, one line each: a firewall profile turned off, or off for some interfaces, the firewall
-# service stopped, or an enabled rule that overrides block rules (the same function is in Lifecycle-Sharing.ps1, for the sharing proof).
+# What keeps a block rule from holding at all, one line each: a firewall profile turned off, off for some interfaces or closed to the
+# PC's own rules, the firewall service stopped, or an enabled rule that overrides block rules (the same function is in Lifecycle-Sharing.ps1, for the sharing proof).
 function Get-FirewallProblem {
     # the interfaces a profile leaves out are read from the PC's own settings and from Group Policy's as well: nothing documents that
     # the active store carries them
@@ -451,6 +451,8 @@ function Get-FirewallProblem {
     if (-not $active.Count) { 'the firewall has no profile in force' }
     foreach ($p in $active) {
         if ([string]$p.Enabled -ne 'True') { "firewall profile $($p.Name) is off" }
+        # then only Group Policy's own rules apply, and a rule made on the PC, block or not, does nothing (AllowLocalFirewallRules)
+        if ([string]$p.AllowLocalFirewallRules -eq 'False') { "firewall profile $($p.Name) leaves out the PC's own rules" }
         # the profile's settings, its rules among them, do not apply to these interfaces (Set-NetFirewallProfile -DisabledInterfaceAliases)
         $skip = @($skips["$($p.Name)"])
         if ($skip.Count) { "firewall profile $($p.Name) is off for $($skip -join ', ')" }
@@ -626,7 +628,7 @@ switch ($Action) {
         # (the person's session) sharing set up as a person does: the app started and its buttons pressed (sharing.rules), until one of
         # its windows says it is done or did not finish (sharing.endTitle). Never without the guard's word, just before, in this run.
         $g = try { Get-Content -LiteralPath (Join-Path $out "$Step.guard.json") -Raw | ConvertFrom-Json } catch { $null }
-        if (-not $g -or $g.ok -ne $true) { Save-Run @{ error = 'sharing was not set up: the firewall was not seen to block the sharing program first'; pressed = @(); window = @() } }
+        if (-not $g -or -not ($g.ok -is [bool] -and $g.ok)) { Save-Run @{ error = 'sharing was not set up: the firewall was not seen to block the sharing program first'; pressed = @(); window = @() } }
         else {
             $s = $config.sharing
             $close = if ($s.PSObject.Properties.Name -contains 'close') { [string]$s.close } else { '' }

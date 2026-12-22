@@ -88,7 +88,7 @@ app's processes, and every phase starts with `sharing.services` stopped and dele
 
 Before any step, each VM is checked the same way, as SYSTEM: the VM's own rule must be there (an installer test's own
 `LifecycleGuard-*` rules never count), no `LifecycleGuard-*` rule may be left from an earlier run that stopped part way, and
-the firewall must hold it: every profile on, and on for every interface (in force, in the PC's own settings and in Group Policy's), the Windows Defender Firewall service running, and
+the firewall must hold it: every profile on, on for every interface (in force, in the PC's own settings and in Group Policy's) and taking the PC's own rules, the Windows Defender Firewall service running, and
 no enabled rule that overrides block rules. A VM that fails this, or that cannot be checked, stops the whole run before any step is run in any VM (exit code 2, no record), and the record would fail
 every step of a VM without this check in its evidence.
 
@@ -117,7 +117,8 @@ trace, the unblocked copy of the proof program (step 2) and whatever Windows doe
    `sharing.prove.status` says words matching `sharing.prove.ready`, with every service of `sharing.services` running and a
    process of the sharing program there, and the next check of the block still passes. A check that fails stops sharing at
    once. However it ends, the app's processes are ended, sharing is stopped, the block goes back on, a WARP the run installed
-   is removed, and the services are started again behind the block.
+   is removed, and the services are started again behind the block. When the VM's own rule is not in force again, or the
+   firewall would not hold it, the two WARP rules stay, the services stay stopped and the step fails.
 
 No IP address is written to the evidence. The two proofs count under `uninstall` in the record, whose format is unchanged.
 
