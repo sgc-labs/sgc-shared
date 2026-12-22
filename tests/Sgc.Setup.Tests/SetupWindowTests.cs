@@ -251,6 +251,7 @@ public sealed class SetupWindowTests
             // a screen with something to decide or open has its one primary button, rightmost; while it checks or works there is only Cancel
             bool decides = step is not (SetupStep.Checking or SetupStep.Working);
             Assert.Equal(decides ? Visibility.Visible : Visibility.Collapsed, w.APrimary.Visibility);
+            Assert.Equal(decides ? 1 : 0, WindowRules.MainButtons(w).Count);
             Button rightmost = decides ? w.APrimary : w.ASecondary;
             Assert.Equal(shown.Max(b => Box(w, b).Right), Box(w, rightmost).Right);
         }
@@ -422,6 +423,7 @@ public sealed class SetupWindowTests
             Assert.Equal(step == SetupStep.Failed ? SummaryLevel.Problem : SummaryLevel.Paused, w.AHero.Level);
             Assert.Equal(Visibility.Visible, w.APrimary.Visibility);
             Assert.Equal(Visibility.Collapsed, w.ADanger.Visibility);
+            _ = Assert.Single(WindowRules.MainButtons(w));
             if (programThere)
             {
                 // Open is the primary button, rightmost, named for a screen reader by its words; Close beside it
