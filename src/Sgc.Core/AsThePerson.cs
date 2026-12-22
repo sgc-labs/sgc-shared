@@ -130,9 +130,9 @@ public static class AsThePerson
     /// <summary>
     /// Whether the full path <paramref name="name"/> names a program: a file whose name ends in ".exe". Windows drops the spaces and full stops a
     /// name ends with, except in a path that begins <c>\\?\</c>, which it takes as written; one that begins <c>\??\</c> is held to the same here. The
-    /// one colon it may have is a drive's: after its letter and before a separator. Any other names a stream inside a file ("notes.txt:tool.exe") or
-    /// a drive with no folder ("\\?\C:tool.exe"), and is not taken for a program; nor is a device path written with forward slashes
-    /// ("//?/C:/tool.exe").
+    /// one colon it may have is a drive's: after its letter and before a separator. A name with any other, such
+    /// as a stream inside a file ("notes.txt:tool.exe") or a drive with no folder ("\\?\C:tool.exe"), is not taken for a program; nor is a drive's
+    /// path behind a device prefix written with forward slashes ("//?/C:/tool.exe").
     /// </summary>
     private static bool IsProgram(string name)
     {

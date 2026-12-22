@@ -23,10 +23,10 @@ public sealed record ProgramStart(string File, int Line, string Kind);
 /// looks for the forms a start is written in: a call split over lines, a method group, <c>new Process</c>, and <c>new()</c> where the type is
 /// declared with it (a variable, a field, a property or a member written with <c>=&gt;</c>) or where what it sets says what it is
 /// (<c>StartInfo</c>; <c>UseShellExecute</c>, <c>FileName</c>, <c>ArgumentList</c>), and a native start imported under another name
-/// (<c>EntryPoint</c>). Another name given to <c>Process</c>, <c>ProcessStartInfo</c>, their namespace or one of the family's own starts
-/// (<c>using P = …</c>, <c>using static …</c>) always fails, listed or not, because a start under another name is not found.</para>
+/// (<c>EntryPoint</c>). Another name given to <c>Process</c>, <c>ProcessStartInfo</c>, their namespace, one of the family's own starts,
+/// <c>Launcher</c> or <c>Interaction</c> (<c>using P = …</c>, <c>using static …</c>) always fails, listed or not, because a start under another name is not found.</para>
 /// <para>It is a check for mistakes, not a wall. Not found, among others: a bare <c>new()</c> whose type is declared elsewhere (a field filled later, a
-/// <c>return</c>, an argument), is inside another type (a list, an array, a tuple or a delegate of them), or is on a property's
+/// parameter given one in the body, a <c>StartInfo</c> set on its own, a <c>return</c>, an argument), is inside another type (a list, an array, a tuple or a delegate of them), or is on a property's
 /// <c>get =&gt;</c>, a generic method or one with brackets in its parameters; one more than 4,000 characters after its <c>=</c>; a start
 /// through a class made from <c>Process</c>, through reflection or under a name written to hide it; what follows an unclosed comment or string in
 /// text an <c>#if</c> leaves out; and anything outside the C# files of the folders it is given (a new
@@ -88,7 +88,7 @@ public static class ProgramStarts
         }
         // under another name a start is not found, so the name itself is the mistake: no list makes it right
         List<string> wrong = [.. found.Where(s => s.Kind == AnotherName).Select(s => s.File + ":" + s.Line + ": " + AnotherName
-            + ": write Process, ProcessStartInfo and the family's starts by their own names, since a start under another name is not found")];
+            + ": write the class by its own name, since a start under another name is not found")];
         foreach (string key in counts.Keys.Union(intended.Keys, StringComparer.Ordinal).Order(StringComparer.Ordinal))
         {
             int has = counts.GetValueOrDefault(key), meant = intended.GetValueOrDefault(key);
