@@ -156,7 +156,8 @@ public static class Placement
         return found.IsSane ? found : null;
     }
 
-    private static void MoveTo(IntPtr handle, PixelRect place)
+    /// <summary>Puts a window's top left there, without sizing, raising or activating it.</summary>
+    internal static void MoveTo(IntPtr handle, PixelRect place)
     {
         const uint NoSize = 0x1, NoZOrder = 0x4, NoActivate = 0x10;
         _ = NativeMethods.SetWindowPos(handle, IntPtr.Zero, place.Left, place.Top, 0, 0, NoSize | NoZOrder | NoActivate);

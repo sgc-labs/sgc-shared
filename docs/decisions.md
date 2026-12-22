@@ -5,6 +5,10 @@
 
 The family's design and architecture decisions, newest first: what was decided, why, and what was not taken. A decision is changed only by a newer one. The issue beside each has the research.
 
+## 23 Dec 2026
+
+**A dropped window moves itself flush against the family's other windows** (#163), and that is all: no joined windows and no messages between the apps. Each window carries a mark, a window property, and the dropped one looks for it. Windows lets a program read it from a window that runs with higher rights, so nothing has to be shared or listened to. The key that turns it off is Alt, because FancyZones uses Shift. A window FancyZones had in a zone when it was closed keeps its mark, and so does not snap until it is opened again: guessing that the mark is old could pull a window out of its zone.
+
 ## 22 Dec 2026
 
 **A commit that takes tests away says so, or the check stops** (#185, #187). A test row lost in a comment (#184) went unnoticed for a week, because the check asked only whether a test failed.

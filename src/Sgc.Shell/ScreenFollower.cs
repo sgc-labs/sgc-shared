@@ -79,6 +79,9 @@ internal sealed class ScreenFollower
     private bool _normal;      // the state before this one
     private bool _pending;   // a change that needs the Size arrived while the window could not be fitted (the person holds it, or it is minimised): it is applied when it can be
     private bool _listening;
+    private int _fitsToCome;   // fits a DPI change has queued
+    private Action? _whenFitted;   // what waits for those fits
+    private (double Left, double Top) _put;   // where the window was then, or where a fit has put it since
     private Size? _suggested;   // the size WPF gave the window from the rectangle Windows suggested for a DPI change, until the next Size: a window still that size was not sized by the person
     private HwndSource? _source;
 
@@ -112,6 +115,20 @@ internal sealed class ScreenFollower
 
     /// <summary>Whether this window is following Windows' screen settings now (until it is closed): for the tests, which check that nothing outlives a window.</summary>
     internal bool IsListening => _listening;
+
+    /// <summary>Raised when the person lets go of the window after moving or sizing it, once it has been fitted to its screen.</summary>
+    internal event Action? Dropped;
+
+    /// <summary>Whether a DPI change has queued a fit that has not run yet, so the window's size may still change.</summary>
+    internal bool IsSettling => _fitsToCome > 0;
+
+    /// <summary>Runs <paramref name="then"/> once those fits are done, unless anything but a fit has moved the window by then, or the person holds it again.</summary>
+    /// <param name="then">What to run. It replaces one that still waits.</param>
+    internal void WhenFitted(Action then)
+    {
+        _whenFitted = then;
+        _put = (_window.Left, _window.Top);
+    }
 
     /// <summary>Holds the window to its screen: the Limit and the Place of the rule.</summary>
     internal void Limit()
@@ -250,9 +267,17 @@ internal sealed class ScreenFollower
                 _suggested = null;   // the Size has worked from it: any size after this one is someone's choice again
             }
             if (_limits) { Limit(area, raiseOnly: false); }
-            if (_limits && _window.IsVisible) { ScrollAccess.KeepInView(_window, area); }
+            if (_limits) { Place(area); }
         }
         finally { _busy = false; }
+    }
+
+    private void Place(Rect area)
+    {
+        if (!_window.IsVisible) { return; }
+        bool there = _put == (_window.Left, _window.Top);
+        ScrollAccess.KeepInView(_window, area);
+        if (there) { _put = (_window.Left, _window.Top); }
     }
 
     /// <summary>
@@ -293,7 +318,7 @@ internal sealed class ScreenFollower
         try
         {
             Limit(area, raiseOnly: false);
-            if (_window.IsVisible) { ScrollAccess.KeepInView(_window, area); }
+            Place(area);
         }
         finally { _busy = false; }
     }
@@ -321,10 +346,15 @@ internal sealed class ScreenFollower
         if (!_busy) { Note(); }
         Refit(force: true);
         if (_window.Dispatcher.HasShutdownStarted) { return; }
+        _fitsToCome++;
         _ = _window.Dispatcher.InvokeAsync(() =>
         {
+            _fitsToCome--;
             _suggested = new Size(_window.Width, _window.Height);   // what WPF set from Windows' rectangle, now that the message is done
             Refit(force: true);
+            if (_fitsToCome > 0 || _whenFitted is not { } then) { return; }
+            _whenFitted = null;
+            if (!_moving && _put == (_window.Left, _window.Top)) { then(); }
         });
     }
 
@@ -355,7 +385,11 @@ internal sealed class ScreenFollower
     private IntPtr Hook(IntPtr window, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
         if (message == EnterSizeMove) { _moving = true; }
-        else if (message == ExitSizeMove) { LetGo(); }
+        else if (message == ExitSizeMove)
+        {
+            LetGo();
+            Dropped?.Invoke();
+        }
         return IntPtr.Zero;
     }
 
