@@ -31,9 +31,11 @@ installer must install comes from the version file committed at that commit. In 
   J  install the last public release; open it, start an update with the window and cancel it while it runs: it must end
      with 1602 (cancelled), the last public release still installed and no Apps entry at the new version
                                                                         (when lifecycle.json has window.cancelUpdate)
+  K  install the last public release; open it, start the new setup with that release's own update command and press nothing: it
+     must install by itself, close the app and open the new one               (when lifecycle.json has previous.updateCommand)
 
 With app.openBefore the app is opened in the signed-in session (and with app.otherSession a second copy in session 0 as well)
-just before each job of phases G, H and I and left running. Such a job passes only when it ended with exactly 0 (3010 asks for
+just before each job of phases G, H, I and K and left running. Such a job passes only when it ended with exactly 0 (3010 asks for
 a restart), every copy opened before it is gone afterwards, and the Windows Installer logs it wrote (<step>_*.log) say nothing
 of a file still in use, a restart, or Restart Manager closing programs (docs/installer-lifecycle.md names the lines, and the one
 "go on" line passed over); and then as any other job.
@@ -561,6 +563,9 @@ $recordPath = New-LifecycleRecord $evidence
 $record = Get-Content -LiteralPath $recordPath -Raw | ConvertFrom-Json
 Say "Record: $recordPath"
 Say "Verdict: $($record.verdict) (install $($record.install), repair $($record.repair), upgrade $($record.upgrade), uninstall $($record.uninstall)); Windows $(@($record.windows) -join ', ')"
+if ($record.PSObject.Properties.Name -contains 'updateCommand') {
+    Say "The previous release's own update command: $($record.updateCommand)$(if ($record.updateCommand -eq 'nothing to run yet') { ' (NOT A PASS: lifecycle.json says that no release before this one updates itself)' })"
+}
 foreach ($s in @($record.steps | Where-Object { $_.result -ne 'pass' })) { Say "  FAIL $($s.vm) $($s.step): $($s.why)" }
 foreach ($e in $script:runError) { Say "  $e" }
 if ($record.verdict -eq 'PASS') { exit 0 } else { exit 1 }

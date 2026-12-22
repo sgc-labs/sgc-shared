@@ -101,7 +101,43 @@ function Get-LifecycleCommittedConfig([string]$Root, [string]$Commit) {
     if ($null -eq $vf) { return "the version file $($config.version.file) is not committed at $Commit" }
     $m = [regex]::Match($vf, [string]$config.version.pattern)
     if (-not $m.Success -or $m.Groups.Count -lt 2) { return "the version pattern of docs/audit/lifecycle.json finds no version in $($config.version.file) at $Commit" }
-    return [pscustomobject]@{ Text = $text; Config = $config; Version = $m.Groups[1].Value.Trim() }
+    $version = $m.Groups[1].Value.Trim()
+    $why = Get-LifecycleUpdateCommandProblem $config $version
+    if ($why) { return "$why (docs/audit/lifecycle.json at $Commit)" }
+    return [pscustomobject]@{ Text = $text; Config = $config; Version = $version }
+}
+
+# app.updatesItselfSince: the first release whose app downloads and starts its own update. previous.updateCommand: what the previous
+# release's app gives the setup it starts, which phase K gives the setup under test. What is wrong with the two for the version under
+# test, or '': once a release that updates itself can be the previous one, it must be, and its command must be there. Before that
+# there is nothing to run, and the record says so. An app that has neither setting is judged as if they did not exist.
+function Get-LifecycleUpdateCommandProblem($Config, [string]$Version) {
+    $since = if (Test-HasValue $Config 'app') { $Config.app.PSObject.Properties['updatesItselfSince'] } else { $null }
+    $previous = if (Test-HasValue $Config 'previous') { $Config.previous } else { $null }
+    $command = if ($null -ne $previous) { $previous.PSObject.Properties['updateCommand'] } else { $null }
+    if ($null -eq $since) { return $(if ($null -ne $command) { 'previous.updateCommand needs app.updatesItselfSince' } else { '' }) }
+    if ($since.Value -isnot [string] -or $since.Value -cnotmatch '^\d+\.\d+\.\d+\z') { return 'app.updatesItselfSince is not a version such as 1.2.3' }
+    if (-not (Test-LifecycleOpenBefore $Config)) { return 'app.updatesItselfSince needs app.openBefore, for the app is open when it starts its update' }
+    if ((Test-HasValue $Config 'window') -and $null -ne $Config.window.PSObject.Properties['updateByApp']) { return 'window.updateByApp is not a setting: a setup the app started has no button to press' }
+    $from = ConvertTo-LifecycleVersion $since.Value
+    $now = ConvertTo-LifecycleVersion $Version
+    if ($null -eq $from -or $null -eq $now) { return "app.updatesItselfSince $($since.Value) cannot be compared with the version $Version" }
+    if ($from -gt $now) { return "app.updatesItselfSince is $($since.Value), later than the version $Version it is for" }
+    if ($null -eq $previous) {
+        return $(if ($now -gt $from) { "there is no previous, and the app has updated itself since $($since.Value): the previous release's own command must be run" } else { '' })
+    }
+    $was = if (Test-HasValue $previous 'version') { ConvertTo-LifecycleVersion ([string]$previous.version) } else { $null }
+    if ($null -eq $was) { return 'app.updatesItselfSince needs previous.version, to know if the previous release updates itself' }
+    if ($was -lt $from) {
+        if ($now -gt $from) { return "the previous release is $($previous.version), and the app has updated itself since $($since.Value): it must be a release that does" }
+        return $(if ($null -ne $command) { "previous.updateCommand is there, and the previous release $($previous.version) is from before the app updated itself ($($since.Value))" } else { '' })
+    }
+    if ($null -eq $command) { return "there is no previous.updateCommand, and the previous release $($previous.version) updates itself: its own command must be run" }
+    if ($command.Value -isnot [string] -or $command.Value -cnotmatch '^/[A-Za-z]+\z') { return 'previous.updateCommand is not one switch such as /startedbyapp' }
+    return ''
+}
+function Test-LifecycleUpdateCommand($Config) {
+    return [bool]((Test-LifecycleOpenBefore $Config) -and (Test-HasValue $Config 'previous') -and (Test-HasValue $Config.previous 'updateCommand') -and [string]$Config.previous.updateCommand)
 }
 
 function Test-HasValue($Object, [string]$Name) {
@@ -242,12 +278,18 @@ function Get-LifecyclePlan($Config) {
                 & $add 'J' 'previous-install' 'upgrade' 'previous-install' '' 'previous'
                 & $withOpen 'J' 'cancel-update' 'upgrade' 'window-installer' 'cancelUpdate' 'cancelled' 'previous'
             }
+            if (Test-LifecycleUpdateCommand $Config) {
+                # the update as the previous release's own app starts it: the setup is given that release's command and no button
+                # is pressed, and it must install by itself, close the app and open the new one (previous.updateCommand)
+                & $add 'K' 'previous-install' 'upgrade' 'previous-install' '' 'previous'
+                & $withOpen 'K' 'update-by-app' 'upgrade' 'window-installer' 'updateByApp' 'upgraded' 'previous'
+            }
         }
     }
     return $s.ToArray()
 }
 
-# app.openBefore: the jobs are also done with the app open (phases G, H and I); app.otherSession: with a second copy open in
+# app.openBefore: the jobs are also done with the app open (phases G to K); app.otherSession: with a second copy open in
 # another session too. Both need app.program.
 function Test-LifecycleOpenBefore($Config) {
     return [bool]((Test-HasValue $Config 'app') -and (Test-HasValue $Config.app 'program') -and [string]$Config.app.program -and (Test-HasValue $Config.app 'openBefore') -and $Config.app.openBefore -eq $true)
@@ -367,6 +409,15 @@ function Get-OpenStepProblem($Step, $Act, $State, $Config, [string]$VmDir, $Run 
     $why = Get-PendingRenameProblem $Act $Config
     if ($why) { return $why }
     if ($Step.Rules -eq 'updateOpen') { return (Get-UpdateOpenProblem $Act $Config $Run $was) }
+    if ($Step.Rules -eq 'updateByApp') {
+        # what ran was the previous release's command, and nothing but it moved the setup along
+        $said = if (Test-HasValue $Act 'command') { [string]$Act.command } else { '' }
+        if ($said -cnotmatch ('" ' + [regex]::Escape([string]$Config.previous.updateCommand) + ' /log "')) { return "the setup was not started with the previous release's own command $($Config.previous.updateCommand): $said" }
+        if (@($Act.PSObject.Properties.Name) -notcontains 'pressed') { return 'the evidence does not say which buttons were pressed' }
+        $pressed = @(@($Act.pressed) | Where-Object { $_ })
+        if ($pressed.Count) { return "a button was pressed in an update the app started: $($pressed[0])" }
+        return (Get-UpdateOpenProblem $Act $Config $Run $was -ByApp)
+    }
     return ''
 }
 
@@ -443,19 +494,20 @@ function Get-PendingRenameProblem($Act, $Config) {
     return ''
 }
 
-# What is wrong with the copy the finished page's Open button started (window.updateOpen), or '': a new copy (not one opened
-# before the job) of app.program, whose program is the release just installed: its version and not the previous release's file.
-function Get-UpdateOpenProblem($Act, $Config, $Run, [string[]]$Was) {
+# What is wrong with the copy the finished page's Open button started (window.updateOpen), or the setup itself after an update the
+# app started (-ByApp, previous.updateCommand), or '': a new copy (not one opened before the job) of app.program, whose program is the release just installed: its version and not the previous release's file.
+function Get-UpdateOpenProblem($Act, $Config, $Run, [string[]]$Was, [switch]$ByApp) {
+    $who = if ($ByApp) { 'the setup' } else { 'the Open button' }
     $program = [string]$Config.app.program
     $after = @(@($(if (Test-HasValue $Act 'openedAfter') { $Act.openedAfter })) | Where-Object { $null -ne $_ })
     $new = @($after | Where-Object { ([string]$_.path).Equals($program, [StringComparison]::OrdinalIgnoreCase) -and $Was -notcontains [string]$_.process })
-    if (-not $new.Count) { return "the finished page's Open button started no copy of $program" }
+    if (-not $new.Count) { return "$(if ($ByApp) { $who } else { "the finished page's Open button" }) started no copy of $program" }
     $want = ConvertTo-LifecycleVersion ([string]$Run.expectedVersion)
     $before = if (Test-HasValue $Act 'programBefore') { [string]$Act.programBefore } else { '' }
     foreach ($n in $new) {
-        if ((ConvertTo-LifecycleVersion ([string]$n.fileVersion)) -ne $want) { return "the Open button started $program version $($n.fileVersion), not $($Run.expectedVersion)" }
-        if (-not [string]$n.sha256 -or -not $before) { return "the Open button's copy was not compared with the previous release's program" }
-        if ([string]$n.sha256 -eq $before) { return "the Open button started the previous release's program, not the new one" }
+        if ((ConvertTo-LifecycleVersion ([string]$n.fileVersion)) -ne $want) { return "$who started $program version $($n.fileVersion), not $($Run.expectedVersion)" }
+        if (-not [string]$n.sha256 -or -not $before) { return "${who}'s copy was not compared with the previous release's program" }
+        if ([string]$n.sha256 -eq $before) { return "$who started the previous release's program, not the new one" }
     }
     return ''
 }
@@ -938,8 +990,19 @@ function Get-LifecycleOutcome([string]$EvidenceDir, $Config, $Run) {
     $install = & $judge 'install'; $repair = & $judge 'repair'; $uninstall = & $judge 'uninstall'
     $upgrade = if (Test-HasValue $Config 'previous') { & $judge 'upgrade' } else { 'n/a' }
     $verdict = if ($install -eq 'pass' -and $repair -eq 'pass' -and $uninstall -eq 'pass' -and $upgrade -in @('pass', 'n/a') -and @($Config.vms).Count -gt 0) { 'PASS' } else { 'FAIL' }
+    # the previous release's own update command, by its name: run and judged, or nothing to run yet, which is never a pass. '' for an
+    # app without app.updatesItselfSince
+    $updateCommand = ''
+    if ((Test-HasValue $Config 'app') -and (Test-HasValue $Config.app 'updatesItselfSince')) {
+        $updateCommand = 'nothing to run yet'
+        if (Test-LifecycleUpdateCommand $Config) {
+            $ids = @($plan | Where-Object { $_.Phase -eq 'K' } | ForEach-Object { $_.Id })
+            $mine = @($steps | Where-Object { $ids -contains $_.step })
+            $updateCommand = if ($mine.Count -and -not @($mine | Where-Object { $_.result -ne 'pass' }).Count) { 'pass' } else { 'fail' }
+        }
+    }
     return [pscustomobject]@{
-        install = $install; repair = $repair; upgrade = $upgrade; uninstall = $uninstall; verdict = $verdict
+        install = $install; repair = $repair; upgrade = $upgrade; uninstall = $uninstall; verdict = $verdict; updateCommand = $updateCommand
         windows = @($windows.ToArray() | Sort-Object); steps = $steps.ToArray()
     }
 }
@@ -987,7 +1050,7 @@ function ConvertTo-LifecycleTime($Value) {
 }
 
 function ConvertTo-LifecycleRecordFields($Outcome, $Run, [string]$EvidenceName, [string]$ManifestSha) {
-    return [ordered]@{
+    $fields = [ordered]@{
         kind = 'lifecycle'; format = $script:RecordFormat; tool = $script:ToolName
         commit = [string]$Run.commit; time = (ConvertTo-LifecycleTime $Run.finished)
         verdict = $Outcome.verdict; install = $Outcome.install; repair = $Outcome.repair; upgrade = $Outcome.upgrade; uninstall = $Outcome.uninstall
@@ -997,6 +1060,9 @@ function ConvertTo-LifecycleRecordFields($Outcome, $Run, [string]$EvidenceName, 
         evidence = $EvidenceName; manifestSha256 = $ManifestSha
         steps = @($Outcome.steps | ForEach-Object { [ordered]@{ vm = $_.vm; step = $_.step; result = $_.result; why = $_.why } })
     }
+    # (only for an app that updates itself, so any other app's record is as it was)
+    if ($Outcome.updateCommand) { $fields.updateCommand = [string]$Outcome.updateCommand }
+    return $fields
 }
 
 # Writes manifest.json in the evidence folder and the record beside the folder (<folder>.json). Returns the record's path.
@@ -1065,6 +1131,8 @@ function Test-LifecycleRecord([string]$RecordPath, [string]$Root) {
         }
         if ($a -ne $b) { $problems.Add("its $k is not what the evidence gives") }
     }
+    # (a result for an app that has none: nothing ran)
+    if (-not $want.Contains('updateCommand') -and $rec.PSObject.Properties.Name -contains 'updateCommand') { $problems.Add('its updateCommand is not what the evidence gives') }
     return $problems.ToArray()
 }
 

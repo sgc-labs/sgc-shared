@@ -41,9 +41,10 @@ Committed in each app that ships an installer.
 | `app.program`, `app.startSeconds` | the program, and how long it must stay up (default 10) |
 | `app.windowsFile` | the file the app keeps its window places in, under the profile and inside one of `owns.userPaths`. Needs `app.program` |
 | `app.openBefore` | `true`: also test each job with the app open. `owns.processPathPattern` must then match the process name as well as the path |
+| `app.updatesItselfSince` | the first release whose app downloads and starts its own update, such as `1.2.3`. Needs `app.openBefore`. From the release after it, `previous.updateCommand` must be there: without it the test does not start. It never changes once released: a test in the app's repository holds it, for this test only knows what the file says. An ending such as `-beta` does not count |
 | `app.otherSession` | `true`: open a second copy as SYSTEM, in session 0 |
 | `owns` | everything the app may put on a PC, all of which must be gone after a removal: `paths`, `userPaths` (in every account's profile, wherever Windows keeps it), `registry`, `userRegistry`, `runValuePattern`, `namePattern` (services, tasks, firewall rules, event sources, QoS policies, Apps entries), `processPathPattern`, `packageCachePattern`, `upgradeCodes` |
-| `previous` | the last public release: `version`, `kind` (`msi` or `exe`), `url`, `sha256`, `upgradeCode`, `session` (`sys` or `user`). When it leaves things in a person's profile: `open`, `openSeconds` (default 20) and `userPaths`. `userPathsKeptByQuiet`: a quiet update may leave them |
+| `previous` | the last public release: `version`, `kind` (`msi` or `exe`), `url`, `sha256`, `upgradeCode`, `session` (`sys` or `user`). When it leaves things in a person's profile: `open`, `openSeconds` (default 20) and `userPaths`. `userPathsKeptByQuiet`: a quiet update may leave them. `updateCommand`: the switch that release's app gives the setup it starts |
 | `sharing` | for an app with a sharing program: `block` (its path), `processPattern`, `rules` (the buttons that start sharing; `on:` before a switch turns it on, and only one that was off and then reads as on counts), `endTitle`, `doneTitle`, `close`, or `started` in place of those three when no window of its own opens (`status`: where the app's window says what sharing is doing; `before` and `said`: its words before the press and once sharing has started), `withInstall` (when the setup itself puts sharing on the PC: what every install, repair and update must leave there), `expect` (what must then be there, as `<kind>=<regex>`), `services`, `prove` (`status`, `ready`, `seconds`: where the window says it is sharing, the words, and how long it may take), `supportLog` |
 | `windowSeconds`, `quietSeconds` | how long a job may take (180 and 300) |
 
@@ -65,6 +66,7 @@ Each phase starts clean: whatever of the app is there is removed first. That is 
 | H | with the app open: update the previous release with the window; remove quietly |
 | I | with the app open: update the previous release quietly; remove with the window |
 | J | with the app open: start an update with the window and cancel it |
+| K | with the app open: start the setup with `previous.updateCommand`, as the previous release's own app does, and press nothing |
 
 A phase runs only when the settings name what it needs. Before a repair in A or B, the app's program is deleted, so that the repair has something to put back. With `app.windowsFile`, the app is also opened, and its window closed as a person closes it, before each removal.
 
@@ -82,7 +84,10 @@ A phase runs only when the settings name what it needs. Before a repair in A or 
   - no file of the app is waiting for a restart;
   - the logs have no line about a file in use, a restart, or Restart Manager closing programs.
 - **Ended with Open:** the copy it started is the new release.
+- **Started by the app:** the setup was given that command, no button was pressed, and it opened the new release by itself.
 - **Cancelled:** exit code 1602, the previous release still installed, and no entry of the new one.
+
+With `app.updatesItselfSince`, the record has a result of its own, `updateCommand`: `pass`, `fail`, or `nothing to run yet` while no earlier release updates itself. The last is not a pass, and the run says so; the release gate does not repeat it.
 
 Two Restart Manager lines are passed over. "The user chose to go on with the installation" is the designed path. "Did detect that a critical application holds file[s] in use" is a prediction made before the MSI closes the app. It is passed over only when the exit code, the setup's log and the machine's state all show that no restart was needed.
 
@@ -112,6 +117,7 @@ The machines are thrown-away ones, listed in `$HOME\.sgc-labs\test-vms.json` on 
 ### What it does not test
 
 - Two people signed in at once, each with the app open. The second copy is in session 0.
+- The previous release's app itself downloading and checking its update. Phase K gives the setup the command named in `lifecycle.json`, with a log file added; that it is the one the release really uses, a test in the app's repository holds.
 - An update between two releases that both close the app themselves, until `previous` is such a release.
 - That the helper's log survives an update. The 0.8.0 beta's own removal deletes it, so this is added once `previous` is 0.9.0 or later (#104).
 

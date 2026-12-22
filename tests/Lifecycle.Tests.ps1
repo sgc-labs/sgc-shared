@@ -727,6 +727,111 @@ try {
         }
     }
 
+    Describe 'An update as the previous release''s own app starts it (previous.updateCommand)' {
+        $repo = Join-Path $base 'update-by-app'
+        $commit = New-LifecycleTestRepo $repo -Previous -OpenBefore -UpdateByApp
+        $setup = New-TestInstaller $repo 'TestAppSetup.exe' 'the tested installer'
+        $run = { param($break) Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break $break) }
+        # the settings of a stand-in app changed by $change and committed: what is wrong with them, or the settings
+        $bad = Join-Path $base 'update-by-app-bad'
+        [void](New-LifecycleTestRepo $bad -Previous -OpenBefore -UpdateByApp)
+        $with = { param([scriptblock]$change)
+            $c = (New-LifecycleTestConfigText -Previous -OpenBefore -UpdateByApp) | ConvertFrom-Json
+            . $change
+            [IO.File]::WriteAllText((Join-Path $bad 'docs\audit\lifecycle.json'), ($c | ConvertTo-Json -Depth 6))
+            & git -C $bad commit -q -a --allow-empty -m 'fix: settings' 2>$null
+            Get-LifecycleCommittedConfig $bad (@(& git -C $bad rev-parse HEAD)[0].Trim())
+        }
+        It 'comes last, with the previous release installed and open, and names no button' {
+            $cfg = (New-LifecycleTestConfigText -Previous -OpenBefore -UpdateByApp) | ConvertFrom-Json
+            $old = (New-LifecycleTestConfigText -Previous -OpenBefore) | ConvertFrom-Json
+            $before = @(Get-LifecyclePlan $old | ForEach-Object { $_.Id })
+            $plan = @(Get-LifecyclePlan $cfg)
+            (@($plan | Select-Object -First $before.Count | ForEach-Object { $_.Id }) -join ' ') | Should Be ($before -join ' ')
+            (@($plan | Select-Object -Skip $before.Count | ForEach-Object { "$($_.Phase) $($_.Id) $($_.Category) $($_.Expect)" }) -join ', ') | Should Be 'K 35-previous-install upgrade previous, K 36-open-app upgrade running, K 37-update-by-app upgrade upgraded'
+            @(Get-LifecycleStepRules $cfg $plan[-1]).Count | Should Be 0
+        }
+        It 'passes when the setup installed by itself and opened the new release, and the record says so' {
+            $rec = & $run @{}
+            "$($rec.verdict) $($rec.upgrade) $($rec.updateCommand)" | Should Be 'PASS pass pass'
+            $file = @(Get-ChildItem (Join-Path $repo 'docs\audit\reports') -Filter '*-lifecycle.json')[0].FullName
+            (@(Test-LifecycleRecord $file $repo) -join '; ') | Should Be ''
+        }
+        $cases = @(
+            @{ how = 'nocommand'; why = '^the setup was not started with the previous release''s own command /startedbyapp: ' }
+            @{ how = 'buttonpressed'; why = '^a button was pressed in an update the app started: APrimary ''Update''$' }
+            @{ how = 'nopressed'; why = '^the evidence does not say which buttons were pressed$' }
+            @{ how = 'notopened'; why = '^the setup started no copy of C:\\Program Files\\Test App\\TestApp\.exe$' }
+            @{ how = 'oldversion'; why = '^the setup started C:\\Program Files\\Test App\\TestApp\.exe version 0\.8\.0\.0, not 0\.9\.0$' }
+            @{ how = 'oldprogram'; why = '^the setup started the previous release''s program, not the new one$' }
+            @{ how = 'exit'; why = '^exit code 1603$' }
+            @{ how = 'lateexit'; why = '^TestApp\(4236\) ended at ' }
+            @{ how = 'missing'; why = '^not run$' }
+        )
+        It 'fails the update, the verdict and the named result when: <how>' -TestCases $cases {
+            param($how, $why)
+            $rec = & $run @{ '37-update-by-app' = $how }
+            (Get-Step $rec 'VM11' '37-update-by-app').why | Should Match $why
+            "$($rec.verdict) $($rec.upgrade) $($rec.updateCommand)" | Should Be 'FAIL fail fail'
+        }
+        It 'says that there is nothing to run yet, never that it passed, while the previous release is from before' {
+            $first = Join-Path $base 'update-by-app-first'
+            [void](New-LifecycleTestRepo $first -Previous -OpenBefore)
+            $path = Join-Path $first 'docs\audit\lifecycle.json'
+            $c = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json
+            $c.app | Add-Member updatesItselfSince '0.9.0'
+            [IO.File]::WriteAllText($path, ($c | ConvertTo-Json -Depth 6)); & git -C $first commit -q -a -m 'feat: updates itself' 2>$null
+            $at = @(& git -C $first rev-parse HEAD)[0].Trim()
+            $file = New-LifecycleTestEvidence -ReportsDir (Reset-Reports $first) -Root $first -Commit $at -InstallerPath (New-TestInstaller $first 'TestAppSetup.exe' 'the tested installer')
+            $rec = Read-Record $file
+            $rec.updateCommand | Should Be 'nothing to run yet'
+            @($rec.steps | Where-Object { $_.step -match 'update-by-app' }).Count | Should Be 0
+            # a record made to say pass is refused
+            [IO.File]::WriteAllText($file, [IO.File]::ReadAllText($file).Replace('nothing to run yet', 'pass'))
+            (@(Test-LifecycleRecord $file $first) -join '; ') | Should Be 'its updateCommand is not what the evidence gives'
+        }
+        It 'leaves the plan and the record of an app without the setting as they were' {
+            $plain = Join-Path $base 'update-by-app-none'
+            $at = New-LifecycleTestRepo $plain -Previous -OpenBefore
+            $file = New-LifecycleTestEvidence -ReportsDir (Reset-Reports $plain) -Root $plain -Commit $at -InstallerPath (New-TestInstaller $plain 'TestAppSetup.exe' 'the tested installer')
+            $rec = Read-Record $file
+            ($rec.PSObject.Properties.Name -join ' ') | Should Be 'kind format tool commit time verdict install repair upgrade uninstall expectedVersion windows vms installers evidence manifestSha256 steps'
+            (@(Get-LifecyclePlan ((New-LifecycleTestConfigText -Previous -OpenBefore) | ConvertFrom-Json) | ForEach-Object { $_.Phase } | Select-Object -Unique) -join '') | Should Not Match 'K'
+            (@(Test-LifecycleRecord $file $plain) -join '; ') | Should Be ''
+            # a record made to claim the result is refused
+            $rec | Add-Member updateCommand 'pass'
+            [IO.File]::WriteAllText($file, ($rec | ConvertTo-Json -Depth 6))
+            (@(Test-LifecycleRecord $file $plain) -join '; ') | Should Be 'its updateCommand is not what the evidence gives'
+        }
+        $refused = @(
+            @{ name = 'the previous release updates itself and its command is missing'; change = { $c.previous.PSObject.Properties.Remove('updateCommand') }; why = '^there is no previous\.updateCommand, and the previous release 0\.8\.0 updates itself' }
+            @{ name = 'the command is empty'; change = { $c.previous.updateCommand = '' }; why = '^previous\.updateCommand is not one switch' }
+            @{ name = 'the command is null'; change = { $c.previous.updateCommand = $null }; why = '^previous\.updateCommand is not one switch' }
+            @{ name = 'the command is a list'; change = { $c.previous.updateCommand = @('/startedbyapp') }; why = '^previous\.updateCommand is not one switch' }
+            @{ name = 'the command has a second switch'; change = { $c.previous.updateCommand = '/startedbyapp /quiet' }; why = '^previous\.updateCommand is not one switch' }
+            @{ name = 'the command ends with a line break'; change = { $c.previous.updateCommand = "/startedbyapp`n" }; why = '^previous\.updateCommand is not one switch' }
+            @{ name = 'the command is there without the setting it belongs to'; change = { $c.app.PSObject.Properties.Remove('updatesItselfSince') }; why = '^previous\.updateCommand needs app\.updatesItselfSince' }
+            @{ name = 'the setting is null'; change = { $c.app.updatesItselfSince = $null }; why = '^app\.updatesItselfSince is not a version' }
+            @{ name = 'the setting is no version'; change = { $c.app.updatesItselfSince = 'later' }; why = '^app\.updatesItselfSince is not a version' }
+            @{ name = 'the setting is later than the release it is for'; change = { $c.app.updatesItselfSince = '0.9.1' }; why = '^app\.updatesItselfSince is 0\.9\.1, later than the version 0\.9\.0' }
+            @{ name = 'the app is not opened before a job'; change = { $c.app.PSObject.Properties.Remove('openBefore') }; why = '^app\.updatesItselfSince needs app\.openBefore' }
+            @{ name = 'a command is named for a previous release from before'; change = { $c.app.updatesItselfSince = '0.9.0' }; why = '^previous\.updateCommand is there, and the previous release 0\.8\.0 is from before' }
+            @{ name = 'an older previous release stands in for one that updates itself'; change = { $c.app.updatesItselfSince = '0.8.1'; $c.previous.PSObject.Properties.Remove('updateCommand') }; why = '^the previous release is 0\.8\.0, and the app has updated itself since 0\.8\.1' }
+            @{ name = 'there is no previous release, though one updates itself'; change = { $c.PSObject.Properties.Remove('previous') }; why = '^there is no previous, and the app has updated itself since 0\.8\.0' }
+            @{ name = 'the previous release has no version'; change = { $c.previous.version = 'old' }; why = '^app\.updatesItselfSince needs previous\.version' }
+            @{ name = 'buttons are named for it'; change = { $c.window | Add-Member updateByApp @('APrimary=^Update$') }; why = '^window\.updateByApp is not a setting' }
+        )
+        It 'refuses the settings when <name>' -TestCases $refused {
+            param($name, $change, $why)
+            $said = & $with $change
+            ($said -is [string]) | Should Be $true
+            $said | Should Match $why
+        }
+        It 'takes the settings as they should be' {
+            ((& $with { }) -is [string]) | Should Be $false
+        }
+    }
+
     Describe 'An update cancelled while it runs, with the previous release open' {
         $repo = Join-Path $base 'cancel-update'
         $commit = New-LifecycleTestRepo $repo -Previous -OpenBefore -CancelUpdate

@@ -357,7 +357,7 @@ function Get-Exits($Watched) {
     }
 }
 
-# After an update with the window that ended with its Open button (window.updateOpen): the app's copies then running in this
+# After an update that opened the new release (window.updateOpen, or the app's own update command): the copies then running in this
 # session, each with its program, that program's file version and when it started; the new ones are then ended, so nothing
 # shares from the VM (a copy that was open before the job is left for the state to find).
 function Get-AppAfter {
@@ -588,11 +588,13 @@ function Get-SharingPrecheck([string]$Program) {
 
 $logPath = Join-Path $out "$Step.log"
 $ruleList = @()
-if ($Rules) { $ruleList = @($config.window.$Rules) }
+# (updateByApp, an update the app started, has no button to press: the setup is given the previous release's own command instead)
+$byApp = $Rules -eq 'updateByApp'
+if ($Rules -and -not $byApp) { $ruleList = @($config.window.$Rules) }
 $script:watched = $null; $script:renamesBefore = @(); $script:programBefore = ''
 if ($Opened) {
     $script:watched = Get-Watched; $script:renamesBefore = Get-PendingRenames
-    # the program the open copies run, so the copy the finished page's Open button starts is seen to be the new one (window.updateOpen)
+    # the program the open copies run, so the copy the setup starts is seen to be the new one (window.updateOpen, or the app's own update command)
     $script:programBefore = Get-ProgramHash ([string]$config.app.program)
 }
 switch ($Action) {
@@ -661,8 +663,9 @@ switch ($Action) {
         'done'
     }
     'window-installer' {
-        $r = Invoke-Window $installer "/log `"$logPath`"" $ruleList $windowSeconds
-        if ($Rules -eq 'updateOpen') { $r.openedAfter = @(Get-AppAfter) }
+        $given = if ($byApp) { "$([string]$config.previous.updateCommand) " } else { '' }
+        $r = Invoke-Window $installer "$given/log `"$logPath`"" $ruleList $windowSeconds
+        if ($byApp -or $Rules -eq 'updateOpen') { $r.openedAfter = @(Get-AppAfter) }
         Save-Run $r; 'done'
     }
     'window-apps' {

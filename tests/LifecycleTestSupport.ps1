@@ -5,11 +5,12 @@
 
 # docs/audit/lifecycle.json for a stand-in app: two VMs, and a previous release when -Previous is given (-PreviousOpen: one the
 # person opens first, which leaves a folder in their profile). -Sharing: the app sets up sharing (the phase F test). -OpenBefore:
-# the jobs are also done with the app open (phases G, H, I); -OtherSession: with a second copy open in session 0 as well;
+# the jobs are also done with the app open (phases G to K); -OtherSession: with a second copy open in session 0 as well;
 # -CancelUpdate: an update by the window cancelled while it runs (phase J); -KeptByQuiet: previous.userPathsKeptByQuiet, a quiet
 # update leaves what the opened previous release put in the profile (needs -PreviousOpen); -UpdateOpen: the update by the window
 # with the app open ends on the finished page's Open button (window.updateOpen); -WindowsFile: the app keeps its window places in
 # AppData\Local\Test App\windows.json (app.windowsFile, in owns.userPaths), which a quiet removal may leave.
+# -UpdateByApp: the app updates itself since 0.8.0, and the previous release's own command starts an update (previous.updateCommand).
 # ConvertTo-InstallSharing turns the text of a -Sharing one into an app whose setup puts sharing on the PC (sharing.withInstall) and
 # whose main window says when it has started (sharing.started).
 function ConvertTo-InstallSharing([string]$Text) {
@@ -20,7 +21,7 @@ function ConvertTo-InstallSharing([string]$Text) {
     $c.sharing | Add-Member withInstall @('service=^TestShare$', 'firewall=^Test App sharing$')
     return (($c | ConvertTo-Json -Depth 6) + "`n")
 }
-function New-LifecycleTestConfigText([switch]$Previous, [switch]$PreviousOpen, [switch]$Sharing, [switch]$OpenBefore, [switch]$OtherSession, [switch]$CancelUpdate, [switch]$KeptByQuiet, [switch]$UpdateOpen, [switch]$WindowsFile, [string[]]$Vms = @('VM11', 'VM10')) {
+function New-LifecycleTestConfigText([switch]$Previous, [switch]$PreviousOpen, [switch]$Sharing, [switch]$OpenBefore, [switch]$OtherSession, [switch]$CancelUpdate, [switch]$KeptByQuiet, [switch]$UpdateOpen, [switch]$WindowsFile, [switch]$UpdateByApp, [string[]]$Vms = @('VM11', 'VM10')) {
     $c = [ordered]@{
         displayName = 'Test App'
         version = [ordered]@{ file = 'Directory.Build.props'; pattern = '<VersionPrefix>([^<]+)</VersionPrefix>' }
@@ -46,6 +47,7 @@ function New-LifecycleTestConfigText([switch]$Previous, [switch]$PreviousOpen, [
     if ($CancelUpdate) { $c.window.cancelUpdate = @('APrimary=^Update$', 'working:ASecondary=^Cancel$', 'APrimary|ASecondary=^Close$') }
     if ($UpdateOpen) { $c.window.updateOpen = @('APrimary=^Update$', 'APrimary=^Open$') }
     if ($Previous) { $c.previous =[ordered]@{ version = '0.8.0'; kind = 'msi'; url = 'https://example.invalid/TestApp-0.8.0.msi'; sha256 = ('AB' * 32); upgradeCode = '{99999999-8888-7777-6666-555555555555}'; session = 'sys' } }
+    if ($UpdateByApp) { $c.app.updatesItselfSince = '0.8.0'; $c.previous.updateCommand = '/startedbyapp' }
     if ($PreviousOpen) {
         if (-not $c.Contains('previous')) { throw '-PreviousOpen needs -Previous' }
         $c.previous.open = 'C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Test App.lnk'
@@ -118,8 +120,9 @@ function New-LifecycleTestTries {
 # 'otherlate' (the copy in session 0 did), 'otherunseen' (the copy in session 0 could not be held: Access is denied), 'noexits'
 # (not recorded), 'noop' (no Windows Installer line removes or replaces the program), 'pendingapp' (a file of the app is left to
 # delete at the next restart), 'pendingtemp' (only a setup engine's temporary file is), 'norenames' (the renames were not read);
-# with window.updateOpen, 'notopened' (the Open button started no copy), 'oldversion' (it started another version), 'oldprogram'
-# (it started the previous release's program). With app.windowsFile, on the step that saves it: 'notclosed' (the app's window was
+# with window.updateOpen or previous.updateCommand, 'notopened' (the Open button started no copy), 'oldversion' (it started another version), 'oldprogram'
+# (it started the previous release's program); with previous.updateCommand, 'nocommand' (the setup was started without it) and
+# 'buttonpressed' (a button moved the setup along) or 'nopressed' (the evidence says nothing of buttons). With app.windowsFile, on the step that saves it: 'notclosed' (the app's window was
 # not closed), 'notsaved' (closing it saved nothing), 'oldsave' (the file is older than the opening), 'otherfile' (another file was
 # saved), 'saveelsewhere' (it was saved outside C:\Users); on a removal: 'windowsleft' (the file and its folder are left in the
 # profile), 'nowindowsfile' (after a quiet removal its folder is left without it), 'besidefile' (another file is left beside it),
@@ -248,8 +251,11 @@ function New-LifecycleTestEvidence {
             if ($st.Action -ne 'state') {
                 $act = [ordered]@{ computer = $vm; step = $st.Id; action = $st.Action; exitCode = $(if ($how -eq 'exit') { 1603 } else { 0 }); timedOut = $false; seconds = 12.5 }
                 if ($st.Action -in @('window-installer', 'window-apps')) {
-                    $rules = @($config.window.$($st.Rules))
+                    $rules = @(if ($st.Rules -ne 'updateByApp') { $config.window.$($st.Rules) })
+                    $act.command = "`"C:\LC\TestAppSetup.exe`" $(if ($st.Rules -eq 'updateByApp' -and $how -ne 'nocommand') { "$($config.previous.updateCommand) " })/log `"C:\LC\out\$($st.Id).log`""
                     $act.pressed = @($rules | ForEach-Object { "$(($_ -split '=')[0]) '$((($_ -split '=', 2)[1]) -replace '[\^$]', '')'" })
+                    if ($how -eq 'buttonpressed') { $act.pressed = @("APrimary 'Update'") }
+                    if ($how -eq 'nopressed') { $act.Remove('pressed') }
                     if ($how -eq 'unpressed') { $act.pressed = @($act.pressed | Select-Object -First 1) }
                 }
                 if ($how -eq 'stuck') { $act.exitCode = $null; $act.timedOut = $true; $act.seconds = 180.3; $act.window = @("   1.2s PAGE 'Test App' text 'Another version is installed. / Close' buttons 'ASecondary:Close'", ' 180.3s still running after 180 s: ended') }
@@ -380,7 +386,7 @@ function New-LifecycleTestEvidence {
                     if ($how -eq 'pendingtemp') { $after += '\??\C:\Windows\SystemTemp\DEL3C4D.tmp' }
                     if ($how -ne 'norenames') { $act.pendingRenames = [ordered]@{ before = @('\??\C:\Windows\SystemTemp\DEL1A2B.tmp'); after = $after } }
                     $act.programBefore = 'AA' * 32
-                    if ($st.Rules -eq 'updateOpen' -and $how -ne 'notopened') {
+                    if ($st.Rules -in @('updateOpen', 'updateByApp') -and $how -ne 'notopened') {
                         $act.openedAfter = @([ordered]@{ process = 'TestApp(7777)'; path = [string]$config.app.program; fileVersion = $(if ($how -eq 'oldversion') { '0.8.0.0' } else { "$($committed.Version).0" }); sha256 = $(if ($how -eq 'oldprogram') { 'AA' * 32 } else { 'CC' * 32 }); startClock = '00:12:10.000' })
                     }
                     if ($how -ne 'nolog') { [IO.File]::WriteAllText((Join-Path $vd "$($st.Id)_000_TestApp.msi.log"), (($msiLog -join "`r`n") + "`r`n"), [Text.Encoding]::Unicode) }
@@ -395,12 +401,12 @@ function New-LifecycleTestEvidence {
 }
 
 # A stand-in app repository with the gate's and the lifecycle config committed. Returns the commit.
-function New-LifecycleTestRepo([string]$Path, [string]$Version = '0.9.0', [switch]$Previous, [switch]$PreviousOpen, [switch]$Sharing, [switch]$OpenBefore, [switch]$OtherSession, [switch]$CancelUpdate, [switch]$KeptByQuiet, [switch]$UpdateOpen, [switch]$WindowsFile) {
+function New-LifecycleTestRepo([string]$Path, [string]$Version = '0.9.0', [switch]$Previous, [switch]$PreviousOpen, [switch]$Sharing, [switch]$OpenBefore, [switch]$OtherSession, [switch]$CancelUpdate, [switch]$KeptByQuiet, [switch]$UpdateOpen, [switch]$WindowsFile, [switch]$UpdateByApp) {
     New-Item -ItemType Directory -Force -Path (Join-Path $Path 'docs\audit') | Out-Null
     & git -C $Path init -q -b main 2>$null
     foreach ($kv in @(@('user.name', 'Test'), @('user.email', 'lifecycle-test'), @('commit.gpgsign', 'false'), @('core.hooksPath', '.git/no-hooks'), @('core.autocrlf', 'false'))) { & git -C $Path config $kv[0] $kv[1] }
     [IO.File]::WriteAllText((Join-Path $Path 'Directory.Build.props'), "<Project>`n  <PropertyGroup>`n    <VersionPrefix>$Version</VersionPrefix>`n  </PropertyGroup>`n</Project>`n")
-    [IO.File]::WriteAllText((Join-Path $Path 'docs\audit\lifecycle.json'), (New-LifecycleTestConfigText -Previous:($Previous -or $PreviousOpen) -PreviousOpen:$PreviousOpen -Sharing:$Sharing -OpenBefore:$OpenBefore -OtherSession:$OtherSession -CancelUpdate:$CancelUpdate -KeptByQuiet:$KeptByQuiet -UpdateOpen:$UpdateOpen -WindowsFile:$WindowsFile))
+    [IO.File]::WriteAllText((Join-Path $Path 'docs\audit\lifecycle.json'), (New-LifecycleTestConfigText -Previous:($Previous -or $PreviousOpen) -PreviousOpen:$PreviousOpen -Sharing:$Sharing -OpenBefore:$OpenBefore -OtherSession:$OtherSession -CancelUpdate:$CancelUpdate -KeptByQuiet:$KeptByQuiet -UpdateOpen:$UpdateOpen -WindowsFile:$WindowsFile -UpdateByApp:$UpdateByApp))
     [IO.File]::WriteAllText((Join-Path $Path 'docs\audit\release-gate.json'), '{ "versionFiles": ["Directory.Build.props"], "versionLine": "<Version(Prefix|Suffix)?>", "installer": true }')
     [IO.File]::WriteAllText((Join-Path $Path '.gitignore'), "/docs/audit/reports/`n/*.exe`n")
     & git -C $Path add -A 2>$null
