@@ -1244,6 +1244,42 @@ namespace T {
     $r = Invoke-Pd @('-Path', $pdName, '-GenericOnly')
     Assert ($r.Code -eq 0) "-GenericOnly leaves the private list out: $($r.Out)"
 
+    # address ranges no subscriber can hold (sgc-labs/sgc-shared#252): the first and last address of each passes, and the two addresses one step
+    # outside each still stop the check, every one of them. The outside ones are put together here, so this file holds no such address itself.
+    Write-Host 'The personal-data check: address ranges no subscriber can hold'
+    function Get-Ip([int[]]$Parts) { $Parts -join '.' }
+    $reserved = @(
+        @{ Name = '192.0.0.0/24, IETF protocol assignments';    First = @(192, 0, 0, 0);     Last = @(192, 0, 0, 255);      Below = @(191, 255, 255, 255); Above = @(192, 0, 1, 0) },
+        @{ Name = '192.0.2.0/24, documentation';                First = @(192, 0, 2, 0);     Last = @(192, 0, 2, 255);      Below = @(192, 0, 1, 255);     Above = @(192, 0, 3, 0) },
+        @{ Name = '192.31.196.0/24, AS112-v4';                  First = @(192, 31, 196, 0);  Last = @(192, 31, 196, 255);   Below = @(192, 31, 195, 255);  Above = @(192, 31, 197, 0) },
+        @{ Name = '192.52.193.0/24, AMT';                       First = @(192, 52, 193, 0);  Last = @(192, 52, 193, 255);   Below = @(192, 52, 192, 255);  Above = @(192, 52, 194, 0) },
+        @{ Name = '192.175.48.0/24, direct delegation AS112';   First = @(192, 175, 48, 0);  Last = @(192, 175, 48, 255);   Below = @(192, 175, 47, 255);  Above = @(192, 175, 49, 0) },
+        @{ Name = '198.18.0.0/15, benchmarking';                First = @(198, 18, 0, 0);    Last = @(198, 19, 255, 255);   Below = @(198, 17, 255, 255);  Above = @(198, 20, 0, 0) },
+        @{ Name = '198.51.100.0/24, documentation';             First = @(198, 51, 100, 0);  Last = @(198, 51, 100, 255);   Below = @(198, 51, 99, 255);   Above = @(198, 51, 101, 0) },
+        @{ Name = '203.0.113.0/24, documentation';              First = @(203, 0, 113, 0);   Last = @(203, 0, 113, 255);    Below = @(203, 0, 112, 255);   Above = @(203, 0, 114, 0) }
+    )
+    $pdRange = Join-Path $tmp 'pd-range.txt'
+    foreach ($q in $reserved) {
+        [IO.File]::WriteAllText($pdRange, "first $(Get-Ip $q.First)`nlast $(Get-Ip $q.Last)`n")
+        $r = Invoke-Pd @('-Path', $pdRange, '-GenericOnly')
+        Assert ($r.Code -eq 0 -and $r.Out -match '1 file\(s\) clean') "$($q.Name): both ends of the range pass: $($r.Out)"
+        [IO.File]::WriteAllText($pdRange, "below $(Get-Ip $q.Below)`nabove $(Get-Ip $q.Above)`n")
+        $r = Invoke-Pd @('-Path', $pdRange, '-GenericOnly')
+        Assert ($r.Code -eq 1 -and $r.Out -match 'pd-range\.txt:1: public IPv4' -and $r.Out -match 'pd-range\.txt:2: public IPv4') "$($q.Name): the address below it and the one above it are both still refused: $($r.Out)"
+    }
+    # a longer number that begins like a range: 198.180 is not in 198.18.0.0/15, nor 192.0.20 in 192.0.2.0/24
+    [IO.File]::WriteAllText($pdRange, "$(Get-Ip @(198, 180, 0, 1))`n$(Get-Ip @(192, 0, 20, 1))`n")
+    $r = Invoke-Pd @('-Path', $pdRange, '-GenericOnly')
+    Assert ($r.Code -eq 1 -and $r.Out -match 'pd-range\.txt:1: public IPv4' -and $r.Out -match 'pd-range\.txt:2: public IPv4') "a longer number that begins like an allowed range is still refused: $($r.Out)"
+    # the old 6to4 relay range: its entry in the registry has ended, so it is not in the list
+    [IO.File]::WriteAllText($pdRange, "old relay $(Get-Ip @(192, 88, 99, 1))`n")
+    $r = Invoke-Pd @('-Path', $pdRange, '-GenericOnly')
+    Assert ($r.Code -eq 1 -and $r.Out -match 'pd-range\.txt:1: public IPv4') "an address in the old 6to4 relay range is still refused: $($r.Out)"
+    # the check has no IPv6 rule; the documentation (RFC 3849, RFC 9637) and AS112 prefixes must stay usable if it ever gets one
+    [IO.File]::WriteAllText($pdRange, "2001:db8::1`n3fff::1`n2620:4f:8000::1`n2001:4:112::1`n")
+    $r = Invoke-Pd @('-Path', $pdRange, '-GenericOnly')
+    Assert ($r.Code -eq 0) "IPv6 documentation and AS112 addresses pass: $($r.Out)"
+
     # every tracked file (sgc-labs/sgc-shared#153): git quotes and escapes a name with letters outside ASCII in its plain list, so Test-Path never found
     # such a file and it was left out of the check without a word. -Tracked reads the list NUL-separated, checks the whole repository from any of its
     # folders, leaves a submodule pin to its own repository, and stops when a tracked file is not in the working folder.

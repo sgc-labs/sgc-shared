@@ -12,9 +12,9 @@
 #
 # Checks: the maintainer's private identifiers, one regex per line, from
 # private-patterns.txt in the app's settings folder (kept outside the project on purpose); any e-mail
-# address; any C:\Users\<name> path; any public IPv4 address. Allowed: RFC 5737 documentation
-# addresses, 0.x.x.x (never a real address; tor's version numbers look like one), loopback, private,
-# link-local, carrier-grade NAT (100.64/10) and multicast or reserved (224 and up), none of which is anyone's
+# address; any C:\Users\<name> path; any public IPv4 address (there is no rule for IPv6). Allowed:
+# the ranges no subscriber can hold (listed with their sources at $reservedIp), 0.x.x.x (never a real
+# address; tor's version numbers look like one), loopback, private, link-local, carrier-grade NAT (100.64/10) and multicast or reserved (224 and up), none of which is anyone's
 # internet address, and the well-known public resolvers (Cloudflare, Google, Quad9) the app offers and the tests use.
 # Exit code 1 (and the commit is stopped) on any hit.
 
@@ -63,7 +63,20 @@ $generic = @(
     @{ Name = 'user profile path'; Re = '(?i)C:\\Users\\(?!<you>|Public\b)[^\\\s"''<>]+' },
     @{ Name = 'public IPv4';       Re = '\b(?:\d{1,3}\.){3}\d{1,3}\b' }
 )
-$allowedIp = '^(192\.0\.2\.|198\.51\.100\.|203\.0\.113\.|0\.|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|(22[4-9]|2[3-5]\d)\.|1\.1\.1\.1$|8\.8\.8\.8$|8\.8\.4\.4$|9\.9\.9\.9$)'
+# Ranges assigned to a protocol or a purpose, never to a subscriber: IANA's IPv4 special-purpose address registry
+# (https://www.iana.org/assignments/iana-ipv4-special-registry), read on 22 Dec 2026, and the RFC it names for each.
+# 192.88.99/24 (the old 6to4 relay anycast) is left out: its entry there has ended.
+$reservedIp = @(
+    '192\.0\.0\.',        # 192.0.0.0/24     IETF protocol assignments (RFC 6890)
+    '192\.0\.2\.',        # 192.0.2.0/24     documentation, TEST-NET-1 (RFC 5737)
+    '192\.31\.196\.',     # 192.31.196.0/24  AS112-v4 (RFC 7535)
+    '192\.52\.193\.',     # 192.52.193.0/24  automatic multicast tunnelling, AMT (RFC 7450)
+    '192\.175\.48\.',     # 192.175.48.0/24  direct delegation AS112 (RFC 7534)
+    '198\.1[89]\.',       # 198.18.0.0/15    benchmarking (RFC 2544)
+    '198\.51\.100\.',     # 198.51.100.0/24  documentation, TEST-NET-2 (RFC 5737)
+    '203\.0\.113\.'       # 203.0.113.0/24   documentation, TEST-NET-3 (RFC 5737)
+) -join '|'
+$allowedIp = "^($reservedIp|" + '0\.|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|(22[4-9]|2[3-5]\d)\.|1\.1\.1\.1$|8\.8\.8\.8$|8\.8\.4\.4$|9\.9\.9\.9$)'
 
 # not one of the allowed ones, nor a version number (a part over 255)
 function Test-PublicIp([string]$Ip) { $Ip -notmatch $allowedIp -and -not @($Ip.Split('.') | Where-Object { [int]$_ -gt 255 }).Count }
