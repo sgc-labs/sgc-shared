@@ -18,8 +18,7 @@ public sealed partial class ShapeAndColourRuleTests
     /// <remarks>A glyph's own geometry (an <c>EllipseGeometry</c> or <c>RectangleGeometry</c> in a path) is a drawing, not a corner, and is not counted.</remarks>
     private static readonly double[] TokenRadii = [6, 8, 12];
 
-    private static IEnumerable<string> Files(string pattern) => Directory.EnumerateFiles(Path.Combine(Repo.Library, "src"), pattern, SearchOption.AllDirectories)
-        .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal) && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal));
+    private static IEnumerable<string> Files(string ending) => Repo.SourceFiles(Path.Combine(Repo.Library, "src"), ending);
 
     private static string Name(string file) => Path.GetRelativePath(Repo.Library, file).Replace('\\', '/');
 
@@ -27,7 +26,7 @@ public sealed partial class ShapeAndColourRuleTests
     public void EveryCornerIsOneOfTheRadiusTokens()
     {
         List<string> off = [];
-        foreach (string file in Files("*.xaml"))
+        foreach (string file in Files(".xaml"))
         {
             foreach (XElement e in XDocument.Load(file).Descendants())
             {
@@ -53,7 +52,7 @@ public sealed partial class ShapeAndColourRuleTests
     public void EveryGlyphIsDrawnWithNoIconFont()
     {
         List<string> off = [];
-        foreach (string file in Files("*.xaml").Concat(Files("*.cs")))
+        foreach (string file in Files(".xaml").Concat(Files(".cs")))
         {
             string text = File.ReadAllText(file);
             if (text.Contains("Font.Icon", StringComparison.Ordinal) || text.Contains("Segoe Fluent Icons", StringComparison.Ordinal) || text.Contains("Segoe MDL2", StringComparison.Ordinal))

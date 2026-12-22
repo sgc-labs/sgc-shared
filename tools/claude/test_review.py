@@ -733,6 +733,18 @@ with tempfile.TemporaryDirectory() as tmp:
           f"REFUSED app#7 holds text of beside/.env (not in git), {says}")
     check("issues stop when one of the repositories cannot be read",
           batch_issues(bare, "Plain words.", "--repo", nowhere).startswith("REFUSED git "), True)
+    needs = "REFUSED The issues job needs --issues-json and --repo for each repository the issues belong to. Nothing was sent."
+    os.chdir(bare)
+    check("issues without a repository named are refused", outcome(bulk.main, "submit", "issues", "--issues-json", tmp / "issues.json"), needs)
+    os.chdir(HERE)
+    check("the issues job without its file is refused", batch(bare, "issues"), needs)
+    # the launcher stops at a folder that is not there: nothing is fetched, and bulk.py is never started
+    made = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(HERE / "Invoke-ClaudeBulk.ps1"),
+                           "-Job", "issues", "-Repo", str(tmp / "not-there"), "-DryRun"], capture_output=True, text=True)
+    said = "".join((made.stdout + made.stderr).split())  # Windows PowerShell wraps its errors anywhere
+    check("the launcher stops at a mistyped -Repo", (made.returncode, "PathNotFound" in said, "Nothingwassent" in said, "ghcouldnot" in said,
+           "ClaudeAPIkey" in said),
+          (1, True, False, False, False))
     check("a page job takes one repository", batch(bare, "readmes", "--repo", beside),
           "REFUSED The readmes job reads one repository: give --repo once.")
     write(bare, {".env": "SERVICE_PASSWORD=8350274619\n"})

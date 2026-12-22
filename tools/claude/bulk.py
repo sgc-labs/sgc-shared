@@ -276,6 +276,8 @@ def submit(a) -> int:
     requests: list[Request] = []
     meta: dict = {"job": a.job, "model": a.model, "items": {}}
 
+    if a.job == "issues" and not (a.repo and a.issues_json):  # never the current folder by default: it is one repository of several
+        raise SystemExit("The issues job needs --issues-json and --repo for each repository the issues belong to. Nothing was sent.")
     repos = [pathlib.Path(git(pathlib.Path(r), "rev-parse", "--show-toplevel").strip()) for r in a.repo or ["."]]
 
     if a.job in ("wording", "readmes"):

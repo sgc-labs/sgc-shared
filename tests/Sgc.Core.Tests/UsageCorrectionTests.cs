@@ -68,8 +68,9 @@ public sealed class UsageCorrectionTests : IDisposable
     [InlineData(1234.5, "1,234.5 GB")]
     [InlineData(0.75, "0.75 GB")]
     [InlineData(0, "0 GB")]
-    [InlineData(123.456, "123.45 GB")]   // two decimals, cut
-    public void TheProvidersFigureShowsAsItWasTyped(double typed, string shown)
+    [InlineData(123.456, "123.45 GB")]     // two decimals from 1 GB up, cut
+    [InlineData(0.12345, "0.1234 GB")]     // more below 1 GB, cut too
+    public void TheProvidersFigureShowsAsItWasTypedCutToWhatFits(double typed, string shown)
     {
         UsageCorrection c = UsageCorrection.Create(Days(), typed, 1, true, new DateTime(2026, 11, 5, 14, 20, 0));
         Assert.Equal("Corrected to your provider's " + shown + " on 5 Nov 14:20, plus 0 KB counted since", c.Text(c.ProviderBytes));

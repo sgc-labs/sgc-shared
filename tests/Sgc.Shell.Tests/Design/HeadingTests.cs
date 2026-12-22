@@ -55,7 +55,7 @@ public sealed class HeadingTests
     {
         // AutomationProperties.HeadingLevel does not exist on .NET Framework 4.8, so a shared file that set it would stop the setup window building
         string[] direct = [.. SharedProjects
-            .SelectMany(p => Directory.EnumerateFiles(Repo.Src(p), "*.xaml", SearchOption.AllDirectories))
+            .SelectMany(p => Repo.SourceFiles(Repo.Src(p), ".xaml"))
             .Where(f => File.ReadAllText(f).Contains("AutomationProperties.HeadingLevel", StringComparison.Ordinal))
             .Select(Path.GetFileName)!];
         Assert.Empty(direct);

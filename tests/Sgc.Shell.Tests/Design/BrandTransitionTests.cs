@@ -78,8 +78,7 @@ public sealed partial class BrandTransitionTests
         // every value comes from BrandMotion (section 9.1): a style or a control that timed its own motion, or looped, would be found here
         string[] motion = ["BrandMotion.cs", "BrandTransitions.cs"];
         List<string> found = [];
-        foreach (string file in Directory.EnumerateFiles(Repo.Src("Sgc.Shell"), "*.*", SearchOption.AllDirectories)
-            .Where(f => (f.EndsWith(".cs", StringComparison.Ordinal) || f.EndsWith(".xaml", StringComparison.Ordinal)) && !f.Contains(System.IO.Path.DirectorySeparatorChar + "obj" + System.IO.Path.DirectorySeparatorChar, StringComparison.Ordinal)))
+        foreach (string file in Repo.SourceFiles(Repo.Src("Sgc.Shell"), ".cs", ".xaml"))
         {
             if (motion.Contains(System.IO.Path.GetFileName(file))) { continue; }
             string[] lines = File.ReadAllLines(file);

@@ -34,11 +34,9 @@ public sealed partial class GridAndScaleTests
     /// <summary>Text drawn at a size of its own, and why (none: the glyphs are drawn paths, DESIGN_SYSTEM section 7).</summary>
     private static readonly Dictionary<string, string> GlyphSizes = new(StringComparer.Ordinal);
 
-    private static IEnumerable<string> Xaml() => Directory.EnumerateFiles(Repo.Src("Sgc.Shell"), "*.xaml", SearchOption.AllDirectories)
-        .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal) && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal));
+    private static IEnumerable<string> Xaml() => Repo.SourceFiles(Repo.Src("Sgc.Shell"), ".xaml");
 
-    private static IEnumerable<string> Code() => Directory.EnumerateFiles(Repo.Src("Sgc.Shell"), "*.cs", SearchOption.AllDirectories)
-        .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal) && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal));
+    private static IEnumerable<string> Code() => Repo.SourceFiles(Repo.Src("Sgc.Shell"), ".cs");
 
     private static readonly XNamespace X = "http://schemas.microsoft.com/winfx/2006/xaml";
 

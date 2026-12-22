@@ -43,7 +43,7 @@ if ($Job -eq 'issues') {
     # Every repository's key-like files are held against the issues: all four must be on this PC.
     $names = 'Chappaai', 'PuddleJumper', 'MALP', 'sgc-shared'
     $top = (git -C $Repo rev-parse --show-toplevel 2>$null)
-    $places = @((Resolve-Path -LiteralPath $Repo).ProviderPath)
+    $places = @((Resolve-Path -LiteralPath $Repo -ErrorAction Stop).ProviderPath)
     if ($top) { $places += Split-Path -Parent $top }
     $family = $places | Where-Object { $p = $_; -not ($names | Where-Object { -not (Test-Path -LiteralPath (Join-Path $p $_)) }) } |
         Select-Object -First 1

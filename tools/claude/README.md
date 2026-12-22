@@ -74,7 +74,7 @@ The jobs:
 - `readmes` reads each README and doc as a stranger would.
 - `issues` (your GitHub sign-in needs access to all four repositories) reads every open issue in them and proposes a tidy-up.
 
-A batch follows the same rules as a review: key-like files are left out, and the whole batch is refused when a text in it looks like a key or a token, is a copy of a key-like file in `-Repo`, or holds one of its values that `origin` does not already show. The `issues` job uses the key-like files of all four repositories, so their folders must be in or beside `-Repo`.
+A batch follows the same rules as a review: key-like files are left out, and the whole batch is refused when a text in it looks like a key or a token, is a copy of a key-like file in `-Repo`, or holds one of its values that it does not find in an ordinary file already on `origin`. The `issues` job uses the key-like files of all four repositories, so their folders must be in or beside `-Repo`.
 
 `-DryRun` counts the requests without sending any, but it still needs the saved key. A batch costs half the normal price.
 
