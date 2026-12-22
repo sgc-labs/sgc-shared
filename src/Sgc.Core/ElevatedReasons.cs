@@ -128,8 +128,8 @@ public static class ElevatedReasons
             "Nothing was changed. Install {app} again."),
         (ElevatedWhy.Busy, "busy", "Another change to {app} is being made right now, so nothing was changed. Wait for it to finish, then try\u00A0again.",
             "Nothing was changed. Wait for the other change, then try\u00A0again."),
-        (ElevatedWhy.SettingsNotUsable, "settings-not-usable", "{app}'s saved settings could not be read, so nothing was changed. Remove sharing, then start sharing again.",
-            "Nothing was changed. Remove sharing, then start sharing again."),
+        (ElevatedWhy.SettingsNotUsable, "settings-not-usable", "{app}'s saved settings could not be read, so nothing was changed. Stop sharing, then start it again.",
+            "Nothing was changed. Stop sharing, then start it again."),
         (ElevatedWhy.CouldNotCheckPc, "could-not-check-pc", "Some programs on this PC could not be checked for Tor or other sharing, so nothing was changed. Restart the PC; if it happens again, save a log file from About.",
             "Nothing was changed. Restart the PC, then try\u00A0again."),
         // What happened, and no "Press Start sharing again": an app that asks again says so itself, and one that does not says what to do in its own words
