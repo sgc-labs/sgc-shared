@@ -20,7 +20,8 @@ installer must install comes from the version file committed at that commit. In 
      set up sharing with the app's own buttons, only once a firewall rule is seen to block the sharing program from the
      internet; let it out through WARP and see the app say it is sharing (sharing.prove), checking WARP and the block all the
      while, then turn it off and take the internet away again; remove from Windows' Apps list: nothing sharing put on the PC may
-     stay, and the support log the app's helper wrote (sharing.supportLog), there after setting up, must be gone
+     stay, and the support log the app's helper wrote (sharing.supportLog), there after setting up, must be gone. When the setup
+     itself puts sharing there (sharing.withInstall), the network comes first and the install runs with the internet there
                                                                                                   (when lifecycle.json has sharing)
   G  install quietly; open the app, repair with the window; open it, repair quietly; open it, remove from Windows' Apps list
                                                                                                (when lifecycle.json has app.openBefore)

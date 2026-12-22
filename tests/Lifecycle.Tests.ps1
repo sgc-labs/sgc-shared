@@ -974,6 +974,76 @@ try {
             (& $judge { param($t) $t['warpOn-ruled-tcp'].seen = '' }) | Should Be 1
             (& $judge { param($t) $t['warpOn-ruled-udp'].seen = 'no-warp' }) | Should Be 1
         }
+        Context 'the setup puts sharing on the PC, and the main window says when it has started' {
+            $own = Join-Path $base 'sharing-install'
+            [void](New-LifecycleTestRepo $own -Sharing -Previous -OtherSession)
+            $ownFile = Join-Path $own 'docs\audit\lifecycle.json'
+            [IO.File]::WriteAllText($ownFile, (ConvertTo-InstallSharing (Get-Content -LiteralPath $ownFile -Raw)))
+            & git -C $own commit -q -a -m 'feat: the setup puts sharing on the PC' 2>$null
+            $ownCommit = @(& git -C $own rev-parse HEAD)[0].Trim()
+            $ownSetup = New-TestInstaller $own 'TestAppSetup.exe' 'the tested installer'
+            $ids = @(Get-LifecyclePlan (Get-Content -LiteralPath $ownFile -Raw | ConvertFrom-Json))
+            $runOwn = { param($break) Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $own) -Root $own -Commit $ownCommit -InstallerPath $ownSetup -Break $break) }
+            $startId = @($ids | Where-Object { $_.Action -eq 'set-up-sharing' })[0].Id
+            It 'passes when every install, repair and update left it there and pressing Start started it' {
+                $rec = & $runOwn @{}
+                "$($rec.verdict) $($rec.install) $($rec.uninstall)" | Should Be 'PASS pass pass'
+            }
+            It 'takes the sharing program the setup leaves running for no open copy of the app, and for something left behind after a removal' {
+                @($ids | Where-Object { $_.Open -and $_.Expect -in @('installed', 'upgraded') }).Count | Should BeGreaterThan 2   # judged with it running, in the test above
+                $gone = @($ids | Where-Object { $_.Expect -eq 'clean' })[0].Id
+                (Get-Step (& $runOwn @{ $gone = 'shareleft' }) 'VM11' $gone).why | Should Be 'left behind: sharingProcess share(77)'
+            }
+            It 'proves the network before the install, while the sharing program''s path is free' {
+                (@($ids | Where-Object { $_.Phase -eq 'F' } | ForEach-Object { $_.Action }) -join ' ') | Should Be 'prove-network quiet-install set-up-sharing prove-sharing window-apps'
+            }
+            It 'fails any install, repair or update that left out the service or the rule' {
+                foreach ($st in @($ids | Where-Object { $_.Expect -in @('installed', 'upgraded') })) {
+                    (Get-Step (& $runOwn @{ $st.Id = 'noservice' }) 'VM11' $st.Id).why | Should Be 'after it there was no service ^TestShare$'
+                    (Get-Step (& $runOwn @{ $st.Id = 'norule' }) 'VM11' $st.Id).why | Should Be 'after it there was no firewall ^Test App sharing$'
+                }
+            }
+            It 'fails when sharing ran before Start was pressed, or did not start, by the window or by Windows' {
+                foreach ($case in @(
+                        @('alreadysharing', 'before sharing was started the app''s window said ''Helping 2 people'''),
+                        @('notstarted', 'sharing did not start within 9.5 s: the app''s window said ''Ready to start. Press Start.'''),
+                        @('ranbefore', 'the service TestShare was already running before sharing was started'),
+                        @('notrunning', 'the app said that sharing started, but the service TestShare was not running: ''Paused'''),
+                        @('nosuchservice', 'the app said that sharing started, but the service TestShare was not running: '''''),
+                        @('timedout', 'sharing did not start within 9.5 s: the app''s window said ''Starting up. Wait.'''),
+                        @('noservices', 'whether the service TestShare ran before and after the press was not recorded'),
+                        @('otherwords', 'sharing did not start within 9.5 s: the app''s window said ''Sharing did not start.'''),
+                        @('nowords', 'before sharing was started the app''s window said '''''))) {
+                    $rec = & $runOwn @{ $startId = $case[0] }
+                    "$($rec.verdict) $((Get-Step $rec 'VM11' $startId).why)" | Should Be "FAIL $($case[1])"
+                }
+            }
+            It 'fails when the words that say it started matched before the press' {
+                $wide = Join-Path $base 'sharing-wide'
+                [void](New-LifecycleTestRepo $wide -Sharing)
+                $f = Join-Path $wide 'docs\audit\lifecycle.json'
+                [IO.File]::WriteAllText($f, (ConvertTo-InstallSharing (Get-Content -LiteralPath $f -Raw)).Replace('^(Starting up|Helping )', 'start'))
+                & git -C $wide commit -q -a -m 'feat: words too wide' 2>$null
+                $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $wide) -Root $wide -Commit (@(& git -C $wide rev-parse HEAD)[0].Trim()) -InstallerPath (New-TestInstaller $wide 'TestAppSetup.exe' 'the tested installer'))
+                (@($rec.steps | Where-Object { $_.vm -eq 'VM11' -and $_.step -match 'set-up-sharing' })[0].why) | Should Be 'sharing.started.said already matched before the press: ''Ready to start. Press Start.'''
+            }
+            It 'refuses a config that mixes the two ways, leaves out what it is judged on or lists nothing' {
+                $good = Get-Content -LiteralPath $ownFile -Raw
+                foreach ($case in @(
+                        @({ param($s) $s | Add-Member endTitle ': Done$' }, 'has both started and endTitle$'),
+                        @({ param($s) $s.started.PSObject.Properties.Remove('before') }, 'sharing\.started in .* has no before$'),
+                        @({ param($s) $s.started.said = '' }, 'sharing\.started in .* has no said$'),
+                        @({ param($s) $s | Add-Member withInstal @('service=^TestShare$') }, 'has a part no one reads: withInstal$'),
+                        @({ param($s) $s.withInstall = @() }, 'sharing\.withInstall in .* is not a list of <kind>=<regex>$'),
+                        @({ param($s) $s.withInstall = @('service=^TestShare$', 'TestShare') }, 'sharing\.withInstall in .* is not a list of <kind>=<regex>$'))) {
+                    $c = $good | ConvertFrom-Json
+                    & $case[0] $c.sharing
+                    [IO.File]::WriteAllText($ownFile, ($c | ConvertTo-Json -Depth 6))
+                    & git -C $own commit -q -a -m "fix: $([guid]::NewGuid())" 2>$null
+                    (Get-LifecycleCommittedConfig $own (@(& git -C $own rev-parse HEAD)[0].Trim())) | Should Match $case[1]
+                }
+            }
+        }
         It 'refuses a sharing config that does not say how sharing is proved' {
             $bad = Join-Path $base 'sharing-prove'
             [void](New-LifecycleTestRepo $bad -Sharing)
@@ -1213,6 +1283,32 @@ try {
             (& $sb) | Should Be '87654321CBA90FED21436587A9CBED0F'
         }
         $guestFn = { param($name) $ast.Find({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $name }, $true).Extent.Text }
+        It 'tells the sharing program the setup leaves running from a copy of the app, by its own path' {
+            $every = @(
+                [pscustomobject]@{ Name = 'TestApp'; Id = 1; Path = 'C:\Program Files\Test App\TestApp.exe' }
+                [pscustomobject]@{ Name = 'share'; Id = 2; Path = 'C:\ProgramData\Test App\share.exe' }
+                [pscustomobject]@{ Name = 'share'; Id = 3; Path = '' }
+                [pscustomobject]@{ Name = 'share'; Id = 4; Path = 'C:\Elsewhere\Test App\share.exe' }
+                [pscustomobject]@{ Name = 'other'; Id = 5; Path = 'C:\Windows\other.exe' })
+            $look = {
+                param($Text, $config, $every)
+                function Get-Process { $every }
+                $processPattern = 'Test App|share'; $Run = 'C:\LifecycleRun'
+                . ([scriptblock]::Create($Text))
+                $ids = { ((@($args) | ForEach-Object { $_.Id }) -join ',') }
+                "$(& $ids @(Get-AppProcesses)) $(& $ids @(Get-AppProcesses -Sharing)) $(& $ids @(Get-AppProcesses -All))"
+            }
+            $text = & $guestFn 'Get-AppProcesses'
+            $with = (ConvertTo-InstallSharing (New-LifecycleTestConfigText -Sharing)) | ConvertFrom-Json
+            & $look $text $with $every | Should Be '1,4 2,3 1,2,3,4'
+            $without = (New-LifecycleTestConfigText -Sharing) | ConvertFrom-Json
+            & $look $text $without $every | Should Be '1,2,3,4  1,2,3,4'
+        }
+        It 'takes sharing as started only once every service runs' {
+            . ([scriptblock]::Create((& $guestFn 'Test-AllRunning')))
+            foreach ($c in @(@(@('A=Running'), $true), @(@('A=Paused'), $false), @(@('A='), $false), @(@('A=Running', 'B=Running'), $true),
+                    @(@('A=Running', 'B=Paused'), $false), @(@(), $false))) { Test-AllRunning $c[0] | Should Be $c[1] }
+        }
         # stand-ins for the firewall cmdlets: each rule carries its filters, an application filter per rule. $script:policy is what Group
         # Policy does, seen only in the active store: turns a profile off (profileOff), keeps local rules from applying (noLocal), adds a
         # rule that overrides block rules (override). $script:skipIf names, by profile, the interfaces a profile leaves out.

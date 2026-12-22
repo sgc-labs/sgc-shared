@@ -32,10 +32,27 @@ function Get-LifecycleCommittedConfig([string]$Root, [string]$Commit) {
         if (-not ($config.PSObject.Properties.Name -contains $k)) { return "docs/audit/lifecycle.json at $Commit has no $k" }
     }
     if ($config.PSObject.Properties.Name -contains 'sharing' -and $null -ne $config.sharing) {
+        # a misspelt part would be judged on nothing, without a word
+        $known = @('block', 'processPattern', 'rules', 'endTitle', 'doneTitle', 'close', 'started', 'withInstall', 'expect', 'services', 'prove', 'supportLog')
+        $odd = @($config.sharing.PSObject.Properties.Name | Where-Object { $known -cnotcontains $_ })
+        if ($odd.Count) { return "sharing in docs/audit/lifecycle.json at $Commit has a part no one reads: $($odd -join ', ')" }
         # the sharing phase is judged on all of these: a part left out would let it pass on less than it says
-        foreach ($k in @('block', 'processPattern', 'rules', 'endTitle', 'doneTitle', 'expect', 'supportLog', 'services', 'prove')) {
+        # (setting up ends on a window of its own, endTitle and doneTitle, or on the words of the app's main window, started)
+        $byWords = $config.sharing.PSObject.Properties.Name -contains 'started'
+        foreach ($k in @('block', 'processPattern', 'rules') + $(if ($byWords) { 'started' } else { 'endTitle', 'doneTitle' }) + @('expect', 'supportLog', 'services', 'prove')) {
             $v = $config.sharing.PSObject.Properties[$k]
             if ($null -eq $v -or $null -eq $v.Value -or -not @(@($v.Value) | Where-Object { [string]$_ -ne '' }).Count) { return "sharing in docs/audit/lifecycle.json at $Commit has no $k" }
+        }
+        if ($byWords) {
+            foreach ($k in @('endTitle', 'doneTitle', 'close')) { if ($config.sharing.PSObject.Properties.Name -contains $k) { return "sharing in docs/audit/lifecycle.json at $Commit has both started and $k" } }
+            foreach ($k in @('status', 'before', 'said')) {
+                if (-not (Test-HasValue $config.sharing.started $k) -or $config.sharing.started.$k -isnot [string] -or $config.sharing.started.$k -eq '') { return "sharing.started in docs/audit/lifecycle.json at $Commit has no $k" }
+            }
+        }
+        if ($config.sharing.PSObject.Properties.Name -contains 'withInstall') {
+            # an empty or misspelt list would let every install pass without what it must leave
+            $list = @(@($config.sharing.withInstall) | Where-Object { $null -ne $_ })
+            if (-not $list.Count -or @($list | Where-Object { [string]$_ -notmatch '^[A-Za-z]+=.' }).Count) { return "sharing.withInstall in docs/audit/lifecycle.json at $Commit is not a list of <kind>=<regex>" }
         }
         # the proof that sharing really works: what of the app's window says so, and how long it may take
         foreach ($k in @('status', 'ready', 'seconds')) {
@@ -189,10 +206,14 @@ function Get-LifecyclePlan($Config) {
         # what sharing put on the PC may stay. It is set up only with the sharing program blocked from
         # the internet. Then, only after the VM's network is proven to let that program out through Cloudflare WARP and no other way,
         # it is let out and the app must show that it is sharing.
+        # The network proof puts its own program at the sharing program's path, so it runs while that path is free: before the
+        # install when the setup itself puts sharing there (sharing.withInstall), after it otherwise.
+        $early = Test-HasValue $Config.sharing 'withInstall'
+        if ($early) { & $add 'F' 'prove-network' 'uninstall' 'prove-network' '' 'network-proved' }
         & $add 'F' 'install-quiet' 'install' 'quiet-install' '' 'installed'
         # (before sharing is set up, so opening the app again never starts sharing outside its proof)
         & $places 'F'
-        & $add 'F' 'prove-network' 'uninstall' 'prove-network' '' 'network-proved'
+        if (-not $early) { & $add 'F' 'prove-network' 'uninstall' 'prove-network' '' 'network-proved' }
         & $add 'F' 'set-up-sharing' 'uninstall' 'set-up-sharing' '' 'shared'
         & $add 'F' 'prove-sharing' 'uninstall' 'prove-sharing' '' 'sharing-proved'
         & $add 'F' 'remove-apps' 'uninstall' 'window-apps' 'removeFromApps' 'clean'
@@ -445,10 +466,11 @@ function Get-LifecycleStepRules($Config, $Step) {
     return @(@($(if ((Test-HasValue $Config 'window') -and $Step.Rules -and (Test-HasValue $Config.window $Step.Rules)) { $Config.window.$($Step.Rules) })) | Where-Object { $_ })
 }
 
-# What the state after setting up sharing must hold (sharing.expect, each 'kind=regex', for example 'service=^MySharing$'), and what of it is missing.
-function Get-SharingMissing($State, $Config) {
+# What the state after setting up sharing must hold (sharing.expect, each 'kind=regex', for example 'service=^MySharing$'), or after each
+# install, repair and update (sharing.withInstall, the same), and what of it is missing.
+function Get-SharingMissing($State, $Config, [string]$List = 'expect') {
     $missing = @()
-    foreach ($e in @(@($(if (Test-HasValue $Config.sharing 'expect') { $Config.sharing.expect })) | Where-Object { $_ })) {
+    foreach ($e in @(@($(if ((Test-HasValue $Config 'sharing') -and (Test-HasValue $Config.sharing $List)) { $Config.sharing.$List })) | Where-Object { $_ })) {
         $kind, $re = ([string]$e) -split '=', 2
         if (-not @(@($State.items) | Where-Object { $null -ne $_ -and [string]$_.kind -eq $kind -and [string]$_.name -match $re }).Count) { $missing += "$kind $re" }
     }
@@ -702,12 +724,31 @@ function Get-LifecycleStepResult($Step, $Run, $Config, [string]$VmDir, [string]$
             $rules = @(Get-LifecycleStepRules $Config $Step)
             $pressed = @(@($(if (Test-HasValue $act 'pressed') { $act.pressed })) | Where-Object { $_ })
             if ($pressed.Count -lt $rules.Count) { return (& $fail "the app's button $($rules[$pressed.Count]) was not pressed") }
-            $end = if (Test-HasValue $act 'endTitle') { [string]$act.endTitle } else { '' }
-            if (-not $end) { return (& $fail "setting up sharing did not end within $($act.seconds) s") }
-            if ($end -notmatch [string]$Config.sharing.doneTitle) { return (& $fail "setting up sharing did not finish: the app's window said '$end'") }
+            if (Test-HasValue $Config.sharing 'started') {
+                # no window of its own: the main window's words, just before the first button was pressed and after the last
+                $was = if (Test-HasValue $act 'statusBefore') { [string]$act.statusBefore } else { '' }
+                if ($was -notmatch [string]$Config.sharing.started.before) { return (& $fail "before sharing was started the app's window said '$was'") }
+                # words that say it started before the press prove nothing after it
+                if ($was -match [string]$Config.sharing.started.said) { return (& $fail "sharing.started.said already matched before the press: '$was'") }
+                $now = if (Test-HasValue $act 'status') { [string]$act.status } else { '' }
+                if ($now -notmatch [string]$Config.sharing.started.said) { return (& $fail "sharing did not start within $($act.seconds) s: the app's window said '$now'") }
+                # and Windows' own word for it: the setup may have put the services there already, so that they are there proves nothing
+                foreach ($name in @($Config.sharing.services)) {
+                    $of = { param($k) @(@($(if (Test-HasValue $act $k) { $act.$k })) | Where-Object { ([string]$_).StartsWith("$name=", [StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { ([string]$_).Substring($name.Length + 1) }) }
+                    $first = @(& $of 'servicesBefore'); $last = @(& $of 'services')
+                    if ($first.Count -ne 1 -or $last.Count -ne 1) { return (& $fail "whether the service $name ran before and after the press was not recorded") }
+                    if ($first[0] -eq 'Running') { return (& $fail "the service $name was already running before sharing was started") }
+                    if ($last[0] -ne 'Running') { return (& $fail "the app said that sharing started, but the service $name was not running: '$($last[0])'") }
+                }
+                if ($act.timedOut -ne $false) { return (& $fail "sharing did not start within $($act.seconds) s: the app's window said '$now'") }
+            } else {
+                $end = if (Test-HasValue $act 'endTitle') { [string]$act.endTitle } else { '' }
+                if (-not $end) { return (& $fail "setting up sharing did not end within $($act.seconds) s") }
+                if ($end -notmatch [string]$Config.sharing.doneTitle) { return (& $fail "setting up sharing did not finish: the app's window said '$end'") }
+            }
             $missing = @(Get-SharingMissing $state $Config)
             if ($missing.Count) { return (& $fail ('after setting up sharing there was no ' + ($missing -join '; no '))) }
-            # the log the helper wrote while setting up sharing, nothing planted: without it the removal's check of it proves nothing
+            # the log the helper wrote while setting up sharing (or the setup's own run of it did), nothing planted: without it the removal's check of it proves nothing
             if (-not (Test-HasValue $state 'supportLog') -or $state.supportLog -ne $true) { return (& $fail "after setting up sharing there was no support log at $($Config.sharing.supportLog), so its removal is not tested") }
         }
         'network-proved' {
@@ -777,6 +818,9 @@ function Get-LifecycleStepResult($Step, $Run, $Config, [string]$VmDir, [string]$
             if ($visible.Count -ne 1) { return (& $fail ("$($visible.Count) entries of the app in Windows' Apps list, not 1: " + ((@($visible | ForEach-Object { "$($_.name) $($_.version)" })) -join '; '))) }
             if (-not (Test-LifecycleVersionMatch ([string]$entries[0].version) ([string]$Run.expectedVersion))) { return (& $fail "the Apps entry says version $($entries[0].version), not $($Run.expectedVersion)") }
             if ($hasProgram -and $state.program -ne $true) { return (& $fail "the app's program is not there: $($Config.app.program)") }
+            # what the setup itself puts there for sharing (sharing.withInstall), after an install, a repair and an update alike
+            $missing = @(Get-SharingMissing $state $Config 'withInstall')
+            if ($missing.Count) { return (& $fail ('after it there was no ' + ($missing -join '; no '))) }
             if ($Step.Expect -eq 'upgraded') {
                 $left = Get-UpgradeLeftover $state ([string]$Config.previous.upgradeCode) $expected
                 if ($left) { return (& $fail $left) }

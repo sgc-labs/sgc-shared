@@ -51,7 +51,7 @@ Committed in each app that ships an installer (`"installer": true` in `docs/audi
 | `app.otherSession` | `true`: before each of those jobs a second copy is also opened as SYSTEM, in session 0 (needs `app.openBefore`). This is another session, not a second signed-in person; an app that allows one copy per PC may close it at once, and then the opening fails |
 | `owns` | everything the app may put on a PC, all of which must be gone after a removal: `paths` (files and folders), `userPaths` (under each user profile), `registry`, `userRegistry` (under each user's hive), `runValuePattern` (Run values), `namePattern` (services, scheduled tasks, firewall rules, event sources, QoS policies, Apps entries), `processPathPattern` (running programs, matched against each one's path and its process name, so it must match both), `packageCachePattern` (the Package Cache), `upgradeCodes` (the MSI's Windows Installer upgrade codes) |
 | `previous` | the last public release, when there is one: `version`, `kind` (`msi` or `exe`), `url` (https), `sha256`, `upgradeCode`, `session` (`sys` or `user`); and, when the previous release leaves things in a person's profile once it is opened that the update must remove, `open` (what the person opens, such as its Start menu shortcut), `openSeconds` (default 20) and `userPaths` (those things, under the profile); and `userPathsKeptByQuiet` (`true` or `false`, default `false`; `true` needs `open` and `userPaths`): a quiet update, run as SYSTEM or an administrator, leaves `userPaths` in the profile by design, because only the setup window run as the person removes the previous release's per-user copy (`docs/decisions.md`, sgc-labs/PuddleJumper#141). A quiet update may then leave any of those paths; an update with the window must still remove them |
-| `sharing` | when the app sets up a sharing program of its own (phase F): `block` (that program's path; a firewall rule must block it before sharing is set up), `processPattern` (the app's process names), `rules` (the app's buttons that set sharing up, as in `window`), `endTitle` (a regular expression matching the title of the app's window once setting up ends, done or not), `doneTitle` (the part of it that means done), `close` (the AutomationId of the button that closes that window), `expect` (what setting up must have put on the PC, as `<kind>=<regex>`, such as `service=^MySharing$`), `services` (the sharing program's services, stopped and deleted when a phase starts clean), `prove` (how sharing is shown to work: `status`, the AutomationId of the text in the app's window that says what sharing is doing; `ready`, a regular expression its words match once the app is sharing; `seconds`, how long that may take, 10 to 9999), `supportLog` (the full path of the log the app's elevated helper writes while setting sharing up, inside one of `owns.paths`, such as `C:\Program Files\MyApp\current\support\support.log`) |
+| `sharing` | when the app sets up a sharing program of its own (phase F): `block` (that program's path; a firewall rule must block it before sharing is set up), `processPattern` (the app's process names), `rules` (the app's buttons that set sharing up, as in `window`), `endTitle` (a regular expression matching the title of the app's window once setting up ends, done or not), `doneTitle` (the part of it that means done), `close` (the AutomationId of the button that closes that window), or, when setting up opens no window of its own, `started` in place of those three (`status`, the AutomationId of the text in the app's window that says what sharing is doing; `before`, a regular expression its words match just before the first button is pressed; `said`, one they match once sharing has started and not before; every service in `services` must be running then, and none before the press), `withInstall` (when the setup itself puts sharing on the PC: what every install, repair and update must leave there, as in `expect`), `expect` (what setting up must have put on the PC, as `<kind>=<regex>`, such as `service=^MySharing$`), `services` (the sharing program's services, stopped and deleted when a phase starts clean), `prove` (how sharing is shown to work: `status`, the AutomationId of the text in the app's window that says what sharing is doing; `ready`, a regular expression its words match once the app is sharing; `seconds`, how long that may take, 10 to 9999), `supportLog` (the full path of the log the app's elevated helper writes while setting sharing up, inside one of `owns.paths`, such as `C:\Program Files\MyApp\current\support\support.log`) |
 | `windowSeconds`, `quietSeconds` | how long a window job and a quiet job may take (defaults 180 and 300) |
 
 ## What it does
@@ -66,7 +66,7 @@ failure, and anything of `previous.userPaths` in a profile) is removed first, re
 | C | install quietly; remove quietly (the Apps entry's own command with `/quiet`) |
 | D | install the previous release; open it as the signed-in person, then close it (only with `previous.open`); update it with the window; remove quietly (only with `previous`) |
 | E | install the previous release; update it quietly; remove from Windows' Apps list (only with `previous`) |
-| F | install quietly; prove the VM's network; set up sharing as a person does, by the app's own buttons (`sharing.rules`) in the signed-in person's session; prove that it shares; remove from Windows' Apps list (only with `sharing`) |
+| F | install quietly; prove the VM's network (before the install when the setup itself puts sharing there, `sharing.withInstall`); set up sharing as a person does, by the app's own buttons (`sharing.rules`) in the signed-in person's session; prove that it shares; remove from Windows' Apps list (only with `sharing`) |
 | G | install quietly; open the app, then repair with the window; open it, then repair quietly; open it, then remove from Windows' Apps list (only with `app.openBefore`) |
 | H | install the previous release; open it (by `previous.open` when set, otherwise `app.program`), then update with the window; open the app, then remove quietly (only with `app.openBefore` and `previous`) |
 | I | install the previous release; open it, then update quietly; open the app, then remove with the window (only with `app.openBefore` and `previous`) |
@@ -86,6 +86,11 @@ interface type: one that names Domain, Private and Public instead is refused. Th
 counts as something the app left). Setting up lets nothing out: the block stays on what was set up, the step ends the
 app's processes, and every phase starts with `sharing.services` stopped and deleted.
 
+With `sharing.withInstall` the setup itself puts sharing on the PC, in every phase, with no check of its own just before. What
+keeps it in is the check made before any step and, in phase F, where the install runs with the internet there, the check that
+ends the network proof. The sharing program's own process, at `sharing.block`, is then noted and
+left running after a step, held in by the block, and is no copy of the app left open; after a removal it counts as left behind.
+
 Before any step, each VM is checked the same way, as SYSTEM: the VM's own rule must be there (an installer test's own
 `LifecycleGuard-*` rules never count), no `LifecycleGuard-*` rule may be left from an earlier run that stopped part way, and
 the firewall must hold it: every profile on, on for every interface (in force, in the PC's own settings and in Group Policy's) and taking the PC's own rules, the Windows Defender Firewall service running, and
@@ -102,7 +107,7 @@ trace, the unblocked copy of the proof program (step 2) and whatever Windows doe
 
 1. The runner gives the VM a second network adapter on Hyper-V's "Default Switch" (`SgcLifecycle Internet`). It takes it
    away as soon as the sharing proof ends, as soon as a network proof fails, and also when the run stops part way.
-2. **The network proof** (`13-prove-network`). The VM installs Cloudflare WARP when it has none (from Cloudflare's own
+2. **The network proof** (the step `prove-network`). The VM installs Cloudflare WARP when it has none (from Cloudflare's own
    address, only with Cloudflare's valid signature), connects it, and adds two firewall rules that block the program at
    `sharing.block` on every adapter but WARP's and loopback. A small program compiled from `tools/lifecycle/Probe.cs` is put
    at that very path, a second copy elsewhere where no rule names it, and both try the internet over TCP and UDP with WARP
@@ -140,7 +145,7 @@ from a VM). A step passes only when:
 - after the previous release is opened: it was running `openSeconds` later, it is still installed, and every one of
   `previous.userPaths` is in a profile (otherwise the update's removal of them would go untested);
 - after sharing is set up: the block was checked in that VM, every button of `sharing.rules` was pressed, the app's window
-  title then matched `sharing.doneTitle`, everything in `sharing.expect` is there, and so is the file `sharing.supportLog`,
+  title then matched `sharing.doneTitle` (or its words matched `sharing.started`, before and after), everything in `sharing.expect` is there, and so is the file `sharing.supportLog`,
   written by the app's helper (otherwise the removal of them would go untested; the VM only looks for the log and never
   makes one);
 - after the network proof: it was made for the program at `sharing.block`, every try is there, the program reached the

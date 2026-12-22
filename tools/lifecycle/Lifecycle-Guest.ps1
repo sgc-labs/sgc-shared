@@ -98,12 +98,20 @@ function Get-UpgradeCodes {
     }
 }
 
-function Get-AppProcesses {
+# The app's own processes. A setup that puts sharing on the PC (sharing.withInstall) leaves the sharing program's service there, as it
+# must: that program, at its own path (sharing.block; by its name when Windows does not tell this account the path), is no copy of the
+# app that was left open. -Sharing gives those alone, -All both.
+function Get-AppProcesses([switch]$Sharing, [switch]$All) {
+    $share = ''
+    if ($config.PSObject.Properties.Name -contains 'sharing' -and $config.sharing -and $config.sharing.PSObject.Properties.Name -contains 'withInstall') { $share = [Environment]::ExpandEnvironmentVariables([string]$config.sharing.block) }
     @(Get-Process -ErrorAction SilentlyContinue | Where-Object {
             $path = try { [string]$_.Path } catch { '' }
-            ($processPattern -and ($path -match $processPattern -or $_.Name -match $processPattern)) -and $path -notlike "$Run*"
+            $isShare = $share -and $(if ($path) { $path -eq $share } else { $_.Name -eq [IO.Path]::GetFileNameWithoutExtension($share) })
+            ($isShare -or ($processPattern -and ($path -match $processPattern -or $_.Name -match $processPattern))) -and $path -notlike "$Run*" -and ($All -or $isShare -eq [bool]$Sharing)
         })
 }
+# Whether Windows says that every one of the services runs, from what the window driver reads of each ('MySharing=Running').
+function Test-AllRunning([string[]]$States) { return ($States.Count -gt 0 -and -not @($States | Where-Object { $_ -notmatch '=Running$' }).Count) }
 # app.windowsFile (relative to the profile), and those of owns.userPaths that hold it
 function Get-WindowsFile { if ($config.app.PSObject.Properties.Name -contains 'windowsFile' -and $config.app.windowsFile -is [string]) { return [string]$config.app.windowsFile } return '' }
 function Get-WindowsRoots {
@@ -180,6 +188,8 @@ function Get-State {
     }
     $procs = @(Get-AppProcesses)
     foreach ($p in $procs) { & $add 'process' "$($p.Name)($($p.Id))" }
+    # looked at, and left running as on a person's PC: what is judged next is the setup, not a service that was killed
+    foreach ($p in @(Get-AppProcesses -Sharing)) { & $add 'sharingProcess' "$($p.Name)($($p.Id))" }
     $codes = @()
     try { $codes = @(Get-UpgradeCodes) } catch { & $note 'upgrade codes' $_ }
     foreach ($c in $codes) { if ($c.registered) { & $add 'upgradeCode' "$($c.code) $($c.products -join ', ')" } }
@@ -310,7 +320,9 @@ function Get-AppAfter {
 # each new page and every Windows message it shows, and takes a picture of each. Ends the setup if it is still running after the limit.
 # -EndTitle (an app, which keeps running): the windows are those of the processes -Windows names; once every rule was pressed, the
 # run ends at the first of them whose title matches -EndTitle, after pressing its -CloseId button; then the app's processes are ended.
-function Invoke-Window([string]$Exe, [string]$Arguments, [string[]]$RuleList, [int]$Seconds, [string]$Windows = $setupPattern, [string]$EndTitle = '', [string]$CloseId = '') {
+# -StatusId, -StatusSaid and -Services (an app that opens no window of its own for this): the run ends once the words of that element
+# match and Windows says every one of the services is running; the words and the services just before the first press are kept too.
+function Invoke-Window([string]$Exe, [string]$Arguments, [string[]]$RuleList, [int]$Seconds, [string]$Windows = $setupPattern, [string]$EndTitle = '', [string]$CloseId = '', [string]$StatusId = '', [string]$StatusSaid = '', [string[]]$Services = @()) {
     Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing, System.Windows.Forms
     if (-not ('SgcLife.N' -as [type])) {
         Add-Type -Namespace SgcLife -Name N -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetProcessDPIAware(); [DllImport("user32.dll")] public static extern int GetSystemMetrics(int i);'
@@ -335,14 +347,25 @@ function Invoke-Window([string]$Exe, [string]$Arguments, [string[]]$RuleList, [i
     $p = Start-Process @sp
     $null = $p.Handle
     & $say "started `"$Exe`" $Arguments"
-    $seen = @{}; $pressed = New-Object System.Collections.Generic.List[string]; $next = 0; $until = $t0.AddSeconds($Seconds); $ended = ''
+    $seen = @{}; $pressed = New-Object System.Collections.Generic.List[string]; $next = 0; $until = $t0.AddSeconds($Seconds); $ended = ''; $before = ''; $status = ''; $keepsRunning = [bool]($EndTitle -or $StatusId); $servicesBefore = @()
+    # each service and what Windows says of it, such as 'MySharing=Paused' (nothing after the = when it is not there)
+    $serviceStates = { @($Services | ForEach-Object { $n = $_; "$n=$(try { [string](Get-Service -Name $n -ErrorAction Stop).Status } catch { '' })" }) }
     # a setup ends when its process does; an app (which may hand over to a copy already running) when its window says so
-    while (($EndTitle -or -not $p.HasExited) -and -not $ended -and (Get-Date) -lt $until) {
+    while (($keepsRunning -or -not $p.HasExited) -and -not $ended -and (Get-Date) -lt $until) {
         $ids = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Name -match $Windows } | ForEach-Object Id)
         foreach ($w in $AE::RootElement.FindAll('Children', $T)) {
             try {
                 $wc = $w.Current; if ($ids -notcontains $wc.ProcessId) { continue }
                 $all = @($w.FindAll('Descendants', $T))
+                if ($StatusId) {
+                    $s = $all | Where-Object { $_.Current.AutomationId -eq $StatusId } | Select-Object -First 1
+                    if ($s) { $status = [string]$s.Current.Name }
+                    if ($s -and $next -ge $RuleList.Count -and $status -match $StatusSaid -and (Test-AllRunning @(& $serviceStates))) {
+                        $ended = $status
+                        & $say "ended on '$ended'"; Start-Sleep -Milliseconds 700; & $picture 'end'
+                        break
+                    }
+                }
                 if ($EndTitle -and $next -ge $RuleList.Count) {
                     # UI Automation lists a window another one owns (a progress dialog) inside its owner, so both are looked at
                     $end = @(@($w) + @($all | Where-Object { $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Window' }) | Where-Object { [string]$_.Current.Name -match $EndTitle }) | Select-Object -First 1
@@ -380,6 +403,11 @@ function Invoke-Window([string]$Exe, [string]$Arguments, [string[]]$RuleList, [i
                         $id = [string]$b.Current.AutomationId
                         $next++; $pressed.Add("$id '$($b.Current.Name)'"); Start-Sleep -Milliseconds 500
                         $ip = $b.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern)
+                        if ($StatusId -and $next -eq 1) {
+                            # read again right before the first press: the picture above takes a while, and both may have changed since
+                            $before = if ($s) { [string]$s.Current.Name } else { '' }
+                            $servicesBefore = @(& $serviceStates)
+                        }
                         $ps = [PowerShell]::Create(); [void]$ps.AddScript({ param($i) $i.Invoke() }).AddArgument($ip); [void]$ps.BeginInvoke()
                         & $say "pressed $id '$($b.Current.Name)'"
                     }
@@ -388,9 +416,9 @@ function Invoke-Window([string]$Exe, [string]$Arguments, [string[]]$RuleList, [i
         }
         Start-Sleep -Milliseconds 250
     }
-    if ($EndTitle) {
-        $r = [ordered]@{ command = "`"$Exe`" $Arguments"; endTitle = $ended; timedOut = -not $ended; seconds = [math]::Round(((Get-Date) - $t0).TotalSeconds, 1) }
-        if (-not $ended) { & $picture 'not-ended'; & $say "no window said it ended after $Seconds s" }
+    if ($keepsRunning) {
+        $r = [ordered]@{ command = "`"$Exe`" $Arguments"; endTitle = $(if ($EndTitle) { $ended } else { '' }); statusBefore = $before; status = $status; servicesBefore = $servicesBefore; services = @(& $serviceStates); timedOut = -not $ended; seconds = [math]::Round(((Get-Date) - $t0).TotalSeconds, 1) }
+        if (-not $ended) { & $picture 'not-ended'; & $say "the app did not say it ended after $Seconds s" }
         Start-Sleep -Seconds 2
         $r.ended = @(@(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Name -match $Windows }) | ForEach-Object { Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue; "$($_.Name)($($_.Id))" })
         $r.window = $log.ToArray()
@@ -626,13 +654,14 @@ switch ($Action) {
     }
     'set-up-sharing' {
         # (the person's session) sharing set up as a person does: the app started and its buttons pressed (sharing.rules), until one of
-        # its windows says it is done or did not finish (sharing.endTitle). Never without the guard's word, just before, in this run.
+        # its windows says it is done or did not finish (sharing.endTitle), or its main window's words say so (sharing.started). Never without the guard's word, just before, in this run.
         $g = try { Get-Content -LiteralPath (Join-Path $out "$Step.guard.json") -Raw | ConvertFrom-Json } catch { $null }
         if (-not $g -or -not ($g.ok -is [bool] -and $g.ok)) { Save-Run @{ error = 'sharing was not set up: the firewall was not seen to block the sharing program first'; pressed = @(); window = @() } }
         else {
             $s = $config.sharing
             $close = if ($s.PSObject.Properties.Name -contains 'close') { [string]$s.close } else { '' }
-            Save-Run (Invoke-Window ([string]$config.app.program) '' @($s.rules) $windowSeconds ([string]$s.processPattern) ([string]$s.endTitle) $close)
+            if ($s.PSObject.Properties.Name -contains 'started') { Save-Run (Invoke-Window ([string]$config.app.program) '' @($s.rules) $windowSeconds ([string]$s.processPattern) -StatusId ([string]$s.started.status) -StatusSaid ([string]$s.started.said) -Services @($s.services)) }
+            else { Save-Run (Invoke-Window ([string]$config.app.program) '' @($s.rules) $windowSeconds ([string]$s.processPattern) ([string]$s.endTitle) $close) }
         }
         'done'
     }
@@ -676,7 +705,7 @@ switch ($Action) {
         # then what the previous release left in a profile when it was opened (previous.userPaths; a throwaway test VM only, checked above).
         $did = @()
         $did += @(Stop-Setups | ForEach-Object { "ended $_" })
-        @(Get-AppProcesses) | ForEach-Object { Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue; $did += "ended $($_.Name)" }
+        @(Get-AppProcesses -All) | ForEach-Object { Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue; $did += "ended $($_.Name)" }
         $u = Get-BundleUninstall
         if ($u) { $r = Invoke-Waited $u.exe "/uninstall /quiet /norestart /log `"$logPath`"" $quietSeconds; $did += "setup removal: exit $($r.exitCode)$(if ($r.timedOut) { ' (timed out)' })" }
         $wi = New-Object -ComObject WindowsInstaller.Installer

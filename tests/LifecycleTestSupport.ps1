@@ -10,6 +10,16 @@
 # update leaves what the opened previous release put in the profile (needs -PreviousOpen); -UpdateOpen: the update by the window
 # with the app open ends on the finished page's Open button (window.updateOpen); -WindowsFile: the app keeps its window places in
 # AppData\Local\Test App\windows.json (app.windowsFile, in owns.userPaths), which a quiet removal may leave.
+# ConvertTo-InstallSharing turns the text of a -Sharing one into an app whose setup puts sharing on the PC (sharing.withInstall) and
+# whose main window says when it has started (sharing.started).
+function ConvertTo-InstallSharing([string]$Text) {
+    $c = $Text | ConvertFrom-Json
+    foreach ($k in @('endTitle', 'doneTitle', 'close')) { $c.sharing.PSObject.Properties.Remove($k) }
+    $c.sharing.rules = @('AAction=^Start$')
+    $c.sharing | Add-Member started ([pscustomobject]@{ status = 'AStatus'; before = '^Ready to start'; said = '^(Starting up|Helping )' })
+    $c.sharing | Add-Member withInstall @('service=^TestShare$', 'firewall=^Test App sharing$')
+    return (($c | ConvertTo-Json -Depth 6) + "`n")
+}
 function New-LifecycleTestConfigText([switch]$Previous, [switch]$PreviousOpen, [switch]$Sharing, [switch]$OpenBefore, [switch]$OtherSession, [switch]$CancelUpdate, [switch]$KeptByQuiet, [switch]$UpdateOpen, [switch]$WindowsFile, [string[]]$Vms = @('VM11', 'VM10')) {
     $c = [ordered]@{
         displayName = 'Test App'
@@ -193,6 +203,13 @@ function New-LifecycleTestEvidence {
                 if ($how -eq 'logleft') { $state.supportLog = $true }
                 if ($how -eq 'lognotlooked') { $state.Remove('supportLog') }
             }
+            if ($config.PSObject.Properties.Name -contains 'sharing' -and $config.sharing.PSObject.Properties.Name -contains 'withInstall' -and $st.Expect -in @('installed', 'upgraded')) {
+                # what the setup itself puts there for sharing
+                if ($how -ne 'noservice') { $state.items = @($state.items) + @([ordered]@{ kind = 'service'; name = 'TestShare' }) }
+                if ($how -ne 'norule') { $state.items = @($state.items) + @([ordered]@{ kind = 'firewall'; name = 'Test App sharing' }) }
+                $state.items = @($state.items) + @([ordered]@{ kind = 'sharingProcess'; name = 'share(77)' })
+            }
+            if ($how -eq 'shareleft') { $state.items = @([ordered]@{ kind = 'sharingProcess'; name = 'share(77)' }) }
             if ($how -eq 'version' -and @($state.appsEntries).Count) { $state.appsEntries[0].version = '0.0.1' }
             $wf = if ($config.app.PSObject.Properties.Name -contains 'windowsFile') { [string]$config.app.windowsFile } else { '' }
             if ($wf) {
@@ -229,6 +246,16 @@ function New-LifecycleTestEvidence {
                     if ($guarded) {
                         $act.endTitle = $(if ($how -eq 'failedsetup') { 'Test App: It did not finish' } else { 'Test App: Done' })
                         $act.pressed = @("AAction 'Set up Test App on this PC'", "ASetUp 'Set up'")
+                        if ($config.sharing.PSObject.Properties.Name -contains 'started') {
+                            $act.endTitle = ''; $act.pressed = @("AAction 'Start'"); $act.timedOut = $how -in 'notstarted', 'notrunning', 'nosuchservice', 'timedout'
+                            $act.statusBefore = $(if ($how -eq 'alreadysharing') { 'Helping 2 people' } else { 'Ready to start. Press Start.' })
+                            $act.status = $(if ($how -eq 'notstarted') { 'Ready to start. Press Start.' } else { 'Starting up. Wait.' })
+                            $act.servicesBefore = @($(if ($how -eq 'ranbefore') { 'TestShare=Running' } else { 'TestShare=Paused' }))
+                            $act.services = @($(if ($how -eq 'notrunning') { 'TestShare=Paused' } elseif ($how -eq 'nosuchservice') { 'TestShare=' } else { 'TestShare=Running' }))
+                            if ($how -eq 'noservices') { $act.Remove('services') }
+                            if ($how -eq 'otherwords') { $act.status = 'Sharing did not start.' }
+                            if ($how -eq 'nowords') { $act.Remove('statusBefore'); $act.Remove('status') }
+                        }
                     } else { $act.error = 'sharing was not set up: the firewall was not seen to block the sharing program first'; $act.pressed = @() }
                     if ($how -eq 'noservice') { $state.items = @($state.items | Where-Object { $_.kind -ne 'service' }) }
                 }
