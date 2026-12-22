@@ -300,12 +300,13 @@ try {
     [IO.File]::WriteAllText((Join-Path $stand 'T\ReleaseOnly.cs'), "public static class ReleaseOnly { public static void M() {`n#if !DEBUG`n int unused;`n#endif`n } }`n")
     New-Item -ItemType Directory -Force -Path (Join-Path $stand 'tools') | Out-Null
     [IO.File]::WriteAllText((Join-Path $stand 'tools\Sync-Shared.ps1'), "'tools\stand-in.ps1 is not the library''s copy'`nexit 1`n")
-    # a stand-in personal-data check like the real one: it reads each file by the relative name it is given (a throw if the folder is wrong), and says what it
-    # found with Write-Host only; one tracked file holds its marker
+    # a stand-in personal-data check like the real one: it lists the repository's tracked files itself, and says what it found with Write-Host
+    # only; one tracked file holds its marker
     $pdStandIn = @(
-        'param([string[]]$Path = @(), [switch]$GenericOnly)',
+        'param([switch]$Tracked, [string]$Repo = '''', [switch]$GenericOnly)',
         '$ErrorActionPreference = ''Stop''',
-        '$found = @($Path | Where-Object { [IO.File]::ReadAllText($_).Contains(''STAND-IN-PRIVATE'') })',
+        'if (-not $Tracked -or -not $Repo) { throw ''not asked for the tracked files of a repository'' }',
+        '$found = @(& git -C $Repo ls-files | Where-Object { [IO.File]::ReadAllText((Join-Path $Repo $_)).Contains(''STAND-IN-PRIVATE'') })',
         'foreach ($f in $found) { Write-Host "private word in $f" }',
         'exit $found.Count')
     [IO.File]::WriteAllText((Join-Path $stand 'tools\Test-PersonalData.ps1'), (($pdStandIn -join "`n") + "`n"))
@@ -552,7 +553,8 @@ try {
         }
         # git too: a list it could not give is not an empty list
         New-Item -ItemType Directory -Force -Path (Join-Path $d 'tools') | Out-Null
-        [IO.File]::WriteAllText((Join-Path $d 'tools\Test-PersonalData.ps1'), "param([string[]]`$Path = @(), [switch]`$GenericOnly)`r`nWrite-Host `"`$(`$Path.Count) file(s) clean`"`r`nexit 0`r`n")
+        $pdReal = @((Join-Path $root 'tools\Test-PersonalData.ps1'), (Join-Path $root 'lib\sgc-shared\tools\Test-PersonalData.ps1')) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+        Copy-Item -LiteralPath $pdReal -Destination (Join-Path $d 'tools\Test-PersonalData.ps1')
         & git -C $d init -q 2>&1 | Out-Null
         & git -C $d add T tools 2>&1 | Out-Null
         $savedPath = $env:PATH
@@ -569,7 +571,7 @@ try {
             if ($how -eq 'git runs') { Assert ($n -eq 0 -and $said[0] -match '^PASS  ' -and -not $not.Count) "with git, the personal-data step and the committed-whole step pass ($said$not)" }
             if ($how -eq 'git runs') { Assert (-not $unpicked.Count -and -not $needPs) 'and no test project is missed, and -Ps is not needed where there is no PowerShell file' }
             else { Assert ($unpicked.Count -eq 1 -and $unpicked[0] -match 'exit code 127' -and $needPs) "so is the search for missed test projects, and -Ps is then needed ($unpicked)" }
-            if ($how -ne 'git runs') { Assert ($n -eq 1 -and $said[0] -match '^FAIL  the personal-data check: git listed no tracked file \(exit code 127\)' -and $not.Count -eq 1 -and $not[0] -match '^T \(git could not list its files: exit code 127\)$') "when git cannot be started, both are FAILs ($said | $not)" }
+            if ($how -ne 'git runs') { Assert ($n -eq 1 -and $said[0] -match '^FAIL  the personal-data check.*: it stopped: ' -and $not.Count -eq 1 -and $not[0] -match '^T \(git could not list its files: exit code 127\)$') "when git cannot be started, both are FAILs ($said | $not)" }
         }
         [IO.File]::WriteAllText((Join-Path $d 'T\New.cs'), '// not added')
         Assert ((@(Get-NotCommitted $d $sln) -join ', ') -eq 'T\New.cs') 'and a file of a project that git does not have is named'
@@ -946,14 +948,14 @@ namespace T {
     Assert ((& $gjSay $null '{"sdk":{"paths":"probes"}}') -ne '') 'sdk.paths given as one string is refused too'
     Assert ((& $gjSay '{"sdk":{"paths":["C:/elsewhere"]}}' $null) -match 'elsewhere') 'a global.json above the repository is found and refused'
     Assert ((& $gjSay '{"sdk":{"paths":["C:/elsewhere"]}}' '{"sdk":{"version":"11.0.101"}}') -eq '') 'only the first global.json found counts, as for the host'
-    Assert ((& $gjSay $null '{ "sdk": ') -match 'cannot be read') 'a global.json that cannot be read is refused'
-    [void](& $gjSay $null $null)
-
-    # before the prompt and again once elevated: no SDK in Program Files, or a redirecting global.json, stops the run
     foreach ($twice in '{"sdk":{"paths":["C:/elsewhere"]},"sdk":{}}', '{"sdk":{"paths":["C:/elsewhere"],"paths":["$host$"]}}', '{"sdk":{"\u0070aths":["C:/elsewhere"],"paths":["$host$"]}}') {
         Assert ((& $gjSay $null $twice) -match 'more than once') "a global.json that says it twice, of which the host takes the first, is refused: $twice"
     }
     Assert ((& $gjSay $null '{"sdk":{"paths":["C:\\users\\elsewhere"]}}') -match 'sends dotnet to an SDK outside') 'a folder name with a backslash before a u is read as it is'
+    Assert ((& $gjSay $null '{ "sdk": ') -match 'cannot be read') 'a global.json that cannot be read is refused'
+    [void](& $gjSay $null $null)
+
+    # before the prompt and again once elevated: no SDK in Program Files, or a redirecting global.json, stops the run
     Assert ((Get-ElevatedRefusal (Join-Path $tmp 'none\dotnet.exe') $gjRepo) -match 'No \.NET SDK is installed in Program Files') 'no dotnet there: refused'
     New-Item -ItemType Directory -Force -Path (Join-Path $tmp 'runtime-only') | Out-Null
     [IO.File]::WriteAllText((Join-Path $tmp 'runtime-only\dotnet.exe'), 'not a program')
@@ -1128,7 +1130,7 @@ namespace T {
     # a submodule pin with no folder behind it, as an app's lib/sgc-shared is before its submodule is fetched
     [void](Invoke-G $pt @('update-index', '--add', '--cacheinfo', '160000,3d6ead9b252b109c7c5fe51230f8d663f55616ef,lib/pin'))
     [void](Invoke-G $pt @('commit', '-q', '-m', 'files with names outside ASCII'))
-    $plainList = @(& git -C $pt ls-files | ForEach-Object { [string]$_ } | Where-Object { Test-Path -LiteralPath (Join-Path $pt $_) -PathType Leaf -ErrorAction SilentlyContinue })
+    $plainList = @(& git -C $pt -c core.quotepath=true ls-files | ForEach-Object { [string]$_ } | Where-Object { Test-Path -LiteralPath (Join-Path $pt $_) -PathType Leaf -ErrorAction SilentlyContinue })
     Assert ($plainList.Count -eq 1 -and $plainList[0] -eq 'plain.txt') "git's plain list, as the check read it before, loses both files with names outside ASCII (it found: $($plainList -join ', '))"
     $r = Invoke-Pd @('-Tracked', '-GenericOnly', '-Repo', $pt)
     Assert ($r.Code -eq 0 -and $r.Out -match '3 file\(s\) clean\.') "-Tracked reads all three tracked files and leaves the submodule pin to its own repository: $($r.Out)"
@@ -1156,8 +1158,86 @@ namespace T {
     Assert ($r.Code -eq 1 -and $r.Out -match '-Repo goes only with -Tracked') "-Repo without -Tracked is refused: $($r.Out)"
     $r = Invoke-Pd @('-Tracked', '-GenericOnly', '-Repo', $pdHome)
     Assert ($r.Code -eq 1 -and $r.Out -match 'could not read') "a folder outside any repository stops it: $($r.Out)"
+    New-Item -ItemType Directory -Force -Path (Join-Path $tmp 'pd-none') | Out-Null
+    [void](Invoke-G (Join-Path $tmp 'pd-none') @('init', '-q'))
+    $r = Invoke-Pd @('-Tracked', '-GenericOnly', '-Repo', (Join-Path $tmp 'pd-none'))
+    Assert ($r.Code -eq 1 -and $r.Out -match 'listed no tracked file') "a repository with no tracked file stops it: $($r.Out)"
     $r = Invoke-Pd @('-Tracked', '-GenericOnly', '-Repo', (Join-Path $tmp 'no-such-folder'))
     Assert ($r.Code -eq 1 -and $r.Out -match 'was not found') "a folder that is not there stops it: $($r.Out)"
+    # a relative -Repo is taken from where PowerShell is, not from the process's folder, which Set-Location leaves behind
+    [IO.File]::WriteAllText((Join-Path $pt $accName), "first line`nan address $found here`n")
+    [void](Invoke-G $pt @('commit', '-q', '-a', '-m', 'the hit again'))
+    $r = & { $o = @(& (Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe') -NoProfile -ExecutionPolicy Bypass -Command "Set-Location -LiteralPath '$tmp'; & '$pdCheck' -Tracked -GenericOnly -Repo pd-tracked; exit `$LASTEXITCODE" 2>&1 | ForEach-Object { [string]$_ }); [pscustomobject]@{ Code = $LASTEXITCODE; Out = $o -join ' ' } }
+    Assert ($r.Code -eq 1 -and $r.Out -match 'notes-.{1,8}\.txt:2: public IPv4') "a relative -Repo after Set-Location finds the repository: $($r.Out)"
+    # what git holds is what is shared: a hit cleaned up only in the working folder still stops it
+    [IO.File]::WriteAllText((Join-Path $pt $accName), "nothing personal here either`n")
+    $r = Invoke-Pd @('-Tracked', '-GenericOnly', '-Repo', $pt)
+    Assert ($r.Code -eq 1 -and $r.Out -match 'notes-.{1,8}\.txt:2: public IPv4') "the index is read, not the working copy: $($r.Out)"
+    [void](Invoke-G $pt @('commit', '-q', '-a', '-m', 'clean in git too'))
+    # and an edit not staged yet stops it too
+    [IO.File]::WriteAllText((Join-Path $pt 'plain.txt'), "an address $found here`n")
+    $r = Invoke-Pd @('-Tracked', '-GenericOnly', '-Repo', $pt)
+    Assert ($r.Code -eq 1 -and $r.Out -match 'plain\.txt:1: public IPv4') "an edit not staged is read as well: $($r.Out)"
+    [void](Invoke-G $pt @('checkout', '--', 'plain.txt'))
+    # nor is a file git was only told of (add -N), whose copy in the index is empty
+    [IO.File]::WriteAllText((Join-Path $pt 'told.txt'), "an address $found here`n")
+    [void](Invoke-G $pt @('add', '-N', 'told.txt'))
+    $r = Invoke-Pd @('-Tracked', '-GenericOnly', '-Repo', $pt)
+    Assert ($r.Code -eq 1 -and $r.Out -match 'told\.txt:1: public IPv4') "a file added with -N is read too: $($r.Out)"
+    [void](Invoke-G $pt @('rm', '-q', '-f', '--', 'told.txt'))
+    # a console set to UTF-8 (Windows PowerShell then starts what it writes to git with a byte-order mark)
+    $r = & { $o = @(& cmd /c "chcp 65001 >nul & powershell -NoProfile -ExecutionPolicy Bypass -File `"$pdCheck`" -Tracked -GenericOnly -Repo `"$pt`" & call exit %^errorlevel%" 2>&1 | ForEach-Object { [string]$_ }); [pscustomobject]@{ Code = $LASTEXITCODE; Out = $o -join ' ' } }
+    Assert ($r.Code -eq 0 -and $r.Out -match 'file\(s\) clean') "it reads git's answers in a UTF-8 console: $($r.Out)"
+    # a name is content too, and one that hits is not printed; a picture's @2x size and a package's @1.2.3 version are not addresses
+    foreach ($n in ('logo' + '@2x.png'), ('logo' + '@1.5x.dark.png'), ('react' + '@18.2.0.patch')) { [IO.File]::WriteAllText((Join-Path $pt $n), 'picture') }
+    [void](Invoke-G $pt @('add', '-A')); [void](Invoke-G $pt @('commit', '-q', '-m', 'a picture'))
+    $r = Invoke-Pd @('-Tracked', '-GenericOnly', '-Repo', $pt)
+    Assert ($r.Code -eq 0) "a picture named for its size passes: $($r.Out)"
+    [IO.File]::WriteAllText((Join-Path $pt ('mail someone' + '@example.com.txt')), "nothing`n"); [void](Invoke-G $pt @('add', '-A'))
+    $r = Invoke-Pd @('-Tracked', '-GenericOnly', '-Repo', $pt)
+    Assert ($r.Code -eq 1 -and $r.Out -match 'the name: e-mail address' -and $r.Out -notmatch 'someone') "a file named after an address is stopped: $($r.Out)"
+    [void](Invoke-G $pt @('rm', '-q', '-f', '--', ('mail someone' + '@example.com.txt')))
+    # nor does a size or a version before the domain, or an address after the @, hide one
+    foreach ($n in ('log root' + "@$found.txt"), ('someone' + '@2x.example.com.txt'), ('someone' + '@1.2.3.example.com.txt')) {
+        [IO.File]::WriteAllText((Join-Path $pt $n), "nothing`n"); [void](Invoke-G $pt @('add', '-A'))
+        $r = Invoke-Pd @('-Tracked', '-GenericOnly', '-Repo', $pt)
+        Assert ($r.Code -eq 1 -and $r.Out -match 'the name: ' -and -not $r.Out.Contains($n)) "a name that only looks like a size or a version is stopped: $($r.Out)"
+        [void](Invoke-G $pt @('rm', '-q', '-f', '--', $n))
+    }
+    [IO.File]::WriteAllText((Join-Path $pt "relay $found log.txt"), "nothing`n")
+    [void](Invoke-G $pt @('add', '-A'))
+    foreach ($how in @('-Tracked', '-Staged')) {
+        Push-Location -LiteralPath $pt
+        try { $r = Invoke-Pd @($how, '-GenericOnly') } finally { Pop-Location }
+        # in git's own order; of the staged ones it is the first
+        $at = if ($how -eq '-Staged') { 1 } else { 1 + [Array]::IndexOf([string[]]@(& git -C $pt -c core.quotepath=true ls-files), "relay $found log.txt") }
+        Assert ($r.Code -eq 1 -and $at -gt 0 -and $r.Out -match "file $at of git's list \(its name is not shown\): the name: public IPv4" -and -not $r.Out.Contains($found)) "$how stops a file whose name holds an address, without showing it: $($r.Out)"
+    }
+    Remove-Item -LiteralPath (Join-Path $pt "relay $found log.txt") -Force
+    $r = Invoke-Pd @('-Tracked', '-GenericOnly', '-Repo', $pt)
+    Assert ($r.Code -eq 1 -and $r.Out -match 'not in the working folder' -and $r.Out -match 'name is not shown' -and -not $r.Out.Contains($found)) "nor is it shown when the file is missing: $($r.Out)"
+    [void](Invoke-G $pt @('rm', '-q', '-f', '--', "relay $found log.txt"))
+    # the full check's own step (Invoke-CheckUnit 'pd'), with the real check in the repository it looks at: names outside ASCII, with a space and with a
+    # quote are read, a hit in either fails the step, and a tracked file that is not there stops it
+    $quoted = "it's a name.txt"
+    New-Item -ItemType Directory -Force -Path (Join-Path $pt 'tools') | Out-Null
+    Copy-Item -LiteralPath $pdCheck -Destination (Join-Path $pt 'tools\Test-PersonalData.ps1')
+    [IO.File]::WriteAllText((Join-Path $pt $quoted), "nothing`n")
+    $stepRun = Join-Path $tmp 'pd-step.ps1'
+    $steps = @((Join-Path $root 'tests\Sgc-CheckSteps.ps1'), (Join-Path $root 'lib\sgc-shared\tests\Sgc-CheckSteps.ps1')) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+    [IO.File]::WriteAllText($stepRun, "`$ErrorActionPreference = 'Stop'`r`n. '$steps'`r`n[void](Invoke-CheckUnit 'pd' '$(Join-Path $tmp 'pd-step')' '$pt' '' '' `$false `$false)`r`nGet-Content -LiteralPath '$(Join-Path $tmp 'pd-step\result.txt')'`r`n")
+    $pdStep = { [void](Invoke-G $pt @('add', '-A')); if ($args[0]) { Remove-Item -LiteralPath (Join-Path $pt $args[0]) -Force }
+        @(& (Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe') -NoProfile -ExecutionPolicy Bypass -File $stepRun 2>&1 | ForEach-Object { [string]$_ }) -join ' ' }
+    $o = & $pdStep
+    Assert ($o -match 'PASS' -and $o -notmatch 'FAIL') "the full check's step passes on clean files with such names: $o"
+    foreach ($n in $accName, $quoted) {
+        [IO.File]::WriteAllText((Join-Path $pt $n), "an address $found here`n")
+        $o = & $pdStep
+        Assert ($o -match 'FAIL' -and $o -match ':1: public IPv4' -and -not $o.Contains($found)) "a hit in a file named with $(if ($n -eq $quoted) { 'a space and a quote' } else { 'letters outside ASCII' }) fails the step: $o"
+        [IO.File]::WriteAllText((Join-Path $pt $n), "nothing`n")
+    }
+    $o = & $pdStep $quoted
+    Assert ($o -match 'FAIL' -and $o -match 'not in the working folder') "a tracked file missing from the working folder fails the step: $o"
     $buildYml = Join-Path $root '.github\workflows\build.yml'
     if (Test-Path -LiteralPath $buildYml) {
         $yml = [IO.File]::ReadAllText($buildYml)

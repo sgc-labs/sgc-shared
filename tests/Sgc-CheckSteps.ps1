@@ -365,15 +365,10 @@ function Invoke-CheckUnit([string]$Name, [string]$Dir, [string]$Repo, [string]$D
     switch ($kind) {
         'pd' {
             $pdScript = Join-Path $Repo 'tools\Test-PersonalData.ps1'
-            $listed = @(Get-GitLines $Repo @('ls-files'))
-            $code = $LASTEXITCODE
-            $tracked = @($listed | Where-Object { Test-Path -LiteralPath (Join-Path $Repo $_) -PathType Leaf })
-            # no file to look at is no clean result
-            if ($code -ne 0 -or -not $tracked.Count) { Add-UnitSay $R $false "the personal-data check: git listed no tracked file (exit code $code), so nothing was looked at"; break }
-            # in this process, as the Build runs it (every tracked file's name would not fit on a new command line); *>&1 keeps what it says with Write-Host, and an
+            # in this process, as the Build runs it; *>&1 keeps what it says with Write-Host, and an
             # error it throws (it runs with $ErrorActionPreference Stop) is a FAIL here, not the end of the check
             try {
-                $out = @(& $pdScript -GenericOnly -Path $tracked *>&1 | ForEach-Object { [string]$_ })
+                $out = @(& $pdScript -GenericOnly -Tracked -Repo $Repo *>&1 | ForEach-Object { [string]$_ })
                 $clean = ($LASTEXITCODE -eq 0)
             }
             catch { $out = @("it stopped: $($_.Exception.Message)"); $clean = $false }
