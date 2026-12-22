@@ -192,6 +192,83 @@ function Get-NotCommitted([string]$Repo, [string]$Sln) {
     }
 }
 
+# the versions of the programs the script tests use, as one line for the stamp: a pass with others says nothing about these
+function Get-ToolVersions {
+    $pwsh = Get-Command pwsh -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    $pester = Get-Module -ListAvailable Pester -ErrorAction SilentlyContinue | Where-Object { $_.Version.Major -lt 5 } | Sort-Object Version -Descending | Select-Object -First 1
+    $git = @(Invoke-Program 'git' @('--version')) | Select-Object -First 1
+    "Windows PowerShell $($PSVersionTable.PSVersion), PowerShell $(if ($pwsh) { $pwsh.Version } else { 'none' }), Pester $(if ($pester) { $pester.Version } else { 'none' }), $git"
+}
+
+# Whether a script test may be left out (sgc-shared#249), decided from the changed files alone. An app leaves out the library's own script tests, and the library
+# its audit tests, when every file changed since a commit where that test ran and passed is one the test does not cover. Returns that commit, or '' to run the
+# test, with the reason in $script:RunBecause. It runs whenever something is not known: no such commit among the last 400, a run of it since that did not pass (Start-TestMark), a
+# pass over a week old or with other versions of the programs these tests use (Get-ToolVersions), a deleted file, a list git could not give, or a file that is not on the short list below.
+function Find-LeaveOut([string]$Repo, [string]$Common, [string]$TestFile) {
+    $script:RunBecause = ''
+    $no = { param($why) $script:RunBecause = $why; '' }
+    $app = Test-Path -LiteralPath (Join-Path $Repo 'lib\sgc-shared\src\Sgc.Core\Sgc.Core.csproj')
+    if ($TestFile -notin $(if ($app) { 'Test-PushGate.ps1', 'Test-AuditAttestation.ps1' } else { , 'AuditSignOff.Tests.ps1' })) { return (& $no 'it is always run here') }
+    if (-not $Common) { return (& $no 'there is no git directory to look for an earlier pass in') }
+    # the newest ancestor whose stamp counts this test's cases. A commit that has passed already is run again in full
+    $line = '(?m)^' + [regex]::Escape($TestFile) + ': (.*: )?[1-9]\d* passed, 0 failed\s*$'
+    $commits = @(Get-GitLines $Repo @('rev-list', '--max-count=400', 'HEAD'))
+    if ($LASTEXITCODE -ne 0) { return (& $no 'git could not list the earlier commits') }
+    if ($commits.Count -and (Test-Path -LiteralPath (Join-Path $Common "sgc-check\passed\$($commits[0])") -PathType Leaf)) { return (& $no 'this commit has passed already, so everything is run again') }
+    $since = ''
+    foreach ($c in $commits) {
+        $stamp = Join-Path $Common "sgc-check\passed\$c"
+        if (-not (Test-Path -LiteralPath $stamp -PathType Leaf)) { continue }
+        $text = [IO.File]::ReadAllText($stamp)
+        if ($text -notmatch $line) { continue }
+        $when = [datetime]::MinValue
+        if ($text -notmatch '(?m)^finished: (\S+)' -or -not [datetime]::TryParseExact($Matches[1], 's', [Globalization.CultureInfo]::InvariantCulture, 'None', [ref]$when)) { return (& $no "the pass on $($c.Substring(0, 7)) has no time") }
+        if ($when -lt (Get-Date).AddDays(-7)) { return (& $no "it last passed over a week ago, on $($c.Substring(0, 7))") }
+        if ($text -notmatch ('(?m)^tools: ' + [regex]::Escape((Get-ToolVersions)) + '\s*$')) { return (& $no "its last pass, on $($c.Substring(0, 7)), was with other versions of PowerShell, Pester or git, or does not say") }
+        # a mark is left by a run that failed, was ended part way or ran on uncommitted work, on whatever commit and in whatever worktree
+        $from = [datetime]::MinValue
+        if ($text -notmatch '(?m)^started: (\S+)' -or -not [datetime]::TryParseExact($Matches[1], 's', [Globalization.CultureInfo]::InvariantCulture, 'None', [ref]$from)) { return (& $no "the pass on $($c.Substring(0, 7)) has no time") }
+        if (@(Get-ChildItem -LiteralPath (Join-Path $Common 'sgc-check\unproven') -Filter "$TestFile.*" -File -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -ge $from }).Count) { return (& $no 'a run of it since its last pass did not pass') }
+        $since = $c; break
+    }
+    if (-not $since) { return (& $no 'no earlier commit has a pass of it') }
+    # what is on disk against that commit: committed or not, a submodule's pin and its own edits included; then the files git does not have yet
+    $changed = @(Get-GitLines $Repo @('diff', '--name-status', '--no-renames', '--ignore-submodules=none', $since, '--'))
+    if ($LASTEXITCODE -ne 0) { return (& $no 'git could not list the changed files') }
+    $new = @(Get-GitLines $Repo @('ls-files', '--others', '--exclude-standard'))
+    if ($LASTEXITCODE -ne 0) { return (& $no 'git could not list the new files') }
+    # the shared files an app carries, as its tools\Sync-Shared.ps1 lists them
+    $synced = @()
+    if ($app) {
+        $sync = Join-Path $Repo 'tools\Sync-Shared.ps1'
+        if (Test-Path -LiteralPath $sync) { $synced = @(Get-Content -LiteralPath $sync | ForEach-Object { if ($_ -match "^\s*'([^']+)',?\s*$") { $Matches[1] } }) }
+        if ($synced -notcontains "tests/$TestFile") { return (& $no 'the list of shared files could not be read') }
+    }
+    foreach ($entry in @($changed) + @($new | ForEach-Object { "A`t$_" })) {
+        $state, $file = $entry -split "`t", 2
+        if (-not $file -or $state -notmatch '^[AM]$') { return (& $no "changed since $($since.Substring(0, 7)): $entry") }
+        # not covered: the program's code, its test projects, its art, and the pages outside docs/audit. Never a project or build file, a script or settings
+        $outside = $file -match '^(src/|assets/|tests/[^/]+/|docs/(?!audit/)|[^/]+\.md$)' -and $file -notmatch '\.(csproj|props|targets|sln|ps1|psm1|psd1|json|yml|yaml)$|(^|/)\.git[^/]*$'
+        # (the audit tests read AGENTS.md, and the runner they start sends DESIGN_SYSTEM.md)
+        if (-not $app) { $outside = ($outside -and $file -notin 'AGENTS.md', 'DESIGN_SYSTEM.md') -or $file -in 'tests/Test-PushGate.ps1', 'tests/Test-AuditAttestation.ps1', 'tests/Lifecycle.Tests.ps1', 'tests/LifecycleTestSupport.ps1' }
+        if (-not $outside -or $synced -contains $file) { return (& $no "changed since $($since.Substring(0, 7)): $file") }
+    }
+    return $since
+}
+
+# a mark that a script test was started, written before it runs and taken away only when it has passed on a clean, unmoved commit (check.ps1). One that stays says
+# the test failed, was ended part way or ran on uncommitted work: Find-LeaveOut then runs it until a newer pass. Marks over eight days old are cleared: a pass
+# that old counts for nothing anyway
+function Start-TestMark([string]$Common, [string]$TestFile) {
+    if (-not $Common) { return '' }
+    $dir = Join-Path $Common 'sgc-check\unproven'
+    New-Item -ItemType Directory -Force -Path $dir -ErrorAction Stop | Out-Null
+    Get-ChildItem -LiteralPath $dir -File -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-8) } | Remove-Item -Force -ErrorAction SilentlyContinue
+    $mark = Join-Path $dir ("$TestFile." + (Get-Date).ToString('yyyyMMdd-HHmmss-fff') + "-$PID")
+    [IO.File]::WriteAllText($mark, (Get-Date).ToString('s') + "`n")
+    return $mark
+}
+
 # starts a program and does not wait for it: @{ Process; Error }, with Error a line that says why when Windows will not start it (sgc-shared#200)
 function Start-Program([string]$Path, [string[]]$Arguments, [switch]$Hidden) {
     $how = @{ FilePath = $Path; PassThru = $true; ErrorAction = 'Stop' }

@@ -281,8 +281,25 @@ try {
     foreach ($f in 'Lifecycle', 'AuditSignOff') { Assert (@($r.Out | Where-Object { $_ -match "^PASS  $f\.Tests\.ps1: 1 passed, 0 failed" }).Count -eq 1) "$f.Tests.ps1 runs from a checkout with an apostrophe in its path" }
     Assert (Test-Path -LiteralPath $standStamp) 'and the pass stamp is written'
     if ($r.Code -ne 0 -or -not (Test-Path -LiteralPath $standStamp)) { $r.Out | Select-Object -First 25 | ForEach-Object { Write-Host "      $_" } }
+    # sgc-shared#249: a commit that changes only a page leaves the audit tests out, says so, and its stamp says so too; -All runs them
+    [IO.File]::WriteAllText((Join-Path $stand 'README.md'), "a page`n")
+    [void](Invoke-G $stand @('add', '-A')); [void](Invoke-G $stand @('commit', '-q', '-m', 'a page'))
+    $pageStamp = Join-Path $stand ('.git\sgc-check\passed\' + @(Invoke-G $stand @('rev-parse', 'HEAD'))[0].Trim())
+    foreach ($all in $false, $true) {
+        if ($all) { Remove-Item -LiteralPath $pageStamp -Force -ErrorAction SilentlyContinue }   # else the run would be a second one of this commit, which runs everything
+        $r = & $runCheck $(if ($all) { '-Ps', '-Publish', '-All' } else { '-Visible', '-Ps', '-Publish' })   # -All through the run on a desktop of its own, as a person starts it
+        $stampText = if (Test-Path -LiteralPath $pageStamp) { [IO.File]::ReadAllText($pageStamp) } else { '' }
+        $said = @($r.Out | Where-Object { $_ -match '^SKIP  AuditSignOff\.Tests\.ps1: left out, nothing it covers has changed since ' }).Count
+        $ran = @($r.Out | Where-Object { $_ -match '^PASS  AuditSignOff\.Tests\.ps1: 1 passed, 0 failed' }).Count
+        $other = @($r.Out | Where-Object { $_ -match '^PASS  Lifecycle\.Tests\.ps1: 1 passed, 0 failed' }).Count
+        if ($all) { Assert ($r.Code -eq 0 -and -not $said -and $ran -eq 1 -and $stampText -notmatch 'left out' -and $stampText -match '(?m)^AuditSignOff\.Tests\.ps1: 1 passed, 0 failed') "with -All every script test runs, and the stamp counts it (it exited $($r.Code))" }
+        else { Assert ($r.Code -eq 0 -and $said -eq 1 -and -not $ran -and $other -eq 1 -and $stampText -match "(?m)^left out: AuditSignOff\.Tests\.ps1, nothing it covers changed since $standHead" -and $stampText -notmatch '(?m)^AuditSignOff') "a commit that changes only a page leaves the audit tests out, and the run and its stamp say so (it exited $($r.Code))" }
+        if ($r.Code -ne 0) { $r.Out | Select-Object -First 25 | ForEach-Object { Write-Host "      $_" } }
+    }
     [IO.File]::WriteAllText((Join-Path $stand 'T\OneTest.cs'), "public class OneTest { [Fact] public void Passes() => Assert.True(true); [Fact] public void Breaks() => Assert.True(false); }`n")
     [IO.File]::WriteAllText((Join-Path $stand 'tests\Broken.ps1'), "if (1 -eq 1 {`n")
+    $signoffText = [IO.File]::ReadAllText((Join-Path $stand 'tests\AuditSignOff.Tests.ps1'))
+    [IO.File]::WriteAllText((Join-Path $stand 'tests\AuditSignOff.Tests.ps1'), $signoffText.Replace('1 -ne 1', '1 -eq 1'))
     [void](Invoke-G $stand @('add', '-A')); [void](Invoke-G $stand @('commit', '-q', '-m', 'a failing test'))
     $standHead2 = @(Invoke-G $stand @('rev-parse', 'HEAD'))[0].Trim()
     $r = & $runCheck
@@ -290,6 +307,10 @@ try {
     Assert ($r.Code -ne 0 -and $failLines -ge 1 -and $r.Code -eq $failLines) "a real failure (a failing test) still exits with the number of FAIL lines, and SKIPs are not counted (it exited $($r.Code), $failLines FAIL lines)"
     Assert (@($r.Out | Where-Object { $_ -match '^SKIP' }).Count -eq 3 -and -not (Test-Path -LiteralPath (Join-Path $stand ('.git\sgc-check\passed\' + $standHead2)))) 'and it still says SKIP for the three steps, and writes no stamp for that commit'
     Assert (@($r.Out | Where-Object { $_ -match '^FAIL  PowerShell files parse in Windows PowerShell 5\.1: \d+ files, [1-9]\d* errors' }).Count -eq 1 -and @($r.Out | Where-Object { $_ -match '^\s+tests\\Broken\.ps1:1: ' }).Count -ge 1) 'a PowerShell file that does not parse is one FAIL line, naming the file and line'
+
+    $marks = @(Get-ChildItem -LiteralPath (Join-Path $stand '.git\sgc-check\unproven') -File | ForEach-Object { $_.Name })
+    Assert ($marks.Count -eq 1 -and $marks[0] -like 'AuditSignOff.Tests.ps1.*' -and @($r.Out | Where-Object { $_ -match '^FAIL  AuditSignOff\.Tests\.ps1: 0 passed, 1 failed' }).Count -eq 1) "the runs that passed left no mark, and the script test that failed left one, so it is not left out before it passes (sgc-shared#249: $($marks -join ', '))"
+    [IO.File]::WriteAllText((Join-Path $stand 'tests\AuditSignOff.Tests.ps1'), $signoffText)
 
     # The Build's checks that need no network fail here too. A shared copy that is not the library's (a stand-in Sync-Shared.ps1 that says so), a
     # warning only a Release build gives (an unused variable under #if !DEBUG) and a tracked file with personal data each make one FAIL line. The failed build
@@ -607,6 +628,114 @@ try {
             } | ForEach-Object { "line $($_.Extent.StartLineNumber)" })
             Assert (-not $loose.Count) "$f starts its programs through Invoke-Program and Start-Program$(if ($loose.Count) { ': not at ' + ($loose -join ', ') })"
         }
+    }
+
+    # sgc-shared#249: a script test is left out only when every file changed since it last ran and passed is one it does not cover. Whatever is not known runs it
+    Write-Host 'A script test nothing has touched is left out (sgc-shared#249)'
+    & {
+        . (Join-Path $PSScriptRoot 'Sgc-CheckSteps.ps1')
+        $git = { param([string]$dir) [void](Invoke-G $dir (@('-c', 'user.name=Test', '-c', 'user.email=gate-test', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=.git/no-hooks', '-c', 'core.autocrlf=false', '-c', 'advice.addEmbeddedRepo=false') + $args)) }
+        $put = { param([string]$dir, [string]$file, [string]$text) $f = Join-Path $dir $file; New-Item -ItemType Directory -Force -Path (Split-Path -Parent $f) | Out-Null; [IO.File]::WriteAllText($f, $text) }
+        $counts = "PowerShell files: 9 parsed, 0 errors`nTest-PushGate.ps1: 500 passed, 0 failed`nTest-AuditAttestation.ps1: Test-AuditAttestation.ps1: 100 passed, 0 failed`nAuditSignOff.Tests.ps1: 300 passed, 0 failed`nLifecycle.Tests.ps1: 140 passed, 0 failed`nOther.Tests.ps1: 5 passed, 0 failed`ntools: $(Get-ToolVersions)"
+        $stampOf = { param([string]$dir, [string]$commit, [string]$said = $counts, [datetime]$when = (Get-Date)) & $put $dir ".git\sgc-check\passed\$commit" "commit: $commit`nswitches: Ps Publish`nstarted: $($when.ToString('s'))`nfinished: $($when.ToString('s'))`nworktree: x`ndotnet: none`n$said`n" }
+        $headOf = { param([string]$dir) @(Invoke-G $dir @('rev-parse', 'HEAD'))[0].Trim() }
+        $app = Join-Path $tmp 'leave-app'; $shared = Join-Path $app 'lib\sgc-shared'
+        $sgc = Join-Path $tmp 'leave-lib'
+        foreach ($d in $app, $shared, $sgc) { New-Item -ItemType Directory -Force -Path $d | Out-Null; & $git $d init -q -b main }
+        & $put $shared 'src\Sgc.Core\Sgc.Core.csproj' '<Project />'; & $git $shared add -A; & $git $shared commit -q -m library
+        & $put $app 'tools\Sync-Shared.ps1' "`$files = @(`n    '.githooks/pre-push',`n    'tests/Test-PushGate.ps1',`n    'tests/Test-AuditAttestation.ps1',`n    'tests/Other.Tests.ps1',`n    'docs/review-checklist.md'`n)`n"
+        foreach ($f in 'src\App\Main.cs', 'src\App\App.csproj', 'tests\App.Tests\MainTests.cs', 'tests\Test-PushGate.ps1', 'tests\Test-AuditAttestation.ps1', 'tests\check.ps1', 'docs\page.md', 'docs\review-checklist.md', 'docs\audit\release-gate.json', '.githooks\pre-push', 'README.md', 'global.json') { & $put $app $f 'one' }
+        foreach ($f in 'src\Sgc.Core\A.cs', 'tests\Sgc.Core.Tests\ATests.cs', 'tests\AuditSignOff.Tests.ps1', 'tests\Test-PushGate.ps1', 'tests\check.ps1', 'tools\Invoke-AgyAudit.ps1', 'docs\audit\agy-audit-prompt.md', 'docs\page.md', 'AGENTS.md', 'README.md') { & $put $sgc $f 'one' }
+        foreach ($d in $app, $sgc) { & $git $d add -A; & $git $d commit -q -m one; & $stampOf $d (& $headOf $d) }
+        $base = @{ $app = (& $headOf $app); $sgc = (& $headOf $sgc) }
+        # one commit on the stamped one, the question, then back
+        $ask = {
+            param([string]$dir, [string]$test, [scriptblock]$change)
+            & $change
+            & $git $dir add -A; & $git $dir commit -q --allow-empty -m change
+            $r = Find-LeaveOut $dir (Join-Path $dir '.git') $test
+            & $git $dir reset -q --hard $base[$dir]; & $git $dir clean -qfd
+            $r
+        }
+        foreach ($test in 'Test-PushGate.ps1', 'Test-AuditAttestation.ps1') {
+            $r = & $ask $app $test { foreach ($f in 'src\App\Main.cs', 'src\App\New.cs', 'tests\App.Tests\MainTests.cs', 'docs\page.md', 'README.md') { & $put $app $f 'two' } }
+            Assert ($r -eq $base[$app]) "an app leaves out $test when only its own code, tests and pages changed ($script:RunBecause)"
+        }
+        foreach ($f in 'tests\Test-PushGate.ps1', 'tests\check.ps1', '.githooks\pre-push', 'docs\review-checklist.md', 'docs\audit\release-gate.json', 'src\App\App.csproj', 'global.json', 'tools\New.ps1', 'tests\App.Tests\run.ps1', '.github\workflows\build.yml', '.gitattributes', 'src\App\.gitattributes') {
+            $r = & $ask $app 'Test-PushGate.ps1' { & $put $app $f 'two'; & $put $app 'src\App\Main.cs' 'two' }
+            Assert (-not $r -and $script:RunBecause -match [regex]::Escape($f.Replace('\', '/'))) "an app runs it when $f changed ($script:RunBecause)"
+        }
+        $r = & $ask $app 'Test-PushGate.ps1' { & $put $shared 'src\Sgc.Core\B.cs' 'new'; & $git $shared add -A; & $git $shared commit -q -m newer }
+        & $git $shared reset -q --hard HEAD~1
+        Assert (-not $r -and $script:RunBecause -match 'lib/sgc-shared') "an app runs it when the library's pin moved ($script:RunBecause)"
+        & $git $app commit -q --allow-empty -m next
+        & $put $shared 'src\Sgc.Core\Sgc.Core.csproj' 'edited, not committed'
+        $r = Find-LeaveOut $app (Join-Path $app '.git') 'Test-PushGate.ps1'
+        & $git $shared checkout -q -- .
+        Assert (-not $r -and $script:RunBecause -match 'lib/sgc-shared') "and when the library has an edit that is not committed ($script:RunBecause)"
+        & $put $app 'tools\untracked.ps1' 'new'
+        $r = Find-LeaveOut $app (Join-Path $app '.git') 'Test-PushGate.ps1'
+        Remove-Item -LiteralPath (Join-Path $app 'tools\untracked.ps1')
+        Assert (-not $r -and $script:RunBecause -match 'tools/untracked\.ps1') "and when there is a new script git does not have yet ($script:RunBecause)"
+        & $git $app reset -q --hard $base[$app]
+        $r = & $ask $app 'Test-PushGate.ps1' { Remove-Item -LiteralPath (Join-Path $app 'src\App\Main.cs') }
+        Assert (-not $r -and $script:RunBecause -match 'D\s+src/App/Main\.cs') "and when a file was deleted ($script:RunBecause)"
+        # the earlier pass: one that itself left the test out is not one, an old one is not enough, a commit's own is not used
+        $r = Find-LeaveOut $app (Join-Path $app '.git') 'Test-PushGate.ps1'
+        Assert (-not $r) "a second run of a commit that passed runs everything ($script:RunBecause)"
+        & $put $app 'src\App\Main.cs' 'two'; & $git $app commit -q -a -m two
+        $two = & $headOf $app
+        & $stampOf $app $two "PowerShell files: 9 parsed, 0 errors`nleft out: Test-PushGate.ps1, nothing it covers changed since $($base[$app])"
+        & $put $app 'src\App\Main.cs' 'three'; & $git $app commit -q -a -m three
+        $r = Find-LeaveOut $app (Join-Path $app '.git') 'Test-PushGate.ps1'
+        Assert ($r -eq $base[$app]) "a run that left it out is passed over for the one that ran it ($r $script:RunBecause)"
+        $common = Join-Path $app '.git'
+        & $stampOf $app $two
+        $r = Find-LeaveOut $app $common 'Test-PushGate.ps1'
+        Assert ($r -eq $two) "the newest pass is the one compared with ($script:RunBecause)"
+        & $stampOf $app (& $headOf $app)
+        $r = Find-LeaveOut $app $common 'Test-PushGate.ps1'
+        Remove-Item -LiteralPath (Join-Path $common ('sgc-check\passed\' + (& $headOf $app)))
+        Assert (-not $r -and $script:RunBecause -match 'passed already') "a second run of a commit that passed runs everything, though an earlier one passed too ($script:RunBecause)"
+        $mark = Start-TestMark $common 'Test-PushGate.ps1'
+        $r = Find-LeaveOut $app $common 'Test-PushGate.ps1'
+        $r2 = Find-LeaveOut $app $common 'Test-AuditAttestation.ps1'
+        Assert (-not $r -and $script:RunBecause -eq '' -and $r2 -eq $two) "a run that did not pass, on whatever commit, brings the test back, and only that test ($r $r2)"
+        & $git $app commit -q --amend -m 'three, amended'
+        Assert (-not (Find-LeaveOut $app $common 'Test-PushGate.ps1')) "also when the commit was amended since ($script:RunBecause)"
+        & $stampOf $app $two $counts (Get-Date).AddSeconds(2)
+        Assert ((Find-LeaveOut $app $common 'Test-PushGate.ps1') -eq $two) "until a pass that was started after it ($script:RunBecause)"
+        [IO.File]::SetLastWriteTime($mark, (Get-Date).AddDays(-9))
+        $mark = Start-TestMark $common 'Test-PushGate.ps1'
+        Assert (@(Get-ChildItem -LiteralPath (Split-Path -Parent $mark) -File).Count -eq 1) 'a mark over eight days old is cleared'
+        Remove-Item -LiteralPath $mark
+        $text = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'check.ps1'))
+        Assert ($text.IndexOf('Start-TestMark $common') -gt 0 -and $text.IndexOf('Start-TestMark $common') -lt $text.IndexOf('{ Invoke-CheckLanes ')) 'check.ps1 leaves the marks before it runs the steps, so a run that is ended part way is not forgotten'
+        Remove-Item -LiteralPath (Join-Path $common "sgc-check\passed\$two")
+        foreach ($case in @(@('failed', ($counts -replace '500 passed, 0 failed', '499 passed, 1 failed'), (Get-Date)), @('counted no case', ($counts -replace '500 passed', '0 passed'), (Get-Date)), @('was with another git', ($counts -replace 'git version', 'git version 1.0 or'), (Get-Date)), @('does not say its versions', ($counts -replace '(?m)^tools: .*$', ''), (Get-Date)), @('is eight days old', $counts, (Get-Date).AddDays(-8)))) {
+            & $stampOf $app $base[$app] $case[1] $case[2]
+            $r = Find-LeaveOut $app (Join-Path $app '.git') 'Test-PushGate.ps1'
+            Assert (-not $r) "a pass that $($case[0]) is no reason to leave it out ($script:RunBecause)"
+        }
+        & $stampOf $app $base[$app]
+        [IO.File]::WriteAllText((Join-Path $app 'tools\Sync-Shared.ps1'), '# no list here')
+        $r = Find-LeaveOut $app (Join-Path $app '.git') 'Test-PushGate.ps1'
+        & $git $app checkout -q -- .
+        Assert (-not $r -and $script:RunBecause -match 'list of shared files') "nor is a list of shared files that cannot be read ($script:RunBecause)"
+        $savedPath = $env:PATH
+        $env:PATH = $tmp
+        try { $r = Find-LeaveOut $app (Join-Path $app '.git') 'Test-PushGate.ps1' } finally { $env:PATH = $savedPath }
+        Assert (-not $r -and $script:RunBecause -match 'git could not list') "nor is a git that cannot be started ($script:RunBecause)"
+        Assert ((Find-LeaveOut $app (Join-Path $app '.git') 'Test-PushGate.ps1') -eq $base[$app]) 'and with all of that put back it is left out again'
+        # the library: only its audit tests
+        $r = & $ask $sgc 'AuditSignOff.Tests.ps1' { foreach ($f in 'src\Sgc.Core\A.cs', 'tests\Sgc.Core.Tests\ATests.cs', 'tests\Test-PushGate.ps1', 'docs\page.md', 'README.md') { & $put $sgc $f 'two' } }
+        Assert ($r -eq $base[$sgc]) "the library leaves out its audit tests when nothing they cover changed ($script:RunBecause)"
+        foreach ($f in 'tools\Invoke-AgyAudit.ps1', 'tests\AuditSignOff.Tests.ps1', 'docs\audit\agy-audit-prompt.md', 'AGENTS.md', 'DESIGN_SYSTEM.md', 'tests\check.ps1') {
+            $r = & $ask $sgc 'AuditSignOff.Tests.ps1' { & $put $sgc $f 'two' }
+            Assert (-not $r -and $script:RunBecause -match [regex]::Escape($f.Replace('\', '/'))) "the library runs them when $f changed ($script:RunBecause)"
+        }
+        foreach ($test in 'Test-PushGate.ps1', 'Test-AuditAttestation.ps1', 'Lifecycle.Tests.ps1') { Assert (-not (& $ask $sgc $test { & $put $sgc 'README.md' 'two' })) "the library always runs $test" }
+        Assert (-not (& $ask $app 'Other.Tests.ps1' { & $put $app 'README.md' 'two' })) 'an app always runs any other script test'
     }
 
     # sgc-shared#192: tests\fast.ps1 stands aside for a full check of this worktree, and only for one that is running

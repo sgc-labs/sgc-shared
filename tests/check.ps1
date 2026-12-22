@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 SGC Labs contributors
 # check.ps1 - the routine before a push, in one go, for Windows PowerShell 5.1:
-#   powershell -NoProfile -ExecutionPolicy Bypass -File tests\check.ps1 [-Ps] [-NoSmoke] [-Push] [-Publish] [-Pack] [-Visible] [-Serial] [-Quick] [-EmulateAll] [-FullLog]
+#   powershell -NoProfile -ExecutionPolicy Bypass -File tests\check.ps1 [-Ps] [-NoSmoke] [-Push] [-Publish] [-Pack] [-Visible] [-Serial] [-Quick] [-EmulateAll] [-FullLog] [-All]
 # The same script is in every repository (the one that holds everything, and after the split Chappa'ai, Puddle Jumper, MALP and the shared library): it
 # runs the solution that is in the repository root, and each step that belongs to an app that is not in this repository says so and is skipped.
 # The steps after the build run side by side, each one on a desktop of its own (tests\Run-Hidden.ps1), as the units of
@@ -43,7 +43,8 @@
 #    changes at the start and the end and the same HEAD throughout, a pass stamp is written to <git common dir>\sgc-check\passed\<full commit id>;
 #    .githooks\pre-push refuses a push to main whose tip has none (docs-only pushes marked [skip ci] excepted). -Publish builds sgc-launcher.exe (src\Sgc.Launcher, here or in lib\sgc-shared) and
 #    snowflake\sgc-snowflake.exe itself when they are missing. A run that does smoke runs takes a machine-wide lock (the second waits and says which worktree
-#    holds it); the helpers are in tests\Sgc-CheckGate.ps1, their tests in tests\Test-PushGate.ps1 (every run calls it, -Quick too).
+#    holds it); the helpers are in tests\Sgc-CheckGate.ps1, their tests in tests\Test-PushGate.ps1.
+#    A script test is left out, and named, when nothing it covers has changed since it last passed (an app: the library's own; the library: its audit tests); -All runs every one.
 # Prints one line per step (PASS, FAIL, or SKIP for a step whose app is not in this repository), then a TIME line (how long each part of the run took), and a
 # last DONE line: pass or fail, the tests run and failed, the time and the folder of this run's logs (<git common dir>\sgc-check\logs, the newest five kept). A
 # failing step's line is followed by the path of its whole output; -FullLog prints every step's whole output. Exits with the number of FAIL lines (a SKIP is not
@@ -59,6 +60,7 @@ param(
 [switch]$EmulateAll,
 [switch]$Serial,
 [switch]$FullLog,
+[switch]$All,       # leave no script test out
 [switch]$Inner,     # set by this script when it starts itself on a desktop of its own: run the steps side by side
 [string]$Step,      # set by this script for one of its steps (tests\Sgc-CheckSteps.ps1): run that step alone and write its result into -StepDir
 [string]$StepDir
@@ -258,15 +260,28 @@ elseif ($Ps) {
 }
 # the PowerShell app's own tests, while a repository still has them
 if ($Ps -and (Test-Path -LiteralPath (Join-Path $repo 'tests\Test-Chappaai.ps1'))) { $u = New-Step 'chappaai'; Add-Slot $u; [void]$lanes.Add([System.Collections.ArrayList]@($u)) }
+# a script test nothing has touched since it last passed is left out, and said (Find-LeaveOut); -All runs every one
+$leftOut = New-Object System.Collections.Generic.List[string]
+function Test-LeftOut([string]$File) {
+    $since = if ($All) { '' } else { [string](Find-LeaveOut $repo $common $File) }
+    if ($since) { $script:leftOut.Add("left out: $File, nothing it covers changed since $since"); Add-Slot (Skip "$File`: left out, nothing it covers has changed since $($since.Substring(0, 7)), where it passed (-All runs it)") }
+    [bool]$since
+}
 # in every repository: the gate is the library's, and the apps carry a copy. The longest step, so a lane of its own
-if (Test-Path -LiteralPath (Join-Path $repo 'tests\Test-PushGate.ps1')) { $u = New-Step 'pushgate'; Add-Slot $u; [void]$lanes.Add([System.Collections.ArrayList]@($u)) }
+if ((Test-Path -LiteralPath (Join-Path $repo 'tests\Test-PushGate.ps1')) -and -not (Test-LeftOut 'Test-PushGate.ps1')) { $u = New-Step 'pushgate'; Add-Slot $u; [void]$lanes.Add([System.Collections.ArrayList]@($u)) }
 # the server-side release check and its starter, the installer lifecycle record, and the sign-off: as long as the push gate's tests, so a lane of its own
 foreach ($s in @(@('attest', 'Test-AuditAttestation.ps1'), @('lifecycle', 'Lifecycle.Tests.ps1'), @('signoff', 'AuditSignOff.Tests.ps1'))) {
-    if (Test-Path -LiteralPath (Join-Path $repo "tests\$($s[1])")) { $u = New-Step $s[0]; Add-Slot $u; if ($s[0] -eq 'signoff') { [void]$lanes.Add([System.Collections.ArrayList]@($u)) } else { [void]$scriptLane.Add($u) } }
+    if ((Test-Path -LiteralPath (Join-Path $repo "tests\$($s[1])")) -and -not (Test-LeftOut $s[1])) { $u = New-Step $s[0]; Add-Slot $u; if ($s[0] -eq 'signoff') { [void]$lanes.Add([System.Collections.ArrayList]@($u)) } else { [void]$scriptLane.Add($u) } }
 }
 if ($built -and -not $Quick -and $debugUnit) { [void]$scriptLane.Add($debugUnit) }
 foreach ($l in @($plainLane, $scriptLane, $pdLane)) { if ($l.Count) { [void]$lanes.Add($l) } }
 
+# each script test that may be left out some day leaves a mark now, so a run that is ended part way is not forgotten
+$marks = @{}
+foreach ($u in $units) {
+    $file = @{ pushgate = 'Test-PushGate.ps1'; attest = 'Test-AuditAttestation.ps1'; signoff = 'AuditSignOff.Tests.ps1' }[$u.Name]
+    if ($file) { try { $marks[$u.Name] = Start-TestMark $common $file } catch { Add-Slot (Say $false "the mark that $file was started could not be written: $($_.Exception.Message)") } }
+}
 # run them: side by side, or one at a time in the order they are printed (-Serial, -Visible). The steps are the same either way
 $stepsWord = if ($sideBySide) { 'side by side' } else { 'one at a time' }
 if ($units.Count) {
@@ -309,6 +324,14 @@ foreach ($s in $slots) {
 $counts = if ($built) { 'dotnet: ' + ($dotnetCounts -join ' ; ') } else { 'dotnet: the build failed, no tests were run' }
 if ($psCount) { $counts += "`n$psCount" }
 foreach ($c in $otherCounts) { $counts += "`n$c" }
+# the mark goes only for a script test that passed on a commit nothing changed during the run
+if ($marks.Count) {
+    $treeNow = Get-TreeState $repo
+    $still = $treeAtStart.Head -and $treeNow.Head -eq $treeAtStart.Head -and -not $treeAtStart.Dirty.Count -and -not $treeNow.Dirty.Count
+    foreach ($u in $units) { if ($marks[$u.Name] -and $still -and (Get-StepResult $u).Fails -eq 0) { Remove-Item -LiteralPath $marks[$u.Name] -Force -ErrorAction SilentlyContinue } }
+}
+$counts += "`ntools: $(Get-ToolVersions)"
+foreach ($c in $leftOut) { $counts += "`n$c" }   # the stamp says what did not run, so no later run takes this one for a pass of it
 # -FullLog: every step's whole output, each line indented so that none of it reads as a PASS, FAIL or SKIP line of the check
 if ($FullLog) {
     foreach ($u in $units) {
