@@ -283,13 +283,17 @@ public sealed class UnelevatedShellTests
         Assert.Equal(ShellStartOutcome.Started, result.Outcome);
         // and one asked for with no window, which really runs: it leaves a file
         string made = Path.Combine(Path.GetTempPath(), "sgc-shell-" + Guid.NewGuid().ToString("N"));
-        try
+        result = UnelevatedShell.ThroughDesktopUnseen(Path.Combine(Environment.SystemDirectory, "cmd.exe"), $"/d /c type nul > \"{made}\"");
+        Assert.Equal(ShellStartOutcome.Started, result.Outcome);
+        Assert.True(SpinWait.SpinUntil(MadeAndDeleted, TimeSpan.FromSeconds(30)));
+
+        // the file is there a moment before the command lets go of it
+        bool MadeAndDeleted()
         {
-            result = UnelevatedShell.ThroughDesktopUnseen(Path.Combine(Environment.SystemDirectory, "cmd.exe"), $"/d /c type nul > \"{made}\"");
-            Assert.Equal(ShellStartOutcome.Started, result.Outcome);
-            Assert.True(SpinWait.SpinUntil(() => File.Exists(made), TimeSpan.FromSeconds(30)));
+            if (!File.Exists(made)) { return false; }
+            try { File.Delete(made); return true; }
+            catch (IOException) { return false; }
         }
-        finally { File.Delete(made); }
     }
 
     [Theory]
