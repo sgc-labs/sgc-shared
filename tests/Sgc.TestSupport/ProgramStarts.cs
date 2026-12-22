@@ -108,10 +108,9 @@ public static class ProgramStarts
         {
             string source = Path.Combine(root, folder.Replace('/', Path.DirectorySeparatorChar));
             Assert.True(Directory.Exists(source), "no such folder to read: " + source);   // a folder that was renamed must not pass by holding nothing
-            foreach (string file in Directory.EnumerateFiles(source, "*.cs", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
+            foreach (string file in Repo.SourceFiles(source, ".cs").Order(StringComparer.Ordinal))
             {
                 string name = Path.GetRelativePath(root, file).Replace('\\', '/');
-                if (("/" + name).Contains("/obj/", StringComparison.OrdinalIgnoreCase) || ("/" + name).Contains("/bin/", StringComparison.OrdinalIgnoreCase)) { continue; }
                 found.AddRange(FindIn(name, File.ReadAllText(file)));
             }
         }

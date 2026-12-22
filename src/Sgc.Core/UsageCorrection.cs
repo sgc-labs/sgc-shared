@@ -71,7 +71,7 @@ public sealed record UsageCorrection(DateTime PeriodStart, DateTime SetAt, doubl
     /// as <see cref="ToJson"/> keeps it, so one saved and read back equals the one made.
     /// </summary>
     /// <param name="days">The days the allowance counts: the history's for all networks, or one network's (<see cref="NetworkUsage.Days"/>).</param>
-    /// <param name="providerGB">The provider's figure, in GB.</param>
+    /// <param name="providerGB">The provider's figure, in GB. <see cref="Text"/> shows two decimals of it, cut and not rounded.</param>
     /// <param name="resetDay">The allowance's reset day.</param>
     /// <param name="countService">Whether the allowance counts the service's own bytes.</param>
     /// <param name="now">The local time now.</param>

@@ -143,9 +143,8 @@ public sealed class ScreenLimitsTests
         List<string> unmarked = [];
         List<string> stale = [];
         HashSet<string> seen = [];
-        foreach (string file in Directory.EnumerateFiles(tests, "*.cs", SearchOption.AllDirectories))
+        foreach (string file in Repo.SourceFiles(tests, ".cs"))
         {
-            if (file.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar) || file.Contains(Path.DirectorySeparatorChar + "bin" + Path.DirectorySeparatorChar)) { continue; }
             if (Path.GetFileName(file) is "ScreenLimits.cs" or "ScreenLimitsTests.cs" or "Looks.cs") { continue; }
             string text = System.IO.File.ReadAllText(file);
             if (!text.Contains("UseWorkArea(", StringComparison.Ordinal) && !text.Contains("ShowOutOfSight(", StringComparison.Ordinal)) { continue; }

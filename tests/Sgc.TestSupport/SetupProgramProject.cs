@@ -23,10 +23,9 @@ public static class SetupProgramProject
         {
             string folder = Path.Combine(Repo.Root, top);
             if (!Directory.Exists(folder)) { continue; }
-            foreach (string project in Directory.EnumerateFiles(folder, "*.csproj", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
+            foreach (string project in Repo.SourceFiles(folder, ".csproj").Order(StringComparer.Ordinal))
             {
-                string[] parts = project.Split(Path.DirectorySeparatorChar);
-                if (parts.Contains("bin") || parts.Contains("obj") || Path.GetFullPath(project).StartsWith(library, StringComparison.OrdinalIgnoreCase)) { continue; }
+                if (Path.GetFullPath(project).StartsWith(library, StringComparison.OrdinalIgnoreCase)) { continue; }
                 XDocument xml = XDocument.Load(project);
                 bool setup = xml.Descendants("ProjectReference")
                     .Any(r => ((string?)r.Attribute("Include") ?? string.Empty).Replace('/', '\\').EndsWith(@"\Sgc.Setup.csproj", StringComparison.OrdinalIgnoreCase));

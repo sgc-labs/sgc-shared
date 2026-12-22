@@ -23,10 +23,8 @@ public static class WindowRules
     {
         List<string> off = [];
         looked = 0;
-        foreach (string file in Directory.EnumerateFiles(source, "*.xaml", SearchOption.AllDirectories))
+        foreach (string file in Repo.SourceFiles(source, ".xaml"))
         {
-            string[] folders = Path.GetRelativePath(source, file).Split(Path.DirectorySeparatorChar);
-            if (folders.Contains("bin", StringComparer.OrdinalIgnoreCase) || folders.Contains("obj", StringComparer.OrdinalIgnoreCase)) { continue; }
             XElement? root = XDocument.Load(file).Root;
             if (root is null || root.Name.LocalName != "Window") { continue; }
             looked++;

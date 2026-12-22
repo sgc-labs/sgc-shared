@@ -16,7 +16,7 @@ Jobs (each only proposes; nothing is changed in a repository or on GitHub):
 
 What may be sent follows review.py's rules: a key-like file is left out by name, and nothing at all is sent
 when a text holds a private key or an access token, or a value of a key-like file that the repository has not
-already shown on origin.
+already shown on origin. Issues are held against the key-like files of every repository they come from.
 
 Batches usually finish within the hour (24 hours at most); results stay for 29 days.
 """
@@ -201,9 +201,11 @@ def params(model: str, system: str, user: str, schema: dict, effort: str, max_to
 
 
 def strings(value):
-    """Every piece of text in a JSON value, names included, as the person wrote it (not escaped)."""
+    """Every piece of text in a JSON value, names and numbers included, as the person wrote it (not escaped)."""
     if isinstance(value, str):
         yield value
+    elif isinstance(value, (int, float)) and not isinstance(value, bool):
+        yield str(value)
     elif isinstance(value, dict):
         for k, v in value.items():
             yield k
@@ -226,33 +228,60 @@ def unchanged(repo: pathlib.Path, tree: str, shown: list) -> set:
             and held[ids[name]].replace(b"\r\n", b"\n") == data.replace(b"\r\n", b"\n")}
 
 
-def refuse_secrets(repo: pathlib.Path | None, shown: list) -> None:
+def forms(data: bytes) -> set:
+    """This content as it stands, and with either line ending, with and without a byte-order mark: a copy of a file
+    is a copy however git or an editor saved it."""
+    mark = b"\xef\xbb\xbf"
+    plain = data.removeprefix(mark).replace(b"\r\n", b"\n")
+    return {data} | {start + text for start in (b"", mark) for text in (plain, plain.replace(b"\n", b"\r\n"))}
+
+
+def refuse_secrets(repos: list, shown: list) -> None:
     """Refuse the whole batch when a text of it, each (name, text, the file's bytes or None), holds what review.py
-    would not send. Without a repository only key and token formats can be told. The key-like files are those at
-    HEAD and in the checkout; what origin's default branch already shows is no secret. That is not HEAD: a value
-    committed here and not yet pushed has been shown to no one."""
+    would not send. The key-like files are those of every repository in repos: in the checkout, at HEAD, on origin's
+    default branch and in each commit between. What that branch's other files already show is no secret. HEAD's are
+    not enough for that: a value committed here and not yet pushed has been shown to no one. A repository git cannot
+    read stops the batch."""
     for name, text, _ in shown:
         if review.secret_in(text):
             raise SystemExit(f"{name} holds text that looks like a private key or an access token. Nothing was sent.")
-    if repo is None:
-        return
-    secret, marks = review.key_like([(repo, "HEAD", "HEAD", "HEAD..HEAD", "")])
-    kind = review.object_format(repo)
+    parts, trees, same = [], [], set()
+    for repo in repos:
+        pushed = next((r for r in ("refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+                       if review.git_ok(repo, "rev-parse", "--verify", "--quiet", f"{r}^{{commit}}")), None)
+        old = pushed or "HEAD"
+        parts.append((repo, old, "HEAD", review.span_of(repo, old, "HEAD"), f"{repo.name}/" if len(repos) > 1 else ""))
+        if pushed:
+            trees.append((repo, pushed))
+            same |= unchanged(repo, pushed, shown)
+    secret, marks = review.key_like(parts)
+    kinds = {review.object_format(repo) for repo in repos}
     for name, _, data in shown:
-        if data is not None and review.blob_id(kind, data) in secret:
+        if data is not None and any(review.blob_id(kind, form) in secret for kind in kinds for form in forms(data)):
             raise SystemExit(f"{name} holds the same content as a file that looks like a secret file. Nothing was sent.")
-    pushed = next((r for r in ("refs/remotes/origin/HEAD", "refs/remotes/origin/main")
-                   if review.git_ok(repo, "rev-parse", "--verify", "--quiet", f"{r}^{{commit}}")), None)
-    same = unchanged(repo, pushed, shown) if pushed else set()
-    review.refuse_marks(marks, [(name, text) for name, text, _ in shown if name not in same], [(repo, pushed)] if pushed else [])
+    review.refuse_marks(marks, [(name, text) for name, text, _ in shown if name not in same], trees)
+
+
+def read_issues(path: str) -> list:
+    try:
+        issues = json.loads(pathlib.Path(path).read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError) as e:
+        raise SystemExit(f"The issues file could not be read ({e}). Nothing was sent.")
+    if not isinstance(issues, list) or not all(isinstance(i, dict) for i in issues):
+        raise SystemExit("The issues file is not a list of issues. Nothing was sent.")
+    return issues
 
 
 def submit(a) -> int:
     requests: list[Request] = []
     meta: dict = {"job": a.job, "model": a.model, "items": {}}
 
+    repos = [pathlib.Path(git(pathlib.Path(r), "rev-parse", "--show-toplevel").strip()) for r in a.repo or ["."]]
+
     if a.job in ("wording", "readmes"):
-        repo = pathlib.Path(git(pathlib.Path(a.repo), "rev-parse", "--show-toplevel").strip())
+        if len(repos) > 1:
+            raise SystemExit(f"The {a.job} job reads one repository: give --repo once.")
+        repo = repos[0]
         meta["repo"] = repo.name
         meta["commit"] = git(repo, "rev-parse", "HEAD").strip()
         if a.job == "wording":
@@ -266,7 +295,11 @@ def submit(a) -> int:
         if blocked:
             print(f"Left out {len(blocked)} file(s) that look like secret files.", file=sys.stderr)
         for i, p in enumerate(p for p in files if p not in blocked):
-            data = (repo / p).read_bytes()
+            try:
+                data = (repo / p).read_bytes()
+            except OSError:  # deleted here and not yet in a commit, for one
+                skipped.append(p)
+                continue
             text = data.decode("utf-8", errors="replace")
             if not text.strip() or len(text) > MAX_FILE_CHARS:
                 skipped.append(p)
@@ -276,16 +309,14 @@ def submit(a) -> int:
             meta["items"][cid] = p
             user = f"File: {p}\n<file>\n{numbered(text)}\n</file>"
             requests.append(Request(custom_id=cid, params=params(a.model, system, user, schema, a.effort, 16000)))
-        refuse_secrets(repo, shown)
+        refuse_secrets(repos, shown)
         if skipped:
-            print(f"Left out (empty or over {MAX_FILE_CHARS:,} characters): {', '.join(skipped)}", file=sys.stderr)
+            print(f"Left out (empty, not readable here, or over {MAX_FILE_CHARS:,} characters): {', '.join(skipped)}", file=sys.stderr)
     elif a.job == "issues":
-        issues = json.loads(pathlib.Path(a.issues_json).read_text(encoding="utf-8"))
+        issues = read_issues(a.issues_json)
         meta["repo"] = "sgc-labs"
         meta["items"]["issues"] = f"{len(issues)} open issues"
-        top = pathlib.Path(a.repo)
-        refuse_secrets(pathlib.Path(git(top, "rev-parse", "--show-toplevel").strip()) if review.git_ok(top, "rev-parse", "--verify", "HEAD") else None,
-                       [(i.get("id") or "An issue", "\n".join(strings(i)), None) for i in issues])
+        refuse_secrets(repos, [(i.get("id") or "An issue", "\n".join(strings(i)), None) for i in issues])
         user = "<issues>\n" + json.dumps(issues, ensure_ascii=False) + "\n</issues>"
         requests.append(Request(custom_id="issues", params=params(a.model, ISSUES_SYSTEM, user, ISSUES_SCHEMA, a.effort, 32000)))
     else:
@@ -416,7 +447,8 @@ def main() -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("submit")
     s.add_argument("job", choices=["wording", "readmes", "issues"])
-    s.add_argument("--repo", default=".")
+    s.add_argument("--repo", action="append",
+                   help="The repository to read; for issues, each repository the issues belong to (give it again for each)")
     s.add_argument("--globs", nargs="*")
     s.add_argument("--issues-json")
     s.add_argument("--model", default="claude-sonnet-5-6")

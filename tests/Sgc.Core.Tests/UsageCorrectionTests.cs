@@ -68,6 +68,7 @@ public sealed class UsageCorrectionTests : IDisposable
     [InlineData(1234.5, "1,234.5 GB")]
     [InlineData(0.75, "0.75 GB")]
     [InlineData(0, "0 GB")]
+    [InlineData(123.456, "123.45 GB")]   // two decimals, cut
     public void TheProvidersFigureShowsAsItWasTyped(double typed, string shown)
     {
         UsageCorrection c = UsageCorrection.Create(Days(), typed, 1, true, new DateTime(2026, 11, 5, 14, 20, 0));

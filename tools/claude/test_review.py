@@ -682,21 +682,66 @@ with tempfile.TemporaryDirectory() as tmp:
     (pages / "docs/a.md").write_bytes(b"A page\r\n" + b"-" * 24 + b"\r\n")
     check("a file origin holds with the same lines is sent", batch(pages).startswith("SENT "), True)
 
-    def batch_issues(repo, body):
+    # a copy is a copy with the other line ending, or with a byte-order mark
+    copied = b"FIRST=yes\nSECOND=no\n"
+    for name, page in (("CRLF", copied.replace(b"\n", b"\r\n")), ("a byte-order mark", b"\xef\xbb\xbf" + copied)):
+        for held, shown in ((copied, page), (page, copied)):
+            (pages / ".env").write_bytes(held)
+            (pages / "docs/a.md").write_bytes(shown)
+            check(f"a copy that differs only by {name} is refused ({held[:4]!r}, {shown[:4]!r})", batch(pages),
+                  "REFUSED docs/a.md holds the same content as a file that looks like a secret file. Nothing was sent.")
+
+    # a key-like file committed and deleted again since the last push
+    past = new_repo(tmp / "unpushed", {"README.md": "A plain page.\n"})
+    run(past, "update-ref", "refs/remotes/origin/main", "HEAD")
+    write(past, {".env": env_text})
+    commit(past, "by mistake")
+    (past / ".env").unlink()
+    write(past, {"README.md": f"Sign in with {value} first.\n"})
+    commit(past, "out again")
+    check("a value of a key-like file that only an unpushed commit holds is refused", batch(past),
+          f"REFUSED README.md holds text of .env, {says}")
+
+    # a page deleted here and not yet in a commit
+    gone = new_repo(tmp / "deleted", {"README.md": "A plain page.\n", "docs/b.md": "Another.\n"})
+    (gone / "docs/b.md").unlink()
+    out = batch(gone)
+    check("a deleted page is left out and the rest is sent", (out.startswith("SENT "), "A plain page." in out), (True, True))
+
+    def batch_file(repo, text, *more):
         f = tmp / "issues.json"
-        f.write_text(bulk.json.dumps([{"id": "app#7", "title": "A title", "body": body, "labels": ["bug"]}]), encoding="utf-8")
-        return batch(repo, "issues", "--issues-json", f)
+        f.write_text(text, encoding="utf-8")
+        return batch(repo, "issues", "--issues-json", f, *more)
+
+    def batch_issues(repo, body, *more):
+        return batch_file(repo, bulk.json.dumps([{"id": "app#7", "title": "A title", "body": body, "labels": ["bug"]}]), *more)
 
     write(beside, {".env": f'SERVICE_PASSWORD={value}\nQUOTED=say"{value}"twice\n'})
     nowhere = tmp / "nowhere"
     nowhere.mkdir()
+    bare = new_repo(tmp / "no-secrets", {"readme.md": "plain\n"})
     check("control: ordinary issues are sent", "Plain words." in batch_issues(beside, "Plain words."), True)
-    check("issues are sent from outside a repository", "Plain words." in batch_issues(nowhere, "Plain words."), True)
+    check("issues are not sent from outside a repository", batch_issues(nowhere, "Plain words.").startswith("REFUSED git "), True)
     token = "REFUSED app#7 holds text that looks like a private key or an access token. Nothing was sent."
     for text in KEY_TEXT:
-        check(f"issues with key text are refused ({text[:12]!r})", batch_issues(nowhere, f"First line.\n{text}"), token)
+        check(f"issues with key text are refused ({text[:12]!r})", batch_issues(bare, f"First line.\n{text}"), token)
     check("issues with a key-like file's value are refused", batch_issues(beside, f"Sign in with {value}"),
           f"REFUSED app#7 holds text of .env (not in git), {says}")
+    check("control: issues are sent when only another repository holds the value",
+          batch_issues(bare, f"Sign in with {value}").startswith("SENT "), True)
+    check("issues are held against every repository given", batch_issues(bare, f"Sign in with {value}", "--repo", beside),
+          f"REFUSED app#7 holds text of beside/.env (not in git), {says}")
+    check("issues stop when one of the repositories cannot be read",
+          batch_issues(bare, "Plain words.", "--repo", nowhere).startswith("REFUSED git "), True)
+    check("a page job takes one repository", batch(bare, "readmes", "--repo", beside),
+          "REFUSED The readmes job reads one repository: give --repo once.")
+    write(bare, {".env": "SERVICE_PASSWORD=8350274619\n"})
+    check("a value written as a number is refused", batch_issues(bare, 8350274619),
+          f"REFUSED app#7 holds text of .env (not in git), {says}")
+    for text in ('{"id": "app#7"}', '["app#7"]'):
+        check(f"a file that is not a list of issues is refused ({text})", batch_file(bare, text),
+              "REFUSED The issues file is not a list of issues. Nothing was sent.")
+    check("a file that is not JSON is refused", batch_file(bare, "").startswith("REFUSED The issues file could not be read"), True)
 
     # a dry run sends nothing, so it makes no client
     def no_client(*a, **k):

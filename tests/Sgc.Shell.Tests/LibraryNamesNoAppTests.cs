@@ -29,11 +29,8 @@ public sealed partial class LibraryNamesNoAppTests
     public void NoSourceFileOfTheLibraryNamesAnApp()
     {
         string src = Path.Combine(RepoRoot, "src");
-        char sep = Path.DirectorySeparatorChar;
         List<string> found = [];
-        foreach (string file in Directory.EnumerateFiles(src, "*.*", SearchOption.AllDirectories)
-                     .Where(f => f.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".xaml", StringComparison.OrdinalIgnoreCase))
-                     .Where(f => !f.Contains($"{sep}bin{sep}") && !f.Contains($"{sep}obj{sep}")))
+        foreach (string file in Repo.SourceFiles(src, ".cs", ".xaml"))
         {
             string[] lines = File.ReadAllLines(file);
             for (int i = 0; i < lines.Length; i++)

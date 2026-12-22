@@ -53,10 +53,9 @@ public static partial class TierRules
     {
         List<string> unmarked = [];
         testFiles = 0;
-        foreach (string file in Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories))
+        foreach (string file in Repo.SourceFiles(root, ".cs"))
         {
             string inProject = Path.GetRelativePath(root, file);
-            if (inProject.Split(Path.DirectorySeparatorChar).Any(part => part is "bin" or "obj")) { continue; }
             string text = File.ReadAllText(file);
             if (!HoldsTests().IsMatch(text)) { continue; }
             testFiles++;

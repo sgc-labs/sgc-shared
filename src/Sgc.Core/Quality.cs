@@ -114,7 +114,7 @@ public static class NetworkAddress
 {
     // The IANA special-purpose registries (23 Dec 2026) and multicast. A block is refused whole, the few addresses in it that can be reached included:
     // they serve a protocol (6to4, AMT, AS112, port control), never a home or a server someone chose. Not here: the old 6to4 relays (192.88.99/24),
-    // whose entry has ended.
+    // retired in 2015; IANA still lists one address in that block, for 6a44, and it is read as public.
     private static readonly IPNetwork[] SpecialV4 =
     [
         IPNetwork.Parse("0.0.0.0/8"),           // this network
