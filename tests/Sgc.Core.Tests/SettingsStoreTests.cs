@@ -89,6 +89,43 @@ public sealed class SettingsStoreTests : IDisposable
     }
 
     [Fact]
+    public void AFileRepairedAfterAFailedLoadIsNotOverwrittenUntilItIsLoaded()
+    {
+        File.WriteAllText(_path, "{\"Unit\": \"KB/s\", ");
+        SettingsStore s = NewStore();
+        s.Load();
+        const string repaired = "{\"Unit\": \"KB/s\", \"Opacity\": 0.75}";
+        File.WriteAllText(_path, repaired);
+        s["Opacity"] = 0.5;
+
+        // the defaults held now must not replace what the person has put right
+        Assert.False(s.Save());
+        Assert.False(s.Save());
+        Assert.Equal(repaired, File.ReadAllText(_path));
+        Assert.StartsWith("settings.json could not be read (", s.Unreadable);
+
+        s.Load();
+        Assert.Equal(("", "KB/s", 0.75), (s.Unreadable, s["Unit"], s["Opacity"]));
+        s["Opacity"] = 0.5;
+        Assert.True(s.Save());
+        SettingsStore again = NewStore();
+        again.Load();
+        Assert.Equal(("KB/s", 0.5), (again["Unit"], again["Opacity"]));
+    }
+
+    [Fact]
+    public void AFileDeletedAfterAFailedLoadIsWrittenAnew()
+    {
+        File.WriteAllText(_path, "{");
+        SettingsStore s = NewStore();
+        s.Load();
+        File.Delete(_path);
+        Assert.True(s.Save());   // nothing there to lose
+        Assert.Equal("", s.Unreadable);
+        Assert.True(s.Save());
+    }
+
+    [Fact]
     public void TypedLoadThenSaveThroughATempFile()
     {
         File.WriteAllText(_path, "{\"ShowPanel\": \"false\", \"Opacity\": \"0.85\", \"MetricsPort\": \"abc\", \"ListenPort\": 1e10, \"OldCookie\": \"C:\\\\old\\\\cookie\"}", new UTF8Encoding(true));

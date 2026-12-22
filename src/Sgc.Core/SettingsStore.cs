@@ -29,6 +29,7 @@ public sealed class SettingsStore
     private readonly List<string> _order = [];
     private readonly string[] _fileOnlyKeys;
     private readonly Action<string, Exception>? _logError;
+    private bool _loadFailed;   // the settings held now are not the ones in the file that is there
 
     /// <param name="path">Full path of the settings file.</param>
     /// <param name="defaults">Each setting's name and default. The default's type (bool, double, int or string) is the setting's type.</param>
@@ -119,9 +120,11 @@ public sealed class SettingsStore
     /// </summary>
     public void Load()
     {
+        _loadFailed = true;   // until the file has been read
         try
         {
             ReadInto(_order.ToArray());
+            _loadFailed = false;
         }
         catch (Exception ex)
         {
@@ -132,10 +135,13 @@ public sealed class SettingsStore
 
     /// <summary>
     /// Ports Sync-FileOnlyKeys: picks up edits made to the file-only settings while the app runs,
-    /// so a save does not put the old values back.
+    /// so a save does not put the old values back. After a <see cref="Load"/> that failed, a file that is still there waits for the next
+    /// <see cref="Load"/>, even when it has been repaired since: the other settings in it are not known here, and a save would replace them.
     /// </summary>
     public void SyncFileOnlyKeys()
     {
+        if (_loadFailed && File.Exists(Path)) { return; }   // Unreadable stays as Load left it
+        _loadFailed = false;
         try
         {
             ReadInto(_fileOnlyKeys);
@@ -149,7 +155,7 @@ public sealed class SettingsStore
 
     /// <summary>
     /// Ports Save-Cfg: writes all settings to a .tmp file and swaps it in, so a crash cannot leave half a file.
-    /// Never overwrites a file that will not parse, since the user may be mid-edit. Returns true when written.
+    /// Never overwrites a file that will not parse, since the user may be mid-edit, nor one that the last <see cref="Load"/> could not read. Returns true when written.
     /// </summary>
     public bool Save()
     {
