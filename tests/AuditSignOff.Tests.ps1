@@ -413,7 +413,7 @@ Describe 'Read-AuditReport and Earlier findings' {
     It 'agrees with AGENTS.md: an audit of a change names every finding still open, signed off or not' {
         $rules = (Get-Content -LiteralPath (Join-Path $root 'AGENTS.md') -Raw) -replace '\s+', ' '
         $rules | Should Match 'every `BLOCKER` and `MAJOR` still open named as fixed or not, signed off or not'
-        $rules | Should Match 'every `BLOCKER` and `MAJOR` on the way fixed or signed off\. A sign-off covers a finding only until the next audit'
+        $rules | Should Match 'every `BLOCKER` and `MAJOR` on the way fixed or signed off\. An audit of the whole repository counts only when every other release audit of the same commit passed or is signed off\. A sign-off covers a finding only until the next audit'
         $rules | Should Not Match 'that is not signed off'
     }
     It 'takes a FAIL whose only failure is an earlier finding not fixed' {
