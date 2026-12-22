@@ -32,7 +32,8 @@ namespace Sgc.Shell;
 /// This is the only place a window's own size is set, and it never moves the window.</description></item>
 /// <item><description><b>Limit.</b> MaxHeight and MaxWidth are the area's height and width, both ways (a bigger screen raises them again), never below the window's own minimums, and
 /// never above a maximum the window was designed with. The window is never taller or wider than the screen it is on, whatever size was asked for.</description></item>
-/// <item><description><b>Place.</b> A window that is visible and partly outside the area is moved up or left, just far enough that all of it is in. One that is not on the area at
+/// <item><description><b>Place.</b> A window that is visible and partly outside the area is moved up or left, just far enough that all a person sees of it is in: its invisible borders
+/// (<see cref="HiddenBorder"/>) may reach past the edge, so a window flush against it stays there. One that is not on the area at
 /// its top left (deliberately out of sight) is left alone, and so is a maximised one: the place it goes back to is the person's, and it is held to the screen when it does.</description></item>
 /// </list>
 /// <para>
@@ -334,7 +335,7 @@ internal sealed class ScreenFollower
         // the window has a handle, so it will be closed: what is held beyond the window is let go of then
         SystemParameters.StaticPropertyChanged += _parametersChanged;
         SystemEvents.DisplaySettingsChanged += _displaysChanged;
-        _source = PresentationSource.FromVisual(_window) as HwndSource;
+        _source = HwndSource.FromHwnd(new WindowInteropHelper(_window).Handle);   // by the handle: a window that was given one early (EnsureHandle) is not in it until it is shown
         _source?.AddHook(Hook);
         Refit(force: false);   // the screen the window is really on, which may not be the main one
     }

@@ -224,8 +224,60 @@ public sealed class PlacementTests : IDisposable
         Put(first, left, top);
         AssertAt(first, left, top);
         Window again = desk.Reopen(first, MainWindow());
-        AssertAt(again, backLeft, backTop);
+        // the edge a person sees meets the screen's, on the side it was pulled in from; the other way it is where it was left
+        Rect seen = SeenFrame.Of(again);
+        Assert.Equal(Big.Left + backLeft, left < 0 ? seen.Left : left > 480 ? seen.Right - 480 : again.Left, 1.0);
+        Assert.Equal(Big.Top + backTop, top < 0 ? seen.Top : top > 460 ? seen.Bottom - 580 : again.Top, 1.0);
         again.Close();
+    });
+
+    // the usable area of a screen with nothing at its sides, and with a taskbar at its left, top, right and bottom
+    [Theory]
+    [InlineData(0, 0, 0, 0)]
+    [InlineData(60, 0, 0, 0)]
+    [InlineData(0, 48, 0, 0)]
+    [InlineData(0, 0, 60, 0)]
+    [InlineData(0, 0, 0, 48)]
+    public void AWindowWhoseSeenEdgesMeetTheUsableAreasReopensExactlyThere(double left, double top, double right, double bottom) => Sta.Run(() =>
+    {
+        Rect usable = new(new Point(Big.Left + left, Big.Top + top), new Point(Big.Right - right, Big.Bottom - bottom));
+        using Desk desk = new(PlacesFile, usable);
+        Window w = desk.Open(MainWindow());
+        foreach ((bool atRight, bool atBottom) in new[] { (false, false), (true, false), (false, true), (true, true) })
+        {
+            Rect seen = SeenFrame.Of(w);
+            w.Left += atRight ? usable.Right - seen.Right : usable.Left - seen.Left;
+            w.Top += atBottom ? usable.Bottom - seen.Bottom : usable.Top - seen.Top;
+            Looks.Settle(w);
+            Rect before = SeenFrame.Of(w);
+            Assert.Equal(atRight ? usable.Right : usable.Left, atRight ? before.Right : before.Left, 1.0);
+            Assert.Equal(atBottom ? usable.Bottom : usable.Top, atBottom ? before.Bottom : before.Top, 1.0);
+            w = desk.Reopen(w, MainWindow());
+            Assert.Equal(before, SeenFrame.Of(w));
+        }
+        w.Close();
+    });
+
+    // until the invisible borders were allowed for, a window pulled into view had its own rectangle against the area's edge: a place saved then is still a good one
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(1920 - 480, 0)]
+    [InlineData(0, 1040 - 580)]
+    [InlineData(1920 - 480, 1040 - 580)]
+    public void APlaceSavedWithItsWholeRectangleInsideTheAreaDoesNotJump(double left, double top) => Sta.Run(() =>
+    {
+        using Desk desk = NewDesk();
+        Window w = desk.Open(MainWindow());
+        Put(w, left, top);
+        for (int i = 0; i < 3; i++)
+        {
+            (double, double) before = (w.Left, w.Top);
+            w = desk.Reopen(w, MainWindow());
+            Assert.Equal(before, (w.Left, w.Top));
+        }
+        AssertAt(w, left, top);
+        AssertSize(w, 480, 580);
+        w.Close();
     });
 
     [Fact]
@@ -237,7 +289,8 @@ public sealed class PlacementTests : IDisposable
         Put(first, 100, 60);
         desk.Area = new Rect(Big.Left, Big.Top, 1000, 700);
         Window small = desk.Reopen(first, MainWindow());
-        AssertAt(small, 0, 0);
+        Rect seen = SeenFrame.Of(small);
+        Assert.True(seen.Left >= Big.Left - 1 && seen.Top >= Big.Top - 1 && seen.Right <= Big.Left + 1001 && seen.Bottom <= Big.Top + 701, $"{seen} is not inside the small screen");
         AssertSize(small, 1000, 700);
         desk.Area = Big;
         Window big = desk.Reopen(small, MainWindow());
@@ -779,6 +832,49 @@ public sealed class PlacementTests : IDisposable
             Assert.Equal(first, now);
             Assert.True(work.Contains(now.Item1), $"{now.Item1} is not on {work}");
             w.Close();
+        }
+    });
+
+    [TwoScreensFact]
+    public void LeftPastACornerOfARealSecondScreenItsSeenEdgesComeBackToThatCorner() => Sta.RunOnNewThread(() =>
+    {
+        TwoScreensFactAttribute.ScaleAsTheAppsDo();
+        Rect work = TwoScreensFactAttribute.Second().Work;
+        using IDisposable area = ScrollAccess.UseWorkArea(ScrollAccess.OnScreenWorkArea);
+        using IDisposable places = Placement.UseFile(PlacesFile);
+        Window w = Shown();
+        foreach ((bool atRight, bool atBottom) in new[] { (false, false), (true, false), (false, true), (true, true) })
+        {
+            Assert.True(TwoScreensFactAttribute.PutAt(w, work.Left + (work.Width / 2), work.Top + (work.Height / 4)));   // first well on that screen, for its scale
+            Looks.Settle(w);
+            Rect whole = InPixels(w, new Rect(w.Left, w.Top, w.ActualWidth, w.ActualHeight));
+            Assert.True(TwoScreensFactAttribute.PutAt(w, atRight ? work.Right - whole.Width + 90 : work.Left - 90, atBottom ? work.Bottom - whole.Height + 90 : work.Top - 90));
+            for (int i = 0; i < 2; i++)   // from past the corner, and then from the place it came back to
+            {
+                w.Close();
+                w = Shown();
+                Rect seen = InPixels(w, SeenFrame.Of(w));
+                Assert.Equal(atRight ? work.Right : work.Left, atRight ? seen.Right : seen.Left, 1.0);
+                Assert.Equal(atBottom ? work.Bottom : work.Top, atBottom ? seen.Bottom : seen.Top, 1.0);
+            }
+        }
+        w.Close();
+
+        static Window Shown()
+        {
+            Window w = MainWindow();
+            (w.Left, w.Top) = (60, 60);   // designed for the main screen
+            w.ShowActivated = false;
+            w.Show();
+            Looks.Settle(w);
+            return w;
+        }
+
+        static Rect InPixels(Window w, Rect rect)
+        {
+            double scale = PresentationSource.FromVisual(w)!.CompositionTarget.TransformToDevice.M11;
+            rect.Scale(scale, scale);
+            return rect;
         }
     });
 }

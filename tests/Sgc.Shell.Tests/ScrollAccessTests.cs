@@ -34,8 +34,8 @@ public sealed class ScrollAccessTests
         Window w = Shown(Screen.Top + 500, 300);       // 100 of it is below the usable area
         double height = w.ActualHeight;
         ScrollAccess.KeepInView(w, Screen);
-        Assert.Equal(Screen.Bottom - height, w.Top, 0.5);
-        Assert.True(w.Top + w.ActualHeight <= Screen.Bottom + 0.5);
+        Assert.Equal(Screen.Bottom, SeenFrame.Of(w).Bottom, 0.5);   // the edge a person sees, flush with the screen's
+        Assert.Equal(height, w.ActualHeight, 0.5);
         w.Close();
     });
 
@@ -82,7 +82,8 @@ public sealed class ScrollAccessTests
         Assert.Equal(Screen.Top + 350, w.Top, 0.5);      // 200 tall from 350 on a screen 600 tall: it fits
         content.Height = 450;                            // it grows, as a window does when a "Learn more" is opened
         w.UpdateLayout();
-        Assert.True(w.Top + w.ActualHeight <= Screen.Bottom + 0.5, "the bottom is " + (w.Top + w.ActualHeight) + " on a screen that ends at " + Screen.Bottom);
+        double bottom = SeenFrame.Of(w).Bottom;
+        Assert.True(bottom <= Screen.Bottom + 0.5, "the bottom is " + bottom + " on a screen that ends at " + Screen.Bottom);
         Assert.True(w.Top >= Screen.Top - 0.5);
         w.Close();
     });

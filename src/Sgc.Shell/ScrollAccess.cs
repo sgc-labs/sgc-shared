@@ -128,7 +128,7 @@ public static class ScrollAccess
     }
 
     /// <summary>
-    /// The Place of the rule in <see cref="ScreenFollower"/>: moves a window up or left, if need be, so that all of it is in <paramref name="workArea"/> (in the window's own units,
+    /// The Place of the rule in <see cref="ScreenFollower"/>: moves a window up or left, if need be, so that all a person sees of it (not its invisible borders) is in <paramref name="workArea"/> (in the window's own units,
     /// device-independent pixels). A window that is not on the area at its top left (one that is deliberately out of sight) is left where it is.
     /// </summary>
     /// <param name="window">The window.</param>
@@ -136,15 +136,26 @@ public static class ScrollAccess
     internal static void KeepInView(Window window, Rect workArea)
     {
         if (window.WindowState != WindowState.Normal) { return; }   // maximised, its Left and Top are where it goes back to and its size is the screen's: the two together are no place
+        Rect room = AreaWithBorders(window, workArea);
         double top = window.Top;
         double height = window.ActualHeight;
         double left = window.Left;
         double width = window.ActualWidth;
-        if (double.IsNaN(top) || double.IsNaN(height) || top < workArea.Top || top >= workArea.Bottom) { return; }
-        if (top + height > workArea.Bottom + 0.5) { window.Top = Math.Max(workArea.Top, workArea.Bottom - height); }
+        if (double.IsNaN(top) || double.IsNaN(height) || top < room.Top - 0.5 || top >= room.Bottom) { return; }
+        if (top + height > room.Bottom + 0.5) { window.Top = Math.Max(room.Top, room.Bottom - height); }
         // and the same sideways, for a window that grows wider; one that is not on the screen at its left edge is deliberately elsewhere
-        if (double.IsNaN(left) || double.IsNaN(width) || left < workArea.Left || left >= workArea.Right) { return; }
-        if (left + width > workArea.Right + 0.5) { window.Left = Math.Max(workArea.Left, workArea.Right - width); }
+        if (double.IsNaN(left) || double.IsNaN(width) || left < room.Left - 0.5 || left >= room.Right) { return; }
+        if (left + width > room.Right + 0.5) { window.Left = Math.Max(room.Left, room.Right - width); }
+    }
+
+    /// <summary>The usable area, made larger on each side by the window's invisible border there: where the window's own rectangle may be while all a person sees of it is in the area.</summary>
+    private static Rect AreaWithBorders(Window window, Rect workArea)
+    {
+        if (PresentationSource.FromVisual(window)?.CompositionTarget is not { } target) { return workArea; }
+        HiddenBorder border = HiddenBorder.Of(new WindowInteropHelper(window).Handle);
+        Point topLeft = target.TransformFromDevice.Transform(new Point(border.Left, border.Top));
+        Point bottomRight = target.TransformFromDevice.Transform(new Point(border.Right, border.Bottom));
+        return new Rect(workArea.Left - topLeft.X, workArea.Top - topLeft.Y, workArea.Width + topLeft.X + bottomRight.X, workArea.Height + topLeft.Y + bottomRight.Y);
     }
 
     [StructLayout(LayoutKind.Sequential)]

@@ -65,8 +65,9 @@ public sealed class ScreenFollowerTests
         w.UpdateLayout();
         Assert.True(w.ActualHeight <= area.Height + 0.5, $"{when}: {w.ActualHeight} tall on a screen {area.Height} tall");
         Assert.True(w.ActualWidth <= area.Width + 0.5, $"{when}: {w.ActualWidth} wide on a screen {area.Width} wide");
-        Assert.True(w.Top >= area.Top - 0.5 && w.Top + w.ActualHeight <= area.Bottom + 0.5, $"{when}: top {w.Top}, bottom {w.Top + w.ActualHeight}, on a screen {area.Top} to {area.Bottom}");
-        Assert.True(w.Left >= area.Left - 0.5 && w.Left + w.ActualWidth <= area.Right + 0.5, $"{when}: left {w.Left}, right {w.Left + w.ActualWidth}, on a screen {area.Left} to {area.Right}");
+        Rect seen = SeenFrame.Of(w);
+        Assert.True(seen.Top >= area.Top - 0.5 && seen.Bottom <= area.Bottom + 0.5, $"{when}: top {seen.Top}, bottom {seen.Bottom}, on a screen {area.Top} to {area.Bottom}");
+        Assert.True(seen.Left >= area.Left - 0.5 && seen.Right <= area.Right + 0.5, $"{when}: left {seen.Left}, right {seen.Right}, on a screen {area.Left} to {area.Right}");
     }
 
     // ---- the person's hand: Windows' own messages for a move ----
@@ -263,6 +264,8 @@ public sealed class ScreenFollowerTests
         List<string> moved = [];
         w.LocationChanged += (_, _) => { if (w.Top < top - 1 || w.Left < left - 1) { moved.Add(Where(w, screen)); } };
         w.Show();
+        Rect seen = SeenFrame.Of(w);
+        (left, top) = (left + w.Left + w.ActualWidth - seen.Right, top + w.Top + w.ActualHeight - seen.Bottom);   // the edge a person sees meets the screen's
         Assert.True(At(w, left, top), $"when Show returned it was at {Where(w, screen)}, not {left - screen.Left:0.#},{top - screen.Top:0.#}");
         Looks.Settle(w);
         Assert.True(At(w, left, top), $"it opened at {Where(w, screen)}, not {left - screen.Left:0.#},{top - screen.Top:0.#}");
@@ -460,13 +463,16 @@ public sealed class ScreenFollowerTests
 
     // ---- nothing is resized or moved under the person's hand ----
 
-    [Fact]
-    public void WhileThePersonDragsTheWindowIsNeitherResizedNorMovedAndWhenTheyLetGoItIsFittedToTheScreenItIsOn() => Sta.Run(() =>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]   // the app asked for the window's handle before it was shown
+    public void WhileThePersonDragsTheWindowIsNeitherResizedNorMovedAndWhenTheyLetGoItIsFittedToTheScreenItIsOn(bool handleFirst) => Sta.Run(() =>
     {
         using IDisposable area = ScrollAccess.UseWorkArea(ScreenOf);
         using IDisposable text = TextScale.Force(225);
         Window w = Designed(Big.Left + 100, Big.Top + 100);
         ScrollAccess.FitToScreen(w);
+        if (handleFirst) { _ = new WindowInteropHelper(w).EnsureHandle(); }
         w.Show();
         w.UpdateLayout();
         (double height, double width) = (w.Height, w.Width);
@@ -589,7 +595,7 @@ public sealed class ScreenFollowerTests
         w.UpdateLayout();
         w.WindowState = WindowState.Normal;
         Assert.True(Sta.Until(() => w.WindowState == WindowState.Normal));
-        Assert.True(Sta.Until(() => { w.UpdateLayout(); return w.Top + w.ActualHeight <= Big.Bottom + 0.5 && w.ActualHeight >= 700 - 0.5; }, TimeSpan.FromSeconds(5)),
+        Assert.True(Sta.Until(() => { w.UpdateLayout(); return SeenFrame.Of(w).Bottom <= Big.Bottom + 0.5 && w.ActualHeight >= 700 - 0.5; }, TimeSpan.FromSeconds(5)),
             $"top {w.Top}, height {w.ActualHeight}, screen bottom {Big.Bottom}: it hangs below the screen's edge");
         w.Close();
     });
@@ -1003,7 +1009,7 @@ public sealed class ScreenFollowerTests
                     Assert.Equal(Big.Height, w.MaxHeight, 3);   // raised again
                     content.Height = 1500;   // more than any screen holds
                     Check(Big, "taller than the big screen at 225%");
-                    Assert.Equal(Big.Top, w.Top, 0.5);
+                    Assert.Equal(Big.Bottom, SeenFrame.Of(w).Bottom, 0.5);
                 }
             }
             Check(Big, "100% again");

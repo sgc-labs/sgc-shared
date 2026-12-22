@@ -118,9 +118,12 @@ public static class Placement
         // on that other screen); then the size; then its own place, in view at the size it came to
         MoveTo(handle, made.CentredIn(area));
         if (place.Size is { } size) { TextScale.Reopen(window, size); }
-        if (NativeMethods.GetWindowRect(handle, out PixelRect now)) { MoveTo(handle, now.At(place.Bounds.Left, place.Bounds.Top).PulledInto(area)); }
+        if (NativeMethods.GetWindowRect(handle, out PixelRect now)) { MoveTo(handle, now.At(place.Bounds.Left, place.Bounds.Top).PulledInto(WithBorders(area, HiddenBorder.Of(handle)))); }
         if (place.Maximized && window.ResizeMode is ResizeMode.CanResize or ResizeMode.CanResizeWithGrip) { window.WindowState = WindowState.Maximized; }
     }
+
+    /// <summary>The area made larger by a window's invisible borders: where its own rectangle may be while all a person sees of it is in the area.</summary>
+    private static PixelRect WithBorders(PixelRect area, HiddenBorder border) => new(area.Left - border.Left, area.Top - border.Top, area.Right + border.Right, area.Bottom + border.Bottom);
 
     /// <summary>Saves the window and those it owns: they go with it, and Windows takes them away without their being asked to close first (Settings left open when the app is quit).</summary>
     private static void SaveWithOwned(Window window)

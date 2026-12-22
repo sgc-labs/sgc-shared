@@ -49,10 +49,11 @@ public sealed class ScrollAccessGrowthTests
         /// <summary>True when the whole window, and the button at its foot, is inside <see cref="Area"/>.</summary>
         internal void AssertOnScreen(string when)
         {
-            Assert.True(Window.Top >= Area.Top - 0.5, $"{when}: top {Window.Top} is above {Area.Top}");
-            Assert.True(Window.Top + Window.ActualHeight <= Area.Bottom + 0.5, $"{when}: bottom {Window.Top + Window.ActualHeight} is below {Area.Bottom}");
-            Assert.True(Window.Left >= Area.Left - 0.5, $"{when}: left {Window.Left} is left of {Area.Left}");
-            Assert.True(Window.Left + Window.ActualWidth <= Area.Right + 0.5, $"{when}: right {Window.Left + Window.ActualWidth} is right of {Area.Right}");
+            Rect frame = SeenFrame.Of(Window);
+            Assert.True(frame.Top >= Area.Top - 0.5, $"{when}: top {frame.Top} is above {Area.Top}");
+            Assert.True(frame.Bottom <= Area.Bottom + 0.5, $"{when}: bottom {frame.Bottom} is below {Area.Bottom}");
+            Assert.True(frame.Left >= Area.Left - 0.5, $"{when}: left {frame.Left} is left of {Area.Left}");
+            Assert.True(frame.Right <= Area.Right + 0.5, $"{when}: right {frame.Right} is right of {Area.Right}");
             Rect foot = Footer.TransformToAncestor(Window).TransformBounds(new Rect(Footer.RenderSize));
             Assert.True(foot.Bottom <= Window.RenderSize.Height + 0.5 && Footer.IsVisible, $"{when}: the button is cut off");
         }

@@ -41,6 +41,12 @@ internal sealed class TwoScreensFactAttribute : FactAttribute
         return found ?? throw new InvalidOperationException("Windows counts two screens and lists no second one");
     }
 
+    /// <summary>
+    /// Has the windows of this thread drawn at each screen's own scale, as the apps' are (src/app.manifest): the test program's are not, and Windows gives such a program made-up numbers for a screen
+    /// of another scale. First of all in a test, on a thread of its own (<see cref="Sta.RunOnNewThread"/>), because the thread's dispatcher keeps the way it was made.
+    /// </summary>
+    internal static void ScaleAsTheAppsDo() => Assert.NotEqual(0, NativeMethods.SetThreadDpiAwarenessContext(-4));   // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
+
     /// <summary>Puts the window's top left at a point given in device pixels, without activating it.</summary>
     internal static bool PutAt(Window window, double x, double y)
     {
@@ -66,6 +72,9 @@ internal sealed class TwoScreensFactAttribute : FactAttribute
     private static class NativeMethods
     {
         internal delegate bool MonitorEnum(IntPtr monitor, IntPtr dc, IntPtr rect, IntPtr data);
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        internal static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
 
         [DllImport("user32.dll", ExactSpelling = true)]
         internal static extern int GetSystemMetrics(int index);
