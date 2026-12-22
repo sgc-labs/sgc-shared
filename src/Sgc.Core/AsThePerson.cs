@@ -37,7 +37,8 @@ public static class AsThePerson
 {
     /// <summary>
     /// Opens <see cref="ProcessStartInfo.FileName"/> with its arguments and returns null, because a shell start gives no process. A start that was
-    /// handed over and not answered in time (<see cref="ShellStartOutcome.TimedOut"/>) counts as opened, since it may still open.
+    /// handed over and not answered in time (<see cref="ShellStartOutcome.TimedOut"/>) counts as opened, since it may still open. It blocks until the
+    /// shell answers, for up to <see cref="UnelevatedShell.Wait"/>, so a window that must not stop meanwhile calls it from another thread.
     /// </summary>
     /// <exception cref="InvalidOperationException">
     /// The shell could not open it, and nothing was started; or the start has an argument no command line can carry, or is one
@@ -64,7 +65,7 @@ public static class AsThePerson
     /// both <see cref="ProcessStartInfo.Arguments"/> and <see cref="ProcessStartInfo.ArgumentList"/> (as <see cref="Process.Start(ProcessStartInfo)"/>
     /// refuses them); a null character in the name or an argument, or an argument that is null; with <see cref="ProcessStartInfo.UseShellExecute"/>
     /// off, anything but a program by its full path ending in ".exe"; with it on, a name that is neither a full path nor an address with its
-    /// scheme; arguments for anything but a program by its full path ending in ".exe"; and every other setting that is not as a new
+    /// scheme, and an address with a space, a quotation mark or a control character in it; arguments for anything but a program by its full path ending in ".exe"; and every other setting that is not as a new
     /// <see cref="ProcessStartInfo"/> has it: a verb, another account, its password or its profile, a working folder, redirected streams, their
     /// encodings or handles, handles to pass on, no window, a window style, a process group of its own, a start suspended, detached or ended with
     /// this app, and Windows' own error box. The environment is not looked at.
@@ -89,6 +90,8 @@ public static class AsThePerson
         // By less than its full path a file is looked for from the folder the starting program is in, and that is this app's without administrator
         // rights and the desktop shell's with them.
         if (info.UseShellExecute && !full && !HasScheme(name)) { return "Nothing was opened: what the shell opens is named in full, by its full path or as an address with its scheme."; }
+        // An address has none of these (RFC 3986, section 2), and one that did could end early on the command line of the program that opens it.
+        if (!full && name.Any(c => c == '"' || char.IsWhiteSpace(c) || char.IsControl(c))) { return "Nothing was opened: the address has a space, a quotation mark or a control character in it."; }
         // Arguments are quoted for a program that reads its line as C programs do. A batch file does not: cmd.exe reads its line by its own rules, where
         // & | ^ % < > mean something. And the shell may run one for a name that does not end in .bat or .cmd (a name with no ending, a shortcut).
         bool arguments = info.ArgumentList.Count > 0 || !string.IsNullOrEmpty(info.Arguments);
@@ -126,16 +129,18 @@ public static class AsThePerson
 
     /// <summary>
     /// Whether the full path <paramref name="name"/> names a program: a file whose name ends in ".exe". Windows drops the spaces and full stops a
-    /// name ends with, except in a path that begins <c>\\?\</c>, which it takes as written; one that begins <c>\??\</c> is held to the same here. A
-    /// colon after the drive's letter is the drive's; any other names a stream inside a file ("notes.txt:tool.exe"), which is not the file's type,
-    /// and is refused, as is the drive's own in a device path written with forward slashes ("//?/C:/tool.exe").
+    /// name ends with, except in a path that begins <c>\\?\</c>, which it takes as written; one that begins <c>\??\</c> is held to the same here. The
+    /// one colon it may have is a drive's: after its letter and before a separator. Any other names a stream inside a file ("notes.txt:tool.exe") or
+    /// a drive with no folder ("\\?\C:tool.exe"), and is not taken for a program; nor is a device path written with forward slashes
+    /// ("//?/C:/tool.exe").
     /// </summary>
     private static bool IsProgram(string name)
     {
         bool asWritten = name.StartsWith(@"\\?\", StringComparison.Ordinal) || name.StartsWith(@"\??\", StringComparison.Ordinal);
         string path = asWritten || name.StartsWith(@"\\.\", StringComparison.Ordinal) ? name[4..] : name;
         int colon = path.IndexOf(':', StringComparison.Ordinal);
-        if (colon >= 0 && (colon != 1 || path.IndexOf(':', 2) >= 0)) { return false; }
+        bool drive = colon == 1 && char.IsAsciiLetter(path[0]) && path.Length > 2 && (path[2] == '\\' || (path[2] == '/' && !asWritten)) && path.IndexOf(':', 2) < 0;
+        if (colon >= 0 && !drive) { return false; }
         return (asWritten ? name : name.TrimEnd(' ', '.')).EndsWith(".exe", StringComparison.OrdinalIgnoreCase);
     }
 

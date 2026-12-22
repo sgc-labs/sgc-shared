@@ -25,9 +25,9 @@ public sealed record ProgramStart(string File, int Line, string Kind);
 /// (<c>StartInfo</c>; <c>UseShellExecute</c>, <c>FileName</c>, <c>ArgumentList</c>), and a native start imported under another name
 /// (<c>EntryPoint</c>). Another name given to <c>Process</c>, <c>ProcessStartInfo</c>, their namespace or one of the family's own starts
 /// (<c>using P = …</c>, <c>using static …</c>) always fails, listed or not, because a start under another name is not found.</para>
-/// <para>It is a check for mistakes, not a wall. Not found: a bare <c>new()</c> whose type is declared elsewhere (a field filled later, a
+/// <para>It is a check for mistakes, not a wall. Not found, among others: a bare <c>new()</c> whose type is declared elsewhere (a field filled later, a
 /// <c>return</c>, an argument), is inside another type (a list, an array, a tuple or a delegate of them), or is on a property's
-/// <c>get =&gt;</c>, a generic method or one with brackets in its parameters; one more than 4,000 characters after its declaration begins; a start
+/// <c>get =&gt;</c>, a generic method or one with brackets in its parameters; one more than 4,000 characters after its <c>=</c>; a start
 /// through a class made from <c>Process</c>, through reflection or under a name written to hide it; what follows an unclosed comment or string in
 /// text an <c>#if</c> leaves out; and anything outside the C# files of the folders it is given (a new
 /// project is not read until its folder is given; folders named <c>bin</c> and <c>obj</c> are build output and skipped). The list counts
@@ -37,7 +37,7 @@ public static class ProgramStarts
 {
     /// <summary>
     /// The kind that is never allowed: another name for <c>Process</c>, <c>ProcessStartInfo</c>, their namespace, or one of the family's own
-    /// starts (<c>AsThePerson</c>, <c>UnelevatedShell</c>, <c>ScExe</c>).
+    /// starts (<c>AsThePerson</c>, <c>UnelevatedShell</c>, <c>ScExe</c>), or of Windows' <c>Launcher</c> or Visual Basic's <c>Interaction</c>.
     /// </summary>
     public const string AnotherName = "another name for a start";
 
@@ -45,10 +45,11 @@ public static class ProgramStarts
 
     // a declaration with a target-typed new in what it is given: "T x = new(", "T? x = new {", "T X { get; } = new(", "T X => new(",
     // "T Make(int a) => new(", "T x = ok ? new(a) : new(b)", "T X => _x ??= new()". It looks 4,000 characters ahead, blanked comments counted, so
-    // text with no end of statement is still read quickly
-    private const string DeclaredNew = @"\s*\??\s+\w+\s*(?:\([^()]*\)\s*)?(?:\{[^{}]*\}\s*)?=>?[^;]{0,4000}?\bnew\s*[({]";
+    // text with no end of statement is still read quickly. A closing bracket that nothing after the "=" opened ends it (the "open" group counts them):
+    // it closes a list of parameters, and what follows "void M(Process? p = null)" is another statement
+    private const string DeclaredNew = @"\s*\??\s+\w+\s*(?:\([^()]*\)\s*)?(?:\{[^{}]*\}\s*)?=>?(?:[^;()]|(?<open>\()|(?<-open>\))){0,4000}?\bnew\s*[({]";
 
-    private const string Named = @"(?:Process|ProcessStartInfo|UnelevatedShell|AsThePerson|ScExe)";
+    private const string Named = @"(?:Process|ProcessStartInfo|UnelevatedShell|AsThePerson|ScExe|Launcher|Interaction)";
 
     /// <summary>Each way of starting a program, or of building what one is started from, that the check looks for.</summary>
     public static IReadOnlyList<(string Kind, Regex Pattern)> Kinds { get; } =
@@ -110,7 +111,7 @@ public static class ProgramStarts
             foreach (string file in Directory.EnumerateFiles(source, "*.cs", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
             {
                 string name = Path.GetRelativePath(root, file).Replace('\\', '/');
-                if (name.Contains("/obj/", StringComparison.Ordinal) || name.Contains("/bin/", StringComparison.Ordinal)) { continue; }
+                if (("/" + name).Contains("/obj/", StringComparison.OrdinalIgnoreCase) || ("/" + name).Contains("/bin/", StringComparison.OrdinalIgnoreCase)) { continue; }
                 found.AddRange(FindIn(name, File.ReadAllText(file)));
             }
         }

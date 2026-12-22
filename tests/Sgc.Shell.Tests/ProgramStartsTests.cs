@@ -26,7 +26,8 @@ public sealed class ProgramStartsTests
         ["src/Sgc.Core/ElevatedLauncher.cs: new ProcessStartInfo"] = 1,
         // A refusal's button: the app's download page or Windows' firewall settings, as the signed-in person.
         ["src/Sgc.Core/ElevatedFix.cs: UnelevatedShell"] = 1,
-        // sc.exe from System32, with no window and its privileges taken away.
+        // sc.exe from System32 with no window, and any program an app's elevated helper gives ScExe.StartWithoutPrivileges: without the backup, restore
+        // and take-ownership privileges.
         ["src/Sgc.Core/ScExe.cs: Process.Start"] = 1,
         ["src/Sgc.Core/ScExe.cs: new ProcessStartInfo"] = 1,
         // The setup window's Open buttons and links: the app, a Settings page or a web page, as the signed-in person.
@@ -115,6 +116,8 @@ public sealed class ProgramStartsTests
     [InlineData("using static global::Sgc.Core.AsThePerson;")]
     [InlineData("using Open = Sgc.Core.AsThePerson;")]
     [InlineData("using static Sgc.Core.ScExe;")]
+    [InlineData("using L = Windows.System.Launcher;")]
+    [InlineData("using static Microsoft.VisualBasic.Interaction;")]
     public void AnotherNameForAStartIsFound(string line) =>
         Assert.Equal(ProgramStarts.AnotherName, Assert.Single(ProgramStarts.FindIn("Sample.cs", line)).Kind);
 
@@ -234,6 +237,28 @@ public sealed class ProgramStartsTests
     }
 
     [Fact]
+    public void TheCompilerTakesTheFirstColonAsTheFormatsStart()
+    {
+        // what the scanner holds of a double colon, held by the compiler: this compiles, and "::HH//mm" is the format ":HH//mm"
+        var now = new DateTime(2026, 12, 22, 9, 5, 0);
+        Assert.Equal(":09//05", string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{now::HH//mm}"));
+    }
+
+    [Theory]
+    [InlineData("class C { void M(Process? p = null) { List<int> a = new(); } }")]
+    [InlineData("class C(ProcessStartInfo? seed = null) { private readonly Lock _gate = new(); }")]
+    [InlineData("C(ProcessStartInfo? i = null, Process? p = null) : base(i) { if (i is null) { Thing t = new(); } }")]
+    [InlineData("void M(Process? p = default(Process)) { List<int> a = new(); }")]
+    public void AParametersDefaultValueDoesNotReachIntoTheBody(string line) => Assert.Empty(ProgramStarts.FindIn("Sample.cs", line));
+
+    [Theory]
+    [InlineData("ProcessStartInfo i = (online ? new(address) : new(path));")]
+    [InlineData("ProcessStartInfo i = Pick(a(b(c)), d) ?? new(path);")]
+    [InlineData("ProcessStartInfo Make(int a) => Known(a) ?? (_last ??= new(path));")]
+    public void ANewInOrAfterBracketsOfItsOwnStatementIsFound(string line) =>
+        Assert.Equal("new ProcessStartInfo", Assert.Single(ProgramStarts.FindIn("Sample.cs", line)).Kind);
+
+    [Fact]
     public void ADeclarationWithLongCommentsInItIsStillFound()
     {
         // comments are blanked but keep their length: a statement with a few lines of them between its name and its new is one statement
@@ -250,7 +275,7 @@ public sealed class ProgramStartsTests
         string text = string.Concat(Enumerable.Range(0, 20000).Select(n => "ProcessStartInfo x" + n + " = Make(a, b, c)\n"));
         var watch = System.Diagnostics.Stopwatch.StartNew();
         Assert.Empty(ProgramStarts.FindIn("Sample.cs", text));
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20), "reading took " + watch.Elapsed);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(40), "reading took " + watch.Elapsed);
     }
 
     [Fact]

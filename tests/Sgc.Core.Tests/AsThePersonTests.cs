@@ -110,6 +110,12 @@ public sealed class AsThePersonTests
         { "ending in .exe", new ProcessStartInfo(@"C:\Sample\notes.txt:tool.exe") { UseShellExecute = false } },
         { "ending in .exe", new ProcessStartInfo(@"C:\Sample\tool.exe::$DATA") { UseShellExecute = false } },
         { "ending in .exe", new ProcessStartInfo(@"\\?\C:\Sample\script.cmd:tool.exe") { UseShellExecute = false } },
+        // a drive with no folder after it, or something that is no drive's letter, behind a device prefix
+        { "ending in .exe", new ProcessStartInfo(@"\\?\C:tool.exe") { UseShellExecute = false } },
+        { "ending in .exe", new ProcessStartInfo(@"\\.\C:tool.exe") { UseShellExecute = false } },
+        { "ending in .exe", new ProcessStartInfo(@"\\.\1:tool.exe") { UseShellExecute = false } },
+        { "ending in .exe", new ProcessStartInfo(@"\\.\1:\tool.exe") { UseShellExecute = false } },
+        { "ending in .exe", new ProcessStartInfo(@"\\?\C:/tool.exe") { UseShellExecute = false } },
         // Windows takes a path that begins \\?\ as written: the file is "tool.exe." or "tool.exe ", which is no program's name
         { "ending in .exe", new ProcessStartInfo(@"\\?\C:\Sample\tool.exe.") { UseShellExecute = false } },
         { "ending in .exe", new ProcessStartInfo(@"\\?\C:\Sample\tool.exe ") { UseShellExecute = false } },
@@ -126,6 +132,11 @@ public sealed class AsThePersonTests
         { "named in full", new ProcessStartInfo("ht tp://www.example.org/") { UseShellExecute = true } },
         { "named in full", new ProcessStartInfo("www.example.org:8080/page") { UseShellExecute = true } },   // a host and its port, not a scheme
         { "named in full", new ProcessStartInfo("notes.txt:stream") { UseShellExecute = true } },
+        // an address has none of these, and one that did could end early on the command line of the browser that opens it
+        { "the address has", new ProcessStartInfo("https://www.example.org/\" --option") { UseShellExecute = true } },
+        { "the address has", new ProcessStartInfo("https://www.example.org/a b") { UseShellExecute = true } },
+        { "the address has", new ProcessStartInfo("https://www.example.org/\n") { UseShellExecute = true } },
+        { "the address has", new ProcessStartInfo("https://www.example.org/\u007F") { UseShellExecute = true } },
         // cmd.exe reads a batch file's line by its own rules, so no quoting carries arguments to one safely; and the shell may run one for a name
         // that does not say so (no ending, a shortcut), so only a program by its full path is given any
         { "given arguments", new ProcessStartInfo(@"C:\Sample\script.cmd") { UseShellExecute = true, ArgumentList = { "a&b" } } },
@@ -263,6 +274,8 @@ public sealed class AsThePersonTests
         Assert.Null(AsThePerson.NotAsAsked(new ProcessStartInfo(@"\\.\C:\Sample\tool.exe. ", "a") { UseShellExecute = false }));
         Assert.Null(AsThePerson.NotAsAsked(new ProcessStartInfo(@"\\?\UNC\server\share\tool.exe", "a") { UseShellExecute = false }));
         Assert.Null(AsThePerson.NotAsAsked(new ProcessStartInfo("ms-settings:windowsdefender") { UseShellExecute = true }));
+        Assert.Null(AsThePerson.NotAsAsked(new ProcessStartInfo(ElevatedFix.FirewallSettingsAddress) { UseShellExecute = true }));
+        Assert.Null(AsThePerson.NotAsAsked(new ProcessStartInfo(@"\\.\C:/Sample/tool.exe", "a") { UseShellExecute = false }));
     }
 
     [Fact]
