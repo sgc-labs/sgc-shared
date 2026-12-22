@@ -1,0 +1,150 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 SGC Labs contributors
+# A trial (sgc-shared#273): the steps of the full check that the Build does not run, on GitHub's machines, beside the full check on the PC. Nothing requires it, and
+# a failure here stops nothing. Each job runs one step of tests\check.ps1 by itself (-Step), so there is no second version of the check to keep right.
+# It only reads: no secrets, no write access, every action pinned to a full commit.
+
+name: Check trial
+
+# no path filter: a workflow a filter skips says nothing, and the trial is to be compared commit by commit
+on:
+  push:
+    branches: [main, 'trial/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-trial-${{ github.run_id }}
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  DOTNET_NOLOGO: '1'
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: '1'
+
+jobs:
+  # the script tests of this commit, a job for each group of tests\check-parts.json: read from the files, so a new test file's group is never left out
+  plan:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    outputs:
+      steps: ${{ steps.list.outputs.steps }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: list
+        shell: powershell
+        run: |
+          . .\tests\Sgc-CheckSteps.ps1
+          $steps = @(foreach ($s in @('pushgate', 'Test-PushGate.ps1'), @('signoff', 'AuditSignOff.Tests.ps1')) {
+              $split = Read-ScriptParts $pwd.Path $s[1]
+              if ($split.Problem) { Write-Host $split.Problem; exit 1 }
+              if ($split) { 1..$split.Groups.Count | ForEach-Object { "$($s[0]):$_" } } else { $s[0] }
+          }) + 'attest', 'lifecycle', 'guard'
+          Write-Host ($steps -join ', ')
+          'steps=' + (ConvertTo-Json -Compress $steps) | Out-File -Encoding utf8 -Append $env:GITHUB_OUTPUT
+
+  scripts:
+    needs: plan
+    runs-on: windows-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        step: ${{ fromJSON(needs.plan.outputs.steps) }}
+    name: ${{ matrix.step }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      # where tests\check.ps1 looks for the SDK; and the temporary folder by its whole name: the runner gives it in its short form (RUNNER~1), which Windows
+      # PowerShell's own commands do not follow
+      - name: The folders of the SDK and of temporary files
+        shell: powershell
+        run: |
+          "DOTNET_INSTALL_DIR=$env:LOCALAPPDATA\Microsoft\dotnet", "TEMP=$env:LOCALAPPDATA\Temp", "TMP=$env:LOCALAPPDATA\Temp" | Out-File -Encoding utf8 -Append $env:GITHUB_ENV
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Run the step
+        shell: powershell
+        env:
+          STEP: ${{ matrix.step }}
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'step'
+          & powershell -NoProfile -ExecutionPolicy Bypass -File tests\check.ps1 -Step $env:STEP -StepDir $dir
+          $code = $LASTEXITCODE
+          $result = Join-Path $dir 'result.txt'
+          if (-not (Test-Path -LiteralPath $result)) { Write-Host 'the step wrote no result'; exit 1 }
+          Get-Content -LiteralPath $result
+          # a step that ran nothing is not a pass, whatever it ended with
+          if (-not @(Get-Content -LiteralPath $result | Where-Object { $_ -cmatch '^PASS  ' }).Count) { exit 1 }
+          exit $code
+      - name: Keep what it printed
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: step-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/step
+          retention-days: 14
+
+  # the window tests that depend on the screen, on the small screen made up as the full check does it. The tests of the Debug build are left out: they skip
+  # themselves on GitHub, where every build leaves its folder out
+  small:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The folders of the SDK and of temporary files
+        shell: powershell
+        run: |
+          "DOTNET_INSTALL_DIR=$env:LOCALAPPDATA\Microsoft\dotnet", "TEMP=$env:LOCALAPPDATA\Temp", "TMP=$env:LOCALAPPDATA\Temp" | Out-File -Encoding utf8 -Append $env:GITHUB_ENV
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Build (warnings are errors)
+        run: dotnet build Sgc.sln -c Release -warnaserror
+      - name: A bigger screen for the window tests
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tools\Set-RunnerScreen.ps1
+      - name: Run the step
+        shell: powershell
+        env:
+          STEP: small
+          SGC_EMULATE_SMALL_SCREEN: '1'
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'step'
+          & powershell -NoProfile -ExecutionPolicy Bypass -File tests\check.ps1 -Step $env:STEP -StepDir $dir
+          $code = $LASTEXITCODE
+          $result = Join-Path $dir 'result.txt'
+          if (-not (Test-Path -LiteralPath $result)) { Write-Host 'the step wrote no result'; exit 1 }
+          Get-Content -LiteralPath $result
+          # a step that ran nothing is not a pass, whatever it ended with
+          if (-not @(Get-Content -LiteralPath $result | Where-Object { $_ -cmatch '^PASS  ' }).Count) { exit 1 }
+          exit $code
+      - name: Keep what it printed
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: step-small
+          path: ${{ runner.temp }}/step
+          retention-days: 14
+
+  # one answer for the whole: green only when every job before it ended with success. It always runs, since GitHub counts a skipped job as passed
+  all-green:
+    needs: [plan, scripts, small]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for r in $RESULTS; do [ "$r" = success ] || exit 1; done
+          [ "$(echo "$RESULTS" | wc -w)" -eq 3 ]
