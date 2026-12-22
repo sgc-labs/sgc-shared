@@ -1318,6 +1318,132 @@ Describe 'Invoke-AgyAudit.ps1 and secrets' {
 }
 
 Describe 'Invoke-AgyAudit.ps1 and what it hands over' {
+    It 'sends a committed file that the repository''s attributes say to leave out of an export' {
+        New-RunRepo
+        # an attribute that git archive obeys: the file would be audited as if it were not there
+        Add-RunFile '.gitattributes' "src/Hidden.cs export-ignore`n"
+        Add-RunFile 'src/Hidden.cs' "class Hidden { }`n"
+        $r = Invoke-Runner
+        $r.Code | Should Be 0
+        $r.Sent | Should Match 'App.src.Hidden\.cs'
+    }
+    It 'sends each committed file as git stores it, whatever <What>' -TestCases @(
+        @{ What = 'export-subst says'; Attributes = "src/Main.cs export-subst`n"; Text = "// `$Format:%H`$`n" }
+        @{ What = 'ident says'; Attributes = "src/Main.cs ident`n"; Text = "// `$Id`$`n" }
+        @{ What = 'a line-ending attribute says'; Attributes = "src/Main.cs text eol=crlf`n"; Text = "line one`nline two`n" }
+        @{ What = 'a smudge filter of this PC says'; Attributes = "src/Main.cs filter=swap`n"; Text = "plain`n"; Filter = $true }
+    ) {
+        param($What, $Attributes, $Text, $Filter)
+        New-RunRepo
+        Add-RunFile '.gitattributes' $Attributes
+        Add-RunFile 'src/Main.cs' $Text
+        if ($Filter) {
+            # a filter set in this clone only, as a tool on this PC could set one: git archive would run it on the file's way out
+            & git -C $RunRepo config filter.swap.smudge 'sed s/plain/changed/'
+            & git -C $RunRepo config filter.swap.clean cat
+        }
+        $saved = Join-Path $RunDir 'Main.cs.sent'
+        $env:SGC_TEST_AGY_KEEP = "App/src/Main.cs=$saved"
+        try { $r = Invoke-Runner } finally { $env:SGC_TEST_AGY_KEEP = $null }
+        $r.Code | Should Be 0
+        [IO.File]::ReadAllText($saved) | Should BeExactly $Text
+    }
+    It 'runs the git of this PC, never a git.exe in the folder it is started from' {
+        New-RunRepo
+        $there = Join-Path $RunDir 'planted'; New-Item -ItemType Directory -Force -Path $there | Out-Null
+        Copy-Item -LiteralPath (Join-Path ([Environment]::SystemDirectory) 'whoami.exe') -Destination (Join-Path $there 'git.exe')
+        # with this set, Windows would not look in the current folder at all
+        $saved = $env:NoDefaultCurrentDirectoryInExePath; $env:NoDefaultCurrentDirectoryInExePath = $null
+        Push-Location -LiteralPath $there
+        try { $r = Invoke-Runner } finally { Pop-Location; $env:NoDefaultCurrentDirectoryInExePath = $saved }
+        $r.Code | Should Be 0
+        $r.Sent | Should Match 'App.readme\.md'
+    }
+    It 'sends nothing when a committed name cannot be held on this PC as it is' {
+        New-RunRepo
+        # two names that differ only in case: Windows would hold one file, and the auditor would read one of them as both
+        $script:After = {
+            $id = (& git -C $RunRepo rev-parse HEAD:readme.md)
+            & git -C $RunRepo update-index --add --cacheinfo "100644,$id,Case.txt"
+            & git -C $RunRepo update-index --add --cacheinfo "100644,$id,case.txt"
+            $tree = (& git -C $RunRepo write-tree)
+            $c = (& git -C $RunRepo commit-tree $tree -m 'two cases')
+            & git -C $RunRepo reset -q --soft $c
+        }
+        $r = Invoke-Runner
+        $r.Code | Should Not Be 0
+        $r.Sent | Should BeNullOrEmpty
+        $r.Out | Should Match 'has the name of another committed file in another case, which this PC cannot hold as two\. Nothing was sent\.'
+    }
+    It 'sends nothing when a committed name <What>' -TestCases @(
+        @{ What = 'is one Windows keeps for a device'; Name = 'src/aux.txt' }
+        @{ What = 'ends in a dot, which Windows drops'; Name = 'src/readme.' }
+        @{ What = 'ends in a new line'; Name = "src/readme.txt`n" }
+        @{ What = 'leads out of the export'; Name = '../out.txt' }
+    ) {
+        param($What, $Name)
+        New-RunRepo
+        # git refuses such a name in the index, so the tree is written as it is
+        $script:BadName = $Name
+        $script:After = {
+            # from a file, as exact bytes: PowerShell ends what it pipes to a program with a carriage return, which would be in the name
+            $tree = {
+                param([string]$Row)
+                $rows = Join-Path $RunDir 'rows.txt'; [IO.File]::WriteAllText($rows, "$Row`0")
+                & cmd.exe /d /c ('git -C "{0}" mktree -z < "{1}"' -f $RunRepo, $rows)
+            }
+            $id = (& git -C $RunRepo rev-parse HEAD:readme.md)
+            $parts = $script:BadName -split '/'
+            $inner = & $tree "100644 blob $id`t$($parts[1])"
+            $top = & $tree "040000 tree $inner`t$($parts[0])"
+            $c = (& git -C $RunRepo commit-tree $top -m 'a bad name')
+            & git -C $RunRepo update-ref HEAD $c
+            (@(& git -C $RunRepo ls-tree -r --name-only HEAD) -join '|').Trim('"') | Should BeExactly $script:BadName.Replace("`n", '\n')
+        }
+        $r = Invoke-Runner
+        $r.Code | Should Not Be 0
+        $r.Sent | Should BeNullOrEmpty
+        $r.Out | Should Match 'has a name this PC cannot hold as it is\. Nothing was sent\.'
+    }
+    It 'sends the committed file, not one that git was told to show in its place' {
+        New-RunRepo
+        Add-RunFile 'src/Main.cs' "the real file`n"
+        $script:After = {
+            $real = (& git -C $RunRepo rev-parse HEAD:src/Main.cs)
+            [IO.File]::WriteAllText((Join-Path $RunDir 'fake.cs'), "a clean file`n")
+            & git -C $RunRepo replace $real (& git -C $RunRepo hash-object -w (Join-Path $RunDir 'fake.cs'))
+        }
+        $saved = Join-Path $RunDir 'Main.cs.sent'
+        $env:SGC_TEST_AGY_KEEP = "App/src/Main.cs=$saved"
+        try { $r = Invoke-Runner } finally { $env:SGC_TEST_AGY_KEEP = $null }
+        $r.Code | Should Be 0
+        [IO.File]::ReadAllText($saved) | Should BeExactly "the real file`n"
+    }
+    It 'sends exactly the files of the commit''s tree, no more and no fewer' {
+        New-RunRepo
+        Add-RunFile '.gitattributes' "src/Hidden.cs export-ignore`n"
+        foreach ($n in 'src/Hidden.cs', 'src/Main.cs', '.hidden/deep/file.txt') { Add-RunFile $n "x`n" }
+        # in the working folder only: one that git ignores, and one changed after the commit
+        Add-RunFile '.gitignore' "docs/audit/*`n!docs/audit/layouts.json`nlocal.txt`n"
+        Add-RunFile 'local.txt' 'stays here'
+        $script:After = { Add-RunFile 'late.txt' 'not committed' }
+        $r = Invoke-Runner
+        $r.Code | Should Be 0
+        $tree = @(& git -C $RunRepo ls-tree -r --name-only HEAD | Sort-Object)
+        $tree -contains 'src/Hidden.cs' | Should Be $true
+        $sent = @(($r.Sent -split "`n") | ForEach-Object { $_.Trim().Replace('\', '/') } | Where-Object { $_ -like 'App/*' } | ForEach-Object { $_.Substring(4) } | Sort-Object)
+        $sent -join ',' | Should Be ($tree -join ',')
+    }
+    It 'checks for secrets a file that the attributes would have left out' {
+        New-RunRepo
+        Add-RunFile '.gitattributes' "src/Hidden.cs export-ignore`n"
+        Add-RunFile 'src/Hidden.cs' "key: $Token`n"
+        $r = Invoke-Runner
+        $r.Code | Should Not Be 0
+        $r.Sent | Should BeNullOrEmpty
+        $r.Out | Should Match 'Hidden\.cs'
+        $r.Out.Contains($Token) | Should Be $false
+    }
     It 'lists the committed files of each repository it sends, and names the list' {
         New-RunRepo
         Add-RunFile 'src/Main.cs' "class Main { }`n"

@@ -20,7 +20,7 @@ not fixed yet.
 
 No password, key or token may go to agy: keep them out of what is audited. Three kinds of content go, each copied into the
 run folder first:
-- every mounted repository, as an export of its committed files (git archive HEAD, with a list of them in
+- every mounted repository, as an export of its committed files (each file at HEAD as git stores it, with a list of them in
   files-<repository>.md), never as the live working folder, so ignored files in it (key backups, probe output, notes, local settings) stay on this PC;
 - without -Baseline, the diff from -Base to the working tree, which holds uncommitted changes and the whole text of new
   files that git does not ignore;
@@ -187,6 +187,71 @@ function Get-OrdinalSorted([string[]]$Names) {
     return ,$a
 }
 
+# git run with its arguments passed one by one, its output read as bytes (a file's content is not text, and a name is
+# not cut at a new line), and with no object replaced by another (git replace); $Stdin is written to its input while its output is read, so neither side can block the other.
+function Invoke-GitBytes([string]$Repo, [string[]]$GitArgs, [byte[]]$Stdin = @()) {
+    # by its full path: a bare name would first be looked for in the current folder, which can be the repository's own
+    $psi = [Diagnostics.ProcessStartInfo]::new((Get-Command git -CommandType Application -TotalCount 1).Source)
+    foreach ($a in @('--no-replace-objects', '-C', $Repo) + $GitArgs) { $psi.ArgumentList.Add($a) }
+    $psi.UseShellExecute = $false; $psi.RedirectStandardInput = $true; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
+    $p = [Diagnostics.Process]::Start($psi)
+    try {
+        $out = [IO.MemoryStream]::new()
+        $copy = $p.StandardOutput.BaseStream.CopyToAsync($out)
+        $err = $p.StandardError.ReadToEndAsync()
+        if ($Stdin.Length) { $p.StandardInput.BaseStream.Write($Stdin, 0, $Stdin.Length) }
+        $p.StandardInput.Close()
+        $copy.Wait(); $p.WaitForExit()
+        if ($p.ExitCode -ne 0) { throw "git $($GitArgs -join ' ') failed in $Repo`: $($err.Result.Trim())" }
+        return ,$out.ToArray()
+    } finally { $p.Dispose() }
+}
+
+# The files committed at $Commit in $Repo, written under $Dest byte for byte from git's own copy (git cat-file), so no
+# attribute, filter or setting of the repository or this PC (export-ignore, export-subst, ident, eol, a smudge filter) can
+# leave a file out or change what is in it. A link is written as a file holding its target; a submodule is left out (it is
+# mounted on its own). Returns the paths written. Throws, writing nothing more, on a path that would land outside $Dest or
+# that this PC cannot hold as it is.
+function Export-CommittedFiles([string]$Repo, [string]$Commit, [string]$Dest) {
+    $utf8 = [Text.UTF8Encoding]::new($false, $true)
+    $tree = $utf8.GetString((Invoke-GitBytes $Repo @('ls-tree', '-r', '-z', '--full-tree', $Commit)))
+    $files = [Collections.Generic.List[object]]::new()
+    foreach ($e in $tree.Split([char]0)) {
+        if (-not $e) { continue }
+        if ($e -notmatch '(?s)^(\d{6}) (\w+) ([0-9a-f]+)\t(.+)\z') { throw "git ls-tree gave a line that cannot be read in $Repo." }
+        if ($Matches[2] -eq 'commit') { continue }
+        if ($Matches[2] -ne 'blob') { throw "git ls-tree gave a $($Matches[2]) at $($Matches[4]) in $Repo." }
+        $files.Add([pscustomobject]@{ Id = $Matches[3]; Path = $Matches[4] })
+    }
+    $root = [IO.Path]::GetFullPath($Dest).TrimEnd('\') + '\'
+    $bad = [IO.Path]::GetInvalidFileNameChars()
+    $written = [Collections.Generic.List[string]]::new()
+    New-Item -ItemType Directory -Force $root | Out-Null
+    if (-not $files.Count) { return ,$written }   # a commit can hold a submodule and no file
+    $data = Invoke-GitBytes $Repo @('cat-file', '--batch') ([Text.Encoding]::ASCII.GetBytes((($files | ForEach-Object Id) -join "`n") + "`n"))
+    $at = 0
+    foreach ($f in $files) {
+        $nl = [Array]::IndexOf($data, [byte]10, $at)
+        if ($nl -lt 0) { throw "git cat-file ended early in $Repo." }
+        $header = [Text.Encoding]::ASCII.GetString($data, $at, $nl - $at)
+        if ($header -notmatch "^$($f.Id) blob (\d+)$") { throw "git cat-file did not give the file $($f.Path) in $Repo ($header)." }
+        $size = [int]$Matches[1]; $at = $nl + 1
+        if ($at + $size + 1 -gt $data.Length -or $data[$at + $size] -ne 10) { throw "git cat-file ended early in $Repo." }
+        $parts = $f.Path.Split('/')
+        if (@($parts | Where-Object { $_ -in '', '.', '..' -or $_.IndexOfAny($bad) -ge 0 -or $_.EndsWith('.') -or $_.EndsWith(' ') -or $_ -match '^(CON|PRN|AUX|NUL|COM[0-9¹²³]|LPT[0-9¹²³])(\..*)?$' }).Count) { throw "The committed file $($f.Path) in $Repo has a name this PC cannot hold as it is. Nothing was sent." }
+        $full = [IO.Path]::GetFullPath([IO.Path]::Combine($root, $f.Path.Replace('/', '\')))
+        if (-not $full.StartsWith($root, [StringComparison]::OrdinalIgnoreCase)) { throw "The committed file $($f.Path) in $Repo would be written outside its export. Nothing was sent." }
+        if ([IO.File]::Exists($full) -or [IO.Directory]::Exists($full)) { throw "The committed file $($f.Path) in $Repo has the name of another committed file in another case, which this PC cannot hold as two. Nothing was sent." }
+        [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($full))
+        $fs = [IO.FileStream]::new($full, [IO.FileMode]::CreateNew)
+        try { $fs.Write($data, $at, $size) } finally { $fs.Dispose() }
+        $written.Add($f.Path); $at += $size + 1
+    }
+    if ($at -ne $data.Length) { throw "git cat-file gave more than was asked in $Repo." }
+    return ,$written
+}
+
+
 # A verify run's default model: the family's everyday audit model.
 $VerifyModel = 'gemini-4-neon-high'
 
@@ -306,26 +371,33 @@ $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $run = Join-Path $Scratch "audit-$stamp"
 New-Item -ItemType Directory -Force $run | Out-Null
 try {
-    # 1. each repository goes in as an export of its committed files only (git archive HEAD), never the live folder: a
+    # 1. each repository goes in as an export of its committed files only (as git stores them), never the live folder: a
     # working folder can hold ignored files (backups of keys, probe output, notes, settings) that must not leave this PC
     $exports = [Collections.Generic.List[string]]::new(); $commits = [Collections.Generic.List[string]]::new()
     foreach ($m in $mounts) {
         $name = Split-Path -Leaf $m
-        $head = git -C $m rev-parse --short HEAD 2>$null
+        $head = git -C $m rev-parse --verify --quiet 'HEAD^{commit}' 2>$null
         if (-not $head) { throw "$m is not a git repository with a commit: only committed files are ever sent." }
-        $zip = Join-Path $run "$name.zip"; $dest = Join-Path $run $name
-        git -C $m archive --format=zip -o $zip HEAD
-        if ($LASTEXITCODE -ne 0) { throw "git archive failed in $m" }
-        Expand-Archive -LiteralPath $zip -DestinationPath $dest; Remove-Item -LiteralPath $zip
-        $written = @(foreach ($f in [IO.Directory]::EnumerateFiles($dest, '*', [IO.EnumerationOptions]@{ RecurseSubdirectories = $true; AttributesToSkip = 0 })) { [IO.Path]::GetRelativePath($dest, $f).Replace('\', '/') })
+        $short = git -C $m rev-parse --short $head
+        $dest = Join-Path $run $name
+        $written = Export-CommittedFiles $m $head $dest
+        # the export must hold every committed file, no more: what is in the folder is checked against what was written
+        $committed = [Collections.Generic.HashSet[string]]::new([string[]]$written, [StringComparer]::Ordinal)
+        $exported = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        foreach ($f in [IO.Directory]::EnumerateFiles($dest, '*', [IO.EnumerationOptions]@{ RecurseSubdirectories = $true; AttributesToSkip = 0 })) { [void]$exported.Add([IO.Path]::GetRelativePath($dest, $f).Replace('\', '/')) }
+        if (-not $committed.SetEquals($exported)) {
+            $left = @($committed | Where-Object { -not $exported.Contains($_) } | Sort-Object -CaseSensitive)
+            $more = @($exported | Where-Object { -not $committed.Contains($_) } | Sort-Object -CaseSensitive)
+            throw "The export of $name does not hold exactly its committed files$(if ($left.Count) { "; left out: $($left -join ', ')" })$(if ($more.Count) { "; not committed: $($more -join ', ')" }). Nothing was sent."
+        }
         # the list of its files, so an auditor that can only read files can find them
         $sorted = [string[]]@($written); [Array]::Sort($sorted, [StringComparer]::Ordinal)
-        $listText = (@("# The committed files of $name at commit $head, one per line", '') + $sorted) -join "`n"
+        $listText = (@("# The committed files of $name at commit $short, one per line", '') + $sorted) -join "`n"
         # checked whole as well as in its parts, since a cut between parts could split a token in a file's name
         if ($listText -match $SecretText) { throw "A committed file name in $name looks like a private key or an access token. Nothing was sent." }
         $lists = Split-TextBytes $listText 46080   # a list of its parts (never wrapped again: @() would make it one part)
         $listNames = for ($i = 0; $i -lt $lists.Count; $i++) { $ln = if ($lists.Count -eq 1) { "files-$name.md" } else { "files-$name-$($i + 1).md" }; [IO.File]::WriteAllText((Join-Path $run $ln), $lists[$i], [Text.UTF8Encoding]::new($false)); $ln }
-        $exports.Add($dest); $commits.Add("- $name at commit $head (committed files only), in the folder $name; its files are listed in $(@($listNames) -join ', ')")
+        $exports.Add($dest); $commits.Add("- $name at commit $short (committed files only), in the folder $name; its files are listed in $(@($listNames) -join ', ')")
     }
 
     # 2. the change under audit
