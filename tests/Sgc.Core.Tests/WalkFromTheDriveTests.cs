@@ -159,15 +159,30 @@ public sealed class WalkFromTheDriveTests
     }
 
     [Fact]
-    public void AProgramStartedByItsShortNameIsTheSameProgram()
+    public void AShortSpellingOfTheAppsOwnPathIsTheSamePath()
     {
         using TestFolder folder = new();
         _ = folder.MakeDirectory("a long folder name");
         string app = folder.MakeFile(Path.Combine("a long folder name", "App.exe"));
-        string spelled = Host.ShortPath(app);
-        Assert.True(InstalledAppEnder.IsSameFile(spelled, app));
-        Assert.False(InstalledAppEnder.IsSameFile(folder.MakeFile("App~1.exe"), app));
-        Assert.False(InstalledAppEnder.IsSameFile(folder.MakeFile("App.exe"), app));
+        Assert.True(PathText.IsSame(Host.ShortPath(app), app));
+        Assert.True(PathText.IsSame(app.ToUpperInvariant(), app));
+        Assert.True(PathText.IsSame(Path.Combine(folder.Path, "x", "..", "a long folder name", "App.exe"), app));
+        Assert.False(PathText.IsSame(folder.Combine("ALONGF~9", "App.exe"), app));
+        Assert.False(PathText.IsSame(folder.Combine("App.exe"), app));
+        Assert.False(PathText.IsSame("App.exe", app));
+        Assert.False(PathText.IsSame(string.Empty, app));
+    }
+
+    [Fact]
+    public void APathSomeoneElseWroteIsComparedWithoutLookingAtWhatItNames()
+    {
+        // Through a link to the app's own folder, by a short name: only a look on disk could tell that it leads to the same file.
+        using TestFolder folder = new();
+        _ = folder.MakeDirectory("a long folder name");
+        string app = folder.MakeFile(Path.Combine("a long folder name", "App.exe"));
+        Host.MakeJunction(folder.Combine("link"), folder.Path);
+        string shortName = Path.GetFileName(Path.GetDirectoryName(Host.ShortPath(app)))!;
+        Assert.False(PathText.IsSame(folder.Combine("link", shortName, "App.exe"), app));
     }
 
     [Fact]

@@ -142,10 +142,7 @@ public sealed class StartWithWindows
         if (command is null || command.Length < 2 || command[0] != '"') { return false; }
         int end = command.IndexOf('"', 1);
         if (end < 0 || (end + 1 < command.Length && command[end + 1] != ' ')) { return false; }
-        string program = command[1..end];
-        if (!Path.IsPathFullyQualified(program)) { return false; }
-        try { return string.Equals(Path.GetFullPath(program), target, StringComparison.OrdinalIgnoreCase); }
-        catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException) { return false; }
+        return PathText.IsSame(command[1..end], target);   // the account wrote it, so nothing it names is looked at
     }
 
     /// <summary>

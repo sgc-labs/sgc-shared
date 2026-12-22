@@ -196,27 +196,12 @@ public static partial class SafeFs
         }
     }
 
-    /// <summary>
-    /// The full form of a path, worked out from its text alone: "." and ".." are taken out and nothing on disk is looked at (Microsoft Learn,
-    /// GetFullPathNameW). Path.GetFullPath is not used for a path that has not been checked, because it looks a name with "~" in it up on disk
-    /// to spell it in full.
-    /// </summary>
-    /// <exception cref="ArgumentException">Not a full path. It is never resolved against the current folder: an elevated process inherits that from whoever started it.</exception>
+    /// <summary>The full form of a path, from its text alone (<see cref="PathText.Full"/>).</summary>
+    /// <exception cref="ArgumentException">Not a full path.</exception>
     internal static string FullPath(string path)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
-        // A drive's letter and its root, or two separators (a network or device name). .NET calls "\??\" and "\?\" full too, but Windows works those out from the current drive.
-        bool isFull = path.Length > 2 && ((char.IsAsciiLetter(path[0]) && path[1] == ':' && path[2] is '\\' or '/') || (path[0] is '\\' or '/' && path[1] is '\\' or '/'));
-        if (!isFull || path.Contains('\0')) { throw new ArgumentException($"Not a full path: {path}", nameof(path)); }
-        char[] buffer = new char[path.Length + 8];
-        uint length = NativeMethods.GetFullPathNameW(path, (uint)buffer.Length, buffer, IntPtr.Zero);
-        if (length >= buffer.Length)
-        {
-            buffer = new char[length + 1];
-            length = NativeMethods.GetFullPathNameW(path, (uint)buffer.Length, buffer, IntPtr.Zero);
-        }
-        if (length == 0 || length >= buffer.Length) { throw new ArgumentException($"Not a full path: {path}", nameof(path)); }
-        return new string(buffer, 0, (int)length);
+        return PathText.Full(path);
     }
 
     /// <summary>The root of a drive, by its letter. A letter that stands for a folder (made with subst) is refused.</summary>
