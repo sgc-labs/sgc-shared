@@ -33,6 +33,9 @@ public partial class ConfirmWindow : Window
     /// <summary>What a screen reader says the button that goes ahead does.</summary>
     public const string GoesAheadHelp = "Goes ahead.";
 
+    /// <summary>What a screen reader says it does when it wears the shield (<see cref="ConfirmCopy.AsksForPermission"/>), which is drawn and never spoken.</summary>
+    public const string AsksForPermissionHelp = "Windows asks for your permission.";
+
     /// <summary>What a screen reader says the button that changes nothing does (unless the copy says something else, <see cref="ConfirmCopy.NoHelp"/>).</summary>
     public const string ChangesNothingHelp = "Changes nothing.";
 
@@ -67,7 +70,7 @@ public partial class ConfirmWindow : Window
         AutomationProperties.SetName(ANo, copy.No);
         // The question and its line are the window's description, announced on Loaded.
         // Each button says only what it does, so moving between them does not re-read the question.
-        AutomationProperties.SetHelpText(AYes, GoesAheadHelp);
+        AutomationProperties.SetHelpText(AYes, copy.AsksForPermission ? AsksForPermissionHelp : GoesAheadHelp);
         AutomationProperties.SetHelpText(ANo, copy.NoHelp ?? ChangesNothingHelp);
         AutomationProperties.SetName(this, Title);
         AutomationProperties.SetHelpText(this, copy.Spoken);

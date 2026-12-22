@@ -79,11 +79,11 @@ public sealed record ElevatedFix
         _ => throw new UnreachableException(),   // the constructor refuses any value off the list, and a new kind gets its own words here
     };
 
-    /// <summary>What a screen reader says the button does.</summary>
+    /// <summary>What a screen reader says after the button's name; empty where the name says it all.</summary>
     public string HelpText => Kind switch
     {
-        ElevatedFixKind.OpenInstalledCopy => "Closes this copy and opens the copy that is installed on this PC.",
-        ElevatedFixKind.GetInstaller => "Opens the web page where you can download the installer, in your browser.",
+        ElevatedFixKind.OpenInstalledCopy => string.Empty,
+        ElevatedFixKind.GetInstaller => "Opens in your browser.",
         ElevatedFixKind.OpenFirewallSettings => "Opens Windows Security, where you can turn on Windows Firewall.",
         _ => throw new UnreachableException(),
     };

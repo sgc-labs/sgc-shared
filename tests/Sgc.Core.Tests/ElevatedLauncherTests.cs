@@ -308,14 +308,14 @@ public sealed class ElevatedLauncherTests
         Assert.Equal(3, new[] { open.HelpText, get.HelpText, firewall.HelpText }.Distinct().Count());
         foreach (ElevatedFix f in new[] { open, get, firewall })
         {
-            foreach (string s in new[] { f.ButtonText, f.HelpText })
+            foreach (string s in new[] { f.ButtonText, f.HelpText }.Where(s => s.Length > 0))
             {
                 Assert.DoesNotContain("helper", s, StringComparison.OrdinalIgnoreCase);
                 Assert.DoesNotContain("protected", s, StringComparison.OrdinalIgnoreCase);
             }
         }
-        Assert.Contains("Closes this copy", open.HelpText, StringComparison.Ordinal);   // true: the app ends once the installed copy has started (AppShell.HandOver)
-        Assert.NotEqual(open.HelpText, get.HelpText);
+        Assert.Empty(open.HelpText);   // its label says it
+        Assert.Equal("Opens in your browser.", get.HelpText);
     }
 
     [Fact]

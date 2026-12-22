@@ -28,7 +28,7 @@ public sealed class ShieldButtonTests
 
     private static readonly bool ShieldAvailable = UacShield.Picture is not null;
 
-    private static ConfirmCopy Asks(bool shield, bool removes = false) => new("Remove the sample?", "The sample is deleted for good.", "Windows asks for your permission next.", "Remove sample", "Keep it", Removes: removes, GoesAheadIsMain: !removes, AsksForPermission: shield);
+    private static ConfirmCopy Asks(bool shield, bool removes = false) => new("Remove the sample?", "The sample is deleted for good.", string.Empty, "Remove sample", "Keep it", Removes: removes, GoesAheadIsMain: !removes, AsksForPermission: shield);
 
     /// <summary>The elements the button actually draws: its label template is in the visual tree, which the logical walk does not enter.</summary>
     private static IEnumerable<T> Drawn<T>(DependencyObject root)
@@ -56,6 +56,8 @@ public sealed class ShieldButtonTests
                 bool shouldWear = shield && ShieldAvailable;
                 Assert.Equal(shouldWear, w.AYes.ContentTemplate is not null);
                 Assert.Equal(shouldWear, ShieldOf(w.AYes) is not null);
+                // the shield is drawn and never spoken: the button's hint says it, and only where it is worn
+                Assert.Equal(shield ? ConfirmWindow.AsksForPermissionHelp : ConfirmWindow.GoesAheadHelp, System.Windows.Automation.AutomationProperties.GetHelpText(w.AYes));
                 Assert.Null(w.ANo.ContentTemplate);   // the way out never asks Windows for anything
                 Assert.Null(ShieldOf(w.ANo));
                 Assert.Equal("Remove sample", w.AYes.Content);
