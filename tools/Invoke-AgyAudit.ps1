@@ -346,6 +346,9 @@ if ($Verify) {
     $baseReport = [string]$fullAudit.report
     if (-not (Test-Path -LiteralPath $baseReport -PathType Leaf)) { throw "The report of the full audit of $baseShort ($baseReport) is not on this PC: run the full audit." }
     if ((Get-FileHash -LiteralPath $baseReport -Algorithm SHA256).Hash.ToLowerInvariant() -ne ([string]$fullAudit.reportSha256).ToLowerInvariant()) { throw "The report of the full audit of $baseShort has changed since it was written: run the full audit." }
+    # the gate takes no verify of an audit that read another version of the shared library, so none is spent on one
+    $sharedWhy = Test-SharedPin $fullAudit $repoPath
+    if ($sharedWhy) { throw "The release gate would not take this verify: $sharedWhy. Run the full audit (-Release without -Verify). Nothing was sent." }
     $earlierReading = Read-AuditReport $baseReport
     if ($earlierReading.Problems.Count) { throw "The report of the full audit of $baseShort cannot be read with certainty ($($earlierReading.Problems -join '; ')): run the full audit." }
     $signed = @()

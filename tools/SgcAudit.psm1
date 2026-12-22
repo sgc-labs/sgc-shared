@@ -970,19 +970,35 @@ function Get-SharedPin([string]$Repo, [string]$Commit) {
     $row = @(& git --no-replace-objects -C $Repo ls-tree --full-tree $Commit -- lib/sgc-shared .gitmodules 2>$null)
     if ($LASTEXITCODE -ne 0) { throw "git cannot read the commit $Commit in $Repo, so the shared library it pins cannot be told." }
     if (@($row | Where-Object { [string]$_ -match '\t\.gitmodules$' }).Count) {
+        # read whole first: the search below exits 1 both when nothing matches and when the file is broken
+        $null = & git --no-replace-objects -C $Repo config --blob "${Commit}:.gitmodules" --list 2>$null
+        if ($LASTEXITCODE -ne 0) { throw "The .gitmodules of the commit $Commit in $Repo cannot be read, so the shared library it pins cannot be told." }
         $names = @{}; $paths = @{}
         foreach ($l in @(& git --no-replace-objects -C $Repo config --blob "${Commit}:.gitmodules" --get-regexp '^submodule\..*\.(url|path)$' 2>$null)) {
             if ([string]$l -match '^(submodule\..*)\.url .*?([^/\\:]+?)(\.git)?/?$') { $names[$Matches[1]] = $Matches[2] }
             elseif ([string]$l -match '^(submodule\..*)\.path (.+)$') { $paths[$Matches[1]] = $Matches[2].Trim('/') }
         }
-        # git exits 1 when nothing matches, which is a file that names no submodule
-        if ($LASTEXITCODE -gt 1) { throw "The .gitmodules of the commit $Commit in $Repo cannot be read, so the shared library it pins cannot be told." }
         foreach ($k in $names.Keys) {
             if ($names[$k] -eq 'sgc-shared' -and $paths[$k] -and $paths[$k] -cne 'lib/sgc-shared') { throw "The commit $Commit in $Repo keeps sgc-shared in $($paths[$k]); an audit looks for it only in lib/sgc-shared." }
         }
     }
     foreach ($l in $row) { if ([string]$l -match '^160000 commit ([0-9a-f]{40,64})\tlib/sgc-shared$') { return $Matches[1] } }
     return $null
+}
+
+<#
+Why a release audit's record does not show that the auditor read the shared library its repository pins, or '' when it does or
+the repository pins none (sgc-shared#162). The record names the commit it was given as sharedPin. A record without one, made
+before the runner wrote it, shows nothing. Throws when git cannot read the audited commit.
+#>
+function Test-SharedPin($Record, [string]$Repo) {
+    $pin = Get-SharedPin $Repo ([string]$Record.commit)
+    if (-not $pin) { return '' }
+    $what = "the audit of $(([string]$Record.commit).Substring(0, 9)) ($(Split-Path -Leaf ([string]$Record.report)))"
+    $read = if (@($Record.PSObject.Properties | ForEach-Object { $_.Name }) -contains 'sharedPin') { [string]$Record.sharedPin } else { '' }
+    if (-not $read) { return "$what does not say which version of the shared library it read, and that commit pins sgc-shared at $($pin.Substring(0, 9))" }
+    if ($read -cne $pin) { return "$what read the shared library at $($read.Substring(0, [Math]::Min(9, $read.Length))), and that commit pins sgc-shared at $($pin.Substring(0, 9))" }
+    return ''
 }
 
 <#
@@ -1197,4 +1213,4 @@ function Read-AgyEnvelope([string[]]$Lines) {
     return $out
 }
 
-Export-ModuleMember -Function Get-PictureState, Get-WordingParts, Get-StandInPicture, Get-HunkSides, Select-AuditPictures, Get-AuditVerdict, Read-AuditReport, Read-SignOffFile, Test-AuditSignOff, Resolve-RealPath, Get-SharedPin, Get-SensitivePaths, Get-VerifyScope, Get-VerifyChangeParts, Split-PatchFiles, Split-TextBytes, Get-AuditRecords, Get-ReleaseTagCommits, Find-VerifyBase, Test-VerifyChain, Test-PathMatch, Read-AgyEnvelope
+Export-ModuleMember -Function Get-PictureState, Get-WordingParts, Get-StandInPicture, Get-HunkSides, Select-AuditPictures, Get-AuditVerdict, Read-AuditReport, Read-SignOffFile, Test-AuditSignOff, Resolve-RealPath, Get-SharedPin, Test-SharedPin, Get-SensitivePaths, Get-VerifyScope, Get-VerifyChangeParts, Split-PatchFiles, Split-TextBytes, Get-AuditRecords, Get-ReleaseTagCommits, Find-VerifyBase, Test-VerifyChain, Test-PathMatch, Read-AgyEnvelope

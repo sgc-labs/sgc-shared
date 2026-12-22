@@ -23,6 +23,10 @@ either shown FIXED by the verify or named in its sign-off. A verify that leans o
 newest release audit covering the commit decides, full or verify: a verify that does not stand on its full audit is refused,
 never passed over for an older audit of the same commit.
 
+In a repository that pins sgc-shared (lib/sgc-shared), the audit's record must name that very commit as the one the auditor
+read (sharedPin), and so must the full audit a verify stands on, each for its own commit. A record that names none is refused.
+Stage Build does not ask this.
+
 Three stages. Bump (a version change) and Build (a final release package is made) need the audit only: an installer can
 be tested only once it is built. Release (a tag, a GitHub release) needs the audit and the installer test. For -Stage
 Release, in a repository whose docs/audit/release-gate.json says it ships an installer, the newest lifecycle
@@ -265,6 +269,13 @@ if ([string]$audit.mode -eq 'verify') {
     if (-not $chain.Passed) {
         Write-Refusal "The newest release audit covering $short is a verify ($(Split-Path -Leaf ([string]$audit.report))), and it does not stand on a full release audit: $(@($chain.Problems) -join '; '). Run the full audit (Invoke-AgyAudit.ps1 -Release without -Verify)."
     }
+}
+# an app is audited with the shared library it ships: this audit, and the full audit a verify stands on, each at its own commit.
+# Not asked at -Stage Build, which also gates a change to the notes of a release that is already out: a release is held to it
+# at its version bump and again at its tag
+foreach ($r in @(if ($Stage -ne 'Build') { $audit; if ($chain) { $chain.Base } })) {
+    $why = try { Test-SharedPin $r $script:Root } catch { "the shared library it read could not be checked ($($_.Exception.Message))" }
+    if ($why) { Write-Refusal "The newest release audit covering $short does not count: $why. With that commit checked out, run the full audit again with $(Join-Path $PSScriptRoot 'Invoke-AgyAudit.ps1') -Repo <repo> -Release: it reads the version the commit pins and records it. An older copy of that script does not." }
 }
 $reportName = Split-Path -Leaf ([string]$audit.report)
 if ($audit.verdict -cin @('PASS', 'PASS WITH MINOR FIXES', 'FAIL')) {

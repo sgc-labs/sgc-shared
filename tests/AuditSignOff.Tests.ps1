@@ -702,6 +702,91 @@ Describe 'Get-SensitivePaths' {
     }
 }
 
+Describe 'Test-SharedPin and the release gate' {
+    # an app that pins sgc-shared, and the records of a full audit and of a verify after it, as the runner writes them
+    function New-PinnedApp {
+        $a = New-ScopeRepo
+        Set-ScopeFile 'docs/audit/release-gate.json' '{ "versionFiles": ["v.props"], "versionLine": "^<Version>.*</Version>$", "installer": false }'; $null = Save-Scope
+        & git -C $ScopeRepo update-index --add --cacheinfo "160000,$('1' * 40),lib/sgc-shared"; & git -C $ScopeRepo commit -q -m 'pin'
+        (& git -C $ScopeRepo rev-parse HEAD).Trim()
+    }
+    function Save-Audit([string]$Commit, [hashtable]$More = @{}) {
+        $dir = Join-Path $ScopeRepo 'docs/audit/reports'; New-Item -ItemType Directory -Force -Path $dir | Out-Null
+        $report = Join-Path $dir 'audit.md'
+        [IO.File]::WriteAllText($report, "# Audit of App, 1 Jan 2026 00:00`n`n- Tool: agy`n- Folders:`n- App at commit $($Commit.Substring(0, 9)) (committed files only), in the folder App`n`n---`nPASS`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings`n`n## MINOR`n`nNo findings`n")
+        $r = @{ kind = 'audit'; repo = 'App'; commit = $Commit; clean = $true; release = $true; mode = 'baseline'; verdict = 'PASS'; report = $report; reportSha256 = (Get-Hash $report); time = '2026-01-01T00:00:00Z' } + $More
+        [IO.File]::WriteAllText((Join-Path $dir 'audit.json'), ($r | ConvertTo-Json -Depth 4))
+    }
+    function Invoke-Gate([string]$Stage = 'Bump') { $o = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'tools/Test-ReleaseGate.ps1') -Repo $ScopeRepo -Stage $Stage 2>&1 | Out-String; [pscustomobject]@{ Code = $LASTEXITCODE; Out = ($o -replace '\s+', ' ') } }
+    It 'passes an audit that read the version the commit pins' {
+        $c = New-PinnedApp
+        Save-Audit $c @{ sharedPin = '1' * 40 }
+        $g = Invoke-Gate
+        $g.Out | Should Not Match 'REFUSED'
+        $g.Code | Should Be 0
+    }
+    It 'refuses an audit whose record names <What>, and says what to do' -TestCases @(
+        @{ What = 'another version'; More = @{ sharedPin = '2' * 40 }; Says = 'read the shared library at 222222222, and that commit pins sgc-shared at 111111111' }
+        @{ What = 'no version'; More = @{}; Says = 'does not say which version of the shared library it read, and that commit pins sgc-shared at 111111111' }
+        @{ What = 'an empty version'; More = @{ sharedPin = $null }; Says = 'does not say which version' }
+    ) {
+        param($What, $More, $Says)
+        $c = New-PinnedApp
+        Save-Audit $c $More
+        $g = Invoke-Gate
+        $g.Code | Should Be 1
+        $g.Out | Should Match $Says
+        $g.Out | Should Match 'With that commit checked out, run the full audit again with .*Invoke-AgyAudit\.ps1 -Repo <repo> -Release'
+        # a tag or a release is refused too; the notes of one already out (-Stage Build) are held to the audit as before
+        (Invoke-Gate 'Release').Out | Should Match $Says
+        $b = Invoke-Gate 'Build'
+        $b.Out | Should Not Match 'REFUSED'
+        $b.Code | Should Be 0
+    }
+    It 'reads the pin of the commit itself, not of one put in its place' {
+        $a = New-PinnedApp
+        & git -C $ScopeRepo update-index --cacheinfo "160000,$('3' * 40),lib/sgc-shared"; & git -C $ScopeRepo commit -q -m 'move the pin'
+        & git -C $ScopeRepo replace $a HEAD
+        Get-SharedPin $ScopeRepo $a | Should Be ('1' * 40)
+    }
+    It 'refuses a commit that keeps the library in <Path>' -TestCases @(@{ Path = 'lib/shared' }, @{ Path = 'vendor/sgc shared' }) {
+        param($Path)
+        $null = New-ScopeRepo
+        Set-ScopeFile 'docs/audit/release-gate.json' '{ "versionFiles": ["v.props"], "versionLine": "^<Version>.*</Version>$", "installer": false }'
+        Set-ScopeFile '.gitmodules' "[submodule `"lib/shared.one`"]`n`tpath = $Path`n`turl = ../sgc-shared`n"; $c = Save-Scope
+        Save-Audit $c @{ sharedPin = '1' * 40 }
+        $g = Invoke-Gate
+        $g.Code | Should Be 1
+        $g.Out | Should Match "keeps sgc-shared in $Path; an audit looks for it only in lib/sgc-shared"
+    }
+    It 'refuses a commit whose .gitmodules is broken' {
+        $null = New-ScopeRepo
+        Set-ScopeFile '.gitmodules' "[submodule `"lib/shared`"`n`tpath = lib/shared`n"; $c = Save-Scope
+        { Get-SharedPin $ScopeRepo $c } | Should Throw '.gitmodules of the commit'
+    }
+    It 'reads a .gitmodules that names sgc-shared where it belongs, another library, or nothing' {
+        foreach ($text in '', "[submodule `"lib/sgc-shared`"]`n`tpath = lib/sgc-shared`n`turl = https://github.com/sgc-labs/sgc-shared.git`n", "[submodule `"x`"]`n`tpath = lib/x`n`turl = ../x`n", "`n") {
+            $null = New-ScopeRepo
+            Set-ScopeFile '.gitmodules' $text; $c = Save-Scope
+            Get-SharedPin $ScopeRepo $c | Should BeNullOrEmpty
+        }
+    }
+    It 'asks nothing of a repository that pins no shared library' {
+        $c = New-ScopeRepo
+        Set-ScopeFile 'docs/audit/release-gate.json' '{ "versionFiles": ["v.props"], "versionLine": "^<Version>.*</Version>$", "installer": false }'; $c = Save-Scope
+        Save-Audit $c
+        (Invoke-Gate).Code | Should Be 0
+    }
+    It 'judges each record by the pin of its own commit, so a pin moved between a full audit and its verify is not mixed up' {
+        $a = New-PinnedApp
+        & git -C $ScopeRepo update-index --cacheinfo "160000,$('3' * 40),lib/sgc-shared"; & git -C $ScopeRepo commit -q -m 'move the pin'
+        $b = (& git -C $ScopeRepo rev-parse HEAD).Trim()
+        Test-SharedPin ([pscustomobject]@{ commit = $a; report = 'a.md'; sharedPin = '1' * 40 }) $ScopeRepo | Should Be ''
+        Test-SharedPin ([pscustomobject]@{ commit = $b; report = 'b.md'; sharedPin = '3' * 40 }) $ScopeRepo | Should Be ''
+        Test-SharedPin ([pscustomobject]@{ commit = $b; report = 'b.md'; sharedPin = '1' * 40 }) $ScopeRepo | Should Match 'read the shared library at 111111111'
+    }
+}
+
 Describe 'Resolve-RealPath' {
     It 'gives git the same change through a junction one folder deeper than a worktree that has a submodule' {
         $lib = Join-Path $TestDir 'scope-lib'; $wt = Join-Path $TestDir 'scope-wt'; $deep = Join-Path $TestDir 'one'
@@ -1417,7 +1502,7 @@ Describe 'Invoke-AgyAudit.ps1 and the shared library an app pins' {
         $r = Invoke-Runner
         $r.Code | Should Not Be 0
         $r.Sent | Should BeNullOrEmpty
-        $r.Out | Should Match 'keeps sgc-shared in lib/shared; an audit looks for it only in lib/sgc-shared'
+        ($r.Out -replace '\s+', ' ') | Should Match 'keeps sgc-shared in lib/shared; an audit looks for it only in lib/sgc-shared'
     }
     It 'sends nothing when no checkout here has the pinned commit' {
         New-RunRepo
@@ -1926,6 +2011,45 @@ Describe 'Invoke-AgyAudit.ps1 -Verify' {
         $v.modelReason | Should Be "a verify's default model"
         @($v.sensitive).Count | Should Be 0
         $full.Record.model | Should Be 'default model, effort high'
+    }
+    It 'follows a full audit that read the shared library its commit pins, through the gate, and no other' {
+        New-RunRepo
+        Add-RunFile 'docs/audit/release-gate.json' $GateRules; & git -C $RunRepo add -f 'docs/audit/release-gate.json'
+        Add-RunFile 'src/Main.cs' "modeless`n"
+        $c = @(New-SharedRepo)
+        # a real checkout of it, so that the change between the two pins can be shown; committing the app pins what it is at
+        $lib = Join-Path $RunRepo 'lib/sgc-shared'
+        & git clone -q (Join-Path $RunDir 'sgc-shared') $lib 2>&1 | Out-Null
+        & git -C $lib checkout -q $c[0] 2>&1 | Out-Null
+        $full = Invoke-Runner @('-Release') $FailBody
+        $full.Record.sharedPin | Should Be $c[0]
+        Set-SignOff $full.Record.report "Signed off: MAJOR 3`nReport SHA-256: $($full.Record.reportSha256)`n"
+        # the fix, and the pin moved on with it: each audit is held to the pin of its own commit
+        Add-RunFile 'src/Main.cs' "modal`n"
+        & git -C $lib checkout -q $c[1] 2>&1 | Out-Null
+        $r = Invoke-Runner @('-Release', '-Verify') $VerifyPass
+        $r.Code | Should Be 0
+        $r.Record.sharedPin | Should Be $c[1]
+        $gate = { $o = & pwsh -NoProfile -File (Join-Path $root 'tools/Test-ReleaseGate.ps1') -Repo $RunRepo -Stage Bump 2>&1 | Out-String; [pscustomobject]@{ Code = $LASTEXITCODE; Out = ($o -replace '\s+', ' ') } }
+        $g = & $gate
+        $g.Out | Should Not Match 'REFUSED'
+        $g.Code | Should Be 0
+        # the same two audits, but the full one had read another version, or does not say
+        $file = $full.Record.report -replace '\.md$', '.json'
+        $was = [IO.File]::ReadAllText($file)
+        foreach ($case in @(@($c[1], "read the shared library at $($c[1].Substring(0, 9))"), @($null, 'does not say which version of the shared library it read'))) {
+            $j = $was | ConvertFrom-Json; $j.sharedPin = $case[0]
+            [IO.File]::WriteAllText($file, ($j | ConvertTo-Json -Depth 5))
+            $g = & $gate
+            $g.Code | Should Be 1
+            $g.Out | Should Match $case[1]
+            $before = @(Get-ChildItem -LiteralPath (Join-Path $RunRepo 'docs/audit/reports')).Count
+            $again = Invoke-Runner @('-Release', '-Verify') $VerifyPass
+            $again.Code | Should Not Be 0
+            $again.Sent | Should BeNullOrEmpty
+            $again.Out | Should Match 'The release gate would not take this verify: .*Run the full audit'
+            @(Get-ChildItem -LiteralPath (Join-Path $RunRepo 'docs/audit/reports')).Count | Should Be $before
+        }
     }
     It 'asks nothing of a finding the sign-off names, and says so when none are left' {
         $null = New-VerifyRepo
