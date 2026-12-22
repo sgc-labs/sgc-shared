@@ -297,8 +297,8 @@ if ($inPlace) { Add-Slot (Skip 'the library''s own script tests (push gate, atte
 elseif (Test-Path -LiteralPath (Join-Path $repo 'lib\sgc-shared\tests\check.ps1')) {
     foreach ($why in @(Get-CopiesProblem $repo)) { Add-Slot (Say $false $why) }
 }
-# the push gate's tests (in every repository that carries a copy of the gate's scripts, and in the library) and the audit tests, the two longest, each in a lane of its own;
-# the server-side release check and its starter, the installer lifecycle record and the weakened tests' guard one after another in another lane
+# the push gate's tests (in every repository that carries a copy of the gate's scripts, and in the library) and the audit tests, the two longest;
+# the server-side release check and its starter, the installer lifecycle record and the weakened tests' guard. Each in a lane of its own
 foreach ($s in @(@('pushgate', 'Test-PushGate.ps1'), @('attest', 'Test-AuditAttestation.ps1'), @('lifecycle', 'Lifecycle.Tests.ps1'), @('signoff', 'AuditSignOff.Tests.ps1'), @('guard', 'WeakenedTests.Tests.ps1'))) {
     if ((Test-Path -LiteralPath (Join-Path $repo "tests\$($s[1])")) -and -not (Test-LeftOut $s[1])) {
         # the two longest may be split into groups of their own (tests\check-parts.json, Read-ScriptParts), each a lane; then one line and one count for the whole file
@@ -308,7 +308,7 @@ foreach ($s in @(@('pushgate', 'Test-PushGate.ps1'), @('attest', 'Test-AuditAtte
             $parts = @(for ($k = 1; $k -le $split.Groups.Count; $k++) { $u = New-Step "$($s[0]):$k"; Add-Slot $u; [void]$lanes.Add([System.Collections.ArrayList]@($u)); $u })
             Add-Slot @{ Script = $s[1]; Parts = $parts }
         }
-        else { $u = New-Step $s[0]; Add-Slot $u; if ($s[0] -in 'pushgate', 'signoff') { [void]$lanes.Add([System.Collections.ArrayList]@($u)) } else { [void]$scriptLane.Add($u) } }
+        else { $u = New-Step $s[0]; Add-Slot $u; [void]$lanes.Add([System.Collections.ArrayList]@($u)) }
     }
 }
 if ($built -and -not $Quick -and $debugUnit) { [void]$scriptLane.Add($debugUnit) }
