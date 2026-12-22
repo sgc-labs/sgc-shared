@@ -54,7 +54,7 @@ public interface IElevatedEnvironment
 
     /// <summary>
     /// Takes the one-helper-at-a-time lock (<see cref="HelperLock"/>) for this folder: the lock to hold until the helper ends, or null when another
-    /// helper holds it. Nothing is locked by default. The real one throws when the lock cannot be made or opened for any other reason.
+    /// helper, or another program, holds it. Nothing is locked by default. The real one throws when the lock cannot be made or opened for any other reason.
     /// </summary>
     IDisposable? TakeLock(string folder) => NoLock.Instance;
 

@@ -151,18 +151,25 @@ public sealed class SupportLogStore : ISupportStore
     /// <summary>
     /// Takes <c>support\support.lock</c>, held unshared while one line is added, so a second helper (one refused as busy, or an
     /// installer's removal) appends to what the running helper wrote instead of writing back the copy it read earlier.
-    /// It uses <see cref="HelperLock.FileSddl"/>: other accounts can read only its permissions, so none can hold it to keep lines out.
+    /// It uses <see cref="HelperLock.FileSddl"/>: other accounts cannot read it, change it or open it for data. One that holds it on purpose
+    /// can keep a line out, and do what holding <c>helper.lock</c> can.
     /// Retries for about a second, then returns null and that line is not written. A kill frees it.
     /// </summary>
     /// <exception cref="IOException">It could not be created or opened for another reason; the log then stops for the run.</exception>
-    public IDisposable? Guard()
+    public IDisposable? Guard() => TakeGuard(_folder);
+
+    internal static IDisposable? TakeGuard(SafeNode folder)
     {
         for (int attempt = 0; attempt < GuardTries; attempt++)
         {
-            try { return OpenOrCreate(_folder, GuardName, directory: false, HelperLock.FileSddl, SafeAccess.ReadWrite, exclusive: true); }
+            try { return OpenOrCreate(folder, GuardName, directory: false, HelperLock.FileSddl, SafeAccess.ReadWrite, exclusive: true); }
             catch (IOException e) when (e is not UnsafePathException && e.InnerException is System.ComponentModel.Win32Exception { NativeErrorCode: SharingViolation or FileExists or AlreadyExists })
             {
                 Thread.Sleep(GuardWait);   // another writer is adding its line (or made the guard at this moment): a few milliseconds
+            }
+            catch (IOException e) when (e is not UnsafePathException && e.InnerException is System.ComponentModel.Win32Exception { NativeErrorCode: HelperLock.StillHeld })
+            {
+                return null;   // the open has waited its second already
             }
         }
         return null;
