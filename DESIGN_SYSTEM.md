@@ -91,7 +91,7 @@ On the band (`Header`, dark in both themes) a state mark uses `GoodOnHeader`, `P
 
 ### 2.3 The brand pair
 
-`Blue` #338CED and `Orange` #E76624 are the family's colours (taken from the marks). They are used in exactly three places: the 3 px **hairline** under the band (a blue-to-orange gradient), the **progress bar** fill (the same gradient), and the **ring** of the working emblem (blue alone, never blue-to-orange). Nowhere else: not on buttons, text, icons or backgrounds.
+`Blue` #338CED and `Orange` #E76624 are the family's colours (taken from the marks). They are used in exactly three places: the 3 px **hairline** under the band (a blue-to-orange gradient), the **progress bar** fill (the same gradient), and the **ring** of the working emblem (blue alone, never blue-to-orange). Nowhere else: not on buttons, text, icons or backgrounds. `ChartSecond` has the same value as `Orange` in dark, and is a token of its own for the graph's line only.
 
 ### 2.4 Contrast
 
