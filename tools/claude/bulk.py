@@ -14,6 +14,10 @@ Jobs (each only proposes; nothing is changed in a repository or on GitHub):
   submit <job> ...   sends the batch and saves what is needed to read it back.
   collect <id>       waits for the batch (if --wait) and writes a Markdown report.
 
+What may be sent follows review.py's rules: a key-like file is left out by name, and nothing at all is sent
+when a text holds a private key or an access token, or a value of a key-like file that the repository has not
+already shown on origin.
+
 Batches usually finish within the hour (24 hours at most); results stay for 29 days.
 """
 
@@ -36,6 +40,7 @@ from anthropic.types.messages.batch_create_params import Request
 # Add only that folder so cachediag.py next to this file can be imported.
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import cachediag  # noqa: E402
+import review  # noqa: E402
 from gitenv import git_env  # noqa: E402
 
 HOME = pathlib.Path.home() / ".sgc-labs"
@@ -195,8 +200,54 @@ def params(model: str, system: str, user: str, schema: dict, effort: str, max_to
     )
 
 
+def strings(value):
+    """Every piece of text in a JSON value, names included, as the person wrote it (not escaped)."""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for k, v in value.items():
+            yield k
+            yield from strings(v)
+    elif isinstance(value, list):
+        for v in value:
+            yield from strings(v)
+
+
+def unchanged(repo: pathlib.Path, tree: str, shown: list) -> set:
+    """The names of the files that tree holds with these very lines, whatever their line endings."""
+    ids = {}
+    for entry in git(repo, "ls-tree", "-r", "-z", "--full-tree", tree).split("\0"):
+        meta, _, path = entry.partition("\t")
+        parts = meta.split()
+        if len(parts) == 3 and parts[1] == "blob":
+            ids[path] = parts[2]
+    held = review.blobs(repo, [ids[name] for name, _, data in shown if data is not None and name in ids])
+    return {name for name, _, data in shown if data is not None and name in ids
+            and held[ids[name]].replace(b"\r\n", b"\n") == data.replace(b"\r\n", b"\n")}
+
+
+def refuse_secrets(repo: pathlib.Path | None, shown: list) -> None:
+    """Refuse the whole batch when a text of it, each (name, text, the file's bytes or None), holds what review.py
+    would not send. Without a repository only key and token formats can be told. The key-like files are those at
+    HEAD and in the checkout; what origin's default branch already shows is no secret. That is not HEAD: a value
+    committed here and not yet pushed has been shown to no one."""
+    for name, text, _ in shown:
+        if review.secret_in(text):
+            raise SystemExit(f"{name} holds text that looks like a private key or an access token. Nothing was sent.")
+    if repo is None:
+        return
+    secret, marks = review.key_like([(repo, "HEAD", "HEAD", "HEAD..HEAD", "")])
+    kind = review.object_format(repo)
+    for name, _, data in shown:
+        if data is not None and review.blob_id(kind, data) in secret:
+            raise SystemExit(f"{name} holds the same content as a file that looks like a secret file. Nothing was sent.")
+    pushed = next((r for r in ("refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+                   if review.git_ok(repo, "rev-parse", "--verify", "--quiet", f"{r}^{{commit}}")), None)
+    same = unchanged(repo, pushed, shown) if pushed else set()
+    review.refuse_marks(marks, [(name, text) for name, text, _ in shown if name not in same], [(repo, pushed)] if pushed else [])
+
+
 def submit(a) -> int:
-    client = anthropic.Anthropic(max_retries=4)
     requests: list[Request] = []
     meta: dict = {"job": a.job, "model": a.model, "items": {}}
 
@@ -210,22 +261,31 @@ def submit(a) -> int:
         else:
             files = [p for p in tracked(repo, ["*.md"]) if "/" not in p or p.lower().startswith("docs/")]
             system, schema = README_SYSTEM, FINDINGS_SCHEMA
-        skipped = []
-        for i, p in enumerate(files):
-            text = (repo / p).read_text(encoding="utf-8", errors="replace")
+        skipped, shown = [], []
+        blocked = [p for p in files if review.is_blocked(p)]
+        if blocked:
+            print(f"Left out {len(blocked)} file(s) that look like secret files.", file=sys.stderr)
+        for i, p in enumerate(p for p in files if p not in blocked):
+            data = (repo / p).read_bytes()
+            text = data.decode("utf-8", errors="replace")
             if not text.strip() or len(text) > MAX_FILE_CHARS:
                 skipped.append(p)
                 continue
+            shown.append((p, f"{p}\n{review.as_text(data)}", data))
             cid = f"f{i}"
             meta["items"][cid] = p
             user = f"File: {p}\n<file>\n{numbered(text)}\n</file>"
             requests.append(Request(custom_id=cid, params=params(a.model, system, user, schema, a.effort, 16000)))
+        refuse_secrets(repo, shown)
         if skipped:
             print(f"Left out (empty or over {MAX_FILE_CHARS:,} characters): {', '.join(skipped)}", file=sys.stderr)
     elif a.job == "issues":
         issues = json.loads(pathlib.Path(a.issues_json).read_text(encoding="utf-8"))
         meta["repo"] = "sgc-labs"
         meta["items"]["issues"] = f"{len(issues)} open issues"
+        top = pathlib.Path(a.repo)
+        refuse_secrets(pathlib.Path(git(top, "rev-parse", "--show-toplevel").strip()) if review.git_ok(top, "rev-parse", "--verify", "HEAD") else None,
+                       [(i.get("id") or "An issue", "\n".join(strings(i)), None) for i in issues])
         user = "<issues>\n" + json.dumps(issues, ensure_ascii=False) + "\n</issues>"
         requests.append(Request(custom_id="issues", params=params(a.model, ISSUES_SYSTEM, user, ISSUES_SCHEMA, a.effort, 32000)))
     else:
@@ -237,6 +297,7 @@ def submit(a) -> int:
     if a.dry_run:
         print(f"{len(requests)} requests would be sent ({a.job}, {a.model}).")
         return 0
+    client = anthropic.Anthropic(max_retries=4)
     batch = client.messages.batches.create(requests=requests)
     STATE.mkdir(parents=True, exist_ok=True)
     (STATE / f"{batch.id}.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")

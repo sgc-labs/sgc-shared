@@ -28,6 +28,7 @@ from __future__ import annotations
 import argparse
 import fnmatch
 import hashlib
+import itertools
 import pathlib
 import re
 import subprocess
@@ -314,7 +315,7 @@ def checkout_secrets(repo: pathlib.Path, prefix: str = "") -> list:
             staged.setdefault(parts[1], path)
     for x, data in blobs(repo, staged).items():
         found.append((prefix + staged[x], x, data))
-    kind = git(repo, "rev-parse", "--show-object-format").strip()
+    kind = object_format(repo)
     listed = {p: " (not in git)" for p in git(repo, "ls-files", "-o", "-z").split("\0") if p and is_blocked(p)}
     listed.update({p: "" for p in staged.values()})
     for name, note in listed.items():
@@ -325,8 +326,17 @@ def checkout_secrets(repo: pathlib.Path, prefix: str = "") -> list:
             data = f.read_bytes()
         except OSError:
             continue
-        found.append((f"{prefix}{name}{note}", hashlib.new(kind, b"blob %d\0" % len(data) + data).hexdigest(), data))
+        found.append((f"{prefix}{name}{note}", blob_id(kind, data), data))
     return found
+
+
+def blob_id(kind: str, data: bytes) -> str:
+    """The id git gives this content; kind is the repository's object format (sha1 or sha256)."""
+    return hashlib.new(kind, b"blob %d\0" % len(data) + data).hexdigest()
+
+
+def object_format(repo: pathlib.Path) -> str:
+    return git(repo, "rev-parse", "--show-object-format").strip()
 
 
 def says_nothing(key: str, value: str) -> bool:
@@ -453,22 +463,13 @@ def sides(diff: str) -> list:
     return out
 
 
-def refuse_content(found: list) -> None:
-    """Refuse the change, whatever git paired, when the diff would carry a key-like file's content or key text.
-    found holds each part of the diff (the repository's, then each submodule's) as (repo, old, new, files,
-    diff, prefix). One set of key-like files serves every part, so a key in the repository copied into a
-    submodule counts as one in the submodule: those git tracks at the base, at the end and in any commit
-    between, and those in each checkout and its index, committed or not. Refused: a file sent (either side) with a
-    key-like name, with a key-like file's very blob, or whose whole content holds key or token text even
-    where the hunk shown does not; and diff text that holds a key-like file's values (a copy edited past
-    git's pairing, part of one, or one quoted or wrapped another way)."""
-    for _, _, _, files, _, prefix in found:
-        for path, _, _ in files:
-            if is_blocked(path):
-                raise SystemExit(f"{prefix}{path} looks like a secret file and git did not leave it out. Nothing was sent.")
-    secret, texts, seen = {}, [], set()
-    for repo, old, new, _, _, prefix in found:
-        ids = secret_ids(repo, old, new, span_of(repo, old, new), prefix)
+def key_like(parts: list) -> tuple:
+    """What the key-like files of these repositories hold: ({blob id: name}, their Marks). Each part is
+    (repo, old, new, span, prefix): the files git tracks at old, at new and in any commit of the span, and those
+    in each checkout and its index, committed or not."""
+    secret, marks, seen = {}, Marks(), set()
+    for repo, old, new, span, prefix in parts:
+        ids = secret_ids(repo, old, new, span, prefix)
         held = [(ids[x], x, data) for x, data in blobs(repo, [x for x in ids if x not in secret]).items()]
         key = str(repo.resolve())
         if key not in seen:
@@ -477,7 +478,55 @@ def refuse_content(found: list) -> None:
         for name, x, data in held:
             if x not in secret and data.strip():  # an empty file holds nothing: an ordinary empty one is not a copy
                 secret[x] = name
-                texts += [(name, text) for text in readings(data)]
+                for text in readings(data):
+                    marks.add(name, text)
+    return secret, marks
+
+
+def refuse_marks(marks: Marks, shown, trees: list) -> None:
+    """Refuse when a text holds a key-like file's values. shown gives each text's name, then the text (its sides,
+    for a diff). What the ordinary files of trees, each (repo, tree), already show anyone is no secret: a licence
+    line, a common word, a setting's default."""
+    public = None
+    for name, *text in shown:
+        for side in text:
+            hits = marks.found_in(side)
+            if hits and public is None:
+                public = "\n".join(public_text(repo, tree) for repo, tree in trees)
+                packed = "\n".join(squash(line) for line in public.splitlines())  # each line by itself: no mark is made up of two
+            for mark, source in sorted(hits.items()):
+                start = mark[:SHORT_VALUE]
+                known = (holds(public, mark) if mark in marks.short.get(start, ()) else
+                         mark in packed if mark in marks.lines.get(start, ()) else mark in public)
+                if not known:
+                    raise SystemExit(f"{name} holds text of {source}, which looks like a secret file. Nothing was sent.")
+
+
+def shown_text(found: list):
+    """Each text of the change: the diff's own, and the whole of each file it shows (the tools read whole files,
+    and git shows one it takes for binary by its name alone)."""
+    for repo, _, _, files, diff, prefix in found:
+        whole = blobs(repo, [x for _, a, b in files for x in (a, b) if not ZERO.match(x)])
+        yield from sides(diff)
+        for path, a, b in files:
+            yield (prefix + path, *(as_text(whole.get(x, b"")) for x in (a, b)))
+
+
+def refuse_content(found: list, more=()) -> None:
+    """Refuse the change, whatever git paired, when the diff would carry a key-like file's content or key text.
+    found holds each part of the diff (the repository's, then each submodule's) as (repo, old, new, files,
+    diff, prefix). One set of key-like files serves every part, so a key in the repository copied into a
+    submodule counts as one in the submodule: those git tracks at the base, at the end and in any commit
+    between, and those in each checkout and its index, committed or not. Refused: a file sent (either side) with a
+    key-like name, with a key-like file's very blob, or whose whole content holds key or token text even
+    where the hunk shown does not; and diff text that holds a key-like file's values (a copy edited past
+    git's pairing, part of one, or one quoted or wrapped another way). more is what else goes with the diff,
+    each (name, text), held against the same values."""
+    for _, _, _, files, _, prefix in found:
+        for path, _, _ in files:
+            if is_blocked(path):
+                raise SystemExit(f"{prefix}{path} looks like a secret file and git did not leave it out. Nothing was sent.")
+    secret, marks = key_like([(repo, old, new, span_of(repo, old, new), prefix) for repo, old, new, _, _, prefix in found])
     for repo, _, _, files, _, prefix in found:
         sent = {}
         for path, old_id, new_id in files:
@@ -490,29 +539,7 @@ def refuse_content(found: list) -> None:
         for x, data in blobs(repo, sent).items():
             if secret_in(as_text(data)):
                 raise SystemExit(f"{prefix}{sent[x]} holds text that looks like a private key or an access token. Nothing was sent.")
-    marks = Marks()
-    for name, text in texts:
-        marks.add(name, text)
-    public = None
-    for repo, _, _, files, diff, prefix in found:
-        # the diff's own text, and the whole of each file it shows: the tools read whole files, and git shows
-        # one it takes for binary by its name alone
-        whole = blobs(repo, [x for _, a, b in files for x in (a, b) if not ZERO.match(x)])
-        shown = sides(diff) + [(prefix + path, *(as_text(whole.get(x, b"")) for x in (a, b))) for path, a, b in files]
-        for path, *text in shown:
-            for side in text:
-                hits = marks.found_in(side)
-                if hits and public is None:
-                    # what the base already shows anyone is no secret: a licence line, a common word, a setting's
-                    # default that ordinary files hold too
-                    public = "\n".join(public_text(r, o) for r, o, _, _, _, _ in found)
-                    packed = "\n".join(squash(line) for line in public.splitlines())  # each line by itself: no mark is made up of two
-                for mark, name in sorted(hits.items()):
-                    start = mark[:SHORT_VALUE]
-                    known = (holds(public, mark) if mark in marks.short.get(start, ()) else
-                             mark in packed if mark in marks.lines.get(start, ()) else mark in public)
-                    if not known:
-                        raise SystemExit(f"{path} holds text of {name}, which looks like a secret file. Nothing was sent.")
+    refuse_marks(marks, itertools.chain(shown_text(found), more), [(repo, old) for repo, old, _, _, _, _ in found])
 
 
 def span_of(repo: pathlib.Path, old: str, new: str) -> str:
@@ -521,13 +548,13 @@ def span_of(repo: pathlib.Path, old: str, new: str) -> str:
     return f"{old}...{new}" if git_ok(repo, "rev-parse", "--verify", "--quiet", f"{old}^{{commit}}") else new
 
 
-def changes(repo: pathlib.Path, old: str, new: str, prefix: str = "") -> str:
+def changes(repo: pathlib.Path, old: str, new: str, prefix: str = "", more=()) -> str:
     """The diff old..new without the key-like files, then the same for each submodule the change
     moves, its paths shown under the submodule's folder; refused as a whole (refuse_content) when any
-    part would carry a key-like file's content."""
+    part would carry a key-like file's content, or when more (each (name, text) sent beside it) would."""
     found = []
     text = diff_parts(repo, old, new, prefix, found)
-    refuse_content(found)
+    refuse_content(found, more)
     return text
 
 
@@ -768,14 +795,6 @@ def main() -> int:
         print("Nothing to review: HEAD has no commits that the base does not.", file=sys.stderr)
         return 2
 
-    diff = changes(repo, merge_base, head)
-    if len(diff) > MAX_DIFF_CHARS:
-        print(
-            f"The diff is {len(diff):,} characters, over the {MAX_DIFF_CHARS:,} this review takes in one go. "
-            "Review it in parts (a nearer --base).",
-            file=sys.stderr,
-        )
-        return 2
     log = git(repo, "log", "--no-color", "--format=%h %s", f"{merge_base}..{head}")
     stat = git(repo, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--stat=200", "-M", f"{merge_base}..{head}", "--", ".", *BLOCKED_DIFF)
     every = git(repo, "diff", "--name-only", "-z", "--no-renames", merge_base, head, "--", ".").split("\0")
@@ -791,6 +810,16 @@ def main() -> int:
         if f.exists():
             checklist = f.read_text(encoding="utf-8", errors="replace")
             break
+
+    diff = changes(repo, merge_base, head, more=[
+        ("A commit message", log), ("The list of changed files", stat), ("The checklist", checklist), ("--focus", a.focus)])
+    if len(diff) > MAX_DIFF_CHARS:
+        print(
+            f"The diff is {len(diff):,} characters, over the {MAX_DIFF_CHARS:,} this review takes in one go. "
+            "Review it in parts (a nearer --base).",
+            file=sys.stderr,
+        )
+        return 2
 
     user = (
         f"<rules>\n{EXTRA_RULES}\n</rules>\n\n"

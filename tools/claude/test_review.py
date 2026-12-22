@@ -599,7 +599,119 @@ with tempfile.TemporaryDirectory() as tmp:
     check("read_file_at_base does not show key text", str(mb["read_file_at_base"].call({"path": "notes.txt"})), review.HIDDEN)
     check("read_file shows an ordinary file", "clean now" in str(mb["read_file"].call({"path": "notes.txt"})), True)
 
-    # 5. git runs without the API key, in review.py and in bulk.py; a control shows git would see it.
+    # 5. What goes beside the diff is held against the key-like files' values too: a commit subject, the checklist
+    #    (read from the working copy) and --focus. The same words without the value are sent.
+    def outcome(call, *argv):
+        """What the tool did: SENT and the texts of its requests, or REFUSED and why."""
+        sent = []
+
+        class Client:
+            def __init__(self, *a, **k):
+                self.messages = self.beta = self
+                self.batches = self
+
+            def create(self, requests):
+                sent.extend(m["content"] for r in requests for m in r["params"]["messages"])
+                raise Stop()
+
+        def review_client(*a, **k):
+            raise Stop()
+        old = sys.argv, review.anthropic.Anthropic, bulk.anthropic.Anthropic
+        try:
+            sys.argv = [call.__module__, *map(str, argv)]
+            review.anthropic.Anthropic = bulk.anthropic.Anthropic = Client if call is bulk.main else review_client
+            code = call()
+            return f"ENDED {code}"
+        except Stop:
+            return "SENT " + "\n".join(map(str, sent))
+        except SystemExit as e:
+            return f"REFUSED {e}"
+        finally:
+            sys.argv, review.anthropic.Anthropic = old[:2]
+            bulk.anthropic.Anthropic = old[2]
+
+    value = "orchid-" + "Lantern-4471"
+    env_text = f"SERVICE_PASSWORD={value}\n"
+    says = "which looks like a secret file. Nothing was sent."
+    beside = new_repo(tmp / "beside", {"readme.md": "plain\n", ".gitignore": ".env\n", "docs/review-checklist.md": "Look at the tests.\n"})
+    b0 = run(beside, "rev-parse", "HEAD")
+    write(beside, {"readme.md": "plain, more\n", ".env": env_text})
+    commit(beside, "more words")
+    ask = ["--repo", beside, "--base", b0, "--out", tmp / "never3.md"]
+    check("control: a review with nothing secret beside the diff is sent", outcome(review.main, *ask), "SENT ")
+    check("--focus with a key-like file's value is refused", outcome(review.main, *ask, "--focus", f"does {value} still work"),
+          f"REFUSED --focus holds text of .env (not in git), {says}")
+    write(beside, {"docs/review-checklist.md": f"Look at the tests.\nSign in with {value}\n"})
+    check("a checklist with a key-like file's value is refused", outcome(review.main, *ask),
+          f"REFUSED The checklist holds text of .env (not in git), {says}")
+    write(beside, {"docs/review-checklist.md": "Look at the tests.\n", "readme.md": "plain, more still\n"})
+    commit(beside, f"use {value} for the test server")
+    check("a commit subject with a key-like file's value is refused", outcome(review.main, *ask),
+          f"REFUSED A commit message holds text of .env (not in git), {says}")
+
+    # 6. bulk.py sends by the same rules: key-like files left out by name, and the whole batch refused for key or
+    #    token text, a copy of a key-like file, or one of its values, unless origin already shows it.
+    def batch(repo, job="readmes", *more):
+        return outcome(bulk.main, "submit", job, "--repo", repo, *more)
+
+    pages = new_repo(tmp / "pages", {"README.md": "A plain page.\n", ".gitignore": ".env\n", "docs/.env.d/notes.md": "SECRET-bulk-0\n"})
+    out = batch(pages)
+    check("control: an ordinary page is sent", out.startswith("SENT ") and "A plain page." in out, True)
+    check("a key-like file is left out of a batch", (leaks(out), "notes.md" in out), ([], False))
+    for text in KEY_TEXT:
+        write(pages, {"docs/a.md": f"A page.\n{text}"})
+        run(pages, "add", "-A")
+        check(f"a batch with key text is refused ({text[:12]!r})", batch(pages),
+              "REFUSED docs/a.md holds text that looks like a private key or an access token. Nothing was sent.")
+    write(pages, {"docs/a.md": "SECRET-bulk-0\n"})
+    check("a batch with a copy of a key-like file is refused", batch(pages),
+          "REFUSED docs/a.md holds the same content as a file that looks like a secret file. Nothing was sent.")
+    write(pages, {"docs/a.md": f"Sign in with {value} first.\n", ".env": env_text})
+    held = f"REFUSED docs/a.md holds text of .env (not in git), {says}"
+    check("a batch with a key-like file's value is refused", batch(pages), held)
+    check("a dry run refuses what a real one would", batch(pages, "readmes", "--dry-run"), held)
+    commit(pages, "the page")
+    check("a value committed but shown to no one yet is still refused", batch(pages), held)
+    run(pages, "update-ref", "refs/remotes/origin/main", "HEAD")
+    check("a value origin already shows is sent", batch(pages).startswith("SENT "), True)
+    # a rule under a heading reads as one long mark once its line end is gone: no line of origin holds that mark
+    write(pages, {"docs/a.md": "A page\n" + "-" * 24 + "\n", ".env": "x=e" + "-" * 24 + "\n"})
+    commit(pages, "a rule")
+    check("control: a mark made of two lines is refused while it is new", batch(pages).startswith("REFUSED docs/a.md"), True)
+    run(pages, "update-ref", "refs/remotes/origin/main", "HEAD")
+    (pages / "docs/a.md").write_bytes(b"A page\r\n" + b"-" * 24 + b"\r\n")
+    check("a file origin holds with the same lines is sent", batch(pages).startswith("SENT "), True)
+
+    def batch_issues(repo, body):
+        f = tmp / "issues.json"
+        f.write_text(bulk.json.dumps([{"id": "app#7", "title": "A title", "body": body, "labels": ["bug"]}]), encoding="utf-8")
+        return batch(repo, "issues", "--issues-json", f)
+
+    write(beside, {".env": f'SERVICE_PASSWORD={value}\nQUOTED=say"{value}"twice\n'})
+    nowhere = tmp / "nowhere"
+    nowhere.mkdir()
+    check("control: ordinary issues are sent", "Plain words." in batch_issues(beside, "Plain words."), True)
+    check("issues are sent from outside a repository", "Plain words." in batch_issues(nowhere, "Plain words."), True)
+    token = "REFUSED app#7 holds text that looks like a private key or an access token. Nothing was sent."
+    for text in KEY_TEXT:
+        check(f"issues with key text are refused ({text[:12]!r})", batch_issues(nowhere, f"First line.\n{text}"), token)
+    check("issues with a key-like file's value are refused", batch_issues(beside, f"Sign in with {value}"),
+          f"REFUSED app#7 holds text of .env (not in git), {says}")
+
+    # a dry run sends nothing, so it makes no client
+    def no_client(*a, **k):
+        raise AssertionError("a client was made")
+    old_argv, real = sys.argv, bulk.anthropic.Anthropic
+    sys.argv = ["bulk.py", "submit", "readmes", "--repo", str(statr), "--dry-run"]
+    bulk.anthropic.Anthropic = no_client
+    try:
+        check("a dry run makes no client", bulk.main(), 0)
+    except AssertionError as e:
+        check("a dry run makes no client", str(e), 0)
+    finally:
+        sys.argv, bulk.anthropic.Anthropic = old_argv, real
+
+    # 7. git runs without the API key, in review.py and in bulk.py; a control shows git would see it.
     os.environ["ANTHROPIC_API_KEY"] = "sk-marker-not-a-key"
     os.environ["anthropic_other"] = "lower-marker"
     show = ["-c", "alias.showenv=!env", "showenv"]
@@ -611,7 +723,7 @@ with tempfile.TemporaryDirectory() as tmp:
     check("git_env keeps the rest", git_env().get("GIT_CONFIG_COUNT"), "5")
     del os.environ["ANTHROPIC_API_KEY"], os.environ["anthropic_other"]
 
-# 6. Every package is pinned with its hashes, and the installer insists on them.
+# 8. Every package is pinned with its hashes, and the installer insists on them.
 req = (HERE / "requirements.txt").read_text(encoding="utf-8").replace("\r\n", "\n")
 logical = req.replace("\\\n", " ").splitlines()
 pins = [line for line in logical if line.strip() and not line.lstrip().startswith("#")]
