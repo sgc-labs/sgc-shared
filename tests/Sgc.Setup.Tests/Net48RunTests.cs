@@ -269,15 +269,17 @@ public sealed class Net48RunTests
     /// <summary>
     /// Open, on the last page, starts the app as the person signed in (here a stand-in start, so nothing runs). The window closes
     /// only once it has started. When it could not be, or Windows had not answered when the setup stopped waiting, the window stays on the same page and says
-    /// so, in words that stay true if the app opens afterwards, with only Close; the run ends as the job did, whatever became of the start.
+    /// so, in words that stay true if the app opens afterwards, with only Close; the run ends as the job did, whatever became of the start. The setup's log has
+    /// one line on it: what became of it, what was tried and why, also when the start itself fails (sgc-labs/sgc-shared#267).
     /// </summary>
     [Theory]
-    [InlineData("started", "stayed none")]
-    [InlineData("refused", "stayed Done Close None \"Sample App could not be opened.\"")]
-    [InlineData("no-desktop", "stayed Done Close None \"Sample App could not be opened.\"")]
-    [InlineData("no-answer", "stayed Done Close None \"Sample App could not be opened.\"")]
-    [InlineData("timed-out", "stayed Done Close None \"Sample App has not opened yet.\"")]
-    public async Task TheWindowClosesOnlyOnceTheAppHasStartedAndOtherwiseStaysAndSaysSo(string outcome, string stayed)
+    [InlineData("started", "stayed none", "Started: stand-in for {0}")]
+    [InlineData("refused", "stayed Done Close None \"Sample App could not be opened.\"", "Refused: stand-in for {0}")]
+    [InlineData("no-desktop", "stayed Done Close None \"Sample App could not be opened.\"", "NoDesktopShell: stand-in for {0}")]
+    [InlineData("no-answer", "stayed Done Close None \"Sample App could not be opened.\"", "NoAnswer: stand-in for {0}")]
+    [InlineData("timed-out", "stayed Done Close None \"Sample App has not opened yet.\"", "TimedOut: stand-in for {0}")]
+    [InlineData("throws", "stayed Done Close None \"Sample App could not be opened.\"", "Refused: did not start {0}: InvalidOperationException: the start was made to fail")]
+    public async Task TheWindowClosesOnlyOnceTheAppHasStartedAndOtherwiseStaysAndSaysSo(string outcome, string stayed, string logged)
     {
         (int code, string output, string errors) = await Run(TimeSpan.FromMinutes(2), "--setup", "Install", "Full", "new", "--press", "--open", outcome);
         Assert.True(code == 0, $"the setup did not quit ({code}): {output}{errors}");
@@ -285,6 +287,12 @@ public sealed class Net48RunTests
         Assert.StartsWith("quit 0 plan Install apply handle notices 0 opened ", line, StringComparison.Ordinal);
         Assert.Contains(@"\" + SampleSetup.Facts.ProgramPath + " last Done Open ", line, StringComparison.Ordinal);   // the app's program, from the page that offered Open
         Assert.EndsWith(" " + stayed, line, StringComparison.Ordinal);
+        const string opened = " opened ";
+        int from = line.IndexOf(opened, StringComparison.Ordinal) + opened.Length;
+        string target = line[from..line.IndexOf(" last Done Open ", StringComparison.Ordinal)];
+        const string log = "open as the person signed in: ";
+        string said = Assert.Single(errors.Split('\n', StringSplitOptions.TrimEntries), l => l.Contains(log, StringComparison.Ordinal));
+        Assert.EndsWith(log + logged.Replace("{0}", target, StringComparison.Ordinal), said, StringComparison.Ordinal);
     }
 
     /// <summary>

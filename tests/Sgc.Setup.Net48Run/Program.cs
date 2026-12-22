@@ -85,7 +85,7 @@ internal static class Program
     /// <c>last &lt;step&gt; &lt;primary button&gt; "&lt;statement&gt;"</c>. <c>--closes</c> ends the line <c>closes &lt;n&gt;</c>, how often the setup
     /// ended the app's open copies before a package ran (the family's ender over a stand-in list: no process is touched), with <c>elsewhere</c> after it if
     /// once not at the app's program, or not exactly its one copy there; <c>--cancel-before-package</c> presses Cancel while the files are made ready, just before the package would run.
-    /// <c>--open started|refused|no-desktop|no-answer|timed-out</c> has a stand-in start (nothing is started) give that outcome and presses Open, not Close, on the
+    /// <c>--open started|refused|no-desktop|no-answer|timed-out|throws</c> has a stand-in start (nothing is started) give that outcome, or fail, and presses Open, not Close, on the
     /// last screen; the line then ends <c>stayed &lt;step&gt; &lt;primary&gt; &lt;secondary&gt; "&lt;line&gt;"</c>, the screen the window stayed on before Close was
     /// pressed there, or <c>stayed none</c> when it closed.
     /// <c>--choice on|off|unknown</c> gives the sample app <see cref="SetupOptions"/>: its first choice was last left on or off, or Windows will not tell (nothing of
@@ -108,7 +108,7 @@ internal static class Program
     {
         if (args.Length < 4)
         {
-            Console.Error.WriteLine("Use: Sgc.Setup.Net48Run --setup <action> <display> installed|new|older [--fault <point>] [--end <point>] [--hold plan|apply] [--release <n|absent>] [--yes] [--plan-fails] [--notice-fails] [--press] [--cancel-then-go] [--cancel-on-checking] [--refuse-elevation] [--job-ends cancelled|failed] [--cancel-before-rollback] [--cancel-before-package] [--program-there] [--try-again] [--detect-fails] [--then-detect-fails] [--closes] [--open started|refused|no-desktop|no-answer|timed-out] [--choice on|off|unknown] [--tick <n>] [--save-fails] [--while-saving cancel|window-ends] [--privacy started|refused] [--places] [--upgrade] [--shown]");
+            Console.Error.WriteLine("Use: Sgc.Setup.Net48Run --setup <action> <display> installed|new|older [--fault <point>] [--end <point>] [--hold plan|apply] [--release <n|absent>] [--yes] [--plan-fails] [--notice-fails] [--press] [--cancel-then-go] [--cancel-on-checking] [--refuse-elevation] [--job-ends cancelled|failed] [--cancel-before-rollback] [--cancel-before-package] [--program-there] [--try-again] [--detect-fails] [--then-detect-fails] [--closes] [--open started|refused|no-desktop|no-answer|timed-out|throws] [--choice on|off|unknown] [--tick <n>] [--save-fails] [--while-saving cancel|window-ends] [--privacy started|refused] [--places] [--upgrade] [--shown]");
             return 2;
         }
         LaunchAction action = (LaunchAction)Enum.Parse(typeof(LaunchAction), args[1]);
@@ -349,13 +349,14 @@ internal static class Program
             return yes;
         };
         // what was opened, and what became of it: started unless --open says otherwise (nothing is started either way)
-        Sgc.Core.ShellStartOutcome outcome = open switch
+        Sgc.Core.ShellStartOutcome? outcome = open switch
         {
             null or "started" => Sgc.Core.ShellStartOutcome.Started,
             "refused" => Sgc.Core.ShellStartOutcome.Refused,
             "no-desktop" => Sgc.Core.ShellStartOutcome.NoDesktopShell,
             "no-answer" => Sgc.Core.ShellStartOutcome.NoAnswer,
             "timed-out" => Sgc.Core.ShellStartOutcome.TimedOut,
+            "throws" => null,
             _ => throw new ArgumentException("Unknown --open: " + open),
         };
         setup.OpenAsThePerson = target =>
@@ -367,7 +368,7 @@ internal static class Program
                 return new Sgc.Core.ShellStartResult(privacy == "refused" ? Sgc.Core.ShellStartOutcome.Refused : Sgc.Core.ShellStartOutcome.Started, "stand-in");
             }
             opened = target;
-            return new Sgc.Core.ShellStartResult(outcome, "stand-in");
+            return new Sgc.Core.ShellStartResult(outcome ?? throw new InvalidOperationException("the start was made to fail"), "stand-in for " + target);
         };
         // the app's program is there to open, or not: never this PC's own files (the stand-in's folders are not Windows')
         setup.ProgramThere = path => programThere && path.EndsWith(SampleSetup.Facts.ProgramPath, StringComparison.Ordinal);
