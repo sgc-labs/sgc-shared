@@ -258,7 +258,7 @@ public sealed class Net48RunTests
     [InlineData("Repair Full installed --press --job-ends cancelled --program-there --closes", "quit 1602 plan Repair apply handle notices 0 last Cancelled Open \"The repair was stopped\" closes 1")]
     [InlineData("Uninstall None installed --job-ends failed --closes", "quit 1603 plan Uninstall apply handle notices 0 last none closes 1")]
     [InlineData("Repair Full installed --press --refuse-elevation --closes", "quit 1602 plan Repair apply handle notices 0 page closes 0")]
-    [InlineData("Repair Full installed --press --job-ends cancelled --cancel-before-package --closes", "quit 1602 plan Repair apply handle notices 0 last Cancelled TryAgain \"Nothing was changed\" closes 0")]
+    [InlineData("Repair Full installed --press --job-ends cancelled --cancel-before-package --closes", "quit 1602 plan Repair apply handle notices 0 last Cancelled TryAgain \"Nothing was changed\" closes 0 cancelling-said")]
     public async Task TheAppIsClosedJustBeforeItsPackageRuns(string how, string burnSaw)
     {
         (int code, string output, string errors) = await Run(TimeSpan.FromMinutes(2), ["--setup", .. how.Split(' ')]);

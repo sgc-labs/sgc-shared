@@ -65,27 +65,25 @@ public partial class ConfirmWindow : Window
         AYes.Content = copy.Yes;
         ANo.Content = copy.No;
         if (copy.Removes) { AYes.SetResourceReference(StyleProperty, "Brand.Style.Button.QuietDanger"); }   // a removal looks like one wherever it is offered
-        ActionButton.Shield(AYes, copy.AsksForPermission);   // the shield before the label, where going ahead always ends in Windows' permission prompt
+        ActionButton.WithAccessKey(AYes, copy.AsksForPermission);   // the shield before the label, where going ahead always ends in Windows' permission prompt
         AutomationProperties.SetName(AYes, copy.Yes);
         AutomationProperties.SetName(ANo, copy.No);
-        // The question and its line are the window's description, announced on Loaded.
+        // The question and its line are announced as the window opens, and nowhere else: as the window's description too they were given twice.
         // Each button says only what it does, so moving between them does not re-read the question.
         AutomationProperties.SetHelpText(AYes, copy.AsksForPermission ? AsksForPermissionHelp : GoesAheadHelp);
         AutomationProperties.SetHelpText(ANo, copy.NoHelp ?? ChangesNothingHelp);
         AutomationProperties.SetName(this, Title);
-        AutomationProperties.SetHelpText(this, copy.Spoken);
         // Announce the question and its line once, together; two announcements cut each other short.
         // A live region is read by its name, so the question's name carries both. The cost: walking the
         // window reads the line twice, and a heading list reads the whole paragraph.
         // A notice has no question, so its line is announced instead.
-        // Focus starts on a button here, so that button's announcement still comes with this one.
         TextBlock spoken = AQuestion.Visibility == Visibility.Visible ? AQuestion : ALine;
         AutomationProperties.SetLiveSetting(spoken, AutomationLiveSetting.Polite);
         if (ReferenceEquals(spoken, AQuestion))
         {
             AutomationProperties.SetName(AQuestion, copy.Spoken);
         }
-        Loaded += (_, _) => LiveRegion.Announce(spoken);
+        Loaded += (_, _) => LiveRegion.WhenOpened(spoken, heard => { if (heard) { LiveRegion.Announce(spoken); } });   // after the window's title and its button, which would cut it short
         if (copy.GoesAheadIsMain) { MakeGoingAheadTheMainButton(); }
         ScrollAccess.FitToScreen(this);
         ScrollAccess.KeyboardReachable(AScroll, "The question, scrolling text");

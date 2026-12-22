@@ -152,14 +152,17 @@ public static class UacShield
     /// The content template of a button that wears the shield: the shield (<see cref="UacShieldMark"/>), 16 by 16 and eight pixels before the label, which is still
     /// the button's content and its spoken name. A template belongs to the thread that made it, so each button gets its own. Null when Windows gives no shield.
     /// </summary>
-    public static DataTemplate? CreateLabelTemplate()
+    public static DataTemplate? CreateLabelTemplate() => CreateLabelTemplate(accessKey: false);
+
+    /// <summary>The same template, with the label's first letter as its access key where it is asked for (<see cref="ActionButton.CreateAccessKeyLabel"/>).</summary>
+    internal static DataTemplate? CreateLabelTemplate(bool accessKey)
     {
         if (Picture is null) { return null; }
         FrameworkElementFactory mark = new(typeof(UacShieldMark));
         mark.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 0, 8, 0));
         mark.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        FrameworkElementFactory label = new(typeof(TextBlock));
-        label.SetBinding(TextBlock.TextProperty, new Binding());
+        FrameworkElementFactory label = accessKey ? ActionButton.CreateAccessKeyLabel() : new(typeof(TextBlock));
+        if (!accessKey) { label.SetBinding(TextBlock.TextProperty, new Binding()); }
         label.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
         FrameworkElementFactory row = new(typeof(StackPanel));
         row.SetValue(StackPanel.OrientationProperty, Orientation.Horizontal);

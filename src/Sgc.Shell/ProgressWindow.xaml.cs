@@ -60,7 +60,18 @@ public partial class ProgressWindow : Window
         ScrollAccess.KeyboardReachable(AScroll, "What is happening, scrolling text");
         AClose.Click += (_, _) => Close();
         Show(_model);
+        Loaded += (_, _) =>
+        {
+            if (!_opening || _model.Finished) { _opening = false; return; }   // it opens on its end: the statement tells itself as it opens
+            LiveRegion.WhenOpened(this, heard =>
+            {
+                _opening = false;
+                if (heard) { LiveRegion.Announce(_model.Finished ? AHero : ASay); }   // what it says by now, once: a step or the end that came since it opened is part of it
+            });
+        };
     }
+
+    private bool _opening = true;   // until the sentence it opens with is told: the window has nothing for the keyboard, so only this says what it waits for
 
     /// <summary>Creates the window titled with the app's name, so the person knows whose window it is (the plain "Working" is for an app that gives none).</summary>
     /// <param name="appName">The app's name.</param>
@@ -166,7 +177,7 @@ public partial class ProgressWindow : Window
         ABar.Value = model.Fraction;
         // a screen reader is told each new step; the window has nothing the keyboard could be on until it ends. The end is told by the statement (ShowEnd), so the
         // sentence, hidden then, is set without a word: the end is heard once.
-        if (model.Finished) { ASay.Text = model.OnShow; }
+        if (model.Finished || _opening) { ASay.Text = model.OnShow; }
         else { LiveRegion.Say(ASay, model.OnShow); }
         if (model.Finished && !wasFinished)
         {
@@ -200,7 +211,7 @@ public partial class ProgressWindow : Window
             AWhy.Text = model.Detail ?? string.Empty;
             AMore.Visibility = model.Detail is null ? Visibility.Collapsed : Visibility.Visible;
         }
-        if (announce) { LiveRegion.Announce(AHero); }
+        if (announce && IsLoaded && !_opening) { LiveRegion.Announce(AHero); }   // while it opens, the opening tells it
     }
 
     /// <summary>What a screen reader hears as the status of the statement once the run is done.</summary>

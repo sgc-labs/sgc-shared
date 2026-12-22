@@ -38,13 +38,15 @@ public sealed class BrandControlTests
     {
         StatusHero hero = new() { Level = level, Headline = "Helping 3 people", Line = "Waiting for someone to connect." };
         hero.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Hero");
-        _ = Host(hero);
+        Window window = new() { Content = Host(hero), Width = 300, Height = 300 };
+        Looks.ShowOutOfSight(window);                             // what is not on show is not in what a screen reader sees
         AutomationPeer peer = UIElementAutomationPeer.CreatePeerForElement(hero);
         Assert.Equal("Helping 3 people. Waiting for someone to connect.", peer.GetName());
         Assert.Equal(status, peer.GetItemStatus());
         Assert.Equal(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting(hero));
         Assert.Equal(AutomationControlType.Text, peer.GetAutomationControlType());
         Assert.True(peer.IsControlElement());
+        window.Close();
     });
 
     [Fact]
@@ -83,6 +85,8 @@ public sealed class BrandControlTests
         _ = UIElementAutomationPeer.CreatePeerForElement(hero);   // a screen reader has asked about it
         List<UIElement> heard = [];
         using IDisposable watch = LiveRegion.Watch(heard);
+        Assert.True(Sta.Until(() => heard.Count == 1));           // the state it opens in (OpeningAnnouncementTests)
+        heard.Clear();
         hero.Level = SummaryLevel.Good;                           // a new state sets the three one after the other
         hero.Line = string.Empty;
         hero.Headline = "Ready to share";
@@ -262,11 +266,38 @@ public sealed class BrandControlTests
         hero.Status = string.Empty;
         List<UIElement> heard = [];
         using IDisposable watch = LiveRegion.Watch(heard);
+        Assert.True(Sta.Until(() => heard.Count == 1));                 // what it opens on (OpeningAnnouncementTests)
+        heard.Clear();
         hero.Checking = false;                                          // the same words, but the state is now known: that is news
         Assert.True(Sta.Until(() => heard.Count == 1));
         Assert.Equal(StatusHero.LevelName(SummaryLevel.Paused), peer.GetItemStatus());
         hero.Checking = true;
         Assert.True(Sta.Until(() => heard.Count == 2));
+        window.Close();
+    });
+
+    [Fact]
+    public void AStatementOrATileThatIsHiddenOrEmptyIsNotAStopForAScreenReader() => Sta.Run(() =>
+    {
+        StatusHero hero = new() { Level = SummaryLevel.Paused };
+        StatTile tile = new() { Header = string.Empty, Content = string.Empty };
+        Window window = new() { Content = new StackPanel { Children = { hero, tile } }, Width = 300, Height = 300 };
+        Looks.ShowOutOfSight(window);
+        void Stops(bool expected, UIElement element)
+        {
+            AutomationPeer peer = UIElementAutomationPeer.CreatePeerForElement(element);
+            Assert.Equal(expected, peer.IsControlElement());
+            Assert.Equal(expected, peer.IsContentElement());
+        }
+        Stops(false, hero);
+        Stops(false, tile);
+        hero.Headline = "Paused";
+        tile.Content = "5 connections";
+        Stops(true, hero);
+        Stops(true, tile);
+        hero.Visibility = tile.Visibility = Visibility.Collapsed;
+        Stops(false, hero);
+        Stops(false, tile);
         window.Close();
     });
 

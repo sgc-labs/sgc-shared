@@ -12,6 +12,8 @@
 // as well as that of the covered work.
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Input;
 
 namespace Sgc.Shell;
 
@@ -75,4 +77,38 @@ public static class ActionButton
         ArgumentNullException.ThrowIfNull(button);
         button.ContentTemplate = asksForPermission ? UacShield.CreateLabelTemplate() : null;
     }
+
+    /// <summary>
+    /// Gives a question's action its access key: Alt and its label's first letter, underlined while Alt is held (<c>DESIGN_SYSTEM.md</c> section 12). The label stays the
+    /// button's content and its spoken name. The letter alone does nothing: going ahead is never one stray key.
+    /// </summary>
+    /// <param name="button">The button that goes ahead.</param>
+    /// <param name="asksForPermission">True when it also wears the UAC shield (<see cref="Shield"/>).</param>
+    internal static void WithAccessKey(Button button, bool asksForPermission)
+    {
+        button.ContentTemplate = (asksForPermission ? UacShield.CreateLabelTemplate(accessKey: true) : null) ?? new DataTemplate { VisualTree = CreateAccessKeyLabel() };
+        AccessKeyManager.AddAccessKeyPressedHandler(button, (_, e) =>
+        {
+            // WPF takes the letter alone as well when no text box has the keyboard. Enter for the main button comes the same way, and so does the question which letter a
+            // button has (no key), which is how a screen reader is told it: both are left alone
+            if (e.Key is { } key && key != EnterKey && !AltIsHeld()) { e.Target = null; }
+        });
+    }
+
+    /// <summary>What WPF gives as the access key when Enter is pressed: every button that <see cref="Button.IsDefault"/> is registered for it.</summary>
+    internal static readonly string EnterKey = ((char)13).ToString();
+
+    /// <summary>A label with its first letter as its access key, for a template.</summary>
+    internal static FrameworkElementFactory CreateAccessKeyLabel()
+    {
+        FrameworkElementFactory label = new(typeof(AccessText));
+        label.SetBinding(AccessText.TextProperty, new Binding { StringFormat = "_{0}" });
+        return label;
+    }
+
+    /// <summary>Whether Alt is held now; a test sets its own.</summary>
+    [field: ThreadStatic]
+    internal static Func<bool>? AltHeldForTest { get; set; }
+
+    private static bool AltIsHeld() => AltHeldForTest?.Invoke() ?? (Keyboard.Modifiers & ModifierKeys.Alt) != 0;
 }

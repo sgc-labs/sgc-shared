@@ -329,6 +329,7 @@ public sealed class ProgressWindowTests
         using (LiveRegion.Watch(heard))
         {
             w.End(new ElevatedResult(true, null, false));
+            Assert.True(Sta.Until(() => heard.Contains(w.AHero)));
         }
         Assert.Equal(1, heard.Count(e => ReferenceEquals(e, w.AHero)));          // told once, not never and not twice
         Assert.True(heard.IndexOf(onShow) >= 0 && heard.IndexOf(onShow) < heard.IndexOf(w.AHero), "announced before it was on show: an element that is not shown is not in what a screen reader sees");
@@ -347,6 +348,7 @@ public sealed class ProgressWindowTests
         using (LiveRegion.Watch(heard))
         {
             w.End(new ElevatedResult(false, ElevatedRunner.PutBack, true));
+            Assert.True(Sta.Until(() => heard.Contains(w.AHero)));
         }
         Assert.Equal(1, heard.Count(e => ReferenceEquals(e, w.AHero)));      // what it is, then why, in one announcement
         Assert.Equal(0, heard.Count(e => ReferenceEquals(e, w.ASay)));       // the hidden sentence is not told as well
@@ -362,6 +364,8 @@ public sealed class ProgressWindowTests
         List<UIElement> heard = [];
         using (LiveRegion.Watch(heard))
         {
+            Assert.True(Sta.Until(() => heard.Count == 1), "what the window opens on was not said");
+            heard.Clear();
             w.Step(new ElevatedProgress(1, 3, "First"));
             w.Step(new ElevatedProgress(1, 3, "First"));      // the same again: nothing new to say
             w.Step(new ElevatedProgress(2, 3, "Second"));
@@ -370,6 +374,50 @@ public sealed class ProgressWindowTests
         }
         Assert.Equal(1, heard.Count(e => ReferenceEquals(e, w.AHero)));
         Assert.Equal(2, heard.Count(e => ReferenceEquals(e, w.ASay)));   // First, Second: the end is told by the statement, once
+        w.Close();
+    });
+
+    [Fact]
+    public void AStepThatComesAsTheWindowOpensIsSaidByTheOpeningAlone() => Sta.Run(() =>
+    {
+        List<UIElement> heard = [];
+        using IDisposable watch = LiveRegion.Watch(heard);
+        var w = new ProgressWindow();
+        Looks.ShowOutOfSight(w);
+        w.Step(new ElevatedProgress(1, 3, "First"));
+        Assert.True(Sta.Until(() => heard.Count > 0));
+        _ = Sta.Until(() => heard.Count > 1, LiveRegion.OpeningStep + LiveRegion.OpeningStep);
+        Assert.Same(w.ASay, Assert.Single(heard));
+        Assert.StartsWith("First", w.ASay.Text, StringComparison.Ordinal);
+        w.Close();
+    });
+
+    [Fact]
+    public void AWindowThatOpensOnItsEndTellsItOnce() => Sta.Run(() =>
+    {
+        List<UIElement> heard = [];
+        using IDisposable watch = LiveRegion.Watch(heard);
+        var w = new ProgressWindow();
+        w.End(new ElevatedResult(true, null, false));
+        Looks.ShowOutOfSight(w);
+        Assert.True(Sta.Until(() => heard.Count > 0));
+        _ = Sta.Until(() => heard.Count > 1, LiveRegion.OpeningStep + LiveRegion.OpeningStep);
+        Assert.Same(w.AHero, Assert.Single(heard));
+        w.Close();
+    });
+
+    [Fact]
+    public void ARunThatEndsAsTheWindowOpensIsToldOnceByItsStatement() => Sta.Run(() =>
+    {
+        List<UIElement> heard = [];
+        using IDisposable watch = LiveRegion.Watch(heard);
+        var w = new ProgressWindow();
+        Looks.ShowOutOfSight(w);
+        w.End(new ElevatedResult(true, null, false));
+        Assert.Empty(heard);                                      // not at once: in a new program nobody may be listening yet
+        Assert.True(Sta.Until(() => heard.Count > 0));
+        _ = Sta.Until(() => heard.Count > 1, LiveRegion.OpeningStep + LiveRegion.OpeningStep);
+        Assert.Same(w.AHero, Assert.Single(heard));
         w.Close();
     });
 

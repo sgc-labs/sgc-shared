@@ -4,6 +4,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 
 namespace Sgc.Shell.Tests;
 
@@ -36,6 +37,55 @@ public sealed class ConfirmWindowTests
         w.Close();
         return sizes;
     }
+
+    [Fact]
+    public void EnterGoesAheadWhereTheActionIsTheMainButton() => Sta.Run(() =>
+    {
+        ConfirmWindow w = new(App, Full with { GoesAheadIsMain = true });
+        Looks.ShowOutOfSight(w);
+        try
+        {
+            Assert.True(w.AYes.IsDefault);
+            ActionButton.AltHeldForTest = () => false;
+            _ = AccessKeyManager.ProcessKey(PresentationSource.FromVisual(w)!, ActionButton.EnterKey, false);   // as WPF does when another part of the window has the keyboard
+            Assert.True(Sta.Until(() => w.Chosen), "Enter did not go ahead");
+        }
+        finally
+        {
+            ActionButton.AltHeldForTest = null;
+            w.Close();
+        }
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AltAndTheActionsFirstLetterGoesAheadAndTheLetterAloneDoesNothing(bool asksForPermission) => Sta.Run(() =>
+    {
+        ConfirmWindow w = new(App, Full with { AsksForPermission = asksForPermission });
+        Looks.ShowOutOfSight(w);
+        try
+        {
+            Assert.Equal("Remove sample", w.AYes.Content);         // the label is unchanged: only its drawing marks the letter
+            Assert.Equal("Remove sample", System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(w.AYes).GetName());
+            PresentationSource source = PresentationSource.FromVisual(w)!;
+            ActionButton.AltHeldForTest = () => false;
+            Assert.Contains("R", System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(w.AYes).GetAccessKey(), StringComparison.Ordinal);   // a screen reader is told the letter
+            _ = AccessKeyManager.ProcessKey(source, "R", false);
+            _ = Sta.Until(() => w.Chosen, TimeSpan.FromMilliseconds(200));
+            Assert.False(w.Chosen, "one letter alone went ahead");
+            ActionButton.AltHeldForTest = () => true;
+            Assert.False(AccessKeyManager.IsKeyRegistered(source, "K"), "the way out has a letter");
+            Assert.True(AccessKeyManager.IsKeyRegistered(source, "R"));
+            _ = AccessKeyManager.ProcessKey(source, "R", false);
+            Assert.True(Sta.Until(() => w.Chosen), "Alt and the letter did not go ahead");
+        }
+        finally
+        {
+            ActionButton.AltHeldForTest = null;
+            w.Close();
+        }
+    });
 
     [Fact]
     public void ItShowsTheSentenceAndTwoButtonsThatSayWhatTheyDoAndTheTitleIsTheAppsName() => Sta.Run(() =>
@@ -259,8 +309,8 @@ public sealed class ConfirmWindowTests
         }
         string spoken = Full.Question + " " + Full.Line;
         Assert.Equal(spoken, Full.Spoken);
-        // what a screen reader gets from the automation tree: the question and its line as the window's description, and ONE live announcement raised as it opens
-        Assert.Equal(spoken, HelpOf(w));
+        // what a screen reader gets: ONE live announcement as it opens, and not the same words again as the window's description
+        Assert.Equal(string.Empty, HelpOf(w));
         Assert.Equal([(UIElement)w.AQuestion], said);
         Assert.Equal(spoken, System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(w.AQuestion).GetName());
         Assert.Equal(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting(w.AQuestion));
@@ -281,7 +331,7 @@ public sealed class ConfirmWindowTests
         }
         Assert.Equal([(UIElement)notice.ALine], noticeSaid);   // a notice is its sentence, said as it opens
         Assert.Equal(ConfirmWindow.ClosesNoticeHelp, HelpOf(notice.ANo));
-        Assert.Equal("It could not be opened.", HelpOf(notice));
+        Assert.Equal(string.Empty, HelpOf(notice));
         notice.Close();
     });
 

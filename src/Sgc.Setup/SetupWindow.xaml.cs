@@ -40,7 +40,7 @@ public sealed partial class SetupWindow : Window
         _facts = facts;
         BrandWindow.Prepare(this);
         InitializeComponent();
-        Title = facts.AppName;
+        Title = facts.AppName + " setup";   // in the taskbar and to a screen reader, where the app's own window may be beside it; the band shows the name alone
         ASaid.SaidBy = AHero;
         ANotSaved.SaidBy = AHero;
         AHeader.Title = facts.AppName;
@@ -169,6 +169,7 @@ public sealed partial class SetupWindow : Window
         ArgumentNullException.ThrowIfNull(screen);
         SetupScreen? before = _screen;
         _screen = screen;
+        _cancelling = false;
         SetupWords words = _facts.Words;
         AHero.Checking = screen.Checking;
         AHero.Level = screen.Level;
@@ -219,6 +220,7 @@ public sealed partial class SetupWindow : Window
     /// </summary>
     public void Waiting(bool waiting)
     {
+        if (waiting) { _cancelling = false; }   // the job ended before a cancel could stop it: what comes now is a step again
         APrimary.IsEnabled = ASecondary.IsEnabled = ADanger.IsEnabled = !waiting;
         if (!waiting && IsLoaded) { _ = APrimary.Focus(); }
     }
@@ -229,7 +231,22 @@ public sealed partial class SetupWindow : Window
 
     /// <summary>Says which step of the job is running, under the progress bar, ending in an ellipsis as every progress line does, and announces a new one.</summary>
     /// <param name="step">The step's words.</param>
-    public void Step(string step) => LiveRegion.Say(AStep, ProgressLine.Ongoing(step));
+    public void Step(string step)
+    {
+        if (!_cancelling) { LiveRegion.Say(AStep, ProgressLine.Ongoing(step)); }
+    }
+
+    /// <summary>
+    /// Says that Cancel was heard, in the step's place, until the run's end is shown: Windows stops a job only between its steps, and may take a while to put things back.
+    /// </summary>
+    public void Cancelling()
+    {
+        if (_screen is not { ShowsProgress: true }) { return; }
+        Step(_facts.Words.Cancelling);
+        _cancelling = true;
+    }
+
+    private bool _cancelling;
 
     private static void Dress(Button button, SetupButton what, SetupScreen screen, SetupWords words)
     {

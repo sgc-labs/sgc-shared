@@ -95,7 +95,7 @@ public sealed class BrandHeader : Control
 
 /// <summary>
 /// The one large, calm statement a window makes: a state emblem (a shape as well as a colour: circle, ring, triangle or diamond, as in the
-/// tray), a headline and at most one short line. A screen reader is told the headline, the line and the level, and again when they change.
+/// tray), a headline and at most one short line. A screen reader is told the headline, the line and the level when the window opens, and again when they change.
 /// Style: <c>Brand.Hero</c>. While <see cref="SummaryLevel.Good"/> the emblem's halo breathes slowly, unless Windows' animation settings are off.
 /// While <see cref="Checking"/> the state is not known yet: the emblem is the shape-less ring, still, and the words say what is being looked at
 /// (DESIGN_SYSTEM section 12), whatever the level.
@@ -145,6 +145,13 @@ public sealed class StatusHero : Control
     /// </summary>
     public static readonly DependencyProperty MoreProperty =
         DependencyProperty.Register(nameof(More), typeof(IReadOnlyList<string>), typeof(StatusHero), new PropertyMetadata(null, OnChanged));
+
+    /// <summary>Makes a statement, which says itself once when its window opens.</summary>
+    public StatusHero()
+    {
+        Loaded += (_, _) => FollowWindow();
+        IsEnabledChanged += (_, e) => { if ((bool)e.NewValue && _heldBack) { Open(onlyNews: true); } };
+    }
 
     static StatusHero() => AutomationProperties.LiveSettingProperty.OverrideMetadata(typeof(StatusHero), new FrameworkPropertyMetadata(AutomationLiveSetting.Polite));
 
@@ -257,20 +264,67 @@ public sealed class StatusHero : Control
     /// </summary>
     private void ScheduleAnnouncement()
     {
-        if (_announcing) { return; }
+        if (_announcing || (_opening && !HoldsFocus)) { return; }   // the opening is about to say whatever the state is by then
         _announcing = true;
         _ = Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
         {
             _announcing = false;
-            if (!IsVisible) { return; }
+            if (!IsVisible || (_opening && !HoldsFocus)) { return; }   // the keyboard may have left it since: then the opening says it
             // Only a change of what it says, not of a number in it: "Helping 3 people" becoming "Helping 4 people" with each reading would be
             // spoken every few seconds. The name still holds the current figure for a person who goes to read it.
             string key = AnnouncementKey();
-            if (key == _announced) { return; }
+            if (key == _announced) { _heldBack = false; return; }   // back to what was last said: no news waits any more
+            // under another window (a run's progress, a question) it waits until that has closed: the two would speak at once, and the one in front is the one to hear
+            if (ModalOwner.IsHeld(_window)) { _heldBack = true; return; }
             _announced = key;
             LiveRegion.Announce(this);
         });
     }
+
+    /// <summary>
+    /// Says the state when the window comes up, first or again: a person who opens it hears its title and the control in focus, neither of which is the state.
+    /// Follows the window, not this control: a statement that comes on show in an open window is announced by whoever shows it.
+    /// </summary>
+    private void FollowWindow()
+    {
+        Window? window = Window.GetWindow(this);
+        if (window is null || ReferenceEquals(window, _window)) { return; }   // Loaded comes again when a theme or a parent changes: not an opening
+        if (_window is not null) { _window.IsVisibleChanged -= WindowShown; }
+        _window = window;
+        window.IsVisibleChanged += WindowShown;
+        if (window.IsVisible) { Open(); }
+    }
+
+    private void WindowShown(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if ((bool)e.NewValue) { Open(); }
+    }
+
+    /// <param name="onlyNews">The window was only under another: it says its state only if that has changed since it was last said.</param>
+    private void Open(bool onlyNews = false)
+    {
+        if (_opening || Visibility != Visibility.Visible) { return; }
+        _opening = true;
+        LiveRegion.WhenOpened(this, heard =>
+        {
+            _opening = false;
+            _heldBack = false;
+            if (!heard || Headline.Length == 0) { return; }
+            if (ModalOwner.IsHeld(_window))
+            {
+                _heldBack = true;
+                if (!onlyNews) { _announced = null; }   // not said for this opening yet, whatever an earlier one said
+                return;
+            }
+            string key = AnnouncementKey();
+            if (onlyNews && key == _announced) { return; }
+            _announced = key;
+            if (!HoldsFocus) { LiveRegion.Announce(this); }   // focus reads the statement by itself: not twice
+        });
+    }
+
+    /// <summary>Whether the keyboard is, or will be when the window comes to the front, on this statement.</summary>
+    private bool HoldsFocus => ReferenceEquals(FocusManager.GetFocusedElement(FocusManager.GetFocusScope(this)), this);
 
     /// <summary>
     /// Re-announces the statement though nothing changed, because the news is that it happened again (a retry failing for the same reason). Silent while off screen.
@@ -291,9 +345,12 @@ public sealed class StatusHero : Control
         _quiet = true;
         try { Line = line; }
         finally { _quiet = false; }
-        if (!_announcing) { _announced = AnnouncementKey(); }   // what is on show is what was last said, as far as the next change is concerned
+        if (!_announcing && !_heldBack) { _announced = AnnouncementKey(); }   // what is on show is what was last said, as far as the next change is concerned; news that waits is not
     }
 
+    private Window? _window;
+    private bool _opening;
+    private bool _heldBack;   // its state changed while another window was over its own
     private bool _announcing;
     private bool _quiet;
     private string? _announced;
@@ -325,9 +382,10 @@ public sealed class StatusHero : Control
 
         protected override string GetItemStatusCore() => owner.Status.Length > 0 ? owner.Status : owner.Checking ? CheckingName : LevelName(owner.Level);
 
-        protected override bool IsContentElementCore() => true;
+        // not while it is hidden (the base says so) or has no words yet: a screen reader would stop on nothing
+        protected override bool IsContentElementCore() => base.IsContentElementCore() && owner.Headline.Length > 0;
 
-        protected override bool IsControlElementCore() => true;
+        protected override bool IsControlElementCore() => base.IsControlElementCore() && owner.Headline.Length > 0;
 
         protected override List<AutomationPeer>? GetChildrenCore() => null;   // the words are the name; the emblem is a picture
     }
@@ -513,9 +571,10 @@ public sealed class StatTile : HeaderedContentControl
                 ? given
                 : string.Join(", ", new[] { owner.Content?.ToString(), owner.Header?.ToString(), owner.Detail }.Where(s => !string.IsNullOrEmpty(s)));
 
-        protected override bool IsContentElementCore() => true;
+        // not while it is hidden (the base says so) or has nothing to say: a screen reader would stop on nothing
+        protected override bool IsContentElementCore() => base.IsContentElementCore() && GetNameCore().Length > 0;
 
-        protected override bool IsControlElementCore() => true;
+        protected override bool IsControlElementCore() => base.IsControlElementCore() && GetNameCore().Length > 0;
 
         protected override List<AutomationPeer>? GetChildrenCore() => null;
     }

@@ -10,6 +10,8 @@
 // permission to convey the resulting work. Corresponding Source for a non-source form of
 // such a combination shall include the source code for the parts of those libraries used
 // as well as that of the covered work.
+using System.Runtime.InteropServices;
+
 namespace Sgc.Shell;
 
 /// <summary>
@@ -72,6 +74,7 @@ public sealed class SingleInstance : IDisposable
         if (!first)
         {
             held?.Dispose();
+            if (show is not null) { LetTheFirstComeForward(); }
             _ = show?.Set();
             show?.Dispose();
             return null;
@@ -81,6 +84,27 @@ public sealed class SingleInstance : IDisposable
         (EventWaitHandle? close, RegisteredWaitHandle? closeWait) = onCloseRequested is null || held is null ? (null, null) : ListenForClose(name, onCloseRequested);   // only the copy holding the lock
         if (held is not null) { lock (s_heldHere) { _ = s_heldHere.Add(lockName); } }
         return new SingleInstance(held, show, wait, close, closeWait, held is null ? null : lockName);
+    }
+
+    /// <summary>
+    /// Passes on this copy's right to bring a window to the front. The person started this copy, so Windows gave the right to it and not to the copy already open, whose
+    /// window would only flash in the taskbar (Microsoft Learn, AllowSetForegroundWindow). Any program, since the first copy's process is not known here; Windows takes
+    /// the right back at the person's next key or click. Without the right itself this does nothing.
+    /// </summary>
+    private static void LetTheFirstComeForward() => _ = (AllowForTest ?? NativeMethods.AllowSetForegroundWindow)(AnyProcess);
+
+    private const uint AnyProcess = 0xFFFFFFFF;   // ASFW_ANY
+
+    /// <summary>A test's stand-in for Windows' call, given the process the right is passed to.</summary>
+    [field: ThreadStatic]
+    internal static Func<uint, bool>? AllowForTest { get; set; }
+
+    private static class NativeMethods
+    {
+        [DllImport("user32.dll", ExactSpelling = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool AllowSetForegroundWindow(uint process);
     }
 
     /// <summary>

@@ -13,6 +13,7 @@
 using System.Windows;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
+using System.Windows.Threading;
 
 namespace Sgc.Shell;
 
@@ -60,6 +61,35 @@ public static class LiveRegion
         if (!AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged)) { return; }
         UIElementAutomationPeer.CreatePeerForElement(element)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
     }
+
+    /// <summary>
+    /// Waits for a screen reader to be listening to a window that has just opened, then runs <paramref name="then"/> once. A new program has no listener for its
+    /// first moments, so what it announces as it opens is lost; and a screen reader drops what it is saying when a new window comes to the front, so the first look is
+    /// after <see cref="OpeningStep"/>. Gives up after <see cref="OpeningLimit"/>, and at once when the element is no longer on show.
+    /// </summary>
+    /// <param name="element">What will be announced.</param>
+    /// <param name="then">Told whether somebody listens. False: nobody does, or the element is gone, so there is nothing to announce.</param>
+    internal static void WhenOpened(UIElement element, Action<bool> then)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        ArgumentNullException.ThrowIfNull(then);
+        int left = (int)(OpeningLimit.Ticks / OpeningStep.Ticks);
+        DispatcherTimer timer = new(DispatcherPriority.Background, element.Dispatcher) { Interval = OpeningStep };
+        timer.Tick += (_, _) =>
+        {
+            bool heard = s_observer is not null || AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged);
+            if (element.IsVisible && !heard && --left > 0) { return; }
+            timer.Stop();
+            then(heard && element.IsVisible);
+        };
+        timer.Start();
+    }
+
+    /// <summary>How often <see cref="WhenOpened"/> looks for a listener, and how long it waits before the first look.</summary>
+    internal static readonly TimeSpan OpeningStep = TimeSpan.FromMilliseconds(500);
+
+    /// <summary>How long <see cref="WhenOpened"/> waits for a listener. Later than this, an opening is no longer news.</summary>
+    internal static readonly TimeSpan OpeningLimit = TimeSpan.FromSeconds(10);
 
     /// <summary>Records what is announced on this thread until the returned object is disposed.</summary>
     internal static IDisposable Watch(List<UIElement> into)

@@ -16,6 +16,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
@@ -218,6 +219,81 @@ public sealed class SetupWindowTests
                 Assert.Equal([w.AStep, w.AStep], said);
             }
             Assert.Equal(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting(w.AStep));
+        }
+        finally { w.MayClose = true; w.Close(); }
+    });
+
+    [Fact]
+    public void ACancelIsSaidOnceInTheStepsPlaceAndStaysUntilTheRunHasEnded() => Sta.Run(() =>
+    {
+        SetupWindow w = Shown(SetupStep.Working, SetupJob.Install, SetupRefusal.None);
+        List<UIElement> said = [];
+        try
+        {
+            using (LiveRegion.Watch(said))
+            {
+                w.Cancelling();
+                w.Cancelling();                                 // pressed again
+                Assert.Equal("Cancelling…", w.AStep.Text);
+                w.Step("Installing files");                     // the run's own next step does not take its place
+                Assert.Equal("Cancelling…", w.AStep.Text);
+                Assert.Same(w.AStep, Assert.Single(said));
+                w.Waiting(true);                                // the job was done before it could stop: its last step shows again
+                w.Step("Saving");
+                Assert.Equal("Saving…", w.AStep.Text);
+            }
+        }
+        finally { w.MayClose = true; w.Close(); }
+    });
+
+    [Fact]
+    public void ACancelOfOneRunIsNotOnShowInTheNext() => Sta.Run(() =>
+    {
+        SetupWindow w = Shown(SetupStep.Ready, SetupJob.Install, SetupRefusal.None);
+        try
+        {
+            w.Cancelling();                                     // nothing runs: nothing to say
+            Assert.NotEqual("Cancelling…", w.AStep.Text);
+            w.Present(SetupScreens.For(SetupStep.Working, SetupJob.Install, SetupRefusal.None, Words));
+            w.Cancelling();
+            w.Present(SetupScreens.For(SetupStep.Cancelled, SetupJob.Install, SetupRefusal.None, Words));
+            w.Present(SetupScreens.For(SetupStep.Working, SetupJob.Install, SetupRefusal.None, Words));
+            Assert.Equal("Getting ready…", w.AStep.Text);
+        }
+        finally { w.MayClose = true; w.Close(); }
+    });
+
+    [Fact]
+    public void AQuestionThatFollowsTheCheckAtOnceIsSaidOnce() => Sta.Run(() =>
+    {
+        List<UIElement> said = [];
+        using IDisposable watch = LiveRegion.Watch(said);
+        SetupWindow w = Shown(SetupStep.Checking, SetupJob.Remove, SetupRefusal.None);
+        try
+        {
+            Assert.Same(w.AHero, FocusManager.GetFocusedElement(w));
+            Assert.Empty(said);                                       // still opening, or this test shows nothing
+            w.Present(SetupScreens.For(SetupStep.Ready, SetupJob.Remove, SetupRefusal.None, Words));
+            Assert.IsType<Button>(FocusManager.GetFocusedElement(w));   // the keyboard went from the statement to Cancel
+            Assert.True(Sta.Until(() => said.Count > 0), "the question was not said");
+            _ = Sta.Until(() => said.Count > 1, TimeSpan.FromSeconds(1));
+            Assert.Same(w.AHero, Assert.Single(said));
+        }
+        finally { w.MayClose = true; w.Close(); }
+    });
+
+    [Fact]
+    public void TheRemovalQuestionIsSaidAsSetupOpensAndTheWindowIsNamedAsTheSetup() => Sta.Run(() =>
+    {
+        List<UIElement> said = [];
+        using IDisposable watch = LiveRegion.Watch(said);
+        SetupWindow w = Shown(SetupStep.Ready, SetupJob.Remove, SetupRefusal.None);   // the keyboard is on Cancel, so only this says the question
+        try
+        {
+            Assert.Equal(SampleSetup.App + " setup", w.Title);
+            Assert.True(Sta.Until(() => said.Count > 0), "the question was not said");
+            _ = Sta.Until(() => said.Count > 1, TimeSpan.FromSeconds(1));
+            Assert.Same(w.AHero, Assert.Single(said));
         }
         finally { w.MayClose = true; w.Close(); }
     });

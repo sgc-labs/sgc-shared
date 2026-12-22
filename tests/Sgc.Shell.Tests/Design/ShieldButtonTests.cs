@@ -54,7 +54,6 @@ public sealed class ShieldButtonTests
             try
             {
                 bool shouldWear = shield && ShieldAvailable;
-                Assert.Equal(shouldWear, w.AYes.ContentTemplate is not null);
                 Assert.Equal(shouldWear, ShieldOf(w.AYes) is not null);
                 // the shield is drawn and never spoken: the button's hint says it, and only where it is worn
                 Assert.Equal(shield ? ConfirmWindow.AsksForPermissionHelp : ConfirmWindow.GoesAheadHelp, System.Windows.Automation.AutomationProperties.GetHelpText(w.AYes));
@@ -305,7 +304,7 @@ public sealed class ShieldButtonTests
                         Looks.Settle(w);
                         BitmapSource picture = Looks.Picture(w, scale, Colors.Magenta);
                         UacShieldMark shield = ShieldOf(w.AYes) ?? throw new InvalidOperationException("no shield");
-                        TextBlock label = Drawn<TextBlock>(w.AYes).First(block => block.Text == "Remove sample");
+                        AccessText label = Drawn<AccessText>(w.AYes).Single();
                         Rect mark = shield.TransformToAncestor(w).TransformBounds(new Rect(0, 0, shield.ActualWidth, shield.ActualHeight));
                         Rect words = label.TransformToAncestor(w).TransformBounds(new Rect(0, 0, label.ActualWidth, label.ActualHeight));
                         Rect button = w.AYes.TransformToAncestor(w).TransformBounds(new Rect(0, 0, w.AYes.ActualWidth, w.AYes.ActualHeight));

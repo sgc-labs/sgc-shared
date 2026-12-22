@@ -7,7 +7,7 @@ using System.Xml.Linq;
 
 namespace Sgc.TestSupport;
 
-/// <summary>Two rules every window of the family keeps (DESIGN_SYSTEM.md section 5), for the tests of the library and of every app: it grows with the text size, and it has one main button at most.</summary>
+/// <summary>Rules every window and menu of the family keeps (DESIGN_SYSTEM.md sections 5 and 12), for the tests of the library and of every app: a window grows with the text size and has one main button at most, and a menu's entries each have a letter of their own.</summary>
 public static class WindowRules
 {
     /// <summary>The key of the family's window style, which makes a window grow with the text size.</summary>
@@ -45,6 +45,22 @@ public static class WindowRules
             throw new InvalidOperationException($"{MainButtonStyle} is not in reach of {window.GetType().Name}: the test did not give it the family's styles.");
         }
         return [.. Tree.Descendants<Button>(window).Where(b => b.IsVisible && Wears(b.Style, main)).Select(b => b.Content?.ToString() ?? b.Name)];
+    }
+
+    /// <summary>What is wrong with a tray menu's access keys, empty when every entry has a letter and no letter is used twice.</summary>
+    /// <param name="menu">The menu, with the entries of the state to look at. An entry marks its letter with an underscore before it ("_Settings").</param>
+    public static IReadOnlyList<string> AccessKeyFaults(ContextMenu menu)
+    {
+        ArgumentNullException.ThrowIfNull(menu);
+        List<string> faults = [];
+        Dictionary<char, string> taken = [];
+        foreach (string label in menu.Items.OfType<MenuItem>().Select(i => i.Header?.ToString() ?? ""))
+        {
+            char letter = char.ToUpperInvariant(new AccessText { Text = label }.AccessKey);
+            if (letter == default) { faults.Add($"{label}: no letter"); }
+            else if (!taken.TryAdd(letter, label)) { faults.Add($"{label}: {letter} is already {taken[letter]}'s"); }
+        }
+        return faults;
     }
 
     private static bool Wears(Style? style, Style wanted)

@@ -27,6 +27,30 @@ public sealed class SingleInstanceTests
     }
 
     [Fact]
+    public void ASecondCopyPassesOnItsRightToComeForwardBeforeItWakesTheFirst()
+    {
+        string name = Name();
+        using ManualResetEventSlim woken = new();
+        List<bool> passed = [];
+        SingleInstance.AllowForTest = process =>
+        {
+            Assert.Equal(uint.MaxValue, process);                      // any program: the first copy's own process is not known
+            passed.Add(woken.Wait(TimeSpan.FromMilliseconds(200)));
+            return true;
+        };
+        try
+        {
+            using SingleInstance? first = SingleInstance.TryAcquire(name, woken.Set);
+            Assert.NotNull(first);
+            Assert.Empty(passed);                                      // the first copy passes nothing on
+            Assert.Null(SingleInstance.TryAcquire(name, () => { }));
+            Assert.False(Assert.Single(passed), "the first copy was woken before it could come forward");
+            Assert.True(woken.Wait(Late));
+        }
+        finally { SingleInstance.AllowForTest = null; }
+    }
+
+    [Fact]
     public void AskingTwiceWakesTheFirstTwice()
     {
         string name = Name();

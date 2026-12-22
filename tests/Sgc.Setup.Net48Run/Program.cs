@@ -84,7 +84,7 @@ internal static class Program
     /// <c>--program-there</c> has the app's program there to open. With either, Close is pressed on the last screen, and the line ends
     /// <c>last &lt;step&gt; &lt;primary button&gt; "&lt;statement&gt;"</c>. <c>--closes</c> ends the line <c>closes &lt;n&gt;</c>, how often the setup
     /// ended the app's open copies before a package ran (the family's ender over a stand-in list: no process is touched), with <c>elsewhere</c> after it if
-    /// once not at the app's program, or not exactly its one copy there; <c>--cancel-before-package</c> presses Cancel while the files are made ready, just before the package would run.
+    /// once not at the app's program, or not exactly its one copy there; <c>--cancel-before-package</c> presses Cancel while the files are made ready, just before the package would run; the line then ends <c>cancelling-said</c> or <c>cancelling-unsaid</c>.
     /// <c>--open started|refused|no-desktop|no-answer|timed-out|throws</c> has a stand-in start (nothing is started) give that outcome, or fail, and presses Open, not Close, on the
     /// last screen; the line then ends <c>stayed &lt;step&gt; &lt;primary&gt; &lt;secondary&gt; "&lt;line&gt;"</c>, the screen the window stayed on before Close was
     /// pressed there, or <c>stayed none</c> when it closed.
@@ -93,7 +93,7 @@ internal static class Program
     /// screen if one is shown, and the line then ends <c>choice shown|hidden read &lt;n&gt; saved none|&lt;value&gt;=on|off,…</c>, then <c>set &lt;variable&gt;=1</c> for what
     /// was added to the bundle before the plan. <c>--save-fails</c> has every save fail, and <c>told &lt;n&gt;</c> then says how many lines the last screen says.
     /// <c>--while-saving cancel|window-ends</c> presses Cancel, or ends the window's thread, while the first choice is being saved; the line then ends <c>waited</c>,
-    /// or <c>quit-early</c> when the setup quit under the save, with <c>buttons-on</c> after it when Cancel could still be pressed. <c>--privacy started|refused</c>
+    /// or <c>quit-early</c> when the setup quit under the save, with <c>buttons-on</c> after it when Cancel could still be pressed, and <c>cancelling-said</c> when the window then said it was cancelling. <c>--privacy started|refused</c>
     /// presses the privacy link on the Ready screen; the line then ends <c>privacy &lt;address&gt; address-shown|address-hidden</c>. <c>--places</c> gives the sample app
     /// a name to remember its windows under, and the line then ends <c>places none|&lt;name&gt;</c>, whose remembered places were deleted (only noted: nothing is),
     /// and Close is pressed on the last screen if one is shown;
@@ -212,7 +212,7 @@ internal static class Program
                     }, DispatcherPriority.Background);
                 }
                 Thread.Sleep(1000);   // the setup looks for its end four times a second
-                during = (engine.QuitWith is null ? " waited" : " quit-early") + (buttonsOn ? " buttons-on" : string.Empty);
+                during = (engine.QuitWith is null ? " waited" : " quit-early") + (buttonsOn ? " buttons-on" : string.Empty) + (whileSaving == "cancel" && SaysCancelling(ui) ? " cancelling-said" : string.Empty);
             }
             return new ChoiceSave(!saveFails, "stand-in");
         };
@@ -386,7 +386,15 @@ internal static class Program
         // the app's program is there to open, or not: never this PC's own files (the stand-in's folders are not Windows')
         setup.ProgramThere = path => programThere && path.EndsWith(SampleSetup.Facts.ProgramPath, StringComparison.Ordinal);
         if (cancelBeforeRollback) { engine.BeforeRollback = () => setup.Press(SetupButton.Cancel); }   // the person's Cancel lands during the job, before Burn rolls back
-        if (cancelBeforePackage) { engine.BeforePackage = () => setup.Press(SetupButton.Cancel); }   // or while the files are made ready, before the package runs
+        bool saidCancelling = false;
+        if (cancelBeforePackage)   // or while the files are made ready, before the package runs
+        {
+            engine.BeforePackage = () =>
+            {
+                setup.Press(SetupButton.Cancel);
+                saidCancelling = window is { } ui && SaysCancelling(ui);
+            };
+        }
         // the app's open copies are ended before its package runs: never this PC's own processes, only which program, and how often
         int endCalls = 0;
         bool endedTheProgram = true;
@@ -406,7 +414,7 @@ internal static class Program
         burn.Start();
         bool quit = engine.WaitForQuit(TimeSpan.FromMinutes(1));
         string apply = engine.Refused ? "refused" : engine.AppliedWith is null ? "none" : "handle";
-        Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "quit {0} plan {1} apply {2} notices {3}{4}{5}{6}{7}{8}{9}{10}{11}{12}{13}{14}{15}",
+        Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "quit {0} plan {1} apply {2} notices {3}{4}{5}{6}{7}{8}{9}{10}{11}{12}{13}{14}{15}{16}",
             engine.QuitWith?.ToString(CultureInfo.InvariantCulture) ?? "none", engine.Planned?.ToString() ?? "none", apply, notices, engine.QuitUnderJob ? " under-job" : string.Empty,
             release is null ? string.Empty : begun ? " window" : " no-window",
             opened is null ? string.Empty : " opened " + opened,
@@ -422,11 +430,17 @@ internal static class Program
                 + (privacy is null ? string.Empty : " privacy " + (privacyOpened ?? "none") + (addressShown ? " address-shown" : " address-hidden")),
             !places ? string.Empty : " places " + (placesOf ?? "none"),
             !tryAgain ? string.Empty : " first " + (firstPage ?? "none"),
-            !shownAsked ? string.Empty : (everShown ? " shown" : " never-shown") + (toldText is null ? string.Empty : " told \"" + toldText.Replace("\n", "|") + "\"")));
+            !shownAsked ? string.Empty : (everShown ? " shown" : " never-shown") + (toldText is null ? string.Empty : " told \"" + toldText.Replace("\n", "|") + "\""),
+            !cancelBeforePackage ? string.Empty : saidCancelling ? " cancelling-said" : " cancelling-unsaid"));
         lock (engine.Log) { foreach (string line in engine.Log) { Console.Error.WriteLine(line); } }
         return quit ? 0 : 3;
     }
 
+
+    // whether the window says that it is cancelling, once it has done what the setup has already asked of its thread
+    private static bool SaysCancelling(Dispatcher ui) => ui.Invoke(
+        () => (Application.Current.Windows.OfType<SetupWindow>().FirstOrDefault()?.FindName("AStep") as TextBlock)?.Text == Sgc.Core.ProgressLine.Ongoing(SampleSetup.Facts.Words.Cancelling),
+        DispatcherPriority.Background);
 
     /// <summary>Two processes named as the app's program: one running it (its path in capitals), one running a program of that name in another folder.</summary>
     private sealed class StandInProcesses(string program) : Sgc.Core.IProcessTable

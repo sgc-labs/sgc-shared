@@ -144,6 +144,9 @@ public sealed record SetupWords
     /// <summary>The step shown under the progress bar while the files are made ready, before Windows starts changing the PC.</summary>
     public required string Preparing { get; init; }
 
+    /// <summary>The step shown there once Cancel was pressed, until the run has ended.</summary>
+    public string Cancelling { get; init; } = "Cancelling";
+
     /// <summary>The button that stops: before a job and while it runs.</summary>
     public required string CancelButton { get; init; }
 

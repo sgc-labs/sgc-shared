@@ -317,6 +317,7 @@ public sealed class SetupApplication : BootstrapperApplication
             else { close = !_finishing; }
         }
         if (close) { CloseWindow(); }
+        else { OnWindow(w => { if (_exit == Undecided) { w.Cancelling(); } }); }   // Burn may take some seconds to stop: say that the press was heard, unless the job is over by now
     }
 
     // the window's thread ended (failed, shut down by Windows, or after CloseWindow): settle whatever the run waited on the window for.

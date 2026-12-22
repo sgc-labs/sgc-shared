@@ -9,7 +9,7 @@ using Sgc.TestSupport;
 
 namespace Sgc.Shell.Tests;
 
-/// <summary>The library's own windows keep the two rules of <see cref="WindowRules"/>, and the two checks find a window that does not.</summary>
+/// <summary>The library's own windows keep the rules of <see cref="WindowRules"/>, and the checks find a window or a menu that does not.</summary>
 [Trait("Tier", "Window")]
 [Trait("Screen", "Size")]
 public class WindowRulesTests
@@ -99,4 +99,22 @@ public class WindowRulesTests
         Assert.Equal(["Open installed apps"], WindowRules.MainButtons(w));
         w.Close();
     });
+
+    [Fact]
+    public void EachLetterIsUsedOnceInAMenuAndEveryEntryHasOne() => Sta.Run(() =>
+    {
+        Assert.Empty(WindowRules.AccessKeyFaults(Menu("_Open", "_Stop sharing", "S_ettings", "_About", "_Close")));
+        Assert.Equal(["_settings: S is already _Stop sharing's", "About: no letter"], WindowRules.AccessKeyFaults(Menu("_Stop sharing", "_settings", "About")));
+    });
+
+    private static ContextMenu Menu(params string[] labels)
+    {
+        ContextMenu menu = new();
+        foreach (string label in labels)
+        {
+            _ = menu.Items.Add(new MenuItem { Header = label });
+            _ = menu.Items.Add(new Separator());   // no entry, so it needs no letter
+        }
+        return menu;
+    }
 }
