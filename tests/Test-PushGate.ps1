@@ -710,6 +710,47 @@ try {
         [IO.File]::WriteAllText((Join-Path $quiet 'tests\Test-PushGate.ps1'), "Write-Host '0 passed, 0 failed'`r`nexit 0`r`n")
         $n = Invoke-CheckUnit 'pushgate' (Join-Path $quiet 'unit3') $quiet '' '' $false $false
         Assert ($n -eq 1) 'a test script that ran no test is a FAIL, though it printed a count and exited 0'
+        # sgc-shared#255: the review tools' own tests, held to the same, and no Python is a FAIL that says so. The stand-in Python prints the "test file" it is given
+        $claude = Join-Path $quiet 'tools\claude'; New-Item -ItemType Directory -Force -Path $claude | Out-Null
+        $tools = Join-Path $claude 'ClaudeTools.ps1'; $fakePy = Join-Path $quiet 'python.cmd'
+        [IO.File]::WriteAllText($fakePy, "@echo off`r`nif not `"%~1`"==`"-I`" echo not started alone`r`ntype `"%~2`"`r`nif exist `"%~2.fails`" exit /b 1`r`nexit /b 0`r`n")
+        $isThere = "Set-StrictMode -Version Latest`r`nfunction Get-SgcClaudePython { Write-Host 'Setting up'; '$($fakePy -replace "'", "''")' }`r`n"
+        $claudeRuns = 0
+        # the step with these "test files" (a text each); what it said, its FAIL count first
+        $claudeStep = {
+            param([string]$ToolsText, [hashtable]$Files, [string]$Fails)
+            Get-ChildItem -LiteralPath $claude -File | Remove-Item -Force
+            if ($ToolsText) { [IO.File]::WriteAllText($tools, $ToolsText) }
+            foreach ($f in $Files.Keys) { [IO.File]::WriteAllText((Join-Path $claude $f), $Files[$f] + "`r`n") }
+            if ($Fails) { [IO.File]::WriteAllText((Join-Path $claude "$Fails.fails"), '') }
+            $script:claudeRuns++
+            $n = Invoke-CheckUnit 'claude' (Join-Path $quiet "claude$script:claudeRuns") $quiet '' '' $false $false
+            @("$n") + @(Get-Content -LiteralPath (Join-Path $quiet "claude$script:claudeRuns\result.txt")) -join "`n"
+        }
+        $good = @{ 'test_review.py' = '7 passed, 0 failed'; 'test_cachediag.py' = '2 passed, 0 failed' }
+        $o = & $claudeStep $isThere $good
+        Assert ($o -match '^0\n' -and $o -match '(?m)^PASS  tools\\claude\\test_review\.py: 7 passed, 0 failed$' -and $o -match '(?m)^PASS  tools\\claude\\test_cachediag\.py: 2 passed, 0 failed$') "the review tools' tests that pass are two PASS lines ($o)"
+        $o = & $claudeStep "function Get-SgcClaudePython { throw 'Python 3.11 or later is needed. None was found.' }" $good
+        Assert ($o -match '^1\n' -and $o -match '(?m)^FAIL  the tests of tools\\claude did not run: Python 3\.11 or later is needed\. None was found\.$' -and $o -notmatch 'PASS|SKIP') "no Python is a FAIL that says so, never a step left out ($o)"
+        $o = & $claudeStep "function Get-SgcClaudePython { 'C:\no such folder\python.exe' }" $good
+        Assert ($o -match '^1\n' -and $o -match '(?m)^FAIL  the tests of tools\\claude did not run: no Python' -and $o -notmatch 'PASS|SKIP') "and so is a Python that is not where it should be ($o)"
+        $o = & $claudeStep '' $good
+        Assert ($o -match '^1\n' -and $o -match 'ClaudeTools\.ps1 is not there' -and $o -notmatch 'PASS|SKIP') "and so is a missing ClaudeTools.ps1 ($o)"
+        $o = & $claudeStep $isThere @{ 'test_review.py' = "FAIL  a key is sent: 1, wanted 0`r`n6 passed, 1 failed"; 'test_cachediag.py' = '2 passed, 0 failed' } 'test_review.py'
+        Assert ($o -match '^1\n' -and $o -match '(?m)^FAIL  tools\\claude\\test_review\.py: 6 passed, 1 failed$' -and $o -match '(?m)^\s+FAIL  a key is sent') "a failing test is a FAIL that names it ($o)"
+        foreach ($bad in @('', 'Traceback: it stopped', '0 passed, 0 failed', "7 passed, 0 failed`r`nand then it stopped")) {
+            $o = & $claudeStep $isThere @{ 'test_review.py' = $bad; 'test_cachediag.py' = '2 passed, 0 failed' }
+            Assert ($o -match '^1\n' -and $o -match '(?m)^FAIL  tools\\claude\\test_review\.py: ') "a run that exits 0 with '$bad' at its end is a FAIL ($o)"
+        }
+        $o = & $claudeStep $isThere $good 'test_cachediag.py'
+        Assert ($o -match '^1\n' -and $o -match '(?m)^FAIL  tools\\claude\\test_cachediag\.py: ') "a good count with a bad exit code is a FAIL ($o)"
+        $o = & $claudeStep $isThere @{ 'test_review.py' = '7 passed, 0 failed'; 'test_more.py' = '1 passed, 0 failed' }
+        Assert ($o -match '^1\n' -and $o -match '(?m)^FAIL  tools\\claude\\test_cachediag\.py is not there$' -and $o -match '(?m)^PASS  tools\\claude\\test_more\.py: 1 passed') "a test file that went is a FAIL, and a new one is run ($o)"
+        if (Test-Path -LiteralPath (Join-Path $PSScriptRoot '..\tools\claude')) {   # the library: an app carries this file and not that folder
+            $text = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'check.ps1'))
+            Assert ($text -match "(?m)^if \(Test-Path -LiteralPath \(Join-Path \`$repo 'tools\\claude'\)\) \{ \`$u = New-Step 'claude'") 'the full check runs the review tools'' tests'
+            Assert ([IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\.github\workflows\check-trial.yml')) -match "\+ 'attest', 'lifecycle', 'guard', 'claude'") 'and so does the trial on GitHub'
+        }
     }
     }
 

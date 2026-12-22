@@ -18,11 +18,12 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import cachediag  # noqa: E402
 import review  # noqa: E402
 
-fails = 0
+ran = fails = 0
 
 
 def check(label, got, want):
-    global fails
+    global ran, fails
+    ran += 1
     if got != want:
         fails += 1
         print(f"FAIL  {label}: {got!r}, wanted {want!r}")
@@ -207,5 +208,6 @@ check("the finished answer is read", "file0.md:1" in report and "1 findings in 1
 check("the others are listed under Not read", [n for n in ("file1.md: answer not finished (schema_enforcement_failed)",
       "file2.md: answer cut off (max_tokens)", "file3.md: declined (refusal)") if n not in report.split("## Not read")[-1]], [])
 
-print(f"{fails} failure(s)")
+# tests\check.ps1 reads this line: a run with none did not get to its end
+print(f"{ran - fails} passed, {fails} failed")
 sys.exit(fails)

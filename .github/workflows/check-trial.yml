@@ -42,7 +42,7 @@ jobs:
               $split = Read-ScriptParts $pwd.Path $s[1]
               if ($split.Problem) { Write-Host $split.Problem; exit 1 }
               if ($split) { 1..$split.Groups.Count | ForEach-Object { "$($s[0]):$_" } } else { $s[0] }
-          }) + 'attest', 'lifecycle', 'guard'
+          }) + 'attest', 'lifecycle', 'guard', 'claude'
           Write-Host ($steps -join ', ')
           'steps=' + (ConvertTo-Json -Compress $steps) | Out-File -Encoding utf8 -Append $env:GITHUB_OUTPUT
 

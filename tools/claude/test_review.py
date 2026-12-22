@@ -20,11 +20,12 @@ import review  # noqa: E402
 from gitenv import git_env  # noqa: E402
 
 HERE = pathlib.Path(__file__).resolve().parent
-fails = 0
+ran = fails = 0
 
 
 def check(label, got, want):
-    global fails
+    global ran, fails
+    ran += 1
     if got != want:
         fails += 1
         print(f"FAIL  {label}: {got!r}, wanted {want!r}")
@@ -803,5 +804,6 @@ check("ClaudeTools.ps1 makes the environment once", len(makes), 1)
 check("the environment is made from empty", "--clear" in makes[0] if makes else False, True)
 check("the environment is made before the install", ps.find(makes[0]) < ps.find(install[0]) if makes else False, True)
 
-print(f"{fails} failure(s)" if fails else "all passed")
+# tests\check.ps1 reads this line: a run with none did not get to its end
+print(f"{ran - fails} passed, {fails} failed")
 sys.exit(fails)

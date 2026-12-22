@@ -539,6 +539,25 @@ function Invoke-PesterFile([string]$File, [string]$Label, [string[]]$Names) {
     finally { $env:SGC_PESTER_FILE, $env:SGC_PESTER_LABEL, $env:SGC_PESTER_NAMES = $savedArgs }
 }
 
+# the Python the review tools run on (tools\claude\ClaudeTools.ps1 makes it, with every package pinned by its hash, on first use and when the pins change), and why
+# there is none. Asked of a Windows PowerShell of its own: that file sets strict mode for whoever loads it
+function Get-ClaudePython([string]$Folder) {
+    $script = Join-Path $Folder 'ClaudeTools.ps1'
+    if (-not (Test-Path -LiteralPath $script -PathType Leaf)) { return '', "$script is not there" }
+    $saved = $env:SGC_CLAUDE_TOOLS; $env:SGC_CLAUDE_TOOLS = $script
+    $command = '& { $ErrorActionPreference = ''Stop''; try { . $env:SGC_CLAUDE_TOOLS; ''PYTHON '' + (Get-SgcClaudePython) } catch { ''WHY '' + $_.Exception.Message; exit 1 } }'
+    try { $out = @(Invoke-Program (Get-WindowsPowerShell) @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', $command)); $code = $LASTEXITCODE }
+    finally { $env:SGC_CLAUDE_TOOLS = $saved }
+    $path = [string](@($out | Where-Object { $_ -clike 'PYTHON ?*' } | Select-Object -Last 1) -replace '^PYTHON ', '')
+    if ($code -eq 0 -and $path -and (Test-Path -LiteralPath $path -PathType Leaf)) { return $path, '' }
+    $said = @($out | Where-Object { $_ -clike 'WHY ?*' } | Select-Object -Last 1) -replace '^WHY ', ''
+    '', $(if ($said) { [string]$said } else { "no Python (exit code $code): " + ((@($out | Where-Object { $_ -match '\S' }) | Select-Object -Last 3) -join ' | ') })
+}
+# the two test files by name, so that one that went is missed, and any other beside them
+function Get-ClaudeTests([string]$Folder) {
+    @(@('test_review.py', 'test_cachediag.py') + @(Get-ChildItem -LiteralPath $Folder -Filter 'test_*.py' -File -ErrorAction SilentlyContinue | ForEach-Object { $_.Name }) | Select-Object -Unique)
+}
+
 # the guard against weakened tests: this repository's (the library), or the one in the library it pins; '' when there is none
 function Get-WeakenedGuard([string]$Repo) {
     foreach ($f in 'tools\Test-WeakenedTests.ps1', 'lib\sgc-shared\tools\Test-WeakenedTests.ps1') { $p = Join-Path $Repo $f; if (Test-Path -LiteralPath $p -PathType Leaf) { return $p } }
@@ -618,6 +637,25 @@ function Invoke-CheckUnit([string]$Name, [string]$Dir, [string]$Repo, [string]$D
             # a commit can change the guard as well as the tests, and what it changed says nothing of itself: said here
             $own = @(Get-GitLines $Repo @('log', '--no-show-signature', '--format=%h', 'origin/main..HEAD', '--', 'tools/Test-WeakenedTests.ps1', 'tools/SgcTestSource.cs'))
             if ($own.Count) { $R.Lines.Add('      the guard itself changed, read it: ' + ($own -join ', ')) }
+        }
+        'claude' {
+            # sgc-shared#255: the tests of the review tools (tools\claude), with the Python those tools run on. The library's own: no app carries the folder.
+            # No Python is a FAIL that says so, never a step left out
+            $folder = Join-Path $Repo 'tools\claude'
+            $py, $why = Get-ClaudePython $folder
+            if (-not $py) { Add-UnitSay $R $false "the tests of tools\claude did not run: $why"; break }
+            foreach ($file in @(Get-ClaudeTests $folder)) {
+                $path = Join-Path $folder $file
+                if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { Add-UnitSay $R $false "tools\claude\$file is not there"; continue }
+                $out = @(Invoke-Program $py @('-I', $path)); $code = $LASTEXITCODE
+                $last = [string]($out | Where-Object { $_ -match '\S' } | Select-Object -Last 1)
+                $counted = $last -match '^(\d+) passed, (\d+) failed$'
+                if ($counted) { $R.Total += [int]$Matches[1] + [int]$Matches[2]; $R.Failed += [int]$Matches[2] }
+                else { $last = "ended with exit code $code and no count of passed and failed tests: " + ((@($out | Where-Object { $_ -match '\S' }) | Select-Object -Last 3) -join ' | ') }
+                Add-UnitSay $R ($counted -and $code -eq 0 -and $last -match '^[1-9]\d* passed, 0 failed$') "tools\claude\$file`: $last"
+                $R.Counts.Add("other $file`: $last")
+                foreach ($l in @($out | Where-Object { $_ -match '^FAIL\s' } | Select-Object -First 20)) { $R.Lines.Add('      ' + $l.Trim()) }
+            }
         }
         { $_ -in 'lifecycle', 'signoff', 'guard' } {
             $label, $file = @{ lifecycle = @('Lifecycle', 'Lifecycle.Tests.ps1'); signoff = @('SignOff', 'AuditSignOff.Tests.ps1'); guard = @('WeakenedTests', 'WeakenedTests.Tests.ps1') }[$kind]

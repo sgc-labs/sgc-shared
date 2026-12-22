@@ -45,6 +45,7 @@
 #    .githooks\pre-push refuses a push to main whose tip has none (docs-only pushes marked [skip ci] excepted). -Publish builds sgc-launcher.exe (src\Sgc.Launcher, here or in lib\sgc-shared) and
 #    snowflake\sgc-snowflake.exe itself when they are missing. A run that does smoke runs takes a machine-wide lock (the second waits and says which worktree
 #    holds it); the helpers are in tests\Sgc-CheckGate.ps1, their tests in tests\Test-PushGate.ps1.
+#    The library's run also takes the tests of its review tools (tools\claude), on the Python those tools use: with no Python that step fails.
 #    A script test is left out, and named, when nothing it covers has changed since it last passed (an app: the library's own; the library: its audit tests); -All runs every one.
 # Prints one line per step (PASS, FAIL, or SKIP for a step whose app is not in this repository), then a TIME line (how long each part of the run took), and a
 # last DONE line: pass or fail, the tests run and failed, the time and the folder of this run's logs (<git common dir>\sgc-check\logs, the newest five kept). A
@@ -312,6 +313,8 @@ foreach ($s in @(@('pushgate', 'Test-PushGate.ps1'), @('attest', 'Test-AuditAtte
     }
 }
 if ($built -and -not $Quick -and $debugUnit) { [void]$scriptLane.Add($debugUnit) }
+# the tests of the review tools, in the library only (sgc-shared#255): it holds them, and an app has no tools\claude
+if (Test-Path -LiteralPath (Join-Path $repo 'tools\claude')) { $u = New-Step 'claude'; Add-Slot $u; [void]$lanes.Add([System.Collections.ArrayList]@($u)) }
 foreach ($l in @($plainLane, $scriptLane, $pdLane)) { if ($l.Count) { [void]$lanes.Add($l) } }
 
 # each script test that may be left out some day leaves a mark now, so a run that is ended part way is not forgotten

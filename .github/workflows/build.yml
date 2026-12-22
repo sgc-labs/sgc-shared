@@ -13,7 +13,7 @@ on:
     branches: [main]
     paths-ignore: &unbuilt
       - '.claude/**'
-      - 'tools/claude/**'   # the Claude API tools: Python and PowerShell run by hand, which no build or test reads; the personal-data check still covers them locally (check.ps1, the commit hook)
+      - 'tools/claude/**'   # the Claude API tools: Python and PowerShell run by hand, which this workflow does not read; check.ps1 and the check trial run their tests
   pull_request:
     paths-ignore: *unbuilt
   workflow_dispatch:
