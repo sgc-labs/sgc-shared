@@ -34,7 +34,7 @@ public static class MachineFolders
     private const string ProfileListKey = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList";
     private const string UserShellFoldersKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders";
 
-    /// <summary>The folder's full path, without a trailing backslash.</summary>
+    /// <summary>The folder's full path, without a trailing backslash (a drive's root keeps its own).</summary>
     /// <exception cref="InvalidOperationException">Windows' record of the folder is missing or is not a plain path.</exception>
     public static string Get(MachineFolder folder)
     {
@@ -64,7 +64,8 @@ public static class MachineFolders
             path = ExpandDrive(commonProgramsRaw, drive).Replace("%ProgramData%", programData, StringComparison.OrdinalIgnoreCase);
         }
         RequirePlain(path, folder.ToString(), folder == MachineFolder.CommonPrograms ? commonProgramsRaw : programDataRaw);
-        return path.TrimEnd('\\');
+        string trimmed = path.TrimEnd('\\');
+        return trimmed.Length == 2 ? trimmed + '\\' : trimmed;   // "C:" alone would mean the current folder of C:
     }
 
     private static string ExpandDrive(string? raw, string drive) =>

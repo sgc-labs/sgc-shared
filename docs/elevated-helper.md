@@ -113,12 +113,12 @@ Elevated, it checks its own folder before it starts anything (`folder.go`, sgc-l
 **Measured again** in the VM, with a test build of the first launcher and the same prompt (the narrowed handles and permission lists were measured in a later build, below): the same variables in `HKCU\Environment`, the same four starts: no library loaded, no file written, exit code 2 as it should be. With them set, the app changed a setting and removed sharing; without them it set sharing up: one prompt each, naming `PuddleJumper.Elevated.exe`. Removing the app (`msiexec /x`) ran the pair as the system and removed sharing.
 
 ## Gaps closed
-- `userSid` was trusted from the request: it must now be the helper's own account, and the helper only runs for a real account on this PC (tests: `ElevatedEntryTests`, `ElevatedHostSafetyTests`, `SnowflakeSetup` tests).
+- `userSid` was trusted from the request: it must now be the helper's own account, and the helper only runs for a real account on this PC (tests: `ElevatedEntryTests` here; `ElevatedHostSafetyTests` and the `SnowflakeSetup` tests in Puddle Jumper).
 - A parent folder left by a failed setup: taken away again (tests: `SnowflakeParentFolderTests`, the `[ElevatedFact]`s in `SnowflakeWindowsTests`).
 - A closed pipe stopped a removal after its irreversible steps began: the removal carries on and is resumable (tests: `ElevatedRunnerTests`).
 - The helper accepted a pipe made by any program of the same user: it now checks the server's program and account, and connects anonymously (tests: `ElevatedPeersTests`).
 - The app now checks that the process that connected is the helper it started (`ElevatedLauncherTests`).
-- No limit on a silent peer on either side (`ElevatedHostSafetyTests`, `ElevatedLauncherTests`).
+- No limit on a silent peer on either side (`ElevatedLauncherTests` here for the app's side; `ElevatedHostSafetyTests` in Puddle Jumper for the helper's).
 - A key given twice in a message (`ElevatedMessageStrictnessTests`).
 - The status check did not look up the owner of the port: it now does (`ProxyListenersTests`).
 - A change of settings and the country lists said they checked the sharing was the person's, but did not ask whose account was asking: they now need `userSid` and refuse sharing the service does not let that account start, stop and pause, as an update does (`SnowflakeSettingsChangeTests.OnlyTheOwnerMayChangeTheSettings`, `SnowflakeGeoIpUpdateTests.OnlyTheOwnerMayUpdateTheLists`).

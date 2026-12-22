@@ -16,8 +16,9 @@ namespace Sgc.Setup;
 
 /// <summary>
 /// Refuses a Windows 10 that lacks the CET fix. .NET 9+ marks apps as shadow-stack (CET) compatible, and on a CET-capable processor
-/// the runtime ends the app before any of its code runs if ntdll.dll is older than 10.0.19041.5007. The apps cannot report this, so setup checks before installing anything.
-/// Builds 19041 to 19045 share one ntdll.dll and one update number (UBR), and updates are cumulative, so a UBR below 5007 lacks the fix.
+/// the runtime ends the app before any of its code runs if ntdll.dll is too old. The apps cannot report this, so setup checks before installing anything,
+/// on every processor: an update is the answer on any of them.
+/// Builds 19041 to 19045 share one ntdll.dll and one update number (UBR), and updates are cumulative, so one number divides them (<see cref="LeastUpdate"/>).
 /// The check is done in code because neither an MSI launch condition (it reads a DWORD as text, such as "#6456") nor a bundle condition
 /// (built-in variables only, read before any search) can compare the UBR as a number. Any other build, or a missing or non-numeric value, passes.
 /// </summary>
@@ -26,8 +27,11 @@ public static class WindowsUpdates
     /// <summary>The first and last build of Windows 10 version 2004 to 22H2, which take the same updates.</summary>
     public const int FirstBuild = 19041, LastBuild = 19045;
 
-    /// <summary>The first update number whose ntdll.dll has the fix (10.0.19041.5007).</summary>
-    public const int FirstFixedUpdate = 5007;
+    /// <summary>
+    /// The least update number let through. ntdll.dll revision 5007 is known to have the fix; it came with the update of 8 October 2024 (KB5044273, update number 5011).
+    /// No Microsoft page names the first fixed one. The update before it is number 4957, so any value from 4958 to 5011 divides the same updates.
+    /// </summary>
+    public const int LeastUpdate = 5007;
 
     /// <summary>Where Windows keeps its build (<c>CurrentBuildNumber</c>, text) and update number (<c>UBR</c>, a number), under HKEY_LOCAL_MACHINE.</summary>
     public const string RegistryKey = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion";
@@ -42,7 +46,7 @@ public static class WindowsUpdates
     public const string SettingsPage = "ms-settings:windowsupdate";
 
     /// <summary>Whether this build (such as 19045) and update number (such as 6456) lack the fix. Null means Windows gave no value; it passes.</summary>
-    public static bool Missing(int? build, int? update) => build is >= FirstBuild and <= LastBuild && update is { } u && u < FirstFixedUpdate;
+    public static bool Missing(int? build, int? update) => build is >= FirstBuild and <= LastBuild && update is { } u && u < LeastUpdate;
 
     /// <summary>Whether a Windows with this build is older than any the apps start on (<see cref="FirstSupportedBuild"/>). Null is a value Windows did not give, and passes.</summary>
     /// <param name="build">The build, such as 9600 (Windows 8.1).</param>

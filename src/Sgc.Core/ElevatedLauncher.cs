@@ -340,7 +340,11 @@ public static class ElevatedLauncher
     {
         string name = ElevatedPipe.NewName();
         await using NamedPipeServerStream pipe = ElevatedPipe.CreateServer(name);
-        if (!await starter.StartAsync(helperExe, name, operation, cancel).ConfigureAwait(false)) { return new ElevatedOutcome(new ElevatedResult(false, NothingChanged, Undone: true), Declined: true); }
+        cancel.ThrowIfCancellationRequested();   // given up during the checks: Windows is not asked for a run nobody waits for
+        bool approved;
+        try { approved = await starter.StartAsync(helperExe, name, operation, cancel).ConfigureAwait(false); }
+        catch (Win32Exception) { return Failed(NoAnswer); }   // Windows could not start the helper (its file is gone, or cannot be opened): nothing ran
+        if (!approved) { return new ElevatedOutcome(new ElevatedResult(false, NothingChanged, Undone: true), Declined: true); }
         progress(ElevatedProgress.Approved);   // Windows' question was answered yes (the start returns only then): the window stops pointing to where the question might be
         if (starter.StartedProcessId is not { } startedId) { return Failed(NoAnswer); }   // who may connect is not known, so nobody is answered: the pipe is closed and a helper finds no one there
         bool began = false;   // once a step has been announced the helper may have changed things, so "nothing was changed" is no longer known

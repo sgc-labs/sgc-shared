@@ -761,6 +761,12 @@ public sealed class SetupScreensTests
     public void MidJobWordsThatWouldFailLaterAreRefusedWhenTheSetupIsBuilt()
     {
         SetupScreens.CheckMidJobWords(SampleSetup.Words);
+        // earlier upgrade codes with no page for them, or a page with no words for its button
+        SetupFacts earlier = SampleSetup.Facts with { EarlierUpgradeCodes = ["{00000000-0000-0000-0000-000000000001}"] };
+        SetupScreens.CheckEarlier(earlier);
+        SetupScreens.CheckEarlier(SampleSetup.Facts with { EarlierUpgradeCodes = [], Words = Words with { RemoveEarlier = null } });
+        Assert.Throws<InvalidOperationException>(() => SetupScreens.CheckEarlier(earlier with { Words = Words with { RemoveEarlier = null } }));
+        Assert.Throws<InvalidOperationException>(() => SetupScreens.CheckEarlier(earlier with { Words = Words with { RemoveEarlier = Words.RemoveEarlier! with { Primary = string.Empty } } }));
         Assert.Throws<InvalidOperationException>(() => SetupScreens.CheckMidJobWords(Words with { CancelledMidJob = new Dictionary<SetupJob, SetupPage> { [SetupJob.Update] = Page("cancelled mid Update") } }));   // no Repair page
         Assert.Throws<InvalidOperationException>(() => SetupScreens.CheckMidJobWords(Words with { FailedMidJob = new Dictionary<SetupJob, SetupPage> { [SetupJob.Update] = Page("x") with { Primary = "" }, [SetupJob.Repair] = Page("y") } }));
     }

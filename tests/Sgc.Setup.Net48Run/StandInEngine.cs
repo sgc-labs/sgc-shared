@@ -46,6 +46,9 @@ internal sealed class StandInEngine(bool installed, string? olderVersion = null)
     private readonly ManualResetEventSlim _quit = new(false);
     private IBootstrapperApplication? _setup;
 
+    /// <summary>The look at the PC fails, as when Burn cannot read what is installed.</summary>
+    public bool DetectFails { get; set; }
+
     /// <summary>What the setup asked to be planned, or null.</summary>
     public LaunchAction? Planned { get; private set; }
 
@@ -93,6 +96,11 @@ internal sealed class StandInEngine(bool installed, string? olderVersion = null)
     public void Detect(IntPtr hwndParent) => Later(s =>
     {
         bool cancel = false;
+        if (DetectFails)
+        {
+            _ = s.OnDetectComplete(unchecked((int)0x80004005), false);
+            return;
+        }
         _ = s.OnDetectBegin(false, installed ? RegistrationType.Full : RegistrationType.None, 1, ref cancel);
         if (olderVersion is { } older) { _ = s.OnDetectRelatedBundle("{00000000-0000-0000-0000-000000000000}", RelationType.Upgrade, "", true, older, false, ref cancel); }
         _ = s.OnDetectComplete(0, false);

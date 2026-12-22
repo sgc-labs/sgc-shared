@@ -664,6 +664,43 @@ public sealed class ElevatedLauncherTests
         }
     }
 
+    /// <summary>Stands in for a helper Windows cannot start.</summary>
+    private sealed class CannotStartStarter(int error) : IHelperStarter
+    {
+        public int Asked { get; private set; }
+
+        public int? StartedProcessId => null;
+
+        public Task<bool> StartAsync(string exePath, string pipeName, string operation, CancellationToken cancel)
+        {
+            Asked++;
+            throw new System.ComponentModel.Win32Exception(error);
+        }
+    }
+
+    [Theory]
+    [InlineData(2)]      // the file is not there
+    [InlineData(5)]      // it cannot be opened
+    [InlineData(1260)]   // this PC's settings do not let it start
+    public async Task AHelperWindowsCannotStartIsSaidInASentence(int error)
+    {
+        ElevatedOutcome outcome = await ElevatedLauncher.RunAsync("helper.exe", "count", new Dictionary<string, JsonElement>(), new CannotStartStarter(error), _ => { }, CancellationToken.None,
+            _ => null, canApproveItself: () => true, administratorProtection: () => false);
+        Assert.False(outcome.Declined);
+        Assert.Equal(ElevatedLauncher.NoAnswer, outcome.Result!.Reason);
+        Assert.True(outcome.Result.Undone);
+    }
+
+    [Fact]
+    public async Task ARunGivenUpDuringTheChecksNeverAsksWindows()
+    {
+        using CancellationTokenSource cancel = new();
+        CannotStartStarter starter = new(2);
+        _ = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ElevatedLauncher.RunAsync("helper.exe", "count", new Dictionary<string, JsonElement>(), starter, _ => { }, cancel.Token,
+            _ => { cancel.Cancel(); return null; }, canApproveItself: () => true, administratorProtection: () => false));
+        Assert.Equal(0, starter.Asked);
+    }
+
     /// <summary>Stands in for a helper Windows approved that ends before it connects, with this exit code.</summary>
     private sealed class EndsAtOnceStarter(int code) : IHelperStarter
     {

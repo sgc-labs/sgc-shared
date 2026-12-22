@@ -114,6 +114,15 @@ public static class SetupScreens
     /// <summary>The state of a run the setup will not do on this PC.</summary>
     public const string RefusedStatus = "Cannot continue";
 
+    /// <summary>Refuses at once, when the setup is built, an app that names earlier upgrade codes (<see cref="SetupFacts.EarlierUpgradeCodes"/>) and gives no page
+    /// for them: on a PC with the earlier app the window would have nothing to show.</summary>
+    /// <param name="facts">The app's facts.</param>
+    public static void CheckEarlier(SetupFacts facts)
+    {
+        ArgumentNullException.ThrowIfNull(facts);
+        if (facts.EarlierUpgradeCodes.Count > 0) { _ = RemoveEarlierPage(facts.Words); }
+    }
+
     /// <summary>
     /// Refuses at once, when the setup is built, words that would fail on the window's thread later: the pages for an update or a repair stopped once Windows
     /// began changing the PC must exist for both jobs and have the words of the Open button as Primary, so a page is never missing, or drawn with a blank button,

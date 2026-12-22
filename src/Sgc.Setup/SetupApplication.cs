@@ -59,11 +59,13 @@ public sealed class SetupApplication : BootstrapperApplication
     private SetupJob _decidedJob;   // the job detection decided on, before any button changed it
     private volatile int _exit = Undecided;
     private volatile bool _retrying;   // Try again was pressed: when the check that follows finds the same job and nothing against it, Decide starts it, as the person has said go already
+    private bool _jobKnown;   // a check of the PC has said which job this is (under _gate)
     private SetupJob _retryJob;   // the job the page that offered Try again was about
 
     private SetupApplication(SetupFacts facts)
     {
         ArgumentNullException.ThrowIfNull(facts);
+        SetupScreens.CheckEarlier(facts);
         SetupScreens.CheckMidJobWords(facts.Words);   // a missing page would otherwise fail later, on the window's thread, and leave the progress page on show
         facts.Options?.Check();
         _facts = facts;
@@ -406,7 +408,13 @@ public sealed class SetupApplication : BootstrapperApplication
         Fault?.Invoke("detect");
         if (Ended()) { TryLog("the run was ended while checking: nothing more is done"); return; }   // cancelled on Checking, before Burn finished
         LaunchAction requested = _command?.Action ?? LaunchAction.Install;
-        if (status < 0) { Finish(status, false); return; }   // Finish keeps a cancel that came first
+        if (status < 0)
+        {
+            // the PC could not be looked at: the page that says so is about what was asked for, or, after Try again, the job it was
+            lock (_gate) { if (!_jobKnown) { _job = SetupFlow.JobFor(new SetupDetection(requested, false, false, false, false)); } }
+            Finish(status, false);   // keeps a cancel that came first
+            return;
+        }
         if (requested is LaunchAction.Help or LaunchAction.Unknown)
         {
             // Help ended in Run; Burn gives no Unknown (with no action asked, it asks for an install), but should one come, nothing is done
@@ -439,6 +447,7 @@ public sealed class SetupApplication : BootstrapperApplication
             failed = _windowFailed;   // from here on WindowGone sees this decision, and acts on the window's end itself
             _decidedWithoutWindow = failed;
             _decidedJob = _job;
+            _jobKnown = true;
             if (refusal != SetupRefusal.None) { _exit = SetupFlow.ExitCodeFor(refusal); }
             _decisionMade = true;
         }
@@ -585,7 +594,7 @@ public sealed class SetupApplication : BootstrapperApplication
         {
             if (_finishing || _over.Task.IsCompleted || _exit == Undecided) { return; }   // only a run that has ended, with its page on show
             _retryJob = _job;
-            _retrying = true;
+            _retrying = _started;   // only a job the person said go to starts again by itself; one never offered (the check failed) is offered now
             _started = false;
             _cancel = false;
             _changeBegan = false;

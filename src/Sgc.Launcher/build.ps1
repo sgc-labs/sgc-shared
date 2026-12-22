@@ -44,7 +44,8 @@ if (([Security.Principal.WindowsPrincipal]$id).IsInRole([Security.Principal.Wind
 if ($Check -and -not (Test-Path -LiteralPath $sumsPath -PathType Leaf)) { throw 'src\Sgc.Launcher\SHA256SUMS is missing, and -Check never writes it.' }
 
 function Get-GoExe {
-    $zip = $GoZip
+    # a relative path is from PowerShell's folder: .NET's own current folder, used further down, does not follow Set-Location
+    $zip = if ($GoZip) { $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($GoZip) }
     if (-not $zip) {
         # the Snowflake build's copy, in this repository or, when this is an app's lib\sgc-shared, in the app's (its hash is checked below either way)
         $zip = @($repo, [IO.Path]::GetFullPath((Join-Path $repo '..\..'))) | Where-Object { $_ -eq $repo -or ((Split-Path -Leaf $repo) -eq 'sgc-shared' -and (Split-Path -Leaf (Split-Path -Parent $repo)) -eq 'lib') } |

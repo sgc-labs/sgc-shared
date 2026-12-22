@@ -47,6 +47,13 @@ public sealed class MachineFoldersTests
         Assert.Equal(@"D:\Menu\Programs", path);
     }
 
+    [Theory]
+    [InlineData(@"C:\", @"C:\")]
+    [InlineData(@"%SystemDrive%\", @"D:\")]
+    [InlineData(@"C:\Data\", @"C:\Data")]
+    public void ADrivesRootKeepsItsBackslash(string recorded, string path) =>
+        Assert.Equal(path, MachineFolders.Resolve(MachineFolder.ProgramData, recorded, null, Windows));
+
     [Fact]
     public void EnvironmentVariablesAreNeverRead()
     {
