@@ -20,8 +20,8 @@
 #    runs the full set, and -Quick together with -Push is turned off, with a line that says so, so a push always follows the full set; the names of failing
 #    tests, and the first lines of what each one said, are printed under the summary line;
 # 1b. then the classes marked [Trait("Screen", "Size")] (the window tests whose answer depends on the screen) a second time with the small screen of GitHub's
-#    runner emulated (SGC_EMULATE_SMALL_SCREEN=1, Sgc.TestSupport's ScreenLimits, set for that step only), on the build just made: a few seconds each, and a test
-#    that passes on a big monitor and fails on the runner shows here; -EmulateAll runs every test of the solution that way instead (the way to find a
+#    runner emulated (SGC_EMULATE_SMALL_SCREEN=1, Sgc.TestSupport's ScreenLimits, set for that step only) and at its 100% scaling (__COMPAT_LAYER=DPIUNAWARE, the
+#    same), on the build just made: a few seconds each, and a test that passes on a big monitor or at 150% and fails on the runner shows here; -EmulateAll runs every test of the solution that way instead (the way to find a
 #    size-dependent test nobody marked);
 # 1c. builds Debug, which keeps real paths, and runs the DebugBuildStillNamesItsFolder tests there, the only place they run (the Release build is mapped to /_/ and
 #    they skip on it): the build-output checks must still see a real path, or they are blind (-Quick leaves it out);
@@ -253,8 +253,8 @@ if ($built) {
     }
     if ($Quick) { Add-Slot (Say $true 'quick run: the tests marked Tier=Slow were left out; the default run and -Push run them all') }
     # 1b. the window tests whose answer depends on the screen (marked [Trait("Screen", "Size")]) once more on the small screen GitHub's runner has (1024 x 768),
-    # emulated: the runner's screen is smaller than the monitors the tests are written on, and some passed here and failed there. The build is the one just made; the same tests, so the same tier filter; SGC_EMULATE_SMALL_SCREEN
-    # is set for this step only (Sgc.TestSupport's ScreenLimits says what it changes and what it does not). It runs the same test assemblies as the steps above,
+    # emulated, and at its 100% scaling: the runner's screen is smaller than the monitors the tests are written on and drawn at another scaling, and some passed here and failed there. The build is the one just made; the same
+    # tests, so the same tier filter; SGC_EMULATE_SMALL_SCREEN and __COMPAT_LAYER are set for this step only (Sgc.TestSupport's ScreenLimits says what it changes and what it does not). It runs the same test assemblies as the steps above,
     # which write the same picture and result files, so it starts only once every one of them has ended (a lane of its own, waiting on them all)
     $small = New-Step 'small'; Add-Slot $small
     $small.After = @($units | Where-Object { $_.Name -match '^(test|part):' })

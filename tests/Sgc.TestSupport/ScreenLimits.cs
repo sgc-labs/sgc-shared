@@ -21,8 +21,9 @@ namespace Sgc.TestSupport;
 /// <item><description>With <c>SGC_EMULATE_SMALL_SCREEN=1</c> the real screen is the runner's (1024 by 768 at 100%): the limit Windows gives a window is that of the screen (the runner's 788 was
 /// read from the failures), and the usable area every window that is in sight is on is <see cref="RunnerWorkArea"/> (<see cref="ScreenOf"/>). It is the run that finds, on any PC, the tests whose
 /// result depends on the screen they run on. <c>tests\check.ps1</c> runs the classes marked
-/// <c>[Trait("Screen", "Size")]</c> a second time that way. The DPI, the fonts, the Text size and the pictures a test draws are the PC's own, so it is not the runner: the runner's
-/// DPI (96) was not read from a run.</description></item>
+/// <c>[Trait("Screen", "Size")]</c> a second time that way. It leaves the fonts, the Text size and the scaling as the PC's own. The runner's scaling
+/// is 100% (read from its failures on 22 Dec 2026), so <c>tests\check.ps1</c> also starts that run with <c>__COMPAT_LAYER=DPIUNAWARE</c>, which has Windows draw the process at 100%: the
+/// window's frame and the rounding of its layout are then the runner's. Three commits that failed there and passed on a PC at 150% fail the same way under it.</description></item>
 /// </list>
 /// How it gets between Windows and WPF: WPF puts its own window procedure in front of any set before it is attached, at the end of a window's creation, so a hook for the thread (which sees every
 /// message sent to a window of it, before the window) keeps ours in front of WPF's (<see cref="ThreadHook"/>), and ours changes the limits WPF is about to read.

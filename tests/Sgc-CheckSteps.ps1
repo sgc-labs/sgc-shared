@@ -584,8 +584,14 @@ function Invoke-CheckUnit([string]$Name, [string]$Dir, [string]$Repo, [string]$D
             # the window tests whose answer depends on the screen (marked [Trait("Screen", "Size")]) once more on the small screen GitHub's runner has (1024 x 768),
             # emulated: the parent set SGC_EMULATE_SMALL_SCREEN for this unit only. -EmulateAll leaves the Screen=Size mark out of the filter
             $emulated = if ($EmulateAll) { if ($Quick) { @('--filter', 'Tier!=Slow') } else { @() } } else { @('--filter', $(if ($Quick) { 'Tier!=Slow&Screen=Size' } else { 'Screen=Size' })) }
-            $out = @(Invoke-Program $Dotnet (@('test', $Sln, '-c', 'Release', '--no-build', '--nologo', '-m:1') + @($emulated | Where-Object { $_ })))
-            $code = $LASTEXITCODE
+            # and at its 100% scaling, whatever this PC's is: Windows draws a program started with __COMPAT_LAYER=DPIUNAWARE at 100%, and so the ones it starts. Frames
+            # and rounding differ by a unit or two between 100% and 150%, and tests that passed here failed there. It is set here, not by the parent: Windows
+            # PowerShell started with it no longer has it for what it starts
+            $env:__COMPAT_LAYER = 'DPIUNAWARE'
+            try {
+                $out = @(Invoke-Program $Dotnet (@('test', $Sln, '-c', 'Release', '--no-build', '--nologo', '-m:1') + @($emulated | Where-Object { $_ })))
+                $code = $LASTEXITCODE
+            } finally { Remove-Item Env:\__COMPAT_LAYER -ErrorAction SilentlyContinue }
             $found = Add-DotnetTestLines $R $out 'on the runner''s small screen, emulated: '
             # a repository whose tests make up no screen (MALP's, so far) has no test marked Screen=Size: dotnet then says so for each test project and exits 0, which
             # is a pass. A project that says nothing at all did not run, though another one had no such test
@@ -699,7 +705,7 @@ function New-CheckUnit([string]$Name, [string]$LogDir) {
 }
 
 # starts one unit: check.ps1 -Visible -Step, on a desktop of its own through Run-Hidden.ps1 when $Hidden (side by side), in view otherwise (one at a time). Only
-# the small-screen unit gets SGC_EMULATE_SMALL_SCREEN. In view, Run-Hidden's build settings are set here: no build servers or reused nodes outlive the unit
+# the small-screen unit gets SGC_EMULATE_SMALL_SCREEN, and none starts with __COMPAT_LAYER, which that unit sets for its tests. In view, Run-Hidden's build settings are set here: no build servers or reused nodes outlive the unit
 function Start-CheckUnit($Unit, [string]$Repo, [string]$CheckScript, [bool]$Hidden, [string[]]$Pass) {
     New-Item -ItemType Directory -Force -Path $Unit.Dir | Out-Null
     $ps = Get-WindowsPowerShell
@@ -713,6 +719,7 @@ function Start-CheckUnit($Unit, [string]$Repo, [string]$CheckScript, [bool]$Hidd
     $psi.CreateNoWindow = $true
     $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true; $psi.RedirectStandardInput = $true
     if ($Unit.Small) { $psi.EnvironmentVariables['SGC_EMULATE_SMALL_SCREEN'] = '1' } else { $psi.EnvironmentVariables.Remove('SGC_EMULATE_SMALL_SCREEN') }
+    $psi.EnvironmentVariables.Remove('__COMPAT_LAYER')
     if (-not $Hidden) { $psi.EnvironmentVariables['MSBUILDDISABLENODEREUSE'] = '1'; $psi.EnvironmentVariables['UseSharedCompilation'] = 'false'; $psi.EnvironmentVariables['DOTNET_CLI_USE_MSBUILD_SERVER'] = '0' }
     $Unit.Started = Get-Date
     # a unit that cannot be started has ended at once, with a FAIL that says why (Read-CheckUnit), and its lane goes on

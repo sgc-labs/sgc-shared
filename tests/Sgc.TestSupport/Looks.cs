@@ -491,7 +491,7 @@ public static class Looks
             _ = window.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ContextIdle, () =>
             {
                 Type(window, key);
-                _ = Sgc.TestSupport.Sta.Until(() => !window.IsVisible, TimeSpan.FromSeconds(2));   // a save that finishes on a later turn of the dispatcher
+                _ = Sgc.TestSupport.Sta.Until(() => !window.IsVisible);   // a save that finishes on a later turn of the dispatcher; it ends as soon as the dialog has gone, so a busy PC is given the time
                 ended = !window.IsVisible;
                 if (window.IsVisible) { window.Close(); }
             });

@@ -1077,7 +1077,7 @@ try {
 
     # sgc-shared#190, #191: side by side (-Inner, each step on a desktop of its own) and one at a time (-Serial) print the same lines in the same order. A project that
     # tests\check-parts.json splits runs in its parts, and the parts guard finds each of its test methods in exactly one; the exit code is the number of FAIL
-    # lines; and the small-screen setting reaches the small-screen step and no other (each test that looks writes what it saw to a file of its own)
+    # lines; and the small-screen setting and 100% scaling reach the small-screen step and no other (each test that looks writes what it saw to a file of its own)
     Write-Host 'check.ps1 side by side and one at a time, with a project in parts (sgc-shared#190, #191)'
     $probe = Join-Path $tmp 'screen-probe'
     $partsTest = @'
@@ -1085,7 +1085,7 @@ namespace T {
     public class OneTest { [Fact] public void Passes() => Assert.True(true); }
     public class Two { [Fact] public void A() => Assert.True(true); [Fact] public void B() => Assert.True(false); }
     public class Screen {
-        static void Say(string what) => System.IO.File.WriteAllText(System.IO.Path.Combine(System.Environment.GetEnvironmentVariable("SGC_STAND_PROBE"), what + "-" + System.Guid.NewGuid().ToString("N")), System.Environment.GetEnvironmentVariable("SGC_EMULATE_SMALL_SCREEN") ?? "none");
+        static void Say(string what) => System.IO.File.WriteAllText(System.IO.Path.Combine(System.Environment.GetEnvironmentVariable("SGC_STAND_PROBE"), what + "-" + System.Guid.NewGuid().ToString("N")), (System.Environment.GetEnvironmentVariable("SGC_EMULATE_SMALL_SCREEN") ?? "none") + "/" + (System.Environment.GetEnvironmentVariable("__COMPAT_LAYER")?.ToUpperInvariant() ?? "none"));   // Windows writes it back in its own capitals
         [Fact, Trait("Screen", "Size")] public void Sized() => Say("sized");
         [Fact] public void Plain() => Say("plain");
     }
@@ -1108,7 +1108,7 @@ namespace T {
         Assert (@($r.Out | Where-Object { $_ -match "^TIME  .*\d+ steps $how " }).Count -eq 1) "$how`: the steps ran $how"
         Assert (@($r.Out | Where-Object { $_ -match '^PASS  AuditSignOff\.Tests\.ps1 part [12] of 2: [12] passed, 0 failed$' }).Count -eq 2 -and @($r.Out | Where-Object { $_ -match '^PASS  AuditSignOff\.Tests\.ps1: 3 passed, 0 failed, in 2 parts' }).Count -eq 1) "$how`: the audit tests run in groups, and are counted as one file"
         $seen = (@(Get-ChildItem -LiteralPath $probe -File | ForEach-Object { ($_.Name -replace '-.*$', '') + ' ' + [IO.File]::ReadAllText($_.FullName).Trim() }) | Sort-Object) -join ', '
-        Assert ($seen -eq 'plain none, sized 1, sized none') "$how`: the small-screen setting reaches the small-screen step and no other (the tests saw: $seen)"
+        Assert ($seen -eq 'plain none/none, sized 1/DPIUNAWARE, sized none/none') "$how`: the small-screen setting and 100% scaling reach the small-screen step and no other (the tests saw: $seen)"
         $said[$how] = @($r.Out | Where-Object { $_ -match '^(PASS|FAIL|SKIP)  |^\s+\S' -and $_ -notmatch '^\s+full output: ' } | ForEach-Object { $_ -replace 'Duration: [^-]*- ', '' -replace '\s*\[[^\]]*\]\s*$', '' })
         if ($r.Code -ne 1) { $r.Out | Select-Object -First 30 | ForEach-Object { Write-Host "      $_" } }
     }

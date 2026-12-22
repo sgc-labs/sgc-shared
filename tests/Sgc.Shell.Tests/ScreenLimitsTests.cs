@@ -72,6 +72,20 @@ public sealed class ScreenLimitsTests
         });
     }
 
+    /// <summary>The step that emulates the runner's screen draws at its scaling too, or it would pass what fails there (three commits did, in December 2026).</summary>
+    [EmulatedScreenFact]
+    public void WhileTheRunnersScreenIsEmulatedWindowsAreDrawnAtItsScaling()
+    {
+        Sta.Run(() =>
+        {
+            Window w = new() { Width = 800, Height = 600 };
+            Looks.ShowOutOfSight(w);
+            double scale = System.Windows.Media.VisualTreeHelper.GetDpi(w).DpiScaleX;
+            w.Close();
+            Assert.True(scale == 1, $"windows are drawn at {scale:P0}: start this run with the environment variable __COMPAT_LAYER set to DPIUNAWARE, as tests\\check.ps1 does");
+        });
+    }
+
     /// <summary>
     /// Test files that call <c>Looks.ShowOutOfSight</c> but are not marked <c>[Trait("Screen", "Size")]</c>.
     /// Each passed on the emulated small screen (<c>check.ps1 -EmulateAll</c>) and asserts nothing size-dependent.
