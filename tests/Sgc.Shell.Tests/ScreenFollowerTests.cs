@@ -186,6 +186,90 @@ public sealed class ScreenFollowerTests
 
     // ---- when it moves, the DPI changes or the taskbar changes ----
 
+    /// <summary>A window as big as its content, like a dialog, put somewhere before it is shown.</summary>
+    private static Window AsBigAsItsContent(double left, double top, SizeToContent sized = SizeToContent.WidthAndHeight)
+    {
+        Window w = new()
+        {
+            Content = new Border { Width = 300, Height = 200 },
+            SizeToContent = sized,
+            ResizeMode = ResizeMode.NoResize,
+            WindowStartupLocation = WindowStartupLocation.Manual,
+            ShowActivated = false,
+            Left = left,
+            Top = top,
+        };
+        if (sized == SizeToContent.Height) { w.Width = 400; }
+        ScrollAccess.FitToScreen(w);
+        return w;
+    }
+
+    private static bool At(Window w, double left, double top) => Math.Abs(w.Left - left) <= 1 && Math.Abs(w.Top - top) <= 1;   // Windows places it on whole pixels
+
+    private static string Where(Window w, Rect screen) => $"{w.Left - screen.Left:0.#},{w.Top - screen.Top:0.#} ({w.ActualWidth:0.#} x {w.ActualHeight:0.#})";
+
+    /// <summary>The size such a window comes to, measured in the middle of a screen.</summary>
+    private static Size Natural(SizeToContent sized)
+    {
+        Window w = AsBigAsItsContent(Big.Left + 700, Big.Top + 400, sized);
+        w.Show();
+        Looks.Settle(w);
+        Size size = new(w.ActualWidth, w.ActualHeight);
+        w.Close();
+        return size;
+    }
+
+    // sgc-shared#272: before its content is measured, such a window is as big as Windows made it or as its screen lets it be. That is not its size, and it is not moved for it
+    [Theory]
+    [InlineData(SizeToContent.Height, false, 500, -10)]          // low, with 10 units to spare below it
+    [InlineData(SizeToContent.WidthAndHeight, false, 500, -10)]
+    [InlineData(SizeToContent.WidthAndHeight, false, -10, 300)]  // near the right edge
+    [InlineData(SizeToContent.WidthAndHeight, false, -10, -10)]  // and in the corner
+    [InlineData(SizeToContent.Height, true, 200, -10)]           // the same on the second, smaller screen
+    [InlineData(SizeToContent.WidthAndHeight, true, -10, -10)]
+    [InlineData(SizeToContent.Manual, false, -10, -10)]          // one with a size of its own
+    public void PutWhereItFitsBeforeItIsShownAWindowOpensWhereItWasPut(SizeToContent sized, bool second, double across, double down) => Sta.Run(() =>
+    {
+        using IDisposable area = ScrollAccess.UseWorkArea(ScreenOf);
+        Rect screen = second ? Small : Big;
+        Size size = sized == SizeToContent.Manual ? new Size(320, 240) : Natural(sized);
+        double left = across < 0 ? screen.Right - size.Width + across : screen.Left + across;   // below zero: so far from the right or lower edge
+        double top = down < 0 ? screen.Bottom - size.Height + down : screen.Top + down;
+        Window w = AsBigAsItsContent(left, top, sized);
+        if (sized == SizeToContent.Manual) { (w.Width, w.Height) = (size.Width, size.Height); }
+        List<string> moved = [];
+        w.LocationChanged += (_, _) => { if (!At(w, left, top)) { moved.Add(Where(w, screen)); } };
+        w.Show();
+        Looks.Settle(w);
+        Assert.True(At(w, left, top), $"put at {left - screen.Left:0.#},{top - screen.Top:0.#} of {screen.Width:0} x {screen.Height:0}, it opened at {Where(w, screen)}; on the way: {string.Join(" | ", moved)}");
+        Assert.Empty(moved);   // nor moved away and back
+        Assert.Equal(size.Width, w.ActualWidth, 1.0);
+        Assert.Equal(size.Height, w.ActualHeight, 1.0);
+        w.Close();
+    });
+
+    // and one that does not fit where it was put is moved up and left just far enough, with its own size and before a person sees it
+    [Theory]
+    [InlineData(SizeToContent.Height, false)]
+    [InlineData(SizeToContent.WidthAndHeight, false)]
+    [InlineData(SizeToContent.WidthAndHeight, true)]
+    public void PutWhereItDoesNotFitItIsMovedJustFarEnoughAndOnlyOnce(SizeToContent sized, bool second) => Sta.Run(() =>
+    {
+        using IDisposable area = ScrollAccess.UseWorkArea(ScreenOf);
+        Rect screen = second ? Small : Big;
+        Size size = Natural(sized);
+        Window w = AsBigAsItsContent(screen.Right - 100, screen.Bottom - 60, sized);
+        double left = screen.Right - size.Width, top = screen.Bottom - size.Height;
+        List<string> moved = [];
+        w.LocationChanged += (_, _) => { if (w.Top < top - 1 || w.Left < left - 1) { moved.Add(Where(w, screen)); } };
+        w.Show();
+        Assert.True(At(w, left, top), $"when Show returned it was at {Where(w, screen)}, not {left - screen.Left:0.#},{top - screen.Top:0.#}");
+        Looks.Settle(w);
+        Assert.True(At(w, left, top), $"it opened at {Where(w, screen)}, not {left - screen.Left:0.#},{top - screen.Top:0.#}");
+        Assert.Empty(moved);   // never further than it needed
+        w.Close();
+    });
+
     [Fact]
     public void AWindowDraggedToASmallerScreenIsHeldToItAndRaisedAgainOnTheBiggerOne() => Sta.Run(() =>
     {
