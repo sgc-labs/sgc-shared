@@ -152,6 +152,11 @@ public sealed class QualityTests : IDisposable
     [InlineData("ff00::/8")]
     public void NoSpecialIPv6BlockIsPublic(string block) => NoneOf(block, NetworkAddress.IsPublicIPv6);
 
+    [Theory]                                  // a tunnel makes these addresses from an IPv4 one: they do not say that the internet reaches this PC
+    [InlineData("2002::/16")]                 // 6to4
+    [InlineData("2001::/32")]                 // Teredo
+    public void ATunnelsIPv6AddressIsNotPublic(string block) => NoneOf(block, NetworkAddress.IsPublicIPv6);
+
     [Theory]                                  // a block too wide would refuse the address beside it
     [InlineData("192.0.0.0/24")]
     [InlineData("192.0.2.0/24")]
