@@ -147,6 +147,119 @@ function Test-PartCoverage([string]$Project, $Config, [string]$Listing, [string[
     return @{ Ok = $true; Text = "$Project in $m parts: every one of its $($all.Count - $everyCount) test methods ran in exactly one part" + $(if ($everyCount) { ", and $everyCount in every part" }) }
 }
 
+# ---- programs a step starts, and the steps that run the app ------------------------------------------------------------------------------------------------
+
+# runs a program and returns what it prints, both streams, as lines; its exit code is in $LASTEXITCODE. A program Windows will not start (it is not there, or
+# Defender took it) gives one line that says so, and exit code 127: left to itself, the call would leave the exit code of the program before it, often a 0
+$script:NotStarted = ' could not be started: '
+# (Windows PowerShell puts the place in the script after Windows' own words: that part is left out)
+function Get-NotStartedText([string]$Path, $ErrorRecord) {
+    (Split-Path -Leaf $Path) + $script:NotStarted + (([string]$ErrorRecord.Exception.Message) -replace '\s+', ' ' -replace '\s*At [A-Za-z]:\\[^:]*:\d+ char:\d+.*$', '').Trim()
+}
+function Invoke-Program([string]$Path, [string[]]$Arguments) {
+    $global:LASTEXITCODE = 127
+    try { & $Path @Arguments 2>&1 | ForEach-Object { [string]$_ } }
+    catch { $global:LASTEXITCODE = 127; Get-NotStartedText $Path $_ }
+}
+
+# starts a program and does not wait for it: @{ Process; Error }, with Error a line that says why when Windows will not start it (sgc-shared#200)
+function Start-Program([string]$Path, [string[]]$Arguments, [switch]$Hidden) {
+    $how = @{ FilePath = $Path; PassThru = $true; ErrorAction = 'Stop' }
+    if ($Arguments) { $how.ArgumentList = $Arguments }
+    if ($Hidden) { $how.WindowStyle = 'Hidden' }
+    try { $p = Start-Process @how; if (-not $p) { throw 'Windows gave no process for it' }; @{ Process = $p; Error = '' } }
+    catch { @{ Process = $null; Error = (Get-NotStartedText $Path $_) } }
+}
+
+# The steps below run in check.ps1 itself and print with its Say. Each ends in a PASS or FAIL line, a program that cannot be started included.
+
+# A program that crashed can still look running: Windows' error reporting holds it open for a while. Windows' Application log says whether
+# this program crashed since it was started (Application Error 1000 names its path; .NET Runtime 1026 names its file).
+function Test-CrashedSince([string]$Path, [datetime]$Since) {
+    $leaf = 'Application: ' + (Split-Path -Leaf $Path)
+    @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = @('Application Error', '.NET Runtime'); StartTime = $Since } -ErrorAction SilentlyContinue |
+        Where-Object { ($_.Id -eq 1000 -and $_.Message.Contains($Path)) -or ($_.Id -eq 1026 -and $_.Message.Contains($leaf)) }).Count -gt 0
+}
+
+# the app stays up for 6 seconds with .NET started in it, and a second copy of Puddle Jumper exits by itself
+function Test-AppStaysUp([string]$App, [string]$Exe) {
+    $started = Get-Date
+    $already = @(Get-OtherCopiesRunning $App)   # a copy up in this sign-in session makes ours exit by itself (PuddleJumper#197): the failure then says so
+    $s = Start-Program $Exe
+    if ($s.Error) { Say $false "smoke $App`: $($s.Error)"; return }
+    $p = $s.Process
+    Start-Sleep -Seconds 6
+    $up = -not $p.HasExited
+    $net = $false   # .NET itself started in it, so it is the app that is up and not that box
+    if ($up) { try { $p.Refresh(); $net = @($p.Modules | Where-Object { $_.ModuleName -eq 'coreclr.dll' }).Count -gt 0 } catch { } }
+    $crashed = Test-CrashedSince $Exe $started
+    if ($crashed) { $net = $false }
+    Say ($up -and $net) "smoke $App`: still running after 6 s$(if (-not $up) { ' (exit code 0x{0:X})' -f $p.ExitCode } elseif ($crashed) { ', but it crashed (Windows'' Application log)' } elseif (-not $net) { ', but .NET did not start in it' })$(if (-not $up) { Get-OtherCopiesNote $App $already })"
+    if ($up -and $net -and $App -eq 'PuddleJumper.App') { Test-SecondCopyExits $App $Exe }
+    if ($up) { try { $p.Kill() } catch { } }
+}
+function Test-SecondCopyExits([string]$App, [string]$Exe) {
+    $s = Start-Program $Exe
+    if ($s.Error) { Say $false "smoke $App`: a second copy: $($s.Error)"; return }
+    $null = $s.Process.WaitForExit(5000)
+    Say $s.Process.HasExited "smoke $App`: a second copy exits by itself"
+    if (-not $s.Process.HasExited) { try { $s.Process.Kill() } catch { } }
+}
+
+# the published app stays up with --tray, on the .NET that is in its folder ($Out)
+function Test-PublishedAppStaysUp([string]$Exe, [string]$Out) {
+    $started = Get-Date
+    $already = @(Get-OtherCopiesRunning 'PuddleJumper.App')
+    $s = Start-Program $Exe @('--tray')
+    if ($s.Error) { Say $false "smoke published PuddleJumper.App --tray: $($s.Error)"; return }
+    $p = $s.Process
+    Start-Sleep -Seconds 6
+    $up = -not $p.HasExited
+    $crashed = Test-CrashedSince $Exe $started   # the log tells a crash held open (Windows Error Reporting) from a running app
+    # the app runs on the .NET the layout carries beside it, not on one installed on this PC: its runtime is loaded from that folder
+    $runtime = ''
+    if ($up) { try { $runtime = @($p.Modules | Where-Object { $_.ModuleName -eq 'coreclr.dll' } | ForEach-Object { $_.FileName })[0] } catch { } }
+    $own = [bool]$runtime -and ([System.IO.Path]::GetDirectoryName($runtime) -eq [System.IO.Path]::GetFullPath($Out).TrimEnd('\', '/'))
+    Say ($up -and -not $crashed -and $own) "smoke published PuddleJumper.App --tray: still running after 6 s$(if (-not $up) { ' (exit code 0x{0:X})' -f $p.ExitCode } elseif ($crashed) { ', but it crashed (Windows'' Application log)' } elseif (-not $own) { ', but not on the .NET beside it (coreclr.dll: ' + $(if ($runtime) { $runtime } else { 'not loaded' }) + ')' } else { ', on the .NET beside it' })$(if (-not $up) { Get-OtherCopiesNote 'PuddleJumper.App' $already })"
+    if ($up) { try { $p.Kill() } catch { } }
+}
+
+# no .NET where the environment says ($NoDotnet): the helper must still run its own code, alone and through the launcher, and refuse outside an install (2; the
+# launcher's own failure is 3)
+function Test-PublishedHelperRefuses([string]$Helper, [string]$NoDotnet) {
+    $what = "published $(Split-Path -Leaf $Helper) with a made-up DOTNET_ROOT"
+    $saved = $env:DOTNET_ROOT
+    $env:DOTNET_ROOT = $NoDotnet
+    try {
+        $s = Start-Program $Helper @('--pipe', 'check', '--op', 'snowflake-setup') -Hidden
+        if ($s.Error) { Say $false "$what`: $($s.Error)"; return }
+        $h = $s.Process
+        $done = $h.WaitForExit(30000)
+        if (-not $done) { try { $h.Kill() } catch { } }
+        Say ($done -and $h.ExitCode -eq 2) "$what`: $(if ($done) { 'exit code ' + $h.ExitCode + ' (2 is right: the helper refused)' } else { 'did not end' })"
+    }
+    finally { $env:DOTNET_ROOT = $saved }
+}
+
+# a full check of this worktree is running: the holder file (Enter-CheckLock) names the worktree, and its process number is a PowerShell's that was already running
+# when the file was written. A number Windows has given to another program since, another PowerShell included, holds no lock
+function Test-CheckRunsHere([string]$HolderFile, [string]$Repo) {
+    if (-not $HolderFile -or -not (Test-Path -LiteralPath $HolderFile)) { return $false }
+    $h = @(Get-Content -LiteralPath $HolderFile -ErrorAction SilentlyContinue)
+    if (-not $h.Count -or ([string]$h[0]).Trim().TrimEnd('\') -ne $Repo.TrimEnd('\')) { return $false }
+    $text = $h -join "`n"
+    $number = 0
+    if ($text -notmatch '(?m)^pid (\d+)' -or -not [int]::TryParse($Matches[1], [ref]$number)) { return $false }
+    $p = Get-Process -Id $number -ErrorAction SilentlyContinue
+    if (-not $p -or $p.ProcessName -notin 'powershell', 'pwsh') { return $false }
+    $since = [datetime]::MinValue
+    if ($text -match '(?m)^since (\S+)' -and [datetime]::TryParseExact($Matches[1], 's', [Globalization.CultureInfo]::InvariantCulture, 'None', [ref]$since)) {
+        # a start time Windows will not give (another account's process) leaves the answer at yes
+        try { if ($p.StartTime -gt $since.AddSeconds(5)) { return $false } } catch { }
+    }
+    return $true
+}
+
 # ---- one unit, in the child ------------------------------------------------------------------------------------------------------------------------------
 
 function New-UnitResult { @{ Lines = New-Object System.Collections.Generic.List[string]; Counts = New-Object System.Collections.Generic.List[string]; Total = 0; Failed = 0; Listed = -1; Fails = 0 } }
@@ -184,9 +297,9 @@ function Add-DotnetTestLines($R, [string[]]$Lines, [string]$Prefix, [switch]$Cou
 function Test-DotnetAborted([string[]]$Lines) { [bool]@($Lines | Where-Object { $_ -match 'Test Run Aborted|test run was aborted|test host process crashed' }).Count }
 
 # dotnet test's own exit code: a run that said no FAIL but exited with an error (a test host that ended after its summary, an abort in words the lines above do
-# not know, a logger that could not write) is a FAIL that says so. $NothingToRun: the step passed because no test of the repository matches its filter
-function Add-DotnetExit($R, [int]$Code, [string]$Prefix, [bool]$NothingToRun) {
-    if ($Code -ne 0 -and -not $R.Fails -and -not $NothingToRun) { Add-UnitSay $R $false ($Prefix + "dotnet test exited $Code, though it said no test failed") }
+# not know, a logger that could not write) is a FAIL that says so. It exits 0 when no test matches the filter, so that needs no exception
+function Add-DotnetExit($R, [int]$Code, [string]$Prefix) {
+    if ($Code -ne 0 -and -not $R.Fails) { Add-UnitSay $R $false ($Prefix + "dotnet test exited $Code, though it said no test failed") }
 }
 
 # One Pester file in its own Windows PowerShell; the exit code is the number of failures. The file's path reaches the script block as an argument, through the
@@ -195,7 +308,7 @@ function Invoke-PesterFile([string]$File, [string]$Label) {
     $savedArgs = $env:SGC_PESTER_FILE, $env:SGC_PESTER_LABEL
     $env:SGC_PESTER_FILE = $File; $env:SGC_PESTER_LABEL = $Label
     $command = '& { param($File, $Label) Import-Module Pester -MaximumVersion 4.99 -ErrorAction Stop; $r = Invoke-Pester -Script $File -PassThru; ''{0}: {1} passed, {2} failed'' -f $Label, $r.PassedCount, $r.FailedCount; exit $r.FailedCount } $env:SGC_PESTER_FILE $env:SGC_PESTER_LABEL'
-    try { & (Get-WindowsPowerShell) -NoProfile -ExecutionPolicy Bypass -Command $command 2>&1 | ForEach-Object { [string]$_ } }
+    try { Invoke-Program (Get-WindowsPowerShell) @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', $command) }
     finally { $env:SGC_PESTER_FILE, $env:SGC_PESTER_LABEL = $savedArgs }
 }
 
@@ -221,7 +334,7 @@ function Invoke-CheckUnit([string]$Name, [string]$Dir, [string]$Repo, [string]$D
         }
         { $_ -in 'pushgate', 'attest', 'chappaai' } {
             $file = @{ pushgate = 'Test-PushGate.ps1'; attest = 'Test-AuditAttestation.ps1'; chappaai = 'Test-Chappaai.ps1' }[$kind]
-            $out = @(& (Get-WindowsPowerShell) -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Repo "tests\$file") 2>&1 | ForEach-Object { [string]$_ })
+            $out = @(Invoke-Program (Get-WindowsPowerShell) @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $Repo "tests\$file")))
             $code = $LASTEXITCODE
             $last = ($out | Where-Object { $_ -match '\d+ passed, \d+ failed' } | Select-Object -Last 1)
             if (-not $last) { $last = 'printed no count of passed and failed tests: ' + ((@($out | Where-Object { [string]$_ -match '\S' }) | Select-Object -Last 3) -join ' | ') }
@@ -246,33 +359,35 @@ function Invoke-CheckUnit([string]$Name, [string]$Dir, [string]$Repo, [string]$D
             # the window tests whose answer depends on the screen (marked [Trait("Screen", "Size")]) once more on the small screen GitHub's runner has (1024 x 768),
             # emulated: the parent set SGC_EMULATE_SMALL_SCREEN for this unit only. -EmulateAll leaves the Screen=Size mark out of the filter
             $emulated = if ($EmulateAll) { if ($Quick) { @('--filter', 'Tier!=Slow') } else { @() } } else { @('--filter', $(if ($Quick) { 'Tier!=Slow&Screen=Size' } else { 'Screen=Size' })) }
-            $out = @(& $Dotnet test $Sln -c Release --no-build --nologo -m:1 @emulated 2>&1 | ForEach-Object { [string]$_ })
+            $out = @(Invoke-Program $Dotnet (@('test', $Sln, '-c', 'Release', '--no-build', '--nologo', '-m:1') + @($emulated | Where-Object { $_ })))
             $code = $LASTEXITCODE
             $found = Add-DotnetTestLines $R $out 'on the runner''s small screen, emulated: '
-            # a repository whose tests make up no screen (MALP's, so far) has no test marked Screen=Size: dotnet then says so for each test project, which is a pass
+            # a repository whose tests make up no screen (MALP's, so far) has no test marked Screen=Size: dotnet then says so for each test project and exits 0, which
+            # is a pass. A project that says nothing at all did not run, though another one had no such test
             $noneMarked = @($out | Where-Object { $_ -match '^\s*No test matches the given testcase filter' })
-            $nothing = (-not $found -and $noneMarked.Count -and -not $EmulateAll)
+            $nothing = ($code -eq 0 -and -not $found -and $noneMarked.Count -and $noneMarked.Count -ge @(Get-TestProjects $Repo $Sln).Count -and -not $EmulateAll)
             if ($nothing) { Add-UnitSay $R $true 'on the runner''s small screen, emulated: no test in this repository is marked [Trait("Screen", "Size")], so there is nothing to run again' }
             elseif (-not $found) { Add-UnitSay $R $false 'on the runner''s small screen, emulated: no test results found (no test is marked [Trait("Screen", "Size")], or the run was aborted?)' }
             if (Test-DotnetAborted $out) { Add-UnitSay $R $false 'a test run on the small screen was aborted' }
-            Add-DotnetExit $R $code 'on the runner''s small screen, emulated: ' $nothing
+            Add-DotnetExit $R $code 'on the runner''s small screen, emulated: '
         }
         'debug' {
             # the build-output checks are not blind: on a Debug build, which keeps real paths, the /_/ and user-folder checks must find them. The Release build is mapped
             # to /_/, so these tests skip there and on GitHub; this is the one place they run (each repository's *.BuildOutputTests DebugBuildStillNamesItsFolder).
             # The parent made the Debug build before the units started, so no two programs build at once
-            $out = @(& $Dotnet test $Sln -c Debug --no-build --nologo -m:1 --filter 'FullyQualifiedName~DebugBuildStillNamesItsFolder' 2>&1 | ForEach-Object { [string]$_ })
+            $out = @(Invoke-Program $Dotnet @('test', $Sln, '-c', 'Debug', '--no-build', '--nologo', '-m:1', '--filter', 'FullyQualifiedName~DebugBuildStillNamesItsFolder'))
             $code = $LASTEXITCODE
             $summary = @($out | Where-Object { $_ -match '^\s*(Passed|Failed)!\s' })
             $ran = @($summary | Where-Object { $_ -match 'Passed:\s+[1-9]' })
             $ok = ($summary.Count -gt 0) -and -not @($summary | Where-Object { $_ -notmatch 'Passed!' -or $_ -notmatch 'Failed:\s+0,' }).Count
             foreach ($l in $summary) { $mt = [regex]::Match($l, 'Total:\s+(\d+)'); if ($mt.Success) { $R.Total += [int]$mt.Groups[1].Value }; $mf = [regex]::Match($l, 'Failed:\s+(\d+)'); if ($mf.Success) { $R.Failed += [int]$mf.Groups[1].Value } }
-            $nothing = (-not $summary.Count -and @($out | Where-Object { $_ -match '^\s*No test matches the given testcase filter' }).Count -and -not @($out | Where-Object { $_ -match ' error [A-Z]+\d+' }).Count)
+            $noneNamed = @($out | Where-Object { $_ -match '^\s*No test matches the given testcase filter' })
+            $nothing = ($code -eq 0 -and -not $summary.Count -and $noneNamed.Count -and $noneNamed.Count -ge @(Get-TestProjects $Repo $Sln).Count -and -not @($out | Where-Object { $_ -match ' error [A-Z]+\d+' }).Count)
             if ($nothing) { Add-UnitSay $R $true 'the Debug build still names its folder: no such test in this repository' }
             else { Add-UnitSay $R ($ok -and $ran.Count -gt 0) ('the Debug build still names its folder, so the build-output checks can see one: ' + $(if ($summary.Count) { ($summary | ForEach-Object { $_.Trim() -replace '\s+', ' ' -replace ', Duration: .*$', '' }) -join ' ; ' } else { (@($out | Where-Object { $_ -match ' error [A-Z]+\d+' } | Select-Object -First 1) + @('no test results') | Select-Object -First 1).Trim() })) }
             foreach ($l in @($out | Where-Object { $_ -match '^\s*Failed\s+[^!\s].*\[[^\]]*\]\s*$' } | Select-Object -First 10)) { $R.Lines.Add('      ' + $l.Trim()) }
             if (Test-DotnetAborted $out) { Add-UnitSay $R $false 'the Debug build''s test run was aborted' }
-            Add-DotnetExit $R $code 'the Debug build still names its folder: ' $nothing
+            Add-DotnetExit $R $code 'the Debug build still names its folder: '
         }
         { $_ -in 'test', 'part', 'fast', 'class' } {
             $p = & $tests $arg1
@@ -290,29 +405,32 @@ function Invoke-CheckUnit([string]$Name, [string]$Dir, [string]$Repo, [string]$D
             }
             # a part's and a fast run's results: for the parts guard, and for fast.ps1's count of the tests it left to the full check
             if ($kind -in 'part', 'fast') { $trx = @('--logger', 'trx;LogFileName=results.trx', '--results-directory', $Dir) }
-            $out = @(& $Dotnet test $p.Path -c Release --no-build --nologo -m:1 @filter @trx 2>&1 | ForEach-Object { [string]$_ })
+            $out = @(Invoke-Program $Dotnet (@('test', $p.Path, '-c', 'Release', '--no-build', '--nologo', '-m:1') + $filter + $trx))
             $code = $LASTEXITCODE
             $noMatch = @($out | Where-Object { $_ -match '^\s*No test matches the given testcase filter' }).Count -gt 0
             $found = Add-DotnetTestLines $R $out $prefix -Count:($kind -in 'test', 'part')
-            $nothing = (-not $found -and $noMatch -and ($kind -eq 'fast' -or ($kind -eq 'test' -and $Quick)))
+            $nothing = ($code -eq 0 -and -not $found -and $noMatch -and ($kind -eq 'fast' -or ($kind -eq 'test' -and $Quick)))
             if ($nothing -and $kind -eq 'fast') { Add-UnitSay $R $true "$arg1`: every test is marked Tier=Window or Tier=Slow, so the full check runs them all" }
             elseif ($nothing) { Add-UnitSay $R $true "$arg1`: every test is marked Tier=Slow, so the quick run has none of them" }
             elseif (-not $found -and $noMatch -and $kind -eq 'class') { Add-UnitSay $R $false "$arg1`: no test in a class named $arg2" }
             elseif (-not $found) { Add-UnitSay $R $false ($prefix + 'no test results found (the run was aborted?)') }
             elseif ($R.Total -eq 0) { Add-UnitSay $R $false ($prefix + 'no test ran') }
             if (Test-DotnetAborted $out) { Add-UnitSay $R $false ($prefix + 'a test run was aborted') }
-            Add-DotnetExit $R $code $prefix $nothing
+            Add-DotnetExit $R $code $prefix
         }
         'listing' {
             $p = & $tests $arg1
             if (-not $p) { Add-UnitSay $R $false "$arg1`: no such test project in the solution"; break }
-            $out = @(& $Dotnet test $p.Path -c Release --no-build --nologo --list-tests 2>&1 | ForEach-Object { [string]$_ })
+            $out = @(Invoke-Program $Dotnet @('test', $p.Path, '-c', 'Release', '--no-build', '--nologo', '--list-tests'))
+            $code = $LASTEXITCODE
             [IO.File]::WriteAllLines((Join-Path $Dir 'listing.txt'), [string[]]$out)
             $R.Listed = @(Get-ListedMethods (Join-Path $Dir 'listing.txt')).Count
-            if ($LASTEXITCODE -ne 0 -or $R.Listed -le 0) { Add-UnitSay $R $false ("the test names of $arg1 could not be listed: " + ((@($out | Where-Object { $_ -match ' error ' } | Select-Object -First 1) + @("dotnet test --list-tests exited $LASTEXITCODE") | Select-Object -First 1).Trim())) }
+            if ($code -ne 0 -or $R.Listed -le 0) { Add-UnitSay $R $false ("the test names of $arg1 could not be listed: " + ((@($out | Where-Object { $_ -match ' error ' } | Select-Object -First 1) + @("dotnet test --list-tests exited $code") | Select-Object -First 1).Trim())) }
         }
         default { Add-UnitSay $R $false "no such step: $Name" }
     }
+    # a program that could not be started: why, under the step's FAIL line
+    if ($R.Fails) { foreach ($l in @($out | Where-Object { ([string]$_).Contains($script:NotStarted) } | Select-Object -First 3)) { $R.Lines.Add('      ' + ([string]$l).Trim()) } }
     [IO.File]::WriteAllLines((Join-Path $Dir 'output.log'), [string[]]@($out), (New-Object System.Text.UTF8Encoding($false)))
     $text = @($R.Lines) + @($R.Counts | ForEach-Object { "COUNT $_" }) + @("TESTS $($R.Total) $($R.Failed)")
     if ($R.Listed -ge 0) { $text += "LISTED $($R.Listed)" }

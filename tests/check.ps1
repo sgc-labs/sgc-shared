@@ -113,7 +113,10 @@ function Push-Main {
 # take the keyboard, and the steps after the build run side by side, each on a desktop of its own (-Inner). -Visible runs it in view, one step at a time.
 if (-not $Visible) {
     $powershell = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'
-    & $powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Run-Hidden.ps1') $powershell -NoProfile -ExecutionPolicy Bypass -File $PSCommandPath -Visible -Inner @($PSBoundParameters.Keys | Where-Object { $PSBoundParameters[$_] -and $_ -notin 'Push', 'Inner', 'Step', 'StepDir' } | ForEach-Object { "-$_" })
+    # a check that could not be started at all is a FAIL, not the exit code of whatever ran before it
+    $global:LASTEXITCODE = 1
+    try { & $powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Run-Hidden.ps1') $powershell -NoProfile -ExecutionPolicy Bypass -File $PSCommandPath -Visible -Inner @($PSBoundParameters.Keys | Where-Object { $PSBoundParameters[$_] -and $_ -notin 'Push', 'Inner', 'Step', 'StepDir' } | ForEach-Object { "-$_" }) }
+    catch { Write-Host "FAIL  the check could not be started: $($_.Exception.Message)"; $global:LASTEXITCODE = 1 }
     $fail = $LASTEXITCODE
     if ($Push) { Set-Location -LiteralPath $repo; if ($fail) { Say $false 'not pushed: something above failed' } else { Push-Main } }   # in view: git may ask to sign in
     exit $fail
@@ -159,7 +162,7 @@ $windowsPs = Get-WindowsPowerShell
 $syncScript = Join-Path $repo 'tools\Sync-Shared.ps1'
 if (-not (Test-Path -LiteralPath $syncScript)) { Add-Slot (Skip 'the shared files: no tools\Sync-Shared.ps1 in this repository (the library, whose files are the masters)') }
 else {
-    $so = @(& $windowsPs -NoProfile -ExecutionPolicy Bypass -File $syncScript 2>&1 | ForEach-Object { [string]$_ })
+    $so = @(Invoke-Program $windowsPs @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $syncScript))
     $synced = ($LASTEXITCODE -eq 0)
     Add-Slot (Say $synced ("the shared files are the library's copies (tools\Sync-Shared.ps1)" + $(if (-not $synced) { ': ' + (($so | Where-Object { $_.Trim() } | Select-Object -Last 3) -join ' | ') })))
 }
@@ -183,20 +186,20 @@ $notCommitted = @(foreach ($m in [regex]::Matches((Get-Content -LiteralPath $sln
 })
 Add-Slot (Say ($notCommitted.Count -eq 0) ('every project the solution builds is committed whole' + $(if ($notCommitted.Count) { ': not committed: ' + (($notCommitted | Select-Object -First 5) -join ', ') })))
 $times.Add("checks before the build $(Format-Seconds $clock.Elapsed.TotalSeconds)"); $clock.Restart()
-$build = @(& $dotnet build $sln[0].FullName -c Release -warnaserror --nologo -v:minimal 2>&1 | ForEach-Object { [string]$_ })
+$build = @(Invoke-Program $dotnet @('build', $sln[0].FullName, '-c', 'Release', '-warnaserror', '--nologo', '-v:minimal'))
 $built = ($LASTEXITCODE -eq 0)
 [IO.File]::WriteAllLines((Join-Path $logDir 'release-build.log'), [string[]]$build)
 # a failed build is one FAIL: the tests are not run on an old build, as the Build runs none either
-Add-Slot (Say $built ('Release build with warnings as errors, as GitHub''s Build: ' + $(if ($built) { 'made' } else { (@($build | Where-Object { $_ -match ' (error|warning) [A-Z]+\d+' } | Select-Object -First 1) + @('it failed') | Select-Object -First 1).Trim() + '; the tests were not run' })))
+Add-Slot (Say $built ('Release build with warnings as errors, as GitHub''s Build: ' + $(if ($built) { 'made' } else { (@($build | Where-Object { $_ -match " (error|warning) [A-Z]+\d+|$NotStarted" } | Select-Object -First 1) + @('it failed') | Select-Object -First 1).Trim() + '; the tests were not run' })))
 if (-not $built) { Add-Slot ('      full output: ' + (Join-Path $logDir 'release-build.log')) }
 $times.Add("Release build $(Format-Seconds $clock.Elapsed.TotalSeconds)"); $clock.Restart()
 # 1c, first half: the Debug build the DebugBuildStillNamesItsFolder tests run on, made now so that no build runs while tests do (-Quick leaves it out)
 $debugBuilt = $false; $debugError = ''; $debugUnit = $null
 if ($built -and -not $Quick) {
-    $buildDebug = @(& $dotnet build $sln[0].FullName -c Debug --nologo -v:minimal 2>&1 | ForEach-Object { [string]$_ })
+    $buildDebug = @(Invoke-Program $dotnet @('build', $sln[0].FullName, '-c', 'Debug', '--nologo', '-v:minimal'))
     $debugBuilt = ($LASTEXITCODE -eq 0)
     [IO.File]::WriteAllLines((Join-Path $logDir 'debug-build.log'), [string[]]$buildDebug)
-    if (-not $debugBuilt) { $debugError = (@($buildDebug | Where-Object { $_ -match ' error [A-Z]+\d+' } | Select-Object -First 1) + @('the Debug build failed') | Select-Object -First 1).Trim() }
+    if (-not $debugBuilt) { $debugError = (@($buildDebug | Where-Object { $_ -match " error [A-Z]+\d+|$NotStarted" } | Select-Object -First 1) + @('the Debug build failed') | Select-Object -First 1).Trim() }
     $times.Add("Debug build $(Format-Seconds $clock.Elapsed.TotalSeconds)"); $clock.Restart()
 }
 
@@ -321,13 +324,6 @@ if ($FullLog) {
 }
 
 # 3. smoke runs
-# A program that crashed can still look running: Windows' error reporting holds it open for a while. Windows' Application log says whether
-# this program crashed since it was started (Application Error 1000 names its path; .NET Runtime 1026 names its file).
-function Test-CrashedSince([string]$Path, [datetime]$Since) {
-    $leaf = 'Application: ' + (Split-Path -Leaf $Path)
-    @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = @('Application Error', '.NET Runtime'); StartTime = $Since } -ErrorAction SilentlyContinue |
-        Where-Object { ($_.Id -eq 1000 -and $_.Message.Contains($Path)) -or ($_.Id -eq 1026 -and $_.Message.Contains($leaf)) }).Count -gt 0
-}
 if (-not $NoSmoke) {
     foreach ($app in 'PuddleJumper.App') {
         if (-not (Test-Path -LiteralPath (Join-Path $repo "src\$app"))) { continue }   # another repository's app
@@ -338,23 +334,7 @@ if (-not $NoSmoke) {
         $savedRoot = $env:DOTNET_ROOT
         $env:DOTNET_ROOT = Split-Path -Parent $dotnet
         try {
-            $started = Get-Date
-            $already = @(Get-OtherCopiesRunning $app)   # a copy up in this sign-in session makes ours exit by itself (PuddleJumper#197): the failure then says so
-            $p = Start-Process -FilePath $exe -PassThru
-            Start-Sleep -Seconds 6
-            $up = -not $p.HasExited
-            $net = $false   # .NET itself started in it, so it is the app that is up and not that box
-            if ($up) { try { $p.Refresh(); $net = @($p.Modules | Where-Object { $_.ModuleName -eq 'coreclr.dll' }).Count -gt 0 } catch { } }
-            $crashed = Test-CrashedSince $exe $started
-            if ($crashed) { $net = $false }
-            Say ($up -and $net) "smoke $app`: still running after 6 s$(if (-not $up) { ' (exit code 0x{0:X})' -f $p.ExitCode } elseif ($crashed) { ', but it crashed (Windows'' Application log)' } elseif (-not $net) { ', but .NET did not start in it' })$(if (-not $up) { Get-OtherCopiesNote $app $already })"
-            if ($up -and $net -and $app -eq 'PuddleJumper.App') {
-                $second = Start-Process -FilePath $exe -PassThru
-                $null = $second.WaitForExit(5000)
-                Say $second.HasExited "smoke $app`: a second copy exits by itself"
-                if (-not $second.HasExited) { try { $second.Kill() } catch { } }
-            }
-            if ($up) { try { $p.Kill() } catch { } }
+            Test-AppStaysUp $app $exe
         }
         finally { $env:DOTNET_ROOT = $savedRoot }
     }
@@ -371,15 +351,15 @@ if ($Publish) {
         if ($dir -and -not (Test-Path -LiteralPath (Join-Path $repo ($dir + '\' + $p[1])))) { , @($dir, $p[1]) }
     })
     foreach ($b in $prebuilt) {
-        $bo = @(& (Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe') -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo ($b[0] + '\build.ps1')) 2>&1 | ForEach-Object { [string]$_ })
+        $bo = @(Invoke-Program $windowsPs @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $repo ($b[0] + '\build.ps1'))))
         $made = ($LASTEXITCODE -eq 0) -and (Test-Path -LiteralPath (Join-Path $repo ($b[0] + '\' + $b[1])))
         Say $made ("built $($b[0])\$($b[1]) (it was missing)" + $(if (-not $made) { ': ' + (($bo | Select-Object -Last 3) -join ' | ') }))
     }
     $tmp = Join-Path $repo '.publish-check'
     if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Recurse -Force }
-    $pub = @(& $dotnet publish (Join-Path $repo 'src\PuddleJumper.App') -c Release -p:ReleasePublish=true -p:UseArtifactsOutput=true "-p:ArtifactsPath=$tmp\artifacts" -o "$tmp\out" --nologo --disable-build-servers -v:minimal 2>&1 | ForEach-Object { [string]$_ })
+    $pub = @(Invoke-Program $dotnet @('publish', (Join-Path $repo 'src\PuddleJumper.App'), '-c', 'Release', '-p:ReleasePublish=true', '-p:UseArtifactsOutput=true', "-p:ArtifactsPath=$tmp\artifacts", '-o', "$tmp\out", '--nologo', '--disable-build-servers', '-v:minimal'))
     $built = ($LASTEXITCODE -eq 0)
-    Say $built ('publish: ' + $(if ($built) { 'made' } else { ($pub | Where-Object { $_ -match ' error ' } | Select-Object -First 1) }))
+    Say $built ('publish: ' + $(if ($built) { 'made' } else { ($pub | Where-Object { $_ -match " error |$NotStarted" } | Select-Object -First 1) }))
     if ($built) {
         $out = Join-Path $tmp 'out'
         $want = 'PuddleJumper.App.exe', 'PuddleJumper.Elevated.exe', 'PuddleJumper.Elevated.Helper.exe', 'LICENSE', 'THIRD-PARTY-NOTICES.md', 'snowflake\sgc-snowflake.exe', 'snowflake\THIRD-PARTY-NOTICES.txt', 'snowflake\LICENSE-snowflake.txt'
@@ -388,31 +368,9 @@ if ($Publish) {
         $size = [math]::Round(((Get-ChildItem -LiteralPath $out -Recurse -File | Measure-Object Length -Sum).Sum) / 1MB)
         Say $true "publish size: $size MB on disk"
         $exe = Join-Path $out 'PuddleJumper.App.exe'
-        if (Test-Path -LiteralPath $exe) {
-            $started = Get-Date
-            $already = @(Get-OtherCopiesRunning 'PuddleJumper.App')
-            $p = Start-Process -FilePath $exe -ArgumentList '--tray' -PassThru
-            Start-Sleep -Seconds 6
-            $up = -not $p.HasExited
-            $crashed = Test-CrashedSince $exe $started   # the log tells a crash held open (Windows Error Reporting) from a running app
-            # the app runs on the .NET the layout carries beside it, not on one installed on this PC: its runtime is loaded from that folder
-            $runtime = ''
-            if ($up) { try { $runtime = @($p.Modules | Where-Object { $_.ModuleName -eq 'coreclr.dll' } | ForEach-Object { $_.FileName })[0] } catch { } }
-            $own = [bool]$runtime -and ([System.IO.Path]::GetDirectoryName($runtime) -eq [System.IO.Path]::GetFullPath($out).TrimEnd('\', '/'))
-            Say ($up -and -not $crashed -and $own) "smoke published PuddleJumper.App --tray: still running after 6 s$(if (-not $up) { ' (exit code 0x{0:X})' -f $p.ExitCode } elseif ($crashed) { ', but it crashed (Windows'' Application log)' } elseif (-not $own) { ', but not on the .NET beside it (coreclr.dll: ' + $(if ($runtime) { $runtime } else { 'not loaded' }) + ')' } else { ', on the .NET beside it' })$(if (-not $up) { Get-OtherCopiesNote 'PuddleJumper.App' $already })"
-            if ($up) { try { $p.Kill() } catch { } }
-        }
+        if (Test-Path -LiteralPath $exe) { Test-PublishedAppStaysUp $exe $out }
         foreach ($helper in @('PuddleJumper.Elevated.Helper.exe', 'PuddleJumper.Elevated.exe' | ForEach-Object { Join-Path $out $_ } | Where-Object { Test-Path -LiteralPath $_ })) {
-            # no .NET where the environment says: the helper must still run its own code, alone and through the launcher, and refuse outside an install (2; the launcher's own failure is 3)
-            $saved = $env:DOTNET_ROOT
-            $env:DOTNET_ROOT = Join-Path $tmp 'no-dotnet-here'
-            try {
-                $h = Start-Process -FilePath $helper -ArgumentList '--pipe', 'check', '--op', 'snowflake-setup' -PassThru -WindowStyle Hidden
-                $done = $h.WaitForExit(30000)
-                if (-not $done) { try { $h.Kill() } catch { } }
-                Say ($done -and $h.ExitCode -eq 2) "published $(Split-Path -Leaf $helper) with a made-up DOTNET_ROOT: $(if ($done) { 'exit code ' + $h.ExitCode + ' (2 is right: the helper refused)' } else { 'did not end' })"
-            }
-            finally { $env:DOTNET_ROOT = $saved }
+            Test-PublishedHelperRefuses $helper (Join-Path $tmp 'no-dotnet-here')
         }
     }
     if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }
@@ -422,13 +380,13 @@ if ($Publish) {
 if ($Pack) {
     $tmp = Join-Path $repo '.pack-check'
     if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Recurse -Force }
-    $pub = @(& $dotnet publish (Join-Path $repo 'src\PuddleJumper.App') -c Release -p:ReleasePublish=true -p:UseArtifactsOutput=true "-p:ArtifactsPath=$tmp\artifacts" -o "$tmp\publish" --nologo --disable-build-servers -v:minimal 2>&1 | ForEach-Object { [string]$_ })
+    $pub = @(Invoke-Program $dotnet @('publish', (Join-Path $repo 'src\PuddleJumper.App'), '-c', 'Release', '-p:ReleasePublish=true', '-p:UseArtifactsOutput=true', "-p:ArtifactsPath=$tmp\artifacts", '-o', "$tmp\publish", '--nologo', '--disable-build-servers', '-v:minimal'))
     $built = ($LASTEXITCODE -eq 0)
-    Say $built ('publish for the installer: ' + $(if ($built) { 'made' } else { ($pub | Where-Object { $_ -match ' error ' } | Select-Object -First 1) }))
+    Say $built ('publish for the installer: ' + $(if ($built) { 'made' } else { ($pub | Where-Object { $_ -match " error |$NotStarted" } | Select-Object -First 1) }))
     if ($built) {
-        $run = @(& $dotnet run -c Release --project (Join-Path $repo 'tools\PjPack') -- pack --publish "$tmp\publish" --out "$tmp\releases" --work "$tmp\work" 2>&1 | ForEach-Object { [string]$_ })
+        $run = @(Invoke-Program $dotnet @('run', '-c', 'Release', '--project', (Join-Path $repo 'tools\PjPack'), '--', 'pack', '--publish', "$tmp\publish", '--out', "$tmp\releases", '--work', "$tmp\work"))
         $packed = ($LASTEXITCODE -eq 0)
-        Say $packed ('pack and read back: ' + $(if ($packed) { ($run | Where-Object { $_ -match 'The release is as the design needs' } | Select-Object -First 1) } else { (($run | Where-Object { $_ -match '^(Problem|Not packed)| error ' } | Select-Object -First 3) -join ' | ') }))
+        Say $packed ('pack and read back: ' + $(if ($packed) { ($run | Where-Object { $_ -match 'The release is as the design needs' } | Select-Object -First 1) } else { (($run | Where-Object { $_ -match "^(Problem|Not packed)| error |$NotStarted" } | Select-Object -First 3) -join ' | ') }))
         $out = @(Get-ChildItem -LiteralPath (Join-Path $tmp 'releases') -File -ErrorAction SilentlyContinue)
         if ($packed) {
             $setup = $out | Where-Object { $_.Name -like 'PuddleJumperSetup-*.exe' } | Select-Object -First 1   # the version is in the name

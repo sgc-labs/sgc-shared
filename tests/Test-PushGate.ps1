@@ -447,7 +447,7 @@ try {
         $passed = "Write-Output '  Passed!  - Failed:     0, Passed:     1, Skipped:     0, Total:     1, Duration: 5 ms - T.dll (net11.0)'"
         $cases = @(
             @{ Name = 'exit1'; Body = "$passed`r`nexit 1`r`n"; Fails = 1; Says = 'dotnet test exited 1, though it said no test failed'; What = 'a run that said it passed and exited 1 is a FAIL that says so' },
-            @{ Name = 'aborted'; Body = "Write-Output 'The active test run was aborted. Reason: Test host process crashed'`r`nexit 0`r`n"; Fails = 2; Says = 'a test run was aborted'; What = 'a run aborted in dotnet''s newer words is a FAIL, though it exited 0' },
+            @{ Name = 'aborted'; Body = "Write-Output 'The active test run was aborted. Reason: Unable to communicate with test host process.'`r`nexit 0`r`n"; Fails = 2; Says = 'a test run was aborted'; What = 'a run aborted in dotnet''s newer words is a FAIL, though it exited 0' },
             @{ Name = 'clean'; Body = "$passed`r`nexit 0`r`n"; Fails = 0; Says = ''; What = 'a run that passed and exited 0 passes' })
         foreach ($c in $cases) {
             $fake = Join-Path $d "dotnet-$($c.Name).ps1"
@@ -457,6 +457,130 @@ try {
             $said = @(Get-Content -LiteralPath (Join-Path $unit 'result.txt') | Where-Object { $_ -match '^FAIL  ' })
             Assert ($n -eq $c.Fails -and $said.Count -eq $c.Fails -and (-not $c.Says -or @($said | Where-Object { $_.Contains($c.Says) }).Count -eq 1)) "$($c.What) ($($said -join ' | '))"
         }
+        # the two steps that run the whole solution: 'no test matches' from one project says nothing about another, and passes only when every project said it and
+        # dotnet exited 0
+        New-Item -ItemType Directory -Force -Path (Join-Path $d 'U') | Out-Null
+        Copy-Item -LiteralPath (Join-Path $d 'T\T.csproj') -Destination (Join-Path $d 'U\U.csproj')
+        $two = Join-Path $d 'Two.sln'
+        [IO.File]::WriteAllText($two, [IO.File]::ReadAllText($sln) + "Project(`"{9A19103F-16F7-4668-BE54-9A1E7A4F7556}`") = `"U`", `"U\U.csproj`", `"{22222222-2222-2222-2222-222222222222}`"`r`nEndProject`r`n")
+        $noMatch = "Write-Output 'No test matches the given testcase filter ``x`` in T.dll'"
+        $cases = @(
+            @{ Name = 'none1'; Body = "$noMatch`r`nexit 1`r`n"; Fails = 1; What = 'one project with no such test and exit code 1 is a FAIL' },
+            @{ Name = 'none2'; Body = "$noMatch`r`n$noMatch`r`nexit 1`r`n"; Fails = 1; What = 'no such test in either project, but exit code 1, is a FAIL' },
+            @{ Name = 'silent'; Body = "$noMatch`r`nexit 0`r`n"; Fails = 1; What = 'a project that said nothing is a FAIL, though the other had no such test and the exit code is 0' },
+            @{ Name = 'neither'; Body = "$noMatch`r`n$noMatch`r`nexit 0`r`n"; Fails = 0; What = 'no such test in either project, and exit code 0, passes' })
+        foreach ($c in $cases) {
+            $fake = Join-Path $d "dotnet-$($c.Name).ps1"
+            [IO.File]::WriteAllText($fake, $c.Body)
+            foreach ($step in 'small', 'debug') {
+                $unit = Join-Path $d "unit-$step-$($c.Name)"
+                $n = Invoke-CheckUnit $step $unit $d $fake $two $false $false
+                $said = @(Get-Content -LiteralPath (Join-Path $unit 'result.txt') | Where-Object { $_ -match '^(PASS|FAIL)  ' })
+                Assert ($n -eq $c.Fails -and @($said | Where-Object { $_ -match '^FAIL' }).Count -eq $c.Fails -and $said.Count -ge 1) "the step $step`: $($c.What) ($($said -join ' | '))"
+            }
+        }
+        $n = Invoke-CheckUnit 'fast:T' (Join-Path $d 'unit-fast') $d (Join-Path $d 'dotnet-none1.ps1') $sln $false $false
+        Assert ($n -eq 1) 'a plain run that says no test matches and exits 1 is a FAIL'
+    }
+
+    # sgc-shared#200: a program a step starts and Windows will not start (it is not there, or Defender took it) is one FAIL line that names it and says why. The
+    # exit code of whatever ran before it, a 0 here, is never read as its own
+    Write-Host 'A program that cannot be started is a FAIL (sgc-shared#200)'
+    & {
+        . (Join-Path $PSScriptRoot 'Sgc-CheckSteps.ps1')
+        $d = Join-Path $tmp 'not-started'
+        New-Item -ItemType Directory -Force -Path (Join-Path $d 'T') | Out-Null
+        $gone = Join-Path $d 'Gone.exe'
+        $cmd = Join-Path ([Environment]::SystemDirectory) 'cmd.exe'
+        function Say([bool]$ok, [string]$text) { ('{0}  {1}' -f $(if ($ok) { 'PASS' } else { 'FAIL' }), $text) }
+        $one = { param($said, [string]$start) $said.Count -eq 1 -and ([string]$said[0]).StartsWith("FAIL  $start") -and $said[0] -match 'Gone\.exe could not be started: \S' }
+        $said = @(Test-AppStaysUp 'PuddleJumper.App' $gone)
+        Assert (& $one $said 'smoke PuddleJumper.App: ') "the smoke run ($($said -join ' | '))"
+        $said = @(Test-SecondCopyExits 'PuddleJumper.App' $gone)
+        Assert (& $one $said 'smoke PuddleJumper.App: a second copy: ') "the second copy ($($said -join ' | '))"
+        $said = @(Test-PublishedAppStaysUp $gone $d)
+        Assert (& $one $said 'smoke published PuddleJumper.App --tray: ') "the published app ($($said -join ' | '))"
+        $savedRoot = $env:DOTNET_ROOT
+        $env:DOTNET_ROOT = 'as it was'
+        try { $said = @(Test-PublishedHelperRefuses $gone (Join-Path $d 'no-dotnet-here')); $after = $env:DOTNET_ROOT } finally { $env:DOTNET_ROOT = $savedRoot }
+        Assert ((& $one $said 'published Gone.exe with a made-up DOTNET_ROOT: ') -and $after -eq 'as it was') "the published helper, and DOTNET_ROOT is put back ($($said -join ' | '))"
+        # the other ways: a file that is there and is no program, and one this account may not run (what Defender takes is refused in the same call, with its own words)
+        $junk = Join-Path $d 'Junk.exe'
+        [IO.File]::WriteAllText($junk, 'not a program')
+        $barred = Join-Path $d 'Barred.exe'
+        Copy-Item -LiteralPath $cmd -Destination $barred
+        $me = [Security.Principal.WindowsIdentity]::GetCurrent().User
+        $acl = Get-Acl -LiteralPath $barred
+        $deny = New-Object Security.AccessControl.FileSystemAccessRule($me, 'ExecuteFile', 'Deny')
+        $acl.AddAccessRule($deny)
+        [IO.File]::SetAccessControl($barred, $acl)
+        foreach ($f in $junk, $barred) {
+            $leaf = Split-Path -Leaf $f
+            $said = @(Test-PublishedHelperRefuses $f (Join-Path $d 'no-dotnet-here'))
+            Assert ($said.Count -eq 1 -and $said[0] -match "^FAIL  published $([regex]::Escape($leaf)) with a made-up DOTNET_ROOT: $([regex]::Escape($leaf)) could not be started: \S") "a program that is there and will not start: $leaf ($($said -join ' | '))"
+            & $cmd /c exit 0
+            $out = @(Invoke-Program $f @('build'))
+            Assert ($LASTEXITCODE -eq 127 -and $out.Count -eq 1 -and $out[0] -match "^$([regex]::Escape($leaf)) could not be started: \S" -and $out[0] -notmatch 'char:') "and as a build's program it ends with 127 (exit code $LASTEXITCODE`: $($out -join ' | '))"
+        }
+        # a helper that does start is still judged by its exit code (these stand-ins take the arguments the step gives and exit)
+        foreach ($code in 2, 3) {
+            $bat = Join-Path $d "helper$code.cmd"
+            [IO.File]::WriteAllText($bat, "@exit $code`r`n")
+            $said = @(Test-PublishedHelperRefuses $bat (Join-Path $d 'no-dotnet-here'))
+            Assert ($said.Count -eq 1 -and $said[0] -eq "$(if ($code -eq 2) { 'PASS' } else { 'FAIL' })  published helper$code.cmd with a made-up DOTNET_ROOT: exit code $code (2 is right: the helper refused)") "a helper that exits $code is judged by that ($($said -join ' | '))"
+        }
+        & $cmd /c exit 0
+        $out = @(Invoke-Program $gone @('build'))
+        Assert ($LASTEXITCODE -eq 127 -and $out.Count -eq 1 -and $out[0] -match '^Gone\.exe could not be started: \S') "a build, publish or pack whose program cannot start ends with 127 and says why, though the program before it ended with 0 (exit code $LASTEXITCODE`: $($out -join ' | '))"
+        $out = @(Invoke-Program $cmd @('/c', 'echo one two& exit 5'))
+        Assert ($LASTEXITCODE -eq 5 -and ($out -join '|') -eq 'one two') "a program that starts gives its own output and exit code (exit code $LASTEXITCODE`: $($out -join ' | '))"
+        # every step that runs dotnet says so too
+        [IO.File]::WriteAllText((Join-Path $d 'T\T.csproj'), "<Project Sdk=`"Microsoft.NET.Sdk`"><ItemGroup><PackageReference Include=`"Microsoft.NET.Test.Sdk`" Version=`"1.0.0`" /></ItemGroup></Project>`r`n")
+        $sln = Join-Path $d 'S.sln'
+        [IO.File]::WriteAllText($sln, "Project(`"{9A19103F-16F7-4668-BE54-9A1E7A4F7556}`") = `"T`", `"T\T.csproj`", `"{11111111-1111-1111-1111-111111111111}`"`r`nEndProject`r`n")
+        foreach ($step in 'test:T', 'fast:T', 'class:T:X', 'listing:T', 'small', 'debug') {
+            $unit = Join-Path $d ('unit-' + ($step -replace ':', '-'))
+            & $cmd /c exit 0
+            $n = Invoke-CheckUnit $step $unit $d $gone $sln $false $false
+            $lines = @(Get-Content -LiteralPath (Join-Path $unit 'result.txt'))
+            Assert ($n -ge 1 -and @($lines | Where-Object { $_ -match '^FAIL  ' }).Count -eq $n -and -not @($lines | Where-Object { $_ -match '^PASS  ' }).Count -and @($lines | Where-Object { $_ -match '^\s+Gone\.exe could not be started: \S' }).Count -eq 1) "the step $step ($(@($lines | Select-Object -First 2) -join ' | '))"
+        }
+        # no step starts a program any other way: Start-Process, and the call operator on dotnet or Windows PowerShell, stand only in the two functions above, in
+        # Push-Main (after the check) and in the one line that starts the whole check on its own desktop, which has a catch of its own
+        foreach ($f in 'check.ps1', 'fast.ps1', 'Sgc-CheckSteps.ps1') {
+            $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot $f), [ref]$null, [ref]$null)
+            $loose = @($ast.FindAll({ param($a) $a -is [System.Management.Automation.Language.CommandAst] }, $true) | Where-Object {
+                $first = $_.CommandElements[0].Extent.Text
+                ($first -eq 'Start-Process') -or ($_.InvocationOperator -eq 'Ampersand' -and $first -match '^\$(dotnet|windowsPs|powershell|exe|helper)$|Get-WindowsPowerShell|powershell\.exe')
+            } | Where-Object {
+                $in = $_.Parent
+                while ($in -and $in -isnot [System.Management.Automation.Language.FunctionDefinitionAst]) { $in = $in.Parent }
+                -not ($in -and $in.Name -in 'Invoke-Program', 'Start-Program', 'Push-Main') -and $_.Extent.Text -notmatch 'Run-Hidden\.ps1'
+            } | ForEach-Object { "line $($_.Extent.StartLineNumber)" })
+            Assert (-not $loose.Count) "$f starts its programs through Invoke-Program and Start-Program$(if ($loose.Count) { ': not at ' + ($loose -join ', ') })"
+        }
+    }
+
+    # sgc-shared#192: tests\fast.ps1 stands aside for a full check of this worktree, and only for one that is running
+    Write-Host 'A full check of this worktree that is running (sgc-shared#192)'
+    & {
+        . (Join-Path $PSScriptRoot 'Sgc-CheckSteps.ps1')
+        $file = Join-Path $tmp 'holder.txt'
+        $now = (Get-Date).ToString('s')
+        $cases = @(
+            @{ Text = "C:\some\repo`npid $PID`nsince $now`n"; Is = $true; What = 'this worktree and a PowerShell that was running then' },
+            @{ Text = "C:\some\repo`npid $PID`nsince 2020-01-01T00:00:00`n"; Is = $false; What = 'a PowerShell started long after the file was written has only its number' },
+            @{ Text = "C:\some\repo`npid 4`nsince $now`n"; Is = $false; What = 'another program''s process number' },
+            @{ Text = "C:\some\repo`npid 99999999999999999999`nsince $now`n"; Is = $false; What = 'a number that is no process number' },
+            @{ Text = "C:\other`npid $PID`nsince $now`n"; Is = $false; What = 'another worktree' },
+            @{ Text = "C:\some\repo\`npid $PID`n"; Is = $true; What = 'no time in the file: taken as running' },
+            @{ Text = ''; Is = $false; What = 'an empty file' })
+        foreach ($c in $cases) {
+            [IO.File]::WriteAllText($file, $c.Text)
+            $is = Test-CheckRunsHere $file 'C:\some\repo'
+            Assert ($is -eq $c.Is) "$($c.What): $(if ($c.Is) { 'it is running' } else { 'it is not' })"
+        }
+        Assert (-not (Test-CheckRunsHere (Join-Path $tmp 'no-holder.txt') 'C:\some\repo') -and -not (Test-CheckRunsHere '' 'C:\some\repo')) 'no holder file: none is running'
     }
 
     # sgc-shared#190: the test projects the check runs. A project file names one in either quote and any case; one that names a test framework but cannot be
@@ -520,6 +644,9 @@ try {
         Assert (-not $c.Ok -and $c.Text -match '1 in no part: T\.A\.Two$') "a test that ran in no part is a FAIL (it said: $($c.Text))"
         $c = Test-PartCoverage 'T' $one $listing @((& $trx 'lost1' @('T.A.One', 'T.A.Two')), (Join-Path $g 'missing.trx'))
         Assert ($c -and -not $c.Ok -and $c.Text -eq 'T in 2 parts: part 2 left no results.trx') "a part that left no results is a FAIL (it said: $($c.Text))"
+        [IO.File]::WriteAllText((Join-Path $g 'cut2.trx'), '<?xml version="1.0"?><TestRun><TestDefinitions><UnitTest name="T.B.Three">')
+        $c = Test-PartCoverage 'T' $one $listing @((& $trx 'cut1' @('T.A.One', 'T.A.Two')), (Join-Path $g 'cut2.trx'))
+        Assert (-not $c.Ok -and $c.Text -match 'part 2 ran nothing' -and $c.Text -match '1 in no part: T\.B\.Three$') "a part whose results file was cut short is a FAIL (it said: $($c.Text))"
         $c = Test-PartCoverage 'T' $one (Join-Path $g 'no-listing.txt') @((& $trx 'list1' @('T.A.One')), (& $trx 'list2' @('T.B.Three')))
         Assert (-not $c.Ok -and $c.Text -match 'the listing of its tests is empty') "an empty listing is a FAIL (it said: $($c.Text))"
         $named = Join-Path $g 'named.txt'

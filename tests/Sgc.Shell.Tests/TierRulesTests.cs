@@ -23,14 +23,23 @@ public sealed class TierRulesTests
         new() { ["Shown.cs"] = TestClass(mark: TierRules.WindowMark) },
         [], 1);
 
-    [Fact]
-    public void TheMarkBesideOtherAttributesCounts() => Expect(
-        new() { ["Shown.cs"] = TestClass(mark: "[Trait(\"Tier\", \"Window\"), Collection(\"Screens\")]") },
+    [Theory]
+    [InlineData("[Trait(\"Tier\", \"Window\"), Collection(\"Screens\")]")]
+    [InlineData("[Collection(\"Screens\"), Trait(\"Tier\", \"Window\")]")]
+    public void TheMarkBesideOtherAttributesCounts(string mark) => Expect(
+        new() { ["Shown.cs"] = TestClass(mark) },
         [], 1);
 
     [Fact]
-    public void AMarkInACommentDoesNotCount() => Expect(
-        new() { ["Shown.cs"] = TestClass(mark: "// " + TierRules.WindowMark) },
+    public void ATestAttributeAfterAnotherOneCounts() => Expect(
+        new() { ["Shown.cs"] = TestClass(mark: null).Replace("[Fact]", "[Trait(\"Tier\", \"Slow\"), Fact]", StringComparison.Ordinal) },
+        ["Shown.cs"], 1);
+
+    [Theory]
+    [InlineData("// ")]
+    [InlineData("[Collection(\"Screens\")] // ")]
+    public void AMarkInACommentDoesNotCount(string before) => Expect(
+        new() { ["Shown.cs"] = TestClass(mark: before + TierRules.WindowMark) },
         ["Shown.cs"], 1);
 
     [Fact]

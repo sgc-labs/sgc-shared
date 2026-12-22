@@ -22,8 +22,9 @@ public static partial class TierRules
     [GeneratedRegex(@"\bSta\.Run(OnNewThread)?\(|\bHiddenDesktop\.RunThread\(|\bShowOutOfSight\(|\bShowingOutOfSight\(|\.Show\(\)|\bShowDialog\(|\[HiddenDesktopFact\b", RegexOptions.CultureInvariant)]
     private static partial Regex OpensWindows();
 
-    // a file that holds tests: xUnit's attributes and the family's own (HiddenDesktopFact, RealScreenFact, EmulatedScreenFact and the like)
-    [GeneratedRegex(@"\[\w*(Fact|Theory)\b", RegexOptions.CultureInvariant)]
+    // a file that holds tests: xUnit's attributes and the family's own (HiddenDesktopFact, RealScreenFact, EmulatedScreenFact and the like), in an attribute list
+    // that starts a line, alone or beside other attributes
+    [GeneratedRegex(@"^\s*\[[^\]\r\n]*\b\w*(Fact|Theory)\b", RegexOptions.CultureInvariant | RegexOptions.Multiline)]
     private static partial Regex HoldsTests();
 
     // the mark in an attribute list that starts a line, alone or beside other attributes ([Trait("Tier", "Window"), Collection("x")]), so a mark in a comment

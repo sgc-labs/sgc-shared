@@ -31,16 +31,10 @@ foreach ($f in 'Get-CheckCommon', 'Invoke-CheckLanes') { if (-not (Get-Command $
 $startedAt = Get-Date
 $common = Get-CheckCommon $repo
 # a full check of this worktree holds the machine-wide lock and names this worktree in lock-holder.txt: building now would change what it is testing
-$holder = if ($common) { Join-Path $common 'sgc-check\lock-holder.txt' } else { $null }
-if ($holder -and (Test-Path -LiteralPath $holder)) {
-    $h = @(Get-Content -LiteralPath $holder -ErrorAction SilentlyContinue)
-    $holderPid = if (($h -join "`n") -match '(?m)^pid (\d+)') { [int]$Matches[1] } else { 0 }
-    # the process number must still be a PowerShell's: a number Windows has given to another program since does not hold the lock
-    $holderProcess = if ($holderPid) { Get-Process -Id $holderPid -ErrorAction SilentlyContinue }
-    if ($h.Count -and ([string]$h[0]).Trim().TrimEnd('\') -eq $repo.TrimEnd('\') -and $holderProcess -and $holderProcess.ProcessName -in 'powershell', 'pwsh') {
-        Write-Host 'FAIL  a full check is running in this worktree (tests\check.ps1): run this when it has ended'
-        exit 1
-    }
+$holder = if ($common) { Join-Path $common 'sgc-check\lock-holder.txt' } else { '' }
+if (Test-CheckRunsHere $holder $repo) {
+    Write-Host 'FAIL  a full check is running in this worktree (tests\check.ps1): run this when it has ended'
+    exit 1
 }
 $dotnet = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Microsoft\dotnet\dotnet.exe'
 if (-not (Test-Path -LiteralPath $dotnet)) { throw "No user-level .NET SDK at $dotnet." }
@@ -66,7 +60,7 @@ function Get-StepResult($u) {
 function Format-Step($u) { Format-CheckUnitLines (Get-StepResult $u) $u $script:detailBudget }
 function Format-Build([bool]$ok, [string[]]$lines, [string]$what, [string]$log) {
     [IO.File]::WriteAllLines($log, $lines)
-    Say $ok ("$what with warnings as errors: " + $(if ($ok) { 'made' } else { (@($lines | Where-Object { $_ -match ' (error|warning) [A-Z]+\d+' } | Select-Object -First 1) + @('it failed') | Select-Object -First 1).Trim() + '; the tests were not run' }))
+    Say $ok ("$what with warnings as errors: " + $(if ($ok) { 'made' } else { (@($lines | Where-Object { $_ -match " (error|warning) [A-Z]+\d+|$NotStarted" } | Select-Object -First 1) + @('it failed') | Select-Object -First 1).Trim() + '; the tests were not run' }))
     if (-not $ok) { "      full output: $log" }
 }
 $methodsLeft = $null
@@ -84,7 +78,7 @@ if ($Test) {
         $p = $holders[0]
         # the whole solution, as the full check builds it: a test may start a program another project makes (a .NET Framework build, a helper), which a build of
         # the test project alone would leave as it was
-        $build = @(& $dotnet build $sln[0].FullName -c Release -warnaserror --nologo -v:minimal 2>&1 | ForEach-Object { [string]$_ })
+        $build = @(Invoke-Program $dotnet @('build', $sln[0].FullName, '-c', 'Release', '-warnaserror', '--nologo', '-v:minimal'))
         $built = ($LASTEXITCODE -eq 0)
         Format-Build $built $build 'Release build' (Join-Path $logDir 'release-build.log')
         if ($built) {
@@ -99,17 +93,18 @@ else {
     $syncScript = Join-Path $repo 'tools\Sync-Shared.ps1'
     if (-not (Test-Path -LiteralPath $syncScript)) { 'SKIP  the shared files: no tools\Sync-Shared.ps1 in this repository (the library, whose files are the masters)' }
     else {
-        $so = @(& (Get-WindowsPowerShell) -NoProfile -ExecutionPolicy Bypass -File $syncScript 2>&1 | ForEach-Object { [string]$_ })
+        $so = @(Invoke-Program (Get-WindowsPowerShell) @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $syncScript))
         $synced = ($LASTEXITCODE -eq 0)
         Say $synced ("the shared files are the library's copies (tools\Sync-Shared.ps1)" + $(if (-not $synced) { ': ' + (($so | Where-Object { $_.Trim() } | Select-Object -Last 3) -join ' | ') }))
     }
     $lanes = New-Object System.Collections.ArrayList
     if (Test-Path -LiteralPath (Join-Path $repo 'tools\Test-PersonalData.ps1')) { [void]$lanes.Add([System.Collections.ArrayList]@(New-Step 'pd')) }
     else { 'SKIP  the personal-data check: no tools\Test-PersonalData.ps1 in this repository' }
-    $build = @(& $dotnet build $sln[0].FullName -c Release -warnaserror --nologo -v:minimal 2>&1 | ForEach-Object { [string]$_ })
+    $build = @(Invoke-Program $dotnet @('build', $sln[0].FullName, '-c', 'Release', '-warnaserror', '--nologo', '-v:minimal'))
     $built = ($LASTEXITCODE -eq 0)
     Format-Build $built $build 'Release build' (Join-Path $logDir 'release-build.log')
     $pairs = @()
+    if (-not $projects.Count) { Say $false 'no test project was found in the solution' }
     foreach ($n in @(Get-UnpickedTestProjects $repo $sln[0].FullName)) { Say $false "$n names a test framework, but the check cannot tell it is a test project: give it Microsoft.NET.Test.Sdk, or say <IsTestProject>false</IsTestProject>" }
     if ($built) {
         # each project's plain tests, then the names of all its tests (to count what was left out), in a lane of its own
@@ -121,7 +116,8 @@ else {
     }
     foreach ($u in @($units | Where-Object { $_.Name -eq 'pd' })) { Format-Step $u }
     # the count of the test methods left to the full check: all a project's tests (its listing) less the ones its plain run ran (its results file). Given only
-    # when the build and every plain run and listing passed: a run that failed may have left a results file short, and a count from it would be wrong
+    # when every step passed: a run that failed may have left a results file short, and a count from it would be wrong; so would one from a results file that does
+    # not name the tests its run counted
     $left = 0; $counted = $built
     foreach ($pair in $pairs) {
         Format-Step $pair.Fast
@@ -130,9 +126,10 @@ else {
         $all = @(Get-ListedMethods (Join-Path $pair.Listing.Dir 'listing.txt'))
         $trx = Join-Path $pair.Fast.Dir 'results.trx'
         $ran = @(if (Test-Path -LiteralPath $trx) { Get-TrxMethods $trx })
+        if ((Get-StepResult $pair.Fast).Total -gt 0 -and -not $ran.Count) { $counted = $false; continue }
         $left += @($all | Where-Object { $ran -notcontains $_ }).Count
     }
-    if ($counted) { $methodsLeft = $left }
+    if ($counted -and -not $fail) { $methodsLeft = $left }
 }
 $total = Format-Seconds ((Get-Date) - $startedAt).TotalSeconds
 # the last line: never PASS or FAIL, so it is not counted as one of them
