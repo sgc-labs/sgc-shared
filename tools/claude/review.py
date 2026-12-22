@@ -12,10 +12,10 @@ files are refused even when tracked. The diff leaves the same key-like files out
 repository and in each submodule it changes, so a key committed on the branch is not sent; the
 list of changed files leaves them out too and gives only their number. A key-like file's content under
 another name is not sent either: moved or copied, in the change or in any one of its commits, or 16
-characters in a row of one of its values, or a whole shorter value of 8 or more after a name. That goes
-for the key-like files of the repository and of every submodule the change moves, and for those in the
-checkouts that git does not track. A value cut into shorter pieces or encoded another way is not
-recognised. Key or token text anywhere in a file the diff shows is not sent: the review stops, or the
+characters in a row of it with no space among them, a whole line of 20 or more, or a whole value of 8 or
+more after a name (class Marks says what does not count). That goes for the key-like files of the
+repository and of every submodule the change moves, and for those the checkouts hold but no commit does.
+A value cut into shorter pieces or encoded another way is not recognised. Key or token text anywhere in a file the diff shows is not sent: the review stops, or the
 tool does not show that file. git runs without the API key in its environment.
 
 The report is Markdown. Every finding must name a file and line and a concrete failure, and the
@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import argparse
 import fnmatch
+import hashlib
 import pathlib
 import re
 import subprocess
@@ -197,12 +198,32 @@ def refuse_moves(repo: pathlib.Path, old: str, new: str, prefix: str = "") -> No
 
 
 WINDOW = 16  # this many characters in a row of a value in a key-like file, found in the diff, count as its text
-SHORT_VALUE = 8  # a whole value after NAME= or NAME: this long, found whole in the diff, counts too
+SHORT_VALUE = 8  # a whole value after a name this long, found whole in the diff, counts too
+WHOLE_LINE = 20  # and so does a whole line this long, whatever it holds
 READ_CAP = 1 << 20  # larger files are not read for their text
-# a value's characters: printable ASCII but spaces, quotes and brackets, so a value is found however it is quoted
-TOKEN = re.compile("[^\\s\"'`<>,;()\\[\\]{}\\x00-\\x1f\\x7f-\\U0010ffff]+")
-ASSIGN = re.compile(r"^(?:export\s+|set\s+|\$env:)?[A-Za-z_][\w.\-]*\s*[=:](?![=:])\s*(\S.*)$", re.I)
-NOT_A_VALUE = re.compile(r"^(?:#|;|//|rem\s|-----(?:BEGIN|END)\b)", re.I)  # comments and PEM armour
+# a run of text a value can be cut to: no space, quote or angle bracket, so a value is found however it is quoted
+TOKEN = re.compile("[^\\s\"'`<>\\x00-\\x1f\\x7f\\ufffd]{%d,}" % WINDOW)
+SQUASH = re.compile("[\\s\"'`]+")
+# NAME=value, NAME: value and "name": "value", anywhere in a line, a commented-out one and each of a line's too; and the pairs of a .netrc
+# (400 characters of the value are enough to know it by: a longer one is found by its windows)
+ASSIGN = re.compile(r"""(?<![\w.\-])(?=["']?([A-Za-z_][\w.\-]*)["']?\s*[:=]\s*(\S.{0,400}))""")
+ELEMENT = re.compile(r"""<([\w:.\-]{1,100})(?:\s[^<>]{0,400}?\b(?:N|name|key)=["']([^"'<>]{1,100})["'])?[^<>]{0,400}>([^<>]+)<""")  # <name>value</name>, <S N="name">value</S>
+PAIR = re.compile(r"(?i)(?<![\w.\-])(login|password|passwd|pwd|account|token|secret)\s+(\S+)")
+URL_LOGIN = re.compile(r"://[^\s:/@]*:([^\s/@]+)@")
+ARMOUR = re.compile(r"-----(?:BEGIN|END)\b[A-Z0-9 \-]*-----|^\s*-----(?:BEGIN|END)\b[A-Z0-9 \-]*$")  # says what the file is, not what it holds
+SECRET_NAME = re.compile(r"(?i)pass|pwd|psk|secret|token|key|cred|auth|login|private|seed|session(?!_(?:driver|store|name|timeout|lifetime))|cookie|jwt|bearer|salt|signing|signature|hash|hook|conn(?![a-z])|connection(?!s)|(?<!de)(?<!as)sign(?:in)?(?![a-z])|dsn|phrase|licen[cs]e|serial|pin(?![a-z])|pin_?code|(?:^|[_.\-])(?:pw|pat|sig|otp|code)(?:$|[_.\-])")
+# a value that says nothing by itself unless its name says it is a secret: a word, a version, a host's name or a media type
+PLAIN_VALUE = re.compile(r"[A-Za-z]{1,15}|(?:text|application|image|audio|video|font|multipart)/[a-z][a-z0-9.+\-]{1,40}|v?\d{1,5}(?:\.\d{1,5}){1,3}|(?=.{1,60}$)(?:(?:[a-z][a-z\-]*\.)+[a-z]{2,10}|(?:(?=[^.])[a-z\-]*\d{0,3}[a-z\-]*\.)+(?:com|net|org|io|dev|app|cloud|edu|gov|local|lan|internal|example|test)(?:\.[a-z]{2})?)")
+CAPITALS = r"(?![A-Z0-9_]*\d_?[A-Z][A-Z_]*\d)[A-Z]+\d{0,3}(?:_(?:[A-Z]+\d{0,3}|\d{1,2}))+"  # a setting's or a variable's name: AWS_S3_BUCKET, not AB12CD34_EF56 or ABCD12_EFGH34
+# a site's own address with nothing after it, .NET's own type names and a NAME_IN_CAPITALS are not values of the file
+COMMON = re.compile(r"https?://[a-z0-9.\-]{1,60}(?::\d+)?/?|(?:System|Microsoft)(?:\.[A-Za-z]{1,40}){1,6}|" + CAPITALS)
+# a site's name in an address with no login in it; what follows it may be a secret
+SITE = re.compile(r"https?://[A-Za-z0-9.\-]+(?::\d+)?(?=[/?#,;)\]}]|$)")
+# the name a setting's value follows (in .npmrc after the registry's address), which code may well use
+NAME = re.compile(r"(?://[^\s=]*:)?([A-Za-z_][\w.\-]*)[=:](?!/)(?=[^=])")
+# a "name" that mixes capitals, small letters and digits, or is long with a digit and not a NAME_IN_CAPITALS, is as likely a value
+# with = or : in it
+MIXED = re.compile(rf"(?!{CAPITALS}$)(?:(?=.*[a-z])(?=.*[A-Z])(?=.*\d)|(?=.*\d).{{16}})")
 
 
 def blobs(repo: pathlib.Path, ids) -> dict:
@@ -227,7 +248,19 @@ def blobs(repo: pathlib.Path, ids) -> dict:
 
 
 def as_text(data: bytes) -> str:
-    return data.decode("utf-8", errors="replace").replace("\0", "")
+    # a byte-order mark is not part of the first line, and UTF-16 text of plain characters reads as itself
+    return data.decode("utf-8", errors="replace").replace("\0", "").removeprefix("\ufeff").removeprefix("\ufffd\ufffd")
+
+
+def readings(data: bytes) -> list:
+    """A key-like file's text as each encoding it may be in reads it: UTF-8, and UTF-16 where its first bytes say so,
+    or Windows-1252 where it is not UTF-8 (a password with a letter outside ASCII, saved by an older editor)."""
+    out = [as_text(data)]
+    if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        out.append(data.decode("utf-16", errors="replace"))
+    elif "\ufffd" in out[0]:
+        out.append(data.decode("cp1252", errors="replace"))
+    return out
 
 
 def log_flags() -> list:
@@ -263,13 +296,27 @@ def secret_ids(repo: pathlib.Path, old: str, new: str, span: str, prefix: str = 
     return ids
 
 
-def untracked_secrets(repo: pathlib.Path, prefix: str = "") -> list:
-    """The key-like files in the checkout that git does not track, ignored ones included (a .env beside the
-    code): (name, blob id, content). Their content may not be sent under a tracked name either. A file
-    larger than READ_CAP, or one that cannot be read, is left out."""
-    names = [p for p in git(repo, "ls-files", "-o", "-z").split("\0") if p and is_blocked(p)]
-    found = []
-    for name in names:
+def checkout_secrets(repo: pathlib.Path, prefix: str = "") -> list:
+    """The key-like files as the checkout and the index hold them now, committed or not: those git does not
+    track, ignored ones included (a .env beside the code), those only staged, and edits not yet committed:
+    (name, blob id, content). Their content may not be sent under a tracked name either. A file in the
+    checkout larger than READ_CAP, or one that cannot be read, is left out. Every submodule checked out
+    under it counts, moved by the change or not."""
+    found, staged = [], {}
+    for entry in git(repo, "ls-files", "-s", "-z").split("\0"):
+        meta, _, path = entry.partition("\t")
+        parts = meta.split()
+        if len(parts) == 3 and parts[0] == "160000":
+            if (repo / path / ".git").exists() and git_ok(repo / path, "rev-parse", "--git-dir"):
+                found += checkout_secrets(repo / path, f"{prefix}{path}/")
+        elif len(parts) == 3 and is_blocked(path):
+            staged.setdefault(parts[1], path)
+    for x, data in blobs(repo, staged).items():
+        found.append((prefix + staged[x], x, data))
+    kind = git(repo, "rev-parse", "--show-object-format").strip()
+    listed = {p: " (not in git)" for p in git(repo, "ls-files", "-o", "-z").split("\0") if p and is_blocked(p)}
+    listed.update({p: "" for p in staged.values()})
+    for name, note in listed.items():
         f = repo / name
         try:
             if not f.is_file() or f.stat().st_size > READ_CAP:
@@ -277,49 +324,99 @@ def untracked_secrets(repo: pathlib.Path, prefix: str = "") -> list:
             data = f.read_bytes()
         except OSError:
             continue
-        r = subprocess.run(["git", "-C", str(repo), "hash-object", "--no-filters", "--stdin"], input=data,
-                           capture_output=True, env=git_env())
-        if r.returncode != 0:
-            raise SystemExit(f"git could not hash {prefix}{name}. Nothing was sent.")
-        found.append((f"{prefix}{name} (not in git)", r.stdout.decode().strip(), data))
+        found.append((f"{prefix}{name}{note}", hashlib.new(kind, b"blob %d\0" % len(data) + data).hexdigest(), data))
     return found
 
 
-def values(text: str):
-    """The values in a key-like file's text: each line but comments and PEM armour, after NAME= or NAME: where
-    the line has one, so a setting's name, which code may well use, does not count. Yields (value, whole):
-    whole is true for a value after a name."""
-    for raw in text.splitlines():
-        line = raw.strip()
-        if not line or NOT_A_VALUE.match(line):
-            continue
-        m = ASSIGN.match(line)
-        yield (m.group(1), True) if m else (line, False)
+def says_nothing(key: str, value: str) -> bool:
+    """Whether a value (each part of it, where commas part it) is one anyone may write: COMMON, or PLAIN_VALUE
+    after a name. After a name that says it is a secret, only a site's address is."""
+    parts = [p.strip("\"'` ") for p in value.rstrip(",;").split(",")]
+    if key and SECRET_NAME.search(key):
+        return all(SITE.fullmatch(p.rstrip("/")) for p in parts)
+    return all(COMMON.fullmatch(p) or (key and PLAIN_VALUE.fullmatch(p)) for p in parts)
 
 
-def secret_marks(text: str) -> tuple:
-    """What of a key-like file's text the diff may not hold: every WINDOW characters in a row of each value,
-    and each whole value after a name at least SHORT_VALUE long."""
-    windows, whole = set(), set()
-    for value, named in values(text):
-        for tok in TOKEN.findall(value):
-            if len(tok) >= WINDOW:
-                windows.update(tok[i:i + WINDOW] for i in range(len(tok) - WINDOW + 1))
-            elif named and len(tok) >= SHORT_VALUE:
-                whole.add(tok)
-    return windows, whole
+def squash(text: str) -> str:
+    return SQUASH.sub("", text)
 
 
-def marks_in(text: str, windows: set, whole: set) -> set:
-    found = set()
-    for tok in TOKEN.findall(text):
-        for piece in re.split(r"[=:]", tok):
-            if piece in whole:
-                found.add(piece)
-        for i in range(len(tok) - WINDOW + 1):
-            if tok[i:i + WINDOW] in windows:
-                found.add(tok[i:i + WINDOW])
-    return found
+class Marks:
+    """What of the key-like files' text the diff may not hold, each mark with the file it is from: every
+    WINDOW characters in a row that no space, quote or angle bracket breaks; each whole line of WHOLE_LINE
+    characters or more, its spaces and quotes aside; and each whole value of SHORT_VALUE characters or more
+    after a name (or alone in its file). PEM armour, a setting's name and a web address's site do not count; nor,
+    unless after a name that says it is a secret, does a .NET type name, a NAME_IN_CAPITALS, a plain word, a
+    version or a host name."""
+
+    def __init__(self):
+        # lines and short by how each mark starts, so a long text is gone through once, not once for each
+        self.windows, self.lines, self.short = {}, {}, {}
+
+    def add(self, name: str, text: str) -> None:
+        lines = [ARMOUR.sub(" ", line).strip().strip("\x1a") for line in text.splitlines()]
+        lines = [line for line in lines if line]
+        for line in lines:
+            for tok in TOKEN.findall(line):
+                named = NAME.match(tok)
+                if named and MIXED.match(named.group(1)):
+                    named = None
+                value = tok[named.end():] if named else tok
+                if not says_nothing(named.group(1) if named else "", value):
+                    for piece in SITE.split(value):
+                        for i in range(len(piece) - WINDOW + 1):
+                            self.windows.setdefault(piece[i:i + WINDOW], name)
+            if any(ord(c) < 32 and c != "\t" for c in line):
+                continue  # a binary file's bytes: what looks like a name and a value there is chance
+            if len(lines) == 1 and not re.search(r"\s", line):
+                self.value(name, "", line)
+            for whole in {line, line.lstrip("#;/ \t")}:
+                named = NAME.match(whole)
+                if len(whole) >= WHOLE_LINE and not (named and says_nothing(named.group(1), whole[named.end():].strip())):
+                    self.keep(self.lines, squash(whole), name)
+            for m in ELEMENT.finditer(line):
+                self.value(name, m.group(2) or m.group(1), m.group(3))
+            for m in ASSIGN.finditer(line):
+                rest = m.group(2).strip().rstrip(",;")
+                self.value(name, m.group(1), rest)
+                self.value(name, m.group(1), re.split(r"""[\s,;&]|(?<=.)["']""", rest.strip("\"'"))[0])
+            for m in PAIR.finditer(line):
+                self.value(name, m.group(1), m.group(2))
+            for m in URL_LOGIN.finditer(line):
+                self.value(name, "password", m.group(1))
+
+    @staticmethod
+    def keep(kept: dict, mark: str, name: str) -> None:
+        kept.setdefault(mark[:SHORT_VALUE], {}).setdefault(mark, name)
+
+    def value(self, name: str, key: str, value: str) -> None:
+        value = value.strip().strip("\"'`")
+        if len(value) < SHORT_VALUE or says_nothing(key, value):
+            return
+        if len(value) >= WINDOW and re.search(r"\s", value):
+            self.keep(self.lines, squash(value), name)
+        else:
+            self.keep(self.short, value, name)
+
+    def found_in(self, text: str) -> dict:
+        """The marks in this text (whole lines and pieces with its spaces, quotes and line ends aside, so a value
+        wrapped over lines is found), each with the key-like file it is from."""
+        packed, found = squash(text), {}
+        for i in range(len(packed) - WINDOW + 1):
+            piece = packed[i:i + WINDOW]
+            if piece in self.windows:
+                found[piece] = self.windows[piece]
+        for kept, where, has in ((self.lines, packed, lambda t, m: m in t), (self.short, text, holds)):
+            if not kept:
+                continue
+            for start in {where[i:i + SHORT_VALUE] for i in range(len(where) - SHORT_VALUE + 1)} & kept.keys():
+                found.update({mark: name for mark, name in kept[start].items() if has(where, mark)})
+        return found
+
+
+def holds(text: str, value: str) -> bool:
+    """Whether the text holds this value by itself, not inside a longer word."""
+    return value in text and re.search(rf"(?<![A-Za-z0-9]){re.escape(value)}(?![A-Za-z0-9])", text) is not None
 
 
 def public_text(repo: pathlib.Path, tree: str) -> str:
@@ -334,12 +431,25 @@ def public_text(repo: pathlib.Path, tree: str) -> str:
     return "\n".join(as_text(b) for b in blobs(repo, ids).values())
 
 
-def file_of(diff: str, mark: str) -> str:
+def sides(diff: str) -> list:
+    """The diff as text, by file: (name, the lines of its old side, the lines of its new side), without the
+    column git puts before each line."""
+    out = []
     for part in re.split(r"(?m)^(?=diff --git )", diff):
-        if mark in part:
-            m = re.match(r"diff --git a/(.*?) b/", part)
-            return m.group(1) if m else "the diff"
-    return "the diff"
+        m = re.match(r"diff --git a/(.*?) b/", part)
+        old, new, hunk = [], [], False
+        for line in part.split("\n"):
+            hunk = hunk or line.startswith("@@")
+            if not hunk or line[:1] not in ("+", "-", " "):
+                old.append(line)
+                new.append(line)
+                continue
+            if line[0] != "+":
+                old.append(line[1:])
+            if line[0] != "-":
+                new.append(line[1:])
+        out.append((m.group(1) if m else "the diff", "\n".join(old), "\n".join(new)))
+    return out
 
 
 def refuse_content(found: list) -> None:
@@ -347,7 +457,7 @@ def refuse_content(found: list) -> None:
     found holds each part of the diff (the repository's, then each submodule's) as (repo, old, new, files,
     diff, prefix). One set of key-like files serves every part, so a key in the repository copied into a
     submodule counts as one in the submodule: those git tracks at the base, at the end and in any commit
-    between, and those in each checkout that git does not track. Refused: a file sent (either side) with a
+    between, and those in each checkout and its index, committed or not. Refused: a file sent (either side) with a
     key-like name, with a key-like file's very blob, or whose whole content holds key or token text even
     where the hunk shown does not; and diff text that holds a key-like file's values (a copy edited past
     git's pairing, part of one, or one quoted or wrapped another way)."""
@@ -358,16 +468,15 @@ def refuse_content(found: list) -> None:
     secret, texts, seen = {}, [], set()
     for repo, old, new, _, _, prefix in found:
         ids = secret_ids(repo, old, new, span_of(repo, old, new), prefix)
-        for x, data in blobs(repo, [x for x in ids if x not in secret]).items():
-            texts.append((ids[x], as_text(data)))
-        for x, name in ids.items():
-            secret.setdefault(x, name)
+        held = [(ids[x], x, data) for x, data in blobs(repo, [x for x in ids if x not in secret]).items()]
         key = str(repo.resolve())
         if key not in seen:
             seen.add(key)
-            for name, x, data in untracked_secrets(repo, prefix):
-                secret.setdefault(x, name)
-                texts.append((name, as_text(data)))
+            held += checkout_secrets(repo, prefix)
+        for name, x, data in held:
+            if x not in secret and data.strip():  # an empty file holds nothing: an ordinary empty one is not a copy
+                secret[x] = name
+                texts += [(name, text) for text in readings(data)]
     for repo, _, _, files, _, prefix in found:
         sent = {}
         for path, old_id, new_id in files:
@@ -380,25 +489,29 @@ def refuse_content(found: list) -> None:
         for x, data in blobs(repo, sent).items():
             if secret_in(as_text(data)):
                 raise SystemExit(f"{prefix}{sent[x]} holds text that looks like a private key or an access token. Nothing was sent.")
-    windows, whole, source = set(), set(), {}
+    marks = Marks()
     for name, text in texts:
-        w, s = secret_marks(text)
-        for mark in w | s:
-            source.setdefault(mark, name)
-        windows |= w
-        whole |= s
+        marks.add(name, text)
     public = None
-    for _, _, _, _, diff, prefix in found:
-        hits = marks_in(diff, windows, whole)
-        if not hits:
-            continue
-        if public is None:
-            # what the base already shows anyone is no secret: a licence line, a common word, a setting's
-            # default that ordinary files hold too
-            public = "\n".join(public_text(r, o) for r, o, _, _, _, _ in found)
-        for mark in sorted(hits):
-            if mark not in public:
-                raise SystemExit(f"{prefix}{file_of(diff, mark)} holds text of {source[mark]}, which looks like a secret file. Nothing was sent.")
+    for repo, _, _, files, diff, prefix in found:
+        # the diff's own text, and the whole of each file it shows: the tools read whole files, and git shows
+        # one it takes for binary by its name alone
+        whole = blobs(repo, [x for _, a, b in files for x in (a, b) if not ZERO.match(x)])
+        shown = sides(diff) + [(prefix + path, *(as_text(whole.get(x, b"")) for x in (a, b))) for path, a, b in files]
+        for path, *text in shown:
+            for side in text:
+                hits = marks.found_in(side)
+                if hits and public is None:
+                    # what the base already shows anyone is no secret: a licence line, a common word, a setting's
+                    # default that ordinary files hold too
+                    public = "\n".join(public_text(r, o) for r, o, _, _, _, _ in found)
+                    packed = "\n".join(squash(line) for line in public.splitlines())  # each line by itself: no mark is made up of two
+                for mark, name in sorted(hits.items()):
+                    start = mark[:SHORT_VALUE]
+                    known = (holds(public, mark) if mark in marks.short.get(start, ()) else
+                             mark in packed if mark in marks.lines.get(start, ()) else mark in public)
+                    if not known:
+                        raise SystemExit(f"{path} holds text of {name}, which looks like a secret file. Nothing was sent.")
 
 
 def span_of(repo: pathlib.Path, old: str, new: str) -> str:

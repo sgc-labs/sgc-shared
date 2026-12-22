@@ -12,6 +12,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import bulk  # noqa: E402
@@ -412,6 +413,124 @@ with tempfile.TemporaryDirectory() as tmp:
     run(kp, "rm", "-q", "vault.key")
     kp2 = commit(kp, "gone")
     check("a submodule once at a key-like path does not stop the review", refused(kp, kp0, kp2).startswith("SENT"), True)
+
+    # one line of a key-like file against one line of an ordinary one, through the whole diff
+    NOT_A_TOKEN = "7f3c1d2e-aaaa" + "-4bbb-8ccc-1234567890ab"  # made up, in two parts so that no scanner takes it for a real one
+    MARKS = [  # a line of a key-like file, a line of an ordinary one, whether the second may not be sent
+     ("//npm.corp.example/:_authToken=" + NOT_A_TOKEN, "token " + NOT_A_TOKEN, 1),
+     ("#DB_PASSWORD=tr0ub4dor-and-3-more-words", "$p = 'tr0ub4dor-and-3-more-words'", 1),
+     ("DB_PASSWORD=correct horse battery staple", "DB_PASSWORD=correct horse battery staple", 1),
+     ("DB_PASSWORD=correct horse battery staple", "say correct horse\nbattery staple", 1),
+     ("DB_PASSWORD=Pq9(xT4;vB7)mK2,zL8{wR5}", "x Pq9(xT4;vB7)mK2,zL8{wR5}", 1),
+     ('  "password": "hunter2hunter2",', "pw hunter2hunter2.", 1),
+     ("machine h.example login bob password Zq7pa55Zq7pa", "$pw='Zq7pa55Zq7pa'", 1),
+     ("PIN=Zq7-pa55", "Zq7-pa55", 1), ("PIN=Zq7-pa55", "the pin is Zq7-pa55.", 1), ("\ufeffPIN=Zq7-pa55", "Zq7-pa55", 1),
+     ("API_KEY=c2VjcmV0MTI=", "API_KEY=c2VjcmV0MTI=", 1), ("BASIC_AUTH=deploy:Zq7pa55", "BASIC_AUTH=deploy:Zq7pa55", 1),
+     ("U=https://deploy:Zq7-pa55" + "@" + "h.example/x", "use Zq7-pa55 there", 1),
+     ("Zq7-pa55", "Zq7-pa55", 1), ("PW=\u043f\u0430\u0440\u043e\u043b\u044c\u0434\u043b\u044f\u0432\u0445\u043e\u0434\u0430", "x \u043f\u0430\u0440\u043e\u043b\u044c\u0434\u043b\u044f\u0432\u0445\u043e\u0434\u0430", 1),
+     ("ADMIN_PASSWORD=lifecycle", "the lifecycle test", 1),
+     ("Server=db;User=sa;Password=Zq7-pa55;", "Zq7-pa55", 1),
+     ("HOOK=https://hooks.example/services/T0AAAA/B0BBBB/abcdefgh12345678", "https://hooks.example/services/T0AAAA/B0BBBB/abcdefgh12345678", 1),
+     ("SECRET0123456789abcdefXYZ", "SECRET0123456789\nabcdefXYZ", 1),
+     ("registry=https://registry.npmjs.org/", '"resolved": "https://registry.npmjs.org/a/-/a-1.0.0.tgz"', 0),
+     ("//registry.npmjs.org/:_authToken=${TOKEN}", '"resolved": "https://registry.npmjs.org/a/-/a-1.0.0.tgz"', 0),
+     ("<T>System.Management.Automation.PSCredential</T>", "[System.Management.Automation.PSCredential]", 0),
+     ("NODE_ENV=development", "in development", 0), ("NODE_ENV=development", "run: NODE_ENV=development npm t", 0),
+     ("TOR=0.4.9.18", "tor 0.4.9.18", 0), ("CLAUDE_CODE_MAX_OUTPUT_TOKENS=32000", "$env:CLAUDE_CODE_MAX_OUTPUT_TOKENS", 0),
+     ("# See https://go.dev/doc/toolchain for details.", "https://go.dev/doc/faq#virus", 0),
+     ("PIN=Zq7-pa55", "Zq7-pa55x", 0),
+     ("Authorization: Basic QWxhZGRpbjpvcGVuIHNlc2FtZQ==", "$b = 'QWxhZGRpbjpvcGVuIHNlc2FtZQ=='", 1),
+     ("- QWxhZGRpbjpvcGVuIHNlc2FtZQ==", "QWxhZGRpbjpvcGVuIHN", 1), ("Xk3mQ9vT2pL8wR5zB7nC4:1", "Xk3mQ9vT2pL8wR5zB", 1),
+     ("API_KEY=AB12CD34_EF56GH78JK90", "AB12CD34_EF56GH78JK90", 1), ("WIFI_PSK=correcthorsebatterystaple", "correcthorsebatterystaple", 1),
+     ("X=aB3-9xK2LmQ8.zQabcdefgh", "aB3-9xK2LmQ8.zQabcdefgh", 1), ("DB_PW=lifecycle", "the lifecycle test", 1),
+     ("-----BEGIN THING-----MIIEabcdefgh1234567890-----END THING-----", "MIIEabcdefgh1234567890", 1),
+     ("DB_PASSWORD=SUMMER_2026_PROD", "pw: SUMMER_2026_PROD", 1), ("DB_PASSWORD=BLUE_HORSE_STAPLE", "BLUE_HORSE_STAPLE", 1),
+     ('"password": "SUMMER_2026_PROD"', "SUMMER_2026_PROD", 1), ("LICENCE=1234.5678.9012.3456", "1234.5678.9012.3456", 1),
+     ("WIFI_PSK=correct-horse.battery-staple.xyz", "correct-horse.battery-staple.xyz", 1), ("PW=hunterhunter", "hunterhunter", 1),
+     ("SEED=abandonability,ableabout", "abandonability,ableabout", 1), ("PASSPHRASE=lifecycle", "the lifecycle test", 1),
+     ("API_SECRET = QUJDREVGR0hJSktMTU5PUA==", "QUJDREVGR0hJSktMTU5PUA", 1), ("API_SECRET = QUJDREVGR0hJSktMTU5PUA==", "xQUJDREVGR0hJSktMTU5PUA==y", 1),
+     ("token abcdefgh12345678ijkl:prod", "abcdefgh12345678ijkl", 1), ("PASSWORD=Zq7\u00a3pa55word", "Zq7\u00a3pa55word", 1),
+     ("AWS_S3_BUCKET_NAME=my-bucket", 'os.environ["AWS_S3_BUCKET_NAME"]', 0), ("AUTH0_CLIENT_SECRET=x", "# set AUTH0_CLIENT_SECRET first", 0),
+     ("# set AWS_S3_BUCKET_NAME first", "AWS_S3_BUCKET_NAME", 0), ("SMTP_HOST=smtp.office365.com", "smtp.office365.com", 0),
+     ("<script type='text/plain'>", "send text/plain back", 0), ("TOKEN=text/plain", "text/plain", 1), ("ENDPOINT=s3.amazonaws.com", "see s3.amazonaws.com", 0), ("DESIGN_MODE=development", "in development", 0),
+     ("SESSION_DRIVER=database", "the database", 0), ("USERPIN=hunterhunter", "hunterhunter", 1), ("userPin: hunterhunter", "hunterhunter", 1),
+     ("RECOVERY=ABCD12_EFGH34_IJKL56", "ABCD12_EFGH34_IJKL56", 1), ("- ABCDE123_FGHIJ456", "ABCDE123_FGHIJ456", 1),
+     ("WIFI=correct.horse22.battery", "correct.horse22.battery", 1), ("DB_CONN=swordfishes", "swordfishes", 1), ("APP_SIGN=swordfishes", "swordfishes", 1),
+     ("- AB12CD34_EF56GH78JK90", "AB12CD34_EF56GH78JK90", 1), ("NOTE=-----BEGIN Zq7pa55wordlong99", "Zq7pa55wordlong99", 1),
+     ("-----BEGIN X-Y THING-----", "-----BEGIN X-Y THING-----", 0),
+     ("<Password>Zq7-pa55</Password>", "Zq7-pa55", 1), ('<S N="Password">Zq7-pa55</S>', "Zq7-pa55", 1),
+    ]
+    marked = new_repo(tmp / "marked", {"readme.md": "plain\n"})
+    mk0 = run(marked, "rev-parse", "HEAD")
+    for key, text, want in MARKS:
+        # alone in its file only where that is the case; the ordinary line starts at the diff's first column
+        write(marked, {".env": key + ("" if key == "Zq7-pa55" else "\nOTHER=1") + "\n", "a.md": text + "\n"})
+        run(marked, "reset", "-q", "--soft", mk0)
+        run(marked, "add", "-A")
+        run(marked, "commit", "-q", "-m", "case")
+        check(f"{ascii(key)} against {ascii(text)}", refused(marked, mk0, run(marked, "rev-parse", "HEAD")).split(" ")[0], "REFUSED" if want else "SENT")
+
+    # what the base shows only in pieces, over a space or a line end, is not shown
+    cut = new_repo(tmp / "cut", {"readme.md": "abcdefgh 12345678 9\nabcdefgh\n123456789\n"})
+    c0 = run(cut, "rev-parse", "HEAD")
+    write(cut, {".env": "- abcdefgh123456789\n", "a.md": "abcdefgh123456789\n"})
+    check("pieces in the base do not make a value public", refused(cut, c0, commit(cut, "a value")).startswith("REFUSED a.md holds text of .env"), True)
+
+    # a key-like file's copy that no commit holds: only staged, or typed into a tracked one; and what it holds in a
+    # submodule the change does not move
+    live = new_repo(tmp / "live", {".env": "TOKEN=put-yours-here\n", "readme.md": "plain\n"})
+    run(live, "submodule", "add", "-q", str(lib), "lib")
+    l0 = commit(live, "lib")
+    write(live, {"a.md": "it is real-value-typed-in-1234 now\n"})
+    l1 = commit(live, "a value")
+    check("control: no key-like file holds it yet", refused(live, l0, l1).startswith("SENT"), True)
+    write(live, {".env": "TOKEN=real-value-typed-in-1234\n"})
+    check("an uncommitted edit of a tracked key-like file counts", refused(live, l0, l1), "REFUSED a.md holds text of .env, which looks like a secret file. Nothing was sent.")
+    write(live, {".env": "TOKEN=put-yours-here\n", "staged.env": "TOKEN=real-value-typed-in-1234\n"})
+    run(live, "add", "staged.env")
+    (live / "staged.env").unlink()
+    check("a key-like file only staged counts", refused(live, l0, l1).startswith("REFUSED a.md holds text of staged.env"), True)
+    run(live, "rm", "-q", "--cached", "staged.env")
+    write(live / "lib", {"own.env": "TOKEN=real-value-typed-in-1234\n"})
+    check("one in a submodule the change does not move counts", refused(live, l0, l1).startswith("REFUSED a.md holds text of lib/own.env (not in git)"), True)
+    (live / "lib/own.env").unlink()
+    # what git shows as binary, by its name alone, is still read by the tools
+    write(live, {".env": "TOKEN=real-value-typed-in-1234\n", "a.md": "it is\n", "blob.txt": "\0x real-value-typed-in-1234\n"})
+    run(live, "reset", "-q", "--soft", l0)
+    run(live, "add", "a.md", "blob.txt")
+    run(live, "commit", "-q", "-m", "binary")
+    out = refused(live, l0, run(live, "rev-parse", "HEAD"))
+    check("a value in a file the diff does not show is refused", out.startswith("REFUSED blob.txt holds text of .env"), True)
+
+    # an empty key-like file holds nothing, so an ordinary empty one is not its copy
+    empty = new_repo(tmp / "empty", {".gitignore": ".env\n"})
+    write(empty, {".env": ""})
+    n0 = run(empty, "rev-parse", "HEAD")
+    write(empty, {"pkg/__init__.py": ""})
+    check("an empty key-like file does not stop an empty ordinary one", refused(empty, n0, commit(empty, "empty")).startswith("SENT"), True)
+
+    # one long line costs little: the names in it do not each keep the rest of it, and an open < is not looked past
+    start = time.monotonic()
+    review.Marks().add("k", "<" + "a1" * 200000)
+    check("a long run after < is gone through once", time.monotonic() - start < 20, True)
+    big = review.Marks()
+    big.add("k", "{" + ",".join(f'"name{i}": "value-number-{i}"' for i in range(20000)) + "}")
+    check("a long one-line file is not kept over and over", sum(len(m) for kept in (big.lines, big.short) for d in kept.values() for m in d) < 30_000_000, True)
+    for data in ("PASSWORD=Zq7\u00a3pa55word\n".encode("cp1252"), "PASSWORD=Zq7\u00a3pa55word\n".encode("utf-16"), b"PASSWORD=Zq7\xc2\xa3pa55word\x1a"):
+        coded = review.Marks()
+        for reading in review.readings(data):
+            coded.add("k", reading)
+        check(f"a value is known whatever its file's encoding ({data[:6]!r})", "Zq7\u00a3pa55word" in coded.found_in("it is Zq7\u00a3pa55word"), True)
+    late = review.Marks()
+    late.add("k", "PASSWORD=Zq7-pa55 caf\ufffd")
+    check("a byte that is not UTF-8 does not hide the line's value", "Zq7-pa55" in late.found_in("it is Zq7-pa55 here"), True)
+
+    # the limit as documented: 16 characters in a row, not 15
+    check("the limit is 16 in a row", (one_change({"a.md": hexs[60:76] + "\n"}).split(" ")[0], one_change({"a.md": hexs[60:75] + "\n"}).split(" ")[0]), ("REFUSED", "SENT"))
+    # in a submodule the file is named once
+    write(app / "lib", {"config.txt": "copied: SECRET-app-0 a password long enough\n"})
+    commit(app / "lib", "edited copy")
+    check("a submodule's file is named by its own path", refused(app, a0, commit(app, "bump 2")), "REFUSED lib/config.txt holds text of app.env, which looks like a secret file. Nothing was sent.")
     # key text in an ordinary file whose hunk shows none of the key's markers
     keyfile = "".join(KEY_TEXT[:1]) + "".join(f"QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFB{i:02d}\n" for i in range(20)) + "-----END " + "OPENSSH PRIVATE KEY-----\n"
     hunk = new_repo(tmp / "hunk", {"deploy-notes.txt": keyfile, "readme.md": "plain\n"})
