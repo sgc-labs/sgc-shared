@@ -163,7 +163,8 @@ internal static class Host
     }
 
     /// <summary>Holds a batch oplock on a file until disposed, answering no one who opens it meanwhile, as any account may with a file of its own.</summary>
-    public static IDisposable HoldOplock(string path) => new OplockHolder(path);
+    /// <param name="readHandle">A read and handle oplock through a handle that may only look at the file: opens get by it, a delete or a rename does not.</param>
+    public static IDisposable HoldOplock(string path, bool readHandle = false) => new OplockHolder(path, readHandle);
 
     /// <summary>Asks from a thread of its own that stays until the end: Windows takes a pending request away with the thread that made it.</summary>
     private sealed class OplockHolder : IDisposable
@@ -172,25 +173,30 @@ internal static class Host
         private readonly Thread _thread;
         private int _error;
 
-        public OplockHolder(string path)
+        public OplockHolder(string path, bool readHandle)
         {
-            _thread = new Thread(() => Hold(path)) { IsBackground = true };
+            _thread = new Thread(() => Hold(path, readHandle)) { IsBackground = true };
             _thread.Start();
             _held.Wait();
             if (_error != 0) { throw new Win32Exception(_error); }
         }
 
-        private void Hold(string path)
+        private void Hold(string path, bool readHandle)
         {
-            const uint ReadWrite = 0xC0000000, Overlapped = 0x40000000, RequestBatchOplock = 0x00090008;
+            const uint ReadWrite = 0xC0000000, LookOnly = 0x00120080, Overlapped = 0x40000000, RequestBatchOplock = 0x00090008, RequestOplock = 0x00090240;
+            const int AnswerBytes = 32;
             const int IoPending = 997;
             IntPtr overlapped = Marshal.AllocHGlobal(Marshal.SizeOf<NativeOverlapped>());   // never freed: Windows writes to it when the oplock ends
             Marshal.StructureToPtr(new NativeOverlapped(), overlapped, false);
-            using SafeFileHandle handle = NativeMethods.CreateFileW(path, ReadWrite, 7, IntPtr.Zero, 3, Overlapped, IntPtr.Zero);
+            IntPtr answer = Marshal.AllocHGlobal(AnswerBytes);   // never freed, for the same reason
+            byte[] ask = [1, 0, 12, 0, 3, 0, 0, 0, 1, 0, 0, 0];   // REQUEST_OPLOCK_INPUT_BUFFER: version 1, 12 bytes, cache read and handle, a request
+            using SafeFileHandle handle = NativeMethods.CreateFileW(path, readHandle ? LookOnly : ReadWrite, 7, IntPtr.Zero, 3, Overlapped, IntPtr.Zero);
             int error = Marshal.GetLastWin32Error();
             if (!handle.IsInvalid)
             {
-                bool done = NativeMethods.DeviceIoControl(handle, RequestBatchOplock, [], 0, IntPtr.Zero, 0, out _, overlapped);
+                bool done = readHandle
+                    ? NativeMethods.DeviceIoControl(handle, RequestOplock, ask, (uint)ask.Length, answer, AnswerBytes, out _, overlapped)
+                    : NativeMethods.DeviceIoControl(handle, RequestBatchOplock, [], 0, IntPtr.Zero, 0, out _, overlapped);
                 error = Marshal.GetLastWin32Error();
                 if (!done && error == IoPending) { error = 0; }   // granted: the request stays open until the oplock ends
             }

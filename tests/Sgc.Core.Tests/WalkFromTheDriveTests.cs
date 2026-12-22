@@ -203,6 +203,45 @@ public sealed class WalkFromTheDriveTests
         if (!onTheWay) { SafeFs.OpenRoot(held, directory: false, SafeAccess.Read).Dispose(); }   // let go of: opens as before
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ADeleteOrARenameDoesNotWaitForAHolderEither(bool delete)
+    {
+        using TestFolder folder = new();
+        string held = folder.MakeFile("held");
+        using SafeNode parent = SafeFs.OpenRoot(folder.Path, directory: true);
+        void Change()
+        {
+            if (delete) { SafeFs.DeleteChild(parent, "held"); }
+            else { SafeFs.RenameChild(parent, "held", "moved", replace: false); }
+        }
+
+        using (Host.HoldOplock(held, readHandle: true))
+        {
+            _ = await Assert.ThrowsAnyAsync<IOException>(() => Task.Run(Change).WaitAsync(TimeSpan.FromSeconds(15)));
+            Assert.True(File.Exists(held));
+        }
+        Change();   // let go of: as before
+        Assert.False(File.Exists(held));
+
+        string another = folder.MakeFile("held");
+        IDisposable holder = Host.HoldOplock(another, readHandle: true);
+        try
+        {
+            if (!delete) { File.Delete(folder.Combine("moved")); }
+            Task change = Task.Run(Change);
+            await Task.Delay(200);
+            holder.Dispose();
+            await change.WaitAsync(TimeSpan.FromSeconds(15));   // the holder let go in a moment
+        }
+        finally
+        {
+            holder.Dispose();
+        }
+        Assert.False(File.Exists(another));
+    }
+
     [Fact]
     public async Task AHolderThatLetsGoInAMomentIsWaitedFor()
     {

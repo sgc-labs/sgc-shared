@@ -17,6 +17,19 @@ public sealed class HelperLockTests
 
     private static HelperLock? Take(TestFolder folder) => HelperLock.TryTake(folder.Path, _ => null, elevated: false);
 
+    [Fact]
+    public async Task ALockSomeoneLooksAtForAMomentIsStillTaken()
+    {
+        using TestFolder folder = new();
+        Take(folder)!.Dispose();
+        FileStream looker = new(folder.Combine(SupportLogStore.FolderName, HelperLock.FileName), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        Task<HelperLock?> take = Task.Run(() => Take(folder));
+        await Task.Delay(200);
+        await looker.DisposeAsync();
+        using HelperLock? taken = await take;
+        Assert.NotNull(taken);
+    }
+
     private static void Remove(TestFolder folder) => HelperLock.RemoveFiles(folder.Path, _ => null);
 
     [Fact]

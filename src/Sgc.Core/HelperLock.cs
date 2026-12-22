@@ -44,7 +44,7 @@ public sealed class HelperLock : IDisposable
 
     /// <summary>Takes the lock for a helper folder.</summary>
     /// <param name="helperFolder">The helper's own folder (a full path, already checked to be administrator-only).</param>
-    /// <returns>The lock, or null when another helper holds it.</returns>
+    /// <returns>The lock, or null when another helper holds it and has not let go within about a second.</returns>
     /// <exception cref="IOException">The lock could not be made or opened for any other reason (then nothing may be changed).</exception>
     /// <exception cref="UnauthorizedAccessException">The process is not elevated.</exception>
     public static HelperLock? TryTake(string helperFolder) => TryTake(helperFolder, AdminOnly.CheckChain, elevated: true);
@@ -62,17 +62,23 @@ public sealed class HelperLock : IDisposable
         try
         {
             if (check(Path.Combine(helperFolder, SupportLogStore.FolderName)) is not null) { throw new UnsafePathException("The helper's support folder is not one only administrators can change."); }
-            for (int attempt = 0; attempt < 3 && file is null; attempt++)
+            int made = 0, held = 0;
+            while (made < 3 && file is null)
             {
                 try { file = SupportLogStore.OpenOrCreate(folder, FileName, directory: false, elevated ? FileSddl : null, SafeAccess.ReadWrite, exclusive: true); }
                 catch (IOException e) when (e is not UnsafePathException && e.InnerException is Win32Exception { NativeErrorCode: SharingViolation })
                 {
-                    folder.Dispose();
-                    return null;   // another helper holds it
+                    // Another helper holds it, or a program such as an antivirus one looks at it for a moment: only the first still has it a second later.
+                    if (++held > SafeFs.HeldTries)
+                    {
+                        folder.Dispose();
+                        return null;
+                    }
+                    Thread.Sleep(SafeFs.HeldWait);
                 }
                 catch (IOException e) when (e is not UnsafePathException && e.InnerException is Win32Exception { NativeErrorCode: FileExists or AlreadyExists })
                 {
-                    // two helpers made it at the same moment: the other one has it open, so the next try finds it held
+                    made++;   // two helpers made it at the same moment: the other one has it open, so the next try finds it held
                 }
             }
             if (file is null) { throw new IOException("The helper's lock could not be taken."); }

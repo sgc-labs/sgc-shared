@@ -44,7 +44,7 @@ public static partial class SafeFs
     private const int PathNotFound = 3;
 
     /// <summary>How often a file or folder another program holds a lock on (an oplock) is tried again, and the wait between, in milliseconds: one second in all.</summary>
-    private const int HeldTries = 20, HeldWait = 50;
+    internal const int HeldTries = 20, HeldWait = 50;
 
     /// <summary>
     /// Turns on the Backup, Restore and TakeOwnership privileges for this process, so permissions can be
@@ -419,7 +419,7 @@ public static partial class SafeFs
             Marshal.WriteIntPtr(buffer, 8, folder.DangerousGetHandle());
             Marshal.WriteInt32(buffer, 16, name.Length);
             Marshal.Copy(name, 0, buffer + 20, name.Length);
-            int status = NativeMethods.NtSetInformationFile(file.Handle, out _, buffer, (uint)size, 10);   // FileRenameInformation
+            int status = WithoutWaiting(() => NativeMethods.NtSetInformationFile(file.Handle, out _, buffer, (uint)size, 10));   // FileRenameInformation
             if (status != 0)
             {
                 int error = NativeMethods.RtlNtStatusToDosError(status);
@@ -758,17 +758,57 @@ public static partial class SafeFs
     /// </summary>
     private static void MarkDeleted(SafeFileHandle handle, string what)
     {
-        uint flags = DispositionFlags;
-        if (NativeMethods.SetDispositionEx(handle, DispositionInfoEx, ref flags, sizeof(uint))) { return; }
-        int error = Marshal.GetLastWin32Error();
+        int error = WithoutWaiting(() =>
+        {
+            uint flags = DispositionFlags;
+            return NativeMethods.SetDispositionEx(handle, DispositionInfoEx, ref flags, sizeof(uint)) ? 0 : Marshal.GetLastWin32Error();
+        });
+        if (error == 0) { return; }
         if (error is InvalidFunction or NotSupported or InvalidParameter)
         {
             NativeMethods.FileBasicInfo basic = new() { Attributes = 0x80 };   // NORMAL: clears read-only; zero times are left as they are
             _ = NativeMethods.SetBasicInfo(handle, 0, ref basic, (uint)Marshal.SizeOf<NativeMethods.FileBasicInfo>());
-            byte delete = 1;
-            if (NativeMethods.SetDisposition(handle, DispositionInfo, ref delete, 1)) { return; }
-            error = Marshal.GetLastWin32Error();
+            error = WithoutWaiting(() =>
+            {
+                byte delete = 1;
+                return NativeMethods.SetDisposition(handle, DispositionInfo, ref delete, 1) ? 0 : Marshal.GetLastWin32Error();
+            });
+            if (error == 0) { return; }
         }
         throw new IOException($"Cannot delete {what} (error {error}).", new Win32Exception(error));
+    }
+
+    /// <summary>
+    /// Makes one call that deletes or renames. Such a call waits for a program that holds an oplock on the file, for as long as that program likes, though the
+    /// open before it did not. After about a second the call is ended (Microsoft Learn, CancelSynchronousIo) and fails with error 995.
+    /// </summary>
+    /// <param name="call">One Windows call and nothing else: ending it ends whatever this thread is waiting for.</param>
+    private static int WithoutWaiting(Func<int> call)
+    {
+        const uint ThreadTerminate = 0x0001;   // the right CancelSynchronousIo asks for; the thread is not ended
+        using SafeWaitHandle thread = NativeMethods.OpenThread(ThreadTerminate, false, NativeMethods.GetCurrentThreadId());
+        if (thread.IsInvalid)
+        {
+            int error = Marshal.GetLastWin32Error();
+            throw new IOException($"Cannot open the thread (error {error}).", new Win32Exception(error));
+        }
+        Lock gate = new();
+        bool over = false;
+        // Again and again until it is over: the first may come just before the call starts to wait. Never after: the next call on this thread is not this one's.
+        using Timer timer = new(_ =>
+        {
+            lock (gate)
+            {
+                if (!over) { _ = NativeMethods.CancelSynchronousIo(thread); }
+            }
+        }, null, HeldTries * HeldWait, HeldWait);
+        try
+        {
+            return call();
+        }
+        finally
+        {
+            lock (gate) { over = true; }
+        }
     }
 }
