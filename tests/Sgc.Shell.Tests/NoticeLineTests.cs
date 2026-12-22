@@ -17,6 +17,7 @@ using Sgc.Shell.Design;
 namespace Sgc.Shell.Tests;
 
 /// <summary>The line that draws a notice: its links press what they show, where the keyboard goes, what a screen reader hears, and its pictures.</summary>
+[Trait("Screen", "Size")]   // also run on the runner's small screen emulated (tests\check.ps1, Sgc.TestSupport's ScreenLimits)
 [Trait("Tier", "Window")]
 [Collection("TextScale")]
 public sealed class NoticeLineTests
