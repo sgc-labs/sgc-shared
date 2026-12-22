@@ -40,6 +40,9 @@ public enum SupportOp
 
     /// <summary>Getting sharing ready when the app is installed or updated, or putting it right from the app. New at the end.</summary>
     SnowflakeInstall,
+
+    /// <summary>Turning on the figures a Tor relay keeps about itself. New at the end.</summary>
+    EnableMetrics,
 }
 
 /// <summary>Which step of an operation (the steps' own fixed sentences, by name).</summary>
@@ -164,6 +167,21 @@ public enum SupportStep
 
     /// <summary>"Switching sharing on".</summary>
     SwitchOn,
+
+    /// <summary>"Finding the relay": the Tor relay on this PC. New at the end, with the four after it.</summary>
+    FindRelay,
+
+    /// <summary>"Saving a copy of its settings, if needed".</summary>
+    CopyRelaySettings,
+
+    /// <summary>"Stopping the relay, if needed".</summary>
+    StopRelay,
+
+    /// <summary>"Turning on the relay's figures, if needed".</summary>
+    TurnOnRelayFigures,
+
+    /// <summary>"Starting the relay, if needed".</summary>
+    StartRelay,
 }
 
 /// <summary>What kind of failure a step had: the kind of exception, never its message (which can hold a path, a name or an address).</summary>
@@ -286,6 +304,9 @@ public static class SupportVocabulary
     /// <summary>The name the helper knows getting sharing ready, or putting it right, by (<c>SnowflakeInstall.OperationName</c> is this).</summary>
     public const string InstallOperationName = "snowflake-install";
 
+    /// <summary>The name the helper knows turning on a Tor relay's figures by.</summary>
+    public const string MetricsOperationName = "enable-metrics";
+
     /// <summary>The sentence of the step that deletes the logs kept so far (<c>SnowflakeSettingsChange.DeleteLogsStep</c> is this).</summary>
     public const string DeleteLogsStepSentence = "Deleting the logs kept so far";
 
@@ -297,6 +318,7 @@ public static class SupportVocabulary
         [GeoIpOperationName] = SupportOp.SnowflakeGeoIp,
         [UpdateOperationName] = SupportOp.SnowflakeUpdate,
         [InstallOperationName] = SupportOp.SnowflakeInstall,
+        [MetricsOperationName] = SupportOp.EnableMetrics,
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     private static readonly FrozenDictionary<string, SupportStep> Steps = new Dictionary<string, SupportStep>(StringComparer.Ordinal)
@@ -340,6 +362,11 @@ public static class SupportVocabulary
         ["Repairing the settings"] = SupportStep.RepairSettings,
         ["Resetting the settings"] = SupportStep.ResetSettings,
         ["Switching sharing on"] = SupportStep.SwitchOn,
+        ["Finding the relay"] = SupportStep.FindRelay,
+        ["Saving a copy of its settings, if needed"] = SupportStep.CopyRelaySettings,
+        ["Stopping the relay, if needed"] = SupportStep.StopRelay,
+        ["Turning on the relay's figures, if needed"] = SupportStep.TurnOnRelayFigures,
+        ["Starting the relay, if needed"] = SupportStep.StartRelay,
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     /// <summary>Sentences an earlier version showed for a step, still recognised in older logs. Never shown, never listed as a current step: <see cref="SentenceOf"/> answers with the current one.</summary>

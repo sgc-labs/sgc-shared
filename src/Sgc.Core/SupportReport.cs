@@ -141,6 +141,7 @@ public static partial class SupportReport
         SupportOp.SnowflakeGeoIp => "Adding or updating the list of countries",
         SupportOp.SnowflakeUpdate => "Updating the sharing program",
         SupportOp.SnowflakeInstall => "Getting sharing ready",
+        SupportOp.EnableMetrics => "Turning on the relay's figures",
         _ => "Something else",
     };
 
@@ -202,6 +203,12 @@ public static partial class SupportReport
         ElevatedWhy.CouldNotCheckPc => "some programs on this PC could not be checked for Tor or other sharing.",
         ElevatedWhy.TorBridgeFound => "Tor was found on this PC after all, set up to give people whose internet is censored a private way into Tor.",
         ElevatedWhy.TorFoundNotChecked => "Tor was found on this PC after all, and its settings could not be read or fully checked.",
+        ElevatedWhy.RelayNotFound => "no Tor relay was found on this PC.",
+        ElevatedWhy.RelayNotRecognised => $"the Tor relay on this PC was set up in a way {AppIdentity.Name} does not recognise.",
+        ElevatedWhy.RelayNotProtected => "the relay's files could be changed without administrator approval.",
+        ElevatedWhy.RelaySettingsNotRead => "the relay's settings file could not be read.",
+        ElevatedWhy.RelayBusy => "the relay was starting or stopping.",
+        ElevatedWhy.RelayNotRunning => "the relay was not running.",
         _ => "a reason this version does not know.",
     };
 

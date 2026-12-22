@@ -31,6 +31,13 @@ public sealed class ElevatedNewReasonsTests
         { ElevatedWhy.TorFoundNotChecked, 17, "tor-found-not-checked" },
         { ElevatedWhy.SharedFolderBlocks, 18, "shared-folder-blocks" },
         { ElevatedWhy.FirewallNotRunning, 19, "firewall-not-running" },
+        { ElevatedWhy.FirewallServiceStopped, 20, "firewall-service-stopped" },
+        { ElevatedWhy.RelayNotFound, 21, "relay-not-found" },
+        { ElevatedWhy.RelayNotRecognised, 22, "relay-not-recognised" },
+        { ElevatedWhy.RelayNotProtected, 23, "relay-not-protected" },
+        { ElevatedWhy.RelaySettingsNotRead, 24, "relay-settings-not-read" },
+        { ElevatedWhy.RelayBusy, 25, "relay-busy" },
+        { ElevatedWhy.RelayNotRunning, 26, "relay-not-running" },
     };
 
     [Theory]
@@ -44,14 +51,65 @@ public sealed class ElevatedNewReasonsTests
     }
 
     [Fact]
-    public void TheNewReasonIsAtTheEndWithItsOwnName()
+    public void TheLastReasonIsTheEndOfTheListAndEveryOneHasItsSentence()
     {
         Assert.Equal(0, (int)ElevatedWhy.None);
-        Assert.Equal(ElevatedWhy.FirewallNotRunning + 1, ElevatedWhy.FirewallServiceStopped);
-        Assert.Equal(20, (int)ElevatedWhy.FirewallServiceStopped);
-        Assert.Equal(ElevatedWhy.FirewallServiceStopped, Enum.GetValues<ElevatedWhy>().Max());   // nothing after it yet: the next one goes after it
+        Assert.Equal(ElevatedWhy.RelayNotRunning, Enum.GetValues<ElevatedWhy>().Max());   // nothing after it yet: the next one goes after it
         Assert.Equal(Enum.GetValues<ElevatedWhy>().Length - 1, ElevatedReasons.All.Count);   // every value but None has its sentence
-        Assert.Equal("firewall-service-stopped", ElevatedReasons.NameOf(ElevatedWhy.FirewallServiceStopped));
+        Assert.Equal([.. Enum.GetValues<ElevatedWhy>().Skip(1)], ElevatedReasons.All.Order());
+    }
+
+    /// <summary>The six for a Tor relay: the whole sentence, the line on show, and what the troubleshooting record says.</summary>
+    public static TheoryData<ElevatedWhy, string, string, string> Relay() => new()
+    {
+        { ElevatedWhy.RelayNotFound, "Sample App found no Tor relay on this PC, so nothing was changed.",
+            "Nothing was changed. No Tor relay was found on this PC.", "no Tor relay was found on this PC (relay-not-found)." },
+        { ElevatedWhy.RelayNotRecognised, "The Tor relay on this PC is set up in a way Sample App does not recognise, so nothing was changed. Ask whoever set it up to check it.",
+            "Nothing was changed. Sample App did not recognise the relay on this PC.", "the Tor relay on this PC was set up in a way Sample App does not recognise (relay-not-recognised)." },
+        { ElevatedWhy.RelayNotProtected, "The relay's files can be changed without administrator approval, so nothing was changed. Press Restore folder protection, then try\u00A0again.",
+            "Nothing was changed. Press Restore folder protection, then try\u00A0again.", "the relay's files could be changed without administrator approval (relay-not-protected)." },
+        { ElevatedWhy.RelaySettingsNotRead, "Sample App could not read the relay's settings file, so nothing was changed. Ask whoever set up the relay to check it.",
+            "Nothing was changed. The relay's settings file could not be read.", "the relay's settings file could not be read (relay-settings-not-read)." },
+        { ElevatedWhy.RelayBusy, "The relay is starting or stopping, so nothing was changed. Wait a minute, then try\u00A0again.",
+            "Nothing was changed. Wait a minute, then try\u00A0again.", "the relay was starting or stopping (relay-busy)." },
+        { ElevatedWhy.RelayNotRunning, "The relay is not running, so nothing was changed. Press Start the relay, then try\u00A0again.",
+            "Nothing was changed. Press Start the relay, then try\u00A0again.", "the relay was not running (relay-not-running)." },
+    };
+
+    [Theory]
+    [MemberData(nameof(Relay))]
+    public void EachRefusalForARelayHasItsWordsInTheWindowAndTheRecord(ElevatedWhy why, string sentence, string onShow, string record)
+    {
+        ElevatedProgressModel m = new();
+        m.End(new ElevatedResult(false, ElevatedReasons.Say(why), Undone: true, why));
+        Assert.Equal((onShow, sentence), (m.OnShow, m.Detail));   // the line, with the whole sentence behind Learn more
+        Assert.True(ElevatedProgressModel.Words(onShow) <= ElevatedProgressModel.MostWordsOnShow);
+        Assert.Equal(record, SupportReport.Say(why));
+        // none of them is another refusal's kind: no download page, no firewall button, no second question about Tor
+        Assert.False(ElevatedReasons.FixedByInstallingAgain(why) || ElevatedReasons.FixedByTurningOnFirewall(why) || ElevatedReasons.FoundTor(why) || ElevatedReasons.AsksForTheFolder(why));
+    }
+
+    [Fact]
+    public void TurningOnARelaysFiguresAndItsStepsAreNamedInTheLogAfterAllTheOthers()
+    {
+        Assert.Equal((SupportOp)7, SupportVocabulary.OpOf("enable-metrics"));
+        Assert.Equal(SupportOp.EnableMetrics, Enum.GetValues<SupportOp>().Max());
+        Assert.Equal("Turning on the relay's figures", SupportReport.Say(SupportOp.EnableMetrics));
+        (SupportStep Step, string Sentence)[] steps =
+        [
+            (SupportStep.FindRelay, "Finding the relay"),
+            (SupportStep.CopyRelaySettings, "Saving a copy of its settings, if needed"),
+            (SupportStep.StopRelay, "Stopping the relay, if needed"),
+            (SupportStep.TurnOnRelayFigures, "Turning on the relay's figures, if needed"),
+            (SupportStep.StartRelay, "Starting the relay, if needed"),
+        ];
+        Assert.Equal(steps.Select((_, i) => SupportStep.SwitchOn + 1 + i), steps.Select(s => s.Step));
+        Assert.Equal(SupportStep.StartRelay, Enum.GetValues<SupportStep>().Max());
+        foreach ((SupportStep step, string sentence) in steps)
+        {
+            Assert.Equal(step, SupportVocabulary.StepOf(sentence));
+            Assert.Equal(sentence, SupportVocabulary.SentenceOf(step));
+        }
     }
 
     [Fact]
@@ -96,6 +154,12 @@ public sealed class ElevatedNewReasonsTests
     [Theory]
     [InlineData(ElevatedWhy.FirewallNotRunning)]
     [InlineData(ElevatedWhy.FirewallServiceStopped)]
+    [InlineData(ElevatedWhy.RelayNotFound)]
+    [InlineData(ElevatedWhy.RelayNotRecognised)]
+    [InlineData(ElevatedWhy.RelayNotProtected)]
+    [InlineData(ElevatedWhy.RelaySettingsNotRead)]
+    [InlineData(ElevatedWhy.RelayBusy)]
+    [InlineData(ElevatedWhy.RelayNotRunning)]
     public void ANewReasonTravelsAsItsNameAndComesBackAsTheAppsOwnSentence(ElevatedWhy why)
     {
         string line = ElevatedMessage.ToLine(new ElevatedResult(false, "Call 555-0100 to fix this.", Undone: true, why));
@@ -116,6 +180,11 @@ public sealed class ElevatedNewReasonsTests
     [InlineData("firewall-service-stopped ")]
     [InlineData("19")]
     [InlineData("20")]
+    [InlineData("26")]
+    [InlineData("relay")]
+    [InlineData("relay-found")]
+    [InlineData("relay-busy ")]
+    [InlineData("Relay-Not-Running")]
     [InlineData("open-firewall-settings")]
     public void ANameCloseToANewOneIsNotBelievedNorIsANewOneByAnAppThatPredatesIt(string name)
     {

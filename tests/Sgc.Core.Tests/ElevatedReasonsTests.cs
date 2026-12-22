@@ -53,6 +53,11 @@ public sealed class ElevatedReasonsTests
         }
     }
 
+    private static readonly ElevatedWhy[] ForARelay =
+    [
+        ElevatedWhy.RelayNotFound, ElevatedWhy.RelayNotRecognised, ElevatedWhy.RelayNotProtected, ElevatedWhy.RelaySettingsNotRead, ElevatedWhy.RelayBusy, ElevatedWhy.RelayNotRunning,
+    ];
+
     [Fact]
     public void NoSentenceUsesWordsABeginnerWouldNotKnowAndOnlyTheInstallAgainOnesSendThePersonToTheDownloadPage()
     {
@@ -60,10 +65,12 @@ public sealed class ElevatedReasonsTests
         foreach (ElevatedWhy why in ElevatedReasons.All)
         {
             string sentence = ElevatedReasons.Say(why);
-            foreach (string word in new[] { "bridge", "relay", "sharing program", "reinstall", "the app " })
+            foreach (string word in new[] { "bridge", "sharing program", "reinstall", "the app " })
             {
                 Assert.DoesNotContain(word, sentence, StringComparison.OrdinalIgnoreCase);
             }
+            // "relay" is only for the refusals of an app that looks after one, where it is the word its own window uses
+            Assert.Equal(ForARelay.Contains(why), sentence.Contains("relay", StringComparison.OrdinalIgnoreCase));
             // a sentence that sends the person to the download page is one the launcher gives that button with, and only those
             Assert.Equal(ElevatedReasons.FixedByInstallingAgain(why), sentence.Contains("Open the download page", StringComparison.Ordinal));
         }

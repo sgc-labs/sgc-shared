@@ -102,7 +102,7 @@ public sealed class ElevatedProgressModelTests
             { ElevatedLauncher.NoAnswer, true, ElevatedWhy.None },
             { "It did not finish. Press the same button to try again; " + ElevatedRunner.TroubleshootingAdvice, false, ElevatedWhy.None },   // ElevatedFlow.DidNotFinish (Sgc.Shell)
         };
-        foreach (ElevatedWhy why in ElevatedReasons.All.Where(w => !NoNextStep.ContainsKey(w))) { all.Add(ElevatedReasons.Say(why), true, why); }
+        foreach (ElevatedWhy why in ElevatedReasons.All.Where(w => !NoNextStep.ContainsKey(w) && !RelayReasonOnShow.ContainsKey(w))) { all.Add(ElevatedReasons.Say(why), true, why); }
         return all;
     }
 
@@ -118,6 +118,29 @@ public sealed class ElevatedProgressModelTests
         [ElevatedWhy.TorBridgeFound] = "Tor is on this PC.",
         [ElevatedWhy.TorFoundNotChecked] = "Tor is on this PC.",
     };
+
+    /// <summary>The refusals for a relay whose reason is on show after "Nothing was changed.": one has no next step, and two have only someone to ask, who is behind Learn more.</summary>
+    public static readonly IReadOnlyDictionary<ElevatedWhy, string> RelayReasonOnShow = new Dictionary<ElevatedWhy, string>
+    {
+        [ElevatedWhy.RelayNotFound] = "No Tor relay was found on this PC.",
+        [ElevatedWhy.RelayNotRecognised] = "Sample App did not recognise the relay on this PC.",
+        [ElevatedWhy.RelaySettingsNotRead] = "The relay's settings file could not be read.",
+    };
+
+    [Fact]
+    public void ARefusalForARelayWithNothingToPressKeepsItsReasonOnShow()
+    {
+        foreach ((ElevatedWhy why, string reason) in RelayReasonOnShow)
+        {
+            ElevatedProgressModel m = new();
+            m.End(new ElevatedResult(false, ElevatedReasons.Say(why), Undone: true, why));
+            Assert.Equal("Nothing was changed. " + reason, m.OnShow);
+            Assert.InRange(ElevatedProgressModel.Words(m.OnShow), 1, ElevatedProgressModel.MostWordsOnShow);
+            Assert.Equal(ElevatedReasons.Say(why), m.Detail);
+            Assert.Equal(why != ElevatedWhy.RelayNotFound, SaysWhatToDo(ElevatedReasons.Say(why)));
+            Assert.DoesNotContain("press ", ElevatedReasons.Say(why), StringComparison.OrdinalIgnoreCase);   // a button to press belongs on show
+        }
+    }
 
     [Fact]
     public void ARefusalWithNoNextStepKeepsItsReasonOnShowAndThatNothingWasChanged()
