@@ -15,7 +15,7 @@ using System.IO;
 namespace Sgc.Core;
 
 /// <summary>
-/// Path and removal of the per-person file that remembers where an app's windows were.
+/// Path and removal of the per-person file that remembers where an app's windows were; what an update left beside it goes at the same time.
 /// <c>Sgc.Shell.Placement</c> writes it; the setup program deletes it on uninstall (its .NET Framework 4.8 build compiles this file in, see Sgc.Setup.csproj).
 /// It lives in local, not roaming, app data because a screen layout belongs to one PC.
 /// </summary>
@@ -23,6 +23,7 @@ public static class WindowPlacesFile
 {
     private const string Family = "SGC Labs";
     private const string Name = "windows.json";
+    private const string Updates = "Updates", UpdateGoingOn = "busy";   // the names UpdateFolder gives, which this file's .NET Framework build does not have
 
     /// <summary>The file, for the person running this process, or null when Windows gives no full path for their local data folder.</summary>
     /// <param name="app">The app's name, which is its folder's name.</param>
@@ -97,6 +98,7 @@ public static class WindowPlacesFile
                 File.Delete(each);
                 log($"window places: removed {each}");
             }
+            RemoveUpdates(Path.Combine(folder, Updates), log);
             foreach (string each in new[] { folder, family })
             {
                 if (Directory.GetFileSystemEntries(each).Length != 0) { return; }   // something else is kept there
@@ -104,6 +106,32 @@ public static class WindowPlacesFile
             }
         }
         catch (Exception e) when (e is not OutOfMemoryException) { log($"window places: stopped ({e.GetType().Name}: {e.Message})"); }
+    }
+
+    /// <summary>What a one-step update left: only the names it gives itself, one level down, never through a link. A setup still running from there stays.</summary>
+    private static void RemoveUpdates(string updates, Action<string> log)
+    {
+        if (!Directory.Exists(updates)) { return; }
+        if (!VelopackLeftovers.IsRealDirectory(updates)) { log($"updates: {updates} is a link, left"); return; }
+        try
+        {
+            foreach (string room in Directory.GetDirectories(updates))
+            {
+                string name = Path.GetFileName(room);
+                if (name.Length != 32 || name.Trim("0123456789abcdef".ToCharArray()).Length != 0 || !VelopackLeftovers.IsRealDirectory(room)) { continue; }
+                foreach (string setup in Directory.GetFiles(room, "*Setup-*.exe"))
+                {
+                    if (!VelopackLeftovers.IsRealFile(setup)) { continue; }
+                    File.Delete(setup);
+                    log($"updates: removed {setup}");
+                }
+                if (Directory.GetFileSystemEntries(room).Length == 0) { Directory.Delete(room, recursive: false); }
+            }
+            string busy = Path.Combine(updates, UpdateGoingOn);
+            if (VelopackLeftovers.IsRealFile(busy)) { File.Delete(busy); }
+            if (Directory.GetFileSystemEntries(updates).Length == 0) { Directory.Delete(updates, recursive: false); }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { log($"updates: not all removed ({e.GetType().Name}: {e.Message})"); }
     }
 
     private static string LocalAppData => Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify);

@@ -51,6 +51,46 @@ public sealed class WindowPlacesFileTests : IDisposable
     }
 
     [Fact]
+    public void WhatAnUpdateLeftGoesToo()
+    {
+        Make();
+        string updates = Path.Combine(Folder, "Updates"), room = Path.Combine(updates, new string('a', 32));
+        Directory.CreateDirectory(room);
+        File.WriteAllText(Path.Combine(updates, "busy"), "");
+        File.WriteAllText(Path.Combine(room, "SampleSetup-1.2.3.exe"), "x");
+        WindowPlacesFile.RemoveFrom(_root, App, _log.Add);
+        Assert.False(Directory.Exists(Family));
+    }
+
+    [Fact]
+    public void InTheUpdatesFolderOnlyWhatAnUpdateNamesGoes()
+    {
+        Make();
+        string updates = Path.Combine(Folder, "Updates"), room = Path.Combine(updates, new string('b', 32)), theirs = Path.Combine(updates, "theirs");
+        Directory.CreateDirectory(room);
+        Directory.CreateDirectory(theirs);
+        string[] stay = [Path.Combine(room, "notes.txt"), Path.Combine(theirs, "SampleSetup-1.2.3.exe")];
+        foreach (string each in stay) { File.WriteAllText(each, "x"); }
+        WindowPlacesFile.RemoveFrom(_root, App, _log.Add);
+        Assert.All(stay, each => Assert.True(File.Exists(each)));
+        Assert.False(File.Exists(Places));
+    }
+
+    [Fact]
+    public void ALinkedUpdatesFolderIsNeverFollowed()
+    {
+        Make();
+        string elsewhere = Path.Combine(_root, "elsewhere"), room = Path.Combine(elsewhere, new string('c', 32));
+        Directory.CreateDirectory(room);
+        string kept = Path.Combine(room, "SampleSetup-1.2.3.exe");
+        File.WriteAllText(kept, "x");
+        Assert.True(Junction(Path.Combine(Folder, "Updates"), elsewhere));
+        WindowPlacesFile.RemoveFrom(_root, App, _log.Add);
+        Assert.True(File.Exists(kept));
+        Directory.Delete(Path.Combine(Folder, "Updates"));   // the link only
+    }
+
+    [Fact]
     public void AnythingElseInTheFoldersStaysAndSoDoTheyThen()
     {
         Make();
