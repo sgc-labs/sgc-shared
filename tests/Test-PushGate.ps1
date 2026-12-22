@@ -920,6 +920,39 @@ try {
         Assert (-not (& $ask $app 'Other.Tests.ps1' { & $put $app 'README.md' 'two' })) 'an app always runs any other script test'
     }
 
+    # sgc-shared#254: a Pester file in groups. Every Describe is in exactly one, read from the file itself, and a group that did not run just its own is a FAIL
+    Write-Host 'A Pester file run in groups (sgc-shared#254)'
+    & {
+        . (Join-Path $PSScriptRoot 'Sgc-CheckSteps.ps1')
+        $d = Join-Path $tmp 'groups'; New-Item -ItemType Directory -Force -Path (Join-Path $d 'tests') | Out-Null
+        $file = Join-Path $d 'tests\AuditSignOff.Tests.ps1'; $config = Join-Path $d 'tests\check-parts.json'
+        $text = "Describe 'one' { It 'a' { 1 | Should Be 1 }; It 'b' { 1 | Should Be 1 } }`nDescribe 'two [x] *' { It 'c' { 1 | Should Be 1 } }`nDescribe 'two' { It 'd' { 1 | Should Be 1 } }`nDescribe 'three' { It 'e' { 1 | Should Be 1 } }`n"
+        [IO.File]::WriteAllText($file, $text)
+        $ask = { param([string]$json) [IO.File]::WriteAllText($config, $json); Read-ScriptParts $d 'AuditSignOff.Tests.ps1' }
+        Assert ($null -eq (& $ask '{ "projects": {} }')) 'a file nobody splits runs whole'
+        $r = & $ask '{ "scripts": { "AuditSignOff.Tests.ps1": [["two [x] *"], ["one"]] } }'
+        Assert (-not $r.Problem -and $r.Groups.Count -eq 3 -and ($r.Groups[2] -join ',') -eq 'two,three') "what no group lists is a group of its own ($($r.Groups[2] -join ', '))"
+        $lines = @(foreach ($k in 1..3) { $unit = Join-Path $d "unit$k"; $n = Invoke-CheckUnit "signoff:$k" $unit $d '' '' $false $false; "$n " + (@(Get-Content -LiteralPath (Join-Path $unit 'result.txt') | Where-Object { $_ -match '^(PASS|FAIL)' }) -join ' | ') })
+        Assert ($lines[0] -match '^0 PASS  AuditSignOff\.Tests\.ps1 part 1 of 3: 1 passed, 0 failed$' -and $lines[1] -match 'part 2 of 3: 2 passed, 0 failed$' -and $lines[2] -match 'part 3 of 3: 2 passed, 0 failed$') "each group runs its own Describes and no other, a name with signs in it too ($($lines -join '; '))"
+        foreach ($c in @(@('[["gone"]]', 'no such Describe'), @('[["one"], ["one"]]', 'listed twice'), @('[[], ["one"]]', 'empty group'))) {
+            $r = & $ask ('{ "scripts": { "AuditSignOff.Tests.ps1": ' + $c[0] + ' } }')
+            $n = Invoke-CheckUnit 'signoff:1' (Join-Path $d 'unit-bad') $d '' '' $false $false
+            Assert ($r.Problem -match $c[1] -and $n -eq 1) "a wrong list is a FAIL ($($r.Problem))"
+        }
+        $good = '{ "scripts": { "AuditSignOff.Tests.ps1": [["one"]] } }'
+        foreach ($c in @(@("Describe 'one' { It 'f' { } }`n", 'two Describes are named'), @("`$n = 'four'; Describe `$n { It 'g' { } }`n", 'has no plain name'), @("Pester\Describe 'five' { It 'h' { } }`n", 'line 5 names Describe in a way'), @("Set-Alias Group Describe`nGroup 'six' { It 'i' { } }`n", 'line 5 names Describe in a way'))) {
+            [IO.File]::WriteAllText($file, $text + $c[0])
+            $r = & $ask $good
+            Assert ($r.Problem -match $c[1]) "a Describe the groups cannot tell apart is a FAIL ($($r.Problem))"
+        }
+        Assert ((@('signoff:2', 'signoff', 'pushgate', 'attest', 'small', 'test:signoff' | ForEach-Object { Get-MarkedTest $_ }) -join ',') -eq 'AuditSignOff.Tests.ps1,AuditSignOff.Tests.ps1,Test-PushGate.ps1,Test-AuditAttestation.ps1,,') 'each group leaves a mark of its own file, and a step that is always run leaves none'
+        $two = @(1..2 | ForEach-Object { Start-TestMark (Join-Path $d 'common') 'AuditSignOff.Tests.ps1' })
+        Assert (@($two | Select-Object -Unique | Where-Object { Test-Path -LiteralPath $_ }).Count -eq 2) 'two marks made at once are two files, so one group that passed does not take another''s away'
+        [IO.File]::WriteAllText($file, $text + "Describe 'empty' { }`n"); [void](& $ask $good)
+        $n = Invoke-CheckUnit 'signoff:2' (Join-Path $d 'unit-empty') $d '' '' $false $false
+        Assert ($n -eq 1 -and (Get-Content -LiteralPath (Join-Path $d 'unit-empty\result.txt') -Raw) -match "'empty' ran no case") 'and so is one that ran no case'
+    }
+
     # sgc-shared#192: tests\fast.ps1 stands aside for a full check of this worktree, and only for one that is running
     Write-Host 'A full check of this worktree that is running (sgc-shared#192)'
     & {
@@ -1036,7 +1069,8 @@ namespace T {
 }
 '@
     [IO.File]::WriteAllText((Join-Path $stand 'T\OneTest.cs'), ($partsTest -replace "`r", ''))
-    [IO.File]::WriteAllText((Join-Path $stand 'tests\check-parts.json'), "{ `"projects`": { `"T`": { `"parts`": [ [ `"Two`" ] ], `"everyPart`": [] } } }`n")
+    [IO.File]::WriteAllText((Join-Path $stand 'tests\check-parts.json'), "{ `"projects`": { `"T`": { `"parts`": [ [ `"Two`" ] ], `"everyPart`": [] } }, `"scripts`": { `"AuditSignOff.Tests.ps1`": [ [ `"second`" ] ] } }`n")
+    [IO.File]::WriteAllText((Join-Path $stand 'tests\AuditSignOff.Tests.ps1'), $signoffText + "Describe 'second' { It 'passes' { 1 | Should Be 1 }; It 'passes too' { 1 | Should Be 1 } }`n")
     [void](Invoke-G $stand @('add', '-A')); [void](Invoke-G $stand @('commit', '-q', '-m', 'a project in two parts'))
     $said = @{}
     foreach ($how in 'side by side', 'one at a time') {
@@ -1049,6 +1083,7 @@ namespace T {
         Assert (@($r.Out | Where-Object { $_ -match '^\s+Failed T\.Two\.B ' }).Count -eq 1) "$how`: and its name is printed under it"
         Assert (@($r.Out | Where-Object { $_ -match '^PASS  T in 2 parts: every one of its 5 test methods ran in exactly one part$' }).Count -eq 1) "$how`: the parts guard finds each of the 5 test methods in exactly one part"
         Assert (@($r.Out | Where-Object { $_ -match "^TIME  .*\d+ steps $how " }).Count -eq 1) "$how`: the steps ran $how"
+        Assert (@($r.Out | Where-Object { $_ -match '^PASS  AuditSignOff\.Tests\.ps1 part [12] of 2: [12] passed, 0 failed$' }).Count -eq 2 -and @($r.Out | Where-Object { $_ -match '^PASS  AuditSignOff\.Tests\.ps1: 3 passed, 0 failed, in 2 parts' }).Count -eq 1) "$how`: the audit tests run in groups, and are counted as one file"
         $seen = (@(Get-ChildItem -LiteralPath $probe -File | ForEach-Object { ($_.Name -replace '-.*$', '') + ' ' + [IO.File]::ReadAllText($_.FullName).Trim() }) | Sort-Object) -join ', '
         Assert ($seen -eq 'plain none, sized 1, sized none') "$how`: the small-screen setting reaches the small-screen step and no other (the tests saw: $seen)"
         $said[$how] = @($r.Out | Where-Object { $_ -match '^(PASS|FAIL|SKIP)  |^\s+\S' -and $_ -notmatch '^\s+full output: ' } | ForEach-Object { $_ -replace 'Duration: [^-]*- ', '' -replace '\s*\[[^\]]*\]\s*$', '' })

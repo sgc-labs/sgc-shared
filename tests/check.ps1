@@ -290,7 +290,16 @@ elseif (Test-Path -LiteralPath (Join-Path $repo 'lib\sgc-shared\tests\check.ps1'
 if ((Test-Path -LiteralPath (Join-Path $repo 'tests\Test-PushGate.ps1')) -and -not (Test-LeftOut 'Test-PushGate.ps1')) { $u = New-Step 'pushgate'; Add-Slot $u; [void]$lanes.Add([System.Collections.ArrayList]@($u)) }
 # the server-side release check and its starter, the installer lifecycle record, and the sign-off: as long as the push gate's tests, so a lane of its own
 foreach ($s in @(@('attest', 'Test-AuditAttestation.ps1'), @('lifecycle', 'Lifecycle.Tests.ps1'), @('signoff', 'AuditSignOff.Tests.ps1'))) {
-    if ((Test-Path -LiteralPath (Join-Path $repo "tests\$($s[1])")) -and -not (Test-LeftOut $s[1])) { $u = New-Step $s[0]; Add-Slot $u; if ($s[0] -eq 'signoff') { [void]$lanes.Add([System.Collections.ArrayList]@($u)) } else { [void]$scriptLane.Add($u) } }
+    if ((Test-Path -LiteralPath (Join-Path $repo "tests\$($s[1])")) -and -not (Test-LeftOut $s[1])) {
+        # the audit tests may be split into groups of their own (tests\check-parts.json, Read-ScriptParts), each a lane; then one line and one count for the whole file
+        $split = if ($s[0] -eq 'signoff') { Read-ScriptParts $repo $s[1] }
+        if ($split -and $split.Problem) { Add-Slot (Say $false $split.Problem) }
+        elseif ($split) {
+            $parts = @(for ($k = 1; $k -le $split.Groups.Count; $k++) { $u = New-Step "$($s[0]):$k"; Add-Slot $u; [void]$lanes.Add([System.Collections.ArrayList]@($u)); $u })
+            Add-Slot @{ Script = $s[1]; Parts = $parts }
+        }
+        else { $u = New-Step $s[0]; Add-Slot $u; if ($s[0] -eq 'signoff') { [void]$lanes.Add([System.Collections.ArrayList]@($u)) } else { [void]$scriptLane.Add($u) } }
+    }
 }
 if ($built -and -not $Quick -and $debugUnit) { [void]$scriptLane.Add($debugUnit) }
 foreach ($l in @($plainLane, $scriptLane, $pdLane)) { if ($l.Count) { [void]$lanes.Add($l) } }
@@ -298,7 +307,7 @@ foreach ($l in @($plainLane, $scriptLane, $pdLane)) { if ($l.Count) { [void]$lan
 # each script test that may be left out some day leaves a mark now, so a run that is ended part way is not forgotten
 $marks = @{}
 foreach ($u in $units) {
-    $file = @{ pushgate = 'Test-PushGate.ps1'; attest = 'Test-AuditAttestation.ps1'; signoff = 'AuditSignOff.Tests.ps1' }[$u.Name]
+    $file = Get-MarkedTest $u.Name
     if ($file) { try { $marks[$u.Name] = Start-TestMark $common $file } catch { Add-Slot (Say $false "the mark that $file was started could not be written: $($_.Exception.Message)") } }
 }
 # run them: side by side, or one at a time in the order they are printed (-Serial, -Visible). The steps are the same either way
@@ -335,8 +344,18 @@ function Format-PartsGuard($g) {
     $c = Test-PartCoverage $g.Project $g.Config (Join-Path $g.Listing.Dir 'listing.txt') ([string[]]@($g.Parts | ForEach-Object { Join-Path $_.Dir 'results.trx' }))
     Say $c.Ok $c.Text
 }
+# a script test run in parts: its cases together, which is what a later run looks for in the stamp
+function Format-ScriptParts($g) {
+    $r = @($g.Parts | ForEach-Object { Get-StepResult $_ })
+    $bad = @($r | Where-Object { $_.Fails }).Count
+    $total = 0; $failed = 0; foreach ($x in $r) { $total += $x.Total; $failed += $x.Failed }
+    if ($bad) { return }   # its parts have said so
+    Say ($total -gt 0 -and $failed -eq 0) "$($g.Script): $($total - $failed) passed, $failed failed, in $($g.Parts.Count) parts that hold each of its Describes once"
+    $script:otherCounts.Add("$($g.Script): $($total - $failed) passed, $failed failed")
+}
 foreach ($s in $slots) {
     if ($s -is [string]) { $s }
+    elseif ($s.Script) { Format-ScriptParts $s }
     elseif ($s.Guard) { Format-PartsGuard $s }
     else { Format-Step $s }
 }

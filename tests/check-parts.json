@@ -13,5 +13,11 @@
       ],
       "everyPart": []
     }
+  },
+  "scripts": {
+    "AuditSignOff.Tests.ps1": [
+      ["Invoke-AgyAudit.ps1 -Verify"],
+      ["Invoke-AgyAudit.ps1 and layouts.json", "Invoke-AgyAudit.ps1 and what it hands over"]
+    ]
   }
 }

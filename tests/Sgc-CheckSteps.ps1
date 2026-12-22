@@ -244,11 +244,11 @@ function Get-PinProblem([string]$Repo, [string]$Address = 'https://github.com/sg
     $ref = 'refs/sgc-check/' + [guid]::NewGuid().ToString('N')
     [void]@(Get-GitLines $lib @('fetch', '-q', '--no-tags', $Address, "+refs/heads/main:$ref"))
     if ($LASTEXITCODE -ne 0) { return "the library's main could not be fetched from $Address$script:GitSaid. Try again when it can" }
-    [void]@(Get-GitLines $lib @('merge-base', '--is-ancestor', $pin, $ref)); $code = $LASTEXITCODE
+    [void]@(Get-GitLines $lib @('merge-base', '--is-ancestor', $pin, $ref)); $code = $LASTEXITCODE; $why = $script:GitSaid
     [void]@(Get-GitLines $lib @('update-ref', '-d', $ref))
     if ($code -eq 0) { return '' }
     if (@(Get-GitLines $lib @('rev-parse', '--is-shallow-repository')) -join '' -ne 'false') { return 'the library here is a shallow clone, so git cannot tell. Run: git -C lib/sgc-shared fetch --unshallow' }
-    if ($code -ne 1) { return "git could not tell (exit code $code$script:GitSaid)" }
+    if ($code -ne 1) { return "git could not tell (exit code $code$why)" }
     "$($pin.Substring(0, 7)) is not. Push it to the library first, or pin a commit that is there"
 }
 
@@ -308,6 +308,8 @@ function Find-LeaveOut([string]$Repo, [string]$Common, [string]$TestFile) {
     return $since
 }
 
+# the script test a step runs, one of its groups included, when it is one that may be left out some day; '' for any other step
+function Get-MarkedTest([string]$StepName) { [string]@{ pushgate = 'Test-PushGate.ps1'; attest = 'Test-AuditAttestation.ps1'; signoff = 'AuditSignOff.Tests.ps1' }[($StepName -split ':')[0]] }
 # a mark that a script test was started, written before it runs and taken away only when it has passed on a clean, unmoved commit (check.ps1). One that stays says
 # the test failed, was ended part way or ran on uncommitted work: Find-LeaveOut then runs it until a newer pass. Marks over eight days old are cleared: a pass
 # that old counts for nothing anyway
@@ -316,7 +318,7 @@ function Start-TestMark([string]$Common, [string]$TestFile) {
     $dir = Join-Path $Common 'sgc-check\unproven'
     New-Item -ItemType Directory -Force -Path $dir -ErrorAction Stop | Out-Null
     Get-ChildItem -LiteralPath $dir -File -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-8) } | Remove-Item -Force -ErrorAction SilentlyContinue
-    $mark = Join-Path $dir ("$TestFile." + (Get-Date).ToString('yyyyMMdd-HHmmss-fff') + "-$PID")
+    $mark = Join-Path $dir ("$TestFile." + (Get-Date).ToString('yyyyMMdd-HHmmss') + '-' + [guid]::NewGuid().ToString('N'))
     [IO.File]::WriteAllText($mark, (Get-Date).ToString('s') + "`n")
     return $mark
 }
@@ -476,14 +478,44 @@ function Add-DotnetExit($R, [int]$Code, [string]$Prefix) {
     if ($Code -ne 0 -and -not $R.Fails) { Add-UnitSay $R $false ($Prefix + "dotnet test exited $Code, though it said no test failed") }
 }
 
+# the groups a Pester file is run in, side by side, or $null when tests\check-parts.json does not split it (sgc-shared#254): {"scripts": {"<file>": [["<Describe>", ...],
+# ...]}}, the listed groups and one more with every Describe no group lists. The names are read from the file itself, so a new Describe is never left out.
+# Returns @{ Groups; Problem }: a listed name the file has not, one listed twice, two Describes of one name, and one whose name is not plain text are problems
+function Read-ScriptParts([string]$Repo, [string]$TestFile) {
+    $config = Join-Path $Repo 'tests\check-parts.json'
+    if (-not (Test-Path -LiteralPath $config)) { return $null }
+    try { $json = Get-Content -LiteralPath $config -Raw | ConvertFrom-Json } catch { return @{ Groups = @(); Problem = 'tests\check-parts.json does not read as JSON' } }
+    if (-not $json.scripts -or -not $json.scripts.PSObject.Properties[$TestFile]) { return $null }
+    $problems = @()
+    $listed = New-Object System.Collections.ArrayList
+    foreach ($g in @($json.scripts.$TestFile)) { [void]$listed.Add([string[]]@($g)) }
+    $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $Repo "tests\$TestFile"), [ref]$null, [ref]$null)
+    $has = @(foreach ($d in $ast.FindAll({ param($a) $a -is [System.Management.Automation.Language.CommandAst] -and $a.GetCommandName() -eq 'Describe' }, $true)) {
+        $name = if ($d.CommandElements.Count -gt 1) { $d.CommandElements[1] }
+        if ($name -is [System.Management.Automation.Language.StringConstantExpressionAst]) { $name.Value } else { $problems += "the Describe at line $($d.Extent.StartLineNumber) has no plain name" }
+    })
+    # a Describe called by a longer name (Pester\Describe) or by an alias would be in no group
+    foreach ($d in $ast.FindAll({ param($a) ($a -is [System.Management.Automation.Language.CommandAst] -and [string]$a.GetCommandName() -like '*\Describe') -or ($a -is [System.Management.Automation.Language.StringConstantExpressionAst] -and $a.Value -eq 'Describe' -and -not ($a.Parent -is [System.Management.Automation.Language.CommandAst] -and $a.Parent.CommandElements[0] -eq $a)) }, $true)) { $problems += "line $($d.Extent.StartLineNumber) names Describe in a way the groups cannot follow: write it plainly" }
+    $all = @($listed | ForEach-Object { $_ })
+    foreach ($n in @($has | Group-Object | Where-Object { $_.Count -gt 1 })) { $problems += "two Describes are named '$($n.Name)'" }
+    foreach ($n in @($all | Group-Object | Where-Object { $_.Count -gt 1 })) { $problems += "'$($n.Name)' is listed twice" }
+    foreach ($n in $all) { if ($has -cnotcontains $n) { $problems += "'$n' is listed, but $TestFile has no such Describe" } }
+    $rest = [string[]]@($has | Where-Object { $all -cnotcontains $_ })
+    if ($rest.Count) { [void]$listed.Add($rest) }
+    if (@($listed | Where-Object { -not $_.Count }).Count) { $problems += 'an empty group is listed' }
+    @{ Groups = $listed; Problem = $(if ($problems.Count) { "tests\check-parts.json, ${TestFile}: " + ($problems -join '; ') } else { '' }) }
+}
+
 # One Pester file in its own Windows PowerShell; the exit code is the number of failures. The file's path reaches the script block as an argument, through the
 # child's environment, and is never pasted into the command's text: an apostrophe in the path of the checkout is then only a letter.
-function Invoke-PesterFile([string]$File, [string]$Label) {
-    $savedArgs = $env:SGC_PESTER_FILE, $env:SGC_PESTER_LABEL
+# With $Names only those Describes run (Pester takes them as patterns, so each is escaped). Every Describe that ran a case is named on a line of its own.
+function Invoke-PesterFile([string]$File, [string]$Label, [string[]]$Names) {
+    $savedArgs = $env:SGC_PESTER_FILE, $env:SGC_PESTER_LABEL, $env:SGC_PESTER_NAMES
     $env:SGC_PESTER_FILE = $File; $env:SGC_PESTER_LABEL = $Label
-    $command = '& { param($File, $Label) Import-Module Pester -MaximumVersion 4.99 -ErrorAction Stop; $r = Invoke-Pester -Script $File -PassThru; ''{0}: {1} passed, {2} failed'' -f $Label, $r.PassedCount, $r.FailedCount; exit $r.FailedCount } $env:SGC_PESTER_FILE $env:SGC_PESTER_LABEL'
+    $env:SGC_PESTER_NAMES = (@($Names | Where-Object { $_ } | ForEach-Object { [System.Management.Automation.WildcardPattern]::Escape($_) }) -join "`n")
+    $command = '& { param($File, $Label) Import-Module Pester -MaximumVersion 4.99 -ErrorAction Stop; $only = @{}; if ($env:SGC_PESTER_NAMES) { $only.TestName = $env:SGC_PESTER_NAMES -split [char]10 }; $r = Invoke-Pester -Script $File -PassThru @only; $r.TestResult | ForEach-Object { $_.Describe } | Select-Object -Unique | ForEach-Object { ''DESCRIBED '' + $_ }; ''{0}: {1} passed, {2} failed'' -f $Label, $r.PassedCount, $r.FailedCount; exit $r.FailedCount } $env:SGC_PESTER_FILE $env:SGC_PESTER_LABEL'
     try { Invoke-Program (Get-WindowsPowerShell) @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', $command) }
-    finally { $env:SGC_PESTER_FILE, $env:SGC_PESTER_LABEL = $savedArgs }
+    finally { $env:SGC_PESTER_FILE, $env:SGC_PESTER_LABEL, $env:SGC_PESTER_NAMES = $savedArgs }
 }
 
 # runs one unit and writes output.log and result.txt into $Dir; returns the number of FAIL lines
@@ -518,13 +550,25 @@ function Invoke-CheckUnit([string]$Name, [string]$Dir, [string]$Repo, [string]$D
         }
         { $_ -in 'lifecycle', 'signoff' } {
             $label, $file = if ($kind -eq 'lifecycle') { 'Lifecycle', 'Lifecycle.Tests.ps1' } else { 'SignOff', 'AuditSignOff.Tests.ps1' }
-            $out = @(Invoke-PesterFile (Join-Path $Repo "tests\$file") $label)
+            # signoff:<n>: one group of the file's Describes, and it must have run each of them and no other
+            $names = @(); $said = $file
+            if ($arg1) {
+                $split = Read-ScriptParts $Repo $file
+                if (-not $split -or $split.Problem -or [int]$arg1 -lt 1 -or [int]$arg1 -gt $split.Groups.Count) { Add-UnitSay $R $false "$file part $arg1`: $(if ($split -and $split.Problem) { $split.Problem } else { 'tests\check-parts.json has no such part' })"; break }
+                $names = @($split.Groups[[int]$arg1 - 1]); $said = "$file part $arg1 of $($split.Groups.Count)"
+            }
+            $out = @(Invoke-PesterFile (Join-Path $Repo "tests\$file") $label $names)
             $code = $LASTEXITCODE
             $last = ($out | Where-Object { $_ -match "^$label`: \d+ passed, \d+ failed" } | Select-Object -Last 1)
             if (-not $last) { $last = 'did not run: ' + (($out | Select-Object -Last 3) -join ' ') }
             $text = $last -replace "^$label`: ", ''
-            Add-UnitSay $R ($code -eq 0 -and $text -match '^[1-9]\d* passed, 0 failed') "$file`: $text"
-            $R.Counts.Add("other $file`: $text")
+            Add-UnitSay $R ($code -eq 0 -and $text -match '^[1-9]\d* passed, 0 failed') "$said`: $text"
+            $R.Counts.Add("other $said`: $text")
+            if ($names.Count) {
+                $ran = @($out | Where-Object { $_ -match '^DESCRIBED ' } | ForEach-Object { $_.Substring(10) })
+                $odd = @($names | Where-Object { $ran -cnotcontains $_ } | ForEach-Object { "'$_' ran no case" }) + @($ran | Where-Object { $names -cnotcontains $_ } | ForEach-Object { "'$_' is another part's" })
+                if ($odd.Count) { Add-UnitSay $R $false "$said`: $($odd -join '; ')" }
+            }
             $mc = [regex]::Match($text, '^(\d+) passed, (\d+) failed'); if ($mc.Success) { $R.Total += [int]$mc.Groups[1].Value + [int]$mc.Groups[2].Value; $R.Failed += [int]$mc.Groups[2].Value }
             foreach ($l in @($out | Where-Object { $_ -match '^\s*\[-\]' } | Select-Object -First 20)) { $R.Lines.Add('      ' + $l.Trim()) }
         }
