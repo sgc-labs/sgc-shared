@@ -26,8 +26,10 @@ public sealed record ProgramStart(string File, int Line, string Kind);
 /// (<c>EntryPoint</c>). Another name given to <c>Process</c>, <c>ProcessStartInfo</c>, their namespace or one of the family's own starts
 /// (<c>using P = …</c>, <c>using static …</c>) always fails, listed or not, because a start under another name is not found.</para>
 /// <para>It is a check for mistakes, not a wall. Not found: a bare <c>new()</c> whose type is declared elsewhere (a field filled later, a
-/// <c>return</c>, an argument) or is inside another type (a list, an array, a tuple or a delegate of them), a start reached through reflection
-/// or under a name written to hide it, and anything outside the C# files of the folders it is given (a new
+/// <c>return</c>, an argument), is inside another type (a list, an array, a tuple or a delegate of them), or is on a property's
+/// <c>get =&gt;</c>, a generic method or one with brackets in its parameters; one more than 4,000 characters after its declaration begins; a start
+/// through a class made from <c>Process</c>, through reflection or under a name written to hide it; what follows an unclosed comment or string in
+/// text an <c>#if</c> leaves out; and anything outside the C# files of the folders it is given (a new
 /// project is not read until its folder is given; folders named <c>bin</c> and <c>obj</c> are build output and skipped). The list counts
 /// starts by file and kind: it does not say what each one opens, which is the reader's to check when the count changes.</para>
 /// </summary>
@@ -42,8 +44,9 @@ public static class ProgramStarts
     private const string Diagnostics = @"(?:(?:global\s*::\s*)?System\s*\.\s*Diagnostics\s*\.\s*)";
 
     // a declaration with a target-typed new in what it is given: "T x = new(", "T? x = new {", "T X { get; } = new(", "T X => new(",
-    // "T Make(int a) => new(", "T x = ok ? new(a) : new(b)", "T X => _x ??= new()"
-    private const string DeclaredNew = @"\s*\??\s+\w+\s*(?:\([^()]*\)\s*)?(?:\{[^{}]*\}\s*)?=>?[^;]{0,400}?\bnew\s*[({]";
+    // "T Make(int a) => new(", "T x = ok ? new(a) : new(b)", "T X => _x ??= new()". It looks 4,000 characters ahead, blanked comments counted, so
+    // text with no end of statement is still read quickly
+    private const string DeclaredNew = @"\s*\??\s+\w+\s*(?:\([^()]*\)\s*)?(?:\{[^{}]*\}\s*)?=>?[^;]{0,4000}?\bnew\s*[({]";
 
     private const string Named = @"(?:Process|ProcessStartInfo|UnelevatedShell|AsThePerson|ScExe)";
 
@@ -140,8 +143,8 @@ public static class ProgramStarts
     }
 
     /// <summary>
-    /// The code with its comments and the words of its strings and characters blanked, every character in its place and line breaks kept. The
-    /// code between the braces of an interpolated string is code, and is kept.
+    /// The code with its comments, its <c>#</c> lines and the words of its strings and characters blanked, every character in its place and line
+    /// breaks kept. The code between the braces of an interpolated string is kept, up to the colon that says how the value is written.
     /// </summary>
     public static string CodeOnly(string text)
     {
@@ -171,9 +174,10 @@ public static class ProgramStarts
             {
                 while (i < text.Length && text[i] != '\n') { s.Append(' '); i++; }   // #region, #error, #pragma: words, not code
             }
-            else if (closing > 0 && depth == 0 && c == ':' && next != ':' && (i == 0 || text[i - 1] != ':'))
+            else if (closing > 0 && depth == 0 && c == ':')
             {
-                // {value:format}: from the colon to the closing brace is how the value is written, not code ("HH//mm" is not a comment)
+                // {value:format}: from the colon to the closing brace is how the value is written, not code ("HH//mm" is not a comment). C# takes the
+                // first colon outside the braces' own brackets as that one, whatever follows it: global:: there needs brackets round it
                 while (i < text.Length && text[i] != '}') { s.Append(text[i] == '\n' ? '\n' : ' '); i++; }
                 return;
             }

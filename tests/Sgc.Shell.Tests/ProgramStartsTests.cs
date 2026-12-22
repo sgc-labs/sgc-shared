@@ -165,8 +165,11 @@ public sealed class ProgramStartsTests
             "Log($\"{n:0'x}\"); _ = Process.Start(info);",
             "Log($\"{count:0 \\\"files\\\"}\"); _ = Process.Start(info);",
             "Log($$\"\"\"{{value:N2}} {value:Process.Start(}\"\"\"); _ = Process.Start(info);",
-            // and a colon that is the code's own is not that one
-            "Log($\"{(ok ? a : b)} {global::System.IO.Path.GetTempPath()} {Process.Start(info)?.Id}\");",
+            // the first colon is that one whatever follows it, so a format may begin with a colon of its own
+            "Log($\"{now::HH//mm}\"); _ = Process.Start(info);",
+            "Log($\"{now::'x}\"); _ = Process.Start(info);",
+            // and a colon inside the code's own brackets is not that one
+            "Log($\"{(ok ? a : b)} {(global::System.IO.Path.GetTempPath())} {Process.Start(info)?.Id}\");",
             "Log($\"{list[ok ? 1 : 2]:N0} {Process.Start(info)?.Id:X}\");",
             "Log($\"{Make(name: 1)} {Process.Start(info)?.Id}\");",
         })
@@ -226,6 +229,16 @@ public sealed class ProgramStartsTests
         Assert.Equal(2, Assert.Single(ProgramStarts.FindIn("Sample.cs", "char c = '\\\n_ = Process.Start(info);")).Line);
         // a # that is not first on its line is code
         Assert.Single(ProgramStarts.FindIn("Sample.cs", "int a = 1; # _ = Process.Start(info);"));
+    }
+
+    [Fact]
+    public void ADeclarationWithLongCommentsInItIsStillFound()
+    {
+        // comments are blanked but keep their length: a statement with a few lines of them between its name and its new is one statement
+        string comment = string.Concat(Enumerable.Repeat("    // " + new string('x', 145) + "\n", 8));
+        ProgramStart found = Assert.Single(ProgramStarts.FindIn("Sample.cs", "ProcessStartInfo info = online\n" + comment + "    ? new(address) : new(path);"));
+        Assert.Equal("new ProcessStartInfo", found.Kind);
+        Assert.Equal("new Process", Assert.Single(ProgramStarts.FindIn("Sample.cs", "private readonly Process _p =\n" + comment + "    new();")).Kind);
     }
 
     [Fact]
