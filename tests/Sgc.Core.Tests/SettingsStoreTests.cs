@@ -114,6 +114,23 @@ public sealed class SettingsStoreTests : IDisposable
     }
 
     [Fact]
+    public void AFileThatIsAwayDuringASaveThatFailsIsStillNotOverwritten()
+    {
+        File.WriteAllText(_path, "{");
+        SettingsStore s = NewStore();
+        s.Load();
+        string problem = s.Unreadable;
+        File.Delete(_path);
+        Directory.CreateDirectory(_path + ".tmp");   // so the write fails
+        Assert.False(s.Save());
+        Directory.Delete(_path + ".tmp");
+        const string repaired = "{\"Unit\": \"KB/s\"}";
+        File.WriteAllText(_path, repaired);
+        Assert.False(s.Save());
+        Assert.Equal((repaired, problem), (File.ReadAllText(_path), s.Unreadable));
+    }
+
+    [Fact]
     public void AFileDeletedAfterAFailedLoadIsWrittenAnew()
     {
         File.WriteAllText(_path, "{");

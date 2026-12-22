@@ -29,7 +29,7 @@ public sealed class SettingsStore
     private readonly List<string> _order = [];
     private readonly string[] _fileOnlyKeys;
     private readonly Action<string, Exception>? _logError;
-    private bool _loadFailed;   // the settings held now are not the ones in the file that is there
+    private string? _loadProblem;   // why the last Load failed: the settings held now are not the ones in the file
 
     /// <param name="path">Full path of the settings file.</param>
     /// <param name="defaults">Each setting's name and default. The default's type (bool, double, int or string) is the setting's type.</param>
@@ -120,15 +120,14 @@ public sealed class SettingsStore
     /// </summary>
     public void Load()
     {
-        _loadFailed = true;   // until the file has been read
         try
         {
             ReadInto(_order.ToArray());
-            _loadFailed = false;
+            _loadProblem = null;
         }
         catch (Exception ex)
         {
-            Unreadable = FileName + " could not be read (" + ex.Message + "). " +
+            Unreadable = _loadProblem = FileName + " could not be read (" + ex.Message + "). " +
                          "Using defaults and leaving the file untouched. In paths, write each \\ as \\\\.";
         }
     }
@@ -140,8 +139,7 @@ public sealed class SettingsStore
     /// </summary>
     public void SyncFileOnlyKeys()
     {
-        if (_loadFailed && File.Exists(Path)) { return; }   // Unreadable stays as Load left it
-        _loadFailed = false;
+        if (_loadProblem is not null && File.Exists(Path)) { Unreadable = _loadProblem; return; }
         try
         {
             ReadInto(_fileOnlyKeys);
@@ -169,6 +167,7 @@ public sealed class SettingsStore
             File.WriteAllText(tmp, ToJson() + "\r\n", new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
             if (File.Exists(Path)) { File.Replace(tmp, Path, null); }
             else { File.Move(tmp, Path); }
+            _loadProblem = null;   // the file now holds these settings
             return true;
         }
         catch (Exception ex)
