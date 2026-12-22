@@ -20,7 +20,7 @@
   </ItemGroup>
 
   <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
-    <Compile Remove="CalendarView.cs;MonthChartView.cs;HistoryPalette.cs;ElevatedFlow.cs;ProgressWindow.xaml.cs;ProgressHeadlines.cs;TrayIconPainter.cs;TrayLook.cs;TrayMarkSet.cs;SingleInstance.cs;AppShell.cs;Placement.cs;WindowSnap.cs" />
+    <Compile Remove="CalendarView.cs;MonthChartView.cs;HistoryPalette.cs;ElevatedFlow.cs;ProgressWindow.xaml.cs;ProgressHeadlines.cs;TrayIconPainter.cs;TrayLook.cs;TrayMarkSet.cs;SingleInstance.cs;AppShell.cs;Placement.cs;WindowSnap.cs;WindowCorner.cs" />
     <Page Remove="ProgressWindow.xaml" />
     <Compile Include="..\Sgc.Core\SummaryLevel.cs" Link="Core\SummaryLevel.cs" />
     <Compile Include="..\Sgc.Core\ProgressLine.cs" Link="Core\ProgressLine.cs" />

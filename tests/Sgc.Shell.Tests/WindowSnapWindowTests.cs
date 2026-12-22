@@ -21,7 +21,7 @@ namespace Sgc.Shell.Tests;
 [Collection("TextScale")]
 [Trait("Screen", "Size")]   // also run on the runner's small screen emulated (tests\check.ps1, Sgc.TestSupport's ScreenLimits)
 [Trait("Tier", "Window")]
-public sealed class WindowSnapWindowTests
+public sealed partial class WindowSnapWindowTests
 {
     private const int EnterSizeMove = 0x0231, ExitSizeMove = 0x0232, Moving = 0x0216, Sizing = 0x0214;
 

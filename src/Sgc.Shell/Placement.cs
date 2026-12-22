@@ -178,6 +178,13 @@ public static class Placement
         return across >= Seen && down >= Seen ? info.Work : null;
     }
 
+    /// <summary>The usable area of the screen nearest to a rectangle, however little of it is on one.</summary>
+    internal static PixelRect? NearestArea(PixelRect place)
+    {
+        MonitorInfo info = new() { Size = Marshal.SizeOf<MonitorInfo>() };
+        return NativeMethods.GetMonitorInfo(NativeMethods.MonitorFromRect(ref place, 2), ref info) ? info.Work : null;   // 2: MONITOR_DEFAULTTONEAREST
+    }
+
     private sealed class Undo(Action undo) : IDisposable
     {
         public void Dispose() => undo();

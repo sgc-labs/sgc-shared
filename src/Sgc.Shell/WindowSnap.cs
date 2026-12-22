@@ -124,7 +124,7 @@ public static class WindowSnap
     /// The visible frames of the family's other windows that a person can see on the same screen: not minimised, hidden, maximised, on another virtual desktop, or wholly behind one other window.
     /// Windows lists the windows from the front to the back.
     /// </summary>
-    /// <param name="window">The window that was dropped.</param>
+    /// <param name="window">The window they are beside.</param>
     internal static IReadOnlyList<PixelRect> Neighbours(IntPtr window)
     {
         List<PixelRect> found = [], inFront = [];
@@ -142,6 +142,14 @@ public static class WindowSnap
         GC.KeepAlive(each);
         return found;
     }
+
+    /// <summary>The usable area of the screen a window is on, or of the nearest one when it is on none.</summary>
+    /// <param name="window">The window.</param>
+    internal static PixelRect? UsableArea(IntPtr window) => s_testArea is { } test ? test(window) : Outer(window) is { } outer ? Placement.NearestArea(outer) : null;
+
+    /// <summary>The frame of a window that a person sees, in device pixels.</summary>
+    /// <param name="window">The window.</param>
+    internal static PixelRect? SeenFrame(IntPtr window) => Outer(window) is { } outer ? Seen(outer, HiddenBorder.Of(window)) : null;
 
     private static void OnSnapsChanged(DependencyObject element, DependencyPropertyChangedEventArgs e)
     {
