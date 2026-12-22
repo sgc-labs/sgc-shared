@@ -88,8 +88,9 @@ public sealed partial class AppPeerRule(string appFolder, string appExeName, str
     internal static readonly TimeSpan LookupWithin = TimeSpan.FromSeconds(5);
 
     /// <summary>
-    /// The account is a real person's: a local or Microsoft or domain account (S-1-5-21 and four numbers) that Windows knows by name. The lookup
-    /// can ask a domain controller, which may not answer, so it is given five seconds and then counts as not known.
+    /// The account is a real person's: a local or Microsoft or domain account (S-1-5-21 and four numbers) that Windows knows as a user's account.
+    /// A group, an alias or a computer can have a SID of that shape and a name too, and is not one. The lookup can ask a domain controller,
+    /// which may not answer, so it is given five seconds and then counts as not known.
     /// </summary>
     public static bool IsRealUser(string? sid) => IsRealUser(sid, Translates, LookupWithin);
 
@@ -100,10 +101,119 @@ public sealed partial class AppPeerRule(string appFolder, string appExeName, str
         catch (Exception e) when (e is not OutOfMemoryException) { return false; }   // the lookup itself failed: not known
     }
 
+    private const int SidTypeUser = 1;      // SID_NAME_USE (Microsoft Learn, "SID_NAME_USE enumeration"; LookupAccountSidW's peUse)
+    private const int MostName = 1024;      // room for any account or domain name; a name that does not fit counts as not known
+
+    /// <summary>Windows has an account for the SID and says it is a user's (Microsoft Learn, "LookupAccountSidW function").</summary>
     private static bool Translates(string sid)
     {
-        try { return new SecurityIdentifier(sid).Translate(typeof(NTAccount)) is not null; }
-        catch (Exception e) when (e is IdentityNotMappedException or SystemException) { return false; }   // a SID Windows has no account for
+        byte[] binary;
+        try
+        {
+            SecurityIdentifier id = new(sid);
+            binary = new byte[id.BinaryLength];
+            id.GetBinaryForm(binary, 0);
+        }
+        catch (Exception e) when (e is ArgumentException or SystemException) { return false; }
+        char[] name = new char[MostName], domain = new char[MostName];
+        uint nameLength = MostName, domainLength = MostName;
+        // false for a SID Windows has no account for (ERROR_NONE_MAPPED), and for a group's, an alias's, a computer's or a deleted account's
+        return AccountLookup.LookupAccountSidW(null, binary, name, ref nameLength, domain, ref domainLength, out int use) && use == SidTypeUser;
+    }
+
+    /// <summary>
+    /// True when the SID is written exactly as Windows writes it (no number with noughts in front, which Windows would read as the same
+    /// account): what the helper passes on is then the one spelling every later comparison uses.
+    /// </summary>
+    public static bool IsSpeltAsWindowsSpellsIt(string? sid)
+    {
+        if (sid is null) { return false; }
+        try { return string.Equals(new SecurityIdentifier(sid).Value, sid, StringComparison.Ordinal); }
+        catch (Exception e) when (e is ArgumentException or SystemException) { return false; }
+    }
+
+    /// <summary>
+    /// True when the account is signed in at this PC now: one of Windows' sessions (the one at the screen, a remote desktop's, one a person
+    /// switched away from) is that account's. An account whose password was only typed into Windows' approval prompt has no session of its
+    /// own, and neither has the hidden account that approves under administrator protection; an account that is switched off cannot sign
+    /// in. The sessions are asked of Windows (Microsoft Learn, "WTSEnumerateSessionsW function" and "WTSQuerySessionInformationW function",
+    /// WTSUserName and WTSDomainName), within the same five seconds as the account's name; not known is false.
+    /// </summary>
+    public static bool IsSignedIn(string? sid) => IsSignedIn(sid, SessionAccounts, LookupWithin);
+
+    internal static bool IsSignedIn(string? sid, Func<IReadOnlyList<string>> sessionAccounts, TimeSpan within)
+    {
+        if (!HasUserSidShape(sid)) { return false; }
+        try
+        {
+            return TimeLimit.TryRun(() => sessionAccounts().Any(account => string.Equals(account, sid, StringComparison.OrdinalIgnoreCase)), within, CancellationToken.None, out bool found) && found;
+        }
+        catch (Exception e) when (e is not OutOfMemoryException) { return false; }   // the sessions could not be read: not known
+    }
+
+    private const int SessionUserName = 5, SessionDomainName = 7;   // WTS_INFO_CLASS: WTSUserName, WTSDomainName (Microsoft Learn, "WTS_INFO_CLASS enumeration")
+
+    /// <summary>The SID of the account of every session a person is signed in to. A session nobody is signed in to (the services' own, a sign-in screen) has no user name and is left out.</summary>
+    internal static List<string> SessionAccounts()
+    {
+        List<string> accounts = [];
+        if (!Sessions.WTSEnumerateSessionsW(IntPtr.Zero, 0, 1, out IntPtr list, out uint count)) { return accounts; }
+        try
+        {
+            int size = Marshal.SizeOf<Sessions.Info>();
+            for (int i = 0; i < count; i++)
+            {
+                uint id = (uint)Marshal.ReadInt32(list, i * size);   // WTS_SESSION_INFOW.SessionId, its first member
+                string? user = SessionText(id, SessionUserName), domain = SessionText(id, SessionDomainName);
+                if (string.IsNullOrEmpty(user) || string.IsNullOrEmpty(domain)) { continue; }
+                try { accounts.Add(((SecurityIdentifier)new NTAccount(domain, user).Translate(typeof(SecurityIdentifier))).Value); }
+                catch (Exception e) when (e is IdentityNotMappedException or SystemException) { }   // Windows has no account by that name now: nobody the helper can name
+            }
+        }
+        finally { Sessions.WTSFreeMemory(list); }
+        return accounts;
+    }
+
+    private static string? SessionText(uint session, int what)
+    {
+        if (!Sessions.WTSQuerySessionInformationW(IntPtr.Zero, session, what, out IntPtr text, out _)) { return null; }
+        try { return Marshal.PtrToStringUni(text); }
+        finally { Sessions.WTSFreeMemory(text); }
+    }
+
+    private static class Sessions
+    {
+        /// <summary>WTS_SESSION_INFOW (Microsoft Learn): only its size is used, to step through the list.</summary>
+        [StructLayout(LayoutKind.Sequential)]
+        internal struct Info
+        {
+            internal uint SessionId;
+            internal IntPtr WinStationName;
+            internal int State;
+        }
+
+        // a null server handle is WTS_CURRENT_SERVER_HANDLE: this PC
+        [DllImport("wtsapi32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool WTSEnumerateSessionsW(IntPtr server, uint reserved, uint version, out IntPtr sessions, out uint count);
+
+        [DllImport("wtsapi32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool WTSQuerySessionInformationW(IntPtr server, uint session, int what, out IntPtr text, out uint bytes);
+
+        [DllImport("wtsapi32.dll", ExactSpelling = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        internal static extern void WTSFreeMemory(IntPtr memory);
+    }
+
+    private static class AccountLookup
+    {
+        [DllImport("advapi32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool LookupAccountSidW(string? systemName, byte[] sid, [Out] char[] name, ref uint nameLength, [Out] char[] domain, ref uint domainLength, out int use);
     }
 
     /// <summary>

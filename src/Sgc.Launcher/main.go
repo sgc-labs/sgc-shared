@@ -122,9 +122,9 @@ func run() (code uint32) {
 	return start(helper, command, folder, environment(windows, system), helperList)
 }
 
-// helperWords says whether the arguments start with one of the helper's own first words: --pipe, or
-// --remove-for-uninstall (ElevatedHost.TryParseArgs, ElevatedUninstallJob.Argument), as a whole word
-// written plainly. The .NET host reads its own options (--depsfile, --runtimeconfig,
+// helperWords says whether the arguments start with one of the helper's own first words: --pipe,
+// --remove-for-uninstall or --ready-for-install (ElevatedHost.TryParseArgs, ElevatedUninstallJob.Argument,
+// ElevatedInstallJob.Argument), as a whole word written plainly. The .NET host reads its own options (--depsfile, --runtimeconfig,
 // --additionalprobingpath and others) from the front of the helper's command line, before any of the
 // helper's code runs, and stops at the first word it does not know: a line that starts with --pipe
 // keeps them all away, so .NET and its settings can come from the helper's own folder only
@@ -139,7 +139,7 @@ func helperWords(rest []uint16) bool {
 		i++
 	}
 	switch syscall.UTF16ToString(rest[word:i]) {
-	case "--pipe", "--remove-for-uninstall":
+	case "--pipe", "--remove-for-uninstall", "--ready-for-install":
 		return true
 	}
 	return false

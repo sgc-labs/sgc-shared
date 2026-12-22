@@ -160,6 +160,47 @@ public sealed class ElevatedPeersTests
     }
 
     [Fact]
+    public void AnAccountIsSignedInOnlyWhenOneOfWindowsSessionsIsIts()
+    {
+        const string mine = "S-1-5-21-1-2-3-1001", other = "S-1-5-21-1-2-3-1002";
+        Assert.True(AppPeerRule.IsSignedIn(mine, () => [other, mine], TimeSpan.FromSeconds(5)));
+        Assert.False(AppPeerRule.IsSignedIn(mine, () => [other], TimeSpan.FromSeconds(5)));
+        Assert.False(AppPeerRule.IsSignedIn(mine, () => [], TimeSpan.FromSeconds(5)));
+        Assert.False(AppPeerRule.IsSignedIn(mine, () => throw new InvalidOperationException("the sessions cannot be read"), TimeSpan.FromSeconds(5)));
+        Assert.False(AppPeerRule.IsSignedIn(mine, () => { Thread.Sleep(TimeSpan.FromSeconds(30)); return [mine]; }, TimeSpan.FromMilliseconds(50)));   // Windows does not answer in time: not known
+        Assert.False(AppPeerRule.IsSignedIn("S-1-5-18", () => ["S-1-5-18"], TimeSpan.FromSeconds(5)));   // the system is in a session of its own, and is nobody's account
+        Assert.False(AppPeerRule.IsSignedIn(null, () => [mine], TimeSpan.FromSeconds(5)));
+    }
+
+    [Fact]
+    public void WindowsOwnSessionsAreReadWithoutAnErrorAndNameNoAccountThatDoesNotExist()
+    {
+        const string nobody = "S-1-5-21-1111111111-2222222222-3333333333-1002";
+        Assert.DoesNotContain(nobody, AppPeerRule.SessionAccounts());   // called itself: IsSignedIn would hide an error as "not signed in"
+        Assert.False(AppPeerRule.IsSignedIn(nobody));
+    }
+
+    [SignedInFact]
+    public void TheAccountSignedInToThisSessionIsFoundByWindowsOwnLookup()
+    {
+        string here = Host.SessionAccount!;   // from the sign-in screen's record, not from the calls under test
+        Assert.Contains(here, AppPeerRule.SessionAccounts());
+        Assert.True(AppPeerRule.IsSignedIn(here));
+    }
+
+    [Fact]
+    public void AGroupWithAnAccountsShapeAndANameIsNotAPersonsAccount()
+    {
+        // Every PC and every domain has the group whose last number is 513 ("None" on a PC, "Domain Users" in a domain): Windows knows it by name,
+        // and its SID has the same shape as a person's.
+        if (WindowsIdentity.GetCurrent().User!.AccountDomainSid is not { } domain) { return; }   // a container's account has no such part
+        string group = domain.Value + "-513";
+        Assert.True(AppPeerRule.HasUserSidShape(group));
+        Assert.False(AppPeerRule.IsRealUser(group));
+        Assert.True(AppPeerRule.IsRealUser(Me));
+    }
+
+    [Fact]
     public void OnlyARealPersonsAccountCountsAsOne()
     {
         if (Me.StartsWith("S-1-5-21-", StringComparison.Ordinal)) { Assert.True(AppPeerRule.IsRealUser(Me)); }   // (a container's account is not an S-1-5-21 one)

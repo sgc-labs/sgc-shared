@@ -41,6 +41,9 @@ public static class ElevatedHelperChecks
             ["--run", "cmd /c format c:"],
             ["--remove-for-uninstall"],   // what Windows Installer starts the helper with for a removal: from a build folder, and not as the system or an administrator, it does nothing either
             ["--remove-for-uninstall", "--pipe", Guid.NewGuid().ToString("N")],
+            ["--ready-for-install"],   // what Windows Installer starts the helper with once the app is installed: the same holds
+            ["--ready-for-install", "S-1-5-21-1111111111-2222222222-3333333333-1001"],
+            ["--ready-for-install", "--pipe", Guid.NewGuid().ToString("N")],
         })
         {
             ProcessStartInfo start = new(BuiltOutput.Exe(helper)) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
@@ -62,7 +65,7 @@ public static class ElevatedHelperChecks
         Assert.True(File.Exists(exe), $"{exe} was not built");
         string support = Path.Combine(folder, "support");
         Assert.False(Directory.Exists(support), "a support folder was already there before the run");
-        foreach (string[] args in new[] { Array.Empty<string>(), ["--pipe", Guid.NewGuid().ToString("N"), "--op", "snowflake-setup"], ["--remove-for-uninstall"] })
+        foreach (string[] args in new[] { Array.Empty<string>(), ["--pipe", Guid.NewGuid().ToString("N"), "--op", "snowflake-setup"], ["--remove-for-uninstall"], ["--ready-for-install"] })
         {
             ProcessStartInfo start = new(exe) { UseShellExecute = false, CreateNoWindow = true };
             foreach (string a in args) { start.ArgumentList.Add(a); }

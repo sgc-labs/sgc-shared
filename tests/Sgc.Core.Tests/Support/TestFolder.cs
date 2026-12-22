@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
 using System.Text;
+using Microsoft.Win32;
 using Microsoft.Win32.SafeHandles;
 
 namespace Sgc.Core.Tests;
@@ -95,6 +96,19 @@ internal static class Host
     /// <summary>The current user's SID, as text.</summary>
     public static string CurrentUserSid => WindowsIdentity.GetCurrent().User!.Value;
 
+    /// <summary>
+    /// The SID of whoever is signed in to this process's session, from the sign-in screen's own record of it; null where there is none. Windows does not
+    /// document that record, so only a test reads it: it is a second source to hold the documented calls against.
+    /// </summary>
+    public static readonly string? SessionAccount = ReadSessionAccount();
+
+    private static string? ReadSessionAccount()
+    {
+        using System.Diagnostics.Process me = System.Diagnostics.Process.GetCurrentProcess();
+        using RegistryKey? session = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Authentication\LogonUI\SessionData\" + me.SessionId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        return session?.GetValue("LoggedOnUserSID") as string is { Length: > 0 } sid ? sid : null;
+    }
+
     private static bool ProbeSymbolicLinks()
     {
         using TestFolder folder = new();
@@ -183,6 +197,16 @@ internal sealed class ElevatedFactAttribute : FactAttribute
     public ElevatedFactAttribute()
     {
         if (!Host.IsElevated) { Skip = "needs an elevated (administrator) process"; }
+    }
+}
+
+/// <summary>A test that needs somebody signed in to this process's session; skipped where Windows has no record of one (a service's session, a container).</summary>
+[AttributeUsage(AttributeTargets.Method)]
+internal sealed class SignedInFactAttribute : FactAttribute
+{
+    public SignedInFactAttribute()
+    {
+        if (Host.SessionAccount is null) { Skip = "needs a session somebody is signed in to"; }
     }
 }
 

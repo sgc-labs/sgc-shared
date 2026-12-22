@@ -100,7 +100,7 @@ public sealed class ElevatedUninstallJob(Func<Func<TimeSpan, CancellationToken, 
     /// <summary>Whether the support log may be written.</summary>
     internal bool KeepsSupportLog()
     {
-        try { return keepsSupportLog(); }
+        try { return TimeLimit.TryRun(keepsSupportLog, ElevatedInstallJob.LogChoiceWithin, CancellationToken.None, out bool keeps) && keeps; }
         catch (Exception) { return false; }   // not known: nothing is written on a guess
     }
 }

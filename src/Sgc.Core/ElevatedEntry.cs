@@ -32,6 +32,9 @@ public interface IElevatedEnvironment
     /// <summary>True when this is a real person's account on this PC (see <see cref="AppPeerRule.IsRealUser"/>).</summary>
     bool IsRealUser(string sid);
 
+    /// <summary>True when the account is signed in at this PC now (<see cref="AppPeerRule.IsSignedIn(string?)"/>). Not known is false.</summary>
+    bool IsSignedIn(string sid) => false;
+
     /// <summary>Who is at the other end of a pipe.</summary>
     IPipePeers Peers { get; }
 
@@ -124,6 +127,9 @@ public sealed class WindowsElevatedEnvironment : IElevatedEnvironment
     public bool IsRealUser(string sid) => AppPeerRule.IsRealUser(sid);
 
     /// <inheritdoc />
+    public bool IsSignedIn(string sid) => AppPeerRule.IsSignedIn(sid);
+
+    /// <inheritdoc />
     public IPipePeers Peers { get; } = new WindowsPipePeers();
 
     /// <inheritdoc />
@@ -162,13 +168,22 @@ public static partial class ElevatedEntry
     /// <param name="args"><c>--pipe &lt;name&gt; --op &lt;operation&gt;</c>, or <see cref="ElevatedUninstallJob.Argument"/> alone.</param>
     /// <param name="uninstall">What to do when Windows Installer removes the app; null if the helper has no such job, and then that argument is refused like any other.</param>
     /// <param name="environment">Defaults to the real process.</param>
-    public static async Task<int> RunAsync(string[] args, Func<string, IReadOnlyDictionary<string, IElevatedOperation>> allowlist, string appExeName, ElevatedUninstallJob? uninstall, IElevatedEnvironment? environment = null, CancellationToken cancel = default)
+    public static Task<int> RunAsync(string[] args, Func<string, IReadOnlyDictionary<string, IElevatedOperation>> allowlist, string appExeName, ElevatedUninstallJob? uninstall, IElevatedEnvironment? environment = null, CancellationToken cancel = default) =>
+        RunAsync(args, allowlist, appExeName, uninstall, null, environment, cancel);
+
+    /// <summary>Runs the helper for its command line, or for one of the two command lines Windows Installer passes: at removal, and once the app is installed or updated.</summary>
+    /// <param name="args"><c>--pipe &lt;name&gt; --op &lt;operation&gt;</c>, or <see cref="ElevatedUninstallJob.Argument"/> alone, or <see cref="ElevatedInstallJob.Argument"/> alone or followed by one SID.</param>
+    /// <param name="uninstall">What to do when Windows Installer removes the app; null if the helper has no such job, and then that argument is refused like any other.</param>
+    /// <param name="install">What to do when Windows Installer has installed or updated the app; null if the helper has no such job, and then that argument is refused like any other.</param>
+    /// <param name="environment">Defaults to the real process.</param>
+    public static async Task<int> RunAsync(string[] args, Func<string, IReadOnlyDictionary<string, IElevatedOperation>> allowlist, string appExeName, ElevatedUninstallJob? uninstall, ElevatedInstallJob? install, IElevatedEnvironment? environment = null, CancellationToken cancel = default)
     {
         ArgumentNullException.ThrowIfNull(args);
         ArgumentNullException.ThrowIfNull(allowlist);
         if (!AppPeerRule.IsPlainExeName(appExeName)) { throw new ArgumentException("The app is named by a plain .exe file name.", nameof(appExeName)); }
         IElevatedEnvironment env = environment ?? new WindowsElevatedEnvironment();
         if (uninstall is not null && args.Length == 1 && args[0] == ElevatedUninstallJob.Argument) { return await RunForUninstallAsync(uninstall, appExeName, env, cancel).ConfigureAwait(false); }
+        if (install is not null && ElevatedInstallJob.IsFor(args)) { return await RunForInstallAsync(install, args, env, cancel).ConfigureAwait(false); }
         ISupportLog log = NoSupportLog.Instance;
         try
         {

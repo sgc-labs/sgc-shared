@@ -724,8 +724,10 @@ func TestAHelperThatCannotBeStartedIsNotTheHelpersOwnRefusal(t *testing.T) {
 func TestOnlyTheHelpersOwnFirstWordsStartIt(t *testing.T) {
 	for in, want := range map[string]bool{
 		` --pipe a --op b`: true, ` --remove-for-uninstall`: true, `	 --pipe`: true, ` --pipe`: true, ` --remove-for-uninstall extra`: true,
+		` --ready-for-install`: true, ` --ready-for-install S-1-5-21-1-2-3-1001`: true, ` --ready-for-install `: true,
 		``: false, ` `: false, ` --depsfile C:\x\a.deps.json --pipe a`: false, ` --runtimeconfig x --pipe a`: false, ` --additionalprobingpath C:\x --pipe a`: false,
 		` "--pipe" a`: false, ` --pipe"" a`: false, ` --pipes a`: false, ` --PIPE a`: false, ` -pipe a`: false, ` x --pipe a`: false, ` --remove-for-uninstall2`: false,
+		` --ready-for-installs`: false, ` --READY-FOR-INSTALL`: false, ` "--ready-for-install"`: false, ` S-1-5-18 --ready-for-install`: false, ` --ready`: false,
 	} {
 		if got := helperWords(wide(in)); got != want {
 			t.Errorf("%q: %v, want %v", in, got, want)

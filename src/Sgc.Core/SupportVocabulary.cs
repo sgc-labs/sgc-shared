@@ -37,6 +37,9 @@ public enum SupportOp
 
     /// <summary>Updating the sharing program that is already set up.</summary>
     SnowflakeUpdate,
+
+    /// <summary>Getting sharing ready when the app is installed or updated, or putting it right from the app. New at the end.</summary>
+    SnowflakeInstall,
 }
 
 /// <summary>Which step of an operation (the steps' own fixed sentences, by name).</summary>
@@ -137,6 +140,30 @@ public enum SupportStep
 
     /// <summary>"Clearing what was left from before, if needed": a folder of the app's own (proven by its marker, or empty) left by a set-up or removal cut short, taken away before a new set-up. New at the end: the numbers of the others never change.</summary>
     ClearLeftovers,
+
+    /// <summary>"Keeping sharing as you left it": the person's stop is carried across a swap of the sharing program. New at the end, with the four after it.</summary>
+    KeepStop,
+
+    /// <summary>"Setting who may start and stop it".</summary>
+    SetWhoMayStart,
+
+    /// <summary>"Leaving it stopped until you start it".</summary>
+    LeaveStopped,
+
+    /// <summary>"Getting it ready to start".</summary>
+    MakeReady,
+
+    /// <summary>"Clearing the sharing left in Windows": a service of the app's own whose folder is gone.</summary>
+    ClearLeftService,
+
+    /// <summary>"Repairing the settings": damaged settings written again with all that could be read.</summary>
+    RepairSettings,
+
+    /// <summary>"Resetting the settings": a data limit may have been lost, so sharing waits for the person.</summary>
+    ResetSettings,
+
+    /// <summary>"Switching sharing on".</summary>
+    SwitchOn,
 }
 
 /// <summary>What kind of failure a step had: the kind of exception, never its message (which can hold a path, a name or an address).</summary>
@@ -256,6 +283,9 @@ public static class SupportVocabulary
     /// <summary>The name the helper knows replacing a proxy's program by (<c>SnowflakeUpdate.OperationName</c> is this).</summary>
     public const string UpdateOperationName = "snowflake-update";
 
+    /// <summary>The name the helper knows getting sharing ready, or putting it right, by (<c>SnowflakeInstall.OperationName</c> is this).</summary>
+    public const string InstallOperationName = "snowflake-install";
+
     /// <summary>The sentence of the step that deletes the logs kept so far (<c>SnowflakeSettingsChange.DeleteLogsStep</c> is this).</summary>
     public const string DeleteLogsStepSentence = "Deleting the logs kept so far";
 
@@ -266,6 +296,7 @@ public static class SupportVocabulary
         [SettingsOperationName] = SupportOp.SnowflakeSettings,
         [GeoIpOperationName] = SupportOp.SnowflakeGeoIp,
         [UpdateOperationName] = SupportOp.SnowflakeUpdate,
+        [InstallOperationName] = SupportOp.SnowflakeInstall,
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     private static readonly FrozenDictionary<string, SupportStep> Steps = new Dictionary<string, SupportStep>(StringComparer.Ordinal)
@@ -301,6 +332,14 @@ public static class SupportVocabulary
         ["Keeping it off your home network"] = SupportStep.MakeHomeNetworkBlock,
         ["Removing the sharing program's home network rule"] = SupportStep.RemoveHomeNetworkBlock,
         ["Clearing what was left from before, if needed"] = SupportStep.ClearLeftovers,
+        ["Keeping sharing as you left it"] = SupportStep.KeepStop,
+        ["Setting who may start and stop it"] = SupportStep.SetWhoMayStart,
+        ["Leaving it stopped until you start it"] = SupportStep.LeaveStopped,
+        ["Getting it ready to start"] = SupportStep.MakeReady,
+        ["Clearing the sharing left in Windows"] = SupportStep.ClearLeftService,
+        ["Repairing the settings"] = SupportStep.RepairSettings,
+        ["Resetting the settings"] = SupportStep.ResetSettings,
+        ["Switching sharing on"] = SupportStep.SwitchOn,
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     /// <summary>Sentences an earlier version showed for a step, still recognised in older logs. Never shown, never listed as a current step: <see cref="SentenceOf"/> answers with the current one.</summary>

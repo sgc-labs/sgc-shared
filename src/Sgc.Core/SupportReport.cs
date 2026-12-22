@@ -140,6 +140,7 @@ public static partial class SupportReport
         SupportOp.SnowflakeSettings => $"Changing {AppIdentity.Name}'s settings",
         SupportOp.SnowflakeGeoIp => "Adding or updating the list of countries",
         SupportOp.SnowflakeUpdate => "Updating the sharing program",
+        SupportOp.SnowflakeInstall => "Getting sharing ready",
         _ => "Something else",
     };
 
