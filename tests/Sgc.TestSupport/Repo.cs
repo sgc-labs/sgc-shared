@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 SGC Labs contributors
 using System.IO;
+using System.IO.Enumeration;
 
 namespace Sgc.TestSupport;
 
@@ -32,6 +33,23 @@ public static class Repo
 
     /// <summary>Whether the library is a submodule here, not the repository itself.</summary>
     public static bool LibraryIsASubmodule => !string.Equals(Root, Library, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The files under a folder whose name ends in one of <paramref name="endings"/>, its <c>bin</c> and <c>obj</c> folders never entered: a build at work makes and
+    /// deletes folders there, and Windows refuses a folder that is being deleted, which would stop a walk that only leaves their files out afterwards.
+    /// </summary>
+    public static IEnumerable<string> SourceFiles(string folder, params string[] endings) =>
+        new FileSystemEnumerable<string>(folder, (ref FileSystemEntry e) => e.ToFullPath(), new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0, IgnoreInaccessible = false })
+        {
+            ShouldRecursePredicate = (ref FileSystemEntry e) => !e.FileName.Equals("bin", StringComparison.OrdinalIgnoreCase) && !e.FileName.Equals("obj", StringComparison.OrdinalIgnoreCase),
+            ShouldIncludePredicate = (ref FileSystemEntry e) => !e.IsDirectory && EndsInOne(e.FileName, endings),
+        };
+
+    private static bool EndsInOne(ReadOnlySpan<char> name, string[] endings)
+    {
+        foreach (string ending in endings) { if (name.EndsWith(ending, StringComparison.OrdinalIgnoreCase)) { return true; } }
+        return false;
+    }
 
     internal static string FindLibrary(string root)
     {

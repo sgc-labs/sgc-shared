@@ -126,11 +126,10 @@ public sealed class SetupProgramTests
             string import = imports ? $"""<Import Project="{Repo.File("src/Sgc.SetupProgram.props")}" />""" : string.Empty;
             File.WriteAllText(Path.Combine(folder, "Setup.csproj"),
                 $"""<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net48</TargetFramework><OutputType>Exe</OutputType></PropertyGroup>{property}{import}</Project>""");
-            List<string> args = ["msbuild", Path.Combine(folder, "Setup.csproj"), "-nologo", "-restore", "-t:PrepareForBuild", "-getItem:AppConfigWithTargetPath"];
+            // no NuGetAudit: it asks nuget.org for known flaws at every restore, and a made-up project with no packages of its own needs no network
+            List<string> args = ["msbuild", Path.Combine(folder, "Setup.csproj"), "-nologo", "-restore", "-t:PrepareForBuild", "-getItem:AppConfigWithTargetPath", "-p:NuGetAudit=false"];
             if (own == "command line") { args.Add("-p:AppConfig=own.config"); }
-            DotnetResult result = Dotnet.Run(args);
-            Assert.True(result.ExitCode == 0, result.Output);
-            using System.Text.Json.JsonDocument json = System.Text.Json.JsonDocument.Parse(result.Output);
+            using System.Text.Json.JsonDocument json = Dotnet.Run(args).Json();
             System.Text.Json.JsonElement[] items = [.. json.RootElement.GetProperty("Items").GetProperty("AppConfigWithTargetPath").EnumerateArray()];
             string taken = Assert.Single(items).GetProperty("FullPath").GetString()!;
             string shared = Path.GetFullPath(Repo.File("src/Sgc.Setup/Setup.App.config"));

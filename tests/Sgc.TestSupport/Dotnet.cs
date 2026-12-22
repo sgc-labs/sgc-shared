@@ -7,8 +7,23 @@ using Xunit;
 
 namespace Sgc.TestSupport;
 
-/// <summary>What one run of the .NET command line said.</summary>
-public sealed record DotnetResult(int ExitCode, string Output);
+/// <summary>What one run of the .NET command line said: <paramref name="Output"/> is everything, its answer and then its warnings and errors, for a failure's message.</summary>
+public sealed record DotnetResult(int ExitCode, string Output)
+{
+    /// <summary>
+    /// The answer alone (standard output). Read a value or JSON from this, never from <see cref="Output"/>: a warning about something else, such as NuGet's when it
+    /// cannot reach its list of known flaws (NU1900), comes with exit code 0 and would end up in the JSON.
+    /// </summary>
+    public string Answer { get; init; } = Output;
+
+    /// <summary>The answer read as JSON; one that is not JSON fails the test with everything the run said.</summary>
+    public JsonDocument Json()
+    {
+        Assert.True(ExitCode == 0, Output);
+        try { return JsonDocument.Parse(Answer); }
+        catch (JsonException e) { throw new Xunit.Sdk.XunitException($"dotnet's answer is not JSON ({e.Message}). It said: {Output}"); }
+    }
+}
 
 /// <summary>Runs the real <c>dotnet</c>, on the real projects, the way a release is made.</summary>
 public static class Dotnet
@@ -31,9 +46,7 @@ public static class Dotnet
     {
         List<string> args = ["msbuild", Repo.File(project), "-nologo", "-p:Configuration=Release", "-getProperty:" + string.Join(',', names)];
         if (releasePublish) { args.Add("-p:ReleasePublish=true"); }
-        DotnetResult result = Run(args);
-        Assert.True(result.ExitCode == 0, result.Output);
-        using JsonDocument json = JsonDocument.Parse(result.Output);
+        using JsonDocument json = Run(args).Json();
         return json.RootElement.GetProperty("Properties").EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetString() ?? string.Empty, StringComparer.Ordinal);
     }
 
@@ -58,6 +71,6 @@ public static class Dotnet
             Assert.Fail("dotnet did not finish in " + Limit);
         }
         process.WaitForExit();   // the output streams are complete after this
-        return new DotnetResult(process.ExitCode, output.Result + errors.Result);
+        return new DotnetResult(process.ExitCode, output.Result + errors.Result) { Answer = output.Result };
     }
 }

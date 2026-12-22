@@ -41,10 +41,7 @@ public sealed partial class SetupLicenceTests
     public void EverySourceFileCompiledIntoASetupProgramCarriesThePermission(string project)
     {
         string root = Repo.Src(project);
-        string sep = Path.DirectorySeparatorChar.ToString();
-        string[] files = [.. Directory.EnumerateFiles(root, "*.*", SearchOption.AllDirectories)
-            .Where(f => f.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".xaml", StringComparison.OrdinalIgnoreCase))
-            .Where(f => !f.Contains(sep + "obj" + sep, StringComparison.Ordinal) && !f.Contains(sep + "bin" + sep, StringComparison.Ordinal))];
+        string[] files = [.. Repo.SourceFiles(root, ".cs", ".xaml")];
         Assert.NotEmpty(files);
         string[] without = [.. files.Where(f => !Heading(File.ReadAllText(f)).Contains(Permission, StringComparison.Ordinal)).Select(f => Path.GetRelativePath(root, f))];
         Assert.True(without.Length == 0, $"{without.Length} of {files.Length} files in {project} lack the section 7 permission: " + string.Join(", ", without.Take(20)));
