@@ -10,13 +10,15 @@
 # The same file is in every repository: without -Project it takes PuddleJumper.Core.Tests where there is one, else the first test project there is.
 # -Script runs a PowerShell test script of this repository there instead, as the container's administrator (for example tests\Test-AdminTools.ps1,
 # whose install, uninstall and move tests then run on the container's own Program Files, registry and Start menu, never this PC's).
+# The checkout, the SDK and the packages are mounted read-only: what runs in there as administrator cannot change what is built or committed
+# here. What the tests write goes to the container's own folders and is gone with it.
 param([string]$Filter = 'SnowflakeWindows', [string]$Project = '', [string]$Script = '')
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 if ($Script) {
     $full = [IO.Path]::GetFullPath((Join-Path $repo $Script))
     if (-not $full.StartsWith($repo + '\', [StringComparison]::OrdinalIgnoreCase) -or -not (Test-Path -LiteralPath $full -PathType Leaf)) { throw "Not a script of this repository: $Script" }
-    docker run --rm --isolation=hyperv -v "${repo}:${repo}" -w $repo mcr.microsoft.com/windows/servercore:ltsc2022 `
+    docker run --rm --isolation=hyperv -v "${repo}:${repo}:ro" -w $repo mcr.microsoft.com/windows/servercore:ltsc2022 `
         cmd /c "icacls C:\ /remove:g *S-1-5-11 >nul & icacls C:\ /grant *S-1-5-11:(AD) >nul & icacls C:\ /grant *S-1-5-11:(OI)(CI)(IO)(M) >nul & powershell -NoProfile -ExecutionPolicy Bypass -File `"$full`""
     exit $LASTEXITCODE
 }
@@ -32,7 +34,7 @@ if (-not (Test-Path "$stage\packages")) { robocopy (Join-Path $env:USERPROFILE '
 $dll = "tests\$Project\bin\Release\net11.0-windows\$Project.dll"   # the build tests\check.ps1 makes and tests
 $filterArg = if ($Filter) { "/TestCaseFilter:FullyQualifiedName~$Filter" } else { '' }
 docker run --rm --isolation=hyperv `
-    -v "${repo}:${repo}" -v "${stage}\dotnet:C:\dotnet" -v "${stage}\packages:$env:USERPROFILE\.nuget\packages" `
+    -v "${repo}:${repo}:ro" -v "${stage}\dotnet:C:\dotnet:ro" -v "${stage}\packages:$env:USERPROFILE\.nuget\packages:ro" `
     -e DOTNET_ROOT=C:\dotnet -e DOTNET_CLI_HOME=C:\tmp -e DOTNET_NOLOGO=1 -e DOTNET_SYSTEM_GLOBALIZATION_USENLS=1 -w $repo `
     mcr.microsoft.com/windows/servercore:ltsc2022 `
-    cmd /c "icacls C:\ /remove:g *S-1-5-11 >nul & icacls C:\ /grant *S-1-5-11:(AD) >nul & icacls C:\ /grant *S-1-5-11:(OI)(CI)(IO)(M) >nul & C:\dotnet\dotnet.exe vstest $dll $filterArg"
+    cmd /c "icacls C:\ /remove:g *S-1-5-11 >nul & icacls C:\ /grant *S-1-5-11:(AD) >nul & icacls C:\ /grant *S-1-5-11:(OI)(CI)(IO)(M) >nul & C:\dotnet\dotnet.exe vstest $dll /ResultsDirectory:C:\TestResults $filterArg"

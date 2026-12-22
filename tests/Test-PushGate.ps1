@@ -824,6 +824,53 @@ namespace T {
     Assert ($got -and ((Get-Content -LiteralPath $holder -TotalCount 1) -eq $work)) 'once the holder has ended (even if it died holding it) the lock is taken and the holder file names this worktree'
     Exit-CheckLock $got $common
     Assert (-not (Test-Path -LiteralPath $holder)) 'releasing removes the holder file'
+    # only this account can open the mutex, in either PowerShell; one that another owner made first is refused at once, not waited for
+    $gateFile = @((Join-Path $root 'tests\Sgc-CheckGate.ps1'), (Join-Path $root 'lib\sgc-shared\tests\Sgc-CheckGate.ps1')) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+    $me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    $aclScript = Join-Path $tmp 'lock-acl.ps1'
+    [IO.File]::WriteAllText($aclScript, ". '$gateFile'`r`n`$m = New-CheckMutex '$name-acl'`r`n`$s = if (`$PSVersionTable.PSEdition -eq 'Core') { [System.Threading.ThreadingAclExtensions]::GetAccessControl(`$m) } else { `$m.GetAccessControl() }`r`n`$again = New-CheckMutex '$name-acl'`r`n`$s.GetSecurityDescriptorSddlForm('Owner,Access')`r`n`$again.Dispose(); `$m.Dispose()`r`n")
+    $shells = @(Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe') + @(Get-Command pwsh.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1 | ForEach-Object { $_.Source })
+    foreach ($sh in $shells) {
+        $sddl = (@(& $sh -NoProfile -ExecutionPolicy Bypass -File $aclScript 2>&1 | ForEach-Object { [string]$_ }) -join ' ').Trim()
+        Assert ($sddl -eq "O:$($me)D:P(A;;0x1f0001;;;$me)") "$(Split-Path -Leaf $sh): the lock is owned by this account and nobody else may open it: $sddl"
+    }
+    # one this account may open but another owns: made by this account, asked for as if by another
+    $mine = New-CheckMutex "$name-own"
+    try { $why = try { (New-CheckMutex "$name-own" ([Security.Principal.SecurityIdentifier]'S-1-5-21-1-2-3-1001')).Dispose(); '' } catch { $_.Exception.Message } } finally { $mine.Dispose() }
+    Assert ($why -match "^another account \($([regex]::Escape($me))\) made ") "a mutex whose owner is another account is refused: $why"
+    $real = ${function:New-CheckMutex}
+    try {
+        ${function:New-CheckMutex} = { param($n) throw "another account (S-1-5-21-1-2-3-1001) made $n first" }
+        $t = Get-Date
+        $got = $null; $said = ''
+        try { $got = Enter-CheckLock $common $work $name 30 { param($x) } } catch { $said = $_.Exception.Message }
+        Assert (-not $got -and ((Get-Date) - $t).TotalSeconds -lt 5 -and $said -match 'the check did not run: another account' -and -not (Test-Path -LiteralPath $holder)) "a lock another account made first is refused at once and said: $said"
+    } finally { ${function:New-CheckMutex} = $real }
+    # one made so that this account has no right to take it
+    $made = New-Object System.Threading.Mutex($false, "$name-shut", [ref]$false, $(
+            $a = New-Object System.Security.AccessControl.MutexSecurity; $a.SetSecurityDescriptorSddlForm("D:P(A;;GR;;;$me)"); $a))
+    try {
+        $got = $null; $said = ''
+        try { $got = Enter-CheckLock $common $work "$name-shut" 30 { param($x) } } catch { $said = $_.Exception.Message }
+        Assert (-not $got -and $said -match 'cannot be used, so the check did not run') "a lock this account has no right to take ends the check with the reason: $said"
+    } finally { $made.Dispose() }
+
+    Write-Host ''
+    Write-Host 'The container test run mounts this PC''s folders read-only (tests\Run-InContainer.ps1)'
+    $boxSrc = @((Join-Path $root 'tests\Run-InContainer.ps1'), (Join-Path $root 'lib\sgc-shared\tests\Run-InContainer.ps1')) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+    # the script itself is run, with a docker that only writes down what it is asked, on a stand-in repository and profile
+    $box = Join-Path $tmp 'box'
+    New-Item -ItemType Directory -Force -Path (Join-Path $box 'repo\tests\T.Tests'), (Join-Path $box 'home\sgc-labs\.work\ctest\dotnet'), (Join-Path $box 'home\sgc-labs\.work\ctest\packages') | Out-Null
+    [IO.File]::WriteAllText((Join-Path $box 'home\sgc-labs\.work\ctest\dotnet\dotnet.exe'), 'not a program')
+    Copy-Item -LiteralPath $boxSrc -Destination (Join-Path $box 'repo\tests\Run-InContainer.ps1')
+    [IO.File]::WriteAllText((Join-Path $box 'repo\tests\Some.ps1'), "'x'`r`n")
+    foreach ($how in "-Project T.Tests -Filter ''", '-Script tests\Some.ps1') {
+        $asked = @(& (Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe') -NoProfile -ExecutionPolicy Bypass -Command "`$env:USERPROFILE = '$box\home'; function docker { foreach (`$a in `$args) { [string]`$a }; `$global:LASTEXITCODE = 0 }; & '$box\repo\tests\Run-InContainer.ps1' $how" 2>&1 | ForEach-Object { [string]$_ })
+        $mounts = @(for ($i = 0; $i -lt $asked.Count - 1; $i++) { if ($asked[$i] -in '-v', '--volume', '--mount') { $asked[$i + 1] } })
+        $writable = @($mounts | Where-Object { $_ -notmatch ':ro$' })
+        Assert ($asked[0] -eq 'run' -and @($mounts | Where-Object { $_ -eq "$box\repo:$box\repo:ro" }).Count -eq 1 -and $writable.Count -eq 0 -and @($asked | Where-Object { $_ -match '^--(volume|mount)=' }).Count -eq 0) "$how mounts the checkout, and nothing writable: $($mounts -join ', ')"
+        if ($how -like '-Project*') { Assert (($asked -join ' ') -match 'vstest \S+T\.Tests\.dll /ResultsDirectory:C:\\TestResults ') 'the test results go to the container''s own folder' }
+    }
 
     Write-Host ''
     Write-Host 'The administrator-only test run takes only the SDK in Program Files (tests\Run-ElevatedTests.ps1)'

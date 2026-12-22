@@ -79,11 +79,30 @@ function Save-PassStamp([string]$Common, $Switches, [int]$Fail, $Start, $End, [d
     return $file
 }
 
+# the mutex behind the lock, made with this account as its owner and the only one with any right to it; one that is there already is taken
+# only when this account owns it. .NET Framework makes it with its constructor, .NET (PowerShell 7) with MutexAcl.
+function New-CheckMutex([string]$Name, [Security.Principal.SecurityIdentifier]$Me = [Security.Principal.WindowsIdentity]::GetCurrent().User) {
+    $acl = New-Object System.Security.AccessControl.MutexSecurity
+    $acl.SetOwner($me)
+    $acl.SetAccessRuleProtection($true, $false)
+    $acl.AddAccessRule((New-Object System.Security.AccessControl.MutexAccessRule($me, [Security.AccessControl.MutexRights]::FullControl, [Security.AccessControl.AccessControlType]::Allow)))
+    $created = $false
+    if ($PSVersionTable.PSEdition -eq 'Core') {
+        $m = [System.Threading.MutexAcl]::Create($false, $Name, [ref]$created, $acl)
+        $owner = [System.Threading.ThreadingAclExtensions]::GetAccessControl($m).GetOwner([Security.Principal.SecurityIdentifier])
+    } else {
+        $m = New-Object System.Threading.Mutex($false, $Name, [ref]$created, $acl)
+        $owner = $m.GetAccessControl().GetOwner([Security.Principal.SecurityIdentifier])
+    }
+    if ($owner -ne $me) { $m.Dispose(); throw "another account ($($owner.Value)) made $Name first" }
+    return $m
+}
+
 # the machine-wide lock: one full check at a time (two at once made the smoke run fail: Puddle Jumper allows one copy per account).
 # Returns the held mutex, or $null after $TimeoutSeconds. The holder's worktree is written to <common>\sgc-check\lock-holder.txt and said once while waiting.
+# Only this account may open it, so no other can hold it; one another account made first under this name is not waited for: that is an error, which ends the check.
 function Enter-CheckLock([string]$Common, [string]$Repo, [string]$Name = 'Global\SgcLabsFullCheck', [int]$TimeoutSeconds = 2700, [scriptblock]$Say = { param($t) Write-Host $t }) {
-    $created = $false
-    $m = New-Object System.Threading.Mutex($false, $Name, [ref]$created)
+    $m = try { New-CheckMutex $Name } catch { throw "The lock for the full check cannot be used, so the check did not run: $($_.Exception.GetBaseException().Message)" }
     $holderFile = if ($Common) { Join-Path $Common 'sgc-check\lock-holder.txt' } else { $null }
     $told = $false
     $deadline = [datetime]::UtcNow.AddSeconds($TimeoutSeconds)
