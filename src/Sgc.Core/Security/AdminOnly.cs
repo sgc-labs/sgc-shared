@@ -181,11 +181,9 @@ public static class AdminOnly
         string name = Path.GetFileName(full);
         if (parentPath is null || name.Length == 0) { throw new ArgumentException("Not a folder that can be made.", nameof(path)); }
         SafeFs.EnablePrivileges();
-        using (SafeNode parent = SafeFs.OpenRoot(parentPath, directory: true))
-        using (SafeFs.CreateChild(parent, name, directory: true, SafeFs.FromSddl(FolderSddl)))
-        {
-        }
-        string? reason = Check(full);
+        using SafeNode parent = SafeFs.OpenRoot(parentPath, directory: true);
+        using SafeNode made = SafeFs.CreateChild(parent, name, directory: true, SafeFs.FromSddl(FolderSddl));
+        string? reason = CheckDescriptor(full, SafeFs.GetSecurity(made));   // through the handle it was made by: the path is not looked up again
         if (reason is not null) { throw new UnsafePathException($"Refusing {full}: {reason}"); }
     }
 

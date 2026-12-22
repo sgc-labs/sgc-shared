@@ -40,7 +40,7 @@ public static partial class SafeFs
     private const int ListBufferBytes = 65536;
     private const int MaxNameLength = 255;
     private const int MaxDepth = 64;
-    private const int PathNotFound = 3, NotADirectory = 267;
+    private const int PathNotFound = 3;
 
     /// <summary>
     /// Turns on the Backup, Restore and TakeOwnership privileges for this process, so permissions can be
@@ -140,7 +140,7 @@ public static partial class SafeFs
     /// <param name="directory">True for a folder, false for a file.</param>
     /// <param name="access">What to open it for.</param>
     /// <param name="denyDelete">Keep anyone else from deleting or renaming it while it is open; they may still read and write.</param>
-    /// <exception cref="UnsafePathException">A link, a hard-linked file, the wrong kind, or a path off the local drives.</exception>
+    /// <exception cref="UnsafePathException">A link, a hard-linked file, the wrong kind, a path off the local drives, or a name in it that is not a plain one.</exception>
     /// <exception cref="IOException">It cannot be opened (missing, or access denied).</exception>
     public static SafeNode OpenRoot(string path, bool directory, SafeAccess access = SafeAccess.None, bool denyDelete = false) =>
         OpenFromDrive(path, directory, access, denyDelete, null);
@@ -162,10 +162,16 @@ public static partial class SafeFs
         if (notLocal is not null) { throw new UnsafePathException(notLocal); }
         string drive = Path.GetPathRoot(full)!;   // "C:\": a full path that is not a network or device name always starts with one
         string[] names = full[drive.Length..].Split('\\', StringSplitOptions.RemoveEmptyEntries);
+        foreach (string name in names)
+        {
+            // Windows drops a space or a dot at the end of a name in a path but not in a name opened on its own, so the two could be different files.
+            if (!IsPlainName(name) || name[^1] is ' ' or '.') { throw new UnsafePathException($"{full} holds a name that is not a plain one; refused."); }
+        }
         uint lastAccess = (uint)access | Meta | (directory == true ? ListDirectory : 0u);
         uint lastShare = denyDelete ? ShareRead | ShareWrite : ShareAll;
         // A folder on the way is asked for its attributes only, and its permissions when they are checked. Windows lets anyone who may list the
-        // folder above read its attributes (Microsoft Learn, MS-FSA, "Algorithm to Check Access to an Existing File"), so a folder this account may read still opens below one it may not.
+        // folder above read its attributes (Microsoft Learn, MS-FSA, "Algorithm to Check Access to an Existing File"), so a folder this account may read
+        // still opens below one it may not. Below two such folders, one in the other, it does not.
         uint folderAccess = FileReadAttributes | (checkFolder is null ? 0u : ReadControl);
         SafeNode node = names.Length == 0 ? OpenDrive(drive, directory, lastAccess, lastShare) : OpenDrive(drive, true, folderAccess, ShareAll);
         try
@@ -199,7 +205,9 @@ public static partial class SafeFs
     internal static string FullPath(string path)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
-        if (!Path.IsPathFullyQualified(path) || path.Contains('\0')) { throw new ArgumentException($"Not a full path: {path}", nameof(path)); }
+        // A drive's letter and its root, or two separators (a network or device name). .NET calls "\??\" and "\?\" full too, but Windows works those out from the current drive.
+        bool isFull = path.Length > 2 && ((char.IsAsciiLetter(path[0]) && path[1] == ':' && path[2] is '\\' or '/') || (path[0] is '\\' or '/' && path[1] is '\\' or '/'));
+        if (!isFull || path.Contains('\0')) { throw new ArgumentException($"Not a full path: {path}", nameof(path)); }
         char[] buffer = new char[path.Length + 8];
         uint length = NativeMethods.GetFullPathNameW(path, (uint)buffer.Length, buffer, IntPtr.Zero);
         if (length >= buffer.Length)
@@ -234,18 +242,18 @@ public static partial class SafeFs
     /// <summary>A folder on the way to the last name. Its handle is only looked at and opened from, so it is not opened for waiting (OptionSynchronous needs a right the folder may not give).</summary>
     private static SafeNode StepInto(SafeNode parent, string name, string at, uint access, string full)
     {
+        SafeNode node;
         try
         {
-            return Accept(OpenStep(parent, name, at, access, ShareAll, OptionDirectory), at, true);
+            node = Accept(OpenStep(parent, name, at, access, ShareAll, 0), at, null);
         }
         catch (UnsafePathException e)
         {
             throw new UnsafePathException($"{full} has a link above it: {e.Message}");
         }
-        catch (IOException e) when (e.InnerException is Win32Exception { NativeErrorCode: NotADirectory })
-        {
-            throw new IOException($"Cannot open {full} (error {PathNotFound}).", new Win32Exception(PathNotFound));   // what Windows says of a path through a file
-        }
+        if (node.IsDirectory) { return node; }
+        node.Dispose();
+        throw new IOException($"Cannot open {full} (error {PathNotFound}).", new Win32Exception(PathNotFound));   // what Windows says of a path through a file
     }
 
     private static SafeFileHandle OpenStep(SafeNode parent, string name, string at, uint access, uint share, uint options) =>
@@ -671,11 +679,11 @@ public static partial class SafeFs
     private static void RequirePlainName(string name)
     {
         ArgumentNullException.ThrowIfNull(name);
-        if (name.Length == 0 || name.Length > MaxNameLength || name == "." || name == ".." || name.AsSpan().IndexOfAny('\\', '/', ':') >= 0)
-        {
-            throw new ArgumentException($"Bad name: {name}", nameof(name));
-        }
+        if (!IsPlainName(name)) { throw new ArgumentException($"Bad name: {name}", nameof(name)); }
     }
+
+    private static bool IsPlainName(string name) =>
+        name.Length is > 0 and <= MaxNameLength && name is not ("." or "..") && name.AsSpan().IndexOfAny('\\', '/', ':') < 0;
 
     private static SafeNode Child(SafeNode parent, string name, bool wantDirectory, uint access, uint disposition, byte[]? descriptor, bool exclusive = false)
     {

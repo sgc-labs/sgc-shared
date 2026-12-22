@@ -94,6 +94,82 @@ public sealed class WalkFromTheDriveTests
     [InlineData(@"\\server\share\a~1", @"\\server\share\a~1")]
     public void TheFullFormComesFromTheTextAlone(string path, string expected) => Assert.Equal(expected, SafeFs.FullPath(path));
 
+    [Theory]
+    [InlineData(@"\??\..\..\Windows")]
+    [InlineData(@"\?\..\Windows")]
+    [InlineData(@"C:")]
+    [InlineData(@"C:a")]
+    [InlineData(@"\a")]
+    [InlineData("C:\\a\0b")]
+    public void OnlyADriveOrANetworkNameStartsAFullPath(string path)
+    {
+        Assert.Throws<ArgumentException>(() => SafeFs.FullPath(path));
+        Assert.NotNull(AdminOnly.CheckChain(path));
+    }
+
+    [Fact]
+    public void ANameWindowsWouldSpellAnotherWayIsRefused()
+    {
+        using TestFolder folder = new();
+        foreach (string name in new[] { "tail. ", "tail ", "file:stream", new string('x', 256) })
+        {
+            string path = folder.Combine(name) + @"\inside";
+            Assert.Contains("not a plain one", Assert.Throws<UnsafePathException>(() => SafeFs.OpenRoot(path, directory: false)).Message, StringComparison.Ordinal);
+            Assert.NotNull(AdminOnly.Check(path));
+        }
+        Assert.Throws<UnsafePathException>(() => SafeFs.OpenRoot(folder.MakeDirectory("tail") + @". \", directory: true));
+    }
+
+    [SymlinkFact]
+    public void AFileLinkOnTheWayIsALinkNotSomethingMissing()
+    {
+        using TestFolder folder = new();
+        File.CreateSymbolicLink(folder.Combine("link"), folder.MakeFile("target"));
+        Assert.Contains("a link above it", Assert.Throws<UnsafePathException>(() => SafeFs.OpenRoot(folder.Combine("link", "inside"), directory: false)).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ALetterThatStandsForAFolderIsRefused()
+    {
+        using TestFolder folder = new();
+        string inner = folder.MakeDirectory("inner");
+        string[] used = Environment.GetLogicalDrives();
+        string letter = "ZYXWVUTSRQPONM".Select(c => $"{c}:").First(l => !used.Contains(l + @"\", StringComparer.OrdinalIgnoreCase));
+        Subst($"{letter} \"{folder.Path}\"");
+        try
+        {
+            Assert.True(Directory.Exists(letter + @"\inner"));
+            foreach (string path in new[] { letter + @"\", letter + @"\inner" })
+            {
+                Assert.Contains("a substituted drive", Assert.Throws<UnsafePathException>(() => SafeFs.OpenRoot(path, directory: true)).Message, StringComparison.Ordinal);
+            }
+        }
+        finally
+        {
+            Subst($"{letter} /D");
+        }
+        using SafeNode real = SafeFs.OpenRoot(inner, directory: true);
+
+        static void Subst(string arguments)
+        {
+            using System.Diagnostics.Process subst = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "subst.exe"), arguments) { UseShellExecute = false, CreateNoWindow = true })!;
+            Assert.True(subst.WaitForExit(10_000));
+            Assert.Equal(0, subst.ExitCode);
+        }
+    }
+
+    [Fact]
+    public void AProgramStartedByItsShortNameIsTheSameProgram()
+    {
+        using TestFolder folder = new();
+        _ = folder.MakeDirectory("a long folder name");
+        string app = folder.MakeFile(Path.Combine("a long folder name", "App.exe"));
+        string spelled = Host.ShortPath(app);
+        Assert.True(InstalledAppEnder.IsSameFile(spelled, app));
+        Assert.False(InstalledAppEnder.IsSameFile(folder.MakeFile("App~1.exe"), app));
+        Assert.False(InstalledAppEnder.IsSameFile(folder.MakeFile("App.exe"), app));
+    }
+
     [Fact]
     public void APathThroughAFileIsNotThere()
     {

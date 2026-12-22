@@ -119,6 +119,19 @@ public sealed class InstalledAppEnder(IProcessTable processes, Func<TimeSpan>? e
     private readonly Func<TimeSpan> _elapsed = elapsed ?? StopwatchClock();
     private readonly TimeSpan _closeWait = closeWait ?? CloseWait;
 
+    /// <summary>
+    /// The same path, or another spelling of it: a program started by a short 8.3 name is reported by that name. Then both are opened, following no link,
+    /// and are the same file only if Windows gives them the same id.
+    /// </summary>
+    internal static bool IsSameFile(string path, string wanted)
+    {
+        if (string.Equals(SafeFs.FullPath(path), wanted, StringComparison.OrdinalIgnoreCase)) { return true; }
+        if (!path.Contains('~')) { return false; }
+        using SafeNode one = SafeFs.OpenRoot(path, directory: false);
+        using SafeNode other = SafeFs.OpenRoot(wanted, directory: false);
+        return one.FileId == other.FileId;
+    }
+
     /// <inheritdoc />
     public int EndRunning(string appPath, TimeSpan limit)
     {
@@ -143,7 +156,7 @@ public sealed class InstalledAppEnder(IProcessTable processes, Func<TimeSpan>? e
                     process = processes.Open(id);
                     if (process is null) { continue; }
                     string? path = process.ImagePath;
-                    if (path is not null && Path.IsPathFullyQualified(path) && string.Equals(SafeFs.FullPath(path), wanted, StringComparison.OrdinalIgnoreCase))
+                    if (path is not null && Path.IsPathFullyQualified(path) && IsSameFile(path, wanted))
                     {
                         found.Add(process);
                         process = null;   // held until the end, so the process waited on and ended is the one looked at
