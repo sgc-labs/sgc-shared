@@ -2957,7 +2957,8 @@ Describe 'Invoke-AgyAudit.ps1 -SinceRelease' {
         $r = Invoke-Runner @('-Release', '-SinceRelease') $NoneOpen
         $r.Code | Should Not Be 0
         $r.Sent | Should BeNullOrEmpty
-        $r.Out | Should Match $Says
+        # PowerShell folds a long error between two words, or inside a name longer than its line: where depends on the length of the folder's name
+        (($r.Out -replace '\r?\n\s*', ' ') + "`n" + ($r.Out -replace '\r?\n\s*', '')) | Should Match $Says
     }
     It 'refuses at the gate a record that does not say what it read, and one that cannot be read' {
         $null = New-ReleasedRepo

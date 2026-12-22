@@ -1290,7 +1290,9 @@ try {
             Get-LifecycleTrialProblem (New-TestInstaller $repo 'Industrial.exe' 'x') | Should Be ''
         }
         It 'writes no record and exits 2 for a VM that is not a test VM' {
-            $r = & $run @('-Installer', $setup, '-ReportsDir', (Join-Path $base 'runner-reports'))
+            $list = Join-Path $base 'other-vms.json'   # a list of its own, not this PC's
+            [IO.File]::WriteAllText($list, '{ "vms": [ { "name": "OTHER", "vmName": "No such machine", "address": "192.0.2.1" } ] }')
+            $r = & $run @('-Installer', $setup, '-ReportsDir', (Join-Path $base 'runner-reports'), '-VmList', $list)
             $r.Code | Should Be 2
             $r.Out | Should Match 'could not be run\. VM11 is not a test VM'
         }
@@ -1818,6 +1820,11 @@ $made
         $run = { param($List)
             $o = @(& $ps51 -NoProfile -ExecutionPolicy Bypass -File (Join-Path $tools 'Invoke-InstallerLifecycle.ps1') -Repo $repo -Installer $setup -VmList $List 2>&1 | ForEach-Object { [string]$_ })
             [pscustomobject]@{ Code = $LASTEXITCODE; Out = (($o -join ' ') -replace '\s+', ' ') }
+        }
+        It 'is looked for in the folder of the person who runs it, when no other is named' {
+            $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $tools 'Invoke-InstallerLifecycle.ps1'), [ref]$null, [ref]$null)
+            $default = @($ast.ParamBlock.Parameters | Where-Object { $_.Name.VariablePath.UserPath -eq 'VmList' })[0].DefaultValue
+            & ([scriptblock]::Create($default.Extent.Text)) | Should Be (Join-Path $HOME '.sgc-labs\test-vms.json')
         }
         It 'is never committed, only an example with made-up machines' {
             @(& git -C $tools ls-files -- 'lifecycle/test-vms.json').Count | Should Be 0

@@ -1282,8 +1282,10 @@ namespace T {
     if (Enter-Section 'The machine-wide lock' ($onHook + 'The stamp (tests\Sgc-CheckGate.ps1)')) {
     $name = 'Local\SgcLabsFullCheckTest-' + [guid]::NewGuid().ToString('N')
     $ready = Join-Path $tmp 'holder-ready'
+    $gateFile = @((Join-Path $root 'tests\Sgc-CheckGate.ps1'), (Join-Path $root 'lib\sgc-shared\tests\Sgc-CheckGate.ps1')) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+    # it makes the lock as a check does: one made without naming its owner belongs to Administrators when an administrator makes it
     $child = Start-Process -FilePath (Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe') -WindowStyle Hidden -PassThru -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command',
-        "`$m = New-Object System.Threading.Mutex(`$false, '$name'); [void]`$m.WaitOne(); New-Item -ItemType File -Path '$ready' | Out-Null; Start-Sleep -Seconds 12")
+        ". '$gateFile'; `$m = New-CheckMutex '$name'; [void]`$m.WaitOne(); New-Item -ItemType File -Path '$ready' | Out-Null; Start-Sleep -Seconds 12")
     $until = (Get-Date).AddSeconds(20)
     while (-not (Test-Path -LiteralPath $ready) -and (Get-Date) -lt $until) { Start-Sleep -Milliseconds 100 }
     $holder = Join-Path $common 'sgc-check\lock-holder.txt'
@@ -1300,15 +1302,21 @@ namespace T {
     Exit-CheckLock $got $common
     Assert (-not (Test-Path -LiteralPath $holder)) 'releasing removes the holder file'
     # only this account can open the mutex, in either PowerShell; one that another owner made first is refused at once, not waited for
-    $gateFile = @((Join-Path $root 'tests\Sgc-CheckGate.ps1'), (Join-Path $root 'lib\sgc-shared\tests\Sgc-CheckGate.ps1')) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
     $me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
     $aclScript = Join-Path $tmp 'lock-acl.ps1'
     [IO.File]::WriteAllText($aclScript, ". '$gateFile'`r`n`$m = New-CheckMutex '$name-acl'`r`n`$s = if (`$PSVersionTable.PSEdition -eq 'Core') { [System.Threading.ThreadingAclExtensions]::GetAccessControl(`$m) } else { `$m.GetAccessControl() }`r`n`$again = New-CheckMutex '$name-acl'`r`n`$s.GetSecurityDescriptorSddlForm('Owner,Access')`r`n`$again.Dispose(); `$m.Dispose()`r`n")
     $shells = @(Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe') + @(Get-Command pwsh.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1 | ForEach-Object { $_.Source })
     foreach ($sh in $shells) {
         $sddl = (@(& $sh -NoProfile -ExecutionPolicy Bypass -File $aclScript 2>&1 | ForEach-Object { [string]$_ }) -join ' ').Trim()
-        Assert ($sddl -eq "O:$($me)D:P(A;;0x1f0001;;;$me)") "$(Split-Path -Leaf $sh): the lock is owned by this account and nobody else may open it: $sddl"
+        # both written by Windows, which has short names for some accounts (LA for its built-in administrator, GitHub's account)
+        $want, $have = foreach ($s in "O:$($me)D:P(A;;0x1f0001;;;$me)", $sddl) { try { (New-Object System.Security.AccessControl.RawSecurityDescriptor $s).GetSddlForm('All') } catch { "not a descriptor: $s" } }
+        Assert ($have -ceq $want) "$(Split-Path -Leaf $sh): the lock is owned by this account and nobody else may open it: $sddl"
     }
+    # one this account owns is taken, though it was not made as New-CheckMutex makes it
+    $plain = New-Object System.Security.AccessControl.MutexSecurity; $plain.SetSecurityDescriptorSddlForm("O:$($me)D:(A;;0x1f0001;;;$me)")
+    $isNew = $false; $other = New-Object System.Threading.Mutex($false, "$name-plain", [ref]$isNew, $plain)
+    try { $why = try { (New-CheckMutex "$name-plain").Dispose(); '' } catch { $_.Exception.Message } } finally { $other.Dispose() }
+    Assert ($isNew -and $why -eq '') "a mutex this account made another way is taken: $why"
     # one this account may open but another owns: made by this account, asked for as if by another
     $mine = New-CheckMutex "$name-own"
     try { $why = try { (New-CheckMutex "$name-own" ([Security.Principal.SecurityIdentifier]'S-1-5-21-1-2-3-1001')).Dispose(); '' } catch { $_.Exception.Message } } finally { $mine.Dispose() }
@@ -2252,6 +2260,8 @@ namespace T {
                 & $end $a.Process
             }
         }
+        # .NET Framework puts a mark in front of what it hands a program when this console reads UTF-8, as GitHub's does: another code page while the questions are asked
+        $page = [Console]::InputEncoding; [Console]::InputEncoding = [Text.Encoding]::GetEncoding(437)
         try {
             foreach ($item in $Items) {
                 while (@(& $running).Count -ge 8) { Start-Sleep -Milliseconds 20 }
@@ -2283,7 +2293,7 @@ namespace T {
                 & $Judge $Items[$i] $r
             }
         }
-        finally { foreach ($a in $asked) { if ($a.Process) { if (-not $a.Process.HasExited) { & $end $a.Process }; $a.Process.Dispose() } } }
+        finally { [Console]::InputEncoding = $page; foreach ($a in $asked) { if ($a.Process) { if (-not $a.Process.HasExited) { & $end $a.Process }; $a.Process.Dispose() } } }
     }
     # that function itself, on a stand-in hook that says its question back, the first ones last, and hangs, reading or not, when told to
     & {
@@ -2540,6 +2550,14 @@ namespace T {
     $r = Invoke-Hook @{ tool_name = 'Edit'; tool_input = @{ file_path = $props; old_string = '<VersionPrefix>0.9.1</VersionPrefix>'; new_string = '<VersionPrefix Condition="true">0.9.2</VersionPrefix>' }; cwd = $g }
     Assert ($r.Code -eq 2 -and $r.Out -match 'No release audit') 'nor does changing them, and a version element in any form is a bump'
     [IO.File]::WriteAllText($gRules, $gRulesText)
+    # a question that begins with UTF-8's mark, as a console in UTF-8 hands it over, is read all the same: in a console of its own, whose code page is not UTF-8
+    $psi = New-Object System.Diagnostics.ProcessStartInfo $ps51, "-NoProfile -ExecutionPolicy Bypass -File `"$hookSrc`""
+    $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true; $psi.RedirectStandardInput = $true; $psi.RedirectStandardError = $true
+    $page = [Console]::InputEncoding; [Console]::InputEncoding = [Text.Encoding]::GetEncoding(437)
+    try { $p = [System.Diagnostics.Process]::Start($psi) } finally { [Console]::InputEncoding = $page }
+    $bytes = [byte[]](0xEF, 0xBB, 0xBF) + [Text.Encoding]::ASCII.GetBytes((@{ tool_name = 'Bash'; tool_input = @{ command = 'git status' }; cwd = $g } | ConvertTo-Json -Compress))
+    $p.StandardInput.BaseStream.Write($bytes, 0, $bytes.Length); $p.StandardInput.Close(); $why = $p.StandardError.ReadToEnd(); $p.WaitForExit()
+    Assert ($p.ExitCode -eq 0) "a question that begins with UTF-8's mark is read: $why"
     # what it cannot read it blocks: Claude Code lets a call through on every exit code but 2
     foreach ($text in @('not json', '', '{}', '{ "tool_name": "Bash", "tool_input": ')) {
         $o = @($text | & $ps51 -NoProfile -ExecutionPolicy Bypass -File $hookSrc 2>&1 | ForEach-Object { [string]$_ }); $code = $LASTEXITCODE
