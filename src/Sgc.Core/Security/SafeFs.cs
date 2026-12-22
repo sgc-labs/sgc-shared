@@ -483,10 +483,9 @@ public static partial class SafeFs
             copy[2] = (byte)(control & 0xff);
             copy[3] = (byte)(control >> 8);
         }
-        if (!NativeMethods.SetKernelObjectSecurity(Live(node), SecurityInformation, copy))
-        {
-            throw new IOException($"Cannot set permissions (error {Marshal.GetLastWin32Error()}).");
-        }
+        SafeFileHandle handle = Live(node);
+        int error = WithoutWaiting(() => NativeMethods.SetKernelObjectSecurity(handle, SecurityInformation, copy) ? 0 : Marshal.GetLastWin32Error());
+        if (error != 0) { throw new IOException($"Cannot set permissions (error {error}).", new Win32Exception(error)); }
     }
 
     /// <summary>
@@ -779,7 +778,7 @@ public static partial class SafeFs
     }
 
     /// <summary>
-    /// Makes one call that deletes or renames. Such a call waits for a program that holds an oplock on the file, for as long as that program likes, though the
+    /// Makes one call that deletes, renames or sets permissions. Such a call waits for a program that holds an oplock on the file, for as long as that program likes, though the
     /// open before it did not. After about a second the call is ended (Microsoft Learn, CancelSynchronousIo) and fails with error 995.
     /// </summary>
     /// <param name="call">One Windows call and nothing else: ending it ends whatever this thread is waiting for.</param>

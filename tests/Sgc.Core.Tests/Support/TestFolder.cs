@@ -190,7 +190,7 @@ internal static class Host
             Marshal.StructureToPtr(new NativeOverlapped(), overlapped, false);
             IntPtr answer = Marshal.AllocHGlobal(AnswerBytes);   // never freed, for the same reason
             byte[] ask = [1, 0, 12, 0, 3, 0, 0, 0, 1, 0, 0, 0];   // REQUEST_OPLOCK_INPUT_BUFFER: version 1, 12 bytes, cache read and handle, a request
-            using SafeFileHandle handle = NativeMethods.CreateFileW(path, readHandle ? LookOnly : ReadWrite, 7, IntPtr.Zero, 3, Overlapped, IntPtr.Zero);
+            using SafeFileHandle handle = NativeMethods.CreateFileW(path, readHandle ? LookOnly : ReadWrite, 7, IntPtr.Zero, 3, Overlapped | 0x02000000, IntPtr.Zero);
             int error = Marshal.GetLastWin32Error();
             if (!handle.IsInvalid)
             {

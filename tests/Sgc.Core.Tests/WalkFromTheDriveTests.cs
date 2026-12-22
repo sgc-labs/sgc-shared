@@ -242,6 +242,25 @@ public sealed class WalkFromTheDriveTests
         Assert.False(File.Exists(another));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SettingPermissionsDoesNotWaitForAHolderEither(bool directory)
+    {
+        using TestFolder folder = new();
+        string held = directory ? folder.MakeDirectory("held") : folder.MakeFile("held");
+        byte[] security = SafeFs.FromSddl($"O:{Host.CurrentUserSid}G:{Host.CurrentUserSid}D:P(A;;FA;;;{Host.CurrentUserSid})");
+        using SafeNode node = SafeFs.OpenRoot(held, directory, SafeAccess.SetSecurity);
+        byte[] before = SafeFs.GetSecurity(node);
+        using (Host.HoldOplock(held, readHandle: true))
+        {
+            _ = await Assert.ThrowsAnyAsync<IOException>(() => Task.Run(() => SafeFs.SetSecurity(node, security)).WaitAsync(TimeSpan.FromSeconds(15)));
+            Assert.Equal(before, SafeFs.GetSecurity(node));
+        }
+        SafeFs.SetSecurity(node, security);   // let go of: as before
+        Assert.Equal(SafeFs.ToSddl(security), SafeFs.ToSddl(SafeFs.GetSecurity(node)));
+    }
+
     [Fact]
     public async Task AHolderThatLetsGoInAMomentIsWaitedFor()
     {
