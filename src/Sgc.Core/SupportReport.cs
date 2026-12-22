@@ -187,6 +187,7 @@ public static partial class SupportReport
         ElevatedWhy.NameInUse => $"something else on this PC already used a name {AppIdentity.Name} needs.",
         ElevatedWhy.SharedFolderBlocks => "the SGC Labs folder could be changed by other people or programs.",
         ElevatedWhy.FirewallNotRunning => "Windows Firewall was turned off.",
+        ElevatedWhy.FirewallServiceStopped => "Windows Firewall was not running.",
         ElevatedWhy.FolderNotSafe => $"the folder for {AppIdentity.Name}'s files could be changed by other people or programs.",
         ElevatedWhy.ProgramNotAsBuilt => $"a file {AppIdentity.Name} needs was missing or had been changed.",
         ElevatedWhy.TorBridgeNotConfirmed => "Tor was set up on this PC and the warning about it was not confirmed.",

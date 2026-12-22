@@ -3,13 +3,13 @@
 namespace Sgc.Core.Tests;
 
 /// <summary>
-/// The refusal for Windows Firewall turned off (sgc-labs/PuddleJumper#268), and the firewall button. A name for a program that needs an update was left out (docs/decisions.md):
+/// The refusals for Windows Firewall turned off and for its service not running (sgc-labs/PuddleJumper#268), and the firewall button. A name for a program that needs an update was left out (docs/decisions.md):
 /// it stays off the list, as the near names below.
 /// The helper's protocol: new names at the end, nothing earlier changes its number or name, a name off the list is not believed.
 /// </summary>
 public sealed class ElevatedNewReasonsTests
 {
-    /// <summary>Every reason that was on the list before these two, with its number and the name that goes over the pipe.</summary>
+    /// <summary>Every reason that was on the list before the newest, with its number and the name that goes over the pipe.</summary>
     public static TheoryData<ElevatedWhy, int, string> Earlier => new()
     {
         { ElevatedWhy.ProxyExists, 1, "proxy-exists" },
@@ -30,6 +30,7 @@ public sealed class ElevatedNewReasonsTests
         { ElevatedWhy.TorBridgeFound, 16, "tor-bridge-found" },
         { ElevatedWhy.TorFoundNotChecked, 17, "tor-found-not-checked" },
         { ElevatedWhy.SharedFolderBlocks, 18, "shared-folder-blocks" },
+        { ElevatedWhy.FirewallNotRunning, 19, "firewall-not-running" },
     };
 
     [Theory]
@@ -46,11 +47,11 @@ public sealed class ElevatedNewReasonsTests
     public void TheNewReasonIsAtTheEndWithItsOwnName()
     {
         Assert.Equal(0, (int)ElevatedWhy.None);
-        Assert.Equal(ElevatedWhy.SharedFolderBlocks + 1, ElevatedWhy.FirewallNotRunning);
-        Assert.Equal(19, (int)ElevatedWhy.FirewallNotRunning);
-        Assert.Equal(ElevatedWhy.FirewallNotRunning, Enum.GetValues<ElevatedWhy>().Max());   // nothing after it yet: the next one goes after FirewallNotRunning
+        Assert.Equal(ElevatedWhy.FirewallNotRunning + 1, ElevatedWhy.FirewallServiceStopped);
+        Assert.Equal(20, (int)ElevatedWhy.FirewallServiceStopped);
+        Assert.Equal(ElevatedWhy.FirewallServiceStopped, Enum.GetValues<ElevatedWhy>().Max());   // nothing after it yet: the next one goes after it
         Assert.Equal(Enum.GetValues<ElevatedWhy>().Length - 1, ElevatedReasons.All.Count);   // every value but None has its sentence
-        Assert.Equal("firewall-not-running", ElevatedReasons.NameOf(ElevatedWhy.FirewallNotRunning));
+        Assert.Equal("firewall-service-stopped", ElevatedReasons.NameOf(ElevatedWhy.FirewallServiceStopped));
     }
 
     [Fact]
@@ -59,7 +60,10 @@ public sealed class ElevatedNewReasonsTests
         Assert.Equal("Windows Firewall is turned off, so nothing was changed. Open firewall settings, turn it on, then try\u00A0again.",
             ElevatedReasons.Say(ElevatedWhy.FirewallNotRunning));
         Assert.Equal("Nothing was changed. Turn on Windows Firewall, then try\u00A0again.", ElevatedReasons.OnShow(ElevatedWhy.FirewallNotRunning));
-        foreach (ElevatedWhy why in new[] { ElevatedWhy.FirewallNotRunning })
+        Assert.Equal("Windows Firewall is not running, so nothing was changed. Restart the PC, then try\u00A0again. If it happens again, ask whoever looks after this PC.",
+            ElevatedReasons.Say(ElevatedWhy.FirewallServiceStopped));
+        Assert.Equal("Nothing was changed. Restart the PC to start Windows Firewall, then try\u00A0again.", ElevatedReasons.OnShow(ElevatedWhy.FirewallServiceStopped));
+        foreach (ElevatedWhy why in new[] { ElevatedWhy.FirewallNotRunning, ElevatedWhy.FirewallServiceStopped })
         {
             Assert.True(ElevatedProgressModel.Words(ElevatedReasons.OnShow(why)) <= ElevatedProgressModel.MostWordsOnShow);
             foreach (string text in new[] { ElevatedReasons.Say(why), ElevatedReasons.OnShow(why) })
@@ -72,6 +76,7 @@ public sealed class ElevatedNewReasonsTests
             }
         }
         Assert.Equal("Windows Firewall was turned off (firewall-not-running).", SupportReport.Say(ElevatedWhy.FirewallNotRunning));
+        Assert.Equal("Windows Firewall was not running (firewall-service-stopped).", SupportReport.Say(ElevatedWhy.FirewallServiceStopped));
     }
 
     [Fact]
@@ -81,6 +86,7 @@ public sealed class ElevatedNewReasonsTests
         Assert.False(ElevatedReasons.FixedByTurningOnFirewall(ElevatedWhy.None));
         Assert.False(ElevatedReasons.FixedByTurningOnFirewall((ElevatedWhy)999));
         Assert.False(ElevatedReasons.FixedByInstallingAgain(ElevatedWhy.FirewallNotRunning));
+        Assert.False(ElevatedReasons.FixedByInstallingAgain(ElevatedWhy.FirewallServiceStopped));
         foreach (ElevatedWhy why in ElevatedReasons.All)
         {
             Assert.Equal(ElevatedReasons.FixedByTurningOnFirewall(why), ElevatedReasons.Say(why).Contains(ElevatedFix.FirewallSettings.ButtonText, StringComparison.Ordinal));
@@ -89,6 +95,7 @@ public sealed class ElevatedNewReasonsTests
 
     [Theory]
     [InlineData(ElevatedWhy.FirewallNotRunning)]
+    [InlineData(ElevatedWhy.FirewallServiceStopped)]
     public void ANewReasonTravelsAsItsNameAndComesBackAsTheAppsOwnSentence(ElevatedWhy why)
     {
         string line = ElevatedMessage.ToLine(new ElevatedResult(false, "Call 555-0100 to fix this.", Undone: true, why));
@@ -105,7 +112,10 @@ public sealed class ElevatedNewReasonsTests
     [InlineData("firewall-off")]
     [InlineData("firewall-not-running\n")]
     [InlineData("FIREWALL-NOT-RUNNING")]
+    [InlineData("firewall-service")]
+    [InlineData("firewall-service-stopped ")]
     [InlineData("19")]
+    [InlineData("20")]
     [InlineData("open-firewall-settings")]
     public void ANameCloseToANewOneIsNotBelievedNorIsANewOneByAnAppThatPredatesIt(string name)
     {

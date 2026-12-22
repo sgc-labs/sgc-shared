@@ -87,10 +87,16 @@ public enum ElevatedWhy
     /// <summary>
     /// Windows Firewall is turned off for the network the PC is on, so a change that needs its rules cannot be made. "Off" is the firewall's own on or off setting for
     /// that kind of network (domain, private or public; <c>INetFwPolicy2.FirewallEnabled</c>), which Windows Security's firewall page turns on; never the firewall's
-    /// service stopped, which Microsoft Learn says is not a supported way to turn it off and which that page cannot start ("Windows Firewall", Microsoft Learn).
+    /// service stopped (<see cref="FirewallServiceStopped"/>), which Microsoft Learn says is not a supported way to turn it off and which that page cannot start ("Windows Firewall", Microsoft Learn).
     /// <see cref="ElevatedLauncher.RunAsync"/> gives it the button that opens that page (<see cref="ElevatedFix.FirewallSettings"/>). New at the end.
     /// </summary>
     FirewallNotRunning,
+
+    /// <summary>
+    /// The service behind Windows Firewall (MpsSvc) is not running, so its rules cannot be read or made. Windows starts it when the PC starts, unless it was disabled.
+    /// Not the firewall's own on or off setting (<see cref="FirewallNotRunning"/>). New at the end.
+    /// </summary>
+    FirewallServiceStopped,
 }
 
 /// <summary>
@@ -142,6 +148,9 @@ public static class ElevatedReasons
         // The sentence names the button the launcher always gives it (ElevatedFix.FirewallSettings), as the install-again ones do
         (ElevatedWhy.FirewallNotRunning, "firewall-not-running", "Windows Firewall is turned off, so nothing was changed. Open firewall settings, turn it on, then try\u00A0again.",
             "Nothing was changed. Turn on Windows Firewall, then try\u00A0again."),
+        // No button: a restart starts the service, and one that was disabled is for whoever looks after the PC
+        (ElevatedWhy.FirewallServiceStopped, "firewall-service-stopped", "Windows Firewall is not running, so nothing was changed. Restart the PC, then try\u00A0again. If it happens again, ask whoever looks after this PC.",
+            "Nothing was changed. Restart the PC to start Windows Firewall, then try\u00A0again."),
     ];
 
     /// <summary>Every reason that has a sentence (all but <see cref="ElevatedWhy.None"/>).</summary>
