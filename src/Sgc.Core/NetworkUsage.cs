@@ -51,7 +51,7 @@ public sealed partial record NetworkIdentity(string? ProfileName, string? Gatewa
     {
         get
         {
-            if (!string.IsNullOrWhiteSpace(ProfileName)) { return ProfileName.Trim(); }
+            if (!string.IsNullOrWhiteSpace(ProfileName)) { return Storable(ProfileName); }
             string g = NormalGateway(Gateway);
             return g.Length > 0 ? "gateway " + g : string.Empty;
         }
@@ -62,11 +62,14 @@ public sealed partial record NetworkIdentity(string? ProfileName, string? Gatewa
     {
         get
         {
-            if (!string.IsNullOrWhiteSpace(ProfileName)) { return ProfileName.Trim(); }
+            if (!string.IsNullOrWhiteSpace(ProfileName)) { return Storable(ProfileName); }
             string g = NormalGateway(Gateway);
             return g.Length > 0 ? "Unnamed network (" + g + ")" : "Unknown network";
         }
     }
+
+    /// <summary>The name trimmed, with half of a two-part character (an emoji cut in two) as U+FFFD: a file cannot hold the half.</summary>
+    private static string Storable(string name) => Encoding.UTF8.GetString(Encoding.UTF8.GetBytes(name.Trim()));
 
     /// <summary>True when the network can be told apart from others (it has a <see cref="Key"/>).</summary>
     public bool IsKnown => Key.Length > 0;
@@ -126,7 +129,8 @@ public sealed partial class NetworkUsage
 
     /// <summary>
     /// Adds one reading to the day of <paramref name="at"/> (local time) for the network it was read
-    /// on; one that is not known is left out. The name kept is the latest spelling seen.
+    /// on; one that is not known is left out. The name kept is the latest spelling seen. A figure
+    /// below zero, NaN or infinite counts as 0, as in the history.
     /// </summary>
     public void Add(NetworkIdentity network, double download, double upload, double serviceIn, double serviceOut, DateTime at)
     {
@@ -136,7 +140,7 @@ public sealed partial class NetworkUsage
         e.Name = network.Name;
         string day = at.ToString("yyyy-MM-dd", Inv);
         if (!e.Days.TryGetValue(day, out double[]? d)) { d = new double[4]; e.Days[day] = d; }
-        d[0] += download; d[1] += upload; d[2] += serviceIn; d[3] += serviceOut;
+        AddTo(d, [download, upload, serviceIn, serviceOut]);
     }
 
     /// <summary>
@@ -272,7 +276,7 @@ public sealed partial class NetworkUsage
                 }
             }
         }
-        catch (JsonException ex)
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or ArgumentException)    // the last two: a text that is not whole characters
         {
             throw new InvalidDataException("not a network usage file: " + ex.Message, ex);
         }
@@ -288,7 +292,13 @@ public sealed partial class NetworkUsage
     private static void AddDay(Entry e, string day, double[] bytes)
     {
         if (!e.Days.TryGetValue(day, out double[]? d)) { e.Days[day] = bytes; return; }
-        for (int i = 0; i < 4; i++) { d[i] += bytes[i]; }
+        AddTo(d, bytes);
+    }
+
+    /// <summary>Adds four figures to a day's totals, which always stay numbers a file can hold: never NaN, never infinite.</summary>
+    private static void AddTo(double[] day, double[] bytes)
+    {
+        for (int i = 0; i < 4; i++) { day[i] = Math.Min(day[i] + HistoryStore.Figure(bytes[i]), double.MaxValue); }
     }
 
     [GeneratedRegex(@"\A[0-9]{4}-[0-9]{2}-[0-9]{2}\z")]

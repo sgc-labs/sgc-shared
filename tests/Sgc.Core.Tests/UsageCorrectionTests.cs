@@ -192,6 +192,8 @@ public sealed class UsageCorrectionTests : IDisposable
     [InlineData("{\"periodStart\":\"2026-11-01\",\"setAt\":\"2026-11-05T14:20:07\",\"providerBytes\":5,\"countedBytes\":8,\"networkKey\":null,\"countService\":true}")]
     [InlineData("{\"periodStart\":\"2026-11-01\",\"setAt\":\"2026-11-05T14:20:07\",\"providerBytes\":5,\"countedBytes\":8,\"networkKey\":\"\",\"countService\":\"true\"}")]
     [InlineData("{\"periodStart\":\"2026-11-29\",\"setAt\":\"2026-12-05T14:20:07\",\"providerBytes\":5,\"countedBytes\":8,\"networkKey\":\"\",\"countService\":true}")]   // no period starts on the 29th
+    [InlineData("{\"periodStart\":\"9999-12-01\",\"setAt\":\"9999-12-05T14:20:07\",\"providerBytes\":5,\"countedBytes\":8,\"networkKey\":\"\",\"countService\":true}")]   // no month comes after it
+    [InlineData("{\"periodStart\":\"2026-11-01\",\"setAt\":\"2026-11-05T14:20:07\",\"providerBytes\":5,\"countedBytes\":8,\"networkKey\":\"\\ude00\",\"countService\":true}")]   // half a character
     public void DamagedCorrectionsReadAsNone(string? text) => Assert.Null(UsageCorrection.FromJson(text));
 
     [Fact]
@@ -215,5 +217,6 @@ public sealed class UsageCorrectionTests : IDisposable
         Assert.Equal(12345678901, c.ProviderBytes);                         // to the whole byte
         Assert.Equal(8e9 + 1, c.CountedBytes);
         Assert.Equal(c, UsageCorrection.FromJson(c.ToJson()));
+        Assert.Null(UsageCorrection.FromJson(c.ToJson().Replace("\"networkKey\":\"", "\"networkKey\":\"\ud83d", StringComparison.Ordinal)));    // half a character
     }
 }

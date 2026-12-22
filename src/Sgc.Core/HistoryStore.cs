@@ -573,7 +573,8 @@ public sealed partial class HistoryStore
     /// <summary>A figure the history can hold: a finite number, not below zero.</summary>
     private static bool IsFigure(double x) => double.IsFinite(x) && x >= 0;
 
-    private static double Figure(double x) => IsFigure(x) ? x : 0;
+    /// <summary>A reading as it is added to a total: itself, or 0 when it is not a figure (one NaN would spoil the total for good).</summary>
+    internal static double Figure(double x) => IsFigure(x) ? x : 0;
 
     // NaN and Infinity are not JSON, and a file holding one can't be read back: 0 is written in their place
     private static string F(double value, string format) => FrameworkNumber.Format(double.IsFinite(value) ? value : 0, format, Inv);

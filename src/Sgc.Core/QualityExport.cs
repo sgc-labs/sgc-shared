@@ -66,7 +66,8 @@ public static partial class QualityExport
     {
         ArgumentNullException.ThrowIfNull(outages);
         TimeZoneInfo z = zone ?? TimeZoneInfo.Local;
-        long from = DayStartUtc(day.Date, z).Ticks, to = DayStartUtc(day.Date.AddDays(1), z).Ticks;
+        // the calendar's last day has no day after it
+        long from = DayStartUtc(day.Date, z).Ticks, to = day.Date == DateTime.MaxValue.Date ? DateTime.MaxValue.Ticks : DayStartUtc(day.Date.AddDays(1), z).Ticks;
         int n = 0;
         double secs = 0;
         foreach (Outage o in outages)

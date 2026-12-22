@@ -47,6 +47,8 @@ namespace Sgc.Core;
 /// <param name="CountService">Whether the allowance counted the service's own bytes when it was made.</param>
 public sealed record UsageCorrection(DateTime PeriodStart, DateTime SetAt, double ProviderBytes, double CountedBytes, string NetworkKey, bool CountService)
 {
+    private static readonly DateTime LastMonth = new(9999, 12, 1);     // no DateTime is a month after a day in it
+
     private readonly string _networkKey = NetworkKey?.Trim() ?? string.Empty;
 
     /// <summary>
@@ -122,7 +124,7 @@ public sealed record UsageCorrection(DateTime PeriodStart, DateTime SetAt, doubl
 
     /// <summary>
     /// Reads what <see cref="ToJson"/> wrote. Returns null for empty or malformed text, negative or
-    /// non-numeric figures, a period start after the 28th, a set time outside its period, or a missing
+    /// non-numeric figures, a period start after the 28th or in December 9999, a set time outside its period, or a missing
     /// network or service setting, so a damaged file means no correction rather than a wrong one.
     /// </summary>
     public static UsageCorrection? FromJson(string? text)
@@ -144,10 +146,10 @@ public sealed record UsageCorrection(DateTime PeriodStart, DateTime SetAt, doubl
             if (!r.TryGetProperty("countService", out JsonElement cs) || (cs.ValueKind != JsonValueKind.True && cs.ValueKind != JsonValueKind.False)) { return null; }
             if (!double.IsFinite(provider) || provider < 0 || !double.IsFinite(counted) || counted < 0) { return null; }
             // a period starts on a reset day (1 to 28), and a correction is made inside its own period
-            if (start.Day > 28 || set < start || set >= start.AddMonths(1)) { return null; }
+            if (start.Day > 28 || start >= LastMonth || set < start || set >= start.AddMonths(1)) { return null; }
             return new UsageCorrection(start, set, provider, counted, nk.GetString() ?? string.Empty, cs.ValueKind == JsonValueKind.True);
         }
-        catch (JsonException)
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or ArgumentException)    // the last two: a text that is not whole characters
         {
             return null;
         }

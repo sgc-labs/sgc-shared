@@ -60,6 +60,54 @@ public sealed class NetworkUsageTests : IDisposable
         Assert.Equal(2, u.Networks.Count);
     }
 
+    [Theory]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(double.NegativeInfinity)]
+    [InlineData(-5e9)]
+    public void AReadingThatIsNotAFigureCountsAsNothingAndTheFileStillSaves(double bad)
+    {
+        var u = new NetworkUsage();
+        var day = new DateTime(2026, 11, 5);
+        u.Add(Hotspot, 1e9, 2e9, 3e9, 4e9, day);
+        u.Add(Hotspot, bad, 1, 0, 0, day);
+        u.Add(Hotspot, 0, bad, 1, 0, day);
+        u.Add(Hotspot, 0, 0, bad, 1, day);
+        u.Add(Hotspot, 1, 0, 0, bad, day);
+        Assert.Equal([1e9 + 1, 2e9 + 1, 3e9 + 1, 4e9 + 1], u.Days(Hotspot.Key)["2026-11-05"]);
+        var back = new NetworkUsage();
+        back.Import(u.ToJson());
+        Assert.Equal(u.Days(Hotspot.Key), back.Days(Hotspot.Key));
+    }
+
+    [Fact]
+    public void ATotalPastTheLargestNumberStillSaves()
+    {
+        var u = new NetworkUsage();
+        u.Import("{\"v\":1,\"networks\":{\"A\":{\"days\":{\"2026-11-01\":[1e308,2,3,4],\"2026-11-01\":[1e308,2,3,4]}}}}");
+        Assert.Equal([double.MaxValue, 4, 6, 8], u.Days("A")["2026-11-01"]);
+        var back = new NetworkUsage();
+        back.Import(u.ToJson());
+        Assert.Equal(u.Days("A"), back.Days("A"));
+    }
+
+    [Fact]
+    public void ANameWithHalfACharacterIsKeptInAFormAFileCanHold()
+    {
+        var cut = new NetworkIdentity("Phone \ud83d", null);       // an emoji cut in two
+        Assert.Equal("Phone \ufffd", cut.Key);
+        Assert.Equal("Phone \ufffd", cut.Name);
+        Assert.Equal("Phone \ud83d\ude00", new NetworkIdentity("Phone \ud83d\ude00", null).Name);    // a whole one is left alone
+        var u = new NetworkUsage();
+        u.Add(cut, 1e9, 0, 0, 0, new DateTime(2026, 11, 5));
+        var back = new NetworkUsage();
+        back.Import(u.ToJson());
+        Assert.Equal(u.Days(cut.Key), back.Days(cut.Key));
+        Assert.Throws<InvalidDataException>(() => back.Import(u.ToJson().Replace("\\uFFFD", "\ud83d", StringComparison.Ordinal)));    // the half itself in the text
+        UsageCorrection c = u.Correction(cut.Key, 12, 1, true, new DateTime(2026, 11, 10));
+        Assert.Equal(c, UsageCorrection.FromJson(c.ToJson()));
+    }
+
     [Fact]
     public void TheAllowanceOnOneNetworkCountsItAloneAndSaysSo()
     {
@@ -232,6 +280,8 @@ public sealed class NetworkUsageTests : IDisposable
     [InlineData("{}")]
     [InlineData("{\"v\":2,\"networks\":{}}")]
     [InlineData("{\"v\":\"1\",\"networks\":{}}")]
+    [InlineData("{\"v\":1,\"networks\":{\"\\ude00\":{\"days\":{\"2026-11-01\":[1,2,3,4]}}}}")]                    // half a character in the key
+    [InlineData("{\"v\":1,\"networks\":{\"A\":{\"name\":\"\\ude00\",\"days\":{\"2026-11-01\":[1,2,3,4]}}}}")]     // and in the name
     public void TextThatIsNotSuchAFileThrowsAndChangesNothing(string text)
     {
         var u = new NetworkUsage();

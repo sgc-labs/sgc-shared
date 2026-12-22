@@ -48,6 +48,16 @@ public sealed class QualityExportTests : IDisposable
     }
 
     [Fact]
+    public void TheCalendarsLastDayIsADayLikeAnyOther()
+    {
+        var last = new DateTime(9999, 12, 31);
+        Assert.Equal((0, 0.0), QualityExport.OutagesOn(Outages(), last, Zone));
+        Assert.Equal((1, 60.0), QualityExport.OutagesOn([new(last.AddHours(2).Ticks, last.AddHours(2).AddMinutes(1).Ticks, "internet")], last, Zone));
+        var days = new Dictionary<string, double[]> { ["9999-12-31"] = [1, 1, 0, 0, 0, 0, 0, 100, 10, 10] };
+        Assert.EndsWith("9999-12-31,1,1,10,0,0\r\n", QualityExport.DailyCsv(days, Outages(), relayColumns: false, new DateTime(2026, 11, 20, 0, 0, 0, DateTimeKind.Utc), Zone), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AnOutageOverMidnightIsSplitBetweenItsDays()
     {
         Assert.Equal((2, 32 * 60.0), QualityExport.OutagesOn(Outages(), new DateTime(2026, 11, 20, 9, 0, 0), Zone));
