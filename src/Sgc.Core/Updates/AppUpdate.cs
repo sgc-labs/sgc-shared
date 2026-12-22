@@ -33,6 +33,9 @@ public enum UpdateStep
     /// <summary>It is downloaded and checked, and waits for the person because the app's window was not in front.</summary>
     Ready,
 
+    /// <summary>The setup is about to be started: a last look that it is still the version to install, then Windows. Nothing can be called off any more.</summary>
+    SetupStarting,
+
     /// <summary>The setup was started and has not ended.</summary>
     SetupOpen,
 
@@ -45,7 +48,7 @@ public enum UpdateStep
     /// <summary>The disk is full.</summary>
     NoSpace,
 
-    /// <summary>Windows did not start the setup, or the folder for it cannot be used.</summary>
+    /// <summary>The setup could not be started, or the folder for it cannot be used.</summary>
     NotStarted,
 }
 
@@ -127,7 +130,7 @@ public sealed class AppUpdate : IDisposable
     {
         (UpdateAnswer answer, ProvenSetup? setup, bool heard) = await LookAsync(cancel);
         if (_disposed || !heard || _busy) { return answer; }
-        if (Step == UpdateStep.Ready && setup is not null && setup.Version.Equals(Version)) { return answer; }
+        if (Step == UpdateStep.Ready && IsWaiting(setup)) { return answer; }
         Take(setup);
         return answer;
     }
@@ -153,6 +156,7 @@ public sealed class AppUpdate : IDisposable
             (DownloadEnd end, UpdateFile? file) = await _writing;
             if (_disposed) { file?.Dispose(); return; }
             (_file, _writing) = (file, null);   // the file is this object's from here on, not the download's: Dispose must not delete it under an open setup
+            stop.Token.ThrowIfCancellationRequested();   // Cancel, pressed after the last byte had come
             if (end != DownloadEnd.Ready)
             {
                 Set(end switch
@@ -168,8 +172,9 @@ public sealed class AppUpdate : IDisposable
         }
         catch (OperationCanceledException)
         {
-            if (!_disposed) { Set(UpdateStep.Found); }
+            if (!_disposed) { DropFile(); Set(UpdateStep.Found); }
         }
+        catch (Exception e) when (e is not OutOfMemoryException) { Fail(); }
         finally
         {
             _download = null;
@@ -181,16 +186,17 @@ public sealed class AppUpdate : IDisposable
     /// <summary>The person's Install, for a file that was waiting.</summary>
     public async Task InstallAsync()
     {
-        if (_busy || _disposed || Step != UpdateStep.Ready || _setup is not { } wanted) { return; }
+        if (_busy || _disposed || Step != UpdateStep.Ready || _file is null) { return; }
         _busy = true;
+        Set(UpdateStep.SetupStarting);
         try
         {
             (_, ProvenSetup? now, bool heard) = await LookAsync(_closing.Token);   // it may have waited for days
             if (_disposed) { return; }
-            if (heard && (now is null || !now.Version.Equals(wanted.Version))) { Take(now); return; }
+            if (heard && !IsWaiting(now)) { Take(now); return; }
             await StartAsync();
         }
-        catch (OperationCanceledException) { }   // the app is closing
+        catch (Exception e) when (e is not OutOfMemoryException) { Fail(); }   // which says nothing when it is the app that is closing
         finally { _busy = false; }
     }
 
@@ -256,9 +262,11 @@ public sealed class AppUpdate : IDisposable
     private async Task StartAsync()
     {
         if (_file is not { } file || !IsNewer(file.Setup.Version)) { Take(null); return; }
+        Set(UpdateStep.SetupStarting);
+        Task? ended = null;
         _starting = true;   // Windows may take a while, and the app can be closed meanwhile
-        Task? ended = file.PathToStart() is { } path && _parts.CanInstall() ? await _parts.Start(path) : null;
-        _starting = false;
+        try { if (file.PathToStart() is { } path && _parts.CanInstall()) { ended = await _parts.Start(path); } }
+        finally { _starting = false; }
         if (_disposed) { return; }   // Dispose let go of the file
         if (ended is null)
         {
@@ -271,6 +279,18 @@ public sealed class AppUpdate : IDisposable
         if (_disposed) { return; }   // the setup closed the app, as it should
         DropFile();
         Take(_setup is { } setup && IsNewer(setup.Version) ? setup : null);   // No at Windows' prompt, or it failed: it can be tried again
+    }
+
+    /// <summary>Whether the file that waits is the one vouched for now: the same version, and the same bytes, since a release's file may be replaced.</summary>
+    private bool IsWaiting(ProvenSetup? now) =>
+        now is not null && _file?.Setup is { } waiting && now.Version.Equals(waiting.Version) && now.Size == waiting.Size && now.Sha256.SequenceEqual(waiting.Sha256);
+
+    /// <summary>After something nobody foresaw: the card says that it did not work and offers a way on, and the app keeps running.</summary>
+    private void Fail()
+    {
+        if (_disposed) { return; }
+        DropFile();
+        Set(Step == UpdateStep.Downloading ? UpdateStep.Stopped : UpdateStep.NotStarted);
     }
 
     private void Show(CancellationTokenSource run, long done)
@@ -344,7 +364,7 @@ internal sealed record UpdateParts
 
     /// <summary>
     /// The start itself: through the shell, as double-clicking the file would be, and so as the person and with Windows' own checks of the file. Never with "runas":
-    /// the setup asks for administrator rights itself when it comes to need them. Its folder is System32, so it does not keep the download's folder in use or look there first.
+    /// the setup asks for administrator rights itself when it comes to need them. Its folder is System32, so it does not keep the download's folder in use.
     /// </summary>
     internal static Task? StartSetup(string path)
     {

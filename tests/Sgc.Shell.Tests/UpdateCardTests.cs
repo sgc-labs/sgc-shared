@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 SGC Labs contributors
 using System.IO;
+using System.Reflection;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Sgc.Core;
@@ -30,11 +32,12 @@ public sealed class UpdateCardTests
         { UpdateStep.PageOnly, "Example App 0.9.4 is out.", "Later", "Open the download page", "Opens in your browser." },
         { UpdateStep.Downloading, "Downloading Example App 0.9.4…", "Cancel", null, "" },
         { UpdateStep.Ready, "Example App 0.9.4 is ready to install.", "Later", "Install", "" },
+        { UpdateStep.SetupStarting, "Opening the setup…", null, null, "" },
         { UpdateStep.SetupOpen, "The setup window is open.", null, null, "" },
         { UpdateStep.Stopped, "The download stopped.", "Later", "Try again", "" },
         { UpdateStep.FailedCheck, "The download failed a check. Nothing was installed.", "Later", "Try again", "" },
         { UpdateStep.NoSpace, "Not enough space on this PC.", "Later", "Try again", "" },
-        { UpdateStep.NotStarted, "Windows did not start the update.", "Later", "Open the download page", "Opens in your browser." },
+        { UpdateStep.NotStarted, "The update could not start.", "Later", "Open the download page", "Opens in your browser." },
     };
 
     private sealed class Shown : IDisposable
@@ -139,6 +142,37 @@ public sealed class UpdateCardTests
         shown.Press(shown.Card.Quiet);
         Assert.True(Sta.Until(() => shown.Stand.Update.Step == UpdateStep.Found));
         Assert.Equal("Update", Label(shown.Card.Main));
+    });
+
+    [Fact]
+    public void APressCountsAgainThoughTheClockOnTheWallIsSetBack() => Sta.Run(() =>
+    {
+        using Shown shown = new();
+        shown.Stand.GoTo(UpdateStep.Found);
+        shown.Clock.SetWall(TimeSpan.FromHours(-1));
+        shown.Press(shown.Card.Main);
+        Assert.Equal(1, shown.Stand.Downloads);
+    });
+
+    [Theory]
+    [InlineData(Key.Enter)]
+    [InlineData(Key.Space)]
+    public void AKeyHeldDownPressesNothingMore(Key key) => Sta.Run(() =>
+    {
+        using Shown shown = new();
+        shown.Stand.GoTo(UpdateStep.Found);
+        using HwndSource source = new(new HwndSourceParameters("keys") { WindowStyle = 0 });   // a key press must name a window; this one is never seen
+        Assert.False(Down(repeat: false).Handled);
+        Assert.True(Down(repeat: true).Handled);
+
+        KeyEventArgs Down(bool repeat)
+        {
+            KeyEventArgs e = new(Keyboard.PrimaryDevice, source, 0, key) { RoutedEvent = Keyboard.PreviewKeyDownEvent };
+            if (repeat) { typeof(KeyEventArgs).GetMethod("SetRepeat", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(e, [true]); }
+            Assert.Equal(repeat, e.IsRepeat);
+            shown.Card.Main.RaiseEvent(e);
+            return e;
+        }
     });
 
     [Theory]

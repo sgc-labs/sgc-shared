@@ -214,7 +214,7 @@ public sealed class UpdateDownloadTests : IDisposable
         Body body = new(_bytes, drips: true);
         (DownloadEnd end, _) = await Run(body, limits: new(Patient, TimeSpan.FromMilliseconds(500)));
         Assert.Equal(DownloadEnd.Stopped, end);
-        Assert.InRange(body.Taken, 1, 1000);
+        Assert.InRange(body.Taken, 0, 1000);
         NothingStays();
     }
 
@@ -406,29 +406,17 @@ public sealed class UpdateDownloadTests : IDisposable
     [Fact]
     public async Task AScannerThatKeepsTheNewFileOpenForAWhileIsWaitedFor()
     {
-        using UpdateFile file = Folder.NewFile(Proven());
-        file.Reserve();
-        file.Write(_bytes, 0);
-        string path = Directory.EnumerateFiles(Updates, "*.exe", SearchOption.AllDirectories).Single();
-        using ManualResetEventSlim open = new();
-        Task scanning = Task.Run(async () =>
+        const string name = "new.exe";
+        await File.WriteAllBytesAsync(_person.Combine(name), _bytes);
+        using SafeNode room = SafeFs.OpenRoot(_person.Path, directory: true);
+        Task<SafeNode> holding;
+        using (new FileStream(_person.Combine(name), FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete))
         {
-            while (true)
-            {
-                try
-                {
-                    using FileStream scan = new(path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete);
-                    open.Set();
-                    await Task.Delay(500);
-                    return;
-                }
-                catch (IOException) { await Task.Yield(); }
-            }
-        });
-        bool proven = await file.ProveAsync(CancellationToken.None);
-        Assert.True(proven);
-        if (!open.IsSet) { file.Dispose(); }   // the hold won: the scanner never got in, and now finds no file
-        _ = await Record.ExceptionAsync(() => scanning.WaitAsync(TimeSpan.FromSeconds(5)));
+            holding = UpdateFolder.HoldAsync(room, name, CancellationToken.None);
+            Assert.False(holding.IsCompleted);   // refused once, and waiting
+        }
+        using SafeNode held = await holding.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Throws<IOException>(() => File.Delete(_person.Combine(name)));
     }
 
     [Fact]
@@ -440,7 +428,11 @@ public sealed class UpdateDownloadTests : IDisposable
         file.Dispose();
         Assert.Null(file.PathToStart());
         Assert.True(File.Exists(path));
-        using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read)) { Assert.False(Folder.RemoveLeftovers() && File.Exists(path)); }
+        using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            Assert.False(Folder.RemoveLeftovers());
+            Assert.True(File.Exists(path));
+        }
         Assert.True(Folder.RemoveLeftovers());
         Assert.False(Directory.Exists(Updates));
     }

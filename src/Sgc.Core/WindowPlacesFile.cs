@@ -108,7 +108,7 @@ public static class WindowPlacesFile
         catch (Exception e) when (e is not OutOfMemoryException) { log($"window places: stopped ({e.GetType().Name}: {e.Message})"); }
     }
 
-    /// <summary>What a one-step update left: only the names it gives itself, one level down, never through a link. A setup still running from there stays.</summary>
+    /// <summary>What a one-step update left: setup files in folders named as it names them, never through a link. A setup still running from there stays, and only that.</summary>
     private static void RemoveUpdates(string updates, Action<string> log)
     {
         if (!Directory.Exists(updates)) { return; }
@@ -119,13 +119,17 @@ public static class WindowPlacesFile
             {
                 string name = Path.GetFileName(room);
                 if (name.Length != 32 || name.Trim("0123456789abcdef".ToCharArray()).Length != 0 || !VelopackLeftovers.IsRealDirectory(room)) { continue; }
-                foreach (string setup in Directory.GetFiles(room, "*Setup-*.exe"))
+                try
                 {
-                    if (!VelopackLeftovers.IsRealFile(setup)) { continue; }
-                    File.Delete(setup);
-                    log($"updates: removed {setup}");
+                    foreach (string setup in Directory.GetFiles(room, "*Setup-*.exe"))
+                    {
+                        if (!VelopackLeftovers.IsRealFile(setup)) { continue; }
+                        File.Delete(setup);
+                        log($"updates: removed {setup}");
+                    }
+                    if (Directory.GetFileSystemEntries(room).Length == 0) { Directory.Delete(room, recursive: false); }
                 }
-                if (Directory.GetFileSystemEntries(room).Length == 0) { Directory.Delete(room, recursive: false); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { log($"updates: {room} left ({e.GetType().Name}: {e.Message})"); }
             }
             string busy = Path.Combine(updates, UpdateGoingOn);
             if (VelopackLeftovers.IsRealFile(busy)) { File.Delete(busy); }

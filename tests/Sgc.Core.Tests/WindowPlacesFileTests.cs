@@ -77,6 +77,21 @@ public sealed class WindowPlacesFileTests : IDisposable
     }
 
     [Fact]
+    public void ASetupStillRunningKeepsOnlyItsOwnFolder()
+    {
+        Make();
+        string[] rooms = [.. "abc".Select(c => Path.Combine(Folder, "Updates", new string(c, 32)))];
+        foreach (string room in rooms)
+        {
+            Directory.CreateDirectory(room);
+            File.WriteAllText(Path.Combine(room, "SampleSetup-1.2.3.exe"), "x");
+        }
+        using (new FileStream(Path.Combine(rooms[1], "SampleSetup-1.2.3.exe"), FileMode.Open, FileAccess.Read, FileShare.Read)) { WindowPlacesFile.RemoveFrom(_root, App, _log.Add); }
+        Assert.Equal([false, true, false], rooms.Select(Directory.Exists));
+        Assert.False(File.Exists(Places));
+    }
+
+    [Fact]
     public void ALinkedUpdatesFolderIsNeverFollowed()
     {
         Make();

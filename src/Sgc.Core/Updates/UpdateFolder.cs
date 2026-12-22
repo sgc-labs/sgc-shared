@@ -132,7 +132,11 @@ public sealed class UpdateFolder
     private static SafeNode Busy(SafeNode updates)
     {
         try { return SafeFs.OpenChild(updates, BusyName, directory: false, SafeAccess.Read, exclusive: true); }
-        catch (IOException e) when (SafeFs.IsNotThere(e)) { return SafeFs.CreateChild(updates, BusyName, directory: false, securityDescriptor: null, exclusive: true); }
+        catch (IOException e) when (SafeFs.IsNotThere(e))
+        {
+            try { return SafeFs.CreateChild(updates, BusyName, directory: false, securityDescriptor: null, exclusive: true); }
+            catch (IOException) { return SafeFs.OpenChild(updates, BusyName, directory: false, SafeAccess.Read, exclusive: true); }   // another copy made it just now
+        }
     }
 
     private void Clear(SafeNode updates)

@@ -19,6 +19,8 @@ public sealed class AppUpdateTests : IDisposable
     private readonly List<UpdateStep> _steps = [];
     private readonly TaskCompletionSource _setupEnds = new();
     private string? _newest = "0.9.4", _installed = "0.9.3";
+    private bool _replaced;
+    private Task _looking = Task.CompletedTask;
     private bool _canInstall = true, _inFront = true, _starts = true;
     private int _downloads;
     private Func<ProvenSetup, Action<long>, CancellationToken, Task<(DownloadEnd, UpdateFile?)>>? _download;
@@ -34,13 +36,17 @@ public sealed class AppUpdateTests : IDisposable
         public Task<ProvenSetup?> ForAsync(ReleaseVersion version, CancellationToken cancel) => Task.FromResult(test._vouched.Contains(version.Text) ? test.Proven(version) : null);
     }
 
-    private ProvenSetup Proven(ReleaseVersion version) => new(version, _bytes.Length, SHA256.HashData(_bytes));
+    private ProvenSetup Proven(ReleaseVersion version) => new(version, _replaced ? 999 : _bytes.Length, SHA256.HashData(_bytes));
 
     private AppUpdate Make(string? running = "0.9.3", IReleaseProofs? proofs = null)
     {
         AppUpdate update = new(Source, running is null ? null : V(running), new UpdateParts
         {
-            Newest = _ => Task.FromResult(_newest is null ? null : V(_newest)),
+            Newest = async cancel =>
+            {
+                await _looking.WaitAsync(cancel);
+                return _newest is null ? null : V(_newest);
+            },
             Proofs = proofs ?? new Proofs(this),
             Download = (setup, progress, cancel) =>
             {
@@ -170,7 +176,7 @@ public sealed class AppUpdateTests : IDisposable
         await going;
         Assert.Equal((UpdateStep.Found, true), (update.Step, update.CardWanted));
         Assert.Empty(Files);
-        Assert.Equal([UpdateStep.Found, UpdateStep.Downloading, UpdateStep.SetupOpen, UpdateStep.Found], _steps);
+        Assert.Equal([UpdateStep.Found, UpdateStep.Downloading, UpdateStep.SetupStarting, UpdateStep.SetupOpen, UpdateStep.Found], _steps);
     }
 
     [Fact]
@@ -290,6 +296,85 @@ public sealed class AppUpdateTests : IDisposable
         update.Cancel();
         await going;
         Assert.Equal((UpdateStep.Found, true), (update.Step, update.CardWanted));
+    }
+
+    [Fact]
+    public async Task CancelAsTheLastByteComesStartsNothingAndDeletesTheFile()
+    {
+        using AppUpdate update = await Found();
+        _download = async (setup, _, _) =>
+        {
+            (DownloadEnd, UpdateFile?) done = await FileOf(setup);
+            update.Cancel();   // pressed once the download was over, before the app came to know
+            return done;
+        };
+        await update.UpdateAsync();
+        Assert.Equal((UpdateStep.Found, true), (update.Step, update.CardWanted));
+        Assert.Empty(_started);
+        Assert.Empty(Files);
+    }
+
+    [Fact]
+    public async Task OnceTheSetupIsBeingStartedNothingSaysItCanBeCalledOff()
+    {
+        using AppUpdate update = await Found();
+        TaskCompletionSource opening = new();
+        _opening = opening.Task;
+        Task going = update.UpdateAsync();
+        await Until(() => _started.Count == 1);
+        Assert.Equal(UpdateStep.SetupStarting, update.Step);
+        opening.SetResult();
+        await Until(() => update.Step == UpdateStep.SetupOpen);
+        _setupEnds.SetResult();
+        await going;
+    }
+
+    [Fact]
+    public async Task InstallSaysAtOnceThatTheSetupIsOpening()
+    {
+        _inFront = false;
+        using AppUpdate update = await Found();
+        await update.UpdateAsync();
+        TaskCompletionSource looking = new();
+        _looking = looking.Task;
+        Task going = update.InstallAsync();
+        Assert.Equal(UpdateStep.SetupStarting, update.Step);   // before the list has answered
+        Assert.Empty(_started);
+        _setupEnds.SetResult();
+        looking.SetResult();
+        await going;
+        Assert.Single(_started);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AWaitingFileThatWasReplacedInItsReleaseIsDropped(bool byTheTimedCheck)
+    {
+        _inFront = false;
+        using AppUpdate update = await Found();
+        await update.UpdateAsync();
+        _replaced = true;
+        if (byTheTimedCheck) { _ = await update.CheckAsync(default); }
+        else { await update.InstallAsync(); }
+        Assert.Equal((UpdateStep.Found, 999), (update.Step, update.Size));
+        Assert.Empty(_started);
+        Assert.Empty(Files);
+    }
+
+    [Fact]
+    public async Task AnErrorNobodyForesawLeavesAWayOn()
+    {
+        using AppUpdate update = await Found();
+        _download = (_, _, _) => throw new InvalidOperationException("test");
+        await update.UpdateAsync();
+        Assert.Equal(UpdateStep.Stopped, update.Step);
+
+        _download = null;
+        _opening = Task.FromException(new InvalidOperationException("test"));
+        await update.UpdateAsync();
+        Assert.Equal(UpdateStep.NotStarted, update.Step);
+        Assert.Empty(Files);
     }
 
     [Fact]

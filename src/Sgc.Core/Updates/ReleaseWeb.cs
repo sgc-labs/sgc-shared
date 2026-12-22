@@ -57,10 +57,11 @@ internal static class ReleaseWeb
                 ? client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancel)
                 : http.SendAsync(request, cancel)).ConfigureAwait(false);
             if (response.StatusCode == HttpStatusCode.OK) { return response; }
-            Uri? next = IsRedirect(response.StatusCode) ? Allowed(at, response.Headers.Location, files) : null;
-            response.Dispose();
-            if (next is null) { return null; }
-            at = next;
+            using (response)
+            {
+                if (!IsRedirect(response.StatusCode) || Allowed(at, response.Headers.Location, files) is not { } next) { return null; }
+                at = next;
+            }
         }
         return null;   // too many redirects
     }

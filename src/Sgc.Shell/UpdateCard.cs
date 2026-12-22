@@ -39,7 +39,7 @@ public sealed class UpdateCard : ContentControl
     private string _app = string.Empty;
     private Action _openPage = () => { };
     private UpdateStep _shown;
-    private DateTimeOffset _changed = DateTimeOffset.MinValue;
+    private long _changed;
 
     /// <summary>An empty card; <see cref="Follow"/> gives it something to show.</summary>
     public UpdateCard()
@@ -127,7 +127,7 @@ public sealed class UpdateCard : ContentControl
         if (step == _shown && says == _text.Text) { return; }   // only the bar moved
         bool hadKeyboard = HasKeyboard();
         _shown = step;
-        _changed = Clock.GetUtcNow();
+        _changed = Clock.GetTimestamp();   // not the time of day, which can be set back
         (string? main, string help) = step switch
         {
             UpdateStep.Found => ("Update", "Downloads from GitHub, then Windows asks for permission."),
@@ -138,7 +138,7 @@ public sealed class UpdateCard : ContentControl
         };
         string? quiet = step switch
         {
-            UpdateStep.None or UpdateStep.SetupOpen => null,
+            UpdateStep.None or UpdateStep.SetupStarting or UpdateStep.SetupOpen => null,
             UpdateStep.Downloading => "Cancel",
             _ => "Later",
         };
@@ -158,11 +158,12 @@ public sealed class UpdateCard : ContentControl
         UpdateStep.PageOnly => $"{_app} {update.Version?.Text} is out.",
         UpdateStep.Downloading => $"Downloading {_app} {update.Version?.Text}…",
         UpdateStep.Ready => $"{_app} {update.Version?.Text} is ready to install.",
+        UpdateStep.SetupStarting => "Opening the setup…",
         UpdateStep.SetupOpen => "The setup window is open.",
         UpdateStep.Stopped => "The download stopped.",
         UpdateStep.FailedCheck => "The download failed a check. Nothing was installed.",
         UpdateStep.NoSpace => "Not enough space on this PC.",
-        UpdateStep.NotStarted => "Windows did not start the update.",
+        UpdateStep.NotStarted => "The update could not start.",
         _ => string.Empty,
     };
 
@@ -177,7 +178,7 @@ public sealed class UpdateCard : ContentControl
 
     private void Press(Action<AppUpdate> press)
     {
-        if (_update is { } update && Clock.GetUtcNow() - _changed >= SettleTime) { press(update); }
+        if (_update is { } update && Clock.GetElapsedTime(_changed) >= SettleTime) { press(update); }
     }
 
     private void OnQuiet(AppUpdate update)

@@ -19,7 +19,8 @@ public sealed class UpdateStandIn : IDisposable
     private TaskCompletionSource<DownloadEnd>? _download;
     private TaskCompletionSource? _setup;
     private Action<long> _progress = _ => { };
-    private bool _starts = true;
+    private TaskCompletionSource<Task?>? _opens;
+    private bool _starts = true, _opening;
 
     /// <summary>An update that knows of nothing newer yet.</summary>
     /// <param name="source">The app's releases.</param>
@@ -45,7 +46,9 @@ public sealed class UpdateStandIn : IDisposable
             {
                 Started.Add(path);
                 _setup = new TaskCompletionSource();
-                return Task.FromResult<Task?>(_starts ? _setup.Task : null);
+                _opens = new TaskCompletionSource<Task?>();
+                if (!_opening) { _opens.SetResult(_starts ? _setup.Task : null); }
+                return _opens.Task;
             },
             Installed = () => null,
             CanInstall = () => CanInstall,
@@ -107,11 +110,12 @@ public sealed class UpdateStandIn : IDisposable
         Until(() => Update.Percent >= percent, $"{percent}% shows");
     }
 
-    /// <summary>Ends the download, with a step it leads to: ready or the setup open, or one of the failures.</summary>
+    /// <summary>Ends the download, with a step it leads to: ready, the setup starting or open, or one of the failures.</summary>
     public void End(UpdateStep step)
     {
         InFront = step != UpdateStep.Ready;
         _starts = step != UpdateStep.NotStarted;
+        _opening = step == UpdateStep.SetupStarting;
         _download!.SetResult(step switch
         {
             UpdateStep.Stopped => DownloadEnd.Stopped,
