@@ -12,10 +12,11 @@
 #
 # Checks: the maintainer's private identifiers, one regex per line, from
 # private-patterns.txt in the app's settings folder (kept outside the project on purpose); any e-mail
-# address; any C:\Users\<name> path; any public IPv4 address (there is no rule for IPv6). Allowed:
-# the ranges no subscriber can hold (listed with their sources at $reservedIp), 0.x.x.x (never a real
+# address; any C:\Users\<name> path; any public IPv4 or IPv6 address. Allowed:
+# the ranges no subscriber can hold (listed with their sources at $reservedIp and $reservedIp6), 0.x.x.x (never a real
 # address; tor's version numbers look like one), loopback, private, link-local, carrier-grade NAT (100.64/10) and multicast or reserved (224 and up), none of which is anyone's
-# internet address, and the well-known public resolvers (Cloudflare, Google, Quad9) the app offers and the tests use.
+# internet address, and the well-known public resolvers (Cloudflare, Google, Quad9) the app offers and the tests use. In IPv6 only 2000::/3 is
+# handed out to anybody, so loopback, link-local, unique local (private) and multicast pass, and hashes, times and C++ names do not look like one.
 # Exit code 1 (and the commit is stopped) on any hit.
 
 # -GenericOnly: the generic rules alone, for GitHub's build machines, which never hold the
@@ -61,7 +62,9 @@ $private = @($patLines | Where-Object { $_ -and $_ -notmatch '^\s*#' } | ForEach
 $generic = @(
     @{ Name = 'e-mail address';    Re = '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}' },
     @{ Name = 'user profile path'; Re = '(?i)C:\\Users\\(?!<you>|Public\b)[^\\\s"''<>]+' },
-    @{ Name = 'public IPv4';       Re = '\b(?:\d{1,3}\.){3}\d{1,3}\b' }
+    @{ Name = 'public IPv4';       Re = '\b(?:\d{1,3}\.){3}\d{1,3}\b' },
+    # hex digits, colons and dots with two colons or more, that a letter or digit neither starts nor ends (a \n before one in source text is no letter)
+    @{ Name = 'public IPv6';       Re = '(?:(?<![0-9A-Za-z])|(?<=\\[nrtv]))(?=[0-9A-Fa-f.]*:[0-9A-Fa-f.]*:)[0-9A-Fa-f:.]{3,}(?![0-9A-Za-z])' }
 )
 # Ranges assigned to a protocol or a purpose, never to a subscriber: IANA's IPv4 special-purpose address registry
 # (https://www.iana.org/assignments/iana-ipv4-special-registry), read on 22 Dec 2026, and the RFC it names for each.
@@ -81,12 +84,68 @@ $allowedIp = "^($reservedIp|" + '0\.|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01
 # not one of the allowed ones, nor a version number (a part over 255)
 function Test-PublicIp([string]$Ip) { $Ip -notmatch $allowedIp -and -not @($Ip.Split('.') | Where-Object { [int]$_ -gt 255 }).Count }
 
+# IPv6 ranges for a protocol or a purpose, never for a subscriber: IANA's IPv6 special-purpose address registry
+# (https://www.iana.org/assignments/iana-ipv6-special-registry), read on 22 Dec 2026, and the RFC it names for each. Left out, because they can point at
+# one person: Teredo (2001::/32) and 6to4 (2002::/16) carry the user's IPv4 address, and the range of RFC 9374 names a drone.
+$reservedIp6 = @(
+    @('2001:2::', 48),         # benchmarking (RFC 5180)
+    @('2001:3::', 32),         # automatic multicast tunnelling, AMT (RFC 7450)
+    @('2001:4:112::', 48),     # AS112-v6 (RFC 7535)
+    @('2001:20::', 28),        # names of hosts, not places in the network, ORCHIDv2 (RFC 7343)
+    @('2001:db8::', 32),       # documentation (RFC 3849)
+    @('2620:4f:8000::', 48),   # direct delegation AS112 (RFC 7534)
+    @('3fff::', 20)            # documentation (RFC 9637)
+) | ForEach-Object { @{ Net = [Net.IPAddress]::Parse($_[0]).GetAddressBytes(); Bits = $_[1] } }
+$resolvers6 = '2606:4700:4700::1111', '2606:4700:4700::1001', '2001:4860:4860::8888', '2001:4860:4860::8844', '2620:fe::fe', '2620:fe::9'
+
+function Test-InRange([byte[]]$Address, [byte[]]$Net, [int]$Bits) {
+    for ($i = 0; $i * 8 -lt $Bits; $i++) { $mask = 0xFF -band (0xFF -shl [Math]::Max(0, ($i + 1) * 8 - $Bits)); if (($Address[$i] -band $mask) -ne ($Net[$i] -band $mask)) { return $false } }
+    $true
+}
+
+# what one address is: 'public' (someone can have it), 'other' (nobody's: allowed), or '' (no address anybody writes, so it may be a line number, a time or a
+# word before one). One with an IPv4 address inside (::ffff:, 64:ff9b::) is judged as that address
+function Get-Ip6Kind([Net.IPAddress]$Ip) {
+    $b = $Ip.GetAddressBytes()
+    if ((Test-InRange $b ([Net.IPAddress]::Parse('::ffff:0:0').GetAddressBytes()) 96) -or (Test-InRange $b ([Net.IPAddress]::Parse('64:ff9b::').GetAddressBytes()) 96)) { return $(if (Test-PublicIp ($b[12..15] -join '.')) { 'public' } else { 'other' }) }
+    if (($b[0] -band 0xFE) -eq 0xFC -or ($b[0] -eq 0xFE -and ($b[1] -band 0xC0) -eq 0x80) -or $b[0] -eq 0xFF) { return 'other' }   # private, link-local, multicast
+    if (($b[0] -band 0xE0) -ne 0x20) { return '' }                                        # outside 2000::/3
+    if ($b[0] -eq 0x20 -and $b[1] -eq 0) { return '' }                                    # 2000::/16: IANA has handed out none of it, and x[2000::2] is a slice
+    if (-not @($b[2..15] | Where-Object { $_ }).Count) { return 'other' }                 # 2002:: and the like: the start of a range of 2^112, nobody's
+    if ($resolvers6 -contains $Ip.ToString()) { return 'other' }
+    foreach ($r in $reservedIp6) { if (Test-InRange $b $r.Net $r.Bits) { return 'other' } }
+    'public'
+}
+
+# whether the text holds an address someone can have: from its start, or from after a colon ("app.log:12:2a02:..."), the longest first, and each as it is and
+# without a last part (a port: tools write address:443 and address.443)
+function Test-PublicIp6([string]$Text) {
+    $s = $Text.TrimEnd('.') -replace '^5[Bb](?=[0-9A-Fa-f]{3,4}:)', ''   # %5B is a [ in a link
+    if ($s.EndsWith(':') -and -not $s.EndsWith('::')) { $s = $s.Substring(0, $s.Length - 1) }
+    $ip = $null; $at = 0
+    while ($at -lt $s.Length) {
+        $from = $s.Substring($at)
+        if ($from -notmatch '^:(?!:)') {
+            foreach ($a in $from, ($from -replace '[:.]\d{1,5}$', '')) {
+                if ($a -notmatch ':.*:' -or -not [Net.IPAddress]::TryParse($a, [ref]$ip) -or $ip.AddressFamily -ne 'InterNetworkV6') { continue }
+                $kind = Get-Ip6Kind $ip
+                if ($kind) { return $kind -eq 'public' }
+            }
+        }
+        $next = $s.IndexOf(':', $at); if ($next -lt 0) { break }; $at = $next + 1
+    }
+    $false
+}
+
+# what a rule found, when it is only shaped like an address or is one of the allowed ones
+function Test-Harmless([string]$Rule, [string]$Value) { ($Rule -eq 'public IPv4' -and -not (Test-PublicIp $Value)) -or ($Rule -eq 'public IPv6' -and -not (Test-PublicIp6 $Value)) }
+
 # The rules a file's name breaks. "@2x" in a picture's name and "@18.2.0" in a package's patch or archive are a size and a version,
 # not the domain of an e-mail address.
 function Get-NameHits([string]$Name) {
     $private | Where-Object { $Name -match "(?i)$_" } | ForEach-Object { 'matches a private identifier' }
     $noSize = $Name -replace '@(?:\d(?:\.\d+)?x(?=(?:\.[a-z]+)?\.(?:png|ico|jpe?g|svg|webp|gif)$)|\d+\.\d+\.\d+(?=\.(?:patch|tgz)$))', ''
-    foreach ($g in $generic) { foreach ($m in [regex]::Matches($(if ($g.Name -eq 'e-mail address') { $noSize } else { $Name }), $g.Re)) { if ($g.Name -ne 'public IPv4' -or (Test-PublicIp $m.Value)) { $g.Name } } }
+    foreach ($g in $generic) { foreach ($m in [regex]::Matches($(if ($g.Name -eq 'e-mail address') { $noSize } else { $Name }), $g.Re)) { if (-not (Test-Harmless $g.Name $m.Value)) { $g.Name } } }
 }
 # a name as it may be shown: one that breaks a rule is not
 function Get-ShownName([string]$Name) { if (@(Get-NameHits $Name).Count) { '(a file whose name is not shown)' } else { $Name } }
@@ -241,6 +300,8 @@ if ($Staged) {
 $problems = New-Object 'System.Collections.Generic.List[string]'
 foreach ($it in $items) {
     $name = $it[0]; $lineNo = 0; $inArmor = $false
+    # Tor's table of which country a range of addresses is in (geoip6, half a million ranges, for everybody): its rows "first,last,CC" are not anybody's address
+    $isCountryTable = $name -match '(^|[\\/])geoip6$'
     if ($Staged -or $Tracked) {
         # the name as well. One that hits is never shown: the file is given by its place in the list read.
         $said = @(Get-NameHits $name)
@@ -255,9 +316,11 @@ foreach ($it in $items) {
         if ($line -cmatch '^-----END PGP (PUBLIC KEY|SIGNATURE) BLOCK-----$') { $inArmor = $false; continue }
         if ($inArmor -and ($line -cmatch '^[A-Za-z0-9+/]{1,76}={0,2}$' -or $line -cmatch '^=[A-Za-z0-9+/]{4}$')) { continue }
         foreach ($p in $private) { if ($line -match "(?i)$p") { $problems.Add("${name}:${lineNo}: matches a private identifier") } }
+        $isCountryRow = $isCountryTable -and $line -cmatch '^[0-9a-f:]+,[0-9a-f:]+,(?:\?\?|[A-Z]{2})$'
         foreach ($g in $generic) {
+            if ($isCountryRow -and $g.Name -eq 'public IPv6') { continue }
             foreach ($m in [regex]::Matches($line, $g.Re)) {
-                if ($g.Name -eq 'public IPv4' -and -not (Test-PublicIp $m.Value)) { continue }
+                if (Test-Harmless $g.Name $m.Value) { continue }
                 $problems.Add("${name}:${lineNo}: $($g.Name)")   # never the match itself: GitHub's Build prints this in a public log
             }
         }

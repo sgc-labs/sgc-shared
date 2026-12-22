@@ -1515,10 +1515,70 @@ namespace T {
     [IO.File]::WriteAllText($pdRange, "old relay $(Get-Ip @(192, 88, 99, 1))`n")
     $r = Invoke-Pd @('-Path', $pdRange, '-GenericOnly')
     Assert ($r.Code -eq 1 -and $r.Out -match 'pd-range\.txt:1: public IPv4') "an address in the old 6to4 relay range is still refused: $($r.Out)"
-    # the check has no IPv6 rule; the documentation (RFC 3849, RFC 9637) and AS112 prefixes must stay usable if it ever gets one
-    [IO.File]::WriteAllText($pdRange, "2001:db8::1`n3fff::1`n2620:4f:8000::1`n2001:4:112::1`n")
-    $r = Invoke-Pd @('-Path', $pdRange, '-GenericOnly')
-    Assert ($r.Code -eq 0) "IPv6 documentation and AS112 addresses pass: $($r.Out)"
+    # public IPv6 addresses (sgc-labs/sgc-shared#261), the same way: the first and last address of every allowed range passes, the ones a step outside are
+    # refused. The refused ones are put together here from their parts, so this file holds no such address itself.
+    Write-Host 'The personal-data check: public IPv6 addresses'
+    function Get-Ip6([string[]]$Parts) { $Parts -join ':' }
+    function Get-Pd6([string[]]$Lines, [string]$Name = 'pd-range6.txt') {
+        $f = Join-Path $tmp $Name
+        [IO.File]::WriteAllText($f, (($Lines -join "`n") + "`n"))
+        $r = Invoke-Pd @('-Path', $f, '-GenericOnly')
+        $r | Add-Member Hit @([regex]::Matches($r.Out, ':(\d+): public IPv6') | ForEach-Object { [int]$_.Groups[1].Value } | Sort-Object -Unique)
+        $r
+    }
+    $f7 = @('ffff') * 7; $f6 = @('ffff') * 6; $f5 = @('ffff') * 5
+    $ranges6 = @(
+        @{ Name = '2001:2::/48, benchmarking';               First = '2001:2::';       Last = (@('2001', '2', '0') + $f5);        Below = (@('2001', '1') + $f6);           Above = @('2001', '2', '1', '', '') },
+        @{ Name = '2001:3::/32, AMT';                        First = '2001:3::';       Last = (@('2001', '3') + $f6);             Below = (@('2001', '2') + $f6);           Above = @('2001', '4', '', '1') },
+        @{ Name = '2001:4:112::/48, AS112-v6';               First = '2001:4:112::';   Last = (@('2001', '4', '112') + $f5);      Below = (@('2001', '4', '111') + $f5);    Above = @('2001', '4', '113', '', '') },
+        @{ Name = '2001:20::/28, ORCHIDv2';                  First = '2001:20::';      Last = (@('2001', '2f') + $f6);            Below = (@('2001', '1f') + $f6);          Above = @('2001', '30', '', '1') },
+        @{ Name = '2001:db8::/32, documentation';            First = '2001:db8::';     Last = (@('2001', 'db8') + $f6);           Below = (@('2001', 'db7') + $f6);         Above = @('2001', 'db9', '', '1') },
+        @{ Name = '2620:4f:8000::/48, AS112';                First = '2620:4f:8000::'; Last = (@('2620', '4f', '8000') + $f5);    Below = (@('2620', '4f', '7fff') + $f5);  Above = @('2620', '4f', '8001', '', '') },
+        @{ Name = '3fff::/20, documentation';                First = '3fff::1';        Last = (@('3fff', 'fff') + $f6);           Below = (@('3ffe') + $f7);                Above = @('3fff', '1000', '', '') }
+    )
+    foreach ($q in $ranges6) {
+        $r = Get-Pd6 @("first $($q.First)", "last $(Get-Ip6 $q.Last)")
+        Assert ($r.Code -eq 0 -and $r.Out -match '1 file\(s\) clean') "$($q.Name): both ends of the range pass: $($r.Out)"
+        $r = Get-Pd6 @("below $(Get-Ip6 $q.Below)", "above $(Get-Ip6 $q.Above)")
+        Assert ($r.Code -eq 1 -and "$($r.Hit)" -eq '1 2') "$($q.Name): the address below it and the one above it are both refused: $($r.Out)"
+    }
+    # 2000::/3 is all that is handed out: below it and above it nothing is anybody's, and its own first and last addresses are refused
+    $r = Get-Pd6 @((Get-Ip6 (@('1fff') + $f7)), '4000::1', '::1', '::', 'fe80::1ff:fe23:4567:890a%12', 'fd12:3456:789a:1::1', 'fc00::1', 'ff02::fb', '100::1', '2002::', '2001::/32', '2000::/3', 'x[2000::2]')
+    Assert ($r.Code -eq 0) "loopback, link-local, private, multicast, what is outside 2000::/3 and 2000::/16 (none of it handed out) pass, and so does the bare start of a range: $($r.Out)"
+    $r = Get-Pd6 @((Get-Ip6 @('2001', '', '1')), (Get-Ip6 @('3ffe', '', '1')), (Get-Ip6 @('2001', '0', '53aa', '64c', '', '1')), (Get-Ip6 @('2002', 'c000', '204', '', '1')), (Get-Ip6 @('2a02', 'c7f', '1', '2', '3', '4', '5', '6')))
+    Assert ("$($r.Hit)" -eq '1 2 3 4 5') "the ends of 2000::/3, Teredo and 6to4 addresses (they carry a person's IPv4 address) and one written in full are refused: $($r.Out)"
+    # however it is written: capitals, brackets and a port, a prefix, a zone, in quotes, at the end of a sentence, after a word and a colon, after a \n in source
+    $a6 = Get-Ip6 @('2a02', 'c7f', '1234', '', '1')
+    $r = Get-Pd6 @($a6.ToUpperInvariant(), "[$a6]:443", "$a6/64", "$a6%eth0", """$a6"",", "It is $a6.", "addr:$a6", "add:$a6", "feed:$a6", "from ${a6}: refused", "a line\n$a6")
+    Assert ("$($r.Hit)" -eq '1 2 3 4 5 6 7 8 9 10 11') "an address is refused however it is written: $($r.Out)"
+    # and after a line number, a port or a time, before a port with no brackets (netstat writes a colon, tcpdump a dot), beside a _, and in a link
+    $w6 = Get-Ip6 @('2a02', 'c7f', '1', '2', '3', '4', '5', '6')
+    $r = Get-Pd6 @("app.log:12:$a6", "443:$a6", "14:05:09:$a6", "${w6}:443", "$a6.443", "12:${w6}:50123", "ip_$a6", "${a6}_eth0", "x=%5B$a6%5D")
+    Assert ("$($r.Hit)" -eq '1 2 3 4 5 6 7 8 9') "an address with a number before it, or a port after it, is refused: $($r.Out)"
+    $r = Get-Pd6 @('app.log:12:fd12:3456:789a::1', '14:05:09:2001:db8::1', 'fd00:1:2:3:4:5:6:7:443', '2001:db8:1:2:3:4:5:6.443', 'fe80::1.443', '12:34:56:78')
+    Assert ($r.Code -eq 0) "a private or documentation address written so passes: $($r.Out)"
+    Assert ($r.Out -notmatch [regex]::Escape($a6)) "and the address itself is never printed: $($r.Out)"
+    # what only looks like one
+    $r = Get-Pd6 @('12:34:56', '2026-12-22T14:05:09.123', '00:1A:2B:3C:4D:5E', '2a:02:c7:12:34:56:78:9a:bc:de:f0:11:22:33:44:55', 'std::vector<int> a; Foo::Bar();', 'abc::def', 'sha256:2a02c7f1234deadbeef', '1.2.3:4:5', 'a::b::c', '[Net.IPAddress]::Parse', '2:3', 'dead:beef', '::add::', 'fd00:3456:789a::1', 'fe80:0:0:0:2a02:c7f:1:1')
+    Assert ($r.Code -eq 0) "times, MAC addresses, fingerprints, hashes, versions and C++ names are not addresses: $($r.Out)"
+    # an IPv4 address inside an IPv6 one is judged as that address
+    $r = Get-Pd6 @('::ffff:192.168.1.1', '64:ff9b::192.0.2.1', '::ffff:7f00:1')
+    Assert ($r.Code -eq 0) "a private or documentation IPv4 address inside an IPv6 one passes: $($r.Out)"
+    $r = Get-Pd6 @((Get-Ip6 @('', '', 'ffff', (Get-Ip @(81, 2, 69, 142)))), (Get-Ip6 @('64', 'ff9b', '', '5102', '458e')))
+    Assert ($r.Code -eq 1 -and "$($r.Hit)" -eq '1 2') "a public IPv4 address inside an IPv6 one is refused: $($r.Out)"
+    # the resolvers the app offers, and only they
+    $r = Get-Pd6 @('2606:4700:4700::1111', '2606:4700:4700::1001', '2001:4860:4860::8888', '2001:4860:4860:0:0:0:0:8844', '2620:fe::fe', '2620:fe::9')
+    Assert ($r.Code -eq 0) "the public resolvers of Cloudflare, Google and Quad9 pass: $($r.Out)"
+    $r = Get-Pd6 @((Get-Ip6 @('2606', '4700', '4700', '', '1112')), (Get-Ip6 @('2620', 'fe', '', 'a')))
+    Assert ("$($r.Hit)" -eq '1 2') "the addresses beside them are refused: $($r.Out)"
+    # Tor's country table: its own rows only, in a file of that name only
+    $row = "$(Get-Ip6 @('2a02', 'c7f', '', '')),$(Get-Ip6 (@('2a02', 'c7f') + $f6)),GB"
+    $r = Get-Pd6 @('# comment', $row) 'geoip6'
+    Assert ($r.Code -eq 0) "the rows of Tor's geoip6 table pass: $($r.Out)"
+    $r = Get-Pd6 @($row, "# seen from $a6") 'geoip6'
+    Assert ("$($r.Hit)" -eq '2') "anything else in that file is still read: $($r.Out)"
+    $r = Get-Pd6 @($row) 'geoip6.txt'
+    Assert ("$($r.Hit)" -eq '1') "and such a row in another file is refused: $($r.Out)"
 
     # every tracked file (sgc-labs/sgc-shared#153): git quotes and escapes a name with letters outside ASCII in its plain list, so Test-Path never found
     # such a file and it was left out of the check without a word. -Tracked reads the list NUL-separated, checks the whole repository from any of its
