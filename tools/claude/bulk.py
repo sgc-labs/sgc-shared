@@ -42,10 +42,12 @@ HOME = pathlib.Path.home() / ".sgc-labs"
 STATE = HOME / "batches"
 REPORTS = HOME / "reports"
 
-# Batch prices per million tokens (half the normal rate): input, output, cache read, cache write.
+# BATCH prices per million tokens: input, output, cache read, cache write (5-minute). Each is half of the
+# normal price (review.py lists those of Opus and Sonnet). From platform.claude.com/docs/en/about-claude/pricing, read on 22 Dec 2026;
+# the Haiku row is for prompts up to 100,000 tokens.
 PRICES = {
-    "claude-sonnet-5-5": (1.00, 5.00, 0.05, 1.25),
-    "claude-opus-5-5": (2.00, 10.00, 0.10, 2.50),
+    "claude-sonnet-5-6": (1.00, 5.00, 0.05, 1.25),
+    "claude-opus-5-6": (2.00, 10.00, 0.10, 2.50),
     "claude-haiku-5-5": (0.05, 0.25, 0.005, 0.0625),
 }
 
@@ -102,6 +104,9 @@ ISSUES_SYSTEM = (
     "a suggested order for the next ten. Quote issue numbers as repo#n."
 )
 
+# In every list below, the last property of an item is a short one, and required: a model later than 5.5 might stop
+# a list after its first item when the last property is long free text, with nothing in the answer to show it
+# (platform.claude.com/docs/en/build-with-claude/structured-outputs/later-models).
 FINDINGS_SCHEMA = {
     "type": "object",
     "properties": {
@@ -112,15 +117,15 @@ FINDINGS_SCHEMA = {
                 "properties": {
                     "line": {"type": "integer"},
                     "quote": {"type": "string"},
+                    "problem": {"type": "string"},
+                    "suggestion": {"type": "string"},
                     "kind": {
                         "type": "string",
                         "enum": ["jargon", "unclear", "maybe-untrue", "old-name", "trademark",
                                  "tells-to-do-by-hand", "tone", "spelling", "missing", "other"],
                     },
-                    "problem": {"type": "string"},
-                    "suggestion": {"type": "string"},
                 },
-                "required": ["line", "quote", "kind", "problem", "suggestion"],
+                "required": ["line", "quote", "problem", "suggestion", "kind"],
                 "additionalProperties": False,
             },
         }
@@ -133,23 +138,23 @@ ISSUES_SCHEMA = {
     "type": "object",
     "properties": {
         "duplicates": {"type": "array", "items": {"type": "object", "properties": {
-            "issues": {"type": "array", "items": {"type": "string"}}, "reason": {"type": "string"}},
-            "required": ["issues", "reason"], "additionalProperties": False}},
+            "reason": {"type": "string"}, "issues": {"type": "array", "items": {"type": "string"}}},
+            "required": ["reason", "issues"], "additionalProperties": False}},
         "stale_or_done": {"type": "array", "items": {"type": "object", "properties": {
-            "issue": {"type": "string"}, "reason": {"type": "string"}},
-            "required": ["issue", "reason"], "additionalProperties": False}},
+            "reason": {"type": "string"}, "issue": {"type": "string"}},
+            "required": ["reason", "issue"], "additionalProperties": False}},
         "vague_done_when": {"type": "array", "items": {"type": "object", "properties": {
-            "issue": {"type": "string"}, "suggested_done_when": {"type": "string"}},
-            "required": ["issue", "suggested_done_when"], "additionalProperties": False}},
+            "suggested_done_when": {"type": "string"}, "issue": {"type": "string"}},
+            "required": ["suggested_done_when", "issue"], "additionalProperties": False}},
         "placement": {"type": "array", "items": {"type": "object", "properties": {
+            "why": {"type": "string"},
             "issue": {"type": "string"},
             "app": {"type": "string", "enum": ["Chappa'ai", "Puddle Jumper", "MALP", "Shared library"]},
-            "release": {"type": "string", "enum": ["0.9.0", "1.0", "Later"]},
-            "why": {"type": "string"}},
-            "required": ["issue", "app", "release", "why"], "additionalProperties": False}},
+            "release": {"type": "string", "enum": ["0.9.0", "1.0", "Later"]}},
+            "required": ["why", "issue", "app", "release"], "additionalProperties": False}},
         "next_ten": {"type": "array", "items": {"type": "object", "properties": {
-            "issue": {"type": "string"}, "why": {"type": "string"}},
-            "required": ["issue", "why"], "additionalProperties": False}},
+            "why": {"type": "string"}, "issue": {"type": "string"}},
+            "required": ["why", "issue"], "additionalProperties": False}},
     },
     "required": ["duplicates", "stale_or_done", "vague_done_when", "placement", "next_ten"],
     "additionalProperties": False,
@@ -240,6 +245,10 @@ def submit(a) -> int:
     return 0
 
 
+# the long properties, printed last in a report (the lists hold them first: see FINDINGS_SCHEMA)
+LONG = {"reason": 1, "why": 1, "suggested_done_when": 1}
+
+
 def cache_notes(succeeded: int, used: list[int]) -> list[str]:
     """The standing cache check for a batch. A batch cannot carry cache diagnostics (every request
     is made before any response id exists to chain to), so the usage totals are all there is.
@@ -263,7 +272,7 @@ def collect(a) -> int:
             return 3
         time.sleep(60)
 
-    p_in, p_out, p_cr, p_cw = PRICES.get(meta["model"], PRICES["claude-sonnet-5-5"])
+    p_in, p_out, p_cr, p_cw = PRICES.get(meta["model"], PRICES["claude-sonnet-5-6"])
     used = [0, 0, 0, 0]
     succeeded = 0
     rows: dict[str, dict] = {}
@@ -286,6 +295,10 @@ def collect(a) -> int:
         if msg.stop_reason == "max_tokens":
             problems.append(f"{name}: answer cut off (max_tokens)")
             continue
+        if msg.stop_reason != "end_turn":
+            # schema_enforcement_failed, for one: the text may be JSON and still not fit the schema.
+            problems.append(f"{name}: answer not finished ({msg.stop_reason})")
+            continue
         text = next((blk.text for blk in msg.content if blk.type == "text"), "")
         try:
             rows[name] = json.loads(text)
@@ -305,7 +318,8 @@ def collect(a) -> int:
                            ("next_ten", "Suggested next ten")):
             lines.append(f"## {title}")
             for item in d.get(key, []):
-                lines.append("- " + "; ".join(f"{k}: {', '.join(v) if isinstance(v, list) else v}" for k, v in item.items()))
+                lines.append("- " + "; ".join(f"{k}: {', '.join(v) if isinstance(v, list) else v}"
+                                               for k, v in sorted(item.items(), key=lambda kv: LONG.get(kv[0], 0))))
             lines.append("")
     else:
         total = 0
@@ -344,7 +358,7 @@ def main() -> int:
     s.add_argument("--repo", default=".")
     s.add_argument("--globs", nargs="*")
     s.add_argument("--issues-json")
-    s.add_argument("--model", default="claude-sonnet-5-5")
+    s.add_argument("--model", default="claude-sonnet-5-6")
     s.add_argument("--effort", default="medium", choices=["low", "medium", "high", "xhigh", "max"])
     s.add_argument("--dry-run", action="store_true")
     c = sub.add_parser("collect")

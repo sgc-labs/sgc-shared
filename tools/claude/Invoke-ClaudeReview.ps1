@@ -33,7 +33,7 @@ param(
     [string]$Base = 'origin/main',
     [ValidateSet('low', 'medium', 'high', 'xhigh', 'max')][string]$Effort = 'high',
     [string]$Focus = '',
-    [string]$Model = 'claude-opus-5-5',
+    [string]$Model = 'claude-opus-5-6',
     [int]$MaxIterations = 80,
     [string]$Out = ''
 )

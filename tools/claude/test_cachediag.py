@@ -30,7 +30,7 @@ def check(label, got, want):
 
 def msg(mid, text="ok", read=0, write=0, diagnostics=None, stop="end_turn", content=None):
     body = {
-        "id": mid, "type": "message", "role": "assistant", "model": "claude-opus-5-5",
+        "id": mid, "type": "message", "role": "assistant", "model": "claude-opus-5-6",
         "content": content or [{"type": "text", "text": text}],
         "stop_reason": stop, "stop_sequence": None,
         "usage": {"input_tokens": 10, "output_tokens": 5, "cache_read_input_tokens": read,
@@ -123,7 +123,7 @@ final = msg("msg_2", read=900, write=20,
             diagnostics={"cache_miss_reason": {"type": "tools_changed", "cache_missed_input_tokens": 1200}})
 client, seen = fake_client([tool_turn, final])
 runner = client.beta.messages.tool_runner(
-    model="claude-opus-5-5", max_tokens=100, system="s", messages=[{"role": "user", "content": "hi"}],
+    model="claude-opus-5-6", max_tokens=100, system="s", messages=[{"role": "user", "content": "hi"}],
     tools=[look], max_iterations=5, diagnostics=cachediag.first_turn(),
 )
 used, last, tally = review.run_turns(runner)
@@ -148,6 +148,64 @@ import bulk  # noqa: E402
 
 check("bulk reports its no-read note", len(bulk.cache_notes(5, [10, 5, 0, 0])), 1)
 check("bulk is quiet when reads happen", bulk.cache_notes(5, [10, 5, 300, 0]), [])
+
+# ---- the batch prices are half of the normal ones, for every model in both tables
+both = sorted(set(bulk.PRICES) & set(review.PRICES))
+check("both price tables hold the current Opus and Sonnet", both, ["claude-opus-5-6", "claude-sonnet-5-6"])
+check("a batch price is half of the normal one",
+      [m for m in both if any(abs(b * 2 - n) > 1e-9 for b, n in zip(bulk.PRICES[m], review.PRICES[m]))], [])
+
+
+# ---- every list of the batch schemas ends its items with a short required property, or a model later than 5.5 might stop after one
+def item_ends(schema):
+    if schema.get("type") == "array" and schema["items"].get("type") == "object":
+        last = list(schema["items"]["properties"])[-1]
+        yield last if last in schema["items"]["required"] else last + " (not required)"
+    for part in list(schema.get("properties", {}).values()) + ([schema["items"]] if "items" in schema else []):
+        yield from item_ends(part)
+
+
+check("a finding ends with its kind", list(item_ends(bulk.FINDINGS_SCHEMA)), ["kind"])
+check("each list about issues ends with a short property", list(item_ends(bulk.ISSUES_SCHEMA)),
+      ["issues", "issue", "issue", "release", "issue"])
+
+# ---- a batch answer that did not finish normally is listed as not read, even when its text is JSON
+import io  # noqa: E402
+import json  # noqa: E402
+import pathlib  # noqa: E402
+import tempfile  # noqa: E402
+from contextlib import redirect_stdout  # noqa: E402
+from types import SimpleNamespace as NS  # noqa: E402
+
+FINDING = json.dumps({"findings": [{"line": 1, "quote": "q", "kind": "tone", "problem": "p", "suggestion": "s"}]})
+
+
+def answer(cid, stop, text):
+    use = NS(input_tokens=1, output_tokens=1, cache_read_input_tokens=1, cache_creation_input_tokens=0)
+    return NS(custom_id=cid, result=NS(type="succeeded", message=NS(
+        stop_reason=stop, usage=use, content=[NS(type="text", text=text)])))
+
+
+answers = [answer("f0", "end_turn", FINDING), answer("f1", "schema_enforcement_failed", '["not the schema"]'),
+           answer("f2", "max_tokens", '{"findings"'), answer("f3", "refusal", "")]
+batches = NS(retrieve=lambda _id: NS(processing_status="ended"), results=lambda _id: answers)
+kept = bulk.anthropic.Anthropic, bulk.STATE, bulk.REPORTS
+with tempfile.TemporaryDirectory() as tmp:
+    home = pathlib.Path(tmp)
+    (home / "b1.json").write_text(json.dumps({"job": "wording", "model": "claude-sonnet-5-6", "repo": "r", "commit": "c" * 40,
+                                              "items": {f"f{i}": f"file{i}.md" for i in range(4)}}), encoding="utf-8")
+    try:
+        bulk.anthropic.Anthropic = lambda **_kw: NS(messages=NS(batches=batches))
+        bulk.STATE = bulk.REPORTS = home
+        with redirect_stdout(io.StringIO()):
+            code = bulk.collect(NS(batch_id="b1", wait=False, out=str(home / "out.md")))
+        report = (home / "out.md").read_text(encoding="utf-8")
+    finally:
+        bulk.anthropic.Anthropic, bulk.STATE, bulk.REPORTS = kept
+check("collect finishes", code, 0)
+check("the finished answer is read", "file0.md:1" in report and "1 findings in 1 of 1 files" in report, True)
+check("the others are listed under Not read", [n for n in ("file1.md: answer not finished (schema_enforcement_failed)",
+      "file2.md: answer cut off (max_tokens)", "file3.md: declined (refusal)") if n not in report.split("## Not read")[-1]], [])
 
 print(f"{fails} failure(s)")
 sys.exit(fails)

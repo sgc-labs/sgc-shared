@@ -8,8 +8,8 @@ Scripts that do review and bulk work with Claude through the Claude API, using y
 | Script | What it does | Default model | Changes anything? |
 |---|---|---|---|
 | `Set-ClaudeKey.ps1` | Saves the API key, once | - | Only the saved key |
-| `Invoke-ClaudeReview.ps1` | Reviews the commits since a base (default `origin/main`) and writes a report | Opus 5.5 | No: it can only read tracked files |
-| `Invoke-ClaudeBulk.ps1` | Half-price batch jobs: `wording`, `readmes`, `issues` | Sonnet 5.5 | No: it only writes a report of proposals |
+| `Invoke-ClaudeReview.ps1` | Reviews the commits since a base (default `origin/main`) and writes a report | Opus 5.6 | No: it can only read tracked files |
+| `Invoke-ClaudeBulk.ps1` | Half-price batch jobs: `wording`, `readmes`, `issues` | Sonnet 5.6 | No: it only writes a report of proposals |
 
 The commands below assume the four repositories are cloned side by side in `$HOME\sgc-labs`. Change the paths if yours are elsewhere.
 

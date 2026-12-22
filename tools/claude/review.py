@@ -43,11 +43,12 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import cachediag  # noqa: E402
 from gitenv import git_env  # noqa: E402
 
-# Prices per million tokens: input, output, cache read, cache write (5-minute). Only for the
-# estimate printed at the end; the Console's usage page is the real bill.
+# Normal prices per million tokens: input, output, cache read, cache write (5-minute). bulk.py has the batch
+# prices, half of these. From platform.claude.com/docs/en/about-claude/pricing, read on 22 Dec 2026. Only for
+# the estimate printed at the end; the Console's usage page is the real bill.
 PRICES = {
-    "claude-opus-5-5": (4.00, 20.00, 0.20, 5.00),
-    "claude-sonnet-5-5": (2.00, 10.00, 0.10, 2.50),
+    "claude-opus-5-6": (4.00, 20.00, 0.20, 5.00),
+    "claude-sonnet-5-6": (2.00, 10.00, 0.10, 2.50),
     "claude-fable-5-2": (8.00, 40.00, 0.20, 10.00),
 }
 
@@ -753,7 +754,7 @@ def main() -> int:
     ap.add_argument("--repo", required=True)
     ap.add_argument("--base", required=True, help="Base commit or ref; the review covers base...HEAD")
     ap.add_argument("--out", required=True)
-    ap.add_argument("--model", default="claude-opus-5-5")
+    ap.add_argument("--model", default="claude-opus-5-6")
     ap.add_argument("--effort", default="high", choices=["low", "medium", "high", "xhigh", "max"])
     ap.add_argument("--focus", default="", help="Extra things to look at hard")
     ap.add_argument("--max-iterations", type=int, default=80)
@@ -826,7 +827,7 @@ def main() -> int:
         print("No answer came back.", file=sys.stderr)
         return 1
 
-    p_in, p_out, p_cr, p_cw = PRICES.get(a.model, PRICES["claude-opus-5-5"])
+    p_in, p_out, p_cr, p_cw = PRICES.get(a.model, PRICES["claude-opus-5-6"])
     cost = (used["in"] * p_in + used["out"] * p_out + used["cr"] * p_cr + used["cw"] * p_cw) / 1e6
     minutes = (time.monotonic() - started) / 60
 

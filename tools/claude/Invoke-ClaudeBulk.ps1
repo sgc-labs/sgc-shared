@@ -20,7 +20,7 @@ param(
     [ValidateSet('wording', 'readmes', 'issues')][string]$Job,
     [string]$Repo = (Get-Location).Path,
     [string[]]$Globs = @(),
-    [string]$Model = 'claude-sonnet-5-5',
+    [string]$Model = 'claude-sonnet-5-6',
     [ValidateSet('low', 'medium', 'high', 'xhigh', 'max')][string]$Effort = 'medium',
     [switch]$DryRun,
     [string]$Collect,
