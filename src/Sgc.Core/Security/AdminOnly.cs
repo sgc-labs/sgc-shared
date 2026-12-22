@@ -55,44 +55,47 @@ public static class AdminOnly
     /// full, or one that cannot be opened or read gives a reason; an empty path throws. Looks only at this one folder
     /// or file and its own permissions: a folder's contents are not checked, and a file moved in keeps its own.
     /// </summary>
-    public static string? Check(string path) => CheckPath(path, parent: false);
+    public static string? Check(string path) => CheckPath(path, parent: false, above: false);
 
     /// <summary>
-    /// <see cref="Check"/> for the path, then for every parent up to the drive root. A parent may let other
-    /// accounts create items in it, but not delete or rename what is inside it, change its permissions or
-    /// take ownership; its owner must be Administrators, SYSTEM or TrustedInstaller. Returns the first reason, or null.
+    /// Every folder above the path, from the drive root down, then <see cref="Check"/> for the path itself: each folder is checked
+    /// before anything in it is opened. A folder above may let other accounts create items in it, but not delete or rename what is
+    /// inside it, change its permissions or take ownership; its owner must be Administrators, SYSTEM or TrustedInstaller.
+    /// Returns the first reason, or null.
     /// </summary>
-    public static string? CheckChain(string path)
-    {
-        ArgumentException.ThrowIfNullOrEmpty(path);
-        if (!Path.IsPathFullyQualified(path)) { return $"{path} is not a full path"; }
-        string full = Path.GetFullPath(path);
-        string? reason = Check(full);
-        if (reason is not null) { return reason; }
-        for (string? folder = Path.GetDirectoryName(full.TrimEnd('\\')); folder is not null; folder = Path.GetDirectoryName(folder))
-        {
-            reason = CheckPath(folder, parent: true);
-            if (reason is not null) { return reason; }
-        }
-        return null;
-    }
+    public static string? CheckChain(string path) => CheckPath(path, parent: false, above: true);
 
     /// <summary>
-    /// For a folder something will be made in: it and every folder above must pass the looser parent rule. Others
+    /// For a folder something will be made in: every folder above it, from the drive root down, and then it must pass the looser parent rule. Others
     /// may add items (as every user may in ProgramData) but not delete or rename contents, change permissions or take
     /// ownership, and the owner must be Administrators, SYSTEM or TrustedInstaller. Unlike <see cref="CheckChain"/>,
     /// the folder itself skips the strict rule, which a stock ProgramData fails. Returns the first reason, or null.
     /// </summary>
-    public static string? CheckParentChain(string folder)
+    public static string? CheckParentChain(string folder) => CheckPath(folder, parent: true, above: true);
+
+    /// <summary>
+    /// <see cref="CheckChain"/> and then the file or folder it checked, open: what is used is what was checked, with no second look-up of the path.
+    /// </summary>
+    /// <param name="path">The full path.</param>
+    /// <param name="directory">True for a folder, false for a file.</param>
+    /// <param name="access">What to open it for.</param>
+    /// <param name="denyDelete">Keep anyone else from deleting or renaming it while it is open.</param>
+    /// <exception cref="UnsafePathException">The reason <see cref="CheckChain"/> would give, or the wrong kind.</exception>
+    /// <exception cref="IOException">It cannot be opened (missing, or access denied).</exception>
+    public static SafeNode OpenChecked(string path, bool directory, SafeAccess access = SafeAccess.None, bool denyDelete = false)
     {
-        ArgumentException.ThrowIfNullOrEmpty(folder);
-        if (!Path.IsPathFullyQualified(folder)) { return $"{folder} is not a full path"; }
-        for (string? one = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder)); one is not null; one = Path.GetDirectoryName(one))
+        if (PlaceProblem(SafeFs.FullPath(path)) is { } place) { throw new UnsafePathException(place); }
+        SafeNode node = SafeFs.OpenFromDrive(path, directory, access, denyDelete, CheckAbove);
+        try
         {
-            string? reason = CheckPath(one, parent: true);
-            if (reason is not null) { return reason; }
+            string? reason = CheckDescriptor(path, SafeFs.GetSecurity(node));
+            return reason is null ? node : throw new UnsafePathException(reason);
         }
-        return null;
+        catch
+        {
+            node.Dispose();
+            throw;
+        }
     }
 
     /// <summary>
@@ -105,7 +108,7 @@ public static class AdminOnly
         ArgumentException.ThrowIfNullOrEmpty(programPath);
         string? reason = CheckChain(programPath);
         if (reason is not null) { return reason; }
-        string? folder = Path.GetDirectoryName(Path.GetFullPath(programPath));
+        string? folder = Path.GetDirectoryName(SafeFs.FullPath(programPath));
         return folder is null ? $"{programPath} is not in a folder" : CheckTree(folder);
     }
 
@@ -123,11 +126,10 @@ public static class AdminOnly
     {
         ArgumentException.ThrowIfNullOrEmpty(folder);
         if (!Path.IsPathFullyQualified(folder)) { return $"{folder} is not a full path"; }
-        string full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
-        string? notLocal = SafeFs.NotLocalReason(full) ?? NotFixedReason(full, DriveTypeOf);
-        if (notLocal is not null) { return notLocal; }
         try
         {
+            string full = Path.TrimEndingDirectorySeparator(SafeFs.FullPath(folder));
+            if (PlaceProblem(full) is { } place) { return place; }
             using SafeNode root = SafeFs.OpenRoot(full, directory: true);
             int seen = 0;
             return Walk(root, full, 0, ref seen);
@@ -174,7 +176,7 @@ public static class AdminOnly
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
         if (!Path.IsPathFullyQualified(path)) { throw new ArgumentException($"Not a full path: {path}", nameof(path)); }
-        string full = Path.GetFullPath(path).TrimEnd('\\');
+        string full = SafeFs.FullPath(path).TrimEnd('\\');
         string? parentPath = Path.GetDirectoryName(full);
         string name = Path.GetFileName(full);
         if (parentPath is null || name.Length == 0) { throw new ArgumentException("Not a folder that can be made.", nameof(path)); }
@@ -229,28 +231,33 @@ public static class AdminOnly
 
     private static DriveType DriveTypeOf(string root) => new DriveInfo(root).DriveType;
 
-    private static string? CheckPath(string path, bool parent)
+    /// <summary>
+    /// What is looked at first, for every way in: a network or device path is refused from its text, then a drive that is not a fixed one. Nothing below the
+    /// drive's root is touched for either; only then is the path opened, from that root down.
+    /// </summary>
+    private static string? PlaceProblem(string full) => SafeFs.NotLocalReason(full) ?? NotFixedReason(full, DriveTypeOf);
+
+    private static string? CheckPath(string path, bool parent, bool above)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
         if (!Path.IsPathFullyQualified(path)) { return $"{path} is not a full path"; }
-        // Before anything touches the path: a network name would be looked up on the network.
-        string? notLocal = SafeFs.NotLocalReason(Path.GetFullPath(path)) ?? NotFixedReason(Path.GetFullPath(path), DriveTypeOf);
-        if (notLocal is not null) { return notLocal; }
         try
         {
-            FileAttributes attributes = File.GetAttributes(path);
-            using SafeNode node = SafeFs.OpenRoot(path, (attributes & FileAttributes.Directory) != 0);
+            if (PlaceProblem(SafeFs.FullPath(path)) is { } place) { return place; }
+            using SafeNode node = SafeFs.OpenFromDrive(path, directory: null, SafeAccess.None, denyDelete: false, above ? CheckAbove : null);
             return CheckDescriptor(path, SafeFs.GetSecurity(node), parent);
         }
         catch (UnsafePathException e)
         {
             return e.Message;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
         {
             return $"{path} cannot be checked: {e.Message}";
         }
     }
+
+    private static string? CheckAbove(SafeNode folder, string path) => CheckDescriptor(path, SafeFs.GetSecurity(folder), parent: true);
 
     private static bool IsTrusted(string sid) => sid is AdministratorsSid or SystemSid or TrustedInstallerSid;
 

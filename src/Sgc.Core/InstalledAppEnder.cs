@@ -143,7 +143,7 @@ public sealed class InstalledAppEnder(IProcessTable processes, Func<TimeSpan>? e
                     process = processes.Open(id);
                     if (process is null) { continue; }
                     string? path = process.ImagePath;
-                    if (path is not null && Path.IsPathFullyQualified(path) && string.Equals(Path.GetFullPath(path), wanted, StringComparison.OrdinalIgnoreCase))
+                    if (path is not null && Path.IsPathFullyQualified(path) && string.Equals(SafeFs.FullPath(path), wanted, StringComparison.OrdinalIgnoreCase))
                     {
                         found.Add(process);
                         process = null;   // held until the end, so the process waited on and ended is the one looked at

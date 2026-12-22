@@ -46,7 +46,7 @@ public static partial class ControlFolder
         if (!Path.IsPathFullyQualified(dataDir)) { throw new ArgumentException($"Not a full path: {dataDir}", nameof(dataDir)); }
         if (!ServiceSid().IsMatch(serviceSid)) { throw new ArgumentException($"Not a service SID: '{serviceSid}'.", nameof(serviceSid)); }
         SafeFs.EnablePrivileges();
-        dataDir = Path.GetFullPath(dataDir).TrimEnd('\\');   // the path returned is the one that was opened
+        dataDir = SafeFs.FullPath(dataDir).TrimEnd('\\');   // the path returned is the one that was opened
         string controlPath = Path.Join(dataDir, FolderName);
         using (SafeNode data = SafeFs.OpenRoot(dataDir, directory: true))
         {
