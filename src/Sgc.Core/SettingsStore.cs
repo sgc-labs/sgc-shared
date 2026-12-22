@@ -122,8 +122,9 @@ public sealed class SettingsStore
     {
         try
         {
+            bool there = File.Exists(Path);
             ReadInto(_order.ToArray());
-            _loadProblem = null;
+            if (there) { _loadProblem = null; }   // a file that is away for a moment has not been read
         }
         catch (Exception ex)
         {
@@ -165,8 +166,8 @@ public sealed class SettingsStore
             if (Unreadable.Length > 0) { return false; }
             string tmp = Path + ".tmp";
             File.WriteAllText(tmp, ToJson() + "\r\n", new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
-            if (File.Exists(Path)) { File.Replace(tmp, Path, null); }
-            else { File.Move(tmp, Path); }
+            if (_loadProblem is null && File.Exists(Path)) { File.Replace(tmp, Path, null); }
+            else { File.Move(tmp, Path); }   // fails when a file has come back since the look above
             _loadProblem = null;   // the file now holds these settings
             return true;
         }

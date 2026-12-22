@@ -131,6 +131,43 @@ public sealed class SettingsStoreTests : IDisposable
     }
 
     [Fact]
+    public void AFileThatIsAwayDuringALoadIsStillNotOverwritten()
+    {
+        File.WriteAllText(_path, "{");
+        SettingsStore s = NewStore();
+        s.Load();
+        File.Delete(_path);
+        s.Load();
+        Assert.Equal("", s.Unreadable);
+        const string repaired = "{\"Unit\": \"KB/s\"}";
+        File.WriteAllText(_path, repaired);
+        Assert.False(s.Save());
+        Assert.Equal(repaired, File.ReadAllText(_path));
+        s.Load();
+        Assert.True(s.Save());
+        Assert.Equal("KB/s", s["Unit"]);
+    }
+
+    [Fact]
+    public void AFileThatComesBackWhileASaveWritesIsNotOverwritten()
+    {
+        const string repaired = "{\"Unit\": \"KB/s\"}";
+        File.WriteAllText(_path, "{");
+        SettingsStore s = NewStore();
+        s.Load();
+        File.Delete(_path);
+        s["Unit"] = new WritesWhenRead(_path, repaired);   // read after the save has looked for the file
+        Assert.False(s.Save());
+        Assert.Equal(repaired, File.ReadAllText(_path));
+    }
+
+    private sealed class WritesWhenRead(string path, string text) : IFormattable
+    {
+        public override string ToString() { File.WriteAllText(path, text); return "MB/s"; }
+        public string ToString(string? format, IFormatProvider? provider) => ToString();
+    }
+
+    [Fact]
     public void AFileDeletedAfterAFailedLoadIsWrittenAnew()
     {
         File.WriteAllText(_path, "{");
