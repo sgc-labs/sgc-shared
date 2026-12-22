@@ -54,7 +54,7 @@ public sealed class WalkFromTheDriveTests
         List<string> expected = [];
         for (string? above = Path.GetDirectoryName(path); above is not null; above = Path.GetDirectoryName(above)) { expected.Insert(0, above); }
         List<string> seen = [];
-        using SafeNode node = SafeFs.OpenFromDrive(path, null, SafeAccess.None, false, (_, at) => { seen.Add(at); return null; });
+        using SafeNode node = SafeFs.OpenFromDrive(path, null, SafeAccess.None, SafeFs.ShareWithAll, (_, at) => { seen.Add(at); return null; });
         Assert.Equal(expected, seen);
         Assert.True(node.IsDirectory);
     }
@@ -65,7 +65,7 @@ public sealed class WalkFromTheDriveTests
         using TestFolder folder = new();
         string stop = folder.MakeDirectory("one");
         List<string> seen = [];
-        string message = Assert.Throws<UnsafePathException>(() => SafeFs.OpenFromDrive(Path.Combine(stop, MissingName, "more"), null, SafeAccess.None, false, (_, at) =>
+        string message = Assert.Throws<UnsafePathException>(() => SafeFs.OpenFromDrive(Path.Combine(stop, MissingName, "more"), null, SafeAccess.None, SafeFs.ShareWithAll, (_, at) =>
         {
             seen.Add(at);
             return at == stop ? "stop here" : null;
@@ -183,6 +183,65 @@ public sealed class WalkFromTheDriveTests
         Host.MakeJunction(folder.Combine("link"), folder.Path);
         string shortName = Path.GetFileName(Path.GetDirectoryName(Host.ShortPath(app)))!;
         Assert.False(PathText.IsSame(folder.Combine("link", shortName, "App.exe"), app));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AFileSomeoneHoldsAnOplockOnIsGivenUpOnNotWaitedFor(bool onTheWay)
+    {
+        using TestFolder folder = new();
+        string held = folder.MakeFile("held");
+        string path = onTheWay ? Path.Combine(held, "inside") : held;
+        IOException e;
+        using (Host.HoldOplock(held))
+        {
+            e = await Assert.ThrowsAnyAsync<IOException>(() => Task.Run(() => SafeFs.OpenFromDrive(path, null, SafeAccess.Read, SafeFs.ShareWithAll, (_, _) => null).Dispose())
+                .WaitAsync(TimeSpan.FromSeconds(15)));
+        }
+        Assert.False(SafeFs.IsNotThere(e));
+        if (!onTheWay) { SafeFs.OpenRoot(held, directory: false, SafeAccess.Read).Dispose(); }   // let go of: opens as before
+    }
+
+    [Fact]
+    public async Task AHolderThatLetsGoInAMomentIsWaitedFor()
+    {
+        using TestFolder folder = new();
+        string held = folder.MakeFile("held");
+        IDisposable holder = Host.HoldOplock(held);
+        try
+        {
+            Task<bool> open = Task.Run(() =>
+            {
+                using SafeNode node = SafeFs.OpenRoot(held, directory: false, SafeAccess.Read);
+                return SafeFs.ReadAll(node, 10).Length == 1;
+            });
+            await Task.Delay(200);
+            holder.Dispose();
+            Assert.True(await open.WaitAsync(TimeSpan.FromSeconds(15)));
+        }
+        finally
+        {
+            holder.Dispose();
+        }
+    }
+
+    [Fact]
+    public void AFileIsOpenedToBeReadOnlyWhileNoOneCanWriteIt()
+    {
+        Assert.Equal(5u, SafeFs.CheckedShare(directory: false, SafeAccess.Read, denyDelete: false));   // read and delete, not write
+        Assert.Equal(1u, SafeFs.CheckedShare(directory: false, SafeAccess.Read, denyDelete: true));
+        Assert.Equal(7u, SafeFs.CheckedShare(directory: false, SafeAccess.None, denyDelete: false));
+        Assert.Equal(3u, SafeFs.CheckedShare(directory: true, SafeAccess.Read, denyDelete: true));
+        using TestFolder folder = new();
+        string file = folder.MakeFile("a.txt");
+        uint share = SafeFs.CheckedShare(directory: false, SafeAccess.Read, denyDelete: false);
+        using (new FileStream(file, FileMode.Open, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete))
+        {
+            Assert.ThrowsAny<IOException>(() => SafeFs.OpenFromDrive(file, false, SafeAccess.Read, share, null).Dispose());
+        }
+        using SafeNode node = SafeFs.OpenFromDrive(file, false, SafeAccess.Read, share, null);
+        Assert.ThrowsAny<IOException>(() => new FileStream(file, FileMode.Open, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete).Dispose());
     }
 
     [Fact]

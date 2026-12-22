@@ -30,10 +30,11 @@ public static partial class SafeFs
     private const uint ReadControl = 0x00020000, FileReadAttributes = 0x0080, Synchronize = 0x00100000;
     private const uint Meta = ReadControl | FileReadAttributes | Synchronize;
     private const uint ListDirectory = 0x0001, ReadData = 0x0001, WriteData = 0x0002 | 0x0004 | 0x0100;   // WRITE_DATA, APPEND_DATA, WRITE_ATTRIBUTES
-    private const uint ShareRead = 1, ShareWrite = 2, ShareAll = 7;
+    private const uint ShareRead = 1, ShareWrite = 2, ShareDelete = 4, ShareAll = 7;
     private const uint OpenExisting = 3, BackupSemantics = 0x02000000, OpenReparsePointFlag = 0x00200000;
     private const uint FileOpen = 1, FileCreate = 2;
-    private const uint OptionDirectory = 0x1, OptionNonDirectory = 0x40, OptionSynchronous = 0x20, OptionBackupIntent = 0x4000, OptionReparsePoint = 0x00200000;
+    private const uint OptionDirectory = 0x1, OptionNonDirectory = 0x40, OptionSynchronous = 0x20, OptionBackupIntent = 0x4000, OptionReparsePoint = 0x00200000, OptionCompleteIfOplocked = 0x100;
+    private const int OplockBreakInProgress = 0x108;   // an NTSTATUS
     private const uint ObjCaseInsensitive = 0x40;
     private const uint SecurityInformation = 1 | 2 | 4;   // OWNER | GROUP | DACL
     private const uint DeleteAccess = (uint)SafeAccess.Delete;
@@ -41,6 +42,9 @@ public static partial class SafeFs
     private const int MaxNameLength = 255;
     private const int MaxDepth = 64;
     private const int PathNotFound = 3;
+
+    /// <summary>How often a file or folder another program holds a lock on (an oplock) is tried again, and the wait between, in milliseconds: one second in all.</summary>
+    private const int HeldTries = 20, HeldWait = 50;
 
     /// <summary>
     /// Turns on the Backup, Restore and TakeOwnership privileges for this process, so permissions can be
@@ -143,7 +147,15 @@ public static partial class SafeFs
     /// <exception cref="UnsafePathException">A link, a hard-linked file, the wrong kind, a path off the local drives, or a name in it that is not a plain one.</exception>
     /// <exception cref="IOException">It cannot be opened (missing, or access denied).</exception>
     public static SafeNode OpenRoot(string path, bool directory, SafeAccess access = SafeAccess.None, bool denyDelete = false) =>
-        OpenFromDrive(path, directory, access, denyDelete, null);
+        OpenFromDrive(path, directory, access, denyDelete ? ShareRead | ShareWrite : ShareAll, null);
+
+    /// <summary>What <see cref="AdminOnly.OpenChecked"/> lets others do with the last name while it is open. A file opened to be read is shared with no
+    /// writer: one who opened it before its permissions were put right could still write, and then the open is refused.</summary>
+    internal static uint CheckedShare(bool directory, SafeAccess access, bool denyDelete) =>
+        ShareAll & ~(denyDelete ? ShareDelete : 0u) & ~(!directory && access == SafeAccess.Read ? ShareWrite : 0u);
+
+    /// <summary>Shared with everyone, for a look only.</summary>
+    internal const uint ShareWithAll = ShareAll;
 
     /// <summary>
     /// The one way a path is opened (<see cref="OpenRoot"/> and every check in <see cref="AdminOnly"/> come here).
@@ -151,11 +163,11 @@ public static partial class SafeFs
     /// <param name="path">The full path.</param>
     /// <param name="directory">True for a folder, false for a file, null for whichever it is.</param>
     /// <param name="access">What to open the last name for.</param>
-    /// <param name="denyDelete">Keep anyone else from deleting or renaming the last name while it is open.</param>
+    /// <param name="lastShare">What others may do with the last name while it is open.</param>
     /// <param name="checkFolder">Given each folder above the last name (its handle and its path), the drive root first, before the next name
     /// in it is opened. A reason ends the walk there. Null to check nothing but links.</param>
     /// <exception cref="UnsafePathException">As for <see cref="OpenRoot"/>, or with the reason <paramref name="checkFolder"/> gave.</exception>
-    internal static SafeNode OpenFromDrive(string path, bool? directory, SafeAccess access, bool denyDelete, Func<SafeNode, string, string?>? checkFolder)
+    internal static SafeNode OpenFromDrive(string path, bool? directory, SafeAccess access, uint lastShare, Func<SafeNode, string, string?>? checkFolder)
     {
         string full = FullPath(path);
         string? notLocal = NotLocalReason(full);
@@ -168,7 +180,6 @@ public static partial class SafeFs
             if (!IsPlainName(name) || name[^1] is ' ' or '.') { throw new UnsafePathException($"{full} holds a name that is not a plain one; refused."); }
         }
         uint lastAccess = (uint)access | Meta | (directory == true ? ListDirectory : 0u);
-        uint lastShare = denyDelete ? ShareRead | ShareWrite : ShareAll;
         // A folder on the way is asked for its attributes only, and its permissions when they are checked. Windows lets anyone who may list the
         // folder above read its attributes (Microsoft Learn, MS-FSA, "Algorithm to Check Access to an Existing File"), so a folder this account may read
         // still opens below one it may not. Below two such folders, one in the other, it does not.
@@ -707,7 +718,17 @@ public static partial class SafeFs
                 pin = GCHandle.Alloc(descriptor, GCHandleType.Pinned);
                 attributes.SecurityDescriptor = pin.AddrOfPinnedObject();
             }
-            int status = NativeMethods.NtCreateFile(out SafeFileHandle handle, access, ref attributes, out _, IntPtr.Zero, 0, share, disposition, options, IntPtr.Zero, 0);
+            // A program that holds an oplock on a file is told of the open and can make it wait for as long as it likes. This option gives an answer at
+            // once instead (Microsoft Learn, NtCreateFile), so no one can keep an elevated process waiting here; the holder gets a moment to let go.
+            int status;
+            SafeFileHandle handle;
+            for (int left = HeldTries; ; left--)
+            {
+                status = NativeMethods.NtCreateFile(out handle, access, ref attributes, out _, IntPtr.Zero, 0, share, disposition, options | OptionCompleteIfOplocked, IntPtr.Zero, 0);
+                if (status != OplockBreakInProgress || left == 0) { break; }   // a handle that comes with it is never used: a read through it would wait for the holder
+                handle.Dispose();
+                Thread.Sleep(HeldWait);
+            }
             if (status != 0)
             {
                 int error = NativeMethods.RtlNtStatusToDosError(status);

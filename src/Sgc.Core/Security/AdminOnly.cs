@@ -81,11 +81,11 @@ public static class AdminOnly
     /// <param name="access">What to open it for.</param>
     /// <param name="denyDelete">Keep anyone else from deleting or renaming it while it is open.</param>
     /// <exception cref="UnsafePathException">The reason <see cref="CheckChain"/> would give, or the wrong kind.</exception>
-    /// <exception cref="IOException">It cannot be opened (missing, or access denied).</exception>
+    /// <exception cref="IOException">It cannot be opened: missing, access denied, or, for a file to be read, open for writing somewhere.</exception>
     public static SafeNode OpenChecked(string path, bool directory, SafeAccess access = SafeAccess.None, bool denyDelete = false)
     {
         if (PlaceProblem(SafeFs.FullPath(path)) is { } place) { throw new UnsafePathException(place); }
-        SafeNode node = SafeFs.OpenFromDrive(path, directory, access, denyDelete, CheckAbove);
+        SafeNode node = SafeFs.OpenFromDrive(path, directory, access, SafeFs.CheckedShare(directory, access, denyDelete), CheckAbove);
         try
         {
             string? reason = CheckDescriptor(path, SafeFs.GetSecurity(node));
@@ -242,7 +242,7 @@ public static class AdminOnly
         try
         {
             if (PlaceProblem(SafeFs.FullPath(path)) is { } place) { return place; }
-            using SafeNode node = SafeFs.OpenFromDrive(path, directory: null, SafeAccess.None, denyDelete: false, above ? CheckAbove : null);
+            using SafeNode node = SafeFs.OpenFromDrive(path, directory: null, SafeAccess.None, SafeFs.ShareWithAll, above ? CheckAbove : null);
             return CheckDescriptor(path, SafeFs.GetSecurity(node), parent);
         }
         catch (UnsafePathException e)

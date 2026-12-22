@@ -162,6 +162,50 @@ internal static class Host
         return new string(buffer, 0, (int)length);
     }
 
+    /// <summary>Holds a batch oplock on a file until disposed, answering no one who opens it meanwhile, as any account may with a file of its own.</summary>
+    public static IDisposable HoldOplock(string path) => new OplockHolder(path);
+
+    /// <summary>Asks from a thread of its own that stays until the end: Windows takes a pending request away with the thread that made it.</summary>
+    private sealed class OplockHolder : IDisposable
+    {
+        private readonly ManualResetEventSlim _held = new(), _letGo = new();
+        private readonly Thread _thread;
+        private int _error;
+
+        public OplockHolder(string path)
+        {
+            _thread = new Thread(() => Hold(path)) { IsBackground = true };
+            _thread.Start();
+            _held.Wait();
+            if (_error != 0) { throw new Win32Exception(_error); }
+        }
+
+        private void Hold(string path)
+        {
+            const uint ReadWrite = 0xC0000000, Overlapped = 0x40000000, RequestBatchOplock = 0x00090008;
+            const int IoPending = 997;
+            IntPtr overlapped = Marshal.AllocHGlobal(Marshal.SizeOf<NativeOverlapped>());   // never freed: Windows writes to it when the oplock ends
+            Marshal.StructureToPtr(new NativeOverlapped(), overlapped, false);
+            using SafeFileHandle handle = NativeMethods.CreateFileW(path, ReadWrite, 7, IntPtr.Zero, 3, Overlapped, IntPtr.Zero);
+            int error = Marshal.GetLastWin32Error();
+            if (!handle.IsInvalid)
+            {
+                bool done = NativeMethods.DeviceIoControl(handle, RequestBatchOplock, [], 0, IntPtr.Zero, 0, out _, overlapped);
+                error = Marshal.GetLastWin32Error();
+                if (!done && error == IoPending) { error = 0; }   // granted: the request stays open until the oplock ends
+            }
+            _error = error;
+            _held.Set();
+            if (error == 0) { _letGo.Wait(); }
+        }
+
+        public void Dispose()
+        {
+            _letGo.Set();
+            _thread.Join();
+        }
+    }
+
     /// <summary>A second name for an existing file.</summary>
     public static void MakeHardLink(string newName, string existing)
     {
