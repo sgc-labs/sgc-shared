@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 SGC Labs contributors
 using System.Globalization;
+using System.Net;
+using System.Numerics;
 using Sgc.Core;
 
 namespace Sgc.Core.Tests;
@@ -71,8 +73,9 @@ public sealed class QualityTests : IDisposable
     }
 
     [Theory]
-    [InlineData("203.0.113.7", true)]
     [InlineData("8.8.8.8", true)]
+    [InlineData("1.1.1.1", true)]
+    [InlineData("9.9.9.9", true)]
     [InlineData("192.168.1.2", false)]
     [InlineData("10.0.0.1", false)]
     [InlineData("172.20.1.1", false)]
@@ -81,9 +84,126 @@ public sealed class QualityTests : IDisposable
     [InlineData("169.254.1.1", false)]
     [InlineData("224.0.0.1", false)]
     [InlineData("300.1.1.1", false)]
+    [InlineData("256.1.1.1", false)]
     [InlineData("1.2.3", false)]
+    [InlineData("8.8.8.8.8", false)]
+    [InlineData("8.8..8", false)]
+    [InlineData("8.8.8.+8", false)]
+    [InlineData(" 8.8.8.8", false)]
+    [InlineData("8.8.8.8 ", false)]
+    [InlineData("8.8.8.8\n", false)]
+    [InlineData("8.8.8.\u0668", false)]      // a digit, but not one of ours
+    [InlineData("2001:4860:4860::8888", false)]
     [InlineData("", false)]
-    public void PublicAddresses(string a, bool isPublic) => Assert.Equal(isPublic, NetworkAddress.IsPublicIPv4(a));
+    [InlineData(null, false)]
+    public void PublicAddresses(string? a, bool isPublic) => Assert.Equal(isPublic, NetworkAddress.IsPublicIPv4(a));
+
+    [Theory]                                  // 010 is 8 to some programs and 10 to others
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void APartWithALeadingZeroIsNotReadAsPublic(int part)
+    {
+        string[] parts = "8.8.8.8".Split('.');
+        foreach (string written in new[] { "08", "010", "00", "008" })
+        {
+            parts[part] = written;
+            Assert.False(NetworkAddress.IsPublicIPv4(string.Join('.', parts)), string.Join('.', parts));
+        }
+    }
+
+    [Theory]                                  // the IANA IPv4 special-purpose registry, 23 Dec 2026, and multicast
+    [InlineData("0.0.0.0/8")]
+    [InlineData("10.0.0.0/8")]
+    [InlineData("100.64.0.0/10")]
+    [InlineData("127.0.0.0/8")]
+    [InlineData("169.254.0.0/16")]
+    [InlineData("172.16.0.0/12")]
+    [InlineData("192.0.0.0/24")]
+    [InlineData("192.0.2.0/24")]
+    [InlineData("192.31.196.0/24")]
+    [InlineData("192.52.193.0/24")]
+    [InlineData("192.168.0.0/16")]
+    [InlineData("192.175.48.0/24")]
+    [InlineData("198.18.0.0/15")]
+    [InlineData("198.51.100.0/24")]
+    [InlineData("203.0.113.0/24")]
+    [InlineData("224.0.0.0/4")]
+    [InlineData("240.0.0.0/4")]
+    public void NoSpecialIPv4BlockIsPublic(string block) => NoneOf(block, NetworkAddress.IsPublicIPv4);
+
+    [Theory]                                  // the IANA IPv6 special-purpose registry, 23 Dec 2026, and multicast; 2001::/23 holds its smaller blocks
+    [InlineData("::1/128")]
+    [InlineData("::/128")]
+    [InlineData("::ffff:0:0/96")]
+    [InlineData("64:ff9b::/96")]
+    [InlineData("64:ff9b:1::/48")]
+    [InlineData("100::/64")]
+    [InlineData("100:0:0:1::/64")]
+    [InlineData("2001::/23")]
+    [InlineData("2001:db8::/32")]
+    [InlineData("2002::/16")]
+    [InlineData("2620:4f:8000::/48")]
+    [InlineData("3fff::/20")]
+    [InlineData("5f00::/16")]
+    [InlineData("fc00::/7")]
+    [InlineData("fe80::/10")]
+    [InlineData("ff00::/8")]
+    public void NoSpecialIPv6BlockIsPublic(string block) => NoneOf(block, NetworkAddress.IsPublicIPv6);
+
+    [Theory]                                  // a block too wide would refuse the address beside it
+    [InlineData("192.0.0.0/24")]
+    [InlineData("192.0.2.0/24")]
+    [InlineData("192.31.196.0/24")]
+    [InlineData("192.52.193.0/24")]
+    [InlineData("192.175.48.0/24")]
+    [InlineData("198.18.0.0/15")]
+    [InlineData("198.51.100.0/24")]
+    [InlineData("203.0.113.0/24")]
+    [InlineData("2001::/23")]
+    [InlineData("2001:db8::/32")]
+    [InlineData("2620:4f:8000::/48")]
+    [InlineData("3fff::/20")]
+    public void TheAddressAfterASpecialBlockIsPublic(string block)
+    {
+        string after = Beside(Edges(block).Last, 1);
+        Assert.True(NetworkAddress.IsPublicIPv4(after) || NetworkAddress.IsPublicIPv6(after), after);
+    }
+
+    [Theory]
+    [InlineData("2001:4860:4860::8888", true)]
+    [InlineData("2001:4860:4860:0:0:0:0:8888", true)]
+    [InlineData("2001:4860:4860::8888%3", false)]     // a zone
+    [InlineData("[2001:4860:4860::8888]", false)]
+    [InlineData("[2001:4860:4860::8888]:53", false)]
+    [InlineData("2001:4860:4860::8888/64", false)]
+    [InlineData(" 2001:4860:4860::8888", false)]
+    [InlineData("::ffff:8.8.8.8", false)]             // an IPv4 address in IPv6 clothes
+    [InlineData("8.8.8.8", false)]
+    [InlineData("2001:4860", false)]
+    [InlineData("", false)]
+    [InlineData(null, false)]
+    public void PublicIPv6Addresses(string? a, bool isPublic) => Assert.Equal(isPublic, NetworkAddress.IsPublicIPv6(a));
+
+    private static void NoneOf(string block, Func<string?, bool> isPublic)
+    {
+        (byte[] first, byte[] last) = Edges(block);
+        Assert.False(isPublic(new IPAddress(first).ToString()), block + " first");
+        Assert.False(isPublic(new IPAddress(last).ToString()), block + " last");
+    }
+
+    private static (byte[] First, byte[] Last) Edges(string block)
+    {
+        IPNetwork n = IPNetwork.Parse(block);
+        byte[] first = n.BaseAddress.GetAddressBytes();
+        byte[] last = [.. first];
+        for (int bit = n.PrefixLength; bit < last.Length * 8; bit++) { last[bit / 8] |= (byte)(0x80 >> (bit % 8)); }
+        return (first, last);
+    }
+
+    private static string Beside(byte[] address, int step) =>
+        new IPAddress((new BigInteger(address, isUnsigned: true, isBigEndian: true) + step).ToByteArray(isUnsigned: true, isBigEndian: true)).ToString();
 
     [Theory]
     [InlineData("100.72.0.1", "cgnat")]
@@ -91,6 +211,7 @@ public sealed class QualityTests : IDisposable
     [InlineData("10.1.2.3", "private")]
     [InlineData("172.20.0.1", "private")]
     [InlineData("203.0.113.1", "")]
+    [InlineData("10.1.2.03", "")]
     [InlineData("x", "")]
     public void TheNextRouter(string a, string kind) => Assert.Equal(kind, NetworkAddress.HopKind(a));
 

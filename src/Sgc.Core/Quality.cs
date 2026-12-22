@@ -10,6 +10,7 @@
 // permission to convey the resulting work. Corresponding Source for a non-source form of
 // such a combination shall include the source code for the parts of those libraries used
 // as well as that of the covered work.
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
@@ -108,38 +109,83 @@ public static class Quality
     }
 }
 
-/// <summary>
-/// Ports Test-PublicIPv4 and Get-HopKind from Chappaai.ps1: what an IPv4 address says
-/// about where it is.
-/// </summary>
+/// <summary>What an address says about where it is.</summary>
 public static class NetworkAddress
 {
-    /// <summary>An IPv4 address the internet could reach: not private, loopback, link-local, CGNAT, multicast or reserved.</summary>
-    public static bool IsPublicIPv4(string? text)
-    {
-        if (!TryV4(text, out byte[] b)) { return false; }
-        if (b[0] == 0 || b[0] == 10 || b[0] == 127 || b[0] >= 224) { return false; }
-        if ((b[0] == 169 && b[1] == 254) || (b[0] == 192 && b[1] == 168)) { return false; }
-        if (b[0] == 172 && b[1] >= 16 && b[1] <= 31) { return false; }
-        return !(b[0] == 100 && b[1] >= 64 && b[1] <= 127);
-    }
+    // The IANA special-purpose registries (23 Dec 2026) and multicast. A block is refused whole, the few addresses in it that can be reached included:
+    // they serve a protocol (6to4, AMT, AS112, port control), never a home or a server someone chose. Not here: the old 6to4 relays (192.88.99/24),
+    // whose entry has ended.
+    private static readonly IPNetwork[] SpecialV4 =
+    [
+        IPNetwork.Parse("0.0.0.0/8"),           // this network
+        IPNetwork.Parse("10.0.0.0/8"),          // private
+        IPNetwork.Parse("100.64.0.0/10"),       // shared by a provider's customers (CGNAT)
+        IPNetwork.Parse("127.0.0.0/8"),         // loopback
+        IPNetwork.Parse("169.254.0.0/16"),      // link-local
+        IPNetwork.Parse("172.16.0.0/12"),       // private
+        IPNetwork.Parse("192.0.0.0/24"),        // IETF protocols
+        IPNetwork.Parse("192.0.2.0/24"),        // documentation
+        IPNetwork.Parse("192.31.196.0/24"),     // AS112
+        IPNetwork.Parse("192.52.193.0/24"),     // AMT
+        IPNetwork.Parse("192.168.0.0/16"),      // private
+        IPNetwork.Parse("192.175.48.0/24"),     // AS112
+        IPNetwork.Parse("198.18.0.0/15"),       // benchmarking
+        IPNetwork.Parse("198.51.100.0/24"),     // documentation
+        IPNetwork.Parse("203.0.113.0/24"),      // documentation
+        IPNetwork.Parse("224.0.0.0/4"),         // multicast
+        IPNetwork.Parse("240.0.0.0/4"),         // reserved, broadcast included
+    ];
+
+    // The only IPv6 space given out for the internet; loopback, link-local, unique local, multicast, mapped IPv4 and NAT64 all lie outside it
+    private static readonly IPNetwork GlobalV6 = IPNetwork.Parse("2000::/3");
+
+    private static readonly IPNetwork[] SpecialV6 =
+    [
+        IPNetwork.Parse("2001::/23"),           // IETF protocols: Teredo, benchmarking, ORCHID and others
+        IPNetwork.Parse("2001:db8::/32"),       // documentation
+        IPNetwork.Parse("2002::/16"),           // 6to4
+        IPNetwork.Parse("2620:4f:8000::/48"),   // AS112
+        IPNetwork.Parse("3fff::/20"),           // documentation
+    ];
+
+    /// <summary>An IPv4 address the internet could reach: four plain decimal parts, in no block set aside for a special purpose (private, CGNAT, documentation and the rest).</summary>
+    public static bool IsPublicIPv4(string? text) => TryV4(text, out IPAddress? ip) && !SpecialV4.Any(n => n.Contains(ip));
+
+    /// <summary>An IPv6 address the internet could reach: in 2000::/3, in no block set aside for a special purpose, and written alone (no zone, brackets, prefix or port).</summary>
+    public static bool IsPublicIPv6(string? text) => TryV6(text, out IPAddress? ip) && GlobalV6.Contains(ip) && !SpecialV6.Any(n => n.Contains(ip));
 
     /// <summary>The router after this home's: 'cgnat' (100.64.0.0/10), 'private', or '' (public, or unknown).</summary>
     public static string HopKind(string? text)
     {
-        if (!TryV4(text, out byte[] b)) { return string.Empty; }
+        if (!TryV4(text, out IPAddress? ip)) { return string.Empty; }
+        byte[] b = ip.GetAddressBytes();
         if (b[0] == 100 && b[1] >= 64 && b[1] <= 127) { return "cgnat"; }
         if (b[0] == 10 || (b[0] == 172 && b[1] >= 16 && b[1] <= 31) || (b[0] == 192 && b[1] == 168)) { return "private"; }
         return string.Empty;
     }
 
-    private static bool TryV4(string? text, out byte[] bytes)
+    // Four parts of 0 to 255. A leading zero is refused: some programs read 010 as 10, others as 8.
+    private static bool TryV4(string? text, [NotNullWhen(true)] out IPAddress? ip)
     {
-        bytes = [];
-        if (string.IsNullOrEmpty(text) || !System.Text.RegularExpressions.Regex.IsMatch(text, @"^\d{1,3}(\.\d{1,3}){3}$")) { return false; }
-        if (!IPAddress.TryParse(text, out IPAddress? ip) || ip.AddressFamily != AddressFamily.InterNetwork) { return false; }
-        bytes = ip.GetAddressBytes();
+        ip = null;
+        if (text is null) { return false; }
+        string[] parts = text.Split('.');
+        if (parts.Length != 4) { return false; }
+        byte[] bytes = new byte[4];
+        for (int i = 0; i < 4; i++)
+        {
+            string part = parts[i];
+            if ((part.Length > 1 && part[0] == '0') || !byte.TryParse(part, NumberStyles.None, CultureInfo.InvariantCulture, out bytes[i])) { return false; }
+        }
+        ip = new IPAddress(bytes);
         return true;
+    }
+
+    // Hexadecimal digits, colons and the dots of an IPv4 ending only, so the zone, brackets, prefix and port TryParse also takes are refused
+    private static bool TryV6(string? text, [NotNullWhen(true)] out IPAddress? ip)
+    {
+        ip = null;
+        return text is not null && text.All(c => char.IsAsciiHexDigit(c) || c is ':' or '.') && IPAddress.TryParse(text, out ip) && ip.AddressFamily == AddressFamily.InterNetworkV6;
     }
 }
 
