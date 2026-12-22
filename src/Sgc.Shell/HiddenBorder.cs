@@ -15,7 +15,7 @@ using System.Runtime.InteropServices;
 namespace Sgc.Shell;
 
 /// <summary>
-/// The invisible borders of a window, in device pixels: how far the rectangle Windows gives for it (GetWindowRect, and WPF's Left, Top and size) reaches beyond the frame a person sees.
+/// The invisible borders of a window, in the units Windows gives this thread its rectangle in (device pixels in the apps): how far the rectangle Windows gives for it (GetWindowRect, and WPF's Left, Top and size) reaches beyond the frame a person sees.
 /// They are there to be grabbed for sizing (Microsoft Learn, GetWindowRect): several pixels at the left, right and bottom of a window with a title bar, and the same on one that cannot be sized.
 /// </summary>
 /// <param name="Left">At the left.</param>
@@ -25,15 +25,30 @@ namespace Sgc.Shell;
 internal readonly record struct HiddenBorder(int Left, int Top, int Right, int Bottom)
 {
     private const int ExtendedFrameBounds = 9;   // DWMWA_EXTENDED_FRAME_BOUNDS: device pixels, whatever the window's scale
+    private static readonly IntPtr EachScreensOwnScale = new(-3);   // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE
 
     /// <summary>The borders of a window now, shown or not; none when Windows cannot tell, or tells of a frame that is not inside the window.</summary>
     /// <param name="window">The window's handle.</param>
     internal static HiddenBorder Of(IntPtr window)
     {
-        if (window == IntPtr.Zero || !NativeMethods.GetWindowRect(window, out NativeRect all)
+        if (window == IntPtr.Zero || !NativeMethods.GetWindowRect(window, out NativeRect given) || !InDevicePixels(window, out NativeRect all)
             || NativeMethods.DwmGetWindowAttribute(window, ExtendedFrameBounds, out NativeRect seen, Marshal.SizeOf<NativeRect>()) != 0) { return default; }
         bool inside = seen.Left >= all.Left && seen.Top >= all.Top && seen.Right <= all.Right && seen.Bottom <= all.Bottom && seen.Right > seen.Left && seen.Bottom > seen.Top;
-        return inside ? new HiddenBorder(seen.Left - all.Left, seen.Top - all.Top, all.Right - seen.Right, all.Bottom - seen.Bottom) : default;
+        if (!inside) { return default; }
+        double scale = (double)(given.Right - given.Left) / (all.Right - all.Left);   // 1, except in a program that Windows scales
+        return new HiddenBorder(Scaled(seen.Left - all.Left), Scaled(seen.Top - all.Top), Scaled(all.Right - seen.Right), Scaled(all.Bottom - seen.Bottom));
+
+        int Scaled(int pixels) => (int)Math.Round(pixels * scale);
+    }
+
+    /// <summary>The window's rectangle in device pixels, as the frame is given. A program that Windows scales is given made-up numbers for the one and not for the other (Microsoft Learn, GetWindowRect).</summary>
+    private static bool InDevicePixels(IntPtr window, out NativeRect rect)
+    {
+        IntPtr before = IntPtr.Zero;
+        try { before = NativeMethods.SetThreadDpiAwarenessContext(EachScreensOwnScale); }
+        catch (EntryPointNotFoundException) { }   // a Windows before 10 version 1607: as this thread is given it
+        try { return NativeMethods.GetWindowRect(window, out rect); }
+        finally { if (before != IntPtr.Zero) { _ = NativeMethods.SetThreadDpiAwarenessContext(before); } }
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -51,6 +66,10 @@ internal readonly record struct HiddenBorder(int Left, int Top, int Right, int B
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [return: MarshalAs(UnmanagedType.Bool)]
         internal static extern bool GetWindowRect(IntPtr window, out NativeRect rect);
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        internal static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
 
         [DllImport("dwmapi.dll", ExactSpelling = true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]

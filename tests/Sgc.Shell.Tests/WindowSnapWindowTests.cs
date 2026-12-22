@@ -16,7 +16,7 @@ namespace Sgc.Shell.Tests;
 
 /// <summary>
 /// Real windows dropped near one another (<see cref="WindowSnap"/>). The screen is a made-up area far from any real one, unless a test needs Windows' own: a drag is the messages Windows sends for one.
-/// Every place here is the frame a person sees, as Windows' desktop manager gives it.
+/// Every place here is the frame a person sees, in the units Windows gives this thread for a window's rectangle: the screen's pixels, unless Windows scales the program.
 /// </summary>
 [Collection("TextScale")]
 [Trait("Screen", "Size")]   // also run on the runner's small screen emulated (tests\check.ps1, Sgc.TestSupport's ScreenLimits)
@@ -25,7 +25,7 @@ public sealed partial class WindowSnapWindowTests
 {
     private const int EnterSizeMove = 0x0231, ExitSizeMove = 0x0232, Moving = 0x0216, Sizing = 0x0214;
 
-    /// <summary>The made-up screen, in device pixels.</summary>
+    /// <summary>The made-up screen, in the same units.</summary>
     private static readonly PixelRect Area = new(-20000, -20000, -20000 + 2880, -20000 + 1560);
 
     /// <summary>The made-up screen, the off key, and the windows of one test, which it closes.</summary>
@@ -78,10 +78,12 @@ public sealed partial class WindowSnapWindowTests
 
     private static IntPtr HandleOf(Window window) => new WindowInteropHelper(window).Handle;
 
+    /// <summary>What a person sees of it, in the units this thread is given its rectangle in.</summary>
     private static PixelRect Frame(Window window)
     {
-        Assert.Equal(0, NativeMethods.DwmGetWindowAttribute(HandleOf(window), 9, out PixelRect frame, Marshal.SizeOf<PixelRect>()));   // DWMWA_EXTENDED_FRAME_BOUNDS
-        return frame;
+        PixelRect outer = Outer(window);
+        Thickness hidden = SeenFrame.Borders(window);
+        return new PixelRect(outer.Left + (int)hidden.Left, outer.Top + (int)hidden.Top, outer.Right - (int)hidden.Right, outer.Bottom - (int)hidden.Bottom);
     }
 
     private static PixelRect Outer(Window window)
@@ -430,7 +432,9 @@ public sealed partial class WindowSnapWindowTests
         Window window = desk.Open(Area.Left + 600, Area.Top + 300);
         double width = window.Width;
         ScreenFollower.Of(window).Grow((_, _) => window.Width = width, (_, _) => { });
-        Drag(window, Area.Right - 606, Area.Top + 300, inHand: () =>
+        Thickness hidden = SeenFrame.Borders(window);
+        int seen = (int)(600 * VisualTreeHelper.GetDpi(window).DpiScaleX) - (int)hidden.Left - (int)hidden.Right;   // how wide it looks at its new size
+        Drag(window, Area.Right - seen - 6, Area.Top + 300, inHand: () =>
         {
             width = 600;   // as a new text size does; the window takes it when it is let go of
             ScreenFollower.Of(window).Refit(force: true);
@@ -639,8 +643,5 @@ public sealed partial class WindowSnapWindowTests
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
         internal static extern IntPtr RemovePropW(IntPtr window, string name);
-
-        [DllImport("dwmapi.dll", ExactSpelling = true)]
-        internal static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out PixelRect value, int size);
     }
 }
