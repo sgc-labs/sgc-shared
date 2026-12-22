@@ -1403,7 +1403,8 @@ function Get-ChildItem { param($LiteralPath, $ErrorAction) foreach ($k in $keys.
                 $r.folders | Should Be $every
             }
             # a drive that is not there says nothing about what is on it; a folder that is gone is just gone
-            $gone = @([char[]](90..68) | Where-Object { -not [IO.Directory]::Exists("${_}:\") })[0]
+            $used = @([IO.DriveInfo]::GetDrives() | ForEach-Object { $_.Name.Substring(0, 1) })   # an empty card reader is a drive too
+            $gone = @([char[]](90..68) | Where-Object { $used -notcontains [string]$_ })[0]
             $r = & $lookAt $values @{ 'S-1-5-21-8' = "${gone}:\Users\Me"; 'S-1-5-21-7' = "$pc\Elsewhere\Gone" } ''
             ($r.errors -join ';') | Should Be "the profile ${gone}:\Users\Me was not checked: ${gone}:\ is not there"
             $r = & $lookAt $values $keys 'S-1-5-21-2'
