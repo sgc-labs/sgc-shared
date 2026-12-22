@@ -667,6 +667,53 @@ Describe 'Get-VerifyScope' {
     }
 }
 
+Describe 'Resolve-RealPath' {
+    It 'gives git the same change through a junction one folder deeper than a worktree that has a submodule' {
+        $lib = Join-Path $TestDir 'scope-lib'; $wt = Join-Path $TestDir 'scope-wt'; $deep = Join-Path $TestDir 'one'
+        foreach ($d in $lib, $wt) { Remove-Item -LiteralPath $d -Recurse -Force -ErrorAction SilentlyContinue }
+        & git init -q $lib
+        foreach ($kv in @(@('user.name', 'Test'), @('user.email', 'gate-test'), @('commit.gpgsign', 'false'), @('core.hooksPath', 'none'))) { & git -C $lib config $kv[0] $kv[1] }
+        [IO.File]::WriteAllText((Join-Path $lib 'Lib.cs'), "one`n"); & git -C $lib add -A; & git -C $lib commit -q -m 'lib'
+        $null = New-ScopeRepo
+        & git -C $ScopeRepo -c protocol.file.allow=always submodule add -q $lib lib/sgc-shared 2>$null
+        $b = Save-Scope
+        & git -C $ScopeRepo worktree add -q --detach $wt 2>$null
+        & git -C $wt -c protocol.file.allow=always submodule update -q --init 2>$null
+        $sub = Join-Path $wt 'lib/sgc-shared'
+        [IO.File]::WriteAllText((Join-Path $sub 'Lib.cs'), "one`ntwo`n"); & git -C $sub -c user.name=Test -c user.email=gate-test -c commit.gpgsign=false commit -q -am 'two'
+        & git -C $wt -c user.name=Test -c user.email=gate-test -c commit.gpgsign=false commit -q -am 'bump'
+        $c = (& git -C $wt rev-parse HEAD).Trim()
+        New-Item -ItemType Directory -Force -Path $deep | Out-Null
+        $link = Join-Path $deep 'App'
+        New-Item -ItemType Junction -Path $link -Target $wt | Out-Null
+        try {
+            $real = Get-VerifyScope $wt $b $c
+            @($real.Problems).Count | Should Be 0
+            # the junction as it is: git misses the submodule
+            @((Get-VerifyScope $link $b $c).Problems).Count | Should Not Be 0
+            Resolve-RealPath $link | Should Be ([IO.Path]::GetFullPath($wt))
+            Resolve-RealPath (Join-Path $link 'lib/sgc-shared') | Should Be ([IO.Path]::GetFullPath($sub))
+            $through = Get-VerifyScope (Resolve-RealPath $link) $b $c
+            $through.Patch | Should BeExactly $real.Patch
+            @($through.Files) -join ',' | Should Be 'lib/sgc-shared/Lib.cs'
+            (Get-VerifyChangeParts (Resolve-RealPath $link) $b $c $through).Manifest | Should BeExactly (Get-VerifyChangeParts $wt $b $c $real).Manifest
+        } finally { [IO.Directory]::Delete($link) }
+    }
+    It 'leaves a path with no link as it is, and refuses one that is not there' {
+        $d = Join-Path $TestDir 'plain'; New-Item -ItemType Directory -Force -Path $d | Out-Null
+        Resolve-RealPath $d | Should Be ([IO.Path]::GetFullPath($d))
+        Resolve-RealPath ($d + '\') | Should Be ([IO.Path]::GetFullPath($d))
+        { Resolve-RealPath (Join-Path $d 'missing') } | Should Throw
+    }
+    It 'refuses a junction whose folder is gone' {
+        $d = Join-Path $TestDir 'gone'; $link = Join-Path $TestDir 'to-gone'
+        New-Item -ItemType Directory -Force -Path $d | Out-Null
+        New-Item -ItemType Junction -Path $link -Target $d | Out-Null
+        [IO.Directory]::Delete($d)
+        try { { Resolve-RealPath $link } | Should Throw } finally { [IO.Directory]::Delete($link) }
+    }
+}
+
 # A full release audit of commit $Base, and the verify record of a later commit that follows it.
 function New-BaseAudit([string]$Commit, [string]$Body = $FailBody, [string]$SignOff) {
     $p = New-Report $Body $Commit
@@ -1490,6 +1537,29 @@ Describe 'Invoke-AgyAudit.ps1 and what it hands over' {
         $r = Invoke-Runner
         $r.Code | Should Be 0
         $r.Prompt | Should Match 'Screenshots: 2 images in the screenshots folder of the current folder, with rendered/INDEX\.md naming what each one shows\.'
+    }
+    It 'names a repository by the folder it was given, though git runs in the real one' {
+        New-RunRepo
+        $deep = Join-Path $RunDir 'deep'; New-Item -ItemType Directory -Force -Path $deep | Out-Null
+        $link = Join-Path $deep 'Named'
+        New-Item -ItemType Junction -Path $link -Target $RunRepo | Out-Null
+        $saved = $RunRepo
+        try { $RunRepo = $link; $r = Invoke-Runner } finally { $RunRepo = $saved; [IO.Directory]::Delete($link) }
+        $r.Code | Should Be 0
+        $r.Prompt | Should Match '- Named at commit '
+        $r.Sent | Should Match 'files-Named\.md'
+        $r.Record.repo | Should Be 'Named'
+    }
+    It 'sends nothing when two repositories have one name' {
+        New-RunRepo
+        $other = Join-Path $RunDir 'other\App'
+        & git init -q $other
+        foreach ($kv in @(@('user.name', 'Test'), @('user.email', 'gate-test'), @('commit.gpgsign', 'false'), @('core.hooksPath', 'none'))) { & git -C $other config $kv[0] $kv[1] }
+        [IO.File]::WriteAllText((Join-Path $other 'a.txt'), "a`n"); & git -C $other add -A; & git -C $other commit -q -m 'a'
+        $r = Invoke-Runner @('-Baseline', '-AddDir', $other)
+        $r.Code | Should Not Be 0
+        $r.Sent | Should BeNullOrEmpty
+        $r.Out | Should Match 'Two of the repositories are named App'
     }
     It 'still sends a repository whose attributes leave nothing out' {
         New-RunRepo

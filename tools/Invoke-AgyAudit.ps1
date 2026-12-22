@@ -264,11 +264,19 @@ foreach ($p in $promptPath, $specPath, $verifyPromptPath) { if (-not (Test-Path 
 Import-Module (Join-Path $PSScriptRoot 'SgcAudit.psm1') -Force
 if ($Verify -and -not $Release) { throw 'A verify audit is a release audit: use -Verify with -Release.' }
 if ($Verify -and $Baseline) { throw 'A verify audit audits the change since the last full audit, not the whole repository: use -Verify without -Baseline.' }
-$repoPath = (Resolve-Path -LiteralPath $Repo).Path
-$repoName = Split-Path -Leaf $repoPath
-$mounts = [Collections.Generic.List[string]]::new(); $mounts.Add($repoPath)
+# every git command runs in a repository's real folder, whatever links lead to it; the auditor sees the name it was given by
+$givenPath = (Resolve-Path -LiteralPath $Repo).ProviderPath
+$repoPath = Resolve-RealPath $givenPath
+$repoName = Split-Path -Leaf $givenPath
+$mounts = [Collections.Generic.List[string]]::new(); $mountNames = @{}
+function Add-Mount([string]$Given) {
+    $real = Resolve-RealPath $Given
+    if ($mountNames.ContainsKey($real)) { return }
+    $mountNames[$real] = Split-Path -Leaf $Given; $mounts.Add($real)
+}
+Add-Mount $givenPath
 # pwsh -File hands "a, b" over as one string, so a comma-separated list is split here
-foreach ($a in @($AddDir | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })) { $r = (Resolve-Path -LiteralPath $a).Path; if (-not $mounts.Contains($r)) { $mounts.Add($r) } }
+foreach ($a in @($AddDir | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })) { Add-Mount (Resolve-Path -LiteralPath $a).ProviderPath }
 if ($Model -match '^claude') { throw 'Use a Gemini model: the audit is a second opinion from another company.' }
 $repoHead = (git -C $repoPath rev-parse HEAD).Trim()
 $isClean = @(git -C $repoPath status --porcelain --untracked-files=normal | Where-Object { $_ }).Count -eq 0
@@ -280,11 +288,11 @@ if ($Release) {
     $Baseline = -not $Verify
     if (-not @($AddDir | Where-Object { $_ }).Count) {
         foreach ($n in 'sgc-shared', 'PuddleJumper', 'Chappaai', 'MALP') {
-            $p = Join-Path (Split-Path -Parent $repoPath) $n
-            if ((Test-Path -LiteralPath (Join-Path $p '.git')) -and -not $mounts.Contains($p)) { $mounts.Add($p) }
+            $p = Join-Path (Split-Path -Parent $givenPath) $n
+            if (Test-Path -LiteralPath (Join-Path $p '.git')) { Add-Mount $p }
         }
         $lib = Join-Path $repoPath 'lib/sgc-shared'
-        if ($mounts.Count -eq 1 -and (Test-Path -LiteralPath (Join-Path $lib '.git'))) { $mounts.Add($lib) }
+        if ($mounts.Count -eq 1 -and (Test-Path -LiteralPath (Join-Path $lib '.git'))) { Add-Mount $lib }
     }
     # the cycle cap: release audits since the last release tag on this line of history
     $lastTag = @(git -C $repoPath describe --tags --abbrev=0 HEAD 2>$null)
@@ -375,7 +383,8 @@ try {
     # working folder can hold ignored files (backups of keys, probe output, notes, settings) that must not leave this PC
     $exports = [Collections.Generic.List[string]]::new(); $commits = [Collections.Generic.List[string]]::new()
     foreach ($m in $mounts) {
-        $name = Split-Path -Leaf $m
+        $name = $mountNames[$m]
+        if (Test-Path -LiteralPath (Join-Path $run $name)) { throw "Two of the repositories are named $name`: the auditor could not tell them apart. Nothing was sent." }
         $head = git -C $m rev-parse --verify --quiet 'HEAD^{commit}' 2>$null
         if (-not $head) { throw "$m is not a git repository with a commit: only committed files are ever sent." }
         $short = git -C $m rev-parse --short $head

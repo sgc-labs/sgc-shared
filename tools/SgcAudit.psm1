@@ -922,6 +922,37 @@ function Select-AuditPictures([string[]]$Pictures, $Layouts, [hashtable]$Wording
 }
 
 <#
+The path of a folder or file with every junction and symbolic link along it followed. git reads a worktree's submodule by a
+path relative to where it is, so git through a junction at another depth misses it (sgc-shared#210). A volume's mount point
+stays as it is: it is the only path of what is under it. Throws when the path, or what a link names, is not there.
+Windows PowerShell 5.1 and PowerShell 7.
+#>
+function Resolve-RealPath([string]$Path) {
+    $left = 64   # links followed before the path is taken as a loop
+    $full = [IO.Path]::GetFullPath((Resolve-Path -LiteralPath $Path -ErrorAction Stop).ProviderPath)
+    $again = $true
+    while ($again) {
+        $again = $false
+        $at = [IO.Path]::GetPathRoot($full)
+        $names = @($full.Substring($at.Length).Split([char[]]'\/', [StringSplitOptions]::RemoveEmptyEntries))
+        for ($i = 0; $i -lt $names.Count; $i++) {
+            $parent = $at
+            $at = [IO.Path]::Combine($at, $names[$i])
+            $item = Get-Item -LiteralPath $at -Force -ErrorAction Stop
+            if (@('Junction', 'SymbolicLink') -notcontains [string]$item.LinkType) { continue }
+            $target = ([string]@($item.Target)[0]) -replace '^(\\\\\?\\|\\\?\?\\)(?=[A-Za-z]:)', ''
+            if (-not $target -or $target -match '^(\\\\\?\\|\\\?\?\\)?Volume\{') { continue }
+            if ($left-- -le 0) { throw "$Path goes round in links." }
+            $rest = @($names | Select-Object -Skip ($i + 1)) -join '\'
+            $full = [IO.Path]::GetFullPath([IO.Path]::Combine([IO.Path]::Combine($parent, $target), $rest))
+            $again = $true; break
+        }
+    }
+    if ($full.Length -gt [IO.Path]::GetPathRoot($full).Length) { $full = $full.TrimEnd('\') }
+    return $full
+}
+
+<#
 The audit records on this PC that the release gate reads, newest first by their time: the JSON files in $Repo's
 docs/audit/reports, and in the main checkout's when $Repo is a worktree, each with File (its path). Invoke-AgyAudit.ps1 and
 tools/Test-ReleaseGate.ps1 both read them here, so they find the same full audit for a verify.
@@ -1102,4 +1133,4 @@ function Read-AgyEnvelope([string[]]$Lines) {
     return $out
 }
 
-Export-ModuleMember -Function Get-PictureState, Get-WordingParts, Get-StandInPicture, Get-HunkSides, Select-AuditPictures, Get-AuditVerdict, Read-AuditReport, Read-SignOffFile, Test-AuditSignOff, Get-VerifyScope, Get-VerifyChangeParts, Split-PatchFiles, Split-TextBytes, Get-AuditRecords, Get-ReleaseTagCommits, Find-VerifyBase, Test-VerifyChain, Test-PathMatch, Read-AgyEnvelope
+Export-ModuleMember -Function Get-PictureState, Get-WordingParts, Get-StandInPicture, Get-HunkSides, Select-AuditPictures, Get-AuditVerdict, Read-AuditReport, Read-SignOffFile, Test-AuditSignOff, Resolve-RealPath, Get-VerifyScope, Get-VerifyChangeParts, Split-PatchFiles, Split-TextBytes, Get-AuditRecords, Get-ReleaseTagCommits, Find-VerifyBase, Test-VerifyChain, Test-PathMatch, Read-AgyEnvelope
