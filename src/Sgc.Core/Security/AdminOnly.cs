@@ -170,7 +170,7 @@ public static class AdminOnly
     /// </summary>
     /// <exception cref="ArgumentException">Not a full path, or a drive root.</exception>
     /// <exception cref="UnauthorizedAccessException">The process is not elevated.</exception>
-    /// <exception cref="UnsafePathException">The parent is a link, or the new folder did not come out admin-only.</exception>
+    /// <exception cref="UnsafePathException">Not on a fixed drive, the parent is a link, or the new folder did not come out admin-only.</exception>
     /// <exception cref="IOException">The folder exists already, or cannot be made.</exception>
     public static void CreateFolder(string path)
     {
@@ -180,6 +180,7 @@ public static class AdminOnly
         string? parentPath = Path.GetDirectoryName(full);
         string name = Path.GetFileName(full);
         if (parentPath is null || name.Length == 0) { throw new ArgumentException("Not a folder that can be made.", nameof(path)); }
+        if (PlaceProblem(full) is { } place) { throw new UnsafePathException(place); }   // before anything is made
         SafeFs.EnablePrivileges();
         using SafeNode parent = SafeFs.OpenRoot(parentPath, directory: true);
         using SafeNode made = SafeFs.CreateChild(parent, name, directory: true, SafeFs.FromSddl(FolderSddl));

@@ -351,6 +351,12 @@ public sealed class AdminOnlyTests
         Assert.Empty(Directory.GetFileSystemEntries(outside));
     }
 
+    [Theory]
+    [InlineData(@"\\server\share\folder")]
+    [InlineData(@"\\?\C:\Windows\folder")]
+    public void AFolderOffThisPcsDrivesIsRefusedBeforeAnythingElse(string path) =>
+        Assert.Contains("not on a local drive", Assert.Throws<UnsafePathException>(() => AdminOnly.CreateFolder(path)).Message, StringComparison.Ordinal);
+
     [Fact]
     public void ARootOrAnEmptyNameIsNotAFolderThatCanBeMade()
     {
