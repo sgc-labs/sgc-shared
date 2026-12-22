@@ -102,12 +102,55 @@ public sealed class ElevatedProgressModelTests
             { ElevatedLauncher.NoAnswer, true, ElevatedWhy.None },
             { "It did not finish. Press the same button to try again; " + ElevatedRunner.TroubleshootingAdvice, false, ElevatedWhy.None },   // ElevatedFlow.DidNotFinish (Sgc.Shell)
         };
-        foreach (ElevatedWhy why in ElevatedReasons.All.Where(w => ElevatedProgressModel.Words(ElevatedReasons.Say(w)) > ElevatedProgressModel.MostWordsOnShow)) { all.Add(ElevatedReasons.Say(why), true, why); }
+        foreach (ElevatedWhy why in ElevatedReasons.All.Where(w => !NoNextStep.ContainsKey(w))) { all.Add(ElevatedReasons.Say(why), true, why); }
         return all;
     }
 
+    /// <summary>The refusals a person can do nothing about, with the reason each keeps on show: with "Nothing was changed." alone they would be told nothing.</summary>
+    public static readonly IReadOnlyDictionary<ElevatedWhy, string> NoNextStep = new Dictionary<ElevatedWhy, string>
+    {
+        [ElevatedWhy.ProxyExists] = "Sharing is already on this PC.",
+        [ElevatedWhy.NoProxy] = "Sharing is not on this PC.",
+        [ElevatedWhy.NameInUse] = "Something else already uses the name Sample App needs.",
+        [ElevatedWhy.OtherProxy] = "Another program already shares this way.",
+        [ElevatedWhy.SpeedLimitInTheWay] = "A speed limit named SgcLabs-SampleProxy is in the way.",
+        [ElevatedWhy.NotThisProxy] = "Sample App did not recognise the sharing on this PC.",
+        [ElevatedWhy.TorBridgeFound] = "Tor is on this PC.",
+        [ElevatedWhy.TorFoundNotChecked] = "Tor is on this PC.",
+    };
+
+    [Fact]
+    public void ARefusalWithNoNextStepKeepsItsReasonOnShowAndThatNothingWasChanged()
+    {
+        foreach ((ElevatedWhy why, string reason) in NoNextStep)
+        {
+            ElevatedProgressModel m = new();
+            m.End(new ElevatedResult(false, ElevatedReasons.Say(why), Undone: true, why));
+            Assert.Equal(reason + " Nothing was changed.", m.OnShow);
+            Assert.InRange(ElevatedProgressModel.Words(m.OnShow), 1, ElevatedProgressModel.MostWordsOnShow);
+            Assert.False(SaysWhatToDo(ElevatedReasons.Say(why)), ElevatedReasons.Say(why));   // one that gains a next step leaves this list, and its line gives that step
+            Assert.Equal(ElevatedReasons.SaysMoreThanItsLine(why) ? ElevatedReasons.Say(why) : null, m.Detail);
+        }
+    }
+
+    [Fact]
+    public void LearnMoreIsThereOnlyWhenTheWholeReasonSaysMoreThanTheLine()
+    {
+        // these three differ from their lines only in "so": Learn more would open on what was just read
+        Assert.Equal([ElevatedWhy.ProxyExists, ElevatedWhy.NotThisProxy, ElevatedWhy.NoProxy], ElevatedReasons.All.Where(w => !ElevatedReasons.SaysMoreThanItsLine(w)));
+    }
+
+    [Fact]
+    public void AnAppsOwnSentenceInPlaceOfARefusalsIsShownAsAnyOtherReasonIs()
+    {
+        // an app that says it in its own words is not overruled by the library's line, as long as its words fit
+        ElevatedProgressModel m = new();
+        m.End(new ElevatedResult(false, "Press Update sharing first.", Undone: true, ElevatedWhy.Busy));
+        Assert.Equal(("Press Update sharing first.", null), (m.OnShow, m.Detail));
+    }
+
     /// <summary>The words that tell a person what to do.</summary>
-    private static readonly string[] NextSteps = ["try again", "press ", "install", "open ", "ask ", "sign in", "remove sharing", "check ", "wait", "look at"];
+    private static readonly string[] NextSteps = ["try again", "press ", "install", "open ", "ask ", "sign in", "remove sharing", "check ", "wait", "look at", "stop sharing", "restart the pc"];
 
     private static bool SaysWhatToDo(string text) => NextSteps.Any(s => text.Replace('\u00A0', ' ').Contains(s, StringComparison.OrdinalIgnoreCase));   // "try again." keeps a no-break space (#202)
 
@@ -116,7 +159,9 @@ public sealed class ElevatedProgressModelTests
     public void ALongReasonIsAShortLineThatSaysWhatHappenedToThePcAndWhatToDoNext(string reason, bool undone, ElevatedWhy why)
     {
         // What to do was only behind Learn more, and the line on show said only whether anything was changed
-        Assert.True(ElevatedProgressModel.Words(reason) > ElevatedProgressModel.MostWordsOnShow, reason);
+        // A refusal with a next step is here whatever its length: a shorter reason must not lose the line that gives the step (sgc-labs/sgc-shared#239)
+        if (why == ElevatedWhy.None) { Assert.True(ElevatedProgressModel.Words(reason) > ElevatedProgressModel.MostWordsOnShow, reason); }
+        else { Assert.True(SaysWhatToDo(reason), reason); }
         ElevatedProgressModel m = new();
         m.End(new ElevatedResult(false, reason, undone, why));
         Assert.Equal(reason, m.Detail);                                                                  // the whole reason is behind Learn more

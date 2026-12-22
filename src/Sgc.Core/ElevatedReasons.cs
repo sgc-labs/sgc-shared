@@ -105,45 +105,51 @@ public enum ElevatedWhy
 /// </summary>
 public static class ElevatedReasons
 {
+    /// <summary>What a sentence ends in where the line on show has <see cref="NothingChanged"/>.</summary>
+    private const string SoNothingChanged = ", so nothing was changed.";
+
+    /// <summary>What a line on show for a refusal with no next step ends in, after the reason.</summary>
+    private const string NothingChanged = ". Nothing was changed.";
+
     private static readonly (ElevatedWhy Why, string Name, string Sentence, string OnShow)[] Table =
     [
         (ElevatedWhy.ProxyExists, "proxy-exists", "Sharing is already on this PC, so nothing was changed.",
-            "Nothing was changed. Sharing is already on this PC."),
+            "Sharing is already on this PC. Nothing was changed."),
         // Only for files the app cannot show are its own: it clears its own leftovers itself, and uninstalling leaves files it does not recognise, so it is not advised
-        (ElevatedWhy.FolderInTheWay, "folder-in-the-way", "The folder {app} keeps its files in holds files {app} did not recognise, so nothing was changed. Ask whoever looks after this PC to check it.",
+        (ElevatedWhy.FolderInTheWay, "folder-in-the-way", "{app}'s folder holds files it did not recognise, so nothing was changed. Ask whoever looks after this PC to check it.",
             "Nothing was changed. Ask whoever looks after this PC to check the SGC Labs folder."),
         (ElevatedWhy.NameInUse, "name-in-use", "Something else on this PC already uses the name {app} needs, so nothing was changed.",
-            "Nothing was changed. Something else uses the name {app} needs."),
-        (ElevatedWhy.FolderNotSafe, "folder-not-safe", "The folder {app} keeps its files in can be changed by other people or programs on this PC, so nothing was changed. Ask whoever looks after this PC to check it.",
+            "Something else already uses the name {app} needs. Nothing was changed."),
+        (ElevatedWhy.FolderNotSafe, "folder-not-safe", "Other people or programs on this PC can change {app}'s folder, so nothing was changed. Ask whoever looks after this PC to check it.",
             "Nothing was changed. Ask whoever looks after this PC to check the SGC Labs folder."),
         (ElevatedWhy.ProgramNotAsBuilt, "program-not-as-built", "A file {app} needs is missing or has been changed, so nothing was changed. Open the download page and install {app} again.",
             "Nothing was changed. Install {app} again."),
-        (ElevatedWhy.TorBridgeNotConfirmed, "tor-bridge-not-confirmed", "Tor is set up on this PC and {app}'s warning about it was not shown, so nothing was changed. Press Start sharing again to see it.",
+        (ElevatedWhy.TorBridgeNotConfirmed, "tor-bridge-not-confirmed", "{app}'s warning about Tor on this PC was not shown, so nothing was changed. Press Start sharing again to see it.",
             "Nothing was changed. Press Start sharing again to see the warning."),
-        (ElevatedWhy.OtherProxy, "other-proxy", "Another program on this PC is already sharing its internet connection in the same way, so nothing was changed.",
-            "Nothing was changed. Another program already shares this way."),
+        (ElevatedWhy.OtherProxy, "other-proxy", "Another program on this PC already shares its internet connection this way, so nothing was changed.",
+            "Another program already shares this way. Nothing was changed."),
         (ElevatedWhy.SpeedLimitInTheWay, "speed-limit-in-the-way", "A Windows speed limit named {limit} is already there, so nothing was changed.",
-            "Nothing was changed. A speed limit named {limit} is in the way."),
+            "A speed limit named {limit} is in the way. Nothing was changed."),
         (ElevatedWhy.NotThisProxy, "not-this-proxy", "{app} did not recognise the sharing on this PC, so nothing was changed.",
-            "Nothing was changed. {app} did not recognise the sharing here."),
+            "{app} did not recognise the sharing on this PC. Nothing was changed."),
         (ElevatedWhy.ProxyBusy, "proxy-busy", "{app} is starting or stopping, so nothing was changed. Wait a minute, then try\u00A0again.",
             "Nothing was changed. Wait a minute, then try\u00A0again."),
         (ElevatedWhy.NoProxy, "no-proxy", "Sharing is not on this PC, so nothing was changed.",
-            "Nothing was changed. Sharing is not on this PC."),
-        (ElevatedWhy.ListsMissing, "lists-missing", "The list of countries that comes with {app} is missing or cannot be used, so nothing was changed. Open the download page and install {app} again.",
+            "Sharing is not on this PC. Nothing was changed."),
+        (ElevatedWhy.ListsMissing, "lists-missing", "{app}'s list of countries is missing or cannot be used, so nothing was changed. Open the download page and install {app} again.",
             "Nothing was changed. Install {app} again."),
         (ElevatedWhy.Busy, "busy", "Another change to {app} is being made right now, so nothing was changed. Wait for it to finish, then try\u00A0again.",
             "Nothing was changed. Wait for the other change, then try\u00A0again."),
         (ElevatedWhy.SettingsNotUsable, "settings-not-usable", "{app}'s saved settings could not be read, so nothing was changed. Stop sharing, then start it again.",
             "Nothing was changed. Stop sharing, then start it again."),
-        (ElevatedWhy.CouldNotCheckPc, "could-not-check-pc", "Some programs on this PC could not be checked for Tor or other sharing, so nothing was changed. Restart the PC; if it happens again, save a log file from About.",
+        (ElevatedWhy.CouldNotCheckPc, "could-not-check-pc", "Some programs could not be checked for Tor or other sharing, so nothing was changed. Restart the PC; if it happens again, save a log file from About.",
             "Nothing was changed. Restart the PC, then try\u00A0again."),
         // What happened, and no "Press Start sharing again": an app that asks again says so itself, and one that does not says what to do in its own words
-        (ElevatedWhy.TorBridgeFound, "tor-bridge-found", "Tor was found on this PC after all, set up to give people whose internet is censored a private way into Tor, so nothing was changed.",
-            "Nothing was changed. Tor was found on this PC after all."),
-        (ElevatedWhy.TorFoundNotChecked, "tor-found-not-checked", "Tor was found on this PC after all, and its settings could not be read or fully checked, so nothing was changed.",
-            "Nothing was changed. Tor was found on this PC after all."),
-        (ElevatedWhy.SharedFolderBlocks, "shared-folder-blocks", "The SGC Labs folder that {app} keeps its files in can be changed by other people or programs on this PC, so nothing was changed. Ask whoever looks after this PC to check it.",
+        (ElevatedWhy.TorBridgeFound, "tor-bridge-found", "Tor was found on this PC, set up to give people whose internet is censored a private way into Tor, so nothing was changed.",
+            "Tor is on this PC. Nothing was changed."),
+        (ElevatedWhy.TorFoundNotChecked, "tor-found-not-checked", "Tor is on this PC and could not be fully checked, so nothing was changed.",
+            "Tor is on this PC. Nothing was changed."),
+        (ElevatedWhy.SharedFolderBlocks, "shared-folder-blocks", "Other people or programs on this PC can change the SGC Labs folder, so nothing was changed. Ask whoever looks after this PC to check it.",
             "Nothing was changed. Ask whoever looks after this PC to check the SGC Labs folder."),
         // The sentence names the button the launcher always gives it (ElevatedFix.FirewallSettings), as the install-again ones do
         (ElevatedWhy.FirewallNotRunning, "firewall-not-running", "Windows Firewall is turned off, so nothing was changed. Open firewall settings, turn it on, then try\u00A0again.",
@@ -197,14 +203,21 @@ public static class ElevatedReasons
     }
 
     /// <summary>
-    /// The line the progress window shows for a reason too long to be on show whole (<see cref="ElevatedProgressModel.MostWordsOnShow"/>), with the whole sentence behind Learn more:
-    /// that nothing was changed and, where the sentence gives one, what to do next. Empty for <see cref="ElevatedWhy.None"/> and for a value that is not on the list.
+    /// The line on show for a refusal, short or long (<see cref="ElevatedProgressModel.End"/>), with the whole sentence behind Learn more when it says more. A refusal with a next
+    /// step says that nothing was changed and what to do next; one without says the reason itself, then that nothing was changed, so that nobody is left with "Nothing was changed." alone. Empty for <see cref="ElevatedWhy.None"/> and for a value that is not on the list.
     /// </summary>
     public static string OnShow(ElevatedWhy why)
     {
         foreach ((ElevatedWhy w, _, _, string onShow) in Table) { if (w == why) { return AppIdentity.Fill(onShow); } }
         return string.Empty;
     }
+
+    /// <summary>
+    /// Whether the whole sentence for a reason (<see cref="Say"/>) says more than its line on show (<see cref="OnShow"/>). When the two differ only in how they join
+    /// "nothing was changed" on, Learn more would open on what is already read, so there is none.
+    /// </summary>
+    public static bool SaysMoreThanItsLine(ElevatedWhy why) =>
+        !string.Equals(Say(why).Replace(SoNothingChanged, NothingChanged, StringComparison.Ordinal), OnShow(why), StringComparison.Ordinal);
 
     /// <summary>The name that goes over the pipe for a reason; empty for <see cref="ElevatedWhy.None"/>.</summary>
     public static string NameOf(ElevatedWhy why)

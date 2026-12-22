@@ -80,14 +80,14 @@ public sealed class ElevatedReasonsTests
         // "Ask ... to check" alone did not say what to check, and "the folder" alone did not say which: the SGC Labs folder
         Assert.Contains("check the SGC Labs folder", ElevatedReasons.OnShow(ElevatedWhy.FolderNotSafe), StringComparison.Ordinal);
         // the warning that was not shown is Sample App's, not Tor's own
-        Assert.Contains("Sample App's warning about it was not shown", ElevatedReasons.Say(ElevatedWhy.TorBridgeNotConfirmed), StringComparison.Ordinal);
+        Assert.Contains("Sample App's warning about Tor on this PC was not shown", ElevatedReasons.Say(ElevatedWhy.TorBridgeNotConfirmed), StringComparison.Ordinal);
     }
 
     [Fact]
     public void ThePcThatCouldNotBeCheckedHasAReasonOfItsOwnThatClaimsNothingItDoesNotKnow()
     {
         // It must not say Tor or another program IS there (it could not see), and it says what to try
-        const string sentence = "Some programs on this PC could not be checked for Tor or other sharing, so nothing was changed. Restart the PC; if it happens again, save a log file from About.";
+        const string sentence = "Some programs could not be checked for Tor or other sharing, so nothing was changed. Restart the PC; if it happens again, save a log file from About.";
         Assert.Equal("could-not-check-pc", ElevatedReasons.NameOf(ElevatedWhy.CouldNotCheckPc));
         Assert.Equal(sentence, ElevatedReasons.Say(ElevatedWhy.CouldNotCheckPc));
         Assert.Equal("Nothing was changed. Restart the PC, then try\u00A0again.", ElevatedReasons.OnShow(ElevatedWhy.CouldNotCheckPc));
@@ -100,25 +100,24 @@ public sealed class ElevatedReasonsTests
 
     [Theory]
     [InlineData(ElevatedWhy.TorBridgeFound, "tor-bridge-found",
-        "Tor was found on this PC after all, set up to give people whose internet is censored a private way into Tor, so nothing was changed.")]
+        "Tor was found on this PC, set up to give people whose internet is censored a private way into Tor, so nothing was changed.")]
     [InlineData(ElevatedWhy.TorFoundNotChecked, "tor-found-not-checked",
-        "Tor was found on this PC after all, and its settings could not be read or fully checked, so nothing was changed.")]
+        "Tor is on this PC and could not be fully checked, so nothing was changed.")]
     public void EachKindOfTorFoundSaysWhatHappenedAndDoesNotSendThePersonBackToTheButton(ElevatedWhy why, string name, string sentence)
     {
         // The app asks again by itself, and the first warning shown is often "could not look at this PC",
-        // so each kind only says what was found after all and that nothing was changed.
+        // so each kind only says what was found and that nothing was changed.
         Assert.Equal(name, ElevatedReasons.NameOf(why));
         Assert.True(ElevatedReasons.TryParse(name, out ElevatedWhy back));
         Assert.Equal(why, back);
         Assert.Equal(sentence, ElevatedReasons.Say(why));
-        Assert.Equal("Nothing was changed. Tor was found on this PC after all.", ElevatedReasons.OnShow(why));
+        Assert.Equal("Tor is on this PC. Nothing was changed.", ElevatedReasons.OnShow(why));
         Assert.True(ElevatedProgressModel.Words(ElevatedReasons.OnShow(why)) <= ElevatedProgressModel.MostWordsOnShow);
         Assert.True(ElevatedReasons.FoundTor(why));
         Assert.False(ElevatedReasons.FixedByInstallingAgain(why));
         foreach (string text in new[] { ElevatedReasons.Say(why), ElevatedReasons.OnShow(why) })
         {
-            Assert.Contains("after all", text, StringComparison.Ordinal);
-            foreach (string untrue in new[] { "Press", "Start sharing again", "Set up again", "was not shown", "not confirmed", "gate", "bridge" })
+            foreach (string untrue in new[] { "Press", "Start sharing again", "Set up again", "after all", "was not shown", "not confirmed", "gate", "bridge" })
             {
                 Assert.DoesNotContain(untrue, text, StringComparison.OrdinalIgnoreCase);
             }
@@ -139,7 +138,7 @@ public sealed class ElevatedReasonsTests
         Assert.Equal(15, (int)ElevatedWhy.CouldNotCheckPc);
         Assert.Equal(6, (int)ElevatedWhy.TorBridgeNotConfirmed);
         Assert.Equal("tor-bridge-not-confirmed", ElevatedReasons.NameOf(ElevatedWhy.TorBridgeNotConfirmed));
-        Assert.Equal("Tor is set up on this PC and Sample App's warning about it was not shown, so nothing was changed. Press Start sharing again to see it.", ElevatedReasons.Say(ElevatedWhy.TorBridgeNotConfirmed));
+        Assert.Equal("Sample App's warning about Tor on this PC was not shown, so nothing was changed. Press Start sharing again to see it.", ElevatedReasons.Say(ElevatedWhy.TorBridgeNotConfirmed));
         Assert.Equal("Nothing was changed. Press Start sharing again to see the warning.", ElevatedReasons.OnShow(ElevatedWhy.TorBridgeNotConfirmed));
         Assert.Equal([ElevatedWhy.TorBridgeNotConfirmed, ElevatedWhy.TorBridgeFound, ElevatedWhy.TorFoundNotChecked], ElevatedReasons.All.Where(ElevatedReasons.FoundTor));
         Assert.False(ElevatedReasons.FoundTor(ElevatedWhy.None));
@@ -182,7 +181,7 @@ public sealed class ElevatedReasonsTests
     public void AFolderInTheWayIsNotSentToUninstallWhichLeavesFilesItDoesNotRecogniseAndAsksForHelp()
     {
         // An app clears its own leftovers itself, so this reason is left for files it cannot show are its own; uninstalling leaves those as they are
-        Assert.Equal("The folder Sample App keeps its files in holds files Sample App did not recognise, so nothing was changed. Ask whoever looks after this PC to check it.",
+        Assert.Equal("Sample App's folder holds files it did not recognise, so nothing was changed. Ask whoever looks after this PC to check it.",
             ElevatedReasons.Say(ElevatedWhy.FolderInTheWay));
         Assert.Equal("Nothing was changed. Ask whoever looks after this PC to check the SGC Labs folder.", ElevatedReasons.OnShow(ElevatedWhy.FolderInTheWay));
         Assert.Equal(ElevatedReasons.MostWordsAskingForTheFolder, ElevatedProgressModel.Words(ElevatedReasons.OnShow(ElevatedWhy.FolderInTheWay)));   // two past the window's budget, for the folder lines only
@@ -200,7 +199,7 @@ public sealed class ElevatedReasonsTests
     [Fact]
     public void TheSharedFolderSentenceAsksForHelpAndDeletesNothing()
     {
-        Assert.Equal("The SGC Labs folder that Sample App keeps its files in can be changed by other people or programs on this PC, so nothing was changed. Ask whoever looks after this PC to check it.",
+        Assert.Equal("Other people or programs on this PC can change the SGC Labs folder, so nothing was changed. Ask whoever looks after this PC to check it.",
             ElevatedReasons.Say(ElevatedWhy.SharedFolderBlocks));
         Assert.Equal("Nothing was changed. Ask whoever looks after this PC to check the SGC Labs folder.", ElevatedReasons.OnShow(ElevatedWhy.SharedFolderBlocks));   // the same person as the full sentence
         Assert.Equal(ElevatedReasons.MostWordsAskingForTheFolder, ElevatedProgressModel.Words(ElevatedReasons.OnShow(ElevatedWhy.SharedFolderBlocks)));   // two past the window's budget, for the folder lines only
@@ -372,7 +371,7 @@ public sealed class ElevatedReasonsTests
         // The app gives the name of its speed limit as it gives its own name; the sentences read as they did with it
         Assert.Equal("SgcLabs-SampleProxy", AppIdentity.SpeedLimitName);   // as TestInit sets it
         Assert.Equal("A Windows speed limit named SgcLabs-SampleProxy is already there, so nothing was changed.", ElevatedReasons.Say(ElevatedWhy.SpeedLimitInTheWay));
-        Assert.Equal("Nothing was changed. A speed limit named SgcLabs-SampleProxy is in the way.", ElevatedReasons.OnShow(ElevatedWhy.SpeedLimitInTheWay));
+        Assert.Equal("A speed limit named SgcLabs-SampleProxy is in the way. Nothing was changed.", ElevatedReasons.OnShow(ElevatedWhy.SpeedLimitInTheWay));
         Assert.Equal("a Windows speed limit named SgcLabs-SampleProxy was already there (speed-limit-in-the-way).", SupportReport.Say(ElevatedWhy.SpeedLimitInTheWay));
         foreach (ElevatedWhy why in ElevatedReasons.All)
         {
@@ -389,8 +388,8 @@ public sealed class ElevatedReasonsTests
     {
         Assert.Equal("A Windows speed limit with the name Sample App uses is already there, so nothing was changed.",
             AppIdentity.Fill("A Windows speed limit named {limit} is already there, so nothing was changed.", "Sample App", string.Empty));
-        Assert.Equal("Nothing was changed. A speed limit with the name Sample App uses is in the way.",
-            AppIdentity.Fill("Nothing was changed. A speed limit named {limit} is in the way.", "Sample App", string.Empty));
+        Assert.Equal("A speed limit with the name Sample App uses is in the way. Nothing was changed.",
+            AppIdentity.Fill("A speed limit named {limit} is in the way. Nothing was changed.", "Sample App", string.Empty));
         Assert.Equal("A speed limit named Limit-1 for Sample App.", AppIdentity.Fill("A speed limit named {limit} for {app}.", "Sample App", "Limit-1"));
         Assert.Throws<ArgumentException>(() => AppIdentity.SpeedLimitName = " ");
         Assert.Throws<ArgumentNullException>(() => AppIdentity.SpeedLimitName = null!);

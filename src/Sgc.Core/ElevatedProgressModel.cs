@@ -72,11 +72,11 @@ public sealed class ElevatedProgressModel
 
     /// <summary>
     /// The sentence the window shows: <see cref="Say"/>, or for a reason too long, a line of at most <see cref="MostWordsOnShow"/> words saying whether anything changed
-    /// and what to do next (a refusal's own short line, or the consequence plus the next step). An unknown reason gets the consequence alone, which is always true.
+    /// and what to do next (the consequence plus the next step). A refusal on the list always shows its own line, however short its reason (<see cref="ElevatedReasons.OnShow"/>). An unknown reason gets the consequence alone, which is always true.
     /// </summary>
     public string OnShow { get; private set; } = WaitingLine;
 
-    /// <summary>The whole reason, when it is too long to be on show and <see cref="OnShow"/> is the short line instead; otherwise null.</summary>
+    /// <summary>The whole reason, when <see cref="OnShow"/> is a shorter line that says less; otherwise null.</summary>
     public string? Detail { get; private set; }
 
     /// <summary>How far along, from 0 to 1.</summary>
@@ -121,6 +121,14 @@ public sealed class ElevatedProgressModel
         else
         {
             Say = result.Reason ?? ElevatedLauncher.NoAnswer;   // the bar stays where it stopped
+            if (result.Undone && result.Why != ElevatedWhy.None && Say == ElevatedReasons.Say(result.Why))
+            {
+                // A refusal in the library's own words, short or long: its line always has the next step, or the reason where there is none.
+                // An app that put its own sentence in place of it is shown that sentence, as any other reason is.
+                OnShow = ElevatedReasons.OnShow(result.Why);
+                Detail = ElevatedReasons.SaysMoreThanItsLine(result.Why) ? Say : null;
+                return;
+            }
             if (Words(Say) <= MostWordsOnShow)
             {
                 OnShow = Say;
