@@ -106,11 +106,13 @@ function Get-BinaryText([byte[]]$Bytes) {
 }
 $binary = '(?i)\.(ico|png)$'
 
+# git by its full path: a bare name is looked for in the current folder first
+$git = (Get-Command git -CommandType Application -TotalCount 1).Source
 # Git's raw output as bytes: no console code page decodes it and no shell expands %VAR% in a
 # file name. A git that fails stops the check: a file that cannot be
 # read is never passed as empty.
 function Invoke-GitBytes([string[]]$GitArgs, [string]$What, [string]$In = '') {
-    $psi = New-Object System.Diagnostics.ProcessStartInfo 'git'
+    $psi = New-Object System.Diagnostics.ProcessStartInfo $git
     $psi.Arguments = ($GitArgs | ForEach-Object { '"' + $_ + '"' }) -join ' '   # Windows names hold no '"'
     # the folder is given to the process, not on its command line, where a trailing \ would escape the closing quote
     if ($In) { $psi.WorkingDirectory = $In }
@@ -139,7 +141,7 @@ function Get-ItemText([string]$Name, [byte[]]$Bytes) {
 # Many blobs from one git (git cat-file --batch): an id is asked for only once the one before it has been read, so neither side waits
 # on a full pipe. Its answer is "<id> blob <size>", the bytes and a newline; any other answer stops the check. $Use gets the entry and the bytes.
 function Read-GitBlobs($Entries, [string]$In, [scriptblock]$Use) {
-    $psi = New-Object System.Diagnostics.ProcessStartInfo 'git', 'cat-file --batch'
+    $psi = New-Object System.Diagnostics.ProcessStartInfo $git, 'cat-file --batch'
     $psi.WorkingDirectory = $In
     $psi.UseShellExecute = $false
     $psi.RedirectStandardInput = $true

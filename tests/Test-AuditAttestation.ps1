@@ -164,7 +164,7 @@ try {
         $majors = if ($verdict -ne 'PASS' -or $Major) { '### 1. A finding' } else { 'No findings' }
         # as Invoke-AgyAudit.ps1 writes it: the runner's header, then agy's verdict and findings by severity
         [IO.File]::WriteAllText($report, "# Audit`n`n- Folders:`n- repo at commit $($commit.Substring(0, 9)) (committed files only), in the folder repo`n`n---`n$verdict`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`n$majors`n`n## MINOR`n`nNo findings`n")
-        $rec = [ordered]@{ kind = 'audit'; repo = 'repo'; release = $true; clean = $true; commit = $commit; time = '2026-01-01T00:00:00Z'; verdict = $verdict; report = $report; reportSha256 = (Get-FileHash -LiteralPath $report -Algorithm SHA256).Hash.ToLowerInvariant() }
+        $rec = [ordered]@{ kind = 'audit'; mode = 'baseline'; repo = 'repo'; release = $true; clean = $true; commit = $commit; time = '2026-01-01T00:00:00Z'; verdict = $verdict; report = $report; reportSha256 = (Get-FileHash -LiteralPath $report -Algorithm SHA256).Hash.ToLowerInvariant() }
         [IO.File]::WriteAllText((Join-Path $dir "$name.json"), ($rec | ConvertTo-Json))
         return $report
     }

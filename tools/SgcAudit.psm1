@@ -18,6 +18,9 @@ reading cannot account for, a duplicate finding, a sign-off naming a finding the
 line or one hidden in an HTML comment, a report changed since its record was written, or a record or report of another commit.
 #>
 Set-StrictMode -Version 2
+# a check that fails to run must never count as one that found nothing: every error stops, but in the lines that run git, whose own
+# words on stderr Windows PowerShell 5.1 would take for one
+$ErrorActionPreference = 'Stop'
 
 $script:NumberWords = @{ 'no' = 0; 'zero' = 0; 'none' = 0; 'one' = 1; 'two' = 2; 'three' = 3; 'four' = 4; 'five' = 5; 'six' = 6; 'seven' = 7; 'eight' = 8; 'nine' = 9; 'ten' = 10; 'eleven' = 11; 'twelve' = 12 }
 $script:CountWords = 'no|zero|none|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve'
@@ -31,9 +34,17 @@ $script:TitleLine = '^\s{0,3}(?:\*\*\s*(?i:finding\s+)?#?\d+\s*[.):]?\s+.*\S\s*\
 # (brackets inside it one deep), so that nothing after FIXED can take it back ("FIXED - but it is still broken").
 $script:EarlierHeading = '^(?i)earlier\s+findings$'
 $script:EarlierLine = '^(?i)(?:[-*+]\s+)?(BLOCKER|MAJOR|MINOR)\s+(\d+)\s*:\s*(NOT\s+FIXED|FIXED)\s*(\([^()]*(?:\([^()]*\)[^()]*)*\))?\s*\.?\s*$'
+# a note after FIXED that says it is not, or not all of it; "not fixed" always counts, also where it tells of an earlier audit
+$script:NotAllFixed = '(?i)\bnot\s+(?:\w+\s+){0,2}fixed\b|\bunfixed\b|^\(?\s*(?:only\s+)?(?:partly|partially)\b|\b(?:partly|partially)\s+(?:fixed|done|addressed|resolved)\b'
 # the limit of a verify run: past it, the change is audited in full
 $script:VerifyMaxFiles = 150
 $script:VerifyMaxLines = 6000
+# the limits of an audit of the change since the last release: what it reads, in bytes, and how many may follow one another before
+# the whole repository is audited again
+$script:SinceMaxBytes = 1200000
+$script:SinceMaxInARow = 3
+# a tag that marks a release ends in a version: v0.9.1, puddle-jumper-v0.9.1, puddle-jumper-v0.8.0-beta
+$script:ReleaseTagName = '(^|[-_/])v(\d+)(\.\d+)+([-+][0-9A-Za-z.+-]+)?$'
 # what git writes between the hunks of a patch: a file's headings, and the note that a file has no newline at its end
 $script:PatchHeadingLine = '^(index [0-9a-f]+\.\.[0-9a-f]+( [0-7]{6})?$|--- |\+\+\+ |(old mode|new mode|deleted file mode|new file mode) [0-7]{6}$|(similarity|dissimilarity) index \d+%$|(rename|copy) (from|to) |\\ No newline at end of file$)'
 # what a binary file's change counts toward that limit: the patch cannot show it, but it is no less to check
@@ -203,10 +214,11 @@ function Read-AuditReport([string]$Path) {
                 if (($plainLine -replace '_', '') -match '^(?i)(no findings?|none)\.?$') { $earlier.Empty = $true; continue }
                 if ($plainLine -notmatch $script:EarlierLine) { $problems.Add("its Earlier findings section has a line that is not in the form 'MAJOR <number>: FIXED' or 'MAJOR <number>: NOT FIXED', with any note in brackets after it: '$($line.Trim())'"); continue }
                 $sev = $Matches[1].ToUpperInvariant(); $num = [int]$Matches[2]
-                $status = ($Matches[3].ToUpperInvariant() -replace '\s+', ' ')
+                $status = ($Matches[3].ToUpperInvariant() -replace '\s+', ' '); $note = ([string]$Matches[4]).Trim()
+                if ($note -match $script:NotAllFixed) { $status = 'NOT FIXED' }   # a note that takes FIXED back is believed
                 $id = "$sev $num"
                 if (@($earlierList | Where-Object { $_.Id -eq $id }).Count) { $problems.Add("its Earlier findings section names $id twice"); continue }
-                $earlierList.Add([pscustomobject]@{ Severity = $sev; Number = $num; Id = $id; Status = $status; Note = ([string]$Matches[4]).Trim() })
+                $earlierList.Add([pscustomobject]@{ Severity = $sev; Number = $num; Id = $id; Status = $status; Note = $note })
                 continue
             }
         }
@@ -322,8 +334,8 @@ function Read-SignOffFile([string]$Path, [string]$Hash, $Report) {
             continue
         }
         $l = $line.TrimEnd()
-        if ($l -cmatch '^Signed off: (BLOCKER|MAJOR|MINOR) (\d+)$') {
-            $id = "$($Matches[1]) $([int]$Matches[2])"
+        if ($l -cmatch '^Signed off: (earlier )?(BLOCKER|MAJOR|MINOR) (\d+)$') {
+            $id = "$($Matches[1])$($Matches[2]) $([int]$Matches[3])"
             if ($named.Contains($id)) { $problems.Add("the sign-off names $id twice") } else { $named.Add($id) }
             continue
         }
@@ -335,6 +347,10 @@ function Read-SignOffFile([string]$Path, [string]$Hash, $Report) {
     elseif ($hashes.Count -gt 1) { $problems.Add('the sign-off names the report it covers more than once') }
     elseif ($hashes[0] -ne $Hash) { $problems.Add('the sign-off is of another report, or of this report before it changed (its Report SHA-256 differs)') }
     foreach ($n in $named) {
+        if ($n.StartsWith('earlier ', [StringComparison]::Ordinal)) {
+            if (-not @($Report.Earlier | Where-Object { "earlier $($_.Id)" -eq $n -and $_.Status -ne 'FIXED' }).Count) { $problems.Add("the sign-off names $n, which the report does not find NOT FIXED") }
+            continue
+        }
         if (-not @($Report.Findings | Where-Object { $_.Id -eq $n }).Count) { $problems.Add("the sign-off names $n, which the report does not have") }
     }
     return [pscustomobject]@{ Named = $named; Problems = $problems }
@@ -343,7 +359,8 @@ function Read-SignOffFile([string]$Path, [string]$Hash, $Report) {
 <#
 Whether a release audit record may pass, finding by finding. $Record is the audit record Invoke-AgyAudit.ps1 wrote (report,
 reportSha256, verdict, repo, commit). A PASS whose report lists no BLOCKER or MAJOR needs no sign-off (SignOffNeeded is false); a
-PASS that lists one, a PASS WITH MINOR FIXES and a FAIL need the Product Owner's sign-off naming every BLOCKER and MAJOR. Returns
+PASS that lists one, a PASS WITH MINOR FIXES and a FAIL need the Product Owner's sign-off naming every BLOCKER and MAJOR, and as
+"earlier MAJOR 3" every earlier one it finds NOT FIXED. Returns
 Passed, SignOffNeeded, Problems, Unnamed (the BLOCKER and MAJOR findings the sign-off does not name, as "MAJOR 4 (title)"), Named,
 Approval (the sign-off's path) and ReportSha256 (the report file's, for the form).
 #>
@@ -370,7 +387,8 @@ function Test-AuditSignOff($Record) {
     if ($report.Commit -and -not ($commit.StartsWith($report.Commit))) { $problems.Add("the report is of commit $($report.Commit), and its record of $commit") }
     if ($report.Repo -and $Record.PSObject.Properties.Name -contains 'repo' -and [string]$Record.repo -and $report.Repo -ne [string]$Record.repo) { $problems.Add("the report is of $($report.Repo), and its record of $($Record.repo)") }
 
-    $needed = @($report.Findings | Where-Object { $_.Severity -ne 'MINOR' })
+    # an earlier finding it finds NOT FIXED needs one too, named "earlier MAJOR 3": a sign-off beside the audit before was of the code then
+    $needed = @($report.Findings | Where-Object { $_.Severity -ne 'MINOR' }) + @($report.Earlier | Where-Object { $_.Status -ne 'FIXED' } | ForEach-Object { [pscustomobject]@{ Id = "earlier $($_.Id)"; Title = 'not fixed' } })
     if ($verdict -eq 'PASS' -and $needed.Count -eq 0) {
         # a clean PASS: nothing to sign off, as long as the report reads with certainty and is the one recorded
         $out.Passed = ($problems.Count -eq 0)
@@ -462,6 +480,7 @@ function Get-VerifyScope([string]$Repo, [string]$Base, [string]$Commit, [string[
         if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $tmp)) { $problems.Add("git could not show the change from $Base to ${Commit}: $((@($err) | ForEach-Object { "$_" }) -join ' ')"); return $out }
         $out.Patch = [IO.File]::ReadAllText($tmp, (New-Object Text.UTF8Encoding($false)))
     } finally { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
+    $ErrorActionPreference = 'Stop'
     $old = 0; $new = 0; $lines = 0; $at = $null
     foreach ($raw in ($out.Patch -split "`n")) {
         $line = $raw.TrimEnd("`r")
@@ -522,13 +541,13 @@ function Get-VerifyScope([string]$Repo, [string]$Base, [string]$Commit, [string[
 }
 
 # git diff from $Base to $Commit in $Repo with the given extra arguments, written to a file and read back as UTF-8: its
-# text, or $null when git fails. A submodule's own diff has 20 lines of context and no renames, whatever the options.
+# text, or $null when git fails. A submodule's own diff has $SubmoduleContext lines of context and no renames, whatever the options.
 # Windows PowerShell 5.1 and PowerShell 7.
-function Get-DiffText([string]$Repo, [string]$Base, [string]$Commit, [string[]]$Extra) {
+function Get-DiffText([string]$Repo, [string]$Base, [string]$Commit, [string[]]$Extra, [int]$SubmoduleContext = 20) {
     $ErrorActionPreference = 'Continue'
     $tmp = [IO.Path]::Combine([IO.Path]::GetTempPath(), "sgc-verify-diff-$([guid]::NewGuid().ToString('N')).diff")
     try {
-        $gitArgs = @('-C', $Repo, '-c', 'core.quotepath=off', '-c', 'diff.context=20', '-c', 'diff.renames=false', 'diff', '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames', '--ignore-submodules=none', '--patch', "--output=$tmp") + $Extra
+        $gitArgs = @('-C', $Repo, '-c', 'core.quotepath=off', '-c', "diff.context=$SubmoduleContext", '-c', 'diff.renames=false', 'diff', '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames', '--ignore-submodules=none', '--patch', "--output=$tmp") + $Extra
         $null = & git @gitArgs 2>&1
         if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $tmp)) { return $null }
         return [IO.File]::ReadAllText($tmp, (New-Object Text.UTF8Encoding($false)))
@@ -621,7 +640,8 @@ $Scope is what Get-VerifyScope returned for the same two commits: it stays the c
 both sides of every hunk read from it are exactly those of the line diff, and a submodule's files as
 git writes them in $Scope.Patch. A file is shown from $Scope.Patch itself whenever the shorter diff does not have it exactly,
 so every file of the change is always in a part. Problems lists every reason the change could not be cut into files: then
-nothing of it may be sent.
+nothing of it may be sent. With $Reading (Get-SinceReading, for an audit of the change since the last release) the files it lists
+are named in the manifest and are in no part, those it reads in full are marked so, and a submodule's files have 5 lines of context.
 #>
 <#
 The old and the new lines of each hunk of a patch of one file, one text per hunk with its @@ line; $null when a line of it
@@ -655,7 +675,7 @@ function Get-HunkSides([string]$Patch, [switch]$Word) {
     return , $hunks
 }
 
-function Get-VerifyChangeParts([string]$Repo, [string]$Base, [string]$Commit, $Scope, [int]$PartBytes = 46080) {
+function Get-VerifyChangeParts([string]$Repo, [string]$Base, [string]$Commit, $Scope, [int]$PartBytes = 46080, $Reading = $null) {
     $problems = New-Object 'Collections.Generic.List[string]'
     $out = [pscustomobject]@{ Parts = (New-Object 'Collections.Generic.List[string]'); Manifest = ''; Problems = $problems }
     $counted = Split-PatchFiles ([string]$Scope.Patch)
@@ -665,7 +685,7 @@ function Get-VerifyChangeParts([string]$Repo, [string]$Base, [string]$Commit, $S
     }
     # the same change with 5 lines of context: each file as git writes it, matched by its name and place
     $short = New-Object 'Collections.Generic.Dictionary[string,object]' ([StringComparer]::Ordinal)
-    $u5 = Get-DiffText $Repo $Base $Commit @('--submodule=diff', '-U5', $Base, $Commit)
+    $u5 = Get-DiffText $Repo $Base $Commit @('--submodule=diff', '-U5', $Base, $Commit) $(if ($Reading) { 5 } else { 20 })
     if ($null -ne $u5) {
         $s = Split-PatchFiles $u5
         if ($null -ne $s) { foreach ($f in $s) { if (-not $short.ContainsKey($f.Path)) { $short[$f.Path] = $f } } }
@@ -678,9 +698,9 @@ function Get-VerifyChangeParts([string]$Repo, [string]$Base, [string]$Commit, $S
         $inSub = [bool]@($submodules | Where-Object { $f.Path.StartsWith($_, [StringComparison]::Ordinal) }).Count
         $s = $null
         if (-not $short.TryGetValue($f.Path, [ref]$s)) { $s = $null }
-        if ($null -ne $s -and -not $inSub -and $s.Path -ceq $f.Path -and $s.Binary -eq $f.Binary -and $s.Added -eq $f.Added -and $s.Removed -eq $f.Removed) {
+        if ($null -ne $s -and ($Reading -or -not $inSub) -and $s.Path -ceq $f.Path -and $s.Binary -eq $f.Binary -and $s.Added -eq $f.Added -and $s.Removed -eq $f.Removed) {
             $text = $s.Text
-            if (-not $f.Binary -and $f.Path -match '(?i)\.md$') {
+            if (-not $f.Binary -and -not $inSub -and $f.Path -match '(?i)\.md$') {
                 # a word diff only when it shows the same change: both sides of every hunk, spaces and blank lines included
                 $w = Get-DiffText $Repo $Base $Commit @('-U5', '--word-diff=plain', '--word-diff-regex=[^[:space:]]+|[[:space:]]+', $Base, $Commit, '--', ":(literal)$($f.Path)")
                 if ($w -and $w.StartsWith('diff --git ', [StringComparison]::Ordinal) -and @(($w -split "`n") | Where-Object { $_.StartsWith('diff --git ', [StringComparison]::Ordinal) }).Count -eq 1 -and $utf8.GetByteCount($w) -lt $utf8.GetByteCount($text)) {
@@ -696,6 +716,7 @@ function Get-VerifyChangeParts([string]$Repo, [string]$Base, [string]$Commit, $S
     $parts = $out.Parts
     $buf = New-Object Text.StringBuilder; $size = 0
     foreach ($sec in $sections) {
+        if ($Reading -and @($Reading.Listed) -ccontains $sec.File.Path) { continue }
         $n = $utf8.GetByteCount($sec.Text)
         if ($size -and $size + $n -gt $PartBytes) { $parts.Add($buf.ToString()); [void]$buf.Clear(); $size = 0 }
         if ($n -le $PartBytes) {
@@ -715,16 +736,17 @@ function Get-VerifyChangeParts([string]$Repo, [string]$Base, [string]$Commit, $S
     $rows = foreach ($sec in $sections) {
         $f = $sec.File; $added += $f.Added; $removed += $f.Removed
         $name = if ($f.Path.Contains('`')) { $f.Path } else { "``$($f.Path)``" }
-        $where = if ($sec.First -eq $sec.Last) { "part-$($sec.First.ToString().PadLeft($width, '0')).diff" } else { "part-$($sec.First.ToString().PadLeft($width, '0')).diff to part-$($sec.Last.ToString().PadLeft($width, '0')).diff" }
+        $where = if (-not $sec.First) { 'a test, in no part' } elseif ($sec.First -eq $sec.Last) { "part-$($sec.First.ToString().PadLeft($width, '0')).diff" } else { "part-$($sec.First.ToString().PadLeft($width, '0')).diff to part-$($sec.Last.ToString().PadLeft($width, '0')).diff" }
         $what = if ($f.Binary) { 'binary' } else { "+$($f.Added) -$($f.Removed)" }
         $tags = @($what, $where)
         if ($sec.Form) { $tags += $sec.Form }
+        if ($Reading -and @($Reading.Whole) -ccontains $f.Path) { $tags += 'read the whole file' }
         if (@($Scope.Sensitive) -ccontains $f.Path) { $tags += 'sensitive path' }
         "- ${name}: $($tags -join ', ')"
     }
     $out.Manifest = (@(
         '# Change manifest', '',
-        "Files: $($sections.Count). Lines: +$added -$removed. Parts: $($parts.Count) (change/part-$('1'.PadLeft($width, '0')).diff to change/part-$("$($parts.Count)".PadLeft($width, '0')).diff), in this order.", ''
+        "Files: $($sections.Count). Lines: +$added -$removed. Parts: $(if ($parts.Count) { "$($parts.Count) (change/part-$('1'.PadLeft($width, '0')).diff to change/part-$("$($parts.Count)".PadLeft($width, '0')).diff), in this order" } else { 'none' }).", ''
     ) + @($rows) + @('')) -join "`n"
     return $out
 }
@@ -962,11 +984,12 @@ function Select-AuditPictures([string[]]$Pictures, $Layouts, [hashtable]$Wording
 
 <#
 The commit of sgc-shared that the app in $Repo pins at $Commit (its lib/sgc-shared gitlink, 40 or 64 hex digits), or $null
-when it pins none. Throws when git does not have the commit, and when its .gitmodules puts sgc-shared in another folder, where
-nothing here would look for it. Reads the commit itself, whatever git replace says. Windows PowerShell 5.1 and PowerShell 7.
+when it pins none. Throws when git does not have the commit, and when its .gitmodules names sgc-shared and it is not pinned in
+lib/sgc-shared, the one place anything here looks for it. Reads the commit itself, whatever git replace says. Windows PowerShell 5.1 and PowerShell 7.
 #>
 function Get-SharedPin([string]$Repo, [string]$Commit) {
     $ErrorActionPreference = 'Continue'
+    $named = $false
     $row = @(& git --no-replace-objects -C $Repo ls-tree --full-tree $Commit -- lib/sgc-shared .gitmodules 2>$null)
     if ($LASTEXITCODE -ne 0) { throw "git cannot read the commit $Commit in $Repo, so the shared library it pins cannot be told." }
     if (@($row | Where-Object { [string]$_ -match '\t\.gitmodules$' }).Count) {
@@ -978,11 +1001,13 @@ function Get-SharedPin([string]$Repo, [string]$Commit) {
             if ([string]$l -match '^(submodule\..*)\.url .*?([^/\\:]+?)(\.git)?/?$') { $names[$Matches[1]] = $Matches[2] }
             elseif ([string]$l -match '^(submodule\..*)\.path (.+)$') { $paths[$Matches[1]] = $Matches[2].Trim('/') }
         }
+        $named = ($names.Values -contains 'sgc-shared' -or $paths.Values -contains 'lib/sgc-shared')
         foreach ($k in $names.Keys) {
             if ($names[$k] -eq 'sgc-shared' -and $paths[$k] -and $paths[$k] -cne 'lib/sgc-shared') { throw "The commit $Commit in $Repo keeps sgc-shared in $($paths[$k]); an audit looks for it only in lib/sgc-shared." }
         }
     }
     foreach ($l in $row) { if ([string]$l -match '^160000 commit ([0-9a-f]{40,64})\tlib/sgc-shared$') { return $Matches[1] } }
+    if ($named) { throw "The .gitmodules of the commit $Commit in $Repo names sgc-shared, and the commit pins none in lib/sgc-shared, so the shared library it uses cannot be told." }
     return $null
 }
 
@@ -1032,12 +1057,9 @@ function Resolve-RealPath([string]$Path) {
     return $full
 }
 
-<#
-The audit records on this PC that the release gate reads, newest first by their time: the JSON files in $Repo's
-docs/audit/reports, and in the main checkout's when $Repo is a worktree, each with File (its path). Invoke-AgyAudit.ps1 and
-tools/Test-ReleaseGate.ps1 both read them here, so they find the same full audit for a verify.
-#>
-function Get-AuditRecords([string]$Repo) {
+# The folders of $Repo's audit reports: its own and, when it is a worktree, the main checkout's, which comes last. A run writes to the
+# last one, so its record outlives the worktree and every checkout's gate finds it.
+function Get-ReportFolders([string]$Repo) {
     $ErrorActionPreference = 'Continue'
     $dirs = @(Join-Path $Repo 'docs/audit/reports')
     $common = @(& git -C $Repo rev-parse --path-format=absolute --git-common-dir 2>$null)
@@ -1045,134 +1067,415 @@ function Get-AuditRecords([string]$Repo) {
         $main = Join-Path (Split-Path -Parent $common[0].Trim()) 'docs/audit/reports'
         if (($dirs | ForEach-Object { [IO.Path]::GetFullPath($_) }) -notcontains [IO.Path]::GetFullPath($main)) { $dirs += $main }
     }
-    $records = @()
-    foreach ($d in $dirs) {
-        if (-not (Test-Path -LiteralPath $d)) { continue }
-        foreach ($f in Get-ChildItem -LiteralPath $d -Filter '*.json' -File) {
-            try { $r = Get-Content -LiteralPath $f.FullName -Raw | ConvertFrom-Json } catch { continue }
-            if ($r.kind -and $r.commit -and $r.time) { $r | Add-Member -NotePropertyName File -NotePropertyValue $f.FullName -Force; $records += $r }
-        }
-    }
-    return @($records | Sort-Object { [datetime]::Parse([string]$_.time, [Globalization.CultureInfo]::InvariantCulture) } -Descending)
+    return $dirs
 }
 
-# The tags reachable from $Commit, each with the commit it names (Name, Commit), but those on $Commit itself.
+<#
+The audit records on this PC that the release gate reads, newest first by their time: the JSON files in $Repo's
+docs/audit/reports, and in the main checkout's when $Repo is a worktree, each with File (its path). Invoke-AgyAudit.ps1 and
+tools/Test-ReleaseGate.ps1 both read them here, so they find the same full audit for a verify. Throws at a folder it cannot
+list, at a file there that is not a JSON object, and at an audit record that does not say its kind, its commit and its time: one passed
+over could be the newest, and a FAIL.
+#>
+function Get-AuditRecords([string]$Repo) {
+    $ErrorActionPreference = 'Stop'
+    $dirs = @(Get-ReportFolders $Repo)
+    $records = @()
+    foreach ($d in $dirs) {
+        if (-not [IO.Directory]::Exists($d)) { continue }
+        # not Get-ChildItem: with -Filter, PowerShell 7 finds a folder it may not list empty, and says nothing
+        foreach ($f in @([IO.Directory]::GetFiles($d, '*.json') | ForEach-Object { New-Object IO.FileInfo $_ })) {
+            try { $r = Get-Content -LiteralPath $f.FullName -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop } catch { throw "The record $($f.FullName) cannot be read ($($_.Exception.Message))." }
+            if ($r -isnot [Management.Automation.PSCustomObject]) { throw "The record $($f.FullName) cannot be read (it holds no JSON object)." }
+            if (-not (Get-RecordField $r 'kind')) {
+                if (@('release', 'reportSha256', 'verdict' | Where-Object { $r.PSObject.Properties[$_] }).Count) { throw "The audit record $($f.FullName) does not say its kind." }
+                continue
+            }
+            $at = [datetime]::MinValue
+            $dated = [datetime]::TryParse([string](Get-RecordField $r 'time'), [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::None, [ref]$at)
+            if ([string]$r.kind -like 'audit*' -and (-not $dated -or [string](Get-RecordField $r 'commit') -notmatch '^[0-9a-fA-F]{40,64}$')) { throw "The audit record $($f.FullName) does not say its commit and its time." }
+            if ($dated -and (Get-RecordField $r 'commit')) {
+                $r | Add-Member -NotePropertyName File -NotePropertyValue $f.FullName -Force
+                # a record copied or moved with its report names where the report was: the one beside it is read (its SHA-256 still decides)
+                $beside = $f.FullName -replace '\.json$', '.md'
+                if ([string](Get-RecordField $r 'report') -and -not (Test-Path -LiteralPath ([string]$r.report)) -and (Test-Path -LiteralPath $beside -PathType Leaf)) { $r.report = $beside }
+                $records += $r
+            }
+        }
+    }
+    return @($records | Sort-Object { Get-RecordTime $_ } -Descending)
+}
+
+# The value of a field of a record read from JSON, or $null when it has no such field.
+function Get-RecordField($Record, [string]$Name) {
+    $p = $Record.PSObject.Properties[$Name]
+    if ($null -eq $p) { return $null }
+    return $p.Value
+}
+
+# True when a record is of a release audit, of any kind. The audit of the change since the last release has a kind of its own, so
+# that a copy of the gate from before it was known finds no release audit there, rather than take it for one of the whole repository.
+function Test-IsReleaseAudit($Record) {
+    return ((Get-RecordField $Record 'kind') -cin @('audit', 'audit-since') -and (Get-RecordField $Record 'release') -eq $true)
+}
+
+# What a release audit read: 'baseline' (the whole repository), 'verify' (a follow-up: the change since the audit before it), 'since'
+# (the change since the last release), or '' for anything else, which passes nothing.
+function Get-AuditMode($Record) {
+    $kind = [string](Get-RecordField $Record 'kind'); $mode = [string](Get-RecordField $Record 'mode')
+    if ($kind -ceq 'audit' -and $mode -cin @('baseline', 'verify')) { return $mode }
+    if ($kind -ceq 'audit-since' -and $mode -ceq 'since') { return $mode }
+    return ''
+}
+
+# Whether $Ancestor is $Commit or an ancestor of it: 'yes', 'no', or 'unknown' when git cannot tell (it has not got one of them).
+function Get-Ancestry([string]$Repo, [string]$Ancestor, [string]$Commit) {
+    $ErrorActionPreference = 'Continue'
+    if (-not $Ancestor -or -not $Commit) { return 'unknown' }
+    $null = & git -C $Repo merge-base --is-ancestor $Ancestor $Commit 2>$null
+    if ($LASTEXITCODE -eq 0) { return 'yes' }
+    if ($LASTEXITCODE -eq 1) { return 'no' }
+    return 'unknown'
+}
+
+# True when $Ancestor is $Commit or an ancestor of it. False when it is not, or when git cannot tell.
+function Test-IsAncestor([string]$Repo, [string]$Ancestor, [string]$Commit) { return ((Get-Ancestry $Repo $Ancestor $Commit) -ceq 'yes') }
+
+# The time of a record.
+function Get-RecordTime($Record) {
+    if ($Record.time -is [datetime]) { return $Record.time.ToUniversalTime() }   # PowerShell 7 reads it from JSON as a time already
+    return [datetime]::Parse([string]$Record.time, [Globalization.CultureInfo]::InvariantCulture).ToUniversalTime()
+}
+
+# Of $Items (each with Commit), the first whose commit is or descends from every other's: the newest in history, whenever each was
+# made. $null when there is none, or when they lie on lines of history that do not follow one another.
+function Select-NewestInHistory([string]$Repo, $Items) {
+    foreach ($i in @($Items)) {
+        $newest = $true
+        foreach ($o in @($Items)) {
+            if ([string]$o.Commit -ne [string]$i.Commit -and -not (Test-IsAncestor $Repo ([string]$o.Commit) ([string]$i.Commit))) { $newest = $false; break }
+        }
+        if ($newest) { return $i }
+    }
+    return $null
+}
+
+# The release tags reachable from $Commit, each with the commit it names (Name, Commit) and its first number as text (Major), but those on
+# $Commit itself. A release tag ends in a version: v0.9.1, puddle-jumper-v0.9.1. Any other tag marks no release.
 function Get-ReleaseTagCommits([string]$Repo, [string]$Commit) {
     $ErrorActionPreference = 'Continue'
     $target = ([string]$Commit).ToLowerInvariant()
     $tags = @()
-    foreach ($t in @(& git -C $Repo tag --merged $Commit 2>$null | Where-Object { $_ })) {
-        $c = @(& git -C $Repo rev-parse --verify --quiet "$t^{commit}" 2>$null)
+    $merged = @(& git -C $Repo tag --merged $Commit 2>$null)
+    if ($LASTEXITCODE -ne 0) { throw "git cannot list the tags before the commit $Commit in $Repo, so its last release cannot be told." }
+    foreach ($t in @($merged | Where-Object { $_ })) {
+        if ($t -notmatch $script:ReleaseTagName) { continue }
+        $major = $Matches[2].TrimStart('0').PadLeft(1, '0')
+        $c = @(& git -C $Repo rev-parse --verify --quiet "refs/tags/$t^{commit}" 2>$null)
         if ($LASTEXITCODE -ne 0 -or -not $c.Count) { continue }
         $c = $c[0].Trim().ToLowerInvariant()
-        if ($c -ne $target) { $tags += [pscustomobject]@{ Name = $t; Commit = $c } }
+        if ($c -ne $target) { $tags += [pscustomobject]@{ Name = $t; Commit = $c; Major = $major } }
     }
     return $tags
 }
 
+# The last release before $Commit: the release tag newest in its history. $null when there is none, or when it cannot be told.
+function Get-LastRelease([string]$Repo, [string]$Commit) { return (Select-NewestInHistory $Repo @(Get-ReleaseTagCommits $Repo $Commit)) }
+
+# $Records, the newest first by their time.
+function Get-NewestFirst($Records) {
+    return @($Records | Where-Object { $_ } | Sort-Object { Get-RecordTime $_ } -Descending)
+}
+
 <#
-The full release audit a verify of $Commit follows (Invoke-AgyAudit.ps1 -Release -Verify picks it, and Test-VerifyChain asks
-for it): of all $Records (Get-AuditRecords), the newest clean release audit of the whole repository whose commit is an ancestor
-of $Commit and not $Commit itself, and comes after every tag reachable from $Commit (a tag on $Commit itself aside), so that
-a verify never follows an audit of an earlier release. $null when there is none. Records are taken newest first by their time.
+The release audits in $Records (Get-AuditRecords) of $Commit or an ancestor of it, made since the last release: none at or before a
+release tag reachable from $Commit (a tag on $Commit itself aside). Newest first by their time. The cycle cap and the base of a
+follow-up both count from this one list. With -Aside, for the cap, also those of a commit that follows the last release but is in no
+line with $Commit: one amended or rebased since, or on another branch.
 #>
+function Get-ReleaseAudits($Records, [string]$Repo, [string]$Commit, [switch]$Aside) {
+    $tags = @(Get-ReleaseTagCommits $Repo $Commit)
+    $last = Select-NewestInHistory $Repo $tags
+    $found = @()
+    foreach ($r in @(Get-NewestFirst $Records)) {
+        if (-not (Test-IsReleaseAudit $r)) { continue }
+        if (-not (Test-IsAncestor $Repo ([string]$r.commit) $Commit)) {
+            if (-not $Aside -or (Get-Ancestry $Repo $Commit ([string]$r.commit)) -cne 'no') { continue }
+            if ($last -and -not (Test-IsAncestor $Repo $last.Commit ([string]$r.commit))) { continue }
+        }
+        if (@($tags | Where-Object { Test-IsAncestor $Repo ([string]$r.commit) $_.Commit }).Count) { continue }
+        $found += $r
+    }
+    return $found
+}
+
+# The audit a follow-up of $Commit follows: of the clean release audits of an earlier commit since the last release, the one newest
+# in history, and of two of the same commit the later run. $null when there is none, or when no one of them follows all the others.
 function Find-VerifyBase($Records, [string]$Repo, [string]$Commit) {
-    $ErrorActionPreference = 'Continue'
-    $target = ([string]$Commit).ToLowerInvariant()
-    $tags = @(Get-ReleaseTagCommits $Repo $target)
-    $sorted = @($Records | Where-Object { $_ } | Sort-Object { [datetime]::Parse([string]$_.time, [Globalization.CultureInfo]::InvariantCulture) } -Descending)
-    foreach ($r in $sorted) {
-        if ($r.kind -ne 'audit' -or $r.release -ne $true -or $r.clean -ne $true -or [string]$r.mode -ne 'baseline') { continue }
-        $c = ([string]$r.commit).ToLowerInvariant()
-        if (-not $c -or $c -eq $target) { continue }
-        & git -C $Repo merge-base --is-ancestor $c $target 2>$null; if ($LASTEXITCODE -ne 0) { continue }
-        $released = $false
-        foreach ($t in $tags) { & git -C $Repo merge-base --is-ancestor $c $t.Commit 2>$null; if ($LASTEXITCODE -eq 0) { $released = $true; break } }
-        if ($released) { continue }
-        return $r
+    return (Select-NewestInHistory $Repo @(Get-ReleaseAudits $Records $Repo $Commit | Where-Object { [string]$_.commit -ne $Commit -and (Get-RecordField $_ 'clean') -eq $true -and (Get-AuditMode $_) }))
+}
+
+# The audit that an audit of the change since the last release starts from: the clean release audit newest in history at or before the
+# last release tag, and of two of the same commit the later run. $null when there is none.
+function Find-SinceBase($Records, [string]$Repo, [string]$Commit) {
+    $last = Get-LastRelease $Repo $Commit
+    if (-not $last) { return $null }
+    return (Select-NewestInHistory $Repo @(Get-NewestFirst $Records | Where-Object { (Test-IsReleaseAudit $_) -and (Get-RecordField $_ 'clean') -eq $true -and (Get-AuditMode $_) -and (Test-IsAncestor $Repo ([string]$_.commit) $last.Commit) }))
+}
+
+# The record of the audit that $Record names as the one it follows, by its commit and its report's SHA-256; $null when it is not here.
+function Find-FollowedAudit($Record, $Records) {
+    $commit = [string](Get-RecordField $Record 'base'); $hash = [string](Get-RecordField $Record 'baseReportSha256')
+    if (-not $commit -or -not $hash) { return $null }
+    foreach ($r in @($Records)) {
+        if ((Get-RecordField $r 'kind') -cin @('audit', 'audit-since') -and [string](Get-RecordField $r 'commit') -eq $commit -and [string](Get-RecordField $r 'reportSha256') -eq $hash) { return $r }
     }
     return $null
 }
 
 <#
-Whether a verify record (mode 'verify', written by tools/Invoke-AgyAudit.ps1 -Release -Verify) stands on the full release audit it
-follows, so that the gate may take it for its commit. $Records are the audit records found on this PC; $Repo is the repository.
-Passes only when all of these hold: the base record is there (its commit and its report's SHA-256, as the verify record names
-them), a clean release audit of the whole repository; its report is unchanged, reads with certainty and is of that commit; any
-sign-off beside it counts as written; the base commit is an ancestor of the verify commit and not at or before a tag reachable
-from it (a tag on the verify commit aside); the base is the one Find-VerifyBase gives, the newest such audit in $Records, so a
-newer full release audit of an earlier commit is never passed over; the change between them, counted
-again now, is within the limit and is the change the verify record says it audited; and the verify report's Earlier findings
-section says FIXED for every BLOCKER and MAJOR of the base report that the base's sign-off does not name, and names no finding
-the base report does not have. A finding the base's sign-off names may be left out, or found not fixed. Returns Passed, Problems,
-Base (the base record) and Carried (the base's signed-off BLOCKER and MAJOR findings not shown FIXED: the sign-off still covers them).
+The BLOCKER and MAJOR findings still open after the audit $Record: its own, then every one it was asked about and does not find FIXED,
+signed off or not. Each has Id (its name for the next audit), Severity, Title, Text and From (the report that found it). A finding
+keeps its name unless a newer one already has it; then it takes the next free number. Read from the reports alone, so the runner that
+asks about them and the gate that checks the answers name them alike.
 #>
-function Test-VerifyChain($Record, $Records, [string]$Repo) {
-    $ErrorActionPreference = 'Continue'
-    $problems = New-Object 'Collections.Generic.List[string]'
-    $out = [pscustomobject]@{ Passed = $false; Problems = $problems; Base = $null; Carried = @() }
-    $names = @($Record.PSObject.Properties.Name)
-    if ([string]$Record.mode -ne 'verify') { $problems.Add('it is not a verify record'); return $out }
-    if ($Record.release -ne $true -or $Record.clean -ne $true) { $problems.Add('it is not a release audit of a clean tree'); return $out }
-    foreach ($k in 'base', 'baseReportSha256', 'changedFiles', 'changedLines') { if ($names -notcontains $k) { $problems.Add("the verify record has no $k"); return $out } }
-    $baseCommit = ([string]$Record.base).ToLowerInvariant(); $baseHash = ([string]$Record.baseReportSha256).ToLowerInvariant()
-    $base = $null
-    foreach ($r in @($Records)) {
-        if ($r.kind -eq 'audit' -and ([string]$r.commit).ToLowerInvariant() -eq $baseCommit -and ([string]$r.reportSha256).ToLowerInvariant() -eq $baseHash) { $base = $r; break }
+function Get-OpenFindings($Record, $Records) {
+    $report = Read-AuditReport ([string]$Record.report)
+    $from = Split-Path -Leaf ([string]$Record.report)
+    $open = @($report.Findings | Where-Object { $_.Severity -ne 'MINOR' } | ForEach-Object { [pscustomobject]@{ Id = $_.Id; Severity = $_.Severity; Title = $_.Title; Text = $_.Text; From = $from } })
+    if ((Get-AuditMode $Record) -cin @('verify', 'since')) {
+        $base = Find-FollowedAudit $Record $Records
+        if (-not $base) { throw "the audit that $from follows is not on this PC" }
+        $fixed = @($report.Earlier | Where-Object { $_.Status -eq 'FIXED' } | ForEach-Object { $_.Id })
+        foreach ($f in @(Get-OpenFindings $base $Records)) {
+            if ($fixed -contains $f.Id) { continue }
+            if (@($open | Where-Object { $_.Id -eq $f.Id }).Count) {
+                $top = (@($open | Where-Object { $_.Severity -eq $f.Severity } | ForEach-Object { [int]($_.Id -split ' ')[1] }) | Measure-Object -Maximum).Maximum
+                $f.Id = "$($f.Severity) $($top + 1)"
+            }
+            $open += $f
+        }
     }
-    if (-not $base) { $problems.Add("the full release audit it follows (commit $baseCommit, report SHA-256 $baseHash) is not on this PC"); return $out }
+    return $open
+}
+
+# The size in bytes of the file $Path at $Commit in $Repo, or -1 when git cannot tell it.
+function Get-BlobSize([string]$Repo, [string]$Commit, [string]$Path) {
+    $ErrorActionPreference = 'Continue'
+    $size = @(& git -C $Repo cat-file -s "${Commit}:$Path" 2>$null)
+    if ($LASTEXITCODE -ne 0 -or $size.Count -ne 1 -or [string]$size[0] -notmatch '^\d{1,15}$') { return [long]-1 }
+    return [long][string]$size[0]
+}
+
+<#
+What an audit of the change since the last release reads, of the change $Scope (Get-VerifyScope for the same two commits, with the
+security boundary's paths): the change to every file with 5 lines of context, but for a test off the security boundary (under tests/,
+here or in lib/sgc-shared), which is only listed (Listed); and in full each changed file of the product on the security boundary (under
+src/ or installer/, here or in lib/sgc-shared: Whole). Bytes is the size of all it reads and Within whether that is within the limit;
+Problems is every reason it cannot be told. The runner and the gate both count it here. Windows PowerShell 5.1 and PowerShell 7.
+#>
+function Get-SinceReading([string]$Repo, [string]$Base, [string]$Commit, $Scope) {
+    $ErrorActionPreference = 'Stop'
+    $problems = New-Object 'Collections.Generic.List[string]'
+    $out = [pscustomobject]@{ Listed = @(); Whole = @(); Bytes = [long]0; Within = $false; Problems = $problems }
+    $patch = Get-DiffText $Repo $Base $Commit @('--submodule=diff', '-U5', $Base, $Commit) 5
+    $files = $null
+    if ($null -ne $patch) { $files = Split-PatchFiles $patch }   # a list, never wrapped in @(): PowerShell 7 cannot
+    if ($null -eq $files -or $files.Count -ne $Scope.Files.Count) { $problems.Add('the change cannot be cut into its files'); return $out }
+    $utf8 = New-Object Text.UTF8Encoding($false)
+    $pin = Get-SharedPin $Repo $Commit
+    for ($i = 0; $i -lt $files.Count; $i++) {
+        $f = $files[$i]
+        if ($f.Path -cne [string]$Scope.Files[$i]) { $problems.Add("the change names $($f.Path) where $($Scope.Files[$i]) was counted"); return $out }
+        $sensitive = @($Scope.Sensitive) -ccontains $f.Path
+        if (-not $sensitive -and $f.Path -cmatch '^(lib/sgc-shared/)?tests/') { $out.Listed += $f.Path; continue }
+        $out.Bytes += $utf8.GetByteCount($f.Text)
+        if (-not $sensitive -or $f.Binary -or $f.Path -cnotmatch '^(lib/sgc-shared/)?(src|installer)/') { continue }
+        if ($f.Text -cmatch '\Adiff --git [^\n]*\ndeleted file mode ') { continue }   # nothing is left of it to read
+        $size = if ($pin -and $f.Path.StartsWith('lib/sgc-shared/', [StringComparison]::Ordinal)) { Get-BlobSize (Join-Path $Repo 'lib/sgc-shared') $pin $f.Path.Substring(15) } else { Get-BlobSize $Repo $Commit $f.Path }
+        if ($size -lt 0) { $problems.Add("the size of $($f.Path) cannot be told"); continue }
+        $out.Whole += $f.Path; $out.Bytes += $size
+    }
+    $out.Within = ($problems.Count -eq 0 -and $files.Count -gt 0 -and $out.Bytes -le $script:SinceMaxBytes)
+    return $out
+}
+
+<#
+Whether a release audit that did not read the whole repository may stand: a follow-up (mode 'verify') or an audit of the change since
+the last release (mode 'since'), as tools/Invoke-AgyAudit.ps1 recorded it. $Records are the audit records on this PC (Get-AuditRecords).
+It stands only on an unbroken line of audits back to one of the whole repository. At every link:
+  - the audit it follows is here (by its commit and its report's SHA-256), a release audit of a clean tree, its report unchanged and
+    read with certainty, of an earlier commit;
+  - the change between the two, counted again now, is the one recorded and within the limit;
+  - a follow-up's is not at or before a release tag, and the whole change since the audit this release began with is within the limit too;
+  - an audit since the last release starts from the audit newest in history at or before the last release tag, which passed (its own
+    line and sign-off); there are at most three such audits in a row since one of the whole repository.
+And for the audit itself:
+  - its Earlier findings section names every BLOCKER and MAJOR still open after the audit it follows (Get-OpenFindings), signed off
+    before or not, and nothing else; one found NOT FIXED is named in the sign-off beside this audit ("Signed off: earlier MAJOR 3");
+  - no other release audit made since the one this release began with is passed over: each that is not in the line can be read, lists no
+    BLOCKER or MAJOR and finds none NOT FIXED. One of the same commit counts too: an audit is not run again until it passes. So does one
+    of a commit outside this line of history (amended or rebased since, on another branch, or unknown to git) that was made after the
+    audit this line starts from, or follows its commit.
+-Draft checks what can be told before the audit has run (the runner asks before it spends one). -Released is for a release that is
+already out, judged as it was then: a finding signed off beside the audit it follows need not be named again, and an audit outside
+its line of history made after it says nothing of it. -Middle is for a link further back: what it leaves open is asked of the next one,
+not of it. -Behind is for the audit another one follows: those made after it are asked of that other one.
+Returns Passed, Problems, Base (the record it follows), Root (the audit this release began with), Links (this release's records in the
+line, the newest first), Since (audits of a change since a release in the line), Asked (the findings it is asked about) and Carried
+(those of them signed off and not shown FIXED).
+#>
+function Test-AuditChain($Record, $Records, [string]$Repo, [switch]$Draft, [switch]$Released, [switch]$Middle, [switch]$Behind) {
+    $ErrorActionPreference = 'Stop'
+    $problems = New-Object 'Collections.Generic.List[string]'
+    $out = [pscustomobject]@{ Passed = $false; Problems = $problems; Base = $null; Root = $null; Links = @($Record); Since = 0; Asked = @(); Carried = @() }
+    $mode = Get-AuditMode $Record
+    if ($mode -cnotin @('verify', 'since')) { $problems.Add('it is not a verify record, nor one of an audit of the change since the last release'); return $out }
+    if (-not (Test-IsReleaseAudit $Record) -or (Get-RecordField $Record 'clean') -ne $true) { $problems.Add('it is not a release audit of a clean tree'); return $out }
+    foreach ($k in @('base', 'baseReportSha256', 'changedFiles', 'changedLines') + @(if ($mode -ceq 'since') { 'readBytes' })) {
+        if ($null -eq (Get-RecordField $Record $k)) { $problems.Add("its record has no $k"); return $out }
+    }
+    $commit = ([string]$Record.commit).ToLowerInvariant(); $baseCommit = ([string]$Record.base).ToLowerInvariant(); $baseHash = ([string]$Record.baseReportSha256).ToLowerInvariant()
+    $baseShort = $baseCommit.Substring(0, [Math]::Min(9, $baseCommit.Length))
+    $base = Find-FollowedAudit $Record $Records
+    if (-not $base) { $problems.Add("the audit it follows (commit $baseCommit, report SHA-256 $baseHash) is not on this PC"); return $out }
     $out.Base = $base
-    if ($base.release -ne $true -or $base.clean -ne $true -or [string]$base.mode -ne 'baseline') { $problems.Add('the audit it follows is not a full release audit of a clean tree'); return $out }
+    $baseMode = Get-AuditMode $base
+    if (-not (Test-IsReleaseAudit $base) -or (Get-RecordField $base 'clean') -ne $true -or -not $baseMode) { $problems.Add('the audit it follows is not a release audit of a clean tree'); return $out }
     $baseReport = [string]$base.report
     if (-not $baseReport -or -not (Test-Path -LiteralPath $baseReport -PathType Leaf)) { $problems.Add("the report of the audit it follows ($baseReport) does not exist"); return $out }
     if ((Get-FileHash -LiteralPath $baseReport -Algorithm SHA256).Hash.ToLowerInvariant() -ne $baseHash) { $problems.Add('the report of the audit it follows has changed since it was written'); return $out }
-
-    & git -C $Repo merge-base --is-ancestor $baseCommit ([string]$Record.commit) 2>$null
-    if ($LASTEXITCODE -ne 0) { $problems.Add("the commit of the audit it follows ($($baseCommit.Substring(0, [Math]::Min(9, $baseCommit.Length)))) is not an ancestor of $([string]$Record.commit)"); return $out }
-    foreach ($t in @(Get-ReleaseTagCommits $Repo ([string]$Record.commit))) {
-        & git -C $Repo merge-base --is-ancestor $baseCommit $t.Commit 2>$null
-        if ($LASTEXITCODE -eq 0) { $problems.Add("the audit it follows is of a commit at or before the tag $($t.Name), so of an earlier release: a verify follows a full release audit made since"); return $out }
-    }
-    $newest = Find-VerifyBase $Records $Repo ([string]$Record.commit)
-    if (-not $newest -or ([string]$newest.commit).ToLowerInvariant() -ne $baseCommit -or ([string]$newest.reportSha256).ToLowerInvariant() -ne $baseHash) {
-        $newer = if ($newest) { "$(Split-Path -Leaf ([string]$newest.report)), of commit $(([string]$newest.commit).Substring(0, [Math]::Min(9, ([string]$newest.commit).Length)))" } else { 'none found' }
-        $problems.Add("the audit it follows is not the newest full release audit of an earlier commit on this PC ($newer): a verify follows the newest")
-    }
-    $scope = Get-VerifyScope $Repo $baseCommit ([string]$Record.commit)
-    foreach ($p in $scope.Problems) { $problems.Add("the change since the audit it follows cannot be told in full: $p") }
-    if (-not $scope.Problems.Count) {
-        if (-not $scope.Within) { $problems.Add("the change since the audit it follows ($($scope.Files.Count) files, $($scope.Lines) lines) is past the limit of a verify run ($script:VerifyMaxFiles files, $script:VerifyMaxLines lines)") }
-        if ($scope.Files.Count -ne [int]$Record.changedFiles -or $scope.Lines -ne [int]$Record.changedLines) { $problems.Add("the change since the audit it follows is $($scope.Files.Count) files and $($scope.Lines) lines, and the verify record says $($Record.changedFiles) files and $($Record.changedLines) lines") }
-    }
-
     $earlierReport = Read-AuditReport $baseReport
     foreach ($p in $earlierReport.Problems) { $problems.Add("the report of the audit it follows cannot be read with certainty: $p") }
     if ($earlierReport.Commit -and -not $baseCommit.StartsWith($earlierReport.Commit)) { $problems.Add("the report of the audit it follows is of commit $($earlierReport.Commit), and its record of $baseCommit") }
-    $signed = @()
-    $approval = $baseReport -replace '\.md$', '.approved.md'
-    if (Test-Path -LiteralPath $approval -PathType Leaf) {
-        $sign = Read-SignOffFile $approval $baseHash $earlierReport
-        foreach ($p in $sign.Problems) { $problems.Add("the sign-off of the audit it follows does not count: $p") }
-        $signed = @($sign.Named)
+
+    # where the two commits lie
+    if ($baseCommit -eq $commit) { $problems.Add('the audit it follows is of the same commit'); return $out }
+    if (-not (Test-IsAncestor $Repo $baseCommit $commit)) { $problems.Add("the commit of the audit it follows ($baseShort) is not an ancestor of $commit"); return $out }
+    if ($mode -ceq 'verify') {
+        foreach ($t in @(Get-ReleaseTagCommits $Repo $commit)) {
+            if (Test-IsAncestor $Repo $baseCommit $t.Commit) { $problems.Add("the audit it follows is of a commit at or before the tag $($t.Name), so of an earlier release: a verify follows an audit made since"); return $out }
+        }
+    } else {
+        $last = Get-LastRelease $Repo $commit
+        if (-not $last) { $problems.Add('the last release before its commit cannot be told: no release tag is the newest in its history'); return $out }
+        $want = Find-SinceBase $Records $Repo $commit
+        if (-not $want -or [string]$want.commit -ne $baseCommit -or [string]$want.reportSha256 -ne $baseHash) {
+            $problems.Add("the audit it starts from is not the last one of the release $($last.Name) ($(if ($want) { "$(Split-Path -Leaf ([string]$want.report)), of commit $(([string]$want.commit).Substring(0, 9))" } else { 'none found' }))"); return $out
+        }
     }
-    $serious = @($earlierReport.Findings | Where-Object { $_.Severity -ne 'MINOR' })
-    $verifyPath = [string]$Record.report
-    if (-not $verifyPath -or -not (Test-Path -LiteralPath $verifyPath -PathType Leaf)) { $problems.Add("its report $verifyPath does not exist"); return $out }
-    $verify = Read-AuditReport $verifyPath
-    foreach ($p in $verify.Problems) { $problems.Add("the verify report cannot be read with certainty: $p") }
-    if (-not $verify.HasEarlier) { $problems.Add('the verify report has no Earlier findings section, so whether the findings of the audit it follows are fixed cannot be told') }
-    $said = @{}; foreach ($e in $verify.Earlier) { $said[$e.Id] = $e }
-    foreach ($e in $verify.Earlier) {
-        if (-not @($serious | Where-Object { $_.Id -eq $e.Id }).Count) { $problems.Add("the verify report's Earlier findings name $($e.Id), which is not a BLOCKER or MAJOR of the audit it follows") }
+
+    # the line behind the audit it follows
+    $inner = $null
+    if ($baseMode -cne 'baseline') {
+        $inner = Test-AuditChain $base $Records $Repo -Released:$Released -Middle:($mode -ceq 'verify') -Behind
+        foreach ($p in $inner.Problems) { $problems.Add("the audit it follows, $(Split-Path -Leaf $baseReport), does not stand itself: $p") }
+        if (-not $inner.Passed) { return $out }
+        $out.Since = $inner.Since
     }
-    foreach ($f in $serious) {
-        $st = if ($said.ContainsKey($f.Id)) { $said[$f.Id].Status } else { '' }
-        if ($signed -contains $f.Id) { continue }
-        if ($st -eq 'FIXED') { continue }
-        if ($st) { $problems.Add("the verify report finds $($f.Id) ($($f.Title)) of the audit it follows not fixed") }
-        else { $problems.Add("the verify report does not say whether $($f.Id) ($($f.Title)) of the audit it follows is fixed") }
+    if ($mode -ceq 'since') {
+        $out.Root = $Record; $out.Since++
+        $was = Test-AuditSignOff $base
+        if (-not $was.Passed) { $problems.Add("the audit of the last release, $(Split-Path -Leaf $baseReport), did not pass: $(@($was.Problems) -join '; ')") }
+        $pinWhy = Test-SharedPin $base $Repo
+        if ($pinWhy) { $problems.Add($pinWhy) }
+        if ($out.Since -gt $script:SinceMaxInARow) { $problems.Add("$script:SinceMaxInARow audits in a row have read only the change since a release, so this one is of the whole repository") }
+    } else {
+        $out.Root = if ($inner) { $inner.Root } else { $base }
+        $out.Links = @($Record) + @(if ($inner) { $inner.Links } else { $base })
     }
-    $out.Carried = @($serious | Where-Object { $signed -contains $_.Id -and -not ($said.ContainsKey($_.Id) -and $said[$_.Id].Status -eq 'FIXED') } | ForEach-Object { $_.Id })
+
+    # the change it read, counted again
+    $sensitive = @(if ($mode -ceq 'since') { Get-SensitivePaths $Repo @($baseCommit, $commit) })
+    $scope = Get-VerifyScope $Repo $baseCommit $commit $sensitive
+    foreach ($p in $scope.Problems) { $problems.Add("the change since the audit it follows cannot be told in full: $p") }
+    if (-not $scope.Problems.Count) {
+        if ($scope.Files.Count -ne [int]$Record.changedFiles -or $scope.Lines -ne [int]$Record.changedLines) {
+            $problems.Add("the change since the audit it follows is $($scope.Files.Count) files and $($scope.Lines) lines, and its record says $($Record.changedFiles) files and $($Record.changedLines) lines")
+        }
+        if ($mode -ceq 'since') {
+            $reading = Get-SinceReading $Repo $baseCommit $commit $scope
+            foreach ($p in $reading.Problems) { $problems.Add("what it had to read cannot be told: $p") }
+            if (-not $reading.Problems.Count) {
+                if (-not $reading.Within) { $problems.Add("what changed since the last release is $($reading.Bytes) bytes to read ($($scope.Files.Count) files), past the limit of an audit of the change ($script:SinceMaxBytes bytes)") }
+                if ($reading.Bytes -ne [long]$Record.readBytes) { $problems.Add("what changed since the last release is $($reading.Bytes) bytes to read, and its record says $($Record.readBytes)") }
+            }
+        } else {
+            $limit = "is past the limit of a verify run ($script:VerifyMaxFiles files, $script:VerifyMaxLines lines)"
+            if (-not $scope.Within) { $problems.Add("the change since the audit it follows ($($scope.Files.Count) files, $($scope.Lines) lines) $limit") }
+            elseif (-not $Middle -and [string]$out.Root.commit -ne $baseCommit) {
+                $whole = Get-VerifyScope $Repo ([string]$out.Root.commit) $commit
+                foreach ($p in $whole.Problems) { $problems.Add("the change since the audit this release began with cannot be told in full: $p") }
+                if (-not $whole.Problems.Count -and -not $whole.Within) { $problems.Add("the change since the audit this release began with ($($whole.Files.Count) files, $($whole.Lines) lines) $limit") }
+            }
+        }
+    }
+
+    # no audit made since is passed over: what it found would be asked of nobody
+    if (-not $Middle) {
+        $first = if ((Get-AuditMode $out.Root) -ceq 'since') { Find-FollowedAudit $out.Root $Records } else { $out.Root }
+        $from = [string]$first.commit
+        foreach ($r in @($Records | Where-Object { $_ })) {
+            $c = [string](Get-RecordField $r 'commit')
+            if (-not (Test-IsReleaseAudit $r)) { continue }
+            $hash = [string](Get-RecordField $r 'reportSha256')
+            $aside = ''
+            if (Test-IsAncestor $Repo $c $commit) { if (Test-IsAncestor $Repo $c $from) { continue } }
+            else {
+                if (Test-IsAncestor $Repo $commit $c) { continue }   # of a later commit: it says nothing of this one
+                if (($Released -or $Behind) -and (Get-RecordTime $r) -gt (Get-RecordTime $Record)) { continue }
+                if ((Get-RecordTime $r) -lt (Get-RecordTime $first) -and -not (Test-IsAncestor $Repo $from $c)) { continue }
+                $aside = ', of a commit that is not in this line of history (amended, rebased or on another branch): the whole repository is audited then'
+            }
+            if (@($out.Links | Where-Object { [string]$_.commit -eq $c -and [string](Get-RecordField $_ 'reportSha256') -eq $hash }).Count) { continue }
+            $path = [string](Get-RecordField $r 'report')
+            $name = "the release audit of $($c.Substring(0, [Math]::Min(9, $c.Length))) ($(if ($path) { Split-Path -Leaf $path } else { 'its record names no report' }))"
+            if (-not $path -or -not (Test-Path -LiteralPath $path -PathType Leaf) -or (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $hash) { $problems.Add("it passes over $name, whose report is not here as it was written$aside"); continue }
+            $read = Read-AuditReport $path
+            if ($read.Problems.Count) { $problems.Add("it passes over $name, which cannot be read with certainty: $($read.Problems[0])$aside"); continue }
+            $serious = @($read.Findings | Where-Object { $_.Severity -ne 'MINOR' } | ForEach-Object { $_.Id })
+            if ($serious.Count) { $problems.Add("it passes over $name, which lists $($serious -join ', ')$aside"); continue }
+            $open = @($read.Earlier | Where-Object { $_.Status -ne 'FIXED' } | ForEach-Object { $_.Id })
+            if ($open.Count) { $problems.Add("it passes over $name, which finds $($open -join ', ') not fixed$aside") }
+        }
+    }
+
+    # the findings still open after the audit it follows, and what it says of each
+    try { $out.Asked = @(Get-OpenFindings $base $Records) } catch { $problems.Add("the findings still open after the audit it follows cannot be told: $($_.Exception.Message)"); return $out }
+    if ($Draft) { $out.Passed = ($problems.Count -eq 0); return $out }
+    $path = [string](Get-RecordField $Record 'report')
+    if (-not $path -or -not (Test-Path -LiteralPath $path -PathType Leaf)) { $problems.Add("its report $path does not exist"); return $out }
+    $own = Read-AuditReport $path
+    foreach ($p in $own.Problems) { $problems.Add("its report cannot be read with certainty: $p") }
+    if (-not $own.HasEarlier) { $problems.Add('its report has no Earlier findings section, so whether the findings of the audit it follows are fixed cannot be told') }
+    $said = @{}
+    foreach ($e in $own.Earlier) {
+        $said[$e.Id] = $e.Status
+        if (-not @($out.Asked | Where-Object { $_.Id -eq $e.Id }).Count) { $problems.Add("its Earlier findings name $($e.Id), which is not a BLOCKER or MAJOR still open after the audit it follows") }
+    }
+    if (-not $Middle) {
+        $signed = @(); $before = @()
+        $approval = $path -replace '\.md$', '.approved.md'
+        if (Test-Path -LiteralPath $approval -PathType Leaf) {
+            $sign = Read-SignOffFile $approval (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant() $own
+            if (-not $sign.Problems.Count) { $signed = @($sign.Named) }
+        }
+        if ($Released) {
+            $approval = $baseReport -replace '\.md$', '.approved.md'
+            if (Test-Path -LiteralPath $approval -PathType Leaf) {
+                $sign = Read-SignOffFile $approval $baseHash $earlierReport
+                foreach ($p in $sign.Problems) { $problems.Add("the sign-off of the audit it follows does not count: $p") }
+                $before = @($sign.Named)
+            }
+        }
+        foreach ($f in $out.Asked) {
+            $st = $said[$f.Id]
+            if ($st -eq 'FIXED') { continue }
+            if (($st -and $signed -contains "earlier $($f.Id)") -or $before -contains $f.Id) { $out.Carried += $f.Id; continue }
+            if ($st) { $problems.Add("it finds $($f.Id) ($($f.Title)) of the audit it follows not fixed, and no sign-off beside it names that ('Signed off: earlier $($f.Id)')") }
+            else { $problems.Add("it does not say whether $($f.Id) ($($f.Title)) of the audit it follows is fixed") }
+        }
+    }
     $out.Passed = ($problems.Count -eq 0)
     return $out
 }
@@ -1213,4 +1516,4 @@ function Read-AgyEnvelope([string[]]$Lines) {
     return $out
 }
 
-Export-ModuleMember -Function Get-PictureState, Get-WordingParts, Get-StandInPicture, Get-HunkSides, Select-AuditPictures, Get-AuditVerdict, Read-AuditReport, Read-SignOffFile, Test-AuditSignOff, Resolve-RealPath, Get-SharedPin, Test-SharedPin, Get-SensitivePaths, Get-VerifyScope, Get-VerifyChangeParts, Split-PatchFiles, Split-TextBytes, Get-AuditRecords, Get-ReleaseTagCommits, Find-VerifyBase, Test-VerifyChain, Test-PathMatch, Read-AgyEnvelope
+Export-ModuleMember -Function Get-PictureState, Get-WordingParts, Get-StandInPicture, Get-HunkSides, Select-AuditPictures, Get-AuditVerdict, Read-AuditReport, Read-SignOffFile, Test-AuditSignOff, Resolve-RealPath, Get-SharedPin, Test-SharedPin, Get-SensitivePaths, Get-VerifyScope, Get-VerifyChangeParts, Split-PatchFiles, Split-TextBytes, Get-AuditRecords, Get-ReportFolders, Get-RecordField, Test-IsReleaseAudit, Get-AuditMode, Get-ReleaseTagCommits, Get-LastRelease, Get-ReleaseAudits, Find-VerifyBase, Find-SinceBase, Get-OpenFindings, Get-SinceReading, Test-AuditChain, Test-PathMatch, Read-AgyEnvelope

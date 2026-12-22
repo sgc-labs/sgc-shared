@@ -15,7 +15,7 @@ agy runs as `agy --mode plan --agent sgc-auditor-<random> --settings '{"useG1Cre
 read-only, and the agent, defined in the run folder, has read_file as its only tool; the setting, for this run only, stops it at the plan's quota instead of spending paid credits), from the trusted scratch
 folder ($HOME/agy-scratch by default), which is emptied again afterwards. The report is the response in agy's JSON
 envelope (everything agy printed when there is no envelope), saved with a header naming the commits and inputs to
-<Repo>/docs/audit/reports/<time>-<repo>.md. Reports stay on this PC (git-ignored): they can describe weaknesses that are
+<Repo>/docs/audit/reports/<time>-<repo>.md (the main checkout's when <Repo> is a worktree). Reports stay on this PC (git-ignored): they can describe weaknesses that are
 not fixed yet.
 
 No password, key or token may go to agy: keep them out of what is audited. Three kinds of content go, each copied into the
@@ -55,22 +55,32 @@ three release audits run between two releases (the first and two fix-and-audit-a
 -OwnerApprovedExtraCycle, given only on the Product Owner's word. The count is of the records on this PC and the switch is
 a plain one: the cap is a convention and a reminder, not a lock.
 
+.PARAMETER SinceRelease
+With -Release: audits what changed since the audit of the last release, not the whole repository. The change folder holds the
+change to every file with 5 lines of context, but for the tests off the security boundary, which MANIFEST.md only lists; the
+auditor also reads in full each changed file of the product on the security boundary (tools/SgcAudit.psm1 Get-SinceReading). The
+saved prompt is followed by docs/audit/agy-since-prompt.md. earlier-findings.md holds what the last release left open. The pictures
+are those of an audit of the whole repository. Refused, before anything is sent, whenever the gate would not take it: without a
+release tag or the audits of that release on this PC, past the limit (1,200,000 bytes to read), or after three in a row. A version
+with a new first number (1.0.0) needs the whole repository: the gate refuses this one at its version bump.
+
 .PARAMETER Verify
-With -Release: a verify audit, the follow-up of a fix cycle. It audits the change since the newest full release audit
-(-Release without -Verify) of an ancestor of HEAD, not the whole repository: the change folder holds that change commit to
-commit, the shared library's change written out in full, as parts of at most 46,080 bytes (the most agy reads of a file at
-once) cut between files, with 5 lines of context (20 in the shared library's change) and Markdown outside a submodule as a word diff when that is shorter, and
-MANIFEST.md listing each file, its lines added and removed and its part (tools/SgcAudit.psm1 Get-VerifyChangeParts; the
-limit and the gate still count the change as Get-VerifyScope reads it). earlier-findings.md holds the BLOCKER and MAJOR findings of that audit that
-its sign-off does not name. The saved prompt is followed by docs/audit/agy-verify-prompt.md, which asks for an Earlier
-findings section saying FIXED or NOT FIXED for each. Refused when there is no such full audit, when its report has changed
-or cannot be read with certainty, and when the change is past the limit of a verify (150 files or 6,000 changed lines):
-then run the full audit. The model, unless -Model names one: gemini-4-neon-high, or the full audit's own model when the
+With -Release: a verify audit, the follow-up of a fix cycle. It audits the change since the audit before it: of the release audits
+of an earlier commit made since the last release, the one newest in history (Find-VerifyBase). The change folder holds that change
+commit to commit, the shared library's change written out in full, as parts of at most 46,080 bytes (the most agy reads of a file at
+once) cut between files, with 5 lines of context (20 in the shared library's change) and Markdown outside a submodule as a word diff
+when that is shorter, and MANIFEST.md listing each file, its lines added and removed and its part (tools/SgcAudit.psm1
+Get-VerifyChangeParts; the limit and the gate still count the change as Get-VerifyScope reads it). earlier-findings.md holds every
+BLOCKER and MAJOR still open after that audit, signed off or not, and does not say which are. The saved prompt is followed by
+docs/audit/agy-verify-prompt.md, which asks for an Earlier findings section saying FIXED or NOT FIXED for each. Refused, before
+anything is sent, whenever the gate would not take it (Test-AuditChain): among others when the change since that audit, or since the
+one this release began with, is past the limit of a verify (150 files or 6,000 changed lines). Below, "the full audit" is the one
+this release began with, of the whole repository or of the change since the last release.
+The model, unless -Model names one: gemini-4-neon-high, or the full audit's own model when the
 change touches the security boundary: a path on the family's own list (tools/SgcAudit.psm1 Get-SensitivePaths), or one that
-sensitivePaths in docs/audit/release-gate.json names, at the fully audited commit or the one under audit (a folder when it
+sensitivePaths in docs/audit/release-gate.json names, at the earlier commit or the one under audit (a folder when it
 ends in /, otherwise a wildcard pattern). When the change touches such a path, a -Model other than the full audit's
-is refused unless -OwnerApprovedVerifyModel is given, a plain switch used only on the Product Owner's word. The gate
-takes a verify for its commit only as tools/SgcAudit.psm1 Test-VerifyChain allows. A verify is shown only the pictures
+is refused unless -OwnerApprovedVerifyModel is given, a plain switch used only on the Product Owner's word. A verify is shown only the pictures
 that changed since the full audit, as its picture manifest records them; every picture (or the chosen set below, with
 every changed picture) when the change touches DESIGN_SYSTEM.md or src/Sgc.Shell/Design/ (in the repository or in
 lib/sgc-shared) or docs/audit/layouts.json, or when the chosen set holds an unchanged picture the full audit was not
@@ -95,9 +105,9 @@ Every finished run also writes <report>.json beside the report: the commit, whet
 release audit, the verdict (read by tools/SgcAudit.psm1, as the gate reads it), the report's SHA-256 (reportSha256),
 which a sign-off of the report names, the model with why it was chosen, the pictures sent and how many there were
 (screenshots, screenshotsTotal), and the tokens the run used (usage: input, output, thinking, cache-read and total, from
-agy's envelope; null when agy gave none) with agy's conversation id. A verify's record also names the full audit it
-follows (base, baseReport, baseReportSha256), the size of the change (changedFiles, changedLines) and the sensitive paths it
-touches. Every record says which pictures were sent (screenshotsChoice, and screenshotsSent: their paths, the wording
+agy's envelope; null when agy gave none) with agy's conversation id. The record of a verify, or of the change since the last release
+(its kind is audit-since), also names the audit it follows (base, baseReport, baseReportSha256), the size of the change (changedFiles,
+changedLines, and readBytes for the second) and the sensitive paths it touches. Every record says which pictures were sent (screenshotsChoice, and screenshotsSent: their paths, the wording
 files with them); a verify's also names the pictures and .md files of the full audit's manifest that are gone
 (screenshotsGone), as its prompt does. Any other run also writes <report>.screenshots.sha256, its picture manifest: the SHA-256 and path of
 every picture and .md file in the screenshots folder at the time, shown or not, in the format of sha256sum; its record
@@ -109,6 +119,8 @@ the SHA-256 of that wording (wordingStates); a verify's names the states it was 
 pwsh -File lib/sgc-shared/tools/Invoke-AgyAudit.ps1 -Repo . -Base origin/main -AddDir lib/sgc-shared
 .EXAMPLE
 pwsh -File tools/Invoke-AgyAudit.ps1 -Repo ../PuddleJumper -Baseline -AddDir ., ../Chappaai, ../MALP
+.EXAMPLE
+pwsh -File lib/sgc-shared/tools/Invoke-AgyAudit.ps1 -Repo . -Release -SinceRelease
 .EXAMPLE
 pwsh -File lib/sgc-shared/tools/Invoke-AgyAudit.ps1 -Repo . -Release -Verify
 #>
@@ -122,12 +134,14 @@ param(
     [ValidateRange(5, 240)][int]$TimeoutMinutes = 60,
     [string]$Scratch = (Join-Path $HOME 'agy-scratch'),
     [switch]$Release,
+    [switch]$SinceRelease,
     [switch]$Verify,
     [switch]$OwnerApprovedExtraCycle,
     [switch]$OwnerApprovedVerifyModel
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 3
+$env:GIT_NO_REPLACE_OBJECTS = '1'   # the commits as they are, not what git replace puts in their place
 # arguments reach agy as written, quotes inside them included (--settings is JSON)
 $PSNativeCommandArgumentPassing = 'Standard'
 
@@ -265,9 +279,12 @@ $sharedRoot = Split-Path -Parent $PSScriptRoot
 $promptPath = Join-Path $sharedRoot 'docs/audit/agy-audit-prompt.md'
 $verifyPromptPath = Join-Path $sharedRoot 'docs/audit/agy-verify-prompt.md'
 $specPath = Join-Path $sharedRoot 'DESIGN_SYSTEM.md'
-foreach ($p in $promptPath, $specPath, $verifyPromptPath) { if (-not (Test-Path -LiteralPath $p)) { throw "Missing $p" } }
+$sincePromptPath = Join-Path (Split-Path -Parent $verifyPromptPath) 'agy-since-prompt.md'
+foreach ($p in $promptPath, $specPath, $verifyPromptPath, $sincePromptPath) { if (-not (Test-Path -LiteralPath $p)) { throw "Missing $p" } }
 Import-Module (Join-Path $PSScriptRoot 'SgcAudit.psm1') -Force
 if ($Verify -and -not $Release) { throw 'A verify audit is a release audit: use -Verify with -Release.' }
+if ($SinceRelease -and -not $Release) { throw 'An audit of the change since the last release is a release audit: use -SinceRelease with -Release.' }
+if ($SinceRelease -and ($Verify -or $Baseline)) { throw 'Use -SinceRelease without -Verify and -Baseline: each reads something else.' }
 if ($Verify -and $Baseline) { throw 'A verify audit audits the change since the last full audit, not the whole repository: use -Verify without -Baseline.' }
 # every git command runs in a repository's real folder, whatever links lead to it; the auditor sees the name it was given by
 $givenPath = (Resolve-Path -LiteralPath $Repo).ProviderPath
@@ -295,7 +312,7 @@ $isClean = @(git -C $repoPath status --porcelain --untracked-files=normal --igno
 $refreshStart = $null; $refreshEnd = $null   # when the release audit's screenshot refresh began and ended
 if ($Release) {
     if (-not $isClean) { throw 'A release audit needs a clean tree: commit first, so the audit is of exactly the commit that will be released.' }
-    $Baseline = -not $Verify
+    $Baseline = -not $Verify -and -not $SinceRelease
     if (-not @($AddDir | Where-Object { $_ }).Count) {
         foreach ($n in 'sgc-shared', 'PuddleJumper', 'Chappaai', 'MALP') {
             $p = Join-Path (Split-Path -Parent $givenPath) $n
@@ -310,17 +327,10 @@ if ($Release) {
         if (-not (Test-Path -LiteralPath (Join-Path $lib '.git'))) { throw "$repoName pins sgc-shared, and no checkout of it is mounted or in lib/sgc-shared: fetch it (git submodule update --init) and run again. Nothing was sent." }
         Add-Mount $lib
     }
-    # the cycle cap: release audits since the last release tag on this line of history
-    $lastTag = @(git -C $repoPath describe --tags --abbrev=0 HEAD 2>$null)
-    # counted where the full audit of a verify is looked for: this checkout's records and, from a worktree, the main checkout's
-    # (a record copied from one to the other is one audit)
+    # the cycle cap: the release audits since the last release tag, from the one list the base of a verify is chosen from: this
+    # checkout's records and, from a worktree, the main checkout's (a record copied from one to the other is one audit)
     $counted = [Collections.Generic.HashSet[string]]::new()
-    foreach ($r in @(Get-AuditRecords $repoPath)) {
-        if ($r.kind -ne 'audit' -or $r.PSObject.Properties.Name -notcontains 'release' -or $r.release -ne $true) { continue }
-        git -C $repoPath merge-base --is-ancestor $r.commit HEAD 2>$null; if ($LASTEXITCODE -ne 0) { continue }
-        if ($lastTag.Count) { git -C $repoPath merge-base --is-ancestor $r.commit $lastTag[0] 2>$null; if ($LASTEXITCODE -eq 0) { continue } }
-        [void]$counted.Add("$($r.commit) $($r.time)")
-    }
+    foreach ($r in @(Get-ReleaseAudits @(Get-AuditRecords $repoPath) $repoPath $repoHead -Aside)) { [void]$counted.Add("$($r.commit) $($r.time)") }
     $since = $counted.Count
     if ($since -ge 3 -and -not $OwnerApprovedExtraCycle) {
         throw "$since release audits have run since the last release: the first and two fix-and-audit-again cycles. Stop and bring the open BLOCKER and MAJOR findings to the Product Owner; only with their word, run again with -OwnerApprovedExtraCycle."
@@ -336,36 +346,35 @@ if ($Release) {
 }
 
 $modelReason = if ($Model) { 'named with -Model' } else { "agy's default model at effort high" }
-if ($Verify) {
-    # the full release audit it follows: the newest one on this PC (this checkout's reports and, from a worktree, the main
-    # checkout's, as the release gate reads them) of an earlier commit on this line of history, made since the last release tag
-    # reachable from HEAD; tools/SgcAudit.psm1, Find-VerifyBase, which the gate asks for the same audit
-    $fullAudit = Find-VerifyBase @(Get-AuditRecords $repoPath) $repoPath $repoHead
-    if (-not $fullAudit) { throw 'No full release audit of an earlier commit on this line of history, since the last release tag, is on this PC: run the full audit (-Release without -Verify).' }
-    $baseShort = ([string]$fullAudit.commit).Substring(0, 9)
-    $baseReport = [string]$fullAudit.report
-    if (-not (Test-Path -LiteralPath $baseReport -PathType Leaf)) { throw "The report of the full audit of $baseShort ($baseReport) is not on this PC: run the full audit." }
-    if ((Get-FileHash -LiteralPath $baseReport -Algorithm SHA256).Hash.ToLowerInvariant() -ne ([string]$fullAudit.reportSha256).ToLowerInvariant()) { throw "The report of the full audit of $baseShort has changed since it was written: run the full audit." }
-    # the gate takes no verify of an audit that read another version of the shared library, so none is spent on one
-    $sharedWhy = Test-SharedPin $fullAudit $repoPath
-    if ($sharedWhy) { throw "The release gate would not take this verify: $sharedWhy. Run the full audit (-Release without -Verify). Nothing was sent." }
-    $earlierReading = Read-AuditReport $baseReport
-    if ($earlierReading.Problems.Count) { throw "The report of the full audit of $baseShort cannot be read with certainty ($($earlierReading.Problems -join '; ')): run the full audit." }
-    $signed = @()
-    $approval = $baseReport -replace '\.md$', '.approved.md'
-    if (Test-Path -LiteralPath $approval -PathType Leaf) {
-        # the findings its sign-off names are not asked about again (the gate still counts them as signed off)
-        $s = Read-SignOffFile $approval ([string]$fullAudit.reportSha256).ToLowerInvariant() $earlierReading
-        if ($s.Problems.Count) { throw "The sign-off beside the report of the full audit of $baseShort does not count as written ($($s.Problems -join '; ')): the gate would not take a verify that follows it." }
-        $signed = @($s.Named)
+$scope = $null; $reading = $null; $earlier = @()
+if ($Verify -or $SinceRelease) {
+    # the audit it follows, and whether the gate would take this one: asked of the gate's own check before anything is spent
+    # (tools/SgcAudit.psm1, Test-AuditChain), with the change counted as the record will say it
+    $records = @(Get-AuditRecords $repoPath)
+    $followed = if ($Verify) { Find-VerifyBase $records $repoPath $repoHead } else { Find-SinceBase $records $repoPath $repoHead }
+    if (-not $followed) {
+        throw $(if ($Verify) { 'No release audit of an earlier commit on this line of history, since the last release tag, is on this PC, or no one of them follows all the others: run the full audit (-Release without -Verify).' }
+            else { 'The last release cannot be told, or no audit of it is on this PC: run the audit of the whole repository (-Release without -SinceRelease).' })
     }
-    $earlier = @($earlierReading.Findings | Where-Object { $_.Severity -ne 'MINOR' -and $signed -notcontains $_.Id })
-
-    # the change since then, in full: within the limit of a verify, or the full audit again
-    $sensitivePaths = @(Get-SensitivePaths $repoPath @([string]$fullAudit.commit, $repoHead))
-    $scope = Get-VerifyScope $repoPath ([string]$fullAudit.commit) $repoHead $sensitivePaths
-    if ($scope.Problems.Count) { throw "The change since the full audit of $baseShort cannot be shown in full ($($scope.Problems -join '; ')): run the full audit." }
-    if (-not $scope.Within) { throw "The change since the full audit of $baseShort is $($scope.Files.Count) files and $($scope.Lines) changed lines, past the limit of a verify (150 files, 6,000 lines): run the full audit." }
+    $baseShort = ([string]$followed.commit).Substring(0, 9)
+    $scope = Get-VerifyScope $repoPath ([string]$followed.commit) $repoHead @(Get-SensitivePaths $repoPath @([string]$followed.commit, $repoHead))
+    if ($SinceRelease) { $reading = Get-SinceReading $repoPath ([string]$followed.commit) $repoHead $scope }
+    $draft = [pscustomobject]@{
+        kind = $(if ($Verify) { 'audit' } else { 'audit-since' }); mode = $(if ($Verify) { 'verify' } else { 'since' }); release = $true; clean = $true; commit = $repoHead
+        base = [string]$followed.commit; baseReportSha256 = [string]$followed.reportSha256; changedFiles = $scope.Files.Count; changedLines = $scope.Lines
+        readBytes = $(if ($reading) { $reading.Bytes } else { $null })
+    }
+    $line = Test-AuditChain $draft $records $repoPath -Draft
+    $why = @($line.Problems)
+    if ($line.Passed) { $why = @($line.Links | Where-Object { $_ -ne $draft } | ForEach-Object { Test-SharedPin $_ $repoPath } | Where-Object { $_ }) }
+    if ($why.Count) { throw "The release gate would not take this $(if ($Verify) { 'verify' } else { 'audit' }): $($why -join '; '). Run the full audit (-Release without $(if ($Verify) { '-Verify' } else { '-SinceRelease' })). Nothing was sent." }
+    $earlier = @($line.Asked)
+}
+if ($Verify) {
+    # the audit this release began with: its model reads the security boundary again, and the pictures are compared with those it saw
+    $fullAudit = $line.Root
+    $baseReport = [string]$fullAudit.report
+    $sinceFull = if ([string]$fullAudit.commit -eq [string]$followed.commit) { $scope } else { Get-VerifyScope $repoPath ([string]$fullAudit.commit) $repoHead }
 
     if ($Model -and $scope.Sensitive.Count) {
         # the security boundary is read again by the model that read it in full, unless the Product Owner says otherwise
@@ -382,7 +391,7 @@ if ($Verify) {
     if (-not $Model) {
         if ($scope.Sensitive.Count) {
             $fullModel = Get-AuditModel $fullAudit
-            if ($null -eq $fullModel) { throw "The change touches the security boundary ($($scope.Sensitive[0])), and the model of the full audit of $baseShort cannot be told: name it with -Model." }
+            if ($null -eq $fullModel) { throw "The change touches the security boundary ($($scope.Sensitive[0])), and the model of the full audit cannot be told: name it with -Model." }
             $Model = $fullModel
             $modelReason = "the change touches the security boundary ($(@($scope.Sensitive | Select-Object -First 3) -join ', ')$(if ($scope.Sensitive.Count -gt 3) { ', ...' })): the full audit's model"
         } else {
@@ -460,12 +469,12 @@ try {
     }
 
     # 2. the change under audit
-    if ($Verify) {
+    if ($Verify -or $SinceRelease) {
         foreach ($n in $scope.Files) { foreach ($p in $SecretNames) { if ((Split-Path -Leaf $n) -like $p) { throw "The change touches $n, which looks like a secret file. Nothing was sent." } } }
         if ($scope.Patch -match $SecretText) { throw 'The change contains text that looks like a private key or an access token. Nothing was sent.' }
         # the change as files of at most agy's read of one file, cut between files, with a manifest of them (tools/SgcAudit.psm1)
-        $change = Get-VerifyChangeParts $repoPath ([string]$fullAudit.commit) $repoHead $scope
-        if ($change.Problems.Count) { throw "The change since the full audit of $baseShort cannot be cut into its files ($($change.Problems -join '; ')): run the full audit." }
+        $change = Get-VerifyChangeParts $repoPath ([string]$followed.commit) $repoHead $scope -Reading $reading
+        if ($change.Problems.Count) { throw "The change since the audit of $baseShort cannot be cut into its files ($($change.Problems -join '; ')): run the full audit." }
         # a part may end inside a long line, so the whole of what is sent is checked here as well as file by file before agy starts
         if ((($change.Parts -join '') + "`n" + $change.Manifest) -match $SecretText) { throw 'The change contains text that looks like a private key or an access token. Nothing was sent.' }
         $changeDir = Join-Path $run 'change'
@@ -476,11 +485,11 @@ try {
         }
         [IO.File]::WriteAllText((Join-Path $changeDir 'MANIFEST.md'), $change.Manifest, [Text.UTF8Encoding]::new($false))
         # the earlier findings: each one's whole text from the report, under its name, and nothing else
-        $earlierText = @('# Earlier findings', '', "BLOCKER and MAJOR findings of the audit of $repoName at commit $baseShort, not signed off.", '')
-        if ($earlier.Count) { foreach ($f in $earlier) { $earlierText += @("## $($f.Id)", '', ($f.Text -replace '^#{1,6}\s+', ''), '') } }
+        $earlierText = @('# Earlier findings', '', "BLOCKER and MAJOR findings of earlier audits of $repoName, up to commit $baseShort, that no audit since has found fixed.", '')
+        if ($earlier.Count) { foreach ($f in $earlier) { $earlierText += @("## $($f.Id)", '', ($f.Text -replace '^#{1,6}\s+(?i:finding\s+)?#?\d+\s*[.):]?\s+', ''), '') } }
         else { $earlierText += @('No findings.', '') }
         Set-Content -LiteralPath (Join-Path $run 'earlier-findings.md') -Value ($earlierText -join "`n") -Encoding utf8NoBOM
-        $what = "the change in $repoName from commit $baseShort (the last full audit) to commit $($repoHead.Substring(0, 9)), in the change folder of the current folder: MANIFEST.md lists its $(if ($scope.Files.Count -eq 1) { 'file' } else { "$($scope.Files.Count) files" }) and the lines each adds and removes, and " + $(if ($change.Parts.Count -eq 1) { "part-$('1'.PadLeft($width, '0')).diff holds the diff" } else { "$($change.Parts.Count) parts hold the diff (part-$('1'.PadLeft($width, '0')).diff to part-$("$($change.Parts.Count)".PadLeft($width, '0')).diff)" })
+        $what = "the change in $repoName from commit $baseShort ($(if ($Verify) { 'the audit before this one' } else { 'the audit of the last release' })) to commit $($repoHead.Substring(0, 9)), in the change folder of the current folder: MANIFEST.md lists its $(if ($scope.Files.Count -eq 1) { 'file' } else { "$($scope.Files.Count) files" }) and the lines each adds and removes, and " + $(if (-not $change.Parts.Count) { 'there are no parts' } elseif ($change.Parts.Count -eq 1) { "part-$('1'.PadLeft($width, '0')).diff holds the diff" } else { "$($change.Parts.Count) parts hold the diff (part-$('1'.PadLeft($width, '0')).diff to part-$("$($change.Parts.Count)".PadLeft($width, '0')).diff)" })
     } elseif ($Baseline) {
         $what = "the whole repository $repoName at its last commit (baseline: no diff), in the folder $repoName"
     } else {
@@ -548,9 +557,9 @@ try {
         if ($manifestMoved) { $shotsChoice = $(if ([string]::IsNullOrEmpty($boundTo)) { "all: the full audit's record holds no SHA-256 of its picture manifest" } else { "all: the full audit's picture manifest has changed since it was recorded" }) }
         elseif (-not (Test-Path -LiteralPath $earlierManifest -PathType Leaf)) { $shotsChoice = 'all: the full audit has no picture manifest' }
         elseif ($null -eq $known) { $shotsChoice = "all: the full audit's picture manifest cannot be read" }
-        elseif ($scope.DesignChanged) { $shotsChoice = 'all: the design spec or the shared design code changed' }
+        elseif ($sinceFull.DesignChanged) { $shotsChoice = 'all: the design spec or the shared design code changed' }
         # a new choice can ask for pictures that have not changed and that the full audit was not shown
-        elseif (@($scope.Files) -ccontains 'docs/audit/layouts.json') { $shotsChoice = 'all: docs/audit/layouts.json changed since the full audit' }
+        elseif (@($sinceFull.Files) -ccontains 'docs/audit/layouts.json') { $shotsChoice = 'all: docs/audit/layouts.json changed since the full audit' }
         elseif ($fullAudit.PSObject.Properties.Name -notcontains 'wordingStates' -and ([string]$fullAudit.screenshotsChoice) -like 'the chosen set*') {
             # which states it saw only as words is not known, so neither is what changed
             $shotsChoice = 'all: no record of the states the full audit was shown only by their wording'
@@ -686,7 +695,7 @@ try {
     $inputs = @(
         '', '--- Inputs ---',
         "Under audit: $what.",
-        $(if ($Verify) { "Earlier findings: earlier-findings.md in the current folder ($($earlier.Count))." }),
+        $(if ($Verify -or $SinceRelease) { "Earlier findings: earlier-findings.md in the current folder ($($earlier.Count))." }),
         "Shared design spec: DESIGN_SYSTEM.md in the current folder.",
         $shotsText,
         "Mounted repositories (read them directly):", ($commits -join "`n"),
@@ -694,7 +703,7 @@ try {
     ) | Where-Object { $null -ne $_ }
     $inputs = $inputs -join "`n"
     $prompt = [IO.File]::ReadAllText($promptPath).TrimEnd() + "`n"
-    if ($Verify) { $prompt += "`n" + [IO.File]::ReadAllText($verifyPromptPath).TrimEnd() + "`n" }
+    if ($Verify -or $SinceRelease) { $prompt += "`n" + [IO.File]::ReadAllText($(if ($Verify) { $verifyPromptPath } else { $sincePromptPath })).TrimEnd() + "`n" }
     $prompt += $inputs
 
     # the auditor runs as an agent whose only tool is read_file: agy then offers no tool that writes or runs a command, and turn 1 is
@@ -716,7 +725,7 @@ try {
     if ($Model) { $agyArgs += @('--model', $Model) } else { $agyArgs += @('--effort', 'high') }
     foreach ($e in $exports) { $agyArgs += @('--add-dir', $e) }
     $agyArgs += @('-p', $prompt)
-    $modeText = if ($Verify) { "verify since $baseShort" } elseif ($Baseline) { 'baseline' } else { "diff from $Base" }
+    $modeText = if ($Verify) { "verify since $baseShort" } elseif ($SinceRelease) { "the change since the last release, from $baseShort; $($reading.Bytes) bytes to read" } elseif ($Baseline) { 'baseline' } else { "diff from $Base" }
     Write-Host "agy is auditing $repoName ($modeText; $shotsLine screenshots; $($exports.Count) repositories; $(if ($Model) { "model $Model" } else { 'default model, effort high' }): $modelReason). Up to $TimeoutMinutes minutes."
     $started = Get-Date
     Push-Location -LiteralPath $run
@@ -728,7 +737,7 @@ try {
     $finished = $code -eq 0 -and (-not $envelope.Read -or $envelope.Status -eq 'SUCCESS')
 
     # 7. save the report
-    $reports = Join-Path $repoPath 'docs/audit/reports'
+    $reports = @(Get-ReportFolders $repoPath)[-1]   # the main checkout's, also from a worktree
     New-Item -ItemType Directory -Force $reports | Out-Null
     $report = Join-Path $reports "$stamp-$repoName.md"
     $verdict = ($body -split "`n" | Where-Object { $_.Trim() } | Select-Object -First 1)
@@ -750,8 +759,8 @@ try {
     $word = Get-AuditVerdict $body
     $stillClean = $isClean -and ((git -C $repoPath rev-parse HEAD).Trim() -eq $repoHead)
     $record = [ordered]@{
-        kind = 'audit'; repo = $repoName; commit = $repoHead; clean = $stillClean; release = [bool]$Release
-        mode = $(if ($Verify) { 'verify' } elseif ($Baseline) { 'baseline' } else { "diff from $Base" }); verdict = $word; report = $report
+        kind = $(if ($SinceRelease) { 'audit-since' } else { 'audit' }); repo = $repoName; commit = $repoHead; clean = $stillClean; release = [bool]$Release
+        mode = $(if ($Verify) { 'verify' } elseif ($SinceRelease) { 'since' } elseif ($Baseline) { 'baseline' } else { "diff from $Base" }); verdict = $word; report = $report
         reportSha256 = (Get-FileHash -LiteralPath $report -Algorithm SHA256).Hash.ToLowerInvariant()
         time = (Get-Date).ToString('o'); screenshots = $sentImages.Count; screenshotsTotal = $images.Count; mounted = @($commits)
         model = $(if ($Model) { $Model } else { 'default model, effort high' }); modelReason = $modelReason
@@ -773,22 +782,19 @@ try {
         [IO.File]::WriteAllText($manifestPath, $(if ($manifest.Count) { ($manifest -join "`n") + "`n" } else { '' }))
         $record.screenshotsManifestSha256 = (Get-FileHash -LiteralPath $manifestPath -Algorithm SHA256).Hash.ToLowerInvariant()
     }
-    if ($Verify) {
-        $record.base = [string]$fullAudit.commit; $record.baseReport = $baseReport; $record.baseReportSha256 = ([string]$fullAudit.reportSha256).ToLowerInvariant()
+    if ($Verify -or $SinceRelease) {
+        $record.base = [string]$followed.commit; $record.baseReport = [string]$followed.report; $record.baseReportSha256 = ([string]$followed.reportSha256).ToLowerInvariant()
         $record.changedFiles = $scope.Files.Count; $record.changedLines = $scope.Lines; $record.sensitive = @($scope.Sensitive)
+        if ($SinceRelease) { $record.readBytes = $reading.Bytes }
     }
     $recordPath = $report -replace '\.md$', '.json'
     Set-Content -LiteralPath $recordPath -Value ($record | ConvertTo-Json -Depth 4) -Encoding utf8NoBOM
     if ($word -eq 'UNKNOWN') { Write-Host 'The report does not start with PASS, PASS WITH MINOR FIXES or FAIL: the release gate counts it as not passed.' }
-    if ($Verify) {
-        # whether the gate will take it: the same check the gate makes (tools/SgcAudit.psm1 Test-VerifyChain)
-        $all = @(Get-AuditRecords $repoPath)
-        $chain = Test-VerifyChain (Get-Content -LiteralPath $recordPath -Raw | ConvertFrom-Json) $all $repoPath
-        if ($chain.Passed) {
-            Write-Host "The release gate takes this verify as following the full audit of $baseShort$(if ($chain.Carried.Count) { "; signed off there and not shown fixed: $($chain.Carried -join ', ')" })."
-        } else {
-            Write-Host "The release gate will not take this verify: $($chain.Problems -join '; '). Run the full audit."
-        }
+    if ($Verify -or $SinceRelease) {
+        # whether the gate will take it: the same check the gate makes (tools/SgcAudit.psm1 Test-AuditChain)
+        $chain = Test-AuditChain (Get-Content -LiteralPath $recordPath -Raw | ConvertFrom-Json) @(Get-AuditRecords $repoPath) $repoPath
+        if ($chain.Passed) { Write-Host "This audit stands on the audit of ${baseShort}: the release gate takes the line back to one of the whole repository." }
+        else { Write-Host "The release gate does not take this audit as it is: $($chain.Problems -join '; ')." }
     }
     if ($verdict -match '\bFAIL\b') { exit 1 }
     exit 0

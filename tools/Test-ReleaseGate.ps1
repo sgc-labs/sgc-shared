@@ -16,16 +16,19 @@ An audit covers a commit when it was made on a clean tree at that commit, or at 
 lines in the repository's version files have changed: so the audit comes before the version bump, and the bump needs no
 second audit. A version file that changed as binary, or an edit of docs/audit/release-gate.json itself, is never only a
 version line.
-A verify (Invoke-AgyAudit.ps1 -Release -Verify), which audited only the change since a full release audit and that audit's
-findings, counts only while it stands on that full audit (Test-VerifyChain): the full audit's record, report and sign-off
-unchanged and as written, its commit an ancestor, the change within the limit and as recorded, and every BLOCKER and MAJOR of it
-either shown FIXED by the verify or named in its sign-off. A verify that leans on that sign-off is attested SIGNED-OFF. The
-newest release audit covering the commit decides, full or verify: a verify that does not stand on its full audit is refused,
-never passed over for an older audit of the same commit.
+An audit that did not read the whole repository counts only while it stands on an unbroken line of audits back to one that did
+(tools/SgcAudit.psm1, Test-AuditChain, which holds every rule). There are two: a verify (Invoke-AgyAudit.ps1 -Release -Verify),
+which read the change since the audit before it, and an audit of the change since the last release (-Release -SinceRelease). Every
+record and report in the line is unchanged and as written, each change is within its limit and as recorded, no audit in between is
+passed over, and every BLOCKER and MAJOR on the way is shown FIXED or is named in the sign-off beside the newest audit ("Signed
+off: earlier MAJOR <number>"). One that leans on a sign-off is attested SIGNED-OFF. At most three audits in a row may read only
+the change since a release, and a version with a new first number (1.0.0) needs one of the whole repository. The newest release
+audit covering the commit decides: one that does not stand is refused, never passed over for an older audit.
 
 In a repository that pins sgc-shared (lib/sgc-shared), the audit's record must name that very commit as the one the auditor
-read (sharedPin), and so must the full audit a verify stands on, each for its own commit. A record that names none is refused.
-Stage Build does not ask this.
+read (sharedPin), and so must each audit of this release it stands on, each for its own commit. A record that names none is refused.
+Stage Build, which also gates a change to the notes of a release that is already out, does not ask this, and takes an earlier
+finding signed off beside the audit that found it.
 
 Three stages. Bump (a version change) and Build (a final release package is made) need the audit only: an installer can
 be tested only once it is built. Release (a tag, a GitHub release) needs the audit and the installer test. For -Stage
@@ -73,6 +76,7 @@ param(
     [string]$AttestationFile = ''
 )
 $ErrorActionPreference = 'Stop'
+$env:GIT_NO_REPLACE_OBJECTS = '1'   # the commits as they are, not what git replace puts in their place
 # Windows PowerShell reached from PowerShell 7 through another program (git's pre-push hook runs in sh) inherits PowerShell 7's module folders, looks there
 # first and cannot load what it finds: Get-FileHash is then "not recognized". The gate needs only the modules that come with Windows PowerShell.
 if ($PSVersionTable.PSEdition -ne 'Core') { $env:PSModulePath = Join-Path $PSHOME 'Modules' }
@@ -131,7 +135,7 @@ function Get-BinaryChanges([string[]]$DiffArgs) {
 function Get-GitText([string]$Spec) {
     [void](Invoke-Git @('cat-file', '-e', $Spec))
     if ($script:GitCode -ne 0) { return $null }
-    $p = New-Object Diagnostics.ProcessStartInfo 'git', ('-C "{0}" cat-file blob "{1}"' -f $script:Root, $Spec)
+    $p = New-Object Diagnostics.ProcessStartInfo $script:Git, ('-C "{0}" cat-file blob "{1}"' -f $script:Root, $Spec)
     $p.UseShellExecute = $false; $p.RedirectStandardOutput = $true
     $proc = [Diagnostics.Process]::Start($p)
     $bytes = New-Object IO.MemoryStream
@@ -148,6 +152,13 @@ function Get-VersionLines([string]$Text) {
     # and every version element whole, for one written over several lines
     $elements = @([regex]::Matches($t, '(?is)<Version(Prefix|Suffix)?\b.*?</Version(Prefix|Suffix)?\s*>') | ForEach-Object { $_.Value })
     return ($lines + @('--') + $elements) -join "`n"
+}
+
+# The first number of every version in the version lines of the file $At names (<commit>:<path>, or :<path> for the staged one).
+function Get-FirstNumbers([string]$At) {
+    $text = Get-GitText $At
+    if (-not $text) { return }
+    [regex]::Matches((Get-VersionLines $text), '(?<![\d.])(\d+)\.\d+') | ForEach-Object { $_.Groups[1].Value.TrimStart('0').PadLeft(1, '0') } | Select-Object -Unique
 }
 
 # The rules, or $null when they are not valid JSON, name no versionFiles or versionLine, or versionLine is not a pattern.
@@ -181,6 +192,8 @@ function Test-Covers([string]$From, [string]$Target) {
     return (Test-VersionOnly (Get-ChangedLines @($From, $Target)))
 }
 
+# by its full path: a program started by its bare name is looked for in the current folder first
+$script:Git = @(Get-Command git -CommandType Application -ErrorAction SilentlyContinue)[0].Source
 $top = @(& git -C $Repo rev-parse --show-toplevel 2>$null)
 if ($LASTEXITCODE -ne 0 -or $top.Count -eq 0) { Write-Broken "$Repo is not a git repository." }
 $script:Root = $top[0].Trim()
@@ -246,34 +259,50 @@ Import-Module $auditModule -Force
 
 # the records: this checkout's, and the main checkout's when this is a worktree (tools/SgcAudit.psm1, Get-AuditRecords: the
 # runner reads the same ones, so it picks the full audit a verify follows from them too)
-$records = @(Get-AuditRecords $script:Root)
+$records = try { @(Get-AuditRecords $script:Root) } catch { Write-Broken $_.Exception.Message }
 
-# A verify (Invoke-AgyAudit.ps1 -Release -Verify) audited only the change since a full release audit, and the findings of that
-# audit, so it counts only while it stands on it (tools/SgcAudit.psm1, Test-VerifyChain): the full audit's record and report
-# unchanged, its commit an ancestor, the change within the limit and as recorded, and every BLOCKER and MAJOR of it shown FIXED
-# or named in its sign-off. The newest release audit covering the commit decides, full or verify: a verify that does not stand
-# on its full audit is refused with the reason, never passed over for an older audit of the same commit.
+# A verify (Invoke-AgyAudit.ps1 -Release -Verify) audited only the change since the audit before it, and an audit since the last
+# release (-Release -SinceRelease) only the change since that, so either counts only while it stands on an unbroken line of audits back
+# to one of the whole repository (tools/SgcAudit.psm1, Test-AuditChain, which holds every rule of it). The newest release audit
+# covering the commit decides, whatever it read: one that does not stand is refused with the reason, never passed over for an older one.
 $audit = $null
 $chain = $null
 foreach ($r in $records) {
-    if ($r.kind -ne 'audit' -or $r.release -ne $true -or $r.clean -ne $true) { continue }
+    if (-not (Test-IsReleaseAudit $r)) { continue }
     if (-not (Test-Covers ([string]$r.commit) $target)) { continue }
     $audit = $r; break
 }
 if (-not $audit) {
     Write-Refusal "No release audit covers $short (none made on a clean tree at it, or at an earlier commit that differs from it only in version lines)."
 }
-if ([string]$audit.mode -eq 'verify') {
-    # fails closed: a chain the check cannot even read through is refused like a broken one
-    $chain = try { Test-VerifyChain $audit $records $script:Root } catch { [pscustomobject]@{ Passed = $false; Problems = @("it could not be checked ($($_.Exception.Message))"); Base = $null; Carried = @() } }
+if ($audit.clean -ne $true) { Write-Refusal "The newest release audit covering $short ($(Split-Path -Leaf ([string]$audit.report))) was not made on a clean tree, or the tree changed while it ran, so it does not count, and no older one is taken in its place." }
+$mode = Get-AuditMode $audit
+if (-not $mode) { Write-Refusal "The record of the newest release audit covering $short ($(Split-Path -Leaf ([string]$audit.report))) does not say what it read (the whole repository, a follow-up, or the change since the last release)." }
+if ($mode -cne 'baseline') {
+    # at -Stage Build, which also gates a change to the notes of a release that is already out, a release is judged as it was then:
+    # it is held to today's rules at its version bump and again at its tag
+    # fails closed: a line of audits the check cannot even read through is refused like a broken one
+    $chain = try { Test-AuditChain $audit $records $script:Root -Released:($Stage -eq 'Build') } catch { [pscustomobject]@{ Passed = $false; Problems = @("it could not be checked ($($_.Exception.Message))"); Base = $null; Root = $null; Links = @(); Carried = @() } }
     if (-not $chain.Passed) {
-        Write-Refusal "The newest release audit covering $short is a verify ($(Split-Path -Leaf ([string]$audit.report))), and it does not stand on a full release audit: $(@($chain.Problems) -join '; '). Run the full audit (Invoke-AgyAudit.ps1 -Release without -Verify)."
+        $kind = if ($mode -ceq 'verify') { 'a verify' } else { 'of the change since the last release' }
+        Write-Refusal "The newest release audit covering $short is $kind ($(Split-Path -Leaf ([string]$audit.report))), and it does not stand: $(@($chain.Problems) -join '; ')."
+    }
+    if ((Get-AuditMode $chain.Root) -ceq 'since') {
+        # a new first number (1.0.0) is released on an audit of the whole repository
+        $last = Get-LastRelease $script:Root ([string]$chain.Root.commit)
+        foreach ($f in $script:VersionFiles) {
+            # both read from the file, the last release's at its commit: a tag's name can say anything
+            $firsts = @(Get-FirstNumbers $(if ($StagedBump) { ":$f" } else { "${target}:$f" }))
+            $was = @(if ($last) { Get-FirstNumbers "$($last.Commit):$f" })
+            if (-not $firsts.Count -or $was.Count -ne 1) { Write-Refusal "The version in $f of $short, or of the last release, cannot be read, so whether it may stand on an audit of the change since the last release cannot be told: run the audit of the whole repository (Invoke-AgyAudit.ps1 -Release)." }
+            foreach ($n in $firsts) { if ($n -cne $was[0] -or $n -cne $last.Major) { Write-Refusal "$f says version $n.x, and the last release is $($last.Name): a new first number needs an audit of the whole repository (Invoke-AgyAudit.ps1 -Release), and this one stands on the change since that release." } }
+        }
     }
 }
-# an app is audited with the shared library it ships: this audit, and the full audit a verify stands on, each at its own commit.
+# an app is audited with the shared library it ships: this audit, and each of this release it stands on, each at its own commit.
 # Not asked at -Stage Build, which also gates a change to the notes of a release that is already out: a release is held to it
 # at its version bump and again at its tag
-foreach ($r in @(if ($Stage -ne 'Build') { $audit; if ($chain) { $chain.Base } })) {
+foreach ($r in @(if ($Stage -ne 'Build') { if ($chain) { $chain.Links } else { $audit } })) {
     $why = try { Test-SharedPin $r $script:Root } catch { "the shared library it read could not be checked ($($_.Exception.Message))" }
     if ($why) { Write-Refusal "The newest release audit covering $short does not count: $why. With that commit checked out, run the full audit again with $(Join-Path $PSScriptRoot 'Invoke-AgyAudit.ps1') -Repo <repo> -Release: it reads the version the commit pins and records it. An older copy of that script does not." }
 }
@@ -291,14 +320,16 @@ if ($audit.verdict -cin @('PASS', 'PASS WITH MINOR FIXES', 'FAIL')) {
         $approvalName = if ($signOff.Approval) { Split-Path -Leaf $signOff.Approval } else { '<report>.approved.md' }
         $why = "The newest release audit covering $short says $($audit.verdict) ($($audit.report)), and the Product Owner's sign-off does not cover it: $(@($signOff.Problems) -join '; ')."
         if (@($signOff.Unnamed).Count) { $why += " Not signed off: $(@($signOff.Unnamed) -join '; ')." }
-        $why += " A sign-off covers only the findings it names: in $approvalName, beside the Product Owner's words, each on a line of its own, 'Report SHA-256: $(if ($signOff.ReportSha256) { $signOff.ReportSha256 } else { '<the report file''s SHA-256>' })' once, and 'Signed off: MAJOR <number>' for each BLOCKER and MAJOR they sign off (the severity and number the report heads it with)."
+        $why += " A sign-off covers only the findings it names: in $approvalName, beside the Product Owner's words, each on a line of its own, 'Report SHA-256: $(if ($signOff.ReportSha256) { $signOff.ReportSha256 } else { '<the report file''s SHA-256>' })' once, and 'Signed off: MAJOR <number>' for each BLOCKER and MAJOR they sign off (the severity and number the report heads it with), or 'Signed off: earlier MAJOR <number>' for one its Earlier findings section calls NOT FIXED."
         Write-Refusal $why
     }
     $auditSays = if (-not $signOff.SignOffNeeded) { "the release audit $reportName says PASS and lists no BLOCKER or MAJOR" } else { "the release audit $reportName says $($audit.verdict), signed off by the Product Owner in $(Split-Path -Leaf $signOff.Approval) finding by finding ($(if (@($signOff.Named).Count) { @($signOff.Named) -join ', ' } else { 'no BLOCKER or MAJOR in it' }))" }
     if ($chain) {
-        $baseName = Split-Path -Leaf ([string]$chain.Base.report)
-        $auditSays += ", a verify of the change since the full release audit $baseName, which shows every BLOCKER and MAJOR of it fixed"
-        if (@($chain.Carried).Count) { $auditSays += " but $(@($chain.Carried) -join ', '), signed off by the Product Owner in $($baseName -replace '\.md$', '.approved.md')" }
+        $rootName = Split-Path -Leaf ([string]$chain.Root.report)
+        $whole = (Get-AuditMode $chain.Root) -cne 'since'
+        if ($mode -ceq 'verify') { $auditSays += ", a verify that stands on the release audit $rootName of $(if ($whole) { 'the whole repository' } else { 'the change since the last release' })" }
+        else { $auditSays += ', an audit of the change since the last release' }
+        $auditSays += "; every BLOCKER and MAJOR before it is shown fixed$(if (@($chain.Carried).Count) { " but $(@($chain.Carried) -join ', '), signed off by the Product Owner" })"
     }
 } else {
     Write-Refusal "The newest release audit covering $short says $($audit.verdict) ($($audit.report)), which neither passes nor can be signed off."
@@ -356,7 +387,7 @@ if ($Stage -eq 'Release' -and $config.installer -eq $true) {
 }
 if ($AttestationFile) {
     # PASS only for a clean PASS; a PASS whose BLOCKER or MAJOR findings the Product Owner signed off is SIGNED-OFF, like the rest,
-    # and so is a verify that leans on the full audit's sign-off for a finding it does not show fixed
+    # and so is one that leans on a sign-off for an earlier finding it does not show fixed
     $verdictWord = if (-not $signOff.SignOffNeeded -and -not ($chain -and @($chain.Carried).Count)) { 'PASS' } else { 'SIGNED-OFF' }
     [IO.File]::WriteAllText($AttestationFile, ([ordered]@{ commit = $target; audited = ([string]$audit.commit).ToLowerInvariant(); verdict = $verdictWord } | ConvertTo-Json -Compress))
 }

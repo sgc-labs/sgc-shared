@@ -27,7 +27,7 @@ function Save-AuditRecord([string]$Repo, [string]$Commit) {
     $d = Join-Path $Repo 'docs\audit\reports'
     $report = Join-Path $d 'audit.md'
     [IO.File]::WriteAllText($report, "# Audit`n`n- Folders:`n- repo at commit $($Commit.Substring(0, 9)) (committed files only), in the folder repo`n`n---`nPASS`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings`n`n## MINOR`n`nNo findings`n")
-    $r = [ordered]@{ kind = 'audit'; commit = $Commit; release = $true; clean = $true; verdict = 'PASS'; time = '2026-01-01T00:00:00Z'; report = $report; reportSha256 = (Get-FileHash -LiteralPath $report -Algorithm SHA256).Hash.ToLowerInvariant() }
+    $r = [ordered]@{ kind = 'audit'; mode = 'baseline'; commit = $Commit; release = $true; clean = $true; verdict = 'PASS'; time = '2026-01-01T00:00:00Z'; report = $report; reportSha256 = (Get-FileHash -LiteralPath $report -Algorithm SHA256).Hash.ToLowerInvariant() }
     [IO.File]::WriteAllText((Join-Path $d 'audit.json'), ($r | ConvertTo-Json))
 }
 
