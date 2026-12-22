@@ -2362,6 +2362,17 @@ Describe 'Invoke-AgyAudit.ps1 and what it hands over' {
     }
 }
 Describe 'Invoke-AgyAudit.ps1 and what agy prints' {
+    It 'ends with <Code> when the verdict is <Verdict>' -TestCases @(
+        @{ Verdict = 'PASS'; Code = 0 }
+        @{ Verdict = 'PASS WITH MINOR FIXES'; Code = 0 }
+        @{ Verdict = 'FAIL'; Code = 1 }
+    ) {
+        param($Verdict, $Code)
+        New-RunRepo
+        $r = Invoke-Runner @('-Baseline') "$Verdict`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings"
+        $r.Record.verdict | Should Be $Verdict
+        $r.Code | Should Be $Code
+    }
     It 'saves the response as the report and the tokens in the record' {
         New-RunRepo
         $r = Invoke-Runner
