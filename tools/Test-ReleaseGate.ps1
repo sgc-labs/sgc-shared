@@ -23,12 +23,14 @@ record and report in the line is unchanged and as written, each change is within
 passed over, and every BLOCKER and MAJOR on the way is shown FIXED or is named in the sign-off beside the newest audit ("Signed
 off: earlier MAJOR <number>"). One that leans on a sign-off is attested SIGNED-OFF. At most three audits in a row may read only
 the change since a release, and a version with a new first number (1.0.0) needs one of the whole repository. The newest release
-audit covering the commit decides: one that does not stand is refused, never passed over for an older audit.
+audit covering the commit decides: one that does not stand is refused, never passed over for an older audit. One of the whole repository
+stands only when every other release audit of its commit passed or is signed off: a second run does not take back what another found.
 
 In a repository that pins sgc-shared (lib/sgc-shared), the audit's record must name that very commit as the one the auditor
 read (sharedPin), and so must each audit of this release it stands on, each for its own commit. A record that names none is refused.
-Stage Build, which also gates a change to the notes of a release that is already out, does not ask this, and takes an earlier
-finding signed off beside the audit that found it.
+Stage Build, which also gates a change to the notes of a release that is already out, does not ask this, nor about another audit of the
+same commit, and takes an earlier finding signed off beside the audit that found it. So a package it lets through may still be refused at
+its tag and its release, which ask for all of it.
 
 Three stages. Bump (a version change) and Build (a final release package is made) need the audit only: an installer can
 be tested only once it is built. Release (a tag, a GitHub release) needs the audit and the installer test. For -Stage
@@ -299,6 +301,13 @@ if ($mode -cne 'baseline') {
         }
     }
 }
+# an audit of the whole repository run again on the same commit answers for what the other runs found. Not asked at -Stage Build, like the next
+$otherSigned = @()
+if ($mode -ceq 'baseline' -and $Stage -ne 'Build') {
+    $runs = try { Test-OtherRuns $audit $records } catch { [pscustomobject]@{ Why = "another audit of the same commit could not be checked ($($_.Exception.Message))"; SignedOff = @() } }
+    if ($runs.Why) { Write-Refusal "The newest release audit covering $short does not stand alone: $($runs.Why)." }
+    $otherSigned = @($runs.SignedOff)
+}
 # an app is audited with the shared library it ships: this audit, and each of this release it stands on, each at its own commit.
 # Not asked at -Stage Build, which also gates a change to the notes of a release that is already out: a release is held to it
 # at its version bump and again at its tag
@@ -324,6 +333,7 @@ if ($audit.verdict -cin @('PASS', 'PASS WITH MINOR FIXES', 'FAIL')) {
         Write-Refusal $why
     }
     $auditSays = if (-not $signOff.SignOffNeeded) { "the release audit $reportName says PASS and lists no BLOCKER or MAJOR" } else { "the release audit $reportName says $($audit.verdict), signed off by the Product Owner in $(Split-Path -Leaf $signOff.Approval) finding by finding ($(if (@($signOff.Named).Count) { @($signOff.Named) -join ', ' } else { 'no BLOCKER or MAJOR in it' }))" }
+    if ($otherSigned.Count) { $auditSays += "; what other audits of the same commit found is signed off by the Product Owner beside $($otherSigned -join ', ')" }
     if ($chain) {
         $rootName = Split-Path -Leaf ([string]$chain.Root.report)
         $whole = (Get-AuditMode $chain.Root) -cne 'since'
@@ -389,8 +399,8 @@ if ($Stage -eq 'Release' -and $config.installer -eq $true) {
 }
 if ($AttestationFile) {
     # PASS only for a clean PASS; a PASS whose BLOCKER or MAJOR findings the Product Owner signed off is SIGNED-OFF, like the rest,
-    # and so is one that leans on a sign-off for an earlier finding it does not show fixed
-    $verdictWord = if (-not $signOff.SignOffNeeded -and -not ($chain -and @($chain.Carried).Count)) { 'PASS' } else { 'SIGNED-OFF' }
+    # and so is one that leans on a sign-off for an earlier finding it does not show fixed, or beside another audit of the same commit
+    $verdictWord = if (-not $signOff.SignOffNeeded -and -not $otherSigned.Count -and -not ($chain -and @($chain.Carried).Count)) { 'PASS' } else { 'SIGNED-OFF' }
     [IO.File]::WriteAllText($AttestationFile, ([ordered]@{ commit = $target; audited = ([string]$audit.commit).ToLowerInvariant(); verdict = $verdictWord } | ConvertTo-Json -Compress))
 }
 Write-Host "Release gate: PASS for $short ($Stage): $auditSays."

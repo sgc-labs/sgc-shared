@@ -46,6 +46,7 @@ function Save-GateRecord([string]$work, [string]$name, [hashtable]$r) {
     if (-not $r.ContainsKey('report')) { $r.report = Join-Path $dir "$name.md" }
     [IO.File]::WriteAllText((Join-Path $dir "$name.json"), ($r | ConvertTo-Json -Depth 5))
 }
+function Remove-GateRecord([string]$work, [string[]]$names) { foreach ($n in $names) { Remove-Item -LiteralPath (Join-Path $work "docs\audit\reports\$n.json") } }
 # a release audit report as Invoke-AgyAudit.ps1 writes it (header, ---, agy's body), clean PASS unless a body is given; returns its SHA-256
 function Save-GateReport([string]$work, [string]$name, [string]$commit, [string]$body = "PASS`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings`n`n## MINOR`n`nNo findings`n") {
     $path = Join-Path $work "docs\audit\reports\$name.md"
@@ -1812,13 +1813,16 @@ namespace T {
     [IO.File]::AppendAllText($failReport, "`nedited`n")
     $r = Invoke-ReleaseGate @('-Stage', 'Bump')
     Assert ($r.Code -eq 1 -and $r.Out -match 'changed since its record') "a report edited after its record was written refuses: $($r.Out)"
+    Remove-GateRecord $g 'a-fail'   # each case alone: an earlier audit of the same commit stands against a newer one (below)
     Save-GateRecord $g 'b-minor' @{ kind = 'audit'; mode = 'baseline'; commit = $g1; release = $true; clean = $true; verdict = 'PASS WITH MINOR FIXES' }
     $r = Invoke-ReleaseGate @('-Stage', 'Bump')
     Assert ($r.Code -eq 1 -and $r.Out -match 'PASS WITH MINOR FIXES') 'the newest audit decides: PASS WITH MINOR FIXES without a sign-off refuses'
+    Remove-GateRecord $g 'b-minor'
     Save-GateRecord $g 'c-dirty' @{ kind = 'audit'; mode = 'baseline'; commit = $g1; release = $true; clean = $false; verdict = 'PASS' }
     Save-GateRecord $g 'c-plain' @{ kind = 'audit'; mode = 'baseline'; commit = $g1; release = $false; clean = $true; verdict = 'PASS' }
     $r = Invoke-ReleaseGate @('-Stage', 'Bump')
     Assert ($r.Code -eq 1) 'an audit of a dirty tree, or one that was not a release audit, does not count'
+    Remove-GateRecord $g 'c-dirty', 'c-plain'
     # a PASS is read too: one that lists a BLOCKER or MAJOR needs the same sign-off, naming it
     $majorHash = Save-GateReport $g 'd-major' $g1 "PASS`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`n### 1. The dialog clips`n- **Category:** Visual Craft`n`n## MINOR`n`nNo findings`n"
     Save-GateRecord $g 'd-major' @{ kind = 'audit'; mode = 'baseline'; repo = 'gate'; commit = $g1; release = $true; clean = $true; verdict = 'PASS'; reportSha256 = $majorHash }
@@ -1831,12 +1835,18 @@ namespace T {
     Save-GateRecord $g 'd-nohash' @{ kind = 'audit'; mode = 'baseline'; repo = 'gate'; commit = $g1; release = $true; clean = $true; verdict = 'PASS' }
     $r = Invoke-ReleaseGate @('-Stage', 'Bump')
     Assert ($r.Code -eq 1 -and $r.Out -match 'cannot be taken as a pass' -and $r.Out -match 'no reportSha256') "a clean PASS whose record has no reportSha256 refuses: $($r.Out)"
+    Remove-GateRecord $g 'd-nohash', 'd-major'
     $openHash = Save-GateReport $g 'd-open' $g1 "PASS`n`n## BLOCKER`n`nNo findings`n`n``````text`n## MAJOR`n### 1. Hidden`n"
     Save-GateRecord $g 'd-open' @{ kind = 'audit'; mode = 'baseline'; repo = 'gate'; commit = $g1; release = $true; clean = $true; verdict = 'PASS'; reportSha256 = $openHash }
     $r = Invoke-ReleaseGate @('-Stage', 'Bump')
     Assert ($r.Code -eq 1 -and $r.Out -match 'cannot be read with certainty' -and $r.Out -match 'ends inside a code block') "a PASS whose report cannot be read with certainty refuses: $($r.Out)"
     $passHash = Save-GateReport $g 'd-pass' $g1
     Save-GateRecord $g 'd-pass' @{ kind = 'audit'; mode = 'baseline'; repo = 'gate'; commit = $g1; release = $true; clean = $true; verdict = 'PASS'; reportSha256 = $passHash }
+    $r = Invoke-ReleaseGate @('-Stage', 'Bump')
+    Assert ($r.Code -eq 1 -and $r.Out -match 'does not stand alone' -and $r.Out -match 'd-open\.md, cannot be read with certainty' -and $r.Out -match 'at a later commit') "a clean PASS does not stand while another audit of the same commit cannot be read: $($r.Out)"
+    $r = Invoke-ReleaseGate @('-Stage', 'Build')
+    Assert ($r.Code -eq 0) "and the notes of a release already out can still be edited: $($r.Out)"
+    Remove-GateRecord $g 'd-open'
     $r = Invoke-ReleaseGate @('-Stage', 'Bump', '-AttestationFile', $att)
     Assert ($r.Code -eq 0 -and $r.Out -match 'd-pass\.md says PASS and lists no BLOCKER or MAJOR' -and (Get-Content -LiteralPath $att -Raw) -match '"verdict":"PASS"') "a newer clean PASS passes the bump stage with no sign-off, and is attested as PASS: $($r.Out)"
     [IO.File]::AppendAllText((Join-Path $g 'docs\audit\reports\d-pass.md'), "`n## MAJOR`n`n### 1. Added later`n")

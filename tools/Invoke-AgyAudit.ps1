@@ -335,6 +335,11 @@ if ($Release) {
     if ($since -ge 3 -and -not $OwnerApprovedExtraCycle) {
         throw "$since release audits have run since the last release: the first and two fix-and-audit-again cycles. Stop and bring the open BLOCKER and MAJOR findings to the Product Owner; only with their word, run again with -OwnerApprovedExtraCycle."
     }
+    if (-not $Verify -and -not $SinceRelease) {
+        # another audit of this commit whose findings cannot be told: the gate would take no second one, so nothing is spent on it
+        $stuck = (Test-OtherRuns ([pscustomobject]@{ kind = 'audit'; mode = 'baseline'; release = $true; commit = $repoHead; time = [DateTime]::UtcNow; reportSha256 = 'none yet' }) @(Get-AuditRecords $repoPath) -Unreadable).Why
+        if ($stuck) { throw "The release gate would not take this audit: $stuck. Nothing was sent." }
+    }
     $shotScript = Join-Path $repoPath 'tools/Update-AuditScreens.ps1'
     if (Test-Path -LiteralPath $shotScript) {
         Write-Host 'Refreshing the screenshots (tools/Update-AuditScreens.ps1)...'
@@ -814,6 +819,9 @@ try {
         $chain = Test-AuditChain (Get-Content -LiteralPath $recordPath -Raw | ConvertFrom-Json) @(Get-AuditRecords $repoPath) $repoPath
         if ($chain.Passed) { Write-Host "This audit stands on the audit of ${baseShort}: the release gate takes the line back to one of the whole repository." }
         else { Write-Host "The release gate does not take this audit as it is: $($chain.Problems -join '; ')." }
+    } elseif ($Release) {
+        $others = (Test-OtherRuns (Get-Content -LiteralPath $recordPath -Raw | ConvertFrom-Json) @(Get-AuditRecords $repoPath)).Why
+        if ($others) { Write-Host "The release gate does not take this audit alone: $others." }
     }
     if ($verdict -match '\bFAIL\b') { exit 1 }
     exit 0

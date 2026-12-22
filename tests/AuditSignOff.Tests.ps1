@@ -454,8 +454,6 @@ Describe 'Read-AuditReport and Earlier findings' {
         $r.Earlier[0].Status | Should Be $Is
     }
     It 'refuses <Why>' -TestCases @(
-        @{ Why = 'a PASS with an earlier finding not fixed'; Body = "PASS`n`n## Earlier findings`n`nMAJOR 3: NOT FIXED`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings`n"; Says = 'not fixed' }
-        @{ Why = 'a PASS WITH MINOR FIXES with an earlier finding not fixed'; Body = "PASS WITH MINOR FIXES`n`n## Earlier findings`n`nMAJOR 3: NOT FIXED`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings`n"; Says = 'not fixed' }
         @{ Why = 'a line in another form'; Body = "PASS`n`n## Earlier findings`n`nMAJOR 3 is fixed`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings`n"; Says = 'not in the form' }
         @{ Why = 'a status that is neither'; Body = "PASS`n`n## Earlier findings`n`nMAJOR 3: PARTLY FIXED`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings`n"; Says = 'not in the form' }
         @{ Why = 'a status with more words run on'; Body = "PASS`n`n## Earlier findings`n`nMAJOR 3: FIXEDISH`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings`n"; Says = 'not in the form' }
@@ -906,6 +904,44 @@ Describe 'Test-AuditChain' {
         $t.Passed | Should Be $true
         @($t.Carried) -join ', ' | Should Be 'MAJOR 3'
     }
+    It 'clears a finding a <Verdict> leaves open (<Line>) by a sign-off that names it, or by a later verify that finds it fixed' -TestCases @(
+        @{ Verdict = 'PASS'; Line = 'FIXED (was not fixed in the audit before; Setup.cs:40 now says restart)' }
+        @{ Verdict = 'PASS'; Line = 'NOT FIXED (still unstyled)' }
+        @{ Verdict = 'PASS WITH MINOR FIXES'; Line = 'NOT FIXED' }
+        @{ Verdict = 'FAIL'; Line = 'NOT FIXED' }
+    ) {
+        param($Verdict, $Line)
+        $base = New-BaseAudit $A; $base.time = '2026-01-01T00:00:00Z'
+        $v = New-VerifyRecord $base $B ($AllFixed.Replace('MAJOR 3: FIXED (styled)', "MAJOR 3: $Line") -replace '^PASS', $Verdict) @{ time = '2026-01-02T00:00:00Z' }
+        # neither: refused
+        $t = Test-AuditChain $v @($v, $base) $ScopeRepo
+        $t.Passed | Should Be $false
+        @($t.Problems) -join ' | ' | Should Match 'finds MAJOR 3 .* not fixed, and no sign-off beside it names that'
+        (Test-AuditSignOff $v).Passed | Should Be $false
+        # a sign-off that names another one: refused
+        Set-SignOff $v.report "Signed off: MAJOR 3`nReport SHA-256: $(Get-Hash $v.report)`n"
+        (Test-AuditSignOff $v).Passed | Should Be $false
+        (Test-AuditChain $v @($v, $base) $ScopeRepo).Passed | Should Be $false
+        # one that names it: passes, and leans on the sign-off
+        Set-SignOff $v.report "Signed off: earlier MAJOR 3`nReport SHA-256: $(Get-Hash $v.report)`n"
+        $s = Test-AuditSignOff $v
+        $t = Test-AuditChain $v @($v, $base) $ScopeRepo
+        if ($Verdict -eq 'PASS WITH MINOR FIXES') { @($s.Problems) -join ' | ' | Should BeNullOrEmpty }
+        $s.Passed | Should Be $true
+        $s.SignOffNeeded | Should Be $true
+        $t.Passed | Should Be $true
+        @($t.Carried) -join ',' | Should Be 'MAJOR 3'
+        # no sign-off, and a later verify: asked about that one alone, it passes only when it finds it fixed
+        Remove-Item -LiteralPath ($v.report -replace '\.md$', '.approved.md')
+        Set-ScopeFile 'src/Other.cs' "more`n"; $C = Save-Scope
+        foreach ($case in @(@{ Say = 'FIXED (Setup.cs:40)'; Is = $true }, @{ Say = 'FIXED (not fixed in Setup.cs)'; Is = $false })) {
+            $w = New-VerifyRecord $v $C "PASS`n`n## Earlier findings`n`n- MAJOR 3: $($case.Say)`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`nNo findings`n" @{ time = '2026-01-03T00:00:00Z' }
+            $t = Test-AuditChain $w @($w, $v, $base) $ScopeRepo
+            @($t.Asked | ForEach-Object { $_.Id }) -join ',' | Should Be 'MAJOR 3'
+            $t.Passed | Should Be $case.Is
+            (Test-AuditSignOff $w).Passed | Should Be $case.Is
+        }
+    }
     It 'carries nothing when the verify finds the signed-off finding fixed too' {
         $base = New-BaseAudit $A -SignOff "Signed off: MAJOR 3"
         $v = New-VerifyRecord $base $B $AllFixed
@@ -1127,6 +1163,84 @@ Describe 'Test-AuditChain: a follow-up of a follow-up' {
         $t = Test-AuditChain $two @($two, $one, $base) $ScopeRepo
         $t.Passed | Should Be $false
         @($t.Problems) -join ' | ' | Should Match 'since the audit this release began with \(160 files, 160 lines\) is past the limit'
+    }
+    It 'lets a whole audit take back nothing another audit of its commit found' {
+        # a verify that failed at C, then the whole repository audited there and passed
+        $new = "FAIL`n`n## Earlier findings`n`n- MAJOR 3: FIXED`n- MAJOR 4: FIXED`n`n## BLOCKER`n`n### 1. A new one`n- **Category:** Security`n`n## MAJOR`n`nNo findings`n"
+        $v = New-VerifyRecord $V1 $C $new @{ time = '2026-01-04T00:00:00Z' }
+        $whole = New-PassAudit $C @{ time = '2026-01-05T00:00:00Z' }
+        (Test-OtherRuns $whole @($whole, $v, $V1, $F)).Why | Should Match 'another audit of the same commit, .* did not pass'
+        @(Get-OpenFindings $whole @($whole, $v, $V1, $F) | ForEach-Object { $_.Title }) -join ',' | Should Be 'A new one'
+        # a copy of its record is the same audit
+        $copy = $v | ConvertTo-Json -Depth 5 | ConvertFrom-Json
+        @(Get-OpenFindings $whole @($whole, $copy, $v, $V1, $F)).Count | Should Be 1
+    }
+    It 'refuses a line from a whole audit that finds one not fixed which no audit before it lists' {
+        $base = New-Record (New-Report "PASS`n`n## Earlier findings`n`n- MAJOR 3: NOT FIXED`n`n$NoSerious" $A) 'PASS' @{ commit = $A; mode = 'baseline'; time = '2026-01-01T00:00:00Z' }
+        $v = New-VerifyRecord $base $B "PASS`n`n## Earlier findings`n`nNo findings`n`n$NoSerious" @{ time = '2026-01-02T00:00:00Z' }
+        foreach ($signed in $false, $true) {
+            if ($signed) { Set-SignOff $base.report "Signed off: earlier MAJOR 3`nReport SHA-256: $(Get-Hash $base.report)`n" }
+            $t = Test-AuditChain $v @($v, $base) $ScopeRepo
+            $t.Passed | Should Be $false
+            @($t.Problems) -join ' | ' | Should Match 'finds MAJOR 3 not fixed, and no audit before it lists that'
+        }
+    }
+    It 'refuses a line that leans on a report <Why>' -TestCases @(
+        @{ Why = 'that is gone'; Do = { param($p) Remove-Item -LiteralPath $p } }
+        @{ Why = 'changed since'; Do = { param($p) Set-Content -LiteralPath $p -Value "PASS`n`n$NoSerious" } }
+    ) {
+        param($Why, $Do)
+        # a verify at B finds one of A's not fixed, and the whole repository audited at B passes
+        $v = New-VerifyRecord $F $B "FAIL`n`n## Earlier findings`n`n- BLOCKER 1: FIXED`n- BLOCKER 2: FIXED`n- MAJOR 3: NOT FIXED`n`n$NoSerious" @{ time = '2026-01-02T00:00:00Z' }
+        $whole = New-PassAudit $B @{ time = '2026-01-03T00:00:00Z' }
+        $w = New-VerifyRecord $whole $C "PASS`n`n## Earlier findings`n`nNo findings`n`n$NoSerious" @{ time = '2026-01-04T00:00:00Z' }
+        @((Test-AuditChain $w @($w, $whole, $v, $F) $ScopeRepo).Problems) -join ' | ' | Should Match 'does not say whether MAJOR 3'
+        & $Do $F.report
+        $t = Test-AuditChain $w @($w, $whole, $v, $F) $ScopeRepo
+        $t.Passed | Should Be $false
+        @($t.Problems) -join ' | ' | Should Match 'cannot be told: the report of an audit before it, .* is not here as it was written'
+    }
+    It 'keeps the names of the findings asked about when an older commit is audited again later' {
+        $body = "FAIL`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`n### 1. {0}`n- **Category:** Security`n"
+        $one = New-Record (New-Report ($body -f 'The first') $A) 'FAIL' @{ commit = $A; mode = 'baseline'; time = '2026-01-01T00:00:00Z' }
+        $v = New-VerifyRecord $one $B "FAIL`n`n## Earlier findings`n`n- MAJOR 1: NOT FIXED`n`n$NoSerious" @{ time = '2026-01-02T00:00:00Z' }
+        $two = New-Record (New-Report ($body -f 'The second') $B) 'FAIL' @{ commit = $B; mode = 'baseline'; time = '2026-01-03T00:00:00Z' }
+        $whole = New-PassAudit $B @{ time = '2026-01-04T00:00:00Z' }
+        $all = @($whole, $two, $v, $one)
+        $names = @(Get-OpenFindings $whole $all | ForEach-Object { "$($_.Id): $($_.Title)" })
+        $names | Should Be @('MAJOR 1: The first', 'MAJOR 2: The second')
+        $late = New-Record (New-Report ($body -f 'A late one') $A) 'FAIL' @{ commit = $A; mode = 'baseline'; time = '2026-01-05T00:00:00Z' }
+        @(Get-OpenFindings $whole (@($late) + $all) | ForEach-Object { "$($_.Id): $($_.Title)" }) | Should Be $names
+        # one of the audited commit itself is asked about, after the others
+        $again = New-Record (New-Report ($body -f 'A third one') $B) 'FAIL' @{ commit = $B; mode = 'baseline'; time = '2026-01-06T00:00:00Z' }
+        @(Get-OpenFindings $whole (@($again, $late) + $all) | ForEach-Object { "$($_.Id): $($_.Title)" }) | Should Be @($names + 'MAJOR 3: A third one')
+    }
+    It 'takes a verify that answers for two audits of one commit, and still does once its release is out' {
+        $body = "FAIL`n`n## BLOCKER`n`nNo findings`n`n## MAJOR`n`n### 1. {0}`n- **Category:** Security`n"
+        $one = New-Record (New-Report ($body -f 'The first') $A) 'FAIL' @{ commit = $A; mode = 'baseline'; time = '2026-01-01T00:00:00Z' }
+        $two = New-Record (New-Report ($body -f 'The second') $A) 'FAIL' @{ commit = $A; mode = 'baseline'; time = '2026-01-02T00:00:00Z' }
+        $v = New-VerifyRecord $two $B "PASS`n`n## Earlier findings`n`n- MAJOR 1: FIXED`n- MAJOR 2: FIXED`n`n$NoSerious" @{ time = '2026-01-03T00:00:00Z' }
+        foreach ($released in $false, $true) {
+            $t = Test-AuditChain $v @($v, $two, $one) $ScopeRepo -Released:$released
+            @($t.Problems) -join ' | ' | Should BeNullOrEmpty
+            $t.Passed | Should Be $true
+        }
+    }
+    It 'asks a verify about an audit made later of the commit its line begins with' {
+        $base = New-PassAudit $A @{ time = '2026-01-01T00:00:00Z' }
+        $none = "PASS`n`n## Earlier findings`n`nNo findings`n`n$NoSerious"
+        $v = New-VerifyRecord $base $B $none @{ time = '2026-01-02T00:00:00Z' }
+        (Test-AuditChain $v @($v, $base) $ScopeRepo).Passed | Should Be $true
+        foreach ($clean in $true, $false) {
+            $late = New-BaseAudit $A; $late.time = '2026-01-03T00:00:00Z'; $late.clean = $clean
+            $t = Test-AuditChain $v @($late, $v, $base) $ScopeRepo
+            $t.Passed | Should Be $false
+            @($t.Problems) -join ' | ' | Should Match 'does not say whether BLOCKER 1'
+            # a release already out is judged as it was then
+            (Test-AuditChain $v @($late, $v, $base) $ScopeRepo -Released).Passed | Should Be $true
+            # and the next one is asked about it, under the same names
+            @(Get-OpenFindings $v @($late, $v, $base) | ForEach-Object { $_.Id }) -join ',' | Should Be 'BLOCKER 1,BLOCKER 2,MAJOR 3'
+        }
     }
     It 'counts a sign-off only beside the newest audit, for one it finds not fixed' {
         $body = "FAIL`n`n## Earlier findings`n`n- MAJOR 3: FIXED`n- MAJOR 4: NOT FIXED`n`n$NoSerious"
@@ -2633,11 +2747,17 @@ Describe 'Invoke-AgyAudit.ps1 -Verify' {
         $out | Should Match 'The newest release audit covering .* is a verify .*does not stand:'
         $out | Should Match $Says
     }
-    It 'passes the release gate on a newer full audit that says PASS, over an older verify of the same commit that fails' {
+    It 'takes a full audit that says PASS over a verify that fails only at a later commit' {
         $null = New-VerifyRepo $GateRules
         Add-RunFile 'src/Main.cs' "modal`n"
         $null = Invoke-Runner @('-Release', '-Verify') $VerifyPass.Replace('BLOCKER 2: FIXED (Setup.cs)', 'BLOCKER 2: NOT FIXED (Setup.cs)')
-        $pass = Invoke-Runner @('-Release')
+        $whole = Invoke-Runner @('-Release')
+        $out = & pwsh -NoProfile -File (Join-Path $root 'tools/Test-ReleaseGate.ps1') -Repo $RunRepo -Stage Bump 2>&1 | Out-String
+        $LASTEXITCODE | Should Be 1
+        ($out -replace '[|\s]+', ' ') | Should Match 'does not stand alone: another audit of the same commit, .* did not pass'
+        $whole.Out | Should Match 'The release gate does not take this audit alone: another audit of the same commit, .* did not pass'
+        Add-RunFile 'src/Main.cs' "modal now`n"
+        $pass = Invoke-Runner @('-Release', '-OwnerApprovedExtraCycle')
         $out = & pwsh -NoProfile -File (Join-Path $root 'tools/Test-ReleaseGate.ps1') -Repo $RunRepo -Stage Bump 2>&1 | Out-String
         $LASTEXITCODE | Should Be 0
         $out | Should Match "Release gate: PASS .*the release audit $([regex]::Escape((Split-Path -Leaf $pass.Record.report))) says PASS and lists no BLOCKER or MAJOR\."
@@ -2834,6 +2954,47 @@ Describe 'Invoke-AgyAudit.ps1 -SinceRelease' {
         $g = & $RunGate
         $g.Code | Should Be 2
         $g.Out | Should Match 'REFUSED\. The record .* cannot be read'
+    }
+    It 'makes a second audit of the whole repository on one commit answer for the first' {
+        New-RunRepo
+        Add-RunFile 'docs/audit/release-gate.json' $GateRules; & git -C $RunRepo add -f 'docs/audit/release-gate.json'
+        $one = Invoke-Runner @('-Release') $FailBody
+        $two = Invoke-Runner @('-Release')
+        $two.Record.commit | Should Be $one.Record.commit
+        $two.Record.verdict | Should Be 'PASS'
+        $g = & $RunGate
+        $g.Code | Should Be 1
+        $g.Out | Should Match "another audit of the same commit, $([regex]::Escape((Split-Path -Leaf $one.Record.report))), did not pass"
+        # signed off beside the first report, it passes
+        $sign = $one.Record.report -replace '\.md$', '.approved.md'
+        Set-SignOff $one.Record.report "Signed off: BLOCKER 1`nSigned off: BLOCKER 2`nSigned off: MAJOR 3`nReport SHA-256: $($one.Record.reportSha256)`n"
+        $att = Join-Path $TestDir 'other-run.json'
+        $o = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'tools/Test-ReleaseGate.ps1') -Repo $RunRepo -Stage Bump -AttestationFile $att | Out-String
+        $LASTEXITCODE | Should Be 0
+        ($o -replace '\s+', ' ') | Should Match 'what other audits of the same commit found is signed off'
+        (Get-Content -LiteralPath $att -Raw | ConvertFrom-Json).verdict | Should Be 'SIGNED-OFF'
+        # without it, a verify is asked about what the first run found, and passes once each is fixed
+        Remove-Item -LiteralPath $sign
+        Add-RunFile 'src/Main.cs' "modal`n"
+        $v = Invoke-Runner @('-Release', '-Verify') $VerifyPass
+        $v.Record.baseReportSha256 | Should Be $two.Record.reportSha256
+        $v.Earlier | Should Match '(?m)^## BLOCKER 1\n'
+        (& $RunGate).Code | Should Be 0
+    }
+    It 'sends no second audit of a commit when the first cannot be read' {
+        New-RunRepo
+        Add-RunFile 'docs/audit/release-gate.json' $GateRules; & git -C $RunRepo add -f 'docs/audit/release-gate.json'
+        $one = Invoke-Runner @('-Release') $FailBody
+        [IO.File]::AppendAllText($one.Record.report, "`nedited`n")
+        $two = Invoke-Runner @('-Release')
+        $two.Code | Should Not Be 0
+        $two.Out | Should Match 'is not here as it was written, so what it found cannot be told'
+        $two.Out | Should Match 'Nothing was sent'
+        $two.Sent | Should BeNullOrEmpty
+        # a later commit is audited
+        Add-RunFile 'src/Main.cs' "modal`n"
+        (Invoke-Runner @('-Release')).Record.verdict | Should Be 'PASS'
+        (& $RunGate).Code | Should Be 0
     }
     It 'counts the cycles from release tags only' {
         New-RunRepo

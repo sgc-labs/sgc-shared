@@ -298,11 +298,11 @@ function Read-AuditReport([string]$Path) {
         $s = $sections['MINOR']
         if ($s.Claimed -ge 0 -and $s.Claimed -ne $s.Found) { $problems.Add("its MINOR heading counts $($s.Claimed) findings, and $($s.Found) are listed") }
     }
+    # a PASS that finds one not fixed reads like one that lists a MAJOR: it needs the sign-off, or a later audit that finds it fixed
     $notFixed = @($earlierList | Where-Object { $_.Status -ne 'FIXED' })
     if ($result.Verdict -eq 'FAIL' -and -not @($findings | Where-Object { $_.Severity -ne 'MINOR' }).Count -and -not $notFixed.Count) {
         $problems.Add('it says FAIL and lists no BLOCKER or MAJOR, so what failed cannot be told')
     }
-    if ($notFixed.Count -and $result.Verdict -ne 'FAIL') { $problems.Add("it says $($result.Verdict) and finds $($notFixed[0].Id) of the earlier audit not fixed") }
     if ($earlierSeen -and $earlierSeen.Empty -and $earlierList.Count) { $problems.Add('its Earlier findings section names findings and also says it has none') }
     # each finding's whole text: from its heading to the next heading of its level or above, outside code blocks
     foreach ($f in $findings) {
@@ -1233,28 +1233,93 @@ function Find-FollowedAudit($Record, $Records) {
     return $null
 }
 
+# The other release audits in $Records of the commit of $Record, itself one of the whole repository, whatever they read: a second run does
+# not take back what another found. The oldest first, so a later one never renames a finding of one before it; two records of one report
+# are one audit. $Until: only those made by then.
+function Get-OtherRuns($Record, $Records, $Until) {
+    if ((Get-AuditMode $Record) -cne 'baseline') { return }
+    $seen = @{ ([string](Get-RecordField $Record 'reportSha256')) = $true }
+    $list = @(Get-NewestFirst $Records); [array]::Reverse($list)
+    foreach ($r in $list) {
+        if (-not (Test-IsReleaseAudit $r) -or [string]$r.commit -ne [string]$Record.commit -or [object]::ReferenceEquals($r, $Record)) { continue }
+        $hash = [string](Get-RecordField $r 'reportSha256')
+        if ($hash) { if ($seen[$hash]) { continue }; $seen[$hash] = $true }
+        if ($null -ne $Until -and (Get-RecordTime $r) -gt $Until) { continue }
+        $r
+    }
+}
+
+# The report of the audit $Record, read. Throws when it is not here as it was written or cannot be read with certainty.
+function Read-RecordedReport($Record) {
+    $path = [string](Get-RecordField $Record 'report')
+    $name = "the report of an audit before it, $(if ($path) { Split-Path -Leaf $path } else { 'which its record does not name' }),"
+    if (-not $path -or -not (Test-Path -LiteralPath $path -PathType Leaf) -or (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne [string](Get-RecordField $Record 'reportSha256')) { throw "$name is not here as it was written" }
+    $read = Read-AuditReport $path
+    if ($read.Problems.Count) { throw "$name cannot be read with certainty: $($read.Problems[0])" }
+    return $read
+}
+
+<#
+Whether the audit $Record, one of the whole repository, stands beside the other release audits of its commit: each must have passed as it
+is, or be signed off (Test-AuditSignOff). Returns Why ('' when it stands) and SignedOff (the reports it leans on a sign-off of).
+-Unreadable: refuse only for one that nothing on this commit can answer for, because what it found cannot be told; the runner asks that
+before it sends anything.
+#>
+function Test-OtherRuns($Record, $Records, [switch]$Unreadable) {
+    $out = [pscustomobject]@{ Why = ''; SignedOff = @() }
+    foreach ($r in @(Get-OtherRuns $Record $Records)) {
+        $was = Test-AuditSignOff $r
+        $name = Split-Path -Leaf ([string](Get-RecordField $r 'report'))
+        if ($was.Passed) { if ($was.SignOffNeeded) { $out.SignedOff += $name }; continue }
+        try { $null = Read-RecordedReport $r }
+        catch { $out.Why = "$($_.Exception.Message), so what it found cannot be told and no other audit of this commit stands: audit the whole repository at a later commit"; return $out }
+        if (-not $Unreadable) { $out.Why = "another audit of the same commit, $name, did not pass: $(@($was.Problems) -join '; ')"; return $out }
+    }
+    return $out
+}
+
 <#
 The BLOCKER and MAJOR findings still open after the audit $Record: its own, then every one it was asked about and does not find FIXED,
-signed off or not. Each has Id (its name for the next audit), Severity, Title, Text and From (the report that found it). A finding
-keeps its name unless a newer one already has it; then it takes the next free number. Read from the reports alone, so the runner that
-asks about them and the gate that checks the answers name them alike.
+and for one of the whole repository those still open after every other release audit of the same commit, signed off or not. Each has Id
+(its name for the next audit), Severity, Title, Text and From (the report that found it). A finding keeps its name unless a newer one
+already has it; then it takes the next free number. Read from the reports alone, so the runner that asks about them and the gate that
+checks the answers name them alike. Throws when a report on the way is not as it was written, or finds one not fixed that no audit
+before it lists.
+-Alone: without the other audits of a commit, for a release already out. $Until: only with those made by then.
 #>
-function Get-OpenFindings($Record, $Records) {
-    $report = Read-AuditReport ([string]$Record.report)
+function Get-OpenFindings($Record, $Records, [switch]$Alone, $Until) {
+    $report = Read-RecordedReport $Record
     $from = Split-Path -Leaf ([string]$Record.report)
     $open = @($report.Findings | Where-Object { $_.Severity -ne 'MINOR' } | ForEach-Object { [pscustomobject]@{ Id = $_.Id; Severity = $_.Severity; Title = $_.Title; Text = $_.Text; From = $from } })
+    $before = @()
     if ((Get-AuditMode $Record) -cin @('verify', 'since')) {
         $base = Find-FollowedAudit $Record $Records
         if (-not $base) { throw "the audit that $from follows is not on this PC" }
         $fixed = @($report.Earlier | Where-Object { $_.Status -eq 'FIXED' } | ForEach-Object { $_.Id })
-        foreach ($f in @(Get-OpenFindings $base $Records)) {
-            if ($fixed -contains $f.Id) { continue }
-            if (@($open | Where-Object { $_.Id -eq $f.Id }).Count) {
-                $top = (@($open | Where-Object { $_.Severity -eq $f.Severity } | ForEach-Object { [int]($_.Id -split ' ')[1] }) | Measure-Object -Maximum).Maximum
-                $f.Id = "$($f.Severity) $($top + 1)"
+        $before = @(Get-OpenFindings $base $Records -Alone:$Alone -Until $Until | Where-Object { $fixed -notcontains $_.Id })
+    } elseif (-not $Alone) {
+        foreach ($r in @(Get-OtherRuns $Record $Records $Until)) {
+            $was = Read-RecordedReport $r
+            $name = Split-Path -Leaf ([string]$r.report)
+            if ((Get-AuditMode $r) -cne 'baseline') {
+                if ([string](Get-RecordField $r 'base') -eq [string]$r.commit) { throw "another audit of the same commit, $name, says it follows one of that commit" }
+                # as it stood then: an audit made later, of a commit before this one, would take a name already given
+                $before += @(Get-OpenFindings $r $Records -Until (Get-RecordTime $r)); continue
             }
-            $open += $f
+            $before += @($was.Findings | Where-Object { $_.Severity -ne 'MINOR' } | ForEach-Object { [pscustomobject]@{ Id = $_.Id; Severity = $_.Severity; Title = $_.Title; Text = $_.Text; From = $name } })
         }
+    }
+    if (-not $Alone) {
+        foreach ($e in @($report.Earlier | Where-Object { $_.Status -ne 'FIXED' })) {
+            if (-not @($before | Where-Object { $_.Id -eq $e.Id }).Count) { throw "$from finds $($e.Id) not fixed, and no audit before it lists that" }
+        }
+    }
+    foreach ($f in $before) {
+        if (@($open | Where-Object { $_.Id -eq $f.Id }).Count) {
+            $top = (@($open | Where-Object { $_.Severity -eq $f.Severity } | ForEach-Object { [int]($_.Id -split ' ')[1] }) | Measure-Object -Maximum).Maximum
+            $f.Id = "$($f.Severity) $($top + 1)"
+        }
+        $open += $f
     }
     return $open
 }
@@ -1314,8 +1379,8 @@ And for the audit itself:
   - its Earlier findings section names every BLOCKER and MAJOR still open after the audit it follows (Get-OpenFindings), signed off
     before or not, and nothing else; one found NOT FIXED is named in the sign-off beside this audit ("Signed off: earlier MAJOR 3");
   - no other release audit made since the one this release began with is passed over: each that is not in the line can be read, lists no
-    BLOCKER or MAJOR and finds none NOT FIXED. One of the same commit counts too: an audit is not run again until it passes. So does one
-    of a commit outside this line of history (amended or rebased since, on another branch, or unknown to git) that was made after the
+    BLOCKER or MAJOR and finds none NOT FIXED. One of the same commit counts too: an audit is not run again until it passes. What another
+    one of the commit this line begins with found is asked about like the rest (Get-OpenFindings). So does one of a commit outside this line of history (amended or rebased since, on another branch, or unknown to git) that was made after the
     audit this line starts from, or follows its commit.
 -Draft checks what can be told before the audit has run (the runner asks before it spends one). -Released is for a release that is
 already out, judged as it was then: a finding signed off beside the audit it follows need not be named again, and an audit outside
@@ -1376,6 +1441,8 @@ function Test-AuditChain($Record, $Records, [string]$Repo, [switch]$Draft, [swit
     if ($mode -ceq 'since') {
         $out.Root = $Record; $out.Since++
         $was = Test-AuditSignOff $base
+        $runs = if ($Released) { '' } else { (Test-OtherRuns $base $Records).Why }
+        if ($runs) { $problems.Add("the audit of the last release, $(Split-Path -Leaf $baseReport), does not stand: $runs") }
         if (-not $was.Passed) { $problems.Add("the audit of the last release, $(Split-Path -Leaf $baseReport), did not pass: $(@($was.Problems) -join '; ')") }
         $pinWhy = Test-SharedPin $base $Repo
         if ($pinWhy) { $problems.Add($pinWhy) }
@@ -1441,7 +1508,7 @@ function Test-AuditChain($Record, $Records, [string]$Repo, [switch]$Draft, [swit
     }
 
     # the findings still open after the audit it follows, and what it says of each
-    try { $out.Asked = @(Get-OpenFindings $base $Records) } catch { $problems.Add("the findings still open after the audit it follows cannot be told: $($_.Exception.Message)"); return $out }
+    try { $out.Asked = @(Get-OpenFindings $base $Records -Alone:$Released -Until $(if ($Behind) { Get-RecordTime $Record })) } catch { $problems.Add("the findings still open after the audit it follows cannot be told: $($_.Exception.Message)"); return $out }
     if ($Draft) { $out.Passed = ($problems.Count -eq 0); return $out }
     $path = [string](Get-RecordField $Record 'report')
     if (-not $path -or -not (Test-Path -LiteralPath $path -PathType Leaf)) { $problems.Add("its report $path does not exist"); return $out }
@@ -1451,7 +1518,8 @@ function Test-AuditChain($Record, $Records, [string]$Repo, [switch]$Draft, [swit
     $said = @{}
     foreach ($e in $own.Earlier) {
         $said[$e.Id] = $e.Status
-        if (-not @($out.Asked | Where-Object { $_.Id -eq $e.Id }).Count) { $problems.Add("its Earlier findings name $($e.Id), which is not a BLOCKER or MAJOR still open after the audit it follows") }
+        # of a release already out only its own line was read, and it may answer for another audit of a commit too
+        if (-not $Released -and -not @($out.Asked | Where-Object { $_.Id -eq $e.Id }).Count) { $problems.Add("its Earlier findings name $($e.Id), which is not a BLOCKER or MAJOR still open after the audit it follows") }
     }
     if (-not $Middle) {
         $signed = @(); $before = @()
@@ -1516,4 +1584,4 @@ function Read-AgyEnvelope([string[]]$Lines) {
     return $out
 }
 
-Export-ModuleMember -Function Get-PictureState, Get-WordingParts, Get-StandInPicture, Get-HunkSides, Select-AuditPictures, Get-AuditVerdict, Read-AuditReport, Read-SignOffFile, Test-AuditSignOff, Resolve-RealPath, Get-SharedPin, Test-SharedPin, Get-SensitivePaths, Get-VerifyScope, Get-VerifyChangeParts, Split-PatchFiles, Split-TextBytes, Get-AuditRecords, Get-ReportFolders, Get-RecordField, Test-IsReleaseAudit, Get-AuditMode, Get-ReleaseTagCommits, Get-LastRelease, Get-ReleaseAudits, Find-VerifyBase, Find-SinceBase, Get-OpenFindings, Get-SinceReading, Test-AuditChain, Test-PathMatch, Read-AgyEnvelope
+Export-ModuleMember -Function Get-PictureState, Get-WordingParts, Get-StandInPicture, Get-HunkSides, Select-AuditPictures, Get-AuditVerdict, Read-AuditReport, Read-SignOffFile, Test-AuditSignOff, Resolve-RealPath, Get-SharedPin, Test-SharedPin, Get-SensitivePaths, Get-VerifyScope, Get-VerifyChangeParts, Split-PatchFiles, Split-TextBytes, Get-AuditRecords, Get-ReportFolders, Test-OtherRuns, Get-RecordField, Test-IsReleaseAudit, Get-AuditMode, Get-ReleaseTagCommits, Get-LastRelease, Get-ReleaseAudits, Find-VerifyBase, Find-SinceBase, Get-OpenFindings, Get-SinceReading, Test-AuditChain, Test-PathMatch, Read-AgyEnvelope
