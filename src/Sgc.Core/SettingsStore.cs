@@ -180,7 +180,8 @@ public sealed class SettingsStore
             SyncFileOnlyKeys();
             if (Unreadable.Length > 0) { return false; }
             string tmp = WriteBeside();
-            if (File.Exists(Path) && (_loadProblem is null || IsEmpty())) { File.Replace(tmp, Path, null); }
+            if (File.Exists(Path) && _loadProblem is null) { File.Replace(tmp, Path, null); }
+            else if (File.Exists(Path) && IsEmpty()) { TakeThePlace(tmp); }
             else { File.Move(tmp, Path); }   // fails when a file has come back since the look above
             NowInFile();
             return true;
@@ -217,7 +218,7 @@ public sealed class SettingsStore
             foreach (KeyValuePair<string, object?> c in changed) { this[c.Key] = c.Value; }
             try
             {
-                if (changed.Length > 0) { TakeThePlace(WriteBeside(), null); }
+                if (changed.Length > 0) { TakeThePlace(WriteBeside()); }
             }
             catch (Exception ex)
             {
@@ -237,7 +238,8 @@ public sealed class SettingsStore
             string tmp = WriteBeside();   // first, so that a full disk leaves the old file where it is
             FileInfo old = new(Path);   // what it says is read once: a file that comes back after this look is not overwritten
             if (old is { Exists: true, Length: > 0 }) { kept = (_known ? " The" : " Your") + " old file is kept as " + PutAside(tmp) + "."; }
-            else { File.Move(tmp, Path, overwrite: old.Exists); }
+            else if (old.Exists) { TakeThePlace(tmp); }
+            else { File.Move(tmp, Path); }
         }
         catch (Exception ex)
         {
@@ -268,6 +270,7 @@ public sealed class SettingsStore
         string name = free ?? names.Where(n => File.Exists(System.IO.Path.Combine(dir, n))).MinBy(n => File.GetLastWriteTimeUtc(System.IO.Path.Combine(dir, n))) ?? names[0];
         string aside = System.IO.Path.Combine(dir, name);
         string oldest = aside + ".tmp";   // the oldest waits here until the new file is in
+        if (File.Exists(oldest)) { File.SetAttributes(oldest, FileAttributes.Normal); }   // left by a stop in the middle, and maybe read-only
         if (free is null) { File.Move(aside, oldest, overwrite: true); }
         try { TakeThePlace(tmp, aside); }
         catch (Exception) when (free is null && !File.Exists(aside))
@@ -288,18 +291,23 @@ public sealed class SettingsStore
         return free is null ? name + ", in place of the oldest of three" : name;
     }
 
-    /// <summary>Puts a new file in place of the settings file, which is kept as <paramref name="aside"/> when that is given. When it cannot, the old file stays as it was.</summary>
-    private void TakeThePlace(string tmp, string? aside)
+    /// <summary>Puts a new file in place of the settings file, which is kept as <paramref name="keptAs"/> when that is given. When it cannot, the old file stays as it was.</summary>
+    private void TakeThePlace(string tmp, string? keptAs = null)
     {
+        // always under a name: without one, Windows may lose the old file when it fails half-way. The name is new each time, so no file of the person's has it
+        string aside = keptAs ?? Path + "." + Guid.NewGuid().ToString("N") + ".old";
         FileAttributes marks = File.GetAttributes(Path);
         File.SetAttributes(Path, marks & ~FileAttributes.ReadOnly);   // Windows does not replace a read-only file
         try { File.Replace(tmp, Path, aside); }   // in one step, so a stop in the middle does not leave the app without its file
         catch (Exception)
         {
-            if (aside is not null && !File.Exists(Path) && File.Exists(aside)) { File.Move(aside, Path); }
-            File.SetAttributes(Path, marks);
+            if (!File.Exists(Path) && File.Exists(aside)) { File.Move(aside, Path); }
+            if (File.Exists(Path)) { File.SetAttributes(Path, marks); }
             throw;
         }
+        if (keptAs is not null) { return; }
+        try { File.Delete(aside); }
+        catch (Exception ex) { _logError?.Invoke("saving settings", ex); }   // the settings are saved all the same
     }
 
     /// <summary>Writes the settings in use to a file beside the settings file, ready to take its place, and gives back its path.</summary>

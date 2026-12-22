@@ -90,6 +90,7 @@ public static partial class ElevatedHelperProject
     private static void AssertListsOfItemsOnly(XDocument project, string folder)
     {
         Assert.Equal(["Sdk=Microsoft.NET.Sdk"], project.Root!.Attributes().Select(a => a.Name + "=" + a.Value));
+        Assert.All(project.Descendants(), e => Assert.Equal("", e.Name.NamespaceName));   // MSBuild takes an element with its namespace, and the lines below would pass over it
         Assert.All(project.Root.Elements(), e => Assert.Equal("ItemGroup", e.Name.ToString()));   // no import, property or target: each could bring in what this does not read
         Assert.All(project.Descendants("ProjectReference"), r => { Assert.Single(r.Attributes()); Assert.Empty(r.Elements()); });   // nor a property handed to the project it names
         Assert.Empty(Directory.EnumerateFiles(folder, "Directory.*"));   // so could a Directory.Build file of its own

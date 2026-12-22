@@ -284,6 +284,60 @@ public sealed class SettingsStoreTests : IDisposable
     }
 
     [Fact]
+    public void ACopyThePersonMadeBesideTheFileIsLeftAlone()
+    {
+        string copy = _path + ".old";
+        File.WriteAllText(copy, "mine");
+        File.WriteAllText(_path, "{");
+        SettingsStore s = NewStore();
+        s.Load();
+        s["Unit"] = "KB/s";
+        File.WriteAllText(_path, "{\"Opacity\": 0.4}");
+        Assert.Equal("Your settings are back.", s.Fix());   // saves the change made in the app
+        File.WriteAllText(_path, "");
+        s = NewStore();
+        s.Load();
+        Assert.True(s.Save());
+        Assert.Equal("mine", File.ReadAllText(copy));
+        Assert.Equal([_path, copy], Directory.GetFiles(_dir).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void AnEmptyReadOnlyFileIsWritten()
+    {
+        File.WriteAllText(_path, "");
+        File.SetAttributes(_path, FileAttributes.ReadOnly);
+        SettingsStore s = NewStore();
+        s.Load();
+        Assert.True(s.Save());
+        Assert.Equal([_path], Directory.GetFiles(_dir));   // and nothing is left beside it
+
+        File.WriteAllText(_path, "{");
+        s = NewStore();
+        s.Load();
+        File.WriteAllText(_path, "");
+        File.SetAttributes(_path, FileAttributes.ReadOnly);
+        Assert.Equal("Standard settings saved.", s.Fix());
+        Assert.True(s.Save());
+    }
+
+    [Fact]
+    public void AnOldFileLeftHalfWayByAStopDoesNotBlockFix()
+    {
+        string[] old = ["settings-unreadable.json", "settings-unreadable-2.json", "settings-unreadable-3.json"];
+        foreach (string name in old) { File.WriteAllText(Path.Combine(_dir, name), "{"); }
+        File.SetLastWriteTimeUtc(Path.Combine(_dir, old[0]), new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        string left = Path.Combine(_dir, old[0] + ".tmp");
+        File.WriteAllText(left, "{");
+        File.SetAttributes(left, FileAttributes.ReadOnly);
+        File.WriteAllText(_path, "{");
+        SettingsStore s = NewStore();
+        s.Load();
+        Assert.Contains("is kept as settings-unreadable.json, in place of the oldest of three", s.Fix(), StringComparison.Ordinal);
+        Assert.False(File.Exists(left));
+    }
+
+    [Fact]
     public void AReadOnlyOldFileIsReplacedInItsTurnAndTheOldestIsTheOnePutAsideFirst()
     {
         foreach (string content in new[] { "{1", "{2", "{3", "{4" })
