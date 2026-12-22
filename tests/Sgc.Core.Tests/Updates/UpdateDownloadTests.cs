@@ -512,10 +512,6 @@ public sealed class UpdateDownloadTests : IDisposable
     // --- what vouches ---
 
     [Fact]
-    public async Task UntilThereIsAProofNothingIsVouchedFor() =>
-        Assert.Null(await NoReleaseProofs.Instance.ForAsync(V("0.9.4"), CancellationToken.None));
-
-    [Fact]
     public void AVouchedForFileHasASaneSizeAndAWholeHash()
     {
         byte[] hash = new byte[32];

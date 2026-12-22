@@ -63,7 +63,7 @@ public sealed class UpdateStandIn : IDisposable
     public static AppUpdate Nothing(ReleaseSource source) => new(source, null, new UpdateParts
     {
         Newest = _ => Task.FromResult<ReleaseVersion?>(null),
-        Proofs = NoReleaseProofs.Instance,
+        Proofs = new NoProofs(),
         Download = (_, _, _) => throw new InvalidOperationException("Nothing is there to download."),
         Start = _ => throw new InvalidOperationException("Nothing is there to start."),
         Installed = () => null,
@@ -171,6 +171,11 @@ public sealed class UpdateStandIn : IDisposable
         UpdateFile file = new UpdateFolder(_source, _folder, () => false).NewFile(setup);
         file.Reserve();
         return await file.ProveAsync(cancel).ConfigureAwait(false) ? (end, file) : throw new InvalidOperationException("The stand-in's file is not what it vouched for.");
+    }
+
+    private sealed class NoProofs : IReleaseProofs
+    {
+        public Task<ProvenSetup?> ForAsync(ReleaseVersion version, CancellationToken cancel) => Task.FromResult<ProvenSetup?>(null);
     }
 
     private sealed class Vouching(UpdateStandIn test) : IReleaseProofs

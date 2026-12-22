@@ -39,23 +39,11 @@ internal sealed class ProvenSetup
 }
 
 /// <summary>
-/// The one place that says a version's setup file is genuine. Nothing is offered, downloaded or started without its word, so what it cannot vouch for does not
-/// exist for the app. Internal on purpose: an app cannot bring its own.
+/// The one place that says which file is a version's setup. Nothing is downloaded or started without its word; for a version it cannot vouch for, the app only
+/// offers the download page. Internal on purpose: an app cannot bring its own.
 /// </summary>
 internal interface IReleaseProofs
 {
     /// <summary>What is known about a version's setup file, or null when it cannot be vouched for.</summary>
     Task<ProvenSetup?> ForAsync(ReleaseVersion version, CancellationToken cancel);
-}
-
-/// <summary>Vouches for nothing, so no update is ever offered. What an app gets until there is a proof to check.</summary>
-internal sealed class NoReleaseProofs : IReleaseProofs
-{
-    internal static readonly NoReleaseProofs Instance = new();
-
-    private NoReleaseProofs()
-    {
-    }
-
-    public Task<ProvenSetup?> ForAsync(ReleaseVersion version, CancellationToken cancel) => Task.FromResult<ProvenSetup?>(null);
 }

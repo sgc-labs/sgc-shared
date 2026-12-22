@@ -24,7 +24,7 @@ public enum UpdateStep
     /// <summary>A newer version is out, and this copy can install it.</summary>
     Found,
 
-    /// <summary>A newer version is out, and this copy cannot install it: the download page is offered.</summary>
+    /// <summary>A newer version is out, and this copy cannot install it or nothing vouches for its file: the download page is offered.</summary>
     PageOnly,
 
     /// <summary>It is being downloaded and checked.</summary>
@@ -55,7 +55,7 @@ public enum UpdateStep
 /// <summary>What a check for a newer version found out.</summary>
 public enum UpdateAnswer
 {
-    /// <summary>Nothing for certain: no answer, or none that proves itself. Never to be shown as "you have the newest".</summary>
+    /// <summary>Nothing for certain, as with no answer. Never to be shown as "you have the newest".</summary>
     Unknown,
 
     /// <summary>This copy is the newest version.</summary>
@@ -66,8 +66,8 @@ public enum UpdateAnswer
 }
 
 /// <summary>
-/// An app's update of itself, from finding a newer version to its setup having started. A version exists for it only once its setup file is vouched for
-/// (<see cref="IReleaseProofs"/>). It downloads when the person asks (<see cref="UpdateAsync"/>), starts nothing but that file, and starts it as the person: it never
+/// An app's update of itself, from finding a newer version to its setup having started. It downloads when the person asks (<see cref="UpdateAsync"/>), and only a
+/// setup file that is vouched for (<see cref="IReleaseProofs"/>). It starts nothing but that file, and starts it as the person: it never
 /// asks for administrator rights itself. Use on the window's thread only; <see cref="Changed"/> comes on that thread.
 /// </summary>
 public sealed class AppUpdate : IDisposable
@@ -78,7 +78,8 @@ public sealed class AppUpdate : IDisposable
     private readonly CancellationTokenSource _closing = new();
     private CancellationTokenSource? _download;
     private Task<(DownloadEnd End, UpdateFile? File)>? _writing;
-    private ProvenSetup? _setup;
+    private ReleaseVersion? _newer;
+    private ProvenSetup? _setup;   // of _newer, once vouched for
     private UpdateFile? _file;
     private ReleaseVersion? _putAway;
     private bool _busy, _starting, _disposed;
@@ -110,9 +111,9 @@ public sealed class AppUpdate : IDisposable
     public UpdateStep Step { get; private set; }
 
     /// <summary>The newer version; null when none is known.</summary>
-    public ReleaseVersion? Version => _setup?.Version;
+    public ReleaseVersion? Version => _newer;
 
-    /// <summary>The size of its setup file, in bytes.</summary>
+    /// <summary>The size of its setup file, in bytes; 0 while nothing vouches for one.</summary>
     public long Size => _setup?.Size ?? 0;
 
     /// <summary>How much of it has been downloaded, from 0 to 100.</summary>
@@ -128,17 +129,19 @@ public sealed class AppUpdate : IDisposable
     /// <exception cref="OperationCanceledException"><paramref name="cancel"/> was cancelled.</exception>
     public async Task<UpdateAnswer> CheckAsync(CancellationToken cancel)
     {
-        (UpdateAnswer answer, ProvenSetup? setup, bool heard) = await LookAsync(cancel);
-        if (_disposed || !heard || _busy) { return answer; }
-        if (Step == UpdateStep.Ready && IsWaiting(setup)) { return answer; }
-        Take(setup);
-        return answer;
+        Looked now = await LookAsync(cancel);
+        if (_disposed || !now.Heard || _busy) { return now.Answer; }
+        bool same = now.Newer is { } newer && newer.Equals(_newer);
+        if (same && now.Setup is null && _setup is not null && _parts.CanInstall()) { return now.Answer; }   // only the proof could not be had this time
+        if (Step == UpdateStep.Ready && IsStillWaiting(now)) { return now.Answer; }
+        Take(now.Newer, now.Setup);
+        return now.Answer;
     }
 
     /// <summary>The person's Update or Try again: looks once more that this is still the version to install, downloads it, checks it and starts it.</summary>
     public async Task UpdateAsync()
     {
-        if (_busy || _disposed || _setup is not { } wanted || Step is not (UpdateStep.Found or UpdateStep.Stopped or UpdateStep.FailedCheck or UpdateStep.NoSpace)) { return; }
+        if (_busy || _disposed || _setup is null || Step is not (UpdateStep.Found or UpdateStep.Stopped or UpdateStep.FailedCheck or UpdateStep.NoSpace)) { return; }
         _busy = true;
         using CancellationTokenSource stop = CancellationTokenSource.CreateLinkedTokenSource(_closing.Token);
         _download = stop;
@@ -146,13 +149,14 @@ public sealed class AppUpdate : IDisposable
         Set(UpdateStep.Downloading);
         try
         {
-            (_, ProvenSetup? now, bool heard) = await LookAsync(stop.Token);
+            Looked now = await LookAsync(stop.Token);
             if (_disposed) { return; }
-            if (!heard) { Set(UpdateStep.Stopped); return; }
-            if (now is null || !now.Version.Equals(wanted.Version)) { Take(now); return; }   // withdrawn, or another is out: the person says yes to that one first
-            _setup = now;
+            if (!now.Heard) { Set(UpdateStep.Stopped); return; }
+            // Withdrawn, or another is out, and the person says yes to that one first; or nothing vouches for the file now.
+            if (now.Setup is not { } setup || !setup.Version.Equals(_newer)) { Take(now.Newer, now.Setup); return; }
+            _setup = setup;
             Progress<long> progress = new(done => Show(stop, done));
-            _writing = _parts.Download(now, ((IProgress<long>)progress).Report, stop.Token);
+            _writing = _parts.Download(setup, ((IProgress<long>)progress).Report, stop.Token);
             (DownloadEnd end, UpdateFile? file) = await _writing;
             if (_disposed) { file?.Dispose(); return; }
             (_file, _writing) = (file, null);   // the file is this object's from here on, not the download's: Dispose must not delete it under an open setup
@@ -191,9 +195,9 @@ public sealed class AppUpdate : IDisposable
         Set(UpdateStep.SetupStarting);
         try
         {
-            (_, ProvenSetup? now, bool heard) = await LookAsync(_closing.Token);   // it may have waited for days
+            Looked now = await LookAsync(_closing.Token);   // it may have waited for days
             if (_disposed) { return; }
-            if (heard && !IsWaiting(now)) { Take(now); return; }
+            if (now.Heard && !IsStillWaiting(now)) { Take(now.Newer, now.Setup); return; }
             await StartAsync();
         }
         catch (Exception e) when (e is not OutOfMemoryException) { Fail(); }   // which says nothing when it is the app that is closing
@@ -211,8 +215,8 @@ public sealed class AppUpdate : IDisposable
     {
         if (_busy || _disposed || Step == UpdateStep.None) { return; }
         DropFile();
-        _putAway = Version;
-        Set(_parts.CanInstall() ? UpdateStep.Found : UpdateStep.PageOnly);
+        _putAway = _newer;
+        Set(Offer());
     }
 
     /// <summary>
@@ -234,34 +238,36 @@ public sealed class AppUpdate : IDisposable
         _closing.Dispose();
     }
 
-    /// <summary>
-    /// The newest version, as far as it can be proven. <c>Heard</c> is false when nothing was learned, so what was known stays: no answer, or a version nothing
-    /// vouches for yet. One older than the known one still says that the known one was withdrawn.
-    /// </summary>
-    private async Task<(UpdateAnswer Answer, ProvenSetup? Newer, bool Heard)> LookAsync(CancellationToken cancel)
+    /// <summary>What a look for the newest version found.</summary>
+    /// <param name="Answer">What to tell a person who asked.</param>
+    /// <param name="Heard">Whether there was an answer at all; if not, what was known stays.</param>
+    /// <param name="Newer">The newer version, if one is out.</param>
+    /// <param name="Setup">Its setup file, if this copy could install it and it is vouched for.</param>
+    private sealed record Looked(UpdateAnswer Answer, bool Heard, ReleaseVersion? Newer = null, ProvenSetup? Setup = null);
+
+    private async Task<Looked> LookAsync(CancellationToken cancel)
     {
-        if (_running is null || await _parts.Newest(cancel) is not { } newest) { return (UpdateAnswer.Unknown, null, false); }
-        if (await _parts.Proofs.ForAsync(newest, cancel) is not { } proven || !proven.Version.Equals(newest))
-        {
-            return (UpdateAnswer.Unknown, null, Version is { } known && newest < known);
-        }
-        if (IsNewer(newest)) { return (UpdateAnswer.Newer, proven, true); }
-        return (_running >= newest ? UpdateAnswer.UpToDate : UpdateAnswer.Unknown, null, true);   // the newest is installed, but this is an older copy still running
+        if (_running is null || await _parts.Newest(cancel) is not { } newest) { return new(UpdateAnswer.Unknown, Heard: false); }
+        if (!IsNewer(newest)) { return new(_running >= newest ? UpdateAnswer.UpToDate : UpdateAnswer.Unknown, Heard: true); }   // Unknown: an older copy, still running after an update
+        ProvenSetup? setup = _parts.CanInstall() ? await _parts.Proofs.ForAsync(newest, cancel) : null;
+        return new(UpdateAnswer.Newer, Heard: true, newest, newest.Equals(setup?.Version) ? setup : null);
     }
 
     /// <summary>Newer than the version that runs, and than the one installed, which another account may have updated meanwhile.</summary>
     private bool IsNewer(ReleaseVersion version) => _running is { } running && version > running && (_parts.Installed() is not { } installed || version > installed);
 
-    private void Take(ProvenSetup? setup)
+    private void Take(ReleaseVersion? newer, ProvenSetup? setup)
     {
         DropFile();
-        _setup = setup;
-        Set(setup is null ? UpdateStep.None : _parts.CanInstall() ? UpdateStep.Found : UpdateStep.PageOnly);
+        (_newer, _setup) = (newer, setup);
+        Set(Offer());
     }
+
+    private UpdateStep Offer() => _newer is null ? UpdateStep.None : _setup is not null && _parts.CanInstall() ? UpdateStep.Found : UpdateStep.PageOnly;
 
     private async Task StartAsync()
     {
-        if (_file is not { } file || !IsNewer(file.Setup.Version)) { Take(null); return; }
+        if (_file is not { } file || !IsNewer(file.Setup.Version)) { Take(null, null); return; }
         Set(UpdateStep.SetupStarting);
         Task? ended = null;
         _starting = true;   // Windows may take a while, and the app can be closed meanwhile
@@ -277,13 +283,16 @@ public sealed class AppUpdate : IDisposable
         Set(UpdateStep.SetupOpen);
         await ended;
         if (_disposed) { return; }   // the setup closed the app, as it should
-        DropFile();
-        Take(_setup is { } setup && IsNewer(setup.Version) ? setup : null);   // No at Windows' prompt, or it failed: it can be tried again
+        if (_newer is { } newer && !IsNewer(newer)) { (_newer, _setup) = (null, null); }   // it worked
+        Take(_newer, _setup);   // No at Windows' prompt, or it failed: it can be tried again
     }
 
-    /// <summary>Whether the file that waits is the one vouched for now: the same version, and the same bytes, since a release's file may be replaced.</summary>
-    private bool IsWaiting(ProvenSetup? now) =>
-        now is not null && _file?.Setup is { } waiting && now.Version.Equals(waiting.Version) && now.Size == waiting.Size && now.Sha256.SequenceEqual(waiting.Sha256);
+    /// <summary>
+    /// Whether the file that waits is still the one to install: of the newest version, and not vouched for differently now, since a release's file may be replaced.
+    /// It was proven when it came, so that nothing vouches for it at this moment does not count against it.
+    /// </summary>
+    private bool IsStillWaiting(Looked now) =>
+        _file?.Setup is { } waiting && waiting.Version.Equals(now.Newer) && (now.Setup is not { } setup || (setup.Size == waiting.Size && setup.Sha256.SequenceEqual(waiting.Sha256)));
 
     /// <summary>After something nobody foresaw: the card says that it did not work and offers a way on, and the app keeps running.</summary>
     private void Fail()
@@ -353,7 +362,7 @@ internal sealed record UpdateParts
         return new()
         {
             Newest = feed.NewestAsync,
-            Proofs = NoReleaseProofs.Instance,
+            Proofs = new GitHubProofs(source),
             Download = (setup, progress, cancel) => Task.Run(() => UpdateDownload.RunAsync(ReleaseWeb.Http, source, setup, folder, progress, DownloadLimits.Usual, cancel), cancel),
             Start = path => Task.Run<Task?>(() => StartSetup(path)),
             Installed = InstalledVersion,

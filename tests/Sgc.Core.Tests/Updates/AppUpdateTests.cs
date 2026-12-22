@@ -57,7 +57,7 @@ public sealed class AppUpdateTests : IDisposable
             {
                 _started.Add(path);
                 await _opening;
-                return _starts ? _setupEnds.Task : null;
+                return _starts ? _setupEnds.Task.WaitAsync(TimeSpan.FromSeconds(10)) : null;   // a setup started by mistake fails its test, and does not hang it
             },
             Installed = () => _installed is null ? null : V(_installed),
             CanInstall = () => _canInstall,
@@ -91,10 +91,9 @@ public sealed class AppUpdateTests : IDisposable
     [Theory]
     [InlineData("0.9.4", UpdateAnswer.Newer)]
     [InlineData("0.9.3", UpdateAnswer.UpToDate)]
-    [InlineData("0.9.2", UpdateAnswer.Unknown)]   // nothing vouches for it here
-    [InlineData("0.9.9", UpdateAnswer.Unknown)]
+    [InlineData("0.9.2", UpdateAnswer.UpToDate)]
     [InlineData(null, UpdateAnswer.Unknown)]
-    public async Task NewestIsSaidOnlyWhenTheAnswerProvesItself(string? newest, UpdateAnswer answer)
+    public async Task NewestIsSaidOnlyWhenTheListOfReleasesWasRead(string? newest, UpdateAnswer answer)
     {
         _newest = newest;
         using AppUpdate update = Make();
@@ -105,24 +104,55 @@ public sealed class AppUpdateTests : IDisposable
     }
 
     [Fact]
-    public async Task WithNothingToVouchForReleasesNothingIsEverOfferedOrCalledTheNewest()
+    public async Task AVersionNothingVouchesForOnlyLeadsToTheDownloadPage()
     {
-        using AppUpdate update = Make(proofs: NoReleaseProofs.Instance);
-        foreach (string newest in new[] { "0.9.2", "0.9.3", "0.9.4", "99.0.0" })
-        {
-            _newest = newest;
-            Assert.Equal(UpdateAnswer.Unknown, await update.CheckAsync(default));
-            await update.UpdateAsync();
-            await update.InstallAsync();
-            Assert.Equal(UpdateStep.None, update.Step);
-        }
+        _newest = "0.9.6";
+        using AppUpdate update = Make();
+        Assert.Equal(UpdateAnswer.Newer, await update.CheckAsync(default));
+        Assert.Equal((UpdateStep.PageOnly, true, "0.9.6", 0), (update.Step, update.CardWanted, update.Version?.Text, update.Size));
+        await update.UpdateAsync();
+        await update.InstallAsync();
+        update.Later();
+        Assert.Equal((UpdateStep.PageOnly, false), (update.Step, update.CardWanted));
         Assert.Equal(0, _downloads);
         Assert.Empty(_started);
+
+        _vouched.Add("0.9.6");   // the next check finds its hashes
+        await update.CheckAsync(default);
+        Assert.Equal((UpdateStep.Found, 1000), (update.Step, update.Size));
     }
 
     [Fact]
-    public void TheRealPartsVouchForNothingYet() =>
-        Assert.Same(NoReleaseProofs.Instance, UpdateParts.Real(Source, () => true, () => true).Proofs);
+    public async Task WhatVouchesForAnotherVersionVouchesForNothing()
+    {
+        using AppUpdate update = Make(proofs: new Wrong(Proven(V("0.9.5"))));
+        Assert.Equal(UpdateAnswer.Newer, await update.CheckAsync(default));
+        Assert.Equal((UpdateStep.PageOnly, "0.9.4"), (update.Step, update.Version?.Text));
+    }
+
+    private sealed class Wrong(ProvenSetup setup) : IReleaseProofs
+    {
+        public Task<ProvenSetup?> ForAsync(ReleaseVersion version, CancellationToken cancel) => Task.FromResult<ProvenSetup?>(setup);
+    }
+
+    [Theory]
+    [InlineData("0.9.3", true)]    // nothing newer
+    [InlineData("0.9.4", false)]   // a copy that could not install it
+    public async Task GithubIsAskedForHashesOnlyWhenTheyAreWanted(string newest, bool canInstall)
+    {
+        (_newest, _canInstall) = (newest, canInstall);
+        using AppUpdate update = Make(proofs: new NeverAsked());
+        await update.CheckAsync(default);
+        Assert.NotEqual(UpdateStep.Found, update.Step);
+    }
+
+    private sealed class NeverAsked : IReleaseProofs
+    {
+        public Task<ProvenSetup?> ForAsync(ReleaseVersion version, CancellationToken cancel) => throw new InvalidOperationException("Asked for nothing.");
+    }
+
+    [Fact]
+    public void TheRealPartsAskGithub() => Assert.IsType<GitHubProofs>(UpdateParts.Real(Source, () => true, () => true).Proofs);
 
     [Fact]
     public async Task ACopyThatIsNoReleaseIsNeverTold()
@@ -142,18 +172,42 @@ public sealed class AppUpdateTests : IDisposable
     }
 
     [Fact]
-    public async Task AVersionThatIsWithdrawnGoesAndOneNotVouchedForYetChangesNothing()
+    public async Task AVersionThatIsWithdrawnGoesAndNoAnswerChangesNothing()
     {
         using AppUpdate update = await Found();
-        foreach (string? unsure in new[] { null, "0.9.6" })
-        {
-            _newest = unsure;
-            Assert.Equal(UpdateAnswer.Unknown, await update.CheckAsync(default));
-            Assert.Equal("0.9.4", update.Version?.Text);
-        }
-        _newest = "0.9.2";   // older than the known one, and nothing vouches for it: the known one is gone all the same
+        _newest = null;
         Assert.Equal(UpdateAnswer.Unknown, await update.CheckAsync(default));
-        Assert.Equal((UpdateStep.None, false), (update.Step, update.CardWanted));
+        Assert.Equal((UpdateStep.Found, "0.9.4"), (update.Step, update.Version?.Text));
+        _newest = "0.9.3";
+        Assert.Equal(UpdateAnswer.UpToDate, await update.CheckAsync(default));
+        Assert.Equal((UpdateStep.None, false, null), (update.Step, update.CardWanted, update.Version));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task HashesThatCannotBeHadForAMomentTakeNothingBack(bool waiting)
+    {
+        _inFront = !waiting;
+        using AppUpdate update = await Found();
+        if (waiting) { await update.UpdateAsync(); }
+        UpdateStep before = update.Step;
+        _vouched.Clear();
+        Assert.Equal(UpdateAnswer.Newer, await update.CheckAsync(default));
+        Assert.Equal(before, update.Step);
+        if (!waiting) { return; }
+        _setupEnds.SetResult();
+        await update.InstallAsync();   // the file was proven when it came
+        Assert.Single(_started);
+    }
+
+    [Fact]
+    public async Task WithoutHashesAtTheClickNothingIsDownloaded()
+    {
+        using AppUpdate update = await Found();
+        _vouched.Clear();
+        await update.UpdateAsync();
+        Assert.Equal((UpdateStep.PageOnly, "0.9.4", 0), (update.Step, update.Version?.Text, _downloads));
     }
 
     // --- the person's clicks ---
@@ -242,7 +296,7 @@ public sealed class AppUpdateTests : IDisposable
     [InlineData("0.9.3", UpdateStep.None, 0)]
     [InlineData("0.9.5", UpdateStep.Found, 0)]    // the person says yes to that one first
     [InlineData(null, UpdateStep.Stopped, 0)]
-    [InlineData("0.9.6", UpdateStep.Stopped, 0)]
+    [InlineData("0.9.6", UpdateStep.PageOnly, 0)]
     public async Task TheListIsReadAgainAtTheClick(string? now, UpdateStep step, int downloads)
     {
         using AppUpdate update = await Found();

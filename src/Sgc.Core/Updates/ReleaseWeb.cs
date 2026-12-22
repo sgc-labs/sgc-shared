@@ -16,7 +16,7 @@ namespace Sgc.Core;
 
 /// <summary>
 /// The requests an update makes. Each sends only a plain User-Agent: no cookies, no sign-in, nothing that tells one PC from another. Redirects are followed by
-/// hand, at most <see cref="MaxRedirects"/>, by https on the usual port and only to GitHub. Where a redirect led is never logged: GitHub's addresses for files carry a pass.
+/// hand, at most <see cref="MaxRedirects"/>, by https on the usual port and only to GitHub; GitHub's API may not redirect at all. Where a redirect led is never logged: GitHub's addresses for files carry a pass.
 /// </summary>
 internal static class ReleaseWeb
 {
@@ -102,10 +102,10 @@ internal static class ReleaseWeb
     private static bool IsRedirect(HttpStatusCode code) => code is HttpStatusCode.MovedPermanently or HttpStatusCode.Found or HttpStatusCode.SeeOther
         or HttpStatusCode.TemporaryRedirect or HttpStatusCode.PermanentRedirect;
 
-    /// <summary>Where a redirect leads, when it is https on the usual port of github.com or, with <paramref name="files"/>, of GitHub's hosts for files; null for anywhere else.</summary>
+    /// <summary>Where a redirect leads, when it is https on the usual port of github.com or, with <paramref name="files"/>, of GitHub's hosts for files; null for anywhere else, and from GitHub's API, whose addresses here are never redirected.</summary>
     internal static Uri? Allowed(Uri from, Uri? location, bool files)
     {
-        if (location is null) { return null; }
+        if (location is null || string.Equals(from.Host, ReleaseSource.ApiHost, StringComparison.OrdinalIgnoreCase)) { return null; }
         Uri to = location.IsAbsoluteUri ? location : new Uri(from, location);
         bool host = string.Equals(to.Host, ReleaseSource.Host, StringComparison.OrdinalIgnoreCase)
             || (files && to.Host.EndsWith(ReleaseSource.FilesHostEnd, StringComparison.OrdinalIgnoreCase));

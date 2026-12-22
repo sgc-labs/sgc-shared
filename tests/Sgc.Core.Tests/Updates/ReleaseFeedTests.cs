@@ -121,6 +121,8 @@ public sealed class ReleaseFeedTests
         Assert.Equal(new Uri("https://github.com/sgc-labs/PuddleJumper/releases.atom"), Source.Feed);
         Assert.Equal("PuddleJumperSetup-0.9.4.exe", Source.SetupName(V("0.9.4")));
         Assert.Equal(new Uri("https://github.com/sgc-labs/PuddleJumper/releases/download/puddle-jumper-v0.9.4/PuddleJumperSetup-0.9.4.exe"), Source.SetupAddress(V("0.9.4")));
+        Assert.Equal(new Uri("https://github.com/sgc-labs/PuddleJumper/releases/download/puddle-jumper-v0.9.4/SHA256SUMS.txt"), Source.SumsAddress(V("0.9.4")));
+        Assert.Equal(new Uri("https://api.github.com/repos/sgc-labs/PuddleJumper/releases/tags/puddle-jumper-v0.9.4"), Source.ReleaseAddress(V("0.9.4")));
         Assert.True(Source.IsSetupName("PuddleJumperSetup-1.0.0-rc.1.exe"));
         foreach (string other in new[] { "PuddleJumperSetup-.exe", "PuddleJumperSetup-0.9.exe", "puddlejumpersetup-0.9.4.exe", "PuddleJumperSetup-0.9.4.exe.txt", "x.exe", "busy" })
         {

@@ -23,6 +23,12 @@ public sealed class ReleaseSource
     /// <summary>The host releases are asked of.</summary>
     internal const string Host = "github.com";
 
+    /// <summary>The host of GitHub's API.</summary>
+    internal const string ApiHost = "api.github.com";
+
+    /// <summary>The file in each release that lists its files' SHA-256.</summary>
+    internal const string SumsName = "SHA256SUMS.txt";
+
     /// <summary>What the hosts that hold GitHub's files end with (today release-assets.githubusercontent.com; GitHub has changed the first part before).</summary>
     internal const string FilesHostEnd = ".githubusercontent.com";
 
@@ -77,16 +83,27 @@ public sealed class ReleaseSource
     }
 
     /// <summary>Where a version's setup file is downloaded from.</summary>
-    public Uri SetupAddress(ReleaseVersion version)
+    public Uri SetupAddress(ReleaseVersion version) => FileAddress(version, SetupName(version));
+
+    /// <summary>A version's release tag.</summary>
+    internal string Tag(ReleaseVersion version)
     {
-        string name = SetupName(version);
-        return new($"https://{Host}/{Owner}/{Repository}/releases/download/{TagPrefix}{version.Text}/{name}");
+        ArgumentNullException.ThrowIfNull(version);
+        return TagPrefix + version.Text;
     }
+
+    /// <summary>Where GitHub's API describes a version's release.</summary>
+    internal Uri ReleaseAddress(ReleaseVersion version) => new($"https://{ApiHost}/repos/{Owner}/{Repository}/releases/tags/{Tag(version)}");
+
+    /// <summary>Where a version's <see cref="SumsName"/> is downloaded from.</summary>
+    internal Uri SumsAddress(ReleaseVersion version) => FileAddress(version, SumsName);
 
     /// <summary>True when <paramref name="name"/> is a setup file this source would name.</summary>
     internal bool IsSetupName(string name) =>
         name.StartsWith(SetupPrefix, StringComparison.Ordinal) && name.EndsWith(".exe", StringComparison.Ordinal) && name.Length > SetupPrefix.Length + 4
         && ReleaseVersion.TryParse(name[SetupPrefix.Length..^4], out _);
+
+    private Uri FileAddress(ReleaseVersion version, string name) => new($"https://{Host}/{Owner}/{Repository}/releases/download/{Tag(version)}/{name}");
 
     private string Plain(string value, string what)
     {
