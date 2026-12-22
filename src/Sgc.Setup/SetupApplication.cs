@@ -438,6 +438,7 @@ public sealed class SetupApplication : BootstrapperApplication
         SetupDetection found = new(requested, _thisInstalled, _older, _newer, WindowsUpdates.MissingOnThisPc(), EarlierInstalls.AnyOnThisPc(_facts.EarlierUpgradeCodes),
             WindowsUpdates.TooOldOnThisPc());
         _job = SetupFlow.JobFor(found);
+        if (_retrying && _retryJob == SetupJob.Remove && _thisInstalled) { _job = SetupJob.Remove; }   // a removal asked for on the repair page is tried again as one
         SetupRefusal refusal = SetupFlow.RefusalFor(_job, found);
         Log($"job {_job}, refusal {refusal}");
         bool unseen = _quiet || _passive, failed;

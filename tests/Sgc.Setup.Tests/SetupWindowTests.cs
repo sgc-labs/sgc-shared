@@ -463,22 +463,31 @@ public sealed class SetupWindowTests
             Assert.Equal(Words.CloseButton, w.ASecondary.Content);
             Assert.True(Box(w, w.APrimary).Left > Box(w, w.ASecondary).Right, $"{step}: Open is not to the right of Close");
             Assert.True(Box(w, w.APrimary).Right <= Looks.ClientSize(w).Width + 0.5, $"{step}: Open is not inside the window");
+            Assert.Equal(step == SetupStep.Failed ? Visibility.Visible : Visibility.Collapsed, w.ADanger.Visibility);
+            if (step == SetupStep.Failed)
+            {
+                Assert.Equal(Words.TryAgainButton, w.ADanger.Content);   // on the quiet removal button, at the left
+                Assert.True(Box(w, w.ADanger).Right < Box(w, w.ASecondary).Left, "Try again is not to the left of Close");
+            }
         }
         finally { w.MayClose = true; w.Close(); }
     });
 
-    [Fact]
-    public void AtTheLargestTextTheStoppedPageWithOpenKeepsBothButtonsInView() => Sta.Run(() =>
+    [Theory]
+    [InlineData(SetupJob.Update)]
+    [InlineData(SetupJob.Remove)]
+    public void AtTheLargestTextTheStoppedPageWithOpenKeepsItsButtonsInView(SetupJob job) => Sta.Run(() =>
     {
         using (TextScale.Force(225))
         {
-            SetupWindow w = ShownBegun(SetupStep.Failed, SetupJob.Update, programThere: true);
+            SetupWindow w = ShownBegun(SetupStep.Failed, job, programThere: true);
             try
             {
                 w.AMore.IsExpanded = true;
                 Looks.Settle(w);
                 Size client = Looks.ClientSize(w);
-                foreach (Button b in new[] { w.ASecondary, w.APrimary })
+                Assert.Equal(job == SetupJob.Remove, w.ADanger.IsVisible);
+                foreach (Button b in new[] { w.ADanger, w.ASecondary, w.APrimary }.Where(b => b.IsVisible))
                 {
                     Rect box = Box(w, b);
                     Assert.True(box.Left >= 0 && box.Right <= client.Width + 0.5 && box.Bottom <= client.Height + 0.5, $"at 225%: \"{b.Content}\" is out of the window ({box}, client {client})");

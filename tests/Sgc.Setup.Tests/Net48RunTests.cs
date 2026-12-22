@@ -233,6 +233,10 @@ public sealed class Net48RunTests
     [InlineData("Uninstall Full installed --press --job-ends failed", "quit 1603 plan Uninstall apply handle notices 0 last Failed Close \"Sample App was not removed\"")]
     [InlineData("Install Full new --press --job-ends failed --try-again", "quit 0 plan Install apply handle notices 0 last Done Open \"Sample App is installed\" first Failed TryAgain Close")]
     [InlineData("Install Full new --press --job-ends cancelled --try-again", "quit 0 plan Install apply handle notices 0 last Done Open \"Sample App is installed\" first Cancelled TryAgain Close")]
+    [InlineData("Uninstall Full installed --press --job-ends failed --try-again", "quit 0 plan Uninstall apply handle notices 0 last Done Close \"Sample App is removed\" first Failed Close None TryAgain")]
+    [InlineData("Uninstall Full installed --press --job-ends failed --program-there --try-again", "quit 0 plan Uninstall apply handle notices 0 last Done Close \"Sample App is removed\" first Failed Open Close TryAgain")]
+    // asked for on the repair page, a removal is tried again as a removal, though the setup was started as an install
+    [InlineData("Install Full installed --ask-remove --press --job-ends failed --try-again", "quit 0 plan Uninstall apply handle notices 0 last Done Close \"Sample App is removed\" first Failed Close None TryAgain")]
     [InlineData("Install Full new --detect-fails --try-again", "quit 1602 plan none apply none notices 0 last Ready Go \"Install Sample App?\" first Failed TryAgain Close")]
     [InlineData("Install Full new --detect-fails --try-again --press", "quit 0 plan Install apply handle notices 0 last Done Open \"Sample App is installed\" first Failed TryAgain Close")]
     [InlineData("Install Full new --press --job-ends failed --try-again --then-detect-fails", "quit 0 plan Install apply handle notices 0 last Done Open \"Sample App is installed\" first Failed TryAgain Close")]

@@ -101,14 +101,17 @@ public sealed partial class ElevatedInstallJob(Func<string, IElevatedOperation> 
     /// The one-helper-at-a-time lock, waited for up to <see cref="LockWait"/>: another helper (the app's own, started by a person) is never
     /// interrupted. Null when it is still held at the end of the wait.
     /// </summary>
-    internal async Task<IDisposable?> TakeLockAsync(IElevatedEnvironment env, string folder, CancellationToken cancel)
+    internal Task<IDisposable?> TakeLockAsync(IElevatedEnvironment env, string folder, CancellationToken cancel) =>
+        WaitForLockAsync(env, folder, LockWait, StartClock(), delay ?? Task.Delay, cancel);
+
+    /// <summary>Takes the lock, looking every <see cref="LockLook"/> until <paramref name="wait"/> has passed on <paramref name="waited"/>; null when it is still held then. The removal waits the same way.</summary>
+    internal static async Task<IDisposable?> WaitForLockAsync(IElevatedEnvironment env, string folder, TimeSpan wait, Func<TimeSpan> waited, Func<TimeSpan, CancellationToken, Task> delay, CancellationToken cancel)
     {
-        Func<TimeSpan> waited = StartClock();
         while (true)
         {
             if (env.TakeLock(folder) is { } held) { return held; }
-            if (waited() + LockLook > LockWait) { return null; }
-            await (delay ?? Task.Delay)(LockLook, cancel).ConfigureAwait(false);
+            if (waited() + LockLook > wait) { return null; }
+            await delay(LockLook, cancel).ConfigureAwait(false);
         }
     }
 

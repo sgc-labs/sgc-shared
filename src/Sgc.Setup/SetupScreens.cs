@@ -32,7 +32,7 @@ public enum SetupButton
 
     /// <summary>
     /// Runs the job again without the window closing (the page that follows the check offers it again): after an install, update or repair failed or was stopped
-    /// before Windows changed anything, and after an update or repair failed or was stopped part way when the app's program is not there to open.
+    /// before Windows changed anything, after an update or repair failed or was stopped part way when the app's program is not there to open, and, as the quiet removal button, after a removal failed.
     /// </summary>
     TryAgain,
 
@@ -249,7 +249,8 @@ public static class SetupScreens
                 programThere ? SetupButton.Open : SetupButton.TryAgain, SetupButton.Close, SetupButton.None, failed ? NotFinishedStatus : StoppedStatus);
         }
         // a stopped or failed removal leaves the app where it was, closed perhaps: its page opens it when the words give that button and the program is there,
-        // and never asks for it to be opened when there is no button to do that with
+        // and never asks for it to be opened when there is no button to do that with. A failed one can be tried again, on the quiet removal button: removal is never
+        // the primary button (DESIGN_SYSTEM.md section 5)
         if (job == SetupJob.Remove && step is (SetupStep.Cancelled or SetupStep.Failed))
         {
             bool failed = step == SetupStep.Failed;
@@ -258,7 +259,7 @@ public static class SetupScreens
             {
                 if (!programThere) { page = page with { Line = words.RemoveStoppedWithoutApp }; }
                 return new(step, job, failed ? SummaryLevel.Problem : SummaryLevel.Paused, failed ? WithCode(page, errorCode) : page, false,
-                    programThere ? SetupButton.Open : SetupButton.Close, programThere ? SetupButton.Close : SetupButton.None, SetupButton.None, failed ? NotFinishedStatus : StoppedStatus);
+                    programThere ? SetupButton.Open : SetupButton.Close, programThere ? SetupButton.Close : SetupButton.None, failed ? SetupButton.TryAgain : SetupButton.None, failed ? NotFinishedStatus : StoppedStatus);
             }
         }
         return step switch
@@ -272,9 +273,9 @@ public static class SetupScreens
             // an app is opened after an install, an update or a repair; nothing is left to open after a removal
             SetupStep.Done => new(step, job, SummaryLevel.Good, DonePage(job, words, installFolder), false, job == SetupJob.Remove ? SetupButton.Close : SetupButton.Open,
                 job == SetupJob.Remove ? SetupButton.None : SetupButton.Close, SetupButton.None, FinishedStatus),
-            // a job that failed can be run again from the page, with Close beside it; a removal is asked for again, never run by a button that says "again"
+            // a job that failed can be run again from the page, with Close beside it; a removal from the quiet removal button, as it is never the primary one
             SetupStep.Failed => new(step, job, SummaryLevel.Problem, WithCode(words.Failed[job], errorCode), false, job == SetupJob.Remove ? SetupButton.Close : SetupButton.TryAgain,
-                job == SetupJob.Remove ? SetupButton.None : SetupButton.Close, SetupButton.None, NotFinishedStatus),
+                job == SetupJob.Remove ? SetupButton.None : SetupButton.Close, job == SetupJob.Remove ? SetupButton.TryAgain : SetupButton.None, NotFinishedStatus),
             // a removal stopped is not "nothing was changed": what the app's removal did before the setup started stays done
             SetupStep.Cancelled => new(step, job, SummaryLevel.Paused, job == SetupJob.Remove ? words.RemoveCancelled : words.Cancelled, false,
                 job == SetupJob.Remove ? SetupButton.Close : SetupButton.TryAgain, job == SetupJob.Remove ? SetupButton.None : SetupButton.Close, SetupButton.None, StoppedStatus),

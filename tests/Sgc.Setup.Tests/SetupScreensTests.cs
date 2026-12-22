@@ -382,14 +382,23 @@ public sealed class SetupScreensTests
         Assert.Equal(["Code 1603 again."], s.Page.LearnMore);
     }
 
-    /// <summary>A removal that failed or was stopped, a job that stopped part way and a refusal have nothing a second try would meet as the first did: no Try again.</summary>
+    /// <summary>
+    /// A job that failed can be tried again: from the primary button, or after a removal from the quiet removal button, as a removal is never primary.
+    /// A stopped removal, and a job that stopped part way with its app there to open, have no Try again.
+    /// </summary>
     [Fact]
-    public void OnlyAFailureOrCancelOfAnInstallUpdateOrRepairOffersTryAgain()
+    public void AFailedJobOffersTryAgainAndAFailedRemovalOffersItOnlyAsTheQuietRemovalButton()
     {
         foreach (SetupStep step in new[] { SetupStep.Failed, SetupStep.Cancelled })
         {
-            SetupScreen removal = SetupScreens.For(step, SetupJob.Remove, SetupRefusal.None, Words, 1603);
-            Assert.DoesNotContain(SetupButton.TryAgain, new[] { removal.Primary, removal.Secondary, removal.Danger });
+            foreach (bool there in new[] { false, true })
+            {
+                SetupScreen removal = SetupScreens.For(step, SetupJob.Remove, SetupRefusal.None, Words, 1603, programThere: there);
+                Assert.Equal(step == SetupStep.Failed ? SetupButton.TryAgain : SetupButton.None, removal.Danger);
+                Assert.DoesNotContain(SetupButton.TryAgain, new[] { removal.Primary, removal.Secondary });
+                SetupScreen plain = SetupScreens.For(step, SetupJob.Remove, SetupRefusal.None, WithNoOpenAfterARemoval, 1603, programThere: there);   // words that give no Open button
+                Assert.Equal((SetupButton.Close, SetupButton.None, step == SetupStep.Failed ? SetupButton.TryAgain : SetupButton.None), (plain.Primary, plain.Secondary, plain.Danger));
+            }
             foreach (SetupJob job in new[] { SetupJob.Install, SetupJob.Update, SetupJob.Repair })
             {
                 SetupScreen s = SetupScreens.For(step, job, SetupRefusal.None, Words, 1603);
@@ -402,6 +411,12 @@ public sealed class SetupScreensTests
             Assert.DoesNotContain(SetupButton.TryAgain, new[] { mid.Primary, mid.Secondary, mid.Danger });
         }
     }
+
+    private static SetupWords WithNoOpenAfterARemoval => Words with
+    {
+        Failed = Words.Failed.ToDictionary(p => p.Key, p => p.Key == SetupJob.Remove ? p.Value with { Primary = string.Empty } : p.Value),
+        RemoveCancelled = Words.RemoveCancelled with { Primary = string.Empty },
+    };
 
     /// <summary>
     /// A stopped removal (Cancel, or no at Windows' permission prompt) never says "nothing was changed":

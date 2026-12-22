@@ -22,7 +22,7 @@ namespace Sgc.Core;
 /// <see cref="Argument"/> as a deferred action of its own account, only for a complete removal (not an upgrade and not a repair): the condition is in
 /// the MSI's tables, put there and checked by tools\PjPack. A helper whose app gives no job refuses that argument like any other.
 /// </summary>
-/// <param name="operation">Makes the operation to run, given the wait the operation must use between its looks (so the whole run has an end). It is the same operation the app's own Remove button runs.</param>
+/// <param name="operation">Makes the operation to run, given the wait the operation must use between its looks (so the whole run has an end).</param>
 /// <param name="keepsSupportLog">True when the person has not turned the helper's support log off (read from the app's own settings, never from the command line).</param>
 /// <param name="waits">How long the operation's own waits may add up to before one of them fails (35 seconds when left out).</param>
 /// <param name="whole">How long the whole run may take before the helper ends it (50 seconds when left out).</param>
@@ -31,9 +31,30 @@ namespace Sgc.Core;
 /// <param name="startEntry">The name of the app's start-with-Windows value, taken away from every signed-in account where it starts the app being removed; none leaves them all alone.</param>
 /// <param name="accounts">The accounts' registries (HKEY_USERS when left out; a test gives a key of its own).</param>
 /// <param name="personal">The values the app keeps in a person's own part of the registry, taken away from every signed-in account; none leaves them all alone.</param>
+/// <param name="lockWait">How long to wait for another helper to finish (60 seconds when left out).</param>
+/// <param name="delay">The wait between looks at the lock; <see cref="Task.Delay(TimeSpan, CancellationToken)"/> when left out (a test replaces it).</param>
+/// <param name="clock">Starts the clock the wait for the lock is counted on; a stopwatch when left out (a test replaces it).</param>
 public sealed class ElevatedUninstallJob(Func<Func<TimeSpan, CancellationToken, Task>, IElevatedOperation> operation, Func<bool> keepsSupportLog, TimeSpan? waits = null, TimeSpan? whole = null, IInstalledAppEnder? appEnder = null, TimeSpan? appEnding = null,
-    string? startEntry = null, Func<RegistryKey>? accounts = null, PersonalValues? personal = null)
+    string? startEntry = null, Func<RegistryKey>? accounts = null, PersonalValues? personal = null, TimeSpan? lockWait = null, Func<TimeSpan, CancellationToken, Task>? delay = null, Func<Func<TimeSpan>>? clock = null)
 {
+    /// <summary>How long to wait for another helper to finish.</summary>
+    public TimeSpan LockWait { get; } = lockWait ?? TimeSpan.FromSeconds(60);
+
+    /// <summary>
+    /// The one-helper-at-a-time lock, waited for up to <see cref="LockWait"/>: another helper is never interrupted. Null when it is still held then.
+    /// </summary>
+    internal Task<IDisposable?> TakeLockAsync(IElevatedEnvironment env, string folder, CancellationToken cancel)
+    {
+        Func<TimeSpan> waited;
+        if (clock is not null) { waited = clock(); }
+        else
+        {
+            Stopwatch watch = Stopwatch.StartNew();
+            waited = () => watch.Elapsed;
+        }
+        return ElevatedInstallJob.WaitForLockAsync(env, folder, LockWait, waited, delay ?? Task.Delay, cancel);
+    }
+
     /// <summary>How long ending the app may take.</summary>
     public TimeSpan AppEnding { get; } = appEnding ?? TimeSpan.FromSeconds(8);
 
@@ -138,9 +159,9 @@ public static partial class ElevatedEntry
     /// <summary>
     /// Runs the helper for a Windows Installer removal (<see cref="ElevatedUninstallJob.Argument"/>). It does nothing and says nothing (exit code 2, as for any refusal) unless it is the installed helper
     /// (its program and everything in its folder checked as for any run: not from a folder others can change), has administrator rights, and runs as LocalSystem or a real account on this PC.
-    /// After that it always exits 0: it must never fail or hold up the app's removal; what it could not remove stays as before, and the person's Remove button does it again.
+    /// After that it always exits 0: it never fails the app's removal itself. What it could not remove stays as before; an app whose service must not be left on has its MSI stop and delete that service next.
     /// After taking the lock and before the removal starts, it ends the app if still open (<see cref="InstalledAppEnder"/>): only the program file beside the helper, named by the app's file name.
-    /// A running app holds its files and may restart sharing or write to its folder. Ending it after the lock means a helper that finds another at work (<see cref="SupportRefusal.Busy"/>) ends and changes nothing.
+    /// A running app holds its files and may restart sharing or write to its folder. It waits for a helper that is at work (<see cref="ElevatedUninstallJob.LockWait"/>); one still at work then (<see cref="SupportRefusal.Busy"/>) is not interrupted, and this one ends and changes nothing.
     /// With the app ended, it removes the app's start-with-Windows value from every signed-in account where it starts that program.
     /// </summary>
     private static async Task<int> RunForUninstallAsync(ElevatedUninstallJob job, string appExeName, IElevatedEnvironment env, CancellationToken cancel)
@@ -167,10 +188,10 @@ public static partial class ElevatedEntry
         try
         {
             log = job.KeepsSupportLog() ? env.OpenExistingSupportLog(folder) : NoSupportLog.Instance;   // only a log that is already there: nothing is made for a removal
-            held = env.TakeLock(folder);
+            held = await job.TakeLockAsync(env, folder, cancel).ConfigureAwait(false);
             if (held is null)
             {
-                log.Refused(SupportRefusal.Busy);   // another helper is at work: it is not interrupted, and nothing is changed
+                log.Refused(SupportRefusal.Busy);   // another helper is still at work: it is not interrupted, and nothing is changed
                 return ElevatedHost.Worked;
             }
             Task wholeRun = Task.Delay(job.Whole, CancellationToken.None);   // counted from here, so ending the app is inside the whole run's time too
@@ -183,7 +204,7 @@ public static partial class ElevatedEntry
             {
                 // Ending the app and the start entries used up the run's time, so don't start a removal that would stop part-way.
                 // The start entries and personal values are already gone, so this is a removal not finished, not one that changed nothing:
-                // log it as such and exit 0 like any run cut short; the person's own button removes the rest.
+                // log it as such and exit 0 like any run cut short.
                 log.RunStarted(SupportVocabulary.OpOf(operation.Name));
                 log.RunEnded(SupportOutcome.CouldNotFinish, ElevatedHost.Worked, took.Elapsed);
                 return ElevatedHost.Worked;
@@ -192,7 +213,7 @@ public static partial class ElevatedEntry
             Task<ElevatedResult> run = Task.Run(() => ElevatedRunner.RunAsync(operation, request, _ => Task.CompletedTask, cancel, log), CancellationToken.None);
             if (await Task.WhenAny(run, wholeRun).ConfigureAwait(false) != run && !run.IsCompleted)
             {
-                // Out of time: the helper ends and the removal of the app goes on; what is left is what the person's own button removes. The lock and the
+                // Out of time: the helper ends and the removal of the app goes on; what is left stays. The lock and the
                 // log are not let go here: the run still has them until the process ends, a moment from now, and no other helper may start beside it.
                 leftBehind = true;
                 return ElevatedHost.Worked;

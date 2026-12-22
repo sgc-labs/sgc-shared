@@ -35,6 +35,9 @@ public sealed class ElevatedUninstallTests
 
         public bool Busy { get; set; }
 
+        /// <summary>How many looks find another helper still at work.</summary>
+        public int BusyLooks { get; set; }
+
         public int LocksTaken { get; private set; }
 
         public int LocksReleased { get; private set; }
@@ -64,7 +67,7 @@ public sealed class ElevatedUninstallTests
         public IDisposable? TakeLock(string folder)
         {
             LocksTaken++;
-            return Busy ? null : new Released(this);
+            return Busy || BusyLooks-- > 0 ? null : new Released(this);
         }
 
         public List<string> LockFilesRemoved { get; } = [];
@@ -209,14 +212,38 @@ public sealed class ElevatedUninstallTests
         }
     }
 
+    /// <summary>The lock is waited for on a clock the waits themselves move, so a test takes no time.</summary>
+    private static ElevatedUninstallJob WaitingJob(List<string> log, List<TimeSpan> waits, IInstalledAppEnder? ender = null) =>
+        new(_ => new Op(log), () => true, appEnder: ender, delay: (span, _) =>
+        {
+            waits.Add(span);
+            return Task.CompletedTask;
+        }, clock: () => () => waits.Aggregate(TimeSpan.Zero, (a, b) => a + b));
+
     [Fact]
-    public async Task AnotherHelperAtWorkIsNotInterruptedAndNothingIsRunButTheRemovalOfTheAppGoesOn()
+    public async Task ItWaitsForAnotherHelperToFinishThenEndsTheAppAndRemoves()
     {
         List<string> log = [];
-        Env env = new() { Busy = true };
-        Assert.Equal(ElevatedHost.Worked, await RunAsync(Uninstall, env, Job(log: log)));
-        Assert.Empty(log);
-        Assert.Equal(1, env.LocksTaken);
+        List<TimeSpan> waits = [];
+        Env env = new() { BusyLooks = 5 };
+        Assert.Equal(ElevatedHost.Worked, await RunAsync(Uninstall, env, WaitingJob(log, waits, new Ender(log))));
+        Assert.Equal(5, waits.Count);
+        Assert.Equal(["plan 0", "do"], log.Skip(1));   // the app's end comes first
+        Assert.Equal((6, 1), (env.LocksTaken, env.LocksReleased));
+    }
+
+    [Fact]
+    public async Task AnotherHelperStillAtWorkAfterTheWaitIsNotInterruptedAndNothingIsRunButTheRemovalOfTheAppGoesOn()
+    {
+        List<string> log = [];
+        List<TimeSpan> waits = [];
+        Env env = new() { Busy = true, Log = new RecordingLog() };
+        ElevatedUninstallJob job = WaitingJob(log, waits, new Ender(log));
+        Assert.Equal(ElevatedHost.Worked, await RunAsync(Uninstall, env, job));
+        Assert.Empty(log);   // the app is left to the other helper too
+        Assert.Equal(TimeSpan.FromSeconds(60), job.LockWait);
+        Assert.Equal(job.LockWait, waits.Aggregate(TimeSpan.Zero, (a, b) => a + b));   // the whole wait, and no more
+        Assert.Contains("refused Busy", ((RecordingLog)env.Log!).Lines);
     }
 
     [Fact]
@@ -401,7 +428,7 @@ public sealed class ElevatedUninstallTests
             bool There(string key) { using RegistryKey? k = Registry.CurrentUser.OpenSubKey(key); return k?.GetValue("PjTest") is not null; }
             List<string> log = [];
             ElevatedUninstallJob Make() => new(_ => new Op(log), () => false, appEnder: new WatchingEnder(log, () => There(run)), startEntry: "PjTest",
-                accounts: () => Registry.CurrentUser.OpenSubKey(root, writable: true)!, personal: new PersonalValues(@"Software\Maker\App", "PjTest"));
+                accounts: () => Registry.CurrentUser.OpenSubKey(root, writable: true)!, personal: new PersonalValues(@"Software\Maker\App", "PjTest"), lockWait: TimeSpan.Zero);
 
             Assert.Equal(ElevatedHost.Worked, await RunAsync(Uninstall, new Env { Busy = true }, Make()));
             Assert.True(There(run));   // another helper at work: nothing is changed, this value included
@@ -475,7 +502,7 @@ public sealed class ElevatedUninstallTests
     public async Task AHelperThatDidNotTakeTheLockNeverDeletesItsFiles()
     {
         Env busy = new() { Busy = true };
-        Assert.Equal(ElevatedHost.Worked, await RunAsync(Uninstall, busy, Job()));
+        Assert.Equal(ElevatedHost.Worked, await RunAsync(Uninstall, busy, WaitingJob([], [])));
         Assert.Empty(busy.LockFilesRemoved);   // another helper holds them
 
         foreach (Env refused in new[] { new Env { IsAdministrator = false, UserSid = Me }, new Env { Problem = "folder others can change" } })
@@ -483,15 +510,6 @@ public sealed class ElevatedUninstallTests
             Assert.Equal(ElevatedHost.Refused, await RunAsync(Uninstall, refused, Job()));
             Assert.Empty(refused.LockFilesRemoved);   // a refused helper changes nothing
         }
-    }
-
-    [Fact]
-    public async Task AnotherHelperAtWorkMeansTheAppIsNotEndedAndNothingIsChanged()
-    {
-        List<string> log = [];
-        ElevatedUninstallJob job = new(_ => new Op(log), () => false, appEnder: new Ender(log));
-        Assert.Equal(ElevatedHost.Worked, await RunAsync(Uninstall, new Env { Busy = true }, job));
-        Assert.Empty(log);   // the other helper's run is not interrupted: its app is left to it
     }
 
     [Fact]

@@ -121,7 +121,7 @@ internal static class Program
         List<int> ticks = [];
         List<string> saved = [];
         string? privacyOpened = null;
-        bool addressShown = false, tryAgain = false, retried = false, detectFails = false, thenDetectFails = false, checkFailed = false, reads = false;
+        bool addressShown = false, tryAgain = false, askRemove = false, retried = false, detectFails = false, thenDetectFails = false, checkFailed = false, reads = false;
         string? firstPage = null;
         using ManualResetEventSlim privacyAsked = new(false);
         bool yes = false, noticeFails = false, press = false, cancelThenGo = false, cancelOnChecking = false, planFails = false, refuseElevation = false, page = false, programThere = false, cancelBeforeRollback = false, closes = false, cancelBeforePackage = false;
@@ -142,6 +142,7 @@ internal static class Program
             else if (args[i] == "--cancel-before-rollback") { cancelBeforeRollback = true; }
             else if (args[i] == "--program-there") { programThere = true; }
             else if (args[i] == "--try-again") { tryAgain = true; }
+            else if (args[i] == "--ask-remove") { askRemove = true; }
             else if (args[i] == "--detect-fails") { detectFails = true; reads = true; }
             else if (args[i] == "--then-detect-fails") { thenDetectFails = true; }
             else if (args[i] == "--closes") { closes = true; }
@@ -273,6 +274,7 @@ internal static class Program
                 setup.Press(SetupButton.Cancel);   // the person cancels, and Go is pressed after it (a second click as the window closes)
                 setup.Press(SetupButton.Go);
             }
+            if (askRemove && !retried && point == "ready") { setup.Press(SetupButton.AskRemove); }   // on the repair page, the person asks for the removal instead
             if (press && !checkFailed && point == "ready") { setup.Press(SetupButton.Go); }   // the person says yes
             else if (retried && point == "ready" && Application.Current.Windows.OfType<SetupWindow>().FirstOrDefault() is { } offered)
             {
@@ -293,7 +295,7 @@ internal static class Program
                 {
                     // the job ended badly and its page offers Try again: the person presses it, and the job (which now goes well) is run again from the start
                     retried = true;
-                    firstPage = stopped.Screen.Step + " " + stopped.Screen.Primary + " " + stopped.Screen.Secondary;
+                    firstPage = stopped.Screen.Step + " " + stopped.Screen.Primary + " " + stopped.Screen.Secondary + (stopped.Screen.Danger == SetupButton.None ? string.Empty : " " + stopped.Screen.Danger);
                     engine.JobEnds = null;
                     engine.DetectFails = thenDetectFails;   // the look at the PC that follows fails, and Try again is pressed once more
                     setup.Press(SetupButton.TryAgain);
