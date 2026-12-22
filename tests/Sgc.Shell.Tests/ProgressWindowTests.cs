@@ -317,6 +317,13 @@ public sealed class ProgressWindowTests
 
     // ---- the end of a run is always told to a screen reader (the sentence is hidden on success, and what is hidden is not in what a screen reader sees) ----
 
+    /// <summary>Waits until what the window opened on was said, so that what is heard from here on is an ordinary step or end.</summary>
+    private static void HearTheOpening(List<UIElement> heard)
+    {
+        Assert.True(Sta.Until(() => heard.Count == 1), "what the window opens on was not said");
+        heard.Clear();
+    }
+
     [Fact]
     public void TheEndOfASuccessfulRunIsAnnouncedOnceByTheStatementAfterItIsOnShow() => Sta.Run(() =>
     {
@@ -324,13 +331,12 @@ public sealed class ProgressWindowTests
         Looks.ShowOutOfSight(w);
         w.Step(new ElevatedProgress(1, 2, "Setting the speed limit"));
         List<UIElement> heard = [];
+        using IDisposable watch = LiveRegion.Watch(heard);
+        HearTheOpening(heard);
         UIElement onShow = new System.Windows.Controls.Border();   // marks the moment the statement appears among what is heard
         w.AHero.IsVisibleChanged += (_, _) => heard.Add(onShow);
-        using (LiveRegion.Watch(heard))
-        {
-            w.End(new ElevatedResult(true, null, false));
-            Assert.True(Sta.Until(() => heard.Contains(w.AHero)));
-        }
+        w.End(new ElevatedResult(true, null, false));
+        _ = Sta.Until(() => false, LiveRegion.OpeningStep + LiveRegion.OpeningStep);   // long enough for a second one to be heard
         Assert.Equal(1, heard.Count(e => ReferenceEquals(e, w.AHero)));          // told once, not never and not twice
         Assert.True(heard.IndexOf(onShow) >= 0 && heard.IndexOf(onShow) < heard.IndexOf(w.AHero), "announced before it was on show: an element that is not shown is not in what a screen reader sees");
         Assert.True(w.AHero.IsVisible);
@@ -345,11 +351,10 @@ public sealed class ProgressWindowTests
         var w = new ProgressWindow("Sample App");
         Looks.ShowOutOfSight(w);
         List<UIElement> heard = [];
-        using (LiveRegion.Watch(heard))
-        {
-            w.End(new ElevatedResult(false, ElevatedRunner.PutBack, true));
-            Assert.True(Sta.Until(() => heard.Contains(w.AHero)));
-        }
+        using IDisposable watch = LiveRegion.Watch(heard);
+        HearTheOpening(heard);
+        w.End(new ElevatedResult(false, ElevatedRunner.PutBack, true));
+        _ = Sta.Until(() => false, LiveRegion.OpeningStep + LiveRegion.OpeningStep);
         Assert.Equal(1, heard.Count(e => ReferenceEquals(e, w.AHero)));      // what it is, then why, in one announcement
         Assert.Equal(0, heard.Count(e => ReferenceEquals(e, w.ASay)));       // the hidden sentence is not told as well
         Assert.Equal("It did not finish. " + ElevatedRunner.PutBack, System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(w.AHero).GetName());
@@ -364,8 +369,7 @@ public sealed class ProgressWindowTests
         List<UIElement> heard = [];
         using (LiveRegion.Watch(heard))
         {
-            Assert.True(Sta.Until(() => heard.Count == 1), "what the window opens on was not said");
-            heard.Clear();
+            HearTheOpening(heard);
             w.Step(new ElevatedProgress(1, 3, "First"));
             w.Step(new ElevatedProgress(1, 3, "First"));      // the same again: nothing new to say
             w.Step(new ElevatedProgress(2, 3, "Second"));

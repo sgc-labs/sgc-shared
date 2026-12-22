@@ -20,6 +20,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
+using System.Windows.Threading;
 using Sgc.Core;
 using Sgc.Shell;
 using Sgc.Shell.Design;
@@ -268,11 +269,14 @@ public sealed class SetupWindowTests
     {
         List<UIElement> said = [];
         using IDisposable watch = LiveRegion.Watch(said);
-        SetupWindow w = Shown(SetupStep.Checking, SetupJob.Remove, SetupRefusal.None);
+        SetupWindow w = new(Facts);
         try
         {
+            w.Present(SetupScreens.For(SetupStep.Checking, SetupJob.Remove, SetupRefusal.None, Words));
+            Looks.ShowOutOfSight(w);
+            w.Dispatcher.Invoke(() => { }, DispatcherPriority.Loaded);   // loaded, and still opening however slow the PC is: the opening's timer runs at Background, below this
+            Assert.True(w.AHero.IsLoaded);
             Assert.Same(w.AHero, FocusManager.GetFocusedElement(w));
-            Assert.Empty(said);                                       // still opening, or this test shows nothing
             w.Present(SetupScreens.For(SetupStep.Ready, SetupJob.Remove, SetupRefusal.None, Words));
             Assert.IsType<Button>(FocusManager.GetFocusedElement(w));   // the keyboard went from the statement to Cancel
             Assert.True(Sta.Until(() => said.Count > 0), "the question was not said");
