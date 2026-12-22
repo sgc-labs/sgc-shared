@@ -254,7 +254,7 @@ public static class SetupScreens
         if (job == SetupJob.Remove && step is (SetupStep.Cancelled or SetupStep.Failed))
         {
             bool failed = step == SetupStep.Failed;
-            SetupPage page = failed ? words.Failed[job] : words.RemoveCancelled;
+            SetupPage page = failed ? FailedRemovalPage(words, errorCode) : words.RemoveCancelled;
             if (page.Primary.Length > 0)
             {
                 if (!programThere) { page = page with { Line = words.RemoveStoppedWithoutApp }; }
@@ -274,7 +274,7 @@ public static class SetupScreens
             SetupStep.Done => new(step, job, SummaryLevel.Good, DonePage(job, words, installFolder), false, job == SetupJob.Remove ? SetupButton.Close : SetupButton.Open,
                 job == SetupJob.Remove ? SetupButton.None : SetupButton.Close, SetupButton.None, FinishedStatus),
             // a job that failed can be run again from the page, with Close beside it; a removal from the quiet removal button, as it is never the primary one
-            SetupStep.Failed => new(step, job, SummaryLevel.Problem, WithCode(words.Failed[job], errorCode), false, job == SetupJob.Remove ? SetupButton.Close : SetupButton.TryAgain,
+            SetupStep.Failed => new(step, job, SummaryLevel.Problem, WithCode(job == SetupJob.Remove ? FailedRemovalPage(words, errorCode) : words.Failed[job], errorCode), false, job == SetupJob.Remove ? SetupButton.Close : SetupButton.TryAgain,
                 job == SetupJob.Remove ? SetupButton.None : SetupButton.Close, job == SetupJob.Remove && errorCode != SetupFlow.PolicyForbidden ? SetupButton.TryAgain : SetupButton.None, NotFinishedStatus),
             // a removal stopped is not "nothing was changed": what the app's removal did before the setup started stays done
             SetupStep.Cancelled => new(step, job, SummaryLevel.Paused, job == SetupJob.Remove ? words.RemoveCancelled : words.Cancelled, false,
@@ -290,6 +290,10 @@ public static class SetupScreens
             _ => new(step, job, SummaryLevel.Problem, words.WindowsTooOld, false, SetupButton.Close, SetupButton.None, SetupButton.None, RefusedStatus),
         };
     }
+
+    /// <summary>The failed removal's page; one that policy refused has the refusal page's Learn more, as trying again is no advice there.</summary>
+    private static SetupPage FailedRemovalPage(SetupWords words, int errorCode) => errorCode == SetupFlow.PolicyForbidden
+        ? words.Failed[SetupJob.Remove] with { LearnMore = words.Blocked[SetupJob.Remove].LearnMore } : words.Failed[SetupJob.Remove];
 
     private static SetupScreen NewerInstalledScreen(SetupJob job, SetupWords words, bool programThere)
     {

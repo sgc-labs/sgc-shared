@@ -506,11 +506,19 @@ public sealed class SetupScreensTests
         }
         SetupScreen removal = SetupScreens.For(SetupStep.Failed, SetupJob.Remove, SetupRefusal.None, Words, SetupFlow.PolicyForbidden, begun: true, programThere: true);
         Assert.Equal(("failed Remove", SetupButton.Open), (removal.Page.Headline, removal.Primary));
-        // policy would refuse a second try too, so none is offered (DESIGN_SYSTEM.md section 10); any other failure has it
-        foreach ((bool begun, bool there) in new[] { (true, true), (true, false), (false, true), (false, false) })
+        // policy would refuse a second try too, so none is offered or advised (DESIGN_SYSTEM.md section 10), with an Open button on the page or without; any other failure has it
+        SetupPage plain = Words.Failed[SetupJob.Remove] with { Primary = "" };
+        SetupWords noOpen = Words with { Failed = new Dictionary<SetupJob, SetupPage>(Words.Failed) { [SetupJob.Remove] = plain } };
+        foreach (SetupWords words in new[] { Words, noOpen })
         {
-            Assert.Equal(SetupButton.None, SetupScreens.For(SetupStep.Failed, SetupJob.Remove, SetupRefusal.None, Words, SetupFlow.PolicyForbidden, begun, there).Danger);
-            Assert.Equal(SetupButton.TryAgain, SetupScreens.For(SetupStep.Failed, SetupJob.Remove, SetupRefusal.None, Words, 1603, begun, there).Danger);
+            foreach ((bool begun, bool there) in new[] { (true, true), (true, false), (false, true), (false, false) })
+            {
+                SetupScreen refused = SetupScreens.For(SetupStep.Failed, SetupJob.Remove, SetupRefusal.None, words, SetupFlow.PolicyForbidden, begun, there);
+                SetupScreen failed = SetupScreens.For(SetupStep.Failed, SetupJob.Remove, SetupRefusal.None, words, 1603, begun, there);
+                Assert.Equal((SetupButton.None, SetupButton.TryAgain), (refused.Danger, failed.Danger));
+                Assert.Equal(["blocked Remove more, code 1625"], refused.Page.LearnMore);
+                Assert.Equal(["failed Remove more, code 1603"], failed.Page.LearnMore);
+            }
         }
     }
 
