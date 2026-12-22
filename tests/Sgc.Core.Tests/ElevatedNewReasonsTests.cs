@@ -38,6 +38,8 @@ public sealed class ElevatedNewReasonsTests
         { ElevatedWhy.RelaySettingsNotRead, 24, "relay-settings-not-read" },
         { ElevatedWhy.RelayBusy, 25, "relay-busy" },
         { ElevatedWhy.RelayNotRunning, 26, "relay-not-running" },
+        { ElevatedWhy.RelaySwitchedOff, 27, "relay-switched-off" },
+        { ElevatedWhy.RelayPaused, 28, "relay-paused" },
     };
 
     [Theory]
@@ -54,12 +56,12 @@ public sealed class ElevatedNewReasonsTests
     public void TheLastReasonIsTheEndOfTheListAndEveryOneHasItsSentence()
     {
         Assert.Equal(0, (int)ElevatedWhy.None);
-        Assert.Equal(ElevatedWhy.RelayNotRunning, Enum.GetValues<ElevatedWhy>().Max());   // nothing after it yet: the next one goes after it
+        Assert.Equal(ElevatedWhy.RelayPaused, Enum.GetValues<ElevatedWhy>().Max());   // nothing after it yet: the next one goes after it
         Assert.Equal(Enum.GetValues<ElevatedWhy>().Length - 1, ElevatedReasons.All.Count);   // every value but None has its sentence
         Assert.Equal([.. Enum.GetValues<ElevatedWhy>().Skip(1)], ElevatedReasons.All.Order());
     }
 
-    /// <summary>The six for a Tor relay: the whole sentence, the line on show, and what the troubleshooting record says.</summary>
+    /// <summary>The eight for a Tor relay: the whole sentence, the line on show, and what the troubleshooting record says.</summary>
     public static TheoryData<ElevatedWhy, string, string, string> Relay() => new()
     {
         { ElevatedWhy.RelayNotFound, "Sample App found no Tor relay on this PC, so nothing was changed.",
@@ -74,6 +76,10 @@ public sealed class ElevatedNewReasonsTests
             "Nothing was changed. Wait a minute, then try\u00A0again.", "the relay was starting or stopping (relay-busy)." },
         { ElevatedWhy.RelayNotRunning, "The relay is not running, so nothing was changed. Press Start the relay, then try\u00A0again.",
             "Nothing was changed. Press Start the relay, then try\u00A0again.", "the relay was not running (relay-not-running)." },
+        { ElevatedWhy.RelaySwitchedOff, "The relay is switched off in Windows, so nothing was changed. Ask whoever set it up to switch it on.",
+            "Nothing was changed. The relay is switched off in Windows.", "the relay was switched off in Windows (relay-switched-off)." },
+        { ElevatedWhy.RelayPaused, "The relay is taking no connections. This can happen when it has used up its data limit. Nothing was changed. Try\u00A0again later.",
+            "Nothing was changed. The relay is not taking connections now.", "the relay was taking no connections (relay-paused)." },
     };
 
     [Theory]
@@ -160,6 +166,8 @@ public sealed class ElevatedNewReasonsTests
     [InlineData(ElevatedWhy.RelaySettingsNotRead)]
     [InlineData(ElevatedWhy.RelayBusy)]
     [InlineData(ElevatedWhy.RelayNotRunning)]
+    [InlineData(ElevatedWhy.RelaySwitchedOff)]
+    [InlineData(ElevatedWhy.RelayPaused)]
     public void ANewReasonTravelsAsItsNameAndComesBackAsTheAppsOwnSentence(ElevatedWhy why)
     {
         string line = ElevatedMessage.ToLine(new ElevatedResult(false, "Call 555-0100 to fix this.", Undone: true, why));
@@ -180,7 +188,7 @@ public sealed class ElevatedNewReasonsTests
     [InlineData("firewall-service-stopped ")]
     [InlineData("19")]
     [InlineData("20")]
-    [InlineData("26")]
+    [InlineData("28")]
     [InlineData("relay")]
     [InlineData("relay-found")]
     [InlineData("relay-busy ")]

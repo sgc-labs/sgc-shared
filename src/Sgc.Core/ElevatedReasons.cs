@@ -98,7 +98,7 @@ public enum ElevatedWhy
     /// </summary>
     FirewallServiceStopped,
 
-    /// <summary>There is no Tor relay on this PC to change. New at the end, with the five after it: only an app that looks after a relay gives them.</summary>
+    /// <summary>There is no Tor relay on this PC to change. New at the end, with the seven after it: only an app that looks after a relay gives them.</summary>
     RelayNotFound,
 
     /// <summary>The Tor relay on this PC is not set up in a way the app knows, so it is not touched.</summary>
@@ -115,6 +115,12 @@ public enum ElevatedWhy
 
     /// <summary>The relay is stopped and the change needs it running. The app's "Start the relay" starts it.</summary>
     RelayNotRunning,
+
+    /// <summary>The relay's service is switched off (disabled) in Windows, so it cannot be started again after a change.</summary>
+    RelaySwitchedOff,
+
+    /// <summary>The relay runs and takes no connections for now, as it does once it has used up its data limit.</summary>
+    RelayPaused,
 }
 
 /// <summary>
@@ -175,10 +181,10 @@ public static class ElevatedReasons
         // No button: a restart starts the service, and one that was disabled is for whoever looks after the PC
         (ElevatedWhy.FirewallServiceStopped, "firewall-service-stopped", "Windows Firewall is not running, so nothing was changed. Restart the PC, then try\u00A0again. If it happens again, ask whoever looks after this PC.",
             "Nothing was changed. Restart the PC to start Windows Firewall, then try\u00A0again."),
-        // The six for a Tor relay. "Restore folder protection" and "Start the relay" are the app's own buttons
+        // The eight for a Tor relay. "Restore folder protection" and "Start the relay" are the app's own buttons
         (ElevatedWhy.RelayNotFound, "relay-not-found", "{app} found no Tor relay on this PC, so nothing was changed.",
             "Nothing was changed. No Tor relay was found on this PC."),
-        // The line of this one and of the settings one keeps the reason on show; who to ask is behind Learn more
+        // This one, the settings one and the last two keep the reason on show; who to ask, or to wait, is behind Learn more
         (ElevatedWhy.RelayNotRecognised, "relay-not-recognised", "The Tor relay on this PC is set up in a way {app} does not recognise, so nothing was changed. Ask whoever set it up to check it.",
             "Nothing was changed. {app} did not recognise the relay on this PC."),
         (ElevatedWhy.RelayNotProtected, "relay-not-protected", "The relay's files can be changed without administrator approval, so nothing was changed. Press Restore folder protection, then try\u00A0again.",
@@ -189,6 +195,10 @@ public static class ElevatedReasons
             "Nothing was changed. Wait a minute, then try\u00A0again."),
         (ElevatedWhy.RelayNotRunning, "relay-not-running", "The relay is not running, so nothing was changed. Press Start the relay, then try\u00A0again.",
             "Nothing was changed. Press Start the relay, then try\u00A0again."),
+        (ElevatedWhy.RelaySwitchedOff, "relay-switched-off", "The relay is switched off in Windows, so nothing was changed. Ask whoever set it up to switch it on.",
+            "Nothing was changed. The relay is switched off in Windows."),
+        (ElevatedWhy.RelayPaused, "relay-paused", "The relay is taking no connections. This can happen when it has used up its data limit. Nothing was changed. Try\u00A0again later.",
+            "Nothing was changed. The relay is not taking connections now."),
     ];
 
     /// <summary>Every reason that has a sentence (all but <see cref="ElevatedWhy.None"/>).</summary>

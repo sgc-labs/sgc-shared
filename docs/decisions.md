@@ -41,7 +41,7 @@ The family's design and architecture decisions, newest first: what was decided, 
 **The security boundary of a verify audit is the family's list and each app's own** (#219): `Get-SensitivePaths` holds the family's part, and `sensitivePaths` adds the app's. It is read at both commits, so a change cannot take a path off the list and be judged without it.
 
 **Windows Firewall turned off has its own refusal and button** (#224). The button opens Windows Security's firewall page (`windowsdefender://network/`), as the person signed in.
-- "Turned off" is the firewall's setting for the network the PC is on, which that page can turn on. A stopped service is not: the page cannot start it.
+- "Turned off" is the firewall's setting for the network the PC is on, which that page can turn on. A stopped service is not: the page cannot start it, and an app starts no service that is not its own. That refusal has no button and asks for a restart of the PC.
 - The address is a constant. The launcher adds the button itself, so the helper never chooses what the app opens.
 - A named refusal always means that everything was put back.
 

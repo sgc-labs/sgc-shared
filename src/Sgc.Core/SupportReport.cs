@@ -209,6 +209,8 @@ public static partial class SupportReport
         ElevatedWhy.RelaySettingsNotRead => "the relay's settings file could not be read.",
         ElevatedWhy.RelayBusy => "the relay was starting or stopping.",
         ElevatedWhy.RelayNotRunning => "the relay was not running.",
+        ElevatedWhy.RelaySwitchedOff => "the relay was switched off in Windows.",
+        ElevatedWhy.RelayPaused => "the relay was taking no connections.",
         _ => "a reason this version does not know.",
     };
 

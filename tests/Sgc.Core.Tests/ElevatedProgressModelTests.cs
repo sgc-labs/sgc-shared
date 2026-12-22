@@ -119,12 +119,14 @@ public sealed class ElevatedProgressModelTests
         [ElevatedWhy.TorFoundNotChecked] = "Tor is on this PC.",
     };
 
-    /// <summary>The refusals for a relay whose reason is on show after "Nothing was changed.": one has no next step, and two have only someone to ask, who is behind Learn more.</summary>
+    /// <summary>The refusals for a relay whose reason is on show after "Nothing was changed.": one has no next step, and the others have only someone to ask, or to wait, which is behind Learn more.</summary>
     public static readonly IReadOnlyDictionary<ElevatedWhy, string> RelayReasonOnShow = new Dictionary<ElevatedWhy, string>
     {
         [ElevatedWhy.RelayNotFound] = "No Tor relay was found on this PC.",
         [ElevatedWhy.RelayNotRecognised] = "Sample App did not recognise the relay on this PC.",
         [ElevatedWhy.RelaySettingsNotRead] = "The relay's settings file could not be read.",
+        [ElevatedWhy.RelaySwitchedOff] = "The relay is switched off in Windows.",
+        [ElevatedWhy.RelayPaused] = "The relay is not taking connections now.",
     };
 
     [Fact]

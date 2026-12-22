@@ -56,6 +56,7 @@ public sealed class ElevatedReasonsTests
     private static readonly ElevatedWhy[] ForARelay =
     [
         ElevatedWhy.RelayNotFound, ElevatedWhy.RelayNotRecognised, ElevatedWhy.RelayNotProtected, ElevatedWhy.RelaySettingsNotRead, ElevatedWhy.RelayBusy, ElevatedWhy.RelayNotRunning,
+        ElevatedWhy.RelaySwitchedOff, ElevatedWhy.RelayPaused,
     ];
 
     [Fact]
