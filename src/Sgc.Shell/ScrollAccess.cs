@@ -52,7 +52,7 @@ public static class ScrollAccess
     }
 
     /// <summary>
-    /// Keeps a window no taller or wider than the usable area of its screen, so its lower part and buttons stay on screen. If it grows
+    /// Keeps a window, unless it is maximised, no taller or wider than the usable area of its screen, so its lower part and buttons stay on screen. If it grows
     /// after opening (a "Learn more" opens, a progress window ends) or moves to another screen, it is moved up or left just far enough.
     /// The rule lives in <see cref="ScreenFollower"/>.
     /// </summary>

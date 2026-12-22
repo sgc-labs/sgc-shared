@@ -15,4 +15,15 @@ internal sealed class HiddenDesktopFactAttribute : FactAttribute
     {
         if (!HiddenDesktop.Wanted) { Skip = $"runs only on the hidden desktop, and {HiddenDesktop.VisibleVariable}=1 asked for the tests in view"; }
     }
+
+    /// <summary>The test also needs Windows' real screen, as <see cref="RealScreenFactAttribute"/> does: the emulated small one cannot change the size Windows maximises a window to.</summary>
+    public bool RealScreen
+    {
+        get;
+        init
+        {
+            field = value;
+            if (value) { Skip ??= new RealScreenFactAttribute().Skip; }
+        }
+    }
 }

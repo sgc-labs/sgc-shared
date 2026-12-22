@@ -136,6 +136,20 @@ public sealed class ScreenFollowerTests
         [DllImport("user32.dll", ExactSpelling = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
         internal static extern bool PostMessageW(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool GetClientRect(IntPtr window, out Client client);
+    }
+
+    /// <summary>A window's inside, in device pixels from its own corner.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Client
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
     }
 
     // ---- the screen in the window's own units ----
@@ -859,6 +873,110 @@ public sealed class ScreenFollowerTests
         Assert.Equal(second.Work.Height, pixels.Height, 1);
         Assert.NotEqual(SystemParameters.WorkArea, units);   // and not the main screen's
         w.Close();
+    });
+
+    // ---- maximised: Windows fits the window, not the follower ----
+
+    /// <summary>A window with Maximise, held to the screen unless <paramref name="held"/> is false, and what it holds: a page that fills it.</summary>
+    private static (Window Window, Border Page) Resizable(WindowState state = WindowState.Normal, bool held = true)
+    {
+        Border page = new();
+        Window w = new()
+        {
+            Content = page,
+            Width = 420,
+            Height = 376,
+            MinWidth = 200,
+            MinHeight = 200,
+            Left = 200,
+            Top = 100,
+            WindowStartupLocation = WindowStartupLocation.Manual,
+            WindowState = state,
+            ShowActivated = false,
+            ShowInTaskbar = false,
+        };
+        if (held) { ScrollAccess.FitToScreen(w); }
+        return (w, page);
+    }
+
+    /// <summary>The window's page reaches every edge of its inside, to the pixel.</summary>
+    private static void AssertFilled(Window w, Border page, string when)
+    {
+        _ = Sta.Until(() => false, TimeSpan.FromMilliseconds(300));   // Windows' messages, and what they posted
+        w.UpdateLayout();
+        Assert.True(NativeMethods.GetClientRect(HandleOf(w), out Client inside));
+        Point corner = page.PointToScreen(new Point(page.ActualWidth, page.ActualHeight)), start = page.PointToScreen(new Point(0, 0));
+        string seen = $"{when}: page {corner - start}, inside {inside.Right} x {inside.Bottom}, at {VisualTreeHelper.GetDpi(w).DpiScaleX:P0}";
+        Assert.True(inside.Right > 0 && Math.Abs(inside.Right - (corner.X - start.X)) <= 1.01 && Math.Abs(inside.Bottom - (corner.Y - start.Y)) <= 1.01, seen);
+    }
+
+    [HiddenDesktopFact]
+    public void AMaximisedWindowIsFilledToItsEdgesOnEveryScreenAndHeldToItsScreenAgainAfterwards() => Sta.Run(() =>
+    {
+        foreach (bool second in (bool[])(new TwoScreensFactAttribute().Skip is null ? [false, true] : [false]))
+        {
+            string on = second ? "second screen" : "main screen";
+            (Window w, Border page) = Resizable();
+            w.Show();
+            try
+            {
+                if (second)
+                {
+                    Rect work = TwoScreensFactAttribute.Second().Work;
+                    Assert.True(TwoScreensFactAttribute.PutAt(w, work.X + 100, work.Y + 100));
+                }
+                AssertFilled(w, page, $"{on}, opened");
+                Size before = new(w.ActualWidth, w.ActualHeight);
+                w.WindowState = WindowState.Maximized;
+                AssertFilled(w, page, $"{on}, maximised");
+                w.WindowState = WindowState.Minimized;
+                w.WindowState = WindowState.Maximized;
+                AssertFilled(w, page, $"{on}, minimised and back");
+                w.WindowState = WindowState.Normal;
+                AssertFilled(w, page, $"{on}, restored");
+                Assert.Equal(before, new Size(w.ActualWidth, w.ActualHeight));
+                Rect area = ScrollAccess.WorkAreaOf(w);
+                Assert.Equal((area.Width, area.Height), (w.MaxWidth, w.MaxHeight));
+            }
+            finally { w.Close(); }
+        }
+    });
+
+    [HiddenDesktopFact]
+    public void AWindowThatOpensMaximisedIsFilledToo() => Sta.Run(() =>
+    {
+        (Window w, Border page) = Resizable(WindowState.Maximized);   // as one that was maximised when it was last closed
+        w.ShowActivated = true;   // WPF opens no maximised window without it
+        w.Show();
+        try
+        {
+            AssertFilled(w, page, "opened maximised");
+            using (TextScale.Force(225)) { AssertFilled(w, page, "text at 225%"); }
+        }
+        finally { w.Close(); }
+    });
+
+    [HiddenDesktopFact(RealScreen = true)]
+    public void AMaximisedWindowIsAsLargeAsWindowsMakesOne() => Sta.Run(() =>
+    {
+        // beside a window that nothing holds; also with the whole screen as the usable area, as where the taskbar hides itself (Windows' own area stays the PC's)
+        Rect screen = new(0, 0, SystemParameters.PrimaryScreenWidth, SystemParameters.PrimaryScreenHeight);
+        (Point Start, Point Foot) plain = Maximised(held: false);
+        Assert.Equal(plain, Maximised(held: true));
+        using (ScrollAccess.UseWorkArea(_ => screen)) { Assert.Equal(plain, Maximised(held: true)); }
+
+        static (Point Start, Point Foot) Maximised(bool held)
+        {
+            (Window w, Border page) = Resizable(held: held);
+            w.Show();
+            try
+            {
+                w.WindowState = WindowState.Maximized;
+                AssertFilled(w, page, held ? "held, maximised" : "not held, maximised");
+                return (page.PointToScreen(new Point(0, 0)), page.PointToScreen(new Point(page.ActualWidth, page.ActualHeight)));
+            }
+            finally { w.Close(); }
+        }
     });
 
     // ---- the maximum the window was designed with ----

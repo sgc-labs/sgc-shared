@@ -31,7 +31,8 @@ namespace Sgc.Shell;
 /// <item><description><b>Size.</b> A window that grows with the text size works out its Width, Height, MinWidth and MinHeight from the size it was designed at, held to 92% of the area.
 /// This is the only place a window's own size is set, and it never moves the window.</description></item>
 /// <item><description><b>Limit.</b> MaxHeight and MaxWidth are the area's height and width, both ways (a bigger screen raises them again), never below the window's own minimums, and
-/// never above a maximum the window was designed with. The window is never taller or wider than the screen it is on, whatever size was asked for.</description></item>
+/// never above a maximum the window was designed with. The window is never taller or wider than the screen it is on, whatever size was asked for. A maximised window has only the maximum it was designed with: Windows fits it to
+/// the screen itself, with its frame beyond the edges.</description></item>
 /// <item><description><b>Place.</b> A window that is visible and partly outside the area is moved up or left, just far enough that all a person sees of it is in: its invisible borders
 /// (<see cref="HiddenBorder"/>) may reach past the edge, so a window flush against it stays there. One that is not on the area at
 /// its top left (deliberately out of sight) is left alone, and so is a maximised one: the place it goes back to is the person's, and it is held to the screen when it does.</description></item>
@@ -328,8 +329,10 @@ internal sealed class ScreenFollower
         // a maximum that anyone else has set since (the window's own code) is the window's own from then on, as the sizes the text size works from are
         if (_window.MaxHeight != _setMaxHeight) { _ownMaxHeight = _window.MaxHeight; }
         if (_window.MaxWidth != _setMaxWidth) { _ownMaxWidth = _window.MaxWidth; }
-        double height = Math.Max(_window.MinHeight, Math.Min(_ownMaxHeight, area.Height));
-        double width = Math.Max(_window.MinWidth, Math.Min(_ownMaxWidth, area.Width));
+        // Windows itself fits a maximised window to its screen, with its frame beyond the edges: held to the area, its content would stop a frame's width short of the right and the bottom
+        bool whole = _window.WindowState == WindowState.Maximized;
+        double height = whole ? _ownMaxHeight : Math.Max(_window.MinHeight, Math.Min(_ownMaxHeight, area.Height));
+        double width = whole ? _ownMaxWidth : Math.Max(_window.MinWidth, Math.Min(_ownMaxWidth, area.Width));
         if (_window.MaxHeight != height && (!raiseOnly || height > _window.MaxHeight)) { _window.MaxHeight = height; }
         if (_window.MaxWidth != width && (!raiseOnly || width > _window.MaxWidth)) { _window.MaxWidth = width; }
         (_setMaxHeight, _setMaxWidth) = (_window.MaxHeight, _window.MaxWidth);
