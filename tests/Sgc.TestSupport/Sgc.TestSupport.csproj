@@ -19,6 +19,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- UpdateStandIn: an update that a test walks through its steps -->
+    <ProjectReference Include="..\..\src\Sgc.Core\Sgc.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- whether Directory.Build.props mapped this build to /_/ (MappedBuild); every project of a build is mapped alike -->
     <AssemblyMetadata Include="ContinuousIntegrationBuild" Value="$(ContinuousIntegrationBuild)" />
   </ItemGroup>
