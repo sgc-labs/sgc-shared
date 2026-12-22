@@ -24,6 +24,7 @@ public sealed partial class GridAndScaleTests
         ["Path#AChevron.Margin=8,2,0,0"] = "the disclosure's chevron: 8 px from its words, 2 px down so it sits on their middle, not their top",
         ["Ellipse#APlate.Margin=6"] = "the info glyph's round plate, inset in its 44 px target",
         ["Ellipse#ARing.Margin=6"] = "the info glyph's focus ring, on the plate's edge",
+        ["Rectangle#ARing.Margin=2"] = "the title bar button's keyboard ring, just inside its edge: the buttons beside it leave no room round it",
         ["Border#APlate.Margin=3"] = "the scroll thumb: 6 px drawn in the middle of its 12 px bar ((12 - 6) / 2)",
         ["Border#ATrack.Margin=3,0"] = "the scroll bar's track: 6 px drawn in the middle of its 12 px bar ((12 - 6) / 2), under the thumb",
         ["Border#ATrack.Margin=0,3"] = "the horizontal scroll bar's track: the same 6 px in the middle of its 12 px bar",

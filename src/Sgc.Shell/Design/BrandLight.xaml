@@ -24,6 +24,10 @@
     <SolidColorBrush x:Key="Brand.HeaderRim" Color="#2B3037" />
     <SolidColorBrush x:Key="Brand.HeaderHover" Color="#2B3037" />
     <SolidColorBrush x:Key="Brand.HeaderPressed" Color="#383E47" />
+    <SolidColorBrush x:Key="Brand.HeaderButtonHover" Color="#2B3037" />
+    <SolidColorBrush x:Key="Brand.HeaderButtonPressed" Color="#383E47" />
+    <SolidColorBrush x:Key="Brand.OnHeaderButton" Color="#F2F4F6" />
+    <SolidColorBrush x:Key="Brand.HeaderInactive" Color="#8B9299" />
 
     <!-- text -->
     <SolidColorBrush x:Key="Brand.Text" Color="#14181D" />

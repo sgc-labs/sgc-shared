@@ -46,21 +46,28 @@ public static class WindowCorner
     /// <summary>How far a window's edge may be from where the sent one's would go and still count as there, in device-independent pixels: enough for one sent with another gap.</summary>
     private const double Near = 16;
 
+    /// <summary>The room the family leaves between a sent window and the edges of a corner, in device-independent pixels: none, as between two of its windows that meet.</summary>
+    private const double FamilyGap = 0;
+
     /// <summary>Sends a window to a place on the screen it is on. A maximised window goes back to its own size first; one that is minimised, closed, or maximised and hidden is left alone.</summary>
     /// <param name="window">The window.</param>
     /// <param name="spot">Where to.</param>
     /// <param name="gap">The room to leave at the edges of a corner, in device-independent pixels.</param>
-    public static void Send(Window window, ScreenSpot spot, double gap = 0)
+    public static void Send(Window window, ScreenSpot spot, double gap = FamilyGap)
     {
         ArgumentNullException.ThrowIfNull(window);
         Send(window, spot, gap, WindowSnap.UsableArea(new WindowInteropHelper(window).Handle));
     }
 
+    /// <summary>Sends a window to a place on the screen it is on, and runs <paramref name="there"/> once it is there; never when it is not sent.</summary>
+    internal static void Send(Window window, ScreenSpot spot, Action there) =>
+        Send(window, spot, FamilyGap, WindowSnap.UsableArea(new WindowInteropHelper(window).Handle), there);
+
     /// <summary>Sends a window to a place on the main screen: for one opened for the first time, with no place of its own yet. Call it once the window is shown: before that there is nothing to move.</summary>
     /// <param name="window">The window.</param>
     /// <param name="spot">Where to.</param>
     /// <param name="gap">The room to leave at the edges of a corner, in device-independent pixels.</param>
-    public static void SendOnMainScreen(Window window, ScreenSpot spot, double gap = 0)
+    public static void SendOnMainScreen(Window window, ScreenSpot spot, double gap = FamilyGap)
     {
         ArgumentNullException.ThrowIfNull(window);
         Send(window, spot, gap, Placement.UsableAreaOf(new PixelRect(0, 0, 100, 100)));   // the main screen's top left is always 0, 0 (Microsoft Learn, The Virtual Screen)
@@ -114,7 +121,7 @@ public static class WindowCorner
         }
     }
 
-    private static void Send(Window window, ScreenSpot spot, double gap, PixelRect? on)
+    private static void Send(Window window, ScreenSpot spot, double gap, PixelRect? on, Action? there = null)
     {
         IntPtr handle = new WindowInteropHelper(window).Handle;
         if (handle == IntPtr.Zero || window.WindowState == WindowState.Minimized || on is not { } area) { return; }
@@ -125,15 +132,22 @@ public static class WindowCorner
         }
         // onto that screen first when it is on another, so that it has its scale there before it is measured
         if (WindowSnap.SeenFrame(handle) is { } seen && WindowSnap.UsableArea(handle) != area) { Move(handle, seen, seen.CentredIn(area)); }
-        Go();
+        bool sent = Go();
         ScreenFollower follower = ScreenFollower.Of(window);
-        if (follower.IsSettling) { follower.WhenFitted(Go); }   // its size for this screen is still to be set
+        if (follower.IsSettling) { follower.WhenFitted(() => Tell(Go())); }   // its size for this screen is still to be set
+        else { Tell(sent); }
 
-        void Go()
+        void Tell(bool isThere)
         {
-            if (window.WindowState != WindowState.Normal || WindowSnap.SeenFrame(handle) is not { } now) { return; }
+            if (isThere) { there?.Invoke(); }
+        }
+
+        bool Go()
+        {
+            if (window.WindowState != WindowState.Normal || WindowSnap.SeenFrame(handle) is not { } now) { return false; }
             double scale = VisualTreeHelper.GetDpi(window).DpiScaleX;
             Move(handle, now, Place(now, area, spot, (int)Math.Round(gap * scale), WindowSnap.Neighbours(handle), (int)Math.Round(Near * scale)));
+            return true;
         }
     }
 

@@ -292,6 +292,9 @@ public static class TextScale
         });
     }
 
+    /// <summary>Keeps a control's own property at the factor (1.0 to 2.25), for one that draws in proportion to the text beside it.</summary>
+    internal static void Follow(DependencyObject element, DependencyProperty property) => Bind(element, property, 1);
+
     private static void Bind(DependencyObject element, DependencyProperty property, double design)
     {
         if (design <= 0)

@@ -24,6 +24,10 @@
     <SolidColorBrush x:Key="Brand.HeaderRim" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
     <SolidColorBrush x:Key="Brand.HeaderHover" Color="{DynamicResource {x:Static SystemColors.WindowColorKey}}" />
     <SolidColorBrush x:Key="Brand.HeaderPressed" Color="{DynamicResource {x:Static SystemColors.WindowColorKey}}" />
+    <SolidColorBrush x:Key="Brand.HeaderButtonHover" Color="{DynamicResource {x:Static SystemColors.HighlightColorKey}}" />
+    <SolidColorBrush x:Key="Brand.HeaderButtonPressed" Color="{DynamicResource {x:Static SystemColors.HighlightColorKey}}" />
+    <SolidColorBrush x:Key="Brand.OnHeaderButton" Color="{DynamicResource {x:Static SystemColors.HighlightTextColorKey}}" />
+    <SolidColorBrush x:Key="Brand.HeaderInactive" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
 
     <!-- text -->
     <SolidColorBrush x:Key="Brand.Text" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />

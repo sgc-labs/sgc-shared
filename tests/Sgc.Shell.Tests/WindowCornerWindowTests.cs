@@ -94,6 +94,31 @@ public sealed partial class WindowSnapWindowTests
     });
 
     [Fact]
+    public void ThePlaceIsSaidOnlyOnceTheWindowIsThere() => Sta.Run(() =>
+    {
+        using Desk desk = new();
+        Rescaled window = new();
+        desk.Open(Area.Left + 900, Area.Top + 400, window: window);
+        List<PixelRect> said = [];
+        WindowCorner.Send(window, ScreenSpot.TopLeft, () => said.Add(Frame(window)));
+        Looks.Settle(window);
+        AssertIn(ScreenSpot.TopLeft, Area, window);
+        Assert.Equal([Frame(window)], said);
+        said.Clear();
+        window.ChangeScale();   // its size is still to come
+        WindowCorner.Send(window, ScreenSpot.BottomRight, () => said.Add(Frame(window)));
+        Looks.Settle(window);
+        AssertIn(ScreenSpot.BottomRight, Area, window);
+        Assert.Equal([Frame(window)], said);
+        said.Clear();
+        window.WindowState = WindowState.Minimized;   // not sent, so there is nothing to say
+        WindowCorner.Send(window, ScreenSpot.TopLeft, () => said.Add(Frame(window)));
+        WindowCorner.Send(new Window(), ScreenSpot.TopLeft, () => said.Add(default));   // never shown
+        Looks.Settle(window);
+        Assert.Empty(said);
+    });
+
+    [Fact]
     public void AMaximisedWindowIsSentAtItsOwnSizeAndAHiddenOneIsLeftAlone() => Sta.Run(() =>
     {
         using Desk desk = new();

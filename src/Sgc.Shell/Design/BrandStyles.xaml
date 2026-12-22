@@ -304,6 +304,82 @@
         </Style.Triggers>
     </Style>
 
+    <!-- a button in the title bar, beside Windows' own Minimise and Close: as wide and as high as they are, square, edge to edge, no gap between them. In high contrast it lights
+         up in Windows' highlight, as they do. Its icon is greyed while another window is in use. The pressed look stays while the button's own menu is open -->
+    <Style x:Key="Brand.Style.FocusVisual.TitleBar">
+        <Setter Property="Control.Template">
+            <Setter.Value>
+                <ControlTemplate>
+                    <!-- inside the button: there is no room for a ring round it. On a lit button it is the icon's colour: in high contrast its own is the fill's -->
+                    <Rectangle x:Name="ARing" Margin="2" RadiusX="6" RadiusY="6" Stroke="{DynamicResource Brand.FocusOnHeader}" StrokeThickness="2" SnapsToDevicePixels="True" IsHitTestVisible="False" />
+                    <ControlTemplate.Triggers>
+                        <DataTrigger Binding="{Binding AdornedElement.IsMouseOver, RelativeSource={RelativeSource AncestorType=Adorner}}" Value="True">
+                            <Setter TargetName="ARing" Property="Stroke" Value="{DynamicResource Brand.OnHeaderButton}" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding AdornedElement.IsPressed, RelativeSource={RelativeSource AncestorType=Adorner}}" Value="True">
+                            <Setter TargetName="ARing" Property="Stroke" Value="{DynamicResource Brand.OnHeaderButton}" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding AdornedElement.ContextMenu.IsOpen, RelativeSource={RelativeSource AncestorType=Adorner}}" Value="True">
+                            <Setter TargetName="ARing" Property="Stroke" Value="{DynamicResource Brand.OnHeaderButton}" />
+                        </DataTrigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="Brand.Style.Button.TitleBar" TargetType="Button">
+        <Setter Property="MinWidth" Value="46" />
+        <Setter Property="MinHeight" Value="32" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource Brand.HeaderText}" />
+        <Setter Property="UseLayoutRounding" Value="True" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource Brand.Style.FocusVisual.TitleBar}" />
+        <Setter Property="d:BrandMotion.HoverFill" Value="{DynamicResource Brand.HeaderButtonHover}" />
+        <Setter Property="d:BrandMotion.PressFill" Value="{DynamicResource Brand.HeaderButtonPressed}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Grid Background="{TemplateBinding Background}">
+                        <Border x:Name="AHover" Background="{TemplateBinding d:BrandMotion.HoverFill}" Opacity="0" IsHitTestVisible="False" />
+                        <Border x:Name="APress" Background="{TemplateBinding d:BrandMotion.PressFill}" Opacity="0" IsHitTestVisible="False" />
+                        <ContentPresenter />
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="AHover" Property="d:BrandMotion.Lit" Value="True" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="APress" Property="d:BrandMotion.Lit" Value="True" />
+                        </Trigger>
+                        <DataTrigger Binding="{Binding ContextMenu.IsOpen, RelativeSource={RelativeSource Self}}" Value="True">
+                            <Setter TargetName="APress" Property="d:BrandMotion.Lit" Value="True" />
+                        </DataTrigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding IsActive, RelativeSource={RelativeSource AncestorType=Window}}" Value="False">
+                <Setter Property="Foreground" Value="{DynamicResource Brand.HeaderInactive}" />
+            </DataTrigger>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Foreground" Value="{DynamicResource Brand.OnHeaderButton}" />
+            </Trigger>
+            <Trigger Property="IsPressed" Value="True">
+                <Setter Property="Foreground" Value="{DynamicResource Brand.OnHeaderButton}" />
+            </Trigger>
+            <DataTrigger Binding="{Binding ContextMenu.IsOpen, RelativeSource={RelativeSource Self}}" Value="True">
+                <Setter Property="Foreground" Value="{DynamicResource Brand.OnHeaderButton}" />
+            </DataTrigger>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Foreground" Value="{DynamicResource Brand.TextDisabled}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
     <!-- ===== card: the surface things sit on, with a one pixel edge and a soft shadow (none in high contrast) ===== -->
     <Style x:Key="Brand.Style.Card" TargetType="ContentControl">
         <Setter Property="Padding" Value="20" />
