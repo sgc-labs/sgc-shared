@@ -249,7 +249,7 @@ public static class SetupScreens
                 programThere ? SetupButton.Open : SetupButton.TryAgain, SetupButton.Close, SetupButton.None, failed ? NotFinishedStatus : StoppedStatus);
         }
         // a stopped or failed removal leaves the app where it was, closed perhaps: its page opens it when the words give that button and the program is there,
-        // and never asks for it to be opened when there is no button to do that with. A failed one can be tried again, on the quiet removal button: removal is never
+        // and never asks for it to be opened when there is no button to do that with. A failed one can be tried again, unless policy refused it, on the quiet removal button: removal is never
         // the primary button (DESIGN_SYSTEM.md section 5)
         if (job == SetupJob.Remove && step is (SetupStep.Cancelled or SetupStep.Failed))
         {
@@ -259,7 +259,7 @@ public static class SetupScreens
             {
                 if (!programThere) { page = page with { Line = words.RemoveStoppedWithoutApp }; }
                 return new(step, job, failed ? SummaryLevel.Problem : SummaryLevel.Paused, failed ? WithCode(page, errorCode) : page, false,
-                    programThere ? SetupButton.Open : SetupButton.Close, programThere ? SetupButton.Close : SetupButton.None, failed ? SetupButton.TryAgain : SetupButton.None, failed ? NotFinishedStatus : StoppedStatus);
+                    programThere ? SetupButton.Open : SetupButton.Close, programThere ? SetupButton.Close : SetupButton.None, failed && errorCode != SetupFlow.PolicyForbidden ? SetupButton.TryAgain : SetupButton.None, failed ? NotFinishedStatus : StoppedStatus);
             }
         }
         return step switch
@@ -275,7 +275,7 @@ public static class SetupScreens
                 job == SetupJob.Remove ? SetupButton.None : SetupButton.Close, SetupButton.None, FinishedStatus),
             // a job that failed can be run again from the page, with Close beside it; a removal from the quiet removal button, as it is never the primary one
             SetupStep.Failed => new(step, job, SummaryLevel.Problem, WithCode(words.Failed[job], errorCode), false, job == SetupJob.Remove ? SetupButton.Close : SetupButton.TryAgain,
-                job == SetupJob.Remove ? SetupButton.None : SetupButton.Close, job == SetupJob.Remove ? SetupButton.TryAgain : SetupButton.None, NotFinishedStatus),
+                job == SetupJob.Remove ? SetupButton.None : SetupButton.Close, job == SetupJob.Remove && errorCode != SetupFlow.PolicyForbidden ? SetupButton.TryAgain : SetupButton.None, NotFinishedStatus),
             // a removal stopped is not "nothing was changed": what the app's removal did before the setup started stays done
             SetupStep.Cancelled => new(step, job, SummaryLevel.Paused, job == SetupJob.Remove ? words.RemoveCancelled : words.Cancelled, false,
                 job == SetupJob.Remove ? SetupButton.Close : SetupButton.TryAgain, job == SetupJob.Remove ? SetupButton.None : SetupButton.Close, SetupButton.None, StoppedStatus),

@@ -506,6 +506,12 @@ public sealed class SetupScreensTests
         }
         SetupScreen removal = SetupScreens.For(SetupStep.Failed, SetupJob.Remove, SetupRefusal.None, Words, SetupFlow.PolicyForbidden, begun: true, programThere: true);
         Assert.Equal(("failed Remove", SetupButton.Open), (removal.Page.Headline, removal.Primary));
+        // policy would refuse a second try too, so none is offered (DESIGN_SYSTEM.md section 10); any other failure has it
+        foreach ((bool begun, bool there) in new[] { (true, true), (true, false), (false, true), (false, false) })
+        {
+            Assert.Equal(SetupButton.None, SetupScreens.For(SetupStep.Failed, SetupJob.Remove, SetupRefusal.None, Words, SetupFlow.PolicyForbidden, begun, there).Danger);
+            Assert.Equal(SetupButton.TryAgain, SetupScreens.For(SetupStep.Failed, SetupJob.Remove, SetupRefusal.None, Words, 1603, begun, there).Danger);
+        }
     }
 
     /// <summary>
