@@ -259,9 +259,9 @@ elseif ($Ps) {
 if ($Ps -and (Test-Path -LiteralPath (Join-Path $repo 'tests\Test-Chappaai.ps1'))) { $u = New-Step 'chappaai'; Add-Slot $u; [void]$lanes.Add([System.Collections.ArrayList]@($u)) }
 # in every repository: the gate is the library's, and the apps carry a copy. The longest step, so a lane of its own
 if (Test-Path -LiteralPath (Join-Path $repo 'tests\Test-PushGate.ps1')) { $u = New-Step 'pushgate'; Add-Slot $u; [void]$lanes.Add([System.Collections.ArrayList]@($u)) }
-# the server-side release check and its starter, the installer lifecycle record and the sign-off
+# the server-side release check and its starter, the installer lifecycle record, and the sign-off: as long as the push gate's tests, so a lane of its own
 foreach ($s in @(@('attest', 'Test-AuditAttestation.ps1'), @('lifecycle', 'Lifecycle.Tests.ps1'), @('signoff', 'AuditSignOff.Tests.ps1'))) {
-    if (Test-Path -LiteralPath (Join-Path $repo "tests\$($s[1])")) { $u = New-Step $s[0]; Add-Slot $u; [void]$scriptLane.Add($u) }
+    if (Test-Path -LiteralPath (Join-Path $repo "tests\$($s[1])")) { $u = New-Step $s[0]; Add-Slot $u; if ($s[0] -eq 'signoff') { [void]$lanes.Add([System.Collections.ArrayList]@($u)) } else { [void]$scriptLane.Add($u) } }
 }
 if ($built -and -not $Quick -and $debugUnit) { [void]$scriptLane.Add($debugUnit) }
 foreach ($l in @($plainLane, $scriptLane, $pdLane)) { if ($l.Count) { [void]$lanes.Add($l) } }
