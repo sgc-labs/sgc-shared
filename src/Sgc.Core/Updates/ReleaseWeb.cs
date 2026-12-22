@@ -27,7 +27,9 @@ internal static class ReleaseWeb
     internal static readonly TimeSpan ConnectLimit = TimeSpan.FromSeconds(20);
 
     /// <summary>What sends the requests. It has no time limit of its own: every caller gives one, over the redirects and the body too.</summary>
-    internal static readonly HttpClient Http = new(new SocketsHttpHandler
+    internal static readonly HttpClient Http = new(Handler(), disposeHandler: true) { Timeout = Timeout.InfiniteTimeSpan };
+
+    internal static SocketsHttpHandler Handler() => new()
     {
         AllowAutoRedirect = false,                              // followed by hand below
         UseCookies = false,
@@ -36,9 +38,6 @@ internal static class ReleaseWeb
         PreAuthenticate = false,
         ConnectTimeout = ConnectLimit,
         PooledConnectionLifetime = TimeSpan.FromMinutes(1),
-    }, disposeHandler: true)
-    {
-        Timeout = Timeout.InfiniteTimeSpan,
     };
 
     /// <summary>

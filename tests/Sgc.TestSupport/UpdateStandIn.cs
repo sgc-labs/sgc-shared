@@ -34,7 +34,11 @@ public sealed class UpdateStandIn : IDisposable
         Newest = newest;
         Update = new AppUpdate(source, V(running), new UpdateParts
         {
-            Newest = _ => Task.FromResult(Newest is { } text ? V(text) : null),
+            Newest = async cancel =>
+            {
+                await Answering.WaitAsync(cancel);
+                return Newest is { } text ? V(text) : null;
+            },
             Proofs = new Vouching(this),
             Download = DownloadAsync,
             Start = path =>
@@ -49,11 +53,29 @@ public sealed class UpdateStandIn : IDisposable
         });
     }
 
+    /// <summary>
+    /// An update that never finds anything and asks nobody, for a window whose test is about something else. Safe on any thread.
+    /// </summary>
+    /// <param name="source">The app's releases.</param>
+    public static AppUpdate Nothing(ReleaseSource source) => new(source, null, new UpdateParts
+    {
+        Newest = _ => Task.FromResult<ReleaseVersion?>(null),
+        Proofs = NoReleaseProofs.Instance,
+        Download = (_, _, _) => throw new InvalidOperationException("Nothing is there to download."),
+        Start = _ => throw new InvalidOperationException("Nothing is there to start."),
+        Installed = () => null,
+        CanInstall = () => false,
+        InFront = () => false,
+    });
+
     /// <summary>The update itself, for the window under test.</summary>
     public AppUpdate Update { get; }
 
     /// <summary>The newest version published; null when it cannot be found out.</summary>
     public string? Newest { get; set; }
+
+    /// <summary>What the answer to a check waits for: done unless a test holds it back, or lets it fail.</summary>
+    public Task Answering { get; set; } = Task.CompletedTask;
 
     /// <summary>Whether releases are vouched for.</summary>
     public bool Vouched { get; set; } = true;

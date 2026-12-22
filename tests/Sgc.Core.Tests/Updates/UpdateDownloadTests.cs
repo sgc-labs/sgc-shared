@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 SGC Labs contributors
+using System.ComponentModel;
 using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
@@ -41,8 +42,8 @@ public sealed class UpdateDownloadTests : IDisposable
         }
     }
 
-    /// <summary>A body that does not say its length, and may wait for ever or break off at its end.</summary>
-    private sealed class Body(byte[] bytes, bool hangs = false, bool breaks = false) : HttpContent
+    /// <summary>A body that does not say its length, and may wait for ever or break off at its end, or come one byte at a time.</summary>
+    private sealed class Body(byte[] bytes, bool hangs = false, bool breaks = false, bool drips = false) : HttpContent
     {
         public long Taken { get; private set; }
 
@@ -62,7 +63,8 @@ public sealed class UpdateDownloadTests : IDisposable
 
             public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
             {
-                int read = _from.Read(buffer.Span);
+                if (body.Drips) { await Task.Delay(10, cancellationToken); }
+                int read = _from.Read(body.Drips ? buffer.Span[..1] : buffer.Span);
                 body.Taken += read;
                 if (read == 0 && body.Hangs) { await Task.Delay(Timeout.Infinite, cancellationToken); }
                 if (read == 0 && body.Breaks) { throw new IOException("The connection was cut."); }
@@ -75,17 +77,19 @@ public sealed class UpdateDownloadTests : IDisposable
         private bool Hangs => hangs;
 
         private bool Breaks => breaks;
+
+        private bool Drips => drips;
     }
 
     private Task<(DownloadEnd End, UpdateFile? File)> Run(
-        HttpContent content, ProvenSetup? setup = null, UpdateFolder? folder = null, Action<long>? progress = null, TimeSpan? silence = null, CancellationToken cancel = default) =>
-        Run(new Stand(_ => Ok(content)), setup, folder, progress, silence, cancel);
+        HttpContent content, ProvenSetup? setup = null, UpdateFolder? folder = null, Action<long>? progress = null, DownloadLimits? limits = null, CancellationToken cancel = default) =>
+        Run(new Stand(_ => Ok(content)), setup, folder, progress, limits, cancel);
 
     private async Task<(DownloadEnd End, UpdateFile? File)> Run(
-        HttpMessageHandler stand, ProvenSetup? setup = null, UpdateFolder? folder = null, Action<long>? progress = null, TimeSpan? silence = null, CancellationToken cancel = default)
+        HttpMessageHandler stand, ProvenSetup? setup = null, UpdateFolder? folder = null, Action<long>? progress = null, DownloadLimits? limits = null, CancellationToken cancel = default)
     {
         using HttpMessageInvoker http = new(stand);
-        return await UpdateDownload.RunAsync(http, Source, setup ?? Proven(), folder ?? Folder, progress ?? (_ => { }), silence ?? Patient, cancel);
+        return await UpdateDownload.RunAsync(http, Source, setup ?? Proven(), folder ?? Folder, progress ?? (_ => { }), limits ?? new(Patient, Patient), cancel);
     }
 
     private void NothingStays()
@@ -199,9 +203,42 @@ public sealed class UpdateDownloadTests : IDisposable
     [Fact]
     public async Task TooLongWithoutDataStopsIt()
     {
-        (DownloadEnd end, _) = await Run(new Body(_bytes[..1000], hangs: true), silence: TimeSpan.FromMilliseconds(200));
+        (DownloadEnd end, _) = await Run(new Body(_bytes[..1000], hangs: true), limits: new(TimeSpan.FromMilliseconds(200), Patient));
         Assert.Equal(DownloadEnd.Stopped, end);
         NothingStays();
+    }
+
+    [Fact]
+    public async Task ALittleNowAndThenDoesNotKeepItGoingForEver()
+    {
+        Body body = new(_bytes, drips: true);
+        (DownloadEnd end, _) = await Run(body, limits: new(Patient, TimeSpan.FromMilliseconds(500)));
+        Assert.Equal(DownloadEnd.Stopped, end);
+        Assert.InRange(body.Taken, 1, 1000);
+        NothingStays();
+    }
+
+    [Theory]
+    [InlineData(39, DownloadEnd.NoSpace)]
+    [InlineData(112, DownloadEnd.NoSpace)]
+    [InlineData(1295, DownloadEnd.NoSpace)]
+    [InlineData(32, DownloadEnd.Stopped)]
+    [InlineData(5, DownloadEnd.FailedCheck)]
+    public void AFullDiskAndAFileInUseAreToldApart(int error, object end)
+    {
+        Assert.Equal(end, UpdateDownload.EndOf(new IOException("x", unchecked((int)0x80070000) | error), DownloadEnd.FailedCheck));
+        Assert.Equal(end, UpdateDownload.EndOf(new IOException("x", new Win32Exception(error)), DownloadEnd.FailedCheck));
+        Assert.Equal(DownloadEnd.FailedCheck, UpdateDownload.EndOf(new UnauthorizedAccessException("x", new Win32Exception(error)), DownloadEnd.FailedCheck));
+    }
+
+    [Fact]
+    public void AFileSomethingElseKeepsOpenCountsAsInUse()
+    {
+        string path = _person.MakeFile("new.exe");
+        using SafeNode folder = SafeFs.OpenRoot(_person.Path, directory: true);
+        using FileStream scan = new(path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete);
+        Exception refused = Assert.ThrowsAny<IOException>(() => SafeFs.HoldChild(folder, "new.exe", directory: false).Dispose());
+        Assert.Equal(DownloadEnd.Stopped, UpdateDownload.EndOf(refused, DownloadEnd.FailedCheck));
     }
 
     [Fact]
@@ -303,6 +340,60 @@ public sealed class UpdateDownloadTests : IDisposable
     }
 
     [Fact]
+    public async Task AnotherFileInItsPlaceIsNotGivenOutEvenWithTheRightBytes()
+    {
+        string room = _person.MakeDirectory("room");
+        await File.WriteAllBytesAsync(Path.Combine(room, "x.exe"), _bytes);
+        using SafeNode root = SafeFs.OpenRoot(_person.Path, directory: true);
+        SafeNode held = SafeFs.HoldChild(root, "room", directory: true);
+        SafeNode written = SafeFs.CreateChild(held, "written", directory: false, securityDescriptor: null, exclusive: true);
+        using UpdateFile file = new(Proven(), Path.Combine(room, "x.exe"), SafeFs.HoldChild(root, "room", directory: true),
+            SafeFs.CreateChild(root, "busy", directory: false, securityDescriptor: null), held, written);
+        file.Write(_bytes, 0);
+        Assert.False(await file.ProveAsync(CancellationToken.None));
+        Assert.Null(file.PathToStart());
+    }
+
+    [Theory]
+    [InlineData("version.dll", false)]
+    [InlineData("PuddleJumperSetup-0.9.4.exe.local", true)]
+    public async Task ACheckedFileWithAnythingBesideItIsNotStarted(string name, bool folder)
+    {
+        (_, UpdateFile? file) = await Run(new ByteArrayContent(_bytes));
+        using (file)
+        {
+            string path = file!.PathToStart()!, planted = Path.Combine(Path.GetDirectoryName(path)!, name);
+            if (folder) { Directory.CreateDirectory(planted); } else { await File.WriteAllTextAsync(planted, "x"); }
+            Assert.Null(file.PathToStart());
+            if (folder) { Directory.Delete(planted); } else { File.Delete(planted); }
+            Assert.Equal(path, file.PathToStart());
+        }
+    }
+
+    [Fact]
+    public async Task ACheckedFileMadeIntoALinkIsNotStarted()
+    {
+        (_, UpdateFile? file) = await Run(new ByteArrayContent(_bytes));
+        using (file)
+        {
+            string path = file!.PathToStart()!;
+            Host.SetReparseTag(path);   // needs no right that holding the file keeps back
+            Assert.Null(file.PathToStart());
+        }
+    }
+
+    [Fact]
+    public async Task ACheckedFileWindowsKnowsByAnotherPathIsNotStarted()
+    {
+        (DownloadEnd end, UpdateFile? file) = await Run(new ByteArrayContent(_bytes), folder: new(Source, Path.Combine(_person.Path, "."), () => false));
+        using (file)
+        {
+            Assert.Equal(DownloadEnd.Ready, end);
+            Assert.Null(file!.PathToStart());
+        }
+    }
+
+    [Fact]
     public void AFileIsNeverGivenOutUnproven()
     {
         using UpdateFile file = Folder.NewFile(Proven());
@@ -356,9 +447,12 @@ public sealed class UpdateDownloadTests : IDisposable
 
     // --- the folder ---
 
-    [Fact]
-    public async Task OneUpdateAtATimeForEachPerson()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]    // left by an update that ended in the middle
+    public async Task OneUpdateAtATimeForEachPerson(bool left)
     {
+        if (left) { _person.MakeFile(@"SGC Labs\Puddle Jumper\Updates\busy"); }
         (_, UpdateFile? file) = await Run(new ByteArrayContent(_bytes));
         using (file)
         {

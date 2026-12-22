@@ -25,6 +25,8 @@ public sealed class AppUpdateTests : IDisposable
 
     public void Dispose() => _person.Dispose();
 
+    private Task _opening = Task.CompletedTask;
+
     private static ReleaseVersion V(string text) => ReleaseVersion.TryParse(text, out ReleaseVersion? v) ? v! : throw new ArgumentException(text, nameof(text));
 
     private sealed class Proofs(AppUpdateTests test) : IReleaseProofs
@@ -45,10 +47,11 @@ public sealed class AppUpdateTests : IDisposable
                 _downloads++;
                 return _download is { } other ? other(setup, progress, cancel) : FileOf(setup);
             },
-            Start = path =>
+            Start = async path =>
             {
                 _started.Add(path);
-                return Task.FromResult<Task?>(_starts ? _setupEnds.Task : null);
+                await _opening;
+                return _starts ? _setupEnds.Task : null;
             },
             Installed = () => _installed is null ? null : V(_installed),
             CanInstall = () => _canInstall,
@@ -394,7 +397,44 @@ public sealed class AppUpdateTests : IDisposable
         File.Delete(file);   // no longer held
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ClosingTheAppWhileWindowsOpensTheSetupLeavesItsFile(bool opens)
+    {
+        TaskCompletionSource opening = new();
+        (_opening, _starts) = (opening.Task, opens);
+        AppUpdate update = await Found();
+        Task going = update.UpdateAsync();
+        await Until(() => _started.Count == 1);
+        update.Dispose();
+        string file = Assert.Single(Files);
+        opening.SetResult();
+        await going;
+        File.Delete(file);   // no longer held
+    }
+
+    [Fact]
+    public async Task AWaitingFileIsNotStartedByACopyThatMayNoLongerInstall()
+    {
+        _inFront = false;
+        using AppUpdate update = await Found();
+        await update.UpdateAsync();
+        _canInstall = false;
+        await update.InstallAsync();
+        Assert.Empty(_started);
+        Assert.Empty(Files);
+        Assert.Equal(UpdateStep.NotStarted, update.Step);
+    }
+
     // --- the start ---
+
+    [Theory]
+    [InlineData(false, true, true)]
+    [InlineData(true, true, false)]    // with administrator rights
+    [InlineData(false, false, false)]
+    public void OnlyAnInstalledCopyWithThePersonsOwnRightsInstalls(bool elevated, bool installed, bool can) =>
+        Assert.Equal(can, UpdateParts.Real(Source, () => installed, () => true, () => elevated).CanInstall());
 
     [Fact]
     public void TheSetupIsStartedAsThePersonFromSystem32WithTheOneSwitch()

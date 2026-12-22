@@ -91,6 +91,32 @@ public sealed class WindowPlacesFileTests : IDisposable
     }
 
     [Fact]
+    public void ALinkedDownloadFolderIsNeverFollowed()
+    {
+        Make();
+        string elsewhere = Path.Combine(_root, "elsewhere"), kept = Path.Combine(elsewhere, "SampleSetup-1.2.3.exe"), updates = Path.Combine(Folder, "Updates");
+        Directory.CreateDirectory(elsewhere);
+        Directory.CreateDirectory(updates);
+        File.WriteAllText(kept, "x");
+        Assert.True(Junction(Path.Combine(updates, new string('d', 32)), elsewhere));
+        WindowPlacesFile.RemoveFrom(_root, App, _log.Add);
+        Assert.True(File.Exists(kept));
+    }
+
+    [SymlinkFact]
+    public void ALinkedSetupFileIsNeverFollowed()
+    {
+        Make();
+        string kept = Path.Combine(_root, "kept.exe"), room = Path.Combine(Folder, "Updates", new string('e', 32)), link = Path.Combine(room, "SampleSetup-1.2.3.exe");
+        Directory.CreateDirectory(room);
+        File.WriteAllText(kept, "x");
+        File.CreateSymbolicLink(link, kept);
+        WindowPlacesFile.RemoveFrom(_root, App, _log.Add);
+        Assert.True(File.Exists(kept));
+        Assert.True(File.Exists(link));   // not one an update makes
+    }
+
+    [Fact]
     public void AnythingElseInTheFoldersStaysAndSoDoTheyThen()
     {
         Make();

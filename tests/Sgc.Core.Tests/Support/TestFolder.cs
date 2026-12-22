@@ -153,6 +153,18 @@ internal static class Host
         }
     }
 
+    /// <summary>Gives an existing file a reparse tag no Windows program uses, through a handle that asks for nothing but its attributes.</summary>
+    public static void SetReparseTag(string path)
+    {
+        using SafeFileHandle handle = NativeMethods.CreateFileW(path, 0x00000100, 7, IntPtr.Zero, 3, 0x00200000, IntPtr.Zero);   // FILE_WRITE_ATTRIBUTES
+        if (handle.IsInvalid) { throw new Win32Exception(Marshal.GetLastWin32Error()); }
+        byte[] buffer = new byte[28];                                    // REPARSE_GUID_DATA_BUFFER: tag, length, reserved, GUID, 4 bytes of data
+        BitConverter.TryWriteBytes(buffer, 0x00001234u);
+        buffer[4] = 4;
+        Guid.NewGuid().TryWriteBytes(buffer.AsSpan(8));
+        if (!NativeMethods.DeviceIoControl(handle, 0x000900A4, buffer, (uint)buffer.Length, IntPtr.Zero, 0, out _, IntPtr.Zero)) { throw new Win32Exception(Marshal.GetLastWin32Error()); }
+    }
+
     /// <summary>The 8.3 short form of an existing path, or the same path when the volume makes no short names.</summary>
     public static string ShortPath(string path)
     {

@@ -516,6 +516,18 @@ public sealed class ReleaseFeedTests
     }
 
     [Fact]
+    public void NothingIsFollowedUnpackedKeptOrSignedInToByItself()
+    {
+        using SocketsHttpHandler handler = ReleaseWeb.Handler();
+        Assert.False(handler.AllowAutoRedirect);
+        Assert.Equal(DecompressionMethods.None, handler.AutomaticDecompression);
+        Assert.False(handler.UseCookies);
+        Assert.False(handler.PreAuthenticate);
+        Assert.Null(handler.Credentials);
+        Assert.Equal(TimeSpan.FromSeconds(20), handler.ConnectTimeout);
+    }
+
+    [Fact]
     public void TheLimitsAreAsDocumented()
     {
         Assert.Equal(1024 * 1024, ReleaseFeed.MaxBytes);

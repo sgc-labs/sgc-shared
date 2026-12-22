@@ -78,7 +78,7 @@ public sealed class AppUpdate : IDisposable
     private ProvenSetup? _setup;
     private UpdateFile? _file;
     private ReleaseVersion? _putAway;
-    private bool _busy, _disposed;
+    private bool _busy, _starting, _disposed;
 
     /// <summary>The update of the app that is running.</summary>
     /// <param name="source">Where its releases are.</param>
@@ -210,7 +210,7 @@ public sealed class AppUpdate : IDisposable
     }
 
     /// <summary>
-    /// As the app ends: a download is ended and deleted. A file whose setup is open is let go of, not deleted, since the setup runs from it;
+    /// As the app ends: a download is ended and deleted. A file whose setup is open or being started is let go of, not deleted, since the setup runs from it;
     /// <see cref="UpdateFolder.RemoveLeftovers"/> takes it away later.
     /// </summary>
     public void Dispose()
@@ -223,7 +223,7 @@ public sealed class AppUpdate : IDisposable
             if (_writing is { } writing && writing.Wait(TimeSpan.FromSeconds(3))) { writing.Result.File?.Dispose(); }   // never needs this thread, so waiting cannot lock up
         }
         catch (AggregateException) { }   // it was ended, and took its file away
-        if (Step == UpdateStep.SetupOpen) { _file?.LetGo(); }
+        if (_starting || Step == UpdateStep.SetupOpen) { _file?.LetGo(); }
         DropFile();
         _closing.Dispose();
     }
@@ -256,8 +256,10 @@ public sealed class AppUpdate : IDisposable
     private async Task StartAsync()
     {
         if (_file is not { } file || !IsNewer(file.Setup.Version)) { Take(null); return; }
+        _starting = true;   // Windows may take a while, and the app can be closed meanwhile
         Task? ended = file.PathToStart() is { } path && _parts.CanInstall() ? await _parts.Start(path) : null;
-        if (_disposed) { file.LetGo(); return; }
+        _starting = false;
+        if (_disposed) { return; }   // Dispose let go of the file
         if (ended is null)
         {
             DropFile();
@@ -317,7 +319,11 @@ internal sealed record UpdateParts
     /// <summary>Whether the app's window is in front.</summary>
     internal required Func<bool> InFront { get; init; }
 
-    internal static UpdateParts Real(ReleaseSource source, Func<bool> canInstall, Func<bool> inFront)
+    internal static UpdateParts Real(ReleaseSource source, Func<bool> canInstall, Func<bool> inFront) =>
+        Real(source, canInstall, inFront, VelopackLeftovers.IsMoreThanThePerson);
+
+    /// <summary>The same, told whether this copy has more than the person's rights (for the tests).</summary>
+    internal static UpdateParts Real(ReleaseSource source, Func<bool> canInstall, Func<bool> inFront, Func<bool> elevated)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(canInstall);
@@ -328,10 +334,10 @@ internal sealed record UpdateParts
         {
             Newest = feed.NewestAsync,
             Proofs = NoReleaseProofs.Instance,
-            Download = (setup, progress, cancel) => Task.Run(() => UpdateDownload.RunAsync(ReleaseWeb.Http, source, setup, folder, progress, UpdateDownload.Silence, cancel), cancel),
+            Download = (setup, progress, cancel) => Task.Run(() => UpdateDownload.RunAsync(ReleaseWeb.Http, source, setup, folder, progress, DownloadLimits.Usual, cancel), cancel),
             Start = path => Task.Run<Task?>(() => StartSetup(path)),
             Installed = InstalledVersion,
-            CanInstall = () => !VelopackLeftovers.IsMoreThanThePerson() && canInstall(),
+            CanInstall = () => !elevated() && canInstall(),
             InFront = inFront,
         };
     }

@@ -197,9 +197,20 @@ internal sealed class UpdateFile : IDisposable
         return _proven;
     }
 
-    /// <summary>The file's path, when it is proven, held and still at the place it was made; null otherwise.</summary>
-    internal string? PathToStart() =>
-        _proven && _file is { } held && string.Equals(SafeFs.RealPath(held), _path, StringComparison.OrdinalIgnoreCase) ? _path : null;
+    /// <summary>
+    /// The file's path, when it is proven, held, still what that path opens, and alone in its folder: Windows looks there first for files a program loads.
+    /// Null otherwise. Asked for just before the start, since holding the file keeps nobody from putting another beside it.
+    /// </summary>
+    internal string? PathToStart()
+    {
+        if (!_proven || _file is not { } held) { return null; }
+        try
+        {
+            SafeFs.OpenChild(_room, Name, directory: false).Dispose();   // refuses a link, which a held file can still be made into
+            return string.Equals(SafeFs.RealPath(held), _path, StringComparison.OrdinalIgnoreCase) && SafeFs.ListChildren(_room).Count == 1 ? _path : null;
+        }
+        catch (Exception e) when (UpdateFolder.IsRefused(e)) { return null; }
+    }
 
     /// <summary>Lets the file go and deletes it. What cannot be deleted now stays for <see cref="UpdateFolder.RemoveLeftovers"/>.</summary>
     public void Dispose() => Close(delete: true);
