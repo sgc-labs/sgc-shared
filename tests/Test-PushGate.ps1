@@ -454,12 +454,12 @@ try {
         # what this clone calls origin does not count: a folder on this PC that has the commit, or an origin/main moved by hand
         $elsewhere = Join-Path $in 'elsewhere.git'; [void](Invoke-G $in @('clone', '-q', '--bare', $shared, $elsewhere)); [void](Invoke-G $elsewhere @('update-ref', 'refs/heads/main', 'HEAD'))
         [void](Invoke-G $shared @('remote', 'set-url', 'origin', $elsewhere)); [void](Invoke-G $shared @('update-ref', 'refs/remotes/origin/main', 'HEAD'))
-        Assert ((Get-PinProblem $app) -match 'Push it to the library first') 'also when what the clone calls origin has it'
+        Assert ((Get-PinProblem $app) -match 'Push it to the library first' -and -not $script:PinUnasked) 'also when what the clone calls origin has it'
         [void](Invoke-G $shared @('remote', 'set-url', 'origin', $sgcRemote))
         [void](Invoke-G $shared @('config', "url.$($elsewhere.Replace('\', '/')).insteadOf", $sgcRemote))
         $why = Get-PinProblem $app
         [void](Invoke-G $shared @('config', '--unset', "url.$($elsewhere.Replace('\', '/')).insteadOf"))
-        Assert ($why -match 'settings send') "nor may a setting of git send the question elsewhere ($why)"
+        Assert ($why -match 'settings send' -and -not $script:PinUnasked) "nor may a setting of git send the question elsewhere ($why)"
         $env:SGC_TEST_LIBRARY = 'https://example.invalid/library.git'
         $asked = Get-PinProblem $app 'C:\no\such\library.git'
         Assert ($asked -match 'no.such.library') "an address of the tests outside the temporary folder is not used ($asked)"
@@ -469,7 +469,16 @@ try {
         $env:SGC_TEST_LIBRARY = Join-Path $in 'no-such.git'
         $why = Get-PinProblem $app
         $env:SGC_TEST_LIBRARY = $sgcRemote
-        Assert ($why -match 'could not be fetched') "a library that cannot be asked is a refusal, not a pass ($why)"
+        Assert ($why -match 'could not be fetched' -and -not $script:PinUnasked) "a library that is not there is a FAIL, not a missing network ($why)"
+        $env:SGC_TEST_LIBRARY = 'http://127.0.0.1:1/library.git'   # nothing answers there
+        $why = Get-PinProblem $app
+        Assert ($why -match 'could not be fetched' -and $script:PinUnasked) "one that cannot be reached is no pass either ($why)"
+        $head = @(Invoke-G $app @('rev-parse', 'HEAD'))[0].Trim(); Remove-Item -LiteralPath (Join-Path $app ".git\sgc-check\passed\$head") -ErrorAction SilentlyContinue
+        $r = & $run
+        $env:SGC_TEST_LIBRARY = $sgcRemote
+        Assert ($r.Code -eq 0 -and $r.Out -match "(?m)^SKIP  the library's commit this one pins .*could not be fetched.*no pass stamp" -and $r.Out -match '(?m)^PASS  Passed!' -and $r.Out -match '(?m)^NOTE  no pass stamp written: the library.s main could not be fetched' -and -not (Test-Path -LiteralPath (Join-Path $app ".git\sgc-check\passed\$head"))) "with no network the check still runs, says so and writes no stamp (it exited $($r.Code))"
+        $p = & $push
+        Assert ($p.Code -ne 0 -and $p.Out -match 'no passing full check on') "so the push is refused ($($p.Out))"
         [void](Invoke-G $shared @('push', '-q', $sgcRemote, 'HEAD:main'))
         Assert ((Get-PinProblem $app) -eq '') 'and once it is there it is taken, though this clone had not fetched it'
         # a new worktree has no library yet

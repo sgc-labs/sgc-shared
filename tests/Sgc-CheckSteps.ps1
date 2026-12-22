@@ -229,21 +229,29 @@ function Get-CopiesProblem([string]$Repo) {
     foreach ($f in 'tools\Sync-Shared.ps1', 'tests\Test-PushGate.ps1', 'tests\Test-AuditAttestation.ps1') { if (-not (Test-Path -LiteralPath (Join-Path $Repo $f) -PathType Leaf)) { "$f is missing: this app runs its own copies of the check's scripts, and that file compares or tests them" } }
 }
 # why the library's commit this repository's HEAD pins cannot be trusted, or '': it must be on the library's main, which takes only what the library's own check
-# passed. Asked of GitHub by name every time: what a clone calls origin may be a folder on this PC, or out of date. $Address is for the tests of this function
+# passed. Asked of GitHub by name every time: what a clone calls origin may be a folder on this PC, or out of date. $Address is for the tests of this function.
+# $script:PinUnasked is true when GitHub could not be reached, and for no other reason: the check then runs, says so and writes no stamp
 function Get-PinProblem([string]$Repo, [string]$Address = 'https://github.com/sgc-labs/sgc-shared.git') {
+    $script:PinUnasked = $false
     $lib = Join-Path $Repo 'lib\sgc-shared'
     $pin = [string](@(Get-GitLines $Repo @('rev-parse', '--verify', '-q', 'HEAD:lib/sgc-shared')) | Select-Object -First 1)
     if ($LASTEXITCODE -ne 0 -or $pin -notmatch '^[0-9a-f]{40}$') { return 'this commit pins no library at lib/sgc-shared' }
     # a stand-in repository of the tests, in the temporary folder, names its own library
     $inTemp = { param([string]$p) try { [IO.Path]::GetFullPath($p).StartsWith([IO.Path]::GetFullPath([IO.Path]::GetTempPath()), [StringComparison]::OrdinalIgnoreCase) } catch { $false } }
-    if ($env:SGC_TEST_LIBRARY -and (& $inTemp $Repo) -and (& $inTemp $env:SGC_TEST_LIBRARY)) { $Address = $env:SGC_TEST_LIBRARY; Write-Host "NOTE  SGC_TEST_LIBRARY is set: the library's main is asked of $Address" }
+    if ($env:SGC_TEST_LIBRARY -and (& $inTemp $Repo) -and ((& $inTemp $env:SGC_TEST_LIBRARY) -or $env:SGC_TEST_LIBRARY -like 'http://127.0.0.1:*')) { $Address = $env:SGC_TEST_LIBRARY; Write-Host "NOTE  SGC_TEST_LIBRARY is set: the library's main is asked of $Address" }
     # a setting of git (url.<other>.insteadOf) may send the address elsewhere
     $goes = [string](@(Get-GitLines $lib @('ls-remote', '--get-url', $Address)) | Select-Object -First 1)
     if ($goes -ne $Address) { return "git's settings send $Address to $goes, so the library's main cannot be asked. Remove that setting (git config --show-origin --get-regexp insteadof)" }
     # a ref of this run's own: FETCH_HEAD is overwritten by any other fetch in the library
     $ref = 'refs/sgc-check/' + [guid]::NewGuid().ToString('N')
     [void]@(Get-GitLines $lib @('fetch', '-q', '--no-tags', $Address, "+refs/heads/main:$ref"))
-    if ($LASTEXITCODE -ne 0) { return "the library's main could not be fetched from $Address$script:GitSaid. Try again when it can" }
+    $why = $script:GitSaid
+    # fetched when the ref is there, whatever git had to say beside it
+    [void]@(Get-GitLines $lib @('rev-parse', '--verify', '-q', $ref))
+    if ($LASTEXITCODE -ne 0) {
+        $script:PinUnasked = $why -match 'Could not resolve host|Failed to connect|Could ?n.t connect|Could not connect|Connection (timed out|was reset|refused|reset)|Operation timed out|Network is unreachable'
+        return "the library's main could not be fetched from $Address$why. Try again when it can"
+    }
     [void]@(Get-GitLines $lib @('merge-base', '--is-ancestor', $pin, $ref)); $code = $LASTEXITCODE; $why = $script:GitSaid
     [void]@(Get-GitLines $lib @('update-ref', '-d', $ref))
     if ($code -eq 0) { return '' }

@@ -54,6 +54,7 @@ function Get-StampRefusal($Switches, [int]$Fail, $Start, $End) {
     $missing = @(Get-NeededSwitches $Switches | Where-Object { -not $Switches[$_] })
     if ($missing.Count) { return 'not run with -' + ($missing -join ' and -') }
     foreach ($s in 'Quick', 'NoSmoke') { if ($Switches[$s]) { return "run with -$s" } }
+    if ($Switches['NoStamp']) { return [string]$Switches['NoStamp'] }   # something this run could not find out
     if (-not $Start.Head) { return 'no commit to stamp' }
     if ($Start.Dirty.Count) { return 'the tree had uncommitted or untracked changes at the start (' + $Start.Dirty[0].Trim() + ')' }
     if ($End.Dirty.Count) { return 'the tree had uncommitted or untracked changes at the end (' + $End.Dirty[0].Trim() + ')' }

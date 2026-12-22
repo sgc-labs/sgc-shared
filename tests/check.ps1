@@ -92,6 +92,9 @@ if ($Quick -and $Push) { $Quick = $false; [void]$PSBoundParameters.Remove('Quick
 function Skip([string]$text) { 'SKIP  ' + $text }
 function Push-Main {
     if ((& git rev-parse --abbrev-ref HEAD) -ne 'main') { Say $false 'not pushed: this is not the main branch'; return }
+    # a run may pass and write no stamp (no network, -NoSmoke): then there is nothing to push on
+    . (Join-Path $PSScriptRoot 'Sgc-CheckGate.ps1')
+    if (-not (Test-Path -LiteralPath (Join-Path (Get-CheckCommon $repo) "sgc-check\passed\$(([string](& git rev-parse HEAD)).Trim())"))) { Say $false 'not pushed: this run wrote no pass stamp'; return }
     $slug = ((& git remote get-url origin) -replace '^.*github\.com[:/]', '' -replace '\.git$', '').Trim()   # this repository's own, such as sgc-labs/PuddleJumper
     & git fetch origin main 2>&1 | Out-Null
     $before = (& git rev-parse origin/main).Trim()
@@ -170,12 +173,14 @@ $syncScript = Join-Path $repo 'tools\Sync-Shared.ps1'
 # an app that uses the library in place has no list of its own: the library's says what it still keeps a copy of. And no test in it covers the library, so the
 # commit it pins must be one the library's own check let onto its main
 $inPlace = Test-InPlace $repo $PSScriptRoot
+$noStamp = ''
 if ($inPlace) {
     $so = @(Invoke-Program $windowsPs @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $repo 'lib\sgc-shared\tools\Sync-AppFiles.ps1'), '-Repo', $repo))
     $synced = ($LASTEXITCODE -eq 0)
     Add-Slot (Say $synced ("the files kept from the library are the library's (Sync-AppFiles.ps1)" + $(if (-not $synced) { ': ' + (($so | Where-Object { $_.Trim() } | Select-Object -Last 3) -join ' | ') })))
     $pinProblem = Get-PinProblem $repo
-    Add-Slot (Say (-not $pinProblem) ("the library's commit this one pins is on the library's main" + $(if ($pinProblem) { ": $pinProblem" })))
+    if ($pinProblem -and $script:PinUnasked) { $noStamp = $pinProblem; Add-Slot (Skip "the library's commit this one pins is on the library's main: $pinProblem. The rest is checked, and no pass stamp is written") }
+    else { Add-Slot (Say (-not $pinProblem) ("the library's commit this one pins is on the library's main" + $(if ($pinProblem) { ": $pinProblem" }))) }
 }
 elseif (-not (Test-Path -LiteralPath $syncScript)) { Add-Slot (Skip 'the shared files: no tools\Sync-Shared.ps1 in this repository (the library, whose files are the masters)') }
 else {
@@ -455,7 +460,7 @@ if ($Pack) {
 if ($clock.Elapsed.TotalSeconds -ge 1) { $times.Add("smoke runs, publish and pack $(Format-Seconds $clock.Elapsed.TotalSeconds)") }
 
 # 3d. the pass stamp: only a run of everything, on a tree nothing changed in, says "this commit passed"
-$stamp = Save-PassStamp $common @{ Ps = $Ps.IsPresent; Publish = $Publish.IsPresent; NeedPs = $needs.NeedPs; NeedPublish = $needs.NeedPublish; Pack = $Pack.IsPresent; EmulateAll = $EmulateAll.IsPresent; Quick = $Quick.IsPresent; NoSmoke = $NoSmoke.IsPresent; Repo = $repo } $fail $treeAtStart (Get-TreeState $repo) $startedAt $counts
+$stamp = Save-PassStamp $common @{ Ps = $Ps.IsPresent; Publish = $Publish.IsPresent; NeedPs = $needs.NeedPs; NeedPublish = $needs.NeedPublish; Pack = $Pack.IsPresent; EmulateAll = $EmulateAll.IsPresent; Quick = $Quick.IsPresent; NoSmoke = $NoSmoke.IsPresent; NoStamp = $noStamp; Repo = $repo } $fail $treeAtStart (Get-TreeState $repo) $startedAt $counts
 $total = Format-Seconds ((Get-Date) - $startedAt).TotalSeconds
 'TIME  ' + ($times -join ' | ') + " | total $total"
 if ($stamp) { Write-Host "STAMP  pass stamp written: $stamp" } else { Write-Host "NOTE  no pass stamp written: $script:StampRefusal" }
