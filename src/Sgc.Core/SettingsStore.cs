@@ -25,7 +25,7 @@ namespace Sgc.Core;
 public sealed class SettingsStore
 {
     /// <summary>What <see cref="Unreadable"/> says when the file could not be read at the start: the defaults are in use, and a save changes nothing.</summary>
-    public const string StandardInUse = "Your saved settings could not be read, so the standard ones are in use.";
+    public const string StandardInUse = "Your saved settings could not be read, so the standard ones are in use. Changes are not being saved.";
 
     /// <summary>What <see cref="Unreadable"/> says when the file stopped being readable after the settings in use were read from it or saved to it.</summary>
     public const string NotBeingSaved = "Your settings file cannot be read, so changes are not being saved.";

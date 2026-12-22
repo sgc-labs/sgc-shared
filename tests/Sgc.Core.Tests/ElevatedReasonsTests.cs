@@ -378,7 +378,7 @@ public sealed class ElevatedReasonsTests
     {
         // The app gives the name of its speed limit as it gives its own name; the sentences read as they did with it
         Assert.Equal("SgcLabs-SampleProxy", AppIdentity.SpeedLimitName);   // as TestInit sets it
-        Assert.Equal("A Windows speed limit named SgcLabs-SampleProxy is already there, so nothing was changed.", ElevatedReasons.Say(ElevatedWhy.SpeedLimitInTheWay));
+        Assert.Equal("A speed limit named SgcLabs-SampleProxy is in the way, so nothing was changed.", ElevatedReasons.Say(ElevatedWhy.SpeedLimitInTheWay));
         Assert.Equal("A speed limit named SgcLabs-SampleProxy is in the way. Nothing was changed.", ElevatedReasons.OnShow(ElevatedWhy.SpeedLimitInTheWay));
         Assert.Equal("a Windows speed limit named SgcLabs-SampleProxy was already there (speed-limit-in-the-way).", SupportReport.Say(ElevatedWhy.SpeedLimitInTheWay));
         foreach (ElevatedWhy why in ElevatedReasons.All)
@@ -394,8 +394,8 @@ public sealed class ElevatedReasonsTests
     [Fact]
     public void UntilTheAppNamesItsSpeedLimitTheSentenceSaysItIsTheNameTheAppUses()
     {
-        Assert.Equal("A Windows speed limit with the name Sample App uses is already there, so nothing was changed.",
-            AppIdentity.Fill("A Windows speed limit named {limit} is already there, so nothing was changed.", "Sample App", string.Empty));
+        Assert.Equal("A speed limit with the name Sample App uses is in the way, so nothing was changed.",
+            AppIdentity.Fill("A speed limit named {limit} is in the way, so nothing was changed.", "Sample App", string.Empty));
         Assert.Equal("A speed limit with the name Sample App uses is in the way. Nothing was changed.",
             AppIdentity.Fill("A speed limit named {limit} is in the way. Nothing was changed.", "Sample App", string.Empty));
         Assert.Equal("A speed limit named Limit-1 for Sample App.", AppIdentity.Fill("A speed limit named {limit} for {app}.", "Sample App", "Limit-1"));

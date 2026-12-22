@@ -171,7 +171,7 @@ public enum SupportStep
     /// <summary>"Finding the relay": the Tor relay on this PC. New at the end, with the four after it.</summary>
     FindRelay,
 
-    /// <summary>"Saving a copy of its settings, if needed".</summary>
+    /// <summary>"Saving a copy of the relay's settings, if needed".</summary>
     CopyRelaySettings,
 
     /// <summary>"Stopping the relay, if needed".</summary>
@@ -363,7 +363,7 @@ public static class SupportVocabulary
         ["Resetting the settings"] = SupportStep.ResetSettings,
         ["Switching sharing on"] = SupportStep.SwitchOn,
         ["Finding the relay"] = SupportStep.FindRelay,
-        ["Saving a copy of its settings, if needed"] = SupportStep.CopyRelaySettings,
+        ["Saving a copy of the relay's settings, if needed"] = SupportStep.CopyRelaySettings,
         ["Stopping the relay, if needed"] = SupportStep.StopRelay,
         ["Turning on the relay's figures, if needed"] = SupportStep.TurnOnRelayFigures,
         ["Starting the relay, if needed"] = SupportStep.StartRelay,

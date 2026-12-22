@@ -117,12 +117,12 @@ public sealed class ElevatedProgressModelTests
         [ElevatedWhy.NotThisProxy] = "Sample App did not recognise the sharing on this PC.",
         [ElevatedWhy.TorBridgeFound] = "Tor is on this PC.",
         [ElevatedWhy.TorFoundNotChecked] = "Tor is on this PC.",
+        [ElevatedWhy.RelayNotFound] = "No Tor relay was found on this PC.",
     };
 
-    /// <summary>The refusals for a relay whose reason is on show after "Nothing was changed.": one has no next step, and the others have only someone to ask, or to wait, which is behind Learn more.</summary>
+    /// <summary>The refusals for a relay whose reason is on show after "Nothing was changed.": they have only someone to ask, or to wait, which is behind Learn more.</summary>
     public static readonly IReadOnlyDictionary<ElevatedWhy, string> RelayReasonOnShow = new Dictionary<ElevatedWhy, string>
     {
-        [ElevatedWhy.RelayNotFound] = "No Tor relay was found on this PC.",
         [ElevatedWhy.RelayNotRecognised] = "Sample App did not recognise the relay on this PC.",
         [ElevatedWhy.RelaySettingsNotRead] = "The relay's settings file could not be read.",
         [ElevatedWhy.RelaySwitchedOff] = "The relay is switched off in Windows.",
@@ -139,7 +139,7 @@ public sealed class ElevatedProgressModelTests
             Assert.Equal("Nothing was changed. " + reason, m.OnShow);
             Assert.InRange(ElevatedProgressModel.Words(m.OnShow), 1, ElevatedProgressModel.MostWordsOnShow);
             Assert.Equal(ElevatedReasons.Say(why), m.Detail);
-            Assert.Equal(why != ElevatedWhy.RelayNotFound, SaysWhatToDo(ElevatedReasons.Say(why)));
+            Assert.True(SaysWhatToDo(ElevatedReasons.Say(why)), ElevatedReasons.Say(why));
             Assert.DoesNotContain("press ", ElevatedReasons.Say(why), StringComparison.OrdinalIgnoreCase);   // a button to press belongs on show
         }
     }
@@ -161,8 +161,8 @@ public sealed class ElevatedProgressModelTests
     [Fact]
     public void LearnMoreIsThereOnlyWhenTheWholeReasonSaysMoreThanTheLine()
     {
-        // these three differ from their lines only in "so": Learn more would open on what was just read
-        Assert.Equal([ElevatedWhy.ProxyExists, ElevatedWhy.NotThisProxy, ElevatedWhy.NoProxy], ElevatedReasons.All.Where(w => !ElevatedReasons.SaysMoreThanItsLine(w)));
+        // these five differ from their lines only in "so": Learn more would open on what was just read
+        Assert.Equal([ElevatedWhy.ProxyExists, ElevatedWhy.SpeedLimitInTheWay, ElevatedWhy.NotThisProxy, ElevatedWhy.NoProxy, ElevatedWhy.RelayNotFound], ElevatedReasons.All.Where(w => !ElevatedReasons.SaysMoreThanItsLine(w)));
     }
 
     [Fact]

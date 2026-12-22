@@ -82,7 +82,7 @@ public sealed class SettingsStoreTests : IDisposable
         SettingsStore s = NewStore();
         s.Load();
         Assert.Equal("Mbps", s["Unit"]);
-        Assert.Equal("Your saved settings could not be read, so the standard ones are in use.", s.Unreadable);
+        Assert.Equal("Your saved settings could not be read, so the standard ones are in use. Changes are not being saved.", s.Unreadable);
         Assert.StartsWith("reading settings: ", Assert.Single(_logged), StringComparison.Ordinal);
     }
 

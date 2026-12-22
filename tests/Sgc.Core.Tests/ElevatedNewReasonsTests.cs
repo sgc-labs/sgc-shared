@@ -64,8 +64,8 @@ public sealed class ElevatedNewReasonsTests
     /// <summary>The eight for a Tor relay: the whole sentence, the line on show, and what the troubleshooting record says.</summary>
     public static TheoryData<ElevatedWhy, string, string, string> Relay() => new()
     {
-        { ElevatedWhy.RelayNotFound, "Sample App found no Tor relay on this PC, so nothing was changed.",
-            "Nothing was changed. No Tor relay was found on this PC.", "no Tor relay was found on this PC (relay-not-found)." },
+        { ElevatedWhy.RelayNotFound, "No Tor relay was found on this PC, so nothing was changed.",
+            "No Tor relay was found on this PC. Nothing was changed.", "no Tor relay was found on this PC (relay-not-found)." },
         { ElevatedWhy.RelayNotRecognised, "The Tor relay on this PC is set up in a way Sample App does not recognise, so nothing was changed. Ask whoever set it up to check it.",
             "Nothing was changed. Sample App did not recognise the relay on this PC.", "the Tor relay on this PC was set up in a way Sample App does not recognise (relay-not-recognised)." },
         { ElevatedWhy.RelayNotProtected, "The relay's files can be changed without administrator approval, so nothing was changed. Press Restore folder protection, then try\u00A0again.",
@@ -88,7 +88,8 @@ public sealed class ElevatedNewReasonsTests
     {
         ElevatedProgressModel m = new();
         m.End(new ElevatedResult(false, ElevatedReasons.Say(why), Undone: true, why));
-        Assert.Equal((onShow, sentence), (m.OnShow, m.Detail));   // the line, with the whole sentence behind Learn more
+        Assert.Equal((onShow, why == ElevatedWhy.RelayNotFound ? null : sentence), (m.OnShow, m.Detail));   // the line, with the whole sentence behind Learn more when it says more
+        Assert.Equal(sentence, ElevatedReasons.Say(why));
         Assert.True(ElevatedProgressModel.Words(onShow) <= ElevatedProgressModel.MostWordsOnShow);
         Assert.Equal(record, SupportReport.Say(why));
         // none of them is another refusal's kind: no download page, no firewall button, no second question about Tor
@@ -104,7 +105,7 @@ public sealed class ElevatedNewReasonsTests
         (SupportStep Step, string Sentence)[] steps =
         [
             (SupportStep.FindRelay, "Finding the relay"),
-            (SupportStep.CopyRelaySettings, "Saving a copy of its settings, if needed"),
+            (SupportStep.CopyRelaySettings, "Saving a copy of the relay's settings, if needed"),
             (SupportStep.StopRelay, "Stopping the relay, if needed"),
             (SupportStep.TurnOnRelayFigures, "Turning on the relay's figures, if needed"),
             (SupportStep.StartRelay, "Starting the relay, if needed"),
@@ -126,7 +127,7 @@ public sealed class ElevatedNewReasonsTests
         Assert.Equal("Nothing was changed. Turn on Windows Firewall, then try\u00A0again.", ElevatedReasons.OnShow(ElevatedWhy.FirewallNotRunning));
         Assert.Equal("Windows Firewall is not running, so nothing was changed. Restart the PC, then try\u00A0again. If it happens again, ask whoever looks after this PC.",
             ElevatedReasons.Say(ElevatedWhy.FirewallServiceStopped));
-        Assert.Equal("Nothing was changed. Restart the PC to start Windows Firewall, then try\u00A0again.", ElevatedReasons.OnShow(ElevatedWhy.FirewallServiceStopped));
+        Assert.Equal("Nothing was changed. Restart the PC, then try\u00A0again.", ElevatedReasons.OnShow(ElevatedWhy.FirewallServiceStopped));
         foreach (ElevatedWhy why in new[] { ElevatedWhy.FirewallNotRunning, ElevatedWhy.FirewallServiceStopped })
         {
             Assert.True(ElevatedProgressModel.Words(ElevatedReasons.OnShow(why)) <= ElevatedProgressModel.MostWordsOnShow);

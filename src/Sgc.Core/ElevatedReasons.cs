@@ -152,7 +152,7 @@ public static class ElevatedReasons
             "Nothing was changed. Press Start sharing again to see the warning."),
         (ElevatedWhy.OtherProxy, "other-proxy", "Another program on this PC already shares its internet connection this way, so nothing was changed.",
             "Another program already shares this way. Nothing was changed."),
-        (ElevatedWhy.SpeedLimitInTheWay, "speed-limit-in-the-way", "A Windows speed limit named {limit} is already there, so nothing was changed.",
+        (ElevatedWhy.SpeedLimitInTheWay, "speed-limit-in-the-way", "A speed limit named {limit} is in the way, so nothing was changed.",
             "A speed limit named {limit} is in the way. Nothing was changed."),
         (ElevatedWhy.NotThisProxy, "not-this-proxy", "{app} did not recognise the sharing on this PC, so nothing was changed.",
             "{app} did not recognise the sharing on this PC. Nothing was changed."),
@@ -180,10 +180,10 @@ public static class ElevatedReasons
             "Nothing was changed. Turn on Windows Firewall, then try\u00A0again."),
         // No button: a restart starts the service, and one that was disabled is for whoever looks after the PC
         (ElevatedWhy.FirewallServiceStopped, "firewall-service-stopped", "Windows Firewall is not running, so nothing was changed. Restart the PC, then try\u00A0again. If it happens again, ask whoever looks after this PC.",
-            "Nothing was changed. Restart the PC to start Windows Firewall, then try\u00A0again."),
+            "Nothing was changed. Restart the PC, then try\u00A0again."),
         // The eight for a Tor relay. "Restore folder protection" and "Start the relay" are the app's own buttons
-        (ElevatedWhy.RelayNotFound, "relay-not-found", "{app} found no Tor relay on this PC, so nothing was changed.",
-            "Nothing was changed. No Tor relay was found on this PC."),
+        (ElevatedWhy.RelayNotFound, "relay-not-found", "No Tor relay was found on this PC, so nothing was changed.",
+            "No Tor relay was found on this PC. Nothing was changed."),
         // This one, the settings one and the last two keep the reason on show; who to ask, or to wait, is behind Learn more
         (ElevatedWhy.RelayNotRecognised, "relay-not-recognised", "The Tor relay on this PC is set up in a way {app} does not recognise, so nothing was changed. Ask whoever set it up to check it.",
             "Nothing was changed. {app} did not recognise the relay on this PC."),
