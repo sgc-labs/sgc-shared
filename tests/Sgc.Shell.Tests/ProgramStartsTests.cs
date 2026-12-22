@@ -34,6 +34,9 @@ public sealed class ProgramStartsTests
         ["src/Sgc.Setup/SetupApplication.cs: UnelevatedShell"] = 1,
         // The installed app, started unseen as the signed-in person to save a choice the setup may not save itself.
         ["src/Sgc.Setup/SetupChoice.cs: UnelevatedShell"] = 1,
+        // The check for weakened tests (tools/Test-WeakenedTests.ps1), on a developer's PC and GitHub only: git, by its full path, to read files.
+        ["tools/SgcTestSource.cs: Process.Start"] = 1,
+        ["tools/SgcTestSource.cs: new ProcessStartInfo"] = 1,
     };
 
     /// <summary>

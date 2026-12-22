@@ -7,7 +7,7 @@
 #   The parent starts the units in lanes (each lane one unit after another, the lanes side by side, each unit on a desktop of its own through tests\Run-Hidden.ps1),
 #   then reads every result.txt and prints the lines in the order the check has always printed them. A unit that left no result, said nothing, ran no test or
 #   was stopped is a FAIL, with the path of its full output.
-# Units: pd (the personal-data check), pushgate, attest, lifecycle, signoff, chappaai (the PowerShell tests), small (the window tests on the runner's small screen),
+# Units: pd (the personal-data check), weakened (tools\Test-WeakenedTests.ps1 on the commits not on origin/main yet), pushgate, attest, lifecycle, signoff, guard, chappaai (the PowerShell tests), small (the window tests on the runner's small screen),
 #   debug (the Debug build still names its folder), test:<project> (one test project), part:<project>:<n> (one part of a test project, tests\check-parts.json),
 #   listing:<project> (the test names of a project, for the parts guard), fast:<project> (the plain tests of a project, for tests\fast.ps1),
 #   class:<project>:<class> (one test class, for tests\fast.ps1 -Test).
@@ -526,6 +526,27 @@ function Invoke-PesterFile([string]$File, [string]$Label, [string[]]$Names) {
     finally { $env:SGC_PESTER_FILE, $env:SGC_PESTER_LABEL, $env:SGC_PESTER_NAMES = $savedArgs }
 }
 
+# the guard against weakened tests: this repository's (the library), or the one in the library it pins; '' when there is none
+function Get-WeakenedGuard([string]$Repo) {
+    foreach ($f in 'tools\Test-WeakenedTests.ps1', 'lib\sgc-shared\tools\Test-WeakenedTests.ps1') { $p = Join-Path $Repo $f; if (Test-Path -LiteralPath $p -PathType Leaf) { return $p } }
+    ''
+}
+
+# what the guard said as the lines of a step: PASS or FAIL with its first line, what it stopped for and what was taken away and said so in full, and the rest,
+# which a person should look at, up to twenty lines (all of it is in the step's log)
+function Add-GuardLines($R, [string[]]$Out, [int]$Code) {
+    $said = @($Out | Where-Object { $_ -match '\S' })
+    $ok = $Code -eq 0 -and $said.Count -and $said[0] -match '^Weakened tests: '
+    Add-UnitSay $R $ok $(if ($said.Count) { $said[0].Trim() } else { "the guard against weakened tests said nothing (exit code $Code)" })
+    $look = $false; $n = 0
+    foreach ($l in @($said | Select-Object -Skip 1)) {
+        if ($l -match '^To look at') { $look = $true }
+        if ($look -and ++$n -gt 21) { continue }
+        $R.Lines.Add('      ' + $l.TrimEnd())
+    }
+    if ($n -gt 21) { $R.Lines.Add("        ... and $($n - 21) more, in the step's log") }
+}
+
 # runs one unit and writes output.log and result.txt into $Dir; returns the number of FAIL lines
 function Invoke-CheckUnit([string]$Name, [string]$Dir, [string]$Repo, [string]$Dotnet, [string]$Sln, [bool]$Quick, [bool]$EmulateAll) {
     New-Item -ItemType Directory -Force -Path $Dir | Out-Null
@@ -556,8 +577,15 @@ function Invoke-CheckUnit([string]$Name, [string]$Dir, [string]$Repo, [string]$D
             $mc = [regex]::Match([string]$last, '(\d+) passed, (\d+) failed'); if ($mc.Success) { $R.Total += [int]$mc.Groups[1].Value + [int]$mc.Groups[2].Value; $R.Failed += [int]$mc.Groups[2].Value }
             foreach ($l in @($out | Where-Object { $_ -match '^\s*FAIL\s' } | Select-Object -First 20)) { $R.Lines.Add('      ' + $l.Trim()) }
         }
-        { $_ -in 'lifecycle', 'signoff' } {
-            $label, $file = if ($kind -eq 'lifecycle') { 'Lifecycle', 'Lifecycle.Tests.ps1' } else { 'SignOff', 'AuditSignOff.Tests.ps1' }
+        'weakened' {
+            $out = @(Invoke-Program (Get-WindowsPowerShell) @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Get-WeakenedGuard $Repo), '-Repo', $Repo))
+            Add-GuardLines $R $out $LASTEXITCODE
+            # a commit can change the guard as well as the tests, and what it changed says nothing of itself: said here
+            $own = @(Get-GitLines $Repo @('log', '--no-show-signature', '--format=%h', 'origin/main..HEAD', '--', 'tools/Test-WeakenedTests.ps1', 'tools/SgcTestSource.cs'))
+            if ($own.Count) { $R.Lines.Add('      the guard itself changed, read it: ' + ($own -join ', ')) }
+        }
+        { $_ -in 'lifecycle', 'signoff', 'guard' } {
+            $label, $file = @{ lifecycle = @('Lifecycle', 'Lifecycle.Tests.ps1'); signoff = @('SignOff', 'AuditSignOff.Tests.ps1'); guard = @('WeakenedTests', 'WeakenedTests.Tests.ps1') }[$kind]
             # signoff:<n>: one group of the file's Describes, and it must have run each of them and no other
             $names = @(); $said = $file
             if ($arg1) {

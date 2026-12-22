@@ -42,6 +42,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0   # every commit: the weakened-tests step reads each one of the push
 
       - name: Set up .NET (the SDK pinned in global.json)
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -80,6 +81,21 @@ jobs:
         shell: powershell
         run: |
           & .\tools\Test-PersonalData.ps1 -GenericOnly -Tracked
+          exit $LASTEXITCODE
+
+      # every commit of this push or pull request. A run by hand compares with main, and a first or forced push, whose commit before is not here, looks at its last
+      # commit alone and says so. A push that starts no run (the path lists above) is looked at by the check on the PC only
+      - name: Weakened tests (no commit takes tests away without saying so)
+        if: ${{ !cancelled() }}
+        shell: powershell
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'origin/main' }}
+        run: |
+          $base = $env:BASE
+          git merge-base $base HEAD | Out-Null
+          if ($LASTEXITCODE -ne 0) { Write-Host "$base is not here, so only the last commit is looked at."; $base = 'HEAD~1' }
+          git log --format='The guard itself changed, read it: %h' "$base..HEAD" -- tools/Test-WeakenedTests.ps1 tools/SgcTestSource.cs
+          & .\tools\Test-WeakenedTests.ps1 -Base $base -Summary $env:GITHUB_STEP_SUMMARY
           exit $LASTEXITCODE
 
       - name: Keep the test results

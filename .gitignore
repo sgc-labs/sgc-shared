@@ -130,6 +130,10 @@ obj/
 !/tests/Lifecycle.Tests.ps1
 !/tests/LifecycleTestSupport.ps1
 !/tests/AuditSignOff.Tests.ps1
+# the guard against weakened tests (sgc-labs/sgc-shared#185)
+!/tools/Test-WeakenedTests.ps1
+!/tools/SgcTestSource.cs
+!/tests/WeakenedTests.Tests.ps1
 # independent audits: screenshots are made again for each run, and reports can describe weaknesses not fixed yet, so neither is committed
 /docs/audit/reports/
 /docs/audit/screenshots/

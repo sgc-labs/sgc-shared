@@ -310,6 +310,20 @@ try {
         else { Assert ($r.Code -eq 0 -and $said -eq 1 -and -not $ran -and $other -eq 1 -and $stampText -match "(?m)^left out: AuditSignOff\.Tests\.ps1, nothing it covers changed since $standHead" -and $stampText -notmatch '(?m)^AuditSignOff') "a commit that changes only a page leaves the audit tests out, and the run and its stamp say so (it exited $($r.Code))" }
         if ($r.Code -ne 0) { $r.Out | Select-Object -First 25 | ForEach-Object { Write-Host "      $_" } }
     }
+    # sgc-shared#185: with the guard against weakened tests there, its step looks at the commits not on origin/main, and the number of tests that ran is compared
+    # with the last stamp's (changed here to one test more than there was): one FAIL, and no stamp
+    [void](Invoke-G $stand @('update-ref', 'refs/remotes/origin/main', 'HEAD'))
+    [IO.File]::WriteAllText($pageStamp, [IO.File]::ReadAllText($pageStamp).Replace('Total: 1,', 'Total: 2,'))
+    New-Item -ItemType Directory -Force -Path (Join-Path $stand 'tools') | Out-Null
+    $guardDir = 'tools', 'lib\sgc-shared\tools' | ForEach-Object { Join-Path (Split-Path -Parent $PSScriptRoot) $_ } | Where-Object { Test-Path -LiteralPath (Join-Path $_ 'Test-WeakenedTests.ps1') } | Select-Object -First 1
+    foreach ($f in 'Test-WeakenedTests.ps1', 'SgcTestSource.cs') { Copy-Item -LiteralPath (Join-Path $guardDir $f) -Destination (Join-Path $stand "tools\$f") }
+    [void](Invoke-G $stand @('add', '-A')); [void](Invoke-G $stand @('commit', '-q', '-m', 'the guard'))
+    $r = & $runCheck
+    Assert (@($r.Out | Where-Object { $_ -match '^PASS  Weakened tests: none found \(1 commit' }).Count -eq 1) 'the guard against weakened tests looks at the commit not on origin/main yet'
+    Assert ($r.Code -eq 1 -and @($r.Out | Where-Object { $_ -match '^FAIL  Stopped: tests or checks were made weaker \(real totals' }).Count -eq 1 -and @($r.Out | Where-Object { $_ -match '^\s+T ran 1 cases, 2 on ' }).Count -eq 1) "fewer tests than the last stamp says is the one FAIL (it exited $($r.Code))"
+    Assert (-not (Test-Path -LiteralPath (Join-Path $stand ('.git\sgc-check\passed\' + @(Invoke-G $stand @('rev-parse', 'HEAD'))[0].Trim())))) 'and writes no stamp'
+    if ($r.Code -ne 1) { $r.Out | Select-Object -First 30 | ForEach-Object { Write-Host "      $_" } }
+    Remove-Item -LiteralPath (Join-Path $stand 'tools') -Recurse -Force
     [IO.File]::WriteAllText((Join-Path $stand 'T\OneTest.cs'), "public class OneTest { [Fact] public void Passes() => Assert.True(true); [Fact] public void Breaks() => Assert.True(false); }`n")
     [IO.File]::WriteAllText((Join-Path $stand 'tests\Broken.ps1'), "if (1 -eq 1 {`n")
     $signoffText = [IO.File]::ReadAllText((Join-Path $stand 'tests\AuditSignOff.Tests.ps1'))
@@ -319,7 +333,7 @@ try {
     $r = & $runCheck
     $failLines = @($r.Out | Where-Object { $_ -match '^FAIL' }).Count
     Assert ($r.Code -ne 0 -and $failLines -ge 1 -and $r.Code -eq $failLines) "a real failure (a failing test) still exits with the number of FAIL lines, and SKIPs are not counted (it exited $($r.Code), $failLines FAIL lines)"
-    Assert (@($r.Out | Where-Object { $_ -match '^SKIP' }).Count -eq 3 -and -not (Test-Path -LiteralPath (Join-Path $stand ('.git\sgc-check\passed\' + $standHead2)))) 'and it still says SKIP for the three steps, and writes no stamp for that commit'
+    Assert (@($r.Out | Where-Object { $_ -match '^SKIP' }).Count -eq 4 -and -not (Test-Path -LiteralPath (Join-Path $stand ('.git\sgc-check\passed\' + $standHead2)))) 'and it still says SKIP for the four steps, and writes no stamp for that commit'
     Assert (@($r.Out | Where-Object { $_ -match '^FAIL  PowerShell files parse in Windows PowerShell 5\.1: \d+ files, [1-9]\d* errors' }).Count -eq 1 -and @($r.Out | Where-Object { $_ -match '^\s+tests\\Broken\.ps1:1: ' }).Count -ge 1) 'a PowerShell file that does not parse is one FAIL line, naming the file and line'
 
     $marks = @(Get-ChildItem -LiteralPath (Join-Path $stand '.git\sgc-check\unproven') -File | ForEach-Object { $_.Name })
