@@ -168,6 +168,55 @@ public sealed class SettingsStoreTests : IDisposable
     }
 
     [Fact]
+    public void FixThatCannotPutTheNewFileInKeepsEveryOldFile()
+    {
+        SettingsStore s = NewStore();
+        for (int i = 1; i <= 4; i++)
+        {
+            Assert.True(s.Save());
+            File.WriteAllText(_path, "{ " + i);
+            File.SetLastWriteTimeUtc(_path, new DateTime(2026, 12, i, 0, 0, 0, DateTimeKind.Utc));
+            Assert.False(s.Save());
+            if (i < 4) { s.Fix(); }
+        }
+        // the new file can be written but not moved, and by then the fourth has been put aside
+        using (new FileStream(_path + ".tmp", FileMode.OpenOrCreate, FileAccess.Read, FileShare.ReadWrite)) { Assert.Equal(SettingsStore.NotBeingSaved, s.Fix()); }
+        Assert.Equal("{ 4", File.ReadAllText(_path));
+        Assert.Equal(["{ 1", "{ 2", "{ 3"], ",-2,-3".Split(',').Select(n => File.ReadAllText(Path.Combine(_dir, "settings-unreadable" + n + ".json"))));
+        Assert.EndsWith("settings-unreadable.json, in place of the oldest of three.", s.Fix(), StringComparison.Ordinal);
+        Assert.Equal(4, Directory.GetFiles(_dir).Length);
+    }
+
+    [Fact]
+    public void FixDoesNotCallSettingsChangedSinceTheStandardOnes()
+    {
+        File.WriteAllText(_path, "{");
+        SettingsStore s = NewStore();
+        s.Load();
+        s["Unit"] = "KB/s";
+        Assert.False(s.Save());
+        Assert.Equal("Your settings are saved. Your old file is kept as settings-unreadable.json.", s.Fix());
+        SettingsStore again = NewStore();
+        again.Load();
+        Assert.Equal("KB/s", again["Unit"]);
+    }
+
+    [Fact]
+    public void AFileThatWasAwayAtTheFirstLoadIsNotOverwrittenWhenItComesBack()
+    {
+        SettingsStore s = NewStore();
+        s.Load();   // no file: a first run, as far as can be told
+        const string back = "{\"Unit\": \"KB/s\"}";
+        File.WriteAllText(_path, back);
+        s["Opacity"] = 0.5;
+        Assert.False(s.Save());
+        Assert.Equal((back, SettingsStore.StandardInUse), (File.ReadAllText(_path), s.Unreadable));
+        Assert.Equal("Your settings are back.", s.Fix());   // the file's, in place of what was changed since
+        Assert.Equal("KB/s", s["Unit"]);
+        Assert.True(s.Save());
+    }
+
+    [Fact]
     public void FixThatCannotMoveTheFileWritesNothingAndTheSentenceStays()
     {
         File.WriteAllText(_path, "{");

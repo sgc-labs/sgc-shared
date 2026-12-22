@@ -9,7 +9,7 @@ namespace Sgc.Core.Tests;
 /// </summary>
 public sealed class ElevatedNewReasonsTests
 {
-    /// <summary>Every reason that was on the list before the newest, with its number and the name that goes over the pipe.</summary>
+    /// <summary>Every reason on the list, with its number and the name that goes over the pipe.</summary>
     public static TheoryData<ElevatedWhy, int, string> Earlier => new()
     {
         { ElevatedWhy.ProxyExists, 1, "proxy-exists" },

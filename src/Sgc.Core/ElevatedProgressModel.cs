@@ -123,7 +123,7 @@ public sealed class ElevatedProgressModel
             Say = result.Reason ?? ElevatedLauncher.NoAnswer;   // the bar stays where it stopped
             if (result.Undone && result.Why != ElevatedWhy.None && Say == ElevatedReasons.Say(result.Why))
             {
-                // A refusal in the library's own words, short or long: its line always has the next step, or the reason where there is none.
+                // A refusal in the library's own words, short or long: its line always has the next step or the reason.
                 // An app that put its own sentence in place of it is shown that sentence, as any other reason is.
                 OnShow = ElevatedReasons.OnShow(result.Why);
                 Detail = ElevatedReasons.SaysMoreThanItsLine(result.Why) ? Say : null;

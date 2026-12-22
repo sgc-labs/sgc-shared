@@ -157,8 +157,8 @@ public sealed class ElevatedReasonsTests
     [Fact]
     public void EachKindOfTorFoundHasItsOwnLineInTheRecordForTroubleshooting()
     {
-        Assert.Equal("Tor was found on this PC after all, set up to give people whose internet is censored a private way into Tor (tor-bridge-found).", SupportReport.Say(ElevatedWhy.TorBridgeFound));
-        Assert.Equal("Tor was found on this PC after all, and its settings could not be read or fully checked (tor-found-not-checked).", SupportReport.Say(ElevatedWhy.TorFoundNotChecked));
+        Assert.Equal("Tor was found on this PC, set up to give people whose internet is censored a private way into Tor (tor-bridge-found).", SupportReport.Say(ElevatedWhy.TorBridgeFound));
+        Assert.Equal("Tor was found on this PC, and its settings could not be read or fully checked (tor-found-not-checked).", SupportReport.Say(ElevatedWhy.TorFoundNotChecked));
         Assert.Equal("Tor was set up on this PC and the warning about it was not confirmed (tor-bridge-not-confirmed).", SupportReport.Say(ElevatedWhy.TorBridgeNotConfirmed));
     }
 
