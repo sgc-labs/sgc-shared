@@ -108,7 +108,7 @@ internal static class Program
     {
         if (args.Length < 4)
         {
-            Console.Error.WriteLine("Use: Sgc.Setup.Net48Run --setup <action> <display> installed|new|older [--fault <point>] [--end <point>] [--hold plan|apply] [--release <n|absent>] [--yes] [--plan-fails] [--notice-fails] [--press] [--cancel-then-go] [--cancel-on-checking] [--refuse-elevation] [--job-ends cancelled|failed] [--cancel-before-rollback] [--cancel-before-package] [--program-there] [--try-again] [--detect-fails] [--closes] [--open started|refused|no-desktop|no-answer|timed-out] [--choice on|off|unknown] [--tick <n>] [--save-fails] [--while-saving cancel|window-ends] [--privacy started|refused] [--places] [--upgrade] [--shown]");
+            Console.Error.WriteLine("Use: Sgc.Setup.Net48Run --setup <action> <display> installed|new|older [--fault <point>] [--end <point>] [--hold plan|apply] [--release <n|absent>] [--yes] [--plan-fails] [--notice-fails] [--press] [--cancel-then-go] [--cancel-on-checking] [--refuse-elevation] [--job-ends cancelled|failed] [--cancel-before-rollback] [--cancel-before-package] [--program-there] [--try-again] [--detect-fails] [--then-detect-fails] [--closes] [--open started|refused|no-desktop|no-answer|timed-out] [--choice on|off|unknown] [--tick <n>] [--save-fails] [--while-saving cancel|window-ends] [--privacy started|refused] [--places] [--upgrade] [--shown]");
             return 2;
         }
         LaunchAction action = (LaunchAction)Enum.Parse(typeof(LaunchAction), args[1]);
@@ -121,7 +121,7 @@ internal static class Program
         List<int> ticks = [];
         List<string> saved = [];
         string? privacyOpened = null;
-        bool addressShown = false, tryAgain = false, retried = false, detectFails = false, reads = false;
+        bool addressShown = false, tryAgain = false, retried = false, detectFails = false, thenDetectFails = false, checkFailed = false, reads = false;
         string? firstPage = null;
         using ManualResetEventSlim privacyAsked = new(false);
         bool yes = false, noticeFails = false, press = false, cancelThenGo = false, cancelOnChecking = false, planFails = false, refuseElevation = false, page = false, programThere = false, cancelBeforeRollback = false, closes = false, cancelBeforePackage = false;
@@ -143,6 +143,7 @@ internal static class Program
             else if (args[i] == "--program-there") { programThere = true; }
             else if (args[i] == "--try-again") { tryAgain = true; }
             else if (args[i] == "--detect-fails") { detectFails = true; reads = true; }
+            else if (args[i] == "--then-detect-fails") { thenDetectFails = true; }
             else if (args[i] == "--closes") { closes = true; }
             else if (args[i] == "--cancel-before-package") { cancelBeforePackage = true; }
             else if (args[i] == "--open" && i + 1 < args.Length) { open = args[++i]; }
@@ -272,7 +273,7 @@ internal static class Program
                 setup.Press(SetupButton.Cancel);   // the person cancels, and Go is pressed after it (a second click as the window closes)
                 setup.Press(SetupButton.Go);
             }
-            if (press && point == "ready") { setup.Press(SetupButton.Go); }   // the person says yes
+            if (press && !checkFailed && point == "ready") { setup.Press(SetupButton.Go); }   // the person says yes
             else if (retried && point == "ready" && Application.Current.Windows.OfType<SetupWindow>().FirstOrDefault() is { } offered)
             {
                 last = offered.Screen.Step + " " + offered.Screen.Primary + " \"" + offered.Screen.Page.Headline + "\"";   // the job is offered, and the person says no
@@ -294,6 +295,13 @@ internal static class Program
                     retried = true;
                     firstPage = stopped.Screen.Step + " " + stopped.Screen.Primary + " " + stopped.Screen.Secondary;
                     engine.JobEnds = null;
+                    engine.DetectFails = thenDetectFails;   // the look at the PC that follows fails, and Try again is pressed once more
+                    setup.Press(SetupButton.TryAgain);
+                    return;
+                }
+                if (retried && thenDetectFails && !checkFailed)
+                {
+                    checkFailed = true;
                     engine.DetectFails = false;
                     setup.Press(SetupButton.TryAgain);
                     return;

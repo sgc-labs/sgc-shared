@@ -594,7 +594,7 @@ public sealed class SetupApplication : BootstrapperApplication
         {
             if (_finishing || _over.Task.IsCompleted || _exit == Undecided) { return; }   // only a run that has ended, with its page on show
             _retryJob = _job;
-            _retrying = _started;   // only a job the person said go to starts again by itself; one never offered (the check failed) is offered now
+            _retrying = _retrying || _started;   // only a job the person said go to starts again by itself, also after a check that failed in between; one never offered is offered now
             _started = false;
             _cancel = false;
             _changeBegan = false;

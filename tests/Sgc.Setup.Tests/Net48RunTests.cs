@@ -235,6 +235,7 @@ public sealed class Net48RunTests
     [InlineData("Install Full new --press --job-ends cancelled --try-again", "quit 0 plan Install apply handle notices 0 last Done Open \"Sample App is installed\" first Cancelled TryAgain Close")]
     [InlineData("Install Full new --detect-fails --try-again", "quit 1602 plan none apply none notices 0 last Ready Go \"Install Sample App?\" first Failed TryAgain Close")]
     [InlineData("Install Full new --detect-fails --try-again --press", "quit 0 plan Install apply handle notices 0 last Done Open \"Sample App is installed\" first Failed TryAgain Close")]
+    [InlineData("Install Full new --press --job-ends failed --try-again --then-detect-fails", "quit 0 plan Install apply handle notices 0 last Done Open \"Sample App is installed\" first Failed TryAgain Close")]
     [InlineData("Uninstall Full installed --detect-fails", "quit -2147467259 plan none apply none notices 0 last Failed Close \"Sample App was not removed\"")]
     [InlineData("Repair Full installed --detect-fails", "quit -2147467259 plan none apply none notices 0 last Failed TryAgain \"Sample App was not repaired\"")]
     public async Task AnUpdateOrRepairStoppedOnceWindowsBeganChangingThePcOffersToOpenTheApp(string how, string burnSaw)
