@@ -2688,6 +2688,8 @@ Describe 'Invoke-AgyAudit.ps1 -Verify' {
         $r.Record.screenshots | Should Be 1
         $r.Record.screenshotsChoice | Should Be $Choice
     }
+}
+Describe 'Invoke-AgyAudit.ps1 -Verify: what it refuses, and what the release gate makes of it' {
     It 'refuses, sending nothing, when <Why>' -TestCases @(
         @{ Why = 'there is no full audit'; Setup = { New-RunRepo; Add-RunFile 'src/Main.cs' "x`n" }; Says = 'No release audit of an earlier commit' }
         @{ Why = 'the full audit is of this very commit'; Setup = { $null = New-VerifyRepo }; NoChange = $true; Says = 'No release audit of an earlier commit' }

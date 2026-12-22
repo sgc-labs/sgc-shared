@@ -31,6 +31,7 @@
     ],
     "AuditSignOff.Tests.ps1": [
       ["Invoke-AgyAudit.ps1 -Verify"],
+      ["Invoke-AgyAudit.ps1 -Verify: what it refuses, and what the release gate makes of it"],
       ["Invoke-AgyAudit.ps1 and layouts.json", "Invoke-AgyAudit.ps1 and what it hands over"],
       ["Invoke-AgyAudit.ps1 -SinceRelease", "Test-AuditChain: an audit of the change since the last release", "Invoke-AgyAudit.ps1 and the shared library an app pins"]
     ]
