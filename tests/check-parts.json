@@ -15,9 +15,24 @@
     }
   },
   "scripts": {
+    "Test-PushGate.ps1": [
+      ["The pre-release gate (tools\\Test-ReleaseGate.ps1) and its Claude Code hook (tools\\Test-ReleaseHook.ps1)"],
+      [
+        "The pre-push hook, against a throwaway repository and a local bare remote",
+        "The stamp (tests\\Sgc-CheckGate.ps1)",
+        "check.ps1 on a stand-in repository with neither Chappa'ai nor Puddle Jumper",
+        "An app that uses the library in place (sgc-shared#251)",
+        "check.ps1 fails as GitHub's Build would: a shared file that drifted, a Release-only warning, personal data",
+        "check.ps1 tests the Release build, as GitHub's Build does",
+        "check.ps1 side by side and one at a time, with a project in parts (sgc-shared#190, #191)",
+        "tests\\fast.ps1 on the stand-in (sgc-shared#192)",
+        "The machine-wide lock"
+      ]
+    ],
     "AuditSignOff.Tests.ps1": [
       ["Invoke-AgyAudit.ps1 -Verify"],
-      ["Invoke-AgyAudit.ps1 and layouts.json", "Invoke-AgyAudit.ps1 and what it hands over"]
+      ["Invoke-AgyAudit.ps1 and layouts.json", "Invoke-AgyAudit.ps1 and what it hands over"],
+      ["Invoke-AgyAudit.ps1 -SinceRelease", "Test-AuditChain: an audit of the change since the last release", "Invoke-AgyAudit.ps1 and the shared library an app pins"]
     ]
   }
 }

@@ -297,19 +297,18 @@ if ($inPlace) { Add-Slot (Skip 'the library''s own script tests (push gate, atte
 elseif (Test-Path -LiteralPath (Join-Path $repo 'lib\sgc-shared\tests\check.ps1')) {
     foreach ($why in @(Get-CopiesProblem $repo)) { Add-Slot (Say $false $why) }
 }
-# in every repository that carries a copy of the gate's scripts, and in the library. The longest step, so a lane of its own
-if ((Test-Path -LiteralPath (Join-Path $repo 'tests\Test-PushGate.ps1')) -and -not (Test-LeftOut 'Test-PushGate.ps1')) { $u = New-Step 'pushgate'; Add-Slot $u; [void]$lanes.Add([System.Collections.ArrayList]@($u)) }
-# the server-side release check and its starter, the installer lifecycle record, and the sign-off: as long as the push gate's tests, so a lane of its own
-foreach ($s in @(@('attest', 'Test-AuditAttestation.ps1'), @('lifecycle', 'Lifecycle.Tests.ps1'), @('signoff', 'AuditSignOff.Tests.ps1'), @('guard', 'WeakenedTests.Tests.ps1'))) {
+# the push gate's tests (in every repository that carries a copy of the gate's scripts, and in the library) and the audit tests, the two longest, each in a lane of its own;
+# the server-side release check and its starter, the installer lifecycle record and the weakened tests' guard one after another in another lane
+foreach ($s in @(@('pushgate', 'Test-PushGate.ps1'), @('attest', 'Test-AuditAttestation.ps1'), @('lifecycle', 'Lifecycle.Tests.ps1'), @('signoff', 'AuditSignOff.Tests.ps1'), @('guard', 'WeakenedTests.Tests.ps1'))) {
     if ((Test-Path -LiteralPath (Join-Path $repo "tests\$($s[1])")) -and -not (Test-LeftOut $s[1])) {
-        # the audit tests may be split into groups of their own (tests\check-parts.json, Read-ScriptParts), each a lane; then one line and one count for the whole file
-        $split = if ($s[0] -eq 'signoff') { Read-ScriptParts $repo $s[1] }
+        # the two longest may be split into groups of their own (tests\check-parts.json, Read-ScriptParts), each a lane; then one line and one count for the whole file
+        $split = if ($s[0] -in 'pushgate', 'signoff') { Read-ScriptParts $repo $s[1] }
         if ($split -and $split.Problem) { Add-Slot (Say $false $split.Problem) }
         elseif ($split) {
             $parts = @(for ($k = 1; $k -le $split.Groups.Count; $k++) { $u = New-Step "$($s[0]):$k"; Add-Slot $u; [void]$lanes.Add([System.Collections.ArrayList]@($u)); $u })
             Add-Slot @{ Script = $s[1]; Parts = $parts }
         }
-        else { $u = New-Step $s[0]; Add-Slot $u; if ($s[0] -eq 'signoff') { [void]$lanes.Add([System.Collections.ArrayList]@($u)) } else { [void]$scriptLane.Add($u) } }
+        else { $u = New-Step $s[0]; Add-Slot $u; if ($s[0] -in 'pushgate', 'signoff') { [void]$lanes.Add([System.Collections.ArrayList]@($u)) } else { [void]$scriptLane.Add($u) } }
     }
 }
 if ($built -and -not $Quick -and $debugUnit) { [void]$scriptLane.Add($debugUnit) }
@@ -361,7 +360,7 @@ function Format-ScriptParts($g) {
     $bad = @($r | Where-Object { $_.Fails }).Count
     $total = 0; $failed = 0; foreach ($x in $r) { $total += $x.Total; $failed += $x.Failed }
     if ($bad) { return }   # its parts have said so
-    Say ($total -gt 0 -and $failed -eq 0) "$($g.Script): $($total - $failed) passed, $failed failed, in $($g.Parts.Count) parts that hold each of its Describes once"
+    Say ($total -gt 0 -and $failed -eq 0) "$($g.Script): $($total - $failed) passed, $failed failed, in $($g.Parts.Count) parts that hold each of its cases once"
     $script:otherCounts.Add("$($g.Script): $($total - $failed) passed, $failed failed")
 }
 foreach ($s in $slots) {

@@ -9,7 +9,26 @@ $root = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'Sgc-CheckGate.ps1')
 $script:Pass = 0
 $script:Fail = 0
+# The cases stand in sections, each a plain if (Enter-Section '<name>') { ... } right under the try below, with its text not indented. tests\check.ps1 runs them in parts,
+# side by side (tests\check-parts.json, Read-ScriptParts): SGC_PUSHGATE_SECTIONS then names the sections of this part, one a line, and without it all of them run.
+# A section that uses what earlier ones made names them: they must be in its part. A section that ran a case says so once, which is what check.ps1 looks for
+$script:Only = @([string]$env:SGC_PUSHGATE_SECTIONS -split "`n" | Where-Object { $_ }); Remove-Item Env:\SGC_PUSHGATE_SECTIONS -ErrorAction SilentlyContinue
+$script:Entered = @(); $script:Unsaid = ''
+function Enter-Section([string]$Name, [string[]]$After = @()) {
+    if ($script:Only.Count -and $script:Only -cnotcontains $Name) { return $false }
+    $script:Entered += $Name; $script:Unsaid = $Name
+    Write-Host ''; Write-Host $Name
+    foreach ($a in $After) { if ($script:Entered -cnotcontains $a) { Assert $false "'$Name' needs '$a' before it, in the same part"; return $false } }
+    $true
+}
+# at the end of the file: a run of some sections says so, and a section it was asked for that is not in the file is a failure
+function Complete-Sections {
+    if (-not $script:Only.Count) { return }
+    foreach ($o in $script:Only) { if ($script:Entered -cnotcontains $o) { Assert $false "SGC_PUSHGATE_SECTIONS asks for '$o', and this file has no such section" } }
+    Write-Host ''; Write-Host "Only the $($script:Only.Count) section(s) that SGC_PUSHGATE_SECTIONS names ran, not the whole file"
+}
 function Assert([bool]$cond, [string]$name) {
+    if ($script:Unsaid) { Write-Host "SECTION $($script:Unsaid)"; $script:Unsaid = '' }
     if ($cond) { $script:Pass++; Write-Host "  PASS  $name" } else { $script:Fail++; Write-Host "  FAIL  $name" -ForegroundColor Red }
 }
 $tmp = Join-Path $env:TEMP "chappaai-test-pushgate-$PID"
@@ -61,8 +80,15 @@ function Save-LifecycleRecord([string]$work, [string]$name, [string]$commit, [st
     [void](New-LifecycleTestEvidence -ReportsDir (Join-Path $work 'docs\audit\reports') -Root $work -Commit $commit -InstallerPath $installer -Break $break -Stamp $name -Finished $finished)
 }
 function Get-RemoteTip([string]$remote, [string]$branch) { $o = @(Invoke-G $remote @('rev-parse', '--verify', '-q', "refs/heads/$branch")); if ($script:GitCode -eq 0) { $o[0].Trim() } else { '' } }
+# whose repository, stand-in or folder later sections go on using
+$onHook = , 'The pre-push hook, against a throwaway repository and a local bare remote'
+$onDrift = , 'check.ps1 fails as GitHub''s Build would: a shared file that drifted, a Release-only warning, personal data'
+$onRelease = , 'check.ps1 tests the Release build, as GitHub''s Build does'
+$onStand = , 'check.ps1 on a stand-in repository with neither Chappa''ai nor Puddle Jumper'
+$onRanges = , 'The personal-data check: address ranges no subscriber can hold'
+$onFinished = , 'Clearing finished work after a push (tools\Remove-FinishedWork.ps1)'
 try {
-    Write-Host 'The pre-push hook, against a throwaway repository and a local bare remote'
+    if (Enter-Section 'The pre-push hook, against a throwaway repository and a local bare remote') {
     $remote = Join-Path $tmp 'remote.git'
     $work = Join-Path $tmp 'work'
     New-Item -ItemType Directory -Force -Path $remote, $work | Out-Null
@@ -166,8 +192,9 @@ try {
     Set-Content -LiteralPath (Join-Path $stamps $f1) -Value 'stamp made from the main worktree'
     $r = Invoke-Push (Join-Path $tmp 'side') 'HEAD:refs/heads/main'
     Assert ($script:GitCode -eq 0 -and (Get-RemoteTip $remote 'main') -eq $f1) 'a stamp is found from another worktree of the same repository (it is in the common git directory)'
+    }
 
-    Write-Host 'The stamp (tests\Sgc-CheckGate.ps1)'
+    if (Enter-Section 'The stamp (tests\Sgc-CheckGate.ps1)' $onHook) {
     $sw = { param($o) $h = @{ Ps = $true; Publish = $true; Pack = $false; EmulateAll = $false; Quick = $false; NoSmoke = $false; Repo = $work }; foreach ($k in $o.Keys) { $h[$k] = $o[$k] }; $h }
     $clean = [pscustomobject]@{ Head = 'a' * 40; Dirty = @() }
     $dirty = [pscustomobject]@{ Head = 'a' * 40; Dirty = @(' M src/x.cs') }
@@ -212,9 +239,10 @@ try {
     }    $file = Save-PassStamp $common (& $sw @{}) 0 $clean $clean $started ''
     $f = Save-PassStamp $common (& $sw @{}) 1 $clean $clean $started ''
     Assert (-not $f -and -not (Test-Path -LiteralPath $file)) 'a full run that fails on a commit takes back an earlier stamp of that commit'
+    }
 
     # A copy of the program already up makes the smoke run's own copy exit by itself (sgc-labs/PuddleJumper#197): the helpers find it and the failure line names it
-    Write-Host 'Copies already running (sgc-labs/PuddleJumper#197)'
+    if (Enter-Section 'Copies already running (sgc-labs/PuddleJumper#197)') {
     $other = Start-Process -FilePath (Join-Path ([Environment]::SystemDirectory) 'ping.exe') -ArgumentList '-n', '30', '127.0.0.1' -PassThru -WindowStyle Hidden
     try {
         $found = @(Get-OtherCopiesRunning 'ping')
@@ -226,10 +254,11 @@ try {
         Assert ((Get-OtherCopiesNote 'PuddleJumper.App' @()) -eq '') 'with no other copy the failure line is left as it was'
     }
     finally { try { $other.Kill() } catch { } }
+    }
 
     # Check.ps1 itself, on a stand-in repository with a one-test project and neither app: the steps for the apps it has not say SKIP, are not counted, and the exit code
     # is the number of real failures. It takes its own lock name (SGC_CHECK_LOCK_NAME) so it does not wait for the check that is running this test.
-    Write-Host 'check.ps1 on a stand-in repository with neither Chappa''ai nor Puddle Jumper'
+    if (Enter-Section 'check.ps1 on a stand-in repository with neither Chappa''ai nor Puddle Jumper') {
     $stand = Join-Path $tmp 'stand-in o''check'   # an apostrophe in the path of the checkout is only a letter
     New-Item -ItemType Directory -Force -Path (Join-Path $stand 'tests'), (Join-Path $stand 'T') | Out-Null
     foreach ($f in 'check.ps1', 'Sgc-CheckGate.ps1', 'Sgc-CheckSteps.ps1', 'Run-Hidden.ps1') { Copy-Item -LiteralPath (Join-Path $PSScriptRoot $f) -Destination (Join-Path $stand "tests\$f") }
@@ -340,10 +369,11 @@ try {
     $marks = @(Get-ChildItem -LiteralPath (Join-Path $stand '.git\sgc-check\unproven') -File | ForEach-Object { $_.Name })
     Assert ($marks.Count -eq 1 -and $marks[0] -like 'AuditSignOff.Tests.ps1.*' -and @($r.Out | Where-Object { $_ -match '^FAIL  AuditSignOff\.Tests\.ps1: 0 passed, 1 failed' }).Count -eq 1) "the runs that passed left no mark, and the script test that failed left one, so it is not left out before it passes (sgc-shared#249: $($marks -join ', '))"
     [IO.File]::WriteAllText((Join-Path $stand 'tests\AuditSignOff.Tests.ps1'), $signoffText)
+    }
 
     # sgc-shared#251: an app uses the library's files in place. Its hooks and its check are small stubs that refuse when the library is missing, edited or not at the
     # commit the app pins; the library's own hook refuses a stub that is not its own; and the check refuses a pin that is not on the library's main
-    Write-Host 'An app that uses the library in place (sgc-shared#251)'
+    if (Enter-Section 'An app that uses the library in place (sgc-shared#251)' $onStand) {
     & {
         . (Join-Path $PSScriptRoot 'Sgc-CheckSteps.ps1')
         $libRoot = if (Test-Path -LiteralPath (Join-Path $root 'stubs')) { $root } else { Join-Path $root 'lib\sgc-shared' }
@@ -531,11 +561,12 @@ try {
         Assert ($why.Count -eq 2 -and $why[0] -match 'Sync-Shared\.ps1 is missing' -and $why[1] -match 'Test-AuditAttestation\.ps1 is missing' -and -not @(Get-CopiesProblem $sgc).Count) "an app with copies but without what compares and tests them is told so ($($why -join ' | '))"
         Remove-Item Env:\SGC_TEST_LIBRARY -ErrorAction SilentlyContinue
     }
+    }
 
     # The Build's checks that need no network fail here too. A shared copy that is not the library's (a stand-in Sync-Shared.ps1 that says so), a
     # warning only a Release build gives (an unused variable under #if !DEBUG) and a tracked file with personal data each make one FAIL line. The failed build
     # runs no test, as the Build runs none.
-    Write-Host 'check.ps1 fails as GitHub''s Build would: a shared file that drifted, a Release-only warning, personal data'
+    if (Enter-Section 'check.ps1 fails as GitHub''s Build would: a shared file that drifted, a Release-only warning, personal data' $onStand) {
     [IO.File]::WriteAllText((Join-Path $stand 'T\OneTest.cs'), "public class OneTest { [Fact] public void Passes() => Assert.True(true); }`n")
     Remove-Item -LiteralPath (Join-Path $stand 'tests\Broken.ps1') -Force   # run 2's file that does not parse, so these runs count only their own failures
     [IO.File]::WriteAllText((Join-Path $stand 'T\ReleaseOnly.cs'), "public static class ReleaseOnly { public static void M() {`n#if !DEBUG`n int unused;`n#endif`n } }`n")
@@ -562,9 +593,10 @@ try {
     Assert ($r.Code -eq 3 -and $failLines.Count -eq 3 -and @($r.Out | Where-Object { $_ -match '^(PASS|FAIL)  (Passed|Failed)!' }).Count -eq 0) "no test ran on the failed build, and the run exits with those three failures (it exited $($r.Code), $($failLines.Count) FAIL lines)"
     Assert (-not (Test-Path -LiteralPath (Join-Path $stand ('.git\sgc-check\passed\' + $standHead3)))) 'and writes no stamp for that commit'
     if ($r.Code -ne 3) { $r.Out | Select-Object -First 30 | ForEach-Object { Write-Host "      $_" } }
+    }
 
     # The tests run on the Release build, as the Build runs them, so a test that fails only there (under #if !DEBUG) fails here too
-    Write-Host 'check.ps1 tests the Release build, as GitHub''s Build does'
+    if (Enter-Section 'check.ps1 tests the Release build, as GitHub''s Build does' ($onStand + $onDrift)) {
     Remove-Item -LiteralPath (Join-Path $stand 'tools') -Recurse -Force   # the stand-ins of run 3: the personal-data one holds its own marker
     Remove-Item -LiteralPath (Join-Path $stand 'T\ReleaseOnly.cs'), (Join-Path $stand 'T\notes.txt') -Force
     [IO.File]::WriteAllText((Join-Path $stand 'T\OneTest.cs'), "public class OneTest { [Fact] public void Passes() => Assert.True(true); [Fact] public void SameInEveryBuild() {`n#if !DEBUG`n Assert.Fail(`"only a Release build gets here`");`n#endif`n } }`n")
@@ -576,10 +608,11 @@ try {
     Assert (@($r.Out | Where-Object { $_ -match '^\s+Failed OneTest\.SameInEveryBuild ' }).Count -eq 1) 'and its name is printed under the summary'
     Assert ($r.Code -eq 1 -and $failLines.Count -eq 1 -and -not (Test-Path -LiteralPath (Join-Path $stand ('.git\sgc-check\passed\' + $standHead4)))) "and that is the one failure, with no stamp (it exited $($r.Code), $($failLines.Count) FAIL lines)"
     if ($r.Code -ne 1) { $r.Out | Select-Object -First 30 | ForEach-Object { Write-Host "      $_" } }
+    }
 
     # sgc-shared#190: a step's result as check.ps1 reads it. A step that left no result, or no END (it crashed or was ended part way), said nothing, ran past the time
     # limit, or exited with a code that is not its number of FAIL lines is a FAIL of its own, never a quiet pass
-    Write-Host 'A step''s result as check.ps1 reads it (sgc-shared#190)'
+    if (Enter-Section 'A step''s result as check.ps1 reads it (sgc-shared#190)') {
     & {
         . (Join-Path $PSScriptRoot 'Sgc-CheckSteps.ps1')
         $u = New-CheckUnit 'pd' (Join-Path $tmp 'unit-logs')
@@ -612,9 +645,10 @@ try {
         $r = Read-CheckUnit $u
         Assert ($r.Fails -eq 1 -and $r.Lines.Count -eq 1 -and $r.Lines[0] -match '^FAIL  the step pd ended, but a program it started still held its output') 'a step whose output a program it started still held is a FAIL, whatever it wrote'
     }
+    }
 
     # sgc-shared#190: the lanes end a step that runs past the time limit, with everything it started, and that is a FAIL; the check goes on to its end
-    Write-Host 'A step past the time limit is ended (sgc-shared#190)'
+    if (Enter-Section 'A step past the time limit is ended (sgc-shared#190)') {
     & {
         . (Join-Path $PSScriptRoot 'Sgc-CheckSteps.ps1')
         $slow = Join-Path $tmp 'slow-step'
@@ -627,10 +661,11 @@ try {
         $r = Read-CheckUnit $u
         Assert ($u.TimedOut -and $watch.Elapsed.TotalSeconds -lt 60 -and $r.Fails -eq 1 -and $r.Lines[0] -eq 'FAIL  the step pd was stopped: it ran past the time limit') "a step past the time limit is ended and is a FAIL ($([int]$watch.Elapsed.TotalSeconds) s; it said: $($r.Lines -join ' | '))"
     }
+    }
 
     # sgc-shared#190: a step with an After list starts only once those steps have ended (the small-screen step runs the same test assemblies as the test steps,
     # which write the same files); a step that waits on steps no lane runs, or that cannot be started, ends as a FAIL that says so, and the lanes go on
-    Write-Host 'A step waits for the steps it runs after (sgc-shared#190)'
+    if (Enter-Section 'A step waits for the steps it runs after (sgc-shared#190)') {
     & {
         . (Join-Path $PSScriptRoot 'Sgc-CheckSteps.ps1')
         $ord = Join-Path $tmp 'order-step'
@@ -656,9 +691,10 @@ try {
         $r = Read-CheckUnit $bad
         Assert ($bad.Exit -eq 127 -and $next.Exit -eq 127 -and $r.Fails -eq 1 -and $r.Lines[0] -match '^FAIL  the step pd could not be started: \S') "a step that cannot be started is a FAIL that says why, and its lane goes on ($($r.Lines -join ' | '))"
     }
+    }
 
     # sgc-shared#190: a PowerShell test script that printed no count of passed and failed tests is a FAIL, though it exited 0
-    Write-Host 'A test script that prints no count is a FAIL (sgc-shared#190)'
+    if (Enter-Section 'A test script that prints no count is a FAIL (sgc-shared#190)') {
     & {
         . (Join-Path $PSScriptRoot 'Sgc-CheckSteps.ps1')
         $quiet = Join-Path $tmp 'quiet-repo'
@@ -675,10 +711,11 @@ try {
         $n = Invoke-CheckUnit 'pushgate' (Join-Path $quiet 'unit3') $quiet '' '' $false $false
         Assert ($n -eq 1) 'a test script that ran no test is a FAIL, though it printed a count and exited 0'
     }
+    }
 
     # sgc-shared#190: dotnet test's own exit code and its words for an aborted run count, not only the summary line: a stand-in for dotnet (a script that prints
     # what dotnet test prints) runs one test project of a stand-in solution
-    Write-Host 'dotnet test''s exit code and an aborted run are FAILs (sgc-shared#190)'
+    if (Enter-Section 'dotnet test''s exit code and an aborted run are FAILs (sgc-shared#190)') {
     & {
         . (Join-Path $PSScriptRoot 'Sgc-CheckSteps.ps1')
         $d = Join-Path $tmp 'dotnet-exit'
@@ -732,10 +769,11 @@ try {
         $n = Invoke-CheckUnit 'fast:T' (Join-Path $d 'unit-fast') $d (Join-Path $d 'dotnet-none1.ps1') $sln $false $false
         Assert ($n -eq 1) 'a plain run that says no test matches and exits 1 is a FAIL'
     }
+    }
 
     # sgc-shared#200: a program a step starts and Windows will not start (it is not there, or Defender took it) is one FAIL line that names it and says why. The
     # exit code of whatever ran before it, a 0 here, is never read as its own
-    Write-Host 'A program that cannot be started is a FAIL (sgc-shared#200)'
+    if (Enter-Section 'A program that cannot be started is a FAIL (sgc-shared#200)') {
     & {
         . (Join-Path $PSScriptRoot 'Sgc-CheckSteps.ps1')
         $d = Join-Path $tmp 'not-started'
@@ -849,9 +887,10 @@ try {
             Assert (-not $loose.Count) "$f starts its programs through Invoke-Program and Start-Program$(if ($loose.Count) { ': not at ' + ($loose -join ', ') })"
         }
     }
+    }
 
     # sgc-shared#249: a script test is left out only when every file changed since it last ran and passed is one it does not cover. Whatever is not known runs it
-    Write-Host 'A script test nothing has touched is left out (sgc-shared#249)'
+    if (Enter-Section 'A script test nothing has touched is left out (sgc-shared#249)') {
     & {
         . (Join-Path $PSScriptRoot 'Sgc-CheckSteps.ps1')
         $git = { param([string]$dir) [void](Invoke-G $dir (@('-c', 'user.name=Test', '-c', 'user.email=gate-test', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=.git/no-hooks', '-c', 'core.autocrlf=false', '-c', 'advice.addEmbeddedRepo=false') + $args)) }
@@ -957,9 +996,10 @@ try {
         foreach ($test in 'Test-PushGate.ps1', 'Test-AuditAttestation.ps1', 'Lifecycle.Tests.ps1') { Assert (-not (& $ask $sgc $test { & $put $sgc 'README.md' 'two' })) "the library always runs $test" }
         Assert (-not (& $ask $app 'Other.Tests.ps1' { & $put $app 'README.md' 'two' })) 'an app always runs any other script test'
     }
+    }
 
     # sgc-shared#254: a Pester file in groups. Every Describe is in exactly one, read from the file itself, and a group that did not run just its own is a FAIL
-    Write-Host 'A Pester file run in groups (sgc-shared#254)'
+    if (Enter-Section 'A Pester file run in groups (sgc-shared#254)') {
     & {
         . (Join-Path $PSScriptRoot 'Sgc-CheckSteps.ps1')
         $d = Join-Path $tmp 'groups'; New-Item -ItemType Directory -Force -Path (Join-Path $d 'tests') | Out-Null
@@ -990,9 +1030,50 @@ try {
         $n = Invoke-CheckUnit 'signoff:2' (Join-Path $d 'unit-empty') $d '' '' $false $false
         Assert ($n -eq 1 -and (Get-Content -LiteralPath (Join-Path $d 'unit-empty\result.txt') -Raw) -match "'empty' ran no case") 'and so is one that ran no case'
     }
+    }
+
+    if (Enter-Section 'This file run in parts (sgc-shared#265)') {
+    & {
+        . (Join-Path $PSScriptRoot 'Sgc-CheckSteps.ps1')
+        $d = Join-Path $tmp 'sections'; New-Item -ItemType Directory -Force -Path (Join-Path $d 'tests') | Out-Null
+        $file = Join-Path $d 'tests\Test-PushGate.ps1'; $config = Join-Path $d 'tests\check-parts.json'
+        # this file's own top, up to its first helper, on a few sections; what a program started by it would be told is said too
+        $own = [IO.File]::ReadAllText($PSCommandPath); $from = $own.IndexOf('$script:Pass = 0'); $top = $own.Substring($from, $own.IndexOf('$tmp = Join-Path') - $from)
+        $write = { param([string]$body) [IO.File]::WriteAllText($file, "$top`nWrite-Host `"TOLD[`$env:SGC_PUSHGATE_SECTIONS]`"`ntry {`n$body`n}`ncatch { Assert `$false 'stopped' }`nComplete-Sections`nWrite-Host `"`$(`$script:Pass) passed, `$(`$script:Fail) failed`"`nexit `$script:Fail`n") }
+        $body = "if (Enter-Section 'one') { Assert `$true 'a'; Assert `$true 'b' }`nif (Enter-Section 'it''s [x] *') { Assert `$true 'c' }`nif (Enter-Section 'after one' 'one') { Assert `$true 'd' }`nif (Enter-Section 'four') { Assert `$true 'e' }"
+        $list = { param([string]$groups) [IO.File]::WriteAllText($config, '{ "scripts": { "Test-PushGate.ps1": ' + $groups + ' } }') }
+        $run = { param([string]$unit) $u = Join-Path $d ([guid]::NewGuid().ToString('N')); $n = Invoke-CheckUnit $unit $u $d '' '' $false $false; [pscustomobject]@{ Fails = $n; Said = (@(Get-Content -LiteralPath (Join-Path $u 'result.txt') | Where-Object { $_ -match '^(PASS|FAIL)' }) -join ' | '); Out = [IO.File]::ReadAllText((Join-Path $u 'output.log')) } }
+        & $write $body; & $list '[["it''s [x] *"], ["one", "after one"]]'
+        $r = @(1..3 | ForEach-Object { & $run "pushgate:$_" })
+        Assert (($r.Said -join ';') -eq 'PASS  Test-PushGate.ps1 part 1 of 3: 1 passed, 0 failed;PASS  Test-PushGate.ps1 part 2 of 3: 3 passed, 0 failed;PASS  Test-PushGate.ps1 part 3 of 3: 1 passed, 0 failed') "each part runs its own sections and no other, and what no part lists is one of its own ($($r.Said -join '; '))"
+        Assert ($r[0].Out -match 'TOLD\[\]') 'a program started by a part is not told which part it is'
+        $r = & $run 'pushgate'
+        Assert ($r.Fails -eq 0 -and $r.Said -eq 'PASS  Test-PushGate.ps1: 5 passed, 0 failed') "without a part all of them run ($($r.Said))"
+        & $list '[["after one"]]'; $r = & $run 'pushgate:1'
+        Assert ($r.Fails -ge 1 -and $r.Out -match "'after one' needs 'one' before it") 'a section without the one it needs in its part is a FAIL'
+        & $write "$body`nif (Enter-Section 'empty') { }"; & $list '[["four"]]'; $r = & $run 'pushgate:2'
+        Assert ($r.Fails -eq 1 -and $r.Said -match "4 passed, 0 failed .*'empty' ran no case") 'a section that ran no case is a FAIL'
+        & $write "$body`nif (Enter-Section 'stops') { throw 'no' }"; $r = & $run 'pushgate:2'
+        Assert ($r.Fails -ge 1 -and $r.Said -match '4 passed, 1 failed') "and so is one an error ended ($($r.Said))"
+        & $write "$body`nif (Enter-Section 'early') { Assert `$true 'says 5 passed, 0 failed'; exit 0 }"; $r = & $run 'pushgate:2'
+        Assert ($r.Fails -ge 1 -and $r.Said -match 'printed no count') "a part that ends early is a FAIL, whatever its cases say ($($r.Said))"
+        $env:SGC_PUSHGATE_SECTIONS = 'gone'; $o = @(& $ps51 -NoProfile -ExecutionPolicy Bypass -File $file 2>&1 | ForEach-Object { [string]$_ }); $c = $LASTEXITCODE; Remove-Item Env:\SGC_PUSHGATE_SECTIONS
+        Assert ($c -eq 1 -and ($o -join ' ') -match "asks for 'gone'.*Only the 1 section") "a run by hand told of a section that is not there fails, and says it was not the whole file ($($o -join ' '))"
+        [IO.File]::WriteAllText($file, "function Assert { }`nfunction Assert-Two { Assert }`ntry { if (Enter-Section 'one') { Assert } }`ncatch { Assert }`nAssert"); $r = & $run 'pushgate:1'
+        Assert ($r.Fails -eq 1 -and $r.Said -match 'line 5 stands outside every section') "a case after the sections is a FAIL, and the one that says an error ended them is not ($($r.Said))"
+        foreach ($c in @(@('Assert $true ''loose''', 'stands outside every section'), @("if (`$true) { if (Enter-Section 'inner') { Assert `$true 'f' } }", 'stands outside every section'), @("if (Enter-Section 'outer') { if (Enter-Section 'inner') { Assert `$true 'f' } }", 'stands inside another'),
+                @("if (Enter-Section 'g') { Assert `$true 'g' } else { Assert `$true 'h' }", 'stands outside every section'), @("if (Enter-Section 'one') { Assert `$true 'i' }", 'two Enter-Sections are named'), @("`$n = 'j'; if (Enter-Section `$n) { Assert `$true 'j' }", 'has no plain name'))) {
+            & $write "$body`n$($c[0])"; $r = & $run 'pushgate:1'
+            Assert ($r.Fails -eq 1 -and $r.Said -match $c[1]) "a case the parts could miss or run twice is a FAIL ($($r.Said))"
+        }
+        $lib = Read-ScriptParts $root 'Test-PushGate.ps1'
+        Assert (-not $lib -or -not $lib.Problem) "this file's own list is in order ($($lib.Problem))"
+        Assert ((Get-MarkedTest 'pushgate:2') -eq 'Test-PushGate.ps1') 'each part leaves a mark of this file'
+    }
+    }
 
     # sgc-shared#192: tests\fast.ps1 stands aside for a full check of this worktree, and only for one that is running
-    Write-Host 'A full check of this worktree that is running (sgc-shared#192)'
+    if (Enter-Section 'A full check of this worktree that is running (sgc-shared#192)') {
     & {
         . (Join-Path $PSScriptRoot 'Sgc-CheckSteps.ps1')
         $file = Join-Path $tmp 'holder.txt'
@@ -1012,10 +1093,11 @@ try {
         }
         Assert (-not (Test-CheckRunsHere (Join-Path $tmp 'no-holder.txt') 'C:\some\repo') -and -not (Test-CheckRunsHere '' 'C:\some\repo')) 'no holder file: none is running'
     }
+    }
 
     # sgc-shared#190: the test projects the check runs. A project file names one in either quote and any case; one that names a test framework but cannot be
     # told a test project, or a Directory.Build.props that names one, is a FAIL of its own (dotnet test on the solution would run it), never left out quietly
-    Write-Host 'The test projects the check runs (sgc-shared#190)'
+    if (Enter-Section 'The test projects the check runs (sgc-shared#190)') {
     & {
         . (Join-Path $PSScriptRoot 'Sgc-CheckSteps.ps1')
         $d = Join-Path $tmp 'projects'
@@ -1043,10 +1125,11 @@ try {
         $left = @(Get-UnpickedTestProjects $d $sln) -join ', '
         Assert ($left -eq 'Hidden, Directory.Build.props') "and so is a Directory.Build.props that names one (it found: $left)"
     }
+    }
 
     # sgc-shared#191: the parts guard. Every test method of a project split into parts ran in exactly one part; a listed name that matches no test, a part that
     # ran nothing or left no results, a test in two parts or in none, and an empty listing are each a FAIL, never a quiet pass
-    Write-Host 'The parts guard (sgc-shared#191)'
+    if (Enter-Section 'The parts guard (sgc-shared#191)') {
     & {
         . (Join-Path $PSScriptRoot 'Sgc-CheckSteps.ps1')
         $g = Join-Path $tmp 'parts-guard'
@@ -1089,11 +1172,12 @@ try {
         $p = Read-CheckParts $twoBad
         Assert ($p.Problem -match 'Bad name has a name' -and $p.Problem -match 'Empty needs at least one listed part' -and -not $p.Projects.Count) "every problem of tests\check-parts.json is said, not only the last (it said: $($p.Problem))"
     }
+    }
 
     # sgc-shared#190, #191: side by side (-Inner, each step on a desktop of its own) and one at a time (-Serial) print the same lines in the same order. A project that
     # tests\check-parts.json splits runs in its parts, and the parts guard finds each of its test methods in exactly one; the exit code is the number of FAIL
     # lines; and the small-screen setting and 100% scaling reach the small-screen step and no other (each test that looks writes what it saw to a file of its own)
-    Write-Host 'check.ps1 side by side and one at a time, with a project in parts (sgc-shared#190, #191)'
+    if (Enter-Section 'check.ps1 side by side and one at a time, with a project in parts (sgc-shared#190, #191)' ($onStand + $onRelease)) {
     $probe = Join-Path $tmp 'screen-probe'
     $partsTest = @'
 namespace T {
@@ -1130,12 +1214,13 @@ namespace T {
     $diff = if ($said['side by side'].Count -and $said['one at a time'].Count) { @(Compare-Object $said['side by side'] $said['one at a time'] -SyncWindow 0) } else { @() }
     Assert ($said['side by side'].Count -gt 0 -and $said['one at a time'].Count -gt 0 -and -not $diff.Count) ('side by side and one at a time print the same lines in the same order' + $(if ($diff.Count) { ': ' + ((@($diff | Select-Object -First 3) | ForEach-Object { $_.SideIndicator + ' ' + $_.InputObject }) -join ' | ') }))
     if (Test-Path -LiteralPath $probe) { Remove-Item -LiteralPath $probe -Recurse -Force }
+    }
 
     # sgc-shared#192: tests\fast.ps1 on the stand-in. The plain run runs the tests with no Tier mark, counts the ones it left to the full check, and writes no
     # stamp; a full check of this worktree that holds the lock (its holder file names this worktree and a running PowerShell) stops it, a holder file whose
     # process number is now another program's does not; -Test runs one class whatever its marks; a class no project has, -Project with no -Test and a build that
     # fails are FAILs, and a run with a FAIL gives no count of what it left
-    Write-Host 'tests\fast.ps1 on the stand-in (sgc-shared#192)'
+    if (Enter-Section 'tests\fast.ps1 on the stand-in (sgc-shared#192)' ($onHook + $onStand + 'check.ps1 side by side and one at a time, with a project in parts (sgc-shared#190, #191)')) {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'fast.ps1') -Destination (Join-Path $stand 'tests\fast.ps1')
     $tiersTest = @'
 namespace T {
@@ -1192,8 +1277,9 @@ namespace T {
     Assert ((Get-TreeState $work).Dirty.Count -eq 1) 'Get-TreeState: an uncommitted change counts'
     [void](Invoke-G $work @('checkout', '-q', '--', 'src\a.cs'))
     Assert ((Get-CheckCommon (Join-Path $tmp 'side')) -eq (Join-Path $work '.git')) 'Get-CheckCommon: a worktree finds the main repository''s .git'
+    }
 
-    Write-Host 'The machine-wide lock'
+    if (Enter-Section 'The machine-wide lock' ($onHook + 'The stamp (tests\Sgc-CheckGate.ps1)')) {
     $name = 'Local\SgcLabsFullCheckTest-' + [guid]::NewGuid().ToString('N')
     $ready = Join-Path $tmp 'holder-ready'
     $child = Start-Process -FilePath (Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe') -WindowStyle Hidden -PassThru -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command',
@@ -1243,9 +1329,9 @@ namespace T {
         try { $got = Enter-CheckLock $common $work "$name-shut" 30 { param($x) } } catch { $said = $_.Exception.Message }
         Assert (-not $got -and $said -match 'cannot be used, so the check did not run') "a lock this account has no right to take ends the check with the reason: $said"
     } finally { $made.Dispose() }
+    }
 
-    Write-Host ''
-    Write-Host 'The container test run mounts this PC''s folders read-only (tests\Run-InContainer.ps1)'
+    if (Enter-Section 'The container test run mounts this PC''s folders read-only (tests\Run-InContainer.ps1)') {
     $boxSrc = @((Join-Path $root 'tests\Run-InContainer.ps1'), (Join-Path $root 'lib\sgc-shared\tests\Run-InContainer.ps1')) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
     # the script itself is run, with a docker that only writes down what it is asked, on a stand-in repository and profile
     $box = Join-Path $tmp 'box'
@@ -1260,9 +1346,9 @@ namespace T {
         Assert ($asked[0] -eq 'run' -and @($mounts | Where-Object { $_ -eq "$box\repo:$box\repo:ro" }).Count -eq 1 -and $writable.Count -eq 0 -and @($asked | Where-Object { $_ -match '^--(volume|mount)=' }).Count -eq 0) "$how mounts the checkout, and nothing writable: $($mounts -join ', ')"
         if ($how -like '-Project*') { Assert (($asked -join ' ') -match 'vstest \S+T\.Tests\.dll /ResultsDirectory:C:\\TestResults ') 'the test results go to the container''s own folder' }
     }
+    }
 
-    Write-Host ''
-    Write-Host 'The administrator-only test run takes only the SDK in Program Files (tests\Run-ElevatedTests.ps1)'
+    if (Enter-Section 'The administrator-only test run takes only the SDK in Program Files (tests\Run-ElevatedTests.ps1)') {
     $elevSrc = @((Join-Path $root 'tests\Run-ElevatedTests.ps1'), (Join-Path $root 'lib\sgc-shared\tests\Run-ElevatedTests.ps1')) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
     $elevText = [IO.File]::ReadAllText($elevSrc)
     $elevAst = [Management.Automation.Language.Parser]::ParseFile($elevSrc, [ref]$null, [ref]$null)
@@ -1360,9 +1446,9 @@ namespace T {
     Assert ($elevText -match "Arguments = 'vstest " -and $elevText -notmatch '"test"') 'the built tests are run as they are, so no project file is read with administrator rights'
     [IO.File]::WriteAllText((Join-Path $gjRepo 'global.json'), '{"sdk":{"paths":["probes/dotnet-sdk"]}}')
     Assert ((Get-ElevatedRefusal (Join-Path $fakeDn 'dotnet.exe') $gjRepo) -match 'probes/dotnet-sdk') 'with an SDK but a redirecting global.json: refused'
+    }
 
-    Write-Host ''
-    Write-Host 'Clearing finished work after a push (tools\Remove-FinishedWork.ps1)'
+    if (Enter-Section 'Clearing finished work after a push (tools\Remove-FinishedWork.ps1)') {
     $cleaner = @((Join-Path $root 'tools\Remove-FinishedWork.ps1'), (Join-Path $root 'lib\sgc-shared\tools\Remove-FinishedWork.ps1')) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
     $fwRemote = Join-Path $tmp 'fw-remote.git'
     $fw = Join-Path $tmp 'fw'
@@ -1498,10 +1584,11 @@ namespace T {
     Assert ($r.Code -eq 1 -and $r.Out -match 'public IPv4') "and the generic rules still run beside it: $($r.Out)"
     $r = Invoke-Pd @('-Path', $pdName, '-GenericOnly')
     Assert ($r.Code -eq 0) "-GenericOnly leaves the private list out: $($r.Out)"
+    }
 
     # address ranges no subscriber can hold (sgc-labs/sgc-shared#252): the first and last address of each passes, and the two addresses one step
     # outside each still stop the check, every one of them. The outside ones are put together here, so this file holds no such address itself.
-    Write-Host 'The personal-data check: address ranges no subscriber can hold'
+    if (Enter-Section 'The personal-data check: address ranges no subscriber can hold' $onFinished) {
     function Get-Ip([int[]]$Parts) { $Parts -join '.' }
     $reserved = @(
         @{ Name = '192.0.0.0/24, IETF protocol assignments';    First = @(192, 0, 0, 0);     Last = @(192, 0, 0, 255);      Below = @(191, 255, 255, 255); Above = @(192, 0, 1, 0) },
@@ -1530,9 +1617,11 @@ namespace T {
     [IO.File]::WriteAllText($pdRange, "old relay $(Get-Ip @(192, 88, 99, 1))`n")
     $r = Invoke-Pd @('-Path', $pdRange, '-GenericOnly')
     Assert ($r.Code -eq 1 -and $r.Out -match 'pd-range\.txt:1: public IPv4') "an address in the old 6to4 relay range is still refused: $($r.Out)"
+    }
+
     # public IPv6 addresses (sgc-labs/sgc-shared#261), the same way: the first and last address of every allowed range passes, the ones a step outside are
     # refused. The refused ones are put together here from their parts, so this file holds no such address itself.
-    Write-Host 'The personal-data check: public IPv6 addresses'
+    if (Enter-Section 'The personal-data check: public IPv6 addresses' ($onFinished + $onRanges)) {
     function Get-Ip6([string[]]$Parts) { $Parts -join ':' }
     function Get-Pd6([string[]]$Lines, [string]$Name = 'pd-range6.txt') {
         $f = Join-Path $tmp $Name
@@ -1594,11 +1683,12 @@ namespace T {
     Assert ("$($r.Hit)" -eq '2') "anything else in that file is still read: $($r.Out)"
     $r = Get-Pd6 @($row) 'geoip6.txt'
     Assert ("$($r.Hit)" -eq '1') "and such a row in another file is refused: $($r.Out)"
+    }
 
     # every tracked file (sgc-labs/sgc-shared#153): git quotes and escapes a name with letters outside ASCII in its plain list, so Test-Path never found
     # such a file and it was left out of the check without a word. -Tracked reads the list NUL-separated, checks the whole repository from any of its
     # folders, leaves a submodule pin to its own repository, and stops when a tracked file is not in the working folder.
-    Write-Host 'The personal-data check on every tracked file (-Tracked), names outside ASCII included'
+    if (Enter-Section 'The personal-data check on every tracked file (-Tracked), names outside ASCII included' $onFinished) {
     $pt = Join-Path $tmp 'pd-tracked'
     New-Item -ItemType Directory -Force -Path $pt | Out-Null
     [void](Invoke-G $pt @('init', '-q', '-b', 'main'))
@@ -1726,9 +1816,9 @@ namespace T {
         $yml = [IO.File]::ReadAllText($buildYml)
         Assert ($yml -match 'Test-PersonalData\.ps1 -GenericOnly -Tracked' -and $yml -notmatch 'git ls-files \|') 'GitHub''s Build lists the tracked files with -Tracked, not with git''s plain list'
     }
+    }
 
-    Write-Host ''
-    Write-Host 'Open issues put on the roadmap board after a push (tools\Add-IssuesToBoard.ps1), with a stand-in gh'
+    if (Enter-Section 'Open issues put on the roadmap board after a push (tools\Add-IssuesToBoard.ps1), with a stand-in gh' $onFinished) {
     $boardScript = @((Join-Path $root 'tools\Add-IssuesToBoard.ps1'), (Join-Path $root 'lib\sgc-shared\tools\Add-IssuesToBoard.ps1')) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
     $ghDir = Join-Path $tmp 'stand-in-gh'
     $bd = Join-Path $tmp 'bd'
@@ -1768,9 +1858,9 @@ namespace T {
         $env:PATH = $pathBefore
         Remove-Item Env:\STANDIN_FAIL -ErrorAction SilentlyContinue
     }
+    }
 
-    Write-Host ''
-    Write-Host 'The pre-release gate (tools\Test-ReleaseGate.ps1) and its Claude Code hook (tools\Test-ReleaseHook.ps1)'
+    if (Enter-Section 'The pre-release gate (tools\Test-ReleaseGate.ps1) and its Claude Code hook (tools\Test-ReleaseHook.ps1)') {
     $g = Join-Path $tmp 'gate'
     New-Item -ItemType Directory -Force -Path (Join-Path $g 'docs\audit') | Out-Null
     [void](Invoke-G $g @('init', '-q', '-b', 'main'))
@@ -2459,6 +2549,7 @@ namespace T {
     [IO.File]::WriteAllText($gRules, '{ broken'); [void](Invoke-G $g @('commit', '-q', '-a', '-m', 'docs: broken rules'))
     $r = Invoke-Hook @{ tool_name = 'Bash'; tool_input = @{ command = 'git tag v2' }; cwd = $g }
     Assert ($r.Code -eq 2 -and $r.Out -match 'nothing was checked') "an error inside the hook blocks: $($r.Out)"
+    }
 }
 catch {
     # an error out of a case ends the run here, with the cases after it not run: that is a failure, never a count of the ones before it
@@ -2470,6 +2561,7 @@ finally {
     Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -and $_.CommandLine.Contains($tmp + '\') } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
     if (Test-Path -LiteralPath $tmp) { & git -C (Join-Path $tmp 'work') worktree prune 2>$null; & git -C (Join-Path $tmp 'fw') worktree prune 2>$null; Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }
 }
+Complete-Sections
 Write-Host ''
 Write-Host "$($script:Pass) passed, $($script:Fail) failed"
 exit $script:Fail
