@@ -40,6 +40,12 @@ public static partial class BrandMotion
     /// <summary>The longest the app's one signature moment may take (section 9.3).</summary>
     public static readonly TimeSpan Signature = TimeSpan.FromMilliseconds(1000);
 
+    /// <summary>One way of the desk widget's alert flash; the edge goes there and back twice, then stays still (section 9.4).</summary>
+    public static readonly TimeSpan AlertFlash = TimeSpan.FromMilliseconds(600);
+
+    /// <summary>The desk widget's fade the first time it is shown; later shows take <see cref="Normal"/> and hides <see cref="Fast"/> (section 9.2).</summary>
+    public static readonly TimeSpan WidgetAppear = TimeSpan.FromMilliseconds(380);
+
     /// <summary>Arriving, and coming back to rest: Fluent's "Fast Out, Slow In", cubic-bezier(0, 0, 0, 1).</summary>
     public static readonly KeySpline EaseEnter = Frozen(new KeySpline(0, 0, 0, 1));
 

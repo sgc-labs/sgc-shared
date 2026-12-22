@@ -75,6 +75,8 @@
     <!-- the history charts: Windows' highlight for the bars and its text colour for the allowance, drawn dashed, so the two differ by shape too -->
     <SolidColorBrush x:Key="Brand.ChartUse" Color="{DynamicResource {x:Static SystemColors.HighlightColorKey}}" />
     <SolidColorBrush x:Key="Brand.ChartLimit" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
+    <!-- a live graph's second line (upload, beside ChartUse for download): the text colour, drawn dashed -->
+    <SolidColorBrush x:Key="Brand.ChartSecond" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
 
     <!-- no brand colours: the hairline is one line and the working emblem's ring one stroke, both in the text colour (the highlight colour means selection and focus) -->
     <SolidColorBrush x:Key="Brand.Blue" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />

@@ -72,6 +72,7 @@ All colour comes from tokens (`Brand.<Name>`), referenced as `DynamicResource`. 
 | `Pressed` | #D9DFE6 | #2D333B | Window | a secondary or quiet button while it is pressed (high contrast shows the press by its ring) |
 | `ChartUse` | #1F5FBF | #3D8BFF | Highlight | the history charts' bars, and the calendar's shades (blended from `Card` toward it) |
 | `ChartLimit` | #9A7000 | #F2C230 | WindowText | the history chart's allowance line (dashed in high contrast); blue and yellow stay apart for red-green colour blindness |
+| `ChartSecond` | #C2500F | #E76624 | WindowText | the upload line of MALP's live graph, beside `ChartUse` for download (dashed in high contrast) |
 
 ### 2.2 State colours
 
@@ -126,17 +127,19 @@ Rules: sentence case everywhere; no all capitals; no italics; no underline excep
 
 ## 5. Window chrome
 
-Every top-level window of every app is one of three kinds. Nothing else.
+Every top-level window of every app is one of four kinds. Nothing else.
 
 | Kind | Examples | Chrome |
 |---|---|---|
 | **Primary** | main window, About, setup notice, the installer's own window | branded title bar with its text hidden, the **band** (`BrandHeader`: the app's mark at the left, the app's name, the app's links at the right, 3 px hairline under it), then the page |
 | **Secondary** | Settings, a long form | branded title bar showing the window's name, `Title` heading on the page, cards, footer bar |
 | **Question / progress** | confirm dialogs, the elevated helper's progress | branded title bar showing the window's name, the question or step, one line, Learn more, footer bar |
+| **Desk widget** | MALP's live meter | no title bar, band or footer: one card with its own edge |
 
 - **Band links:** links side by side on the band sit 8 px apart (`Brand.Space.2`) across and down, so in high contrast, where each is boxed, two never touch; `HeaderButtonPictureTests` pins it and draws the pair.
 - **Window edge in pictures:** a picture of a window's client area gets the edge Windows draws round it, on the left, right and bottom, in `Brand.HeaderRim` (one pixel at 100%, two at 150%; `WindowEdge`), so a high contrast window's black page does not run into the black behind the picture.
 - **Title bar:** `BrandTitleBar.Apply` colours it with `Header` so it reads as part of the band (Windows 11). Windows draws its buttons. Above a band it draws no title and no icon, on every Windows and in high contrast, so the band says the name once. On Windows 10 it is Windows' own dark title bar (see gaps, §13).
+- **Desk widget:** small, moved by dragging it, and not in the taskbar. Its menu opens on a right-click, the menu key and Shift+F10, so everything in it can be reached from the keyboard. It reopens where it was left (`Placement`). MALP's live graph is drawn in MALP, from the shared tokens: no other app draws one.
 - **Footer bar:** every window that has buttons keeps them in a footer bar that is always in view; content scrolls above it. Buttons right-aligned, the safe or primary one rightmost, in a wrapping row (`ButtonRow`), 8 px apart across and down, so wrapped buttons never touch.
 - **One primary button per window**, and it is the safe or expected choice. Removal is never primary.
 - **A window's action button follows what it does:** an action that removes or deletes something ("Remove Puddle Jumper…", "Delete logs…") is the quiet-danger button, never the filled blue one, and the safe way out stays the main button where there is one; every other action is the blue button. An app dresses its footer action with `ActionButton.Dress(button, removes)`, which gives the style a removal can never be mistaken for the main button with.
@@ -183,11 +186,13 @@ Motion is Windows' own: short, quiet and for a reason. It shows that something c
 | `Fast` | 167 ms | `ControlFastAnimationDuration` | a control's own change: hover, press, the switch knob, anything leaving |
 | `Normal` | 250 ms | `ControlNormalAnimationDuration` | something arriving or moving: the hero's new state, Learn more opening, the progress bar, a dialog's entrance |
 | `Signature` | 1000 ms at most | (the family's own) | the app's one signature moment (§9.3) |
+| `AlertFlash` | 600 ms | (the family's own) | one way of the desk widget's alert flash (§9.4) |
+| `WidgetAppear` | 380 ms | (the family's own) | the desk widget's fade the first time it is shown |
 | `EaseEnter` | cubic-bezier(0, 0, 0, 1) | "Fast Out, Slow In" | arriving, and coming back to rest |
 | `EaseExit` | cubic-bezier(1, 0, 1, 1) | "Slow Out, Fast In" | leaving, always with a fade |
 | `EaseMove` | cubic-bezier(0.55, 0.55, 0, 1) | "point to point" | moving between two places or two values |
 
-Everyday motion lasts 150 to 300 ms. Nothing overshoots: no bounce, no spring, no elastic curve (Windows' "strong entrance" is not used).
+Everyday motion lasts 150 to 300 ms; only the signature moment and the desk widget's two take longer. Nothing overshoots: no bounce, no spring, no elastic curve (Windows' "strong entrance" is not used).
 
 ### 9.2 What moves
 
@@ -199,8 +204,9 @@ Everyday motion lasts 150 to 300 ms. Nothing overshoots: no bounce, no spring, n
 | Status hero | The old state fades out over `Fast` with `EaseExit` while the new one fades in over `Normal` with `EaseEnter`. The shape, the words and what a screen reader is told change at once; only the drawing eases. |
 | Learn more | Its room opens at once, so it is scrolled into view and read at once; its text unfolds from the top under a soft edge and fades in over `Normal` with `EaseEnter`, and folds away over `Fast` with `EaseExit` before the room closes. Its chevron turns with it. |
 | Progress bar | The fill eases to each new value over `Normal` with `EaseMove`. It never runs on its own: no indeterminate loop. |
-| Dialogs (question and progress windows) | Their page fades in and rises 8 px over `Normal` with `EaseEnter` as they open. Windows draws the window itself; no window slides or fades as a whole, and nothing moves when a window closes. Primary and Secondary windows open still. |
+| Dialogs (question and progress windows) | Their page fades in and rises 8 px over `Normal` with `EaseEnter` as they open. Windows draws the window itself; no window but the desk widget slides or fades as a whole, and nothing moves when a window closes. Primary and Secondary windows open still. |
 | Focus | Windows' own: the ring appears at once. |
+| Desk widget | It fades in over `WidgetAppear` the first time it is shown, and over `Normal` after that; it fades out over `Fast`. |
 
 ### 9.3 The signature moment
 
@@ -212,6 +218,8 @@ Only two things ever repeat:
 
 - **The breath** of the working emblem's halo (2.6 s each way, sine ease, 20 fps). It runs only in the Good state.
 - **The mark in About:** an app's About window may show its mark moving, in a slow loop of its own at 20 fps. Nowhere else: never in the band, the tray or a dialog.
+
+**The desk widget's alert** is not a loop: its edge flashes twice, there and back (`AlertFlash` each way, 2.4 s in all), then is still, and at most once a minute. With Windows' animations off the edge stays lit for the same 2.4 s and nothing flashes.
 
 No spinners, no pulsing, no other loops.
 

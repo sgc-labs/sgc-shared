@@ -100,6 +100,8 @@ public static class BrandContrast
         new("ChartUse", "Window", Shape, "the history charts' bars on the window"),
         new("ChartLimit", "Card", Shape, "the history chart's allowance line on a card"),
         new("ChartLimit", "Window", Shape, "the history chart's allowance line on the window"),
+        new("ChartSecond", "Card", Shape, "the live graph's upload line on a card"),
+        new("ChartSecond", "Window", Shape, "the live graph's upload line on the window"),
     ];
 
     /// <summary>

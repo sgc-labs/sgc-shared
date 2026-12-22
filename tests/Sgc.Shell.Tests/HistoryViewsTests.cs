@@ -119,6 +119,32 @@ public sealed class HistoryViewsTests
     [InlineData(false, false)]
     [InlineData(true, false)]
     [InlineData(false, true)]
+    public void TheHistoryChartsDrawTheSameColoursAsBeforeTheLiveGraphsSecondLine(bool darkTheme, bool high) => Sta.Run(() =>
+    {
+        using IDisposable contrast = Contrast.Force(high);
+        HistoryPalette p = HistoryPalette.Resolve(darkTheme ? Colors.White : Colors.Black, high);
+        Assert.Equal(high ? SystemColors.HighlightColor : Rgb(darkTheme ? 0x3D8BFF : 0x1F5FBF), p.Use);
+        Assert.Equal(high ? SystemColors.WindowTextColor : Rgb(darkTheme ? 0xF2C230 : 0x9A7000), p.Limit);
+        Color second = Rgb(darkTheme ? 0xE76624 : 0xC2500F);
+        MonthChartView chart = Chart();
+        chart.Foreground = darkTheme ? Brushes.White : Brushes.Black;
+        CalendarView cal = Calendar(darkTheme ? Brushes.White : Brushes.Black);
+        cal.Show(2026, 11);
+        var both = new StackPanel();
+        both.Children.Add(chart);
+        both.Children.Add(cal);
+        Window w = Shown(both);
+        Assert.Equal(p.Use, Bar(chart));
+        Assert.Equal(p.Shade(4), Day(cal.Days[19]).Back);
+        Assert.Contains(p.Use, Colours(both));
+        if (!high) { Assert.DoesNotContain(second, Colours(both)); }   // in high contrast the token is Windows' text colour, which the charts use too
+        w.Close();
+    });
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
     public void NumbersAndMarksReadAtFourPointFiveToOneOnEveryShade(bool darkTheme, bool high)
     {
         HistoryPalette p = HistoryPalette.Resolve(darkTheme ? Colors.White : Colors.Black, high);
@@ -468,6 +494,21 @@ public sealed class HistoryViewsTests
         var v = new MonthChartView { Foreground = Brushes.Gray, Width = 480, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
         v.Show(MonthChart.Build(Days(), true, Now, 40, 1));
         return v;
+    }
+
+    private static Color Rgb(int colour) => Color.FromRgb((byte)(colour >> 16), (byte)(colour >> 8), (byte)colour);
+
+    /// <summary>Every colour in the picture of <paramref name="e"/> as it is laid out now.</summary>
+    private static HashSet<Color> Colours(FrameworkElement e)
+    {
+        int w = (int)Math.Ceiling(e.ActualWidth), h = (int)Math.Ceiling(e.ActualHeight);
+        var bitmap = new RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(e);
+        var px = new byte[w * h * 4];
+        bitmap.CopyPixels(px, w * 4, 0);
+        HashSet<Color> colours = [];
+        for (int i = 0; i < px.Length; i += 4) { _ = colours.Add(Color.FromArgb(px[i + 3], px[i + 2], px[i + 1], px[i])); }
+        return colours;
     }
 
     private static Color Bar(MonthChartView v) => Drawn(v, 70 + 10.5 * ((480 - 70) / 12.0), 150 - 20 - 4);

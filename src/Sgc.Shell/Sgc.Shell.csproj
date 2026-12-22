@@ -28,6 +28,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Chappaai.App.Tests" />
+    <InternalsVisibleTo Include="MALP.App.Tests" />
     <InternalsVisibleTo Include="PuddleJumper.App.Tests" />
     <InternalsVisibleTo Include="Sgc.Shell.Tests" />
     <InternalsVisibleTo Include="Sgc.Setup.Tests" />

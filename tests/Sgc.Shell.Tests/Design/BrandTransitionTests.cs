@@ -32,6 +32,8 @@ public sealed partial class BrandTransitionTests
         Assert.Equal(250, BrandMotion.Normal.TotalMilliseconds);
         Assert.InRange(BrandMotion.Signature.TotalMilliseconds, BrandMotion.Normal.TotalMilliseconds, 1000);
         foreach (TimeSpan everyday in new[] { BrandMotion.Fast, BrandMotion.Normal }) { Assert.InRange(everyday.TotalMilliseconds, 150, 300); }
+        Assert.Equal(600, BrandMotion.AlertFlash.TotalMilliseconds);     // the family's own two, for the desk widget
+        Assert.Equal(380, BrandMotion.WidgetAppear.TotalMilliseconds);
         AssertSpline(BrandMotion.EaseEnter, 0, 0, 0, 1);
         AssertSpline(BrandMotion.EaseExit, 1, 0, 1, 1);
         AssertSpline(BrandMotion.EaseMove, 0.55, 0.55, 0, 1);

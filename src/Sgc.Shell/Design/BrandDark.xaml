@@ -73,6 +73,8 @@
     <!-- the history charts: blue for what was used, yellow for the allowance: a pair that stays apart for red-green colour blindness -->
     <SolidColorBrush x:Key="Brand.ChartUse" Color="#3D8BFF" />
     <SolidColorBrush x:Key="Brand.ChartLimit" Color="#F2C230" />
+    <!-- a live graph's second line (upload, beside ChartUse for download) -->
+    <SolidColorBrush x:Key="Brand.ChartSecond" Color="#E76624" />
 
     <!-- the logo's own two colours -->
     <SolidColorBrush x:Key="Brand.Blue" Color="#338CED" />
