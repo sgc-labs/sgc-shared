@@ -24,17 +24,30 @@ namespace Sgc.Core;
 /// </summary>
 public sealed class SettingsStore
 {
+    /// <summary>What <see cref="Unreadable"/> says when the file could not be read at the start: the defaults are in use, and a save changes nothing.</summary>
+    public const string StandardInUse = "Your saved settings could not be read, so the standard ones are in use.";
+
+    /// <summary>What <see cref="Unreadable"/> says when the file stopped being readable after the settings in use were read from it or saved to it.</summary>
+    public const string NotBeingSaved = "Your settings file cannot be read, so changes are not being saved.";
+
+    /// <summary>The words on the button beside <see cref="Unreadable"/>, which does <see cref="Fix"/>.</summary>
+    public const string FixLabel = "Fix my settings";
+
+    /// <summary>How many files that could not be read are kept beside the settings file. The next one takes the place of the oldest, and <see cref="Fix"/> says so.</summary>
+    public const int MostKept = 3;   // PutAside says "three"
+
     private readonly Dictionary<string, object?> _values = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, object?> _defaults = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<string> _order = [];
     private readonly string[] _fileOnlyKeys;
     private readonly Action<string, Exception>? _logError;
-    private string? _loadProblem;   // why the last Load failed: the settings held now are not the ones in the file
+    private string? _loadProblem;   // what Unreadable says since the last Load failed: the settings held now are not the ones in the file
+    private bool _known;            // the settings held now were read from the file, or saved to it: they are the person's, not the defaults
 
     /// <param name="path">Full path of the settings file.</param>
     /// <param name="defaults">Each setting's name and default. The default's type (bool, double, int or string) is the setting's type.</param>
     /// <param name="fileOnlyKeys">Settings with no control in the app: they are only ever changed by editing the file, so what is on disk wins at each save.</param>
-    /// <param name="logError">Told where and why when a save fails ('saving settings'); a failed save is never fatal and never silent.</param>
+    /// <param name="logError">Told where and why when a read ('reading settings') or a save ('saving settings') fails; neither is ever fatal or silent. Windows' own words go here, never on show.</param>
     public SettingsStore(string path, IEnumerable<KeyValuePair<string, object>> defaults, IEnumerable<string>? fileOnlyKeys = null, Action<string, Exception>? logError = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
@@ -50,8 +63,8 @@ public sealed class SettingsStore
     public string Path { get; }
 
     /// <summary>
-    /// Ports $script:CfgUnreadable: '' normally; what is wrong when the file exists but will not
-    /// parse. While it is set, <see cref="Save"/> never overwrites the file.
+    /// Ports $script:CfgUnreadable: '' normally; when the file exists but cannot be read, the sentence to show
+    /// (<see cref="StandardInUse"/> or <see cref="NotBeingSaved"/>), with <see cref="FixLabel"/> beside it. While it is set, <see cref="Save"/> never overwrites the file.
     /// </summary>
     public string Unreadable { get; private set; } = "";
 
@@ -124,12 +137,12 @@ public sealed class SettingsStore
         {
             bool there = File.Exists(Path);
             ReadInto(_order.ToArray());
-            if (there) { _loadProblem = null; }   // a file that is away for a moment has not been read
+            if (there) { _loadProblem = null; _known = true; }   // a file that is away for a moment has not been read
         }
         catch (Exception ex)
         {
-            Unreadable = _loadProblem = FileName + " could not be read (" + ex.Message + "). " +
-                         "Using defaults and leaving the file untouched. In paths, write each \\ as \\\\.";
+            Unreadable = _loadProblem = _known ? NotBeingSaved : StandardInUse;
+            _logError?.Invoke("reading settings", ex);
         }
     }
 
@@ -147,8 +160,8 @@ public sealed class SettingsStore
         }
         catch (Exception ex)
         {
-            Unreadable = FileName + " could not be read (" + ex.Message + "). " +
-                         "The file is left untouched. In paths, write each \\ as \\\\.";
+            if (Unreadable.Length == 0) { _logError?.Invoke("reading settings", ex); }   // once, not at every save
+            Unreadable = NotBeingSaved;
         }
     }
 
@@ -164,11 +177,11 @@ public sealed class SettingsStore
             if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir)) { Directory.CreateDirectory(dir); }
             SyncFileOnlyKeys();
             if (Unreadable.Length > 0) { return false; }
-            string tmp = Path + ".tmp";
-            File.WriteAllText(tmp, ToJson() + "\r\n", new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+            string tmp = WriteBeside();
             if (_loadProblem is null && File.Exists(Path)) { File.Replace(tmp, Path, null); }
             else { File.Move(tmp, Path); }   // fails when a file has come back since the look above
             _loadProblem = null;   // the file now holds these settings
+            _known = true;
             return true;
         }
         catch (Exception ex)
@@ -176,6 +189,75 @@ public sealed class SettingsStore
             _logError?.Invoke("saving settings", ex);
             return false;
         }
+    }
+
+    /// <summary>
+    /// What <see cref="FixLabel"/> does while <see cref="Unreadable"/> is set, and the sentence to show after it. The file is read again first: when it can be, its settings are used and
+    /// nothing is moved. When it cannot, it is kept beside the settings file under another name (the last <see cref="MostKept"/> are), and the settings in use are saved as a new file. When that
+    /// cannot be done, the settings and the file stay as they were and what is given back is <see cref="Unreadable"/>, still set. Empty when there is nothing to fix.
+    /// </summary>
+    public string Fix()
+    {
+        if (Unreadable.Length == 0) { return ""; }
+        try
+        {
+            if (ReadInto(_order.ToArray()) > 0)
+            {
+                _loadProblem = null;
+                _known = true;
+                return "Your settings are back.";
+            }
+        }
+        catch (Exception ex)
+        {
+            _logError?.Invoke("reading settings", ex);
+        }
+
+        // The file cannot be read, or holds none of the settings; or it is gone or empty, so there is nothing to keep
+        string saved = _known ? "Your settings are saved." : "Standard settings saved.";
+        string kept = "";
+        try
+        {
+            string tmp = WriteBeside();   // first, so that a full disk leaves the old file where it is
+            if (new FileInfo(Path) is { Exists: true, Length: > 0 }) { kept = (_known ? " The" : " Your") + " old file is kept as " + PutAside(tmp) + "."; }
+            else { File.Move(tmp, Path, overwrite: true); }
+        }
+        catch (Exception ex)
+        {
+            _logError?.Invoke("saving settings", ex);
+            if (Unreadable.Length == 0) { Unreadable = _loadProblem ?? NotBeingSaved; }   // an empty file reads as nothing wrong
+            return Unreadable;
+        }
+        Unreadable = "";
+        _loadProblem = null;
+        _known = true;
+        return saved + kept;
+    }
+
+    /// <summary>Puts the file that cannot be read aside and the new one in its place. Gives back the name it is kept under and, when it took the place of an older one, that it did.</summary>
+    private string PutAside(string tmp)
+    {
+        string[] names = [.. Enumerable.Range(1, MostKept).Select(i => System.IO.Path.GetFileNameWithoutExtension(Path) + "-unreadable" + (i == 1 ? "" : "-" + i.ToString(CultureInfo.InvariantCulture)) + System.IO.Path.GetExtension(Path))];
+        string dir = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(Path))!;
+        string? free = names.FirstOrDefault(n => !System.IO.Path.Exists(System.IO.Path.Combine(dir, n)));
+        string name = free ?? names.MinBy(n => File.GetLastWriteTimeUtc(System.IO.Path.Combine(dir, n)))!;
+        string aside = System.IO.Path.Combine(dir, name);
+        File.Move(Path, aside, overwrite: free is null);
+        try { File.Move(tmp, Path); }
+        catch (Exception) when (!File.Exists(Path))
+        {
+            File.Move(aside, Path);   // the new file could not go in: the old one goes back, as nothing was fixed
+            throw;
+        }
+        return free is null ? name + ", in place of the oldest of three" : name;
+    }
+
+    /// <summary>Writes the settings in use to a file beside the settings file, ready to take its place, and gives back its path.</summary>
+    private string WriteBeside()
+    {
+        string tmp = Path + ".tmp";
+        File.WriteAllText(tmp, ToJson() + "\r\n", new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+        return tmp;
     }
 
     /// <summary>
@@ -197,8 +279,6 @@ public sealed class SettingsStore
         return sb.Append('}').ToString();
     }
 
-    private string FileName => System.IO.Path.GetFileName(Path);
-
     /// <summary>Ports Read-CfgFile: null when there is no file (or nothing in it); throws when it will not parse.</summary>
     private JsonDocument? ReadFile()
     {
@@ -206,11 +286,13 @@ public sealed class SettingsStore
         return PsJson.Parse(File.ReadAllText(Path, Encoding.UTF8));
     }
 
-    private void ReadInto(string[] keys)
+    /// <summary>Reads the settings named, and gives back how many of them the file had.</summary>
+    private int ReadInto(string[] keys)
     {
         using JsonDocument? raw = ReadFile();
         Unreadable = "";
-        if (raw is null) { return; }
+        if (raw is null) { return 0; }
+        int had = 0;
         Dictionary<string, JsonElement> props = PsJson.Properties(raw.RootElement);
         foreach (string k in keys)
         {
@@ -219,8 +301,10 @@ public sealed class SettingsStore
                 // the type comes from the default, not the value held now (which may be the text of
                 // a port that would not parse); the PowerShell took it from the value held now
                 this[k] = ConvertValue(_defaults.TryGetValue(k, out object? d) ? d : this[k], this[k], v);
+                had++;
             }
         }
+        return had;
     }
 
     private static void AppendValue(StringBuilder sb, object? value)

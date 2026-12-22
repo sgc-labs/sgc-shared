@@ -56,7 +56,7 @@ public sealed class SettingsStoreTests : IDisposable
     }
 
     [Fact]
-    public void AnUnparseableFileIsLeftUntouchedBySaveAndTheProblemIsReportedWithTheFix()
+    public void AnUnparseableFileIsLeftUntouchedBySaveAndPlainWordsSayWhatIsWrong()
     {
         // a hand edit with a single backslash is invalid JSON: report it, never overwrite it
         const string broken = "{\"Adapter\": \"Ethernet\\2\"}";
@@ -64,12 +64,10 @@ public sealed class SettingsStoreTests : IDisposable
         SettingsStore s = NewStore();
         Assert.False(s.Save());
         Assert.Equal(broken, File.ReadAllText(_path));
-        Assert.Contains("could not be read", s.Unreadable);
-        Assert.Contains("\\\\", s.Unreadable);
-        Assert.StartsWith("settings.json could not be read (", s.Unreadable);
-        Assert.EndsWith("). The file is left untouched. In paths, write each \\ as \\\\.", s.Unreadable);
+        Assert.Equal("Your settings file cannot be read, so changes are not being saved.", s.Unreadable);
         Assert.False(File.Exists(_path + ".tmp"));
-        Assert.Empty(_logged);
+        Assert.False(s.Save());
+        Assert.StartsWith("reading settings: ", Assert.Single(_logged), StringComparison.Ordinal);   // Windows' own words go to the log, once and not at every save
 
         // once the file parses again, saving goes on as before
         File.WriteAllText(_path, "{\"Unit\": \"KB/s\"}");
@@ -84,8 +82,128 @@ public sealed class SettingsStoreTests : IDisposable
         SettingsStore s = NewStore();
         s.Load();
         Assert.Equal("Mbps", s["Unit"]);
-        Assert.StartsWith("settings.json could not be read (", s.Unreadable);
-        Assert.EndsWith("). Using defaults and leaving the file untouched. In paths, write each \\ as \\\\.", s.Unreadable);
+        Assert.Equal("Your saved settings could not be read, so the standard ones are in use.", s.Unreadable);
+        Assert.StartsWith("reading settings: ", Assert.Single(_logged), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ALaterLoadThatFailsDoesNotSayTheStandardSettingsAreInUse()
+    {
+        File.WriteAllText(_path, "{\"Unit\": \"KB/s\"}");
+        SettingsStore s = NewStore();
+        s.Load();
+        File.WriteAllText(_path, "{");
+        s.Load();
+        Assert.Equal((SettingsStore.NotBeingSaved, "KB/s"), (s.Unreadable, s["Unit"]));
+    }
+
+    [Fact]
+    public void FixUsesTheFilesSettingsWhenItCanBeReadAgainAndMovesNothing()
+    {
+        File.WriteAllText(_path, "{");
+        SettingsStore s = NewStore();
+        s.Load();
+        const string repaired = "{\"Unit\": \"KB/s\"}";
+        File.WriteAllText(_path, repaired);
+        Assert.Equal("Your settings are back.", s.Fix());
+        Assert.Equal(("", "KB/s"), (s.Unreadable, s["Unit"]));
+        Assert.Equal(repaired, File.ReadAllText(_path));
+        Assert.Equal([_path], Directory.GetFiles(_dir));
+        Assert.True(s.Save());
+    }
+
+    [Fact]
+    public void FixSavesTheStandardSettingsAndKeepsTheOldFileWhenNoneCouldBeRead()
+    {
+        File.WriteAllText(_path, "{\"Unit\": \"KB/s\", ");
+        SettingsStore s = NewStore();
+        s.Load();
+        Assert.Equal("Standard settings saved. Your old file is kept as settings-unreadable.json.", s.Fix());
+        Assert.Equal("", s.Unreadable);
+        Assert.Equal("{\"Unit\": \"KB/s\", ", File.ReadAllText(Path.Combine(_dir, "settings-unreadable.json")));
+        SettingsStore again = NewStore();
+        again.Load();
+        Assert.Equal(("", "Mbps"), (again.Unreadable, again["Unit"]));
+        s["Unit"] = "KB/s";
+        Assert.True(s.Save());   // changes are saved from here on
+        Assert.Equal(2, Directory.GetFiles(_dir).Length);
+    }
+
+    [Fact]
+    public void FixSavesThePersonsSettingsWhenTheyAreStillInUse()
+    {
+        SettingsStore s = NewStore();
+        s["Unit"] = "KB/s";
+        Assert.True(s.Save());
+        File.WriteAllText(_path, "{");
+        s["Opacity"] = 0.5;
+        Assert.False(s.Save());
+        Assert.Equal("Your settings are saved. The old file is kept as settings-unreadable.json.", s.Fix());
+        SettingsStore again = NewStore();
+        again.Load();
+        Assert.Equal(("KB/s", 0.5), (again["Unit"], again["Opacity"]));
+    }
+
+    [Fact]
+    public void FixKeepsThreeOldFilesAndSaysWhenOneTakesThePlaceOfTheOldest()
+    {
+        SettingsStore s = NewStore();
+        List<string> said = [];
+        for (int i = 1; i <= 5; i++)
+        {
+            Assert.True(s.Save());
+            File.WriteAllText(_path, "{ " + i);
+            File.SetLastWriteTimeUtc(_path, new DateTime(2026, 12, i, 0, 0, 0, DateTimeKind.Utc));
+            Assert.False(s.Save());
+            said.Add(s.Fix());
+        }
+        const string saved = "Your settings are saved. The old file is kept as ";
+        Assert.Equal(
+        [
+            saved + "settings-unreadable.json.", saved + "settings-unreadable-2.json.", saved + "settings-unreadable-3.json.",
+            saved + "settings-unreadable.json, in place of the oldest of three.", saved + "settings-unreadable-2.json, in place of the oldest of three.",
+        ], said);
+        Assert.Equal(["{ 5", "{ 3", "{ 4"], "-2,-3,".Split(',').Select(n => File.ReadAllText(Path.Combine(_dir, "settings-unreadable" + n + ".json"))));
+        Assert.Equal(4, Directory.GetFiles(_dir).Length);   // the settings and the three
+    }
+
+    [Fact]
+    public void FixThatCannotMoveTheFileWritesNothingAndTheSentenceStays()
+    {
+        File.WriteAllText(_path, "{");
+        SettingsStore s = NewStore();
+        s.Load();
+        using (new FileStream(_path, FileMode.Open, FileAccess.Read, FileShare.Read)) { Assert.Equal(SettingsStore.StandardInUse, s.Fix()); }   // held by another program
+        Assert.Equal(SettingsStore.StandardInUse, s.Unreadable);
+        Assert.Equal("{", File.ReadAllText(_path));
+        Assert.False(File.Exists(Path.Combine(_dir, "settings-unreadable.json")));
+        Assert.StartsWith("saving settings: ", _logged[^1], StringComparison.Ordinal);
+        Assert.StartsWith("Standard settings saved.", s.Fix(), StringComparison.Ordinal);   // pressed again once it is free
+    }
+
+    [Fact]
+    public void FixDoesNotSayTheSettingsAreBackWhenTheFileHoldsNone()
+    {
+        File.WriteAllText(_path, "{");
+        SettingsStore s = NewStore();
+        s.Load();
+        File.WriteAllText(_path, "{\"SomethingElse\": 1}");
+        Assert.Equal("Standard settings saved. Your old file is kept as settings-unreadable.json.", s.Fix());
+
+        File.WriteAllText(_path, "{");
+        Assert.False(s.Save());
+        File.Delete(_path);
+        Assert.Equal("Your settings are saved.", s.Fix());   // nothing to keep
+        Assert.True(File.Exists(_path));
+    }
+
+    [Fact]
+    public void FixDoesNothingWhenNothingIsWrong()
+    {
+        SettingsStore s = NewStore();
+        s.Load();
+        Assert.Equal("", s.Fix());
+        Assert.Empty(Directory.GetFiles(_dir));
     }
 
     [Fact]
@@ -102,7 +220,7 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.False(s.Save());
         Assert.False(s.Save());
         Assert.Equal(repaired, File.ReadAllText(_path));
-        Assert.StartsWith("settings.json could not be read (", s.Unreadable);
+        Assert.Equal(SettingsStore.StandardInUse, s.Unreadable);
 
         s.Load();
         Assert.Equal(("", "KB/s", 0.75), (s.Unreadable, s["Unit"], s["Opacity"]));
@@ -307,7 +425,7 @@ public sealed class SettingsStoreTests : IDisposable
         File.WriteAllText(_path, "{\"Unit\": \"KB/s\", \"unit\": \"MB/s\"}");
         SettingsStore s = NewStore();
         s.Load();
-        Assert.Contains("duplicated keys 'Unit' and 'unit'", s.Unreadable);
+        Assert.Contains("duplicated keys 'Unit' and 'unit'", Assert.Single(_logged));
         Assert.Equal("Mbps", s["Unit"]);
         Assert.False(s.Save());
 
