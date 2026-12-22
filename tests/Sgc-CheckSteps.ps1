@@ -844,6 +844,8 @@ function Test-CheckUnitWaits($Unit) { [bool]@(@($Unit.After) | Where-Object { $_
 # $TimeoutSeconds is ended with everything it started, and is a FAIL that names it: 40 minutes, four times the longest step, and well inside the 90 minutes
 # after which Run-Hidden ends the whole check (which would say only that it ran too long)
 function Invoke-CheckLanes($Lanes, [string]$Repo, [string]$CheckScript, [bool]$Hidden, [string[]]$Pass, [int]$TimeoutSeconds = 2400) {
+    # reading a step's output holds two threads while it runs: enough of them from the start, or a step that ends waits for its own output (sgc-shared#278)
+    $w = 0; $io = 0; [Threading.ThreadPool]::GetMinThreads([ref]$w, [ref]$io); [void][Threading.ThreadPool]::SetMinThreads([math]::Max(100, $w), $io)
     $state = @(foreach ($l in $Lanes) { @{ Units = @($l); Next = 0; Cur = $null } })
     while ($true) {
         $busy = $false

@@ -663,6 +663,31 @@ try {
     }
     }
 
+    # sgc-shared#278: reading what a silent program prints holds a thread for as long as it runs, and the pool adds threads slowly once its least number is in use. A
+    # step that ends while many are held must still have its output read at once, not be called one whose output a program it started still held
+    if (Enter-Section 'A step''s output is read at once beside many silent programs (sgc-shared#278)') {
+    & {
+        . (Join-Path $PSScriptRoot 'Sgc-CheckSteps.ps1')
+        $many = Join-Path $tmp 'many-silent'
+        New-Item -ItemType Directory -Force -Path $many | Out-Null
+        $manyScript = Join-Path $many 'check.ps1'
+        [IO.File]::WriteAllText($manyScript, "'said at once'`r`n")
+        # 80 pipes nothing is written to, read as a step's output is: what 40 silent programs hold, without starting any
+        $pipes = @(foreach ($i in 1..80) { New-Object IO.Pipes.AnonymousPipeServerStream([IO.Pipes.PipeDirection]::In) })
+        $ends = @(foreach ($p in $pipes) { New-Object IO.Pipes.AnonymousPipeClientStream([IO.Pipes.PipeDirection]::Out, $p.ClientSafePipeHandle) })
+        try {
+            $held = @(foreach ($p in $pipes) { (New-Object IO.StreamReader($p)).ReadToEndAsync() })
+            $u = New-CheckUnit 'pd' (Join-Path $many 'logs')
+            $watch = [Diagnostics.Stopwatch]::StartNew()
+            Invoke-CheckLanes @(, [System.Collections.ArrayList]@($u)) $many $manyScript $false @() 120
+            $late = $watch.Elapsed.TotalSeconds - $u.Seconds
+            $console = [IO.File]::ReadAllText((Join-Path $u.Dir 'console.log'))
+            Assert (-not $u.OutputOpen -and $console.Trim() -eq 'said at once' -and $late -lt 10 -and -not @($held | Where-Object { $_.IsCompleted }).Count) "the step's output was read at once while 80 other reads waited ($([math]::Round($late, 1)) s after it ended)"
+        }
+        finally { foreach ($e in $ends) { $e.Dispose() }; foreach ($p in $pipes) { $p.Dispose() } }
+    }
+    }
+
     # sgc-shared#190: a step with an After list starts only once those steps have ended (the small-screen step runs the same test assemblies as the test steps,
     # which write the same files); a step that waits on steps no lane runs, or that cannot be started, ends as a FAIL that says so, and the lanes go on
     if (Enter-Section 'A step waits for the steps it runs after (sgc-shared#190)') {
