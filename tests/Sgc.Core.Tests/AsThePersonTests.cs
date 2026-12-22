@@ -152,8 +152,8 @@ public sealed class AsThePersonTests
         { "null character", new ProcessStartInfo(Notepad, "a\0b") { UseShellExecute = true } },
         { "null character", new ProcessStartInfo(Notepad) { UseShellExecute = false, ArgumentList = { "before\0after" } } },
         { "an argument is null", new ProcessStartInfo(Notepad) { UseShellExecute = false, ArgumentList = { "a", null! } } },   // the list takes it; no command line can say it
-        // "edit" would open a script in an editor; "open", which is all this start does, would run it. Any verb is refused, "open" too:
-        // without administrator rights the start uses the file type's default verb, which is not always "open"
+        // "edit" would open a script in an editor, where this start might run it. Any verb is refused, "open" too: the start always uses the
+        // file type's default verb, which is not always "open"
         { "Verb", new ProcessStartInfo(@"C:\Sample\script.cmd") { UseShellExecute = true, Verb = "edit" } },
         { "Verb", new ProcessStartInfo(Notepad) { UseShellExecute = true, Verb = "runas" } },
         { "Verb", new ProcessStartInfo(Notepad) { UseShellExecute = true, Verb = "open" } },

@@ -22,7 +22,7 @@ namespace Sgc.Core;
 /// administrator rights; without them the start is this copy's own, as whoever runs it.
 /// <para><see cref="Start(ProcessStartInfo)"/> has the shape of <see cref="Process.Start(ProcessStartInfo)"/>, so a window takes it where a test
 /// gives a stand-in. It reads the file name, the arguments and whether the shell was asked for, and it is always the shell's ordinary open: the
-/// verb "open" through the desktop's shell when this copy has administrator rights, the file type's default verb otherwise. A start with any
+/// file type's default verb, with administrator rights or without them. A start with any
 /// other setting changed from what a new <see cref="ProcessStartInfo"/> has is refused (<see cref="NotAsAsked"/>), never done differently from
 /// how it was asked; a verb is refused even when it is "open". The one setting not looked at is the environment: variables set on the start are
 /// not carried. Without administrator rights what is opened has this app's own environment, as from any start; with them, the desktop's. A program

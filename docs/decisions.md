@@ -90,7 +90,7 @@ The family's design and architecture decisions, newest first: what was decided, 
 
 ## 14 Dec 2026
 
-**There is one way to start something as the person signed in: `UnelevatedShell`** (sgc-labs/PuddleJumper#183). From an elevated copy it asks Explorer, as Raymond Chen describes ("How can I launch an unelevated process from my elevated process and vice versa?"), and waits up to 10 seconds. It never falls back to a start with its own rights. The setup window closes after Open only once the app has started.
+**There is one way to start something as the person signed in: `UnelevatedShell`** (sgc-labs/PuddleJumper#183). From an elevated copy it asks Explorer, as Raymond Chen describes ("How can I launch an unelevated process from my elevated process and vice versa?"), and waits up to 10 seconds. It never falls back to a start with its own rights. Neither way names a verb: Windows does what the file type does by default, as a double-click would, so a button does the same with administrator rights and without them (sgc-labs/sgc-shared#244). The setup window closes after Open only once the app has started.
 
 **Every setup page says its state in the setup's own words.** A running job has the ring with no shape in it, since its result is not known yet.
 

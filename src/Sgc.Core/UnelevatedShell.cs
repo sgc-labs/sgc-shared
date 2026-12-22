@@ -60,6 +60,7 @@ public sealed record ShellStartResult(ShellStartOutcome Outcome, string Detail)
 /// This follows Raymond Chen's "How can I launch an unelevated process from my elevated process and vice versa?" and WiX's <c>ShelExecUnelevated</c> (dutil, shelutil.cpp).
 /// It first calls CoAllowSetForegroundWindow on the shell object's proxy, as Microsoft Learn says, so the new window comes to the front. If this route fails, nothing starts.</para>
 /// <para>Both ways run on their own single-threaded worker, as the shell objects and ShellExecuteEx expect; the caller waits at most <see cref="Wait"/>. A program given by full path starts in its own folder.</para>
+/// <para>Neither way names a verb, so both do what the file type does by default, as a double-click in Explorer would (sgc-labs/sgc-shared#244).</para>
 /// </summary>
 public static class UnelevatedShell
 {
@@ -140,7 +141,7 @@ public static class UnelevatedShell
 
     /// <summary>The start itself, with its parts given, for the tests.</summary>
     internal static ShellStartResult Start(string target, string arguments, string? directory, bool elevated, IDesktopShell desktop,
-        Action<string, string, string> plain, TimeSpan wait, bool unseen = false)
+        Action<string, string, string> plain, TimeSpan wait, bool unseen = false, Action<Thread>? begin = null)
     {
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(arguments);
@@ -155,7 +156,13 @@ public static class UnelevatedShell
             Name = "Sgc.Core.UnelevatedShell",
         };
         worker.SetApartmentState(ApartmentState.STA);
-        worker.Start();
+        try { if (begin is null) { worker.Start(); } else { begin(worker); } }
+        catch (Exception e) when (e is OutOfMemoryException or ThreadStartException)
+        {
+            // Windows could not make the thread (Microsoft Learn, "Thread.Start": OutOfMemoryException), so nothing was started
+            _ = request.Abandon();
+            return new ShellStartResult(ShellStartOutcome.Refused, $"did not start {target}: no thread to start it on: {e.GetType().Name}: {e.Message}");
+        }
         if (request.Done.Wait(wait)) { return request.Done.Result; }
         // too late: a start not yet handed over never will be; one that was may still happen
         return request.Abandon()
@@ -186,8 +193,9 @@ public static class UnelevatedShell
             finally { desktop.Release(shell); }
         }
 #pragma warning disable CA1031   // on a thread of its own, an exception nobody catches would end the process: every no becomes the result
-        catch (Exception e) when (e is not OutOfMemoryException)
+        catch (Exception e)
         {
+            // OutOfMemoryException too: .NET turns COM's E_OUTOFMEMORY into it, so it can be the shell's answer and not this process's own state.
             // COM's own errors, what a late-bound call throws for a member or argument the shell does not take, and a plain start's Win32Exception,
             // InvalidOperationException or FileNotFoundException: whatever form a no takes, nothing was started
             return new ShellStartResult(ShellStartOutcome.Refused, $"did not start {target}: {e.GetType().Name}: {e.Message}");
@@ -198,8 +206,11 @@ public static class UnelevatedShell
     private static ShellStartResult Late(string target) => new(ShellStartOutcome.NoAnswer, $"did not start {target}: the caller had stopped waiting");
 
     // an ordinary shell start, with this process's own token: only when that token is not elevated
-    private static void PlainStart(string target, string arguments, string folder) =>
-        Process.Start(new ProcessStartInfo(target, arguments) { UseShellExecute = true, WorkingDirectory = folder })?.Dispose();
+    private static void PlainStart(string target, string arguments, string folder) => Process.Start(PlainInfo(target, arguments, folder))?.Dispose();
+
+    /// <summary>The ordinary start. It names no verb, so it is the file type's default one, as in <see cref="DesktopShell.Execute"/>.</summary>
+    internal static ProcessStartInfo PlainInfo(string target, string arguments, string folder) =>
+        new ProcessStartInfo(target, arguments) { UseShellExecute = true, WorkingDirectory = folder };
 
     // one start's state, shared by the caller and the worker: whether the start was handed over (and so may happen), or the caller stopped waiting first
     private sealed class Request
@@ -274,8 +285,8 @@ internal sealed class DesktopShell : IDesktopShell
     /// <inheritdoc />
     public void Execute(object shell, string file, string arguments, string directory, bool unseen) =>
         // IShellDispatch2.ShellExecute(File, Arguments, Directory, Operation, Show) (Microsoft Learn, "Shell.ShellExecute method"), bound early so that its
-        // HRESULT is seen
-        ThrowUnlessStarted(((IShellDispatch2)shell).ShellExecute(file, arguments, directory, "open", unseen ? Hidden : ShowNormal));
+        // HRESULT is seen. The operation is left out: "If this parameter is not specified, the default operation is performed", as in the ordinary start
+        ThrowUnlessStarted(((IShellDispatch2)shell).ShellExecute(file, arguments, directory, Type.Missing, unseen ? Hidden : ShowNormal));
 
     /// <summary>
     /// Throws unless the shell's answer is <c>S_OK</c>. It answers <c>S_FALSE</c> for a start it did not make, which WiX's <c>ShelExecUnelevated</c>

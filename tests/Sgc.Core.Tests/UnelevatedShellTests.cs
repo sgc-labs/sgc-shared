@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 SGC Labs contributors
 using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using Sgc.Core;
 
@@ -108,6 +110,7 @@ public sealed class UnelevatedShellTests
     [InlineData(typeof(System.Reflection.TargetInvocationException))]
     [InlineData(typeof(InvalidCastException))]
     [InlineData(typeof(MissingMethodException))]
+    [InlineData(typeof(OutOfMemoryException))]   // what .NET makes of COM's E_OUTOFMEMORY
     public void AShellThatRefusesIsANoAndNothingElseIsTried(Type refusal)
     {
 #pragma warning disable CA2201   // the shell's no, as COM gives it
@@ -129,6 +132,55 @@ public sealed class UnelevatedShellTests
         FakePlain plain = new() { Throws = new System.ComponentModel.Win32Exception(2) };
         ShellStartResult result = UnelevatedShell.Start(Program, "", null, elevated: false, new FakeDesktop(), plain.Start, Long);
         Assert.Equal(ShellStartOutcome.Refused, result.Outcome);
+    }
+
+    // Windows out of threads or memory: the button gets a "no" to show, not an exception
+    [Theory]
+    [InlineData(false, typeof(OutOfMemoryException))]
+    [InlineData(true, typeof(OutOfMemoryException))]
+    [InlineData(false, typeof(ThreadStartException))]
+    [InlineData(true, typeof(ThreadStartException))]
+    public void AThreadWindowsCannotMakeIsANoAndNothingIsStarted(bool elevated, Type failure)
+    {
+        // ThreadStartException has no public constructor or parameterless one
+        Exception e = (Exception)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(failure);
+        FakeDesktop desktop = new();
+        FakePlain plain = new();
+        ShellStartResult result = UnelevatedShell.Start(Program, "", null, elevated, desktop, plain.Start, Long, begin: _ => throw e);
+        Assert.Equal(ShellStartOutcome.Refused, result.Outcome);
+        Assert.Contains(Program, result.Detail, StringComparison.Ordinal);
+        Assert.Contains(failure.Name, result.Detail, StringComparison.Ordinal);
+        Assert.Empty(desktop.Calls);
+        Assert.Empty(plain.Calls);
+    }
+
+    // both ways leave the verb to the file type, so a button does the same with administrator rights and without them (sgc-labs/sgc-shared#244)
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 0)]
+    public void NeitherWayNamesAVerb(bool unseen, int show)
+    {
+        DesktopShell.IShellDispatch2 shell = DispatchProxy.Create<DesktopShell.IShellDispatch2, FakeDispatch>();
+        DesktopShell.Instance.Execute(shell, @"C:\Discs\Sample.iso", "", @"C:\Discs", unseen);
+        Assert.Equal([@"C:\Discs\Sample.iso", "", @"C:\Discs", Type.Missing, show], ((FakeDispatch)(object)shell).Asked);
+
+        ProcessStartInfo plain = UnelevatedShell.PlainInfo(@"C:\Discs\Sample.iso", "", @"C:\Discs");
+        Assert.Equal("", plain.Verb);
+        Assert.True(plain.UseShellExecute);   // a verb, and a default one, are the shell's
+        Assert.Equal(@"C:\Discs", plain.WorkingDirectory);
+    }
+
+    /// <summary>A stand-in for Explorer's own object: keeps what ShellExecute was given and answers S_OK.</summary>
+    public class FakeDispatch : DispatchProxy
+    {
+        public object?[]? Asked { get; private set; }
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            Assert.Equal("ShellExecute", targetMethod!.Name);
+            Asked = args;
+            return 0;
+        }
     }
 
     [Fact]
@@ -229,8 +281,15 @@ public sealed class UnelevatedShellTests
         // and it takes a start: rundll32 with nothing to run ends at once and shows nothing
         ShellStartResult result = UnelevatedShell.ThroughDesktop(Path.Combine(Environment.SystemDirectory, "rundll32.exe"), "", "");
         Assert.Equal(ShellStartOutcome.Started, result.Outcome);
-        // and one asked for with no window
-        Assert.Equal(ShellStartOutcome.Started, UnelevatedShell.ThroughDesktopUnseen(Path.Combine(Environment.SystemDirectory, "rundll32.exe"), "").Outcome);
+        // and one asked for with no window, which really runs: it leaves a file
+        string made = Path.Combine(Path.GetTempPath(), "sgc-shell-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            result = UnelevatedShell.ThroughDesktopUnseen(Path.Combine(Environment.SystemDirectory, "cmd.exe"), $"/d /c type nul > \"{made}\"");
+            Assert.Equal(ShellStartOutcome.Started, result.Outcome);
+            Assert.True(SpinWait.SpinUntil(() => File.Exists(made), TimeSpan.FromSeconds(30)));
+        }
+        finally { File.Delete(made); }
     }
 
     [Theory]
