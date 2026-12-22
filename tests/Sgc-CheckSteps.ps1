@@ -33,7 +33,9 @@ function Get-UnpickedTestProjects([string]$Repo, [string]$Sln) {
         if ($text -match '(?i)<IsTestProject>\s*false\s*</IsTestProject>') { continue }
         if ($text -match '(?i)Microsoft\.NET\.Test\.Sdk|["'']xunit|["'']NUnit|["'']MSTest|IsTestProject') { $m.Groups[1].Value }
     }
-    foreach ($f in @(& git -C $Repo ls-files -- '*Directory.Build.props' '*Directory.Build.targets' | ForEach-Object { [string]$_ })) {
+    $files = @(Get-GitLines $Repo @('ls-files', '--', '*Directory.Build.props', '*Directory.Build.targets'))
+    if ($LASTEXITCODE -ne 0) { "Directory.Build.props (git could not list it: exit code $LASTEXITCODE)" }
+    foreach ($f in $files) {
         $full = Join-Path $Repo $f
         if ((Test-Path -LiteralPath $full -PathType Leaf) -and (Get-Content -LiteralPath $full -Raw) -match '(?i)Microsoft\.NET\.Test\.Sdk|IsTestProject') { $f }
     }
@@ -160,6 +162,32 @@ function Invoke-Program([string]$Path, [string[]]$Arguments) {
     $global:LASTEXITCODE = 127
     try { & $Path @Arguments 2>&1 | ForEach-Object { [string]$_ } }
     catch { $global:LASTEXITCODE = 127; Get-NotStartedText $Path $_ }
+}
+
+# what a git listing prints, as lines; $LASTEXITCODE is git's, 127 when git could not be started, or 128 when it exited 0 but complained (a folder it could not
+# open): such a list may be short
+function Get-GitLines([string]$Dir, [string[]]$GitArgs) {
+    $global:LASTEXITCODE = 127
+    try {
+        $said = @(& git -C $Dir -c core.quotepath=off @GitArgs 2>&1)
+        $code = $LASTEXITCODE
+        $said | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] } | ForEach-Object { [string]$_ }
+        $global:LASTEXITCODE = if ($code -eq 0 -and @($said | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] }).Count) { 128 } else { $code }
+    }
+    catch { $global:LASTEXITCODE = 127 }
+}
+
+# the projects of the solution that are not committed whole: one that is not there, the files of one that git does not have, ignored or untracked (apart from what
+# the build makes, bin and obj), and one whose files git could not list
+function Get-NotCommitted([string]$Repo, [string]$Sln) {
+    foreach ($m in [regex]::Matches((Get-Content -LiteralPath $Sln -Raw), '(?m)^Project\("[^"]+"\) = "[^"]+", "([^"]+\.csproj)"')) {
+        $dir = Split-Path -Parent (Join-Path $Repo $m.Groups[1].Value)
+        if (-not (Test-Path -LiteralPath $dir -PathType Container)) { $m.Groups[1].Value; continue }
+        $leaf = Split-Path -Leaf $dir
+        $others = @(Get-GitLines $dir @('ls-files', '--others', '--', '.'))
+        if ($LASTEXITCODE -ne 0) { "$leaf (git could not list its files: exit code $LASTEXITCODE)"; continue }
+        $others | Where-Object { $_ -notmatch '(^|/)(bin|obj)/' } | ForEach-Object { Join-Path $leaf $_ }
+    }
 }
 
 # starts a program and does not wait for it: @{ Process; Error }, with Error a line that says why when Windows will not start it (sgc-shared#200)
@@ -296,6 +324,21 @@ function Add-DotnetTestLines($R, [string[]]$Lines, [string]$Prefix, [switch]$Cou
 # a run dotnet test says was aborted, in any of the words it uses for it
 function Test-DotnetAborted([string[]]$Lines) { [bool]@($Lines | Where-Object { $_ -match 'Test Run Aborted|test run was aborted|test host process crashed' }).Count }
 
+# the test projects of the solution that a run of the whole solution said nothing about: neither a summary line nor 'No test matches' names their program (it has
+# the project's name). dotnet test prints one or the other for every project it runs, so a silent one did not run, whatever the others said
+function Get-SilentProjects([string]$Repo, [string]$Sln, [string[]]$Lines) {
+    foreach ($p in @(Get-TestProjects $Repo $Sln)) {
+        $dll = [regex]::Escape($p.Name) + '\.dll'
+        if (-not @($Lines | Where-Object { $_ -match "^\s*(Passed|Failed|Skipped)!.* - $dll\b" -or $_ -match "^\s*No test matches the given testcase filter.*[\\/ ]$dll\s*$" }).Count) { $p.Name }
+    }
+}
+
+# every test project said that no test matches the filter, and none skipped one: a skipped test is there, and did not run
+function Test-NoSuchTest([string]$Repo, [string]$Sln, [string[]]$Lines) {
+    $none = @($Lines | Where-Object { $_ -match '^\s*No test matches the given testcase filter' })
+    $none.Count -gt 0 -and -not @($Lines | Where-Object { $_ -match '^\s*(Passed|Failed|Skipped)!' }).Count -and -not @(Get-SilentProjects $Repo $Sln $Lines).Count
+}
+
 # dotnet test's own exit code: a run that said no FAIL but exited with an error (a test host that ended after its summary, an abort in words the lines above do
 # not know, a logger that could not write) is a FAIL that says so. It exits 0 when no test matches the filter, so that needs no exception
 function Add-DotnetExit($R, [int]$Code, [string]$Prefix) {
@@ -322,7 +365,11 @@ function Invoke-CheckUnit([string]$Name, [string]$Dir, [string]$Repo, [string]$D
     switch ($kind) {
         'pd' {
             $pdScript = Join-Path $Repo 'tools\Test-PersonalData.ps1'
-            $tracked = @(& git -C $Repo ls-files | ForEach-Object { [string]$_ } | Where-Object { Test-Path -LiteralPath (Join-Path $Repo $_) -PathType Leaf })
+            $listed = @(Get-GitLines $Repo @('ls-files'))
+            $code = $LASTEXITCODE
+            $tracked = @($listed | Where-Object { Test-Path -LiteralPath (Join-Path $Repo $_) -PathType Leaf })
+            # no file to look at is no clean result
+            if ($code -ne 0 -or -not $tracked.Count) { Add-UnitSay $R $false "the personal-data check: git listed no tracked file (exit code $code), so nothing was looked at"; break }
             # in this process, as the Build runs it (every tracked file's name would not fit on a new command line); *>&1 keeps what it says with Write-Host, and an
             # error it throws (it runs with $ErrorActionPreference Stop) is a FAIL here, not the end of the check
             try {
@@ -364,9 +411,10 @@ function Invoke-CheckUnit([string]$Name, [string]$Dir, [string]$Repo, [string]$D
             $found = Add-DotnetTestLines $R $out 'on the runner''s small screen, emulated: '
             # a repository whose tests make up no screen (MALP's, so far) has no test marked Screen=Size: dotnet then says so for each test project and exits 0, which
             # is a pass. A project that says nothing at all did not run, though another one had no such test
-            $noneMarked = @($out | Where-Object { $_ -match '^\s*No test matches the given testcase filter' })
-            $nothing = ($code -eq 0 -and -not $found -and $noneMarked.Count -and $noneMarked.Count -ge @(Get-TestProjects $Repo $Sln).Count -and -not $EmulateAll)
+            $silent = @(Get-SilentProjects $Repo $Sln $out)
+            $nothing = ($code -eq 0 -and -not $EmulateAll -and (Test-NoSuchTest $Repo $Sln $out))
             if ($nothing) { Add-UnitSay $R $true 'on the runner''s small screen, emulated: no test in this repository is marked [Trait("Screen", "Size")], so there is nothing to run again' }
+            elseif ($silent.Count) { Add-UnitSay $R $false ('on the runner''s small screen, emulated: no result from ' + ($silent -join ', ') + ': did it run?') }
             elseif (-not $found) { Add-UnitSay $R $false 'on the runner''s small screen, emulated: no test results found (no test is marked [Trait("Screen", "Size")], or the run was aborted?)' }
             if (Test-DotnetAborted $out) { Add-UnitSay $R $false 'a test run on the small screen was aborted' }
             Add-DotnetExit $R $code 'on the runner''s small screen, emulated: '
@@ -381,11 +429,12 @@ function Invoke-CheckUnit([string]$Name, [string]$Dir, [string]$Repo, [string]$D
             $ran = @($summary | Where-Object { $_ -match 'Passed:\s+[1-9]' })
             $ok = ($summary.Count -gt 0) -and -not @($summary | Where-Object { $_ -notmatch 'Passed!' -or $_ -notmatch 'Failed:\s+0,' }).Count
             foreach ($l in $summary) { $mt = [regex]::Match($l, 'Total:\s+(\d+)'); if ($mt.Success) { $R.Total += [int]$mt.Groups[1].Value }; $mf = [regex]::Match($l, 'Failed:\s+(\d+)'); if ($mf.Success) { $R.Failed += [int]$mf.Groups[1].Value } }
-            $noneNamed = @($out | Where-Object { $_ -match '^\s*No test matches the given testcase filter' })
-            $nothing = ($code -eq 0 -and -not $summary.Count -and $noneNamed.Count -and $noneNamed.Count -ge @(Get-TestProjects $Repo $Sln).Count -and -not @($out | Where-Object { $_ -match ' error [A-Z]+\d+' }).Count)
+            $silent = @(Get-SilentProjects $Repo $Sln $out)
+            $nothing = ($code -eq 0 -and (Test-NoSuchTest $Repo $Sln $out) -and -not @($out | Where-Object { $_ -match ' error [A-Z]+\d+' }).Count)
             if ($nothing) { Add-UnitSay $R $true 'the Debug build still names its folder: no such test in this repository' }
             else { Add-UnitSay $R ($ok -and $ran.Count -gt 0) ('the Debug build still names its folder, so the build-output checks can see one: ' + $(if ($summary.Count) { ($summary | ForEach-Object { $_.Trim() -replace '\s+', ' ' -replace ', Duration: .*$', '' }) -join ' ; ' } else { (@($out | Where-Object { $_ -match ' error [A-Z]+\d+' } | Select-Object -First 1) + @('no test results') | Select-Object -First 1).Trim() })) }
             foreach ($l in @($out | Where-Object { $_ -match '^\s*Failed\s+[^!\s].*\[[^\]]*\]\s*$' } | Select-Object -First 10)) { $R.Lines.Add('      ' + $l.Trim()) }
+            if ($summary.Count -and $silent.Count) { Add-UnitSay $R $false ('the Debug build still names its folder: no result from ' + ($silent -join ', ') + ': did it run?') }
             if (Test-DotnetAborted $out) { Add-UnitSay $R $false 'the Debug build''s test run was aborted' }
             Add-DotnetExit $R $code 'the Debug build still names its folder: '
         }
@@ -430,7 +479,7 @@ function Invoke-CheckUnit([string]$Name, [string]$Dir, [string]$Repo, [string]$D
         default { Add-UnitSay $R $false "no such step: $Name" }
     }
     # a program that could not be started: why, under the step's FAIL line
-    if ($R.Fails) { foreach ($l in @($out | Where-Object { ([string]$_).Contains($script:NotStarted) } | Select-Object -First 3)) { $R.Lines.Add('      ' + ([string]$l).Trim()) } }
+    if ($R.Fails) { foreach ($l in @($out | Where-Object { $_ -match "^[^\s:][^:]*$($script:NotStarted)" } | Select-Object -First 3)) { $R.Lines.Add('      ' + ([string]$l).Trim()) } }
     [IO.File]::WriteAllLines((Join-Path $Dir 'output.log'), [string[]]@($out), (New-Object System.Text.UTF8Encoding($false)))
     $text = @($R.Lines) + @($R.Counts | ForEach-Object { "COUNT $_" }) + @("TESTS $($R.Total) $($R.Failed)")
     if ($R.Listed -ge 0) { $text += "LISTED $($R.Listed)" }

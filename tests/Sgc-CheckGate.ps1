@@ -23,9 +23,11 @@ function Get-NeededSwitches($Switches) {
     @(@('Ps', 'Publish') | Where-Object { -not $Switches.ContainsKey('Need' + $_) -or $Switches['Need' + $_] })
 }
 
-# the PowerShell files git tracks in this repository (scripts, modules and data files), as full paths; a submodule's files are its own repository's
+# the PowerShell files git tracks in this repository (scripts, modules and data files), as full paths; a submodule's files are its own repository's.
+# $LASTEXITCODE is git's, or 127 when it could not be started
 function Get-PowerShellFiles([string]$Repo) {
-    $names = @(& git -C $Repo -c core.quotepath=off ls-files -- '*.ps1' '*.psm1' '*.psd1' 2>$null | ForEach-Object { [string]$_ } | Where-Object { $_ })
+    $global:LASTEXITCODE = 127
+    $names = @(try { & git -C $Repo -c core.quotepath=off ls-files -- '*.ps1' '*.psm1' '*.psd1' 2>$null | ForEach-Object { [string]$_ } | Where-Object { $_ } } catch { })
     @($names | ForEach-Object { Join-Path $Repo ($_ -replace '/', '\') } | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf })
 }
 
@@ -39,9 +41,11 @@ function Get-PowerShellParseErrors([string]$Repo, [string[]]$Files) {
 }
 
 # which steps this repository has: NeedPs where git tracks a PowerShell file (every repository of the family: its check and its tools), NeedPublish where Puddle Jumper
-# is. check.ps1 uses it both to say SKIP (not FAIL) for a step with nothing to run and to tell Save-PassStamp what a full run needs, so the two always agree
+# is. check.ps1 uses it both to say SKIP (not FAIL) for a step with nothing to run and to tell Save-PassStamp what a full run needs, so the two always agree.
+# When git cannot list the files, -Ps is needed: an unread list is not an empty one
 function Get-RepoNeeds([string]$Repo) {
-    return @{ NeedPs = (@(Get-PowerShellFiles $Repo).Count -gt 0); NeedPublish = (Test-Path -LiteralPath (Join-Path $Repo 'src\PuddleJumper.App')) }
+    $files = @(Get-PowerShellFiles $Repo)
+    return @{ NeedPs = ($LASTEXITCODE -ne 0 -or $files.Count -gt 0); NeedPublish = (Test-Path -LiteralPath (Join-Path $Repo 'src\PuddleJumper.App')) }
 }
 
 # says why a pass stamp must not be written, or '' when it may be

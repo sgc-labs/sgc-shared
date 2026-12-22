@@ -463,12 +463,17 @@ try {
         Copy-Item -LiteralPath (Join-Path $d 'T\T.csproj') -Destination (Join-Path $d 'U\U.csproj')
         $two = Join-Path $d 'Two.sln'
         [IO.File]::WriteAllText($two, [IO.File]::ReadAllText($sln) + "Project(`"{9A19103F-16F7-4668-BE54-9A1E7A4F7556}`") = `"U`", `"U\U.csproj`", `"{22222222-2222-2222-2222-222222222222}`"`r`nEndProject`r`n")
-        $noMatch = "Write-Output 'No test matches the given testcase filter ``x`` in T.dll'"
+        $noMatch = "Write-Output 'No test matches the given testcase filter ``x`` in C:\a b\T.dll'"
+        $noMatchU = "Write-Output 'No test matches the given testcase filter ``x`` in C:\a b\U.dll'"
         $cases = @(
             @{ Name = 'none1'; Body = "$noMatch`r`nexit 1`r`n"; Fails = 1; What = 'one project with no such test and exit code 1 is a FAIL' },
-            @{ Name = 'none2'; Body = "$noMatch`r`n$noMatch`r`nexit 1`r`n"; Fails = 1; What = 'no such test in either project, but exit code 1, is a FAIL' },
+            @{ Name = 'none2'; Body = "$noMatch`r`n$noMatchU`r`nexit 1`r`n"; Fails = 1; What = 'no such test in either project, but exit code 1, is a FAIL' },
             @{ Name = 'silent'; Body = "$noMatch`r`nexit 0`r`n"; Fails = 1; What = 'a project that said nothing is a FAIL, though the other had no such test and the exit code is 0' },
-            @{ Name = 'neither'; Body = "$noMatch`r`n$noMatch`r`nexit 0`r`n"; Fails = 0; What = 'no such test in either project, and exit code 0, passes' })
+            @{ Name = 'twice'; Body = "$noMatch`r`n$noMatch`r`nexit 0`r`n"; Fails = 1; What = 'so is one that said nothing while the other said it twice' },
+            @{ Name = 'half'; Body = "$passed`r`nexit 0`r`n"; Fails = 1; What = 'and one that said nothing while the other passed' },
+            @{ Name = 'skipped'; Body = "Write-Output '  Skipped! - Failed:     0, Passed:     0, Skipped:     1, Total:     1, Duration: 5 ms - T.dll (net11.0)'`r`n$noMatchU`r`nexit 0`r`n"; Fails = 1; What = 'a test that is there and was skipped is a FAIL, not no such test' },
+            @{ Name = 'both'; Body = "$passed`r`n$noMatchU`r`nexit 0`r`n"; Fails = 0; What = 'one project passed and the other has no such test: passes' },
+            @{ Name = 'neither'; Body = "$noMatch`r`n$noMatchU`r`nexit 0`r`n"; Fails = 0; What = 'no such test in either project, and exit code 0, passes' })
         foreach ($c in $cases) {
             $fake = Join-Path $d "dotnet-$($c.Name).ps1"
             [IO.File]::WriteAllText($fake, $c.Body)
@@ -545,8 +550,46 @@ try {
             $lines = @(Get-Content -LiteralPath (Join-Path $unit 'result.txt'))
             Assert ($n -ge 1 -and @($lines | Where-Object { $_ -match '^FAIL  ' }).Count -eq $n -and -not @($lines | Where-Object { $_ -match '^PASS  ' }).Count -and @($lines | Where-Object { $_ -match '^\s+Gone\.exe could not be started: \S' }).Count -eq 1) "the step $step ($(@($lines | Select-Object -First 2) -join ' | '))"
         }
-        # no step starts a program any other way: Start-Process, and the call operator on dotnet or Windows PowerShell, stand only in the two functions above, in
-        # Push-Main (after the check) and in the one line that starts the whole check on its own desktop, which has a catch of its own
+        # git too: a list it could not give is not an empty list
+        New-Item -ItemType Directory -Force -Path (Join-Path $d 'tools') | Out-Null
+        [IO.File]::WriteAllText((Join-Path $d 'tools\Test-PersonalData.ps1'), "param([string[]]`$Path = @(), [switch]`$GenericOnly)`r`nWrite-Host `"`$(`$Path.Count) file(s) clean`"`r`nexit 0`r`n")
+        & git -C $d init -q 2>&1 | Out-Null
+        & git -C $d add T tools 2>&1 | Out-Null
+        $savedPath = $env:PATH
+        foreach ($how in 'git runs', 'git cannot be started') {
+            if ($how -ne 'git runs') { $env:PATH = $d }
+            try {
+                $n = Invoke-CheckUnit 'pd' (Join-Path $d 'unit-pd') $d '' $sln $false $false
+                $not = @(Get-NotCommitted $d $sln)
+                $unpicked = @(Get-UnpickedTestProjects $d $sln)
+                $needPs = (Get-RepoNeeds (Join-Path $d 'T')).NeedPs   # a folder with no PowerShell file
+            }
+            finally { $env:PATH = $savedPath }
+            $said = @(Get-Content -LiteralPath (Join-Path $d 'unit-pd\result.txt') | Select-Object -First 1)
+            if ($how -eq 'git runs') { Assert ($n -eq 0 -and $said[0] -match '^PASS  ' -and -not $not.Count) "with git, the personal-data step and the committed-whole step pass ($said$not)" }
+            if ($how -eq 'git runs') { Assert (-not $unpicked.Count -and -not $needPs) 'and no test project is missed, and -Ps is not needed where there is no PowerShell file' }
+            else { Assert ($unpicked.Count -eq 1 -and $unpicked[0] -match 'exit code 127' -and $needPs) "so is the search for missed test projects, and -Ps is then needed ($unpicked)" }
+            if ($how -ne 'git runs') { Assert ($n -eq 1 -and $said[0] -match '^FAIL  the personal-data check: git listed no tracked file \(exit code 127\)' -and $not.Count -eq 1 -and $not[0] -match '^T \(git could not list its files: exit code 127\)$') "when git cannot be started, both are FAILs ($said | $not)" }
+        }
+        [IO.File]::WriteAllText((Join-Path $d 'T\New.cs'), '// not added')
+        Assert ((@(Get-NotCommitted $d $sln) -join ', ') -eq 'T\New.cs') 'and a file of a project that git does not have is named'
+        # a folder git may not open: it says so and exits 0
+        $shut = Join-Path $d 'T\Shut'
+        New-Item -ItemType Directory -Force -Path $shut | Out-Null
+        $acl = [IO.Directory]::GetAccessControl($shut)
+        $denyList = New-Object Security.AccessControl.FileSystemAccessRule($me, 'ListDirectory', 'Deny')
+        $acl.AddAccessRule($denyList); [IO.Directory]::SetAccessControl($shut, $acl)
+        try { $not = @(Get-NotCommitted $d $sln) } finally { [void]$acl.RemoveAccessRule($denyList); [IO.Directory]::SetAccessControl($shut, $acl) }
+        Assert ($not.Count -eq 1 -and $not[0] -match '^T \(git could not list its files') "a folder git cannot open makes its project a FAIL ($not)"
+        # the scripts that count their own cases: an error out of a case is a failure, never a count of the cases before it
+        foreach ($f in 'Test-PushGate.ps1', 'Test-AuditAttestation.ps1') {
+            $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot $f), [ref]$null, [ref]$null)
+            $outer = @($ast.EndBlock.Statements | Where-Object { $_ -is [System.Management.Automation.Language.TryStatementAst] })
+            Assert ($outer.Count -eq 1 -and $outer[0].CatchClauses.Count -eq 1 -and $outer[0].CatchClauses[0].Body.Extent.Text -match 'Assert \$false "the tests stopped') "$f`: a run that stops part way is a failure"
+        }
+        # no step starts dotnet or Windows PowerShell any other way: Start-Process, and the call operator on them, stand only in the two functions above, in Push-Main
+        # (after the check) and in the one line that starts the whole check on its own desktop, which has a catch of its own. (The steps themselves are started by
+        # Start-CheckUnit, whose failure is tested below.)
         foreach ($f in 'check.ps1', 'fast.ps1', 'Sgc-CheckSteps.ps1') {
             $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot $f), [ref]$null, [ref]$null)
             $loose = @($ast.FindAll({ param($a) $a -is [System.Management.Automation.Language.CommandAst] }, $true) | Where-Object {
@@ -605,9 +648,9 @@ try {
         [IO.File]::WriteAllLines($sln, [string[]]$lines)
         $picked = @(Get-TestProjects $d $sln | ForEach-Object { $_.Name }) -join ', '
         Assert ($picked -eq 'Quoted, Marked') "a project file names a test project in either quote and any case, or with IsTestProject (it found: $picked)"
+        & git -C $d init -q 2>&1 | Out-Null
         $left = @(Get-UnpickedTestProjects $d $sln) -join ', '
         Assert ($left -eq 'Hidden') "a project that names a test framework but cannot be told a test project is found (it found: $left)"
-        & git -C $d init -q 2>&1 | Out-Null
         [IO.File]::WriteAllText((Join-Path $d 'Directory.Build.props'), '<Project><PropertyGroup><IsTestProject>true</IsTestProject></PropertyGroup></Project>')
         & git -C $d add Directory.Build.props 2>&1 | Out-Null
         $left = @(Get-UnpickedTestProjects $d $sln) -join ', '
@@ -1283,34 +1326,71 @@ namespace T {
     }
     # The same question for each item of a list, when nothing changes between them (sgc-shared#194): each is a real call of the hook in a Windows PowerShell of its
     # own, as Invoke-Hook makes it, eight at a time, since the hook only reads the repository; then every answer is judged, in the order of the list.
-    # $Call gives the hook's input for an item, $Judge takes the item and the hook's answer. A call that has not ended after two minutes is ended: exit code -1
-    function Test-EachHook([object[]]$Items, [scriptblock]$Call, [scriptblock]$Judge) {
+    # $Call gives the hook's input for an item, $Judge takes the item and the hook's answer. A call that could not be made, or that has not ended after
+    # $LimitSeconds and is ended with what it started, is answered with exit code -1, which no case expects
+    function Test-EachHook([object[]]$Items, [scriptblock]$Call, [scriptblock]$Judge, [int]$LimitSeconds = 120) {
         $asked = New-Object System.Collections.ArrayList
-        try {
-            foreach ($item in $Items) {
-                while (@($asked | Where-Object { -not $_.HasExited }).Count -ge 8) { Start-Sleep -Milliseconds 20 }
-                $json = [regex]::Replace(((& $Call $item) | ConvertTo-Json -Depth 5 -Compress), '[^\x00-\x7F]', { param($m) '\u{0:x4}' -f [int][char]$m.Value })
-                $psi = New-Object System.Diagnostics.ProcessStartInfo
-                $psi.FileName = $ps51
-                $psi.Arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$hookSrc`""
-                $psi.WorkingDirectory = (Get-Location).ProviderPath
-                $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
-                $psi.RedirectStandardInput = $true; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
-                $q = [System.Diagnostics.Process]::Start($psi)
-                $q | Add-Member -NotePropertyName Said -NotePropertyValue @($q.StandardOutput.ReadToEndAsync(), $q.StandardError.ReadToEndAsync())
-                [void]$asked.Add($q)
-                $bytes = [Text.Encoding]::ASCII.GetBytes($json + "`r`n")
-                $q.StandardInput.BaseStream.Write($bytes, 0, $bytes.Length)
-                $q.StandardInput.Close()
-            }
-            for ($i = 0; $i -lt $Items.Count; $i++) {
-                $q = $asked[$i]
-                $code = -1; $out = 'the hook did not end'
-                if ($q.WaitForExit(120000)) { $code = $q.ExitCode; $out = (@($q.Said | ForEach-Object { $_.Result -split "`r?`n" } | Where-Object { $_ }) -join ' ') }
-                & $Judge $Items[$i] ([pscustomobject]@{ Code = $code; Out = $out })
+        $running = {
+            foreach ($a in $asked) {
+                if (-not $a.Process -or $a.Process.HasExited) { continue }
+                if (((Get-Date) - $a.Started).TotalSeconds -lt $LimitSeconds) { $a; continue }
+                $a.Failed = "the hook had not ended after $LimitSeconds seconds"
+                & (Join-Path ([Environment]::SystemDirectory) 'taskkill.exe') /T /F /PID $a.Process.Id 2>&1 | Out-Null
+                [void]$a.Process.WaitForExit(10000)
             }
         }
-        finally { foreach ($q in $asked) { if (-not $q.HasExited) { try { $q.Kill() } catch { } }; $q.Dispose() } }
+        try {
+            foreach ($item in $Items) {
+                while (@(& $running).Count -ge 8) { Start-Sleep -Milliseconds 20 }
+                $a = @{ Process = $null; Said = @(); Started = (Get-Date); Failed = '' }
+                [void]$asked.Add($a)
+                try {
+                    $json = [regex]::Replace(((& $Call $item) | ConvertTo-Json -Depth 5 -Compress), '[^\x00-\x7F]', { param($m) '\u{0:x4}' -f [int][char]$m.Value })
+                    $psi = New-Object System.Diagnostics.ProcessStartInfo
+                    $psi.FileName = $ps51
+                    $psi.Arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$hookSrc`""
+                    $psi.WorkingDirectory = (Get-Location).ProviderPath
+                    $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
+                    $psi.RedirectStandardInput = $true; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
+                    $a.Process = [System.Diagnostics.Process]::Start($psi)
+                    $a.Said = @($a.Process.StandardOutput.ReadToEndAsync(), $a.Process.StandardError.ReadToEndAsync())
+                    $bytes = [Text.Encoding]::ASCII.GetBytes($json + "`r`n")
+                    $wrote = $a.Process.StandardInput.BaseStream.WriteAsync($bytes, 0, $bytes.Length)
+                    if (-not $wrote.Wait($LimitSeconds * 1000)) { $a.Process.Kill(); throw "it had not read its question after $LimitSeconds seconds" }
+                    $a.Process.StandardInput.Close()
+                }
+                catch { $a.Failed = "the hook could not be asked: $($_.Exception.Message)" }
+            }
+            while (@(& $running).Count) { Start-Sleep -Milliseconds 20 }
+            for ($i = 0; $i -lt $Items.Count; $i++) {
+                $a = $asked[$i]
+                if (-not $a.Failed -and -not [System.Threading.Tasks.Task]::WaitAll([System.Threading.Tasks.Task[]]$a.Said, 10000)) { $a.Failed = 'the hook ended, but its output was still held' }
+                $r = if ($a.Failed) { [pscustomobject]@{ Code = -1; Out = $a.Failed } }
+                else { [pscustomobject]@{ Code = $a.Process.ExitCode; Out = (@($a.Said | ForEach-Object { $_.Result -split "`r?`n" } | Where-Object { $_ }) -join ' ') } }
+                & $Judge $Items[$i] $r
+            }
+        }
+        finally { foreach ($a in $asked) { if ($a.Process) { if (-not $a.Process.HasExited) { try { $a.Process.Kill() } catch { } }; $a.Process.Dispose() } } }
+    }
+    # that function itself, on a stand-in hook that says its question back, the first ones last, and hangs, reading or not, when told to
+    & {
+        $hookSrc = Join-Path $tmp 'echo-hook.ps1'
+        [IO.File]::WriteAllText($hookSrc, "`$q = ([Console]::In.ReadToEnd() | ConvertFrom-Json).n`r`nStart-Sleep -Milliseconds `$(if (`$q -eq 11) { 60000 } else { 100 * (10 - `$q) })`r`n[Console]::Error.WriteLine(`"question `$q`")`r`nexit `$q`r`n")
+        $heard = New-Object System.Collections.ArrayList
+        Test-EachHook @(1..10) { param($n) @{ n = $n } } { param($n, $r) [void]$heard.Add("$n=$($r.Code):$($r.Out)") }
+        $want = @(1..10 | ForEach-Object { "$_=$($_):question $_" })
+        Assert (($heard -join ', ') -eq ($want -join ', ')) "questions asked side by side are each judged on their own answer, in order ($($heard -join ', '))"
+        $heard.Clear()
+        Test-EachHook @(11) { param($n) @{ n = $n } } { param($n, $r) [void]$heard.Add("$n=$($r.Code):$($r.Out)") } 3
+        Assert (($heard -join ', ') -eq '11=-1:the hook had not ended after 3 seconds') "one that hangs is ended ($($heard -join ', '))"
+        [IO.File]::WriteAllText($hookSrc, "Start-Sleep -Seconds 60`r`n")
+        $heard.Clear()
+        Test-EachHook @('x' * 200000) { param($n) @{ n = $n } } { param($n, $r) [void]$heard.Add("$($r.Code):$($r.Out)") } 3
+        Assert ($heard.Count -eq 1 -and $heard[0] -match '^-1:the hook could not be asked: it had not read its question after 3 seconds') "and so is one that never reads a long question ($($heard -join ', '))"
+        $ps51 = Join-Path $tmp 'no-powershell-here.exe'
+        $heard.Clear()
+        Test-EachHook @('a', 'b') { param($n) @{ n = $n } } { param($n, $r) [void]$heard.Add("$n=$($r.Code)") }
+        Assert (($heard -join ', ') -eq 'a=-1, b=-1') "a hook that cannot be started is a wrong answer for its own case, and the cases after it still run ($($heard -join ', '))"
     }
     $r = Invoke-Hook @{ tool_name = 'Bash'; tool_input = @{ command = 'git status; git tag -l' }; cwd = $g }
     Assert ($r.Code -eq 0) 'the hook lets an ordinary command through, and listing tags'
@@ -1553,6 +1633,10 @@ namespace T {
     [IO.File]::WriteAllText($gRules, '{ broken'); [void](Invoke-G $g @('commit', '-q', '-a', '-m', 'docs: broken rules'))
     $r = Invoke-Hook @{ tool_name = 'Bash'; tool_input = @{ command = 'git tag v2' }; cwd = $g }
     Assert ($r.Code -eq 2 -and $r.Out -match 'nothing was checked') "an error inside the hook blocks: $($r.Out)"
+}
+catch {
+    # an error out of a case ends the run here, with the cases after it not run: that is a failure, never a count of the ones before it
+    Assert $false "the tests stopped before their end, at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)"
 }
 finally {
     # only what this run started: the lock holder, and any step of the stand-in check left running (their command lines name this run's folder); never another run's

@@ -177,13 +177,7 @@ $sln = @(Get-ChildItem -LiteralPath $repo -Filter '*.sln' -File)
 if ($sln.Count -ne 1) { throw "Expected one solution (*.sln) in $repo, found $($sln.Count)." }
 # every project the solution builds is committed whole, in this repository or in the library it pins: a project left out by an ignore rule builds here,
 # from the working folder, and fails only in GitHub's Build
-$notCommitted = @(foreach ($m in [regex]::Matches((Get-Content -LiteralPath $sln[0].FullName -Raw), '(?m)^Project\("[^"]+"\) = "[^"]+", "([^"]+\.csproj)"')) {
-    $dir = Split-Path -Parent (Join-Path $repo $m.Groups[1].Value)
-    if (-not (Test-Path -LiteralPath $dir -PathType Container)) { $m.Groups[1].Value; continue }
-    # the project's own files that git does not have, ignored or untracked, apart from what the build makes (bin, obj)
-    @(& git -C $dir ls-files --others -- . 2>$null) | ForEach-Object { [string]$_ } | Where-Object { $_ -notmatch '(^|/)(bin|obj)/' } |
-        ForEach-Object { Join-Path (Split-Path -Leaf $dir) $_ }
-})
+$notCommitted = @(Get-NotCommitted $repo $sln[0].FullName)
 Add-Slot (Say ($notCommitted.Count -eq 0) ('every project the solution builds is committed whole' + $(if ($notCommitted.Count) { ': not committed: ' + (($notCommitted | Select-Object -First 5) -join ', ') })))
 $times.Add("checks before the build $(Format-Seconds $clock.Elapsed.TotalSeconds)"); $clock.Restart()
 $build = @(Invoke-Program $dotnet @('build', $sln[0].FullName, '-c', 'Release', '-warnaserror', '--nologo', '-v:minimal'))
@@ -257,7 +251,7 @@ if ($Ps -and -not $needs.NeedPs) { Add-Slot (Skip 'PowerShell files: git tracks 
 elseif ($Ps) {
     $psFiles = @(Get-PowerShellFiles $repo)
     $psErrors = @(Get-PowerShellParseErrors $repo $psFiles)
-    Add-Slot (Say ($psErrors.Count -eq 0) ("PowerShell files parse in Windows PowerShell 5.1: $($psFiles.Count) files, $($psErrors.Count) errors"))
+    Add-Slot (Say ($psErrors.Count -eq 0 -and $psFiles.Count -gt 0) ("PowerShell files parse in Windows PowerShell 5.1: $($psFiles.Count) files, $($psErrors.Count) errors"))
     $psCount = "PowerShell files: $($psFiles.Count) parsed, $($psErrors.Count) errors"
     foreach ($l in @($psErrors | Select-Object -First 20)) { Add-Slot ('      ' + $l) }
 }

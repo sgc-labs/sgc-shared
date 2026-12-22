@@ -30,9 +30,11 @@ public sealed class TierRulesTests
         new() { ["Shown.cs"] = TestClass(mark) },
         [], 1);
 
-    [Fact]
-    public void ATestAttributeAfterAnotherOneCounts() => Expect(
-        new() { ["Shown.cs"] = TestClass(mark: null).Replace("[Fact]", "[Trait(\"Tier\", \"Slow\"), Fact]", StringComparison.Ordinal) },
+    [Theory]
+    [InlineData("[Trait(\"Tier\", \"Slow\"), Fact]")]
+    [InlineData("[Trait(\"Tier\", \"Slow\")] [Fact]")]
+    public void ATestAttributeAfterAnotherOneCounts(string attributes) => Expect(
+        new() { ["Shown.cs"] = TestClass(mark: null).Replace("[Fact]", attributes, StringComparison.Ordinal) },
         ["Shown.cs"], 1);
 
     [Theory]

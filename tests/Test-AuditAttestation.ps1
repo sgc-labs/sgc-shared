@@ -288,7 +288,12 @@ try {
     Assert ($serverText -notmatch 'dispatch|three inputs') 'the server check does not say the workflow can be started by hand or with inputs'
     Assert ($auditText -notmatch 'the only thing that makes') 'the workflow does not claim that nothing else can make its check'
     Assert ($auditText -match 'anyone who may push to this repository can make such a branch' -and $serverText -match 'Anyone who may push to the repository can still make an attest/ branch') 'both say that anyone with push rights can make an attest/ branch'
-} finally {
+}
+catch {
+    # an error out of a case ends the run here, with the cases after it not run: that is a failure, never a count of the ones before it
+    Assert $false "the tests stopped before their end, at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)"
+}
+finally {
     Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
 }
 Write-Host ''
