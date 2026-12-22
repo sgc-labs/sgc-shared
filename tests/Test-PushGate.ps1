@@ -312,6 +312,188 @@ try {
     Assert ($marks.Count -eq 1 -and $marks[0] -like 'AuditSignOff.Tests.ps1.*' -and @($r.Out | Where-Object { $_ -match '^FAIL  AuditSignOff\.Tests\.ps1: 0 passed, 1 failed' }).Count -eq 1) "the runs that passed left no mark, and the script test that failed left one, so it is not left out before it passes (sgc-shared#249: $($marks -join ', '))"
     [IO.File]::WriteAllText((Join-Path $stand 'tests\AuditSignOff.Tests.ps1'), $signoffText)
 
+    # sgc-shared#251: an app uses the library's files in place. Its hooks and its check are small stubs that refuse when the library is missing, edited or not at the
+    # commit the app pins; the library's own hook refuses a stub that is not its own; and the check refuses a pin that is not on the library's main
+    Write-Host 'An app that uses the library in place (sgc-shared#251)'
+    & {
+        . (Join-Path $PSScriptRoot 'Sgc-CheckSteps.ps1')
+        $libRoot = if (Test-Path -LiteralPath (Join-Path $root 'stubs')) { $root } else { Join-Path $root 'lib\sgc-shared' }
+        $settings = @(@('user.name', 'Test'), @('user.email', 'gate-test'), @('commit.gpgsign', 'false'), @('core.autocrlf', 'false'))
+        $in = Join-Path $tmp 'in place'   # a space in the path
+        $sgc = Join-Path $in 'library'; $sgcRemote = Join-Path $in 'library.git'; $app = Join-Path $in 'app'; $appRemote = Join-Path $in 'app.git'; $shared = Join-Path $app 'lib\sgc-shared'
+        foreach ($d in $sgc, $app) { New-Item -ItemType Directory -Force -Path $d | Out-Null; [void](Invoke-G $d @('init', '-q', '-b', 'main')); foreach ($kv in $settings) { [void](Invoke-G $d (@('config') + $kv)) } }
+        foreach ($d in $sgcRemote, $appRemote) { New-Item -ItemType Directory -Force -Path $d | Out-Null; [void](Invoke-G $d @('init', '-q', '--bare', '-b', 'main')) }
+        $put = { param([string]$dir, [string]$file, [string]$text) $f = Join-Path $dir $file; New-Item -ItemType Directory -Force -Path (Split-Path -Parent $f) | Out-Null; [IO.File]::WriteAllText($f, $text) }
+        # the library: its real scripts, hooks and stubs
+        foreach ($f in 'stubs', '.githooks', '.gitignore', 'tools\Sync-AppFiles.ps1', 'tools\Test-PersonalData.ps1', 'tools\Test-ReleaseGate.ps1', 'tests\check.ps1', 'tests\fast.ps1', 'tests\Sgc-CheckGate.ps1', 'tests\Sgc-CheckSteps.ps1', 'tests\Run-Hidden.ps1',
+                '.editorconfig', 'LICENSE', '.github\workflows\audit.yml', '.claude\agents\strict-reviewer.md', '.claude\commands\quality-loop.md', '.claude\commands\release-gate.md') {
+            $to = Join-Path $sgc $f; New-Item -ItemType Directory -Force -Path (Split-Path -Parent $to) | Out-Null
+            Copy-Item -LiteralPath (Join-Path $libRoot $f) -Destination $to -Recurse
+        }
+        & $put $sgc 'global.json' '{}'; & $put $sgc 'src\Sgc.Core\Sgc.Core.csproj' '<Project />'; & $put $sgc '.gitattributes' "* -text`n"
+        [void](Invoke-G $sgc @('add', '-A')); [void](Invoke-G $sgc @('commit', '-q', '-m', 'the library')); [void](Invoke-G $sgc @('remote', 'add', 'origin', $sgcRemote)); [void](Invoke-G $sgc @('push', '-q', 'origin', 'main'))
+        # the app: the stand-in's test project, the library as its submodule, and what the library's tool puts in it
+        [void](Invoke-G $app @('-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', $sgcRemote, 'lib/sgc-shared')); foreach ($kv in $settings) { [void](Invoke-G $shared (@('config') + $kv)) }
+        & $put $app '.gitmodules' "[submodule `"lib/sgc-shared`"]`n`tpath = lib/sgc-shared`n`turl = ../library.git`n"   # relative, as in the apps
+        $env:SGC_TEST_LIBRARY = $sgcRemote   # read only for a repository in the temporary folder
+        & $put $app 'T\T.csproj' (($projText -join "`n") + "`n"); & $put $app 'T\OneTest.cs' "public class OneTest { [Fact] public void Passes() => Assert.True(true); }`n"; & $put $app '.gitignore' "bin/`nobj/`n"
+        [void](& $dotnetExe new sln --format sln --name App --output $app 2>&1); [void](& $dotnetExe sln (Join-Path $app 'App.sln') add (Join-Path $app 'T\T.csproj') 2>&1)
+        & $put $app 'tests\Sgc-CheckGate.ps1' '# a copy from before'
+        $sync = { param([string[]]$How = @()) $o = @(& $powershellExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $shared 'tools\Sync-AppFiles.ps1') -Repo $app @How 2>&1 | ForEach-Object { [string]$_ }); [pscustomobject]@{ Code = $LASTEXITCODE; Out = ($o -join ' ') } }
+        $powershellExe = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'
+        $r = & $sync
+        Assert ($r.Code -eq 1 -and $r.Out -match '\.githooks/pre-push is not the library''s' -and $r.Out -match 'tests/Sgc-CheckGate\.ps1 is used from lib\\sgc-shared now') "the library's tool names a file that is missing and a copy left behind ($($r.Out))"
+        $r = & $sync @('-Update'); $r2 = & $sync
+        Assert ($r.Code -eq 0 -and $r2.Code -eq 0 -and -not (Test-Path -LiteralPath (Join-Path $app 'tests\Sgc-CheckGate.ps1'))) "-Update puts both right ($($r2.Out))"
+        [void](Invoke-G $app @('config', 'core.hooksPath', '.githooks')); [void](Invoke-G $app @('remote', 'add', 'origin', $appRemote))
+        # the three ways in: a commit, a push of main, and the check. Each answer is @{ Code; Out }
+        $n = 0
+        $commit = { param([string]$dir = $app) $script:inPlaceCount++; [IO.File]::WriteAllText((Join-Path $dir 'notes.md'), "note $script:inPlaceCount`n"); [void](Invoke-G $dir @('add', 'notes.md')); $o = Invoke-G $dir @('commit', '-q', '-m', 'a note'); [pscustomobject]@{ Code = $script:GitCode; Out = ($o -join ' ') } }
+        $push = { param([string]$ref = 'main') $o = Invoke-G $app @('push', 'origin', $ref); [pscustomobject]@{ Code = $script:GitCode; Out = ($o -join ' ') } }
+        $run = { param([string]$script = 'check.ps1', [string[]]$How = @('-Ps', '-Publish')) $env:SGC_CHECK_LOCK_NAME = 'Local\SgcLabsFullCheckTest-' + [guid]::NewGuid().ToString('N'); try { $o = @(& $powershellExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $app "tests\$script") @How 2>&1 | ForEach-Object { [string]$_ }); $code = $LASTEXITCODE } finally { Remove-Item Env:\SGC_CHECK_LOCK_NAME -ErrorAction SilentlyContinue }; [pscustomobject]@{ Code = $code; Out = ($o -join "`n") } }
+        $script:inPlaceCount = 0
+        $bash = @((Join-Path (Split-Path -Parent (Split-Path -Parent (Get-Command git).Source)) 'bin\bash.exe'), 'C:\Program Files\Git\bin\bash.exe') | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+        [void](Invoke-G $app @('-c', 'advice.addEmbeddedRepo=false', 'add', '-A'))
+        $o = Invoke-G $app @('commit', '-q', '-m', 'the app')
+        Assert ($script:GitCode -eq 0 -and ($o -join ' ') -match 'Personal-data check') "a commit goes through the stub to the library's hook and its personal-data check ($($o -join ' '))"
+        & $put $app 'leak.md' ('an address 8.8.' + "4.5`n"); [void](Invoke-G $app @('add', 'leak.md')); $o = Invoke-G $app @('commit', '-q', '-m', 'a leak')
+        Assert ($script:GitCode -ne 0 -and ($o -join ' ') -match 'leak\.md:1: public IPv4') 'and that hook still refuses what it refused before'
+        [void](Invoke-G $app @('rm', '-q', '-f', 'leak.md'))
+        $r = & $push
+        Assert ($r.Code -ne 0 -and $r.Out -match 'no passing full check on') "a push of main with no stamp is refused by the library's hook ($($r.Out))"
+        # the check, in place: it passes, says which tests are the library's, and its stamp lets the push through
+        $r = & $run
+        Assert ($r.Code -eq 0 -and $r.Out -match '(?m)^PASS  the files kept from the library are the library''s' -and $r.Out -match '(?m)^PASS  the library''s commit this one pins is on the library''s main' -and $r.Out -match '(?m)^PASS  Passed! - Failed: 0, Passed: 1,' -and $r.Out -match '(?m)^SKIP  the library''s own script tests' -and $r.Out -match '(?m)^PASS  the personal-data check') "the app's check runs in place and passes (it exited $($r.Code))"
+        if ($r.Code -ne 0) { $r.Out -split "`n" | Select-Object -First 30 | ForEach-Object { Write-Host "      $_" } }
+        $r = & $push
+        Assert ($r.Code -eq 0) "and the push goes through on its stamp ($($r.Out))"
+        # what must refuse, and say what to do: each one tried as a commit, a push of main and the check
+        $good = @(Invoke-G $app @('rev-parse', 'HEAD'))[0].Trim()
+        $at = @(Invoke-G $shared @('rev-parse', 'HEAD'))[0].Trim()
+        $away = Join-Path $in 'library-away'
+        $copyOf = { param([string]$from) New-Item -ItemType Directory -Force -Path $shared | Out-Null; Get-ChildItem -LiteralPath $from -Force | Where-Object { $_.Name -ne '.git' } | Copy-Item -Destination $shared -Recurse -Force }
+        # a new commit with a stamp, on the same library: only the state of the library can stop its push
+        $next = @(Invoke-G $app @('commit-tree', "$good^{tree}", '-p', $good, '-m', 'next'))[0].Trim(); & $put $app ".git\sgc-check\passed\$next" 'x'
+        $wrong = [ordered]@{
+            'a clone without its submodule' = @{ Do = { Move-Item -LiteralPath $shared -Destination $away; New-Item -ItemType Directory -Force -Path $shared | Out-Null }; Undo = { Remove-Item -LiteralPath $shared -Recurse -Force; Move-Item -LiteralPath $away -Destination $shared }; Says = 'git submodule update --init' }
+            'the library as a plain folder' = @{ Do = { Move-Item -LiteralPath $shared -Destination $away; & $copyOf $away }; Undo = { Remove-Item -LiteralPath $shared -Recurse -Force; Move-Item -LiteralPath $away -Destination $shared }; Says = 'git submodule update --init' }
+            'the library at another commit' = @{ Do = { & $put $shared 'README.md' 'newer'; [void](Invoke-G $shared @('add', '-A')); [void](Invoke-G $shared @('commit', '-q', '-m', 'newer')) }; Undo = { [void](Invoke-G $shared @('reset', '-q', '--hard', $at)) }; Says = 'git submodule update' }
+            'a file of the library edited'  = @{ Do = { [IO.File]::AppendAllText((Join-Path $shared 'tests\check.ps1'), "# edited`n") }; Undo = { [void](Invoke-G $shared @('checkout', '-q', '--', '.')) }; Says = 'has edits.*status' }
+            'an edit git was told to hide'  = @{ Do = { [void](Invoke-G $shared @('update-index', '--assume-unchanged', 'tests/check.ps1')); [IO.File]::AppendAllText((Join-Path $shared 'tests\check.ps1'), "# hidden`n") }; Undo = { [void](Invoke-G $shared @('update-index', '--no-assume-unchanged', 'tests/check.ps1')); [void](Invoke-G $shared @('checkout', '-q', '--', '.')) }; Says = 'has edits.*status|told not to look for edits in tests/check' }
+            'a new file in the library, with git set not to show new files' = @{ Do = { [void](Invoke-G $shared @('config', 'status.showUntrackedFiles', 'no')); & $put $shared 'stubs\new.ps1' '# new' }; Undo = { [void](Invoke-G $shared @('config', '--unset', 'status.showUntrackedFiles')); Remove-Item -LiteralPath (Join-Path $shared 'stubs\new.ps1') }; Says = 'has edits.*status' }
+        }
+        $wrong['a library whose files are read from elsewhere'] = @{ Do = { [void](Invoke-G $in @('clone', '-q', $sgcRemote, (Join-Path $in 'clean'))); $script:inPlaceWas = @(Invoke-G $shared @('config', '--get', 'core.worktree'))[0]; [void](Invoke-G $shared @('config', 'core.worktree', (Join-Path $in 'clean').Replace('\', '/'))) }; Undo = { [void](& git "--git-dir=$(Join-Path $app '.git\modules\lib\sgc-shared')" config core.worktree $script:inPlaceWas) }; Says = 'git submodule update --init' }
+        foreach ($k in $wrong.Keys) {
+            & $wrong[$k].Do
+            try {
+                $c = & $commit; [void](Invoke-G $app @('reset', '-q', $good)); $p = & $push "${next}:refs/heads/main"; $f = & $run
+                $all = @(@('a commit', $c), @('a push', $p), @('the check', $f))
+                foreach ($x in $all) { Assert ($x[1].Code -ne 0 -and $x[1].Out -match $wrong[$k].Says) "$k`: $($x[0]) is refused, and says what to do ($((($x[1].Out -split "`n") | Select-Object -First 1)))" }
+                Assert ((Get-LibraryProblem $app) -match $wrong[$k].Says) "$k`: a check started without the stub refuses it too"
+                if ($k -eq 'a clone without its submodule') { $f = & $run 'fast.ps1' @(); Assert ($f.Code -eq 1 -and $f.Out -match $wrong[$k].Says) "$k`: the quick run is refused too" }
+            }
+            finally { & $wrong[$k].Undo }
+        }
+        $p = & $push "${next}:refs/heads/main"
+        Assert ($p.Code -eq 0) "with the library put right the same push goes through ($($p.Out))"
+        $good = $next; [void](Invoke-G $app @('reset', '-q', $good))
+        Assert ((Get-LibraryProblem $app) -eq '') "and a check started without the stub finds nothing wrong ($(Get-LibraryProblem $app))"
+        $r = & $run 'fast.ps1' @()
+        Assert ($r.Code -eq 0 -and $r.Out -match '(?m)^PASS  the files kept from the library' -and $r.Out -match '(?m)^DONE  pass \| 1 tests') "the quick run runs in place ($(($r.Out -split "`n")[-1]))"
+        # the folder typed in another letter case, and reached through a junction: the same library
+        $other = Join-Path $in 'other way'; [void](& cmd.exe /c mklink /J "$other" "$app" 2>&1)
+        foreach ($way in (Join-Path $in 'APP'), $other) {
+            $c = & $commit $way; $sh = & $bash -c ("cd '" + $way.Replace('\', '/') + "' && echo x >> notes.md && git add notes.md && git commit -q -m again 2>&1"); $code = $LASTEXITCODE
+            Assert ($c.Code -eq 0 -and $code -eq 0 -and (Get-LibraryProblem $way) -eq '') "a commit from $(Split-Path -Leaf $way), in Git Bash too, is not refused ($($c.Out) $sh $(Get-LibraryProblem $way))"
+        }
+        [IO.Directory]::Delete($other)
+        [void](Invoke-G $app @('reset', '-q', '--hard', $good))
+        # a name with a space, which would hide where the push goes; and -Repo from a library this app does not carry
+        $o = & $commit; $p = & $push 'main@{0 seconds ago}:refs/heads/main'
+        Assert ($o.Code -eq 0 -and $p.Code -ne 0 -and $p.Out -match 'a name with no space') "a push of main under a name with a space is refused ($($p.Out))"
+        $p = & $push "main@{0`tseconds`tago}:refs/heads/main"
+        Assert ($p.Code -ne 0 -and $p.Out -match 'a name with no space or tab') "and with a tab ($($p.Out))"
+        [void](Invoke-G $app @('reset', '-q', '--hard', $good))
+        foreach ($s in 'check.ps1', 'fast.ps1') {
+            $o = @(& $powershellExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $sgc "tests\$s") -Repo $app 2>&1 | ForEach-Object { [string]$_ }); $code = $LASTEXITCODE
+            Assert ($code -eq 1 -and $o.Count -eq 1 -and $o[0] -match '^FAIL  -Repo .* does not run this copy of the library') "$s of another checkout of the library does not check this app ($o)"
+        }
+        # the push itself is what is judged, not the folder: another commit of the app that pins an older library
+        & $put $shared 'README.md' 'newer'; [void](Invoke-G $shared @('add', '-A')); [void](Invoke-G $shared @('commit', '-q', '-m', 'newer'))
+        [void](Invoke-G $app @('add', 'lib/sgc-shared')); $c = & $commit
+        Assert ($c.Code -eq 0) "a commit that takes the newer library goes through ($($c.Out))"
+        & $put $app '.git\sgc-check\passed\x' 'x'
+        $newHead = @(Invoke-G $app @('rev-parse', 'HEAD'))[0].Trim(); & $put $app ".git\sgc-check\passed\$newHead" 'x'
+        $older = @(Invoke-G $app @('commit-tree', "$good^{tree}", '-p', $newHead, '-m', 'back to the older library'))[0].Trim(); & $put $app ".git\sgc-check\passed\$older" 'x'
+        $p = & $push "${older}:refs/heads/main"
+        Assert ($p.Code -ne 0 -and $p.Out -match 'git submodule update') "a push whose commit pins another library than the one here is refused, though it has a stamp ($($p.Out))"
+        [void](Invoke-G $app @('tag', 'v-older', $older))
+        $p = & $push 'refs/tags/v-older'
+        Assert ($p.Code -ne 0 -and $p.Out -match 'git submodule update') "nor may a tag go that pins another library than the one here ($($p.Out))"
+        $p = & $push "${older}:refs/heads/side"
+        Assert ($p.Code -eq 0) "another branch is not gated, as before ($($p.Out))"
+        # a pin the library's main does not have: the check refuses it
+        $why = Get-PinProblem $app
+        Assert ($why -match 'Push it to the library first') "a pin that is not on the library's main is refused, and says what to do ($why)"
+        $r = & $run
+        Assert ($r.Code -ne 0 -and $r.Out -match '(?m)^FAIL  the library''s commit this one pins is on the library''s main: .*Push it to the library first') "by the check too, which then writes no stamp (it exited $($r.Code))"
+        # what this clone calls origin does not count: a folder on this PC that has the commit, or an origin/main moved by hand
+        $elsewhere = Join-Path $in 'elsewhere.git'; [void](Invoke-G $in @('clone', '-q', '--bare', $shared, $elsewhere)); [void](Invoke-G $elsewhere @('update-ref', 'refs/heads/main', 'HEAD'))
+        [void](Invoke-G $shared @('remote', 'set-url', 'origin', $elsewhere)); [void](Invoke-G $shared @('update-ref', 'refs/remotes/origin/main', 'HEAD'))
+        Assert ((Get-PinProblem $app) -match 'Push it to the library first') 'also when what the clone calls origin has it'
+        [void](Invoke-G $shared @('remote', 'set-url', 'origin', $sgcRemote))
+        [void](Invoke-G $shared @('config', "url.$($elsewhere.Replace('\', '/')).insteadOf", $sgcRemote))
+        $why = Get-PinProblem $app
+        [void](Invoke-G $shared @('config', '--unset', "url.$($elsewhere.Replace('\', '/')).insteadOf"))
+        Assert ($why -match 'settings send') "nor may a setting of git send the question elsewhere ($why)"
+        $env:SGC_TEST_LIBRARY = 'https://example.invalid/library.git'
+        $asked = Get-PinProblem $app 'C:\no\such\library.git'
+        Assert ($asked -match 'no.such.library') "an address of the tests outside the temporary folder is not used ($asked)"
+        & $put $shared 'Directory.Build.targets' '<Project />'
+        Assert ((Get-LibraryProblem $app) -match 'git ignores and a build.*Directory\.Build\.targets') 'a file the ignore rules hide, and a build would use, is found'
+        Remove-Item -LiteralPath (Join-Path $shared 'Directory.Build.targets')
+        $env:SGC_TEST_LIBRARY = Join-Path $in 'no-such.git'
+        $why = Get-PinProblem $app
+        $env:SGC_TEST_LIBRARY = $sgcRemote
+        Assert ($why -match 'could not be fetched') "a library that cannot be asked is a refusal, not a pass ($why)"
+        [void](Invoke-G $shared @('push', '-q', $sgcRemote, 'HEAD:main'))
+        Assert ((Get-PinProblem $app) -eq '') 'and once it is there it is taken, though this clone had not fetched it'
+        # a new worktree has no library yet
+        $tree = Join-Path $in 'tree'
+        [void](Invoke-G $app @('worktree', 'add', '-q', '-b', 'side-work', $tree, 'HEAD'))
+        $c = & $commit $tree
+        Assert ($c.Code -ne 0 -and $c.Out -match 'git submodule update --init') "a commit in a new worktree without its library is refused, and says what to do ($($c.Out))"
+        [void](Invoke-G $tree @('-c', 'protocol.file.allow=always', 'submodule', 'update', '-q', '--init'))
+        $c = & $commit $tree
+        Assert ($c.Code -eq 0) "and goes through once it has it ($($c.Out))"
+        [void](Invoke-G (Join-Path $tree 'lib\sgc-shared') @('checkout', '-q', $at))
+        $c = & $commit $tree
+        Assert ($c.Code -ne 0 -and $c.Out -match 'git submodule update') "a worktree's own library is the one asked, not the main folder's ($($c.Out))"
+        # a stub that is not the library's any more
+        foreach ($hook in 'pre-commit', 'pre-push') {
+            $file = Join-Path $app ".githooks\$hook"; $was = [IO.File]::ReadAllText($file)
+            [IO.File]::WriteAllText($file, $was + "# changed`n")
+            $x = if ($hook -eq 'pre-commit') { & $commit } else { & $push }
+            [IO.File]::WriteAllText($file, $was)
+            Assert ($x.Code -ne 0 -and $x.Out -match 'is not the shared library''s\. Run: .*Sync-AppFiles\.ps1') "a changed $hook stub is refused by the library's hook, and says what to do ($($x.Out))"
+        }
+        # the app cannot talk the check out of it by carrying a list of copies of its own
+        & $put $app 'tools\Sync-Shared.ps1' "exit 0`n"
+        $r = & $sync
+        Assert ($r.Code -eq 1 -and $r.Out -match 'tools/Sync-Shared\.ps1 is used from' -and (Test-InPlace $app (Join-Path $shared 'tests')) -and -not (Test-InPlace $app (Join-Path $app 'tests'))) 'a list of copies left in the app is refused, and whether the check runs in place is told by where it is'
+        Remove-Item -LiteralPath (Join-Path $app 'tools\Sync-Shared.ps1')
+        # a personal-data script left behind in the app is not the one the hook runs
+        & $put $app 'tools\Test-PersonalData.ps1' "exit 0`n"; & $put $app 'leak.md' ('an address 8.8.' + "4.5`n"); [void](Invoke-G $app @('add', 'leak.md'))
+        $o = Invoke-G $app @('commit', '-q', '-m', 'a leak')
+        Assert ($script:GitCode -ne 0 -and ($o -join ' ') -match 'leak\.md:1: public IPv4') 'a personal-data script left behind in the app does not stand in for the library''s'
+        # an app half way: its own copies run, but not everything that compares and tests them is there
+        $half = Join-Path $in 'half'; New-Item -ItemType Directory -Force -Path (Join-Path $half 'lib\sgc-shared') | Out-Null
+        & $put $half 'tests\Test-PushGate.ps1' 'x'
+        $why = @(Get-CopiesProblem $half)
+        Assert ($why.Count -eq 2 -and $why[0] -match 'Sync-Shared\.ps1 is missing' -and $why[1] -match 'Test-AuditAttestation\.ps1 is missing' -and -not @(Get-CopiesProblem $sgc).Count) "an app with copies but without what compares and tests them is told so ($($why -join ' | '))"
+        Remove-Item Env:\SGC_TEST_LIBRARY -ErrorAction SilentlyContinue
+    }
+
     # The Build's checks that need no network fail here too. A shared copy that is not the library's (a stand-in Sync-Shared.ps1 that says so), a
     # warning only a Release build gives (an unused variable under #if !DEBUG) and a tracked file with personal data each make one FAIL line. The failed build
     # runs no test, as the Build runs none.

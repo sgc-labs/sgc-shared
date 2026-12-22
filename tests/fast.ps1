@@ -16,10 +16,14 @@
 param(
 [string]$Test,
 [string]$Project,
-[switch]$Visible
+[switch]$Visible,
+[string]$Repo       # the repository to look at, given by an app's own tests\fast.ps1 (stubs\tests\fast.ps1); without it, the one this file is in
 )
 $ErrorActionPreference = 'Continue'
-$repo = Split-Path -Parent $PSScriptRoot
+if (-not $Repo) { $Repo = Split-Path -Parent $PSScriptRoot }   # ($Repo and $repo are one name to PowerShell)
+$repo = [IO.Path]::GetFullPath($Repo).TrimEnd('\')
+# -Repo is for an app's stub, which runs the library that app carries. From any other checkout of the library nothing would vouch for these scripts
+if ($repo -ne (Split-Path -Parent $PSScriptRoot) -and -not ([IO.Path]::GetFullPath($PSScriptRoot).TrimEnd('\') -eq (Join-Path $repo 'lib\sgc-shared\tests'))) { Write-Host "FAIL  -Repo $repo does not run this copy of the library: run that repository's own tests\fast.ps1"; exit 1 }
 $fail = 0
 function Say([bool]$ok, [string]$text) { if (-not $ok) { $script:fail++ }; ('{0}  {1}' -f $(if ($ok) { 'PASS' } else { 'FAIL' }), $text) }
 if ($Project -and -not $Test) { Write-Host 'FAIL  -Project says which test project holds the class -Test names: give -Test too'; exit 1 }
@@ -91,14 +95,19 @@ if ($Test) {
 else {
     # 0. the checks GitHub's Build makes before it builds, as tests\check.ps1 makes them
     $syncScript = Join-Path $repo 'tools\Sync-Shared.ps1'
-    if (-not (Test-Path -LiteralPath $syncScript)) { 'SKIP  the shared files: no tools\Sync-Shared.ps1 in this repository (the library, whose files are the masters)' }
+    if (Test-InPlace $repo $PSScriptRoot) {
+        $so = @(Invoke-Program (Get-WindowsPowerShell) @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $repo 'lib\sgc-shared\tools\Sync-AppFiles.ps1'), '-Repo', $repo))
+        $synced = ($LASTEXITCODE -eq 0)
+        Say $synced ("the files kept from the library are the library's (Sync-AppFiles.ps1)" + $(if (-not $synced) { ': ' + (($so | Where-Object { $_.Trim() } | Select-Object -Last 3) -join ' | ') }))
+    }
+    elseif (-not (Test-Path -LiteralPath $syncScript)) { 'SKIP  the shared files: no tools\Sync-Shared.ps1 in this repository (the library, whose files are the masters)' }
     else {
         $so = @(Invoke-Program (Get-WindowsPowerShell) @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $syncScript))
         $synced = ($LASTEXITCODE -eq 0)
         Say $synced ("the shared files are the library's copies (tools\Sync-Shared.ps1)" + $(if (-not $synced) { ': ' + (($so | Where-Object { $_.Trim() } | Select-Object -Last 3) -join ' | ') }))
     }
     $lanes = New-Object System.Collections.ArrayList
-    if (Test-Path -LiteralPath (Join-Path $repo 'tools\Test-PersonalData.ps1')) { [void]$lanes.Add([System.Collections.ArrayList]@(New-Step 'pd')) }
+    if (Get-PersonalDataScript $repo) { [void]$lanes.Add([System.Collections.ArrayList]@(New-Step 'pd')) }
     else { 'SKIP  the personal-data check: no tools\Test-PersonalData.ps1 in this repository' }
     $build = @(Invoke-Program $dotnet @('build', $sln[0].FullName, '-c', 'Release', '-warnaserror', '--nologo', '-v:minimal'))
     $built = ($LASTEXITCODE -eq 0)

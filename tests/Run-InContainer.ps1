@@ -7,14 +7,15 @@
 # -Project is any one test project under tests\ (the solution has Sgc.Core.Tests, Sgc.Shell.Tests, PuddleJumper.Core.Tests, PuddleJumper.App.Tests, Chappaai.Tor.Tests,
 # Chappaai.App.Tests and MALP.App.Tests); the administrator-only real tests (ElevatedFact) are in PuddleJumper.Core.Tests; the app and Shell tests need a desktop and are not run here.
 # The container's C: lets every signed-in user change it; a real Windows lets them only add folders, so that is set first (the chain checks need it).
-# The same file is in every repository: without -Project it takes PuddleJumper.Core.Tests where there is one, else the first test project there is.
+# Without -Project it takes PuddleJumper.Core.Tests where there is one, else the first test project there is.
 # -Script runs a PowerShell test script of this repository there instead, as the container's administrator (for example tests\Test-AdminTools.ps1,
 # whose install, uninstall and move tests then run on the container's own Program Files, registry and Start menu, never this PC's).
 # The checkout, the SDK and the packages are mounted read-only: what runs in there as administrator cannot change what is built or committed
 # here. What the tests write goes to the container's own folders and is gone with it.
-param([string]$Filter = 'SnowflakeWindows', [string]$Project = '', [string]$Script = '')
+# From an app: lib\sgc-shared\tests\Run-InContainer.ps1 -Repo . ; without -Repo it takes the repository it is in.
+param([string]$Filter = 'SnowflakeWindows', [string]$Project = '', [string]$Script = '', [string]$Repo = '')
 $ErrorActionPreference = 'Stop'
-$repo = Split-Path -Parent $PSScriptRoot
+$repo = if ($Repo) { (Resolve-Path -LiteralPath $Repo).ProviderPath.TrimEnd('\') } else { Split-Path -Parent $PSScriptRoot }
 if ($Script) {
     $full = [IO.Path]::GetFullPath((Join-Path $repo $Script))
     if (-not $full.StartsWith($repo + '\', [StringComparison]::OrdinalIgnoreCase) -or -not (Test-Path -LiteralPath $full -PathType Leaf)) { throw "Not a script of this repository: $Script" }

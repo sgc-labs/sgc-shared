@@ -5,6 +5,11 @@
 # not passed the pre-release gate (AGENTS.md section 7, sgc-labs/sgc-shared#47; tools/Test-ReleaseGate.ps1 -StagedBump, the
 # library's copy in an app). The gate reads what is staged itself, in every repository whose last commit or index holds the
 # rules, whatever git's attributes, the file's encoding or the work tree say.
+# started by an app's stub (stubs/.githooks): that stub must be the library's own
+if [ -n "$SGC_STUB" ] && [ "$(tr -d '\r' < "$SGC_STUB")" != "$(tr -d '\r' < "$(dirname "$0")/../stubs/.githooks/pre-commit")" ]; then
+    echo "pre-commit: refused: $SGC_STUB is not the shared library's. Run: powershell -NoProfile -ExecutionPolicy Bypass -File lib/sgc-shared/tools/Sync-AppFiles.ps1 -Repo . -Update" >&2
+    exit 1
+fi
 if git cat-file -e HEAD:docs/audit/release-gate.json 2>/dev/null || git cat-file -e :docs/audit/release-gate.json 2>/dev/null; then
     gate=lib/sgc-shared/tools/Test-ReleaseGate.ps1
     [ -f "$gate" ] || gate=tools/Test-ReleaseGate.ps1
@@ -20,4 +25,7 @@ strict=
 if git config --get sgc.requirePrivatePatterns >/dev/null 2>&1; then
     [ "$(git config --bool --get sgc.requirePrivatePatterns 2>/dev/null)" = false ] || strict=-RequirePrivate
 fi
-exec powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/Test-PersonalData.ps1 -Staged $strict
+personal=tools/Test-PersonalData.ps1
+# (an app's stub: always the library's, never a copy left behind)
+{ [ -z "$SGC_STUB" ] && [ -f "$personal" ]; } || personal=lib/sgc-shared/tools/Test-PersonalData.ps1
+exec powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$personal" -Staged $strict

@@ -13,7 +13,7 @@ function Get-CheckCommon([string]$Repo) {
 # the state of the working tree: HEAD, and every uncommitted or untracked-but-not-ignored change
 function Get-TreeState([string]$Repo) {
     $head = [string](& git -C $Repo rev-parse HEAD 2>$null | Select-Object -First 1)
-    $dirty = @(& git -C $Repo status --porcelain --untracked-files=normal 2>$null | ForEach-Object { [string]$_ })
+    $dirty = @(& git -C $Repo status --porcelain --untracked-files=normal --ignore-submodules=none 2>$null | ForEach-Object { [string]$_ })
     return [pscustomobject]@{ Head = $head.Trim(); Dirty = $dirty }
 }
 

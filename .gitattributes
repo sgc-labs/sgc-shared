@@ -4,6 +4,7 @@
 *.txt text eol=crlf
 *.md text eol=crlf
 .githooks/* text eol=lf
+stubs/.githooks/* text eol=lf
 src/Sgc.Launcher/**/*.go text eol=lf
 src/Sgc.Launcher/*.go text eol=lf
 src/Sgc.Launcher/go.mod text eol=lf

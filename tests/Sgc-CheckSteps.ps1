@@ -200,6 +200,58 @@ function Get-ToolVersions {
     "Windows PowerShell $($PSVersionTable.PSVersion), PowerShell $(if ($pwsh) { $pwsh.Version } else { 'none' }), Pester $(if ($pester) { $pester.Version } else { 'none' }), $git"
 }
 
+# whether the script in $ScriptFolder is run in place, from the library an app carries (sgc-shared#251). Told by where it is, never by which files the app has
+function Test-InPlace([string]$Repo, [string]$ScriptFolder) { [IO.Path]::GetFullPath($ScriptFolder).TrimEnd('\') -eq (Join-Path $Repo 'lib\sgc-shared\tests') }
+# the personal-data check: the repository's own, else the library's; '' when there is neither
+function Get-PersonalDataScript([string]$Repo) { [string](@('tools\Test-PersonalData.ps1', 'lib\sgc-shared\tools\Test-PersonalData.ps1') | ForEach-Object { Join-Path $Repo $_ } | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1) }
+# why the library in an app is not the one its HEAD pins, or '': missing, edited (also where git was told not to look), or at another commit. The app's stubs ask
+# the same before they run anything of it; a check started without the stub asks here
+function Get-LibraryProblem([string]$Repo) {
+    $lib = Join-Path $Repo 'lib\sgc-shared'
+    $quiet = '-c', 'core.fsmonitor=false', '-c', 'core.ignoreStat=false'
+    # the top of a checkout of its own, as git sees it: paths compared as text differ by case, a junction or letters outside ASCII
+    if (-not (Test-Path -LiteralPath $lib -PathType Container) -or (@(Get-GitLines $lib @('rev-parse', '--is-inside-work-tree', '--show-prefix')) -join '') -ne 'true') { return 'it is not in lib\sgc-shared. Run: git submodule update --init' }
+    $edits = @(Get-GitLines $lib ($quiet + @('status', '--porcelain', '--untracked-files=all'))); $code = $LASTEXITCODE
+    $hidden = @(Get-GitLines $lib ($quiet + @('ls-files', '-v')) | Where-Object { $_ -cnotmatch '^H ' })
+    if ($code -ne 0 -or $LASTEXITCODE -ne 0 -or $edits.Count) { return 'it has edits. See them with: git -C lib/sgc-shared status. Undo them, or commit them in the library' }
+    if ($hidden.Count) { return "git was told not to look for edits in $(($hidden | Select-Object -First 3 | ForEach-Object { $_.Substring(2) }) -join ', '). Undo that with: git -C lib/sgc-shared update-index --no-assume-unchanged --no-skip-worktree, and the names; then git status shows the edits" }
+    # files the library's ignore rules hide, and that a build or a script would still pick up
+    $ignored = @(Get-GitLines $lib @('ls-files', '--others', '--ignored', '--exclude-standard') | Where-Object { $_ -notmatch '(^|/)(bin|obj)/' -and $_ -match '(^|/)Directory\.(Build|Packages)\.(props|targets|rsp)$|\.(ps1|psm1|psd1|csproj\.user)$' })
+    if ($LASTEXITCODE -ne 0 -or $ignored.Count) { return "it holds files git ignores and a build or a script would use: $(($ignored | Select-Object -First 3) -join ', '). Remove them" }
+    $at = [string](@(Get-GitLines $lib @('rev-parse', '--verify', '-q', 'HEAD')) | Select-Object -First 1)
+    $pin = [string](@(Get-GitLines $Repo @('rev-parse', '--verify', '-q', 'HEAD:lib/sgc-shared')) | Select-Object -First 1)
+    if (-not $at -or $at -ne $pin) { return "it is at $at, but this commit pins $pin. Run: git submodule update, or, to take it, commit lib/sgc-shared first" }
+    ''
+}
+# what an app with copies of its own lacks, one line each: nobody else compares or tests those copies
+function Get-CopiesProblem([string]$Repo) {
+    if (-not (Test-Path -LiteralPath (Join-Path $Repo 'lib\sgc-shared'))) { return }
+    foreach ($f in 'tools\Sync-Shared.ps1', 'tests\Test-PushGate.ps1', 'tests\Test-AuditAttestation.ps1') { if (-not (Test-Path -LiteralPath (Join-Path $Repo $f) -PathType Leaf)) { "$f is missing: this app runs its own copies of the check's scripts, and that file compares or tests them" } }
+}
+# why the library's commit this repository's HEAD pins cannot be trusted, or '': it must be on the library's main, which takes only what the library's own check
+# passed. Asked of GitHub by name every time: what a clone calls origin may be a folder on this PC, or out of date. $Address is for the tests of this function
+function Get-PinProblem([string]$Repo, [string]$Address = 'https://github.com/sgc-labs/sgc-shared.git') {
+    $lib = Join-Path $Repo 'lib\sgc-shared'
+    $pin = [string](@(Get-GitLines $Repo @('rev-parse', '--verify', '-q', 'HEAD:lib/sgc-shared')) | Select-Object -First 1)
+    if ($LASTEXITCODE -ne 0 -or $pin -notmatch '^[0-9a-f]{40}$') { return 'this commit pins no library at lib/sgc-shared' }
+    # a stand-in repository of the tests, in the temporary folder, names its own library
+    $inTemp = { param([string]$p) try { [IO.Path]::GetFullPath($p).StartsWith([IO.Path]::GetFullPath([IO.Path]::GetTempPath()), [StringComparison]::OrdinalIgnoreCase) } catch { $false } }
+    if ($env:SGC_TEST_LIBRARY -and (& $inTemp $Repo) -and (& $inTemp $env:SGC_TEST_LIBRARY)) { $Address = $env:SGC_TEST_LIBRARY; Write-Host "NOTE  SGC_TEST_LIBRARY is set: the library's main is asked of $Address" }
+    # a setting of git (url.<other>.insteadOf) may send the address elsewhere
+    $goes = [string](@(Get-GitLines $lib @('ls-remote', '--get-url', $Address)) | Select-Object -First 1)
+    if ($goes -ne $Address) { return "git's settings send $Address to $goes, so the library's main cannot be asked. Remove that setting (git config --show-origin --get-regexp insteadof)" }
+    # a ref of this run's own: FETCH_HEAD is overwritten by any other fetch in the library
+    $ref = 'refs/sgc-check/' + [guid]::NewGuid().ToString('N')
+    [void]@(Get-GitLines $lib @('fetch', '-q', '--no-tags', $Address, "+refs/heads/main:$ref"))
+    if ($LASTEXITCODE -ne 0) { return "the library's main could not be fetched from $Address$script:GitSaid. Try again when it can" }
+    [void]@(Get-GitLines $lib @('merge-base', '--is-ancestor', $pin, $ref)); $code = $LASTEXITCODE
+    [void]@(Get-GitLines $lib @('update-ref', '-d', $ref))
+    if ($code -eq 0) { return '' }
+    if (@(Get-GitLines $lib @('rev-parse', '--is-shallow-repository')) -join '' -ne 'false') { return 'the library here is a shallow clone, so git cannot tell. Run: git -C lib/sgc-shared fetch --unshallow' }
+    if ($code -ne 1) { return "git could not tell (exit code $code$script:GitSaid)" }
+    "$($pin.Substring(0, 7)) is not. Push it to the library first, or pin a commit that is there"
+}
+
 # Whether a script test may be left out (sgc-shared#249), decided from the changed files alone. An app leaves out the library's own script tests, and the library
 # its audit tests, when every file changed since a commit where that test ran and passed is one the test does not cover. Returns that commit, or '' to run the
 # test, with the reason in $script:RunBecause. It runs whenever something is not known: no such commit among the last 400, a run of it since that did not pass (Start-TestMark), a
@@ -443,7 +495,7 @@ function Invoke-CheckUnit([string]$Name, [string]$Dir, [string]$Repo, [string]$D
     $tests = { param($p) @(Get-TestProjects $Repo $Sln) | Where-Object { $_.Name -eq $p } | Select-Object -First 1 }
     switch ($kind) {
         'pd' {
-            $pdScript = Join-Path $Repo 'tools\Test-PersonalData.ps1'
+            $pdScript = Get-PersonalDataScript $Repo
             # in this process, as the Build runs it; *>&1 keeps what it says with Write-Host, and an
             # error it throws (it runs with $ErrorActionPreference Stop) is a FAIL here, not the end of the check
             try {
@@ -599,7 +651,7 @@ function New-CheckUnit([string]$Name, [string]$LogDir) {
 function Start-CheckUnit($Unit, [string]$Repo, [string]$CheckScript, [bool]$Hidden, [string[]]$Pass) {
     New-Item -ItemType Directory -Force -Path $Unit.Dir | Out-Null
     $ps = Get-WindowsPowerShell
-    $inner = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $CheckScript, '-Visible', '-Step', $Unit.Name, '-StepDir', $Unit.Dir) + @($Pass)
+    $inner = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $CheckScript, '-Visible', '-Step', $Unit.Name, '-StepDir', $Unit.Dir, '-Repo', $Repo) + @($Pass)
     $list = if ($Hidden) { @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path (Split-Path -Parent $CheckScript) 'Run-Hidden.ps1'), $ps) + $inner } else { $inner }
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = $ps

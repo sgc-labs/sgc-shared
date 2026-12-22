@@ -7,6 +7,11 @@
 # A tag goes only when the pre-release gate passes for the commit it names (AGENTS.md section 7, sgc-labs/sgc-shared#47):
 # tools\Test-ReleaseGate.ps1 (lib\sgc-shared\tools\ in an app) -Stage Release. Other branches and deleting a branch or a tag
 # are not gated. Plain POSIX sh; calls git, and Windows PowerShell for a tag only.
+# started by an app's stub (stubs/.githooks): that stub must be the library's own
+if [ -n "$SGC_STUB" ] && [ "$(tr -d '\r' < "$SGC_STUB")" != "$(tr -d '\r' < "$(dirname "$0")/../stubs/.githooks/pre-push")" ]; then
+    echo "pre-push: refused: $SGC_STUB is not the shared library's. Run: powershell -NoProfile -ExecutionPolicy Bypass -File lib/sgc-shared/tools/Sync-AppFiles.ps1 -Repo . -Update" >&2
+    exit 1
+fi
 zero=0000000000000000000000000000000000000000
 cmd='powershell -NoProfile -ExecutionPolicy Bypass -File tests\check.ps1 -Ps -Publish'
 common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || common=$(git rev-parse --git-common-dir)

@@ -24,6 +24,7 @@
 !/tools/tor-browser-developers.asc
 !/tools/Test-PersonalData.ps1
 !/tools/Remove-FinishedWork.ps1
+!/tools/Sync-AppFiles.ps1
 !/tools/Add-IssuesToBoard.ps1
 !/tools/Set-RunnerScreen.ps1
 !/tools/Test-AuditAttestation.ps1
@@ -49,6 +50,8 @@
 !/tools/claude/cachediag.py
 !/tools/claude/test_cachediag.py
 
+!/stubs/
+!/stubs/**
 !/tests/
 /tests/*
 !/tests/check.ps1

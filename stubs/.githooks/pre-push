@@ -1,0 +1,31 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 SGC Labs contributors
+# Runs the shared library's pre-push hook from lib/sgc-shared. It refuses when the library is missing, edited, or not at the commit
+# that what is pushed pins: there is then no hook to trust. The same file is in every app; its master is the library's stubs/.
+lib=lib/sgc-shared
+zero=0000000000000000000000000000000000000000
+no() { echo "pre-push: refused: $1" >&2; exit 1; }
+# git hands a hook GIT_DIR and the like, which would point these commands at the app
+in_lib() { ( unset $(git rev-parse --local-env-vars); git -C "$lib" -c core.fsmonitor=false -c core.ignoreStat=false "$@" ); }
+[ -f "$lib/.githooks/pre-push" ] && at=$(in_lib rev-parse --verify -q HEAD) &&
+    [ "$(in_lib rev-parse --is-inside-work-tree --show-prefix)" = true ] ||   # the top of a checkout of its own, not a plain folder of this one
+    no "the shared library is not in $lib. Run: git submodule update --init"
+# (a file git was told to take as unchanged is not marked H)
+[ -z "$(in_lib status --porcelain --untracked-files=all 2>&1; in_lib ls-files -v 2>&1 | grep -v '^H ')" ] ||
+    no "the shared library in $lib has edits. See them with: git -C $lib status. Undo them, or commit them in the library. (If it shows none, git was told not to look: git -C $lib ls-files -v names those files, the ones not marked H.)"
+refs=$(cat)
+tab=$(printf '\t')
+while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    # <what is pushed> <its commit> <the remote's name> <the remote's commit>: a name with a space would be read as two fields
+    case $line in *\ *\ *\ *\ *|*"$tab"*) no "push it under a name with no space or tab in it, not: ${line% * * *}" ;; esac
+    remote=${line% *}; sha=${remote% *}; remote=${remote##* }; sha=${sha##* }
+    case $remote in refs/heads/main|refs/tags/*) ;; *) continue ;; esac
+    [ "$sha" = "$zero" ] && continue
+    pin=$(git rev-parse --verify -q "$sha^{commit}:$lib") || no "$sha pins no shared library at $lib."
+    [ "$pin" = "$at" ] || no "the shared library is at $at, but $sha pins $pin. Run: git submodule update"
+done <<EOF
+$refs
+EOF
+printf '%s\n' "$refs" | SGC_STUB="$0" sh "$lib/.githooks/pre-push" "$@"

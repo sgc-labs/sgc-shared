@@ -61,12 +61,16 @@ param(
 [switch]$Serial,
 [switch]$FullLog,
 [switch]$All,       # leave no script test out
+[string]$Repo,      # the repository to check, given by an app's own tests\check.ps1 (stubs\tests\check.ps1); without it, the one this file is in
 [switch]$Inner,     # set by this script when it starts itself on a desktop of its own: run the steps side by side
 [string]$Step,      # set by this script for one of its steps (tests\Sgc-CheckSteps.ps1): run that step alone and write its result into -StepDir
 [string]$StepDir
 )
 $ErrorActionPreference = 'Continue'   # git and gh write progress to stderr; every step here checks its own result
-$repo = Split-Path -Parent $PSScriptRoot
+if (-not $Repo) { $Repo = Split-Path -Parent $PSScriptRoot }   # ($Repo and $repo are one name to PowerShell)
+$repo = [IO.Path]::GetFullPath($Repo).TrimEnd('\')
+# -Repo is for an app's stub, which runs the library that app carries. From any other checkout of the library nothing would vouch for these scripts
+if ($repo -ne (Split-Path -Parent $PSScriptRoot) -and -not ([IO.Path]::GetFullPath($PSScriptRoot).TrimEnd('\') -eq (Join-Path $repo 'lib\sgc-shared\tests'))) { Write-Host "FAIL  -Repo $repo does not run this copy of the library: run that repository's own tests\check.ps1"; exit 1 }
 $fail = 0
 function Say([bool]$ok, [string]$text) { if (-not $ok) { $script:fail++ }; ('{0}  {1}' -f $(if ($ok) { 'PASS' } else { 'FAIL' }), $text) }
 # one step, started by the check itself: it writes its lines to result.txt and the tool's whole output to output.log, takes no lock and writes no stamp (by design: the run that started it holds the lock for it, and writes the stamp once every step has passed)
@@ -117,7 +121,7 @@ if (-not $Visible) {
     $powershell = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'
     # a check that could not be started at all is a FAIL, not the exit code of whatever ran before it
     $global:LASTEXITCODE = 1
-    try { & $powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Run-Hidden.ps1') $powershell -NoProfile -ExecutionPolicy Bypass -File $PSCommandPath -Visible -Inner @($PSBoundParameters.Keys | Where-Object { $PSBoundParameters[$_] -and $_ -notin 'Push', 'Inner', 'Step', 'StepDir' } | ForEach-Object { "-$_" }) }
+    try { & $powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Run-Hidden.ps1') $powershell -NoProfile -ExecutionPolicy Bypass -File $PSCommandPath -Visible -Inner @($PSBoundParameters.Keys | Where-Object { $PSBoundParameters[$_] -and $_ -notin 'Push', 'Inner', 'Step', 'StepDir', 'Repo' } | ForEach-Object { "-$_" }) -Repo $repo }
     catch { Write-Host "FAIL  the check could not be started: $($_.Exception.Message)"; $global:LASTEXITCODE = 1 }
     $fail = $LASTEXITCODE
     if ($Push) { Set-Location -LiteralPath $repo; if ($fail) { Say $false 'not pushed: something above failed' } else { Push-Main } }   # in view: git may ask to sign in
@@ -130,6 +134,7 @@ Set-Location -LiteralPath $repo
 . (Join-Path $PSScriptRoot 'Sgc-CheckSteps.ps1')
 # a missing or broken helper file would leave the steps undefined, and each would fail as an unknown command: one FAIL that names the file instead
 foreach ($f in 'Get-CheckCommon', 'Invoke-CheckLanes') { if (-not (Get-Command $f -ErrorAction SilentlyContinue)) { Write-Host "FAIL  the check's helpers did not load (tests\Sgc-CheckGate.ps1, tests\Sgc-CheckSteps.ps1): $f is missing"; exit 1 } }
+if (Test-InPlace $repo $PSScriptRoot) { $why = Get-LibraryProblem $repo; if ($why) { Write-Host "FAIL  the shared library: $why"; exit 1 } }
 $startedAt = Get-Date
 $common = Get-CheckCommon $repo
 $needs = Get-RepoNeeds $repo   # which app steps this repository has; the pass stamp at the end is told the same
@@ -162,7 +167,17 @@ $clock = [Diagnostics.Stopwatch]::StartNew()
 # 0. what GitHub's Build checks before it builds, with no network: each failed run there is paid for
 $windowsPs = Get-WindowsPowerShell
 $syncScript = Join-Path $repo 'tools\Sync-Shared.ps1'
-if (-not (Test-Path -LiteralPath $syncScript)) { Add-Slot (Skip 'the shared files: no tools\Sync-Shared.ps1 in this repository (the library, whose files are the masters)') }
+# an app that uses the library in place has no list of its own: the library's says what it still keeps a copy of. And no test in it covers the library, so the
+# commit it pins must be one the library's own check let onto its main
+$inPlace = Test-InPlace $repo $PSScriptRoot
+if ($inPlace) {
+    $so = @(Invoke-Program $windowsPs @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $repo 'lib\sgc-shared\tools\Sync-AppFiles.ps1'), '-Repo', $repo))
+    $synced = ($LASTEXITCODE -eq 0)
+    Add-Slot (Say $synced ("the files kept from the library are the library's (Sync-AppFiles.ps1)" + $(if (-not $synced) { ': ' + (($so | Where-Object { $_.Trim() } | Select-Object -Last 3) -join ' | ') })))
+    $pinProblem = Get-PinProblem $repo
+    Add-Slot (Say (-not $pinProblem) ("the library's commit this one pins is on the library's main" + $(if ($pinProblem) { ": $pinProblem" })))
+}
+elseif (-not (Test-Path -LiteralPath $syncScript)) { Add-Slot (Skip 'the shared files: no tools\Sync-Shared.ps1 in this repository (the library, whose files are the masters)') }
 else {
     $so = @(Invoke-Program $windowsPs @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $syncScript))
     $synced = ($LASTEXITCODE -eq 0)
@@ -170,7 +185,7 @@ else {
 }
 # the personal-data check's generic rules over every tracked file run beside the tests (the step pd)
 $pdUnit = $null
-if (-not (Test-Path -LiteralPath (Join-Path $repo 'tools\Test-PersonalData.ps1'))) { Add-Slot (Skip 'the personal-data check: no tools\Test-PersonalData.ps1 in this repository') }
+if (-not (Get-PersonalDataScript $repo)) { Add-Slot (Skip 'the personal-data check: no tools\Test-PersonalData.ps1 in this repository') }
 else { $pdUnit = New-Step 'pd'; Add-Slot $pdUnit }
 
 # 1. build as GitHub's Build does, Release with warnings as errors (a warning only a Release build gives, in code under #if !DEBUG say, failed only there
@@ -267,7 +282,11 @@ function Test-LeftOut([string]$File) {
     if ($since) { $script:leftOut.Add("left out: $File, nothing it covers changed since $since"); Add-Slot (Skip "$File`: left out, nothing it covers has changed since $($since.Substring(0, 7)), where it passed (-All runs it)") }
     [bool]$since
 }
-# in every repository: the gate is the library's, and the apps carry a copy. The longest step, so a lane of its own
+if ($inPlace) { Add-Slot (Skip 'the library''s own script tests (push gate, attestation): this repository uses the library''s files in place, and the library runs them') }
+elseif (Test-Path -LiteralPath (Join-Path $repo 'lib\sgc-shared\tests\check.ps1')) {
+    foreach ($why in @(Get-CopiesProblem $repo)) { Add-Slot (Say $false $why) }
+}
+# in every repository that carries a copy of the gate's scripts, and in the library. The longest step, so a lane of its own
 if ((Test-Path -LiteralPath (Join-Path $repo 'tests\Test-PushGate.ps1')) -and -not (Test-LeftOut 'Test-PushGate.ps1')) { $u = New-Step 'pushgate'; Add-Slot $u; [void]$lanes.Add([System.Collections.ArrayList]@($u)) }
 # the server-side release check and its starter, the installer lifecycle record, and the sign-off: as long as the push gate's tests, so a lane of its own
 foreach ($s in @(@('attest', 'Test-AuditAttestation.ps1'), @('lifecycle', 'Lifecycle.Tests.ps1'), @('signoff', 'AuditSignOff.Tests.ps1'))) {
