@@ -114,6 +114,16 @@ try {
     $f1 = New-Commit $work 'src\e.cs' 'wip: unchecked'
     $r = Invoke-Push $work 'HEAD:refs/heads/feature'
     Assert ($r.Code -eq 0 -and (Get-RemoteTip $remote 'feature') -eq $f1) 'other branches are not gated'
+    # what is pushed may be named with spaces or tabs: the hook must still see where it goes
+    $odd = [ordered]@{ 'spaces' = 'main@{0 seconds ago}'; 'tabs' = "main@{0`tseconds`tago}"; 'words of its message' = 'HEAD^{/wip: unchecked}' }
+    foreach ($k in $odd.Keys) {
+        $r = Invoke-Push $work "$($odd[$k]):refs/heads/main"
+        Assert ($r.Code -ne 0 -and $r.Out -match [regex]::Escape($f1) -and (Get-RemoteTip $remote 'main') -eq $d2) "main is refused without a stamp when what is pushed is named with $k ($($r.Out))"
+    }
+    Set-Content -LiteralPath (Join-Path $stamps $f1) -Value 'stamp'
+    $r = Invoke-Push $work "$($odd['spaces']):refs/heads/main"
+    Assert ($r.Code -eq 0 -and (Get-RemoteTip $remote 'main') -eq $f1) "and goes through with one ($($r.Out))"
+    Remove-Item -LiteralPath (Join-Path $stamps $f1); [void](Invoke-G $remote @('update-ref', 'refs/heads/main', $d2)); [void](Invoke-G $work @('fetch', '-q', 'origin'))
     $r = Invoke-Push $work ':feature'
     Assert ($r.Code -eq 0 -and (Get-RemoteTip $remote 'feature') -eq '') 'deleting a branch is not gated'
     $r = Invoke-Push $work 'HEAD:refs/tags/v0'
@@ -129,6 +139,10 @@ try {
     $t1 = (Invoke-G $work @('rev-parse', 'HEAD')).Trim()
     $r = Invoke-Push $work 'HEAD:refs/tags/v0'
     Assert ($r.Code -ne 0 -and $r.Out -match 'No release audit covers') "a tag on a commit with no release audit is refused: $($r.Out)"
+    foreach ($name in 'HEAD^{/the gate rules}', "main@{0`tseconds`tago}") {
+        $r = Invoke-Push $work "${name}:refs/tags/v0"
+        Assert ($r.Code -ne 0 -and $r.Out -match 'No release audit covers') "nor does naming the commit another way get a tag past the gate ($name $($r.Out))"
+    }
     $tagHash = Save-GateReport $work 'tag-audit' $t1
     Save-GateRecord $work 'tag-audit' @{ kind = 'audit'; mode = 'baseline'; commit = $t1; release = $true; clean = $true; verdict = 'PASS'; reportSha256 = $tagHash }
     $r = Invoke-Push $work 'HEAD:refs/tags/v0'
