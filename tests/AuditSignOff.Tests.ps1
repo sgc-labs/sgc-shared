@@ -2764,6 +2764,23 @@ Describe 'Invoke-AgyAudit.ps1 -SinceRelease' {
         & git -C $RunRepo commit -q -m 'the bump'
         (& $RunGate 'Release').Code | Should Be 1
     }
+    It 'names the tests that went and the check files that changed since the last release, as facts: <Mode>' -TestCases @(@{ Mode = '-SinceRelease' }, @{ Mode = 'the whole repository' }) {
+        param($Mode)
+        $null = New-ReleasedRepo
+        $proj = 'tests/P.Tests/P.Tests.csproj'; $class = 'tests/P.Tests/T.cs'
+        Add-RunFile $proj '<Project><ItemGroup><PackageReference Include="Microsoft.NET.Test.Sdk" /></ItemGroup></Project>'
+        Add-RunFile $class "public class T {`n    [Fact] public void Stays() => Assert.True(true);`n    [Fact] public void Goes() => Assert.True(true);`n}`n"
+        & git -C $RunRepo add -A; & git -C $RunRepo commit -q -m 'the tests'; & git -C $RunRepo tag 'app-v0.9.1' -f | Out-Null
+        Add-RunFile $class "public class T {`n    [Fact] public void Stays() => Assert.True(true);`n}`n"
+        & git -C $RunRepo commit -q --allow-empty -m "work`n`nTests-Removed: it was useless"
+        $env:SGC_TEST_AGY_KEEP = "tests-and-checks.md=$AgyLog.tests"
+        try { $r = Invoke-Runner $(if ($Mode -eq '-SinceRelease') { @('-Release', '-SinceRelease') } else { @('-Release') }) $NoneOpen } finally { $env:SGC_TEST_AGY_KEEP = $null }
+        $r.Prompt | Should Match 'Changed tests and checks since commit [0-9a-f]{9}: tests-and-checks\.md in the current folder \([1-9]\d*\)\.'
+        $sent = [IO.File]::ReadAllText("$AgyLog.tests"); Remove-Item -LiteralPath "$AgyLog.tests"
+        if ($Mode -ne '-SinceRelease') { $sent | Should Match 'takes 1 case out of tests/P\.Tests/T\.cs \(Goes\)' }
+        $sent | Should Match '(?m)^- '
+        $sent | Should Not Match 'Put them back|Stopped|Weakened|Tests-Removed|useless'
+    }
     It 'refuses 1.0.0 though a tag left on a later commit says 1.0.0 already' {
         $null = New-ReleasedRepo
         & git -C $RunRepo add -A; & git -C $RunRepo commit -q -m 'work'; & git -C $RunRepo tag 'app-v1.0.0-rc1'

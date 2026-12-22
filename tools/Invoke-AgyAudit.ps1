@@ -346,7 +346,7 @@ if ($Release) {
 }
 
 $modelReason = if ($Model) { 'named with -Model' } else { "agy's default model at effort high" }
-$scope = $null; $reading = $null; $earlier = @()
+$scope = $null; $reading = $null; $followed = $null; $earlier = @()
 if ($Verify -or $SinceRelease) {
     # the audit it follows, and whether the gate would take this one: asked of the gate's own check before anything is spent
     # (tools/SgcAudit.psm1, Test-AuditChain), with the change counted as the record will say it
@@ -513,6 +513,24 @@ try {
         if (-not $diff.Trim()) { throw "No changes against $Base in $repoPath. Use -Baseline to audit the whole repository, or -Base <ref>." }
         Set-Content -LiteralPath (Join-Path $run 'change.diff') -Value $diff -Encoding utf8NoBOM
         $what = "the git diff of $repoName from $Base to the working tree, in change.diff ($($names.Count + $untracked.Count) files)"
+    }
+
+    # a release audit is also told which tests and which files that say what is checked changed (sgc-labs/sgc-shared#186): the lists of
+    # tools/Test-WeakenedTests.ps1 since the audit it follows, or since the last release, without its verdict or its advice
+    $testsLine = $null
+    if ($Release) {
+        $testsFrom = if ($followed) { [string]$followed.commit } else { $last = Get-LastRelease $repoPath $repoHead; if ($last) { [string]$last.Commit } }
+        $testsText = @('# Changed tests and checks', '')
+        if ($testsFrom) {
+            $guardOut = @(& (Join-Path $PSHOME 'pwsh.exe') -NoProfile -File (Join-Path $PSScriptRoot 'Test-WeakenedTests.ps1') -Repo $repoPath -Base $testsFrom -Head $repoHead 2>&1 | ForEach-Object { [string]$_ })
+            if (-not $guardOut.Count -or $guardOut[0] -cnotmatch '^(Weakened tests: none found|Stopped: tests or checks were made weaker) \(') { throw "tools/Test-WeakenedTests.ps1 could not list the changed tests: $($guardOut | Select-Object -First 3). Nothing was sent." }
+            # not the rows about a line of a commit's message: they quote it, or say what to do about it
+            $testsRows = @($guardOut | Where-Object { $_.StartsWith('  ', [StringComparison]::Ordinal) -and $_ -cnotmatch 'this line cannot be read: |correct the line or take it out$' } | ForEach-Object { '- ' + ($_.Trim() -creplace "\. Put them back, or say why in that commit's message: .*$", '' -creplace '(is skipped and names no issue): .*$', '$1') })
+            $testsText += @("In $repoName, commit by commit, from $($testsFrom.Substring(0, 9)) to $($repoHead.Substring(0, 9)).", '') + $(if ($testsRows.Count) { $testsRows } else { 'None.' })
+            $testsParts = Split-TextBytes (($testsText -join "`n") + "`n") 46080   # a list of its parts, never wrapped again
+            $testsNames = for ($i = 0; $i -lt $testsParts.Count; $i++) { $tn = if ($testsParts.Count -eq 1) { 'tests-and-checks.md' } else { "tests-and-checks-$($i + 1).md" }; [IO.File]::WriteAllText((Join-Path $run $tn), $testsParts[$i], [Text.UTF8Encoding]::new($false)); $tn }
+            $testsLine = "Changed tests and checks since commit $($testsFrom.Substring(0, 9)): $(@($testsNames) -join ', ') in the current folder ($($testsRows.Count))."
+        }
     }
 
     # 3. the spec and the screenshots, copied into the trusted run folder
@@ -696,6 +714,7 @@ try {
         '', '--- Inputs ---',
         "Under audit: $what.",
         $(if ($Verify -or $SinceRelease) { "Earlier findings: earlier-findings.md in the current folder ($($earlier.Count))." }),
+        $testsLine,
         "Shared design spec: DESIGN_SYSTEM.md in the current folder.",
         $shotsText,
         "Mounted repositories (read them directly):", ($commits -join "`n"),
