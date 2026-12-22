@@ -45,6 +45,8 @@
     <Compile Include="..\Sgc.Core\ProcessToken.cs" Link="Core\ProcessToken.cs" />
     <!-- whether this account can approve Set up in the app, read as the app reads it, so the setup says the same -->
     <Compile Include="..\Sgc.Core\WindowsElevation.cs" Link="Core\WindowsElevation.cs" />
+    <!-- the switch an app starts its newer setup with, in the one place that spells it -->
+    <Compile Include="..\Sgc.Core\Updates\SetupStart.cs" Link="Core\SetupStart.cs" />
   </ItemGroup>
 
   <ItemGroup>

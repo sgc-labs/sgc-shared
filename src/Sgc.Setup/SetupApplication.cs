@@ -51,6 +51,7 @@ public sealed class SetupApplication : BootstrapperApplication
     private volatile bool _cancel;
     private volatile bool _finishing;   // the job is over and what follows it is being done: nothing ends the run until it is (under _gate)
     private volatile bool _changeBegan;   // Burn began running a package: Windows began changing the PC, and an app's MSI may have closed the app
+    private volatile bool _byTheApp;   // the app started this run and its window is on show: the person has already chosen to install (SetupFlow.ByTheApp)
     private volatile bool _withoutWindow;   // .NET Framework 4.8 is missing and the run is a removal: the window is never begun
     private string _ourVersion = string.Empty;
     private volatile SetupJob _job;
@@ -76,7 +77,7 @@ public sealed class SetupApplication : BootstrapperApplication
     internal SetupApplication(SetupFacts facts, IEngine engine, IBootstrapperCommand command) : this(facts) => OnCreate(new CreateEventArgs(engine, command));   // as Burn starts it
 
     /// <summary>
-    /// For the tests: called at named points (application, window, run, detect on their threads; ready, working and done on the window's thread, as those screens are
+    /// For the tests: called at named points (application, window, run, detect on their threads; ready, refused, working and done on the window's thread, as those screens are
     /// shown) where a test makes something happen; null in a real run.
     /// </summary>
     internal Action<string>? Fault { get; set; }
@@ -165,7 +166,9 @@ public sealed class SetupApplication : BootstrapperApplication
             _quiet = display is not (Display.Full or Display.Passive);
             _passive = display == Display.Passive;
             _ourVersion = engine.GetVariableVersion("WixBundleVersion");
-            Log($"display {display}, action {_command?.Action}, version {_ourVersion}");
+            // Burn passes on what it does not know itself. A quiet or passive run shows no page to skip and opens no app, so it goes on as if the switch were not there
+            _byTheApp = display == Display.Full && Sgc.Core.SetupStart.IsByTheApp(_command?.CommandLine);
+            Log($"display {display}, action {_command?.Action}, version {_ourVersion}{(_byTheApp ? ", started by the app" : "")}");
             if (_command?.Action == LaunchAction.Help)
             {
                 // /?, /h or /help: the options, in Windows' own message box, and nothing else; no window is begun and nothing is looked at or changed
@@ -459,12 +462,19 @@ public sealed class SetupApplication : BootstrapperApplication
         }
         if (refusal != SetupRefusal.None)
         {
-            if (unseen) { CloseWindow(); } else { OnWindow(w => w.Present(SetupScreens.For(SetupStep.Refused, _job, refusal, _facts.Words, programThere: refusal == SetupRefusal.NewerInstalled && ProgramThere(ProgramFile)))); }
+            if (unseen) { CloseWindow(); return; }
+            OnWindow(w =>
+            {
+                w.Present(SetupScreens.For(SetupStep.Refused, _job, refusal, _facts.Words, programThere: refusal == SetupRefusal.NewerInstalled && ProgramThere(ProgramFile)));
+                Fault?.Invoke("refused");
+            });
             return;
         }
         bool again = _retrying && _job == _retryJob;
         _retrying = false;
-        if (unseen) { Begin(); }
+        StartedByApp byTheApp = _byTheApp && !unseen ? SetupFlow.ByTheApp(found, ProgramThere(ProgramFile)) : StartedByApp.Ask;
+        if (byTheApp == StartedByApp.OpenTheApp) { AlreadyInstalled(); return; }
+        if (unseen || byTheApp == StartedByApp.Update) { Begin(); }
         else if (again) { Begin(_wanted); }   // the person said go before: the same job is started again with what they chose
         else
         {
@@ -476,6 +486,25 @@ public sealed class SetupApplication : BootstrapperApplication
                 Fault?.Invoke("ready");
             });
         }
+    }
+
+    // started by the app to update to this version, which is installed already (the person started the update twice, say): nothing is changed. The page
+    // of a finished update is true of it, and stays only if the app does not open
+    private void AlreadyInstalled()
+    {
+        lock (_gate)
+        {
+            if (_over.Task.IsCompleted || _exit != Undecided) { return; }
+            _exit = 0;
+        }
+        TryLog("this version is installed already: nothing is changed");
+        string installFolder = InstallFolder;
+        OnWindow(w =>
+        {
+            w.Present(SetupScreens.For(SetupStep.Done, SetupJob.Update, SetupRefusal.None, _facts.Words, installFolder: installFolder));
+            Fault?.Invoke("done");
+            OpenThenClose(ProgramFile, _facts.AppName);
+        });
     }
 
     // the person's choices as they stand, to show under Options before the job; null when there is nothing to offer. A choice that cannot be read never stops a
@@ -841,6 +870,8 @@ public sealed class SetupApplication : BootstrapperApplication
         SetupJob job = _job;
         bool programThere = step != SetupStep.Done && (job == SetupJob.Remove || begun && job is (SetupJob.Update or SetupJob.Repair)) && ProgramThere(ProgramFile);
         TryLog($"Windows began changing the PC: {begun}; the program is there to open: {programThere}");
+        // an app that started its own update is opened again: updated, and the window closes; or as it was, and the page that says why stays
+        bool bringBack = _byTheApp && SetupFlow.BringsTheAppBack(job, step == SetupStep.Done, begun, restartRequired) && ProgramThere(ProgramFile);
         // where the app is, said on the page after an install, an update or a repair: the folder Windows gives the setup, not one typed into the words
         string installFolder = step == SetupStep.Done && job != SetupJob.Remove ? InstallFolder : string.Empty;
         OnWindow(w =>
@@ -849,6 +880,7 @@ public sealed class SetupApplication : BootstrapperApplication
             w.Present(SetupScreens.For(step, job, SetupRefusal.None, _facts.Words, exit, begun, programThere, installFolder, restartRequired));
             if (notSaved.Count > 0) { w.SayNotSaved(notSaved); }
             Fault?.Invoke("done");
+            if (bringBack) { OpenThenClose(ProgramFile, _facts.AppName, stays: step != SetupStep.Done); }
         });
     }
 
@@ -882,8 +914,9 @@ public sealed class SetupApplication : BootstrapperApplication
     private const string AppsListPage = "ms-settings:appsfeatures";
 
     // Opens it off the window's thread, which keeps answering while the buttons wait, and closes the window only once it has started. When it could not be
-    // opened, or Windows had not answered in time, the window stays and says so, with Close: a window that closed would leave the person waiting for nothing
-    private void OpenThenClose(string target, string name)
+    // opened, or Windows had not answered in time, the window stays and says so, with Close: a window that closed would leave the person waiting for nothing.
+    // stays: the page is one to read (why the update failed), so it stays as it is whatever became of the start; it offers to open the app itself
+    private void OpenThenClose(string target, string name, bool stays = false)
     {
         if (_window is not { } window || _ui is not { } ui) { CloseWindow(); return; }
         window.Waiting(true);
@@ -893,6 +926,12 @@ public sealed class SetupApplication : BootstrapperApplication
             _ = ui.BeginInvoke(() =>
             {
                 if (_window is not { } w) { return; }   // closed while it waited
+                if (stays)
+                {
+                    w.Waiting(false);
+                    Fault?.Invoke("opened-again");
+                    return;
+                }
                 if (result.Started) { CloseWindow(); return; }
                 w.Present(SetupScreens.NotOpened(w.Screen, name, result.Outcome == Sgc.Core.ShellStartOutcome.TimedOut, _facts.Words));
                 w.Waiting(false);

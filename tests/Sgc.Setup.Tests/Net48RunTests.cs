@@ -267,6 +267,40 @@ public sealed class Net48RunTests
     }
 
     /// <summary>
+    /// A run the app started to update itself (<c>/startedbyapp</c>): the update starts without asking again, whatever stops it is still said, and the app its update
+    /// closed is opened again, done or not. A page that says something stays until it is closed. Nothing is opened when the app was never closed, or a restart is
+    /// owed. This version there already: nothing is changed and the app opens. Anything the person did not choose in the app asks first.
+    /// </summary>
+    [Theory]
+    [InlineData("Install Full older --by-app --program-there --open started", "quit 0 plan Install apply handle notices 0 opened C:\\Program Files\\{0} last Done Open \"Sample App is updated\" stayed none")]
+    [InlineData("Install Full older --by-app --program-there --open refused", "quit 0 plan Install apply handle notices 0 opened C:\\Program Files\\{0} last Done Open \"Sample App is updated\" stayed Done Close None \"Sample App could not be opened.\"")]
+    [InlineData("Install Full older --by-app --program-there --restart", "quit 3010 plan Install apply handle notices 0 last Done Close \"Restart this PC to finish the update\"")]
+    [InlineData("Install Full older --by-app --program-there --job-ends failed --closes", "quit 1603 plan Install apply handle notices 0 opened C:\\Program Files\\{0} last Failed Open \"Sample App was not updated\" closes 1")]
+    [InlineData("Install Full older --by-app --program-there --job-ends cancelled", "quit 1602 plan Install apply handle notices 0 opened C:\\Program Files\\{0} last Cancelled Open \"The update was stopped\"")]
+    [InlineData("Install Full older --by-app --program-there --job-ends failed --open refused", "quit 1603 plan Install apply handle notices 0 opened C:\\Program Files\\{0} last Failed Open \"Sample App was not updated\" stayed none")]
+    [InlineData("Install Full older --by-app --job-ends failed", "quit 1603 plan Install apply handle notices 0 last Failed TryAgain \"Sample App was not updated\"")]
+    [InlineData("Install Full older --by-app --program-there --refuse-elevation", "quit 1602 plan Install apply handle notices 0 page last Cancelled TryAgain \"Nothing was changed\"")]
+    [InlineData("Install Full older --by-app --job-ends failed --try-again", "quit 0 plan Install apply handle notices 0 last Done Open \"Sample App is updated\" first Failed TryAgain Close")]
+    [InlineData("Install Full installed --by-app --program-there --open started", "quit 0 plan none apply none notices 0 opened C:\\Program Files\\{0} last Done Open \"Sample App is updated\" stayed none")]
+    [InlineData("Install Full installed --by-app --program-there --open timed-out", "quit 0 plan none apply none notices 0 opened C:\\Program Files\\{0} last Done Open \"Sample App is updated\" stayed Done Close None \"Sample App has not opened yet.\"")]
+    [InlineData("Install Full installed --by-app --cancel-then-go", "quit 1602 plan none apply none notices 0 last none")]
+    [InlineData("Install Full new --by-app --program-there --cancel-then-go", "quit 1602 plan none apply none notices 0 last none")]
+    [InlineData("Uninstall Full installed --by-app --program-there --cancel-then-go", "quit 1602 plan none apply none notices 0 last none")]
+    [InlineData("Install Full newer --by-app --program-there", "quit 1638 plan none apply none notices 0 last Refused Open \"A newer Sample App is installed\"")]
+    [InlineData("Install Full older --by-app --program-there --release absent", "quit 1654 plan none apply none notices 1 no-window last none")]
+    [InlineData("Install Full older --by-app --program-there --fault window", "quit 1621 plan none apply none notices 1 last none")]
+    [InlineData("Install None older --by-app --program-there", "quit 0 plan Install apply handle notices 0 last none")]
+    [InlineData("Install Passive older --by-app --program-there", "quit 0 plan Install apply handle notices 0 last none")]
+    [InlineData("Install Full older --program-there --press", "quit 0 plan Install apply handle notices 0 last Done Open \"Sample App is updated\"")]
+    [InlineData("Install Full older --program-there --cancel-then-go", "quit 1602 plan none apply none notices 0 last none")]
+    public async Task ARunTheAppStartedUpdatesAtOnceSaysWhatStopsItAndOpensTheAppAgain(string how, string burnSaw)
+    {
+        (int code, string output, string errors) = await Run(TimeSpan.FromMinutes(2), ["--setup", .. how.Split(' ')]);
+        Assert.True(code == 0, $"the setup did not quit ({code}): {output}{errors}");
+        Assert.Equal(burnSaw.Replace("{0}", SampleSetup.Facts.ProgramPath, StringComparison.Ordinal), output.Trim());
+    }
+
+    /// <summary>
     /// Open, on the last page, starts the app as the person signed in (here a stand-in start, so nothing runs). The window closes
     /// only once it has started. When it could not be, or Windows had not answered when the setup stopped waiting, the window stays on the same page and says
     /// so, in words that stay true if the app opens afterwards, with only Close; the run ends as the job did, whatever became of the start. The setup's log has

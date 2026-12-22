@@ -24,9 +24,9 @@ namespace Sgc.Setup.Net48Run;
 /// Stands in for Burn so <see cref="SetupApplication"/> runs in this process. Like Burn, it calls the setup back one call at a time
 /// on its own thread through <see cref="IBootstrapperApplication"/> and refuses to apply with no window or a destroyed one; every other step succeeds.
 /// It changes nothing on the PC and records the plan, the window handle passed to Apply, and the exit code.
-/// <c>olderVersion</c> is an earlier installed version, which makes the run an update.
+/// <c>otherVersion</c> is another installed version: an earlier one makes the run an update, a newer one has it refused.
 /// </summary>
-internal sealed class StandInEngine(bool installed, string? olderVersion = null) : IEngine, IDisposable
+internal sealed class StandInEngine(bool installed, string? otherVersion = null) : IEngine, IDisposable
 {
     public void Dispose()
     {
@@ -48,6 +48,9 @@ internal sealed class StandInEngine(bool installed, string? olderVersion = null)
 
     /// <summary>The look at the PC fails, as when Burn cannot read what is installed.</summary>
     public bool DetectFails { get; set; }
+
+    /// <summary>Whether Windows needs a restart to finish the job.</summary>
+    public bool NeedsRestart { get; set; }
 
     /// <summary>What the setup asked to be planned, or null.</summary>
     public LaunchAction? Planned { get; private set; }
@@ -102,7 +105,7 @@ internal sealed class StandInEngine(bool installed, string? olderVersion = null)
             return;
         }
         _ = s.OnDetectBegin(false, installed ? RegistrationType.Full : RegistrationType.None, 1, ref cancel);
-        if (olderVersion is { } older) { _ = s.OnDetectRelatedBundle("{00000000-0000-0000-0000-000000000000}", RelationType.Upgrade, "", true, older, false, ref cancel); }
+        if (otherVersion is { } other) { _ = s.OnDetectRelatedBundle("{00000000-0000-0000-0000-000000000000}", RelationType.Upgrade, "", true, other, false, ref cancel); }
         _ = s.OnDetectComplete(0, false);
     });
 
@@ -162,7 +165,7 @@ internal sealed class StandInEngine(bool installed, string? olderVersion = null)
             // Burn 7.0.1 turns a refused permission prompt into ERROR_INSTALL_USEREXIT (src/burn/engine/elevation.cpp, ElevationElevate)
             int status = RefuseElevation || JobEnds == "cancelled" ? unchecked((int)0x80070642) : JobEnds == "failed" ? unchecked((int)0x80070643)
                 : cancel ? unchecked((int)0x800704C7) : 0;
-            _ = s.OnApplyComplete(status, ApplyRestart.None, BOOTSTRAPPER_APPLYCOMPLETE_ACTION.None, ref action);
+            _ = s.OnApplyComplete(status, NeedsRestart ? ApplyRestart.RestartRequired : ApplyRestart.None, BOOTSTRAPPER_APPLYCOMPLETE_ACTION.None, ref action);
         });
     }
 
@@ -253,12 +256,12 @@ internal sealed class StandInEngine(bool installed, string? olderVersion = null)
 }
 
 /// <summary>The command line Burn gives the setup: the action and how much is shown.</summary>
-internal sealed class StandInCommand(LaunchAction action, Display display, RelationType relation = RelationType.None) : IBootstrapperCommand
+internal sealed class StandInCommand(LaunchAction action, Display display, RelationType relation = RelationType.None, string commandLine = "") : IBootstrapperCommand
 {
     public LaunchAction Action => action;
     public Display Display => display;
     public BundleScope Scope => BundleScope.Default;
-    public string CommandLine => string.Empty;
+    public string CommandLine => commandLine;
     public int CmdShow => 1;   // SW_SHOWNORMAL
     public ResumeType Resume => ResumeType.None;
     public IntPtr SplashScreen => IntPtr.Zero;

@@ -267,4 +267,34 @@ public sealed class SetupFlowTests
         Assert.DoesNotContain("Result.Ok", run, StringComparison.Ordinal);
         Assert.DoesNotContain("closing them", run, StringComparison.Ordinal);
     }
+
+    /// <summary>
+    /// A run the app started goes straight to an update, opens the app when this version is there already, and otherwise asks as any run does: the person chose an
+    /// update in the app, never an install, a repair or a removal.
+    /// </summary>
+    [Theory]
+    [InlineData(LaunchAction.Install, false, true, true, StartedByApp.Update)]
+    [InlineData(LaunchAction.Install, false, true, false, StartedByApp.Update)]
+    [InlineData(LaunchAction.Install, true, false, true, StartedByApp.OpenTheApp)]
+    [InlineData(LaunchAction.Install, true, false, false, StartedByApp.Ask)]
+    [InlineData(LaunchAction.Install, false, false, true, StartedByApp.Ask)]
+    [InlineData(LaunchAction.Repair, true, false, true, StartedByApp.Ask)]
+    [InlineData(LaunchAction.Modify, true, false, true, StartedByApp.Ask)]
+    [InlineData(LaunchAction.Uninstall, true, false, true, StartedByApp.Ask)]
+    [InlineData(LaunchAction.Uninstall, false, true, true, StartedByApp.Ask)]
+    public void ARunTheAppStartedSkipsOnlyWhatThePersonAlreadyChose(LaunchAction requested, bool thisInstalled, bool older, bool programThere, StartedByApp does) =>
+        Assert.Equal(does, SetupFlow.ByTheApp(new SetupDetection(requested, thisInstalled, older, false, false), programThere));
+
+    /// <summary>The app comes back whenever its own update may have closed it, done or not; never when nothing was changed, and never while a restart is owed.</summary>
+    [Theory]
+    [InlineData(SetupJob.Update, true, true, false, true)]
+    [InlineData(SetupJob.Update, false, true, false, true)]
+    [InlineData(SetupJob.Update, false, false, false, false)]
+    [InlineData(SetupJob.Update, true, true, true, false)]
+    [InlineData(SetupJob.Update, false, true, true, false)]
+    [InlineData(SetupJob.Install, true, true, false, false)]
+    [InlineData(SetupJob.Repair, true, true, false, false)]
+    [InlineData(SetupJob.Remove, true, true, false, false)]
+    public void TheAppComesBackAfterItsOwnUpdate(SetupJob job, bool done, bool changeBegan, bool restart, bool back) =>
+        Assert.Equal(back, SetupFlow.BringsTheAppBack(job, done, changeBegan, restart));
 }

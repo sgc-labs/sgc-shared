@@ -30,6 +30,19 @@ public enum SetupJob
     Remove,
 }
 
+/// <summary>What a run the app itself started does (<see cref="SetupFlow.ByTheApp"/>).</summary>
+public enum StartedByApp
+{
+    /// <summary>The page asks first, as in any run.</summary>
+    Ask,
+
+    /// <summary>The update starts at once.</summary>
+    Update,
+
+    /// <summary>This version is already installed: nothing is changed, and the app is opened.</summary>
+    OpenTheApp,
+}
+
 /// <summary>Where the window is in a run.</summary>
 public enum SetupStep
 {
@@ -220,6 +233,31 @@ public static class SetupFlow
     /// or a job needing a restart (its page asks for it), since a window that just closed would look like success.
     /// </summary>
     public static bool PassiveCloses(bool cancelled, int status, bool restartRequired) => !cancelled && status >= 0 && !restartRequired;
+
+    /// <summary>
+    /// What a run the app itself started (<c>/startedbyapp</c>) does once the PC has been looked at and nothing refuses the job. The person chose to install in the
+    /// app, so an update starts at once. With this version already there, nothing is left to do but open the app. Anything else is not what they chose, so its
+    /// page asks, as in any run: nothing installed, a repair or removal asked for, or this version there without its program.
+    /// </summary>
+    /// <param name="found">What Burn found.</param>
+    /// <param name="programThere">The app's program is where the setup installs it.</param>
+    public static StartedByApp ByTheApp(SetupDetection found, bool programThere)
+    {
+        ArgumentNullException.ThrowIfNull(found);
+        if (JobFor(found) == SetupJob.Update) { return StartedByApp.Update; }
+        return found.Requested == LaunchAction.Install && found.ThisInstalled && programThere ? StartedByApp.OpenTheApp : StartedByApp.Ask;
+    }
+
+    /// <summary>
+    /// Whether the setup opens the app at the end of a run the app started: the app was open before its update closed it, so it comes back, updated or as it was.
+    /// Not when it was never closed (Windows had changed nothing yet), and not while a restart is owed.
+    /// </summary>
+    /// <param name="job">The job that ended.</param>
+    /// <param name="done">It was done as asked.</param>
+    /// <param name="changeBegan">Windows had begun changing the PC.</param>
+    /// <param name="restartRequired">Windows needs a restart to finish.</param>
+    public static bool BringsTheAppBack(SetupJob job, bool done, bool changeBegan, bool restartRequired) =>
+        job == SetupJob.Update && (done || changeBegan) && !restartRequired;
 
     /// <summary>The answer to Windows Installer's files-in-use messages; Burn passes it on unchanged (WiX v7.0.1, <c>apply.cpp</c>, <c>MsiExecuteMessageHandler</c>).
     /// The window closes nothing and asks nothing: after this message (sent at <c>InstallValidate</c>) the app's MSI closes its own app with WiX's <c>util:CloseApplication</c>, in every session and kind of run, quiet and as the system included.

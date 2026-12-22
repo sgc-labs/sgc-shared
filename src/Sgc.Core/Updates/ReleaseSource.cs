@@ -1,5 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 SGC Labs contributors
+//
+// Additional permission under GNU GPL version 3 section 7
+//
+// If you modify this Program, or any covered work, by linking or combining it with
+// WixToolset.BootstrapperApplicationApi and mbanative.dll from the WiX Toolset (or
+// modified versions of those libraries), containing parts covered by the terms of the
+// Microsoft Reciprocal License (MS-RL), the licensors of this Program grant you additional
+// permission to convey the resulting work. Corresponding Source for a non-source form of
+// such a combination shall include the source code for the parts of those libraries used
+// as well as that of the covered work.
 using System.Text.RegularExpressions;
 
 namespace Sgc.Core;
@@ -24,7 +34,7 @@ public sealed class ReleaseSource
     /// <param name="tagPrefix">What each release tag has before the version ("puddle-jumper-v").</param>
     /// <param name="setupPrefix">What the setup file has before the version ("PuddleJumperSetup-").</param>
     /// <param name="userAgent">What a request names itself: the program's name and nothing more.</param>
-    /// <param name="folder">The app's folder for downloads, under "SGC Labs" in the person's own AppData\Local ("Puddle Jumper").</param>
+    /// <param name="folder">The app's folder for downloads, under "SGC Labs" in the person's own AppData\Local.</param>
     /// <exception cref="ArgumentException">One of them is not a plain name.</exception>
     public ReleaseSource(string owner, string repository, string tagPrefix, string setupPrefix, string userAgent, string folder)
     {

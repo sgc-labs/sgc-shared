@@ -68,7 +68,7 @@ internal static class Program
     }
 
     /// <summary>
-    /// <c>--setup &lt;action&gt; &lt;display&gt; installed|new|older [options]</c>: runs the setup itself (<see cref="SetupApplication"/>) with the sample app's words against a
+    /// <c>--setup &lt;action&gt; &lt;display&gt; installed|new|older|newer [options]</c>: runs the setup itself (<see cref="SetupApplication"/>) with the sample app's words against a
     /// stand-in for Burn, on a thread of Burn's kind. <c>--fault</c> makes a failure at a point (application, window, run, detect), or ends the
     /// window's thread without its windows closing while a screen is on show (ready, done). <c>--end</c> ends the session at a point (ready, working) as WPF
     /// does when Windows ends it, by shutting the application down, which closes its windows; <c>--hold plan|apply</c> keeps Burn at that step until well after
@@ -100,6 +100,9 @@ internal static class Program
     /// <c>--shown</c> ends the line <c>shown</c> or <c>never-shown</c>, whether the window was ever on show, then <c>told "&lt;title&gt;: &lt;text&gt;"</c> when the setup told the person something that is no fault (each line break written as |);
     /// <c>--upgrade</c> has Burn run this setup as the earlier version a newer one takes off. The window is made off every screen
     /// and takes no keyboard: nothing shows on the PC the tests run on.
+    /// <c>--by-app</c> has the app start the setup (<c>/startedbyapp</c> among what Burn passes on): the setup opens the app itself, so nobody presses a button on
+    /// the page it opens it from; <c>--open</c> is then what becomes of that start, and a page that stays is read and closed. The line ends <c>last</c> as above.
+    /// <c>--restart</c> has Windows need a restart to finish the job.
     /// Questions count among the notices. The program ends only once the setup's window thread has ended too, so a run that leaves it going never ends:
     /// the test waits on that.
     /// </summary>
@@ -108,14 +111,14 @@ internal static class Program
     {
         if (args.Length < 4)
         {
-            Console.Error.WriteLine("Use: Sgc.Setup.Net48Run --setup <action> <display> installed|new|older [--fault <point>] [--end <point>] [--hold plan|apply] [--release <n|absent>] [--yes] [--plan-fails] [--notice-fails] [--press] [--cancel-then-go] [--cancel-on-checking] [--refuse-elevation] [--job-ends cancelled|failed] [--cancel-before-rollback] [--cancel-before-package] [--program-there] [--try-again] [--detect-fails] [--then-detect-fails] [--closes] [--open started|refused|no-desktop|no-answer|timed-out|throws] [--choice on|off|unknown] [--tick <n>] [--save-fails] [--while-saving cancel|window-ends] [--privacy started|refused] [--places] [--upgrade] [--shown]");
+            Console.Error.WriteLine("Use: Sgc.Setup.Net48Run --setup <action> <display> installed|new|older|newer [--fault <point>] [--end <point>] [--hold plan|apply] [--release <n|absent>] [--yes] [--plan-fails] [--notice-fails] [--press] [--cancel-then-go] [--cancel-on-checking] [--refuse-elevation] [--job-ends cancelled|failed] [--cancel-before-rollback] [--cancel-before-package] [--program-there] [--try-again] [--detect-fails] [--then-detect-fails] [--closes] [--open started|refused|no-desktop|no-answer|timed-out|throws] [--choice on|off|unknown] [--tick <n>] [--save-fails] [--while-saving cancel|window-ends] [--privacy started|refused] [--places] [--upgrade] [--shown] [--by-app] [--restart]");
             return 2;
         }
         LaunchAction action = (LaunchAction)Enum.Parse(typeof(LaunchAction), args[1]);
         Display display = (Display)Enum.Parse(typeof(Display), args[2]);
         bool installed = args[3] == "installed";
         string? fault = null, end = null, held = null, release = null, jobEnds = null, last = null, open = null, stayed = null, choice = null, whileSaving = null, during = null, privacy = null;
-        bool choiceShown = false, saveFails = false, places = false, upgrade = false, shownAsked = false, everShown = false;
+        bool choiceShown = false, saveFails = false, places = false, upgrade = false, shownAsked = false, everShown = false, byApp = false, restart = false;
         string? toldText = null;
         int choiceReads = 0, told = 0;
         List<int> ticks = [];
@@ -155,16 +158,18 @@ internal static class Program
             else if (args[i] == "--places") { places = true; }
             else if (args[i] == "--upgrade") { upgrade = true; }
             else if (args[i] == "--shown") { shownAsked = true; }
+            else if (args[i] == "--restart") { restart = true; }
+            else if (args[i] == "--by-app") { byApp = true; reads = true; }
             else if (args[i] == "--while-saving" && i + 1 < args.Length) { whileSaving = args[++i]; }
             else { Console.Error.WriteLine("Unknown: " + args[i]); return 2; }
         }
         reads |= jobEnds is not null || programThere || open is not null || tryAgain;   // the last screen is read: its step and its primary button
-        using StandInEngine engine = new(installed, args[3] == "older" ? "0.9.0" : null) { PlanFails = planFails, RefuseElevation = refuseElevation, JobEnds = jobEnds, DetectFails = detectFails };
+        using StandInEngine engine = new(installed, args[3] switch { "older" => "0.9.0", "newer" => "2.0.0", _ => null }) { NeedsRestart = restart, PlanFails = planFails, RefuseElevation = refuseElevation, JobEnds = jobEnds, DetectFails = detectFails };
         using ManualResetEventSlim hold = new(false);
         if (held == "plan") { engine.PlanHold = hold; } else if (held == "apply") { engine.ApplyHold = hold; }   // Burn goes on once the session has ended
         SetupFacts facts = choice is null ? SampleSetup.Facts : SampleSetup.OptionsFacts;
         if (places) { facts = facts with { WindowPlacesApp = "Sample App" }; }
-        SetupApplication setup = new(facts, engine, new StandInCommand(action, display, upgrade ? RelationType.Upgrade : RelationType.None));
+        SetupApplication setup = new(facts, engine, new StandInCommand(action, display, upgrade ? RelationType.Upgrade : RelationType.None, byApp ? "/other /StartedByApp" : "/other"));
         string? placesOf = null;
         setup.RemovePlaces = (app, _) => placesOf += app;   // noted only: this PC's own profile is never touched
         // the person's choice is played, and what would be saved only noted: nothing of this PC's is read or written
@@ -309,12 +314,20 @@ internal static class Program
                     return;
                 }
                 page = true;   // the last screen is on show: the person reads it and closes it, or with --open presses Open (a stand-in start: no program runs)
+                bool opensItself = false;   // a run the app started opens the app from this page by itself
                 if (Application.Current.Windows.OfType<SetupWindow>().FirstOrDefault() is { } shown)
                 {
+                    opensItself = byApp && programThere && shown.Screen.Job == SetupJob.Update && shown.Screen.Primary == SetupButton.Open;
                     last = shown.Screen.Step + " " + shown.Screen.Primary + " \"" + shown.Screen.Page.Headline + "\"";
                 }
-                setup.Press(open is null ? SetupButton.Close : SetupButton.Open);
+                if (!opensItself) { setup.Press(open is null ? SetupButton.Close : SetupButton.Open); }
             }
+            if (point == "refused" && Application.Current.Windows.OfType<SetupWindow>().FirstOrDefault() is { } refused)
+            {
+                last = refused.Screen.Step + " " + refused.Screen.Primary + " \"" + refused.Screen.Page.Headline + "\"";
+                setup.Press(SetupButton.Close);
+            }
+            if (point == "opened-again") { setup.Press(SetupButton.Close); }   // the app is open again; the person reads why the update failed, and closes the page
             if (point == "not-opened")
             {
                 // the window stayed, saying what could not be opened: the person reads it and closes it

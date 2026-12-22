@@ -7,6 +7,8 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- the setup reads the switch an app starts it with (Updates/SetupStart.cs); its .NET Framework build compiles that file itself -->
+    <InternalsVisibleTo Include="Sgc.Setup" />
     <InternalsVisibleTo Include="Sgc.Core.Tests" />
     <!-- PuddleJumper.Core.Tests drives the shared helper runner, host and support log with the proxy's real operations: tests only, no reference to any app -->
     <InternalsVisibleTo Include="PuddleJumper.Core.Tests" />
