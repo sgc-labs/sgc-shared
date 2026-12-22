@@ -26,6 +26,9 @@ public sealed class ProgramStartsTests
         ["src/Sgc.Core/ElevatedLauncher.cs: new ProcessStartInfo"] = 1,
         // A refusal's button: the app's download page or Windows' firewall settings, as the signed-in person.
         ["src/Sgc.Core/ElevatedFix.cs: UnelevatedShell"] = 1,
+        // The setup of an app's own newer version, as the signed-in person: only a downloaded file that was vouched for, checked and is held open.
+        ["src/Sgc.Core/Updates/AppUpdate.cs: Process.Start"] = 1,
+        ["src/Sgc.Core/Updates/AppUpdate.cs: new ProcessStartInfo"] = 1,
         // sc.exe from System32 with no window, and any program an app's elevated helper gives ScExe.StartWithoutPrivileges: without the backup, restore
         // and take-ownership privileges.
         ["src/Sgc.Core/ScExe.cs: Process.Start"] = 1,

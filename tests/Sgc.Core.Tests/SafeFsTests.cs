@@ -185,6 +185,48 @@ public sealed class SafeFsTests
     }
 
     [Fact]
+    public void AHeldFileCanBeReadButNotChangedDeletedOrRenamedAndGivesItsPath()
+    {
+        using TestFolder folder = new();
+        string path = folder.MakeFile("held.txt", "text");
+        using SafeNode root = SafeFs.OpenRoot(folder.Path, directory: true);
+        using (SafeNode held = SafeFs.HoldChild(root, "held.txt", directory: false))
+        {
+            Assert.Equal(path, SafeFs.RealPath(held));
+            Assert.Equal("text", File.ReadAllText(path));
+            Assert.ThrowsAny<IOException>(() => File.WriteAllText(path, "other"));
+            Assert.ThrowsAny<IOException>(() => File.Delete(path));
+            Assert.ThrowsAny<IOException>(() => File.Move(path, folder.Combine("moved.txt")));
+        }
+        File.Delete(path);
+    }
+
+    [Fact]
+    public void AFileOpenForWritingCannotBeHeld()
+    {
+        using TestFolder folder = new();
+        string path = folder.MakeFile("busy.txt", "text");
+        using SafeNode root = SafeFs.OpenRoot(folder.Path, directory: true);
+        using FileStream writer = new(path, FileMode.Open, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
+        Assert.ThrowsAny<IOException>(() => SafeFs.HoldChild(root, "busy.txt", directory: false).Dispose());
+    }
+
+    [Fact]
+    public void AHeldFolderCannotBeRenamedYetFilesAreStillMadeInItAndALinkIsRefused()
+    {
+        using TestFolder folder = new();
+        string room = folder.MakeDirectory("room");
+        Host.MakeJunction(folder.Combine("link"), room);
+        using SafeNode root = SafeFs.OpenRoot(folder.Path, directory: true);
+        using (SafeFs.HoldChild(root, "room", directory: true))
+        {
+            Assert.True(Record.Exception(() => Directory.Move(room, folder.Combine("moved"))) is IOException or UnauthorizedAccessException);
+            File.WriteAllText(Path.Combine(room, "new.txt"), "text");
+        }
+        Assert.Throws<UnsafePathException>(() => SafeFs.HoldChild(root, "link", directory: true));
+    }
+
+    [Fact]
     public void ACreatedChildIsNewAndTheNameCannotBeCreatedTwice()
     {
         using TestFolder folder = new();

@@ -1,0 +1,109 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 SGC Labs contributors
+using System.ComponentModel;
+
+namespace Sgc.Core;
+
+/// <summary>How a download ended.</summary>
+internal enum DownloadEnd
+{
+    /// <summary>The file is there, proven and held.</summary>
+    Ready,
+
+    /// <summary>No whole answer: offline, cut off, an error page, too long without data, or another update going on.</summary>
+    Stopped,
+
+    /// <summary>What arrived is not the proven file.</summary>
+    FailedCheck,
+
+    /// <summary>The disk is full.</summary>
+    NoSpace,
+
+    /// <summary>The folder for downloads cannot be used.</summary>
+    NoFolder,
+}
+
+/// <summary>Downloads a proven setup file into an <see cref="UpdateFolder"/>. Whatever ends it early, nothing of it stays.</summary>
+internal static class UpdateDownload
+{
+    /// <summary>How long it waits without any data.</summary>
+    internal static readonly TimeSpan Silence = TimeSpan.FromSeconds(60);
+
+    /// <summary>Downloads and proves the file. The file is the caller's to dispose, and is given only with <see cref="DownloadEnd.Ready"/>.</summary>
+    /// <param name="progress">Told how many bytes have arrived.</param>
+    /// <param name="cancel">Ends it, and is thrown.</param>
+    internal static async Task<(DownloadEnd End, UpdateFile? File)> RunAsync(
+        HttpMessageInvoker http, ReleaseSource source, ProvenSetup setup, UpdateFolder folder, Action<long> progress, TimeSpan silence, CancellationToken cancel)
+    {
+        UpdateFile file;
+        try { file = folder.NewFile(setup); }
+        catch (Exception e) when (UpdateFolder.IsRefused(e)) { return (IsFull(e) ? DownloadEnd.NoSpace : IsInUse(e) ? DownloadEnd.Stopped : DownloadEnd.NoFolder, null); }
+        bool keep = false;
+        try
+        {
+            DownloadEnd end = await FillAsync(http, source, file, progress, silence, cancel).ConfigureAwait(false);
+            keep = end == DownloadEnd.Ready;
+            return (end, keep ? file : null);
+        }
+        finally
+        {
+            if (!keep) { file.Dispose(); }
+        }
+    }
+
+    private static async Task<DownloadEnd> FillAsync(HttpMessageInvoker http, ReleaseSource source, UpdateFile file, Action<long> progress, TimeSpan silence, CancellationToken cancel)
+    {
+        long size = file.Setup.Size;
+        if (OnDisk(file.Reserve) is { } noRoom) { return noRoom; }
+        using CancellationTokenSource quiet = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+        try
+        {
+            quiet.CancelAfter(silence);
+            using HttpResponseMessage? response = await ReleaseWeb.GetAsync(http, source.SetupAddress(file.Setup.Version), source.UserAgent, files: true, quiet.Token).ConfigureAwait(false);
+            if (response is null) { return DownloadEnd.Stopped; }
+            if (response.Content.Headers.ContentLength is { } said && said != size) { return DownloadEnd.FailedCheck; }
+            using Stream body = await response.Content.ReadAsStreamAsync(quiet.Token).ConfigureAwait(false);
+            byte[] buffer = new byte[1 << 17];
+            long done = 0;
+            while (true)
+            {
+                quiet.CancelAfter(silence);
+                int most = (int)Math.Min(buffer.Length, size - done + 1);   // one byte past the size at most
+                int read = await body.ReadAsync(buffer.AsMemory(0, most), quiet.Token).ConfigureAwait(false);
+                if (read == 0) { break; }
+                if (done + read > size) { return DownloadEnd.FailedCheck; }
+                long at = done;
+                if (OnDisk(() => file.Write(buffer.AsSpan(0, read), at)) is { } failed) { return failed; }
+                done += read;
+                progress(done);
+            }
+            if (done != size) { return DownloadEnd.Stopped; }
+        }
+        catch (Exception e) when (ReleaseWeb.IsNoAnswer(e))
+        {
+            cancel.ThrowIfCancellationRequested();
+            return DownloadEnd.Stopped;
+        }
+        try { return await file.ProveAsync(cancel).ConfigureAwait(false) ? DownloadEnd.Ready : DownloadEnd.FailedCheck; }
+        catch (Exception e) when (UpdateFolder.IsRefused(e)) { return IsFull(e) ? DownloadEnd.NoSpace : DownloadEnd.FailedCheck; }   // taken away, or kept open by something else
+    }
+
+    private static DownloadEnd? OnDisk(Action write)
+    {
+        try
+        {
+            write();
+            return null;
+        }
+        catch (Exception e) when (UpdateFolder.IsRefused(e)) { return IsFull(e) ? DownloadEnd.NoSpace : DownloadEnd.NoFolder; }
+    }
+
+    // SafeFs gives Windows' error in the exception inside, RandomAccess in its own HResult
+    private static int Code(Exception e) => e.InnerException is Win32Exception inside ? inside.NativeErrorCode : e.HResult & 0xFFFF;
+
+    /// <summary>ERROR_HANDLE_DISK_FULL, ERROR_DISK_FULL or ERROR_DISK_QUOTA_EXCEEDED.</summary>
+    private static bool IsFull(Exception e) => e is IOException && Code(e) is 39 or 112 or 1295;
+
+    /// <summary>ERROR_SHARING_VIOLATION: another copy's update.</summary>
+    private static bool IsInUse(Exception e) => e is IOException && Code(e) is 32;
+}

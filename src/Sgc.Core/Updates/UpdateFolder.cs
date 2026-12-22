@@ -1,0 +1,240 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 SGC Labs contributors
+using System.Buffers;
+using System.Security.Cryptography;
+using System.Text.RegularExpressions;
+
+namespace Sgc.Core;
+
+/// <summary>
+/// Where an update is downloaded to: "SGC Labs\(app)\Updates" in the person's own AppData\Local. Each download gets a new folder with a random name that holds
+/// only its file. Every step goes by handle and refuses links. One update at a time for each person: a file held open there says one is going on.
+/// </summary>
+public sealed class UpdateFolder
+{
+    private const string Family = "SGC Labs", Updates = "Updates", BusyName = "busy";
+    private const int HoldTries = 25;
+    private static readonly TimeSpan HoldPause = TimeSpan.FromMilliseconds(200);
+
+    private readonly ReleaseSource _source;
+    private readonly string _local;
+    private readonly Func<bool> _elevated;
+
+    /// <summary>The folder of an app's updates for the person running it.</summary>
+    public UpdateFolder(ReleaseSource source)
+        : this(source, Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), VelopackLeftovers.IsMoreThanThePerson)
+    {
+    }
+
+    /// <summary>The same with the person's folder given, and whether this copy has more than their rights (for the tests).</summary>
+    internal UpdateFolder(ReleaseSource source, string localAppData, Func<bool> elevated)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        _source = source;
+        _local = localAppData;
+        _elevated = elevated;
+    }
+
+    /// <summary>The folder's path.</summary>
+    internal string Path => System.IO.Path.Combine(_local, Family, _source.Folder, Updates);
+
+    /// <summary>
+    /// Removes what earlier downloads left, and the folder itself when nothing else is in it. Only files and folders an update names itself, one level down,
+    /// never through a link; what is in use stays for another time. Does nothing in a copy with administrator rights, or while an update is going on.
+    /// </summary>
+    /// <returns>True when nothing of an update is left.</returns>
+    public bool RemoveLeftovers()
+    {
+        if (_elevated()) { return false; }
+        try
+        {
+            using SafeNode app = OpenApp(create: false);
+            using (SafeNode updates = SafeFs.OpenChild(app, Updates, directory: true))
+            {
+                using (Busy(updates)) { Clear(updates); }
+                SafeFs.DeleteChild(updates, BusyName);
+            }
+            SafeFs.DeleteChild(app, Updates);   // refused while anything is in it
+            return true;
+        }
+        catch (Exception e) when (IsRefused(e)) { return SafeFs.IsNotThere(e); }
+    }
+
+    /// <summary>A new folder and an empty file in it for one version's setup.</summary>
+    /// <exception cref="IOException">It cannot be made, or another update is going on.</exception>
+    /// <exception cref="UnsafePathException">Something in the path is a link or not on this PC.</exception>
+    internal UpdateFile NewFile(ProvenSetup setup)
+    {
+        if (_elevated()) { throw new UnsafePathException("An update is never downloaded with administrator rights."); }
+        SafeNode? updates = null, busy = null, room = null;
+        try
+        {
+            using SafeNode app = OpenApp(create: true);
+            updates = OpenOrCreate(app, Updates, create: true);
+            busy = Busy(updates);
+            Clear(updates);
+            string folder = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16)), name = _source.SetupName(setup.Version);
+            SafeFs.CreateChild(updates, folder, directory: true, securityDescriptor: null).Dispose();
+            room = SafeFs.HoldChild(updates, folder, directory: true);
+            SafeNode file = SafeFs.CreateChild(room, name, directory: false, securityDescriptor: null, exclusive: true);
+            return new UpdateFile(setup, System.IO.Path.Combine(Path, folder, name), updates, busy, room, file);
+        }
+        catch
+        {
+            room?.Dispose();
+            busy?.Dispose();
+            updates?.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>True for what a file or folder that cannot be used throws.</summary>
+    internal static bool IsRefused(Exception e) => e is IOException or UnauthorizedAccessException or UnsafePathException;
+
+    /// <summary>Opens a finished file so that nobody can change it, once whatever looks at a new file (a virus scanner) lets go of it.</summary>
+    internal static async Task<SafeNode> HoldAsync(SafeNode room, string name, CancellationToken cancel)
+    {
+        for (int i = 1; ; i++)
+        {
+            try { return SafeFs.HoldChild(room, name, directory: false); }
+            catch (IOException e) when (i < HoldTries && !SafeFs.IsNotThere(e)) { await Task.Delay(HoldPause, cancel).ConfigureAwait(false); }
+        }
+    }
+
+    private SafeNode OpenApp(bool create)
+    {
+        using SafeNode local = SafeFs.OpenRoot(_local, directory: true);
+        using SafeNode family = OpenOrCreate(local, Family, create);
+        return OpenOrCreate(family, _source.Folder, create);
+    }
+
+    private static SafeNode OpenOrCreate(SafeNode parent, string name, bool create)
+    {
+        try { return SafeFs.HoldChild(parent, name, directory: true); }
+        catch (IOException e) when (create && SafeFs.IsNotThere(e))
+        {
+            SafeFs.CreateChild(parent, name, directory: true, securityDescriptor: null).Dispose();
+            return SafeFs.HoldChild(parent, name, directory: true);
+        }
+    }
+
+    /// <summary>The file that says an update is going on, held so that no other copy can open it. Windows lets go of it when this copy ends, however it ends.</summary>
+    private static SafeNode Busy(SafeNode updates)
+    {
+        try { return SafeFs.OpenChild(updates, BusyName, directory: false, SafeAccess.Read, exclusive: true); }
+        catch (IOException e) when (SafeFs.IsNotThere(e)) { return SafeFs.CreateChild(updates, BusyName, directory: false, securityDescriptor: null, exclusive: true); }
+    }
+
+    private void Clear(SafeNode updates)
+    {
+        foreach (SafeEntry entry in SafeFs.ListChildren(updates))
+        {
+            if (!entry.IsDirectory || entry.IsLink || !Regex.IsMatch(entry.Name, "^[0-9a-f]{32}\\z", RegexOptions.CultureInvariant)) { continue; }
+            try
+            {
+                using (SafeNode room = SafeFs.OpenChild(updates, entry.Name, directory: true))
+                {
+                    foreach (SafeEntry file in SafeFs.ListChildren(room))
+                    {
+                        if (!file.IsDirectory && !file.IsLink && _source.IsSetupName(file.Name)) { SafeFs.DeleteChild(room, file.Name); }
+                    }
+                }
+                SafeFs.DeleteChild(updates, entry.Name);
+            }
+            catch (Exception e) when (IsRefused(e)) { }   // still in use, or not ours: another time
+        }
+    }
+}
+
+/// <summary>
+/// One download's file. First it is written, shared with no one. <see cref="ProveAsync"/> then opens it again so that nobody can change, delete or rename it,
+/// and checks its size and hash through that same handle; it stays held until this is disposed, which also deletes it.
+/// </summary>
+internal sealed class UpdateFile : IDisposable
+{
+    private readonly SafeNode _updates, _busy, _room;
+    private readonly string _path;
+    private SafeNode? _file;
+    private bool _closed, _proven;
+
+    internal UpdateFile(ProvenSetup setup, string path, SafeNode updates, SafeNode busy, SafeNode room, SafeNode file)
+    {
+        Setup = setup;
+        _path = path;
+        (_updates, _busy, _room, _file) = (updates, busy, room, file);
+    }
+
+    internal ProvenSetup Setup { get; }
+
+    private string Name => Path.GetFileName(_path);
+
+    /// <summary>Takes the whole size on the disk now, so a disk without room says so before anything is downloaded.</summary>
+    internal void Reserve() => RandomAccess.SetLength(Writing().Handle, Setup.Size);
+
+    internal void Write(ReadOnlySpan<byte> bytes, long at) => RandomAccess.Write(Writing().Handle, bytes, at);
+
+    /// <summary>True when what is on the disk is exactly the proven file, from here on held so that it stays so.</summary>
+    internal async Task<bool> ProveAsync(CancellationToken cancel)
+    {
+        SafeNode written = Writing();
+        RandomAccess.FlushToDisk(written.Handle);
+        _closed = true;
+        _file = null;
+        written.Dispose();
+        SafeNode held = await UpdateFolder.HoldAsync(_room, Name, cancel).ConfigureAwait(false);
+        _file = held;
+        _proven = held.FileId == written.FileId && RandomAccess.GetLength(held.Handle) == Setup.Size && Matches(held, cancel);
+        return _proven;
+    }
+
+    /// <summary>The file's path, when it is proven, held and still at the place it was made; null otherwise.</summary>
+    internal string? PathToStart() =>
+        _proven && _file is { } held && string.Equals(SafeFs.RealPath(held), _path, StringComparison.OrdinalIgnoreCase) ? _path : null;
+
+    /// <summary>Lets the file go and deletes it. What cannot be deleted now stays for <see cref="UpdateFolder.RemoveLeftovers"/>.</summary>
+    public void Dispose() => Close(delete: true);
+
+    /// <summary>Lets the file go without deleting it, for a setup that runs from it.</summary>
+    internal void LetGo() => Close(delete: false);
+
+    private void Close(bool delete)
+    {
+        if (_room.Handle.IsClosed) { return; }
+        _closed = true;
+        _proven = false;
+        _file?.Dispose();
+        _file = null;
+        if (delete) { TryDelete(_room, Name); }
+        _room.Dispose();
+        if (delete) { TryDelete(_updates, Path.GetFileName(Path.GetDirectoryName(_path)!)); }
+        _busy.Dispose();
+        _updates.Dispose();
+    }
+
+    private SafeNode Writing() => _file is { } file && !_closed ? file : throw new InvalidOperationException("The file is not being written.");
+
+    private bool Matches(SafeNode held, CancellationToken cancel)
+    {
+        using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        byte[] buffer = ArrayPool<byte>.Shared.Rent(1 << 17);
+        try
+        {
+            long at = 0;
+            int read;
+            while ((read = RandomAccess.Read(held.Handle, buffer, at)) > 0)
+            {
+                cancel.ThrowIfCancellationRequested();
+                hash.AppendData(buffer, 0, read);
+                at += read;
+            }
+            return at == Setup.Size && CryptographicOperations.FixedTimeEquals(hash.GetHashAndReset(), Setup.Sha256);
+        }
+        finally { ArrayPool<byte>.Shared.Return(buffer); }
+    }
+
+    private static void TryDelete(SafeNode parent, string name)
+    {
+        try { SafeFs.DeleteChild(parent, name); }
+        catch (Exception e) when (UpdateFolder.IsRefused(e)) { }
+    }
+}

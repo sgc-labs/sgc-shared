@@ -174,7 +174,19 @@ public static partial class SafeFs
     /// <exception cref="ArgumentException">The name is not a single plain name.</exception>
     /// <exception cref="UnsafePathException">It is a link, a hard-linked file, or the wrong kind.</exception>
     public static SafeNode OpenChild(SafeNode parent, string name, bool directory, SafeAccess access = SafeAccess.None, bool exclusive = false) =>
-        Child(parent, name, directory, (uint)access | Meta | (directory ? ListDirectory : 0u), FileOpen, null, exclusive);
+        Child(parent, name, directory, (uint)access | Meta | (directory ? ListDirectory : 0u), FileOpen, null, exclusive ? 0u : ShareAll);
+
+    /// <summary>
+    /// Opens a child, never following a link, so that nobody can change, delete or rename it until this is closed. A file is opened for reading and others may
+    /// read and start it too; in a folder others may still make and change files. Fails while anyone has the file open for writing.
+    /// </summary>
+    /// <exception cref="ArgumentException">The name is not a single plain name.</exception>
+    /// <exception cref="UnsafePathException">It is a link, a hard-linked file, or the wrong kind.</exception>
+    public static SafeNode HoldChild(SafeNode parent, string name, bool directory) =>
+        Child(parent, name, directory, Meta | (directory ? ListDirectory : (uint)SafeAccess.Read), FileOpen, null, directory ? ShareRead | ShareWrite : ShareRead);
+
+    /// <summary>The path Windows gives now for something held open, links resolved; null when it has none.</summary>
+    public static string? RealPath(SafeNode node) => FinalPath(Live(node));
 
     /// <summary>
     /// Creates a child with its permissions set at creation, so it never exists with inherited ones.
@@ -183,7 +195,7 @@ public static partial class SafeFs
     /// <param name="securityDescriptor">The permissions (from <see cref="FromSddl"/>), or null to inherit them.</param>
     /// <param name="exclusive">True to share it with no one while it is open.</param>
     public static SafeNode CreateChild(SafeNode parent, string name, bool directory, byte[]? securityDescriptor, bool exclusive = false) =>
-        Child(parent, name, directory, Meta | (directory ? ListDirectory : (WriteData | ReadData)), FileCreate, securityDescriptor, exclusive);
+        Child(parent, name, directory, Meta | (directory ? ListDirectory : (WriteData | ReadData)), FileCreate, securityDescriptor, exclusive ? 0u : ShareAll);
 
     /// <summary>The names in a folder, each with its folder and link flags. Nothing is followed.</summary>
     public static IReadOnlyList<SafeEntry> ListChildren(SafeNode directory)
@@ -580,10 +592,10 @@ public static partial class SafeFs
         }
     }
 
-    private static SafeNode Child(SafeNode parent, string name, bool wantDirectory, uint access, uint disposition, byte[]? descriptor, bool exclusive = false)
+    private static SafeNode Child(SafeNode parent, string name, bool wantDirectory, uint access, uint disposition, byte[]? descriptor, uint share = ShareAll)
     {
         uint options = OptionReparsePoint | OptionBackupIntent | OptionSynchronous | (wantDirectory ? OptionDirectory : OptionNonDirectory);
-        SafeFileHandle handle = NtOpenRelative(parent, name, access, disposition, options, descriptor, disposition == FileCreate ? "create" : "open", exclusive ? 0u : ShareAll);
+        SafeFileHandle handle = NtOpenRelative(parent, name, access, disposition, options, descriptor, disposition == FileCreate ? "create" : "open", share);
         return Accept(handle, name, wantDirectory);
     }
 

@@ -1,0 +1,445 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 SGC Labs contributors
+using System.Net;
+using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Text;
+
+namespace Sgc.Core.Tests;
+
+/// <summary>
+/// Downloading a setup file: where it goes, that nothing but the vouched-for file is ever given out, that nobody can swap it once it is checked, and that nothing
+/// stays behind. Every request goes to a stand-in or to this PC's own loopback address.
+/// </summary>
+public sealed class UpdateDownloadTests : IDisposable
+{
+    private static readonly ReleaseSource Source = new("sgc-labs", "PuddleJumper", "puddle-jumper-v", "PuddleJumperSetup-", "PuddleJumper", "Puddle Jumper");
+    private static readonly TimeSpan Patient = TimeSpan.FromSeconds(30);
+    private readonly TestFolder _person = new();
+    private readonly byte[] _bytes = RandomNumberGenerator.GetBytes(300_000);
+
+    private UpdateFolder Folder => new(Source, _person.Path, () => false);
+
+    private string Updates => _person.Combine("SGC Labs", "Puddle Jumper", "Updates");
+
+    public void Dispose() => _person.Dispose();
+
+    private static ReleaseVersion V(string text) => ReleaseVersion.TryParse(text, out ReleaseVersion? v) ? v! : throw new ArgumentException(text, nameof(text));
+
+    private ProvenSetup Proven(long? size = null) => new(V("0.9.4"), size ?? _bytes.Length, SHA256.HashData(_bytes));
+
+    private static HttpResponseMessage Ok(HttpContent content) => new(HttpStatusCode.OK) { Content = content };
+
+    private sealed class Stand(Func<HttpRequestMessage, HttpResponseMessage> answer) : HttpMessageHandler
+    {
+        public List<HttpRequestMessage> Asked { get; } = [];
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Asked.Add(request);
+            return Task.FromResult(answer(request));
+        }
+    }
+
+    /// <summary>A body that does not say its length, and may wait for ever or break off at its end.</summary>
+    private sealed class Body(byte[] bytes, bool hangs = false, bool breaks = false) : HttpContent
+    {
+        public long Taken { get; private set; }
+
+        protected override bool TryComputeLength(out long length)
+        {
+            length = 0;
+            return false;
+        }
+
+        protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context) => throw new NotSupportedException("It is only ever read as it comes.");
+
+        protected override Task<Stream> CreateContentReadStreamAsync() => Task.FromResult<Stream>(new Made(this));
+
+        private sealed class Made(Body body) : MemoryStream
+        {
+            private readonly MemoryStream _from = new(body.Bytes);
+
+            public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+            {
+                int read = _from.Read(buffer.Span);
+                body.Taken += read;
+                if (read == 0 && body.Hangs) { await Task.Delay(Timeout.Infinite, cancellationToken); }
+                if (read == 0 && body.Breaks) { throw new IOException("The connection was cut."); }
+                return read;
+            }
+        }
+
+        private byte[] Bytes => bytes;
+
+        private bool Hangs => hangs;
+
+        private bool Breaks => breaks;
+    }
+
+    private Task<(DownloadEnd End, UpdateFile? File)> Run(
+        HttpContent content, ProvenSetup? setup = null, UpdateFolder? folder = null, Action<long>? progress = null, TimeSpan? silence = null, CancellationToken cancel = default) =>
+        Run(new Stand(_ => Ok(content)), setup, folder, progress, silence, cancel);
+
+    private async Task<(DownloadEnd End, UpdateFile? File)> Run(
+        HttpMessageHandler stand, ProvenSetup? setup = null, UpdateFolder? folder = null, Action<long>? progress = null, TimeSpan? silence = null, CancellationToken cancel = default)
+    {
+        using HttpMessageInvoker http = new(stand);
+        return await UpdateDownload.RunAsync(http, Source, setup ?? Proven(), folder ?? Folder, progress ?? (_ => { }), silence ?? Patient, cancel);
+    }
+
+    private void NothingStays()
+    {
+        Assert.Empty(Directory.EnumerateDirectories(Updates));
+        Assert.True(Folder.RemoveLeftovers());
+        Assert.False(Directory.Exists(Updates));
+    }
+
+    // --- the good way ---
+
+    [Fact]
+    public async Task TheVouchedForFileIsDownloadedFromItsOneAddressAndGivenOut()
+    {
+        List<long> told = [];
+        Stand stand = new(r => r.RequestUri!.Host == "github.com"
+            ? new HttpResponseMessage(HttpStatusCode.Found) { Headers = { Location = new Uri("https://release-assets.githubusercontent.com/a/b?c=d") } }
+            : Ok(new ByteArrayContent(_bytes)));
+        (DownloadEnd end, UpdateFile? file) = await Run(stand, progress: told.Add);
+        using (file)
+        {
+            Assert.Equal(DownloadEnd.Ready, end);
+            string path = file!.PathToStart()!;
+            Assert.Equal("PuddleJumperSetup-0.9.4.exe", Path.GetFileName(path));
+            Assert.Matches("^[0-9a-f]{32}$", Path.GetFileName(Path.GetDirectoryName(path)!));
+            Assert.Equal(Updates, Path.GetDirectoryName(Path.GetDirectoryName(path)!));
+            Assert.Single(Directory.EnumerateFileSystemEntries(Path.GetDirectoryName(path)!));
+            Assert.Equal(_bytes, await File.ReadAllBytesAsync(path));
+        }
+        Assert.Equal(new Uri("https://github.com/sgc-labs/PuddleJumper/releases/download/puddle-jumper-v0.9.4/PuddleJumperSetup-0.9.4.exe"), stand.Asked[0].RequestUri);
+        Assert.Equal(["User-Agent"], stand.Asked[1].Headers.Select(h => h.Key));
+        Assert.Equal(_bytes.Length, told[^1]);
+        Assert.Equal(told.Order(), told);
+        NothingStays();
+    }
+
+    [Fact]
+    public async Task EachDownloadHasAFolderOfItsOwn()
+    {
+        (_, UpdateFile? one) = await Run(new ByteArrayContent(_bytes));
+        string first = one!.PathToStart()!;
+        one.Dispose();
+        (_, UpdateFile? two) = await Run(new ByteArrayContent(_bytes));
+        Assert.NotEqual(first, two!.PathToStart());
+        two.Dispose();
+    }
+
+    // --- nothing but the vouched-for file ---
+
+    [Fact]
+    public async Task AFileWithOneByteChangedIsNotGivenOut()
+    {
+        byte[] other = [.. _bytes];
+        other[^1] ^= 1;
+        (DownloadEnd end, UpdateFile? file) = await Run(new ByteArrayContent(other));
+        Assert.Equal((DownloadEnd.FailedCheck, null), (end, file));
+        NothingStays();
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(1)]
+    public async Task ALengthThatIsNotTheVouchedForOneIsRefusedUnread(int more)
+    {
+        ByteArrayContent content = new(_bytes);
+        (DownloadEnd end, UpdateFile? file) = await Run(content, Proven(_bytes.Length - more), progress: _ => Assert.Fail("Nothing of it is read."));
+        Assert.Equal((DownloadEnd.FailedCheck, null), (end, file));
+        NothingStays();
+    }
+
+    [Fact]
+    public async Task ABodyWithoutEndIsReadOneBytePastTheSizeAtMost()
+    {
+        Body body = new(new byte[5_000_000]);
+        (DownloadEnd end, _) = await Run(body);
+        Assert.Equal(DownloadEnd.FailedCheck, end);
+        Assert.Equal(_bytes.Length + 1, body.Taken);
+        NothingStays();
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.NotFound)]
+    [InlineData(HttpStatusCode.PartialContent)]
+    [InlineData(HttpStatusCode.ServiceUnavailable)]
+    public async Task AnyAnswerButOkStopsIt(HttpStatusCode code)
+    {
+        (DownloadEnd end, UpdateFile? file) = await Run(new Stand(_ => new HttpResponseMessage(code) { Content = new ByteArrayContent(_bytes) }));
+        Assert.Equal((DownloadEnd.Stopped, null), (end, file));
+        NothingStays();
+    }
+
+    [Fact]
+    public async Task ARedirectAwayFromGithubStopsIt()
+    {
+        Stand stand = new(_ => new HttpResponseMessage(HttpStatusCode.Found) { Headers = { Location = new Uri("https://example.com/PuddleJumperSetup-0.9.4.exe") } });
+        Assert.Equal(DownloadEnd.Stopped, (await Run(stand)).End);
+        Assert.Single(stand.Asked);
+        NothingStays();
+    }
+
+    // --- ended early ---
+
+    [Fact]
+    public async Task ABodyThatEndsEarlyOrBreaksOffStopsIt()
+    {
+        Assert.Equal(DownloadEnd.Stopped, (await Run(new Body(_bytes[..1000]))).End);
+        Assert.Equal(DownloadEnd.Stopped, (await Run(new Body(_bytes[..1000], breaks: true))).End);
+        NothingStays();
+    }
+
+    [Fact]
+    public async Task TooLongWithoutDataStopsIt()
+    {
+        (DownloadEnd end, _) = await Run(new Body(_bytes[..1000], hangs: true), silence: TimeSpan.FromMilliseconds(200));
+        Assert.Equal(DownloadEnd.Stopped, end);
+        NothingStays();
+    }
+
+    [Fact]
+    public async Task CancellingEndsItAndLeavesNothing()
+    {
+        using CancellationTokenSource cancel = new();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Run(new Body(_bytes[..1000], hangs: true), progress: _ => cancel.Cancel(), cancel: cancel.Token));
+        NothingStays();
+    }
+
+    [Fact]
+    public async Task AConnectionCutHalfwayStopsItOverARealSocket()
+    {
+        using TcpListener server = new(IPAddress.Loopback, 0);
+        server.Start();
+        Task answering = Task.Run(async () =>
+        {
+            using TcpClient client = await server.AcceptTcpClientAsync();
+            NetworkStream stream = client.GetStream();
+            _ = await stream.ReadAsync(new byte[4096]);
+            await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Length: {_bytes.Length}\r\n\r\n"));
+            await stream.WriteAsync(_bytes.AsMemory(0, 100_000));
+        });
+        using SocketsHttpHandler real = new() { UseProxy = false };
+        Assert.Equal(DownloadEnd.Stopped, (await Run(new ToThisPc(((IPEndPoint)server.LocalEndpoint).Port, real))).End);
+        await answering;
+        NothingStays();
+    }
+
+    private sealed class ToThisPc(int port, HttpMessageHandler real) : DelegatingHandler(real)
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            request.RequestUri = new Uri($"http://127.0.0.1:{port}/");
+            return base.SendAsync(request, cancellationToken);
+        }
+    }
+
+    // --- held ---
+
+    [Fact]
+    public async Task ACheckedFileCannotBeChangedSwappedMovedOrDeletedYetCanBeReadAndStarted()
+    {
+        (_, UpdateFile? file) = await Run(new ByteArrayContent(_bytes));
+        using (file)
+        {
+            string path = file!.PathToStart()!, room = Path.GetDirectoryName(path)!, other = _person.MakeFile("other.exe", "other");
+            Assert.ThrowsAny<IOException>(() => new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete).Dispose());
+            Assert.ThrowsAny<IOException>(() => File.Delete(path));
+            Assert.ThrowsAny<IOException>(() => File.Move(path, path + ".old"));
+            Refused(() => File.Move(other, path, overwrite: true));
+            Refused(() => File.Replace(other, path, null));
+            foreach (string folder in new[] { room, Updates, Path.GetDirectoryName(Updates)!, _person.Combine("SGC Labs") })
+            {
+                Refused(() => Directory.Move(folder, folder + ".old"));
+            }
+            using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete)) { }   // as Windows opens a program to start it
+            Assert.Equal(path, file.PathToStart());
+            Assert.Equal(_bytes, await File.ReadAllBytesAsync(path));
+        }
+        NothingStays();
+
+        static void Refused(Action act) => Assert.True(Record.Exception(act) is IOException or UnauthorizedAccessException, "It was let through.");
+    }
+
+    [Fact]
+    public async Task AFileSwappedBetweenWritingAndHoldingIsNotGivenOut()
+    {
+        using UpdateFile file = Folder.NewFile(Proven());
+        file.Reserve();
+        file.Write(_bytes, 0);
+        string path = Directory.EnumerateFiles(Updates, "*.exe", SearchOption.AllDirectories).Single();
+        // Something that waits for the moment the file is let go of, as it is between being written and being held, and puts another in its place: even one with the
+        // right bytes is not the one that was written.
+        bool swapped = false, over = false;
+        Thread swapper = new(() =>
+        {
+            while (!Volatile.Read(ref over))
+            {
+                try
+                {
+                    File.Move(path, _person.Combine("taken.exe"));
+                    File.WriteAllBytes(path, _bytes);
+                    Volatile.Write(ref swapped, true);
+                    return;
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Thread.Yield(); }
+            }
+        });
+        swapper.Start();
+        bool proven = false;
+        Exception? refused = await Record.ExceptionAsync(async () => proven = await file.ProveAsync(CancellationToken.None));
+        Volatile.Write(ref over, true);
+        swapper.Join();
+        Assert.False(proven && swapped, "A swapped file was given out.");
+        Assert.True(refused is null or IOException or UnauthorizedAccessException, refused?.ToString());
+        file.Dispose();
+        Assert.Null(file.PathToStart());
+    }
+
+    [Fact]
+    public void AFileIsNeverGivenOutUnproven()
+    {
+        using UpdateFile file = Folder.NewFile(Proven());
+        Assert.Null(file.PathToStart());
+        file.Reserve();
+        file.Write(_bytes, 0);
+        Assert.Null(file.PathToStart());
+    }
+
+    [Fact]
+    public async Task AScannerThatKeepsTheNewFileOpenForAWhileIsWaitedFor()
+    {
+        using UpdateFile file = Folder.NewFile(Proven());
+        file.Reserve();
+        file.Write(_bytes, 0);
+        string path = Directory.EnumerateFiles(Updates, "*.exe", SearchOption.AllDirectories).Single();
+        using ManualResetEventSlim open = new();
+        Task scanning = Task.Run(async () =>
+        {
+            while (true)
+            {
+                try
+                {
+                    using FileStream scan = new(path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete);
+                    open.Set();
+                    await Task.Delay(500);
+                    return;
+                }
+                catch (IOException) { await Task.Yield(); }
+            }
+        });
+        bool proven = await file.ProveAsync(CancellationToken.None);
+        Assert.True(proven);
+        if (!open.IsSet) { file.Dispose(); }   // the hold won: the scanner never got in, and now finds no file
+        _ = await Record.ExceptionAsync(() => scanning.WaitAsync(TimeSpan.FromSeconds(5)));
+    }
+
+    [Fact]
+    public async Task LettingGoLeavesTheFileForTheSetupThatRunsFromIt()
+    {
+        (_, UpdateFile? file) = await Run(new ByteArrayContent(_bytes));
+        string path = file!.PathToStart()!;
+        file.LetGo();
+        file.Dispose();
+        Assert.Null(file.PathToStart());
+        Assert.True(File.Exists(path));
+        using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read)) { Assert.False(Folder.RemoveLeftovers() && File.Exists(path)); }
+        Assert.True(Folder.RemoveLeftovers());
+        Assert.False(Directory.Exists(Updates));
+    }
+
+    // --- the folder ---
+
+    [Fact]
+    public async Task OneUpdateAtATimeForEachPerson()
+    {
+        (_, UpdateFile? file) = await Run(new ByteArrayContent(_bytes));
+        using (file)
+        {
+            string path = file!.PathToStart()!;
+            Assert.Equal((DownloadEnd.Stopped, null), await Run(new ByteArrayContent(_bytes)));
+            Assert.False(Folder.RemoveLeftovers());
+            Assert.Equal(path, file.PathToStart());
+        }
+        NothingStays();
+    }
+
+    [Fact]
+    public async Task ACopyWithAdministratorRightsNeitherDownloadsNorCleansUp()
+    {
+        UpdateFolder elevated = new(Source, _person.Path, () => true);
+        Assert.Equal((DownloadEnd.NoFolder, null), await Run(new ByteArrayContent(_bytes), folder: elevated));
+        Assert.False(Directory.Exists(_person.Combine("SGC Labs")));
+        string left = _person.MakeFile(@"SGC Labs\Puddle Jumper\Updates\0123456789abcdef0123456789abcdef\PuddleJumperSetup-0.9.3.exe");
+        Assert.False(elevated.RemoveLeftovers());
+        Assert.True(File.Exists(left));
+    }
+
+    [Theory]
+    [InlineData("SGC Labs")]
+    [InlineData(@"SGC Labs\Puddle Jumper")]
+    [InlineData(@"SGC Labs\Puddle Jumper\Updates")]
+    public async Task ALinkInThePathIsRefusedAndNothingIsWrittenOrDeletedThroughIt(string where)
+    {
+        string elsewhere = _person.MakeDirectory("elsewhere");
+        string kept = _person.MakeFile(@"elsewhere\0123456789abcdef0123456789abcdef\PuddleJumperSetup-0.9.3.exe");
+        Directory.CreateDirectory(Path.GetDirectoryName(_person.Combine(where))!);
+        Host.MakeJunction(_person.Combine(where), elsewhere);
+        Assert.Equal((DownloadEnd.NoFolder, null), await Run(new ByteArrayContent(_bytes)));
+        Assert.False(Folder.RemoveLeftovers());
+        Assert.True(File.Exists(kept));
+        Assert.Single(Directory.EnumerateFileSystemEntries(elsewhere));
+    }
+
+    [Fact]
+    public void CleaningUpTakesOnlyWhatAnUpdateNames()
+    {
+        string room = @"SGC Labs\Puddle Jumper\Updates\", hex = "0123456789abcdef0123456789abcdef";
+        string old = _person.MakeFile(room + hex + @"\PuddleJumperSetup-0.9.3.exe");
+        string[] kept =
+        [
+            _person.MakeFile(room + "fedcba9876543210fedcba9876543210\\mine.txt"),
+            _person.MakeFile(room + "fedcba9876543210fedcba9876543210\\sub\\PuddleJumperSetup-0.9.3.exe"),
+            _person.MakeFile(room + "photos\\PuddleJumperSetup-0.9.3.exe"),
+            _person.MakeFile(room + "PuddleJumperSetup-0.9.3.exe"),
+            _person.MakeFile(@"elsewhere\PuddleJumperSetup-0.9.3.exe"),
+        ];
+        Host.MakeJunction(_person.Combine("SGC Labs", "Puddle Jumper", "Updates", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"), _person.Combine("elsewhere"));
+        Assert.False(Folder.RemoveLeftovers());
+        Assert.False(Directory.Exists(Path.GetDirectoryName(old)));
+        Assert.All(kept, k => Assert.True(File.Exists(k), k));
+    }
+
+    [Fact]
+    public void WithNothingLeftThereIsNothingToCleanUpAndNoFolderIsMade()
+    {
+        Assert.True(Folder.RemoveLeftovers());
+        Assert.Empty(Directory.EnumerateFileSystemEntries(_person.Path));
+    }
+
+    // --- what vouches ---
+
+    [Fact]
+    public async Task UntilThereIsAProofNothingIsVouchedFor() =>
+        Assert.Null(await NoReleaseProofs.Instance.ForAsync(V("0.9.4"), CancellationToken.None));
+
+    [Fact]
+    public void AVouchedForFileHasASaneSizeAndAWholeHash()
+    {
+        byte[] hash = new byte[32];
+        foreach (long size in new[] { long.MinValue, -1, 0, ProvenSetup.MostBytes + 1, long.MaxValue })
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => new ProvenSetup(V("0.9.4"), size, hash));
+        }
+        foreach (int length in new[] { 0, 31, 33 }) { Assert.Throws<ArgumentException>(() => new ProvenSetup(V("0.9.4"), 1, new byte[length])); }
+        ProvenSetup setup = new(V("0.9.4"), ProvenSetup.MostBytes, hash);
+        hash[0] = 1;
+        Assert.Equal(0, setup.Sha256[0]);
+    }
+}
