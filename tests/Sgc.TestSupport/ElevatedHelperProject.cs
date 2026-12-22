@@ -35,10 +35,7 @@ public static partial class ElevatedHelperProject
             Assert.Single(imports);
             Assert.EndsWith(@"Sgc.Elevated.props", imports[0], StringComparison.Ordinal);
             Assert.Empty(project.Descendants("PropertyGroup").Elements());   // no output type, no manifest, no framework of its own
-            // and no references of its own beyond its own app's core (the proxy's operations live in PuddleJumper.Core, the shared runner in Sgc.Core, which the props reference)
-            string[] references = [.. project.Descendants("ItemGroup").Elements().Select(e => e.Name.LocalName + " " + (string?)e.Attribute("Include"))];
-            string family = name[..name.IndexOf('.', StringComparison.Ordinal)];
-            Assert.Equal(family == "Chappaai" ? [] : [$@"ProjectReference ..\{family}.Core\{family}.Core.csproj"], references);
+            AssertOnlyTheReferencesOfItsApp(folder);
             Assert.All(Directory.EnumerateFiles(folder, "*.cs"), f => Assert.Equal("Program.cs", Path.GetFileName(f)));   // no code of its own beside Program.cs
             Assert.Empty(Directory.EnumerateFiles(folder, "*.xaml"));
             Assert.Empty(Directory.EnumerateFiles(folder, "*.manifest"));   // the one manifest is the library's (src\Elevated.manifest), shared
@@ -59,6 +56,34 @@ public static partial class ElevatedHelperProject
             Assert.Contains($"src\\{name}\\{name}.csproj", tests, StringComparison.Ordinal);
         }
     }
+
+    /// <summary>
+    /// A helper references its own app's core and nothing else (the shared runner is in Sgc.Core, which the props reference). Chappa'ai has no core: its helper may reference
+    /// <c>Chappaai.Tor</c>, where its operations on the relay live, or nothing. What <c>Chappaai.Tor</c> references runs as administrator with it, so that is Sgc.Core and nothing else.
+    /// Read from the two project files. Not seen here: what a Directory.Build file adds to every project of the app.
+    /// </summary>
+    public static void AssertOnlyTheReferencesOfItsApp(string folder)
+    {
+        string name = Path.GetFileName(folder);
+        string family = name[..name.IndexOf('.', StringComparison.Ordinal)];
+        string[] references = Items(XDocument.Load(Path.Combine(folder, name + ".csproj")));
+        if (family != "Chappaai")
+        {
+            Assert.Equal([$@"ProjectReference ..\{family}.Core\{family}.Core.csproj"], references);
+            return;
+        }
+        if (references.Length == 0) { return; }
+        Assert.Equal([@"ProjectReference ..\Chappaai.Tor\Chappaai.Tor.csproj"], references);
+        string tor = Path.Combine(Path.GetDirectoryName(folder)!, "Chappaai.Tor");
+        XDocument library = XDocument.Load(Path.Combine(tor, "Chappaai.Tor.csproj"));
+        Assert.Empty(library.Descendants("Import"));   // an import could bring in what this does not read
+        Assert.Empty(Directory.EnumerateFiles(tor, "Directory.*"));   // so could a Directory.Build file of its own
+        // the names of the tests that see its internals bring in no code
+        Assert.Equal([@"ProjectReference $(SgcRoot)src\Sgc.Core\Sgc.Core.csproj"], Items(library).Where(i => !i.StartsWith("InternalsVisibleTo ", StringComparison.Ordinal)));
+    }
+
+    private static string[] Items(XDocument project) =>
+        [.. project.Descendants("ItemGroup").Elements().Select(e => e.Name.LocalName + " " + (string?)e.Attribute("Include"))];
 
     [GeneratedRegex(@"static\s+(async\s+)?Task<int>\s+Main\(string\[\]\s+args\)", RegexOptions.CultureInvariant)]
     private static partial Regex MainLine();
