@@ -250,8 +250,9 @@ $psCount = ''
 if ($Ps -and -not $needs.NeedPs) { Add-Slot (Skip 'PowerShell files: git tracks none in this repository') }
 elseif ($Ps) {
     $psFiles = @(Get-PowerShellFiles $repo)
+    $psListed = ($LASTEXITCODE -eq 0)   # a list git did not finish is not the list
     $psErrors = @(Get-PowerShellParseErrors $repo $psFiles)
-    Add-Slot (Say ($psErrors.Count -eq 0 -and $psFiles.Count -gt 0) ("PowerShell files parse in Windows PowerShell 5.1: $($psFiles.Count) files, $($psErrors.Count) errors"))
+    Add-Slot (Say ($psListed -and $psErrors.Count -eq 0 -and $psFiles.Count -gt 0) ("PowerShell files parse in Windows PowerShell 5.1: $($psFiles.Count) files, $($psErrors.Count) errors" + $(if (-not $psListed) { ', but git could not list them all' })))
     $psCount = "PowerShell files: $($psFiles.Count) parsed, $($psErrors.Count) errors"
     foreach ($l in @($psErrors | Select-Object -First 20)) { Add-Slot ('      ' + $l) }
 }

@@ -473,6 +473,7 @@ try {
             @{ Name = 'twice'; Body = "$noMatch`r`n$noMatch`r`nexit 0`r`n"; Fails = 1; What = 'so is one that said nothing while the other said it twice' },
             @{ Name = 'half'; Body = "$passed`r`nexit 0`r`n"; Fails = 1; What = 'and one that said nothing while the other passed' },
             @{ Name = 'skipped'; Body = "Write-Output '  Skipped! - Failed:     0, Passed:     0, Skipped:     1, Total:     1, Duration: 5 ms - T.dll (net11.0)'`r`n$noMatchU`r`nexit 0`r`n"; Fails = 1; What = 'a test that is there and was skipped is a FAIL, not no such test' },
+            @{ Name = 'beside'; Body = "$passed`r`nWrite-Output '  Skipped! - Failed:     0, Passed:     0, Skipped:     1, Total:     1, Duration: 5 ms - U.dll (net11.0)'`r`nexit 0`r`n"; Fails = 0; DebugFails = 1; What = 'a project whose tests were all skipped, beside one that passed, is named, and is a FAIL for the Debug build' },
             @{ Name = 'both'; Body = "$passed`r`n$noMatchU`r`nexit 0`r`n"; Fails = 0; What = 'one project passed and the other has no such test: passes' },
             @{ Name = 'neither'; Body = "$noMatch`r`n$noMatchU`r`nexit 0`r`n"; Fails = 0; What = 'no such test in either project, and exit code 0, passes' })
         foreach ($c in $cases) {
@@ -481,8 +482,10 @@ try {
             foreach ($step in 'small', 'debug') {
                 $unit = Join-Path $d "unit-$step-$($c.Name)"
                 $n = Invoke-CheckUnit $step $unit $d $fake $two $false $false
-                $said = @(Get-Content -LiteralPath (Join-Path $unit 'result.txt') | Where-Object { $_ -match '^(PASS|FAIL)  ' })
-                Assert ($n -eq $c.Fails -and @($said | Where-Object { $_ -match '^FAIL' }).Count -eq $c.Fails -and $said.Count -ge 1) "the step $step`: $($c.What) ($($said -join ' | '))"
+                $lines = @(Get-Content -LiteralPath (Join-Path $unit 'result.txt'))
+                $said = @($lines | Where-Object { $_ -match '^(PASS|FAIL)  ' })
+                $fails = if ($step -eq 'debug' -and $c.DebugFails) { $c.DebugFails } else { $c.Fails }
+                Assert ($n -eq $fails -and @($said | Where-Object { $_ -match '^FAIL' }).Count -eq $fails -and $said.Count -ge 1 -and ($c.Name -ne 'beside' -or @($lines | Where-Object { $_ -match 'skipped: Skipped! .* U\.dll' }).Count -eq 1)) "the step $step`: $($c.What) ($($said -join ' | '))"
             }
         }
         $n = Invoke-CheckUnit 'fast:T' (Join-Path $d 'unit-fast') $d (Join-Path $d 'dotnet-none1.ps1') $sln $false $false
@@ -582,7 +585,7 @@ try {
         $denyList = New-Object Security.AccessControl.FileSystemAccessRule($me, 'ListDirectory', 'Deny')
         $acl.AddAccessRule($denyList); [IO.Directory]::SetAccessControl($shut, $acl)
         try { $not = @(Get-NotCommitted $d $sln) } finally { [void]$acl.RemoveAccessRule($denyList); [IO.Directory]::SetAccessControl($shut, $acl) }
-        Assert ($not.Count -eq 1 -and $not[0] -match '^T \(git could not list its files') "a folder git cannot open makes its project a FAIL ($not)"
+        Assert ($not.Count -eq 1 -and $not[0] -match '^T \(git could not list its files: exit code 128, \S.*Shut') "a folder git cannot open makes its project a FAIL that says which ($not)"
         # the scripts that count their own cases: an error out of a case is a failure, never a count of the cases before it
         foreach ($f in 'Test-PushGate.ps1', 'Test-AuditAttestation.ps1') {
             $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot $f), [ref]$null, [ref]$null)
@@ -1611,13 +1614,13 @@ namespace T {
     # $LimitSeconds and is ended with what it started, is answered with exit code -1, which no case expects
     function Test-EachHook([object[]]$Items, [scriptblock]$Call, [scriptblock]$Judge, [int]$LimitSeconds = 120) {
         $asked = New-Object System.Collections.ArrayList
+        $end = { param($p) & (Join-Path ([Environment]::SystemDirectory) 'taskkill.exe') /T /F /PID $p.Id 2>&1 | Out-Null; [void]$p.WaitForExit(10000) }
         $running = {
             foreach ($a in $asked) {
                 if (-not $a.Process -or $a.Process.HasExited) { continue }
                 if (((Get-Date) - $a.Started).TotalSeconds -lt $LimitSeconds) { $a; continue }
                 $a.Failed = "the hook had not ended after $LimitSeconds seconds"
-                & (Join-Path ([Environment]::SystemDirectory) 'taskkill.exe') /T /F /PID $a.Process.Id 2>&1 | Out-Null
-                [void]$a.Process.WaitForExit(10000)
+                & $end $a.Process
             }
         }
         try {
@@ -1637,10 +1640,10 @@ namespace T {
                     $a.Said = @($a.Process.StandardOutput.ReadToEndAsync(), $a.Process.StandardError.ReadToEndAsync())
                     $bytes = [Text.Encoding]::ASCII.GetBytes($json + "`r`n")
                     $wrote = $a.Process.StandardInput.BaseStream.WriteAsync($bytes, 0, $bytes.Length)
-                    if (-not $wrote.Wait($LimitSeconds * 1000)) { $a.Process.Kill(); throw "it had not read its question after $LimitSeconds seconds" }
+                    if (-not $wrote.Wait($LimitSeconds * 1000)) { & $end $a.Process; throw "it had not read its question after $LimitSeconds seconds" }
                     $a.Process.StandardInput.Close()
                 }
-                catch { $a.Failed = "the hook could not be asked: $($_.Exception.Message)" }
+                catch { $a.Failed = "the hook could not be asked: $($_.Exception.GetBaseException().Message)" }
             }
             while (@(& $running).Count) { Start-Sleep -Milliseconds 20 }
             for ($i = 0; $i -lt $Items.Count; $i++) {
@@ -1651,7 +1654,7 @@ namespace T {
                 & $Judge $Items[$i] $r
             }
         }
-        finally { foreach ($a in $asked) { if ($a.Process) { if (-not $a.Process.HasExited) { try { $a.Process.Kill() } catch { } }; $a.Process.Dispose() } } }
+        finally { foreach ($a in $asked) { if ($a.Process) { if (-not $a.Process.HasExited) { & $end $a.Process }; $a.Process.Dispose() } } }
     }
     # that function itself, on a stand-in hook that says its question back, the first ones last, and hangs, reading or not, when told to
     & {
@@ -1664,10 +1667,13 @@ namespace T {
         $heard.Clear()
         Test-EachHook @(11) { param($n) @{ n = $n } } { param($n, $r) [void]$heard.Add("$n=$($r.Code):$($r.Out)") } 3
         Assert (($heard -join ', ') -eq '11=-1:the hook had not ended after 3 seconds') "one that hangs is ended ($($heard -join ', '))"
-        [IO.File]::WriteAllText($hookSrc, "Start-Sleep -Seconds 60`r`n")
+        $childFile = Join-Path $tmp 'hook-child.txt'
+        [IO.File]::WriteAllText($hookSrc, "`$c = Start-Process -FilePath (Join-Path ([Environment]::SystemDirectory) 'ping.exe') -ArgumentList '-n', '60', '127.0.0.1' -PassThru -WindowStyle Hidden`r`n[IO.File]::WriteAllText('$childFile', `$c.Id)`r`nStart-Sleep -Seconds 60`r`n")
         $heard.Clear()
-        Test-EachHook @('x' * 200000) { param($n) @{ n = $n } } { param($n, $r) [void]$heard.Add("$($r.Code):$($r.Out)") } 3
-        Assert ($heard.Count -eq 1 -and $heard[0] -match '^-1:the hook could not be asked: it had not read its question after 3 seconds') "and so is one that never reads a long question ($($heard -join ', '))"
+        Test-EachHook @('x' * 200000) { param($n) @{ n = $n } } { param($n, $r) [void]$heard.Add("$($r.Code):$($r.Out)") } 5
+        Assert ($heard.Count -eq 1 -and $heard[0] -match '^-1:the hook could not be asked: it had not read its question after 5 seconds') "and so is one that never reads a long question ($($heard -join ', '))"
+        $childId = if (Test-Path -LiteralPath $childFile) { [int][IO.File]::ReadAllText($childFile) } else { 0 }
+        Assert ($childId -and -not @(Get-Process -Id $childId -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -eq 'ping' }).Count) "with what it started (process $childId)"
         $ps51 = Join-Path $tmp 'no-powershell-here.exe'
         $heard.Clear()
         Test-EachHook @('a', 'b') { param($n) @{ n = $n } } { param($n, $r) [void]$heard.Add("$n=$($r.Code)") }

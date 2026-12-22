@@ -34,7 +34,7 @@ function Get-UnpickedTestProjects([string]$Repo, [string]$Sln) {
         if ($text -match '(?i)Microsoft\.NET\.Test\.Sdk|["'']xunit|["'']NUnit|["'']MSTest|IsTestProject') { $m.Groups[1].Value }
     }
     $files = @(Get-GitLines $Repo @('ls-files', '--', '*Directory.Build.props', '*Directory.Build.targets'))
-    if ($LASTEXITCODE -ne 0) { "Directory.Build.props (git could not list it: exit code $LASTEXITCODE)" }
+    if ($LASTEXITCODE -ne 0) { "Directory.Build.props (git could not list it: exit code $LASTEXITCODE$script:GitSaid)" }
     foreach ($f in $files) {
         $full = Join-Path $Repo $f
         if ((Test-Path -LiteralPath $full -PathType Leaf) -and (Get-Content -LiteralPath $full -Raw) -match '(?i)Microsoft\.NET\.Test\.Sdk|IsTestProject') { $f }
@@ -165,12 +165,14 @@ function Invoke-Program([string]$Path, [string[]]$Arguments) {
 }
 
 # what a git listing prints, as lines; $LASTEXITCODE is git's, 127 when git could not be started, or 128 when it exited 0 but complained (a folder it could not
-# open): such a list may be short
+# open): such a list may be short. $script:GitSaid is git's first complaint, ready to follow an exit code
 function Get-GitLines([string]$Dir, [string[]]$GitArgs) {
     $global:LASTEXITCODE = 127
+    $script:GitSaid = ''
     try {
         $said = @(& git -C $Dir -c core.quotepath=off @GitArgs 2>&1)
         $code = $LASTEXITCODE
+        $script:GitSaid = [string](@($said | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] } | Select-Object -First 1 | ForEach-Object { ', ' + ([string]$_).Trim() }) -join '')
         $said | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] } | ForEach-Object { [string]$_ }
         $global:LASTEXITCODE = if ($code -eq 0 -and @($said | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] }).Count) { 128 } else { $code }
     }
@@ -185,7 +187,7 @@ function Get-NotCommitted([string]$Repo, [string]$Sln) {
         if (-not (Test-Path -LiteralPath $dir -PathType Container)) { $m.Groups[1].Value; continue }
         $leaf = Split-Path -Leaf $dir
         $others = @(Get-GitLines $dir @('ls-files', '--others', '--', '.'))
-        if ($LASTEXITCODE -ne 0) { "$leaf (git could not list its files: exit code $LASTEXITCODE)"; continue }
+        if ($LASTEXITCODE -ne 0) { "$leaf (git could not list its files: exit code $LASTEXITCODE$script:GitSaid)"; continue }
         $others | Where-Object { $_ -notmatch '(^|/)(bin|obj)/' } | ForEach-Object { Join-Path $leaf $_ }
     }
 }
@@ -411,6 +413,7 @@ function Invoke-CheckUnit([string]$Name, [string]$Dir, [string]$Repo, [string]$D
             if ($nothing) { Add-UnitSay $R $true 'on the runner''s small screen, emulated: no test in this repository is marked [Trait("Screen", "Size")], so there is nothing to run again' }
             elseif ($silent.Count) { Add-UnitSay $R $false ('on the runner''s small screen, emulated: no result from ' + ($silent -join ', ') + ': did it run?') }
             elseif (-not $found) { Add-UnitSay $R $false 'on the runner''s small screen, emulated: no test results found (no test is marked [Trait("Screen", "Size")], or the run was aborted?)' }
+            foreach ($l in @($out | Where-Object { $_ -match '^\s*Skipped!' })) { $R.Lines.Add('      every test skipped: ' + ($l.Trim() -replace '\s+', ' ')) }
             if (Test-DotnetAborted $out) { Add-UnitSay $R $false 'a test run on the small screen was aborted' }
             Add-DotnetExit $R $code 'on the runner''s small screen, emulated: '
         }
@@ -430,6 +433,10 @@ function Invoke-CheckUnit([string]$Name, [string]$Dir, [string]$Repo, [string]$D
             else { Add-UnitSay $R ($ok -and $ran.Count -gt 0) ('the Debug build still names its folder, so the build-output checks can see one: ' + $(if ($summary.Count) { ($summary | ForEach-Object { $_.Trim() -replace '\s+', ' ' -replace ', Duration: .*$', '' }) -join ' ; ' } else { (@($out | Where-Object { $_ -match ' error [A-Z]+\d+' } | Select-Object -First 1) + @('no test results') | Select-Object -First 1).Trim() })) }
             foreach ($l in @($out | Where-Object { $_ -match '^\s*Failed\s+[^!\s].*\[[^\]]*\]\s*$' } | Select-Object -First 10)) { $R.Lines.Add('      ' + $l.Trim()) }
             if ($summary.Count -and $silent.Count) { Add-UnitSay $R $false ('the Debug build still names its folder: no result from ' + ($silent -join ', ') + ': did it run?') }
+            # the test skips itself on a build that names no folder, which is what this step is there to find; with no other result the line above is that FAIL
+            foreach ($l in @($out | Where-Object { $_ -match '^\s*Skipped!' } | ForEach-Object { $_.Trim() -replace '\s+', ' ' })) {
+                if ($summary.Count) { Add-UnitSay $R $false "the Debug build still names its folder: the test was skipped: $l" } else { $R.Lines.Add("      the test was skipped: $l") }
+            }
             if (Test-DotnetAborted $out) { Add-UnitSay $R $false 'the Debug build''s test run was aborted' }
             Add-DotnetExit $R $code 'the Debug build still names its folder: '
         }
