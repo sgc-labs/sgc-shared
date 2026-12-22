@@ -714,6 +714,41 @@ public sealed class BrandPolishTests
         Assert.Equal(3, Tree.Descendants<ScrollViewer>(host).Count());
     });
 
+    // ---- a menu's highlighted row is seen by its ring, and its words stay where they are ----
+
+    private sealed class RowUnderThePointer : MenuItem
+    {
+        public void Highlight(bool on) => IsHighlighted = on;
+    }
+
+    [Theory]
+    [InlineData(BrandMode.Light)]
+    [InlineData(BrandMode.Dark)]
+    [InlineData(BrandMode.HighContrast)]
+    public void AMenusHighlightedRowHasARingThatStandsOutAndDoesNotMoveItsWords(BrandMode mode) => Sta.Run(() =>
+    {
+        RowUnderThePointer row = new() { Header = "Stop sharing" };
+        row.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.MenuItem");
+        Border host = Host(mode, 400, new Menu { Items = { row } });
+        Border ring = (Border)row.Template.FindName("ARing", row), plate = (Border)row.Template.FindName("APlate", row);
+        (Point Words, Size Row) Where() =>
+            (Tree.Descendants<ContentPresenter>(row).First(p => p.ContentSource == "Header").TransformToAncestor(host).Transform(new Point(0, 0)), row.RenderSize);
+
+        (Point Words, Size Row) still = Where();
+        Assert.Equal(new Thickness(0), ring.BorderThickness);
+        row.Highlight(true);
+        host.UpdateLayout();
+        Assert.Equal(new Thickness(2), ring.BorderThickness);
+        Assert.Equal(still, Where());
+        Assert.Equal(new Thickness(0), plate.BorderThickness);
+        Assert.Same(row.FindResource("Brand.BorderControl"), ring.BorderBrush);
+        Assert.Same(row.FindResource("Brand.Well"), plate.Background);
+        Assert.All(["Card", "Well"], under => Assert.Contains(BrandContrast.Pairings, p => (p.Foreground, p.Background) == ("BorderControl", under) && p.Minimum >= 3));
+        row.Highlight(false);
+        host.UpdateLayout();
+        Assert.Equal(still, Where());
+    });
+
     // ---- a menu with nothing to tick has no tick column, and its divider lines up with the words ----
 
     [Fact]

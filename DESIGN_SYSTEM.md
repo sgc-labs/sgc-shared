@@ -68,7 +68,7 @@ All colour comes from tokens (`Brand.<Name>`), referenced as `DynamicResource`. 
 | `Ring` | clear | clear | WindowText | the edge of Learn more, so it has one in high contrast |
 | `QuietEdge` | #165CB8 | #6AADF5 | WindowText | the 1 px outline of a quiet button, in its label's colour, so it reads as a button and not as plain text |
 | `RingDisabled` | clear | clear | GrayText | the edge of a quiet button or of Learn more that is off |
-| `BorderControl` | #7A8594 | #7C8591 | WindowText | edges of controls a person uses |
+| `BorderControl` | #7A8594 | #7C8591 | WindowText | edges of controls a person uses, and the ring of a menu's highlighted row |
 | `Pressed` | #D9DFE6 | #2D333B | Window | a secondary or quiet button while it is pressed (high contrast shows the press by its ring) |
 | `ChartUse` | #1F5FBF | #3D8BFF | Highlight | the history charts' bars, and the calendar's shades (blended from `Card` toward it) |
 | `ChartLimit` | #9A7000 | #F2C230 | WindowText | the history chart's allowance line (dashed in high contrast); blue and yellow stay apart for red-green colour blindness |
@@ -169,7 +169,7 @@ Every control: an accessible name, help text where its label is not enough, a vi
 
 - **Icon:** the app's tray mark (pixel map for the size and taskbar colour), with the health badge in the bottom-right corner, drawn by the shared `TrayIconPainter`. The badge shows the state's shape. Rebuilt when the taskbar's light or dark setting changes.
 - **Tooltip:** `"<App name> - <state headline>"`, no full stop, no ellipsis.
-- **Menu:** `Brand.Style.ContextMenu`. Order: Open <App>; the one action the state offers (Start or Stop); Settings; About <App>; separator; Close <App>, or, while something carries on without the app, Close <App> (<what> stays on) ("Close Puddle Jumper (sharing stays on)"). The verb is the one that is true of what happens ("Stop" only where it stays off until it is turned on again, as sharing does). One verb turns the same thing on in every state, and one turns it off (Puddle Jumper: "Start sharing" and "Stop sharing"). An action whose meaning the window must say first is not in the menu until it has been done once from the window. Sentence case, no icons in items, no submenus, nothing that cannot be done from the window too.
+- **Menu:** `Brand.Style.ContextMenu`. Order: Open <App>; the one action the state offers (Start or Stop); Settings; About <App>; separator; Close <App>, or, while something carries on without the app, Close <App> (<what> stays on) ("Close Puddle Jumper (sharing stays on)"). The verb is the one that is true of what happens ("Stop" only where it stays off until it is turned on again, as sharing does). One verb turns the same thing on in every state, and one turns it off (Puddle Jumper: "Start sharing" and "Stop sharing"). An action whose meaning the window must say first is not in the menu until it has been done once from the window. Sentence case, no icons in items, no submenus, nothing that cannot be done from the window too. The highlighted row has a 2 px ring (`BorderControl`) on `Well`, and its words stay where they are.
 - **Notifications:** only for a change a person must act on or would otherwise miss (the app staying in the tray when its window closes); one sentence; never for routine success.
 
 ## 9. Motion
