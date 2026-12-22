@@ -37,7 +37,7 @@ record of that very commit (not of an earlier one) must also say PASS: install, 
 every Windows the app ships for (installerWindows, "10" and "11" when it names none). Upgrade is n/a only when the app's
 docs/audit/lifecycle.json names no previous release, and then only when no earlier release is tagged, or the Product
 Owner's sign-off is recorded beside the record as <record>.approved.md. Every installer file must have the SHA-256 that was
-tested, and there must be one: the files given with -Installer or, when none is (a tag push), those the repository's git
+tested and must not be a trial build (Get-LifecycleTrialProblem), and there must be one: the files given with -Installer or, when none is (a tag push), those the repository's git
 setting sgc.releaseInstaller names (git config --add sgc.releaseInstaller <path>, from the top of the work tree).
 
 The records are JSON files in <repo>/docs/audit/reports/ (git-ignored; this PC only), the main checkout's when this is a
@@ -378,6 +378,8 @@ if ($Stage -eq 'Release' -and $config.installer -eq $true) {
     $tested = @($life.installers | ForEach-Object { ([string]$_.sha256).ToUpperInvariant() })
     foreach ($i in $Installer) {
         if (-not (Test-Path -LiteralPath $i)) { Write-Broken "The installer $i does not exist." }
+        $trial = Get-LifecycleTrialProblem $i
+        if ($trial) { Write-Refusal "${trial}: it is never released." }
         $h = (Get-FileHash -LiteralPath $i -Algorithm SHA256).Hash.ToUpperInvariant()
         if ($tested -notcontains $h) { Write-Refusal "$(Split-Path -Leaf $i) is not the installer that was tested in $lifeName (its SHA-256 is not in the record)." }
     }

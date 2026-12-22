@@ -908,6 +908,17 @@ function Get-LifecycleOutcome([string]$EvidenceDir, $Config, $Run) {
     }
 }
 
+# Why a setup program is a trial build, which is never tested for a release or released; '' for any other. An app that makes trial builds (Puddle Jumper's
+# PjPack trial, for the installer test on GitHub's machines, where Defender is off) says so in the file's name (-trial before its ending) and in its own
+# copyright line, which Windows shows in its properties, so a trial .exe that was renamed is still one. An .msi has no such line: only its name can say it.
+function Get-LifecycleTrialProblem([string]$Path) {
+    $name = [IO.Path]::GetFileName($Path)
+    if ($name -match '(?i)-trial(\.[^.]*)?$') { return "$name is a trial build, by its name" }
+    $said = try { [string][Diagnostics.FileVersionInfo]::GetVersionInfo((Resolve-Path -LiteralPath $Path).ProviderPath).LegalCopyright } catch { return "$name could not be looked at for a trial build's mark ($($_.Exception.Message))" }
+    if ($said -match '(?i)Trial build, not for release') { return "$name is a trial build, by the copyright line in its properties" }
+    return ''
+}
+
 function Get-LifecycleSha256([string]$Path) { return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToUpperInvariant() }
 
 # Every file of the evidence folder but the manifest, as a path relative to it with forward slashes, sorted ordinally.
@@ -1021,4 +1032,4 @@ function Test-LifecycleRecord([string]$RecordPath, [string]$Root) {
     return $problems.ToArray()
 }
 
-Export-ModuleMember -Function Get-LifecycleKillSwitchProblem, Get-LifecyclePlan,Test-LifecycleOpenBefore, Test-LifecycleOtherSession, Find-LifecycleInUseLine, Find-LifecycleProgramOp, Get-OpenTimingProblem, Get-LifecycleStepRules,Get-LifecycleStepResult, Get-LifecycleOutcome, Get-LifecycleSharingPrecheckProblem, Write-LifecycleManifest, New-LifecycleRecord, Test-LifecycleRecord, Get-LifecycleCommittedConfig, Get-LifecycleCommittedFile, ConvertTo-LifecycleVersion, Get-LifecycleSha256
+Export-ModuleMember -Function Get-LifecycleKillSwitchProblem, Get-LifecyclePlan,Test-LifecycleOpenBefore, Test-LifecycleOtherSession, Find-LifecycleInUseLine, Find-LifecycleProgramOp, Get-OpenTimingProblem, Get-LifecycleStepRules,Get-LifecycleStepResult, Get-LifecycleOutcome, Get-LifecycleSharingPrecheckProblem, Write-LifecycleManifest, New-LifecycleRecord, Test-LifecycleRecord, Get-LifecycleCommittedConfig, Get-LifecycleCommittedFile, ConvertTo-LifecycleVersion, Get-LifecycleSha256, Get-LifecycleTrialProblem

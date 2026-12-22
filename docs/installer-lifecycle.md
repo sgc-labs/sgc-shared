@@ -18,7 +18,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File lib/sgc-shared/tools/Invoke-
 | Parameter | Meaning |
 |---|---|
 | `-Repo` | the app's checkout (a worktree works; the reports go to the main checkout's `docs/audit/reports/`) |
-| `-Installer` | the setup program to test, byte for byte the file that will be published |
+| `-Installer` | the setup program to test, byte for byte the file that will be published; a trial build (`-trial` in its name, or "Trial build, not for release" in the copyright line of its properties) is refused, here and by the gate |
 | `-Commit` | the commit the installer was built from (default `HEAD`); its committed `docs/audit/lifecycle.json` and version file are used, never the working copy |
 | `-Previous` | the last public release, when it is already on this PC; otherwise it is downloaded from `previous.url`, checked against `previous.sha256` and kept in `%LOCALAPPDATA%\SGC Labs\lifecycle-cache\<sha256>\` as `previous.msi` or `previous.exe`; a download that does not match is deleted |
 | `-Vm` | only these of the configured VMs, for trying the tool out: the record then says FAIL for the others, so it never lets a release through |
@@ -299,7 +299,7 @@ changed since) and, with `Test-LifecycleRecord`:
 - checks that `manifest.json` is the one the record names and that every evidence file is listed, unchanged and present;
 - checks that `run.json` used the `lifecycle.json` committed at that commit and expected the version its version file says;
 - works the record out again from the evidence and refuses it if any field differs;
-- then needs PASS, and at least one installer file, each with the SHA-256 that was tested: the `-Installer` files or, when
+- then needs PASS, and at least one installer file, none of them a trial build, each with the SHA-256 that was tested: the `-Installer` files or, when
   none is given (a tag push), those named once in the repository's git settings with
   `git config --add sgc.releaseInstaller <path>`;
 - needs the record to cover every Windows the app ships for: `installerWindows` in `release-gate.json` (`["10", "11"]`

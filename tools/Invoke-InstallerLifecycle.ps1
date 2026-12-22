@@ -161,6 +161,8 @@ if ($committed -is [string]) { Stop-Run $committed }
 $config = $committed.Config
 if (-not (Test-Path -LiteralPath $Installer -PathType Leaf)) { Stop-Run "The installer $Installer does not exist." }
 $installerPath = (Resolve-Path -LiteralPath $Installer).ProviderPath
+$trial = Get-LifecycleTrialProblem $installerPath
+if ($trial) { Stop-Run "${trial}: only the setup program that will be published is tested here." }
 $installerSha = Get-LifecycleSha256 $installerPath
 
 $prev = $null

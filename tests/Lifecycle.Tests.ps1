@@ -13,6 +13,16 @@ Import-Module $module -Force
 $ps51 = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'
 $base = Join-Path $env:TEMP "sgc-lifecycle-tests-$PID"
 
+# a real program whose copyright line has a trial build's mark, under a name that says nothing
+function New-TrialProgram([string]$Dir, [string]$Name) {
+    $p = Join-Path $Dir $Name
+    $code = '[assembly: System.Reflection.AssemblyCopyright("Trial build, not for release. Copyright (C) 2026 a test")] public static class P' + [guid]::NewGuid().ToString('N') + ' { public static void Main() { } }'
+    $src = "$p.cs"; [IO.File]::WriteAllText($src, $code)
+    [void](& (Join-Path ([Runtime.InteropServices.RuntimeEnvironment]::GetRuntimeDirectory()) 'csc.exe') /nologo /target:exe "/out:$p" $src)
+    Remove-Item -LiteralPath $src -Force
+    if (-not (Test-Path -LiteralPath $p)) { throw "The trial program for the test could not be built." }
+    return $p
+}
 function New-TestInstaller([string]$Dir, [string]$Name, [string]$Text) { $p = Join-Path $Dir $Name; [IO.File]::WriteAllText($p, $Text); return $p }
 function Read-Record([string]$Path) { return (Get-Content -LiteralPath $Path -Raw -Encoding UTF8 | ConvertFrom-Json) }
 function Get-Step($Record, [string]$Vm, [string]$Id) { return @($Record.steps | Where-Object { $_.vm -eq $Vm -and $_.step -eq $Id })[0] }
@@ -1116,6 +1126,22 @@ try {
             $r.Code | Should Be 1
             $r.Out | Should Match 'OtherSetup\.exe is not the installer that was tested'
         }
+        # a trial build is refused before its SHA-256 is looked at: even one a record says was tested
+        It 'refuses a trial build, by its name and by the mark in it, whatever the record says' {
+            $named = New-TestInstaller $repo 'TestAppSetup-1.2.3-trial.exe' 'the tested installer'   # the tested file's very bytes, under a trial's name
+            [void](& $new)
+            $r = Invoke-Gate $repo @($named)
+            $r.Code | Should Be 1
+            $r.Out | Should Match 'TestAppSetup-1\.2\.3-trial\.exe is a trial build, by its name: it is never released'
+
+            $marked = New-TrialProgram $repo 'RenamedSetup.exe'
+            $d = Reset-Reports $repo
+            Save-AuditRecord $repo $commit
+            [void](New-LifecycleTestEvidence -ReportsDir $d -Root $repo -Commit $commit -InstallerPath $marked)
+            $r = Invoke-Gate $repo @($marked)
+            $r.Code | Should Be 1
+            $r.Out | Should Match 'RenamedSetup\.exe is a trial build, by the copyright line in its properties: it is never released'
+        }
         It 'refuses the tool''s record of a failed run' {
             [void](& $new @{ '06-remove-window' = 'leftover' })
             $r = Invoke-Gate $repo @($setup)
@@ -1252,6 +1278,16 @@ try {
             $r.Code | Should Be 2
             $r.Out | Should Match 'could not be run\. The installer .*nothing\.exe does not exist'
             Test-Path -LiteralPath (Join-Path $base 'runner-reports') | Should Be $false
+        }
+        It 'writes no record and exits 2 for a trial build, by its name or by the mark in it' {
+            foreach ($f in @((New-TestInstaller $repo 'TestAppSetup-trial.exe' 'a trial'), (New-TrialProgram $repo 'MarkedSetup.exe'))) {
+                $r = & $run @('-Installer', $f, '-ReportsDir', (Join-Path $base 'runner-reports'))
+                $r.Code | Should Be 2
+                $r.Out | Should Match 'could not be run\. .* is a trial build, by .*: only the setup program that will be published is tested here'
+                Test-Path -LiteralPath (Join-Path $base 'runner-reports') | Should Be $false
+            }
+            Get-LifecycleTrialProblem $setup | Should Be ''
+            Get-LifecycleTrialProblem (New-TestInstaller $repo 'Industrial.exe' 'x') | Should Be ''
         }
         It 'writes no record and exits 2 for a VM that is not a test VM' {
             $r = & $run @('-Installer', $setup, '-ReportsDir', (Join-Path $base 'runner-reports'))
