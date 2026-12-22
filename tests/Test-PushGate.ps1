@@ -826,6 +826,106 @@ namespace T {
     Assert (-not (Test-Path -LiteralPath $holder)) 'releasing removes the holder file'
 
     Write-Host ''
+    Write-Host 'The administrator-only test run takes only the SDK in Program Files (tests\Run-ElevatedTests.ps1)'
+    $elevSrc = @((Join-Path $root 'tests\Run-ElevatedTests.ps1'), (Join-Path $root 'lib\sgc-shared\tests\Run-ElevatedTests.ps1')) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+    $elevText = [IO.File]::ReadAllText($elevSrc)
+    $elevAst = [Management.Automation.Language.Parser]::ParseFile($elevSrc, [ref]$null, [ref]$null)
+    $elevFns = @{}
+    foreach ($f in $elevAst.FindAll({ param($a) $a -is [Management.Automation.Language.FunctionDefinitionAst] }, $false)) { $elevFns[$f.Name] = $f }
+    $elevNames = 'Get-ElevatedDotnet', 'Test-Sdk', 'Get-SdkPathsProblem', 'Get-PinnedSdk', 'Get-ElevatedTests', 'Get-ElevatedRefusal', 'Set-ElevatedEnvironment'
+    Assert (@($elevNames | Where-Object { -not $elevFns.ContainsKey($_) }).Count -eq 0) "the runner has its checks as functions ($($elevNames -join ', '))"
+    foreach ($n in $elevNames) { if ($elevFns.ContainsKey($n)) { . ([scriptblock]::Create($elevFns[$n].Extent.Text)) } }
+    $elevParams = @($elevAst.ParamBlock.Parameters | ForEach-Object { $_.Name.VariablePath.UserPath })
+    Assert ($elevParams.Count -eq 1 -and $elevParams[0] -eq 'Elevated') "no SDK path is taken from the command line, so none is handed to the elevated copy: $($elevParams -join ', ')"
+    Assert ($elevText -notmatch 'probes\\dotnet-sdk|Get-Command dotnet|env:DOTNET_ROOT|DotnetPath') 'no copy in probes, the profile, DOTNET_ROOT or the PATH is looked for'
+    Assert ($elevText -match 'Approving the administrator prompt trusts this checkout') 'the header says that approving the prompt trusts the checkout'
+    $notElev = $elevText.IndexOf('if (-not $Elevated) {')
+    $askFirst = $elevText.IndexOf('$refusal = Get-ElevatedRefusal (Get-ElevatedDotnet) $repo', $notElev)
+    $stopFirst = $elevText.IndexOf('if ($refusal) { Write-Output "Not run: $refusal"; exit 1 }', $notElev)
+    $prompt = $elevText.IndexOf('Start-Process', $notElev)
+    Assert ($notElev -ge 0 -and $askFirst -gt $notElev -and $stopFirst -gt $askFirst -and $prompt -gt $stopFirst) 'a run that cannot work stops before the administrator prompt'
+    $elevSide = $elevText.IndexOf('$dotnet = Get-ElevatedDotnet', $prompt)
+    $elevAgain = $elevText.IndexOf('$refusal = Get-ElevatedRefusal $dotnet $repo', $elevSide)
+    $elevEnv = $elevText.IndexOf('Set-ElevatedEnvironment $start $dotnet', $elevAgain)
+    $elevStart = $elevText.IndexOf('[Diagnostics.Process]::Start($start)', $elevEnv)
+    Assert ($elevSide -gt $prompt -and $elevAgain -gt $elevSide -and $elevEnv -gt $elevAgain -and $elevStart -gt $elevEnv) 'the elevated copy checks again for itself and sets the fixed environment before dotnet starts'
+
+    # Program Files as Windows has it, whatever this account's variables say
+    $pfReg = (Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion' -Name ProgramFilesDir).ProgramFilesDir
+    $fakeDn = Join-Path $tmp 'fake-dotnet'
+    New-Item -ItemType Directory -Force -Path (Join-Path $fakeDn 'sdk\11.0.101') | Out-Null
+    [IO.File]::WriteAllText((Join-Path $fakeDn 'dotnet.exe'), 'not a program')
+    New-Item -ItemType Directory -Force -Path (Join-Path $tmp 'elev-repo\probes\dotnet-sdk\sdk\11.0.101') | Out-Null
+    [IO.File]::WriteAllText((Join-Path $tmp 'elev-repo\probes\dotnet-sdk\dotnet.exe'), 'not a program')
+    $planted = @{ ProgramFiles = $fakeDn; ProgramW6432 = $fakeDn; DOTNET_ROOT = $fakeDn; DOTNET_ROOT_X64 = $fakeDn; DOTNET_HOST_PATH = (Join-Path $fakeDn 'dotnet.exe')
+        DOTNET_MSBUILD_SDK_RESOLVER_SDKS_DIR = (Join-Path $fakeDn 'sdk\11.0.101\Sdks'); DOTNET_MSBUILD_SDK_RESOLVER_CLI_DIR = $fakeDn; MSBuildSDKsPath = $fakeDn; MSBuildExtensionsPath = $fakeDn
+        DOTNET_STARTUP_HOOKS = (Join-Path $fakeDn 'hook.dll'); DOTNET_ADDITIONAL_DEPS = $fakeDn; DOTNET_SHARED_STORE = $fakeDn; CORECLR_ENABLE_PROFILING = '1'; CORECLR_PROFILER_PATH = (Join-Path $fakeDn 'p.dll')
+        CustomBeforeMicrosoftCommonTargets = (Join-Path $fakeDn 'x.targets'); NUGET_PACKAGES = $fakeDn; PATH = "$fakeDn;$env:PATH"; TEMP = $fakeDn; USERPROFILE = $fakeDn }
+    $envWas = @{}
+    foreach ($k in $planted.Keys) { $envWas[$k] = [Environment]::GetEnvironmentVariable($k); [Environment]::SetEnvironmentVariable($k, $planted[$k]) }
+    try {
+        $dn = Get-ElevatedDotnet
+        $si = New-Object Diagnostics.ProcessStartInfo
+        Set-ElevatedEnvironment $si $dn
+    }
+    finally { foreach ($k in $envWas.Keys) { [Environment]::SetEnvironmentVariable($k, $envWas[$k]) } }
+    Assert ($dn -eq (Join-Path $pfReg 'dotnet\dotnet.exe')) "the dotnet is Program Files' by its known folder, not ProgramFiles, DOTNET_ROOT, the PATH or probes: $dn"
+    $siKeys = @($si.EnvironmentVariables.Keys | ForEach-Object { [string]$_ })
+    $leaked = @($planted.Keys | Where-Object { $_ -notin 'ProgramFiles', 'ProgramW6432', 'PATH', 'TEMP', 'USERPROFILE' -and $si.EnvironmentVariables.ContainsKey($_) })
+    Assert ($leaked.Count -eq 0) "no variable that redirects the host, the SDK, MSBuild or loads code reaches dotnet: $($leaked -join ', ')"
+    $allowed = 'computername', 'username', 'userdomain', 'userdnsdomain', 'os', 'pathext', 'number_of_processors', 'processor_architecture', 'processor_identifier', 'processor_level', 'processor_revision', 'sessionname',
+        'dotnet_cli_telemetry_optout', 'systemroot', 'windir', 'systemdrive', 'comspec', 'programfiles', 'programfiles(x86)', 'programw6432', 'commonprogramfiles', 'commonprogramfiles(x86)', 'commonprogramw6432',
+        'programdata', 'allusersprofile', 'userprofile', 'appdata', 'localappdata', 'temp', 'tmp', 'path', 'dotnet_cli_ui_language', 'dotnet_nologo'
+    $extra = @($siKeys | Where-Object { $allowed -notcontains $_.ToLowerInvariant() })
+    Assert ($extra.Count -eq 0) "dotnet gets only the fixed list of variables: $($extra -join ', ')"
+    $siPath = @(([string]$si.EnvironmentVariables['PATH']).Split(';'))
+    Assert ($si.EnvironmentVariables['ProgramFiles'] -eq $pfReg -and $si.EnvironmentVariables['ProgramW6432'] -eq $pfReg -and $siPath.Count -eq 5 -and $siPath[4] -eq (Join-Path $pfReg 'dotnet') -and @($siPath | Where-Object { $_.StartsWith($tmp) }).Count -eq 0) "Program Files and the PATH are Windows' own and the SDK's folder: $($si.EnvironmentVariables['PATH'])"
+    Assert (-not ([string]$si.EnvironmentVariables['TEMP']).StartsWith($tmp) -and -not ([string]$si.EnvironmentVariables['USERPROFILE']).StartsWith($tmp) -and $si.EnvironmentVariables['SystemRoot'] -and $si.EnvironmentVariables['COMPUTERNAME'] -and $si.EnvironmentVariables['DOTNET_CLI_UI_LANGUAGE'] -eq 'en-US') 'the folders the tests need come from Windows, and the output stays in English'
+
+    # global.json: the first one found from the repository up decides; sdk.paths may hold only "$host$"
+    $gjTop = Join-Path $tmp 'gj'
+    $gjRepo = Join-Path $gjTop 'repo'
+    New-Item -ItemType Directory -Force -Path $gjRepo | Out-Null
+    $gjSay = { param($top, $repoJson) Remove-Item -LiteralPath (Join-Path $gjTop 'global.json'), (Join-Path $gjRepo 'global.json') -Force -ErrorAction SilentlyContinue
+        if ($null -ne $top) { [IO.File]::WriteAllText((Join-Path $gjTop 'global.json'), $top) }
+        if ($null -ne $repoJson) { [IO.File]::WriteAllText((Join-Path $gjRepo 'global.json'), $repoJson) }
+        return (Get-SdkPathsProblem $gjRepo) }
+    Assert ((& $gjSay $null $null) -eq '') 'no global.json: nothing to refuse'
+    Assert ((& $gjSay $null '{"sdk":{"version":"11.0.101","rollForward":"disable"}}') -eq '') 'a global.json that only pins the version passes'
+    Assert ((& $gjSay $null '{"sdk":{"paths":["$host$"]}}') -eq '') 'sdk.paths with only "$host$" passes'
+    Assert ((& $gjSay $null '{"sdk":{"paths":[]}}') -eq '') 'an empty sdk.paths passes'
+    Assert ((& $gjSay $null '{"sdk":{"paths":[".dotnet","$host$"]}}') -match '\.dotnet') 'sdk.paths naming a folder of the checkout is refused'
+    Assert ((& $gjSay $null '{"sdk":{"paths":["$HOST$"]}}') -ne '') 'a "$host$" in another case is not the host''s token and is refused'
+    Assert ((& $gjSay $null '{"sdk":{"paths":"probes"}}') -ne '') 'sdk.paths given as one string is refused too'
+    Assert ((& $gjSay '{"sdk":{"paths":["C:/elsewhere"]}}' $null) -match 'elsewhere') 'a global.json above the repository is found and refused'
+    Assert ((& $gjSay '{"sdk":{"paths":["C:/elsewhere"]}}' '{"sdk":{"version":"11.0.101"}}') -eq '') 'only the first global.json found counts, as for the host'
+    Assert ((& $gjSay $null '{ "sdk": ') -match 'cannot be read') 'a global.json that cannot be read is refused'
+    [void](& $gjSay $null $null)
+
+    # before the prompt and again once elevated: no SDK in Program Files, or a redirecting global.json, stops the run
+    foreach ($twice in '{"sdk":{"paths":["C:/elsewhere"]},"sdk":{}}', '{"sdk":{"paths":["C:/elsewhere"],"paths":["$host$"]}}', '{"sdk":{"\u0070aths":["C:/elsewhere"],"paths":["$host$"]}}') {
+        Assert ((& $gjSay $null $twice) -match 'more than once') "a global.json that says it twice, of which the host takes the first, is refused: $twice"
+    }
+    Assert ((& $gjSay $null '{"sdk":{"paths":["C:\\users\\elsewhere"]}}') -match 'sends dotnet to an SDK outside') 'a folder name with a backslash before a u is read as it is'
+    Assert ((Get-ElevatedRefusal (Join-Path $tmp 'none\dotnet.exe') $gjRepo) -match 'No \.NET SDK is installed in Program Files') 'no dotnet there: refused'
+    New-Item -ItemType Directory -Force -Path (Join-Path $tmp 'runtime-only') | Out-Null
+    [IO.File]::WriteAllText((Join-Path $tmp 'runtime-only\dotnet.exe'), 'not a program')
+    Assert ((Get-ElevatedRefusal (Join-Path $tmp 'runtime-only\dotnet.exe') $gjRepo) -match 'No \.NET SDK') 'a dotnet with only the runtime: refused'
+    Assert ((Get-ElevatedRefusal (Join-Path $fakeDn 'dotnet.exe') $gjRepo) -match 'has none of the tests') 'a repository with none of the tests: refused'
+    $gjDll = Join-Path $gjRepo 'tests\Sgc.Core.Tests\bin\Release\net11.0-windows\Sgc.Core.Tests.dll'
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $gjDll) | Out-Null
+    Assert ((Get-ElevatedRefusal (Join-Path $fakeDn 'dotnet.exe') $gjRepo) -match 'Sgc\.Core\.Tests\.dll is not there: build') 'tests that are not built: refused'
+    [IO.File]::WriteAllText($gjDll, 'not a program')
+    Assert ((Get-ElevatedRefusal (Join-Path $fakeDn 'dotnet.exe') $gjRepo) -eq '') 'a dotnet with an SDK, no redirecting global.json and built tests: run'
+    [IO.File]::WriteAllText((Join-Path $gjRepo 'global.json'), '{"sdk":{"version":"11.0.101","rollForward":"disable"}}')
+    Assert ((Get-ElevatedRefusal (Join-Path $fakeDn 'dotnet.exe') $gjRepo) -eq '') 'the pinned SDK is there: run'
+    [IO.File]::WriteAllText((Join-Path $gjRepo 'global.json'), '{"sdk":{"version":"11.0.102","rollForward":"disable"}}')
+    Assert ((Get-ElevatedRefusal (Join-Path $fakeDn 'dotnet.exe') $gjRepo) -match 'not the one global\.json names \(11\.0\.102\)') 'another version than the pinned one: refused before the prompt'
+    Assert ($elevText -match "Arguments = 'vstest " -and $elevText -notmatch '"test"') 'the built tests are run as they are, so no project file is read with administrator rights'
+    [IO.File]::WriteAllText((Join-Path $gjRepo 'global.json'), '{"sdk":{"paths":["probes/dotnet-sdk"]}}')
+    Assert ((Get-ElevatedRefusal (Join-Path $fakeDn 'dotnet.exe') $gjRepo) -match 'probes/dotnet-sdk') 'with an SDK but a redirecting global.json: refused'
+
+    Write-Host ''
     Write-Host 'Clearing finished work after a push (tools\Remove-FinishedWork.ps1)'
     $cleaner = @((Join-Path $root 'tools\Remove-FinishedWork.ps1'), (Join-Path $root 'lib\sgc-shared\tools\Remove-FinishedWork.ps1')) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
     $fwRemote = Join-Path $tmp 'fw-remote.git'
