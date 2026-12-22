@@ -70,7 +70,7 @@ A phase runs only when the settings name what it needs. Before a repair in A or 
 
 ### When a step passes
 
-- **Every step:** exit code 0 or 3010, every named button pressed, and the machine's state read in full, a profile that could not be read included. A step without evidence fails.
+- **Every step:** exit code 0 or 3010, every named button pressed, and the machine's state read in full. A step without evidence fails, and so does one with a profile that could not be read.
 - **Installed, repaired or updated:** one entry in Windows' list, with the right name and version, and the program there. After an update, nothing of the previous release is left.
 - **Removed:** nothing in `owns` is left, nor the helper's log after phase F. One exception (#211): a quiet removal may leave `app.windowsFile` and its folders in the profile where it was just saved. The person's own removal deletes it.
 - **Window closed before a removal:** it took the close message, and `app.windowsFile` was written after the app was opened.

@@ -1402,6 +1402,10 @@ function Get-ChildItem { param($LiteralPath, $ErrorAction) foreach ($k in $keys.
                 "$bad $($r.errors.Count) $($r.errors[0])" | Should Be "$bad 1 the profile list's S-1-5-21-9 names no folder ('$bad'), so that profile was not checked"
                 $r.folders | Should Be $every
             }
+            # a drive that is not there says nothing about what is on it; a folder that is gone is just gone
+            $gone = @([char[]](90..68) | Where-Object { -not [IO.Directory]::Exists("${_}:\") })[0]
+            $r = & $lookAt $values @{ 'S-1-5-21-8' = "${gone}:\Users\Me"; 'S-1-5-21-7' = "$pc\Elsewhere\Gone" } ''
+            ($r.errors -join ';') | Should Be "the profile ${gone}:\Users\Me was not checked: ${gone}:\ is not there"
             $r = & $lookAt $values $keys 'S-1-5-21-2'
             ($r.errors -join ';') | Should Be "the profile list's S-1-5-21-2 could not be read, so that profile was not checked: Access is denied"
             $r = & $lookAt $values $keys 'list'

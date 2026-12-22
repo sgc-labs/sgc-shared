@@ -120,12 +120,16 @@ function Get-WindowsRoots {
     @(@(Get-Owns 'userPaths') | Where-Object { $_ -is [string] -and $_.TrimEnd('\') } | ForEach-Object { $_.TrimEnd('\') } |
             Where-Object { $w.Equals($_, [StringComparison]::OrdinalIgnoreCase) -or $w.StartsWith($_ + '\', [StringComparison]::OrdinalIgnoreCase) })
 }
-# What is at a path: 'file', 'folder', or '' when nothing is. A look that is refused throws; Test-Path would say "not there".
+# What is at a path: 'file', 'folder', or '' when nothing is. A look that is refused, or at a drive that is not there, throws; Test-Path would say "not there".
 function Get-PathKind([string]$Path) {
     try { $a = [IO.File]::GetAttributes($Path) }
     catch {
         $e = $_.Exception.GetBaseException()
-        if ($e -is [IO.FileNotFoundException] -or $e -is [IO.DirectoryNotFoundException]) { return '' }
+        if ($e -is [IO.FileNotFoundException] -or $e -is [IO.DirectoryNotFoundException]) {
+            $root = [IO.Path]::GetPathRoot($Path)
+            if (-not [IO.Directory]::Exists($root)) { throw "$root is not there" }
+            return ''
+        }
         throw $e
     }
     if ($a -band [IO.FileAttributes]::Directory) { return 'folder' }
