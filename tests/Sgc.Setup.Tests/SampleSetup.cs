@@ -162,11 +162,15 @@ internal static class SampleSetup
         (SetupStep.Failed, SetupJob.Repair, false),
     ];
 
-    /// <summary>A stopped or failed removal with the app's program there to open (the plain screens of <see cref="Screens"/> are those without it).</summary>
+    /// <summary>
+    /// A removal stopped or failed once Windows began changing the PC, with the app's program there to open, and a stopped one without it. The plain ones of
+    /// <see cref="Screens"/> are those before that, without the program.
+    /// </summary>
     public static IReadOnlyList<(SetupStep Step, SetupJob Job, bool ProgramThere)> RemovalScreens { get; } =
     [
         (SetupStep.Cancelled, SetupJob.Remove, true),
         (SetupStep.Failed, SetupJob.Remove, true),
+        (SetupStep.Cancelled, SetupJob.Remove, false),
     ];
 
     /// <summary>A begun screen's name in the pictures: <c>setup-{step}-{job}-begun</c>, and <c>-open</c> after it when it offers to open the app.</summary>

@@ -419,16 +419,29 @@ public sealed class SetupScreensTests
     };
 
     /// <summary>
-    /// A stopped removal (Cancel, or no at Windows' permission prompt) never says "nothing was changed":
-    /// the app may have removed parts of itself before setup started. Other jobs keep their own cancel page.
+    /// A removal stopped once its package began never says "nothing was changed": its own steps may have run. Stopped before that (no at Windows' permission
+    /// prompt, or an early Cancel), nothing ran, so it says so as every other job does, and still offers to open the app, which may have closed itself to be removed.
     /// </summary>
     [Fact]
-    public void ACancelledRemovalHasItsOwnPageNeverTheOneThatSaysNothingChanged()
+    public void ACancelledRemovalSaysNothingChangedOnlyWhenItsPackageNeverBegan()
     {
-        SetupScreen removal = SetupScreens.For(SetupStep.Cancelled, SetupJob.Remove, SetupRefusal.None, Words);
-        Assert.Equal("remove cancelled", removal.Page.Headline);
-        Assert.Equal(SetupButton.Close, removal.Primary);
-        Assert.Equal(SetupButton.None, removal.Secondary);
+        foreach (SetupWords words in new[] { Words, WithNoOpenAfterARemoval })
+        {
+            foreach (bool there in NoYes)
+            {
+                SetupScreen begun = SetupScreens.For(SetupStep.Cancelled, SetupJob.Remove, SetupRefusal.None, words, begun: true, programThere: there);
+                Assert.Equal("remove cancelled", begun.Page.Headline);
+                SetupScreen never = SetupScreens.For(SetupStep.Cancelled, SetupJob.Remove, SetupRefusal.None, words, begun: false, programThere: there);
+                Assert.Equal(words.Cancelled with { Primary = never.Page.Primary }, never.Page);   // its words and no others, with the program there or not
+                Assert.Equal(SummaryLevel.Paused, never.Level);
+                bool open = there && words.RemoveCancelled.Primary.Length > 0;
+                foreach (SetupScreen s in new[] { begun, never })
+                {
+                    Assert.Equal(open ? (SetupButton.Open, SetupButton.Close, SetupButton.None) : (SetupButton.Close, SetupButton.None, SetupButton.None), (s.Primary, s.Secondary, s.Danger));
+                    if (open) { Assert.Equal(words.RemoveCancelled.Primary, s.Page.Primary); }
+                }
+            }
+        }
         foreach (SetupJob job in new[] { SetupJob.Install, SetupJob.Update, SetupJob.Repair })
         {
             Assert.Equal("cancelled", SetupScreens.For(SetupStep.Cancelled, job, SetupRefusal.None, Words).Page.Headline);
@@ -456,7 +469,7 @@ public sealed class SetupScreensTests
         Assert.Equal($"failed {job}", SetupScreens.For(SetupStep.Failed, job, SetupRefusal.None, Words, 1603).Page.Headline);
         string begun = job is SetupJob.Update or SetupJob.Repair ? $"failed mid {job}" : $"failed {job}";
         Assert.Equal(begun, SetupScreens.For(SetupStep.Failed, job, SetupRefusal.None, Words, 1260, begun: true).Page.Headline);
-        Assert.Equal(job == SetupJob.Remove ? "remove cancelled" : "cancelled", SetupScreens.For(SetupStep.Cancelled, job, SetupRefusal.None, Words, 1260).Page.Headline);
+        Assert.Equal("cancelled", SetupScreens.For(SetupStep.Cancelled, job, SetupRefusal.None, Words, 1260).Page.Headline);
     }
 
     /// <summary>
@@ -487,7 +500,7 @@ public sealed class SetupScreensTests
 
     /// <summary>
     /// Windows Installer refusing an install, an update or a repair by policy (1625) shows the refusal page, with its code and only Close, not the failed page's
-    /// restart advice, whether or not the package had begun; a removal keeps its failed page, as the app's own removal steps ran before the setup.
+    /// restart advice, whether or not the package had begun; a removal keeps its failed page, as the app's own removal steps may have run before the setup.
     /// </summary>
     [Theory]
     [InlineData(SetupJob.Install)]
@@ -695,7 +708,7 @@ public sealed class SetupScreensTests
             {
                 SetupScreen s = SetupScreens.For(step, SetupJob.Remove, SetupRefusal.None, Words, 1603, begun, programThere: true);
                 Assert.Equal((SetupButton.Open, SetupButton.Close), (s.Primary, s.Secondary));
-                Assert.Equal(step == SetupStep.Cancelled ? "remove cancelled" : "failed Remove", s.Page.Headline);
+                Assert.Equal(step == SetupStep.Failed ? "failed Remove" : begun ? "remove cancelled" : "cancelled", s.Page.Headline);
                 SetupScreen gone = SetupScreens.For(step, SetupJob.Remove, SetupRefusal.None, Words, 1603, begun, programThere: false);
                 Assert.Equal((SetupButton.Close, SetupButton.None), (gone.Primary, gone.Secondary));
             }
@@ -706,7 +719,7 @@ public sealed class SetupScreensTests
         Assert.Equal((SetupButton.Close, SetupButton.None), (silent.Primary, silent.Secondary));
     }
 
-    /// <summary>With no program there, a removal's page has only Close, so its line is the one that does not ask for the app to be opened.</summary>
+    /// <summary>With no program there, a removal's page has only Close, so its line is the one that does not ask for the app to be opened; one that changed nothing has no such line.</summary>
     [Fact]
     public void AStoppedOrFailedRemovalWithNoProgramThereDoesNotAskForTheAppToBeOpened()
     {
@@ -715,8 +728,9 @@ public sealed class SetupScreensTests
             foreach (SetupStep step in new[] { SetupStep.Cancelled, SetupStep.Failed })
             {
                 SetupScreen gone = SetupScreens.For(step, SetupJob.Remove, SetupRefusal.None, Words, 1603, begun, programThere: false);
-                Assert.Equal("stopped without the app", gone.Page.Line);
-                Assert.Equal(step == SetupStep.Cancelled ? "remove cancelled" : "failed Remove", gone.Page.Headline);
+                bool untouched = step == SetupStep.Cancelled && !begun;
+                Assert.Equal(untouched ? Words.Cancelled.Line : "stopped without the app", gone.Page.Line);
+                Assert.Equal(step == SetupStep.Failed ? "failed Remove" : begun ? "remove cancelled" : "cancelled", gone.Page.Headline);
                 Assert.Equal(step == SetupStep.Cancelled ? SetupScreens.StoppedStatus : SetupScreens.NotFinishedStatus, gone.Status);
                 SetupScreen there = SetupScreens.For(step, SetupJob.Remove, SetupRefusal.None, Words, 1603, begun, programThere: true);
                 Assert.NotEqual("stopped without the app", there.Page.Line);

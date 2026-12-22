@@ -229,6 +229,8 @@ public sealed class Net48RunTests
     [InlineData("Repair Full installed --press --job-ends cancelled", "quit 1602 plan Repair apply handle notices 0 last Cancelled TryAgain \"The repair was stopped\"")]
     [InlineData("Repair Full installed --press --refuse-elevation --program-there", "quit 1602 plan Repair apply handle notices 0 page last Cancelled TryAgain \"Nothing was changed\"")]
     [InlineData("Install Full new --press --job-ends cancelled --program-there", "quit 1602 plan Install apply handle notices 0 last Cancelled TryAgain \"Nothing was changed\"")]
+    [InlineData("Uninstall Full installed --press --refuse-elevation --program-there", "quit 1602 plan Uninstall apply handle notices 0 page last Cancelled Open \"Nothing was changed\"")]
+    [InlineData("Uninstall Full installed --press --job-ends cancelled --program-there", "quit 1602 plan Uninstall apply handle notices 0 last Cancelled Open \"Sample App was not removed\"")]
     [InlineData("Uninstall Full installed --press --job-ends failed --program-there", "quit 1603 plan Uninstall apply handle notices 0 last Failed Open \"Sample App was not removed\"")]
     [InlineData("Uninstall Full installed --press --job-ends failed", "quit 1603 plan Uninstall apply handle notices 0 last Failed Close \"Sample App was not removed\"")]
     [InlineData("Install Full new --press --job-ends failed --try-again", "quit 0 plan Install apply handle notices 0 last Done Open \"Sample App is installed\" first Failed TryAgain Close")]

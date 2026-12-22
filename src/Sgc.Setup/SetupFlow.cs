@@ -234,7 +234,7 @@ public static class SetupFlow
         return cancelPressed ? Result.Cancel : Result.Ignore;
     }
 
-    /// <summary>Whether the person stopped the run (Cancel, or no at Windows' administrator prompt), so nothing was changed.</summary>
+    /// <summary>Whether the person stopped the run (Cancel, or no at Windows' administrator prompt). Whether anything was changed by then is for the run to say: a package may have begun.</summary>
     /// <param name="status">The HRESULT Burn gave the end of the run.</param>
     public static bool WasCancelled(int status, bool cancelPressed) =>
         status < 0 && (cancelPressed || ExitCodeFor(status, false) is Cancelled or PromptRefused);
