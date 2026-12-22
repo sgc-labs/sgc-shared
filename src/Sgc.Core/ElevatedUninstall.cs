@@ -162,17 +162,17 @@ public static partial class ElevatedEntry
         }
 
         ISupportLog log = NoSupportLog.Instance;
-        bool taken = false;
+        IDisposable? held = null;
+        bool leftBehind = false;
         try
         {
             log = job.KeepsSupportLog() ? env.OpenExistingSupportLog(folder) : NoSupportLog.Instance;   // only a log that is already there: nothing is made for a removal
-            using IDisposable? held = env.TakeLock(folder);
+            held = env.TakeLock(folder);
             if (held is null)
             {
                 log.Refused(SupportRefusal.Busy);   // another helper is at work: it is not interrupted, and nothing is changed
                 return ElevatedHost.Worked;
             }
-            taken = true;
             Task wholeRun = Task.Delay(job.Whole, CancellationToken.None);   // counted from here, so ending the app is inside the whole run's time too
             job.EndApp(Path.Combine(folder, appExeName));   // first, before anything is removed: the lock is ours, so this is the one run that may; never throws
             job.RemoveStartEntries(Path.Combine(folder, appExeName));   // once the app is ended, so it cannot write the value again; never throws
@@ -190,9 +190,12 @@ public static partial class ElevatedEntry
             }
             ElevatedRequest request = new(operation.Name, new Dictionary<string, JsonElement>(), Guid.NewGuid().ToString("D"));
             Task<ElevatedResult> run = Task.Run(() => ElevatedRunner.RunAsync(operation, request, _ => Task.CompletedTask, cancel, log), CancellationToken.None);
-            if (await Task.WhenAny(run, wholeRun).ConfigureAwait(false) != run)
+            if (await Task.WhenAny(run, wholeRun).ConfigureAwait(false) != run && !run.IsCompleted)
             {
-                return ElevatedHost.Worked;   // out of time: the helper ends and the removal of the app goes on; what is left is what the person's own button removes
+                // Out of time: the helper ends and the removal of the app goes on; what is left is what the person's own button removes. The lock and the
+                // log are not let go here: the run still has them until the process ends, a moment from now, and no other helper may start beside it.
+                leftBehind = true;
+                return ElevatedHost.Worked;
             }
             ElevatedResult result = await run.ConfigureAwait(false);
             log.RunEnded(SupportVocabulary.OutcomeOf(result), SupportVocabulary.WhyOf(result), ElevatedHost.Worked, took.Elapsed);
@@ -205,15 +208,19 @@ public static partial class ElevatedEntry
         }
         finally
         {
-            (log as IDisposable)?.Dispose();
-            if (taken)
+            if (!leftBehind)
             {
-                // The lock is released and the log closed, so delete the lock's files to leave nothing behind.
-                // The installer lists its files before this helper runs, so it cannot know about this lock.
-                try { env.RemoveLockFiles(folder); }
-                catch (Exception)
+                held?.Dispose();
+                (log as IDisposable)?.Dispose();
+                if (held is not null)
                 {
-                    // the removal of the app goes on whatever is left
+                    // The lock is released and the log closed, so delete the lock's files to leave nothing behind.
+                    // The installer lists its files before this helper runs, so it cannot know about this lock.
+                    try { env.RemoveLockFiles(folder); }
+                    catch (Exception)
+                    {
+                        // the removal of the app goes on whatever is left
+                    }
                 }
             }
         }

@@ -450,14 +450,22 @@ public sealed class ElevatedUninstallTests
     }
 
     [Fact]
-    public async Task TheLockFilesAreDeletedAfterARunCutShortByTheWholeRunsTimeAndADeletionThatThrowsNeverFailsTheRemoval()
+    public async Task ARunStillGoingWhenItsTimeIsUpKeepsTheLockAndTheLogUntilTheHelperEnds()
     {
         TaskCompletionSource never = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        Env late = new();
+        RecordingLog log = new();
+        Env late = new() { Log = log };
         Assert.Equal(ElevatedHost.Worked, await RunAsync(Uninstall, late, Job(() => new Op([], _ => never.Task), whole: TimeSpan.FromMilliseconds(300))));
-        Assert.Single(late.LockFilesRemoved);
+        Assert.Equal(1, late.LocksTaken);
+        Assert.Equal(0, late.LocksReleased);   // its next step could still run: no other helper may start beside it
+        Assert.False(log.Closed);
+        Assert.Empty(late.LockFilesRemoved);
         never.SetResult();
+    }
 
+    [Fact]
+    public async Task ADeletionOfTheLockFilesThatThrowsNeverFailsTheRemoval()
+    {
         Env throwing = new() { RemovalThrows = true };
         Assert.Equal(ElevatedHost.Worked, await RunAsync(Uninstall, throwing, Job()));
         Assert.Single(throwing.LockFilesRemoved);
