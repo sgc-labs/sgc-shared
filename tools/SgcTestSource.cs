@@ -46,6 +46,8 @@ namespace Sgc.Checks
         public List<string> Conditions = new List<string>();
         /// <summary>Tests that say while they run that they are skipped (Assert.Skip, t.Skip, -Skip).</summary>
         public int SkipCalls;
+        /// <summary>PowerShell: how many It are skipped whatever happens (-Skip or -Pending with no condition).</summary>
+        public int SkippedIts;
     }
 
     public static class TestSource

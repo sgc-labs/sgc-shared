@@ -192,7 +192,7 @@ try {
         }
         It 'passes a merge with a side that took a test away and said so' {
             $r = New-Repo; Write-Text $r 'tests/P.Tests/T.cs' $three; $from = Save-Commit $r
-            [void](Invoke-G $r @('switch', '-q', '-c', 'side')); Write-Text $r 'tests/P.Tests/T.cs' (Get-Class @((Get-Fact 'A'), (Get-Fact 'B'))); [void](Save-Commit $r "a`n`nTests-Removed: #12 T.cs -1")
+            [void](Invoke-G $r @('switch', '-q', '-c', 'side')); Write-Text $r 'tests/P.Tests/T.cs' (Get-Class @((Get-Fact 'A'), (Get-Fact 'B'))); [void](Save-Commit $r "a`n`nTests-Removed: #12 T.cs -1 none: it was a double")
             [void](Invoke-G $r @('switch', '-q', 'main')); Write-Text $r 'a.txt' 'a'; [void](Save-Commit $r); [void](Invoke-G $r @('merge', '-q', '-m', 'merge', 'side'))
             (Invoke-Guard $r $from).Code | Should Be 0
         }
@@ -208,7 +208,7 @@ try {
         }
         $t = 'tests/P.Tests/T.cs'; $u = 'tests/P.Tests/U.cs'; $x = 'tests/X.ps1'
         It 'passes a merge where one side moved the file and the other took a test away or renamed one' {
-            $o = Test-Merge @{ $t = $three } @{ $t = ''; $u = $three } @{ $t = (Get-Class @((Get-Fact 'A'), (Get-Fact 'B'))) } @{ $t = ''; $u = (Get-Class @((Get-Fact 'A'), (Get-Fact 'B'))) } 'a' "b`n`nTests-Removed: #12 T.cs -1"
+            $o = Test-Merge @{ $t = $three } @{ $t = ''; $u = $three } @{ $t = (Get-Class @((Get-Fact 'A'), (Get-Fact 'B'))) } @{ $t = ''; $u = (Get-Class @((Get-Fact 'A'), (Get-Fact 'B'))) } 'a' "b`n`nTests-Removed: #12 T.cs -1 none: it was a double"
             $o.Out | Should Not Match 'Stopped'; $o.Code | Should Be 0
             (Test-Merge @{ $t = $three } @{ $t = ''; $u = $three } @{ $t = $three.Replace(' C(', ' C2(') } @{ $t = ''; $u = $three.Replace(' C(', ' C2(') }).Code | Should Be 0
         }
@@ -251,7 +251,7 @@ try {
             Write-Text $r $u (Get-Class @((Get-Fact 'TestP')) 'U'); [void](Save-Commit $r); Write-Text $r $g "package p`nfunc TestB(t *testing.T) {}`n"; [void](Save-Commit $r)
             (Invoke-Guard $r $a).Code | Should Be 1
             $r = New-Repo; Write-Text $r $t $three; $a = Save-Commit $r
-            Write-Text $r $t $three.Replace('public class T', "public class W { [Fact] public void X() { } }`npublic class T"); $b = Save-Commit $r; Write-Text $r $t $three; [void](Save-Commit $r "b`n`nTests-Removed: #12 T.cs -1")
+            Write-Text $r $t $three.Replace('public class T', "public class W { [Fact] public void X() { } }`npublic class T"); $b = Save-Commit $r; Write-Text $r $t $three; [void](Save-Commit $r "b`n`nTests-Removed: #12 T.cs -1 none: it was a double")
             foreach ($q in $a, $b) { (Invoke-Guard $r $q).Code | Should Be 0 }
         }
         It 'stops a merge that drops a test one side added, though another class has one of that name' {
@@ -270,26 +270,104 @@ try {
         $less = Get-Class @((Get-Fact 'A'))
         It 'passes with the issue, the file and the number, and shows it' {
             foreach ($l in 'Tests-Removed: sgc-labs/sgc-shared#12 T.cs -2', 'Tests-Removed: #12 tests/P.Tests/T.cs -2') {
-                $r = Test-Change $three $less "a change`n`n$l`n`nMore words"
-                $r.Code | Should Be 0; $r.Out | Should Match "Taken away and said so:`n  [0-9a-f]{7} \S*#12: 2 cases fewer in tests/P\.Tests/T\.cs \(B; C\)"
+                $r = Test-Change $three $less "a change`n`n$l none: they were doubles`n`nMore words"
+                $r.Code | Should Be 0; $r.Out | Should Match "Taken away and said so:`n  [0-9a-f]{7} \S*#12: 2 cases fewer in tests/P\.Tests/T\.cs \(B; C\)\. None: they were doubles(`n|$)"
             }
         }
         It 'stops with another number, another file, no issue, or a line it cannot read' {
             foreach ($l in 'Tests-Removed: #12 T.cs -3', 'Tests-Removed: #12 T.cs -1', 'Tests-Removed: #12 U.cs -2', 'Tests-Removed: T.cs -2', 'Tests-Removed: #0 T.cs -2', 'Tests-Removed: #12 T.cs 2', 'tests-removed: #12 T.cs -2', 'Tests-Skipped: #12 T.cs -2') {
                 (Test-Change $three $less "a change`n`n$l").Code | Should Be 1
+                (Test-Change $three $less "a change`n`n$l none: they were doubles").Code | Should Be 1
             }
+        }
+        It 'stops a line that does not say what tests it now, or why nothing has to, and shows both ways' {
+            $r = Test-Change $three $less "a change`n`nTests-Removed: #12 T.cs -2"
+            $r.Code | Should Be 1
+            $r.Out | Should Match "does not say what tests it now, or why nothing has to\. End it like one of these: Tests-Removed: #12 T\.cs -2 now: OtherTests\.cs, or Tests-Removed: #12 T\.cs -2 none: the button is gone"
+            $r.Out | Should Not Match 'Put them back'
+            foreach ($end in ' now:', ' none:', ' none: ', ' none: gone', ' none: - -', ' none: - gone -', ' none:they were doubles', ' Now: T.cs', ' now T.cs', ' because they were doubles', ' now: T.cs, ', ' now: , T.cs') {
+                (Test-Change $three $less "a change`n`nTests-Removed: #12 T.cs -2$end").Code | Should Be 1
+            }
+            # and one with no line is told all of it
+            (Test-Change $three $less).Out | Should Match 'Tests-Removed: owner/repository#123 T\.cs -2 now: OtherTests\.cs \(what tests it now\), or in its place none: and why nothing has to'
+        }
+        It 'takes a reason of any length, with the marks people write' {
+            $why = "the owner's button is gone; 6 of them are in U.cs now, -4 none: tested what it said (twice), " + ('and more words ' * 30).Trim()
+            $r = Test-Change $three $less "a change`n`nTests-Removed: #12 T.cs -2 none: $why"
+            $r.Code | Should Be 0; $r.Out.Contains("(B; C). None: $why") | Should Be $true
+        }
+        It 'takes a PowerShell file for a test unless each It in it is skipped whatever happens: <It>' -TestCases @(
+            @{ It = "It 'a' -Skip { }"; Code = 1 }; @{ It = "It 'a' { } -Skip"; Code = 1 }; @{ It = "It 'a' -TestCases @(@{ X = 1 }) -Pending { }"; Code = 1 }
+            @{ It = "It 'a { b' -Skip { }"; Code = 1 }; @{ It = "It 'a' -Skip:`$true { }"; Code = 1 }
+            @{ It = "It 'a' -Skip:(-not `$admin) { }"; Code = 0 }; @{ It = "It 'a' -Skip:`$false { }"; Code = 0 }; @{ It = "It 'says -Skip in its name' { }"; Code = 0 }
+        ) {
+            param($It, $Code)
+            $r = New-Repo; Write-Text $r 'tests/P.Tests/T.cs' $three; Write-Text $r 'tests/Run.Tests.ps1' "Describe 'a' { $It }"; $a = Save-Commit $r
+            Write-Text $r 'tests/P.Tests/T.cs' $less; [void](Save-Commit $r "a`n`nTests-Removed: #12 T.cs -2 now: Run.Tests.ps1")
+            (Invoke-Guard $r $a).Code | Should Be $Code
+        }
+        It 'keeps the words that start a reason out of the names of the tests that went' {
+            $r = New-Repo; Write-Text $r 'tests/P.Tests/T.cs' $three; Write-Text $r 'tests/Run.Tests.ps1' "Assert (1) '(B). None: x'`nAssert (2) 'b'"; $a = Save-Commit $r
+            Write-Text $r 'tests/Run.Tests.ps1' "Assert (2) 'b'"; [void](Save-Commit $r "a`n`nTests-Removed: #12 Run.Tests.ps1 -1 now: T.cs")
+            $o = Invoke-Guard $r $a; $o.Code | Should Be 0; $o.Out | Should Match 'fewer in tests/Run\.Tests\.ps1 .*Now: tests/P\.Tests/T\.cs'; $o.Out | Should Not Match '\)\. None: '
+        }
+        It 'takes a short reason with a dash, a slash or an ampersand between its words' {
+            foreach ($why in 'removed - duplicate', 'superseded & unused', 'removed / duplicate / gone') { (Test-Change $three $less "a change`n`nTests-Removed: #12 T.cs -2 none: $why").Code | Should Be 0 }
+        }
+        It 'answers at once to a very long line, and names the commit when the number is no count' {
+            $sw = [Diagnostics.Stopwatch]::StartNew()
+            foreach ($long in "gone$(' ' * 60000)now", ('a' * 60000)) { [void](Test-Change $three $less "a change`n`nTests-Removed: #12 T.cs -2 none: $long") }
+            $sw.Elapsed.TotalSeconds | Should BeLessThan 30
+            $r = Test-Change $three $less "a change`n`nTests-Removed: #12 T.cs -99999999999 none: they were doubles"; $r.Code | Should Be 1; $r.Out | Should Match '[0-9a-f]{7}: this line cannot be read'
+        }
+        It 'lets no mark in a reason become a line of its own' {
+            $r = Test-Change $three $less "a change`n`nTests-Removed: #12 T.cs -2 none: gone now$([char]0x25D9)::error::x$([char]0x266A)y$([char]0x2028)z"
+            $r.Code | Should Be 0; $r.Out | Should Match 'None: gone now\?::error::x\?y\?z'
+        }
+        It 'takes a file that holds a test in that same commit for what tests it now: <Why>' -TestCases @(
+            @{ Why = 'by its name'; Now = 'U.cs'; Code = 0; Says = 'Now: tests/Q\.Tests/U\.cs' }
+            @{ Why = 'by its path'; Now = 'tests/Q.Tests/U.cs'; Code = 0; Says = 'Now: tests/Q\.Tests/U\.cs' }
+            @{ Why = 'two of them'; Now = 'U.cs, T.cs'; Code = 0; Says = 'Now: tests/Q\.Tests/U\.cs, tests/P\.Tests/T\.cs' }
+            @{ Why = 'a PowerShell test'; Now = 'Run.Tests.ps1'; Code = 0; Says = 'Now: tests/Run\.Tests\.ps1' }
+            @{ Why = 'a PowerShell file whose tests are all skipped'; Now = 'Off.Tests.ps1'; Code = 1; Says = 'holds no test that runs' }
+            @{ Why = 'a PowerShell file with one that is not'; Now = 'Half.Tests.ps1'; Code = 0; Says = 'Now: tests/Half\.Tests\.ps1' }
+            @{ Why = 'one that is not there'; Now = 'Gone.cs'; Code = 1; Says = 'says Gone\.cs tests it now, and that commit has no such file\. .*correct the line or take it out' }
+            @{ Why = 'its name in other capitals'; Now = 'u.cs'; Code = 1; Says = 'has no such file' }
+            @{ Why = 'the second of two is not there'; Now = 'U.cs, Gone.cs'; Code = 1; Says = 'says Gone\.cs tests it now' }
+            @{ Why = 'one with no test in it'; Now = 'Empty.cs'; Code = 1; Says = 'says Empty\.cs tests it now, and it holds no test that runs' }
+            @{ Why = 'one whose only test is skipped'; Now = 'Skipped.cs'; Code = 1; Says = 'holds no test that runs' }
+            @{ Why = 'one with its test in a comment'; Now = 'Noted.cs'; Code = 1; Says = 'holds no test that runs' }
+            @{ Why = 'one that is in no test project'; Now = 'Loose.cs'; Code = 1; Says = 'holds no test that runs' }
+            @{ Why = 'one that is no test file'; Now = 'notes.md'; Code = 1; Says = 'holds no test that runs' }
+            @{ Why = 'a name two files have'; Now = 'Same.cs'; Code = 1; Says = 'has 2 files of that name: write the path' }
+            @{ Why = 'one of them by its path'; Now = 'tests/Q.Tests/Same.cs'; Code = 0; Says = 'Now: tests/Q\.Tests/Same\.cs' }
+            @{ Why = 'one a later commit adds'; Now = 'Later.cs'; Code = 1; Says = 'has no such file' }
+        ) {
+            param($Why, $Now, $Code, $Says)
+            $r = New-Repo; $z = Get-Class @((Get-Fact 'Z')) 'U'
+            Write-Text $r 'tests/P.Tests/T.cs' $three
+            foreach ($f in 'tests/Q.Tests/U.cs', 'tests/P.Tests/Same.cs', 'tests/Q.Tests/Same.cs', 'src/Loose.cs') { Write-Text $r $f $z }
+            Write-Text $r 'tests/Q.Tests/Empty.cs' 'public class Empty { }'; Write-Text $r 'notes.md' '[Fact] public void A() { }'
+            Write-Text $r 'tests/Q.Tests/Skipped.cs' (Get-Class @((Get-Fact 'S' 'Fact(Skip = "#12")')) 'S'); Write-Text $r 'tests/Q.Tests/Noted.cs' "public class N {`n/*`n$(Get-Fact 'N')`n*/`n}"
+            Write-Text $r 'tests/Run.Tests.ps1' "Describe 'a' { It 'b' { 1 | Should Be 1 } }"
+            Write-Text $r 'tests/Off.Tests.ps1' "Describe 'a' { It 'b' -Skip { 1 | Should Be 1 }; It 'c' -Pending { 2 | Should Be 2 } }"; Write-Text $r 'tests/Half.Tests.ps1' "Describe 'a' { It 'b' -Skip { 1 | Should Be 1 }; It 'c' { 2 | Should Be 2 } }"
+            $a = Save-Commit $r
+            Write-Text $r 'tests/P.Tests/T.cs' $less; [void](Save-Commit $r "a change`n`nTests-Removed: #12 T.cs -2 now: $Now")
+            Write-Text $r 'tests/Q.Tests/Later.cs' (Get-Class @((Get-Fact 'L')) 'L'); [void](Save-Commit $r)
+            $o = Invoke-Guard $r $a
+            $o.Out | Should Match $Says; $o.Code | Should Be $Code
         }
         It 'counts only in the commit that takes the tests away' {
             $r = New-Repo; Write-Text $r 'tests/P.Tests/T.cs' $three; $a = Save-Commit $r
-            Write-Text $r 'tests/P.Tests/T.cs' $less; [void](Save-Commit $r); [void](Save-Commit $r 'Tests-Removed: #12 T.cs -2')
+            Write-Text $r 'tests/P.Tests/T.cs' $less; [void](Save-Commit $r); [void](Save-Commit $r 'Tests-Removed: #12 T.cs -2 none: they were doubles')
             (Invoke-Guard $r $a).Code | Should Be 1
         }
-        It 'stops a line that says a loss there was not' { $r = Test-Change $three $three.Replace('true)', '1 > 0)') "a change`n`nTests-Removed: #12 T.cs -2"; $r.Code | Should Be 1; $r.Out | Should Match 'it did not' }
+        It 'stops a line that says a loss there was not' { $r = Test-Change $three $three.Replace('true)', '1 > 0)') "a change`n`nTests-Removed: #12 T.cs -2 none: they were doubles"; $r.Code | Should Be 1; $r.Out | Should Match 'it did not' }
         It 'takes an indented line for an example' { (Test-Change $three $three.Replace('true)', '1 > 0)') "a`n`n    Tests-Removed: #12 T.cs -2").Code | Should Be 0 }
         It 'needs the path when two changed files have one name' {
             foreach ($l in @('T.cs', 1), @('tests/P.Tests/T.cs', 0)) {
                 $r = New-Repo; Write-Text $r 'tests/P.Tests/T.cs' $three; Write-Text $r 'tests/Q.Tests/T.cs' $three; $a = Save-Commit $r
-                Write-Text $r 'tests/P.Tests/T.cs' $less; Write-Text $r 'tests/Q.Tests/T.cs' ($three + "`n"); [void](Save-Commit $r "a`n`nTests-Removed: #12 $($l[0]) -2")
+                Write-Text $r 'tests/P.Tests/T.cs' $less; Write-Text $r 'tests/Q.Tests/T.cs' ($three + "`n"); [void](Save-Commit $r "a`n`nTests-Removed: #12 $($l[0]) -2 none: they were doubles")
                 (Invoke-Guard $r $a).Code | Should Be $l[1]
             }
         }
@@ -366,9 +444,10 @@ try {
             (Test-Totals $three (Get-Line 9 1) (Get-Class @((Get-Fact 'A'), (Get-Fact 'B'), (Get-Fact 'C'), (Get-Fact 'D' 'ElevatedFact'))) (Get-Line 10 2)).Code | Should Be 0
         }
         It 'passes a difference said with the project and the exact number' {
-            (Test-Totals $three (Get-Line 9) $three (Get-Line 7) "a`n`nTests-Removed: #12 P.Tests -2").Code | Should Be 0
-            (Test-Totals $three (Get-Line 9) $three (Get-Line 7) "a`n`nTests-Removed: #12 P.Tests -1").Code | Should Be 1
+            (Test-Totals $three (Get-Line 9) $three (Get-Line 7) "a`n`nTests-Removed: #12 P.Tests -2 none: the list is shorter").Code | Should Be 0
+            (Test-Totals $three (Get-Line 9) $three (Get-Line 7) "a`n`nTests-Removed: #12 P.Tests -1 none: the list is shorter").Code | Should Be 1
             (Test-Totals $three (Get-Line 9) $three (Get-Line 9 1) "a`n`nTests-Skipped: #12 P.Tests +1").Code | Should Be 0
+            foreach ($end in ' none: they need rights', ' now: T.cs') { (Test-Change $three $three "a`n`nTests-Skipped: #12 P.Tests +1$end").Out | Should Match 'this line cannot be read' }
         }
         It 'passes when no earlier commit has a stamp, and says so' { $r = New-Repo; [void](Save-Commit $r); $o = Invoke-Guard $r '' @{ Counts = "dotnet: $(Get-Line 9)"; Stamps = (Join-Path $r 'none') }; $o.Code | Should Be 0; $o.Out | Should Match 'were not compared' }
     }

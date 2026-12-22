@@ -10,9 +10,12 @@
 #   Not a loss: a test that the same commit puts into another file, rows that became a data list; and, always listed, what another commit of the same push
 #   puts back or an earlier one had added;
 # - a Skip = "..." names no issue, or a warning is switched off with no reason beside it (every tracked C# file is read for these).
-# A loss that is meant is said in the message of that same commit, one line a file, and shown in every report:
-#   Tests-Removed: sgc-labs/sgc-shared#123 SomeTests.cs -4
-# The issue, the file and the number must all be there and match. There is no switch.
+# A loss that is meant is said in the message of that same commit, one line a file, and shown in every report. The line ends with what tests it now, or why
+# nothing has to (sgc-labs/sgc-shared#266):
+#   Tests-Removed: sgc-labs/sgc-shared#123 SomeTests.cs -4 now: OtherTests.cs
+#   Tests-Removed: sgc-labs/sgc-shared#123 SomeTests.cs -4 none: the button is gone
+# The issue, the file and the number must all be there and match. A file after now: (more than one with commas between) is in that same commit and holds a test
+# that is not skipped (a skip decided as it runs is not seen); whether it is good enough is for a reader. There is no switch.
 #
 # It lists, and never stops for: changed files that say what is checked; tests whose name went, or that have fewer rows or asserts, where the file has as many
 # cases as before; tests that may skip themselves; a test attribute in a comment; code put under another #if. A test made weaker with as many cases as before is
@@ -22,7 +25,8 @@
 # (-Stamps, the folder they are in): a project whose total fell by more than its sources did stops the check too, and so do skips that rose, unless its tests
 # that may skip themselves (no administrator rights, one screen) can account for all of them: those are listed.
 # That sees what the sources do not show: a data list cut short, a class left out of the build. Said on purpose with the project's name:
-#   Tests-Removed: sgc-labs/sgc-shared#123 Sgc.Core.Tests -4        Tests-Skipped: sgc-labs/sgc-shared#123 Sgc.Core.Tests +2
+#   Tests-Removed: sgc-labs/sgc-shared#123 Sgc.Core.Tests -4 none: the list was cut to the values in use
+#   Tests-Skipped: sgc-labs/sgc-shared#123 Sgc.Core.Tests +2
 # -Summary adds the report to a file as Markdown (GitHub's job summary).
 [CmdletBinding()]
 param([string]$Repo = '', [string]$Base = 'origin/main', [string]$Head = 'HEAD', [string]$Counts = '', [string]$Stamps = '', [string]$Summary = '')
@@ -99,7 +103,10 @@ function Read-Tests([string]$Commit, [string]$Path) {
                 '.ps1' {
                     $none = $null
                     $calls = @([Management.Automation.Language.Parser]::ParseInput($text, [ref]$none, [ref]$none).FindAll({ param($a) $a -is [Management.Automation.Language.CommandAst] -and $a.GetCommandName() -match '^(Assert\w*|It|Should)$' }, $true))
-                    $f.SkipCalls = @($calls | Where-Object { $_.GetCommandName() -eq 'It' -and $_.Extent.Text -match '^It\b[^{]*\s-(Skip|Pending)\b' }).Count
+                    # -Skip and -Pending as It's own switches, wherever they stand; one with a condition (-Skip:$x) only may skip
+                    $off = @($calls | Where-Object { $_.GetCommandName() -eq 'It' } | ForEach-Object { , @($_.CommandElements | Where-Object { $_ -is [Management.Automation.Language.CommandParameterAst] -and $_.ParameterName -match '^(Skip|Pending)$' }) } | Where-Object { $_.Count })
+                    $f.SkipCalls = $off.Count
+                    $f.SkippedIts = @($off | Where-Object { @($_ | Where-Object { -not $_.Argument -or $_.Argument.Extent.Text -eq '$true' }).Count }).Count
                     # an It by its name, a Should by what it is said of, an assert by all of it
                     foreach ($c in $calls) { switch ($c.GetCommandName()) { 'It' { 'It ' + $(if ($c.CommandElements.Count -gt 1) { $c.CommandElements[1].Extent.Text }) } 'Should' { $c.Parent.Extent.Text } default { $c.Extent.Text } } }
                 }
@@ -176,14 +183,48 @@ function Test-Spare([string]$Tip, [string]$Path, [string]$Name, [int]$Cases) {
     $false
 }
 
+# what is wrong with the files named after now:, or ''. Each is in this commit, by its path or by a name no other file there has, and holds a test that is
+# not skipped. $Found gets their paths
+function Get-NowFault([string]$Id, [string]$Text, $Found) {
+    $files = (Get-Tree $Id).Files
+    foreach ($n in @($Text.Split(',') | ForEach-Object { $_.Trim() })) {
+        if (-not $n) { return 'has a comma after now: with no file on one side of it' }
+        $at = @(if ($files.ContainsKey($n)) { $n } else { $files.Keys | Where-Object { $_.Split('/')[-1] -ceq $n } })
+        if (-not $at.Count) { return "says $n tests it now, and that commit has no such file" }
+        if ($at.Count -gt 1) { return "says $n tests it now, and that commit has $($at.Count) files of that name: write the path" }
+        $runs = @((Get-Table $Id $at[0]).Values | Where-Object { -not $_.Skips.Count })
+        if ($at[0] -match '\.ps1$') {   # there a skip is on the It, and is only counted
+            $its = @($runs | Where-Object { $_.Name.StartsWith('It ') }).Count
+            if ($its -and (Read-Tests $Id $at[0]).SkippedIts -ge $its) { $runs = @() }
+        }
+        if (-not $runs.Count) { return "says $n tests it now, and it holds no test that runs" }
+        if (-not $Found.Contains($at[0])) { [void]$Found.Add($at[0]) }
+    }
+    ''
+}
 # the lines that say a loss is meant, in one commit's message
 function Read-SaidLines([string]$Message, [string]$Id) {
     foreach ($l in ($Message -split "`r?`n")) {
+        $l = $l.TrimEnd()
         if ($l -notmatch '^Tests-(Removed|Skipped)\b') { continue }
-        if ($l -cmatch '^Tests-(Removed|Skipped): ((?:[\w.-]+/[\w.-]+)?#[1-9]\d*) (\S.*?) ([+-])([1-9]\d*)\s*$' -and ($Matches[4] -eq '-') -eq ($Matches[1] -ceq 'Removed')) {
-            @{ What = $Matches[1]; Issue = $Matches[2]; Name = $Matches[3]; Number = [int]$Matches[5]; Used = $false; Commit = $Id }
+        $short = Get-Short $Id; $end = ''
+        if ($l -cmatch '^(Tests-(Removed|Skipped): ((?:[\w.-]+/[\w.-]+)?#[1-9]\d*) (\S.*?) ([+-])([1-9]\d{0,5}))(?: (now|none): (\S.*))?$' -and ($Matches[5] -eq '-') -eq ($Matches[2] -ceq 'Removed') -and -not ($Matches[2] -ceq 'Skipped' -and $Matches[7])) {
+            $m = $Matches; $found = New-Object 'System.Collections.Generic.List[string]'
+            if ($m[2] -ceq 'Removed') {
+                if (-not $m[7]) { $script:stops.Add("${short}: this line cannot be read: '$l'. It does not say what tests it now, or why nothing has to. End it like one of these: $($m[1]) now: OtherTests.cs, or $($m[1]) none: the button is gone") }
+                elseif ($m[7] -ceq 'now') {
+                    $fault = Get-NowFault $Id $m[8] $found
+                    if ($fault) { $script:stops.Add("$short $fault. Name a test file of that commit, or end the line with none: and the reason: correct the line or take it out") }
+                    if ($found.Count) { $end = ". Now: $($found -join ', ')" }
+                }
+                else {
+                    if (@($m[8] -split '\s+' -match '\p{L}').Count -lt 2) { $script:stops.Add("${short}: this line cannot be read: '$l'. Say in a few words why nothing has to test it now, like: none: the button is gone") }
+                    $end = ". None: $($m[8])"
+                }
+            }
+            @{ What = $m[2]; Issue = $m[3]; Name = $m[4]; Number = [int]$m[6]; End = $end; Used = $false; Commit = $Id }
         }
-        else { $script:stops.Add("$(Get-Short $Id): this line cannot be read: '$($l.Trim())'. It is: Tests-Removed: owner/repository#123 SomeTests.cs -4") }
+        else { $script:stops.Add("${short}: this line cannot be read: '$l'. It is: Tests-Removed: owner/repository#123 SomeTests.cs -4 now: OtherTests.cs, or with none: and the reason at its end") }
     }
 }
 $allSaid = New-Object 'System.Collections.Generic.List[object]'
@@ -204,9 +245,10 @@ function Find-Said($Lines, [string]$Path, [bool]$Alone, [int]$Fall) {
 }
 function Add-Loss([string]$Short, $Lines, [string]$Path, [bool]$Alone, [int]$Fall, [string[]]$Lost) {
     $names = (@($Lost | Select-Object -First 5) -join '; ') + $(if ($Lost.Count -gt 5) { "; and $($Lost.Count - 5) more" })
+    $names = $names.Replace('). None: ', ') None: ')   # the audit's list cuts a row at the reason, which starts so
     $line = Find-Said $Lines $Path $Alone $Fall
-    if ($line) { $line.Used = $true; $script:said.Add("$Short $($line.Issue): $(Format-Cases $Fall) fewer in $Path ($names)") }
-    else { $script:stops.Add("$Short takes $(Format-Cases $Fall) out of $Path ($names). Put them back, or say why in that commit's message: Tests-Removed: owner/repository#123 $(if ($Alone) { $Path.Split('/')[-1] } else { $Path }) -$Fall") }
+    if ($line) { $line.Used = $true; $script:said.Add("$Short $($line.Issue): $(Format-Cases $Fall) fewer in $Path ($names)$($line.End)") }
+    else { $script:stops.Add("$Short takes $(Format-Cases $Fall) out of $Path ($names). Put them back, or say why in that commit's message: Tests-Removed: owner/repository#123 $(if ($Alone) { $Path.Split('/')[-1] } else { $Path }) -$Fall now: OtherTests.cs (what tests it now), or in its place none: and why nothing has to") }
 }
 
 # A merge, by the names of the tests in the whole commit, so a file that one side moved or renamed is no loss. Where git makes the same merge by itself nobody
@@ -445,8 +487,8 @@ try {
         foreach ($n in $still) {
             $k = if ($before[$n]) { $before[$n].Total } else { $is[$n].Cases }
             $own = @($allSaid | Where-Object { $_.Name -ceq $n -and $_.What -ceq 'Removed' -and $_.Number -eq $k }) | Select-Object -First 1
-            if ($own) { $said.Add("$(Get-Short $own.Commit) $($own.Issue): $n did not run ($(Format-Cases $k))") }
-            else { $stops.Add("$n has tests, and none of them ran ($(Format-Cases $k)): is it in the solution? If it is meant, say why in a commit's message: Tests-Removed: owner/repository#123 $n -$k") }
+            if ($own) { $said.Add("$(Get-Short $own.Commit) $($own.Issue): $n did not run ($(Format-Cases $k))$($own.End)") }
+            else { $stops.Add("$n has tests, and none of them ran ($(Format-Cases $k)): is it in the solution? If it is meant, say why in a commit's message: Tests-Removed: owner/repository#123 $n -$k now: OtherTests.cs (what tests it now), or in its place none: and why nothing has to") }
         }
         # a project that both runs have is compared with itself, and those that came or went, or were given another name, together
         $both = @($before.Keys | Where-Object { $now[$_] } | Sort-Object); $others = @(@($before.Keys) + @($now.Keys) | Where-Object { $both -notcontains $_ -and $still -notcontains $_ } | Sort-Object -Unique)
@@ -469,12 +511,12 @@ try {
                 if ($q[1] -le 0) { continue }
                 $own = @($allSaid | Where-Object { $_.Name -ceq $group[0] -and $_.What -ceq $q[0] }); $sum = 0; foreach ($l in $own) { $sum += $l.Number }
                 $what = if ($q[0] -eq 'Removed') { "$n ran $ran cases, $wasRun on $(Get-Short $from): $($q[1]) fewer than the change in the sources says" } else { "$n skipped $skipped cases, $wasSkipped on $(Get-Short $from): $($q[1]) more than the change in the sources says" }
-                if ($sum -eq $q[1]) { foreach ($l in $own) { $said.Add("$(Get-Short $l.Commit) $($l.Issue): $what") } }
+                if ($sum -eq $q[1]) { foreach ($l in $own) { $said.Add("$(Get-Short $l.Commit) $($l.Issue): $what$($l.End)") } }
                 # as many cases as before, or more: one went where others came, which a person should look at
                 elseif ($q[0] -eq 'Removed' -and $ran -ge $wasRun) { $look.Add($what) }
                 elseif ($q[0] -eq 'Skipped' -and $skipped -le $mayAll) { $look.Add("$what. Its tests that may skip themselves can account for them all") }
                 elseif ($q[3]) { $look.Add("$what. A test with a data list went, moved or came, and the sources do not show how long a list is") }
-                else { $stops.Add("$what. Find them, or say why in a commit's message: Tests-$($q[0]): owner/repository#123 $($group[0]) $($q[2])$($q[1])") }
+                else { $stops.Add("$what. Find them, or say why in a commit's message: Tests-$($q[0]): owner/repository#123 $($group[0]) $($q[2])$($q[1])$(if ($q[0] -eq 'Removed') { ' now: OtherTests.cs (what tests it now), or in its place none: and why nothing has to' })") }
             }
         }
         $note = "real totals against $(Get-Short $from), $($commits.Count) commit(s) back"
@@ -499,8 +541,9 @@ else { $out.Add("Weakened tests: none found ($note)") }
 if ($said.Count) { $out.Add('Taken away and said so:'); foreach ($s in $said) { $out.Add("  $s") } }
 if ($checks.Count) { $look.Insert(0, 'changes what is checked: ' + (@($checks.Keys | ForEach-Object { "$_ ($($checks[$_] -join ', '))" }) -join '; ')) }
 if ($look.Count) { $out.Add('To look at (nothing here stops the check):'); foreach ($s in $look) { $out.Add("  $s") } }
-# a file's name and a commit's words are other people's text: no line breaks of theirs, and nothing GitHub's log takes for a command
-$out = @($out | ForEach-Object { ($_ -replace '[\x00-\x1f\x7f]', '?') -replace '##\[', '## [' -replace '^(\s*)::', '$1: :' })
+# a file's name and a commit's words are other people's text: no line breaks of theirs, and nothing GitHub's log takes for a command. The last two become
+# line breaks in a console's older code pages (437, 850)
+$out = @($out | ForEach-Object { ($_ -replace '[\x00-\x1f\x7f\x85\u2028\u2029\u25d9\u266a]', '?') -replace '##\[', '## [' -replace '^(\s*)::', '$1: :' })
 $out | ForEach-Object { Write-Host $_ }
 if ($Summary) {
     $md = @("### $($out[0])", '') + @($out | Select-Object -Skip 1 | ForEach-Object { if ($_.StartsWith('  ')) { '- ' + ($_.Trim() -replace '([\\`*_<>\[\]|])', '\$1') } else { ''; "**$_**"; '' } })

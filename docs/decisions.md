@@ -8,7 +8,8 @@ The family's design and architecture decisions, newest first: what was decided, 
 ## 22 Dec 2026
 
 **A commit that takes tests away says so, or the check stops** (#185, #187). A test row lost in a comment (#184) went unnoticed for a week, because the check asked only whether a test failed.
-- A loss that is meant is one line in the same commit's message, with the issue, the file and the number. There is no switch.
+- A loss that is meant is one line in the same commit's message, with the issue, the file, the number, and the file that tests it now or why nothing has to (#266). There is no switch.
+- The file named must be there and hold a test. Whether it tests the same thing is for a reader. No commit on a `main` branch had the shorter line, so there is no exception for one.
 - Each commit is compared with the one before it. A committed file of minimum counts was not taken: it changes with every new test, two branches always clash in it, and an old floor hides a loss.
 - The sources are compared here and in GitHub's Build. A data list cut short or a class the build leaves out shows only on the PC, where the number of tests that ran is compared with the last pass.
 - A loss it lets go is listed, such as one that another commit of the push puts back.

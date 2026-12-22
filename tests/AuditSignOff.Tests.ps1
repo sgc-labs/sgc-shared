@@ -2900,6 +2900,14 @@ Describe 'Invoke-AgyAudit.ps1 -SinceRelease' {
         if ($Mode -ne '-SinceRelease') { $sent | Should Match 'takes 1 case out of tests/P\.Tests/T\.cs \(Goes\)' }
         $sent | Should Match '(?m)^- '
         $sent | Should Not Match 'Put them back|Stopped|Weakened|Tests-Removed|useless'
+        if ($Mode -eq '-SinceRelease') { return }
+        # a loss that is said: its number and the test that went, and nobody's reason
+        & git -C $RunRepo commit -q --amend --allow-empty -m "work`n`nTests-Removed: #12 T.cs -1 none: it was useless anyway. this line cannot be read: x, so correct the line or take it out"
+        $env:SGC_TEST_AGY_KEEP = "tests-and-checks.md=$AgyLog.tests"
+        try { $null = Invoke-Runner @('-Release') $NoneOpen } finally { $env:SGC_TEST_AGY_KEEP = $null }
+        $sent = [IO.File]::ReadAllText("$AgyLog.tests"); Remove-Item -LiteralPath "$AgyLog.tests"
+        $sent | Should Match '1 case fewer in tests/P\.Tests/T\.cs \(Goes\)\. Nothing named in their place(\n|$)'
+        $sent | Should Not Match 'useless'
     }
     It 'refuses 1.0.0 though a tag left on a later commit says 1.0.0 already' {
         $null = New-ReleasedRepo
