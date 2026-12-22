@@ -35,6 +35,9 @@ public sealed record NoticeWords(string Text, NoticeLink? First = null, NoticeLi
     /// <summary>What counts as news: a screen reader announces the notice again only when this changes, so not at each percent of a download.</summary>
     public string News { get; init; } = Text;
 
+    /// <summary>How far on it is, from 0 to 1, for a bar beside the words that shows and is never spoken; null while nothing is counted.</summary>
+    public double? Progress { get; init; }
+
     /// <summary>Whether it can wait while the window has something more pressing to say. Nothing the person started can.</summary>
     public bool CanWait { get; init; }
 }

@@ -298,10 +298,13 @@ public static partial class SafeFs
     internal const int MostDeleteDepth = 20000;
 
     /// <summary>One name in a folder deleted as it is: a link is deleted as a link, a folder must be empty.</summary>
-    public static void DeleteChild(SafeNode parent, string name)
+    /// <param name="parent">The folder.</param>
+    /// <param name="name">The name in it.</param>
+    /// <param name="evenRunning">False to refuse a program that is running. When true, one with no other name was still refused when tried (Windows 11, December 2026). Where only the classic delete works, that is so for false as well.</param>
+    public static void DeleteChild(SafeNode parent, string name, bool evenRunning = true)
     {
         using SafeFileHandle handle = OpenRaw(parent, name);
-        MarkDeleted(handle, name);
+        MarkDeleted(handle, name, evenRunning);
     }
 
     /// <summary>
@@ -650,6 +653,7 @@ public static partial class SafeFs
     // FileDispositionInfoEx (21) and its flags: DELETE, POSIX_SEMANTICS, IGNORE_READONLY_ATTRIBUTE (Microsoft Learn, FILE_DISPOSITION_INFORMATION_EX)
     private const int DispositionInfoEx = 21, DispositionInfo = 4;
     private const uint DispositionFlags = 0x1 | 0x2 | 0x10;
+    private const uint ForceImageCheck = 0x4;   // FORCE_IMAGE_SECTION_CHECK: refused while the file is a running program
     private const int InvalidFunction = 1, NotSupported = 50, InvalidParameter = 87;
 
     /// <summary>
@@ -657,9 +661,9 @@ public static partial class SafeFs
     /// that may only look at the file, so the name is free and its folder can go. Where Windows or the file system does not
     /// take it (error 1, 50 or 87: an older Windows 10, or a file system such as FAT), the classic delete, which leaves the name until the last handle closes.
     /// </summary>
-    private static void MarkDeleted(SafeFileHandle handle, string what)
+    private static void MarkDeleted(SafeFileHandle handle, string what, bool evenRunning = true)
     {
-        uint flags = DispositionFlags;
+        uint flags = DispositionFlags | (evenRunning ? 0 : ForceImageCheck);
         if (NativeMethods.SetDispositionEx(handle, DispositionInfoEx, ref flags, sizeof(uint))) { return; }
         int error = Marshal.GetLastWin32Error();
         if (error is InvalidFunction or NotSupported or InvalidParameter)

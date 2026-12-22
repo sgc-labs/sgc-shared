@@ -82,7 +82,7 @@ internal static class UpdateDownload
             if (response.Content.Headers.ContentLength is { } said && said != size) { return DownloadEnd.FailedCheck; }
             using Stream body = await response.Content.ReadAsStreamAsync(quiet.Token).ConfigureAwait(false);
             byte[] buffer = new byte[1 << 17];
-            long done = 0;
+            long done = 0, told = 0;
             while (true)
             {
                 quiet.CancelAfter(limits.Silence);
@@ -93,7 +93,11 @@ internal static class UpdateDownload
                 long at = done;
                 if (OnDisk(() => file.Write(buffer.AsSpan(0, read), at)) is { } failed) { return failed; }
                 done += read;
-                progress(done);
+                if (done * 100 / size is var percent && percent != told)
+                {
+                    told = percent;   // no more often than it is shown: the window's thread takes each of these
+                    progress(done);
+                }
             }
             if (done != size) { return DownloadEnd.Stopped; }
         }

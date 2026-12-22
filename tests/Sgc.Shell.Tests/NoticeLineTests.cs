@@ -108,6 +108,26 @@ public sealed class NoticeLineTests
     });
 
     [Fact]
+    public void ASentenceWithoutLinksIsInTheMiddle() => Sta.Run(() =>
+    {
+        using Shown shown = new();
+        shown.Notice.Say(new("Something.", Go, Leave));
+        Looks.Settle(shown.Window);
+        shown.Notice.Say(new("Something."));
+        Looks.Settle(shown.Window);
+        Rect at = shown.Line.Text.TransformToAncestor(shown.Line).TransformBounds(new Rect(shown.Line.Text.RenderSize));
+        Assert.Equal(shown.Line.ActualWidth / 2, (at.Left + at.Right) / 2, 1.0);
+    });
+
+    [Fact]
+    public void WhatIsAnnouncedAlreadyHasItsPlace() => Sta.Run(() =>
+    {
+        using Shown shown = new();
+        shown.Notice.Say(new("Something.", Go, Leave));   // the line was collapsed until now
+        Assert.True(shown.Line.Text.RenderSize.Width > 0);
+    });
+
+    [Fact]
     public void EachLinkPressesWhatItShows() => Sta.Run(() =>
     {
         using Shown shown = new();
@@ -176,6 +196,45 @@ public sealed class NoticeLineTests
         Assert.Equal(1, shown.Left);
         shown.Notice.Say(new("Again.", Go));
         Assert.Same(shown.Footer, Looks.Focused(shown.Window));   // and it is not taken back
+    });
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]   // the link goes and there is no other
+    public void WhileAnotherWindowIsUsedTheKeyboardWaits(bool another) => Sta.Run(() =>
+    {
+        using Shown shown = new();
+        shown.Notice.Say(new("Something.", Go, Leave));
+        Assert.True(shown.Line.First.Focus());
+        Assert.True(shown.Window.IsActive);
+        using PlainWindow other = new();   // not one of WPF's, as another app's is not
+        other.Use();
+        Assert.False(shown.Window.IsActive);
+        shown.Notice.Say(another ? new("Doing it.", null, Leave) : new("Done."));
+        shown.Notice.Say(another ? new("Doing it, 1%.", null, Leave) : new("Done!"));
+        Assert.False(shown.Window.IsActive);
+        Assert.Null(Keyboard.FocusedElement);
+        Assert.Equal(0, shown.Left);
+        PlainWindow.Use(new WindowInteropHelper(shown.Window).Handle);
+        Assert.Same(another ? shown.Line.Second : shown.Footer, Keyboard.FocusedElement);
+        Assert.Equal(another ? 0 : 1, shown.Left);
+        Assert.True(shown.Line.Second.Focus() == another);
+        other.Use();
+        PlainWindow.Use(new WindowInteropHelper(shown.Window).Handle);
+        Assert.Equal(another ? 0 : 1, shown.Left);   // once
+    });
+
+    [Fact]
+    public void APersonWhoMovedOnKeepsTheKeyboardWhenTheWindowIsUsedAgain() => Sta.Run(() =>
+    {
+        using Shown shown = new();
+        shown.Notice.Say(new("Something.", Go, Leave));
+        Assert.True(shown.Footer.Focus());
+        using PlainWindow other = new();
+        other.Use();
+        shown.Notice.Say(new("Doing it.", null, Leave));
+        PlainWindow.Use(new WindowInteropHelper(shown.Window).Handle);
+        Assert.Same(shown.Footer, Keyboard.FocusedElement);
     });
 
     [Fact]

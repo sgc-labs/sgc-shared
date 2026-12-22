@@ -12,11 +12,13 @@ The family's design and architecture decisions, newest first: what was decided, 
 **An app's update is downloaded and started by our own code, after a press** (#165). `Sgc.Core/Updates` finds, downloads and starts it and holds its words (`UpdateNotice`), tested without a window; `NoticeLine` in `Sgc.Shell` only draws them.
 - Nothing is downloaded before the person presses the button. A download in the background was not taken: it uses a person's data unasked, and leaves a setup on the disk that nobody chose.
 - Our own code, not an updater package. Each one looked at brings its own installer, feed or windows, and the family has a setup and a design of its own. What is left is small enough to read and test here.
-- A file is started only when its size and SHA-256 are those that GitHub gives for the release's file and its hash is the one in the release's `SHA256SUMS.txt`. Both must be there and agree. **This proves that the file is the one we published on GitHub, as safe as downloading it by hand. It does not protect against someone who has taken over the GitHub account.**
+- A file is started only when its size and SHA-256 are those that GitHub gives for the release's file and its hash is the one in the release's `SHA256SUMS.txt`. Both must be there and agree. **This proves that the file is the one we published on GitHub, the same one a person would get by hand. It does not protect against someone who has taken over the GitHub account.**
 - A list signed with a key of our own was not taken: it needs a key kept apart from the account and a step by hand at each release. `IReleaseProofs` is the one place it could be added.
 - When that proof is missing, the app offers the download page and downloads nothing. A person who asks when no answer came is told that it could not be checked, never that they have the newest version.
-- The checked file is held open, so that nobody can change, delete or rename it, until the setup closes the app or ends. A copy that runs with administrator rights never downloads or starts one.
-- The app starts the setup as the person. Windows asks for permission, as it does for a setup they downloaded themselves.
+- The checked file is held open, so that nobody can change, delete or rename it, until the setup closes the app or ends. An app that closes while Windows is still opening the setup holds it for 3 more seconds at most. A copy that runs with administrator rights never downloads or starts one.
+- The app starts the setup as the person, and Windows asks for permission. From there it is a setup like any other: its engine runs from a copy in a temporary folder, which the held file does not cover.
+- The file does not carry the mark that a browser puts on a download, and the app neither adds nor removes one. So SmartScreen's warning about an unknown program, which goes by that mark, is not expected. Antivirus programs look at the file as at any other.
+- Just before a downloaded file is installed the app looks once more. With no answer it starts nothing, since a withdrawn version could not be told from a good one.
 
 ## 22 Dec 2026
 

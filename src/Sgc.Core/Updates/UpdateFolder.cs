@@ -150,7 +150,7 @@ public sealed class UpdateFolder
                 {
                     foreach (SafeEntry file in SafeFs.ListChildren(room))
                     {
-                        if (!file.IsDirectory && !file.IsLink && _source.IsSetupName(file.Name)) { SafeFs.DeleteChild(room, file.Name); }
+                        if (!file.IsDirectory && !file.IsLink && _source.IsSetupName(file.Name)) { SafeFs.DeleteChild(room, file.Name, evenRunning: false); }
                     }
                 }
                 SafeFs.DeleteChild(updates, entry.Name);
@@ -203,7 +203,8 @@ internal sealed class UpdateFile : IDisposable
 
     /// <summary>
     /// The file's path, when it is proven, held, still what that path opens, and alone in its folder: Windows looks there first for files a program loads.
-    /// Null otherwise. Asked for just before the start, since holding the file keeps nobody from putting another beside it.
+    /// Null otherwise. Asked for just before the start, since holding the file keeps nobody from putting another beside it. The moment between this and Windows' own
+    /// look at the path stays open to a program that runs as the person, which could as well start a setup of its own.
     /// </summary>
     internal string? PathToStart()
     {
@@ -211,6 +212,8 @@ internal sealed class UpdateFile : IDisposable
         try
         {
             SafeFs.OpenChild(_room, Name, directory: false).Dispose();   // refuses a link, which a held file can still be made into
+            using SafeNode opened = SafeFs.OpenRoot(_path, directory: false);   // the way Windows will find it: by the whole path, whose drive letter can lead elsewhere
+            if (opened.FileId != held.FileId) { return null; }
             return string.Equals(SafeFs.RealPath(held), _path, StringComparison.OrdinalIgnoreCase) && SafeFs.ListChildren(_room).Count == 1 ? _path : null;
         }
         catch (Exception e) when (UpdateFolder.IsRefused(e)) { return null; }
@@ -259,7 +262,7 @@ internal sealed class UpdateFile : IDisposable
 
     private static void TryDelete(SafeNode parent, string name)
     {
-        try { SafeFs.DeleteChild(parent, name); }
+        try { SafeFs.DeleteChild(parent, name, evenRunning: false); }
         catch (Exception e) when (UpdateFolder.IsRefused(e)) { }
     }
 }

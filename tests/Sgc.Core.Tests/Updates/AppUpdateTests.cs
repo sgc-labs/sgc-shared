@@ -28,6 +28,7 @@ public sealed class AppUpdateTests : IDisposable
     public void Dispose() => _person.Dispose();
 
     private Task _opening = Task.CompletedTask;
+    private TimeSpan _installLook = TimeSpan.FromSeconds(20);
 
     private static ReleaseVersion V(string text) => ReleaseVersion.TryParse(text, out ReleaseVersion? v) ? v! : throw new ArgumentException(text, nameof(text));
 
@@ -62,9 +63,17 @@ public sealed class AppUpdateTests : IDisposable
             Installed = () => _installed is null ? null : V(_installed),
             CanInstall = () => _canInstall,
             InFront = () => _inFront,
+            InstallLook = _installLook,
         });
         update.Changed += (_, _) => _steps.Add(update.Step);
         return update;
+    }
+
+    /// <summary>The person's Install: they press it in our window, so that one is in front.</summary>
+    private Task Install(AppUpdate update)
+    {
+        _inFront = true;
+        return update.InstallAsync();
     }
 
     private async Task<(DownloadEnd, UpdateFile?)> FileOf(ProvenSetup setup)
@@ -152,7 +161,7 @@ public sealed class AppUpdateTests : IDisposable
     }
 
     [Fact]
-    public void TheRealPartsAskGithub() => Assert.IsType<GitHubProofs>(UpdateParts.Real(Source, () => true, () => true).Proofs);
+    public void TheRealPartsAskGithub() => Assert.IsType<GitHubProofs>(UpdateParts.Real(Source, () => true).Proofs);
 
     [Fact]
     public async Task ACopyThatIsNoReleaseIsNeverTold()
@@ -167,7 +176,7 @@ public sealed class AppUpdateTests : IDisposable
     {
         _installed = "0.9.4";
         using AppUpdate update = Make();
-        Assert.Equal(UpdateAnswer.Unknown, await update.CheckAsync(default));
+        Assert.Equal(UpdateAnswer.OpenAgain, await update.CheckAsync(default));
         Assert.Equal(UpdateStep.None, update.Step);
     }
 
@@ -197,7 +206,7 @@ public sealed class AppUpdateTests : IDisposable
         Assert.Equal(before, update.Step);
         if (!waiting) { return; }
         _setupEnds.SetResult();
-        await update.InstallAsync();   // the file was proven when it came
+        await Install(update);   // the file was proven when it came
         Assert.Single(_started);
     }
 
@@ -257,9 +266,67 @@ public sealed class AppUpdateTests : IDisposable
         Assert.Equal(UpdateStep.Ready, update.Step);
 
         _setupEnds.SetResult();
-        await update.InstallAsync();
+        await Install(update);
         Assert.Single(_started);
         Assert.Equal(1, _downloads);
+    }
+
+    [Fact]
+    public async Task APersonWhoGoesElsewhereAfterInstallIsNotAskedByWindows()
+    {
+        _inFront = false;
+        using AppUpdate update = await Found();
+        await update.UpdateAsync();
+        TaskCompletionSource looking = new();
+        _looking = looking.Task;
+        Task going = Install(update);
+        _inFront = false;   // another window, before the list has answered
+        looking.SetResult();
+        await going;
+        Assert.Equal(UpdateStep.Ready, update.Step);
+        Assert.Empty(_started);
+        Assert.Single(Files);
+
+        _setupEnds.SetResult();
+        await Install(update);
+        Assert.Single(_started);
+    }
+
+    [Fact]
+    public async Task ACheckBegunBeforeTheUpdateDoesNotDropItsFile()
+    {
+        _inFront = false;
+        using AppUpdate update = await Found();
+        TaskCompletionSource looking = new();
+        _looking = looking.Task;
+        Task<UpdateAnswer> check = update.CheckAsync(default);
+        _looking = Task.CompletedTask;
+        await update.UpdateAsync();
+        Assert.Equal(UpdateStep.Ready, update.Step);
+        _newest = "0.9.3";   // the check is answered with an older copy of the list
+        looking.SetResult();
+        _ = await check;
+        Assert.Equal(UpdateStep.Ready, update.Step);
+        Assert.Single(Files);
+    }
+
+    [Fact]
+    public async Task ACheckBegunBeforeInstallDoesNotDropTheFileThatStillWaits()
+    {
+        _inFront = false;
+        using AppUpdate update = await Found();
+        await update.UpdateAsync();
+        TaskCompletionSource looking = new();
+        _looking = looking.Task;
+        Task<UpdateAnswer> check = update.CheckAsync(default);
+        _looking = Task.CompletedTask;
+        await update.InstallAsync();   // the person goes to another window after the click, so the file waits on
+        Assert.Equal(UpdateStep.Ready, update.Step);
+        _newest = "0.9.3";   // the check is answered with an older copy of the list
+        looking.SetResult();
+        _ = await check;
+        Assert.Equal(UpdateStep.Ready, update.Step);
+        Assert.Single(Files);
     }
 
     [Theory]
@@ -271,7 +338,7 @@ public sealed class AppUpdateTests : IDisposable
         using AppUpdate update = await Found();
         await update.UpdateAsync();
         _newest = now;
-        await update.InstallAsync();
+        await Install(update);
         Assert.Empty(_started);
         Assert.Empty(Files);
         Assert.Equal(now == "0.9.5" ? "0.9.5" : null, update.Version?.Text);
@@ -286,7 +353,7 @@ public sealed class AppUpdateTests : IDisposable
         await update.UpdateAsync();
         _newest = null;   // offline now
         _installed = "0.9.4";
-        await update.InstallAsync();
+        await Install(update);
         Assert.Empty(_started);
         Assert.Empty(Files);
         Assert.Equal(UpdateStep.None, update.Step);
@@ -391,13 +458,66 @@ public sealed class AppUpdateTests : IDisposable
         await update.UpdateAsync();
         TaskCompletionSource looking = new();
         _looking = looking.Task;
-        Task going = update.InstallAsync();
+        Task going = Install(update);
         Assert.Equal(UpdateStep.SetupStarting, update.Step);   // before the list has answered
         Assert.Empty(_started);
         _setupEnds.SetResult();
         looking.SetResult();
         await going;
         Assert.Single(_started);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task NothingIsInstalledWhenTheLastLookHearsNothing(bool hangs)
+    {
+        (_inFront, _installLook) = (false, TimeSpan.FromMilliseconds(200));
+        using AppUpdate update = await Found();
+        await update.UpdateAsync();
+        Assert.Equal(UpdateStep.Ready, update.Step);
+        if (hangs) { _looking = new TaskCompletionSource().Task; }
+        else { _newest = null; }
+        await Install(update).WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(UpdateStep.NotStarted, update.Step);   // which offers the download page
+        Assert.Empty(_started);
+        Assert.Empty(Files);
+    }
+
+    [Fact]
+    public async Task AWaitingFileIsInstalledWhenOnlyItsHashesDoNotAnswer()
+    {
+        _inFront = false;
+        using AppUpdate update = await Found();
+        await update.UpdateAsync();
+        _vouched.Clear();   // the list still names it as the newest, and the file was checked when it came
+        _setupEnds.SetResult();
+        await Install(update);
+        Assert.Single(_started);
+    }
+
+    [Theory]
+    [InlineData((int)DownloadEnd.Stopped, UpdateStep.Stopped)]
+    [InlineData((int)DownloadEnd.FailedCheck, UpdateStep.FailedCheck)]
+    [InlineData((int)DownloadEnd.NoSpace, UpdateStep.NoSpace)]
+    public async Task UpdateAfterLaterShowsWhatBecomesOfIt(int end, UpdateStep step)
+    {
+        using AppUpdate update = await Found();
+        update.Later();
+        Assert.False(update.Wanted);
+        _download = (_, _, _) => Task.FromResult<(DownloadEnd, UpdateFile?)>(((DownloadEnd)end, null));
+        await update.UpdateAsync();   // pressed in About
+        Assert.Equal((step, true), (update.Step, update.Wanted));
+    }
+
+    [Fact]
+    public async Task UpdateAfterLaterThenCancelKeepsTheOffer()
+    {
+        using AppUpdate update = await Found();
+        update.Later();
+        _download = (_, _, _) => throw new OperationCanceledException();
+        await update.UpdateAsync();   // pressed in About, then Cancel
+        Assert.Equal((UpdateStep.Found, true), (update.Step, update.Wanted));
     }
 
     [Theory]
@@ -410,7 +530,7 @@ public sealed class AppUpdateTests : IDisposable
         await update.UpdateAsync();
         _replaced = true;
         if (byTheTimedCheck) { _ = await update.CheckAsync(default); }
-        else { await update.InstallAsync(); }
+        else { await Install(update); }
         Assert.Equal((UpdateStep.Found, 999), (update.Step, update.Size));
         Assert.Empty(_started);
         Assert.Empty(Files);
@@ -429,6 +549,34 @@ public sealed class AppUpdateTests : IDisposable
         await update.UpdateAsync();
         Assert.Equal(UpdateStep.NotStarted, update.Step);
         Assert.Empty(Files);
+    }
+
+    [Fact]
+    public async Task ASetupWhoseEndCannotBeToldKeepsItsFileAndLeavesAWayOn()
+    {
+        using AppUpdate update = await Found();
+        _setupEnds.SetException(new InvalidOperationException("test"));
+        await update.UpdateAsync();
+        Assert.Equal(UpdateStep.Found, update.Step);
+        File.Delete(Assert.Single(Files));   // it may still be running from it, so it was only let go
+    }
+
+    [Fact]
+    public async Task ALineThatCannotBeDrawnDoesNotLeaveTheUpdateStuck()
+    {
+        using AppUpdate update = await Found();
+        bool broken = true;
+        update.Changed += (_, _) =>
+        {
+            if (!broken) { return; }
+            broken = false;
+            throw new InvalidOperationException("test");
+        };
+        await update.UpdateAsync();
+        Assert.Equal((UpdateStep.Stopped, 0), (update.Step, _downloads));
+        _setupEnds.SetResult();
+        await update.UpdateAsync();
+        Assert.Equal(1, _downloads);
     }
 
     [Fact]
@@ -485,13 +633,37 @@ public sealed class AppUpdateTests : IDisposable
         tell!(500);
         await Until(() => update.Percent == 50);
         tell(200);
-        tell(1000);
-        await Until(() => update.Percent == 100);
+        tell(600);
+        await Until(() => update.Percent == 60);
         Assert.Equal(shown.Order(), shown);
         ends.SetResult((DownloadEnd.Stopped, null));
         await going;
+        int changes = shown.Count;
         tell(700);
-        Assert.Equal(UpdateStep.Stopped, update.Step);
+        await Task.Delay(200);   // for what it would have posted
+        Assert.Equal((UpdateStep.Stopped, 60, changes), (update.Step, update.Percent, shown.Count));
+    }
+
+    [Fact]
+    public async Task APercentThatComesAfterTheDownloadIsNotShown()
+    {
+        TaskCompletionSource opens = new();
+        _opening = opens.Task;
+        using AppUpdate update = await Found();
+        Action<long>? tell = null;
+        _download = (setup, progress, _) =>
+        {
+            tell = progress;
+            return FileOf(setup);
+        };
+        Task going = update.UpdateAsync();
+        await Until(() => _started.Count == 1);
+        int changes = _steps.Count;
+        tell!(500);
+        await Task.Delay(200);   // for what it would have posted
+        Assert.Equal((UpdateStep.SetupStarting, 0, changes), (update.Step, update.Percent, _steps.Count));
+        opens.SetResult();
+        await going;
     }
 
     // --- the app ends ---
@@ -546,11 +718,29 @@ public sealed class AppUpdateTests : IDisposable
         AppUpdate update = await Found();
         Task going = update.UpdateAsync();
         await Until(() => _started.Count == 1);
-        update.Dispose();
+        Task closing = Task.Run(update.Dispose);
+        await Task.Delay(200);
         string file = Assert.Single(Files);
+        Assert.False(closing.IsCompleted);
+        Assert.ThrowsAny<IOException>(() => File.Delete(file));   // held until Windows has opened it
+        opening.SetResult();
+        await closing.WaitAsync(TimeSpan.FromSeconds(10));
+        File.Delete(file);
+        await going;
+    }
+
+    [Fact]
+    public async Task ClosingTheAppDoesNotWaitForeverForWindows()
+    {
+        TaskCompletionSource opening = new();
+        _opening = opening.Task;
+        AppUpdate update = await Found();
+        Task going = update.UpdateAsync();
+        await Until(() => _started.Count == 1);
+        await Task.Run(update.Dispose).WaitAsync(TimeSpan.FromSeconds(20));
+        File.Delete(Assert.Single(Files));   // let go
         opening.SetResult();
         await going;
-        File.Delete(file);   // no longer held
     }
 
     [Fact]
@@ -560,7 +750,7 @@ public sealed class AppUpdateTests : IDisposable
         using AppUpdate update = await Found();
         await update.UpdateAsync();
         _canInstall = false;
-        await update.InstallAsync();
+        await Install(update);
         Assert.Empty(_started);
         Assert.Empty(Files);
         Assert.Equal(UpdateStep.NotStarted, update.Step);
@@ -573,7 +763,7 @@ public sealed class AppUpdateTests : IDisposable
     [InlineData(true, true, false)]    // with administrator rights
     [InlineData(false, false, false)]
     public void OnlyAnInstalledCopyWithThePersonsOwnRightsInstalls(bool elevated, bool installed, bool can) =>
-        Assert.Equal(can, UpdateParts.Real(Source, () => installed, () => true, () => elevated).CanInstall());
+        Assert.Equal(can, UpdateParts.Real(Source, () => installed, () => elevated, () => IntPtr.Zero).CanInstall());
 
     [Fact]
     public void TheSetupIsStartedAsThePersonFromSystem32WithTheOneSwitch()

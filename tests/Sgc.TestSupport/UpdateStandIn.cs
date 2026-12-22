@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 SGC Labs contributors
 using System.IO;
+using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using Sgc.Core;
 
@@ -50,7 +51,7 @@ public sealed class UpdateStandIn : IDisposable
                 if (!_opening) { _opens.SetResult(_starts ? _setup.Task : null); }
                 return _opens.Task;
             },
-            Installed = () => null,
+            Installed = () => Installed is { } text ? V(text) : null,
             CanInstall = () => CanInstall,
             InFront = () => InFront,
         });
@@ -73,6 +74,9 @@ public sealed class UpdateStandIn : IDisposable
 
     /// <summary>The update itself, for the window under test.</summary>
     public AppUpdate Update { get; }
+
+    /// <summary>The version installed, when another account may have updated the app that runs; null when it is not known.</summary>
+    public string? Installed { get; set; }
 
     /// <summary>The newest version published; null when it cannot be found out.</summary>
     public string? Newest { get; set; }
@@ -124,6 +128,7 @@ public sealed class UpdateStandIn : IDisposable
             _ => DownloadEnd.Ready,
         });
         Until(() => Update.Step == step, $"{step} shows");
+        InFront = true;   // the person is back, for what the test presses next
     }
 
     /// <summary>Ends the setup that was started without it having replaced the app, as when the person says no to Windows.</summary>
@@ -180,12 +185,12 @@ public sealed class UpdateStandIn : IDisposable
 
     private sealed class Vouching(UpdateStandIn test) : IReleaseProofs
     {
-        private byte[]? _zeros;
+        private static readonly ConcurrentDictionary<long, byte[]> s_zeros = new();   // by size: every window test asks for the same
 
         public Task<ProvenSetup?> ForAsync(ReleaseVersion version, CancellationToken cancel)
         {
-            _zeros ??= SHA256.HashData(new byte[test._size]);
-            return Task.FromResult(test.Vouched ? new ProvenSetup(version, test._size, _zeros) : null);
+            byte[] zeros = s_zeros.GetOrAdd(test._size, size => SHA256.HashData(new byte[size]));
+            return Task.FromResult(test.Vouched ? new ProvenSetup(version, test._size, zeros) : null);
         }
     }
 }

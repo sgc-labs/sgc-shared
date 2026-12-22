@@ -12,6 +12,7 @@
 // as well as that of the covered work.
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 
 namespace Sgc.Core;
 
@@ -63,6 +64,9 @@ public enum UpdateAnswer
 
     /// <summary>A newer version is out: <see cref="AppUpdate.Version"/>.</summary>
     Newer,
+
+    /// <summary>The newest version is installed, but this is an older copy that still runs, as after another account updated the app: opening the app again is enough.</summary>
+    OpenAgain,
 }
 
 /// <summary>
@@ -82,15 +86,16 @@ public sealed class AppUpdate : IDisposable
     private ProvenSetup? _setup;   // of _newer, once vouched for
     private UpdateFile? _file;
     private ReleaseVersion? _putAway;
-    private bool _busy, _starting, _disposed;
+    private Task<Task?>? _starting;   // while Windows opens the setup
+    private bool _busy, _disposed;
+    private int _begun;   // how many times the person's click began something
 
     /// <summary>The update of the app that is running.</summary>
     /// <param name="source">Where its releases are.</param>
     /// <param name="running">The version that is running; null when it is not a release, and then nothing is ever newer.</param>
     /// <param name="canInstall">Whether this copy is one a setup would replace (the installed one, not a copy elsewhere).</param>
-    /// <param name="inFront">Whether the app's window is the one in front, so that Windows' prompt comes to somebody who is looking.</param>
-    public AppUpdate(ReleaseSource source, ReleaseVersion? running, Func<bool> canInstall, Func<bool> inFront)
-        : this(source, running, UpdateParts.Real(source, canInstall, inFront))
+    public AppUpdate(ReleaseSource source, ReleaseVersion? running, Func<bool> canInstall)
+        : this(source, running, UpdateParts.Real(source, canInstall))
     {
     }
 
@@ -124,13 +129,14 @@ public sealed class AppUpdate : IDisposable
 
     /// <summary>
     /// Asks for the newest version. While an update is going on it only answers, except that a downloaded file that waits is dropped when its version is no
-    /// longer the newest.
+    /// longer the newest. The answer is what GitHub said: when an update began while it was asked, <see cref="Version"/> is still the update's.
     /// </summary>
     /// <exception cref="OperationCanceledException"><paramref name="cancel"/> was cancelled.</exception>
     public async Task<UpdateAnswer> CheckAsync(CancellationToken cancel)
     {
+        int begun = _begun;
         Looked now = await LookAsync(cancel);
-        if (_disposed || !now.Heard || _busy) { return now.Answer; }
+        if (_disposed || !now.Heard || _busy || begun != _begun) { return now.Answer; }   // an answer older than the update that began meanwhile changes nothing
         bool same = now.Newer is { } newer && newer.Equals(_newer);
         if (same && now.Setup is null && _setup is not null && _parts.CanInstall()) { return now.Answer; }   // only the proof could not be had this time
         if (Step == UpdateStep.Ready && IsStillWaiting(now)) { return now.Answer; }
@@ -143,12 +149,14 @@ public sealed class AppUpdate : IDisposable
     {
         if (_busy || _disposed || _setup is null || Step is not (UpdateStep.Found or UpdateStep.Stopped or UpdateStep.FailedCheck or UpdateStep.NoSpace)) { return; }
         _busy = true;
+        _begun++;
         using CancellationTokenSource stop = CancellationTokenSource.CreateLinkedTokenSource(_closing.Token);
         _download = stop;
+        _putAway = null;   // it is wanted after all, so what becomes of it is shown
         Percent = 0;
-        Set(UpdateStep.Downloading);
         try
         {
+            Set(UpdateStep.Downloading);
             Looked now = await LookAsync(stop.Token);
             if (_disposed) { return; }
             if (!now.Heard) { Set(UpdateStep.Stopped); return; }
@@ -190,14 +198,17 @@ public sealed class AppUpdate : IDisposable
     /// <summary>The person's Install, for a file that was waiting.</summary>
     public async Task InstallAsync()
     {
-        if (_busy || _disposed || Step != UpdateStep.Ready || _file is null) { return; }
+        if (_busy || _disposed || Step != UpdateStep.Ready || _file is not { } file) { return; }
         _busy = true;
-        Set(UpdateStep.SetupStarting);
+        _begun++;
         try
         {
-            Looked now = await LookAsync(_closing.Token);   // it may have waited for days
+            Set(UpdateStep.SetupStarting);
+            Looked now = await LookInTimeAsync();   // it may have waited for days, and been withdrawn meanwhile
             if (_disposed) { return; }
-            if (now.Heard && !IsStillWaiting(now)) { Take(now.Newer, now.Setup); return; }
+            if (!now.Heard && IsNewer(file.Setup.Version)) { DropFile(); Set(UpdateStep.NotStarted); return; }
+            if (!IsStillWaiting(now)) { Take(now.Newer, now.Setup); return; }
+            if (!_parts.InFront()) { Set(UpdateStep.Ready); return; }   // the person has gone to another window since the click
             await StartAsync();
         }
         catch (Exception e) when (e is not OutOfMemoryException) { Fail(); }   // which says nothing when it is the app that is closing
@@ -233,7 +244,12 @@ public sealed class AppUpdate : IDisposable
             if (_writing is { } writing && writing.Wait(TimeSpan.FromSeconds(3))) { writing.Result.File?.Dispose(); }   // never needs this thread, so waiting cannot lock up
         }
         catch (AggregateException) { }   // it was ended, and took its file away
-        if (_starting || Step == UpdateStep.SetupOpen) { _file?.LetGo(); }
+        if (_starting is not null || Step == UpdateStep.SetupOpen)
+        {
+            try { _ = _starting?.Wait(TimeSpan.FromSeconds(3)); }   // held until Windows has opened it, so no other file is opened in its place, but the app's end waits no longer than this
+            catch (AggregateException) { }
+            LetGo();
+        }
         DropFile();
         _closing.Dispose();
     }
@@ -248,9 +264,18 @@ public sealed class AppUpdate : IDisposable
     private async Task<Looked> LookAsync(CancellationToken cancel)
     {
         if (_running is null || await _parts.Newest(cancel) is not { } newest) { return new(UpdateAnswer.Unknown, Heard: false); }
-        if (!IsNewer(newest)) { return new(_running >= newest ? UpdateAnswer.UpToDate : UpdateAnswer.Unknown, Heard: true); }   // Unknown: an older copy, still running after an update
+        if (!IsNewer(newest)) { return new(_running >= newest ? UpdateAnswer.UpToDate : UpdateAnswer.OpenAgain, Heard: true); }
         ProvenSetup? setup = _parts.CanInstall() ? await _parts.Proofs.ForAsync(newest, cancel) : null;
         return new(UpdateAnswer.Newer, Heard: true, newest, newest.Equals(setup?.Version) ? setup : null);
+    }
+
+    /// <summary>The same with a limit, for a look that nobody can call off. No answer in time is no answer.</summary>
+    private async Task<Looked> LookInTimeAsync()
+    {
+        using CancellationTokenSource look = CancellationTokenSource.CreateLinkedTokenSource(_closing.Token);
+        look.CancelAfter(_parts.InstallLook);
+        try { return await LookAsync(look.Token); }
+        catch (OperationCanceledException) { return new(UpdateAnswer.Unknown, Heard: false); }
     }
 
     /// <summary>Newer than the version that runs, and than the one installed, which another account may have updated meanwhile.</summary>
@@ -270,9 +295,15 @@ public sealed class AppUpdate : IDisposable
         if (_file is not { } file || !IsNewer(file.Setup.Version)) { Take(null, null); return; }
         Set(UpdateStep.SetupStarting);
         Task? ended = null;
-        _starting = true;   // Windows may take a while, and the app can be closed meanwhile
-        try { if (file.PathToStart() is { } path && _parts.CanInstall()) { ended = await _parts.Start(path); } }
-        finally { _starting = false; }
+        try
+        {
+            if (file.PathToStart() is { } path && _parts.CanInstall())
+            {
+                _starting = _parts.Start(path);   // Windows may take a while, and the app can be closed meanwhile
+                ended = await _starting;
+            }
+        }
+        finally { _starting = null; }
         if (_disposed) { return; }   // Dispose let go of the file
         if (ended is null)
         {
@@ -281,7 +312,8 @@ public sealed class AppUpdate : IDisposable
             return;
         }
         Set(UpdateStep.SetupOpen);
-        await ended;
+        try { await ended; }
+        catch (Exception e) when (e is not OutOfMemoryException) { LetGo(); }   // whether it has ended cannot be told, so its file is left to it
         if (_disposed) { return; }   // the setup closed the app, as it should
         if (_newer is { } newer && !IsNewer(newer)) { (_newer, _setup) = (null, null); }   // it worked
         Take(_newer, _setup);   // No at Windows' prompt, or it failed: it can be tried again
@@ -309,6 +341,12 @@ public sealed class AppUpdate : IDisposable
         if (percent <= Percent) { return; }
         Percent = percent;
         Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void LetGo()
+    {
+        _file?.LetGo();
+        _file = null;
     }
 
     private void DropFile()
@@ -345,18 +383,20 @@ internal sealed record UpdateParts
     /// <summary>Whether this copy may install an update.</summary>
     internal required Func<bool> CanInstall { get; init; }
 
-    /// <summary>Whether the app's window is in front.</summary>
+    /// <summary>Whether a window of this app is the one in front, so that Windows' prompt comes to somebody who is looking.</summary>
     internal required Func<bool> InFront { get; init; }
 
-    internal static UpdateParts Real(ReleaseSource source, Func<bool> canInstall, Func<bool> inFront) =>
-        Real(source, canInstall, inFront, VelopackLeftovers.IsMoreThanThePerson);
+    /// <summary>The longest the last look before Install may take.</summary>
+    internal TimeSpan InstallLook { get; init; } = TimeSpan.FromSeconds(20);
 
-    /// <summary>The same, told whether this copy has more than the person's rights (for the tests).</summary>
-    internal static UpdateParts Real(ReleaseSource source, Func<bool> canInstall, Func<bool> inFront, Func<bool> elevated)
+    internal static UpdateParts Real(ReleaseSource source, Func<bool> canInstall) =>
+        Real(source, canInstall, VelopackLeftovers.IsMoreThanThePerson, NativeMethods.GetForegroundWindow);
+
+    /// <summary>The same, told whether this copy has more than the person's rights, and which window is in front (for the tests).</summary>
+    internal static UpdateParts Real(ReleaseSource source, Func<bool> canInstall, Func<bool> elevated, Func<IntPtr> front)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(canInstall);
-        ArgumentNullException.ThrowIfNull(inFront);
         ReleaseFeed feed = new(source);
         UpdateFolder folder = new(source);
         return new()
@@ -367,13 +407,22 @@ internal sealed record UpdateParts
             Start = path => Task.Run<Task?>(() => StartSetup(path)),
             Installed = InstalledVersion,
             CanInstall = () => !elevated() && canInstall(),
-            InFront = inFront,
+            InFront = () => IsOurs(front()),
         };
     }
 
     /// <summary>
-    /// The start itself: through the shell, as double-clicking the file would be, and so as the person and with Windows' own checks of the file. Never with "runas":
-    /// the setup asks for administrator rights itself when it comes to need them. Its folder is System32, so it does not keep the download's folder in use.
+    /// Whether a window belongs to this program and is on show. Asked of the window Windows calls the foreground one: a window of ours can be "active" (WPF's
+    /// Window.IsActive) for its own thread alone, while the person works in another app; and the hidden window behind a tray menu is made the foreground one
+    /// for the menu (Microsoft, TrackPopupMenu), with nothing of the app to look at.
+    /// </summary>
+    internal static bool IsOurs(IntPtr window) =>
+        NativeMethods.GetWindowThreadProcessId(window, out uint process) != 0 && process == Environment.ProcessId
+        && NativeMethods.IsWindowVisible(window);
+
+    /// <summary>
+    /// The start itself: through the shell, as double-clicking the file would be, and so as the person. Never with "runas": the setup asks for
+    /// administrator rights itself when it comes to need them. Its folder is System32, so it does not keep the download's folder in use.
     /// </summary>
     internal static Task? StartSetup(string path)
     {
@@ -402,5 +451,21 @@ internal sealed record UpdateParts
             return ReleaseVersion.TryParse(text?.Split('+')[0], out ReleaseVersion? version) ? version : null;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    private static class NativeMethods
+    {
+        [DllImport("user32.dll", ExactSpelling = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        internal static extern IntPtr GetForegroundWindow();
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool IsWindowVisible(IntPtr window);
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        internal static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
     }
 }

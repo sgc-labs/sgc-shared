@@ -19,8 +19,9 @@ namespace Sgc.Core;
 /// <summary>
 /// Reads a repository's GitHub Atom feed to find an app's newest version. The feed lists pre-releases (every 0.9.x is one), which GitHub's "latest release"
 /// leaves out, and is not under the API's request limit. The request goes only to github.com and takes at most 1 MB and 20 seconds.
-/// Only versions of the expected shape are read. A release whose title carries <see cref="Withdrawn"/> is passed over: published releases stay in the feed for
-/// good, so that mark is how a bad one stops being offered. It can only hide a version, never bring one up.
+/// Only versions of the expected shape are read. A release whose title carries <see cref="Withdrawn"/> is passed over: a published release stays
+/// published, so that mark is how a bad one stops being offered. It can only hide a version, never bring one up. The feed holds the
+/// ten newest releases of the repository (seen December 2026).
 /// </summary>
 public sealed class ReleaseFeed(ReleaseSource source)
 {

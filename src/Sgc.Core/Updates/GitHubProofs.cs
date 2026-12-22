@@ -18,8 +18,8 @@ namespace Sgc.Core;
 
 /// <summary>
 /// What GitHub says of a release's setup file, asked in two places: the size and SHA-256 its API gives, and the release's own <see cref="ReleaseSource.SumsName"/>.
-/// Both must be there and agree. That shows a file to be the one published in the release, as safe as downloading it by hand; it does not help against somebody
-/// who can publish releases there.
+/// Both must be there and agree. That shows a file to be the one published in the release, the same one a person would get by hand; it does not help against
+/// somebody who can publish releases there.
 /// </summary>
 internal sealed class GitHubProofs(ReleaseSource source) : IReleaseProofs
 {

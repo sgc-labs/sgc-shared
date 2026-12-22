@@ -28,6 +28,7 @@ public sealed class NoticeLine : ContentControl
     private const double LinkHeight = 32;   // Brand.Style.Button.Link
     private readonly TextBlock _text = new() { TextAlignment = TextAlignment.Center };
     private readonly Button _first = new(), _second = new();
+    private readonly ButtonRow _links = new() { Gap = 16, Centred = true, ClosedUp = true };
     private INotice? _notice;
     private NoticeWords? _said;
 
@@ -39,22 +40,21 @@ public sealed class NoticeLine : ContentControl
         _text.SetResourceReference(StyleProperty, "Brand.Style.Text.Secondary");
         AutomationProperties.SetLiveSetting(_text, AutomationLiveSetting.Polite);
         PreviewKeyDown += (_, e) => e.Handled = e.IsRepeat && (e.Key is Key.Enter or Key.Space);   // a key held down presses once
-        ButtonRow links = new() { Gap = 16, Centred = true, ClosedUp = true }, all = new() { Gap = 16, Centred = true, ClosedUp = true };
-        all.VerticalAlignment = VerticalAlignment.Center;
-        MinHeight = LinkHeight;   // the same with links and without, so the window does not move under the pointer as the steps go by
+        ButtonRow all = new() { Gap = 16, Centred = true, ClosedUp = true, VerticalAlignment = VerticalAlignment.Center };
+        MinHeight = LinkHeight;   // so a sentence without links is as high as one with them beside it, and the window does not move under the pointer
         foreach (Button link in new[] { _first, _second })
         {
             link.SetResourceReference(StyleProperty, "Brand.Style.Button.Link");
             link.Click += (_, _) => { if (link.Tag is NoticeLink pressed) { _notice?.Press(pressed); } };
-            _ = links.Children.Add(link);
+            _ = _links.Children.Add(link);
         }
         _ = all.Children.Add(_text);
-        _ = all.Children.Add(links);
+        _ = all.Children.Add(_links);
         Content = all;
         Visibility = Visibility.Collapsed;
     }
 
-    /// <summary>Raised when the link that had the keyboard is gone and there is no other: the window gives the keyboard a place.</summary>
+    /// <summary>Raised when the link that had the keyboard is gone and there is no other: the window gives the keyboard a place, not on a button that an Enter still held down must not press.</summary>
     public event EventHandler? KeyboardLeft;
 
     /// <summary>What the line says now.</summary>
@@ -86,26 +86,45 @@ public sealed class NoticeLine : ContentControl
         bool hadKeyboard = HasKeyboard();
         Dress(_first, now?.First);
         Dress(_second, now?.Second);
+        _links.Visibility = now is { First: null, Second: null } ? Visibility.Collapsed : Visibility.Visible;   // or its gap would push the sentence off the middle
         Visibility = now is null ? Visibility.Collapsed : Visibility.Visible;
         _text.Text = Kept(now?.Text ?? string.Empty);
-        if (now is not null && now.News != before?.News) { LiveRegion.Announce(_text); }
+        if (now is not null && now.News != before?.News)
+        {
+            _text.UpdateLayout();   // it may have been collapsed until now, and a screen reader finds only what has a place
+            LiveRegion.Announce(_text);
+        }
         if (hadKeyboard && (now?.First != before?.First || now?.Second != before?.Second)) { MoveKeyboard(); }
     }
 
-    // the window's own memory of who has the keyboard, which holds while another window is in front too
+    // the window's own memory of who has the keyboard, which holds while another window is used too
     private bool HasKeyboard() => FocusManager.GetFocusedElement(FocusManager.GetFocusScope(this)) is { } at && (ReferenceEquals(at, _first) || ReferenceEquals(at, _second));
 
-    /// <summary>Gives the keyboard to what the notice asks for, or to the way out. Never brings the window to the front.</summary>
+    /// <summary>
+    /// Gives the keyboard to what the notice asks for, or to the way out. While another window is used it waits for this one to be used again:
+    /// giving an element the keyboard, <see cref="FocusManager.SetFocusedElement"/> included, makes its window the active one.
+    /// </summary>
     private void MoveKeyboard()
     {
+        if (Window.GetWindow(this) is { IsActive: false } window)
+        {
+            window.Activated -= OnActivated;
+            window.Activated += OnActivated;
+            return;
+        }
         Button? to = _said?.First is not null ? _first : _said?.Second is not null ? _second : null;
         if (to is null)
         {
             KeyboardLeft?.Invoke(this, EventArgs.Empty);
             return;
         }
-        FocusManager.SetFocusedElement(FocusManager.GetFocusScope(this), to);
-        if (Window.GetWindow(this) is { IsActive: true }) { _ = to.Focus(); }
+        _ = to.Focus();
+    }
+
+    private void OnActivated(object? sender, EventArgs e)
+    {
+        if (sender is Window window) { window.Activated -= OnActivated; }
+        if (HasKeyboard()) { MoveKeyboard(); }
     }
 
     /// <summary>The last two words stay together, so no word stands alone on a second line.</summary>

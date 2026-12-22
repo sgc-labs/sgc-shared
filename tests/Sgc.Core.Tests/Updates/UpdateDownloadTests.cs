@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 SGC Labs contributors
 using System.ComponentModel;
+using System.Diagnostics;
+using System.IO.MemoryMappedFiles;
 using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
@@ -122,6 +124,7 @@ public sealed class UpdateDownloadTests : IDisposable
         Assert.Equal(new Uri("https://github.com/sgc-labs/PuddleJumper/releases/download/puddle-jumper-v0.9.4/PuddleJumperSetup-0.9.4.exe"), stand.Asked[0].RequestUri);
         Assert.Equal(["User-Agent"], stand.Asked[1].Headers.Select(h => h.Key));
         Assert.Equal(_bytes.Length, told[^1]);
+        Assert.Equal(told.Distinct(), told);
         Assert.Equal(told.Order(), told);
         NothingStays();
     }
@@ -245,7 +248,7 @@ public sealed class UpdateDownloadTests : IDisposable
     public async Task CancellingEndsItAndLeavesNothing()
     {
         using CancellationTokenSource cancel = new();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Run(new Body(_bytes[..1000], hangs: true), progress: _ => cancel.Cancel(), cancel: cancel.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Run(new Body(_bytes[..10_000], hangs: true), progress: _ => cancel.Cancel(), cancel: cancel.Token));
         NothingStays();
     }
 
@@ -305,6 +308,17 @@ public sealed class UpdateDownloadTests : IDisposable
     }
 
     [Fact]
+    public async Task ProgressIsToldOnceForEachPercent()
+    {
+        List<long> told = [];
+        byte[] small = _bytes[..400];
+        ProvenSetup setup = new(V("0.9.4"), small.Length, SHA256.HashData(small));
+        (DownloadEnd end, UpdateFile? file) = await Run(new Body(small, drips: true), setup, progress: told.Add);   // comes in 400 pieces
+        using (file) { Assert.Equal(DownloadEnd.Ready, end); }
+        Assert.Equal(Enumerable.Range(1, 100).Select(i => i * 4L), told);
+    }
+
+    [Fact]
     public async Task AFileSwappedBetweenWritingAndHoldingIsNotGivenOut()
     {
         using UpdateFile file = Folder.NewFile(Proven());
@@ -329,7 +343,7 @@ public sealed class UpdateDownloadTests : IDisposable
             }
         });
         swapper.Start();
-        bool proven = false;
+        bool proven = false;   // who wins is luck: AnotherFileInItsPlaceIsNotGivenOutEvenWithTheRightBytes shows the rule itself every time
         Exception? refused = await Record.ExceptionAsync(async () => proven = await file.ProveAsync(CancellationToken.None));
         Volatile.Write(ref over, true);
         swapper.Join();
@@ -420,6 +434,25 @@ public sealed class UpdateDownloadTests : IDisposable
     }
 
     [Fact]
+    public async Task AFileSomethingCanStillWriteToThroughItsMemoryIsNeverHeld()
+    {
+        // Opened for writing in the moment before it is held, mapped, and the handle closed again: no open handle is left, yet the bytes could still be changed.
+        const string name = "new.exe";
+        string path = _person.Combine(name);
+        await File.WriteAllBytesAsync(path, _bytes);
+        using SafeNode room = SafeFs.OpenRoot(_person.Path, directory: true);
+        using (MemoryMappedFile map = MemoryMappedFile.CreateFromFile(path, FileMode.Open, null, 0, MemoryMappedFileAccess.ReadWrite))
+        using (MemoryMappedViewAccessor view = map.CreateViewAccessor(0, 0, MemoryMappedFileAccess.ReadWrite))
+        {
+            map.Dispose();   // closes the file and the section; only the view is left
+            Assert.Throws<IOException>(() => SafeFs.HoldChild(room, name, directory: false).Dispose());
+            view.Write(0, (byte)(_bytes[0] ^ 1));   // it could indeed have been changed
+        }
+        using SafeNode held = SafeFs.HoldChild(room, name, directory: false);
+        Assert.NotEqual(_bytes[0], (await File.ReadAllBytesAsync(path))[0]);
+    }
+
+    [Fact]
     public async Task LettingGoLeavesTheFileForTheSetupThatRunsFromIt()
     {
         (_, UpdateFile? file) = await Run(new ByteArrayContent(_bytes));
@@ -507,6 +540,30 @@ public sealed class UpdateDownloadTests : IDisposable
     {
         Assert.True(Folder.RemoveLeftovers());
         Assert.Empty(Directory.EnumerateFileSystemEntries(_person.Path));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]   // Windows lets one of two names go while the program runs, unless told not to
+    public void ASetupThatStillRunsKeepsItsNameAndItsFolder(bool secondName)
+    {
+        string folder = _person.MakeDirectory("SGC Labs", "Puddle Jumper", "Updates", new string('a', 32)), setup = Path.Combine(folder, "PuddleJumperSetup-0.9.4.exe");
+        File.Copy(Path.Combine(Environment.SystemDirectory, "ping.exe"), setup);
+        if (secondName) { Host.MakeHardLink(_person.Combine("second.exe"), setup); }
+        using Process running = Process.Start(new ProcessStartInfo(setup, "-n 60 127.0.0.1") { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true })!;
+        try
+        {
+            Assert.False(Folder.RemoveLeftovers());
+            Assert.True(File.Exists(setup));
+            Assert.False(running.HasExited);
+        }
+        finally
+        {
+            running.Kill();
+            running.WaitForExit();
+        }
+        Assert.True(Folder.RemoveLeftovers());
+        Assert.False(File.Exists(setup));
     }
 
     // --- what vouches ---

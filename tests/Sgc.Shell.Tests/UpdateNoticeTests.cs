@@ -28,6 +28,19 @@ public sealed class UpdateNoticeTests
         { UpdateStep.NotStarted, "The update did not start.", "Download page, version 0.9.4", "Later, version 0.9.4", Page, false },
     };
 
+    [Fact]
+    public void OnlyAWindowOfThisProgramOnShowCountsAsInFront() => Sta.Run(() =>
+    {
+        using PlainWindow ours = new();
+        using PlainWindow hidden = new(visible: false);
+        Assert.True(InFront(ours.Handle));
+        Assert.False(InFront(hidden.Handle));
+        Assert.False(InFront(PlainWindow.NotOurs));
+        Assert.False(InFront(IntPtr.Zero));   // none is in front, as while the screen is locked
+
+        static bool InFront(IntPtr window) => UpdateParts.Real(Source, () => true, () => false, () => window).InFront();
+    });
+
     private sealed class Told : IDisposable
     {
         public UpdateStandIn Stand { get; } = new(Source, "0.9.3", "0.9.4");
@@ -113,6 +126,7 @@ public sealed class UpdateNoticeTests
         told.Notice.Press(cancel);   // it has just come
         Assert.Equal(UpdateStep.Downloading, told.Stand.Update.Step);
         told.Stand.Come(40);   // a percent more does not make it wait again
+        Assert.True(Sta.Until(() => told.Notice.Words?.Progress == 0.4));   // and it shows only while the download goes on
         told.Clock.Advance(TimeSpan.FromMilliseconds(1));
         told.Notice.Press(cancel);
         Assert.True(Sta.Until(() => told.Stand.Update.Step == UpdateStep.Found));
@@ -214,10 +228,26 @@ public sealed class UpdateNoticeTests
         string news = told.Now.News;
         told.Stand.Come(60);
         Assert.Equal("Downloading version 0.9.4… 60%", told.Now.Text);
+        Assert.Equal(0.6, told.Now.Progress);
         Assert.Equal(news, told.Now.News);
-        int said = told.Said.Count;
-        told.Stand.Come(60);
-        Assert.Equal(said, told.Said.Count);   // the same words are not told twice
+        told.Stand.End(UpdateStep.Stopped);
+        Assert.Null(told.Now.Progress);
+    });
+
+    [Fact]
+    public void TheSameWordsAreNotToldTwice() => Sta.Run(() =>
+    {
+        using Told told = new();
+        int changed = 0;
+        told.Stand.Update.Changed += (_, _) => changed++;
+        told.Stand.CanInstall = false;
+        _ = told.Stand.Check();
+        told.Press(told.Now.Second);   // Later
+        int said = told.Said.Count, before = changed;
+        told.Stand.CanInstall = true;
+        _ = told.Stand.Check();   // it can be installed now, and is still put away
+        Assert.NotEqual(before, changed);
+        Assert.Equal(said, told.Said.Count);
     });
 
     [Fact]

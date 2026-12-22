@@ -81,6 +81,7 @@ public sealed class ReleaseFeedTests
             }
         }
         Assert.True(V("0.9.10") > V("0.9.9"));
+        Assert.True(V("1.0.0") > V("0.9.10"));
         Assert.True(V("0.9.1") > V("0.9.1-beta"));
         Assert.True(V("0.9.1-beta") > V("0.9.0"));
         Assert.True(V("0.9.0") == V("0.9.0"));
@@ -272,8 +273,9 @@ public sealed class ReleaseFeedTests
         string bomb = "<?xml version=\"1.0\"?>\n<!DOCTYPE feed [<!ENTITY a \"aaaaaaaaaa\"><!ENTITY b \"&a;&a;&a;&a;&a;&a;&a;&a;&a;&a;\">"
             + "<!ENTITY v \"puddle-jumper-v9.0.0\">]>\n<feed xmlns=\"http://www.w3.org/2005/Atom\"><entry><id>tag:github.com,2008:Repository/1/&v;</id></entry><title>&b;</title></feed>";
         Assert.Null(TheFeed.Newest(bomb));
-        string outside = "<?xml version=\"1.0\"?>\n<!DOCTYPE feed SYSTEM \"https://example.invalid/x.dtd\">\n<feed xmlns=\"http://www.w3.org/2005/Atom\"></feed>";
+        string outside = "<?xml version=\"1.0\"?>\n<!DOCTYPE feed SYSTEM \"https://example.invalid/x.dtd\">\n" + Feed(Entry("puddle-jumper-v9.0.0"));
         Assert.Null(TheFeed.Newest(outside));
+        Assert.Equal("9.0.0", TheFeed.Newest(Feed(Entry("puddle-jumper-v9.0.0")))?.Text);   // the same list without it is read
     }
 
     [Fact]

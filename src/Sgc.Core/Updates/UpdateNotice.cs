@@ -82,7 +82,7 @@ public sealed class UpdateNotice : INotice, IDisposable
         {
             UpdateStep.Found => new($"{capital} is out ({Megabytes(update.Size)}\u00A0MB).", new("Update", version, "Downloads it, then opens setup."), later) { CanWait = true },
             UpdateStep.PageOnly => new($"{capital} is out.", page, later) { CanWait = true },
-            UpdateStep.Downloading => new($"Downloading {version}…{Percent(update.Percent)}", null, new("Cancel", "the download")) { News = $"Downloading {version}…" },
+            UpdateStep.Downloading => new($"Downloading {version}…{Percent(update.Percent)}", null, new("Cancel", "the download")) { News = $"Downloading {version}…", Progress = update.Percent / 100.0 },
             UpdateStep.Ready => new($"{capital} is ready to install.", new("Install", version, "Opens setup."), later),
             UpdateStep.SetupStarting => new("Opening setup…"),
             UpdateStep.SetupOpen => new("The setup window is open."),
