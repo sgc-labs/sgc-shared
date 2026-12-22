@@ -392,6 +392,45 @@ function Test-AuditSignOff($Record) {
     return $out
 }
 
+# the family's own security boundary, in every repository whatever its release-gate.json says: the shared code that runs as
+# administrator, starts what does or guards the folders and files it trusts, and what checks the work. Each counts at its place
+# in sgc-shared and in an app's lib/sgc-shared.
+$script:FamilyBoundary = @(
+    'src/Sgc.Core/Security/', 'src/Sgc.Core/Elevated*', 'src/Sgc.Core/WindowsElevation.cs', 'src/Sgc.Core/UnelevatedShell.cs',
+    'src/Sgc.Core/ProcessToken.cs', 'src/Sgc.Core/HelperLock.cs', 'src/Sgc.Core/ScExe.cs', 'src/Sgc.Core/InstalledAppEnder.cs',
+    'src/Sgc.Core/VelopackLeftovers.cs', 'src/Sgc.Core/WindowPlacesFile.cs', 'src/Sgc.Core/SupportLogStore.cs',
+    'src/Sgc.Core/StartWithWindows.cs', 'src/Sgc.Core/PersonalValues.cs', 'src/Elevated.manifest', 'src/Sgc.Elevated.props',
+    'src/Sgc.Launcher/', 'src/Sgc.Setup/', 'docs/audit/release-gate.json', 'docs/audit/agy-*.md', 'tools/', 'tests/check.ps1',
+    'tests/fast.ps1', 'tests/Sgc-Check*', '.githooks/', '.github/workflows/', '.claude/', '.gitattributes', '.gitmodules', 'AGENTS.md')
+
+<#
+The patterns of the security boundary for a change in $Repo: the family's own, and every one that sensitivePaths in
+docs/audit/release-gate.json names at any of $Commits (a verify gives the fully audited commit and the one under audit, so a
+change that shortens the list is judged by the longer one). Throws when one of those files is there and cannot be read.
+Windows PowerShell 5.1 and PowerShell 7.
+#>
+function Get-SensitivePaths([string]$Repo, [string[]]$Commits) {
+    $ErrorActionPreference = 'Continue'
+    $list = New-Object 'Collections.Generic.List[string]'
+    foreach ($p in $script:FamilyBoundary) { $list.Add($p); $list.Add("lib/sgc-shared/$p") }
+    foreach ($c in $Commits) {
+        # a commit without the file adds nothing; a commit git does not have is an error, never an empty list
+        $null = & git -C $Repo rev-parse --verify --quiet "$c^{commit}" 2>$null
+        if ($LASTEXITCODE -ne 0) { throw "The commit $c is not in $Repo, so its list of security-boundary paths cannot be read." }
+        $null = & git -C $Repo rev-parse --verify --quiet "${c}:docs/audit/release-gate.json" 2>$null
+        if ($LASTEXITCODE -ne 0) { continue }
+        # as UTF-8, whatever the console's code page: a path with another letter in it would else match nothing
+        $was = [Console]::OutputEncoding
+        try { [Console]::OutputEncoding = New-Object Text.UTF8Encoding($false); $text = @(& git -C $Repo show "${c}:docs/audit/release-gate.json" 2>$null) -join "`n" }
+        finally { [Console]::OutputEncoding = $was }
+        try { $config = $text | ConvertFrom-Json -ErrorAction Stop } catch { $config = $null }
+        if ($null -eq $config) { throw "docs/audit/release-gate.json at commit $c cannot be read, so its list of security-boundary paths cannot be told." }
+        if (@($config.PSObject.Properties | ForEach-Object { $_.Name }) -notcontains 'sensitivePaths') { continue }
+        foreach ($p in @($config.sensitivePaths)) { if ($null -ne $p -and $list -notcontains [string]$p) { $list.Add([string]$p) } }
+    }
+    return $list.ToArray()
+}
+
 # True when a path (forward slashes, from the repository's top) is one a pattern of release-gate.json sensitivePaths names: a
 # pattern ending in / names a folder and everything in it; any other is a -like pattern (* and ?) for the whole path. Case is ignored.
 function Test-PathMatch([string]$Path, [string]$Pattern) {
@@ -576,7 +615,7 @@ function Split-TextBytes([string]$Text, [int]$Bytes) {
 <#
 The change a verify run hands over, as files to read: Parts (texts of at most $PartBytes UTF-8 bytes each, the most agy reads
 of a file at once, cut only between files unless one file alone is longer) and Manifest (the files in the change, one line
-each: lines added and removed, the part that holds it, whether a path of release-gate.json sensitivePaths names it).
+each: lines added and removed, the part that holds it, whether it is on the security boundary, as Get-SensitivePaths lists it).
 $Scope is what Get-VerifyScope returned for the same two commits: it stays the count the gate makes. Each file is shown with
 5 lines of context, a Markdown file outside a submodule as a word diff (spaces count as words) when that is shorter and
 both sides of every hunk read from it are exactly those of the line diff, and a submodule's files as
@@ -1133,4 +1172,4 @@ function Read-AgyEnvelope([string[]]$Lines) {
     return $out
 }
 
-Export-ModuleMember -Function Get-PictureState, Get-WordingParts, Get-StandInPicture, Get-HunkSides, Select-AuditPictures, Get-AuditVerdict, Read-AuditReport, Read-SignOffFile, Test-AuditSignOff, Resolve-RealPath, Get-VerifyScope, Get-VerifyChangeParts, Split-PatchFiles, Split-TextBytes, Get-AuditRecords, Get-ReleaseTagCommits, Find-VerifyBase, Test-VerifyChain, Test-PathMatch, Read-AgyEnvelope
+Export-ModuleMember -Function Get-PictureState, Get-WordingParts, Get-StandInPicture, Get-HunkSides, Select-AuditPictures, Get-AuditVerdict, Read-AuditReport, Read-SignOffFile, Test-AuditSignOff, Resolve-RealPath, Get-SensitivePaths, Get-VerifyScope, Get-VerifyChangeParts, Split-PatchFiles, Split-TextBytes, Get-AuditRecords, Get-ReleaseTagCommits, Find-VerifyBase, Test-VerifyChain, Test-PathMatch, Read-AgyEnvelope

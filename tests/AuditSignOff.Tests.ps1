@@ -667,6 +667,41 @@ Describe 'Get-VerifyScope' {
     }
 }
 
+Describe 'Get-SensitivePaths' {
+    It 'names every file and folder of the family''s list that is in this repository, and in an app''s lib/sgc-shared' {
+        $a = New-ScopeRepo
+        $list = @(Get-SensitivePaths $ScopeRepo @($a))
+        foreach ($p in 'src/Sgc.Core/Security/SafeFs.cs', 'src/Sgc.Core/ElevatedPipe.cs', 'src/Sgc.Core/UnelevatedShell.cs', 'src/Sgc.Core/ProcessToken.cs', 'src/Sgc.Core/InstalledAppEnder.cs', 'src/Sgc.Core/VelopackLeftovers.cs', 'src/Sgc.Core/WindowPlacesFile.cs', 'src/Sgc.Core/SupportLogStore.cs', 'src/Sgc.Core/StartWithWindows.cs', 'src/Sgc.Core/PersonalValues.cs', 'docs/audit/release-gate.json', 'docs/audit/agy-verify-prompt.md', 'tools/SgcAudit.psm1', 'tests/check.ps1', 'tests/Sgc-CheckGate.ps1', '.githooks/pre-push', '.github/workflows/build.yml', '.claude/commands/release-gate.md', 'AGENTS.md') {
+            foreach ($q in $p, "lib/sgc-shared/$p") { "$q $(@($list | Where-Object { Test-PathMatch $q $_ }).Count -gt 0)" | Should Be "$q True" }
+        }
+        @($list | Where-Object { Test-PathMatch 'src/Sgc.Core/Formats.cs' $_ }).Count | Should Be 0
+        # a file moved or renamed here must be moved in the list too
+        foreach ($p in @($list | Where-Object { $_ -notlike 'lib/*' -and $_ -ne '.gitmodules' })) { "$p $(Test-Path (Join-Path $root $p))" | Should Be "$p True" }
+    }
+    It 'takes the paths the configuration names at either commit' {
+        $null = New-ScopeRepo
+        Set-ScopeFile 'docs/audit/release-gate.json' '{ "sensitivePaths": ["src/Old/", "src/Both/"] }'; $a = Save-Scope
+        Set-ScopeFile 'docs/audit/release-gate.json' '{ "sensitivePaths": ["src/Both/", "src/New/"] }'; $b = Save-Scope
+        $list = @(Get-SensitivePaths $ScopeRepo @($a, $b))
+        foreach ($p in 'src/Old/', 'src/Both/', 'src/New/') { @($list | Where-Object { $_ -ceq $p }).Count | Should Be 1 }
+        @(Get-SensitivePaths $ScopeRepo @($b)) -ccontains 'src/Old/' | Should Be $false
+    }
+    It 'reads a name with another letter in it, and a configuration that names nothing' {
+        $null = New-ScopeRepo
+        $name = 'src/Z' + [char]0xFC + 'rich/'
+        Set-ScopeFile 'docs/audit/release-gate.json' "{ `"sensitivePaths`": [`"$name`"] }"; $a = Save-Scope
+        @(Get-SensitivePaths $ScopeRepo @($a)) -ccontains $name | Should Be $true
+        Set-ScopeFile 'docs/audit/release-gate.json' '{}'; $b = Save-Scope
+        @(Get-SensitivePaths $ScopeRepo @($b)).Count | Should BeGreaterThan 10
+    }
+    It 'refuses a configuration that cannot be read, and a commit that is not there' {
+        $null = New-ScopeRepo
+        Set-ScopeFile 'docs/audit/release-gate.json' '{ sensitive'; $a = Save-Scope
+        { Get-SensitivePaths $ScopeRepo @($a) } | Should Throw 'cannot be read'
+        { Get-SensitivePaths $ScopeRepo @('1' * 40) } | Should Throw 'is not in'
+    }
+}
+
 Describe 'Resolve-RealPath' {
     It 'gives git the same change through a junction one folder deeper than a worktree that has a submodule' {
         $lib = Join-Path $TestDir 'scope-lib'; $wt = Join-Path $TestDir 'scope-wt'; $deep = Join-Path $TestDir 'one'
@@ -1747,6 +1782,41 @@ Describe 'Invoke-AgyAudit.ps1 -Verify' {
         $r.Record.model | Should Be 'gemini-4-carbon-high'
         $r.Record.modelReason | Should Match 'security boundary \(src/Elevated/Helper\.cs\)'
         @($r.Record.sensitive) -join ',' | Should Be 'src/Elevated/Helper.cs'
+    }
+    It "uses the full audit's model when the change takes the path off the list, or touches the family's own boundary" {
+        $null = New-VerifyRepo '{ "sensitivePaths": ["src/Elevated/"] }' @('-Release', '-Model', 'gemini-4-carbon-high')
+        Add-RunFile 'docs/audit/release-gate.json' '{ "sensitivePaths": [] }'
+        Add-RunFile 'src/Elevated/Helper.cs' "checked`n"
+        $r = Invoke-Runner @('-Release', '-Verify') $VerifyPass
+        $r.Code | Should Be 0
+        $r.Record.model | Should Be 'gemini-4-carbon-high'
+        @($r.Record.sensitive) -join ',' | Should Be 'docs/audit/release-gate.json,src/Elevated/Helper.cs'
+    }
+    It 'refuses a fourth release audit since the last release, counting those recorded in the main checkout from a worktree' {
+        New-RunRepo
+        $full = Invoke-Runner @('-Release')
+        $full.Code | Should Be 0
+        $json = $full.Record.report -replace '\.md$', '.json'
+        $j = Get-Content -LiteralPath $json -Raw | ConvertFrom-Json
+        foreach ($n in 1, 2) {
+            $j.time = ([datetime]::Parse([string]$full.Record.time)).AddMinutes($n).ToString('o')
+            [IO.File]::WriteAllText(($json -replace '\.json$', "-$n.json"), ($j | ConvertTo-Json -Depth 4))
+        }
+        $wt = Join-Path $RunDir 'wt'
+        & git -C $RunRepo worktree add -q --detach $wt 2>$null
+        $saved = $RunRepo
+        try {
+            $RunRepo = $wt
+            $r = Invoke-Runner @('-Release')
+            $r.Code | Should Not Be 0
+            $r.Sent | Should BeNullOrEmpty
+            $r.Out | Should Match '3 release audits have run since the last release'
+            # a record copied into the worktree is one audit, not two
+            Remove-Item -LiteralPath ($json -replace '\.json$', '-2.json')
+            New-Item -ItemType Directory -Force -Path (Join-Path $wt 'docs/audit/reports') | Out-Null
+            Copy-Item -LiteralPath $json -Destination (Join-Path $wt 'docs/audit/reports')
+            (Invoke-Runner @('-Release')).Code | Should Be 0
+        } finally { $RunRepo = $saved }
     }
     It "uses agy's default at effort high when the full audit did, for a sensitive path" {
         $null = New-VerifyRepo '{ "sensitivePaths": ["src/*.cs"] }'

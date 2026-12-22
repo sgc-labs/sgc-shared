@@ -62,8 +62,9 @@ its sign-off does not name. The saved prompt is followed by docs/audit/agy-verif
 findings section saying FIXED or NOT FIXED for each. Refused when there is no such full audit, when its report has changed
 or cannot be read with certainty, and when the change is past the limit of a verify (150 files or 6,000 changed lines):
 then run the full audit. The model, unless -Model names one: gemini-4-neon-high, or the full audit's own model when the
-change touches a path that sensitivePaths in docs/audit/release-gate.json names (a folder when it ends in /, otherwise a
-wildcard pattern), the security boundary. When the change touches such a path, a -Model other than the full audit's
+change touches the security boundary: a path on the family's own list (tools/SgcAudit.psm1 Get-SensitivePaths), or one that
+sensitivePaths in docs/audit/release-gate.json names, at the fully audited commit or the one under audit (a folder when it
+ends in /, otherwise a wildcard pattern). When the change touches such a path, a -Model other than the full audit's
 is refused unless -OwnerApprovedVerifyModel is given, a plain switch used only on the Product Owner's word. The gate
 takes a verify for its commit only as tools/SgcAudit.psm1 Test-VerifyChain allows. A verify is shown only the pictures
 that changed since the full audit, as its picture manifest records them; every picture (or the chosen set below, with
@@ -280,7 +281,6 @@ foreach ($a in @($AddDir | ForEach-Object { $_ -split ',' } | ForEach-Object { $
 if ($Model -match '^claude') { throw 'Use a Gemini model: the audit is a second opinion from another company.' }
 $repoHead = (git -C $repoPath rev-parse HEAD).Trim()
 $isClean = @(git -C $repoPath status --porcelain --untracked-files=normal | Where-Object { $_ }).Count -eq 0
-$reportsDir = Join-Path $repoPath 'docs/audit/reports'
 
 $refreshStart = $null; $refreshEnd = $null   # when the release audit's screenshot refresh began and ended
 if ($Release) {
@@ -296,16 +296,16 @@ if ($Release) {
     }
     # the cycle cap: release audits since the last release tag on this line of history
     $lastTag = @(git -C $repoPath describe --tags --abbrev=0 HEAD 2>$null)
-    $since = 0
-    if (Test-Path -LiteralPath $reportsDir) {
-        foreach ($f in Get-ChildItem -LiteralPath $reportsDir -Filter '*.json' -File) {
-            $r = try { Get-Content -LiteralPath $f.FullName -Raw | ConvertFrom-Json } catch { $null }
-            if (-not $r -or $r.kind -ne 'audit' -or $r.release -ne $true) { continue }
-            git -C $repoPath merge-base --is-ancestor $r.commit HEAD 2>$null; if ($LASTEXITCODE -ne 0) { continue }
-            if ($lastTag.Count) { git -C $repoPath merge-base --is-ancestor $r.commit $lastTag[0] 2>$null; if ($LASTEXITCODE -eq 0) { continue } }
-            $since++
-        }
+    # counted where the full audit of a verify is looked for: this checkout's records and, from a worktree, the main checkout's
+    # (a record copied from one to the other is one audit)
+    $counted = [Collections.Generic.HashSet[string]]::new()
+    foreach ($r in @(Get-AuditRecords $repoPath)) {
+        if ($r.kind -ne 'audit' -or $r.PSObject.Properties.Name -notcontains 'release' -or $r.release -ne $true) { continue }
+        git -C $repoPath merge-base --is-ancestor $r.commit HEAD 2>$null; if ($LASTEXITCODE -ne 0) { continue }
+        if ($lastTag.Count) { git -C $repoPath merge-base --is-ancestor $r.commit $lastTag[0] 2>$null; if ($LASTEXITCODE -eq 0) { continue } }
+        [void]$counted.Add("$($r.commit) $($r.time)")
     }
+    $since = $counted.Count
     if ($since -ge 3 -and -not $OwnerApprovedExtraCycle) {
         throw "$since release audits have run since the last release: the first and two fix-and-audit-again cycles. Stop and bring the open BLOCKER and MAJOR findings to the Product Owner; only with their word, run again with -OwnerApprovedExtraCycle."
     }
@@ -343,9 +343,7 @@ if ($Verify) {
     $earlier = @($earlierReading.Findings | Where-Object { $_.Severity -ne 'MINOR' -and $signed -notcontains $_.Id })
 
     # the change since then, in full: within the limit of a verify, or the full audit again
-    $gateConfig = (git -C $repoPath show HEAD:docs/audit/release-gate.json 2>$null) -join "`n"
-    $sensitivePaths = @()
-    if ($gateConfig) { $c = $gateConfig | ConvertFrom-Json; if ($c.PSObject.Properties.Name -contains 'sensitivePaths') { $sensitivePaths = @($c.sensitivePaths | ForEach-Object { [string]$_ }) } }
+    $sensitivePaths = @(Get-SensitivePaths $repoPath @([string]$fullAudit.commit, $repoHead))
     $scope = Get-VerifyScope $repoPath ([string]$fullAudit.commit) $repoHead $sensitivePaths
     if ($scope.Problems.Count) { throw "The change since the full audit of $baseShort cannot be shown in full ($($scope.Problems -join '; ')): run the full audit." }
     if (-not $scope.Within) { throw "The change since the full audit of $baseShort is $($scope.Files.Count) files and $($scope.Lines) changed lines, past the limit of a verify (150 files, 6,000 lines): run the full audit." }
