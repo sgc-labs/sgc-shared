@@ -647,14 +647,14 @@ function Invoke-CheckUnit([string]$Name, [string]$Dir, [string]$Repo, [string]$D
             foreach ($file in @(Get-ClaudeTests $folder)) {
                 $path = Join-Path $folder $file
                 if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { Add-UnitSay $R $false "tools\claude\$file is not there"; continue }
-                $out = @(Invoke-Program $py @('-I', $path)); $code = $LASTEXITCODE
-                $last = [string]($out | Where-Object { $_ -match '\S' } | Select-Object -Last 1)
+                $said = @(Invoke-Program $py @('-I', $path)); $code = $LASTEXITCODE; $out = @($out) + $said
+                $last = [string]($said | Where-Object { $_ -match '\S' } | Select-Object -Last 1)
                 $counted = $last -match '^(\d+) passed, (\d+) failed$'
                 if ($counted) { $R.Total += [int]$Matches[1] + [int]$Matches[2]; $R.Failed += [int]$Matches[2] }
-                else { $last = "ended with exit code $code and no count of passed and failed tests: " + ((@($out | Where-Object { $_ -match '\S' }) | Select-Object -Last 3) -join ' | ') }
+                else { $last = "ended with exit code $code and no count of passed and failed tests: " + ((@($said | Where-Object { $_ -match '\S' }) | Select-Object -Last 3) -join ' | ') }
                 Add-UnitSay $R ($counted -and $code -eq 0 -and $last -match '^[1-9]\d* passed, 0 failed$') "tools\claude\$file`: $last"
                 $R.Counts.Add("other $file`: $last")
-                foreach ($l in @($out | Where-Object { $_ -match '^FAIL\s' } | Select-Object -First 20)) { $R.Lines.Add('      ' + $l.Trim()) }
+                foreach ($l in @($said | Where-Object { $_ -match '^FAIL\s' } | Select-Object -First 20)) { $R.Lines.Add('      ' + $l.Trim()) }
             }
         }
         { $_ -in 'lifecycle', 'signoff', 'guard' } {

@@ -738,6 +738,8 @@ try {
         Assert ($o -match '^1\n' -and $o -match 'ClaudeTools\.ps1 is not there' -and $o -notmatch 'PASS|SKIP') "and so is a missing ClaudeTools.ps1 ($o)"
         $o = & $claudeStep $isThere @{ 'test_review.py' = "FAIL  a key is sent: 1, wanted 0`r`n6 passed, 1 failed"; 'test_cachediag.py' = '2 passed, 0 failed' } 'test_review.py'
         Assert ($o -match '^1\n' -and $o -match '(?m)^FAIL  tools\\claude\\test_review\.py: 6 passed, 1 failed$' -and $o -match '(?m)^\s+FAIL  a key is sent') "a failing test is a FAIL that names it ($o)"
+        $log = Get-Content -LiteralPath (Join-Path $quiet "claude$script:claudeRuns\output.log") -Raw
+        Assert ($log -match '6 passed, 1 failed' -and $log -match '2 passed, 0 failed') 'and the log keeps what each file said'
         foreach ($bad in @('', 'Traceback: it stopped', '0 passed, 0 failed', "7 passed, 0 failed`r`nand then it stopped")) {
             $o = & $claudeStep $isThere @{ 'test_review.py' = $bad; 'test_cachediag.py' = '2 passed, 0 failed' }
             Assert ($o -match '^1\n' -and $o -match '(?m)^FAIL  tools\\claude\\test_review\.py: ') "a run that exits 0 with '$bad' at its end is a FAIL ($o)"
