@@ -60,14 +60,15 @@ public static partial class ElevatedHelperProject
     /// <summary>
     /// A helper references its own app's core and nothing else (the shared runner is in Sgc.Core, which the props reference). Chappa'ai has no core: <c>Chappaai.Elevated</c> may reference
     /// <c>Chappaai.Tor</c>, where its operations on the relay live, or nothing. What <c>Chappaai.Tor</c> references runs as administrator with it, so that is Sgc.Core and nothing else,
-    /// and its project is lists of items only: a property there could change what is built or load another file. Read from the two project files.
-    /// Not seen here: what a Directory.Build file adds to every project of the app.
+    /// and both projects are lists of items only (the helper's with its one import): anything else could change what is built or load another file. Read from the two project files.
+    /// Not seen here: what a Directory.Build file adds to every project of the app, and files in an <c>obj</c> folder, which are on one PC only.
     /// </summary>
     public static void AssertOnlyTheReferencesOfItsApp(string folder)
     {
         string name = Path.GetFileName(folder);
         string family = name[..name.IndexOf('.', StringComparison.Ordinal)];
-        string[] references = Items(XDocument.Load(Path.Combine(folder, name + ".csproj")));
+        XDocument project = XDocument.Load(Path.Combine(folder, name + ".csproj"));
+        string[] references = Items(project);
         if (name != "Chappaai.Elevated")
         {
             Assert.Equal([$@"ProjectReference ..\{family}.Core\{family}.Core.csproj"], references);
@@ -75,15 +76,24 @@ public static partial class ElevatedHelperProject
         }
         if (references.Length == 0) { return; }
         Assert.Equal([@"ProjectReference ..\Chappaai.Tor\Chappaai.Tor.csproj"], references);
+        XElement import = Assert.Single(project.Root!.Elements("Import"));
+        Assert.Equal([@"Project=$(SgcRoot)src\Sgc.Elevated.props"], import.Attributes().Select(a => a.Name + "=" + a.Value));
+        import.Remove();
+        AssertListsOfItemsOnly(project, folder);
         string tor = Path.Combine(Path.GetDirectoryName(folder)!, "Chappaai.Tor");
         XDocument library = XDocument.Load(Path.Combine(tor, "Chappaai.Tor.csproj"));
-        Assert.Equal(["Sdk=Microsoft.NET.Sdk"], library.Root!.Attributes().Select(a => a.Name + "=" + a.Value));
-        Assert.All(library.Root.Elements(), e => Assert.Equal("ItemGroup", e.Name.ToString()));   // no import, property or target: each could bring in what this does not read
-        Assert.All(library.Descendants("ProjectReference"), r => { Assert.Single(r.Attributes()); Assert.Empty(r.Elements()); });   // nor a property handed to the project it names
-        Assert.Empty(Directory.EnumerateFiles(tor, "Directory.*"));   // so could a Directory.Build file of its own
-        Assert.Empty(Directory.EnumerateFiles(tor, "*.user"));   // and a file beside it that git leaves out
+        AssertListsOfItemsOnly(library, tor);
         // the names of the tests that see its internals bring in no code
         Assert.Equal([@"ProjectReference $(SgcRoot)src\Sgc.Core\Sgc.Core.csproj"], Items(library).Where(i => !i.StartsWith("InternalsVisibleTo ", StringComparison.Ordinal)));
+    }
+
+    private static void AssertListsOfItemsOnly(XDocument project, string folder)
+    {
+        Assert.Equal(["Sdk=Microsoft.NET.Sdk"], project.Root!.Attributes().Select(a => a.Name + "=" + a.Value));
+        Assert.All(project.Root.Elements(), e => Assert.Equal("ItemGroup", e.Name.ToString()));   // no import, property or target: each could bring in what this does not read
+        Assert.All(project.Descendants("ProjectReference"), r => { Assert.Single(r.Attributes()); Assert.Empty(r.Elements()); });   // nor a property handed to the project it names
+        Assert.Empty(Directory.EnumerateFiles(folder, "Directory.*"));   // so could a Directory.Build file of its own
+        Assert.Empty(Directory.EnumerateFiles(folder, "*.user"));   // and a file beside it that git leaves out
     }
 
     private static string[] Items(XDocument project) =>

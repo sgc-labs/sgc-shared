@@ -246,7 +246,7 @@ public static class ElevatedReasons
 
     /// <summary>
     /// The line on show for a refusal, short or long (<see cref="ElevatedProgressModel.End"/>), with the whole sentence behind Learn more when it says more. It says that nothing
-    /// was changed, and what to do next; or the reason itself, where there is no next step or it is only to wait or to ask someone. A place with room for fewer words may show
+    /// was changed, and the next step or the reason. A place with room for fewer words may show
     /// "Nothing was changed." alone (<see cref="ElevatedProgressModel.FailureLine"/>). Empty for <see cref="ElevatedWhy.None"/> and for a value that is not on the list.
     /// </summary>
     public static string OnShow(ElevatedWhy why)
