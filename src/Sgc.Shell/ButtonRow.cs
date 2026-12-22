@@ -34,6 +34,30 @@ public sealed class ButtonRow : Panel
         set => SetValue(GapProperty, value);
     }
 
+    /// <summary>Each line in the middle instead of at the end, as in a notice.</summary>
+    public static readonly DependencyProperty CentredProperty =
+        DependencyProperty.Register(nameof(Centred), typeof(bool), typeof(ButtonRow), new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsArrange));
+
+    /// <summary>Each line in the middle instead of at the end, as in a notice.</summary>
+    public bool Centred
+    {
+        get => (bool)GetValue(CentredProperty);
+        set => SetValue(CentredProperty, value);
+    }
+
+    /// <summary>Lines right under each other, for children whose own height keeps them apart, as links' does.</summary>
+    public static readonly DependencyProperty ClosedUpProperty =
+        DependencyProperty.Register(nameof(ClosedUp), typeof(bool), typeof(ButtonRow), new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsArrange));
+
+    /// <summary>Lines right under each other, for children whose own height keeps them apart, as links' does.</summary>
+    public bool ClosedUp
+    {
+        get => (bool)GetValue(ClosedUpProperty);
+        set => SetValue(ClosedUpProperty, value);
+    }
+
+    private double Down => ClosedUp ? 0 : Gap;
+
     private List<List<UIElement>> _lines = [];
 
     /// <inheritdoc />
@@ -51,7 +75,7 @@ public sealed class ButtonRow : Panel
             {
                 _lines.Add(line);
                 width = Math.Max(width, used);
-                height += (_lines.Count > 1 ? gap : 0) + line.Max(c => c.DesiredSize.Height);
+                height += (_lines.Count > 1 ? Down : 0) + line.Max(c => c.DesiredSize.Height);
                 line = [];
                 used = 0;
                 need = child.DesiredSize.Width;
@@ -63,7 +87,7 @@ public sealed class ButtonRow : Panel
         {
             _lines.Add(line);
             width = Math.Max(width, used);
-            height += (_lines.Count > 1 ? gap : 0) + line.Max(c => c.DesiredSize.Height);
+            height += (_lines.Count > 1 ? Down : 0) + line.Max(c => c.DesiredSize.Height);
         }
         return new Size(double.IsInfinity(availableSize.Width) ? width : Math.Min(width, availableSize.Width), height);
     }
@@ -80,14 +104,14 @@ public sealed class ButtonRow : Panel
         {
             double lineHeight = line.Max(c => c.DesiredSize.Height);
             double across = line.Sum(c => c.DesiredSize.Width) + (gap * (line.Count - 1));
-            double left = Math.Max(0, finalSize.Width - across);   // each line at the end
+            double left = Math.Max(0, finalSize.Width - across) / (Centred ? 2 : 1);   // each line at the end, or in the middle
             foreach (UIElement child in line)
             {
                 double w = Math.Min(child.DesiredSize.Width, finalSize.Width), h = child.DesiredSize.Height;
                 child.Arrange(new Rect(left, top + ((lineHeight - h) / 2), w, h));
                 left += w + gap;
             }
-            top += lineHeight + gap;
+            top += lineHeight + Down;
         }
         return finalSize;
     }

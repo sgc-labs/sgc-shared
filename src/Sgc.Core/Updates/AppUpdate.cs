@@ -15,7 +15,7 @@ using System.Diagnostics;
 
 namespace Sgc.Core;
 
-/// <summary>Where an update stands: what an app's card shows.</summary>
+/// <summary>Where an update stands: what an app shows of it.</summary>
 public enum UpdateStep
 {
     /// <summary>No newer version is known.</summary>
@@ -119,8 +119,8 @@ public sealed class AppUpdate : IDisposable
     /// <summary>How much of it has been downloaded, from 0 to 100.</summary>
     public int Percent { get; private set; }
 
-    /// <summary>Whether the app's card is wanted: there is something to show, and the person did not put it away.</summary>
-    public bool CardWanted => Step != UpdateStep.None && !(Step is UpdateStep.Found or UpdateStep.PageOnly && _putAway is { } away && Version is { } version && version <= away);
+    /// <summary>Whether there is something to show that the person did not put away.</summary>
+    public bool Wanted => Step != UpdateStep.None && !(Step is UpdateStep.Found or UpdateStep.PageOnly && _putAway is { } away && Version is { } version && version <= away);
 
     /// <summary>
     /// Asks for the newest version. While an update is going on it only answers, except that a downloaded file that waits is dropped when its version is no
@@ -210,7 +210,7 @@ public sealed class AppUpdate : IDisposable
         if (Step == UpdateStep.Downloading) { _download?.Cancel(); }
     }
 
-    /// <summary>The person's Later: the card goes until a newer version still is found, or the app starts again. A file that waited is deleted.</summary>
+    /// <summary>The person's Later: the notice goes until a newer version still is found, or the app starts again. A file that waited is deleted.</summary>
     public void Later()
     {
         if (_busy || _disposed || Step == UpdateStep.None) { return; }
@@ -294,7 +294,7 @@ public sealed class AppUpdate : IDisposable
     private bool IsStillWaiting(Looked now) =>
         _file?.Setup is { } waiting && waiting.Version.Equals(now.Newer) && (now.Setup is not { } setup || (setup.Size == waiting.Size && setup.Sha256.SequenceEqual(waiting.Sha256)));
 
-    /// <summary>After something nobody foresaw: the card says that it did not work and offers a way on, and the app keeps running.</summary>
+    /// <summary>After something nobody foresaw: the notice says that it did not work and offers a way on, and the app keeps running.</summary>
     private void Fail()
     {
         if (_disposed) { return; }

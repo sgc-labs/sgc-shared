@@ -18,7 +18,7 @@ namespace Sgc.Shell;
 /// <summary>
 /// The look of a window's one action button, which changes with what the action does (<c>DESIGN_SYSTEM.md</c> section 5: one main button per window, and removal is never
 /// the main button). An action that removes something wears the quiet-danger look, as a removal does wherever else it is offered (a question's "yes", setup's Remove,
-/// Settings' removal buttons). An action that gives way, because the window shows a button the state asks for more (an update that waits), is the secondary button,
+/// Settings' removal buttons). An action that gives way, because the window shows a button the state asks for more (as in a window of an older copy), is the secondary button,
 /// and that other button wears the main look. Every other action is the main, blue button. An app dresses its footer action with <see cref="Dress(Button, bool, bool, bool)"/>
 /// each time the action or the other button changes, so a removal can never be given the filled style by a forgotten case, and the window never shows two.
 /// </summary>

@@ -1,0 +1,241 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 SGC Labs contributors
+using System.IO;
+using System.Reflection;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Sgc.Core;
+using Sgc.Shell.Design;
+
+namespace Sgc.Shell.Tests;
+
+/// <summary>The line that draws a notice: its links press what they show, where the keyboard goes, what a screen reader hears, and its pictures.</summary>
+[Trait("Tier", "Window")]
+[Collection("TextScale")]
+public sealed class NoticeLineTests
+{
+    private static readonly BrandMode[] Modes = [BrandMode.Light, BrandMode.Dark, BrandMode.HighContrast];
+    private static readonly double[] Scales = [1.0, 1.5];
+    private static readonly NoticeLink Go = new("Go", "the thing", "Does the thing."), Leave = new("Leave", "the thing");
+
+    private sealed class Telling : INotice
+    {
+        public NoticeWords? Words { get; private set; }
+        public List<NoticeLink> Pressed { get; } = [];
+        public event EventHandler? Changed;
+        public void Press(NoticeLink link) => Pressed.Add(link);
+
+        public void Say(NoticeWords? words)
+        {
+            Words = words;
+            Changed?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    private sealed class Shown : IDisposable
+    {
+        public Telling Notice { get; } = new();
+        public NoticeLine Line { get; } = new();
+        public Button Footer { get; } = new() { Content = "Stop sharing" };
+        public Window Window { get; }
+        public int Left { get; private set; }
+
+        public Shown(BrandMode mode = BrandMode.Light, double width = 420, INotice? notice = null)
+        {
+            Line.KeyboardLeft += (_, _) => { Left++; FocusManager.SetFocusedElement(FocusManager.GetFocusScope(Footer), Footer); };
+            ActionButton.Dress(Footer, removes: false);
+            Footer.Margin = new Thickness(24);
+            Border strip = new() { Child = Line, Padding = new Thickness(16, 4, 16, 4), BorderThickness = new Thickness(0, 0, 0, 1) };
+            strip.SetResourceReference(Border.BackgroundProperty, "Brand.Card");
+            strip.SetResourceReference(Border.BorderBrushProperty, "Brand.BorderControl");
+            StackPanel root = new() { Width = width };
+            _ = root.Children.Add(strip);
+            _ = root.Children.Add(Footer);
+            Window = new Window { Content = root, SizeToContent = SizeToContent.WidthAndHeight, WindowStyle = WindowStyle.None, ShowInTaskbar = false };
+            BrandTheme.Use(Window, mode);
+            Window.SetResourceReference(Control.BackgroundProperty, "Brand.Window");
+            Line.Follow(notice ?? Notice);
+            Looks.ShowOutOfSight(Window);
+        }
+
+        public void Dispose()
+        {
+            Line.Follow(null);
+            Window.Close();
+        }
+    }
+
+    private static void Press(Button button) => button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+
+    private static string? Label(Button button) => button.Visibility == Visibility.Visible ? (string)button.Content : null;
+
+    [Fact]
+    public void ItShowsWhatTheNoticeSaysAndNothingWhenThereIsNothing() => Sta.Run(() =>
+    {
+        using Shown shown = new();
+        Assert.Equal(Visibility.Collapsed, shown.Line.Visibility);
+        shown.Notice.Say(new("Something.", Go, Leave));
+        Assert.Equal(Visibility.Visible, shown.Line.Visibility);
+        Assert.Equal("Something.", shown.Line.Text.Text);
+        Assert.Equal("Go", Label(shown.Line.First));
+        Assert.Equal("Leave", Label(shown.Line.Second));
+        Assert.Equal("Go, the thing", AutomationProperties.GetName(shown.Line.First));
+        Assert.Equal("Does the thing.", AutomationProperties.GetHelpText(shown.Line.First));
+        shown.Notice.Say(new("Something else."));
+        Assert.Null(Label(shown.Line.First));
+        Assert.Null(Label(shown.Line.Second));
+        shown.Notice.Say(null);
+        Assert.Equal(Visibility.Collapsed, shown.Line.Visibility);
+    });
+
+    [Fact]
+    public void ItIsAsHighWithoutLinksAsWithThem() => Sta.Run(() =>
+    {
+        using Shown shown = new();
+        shown.Notice.Say(new("Something.", Go, Leave));
+        Looks.Settle(shown.Window);
+        double with = shown.Line.ActualHeight;
+        shown.Notice.Say(new("Something."));
+        Looks.Settle(shown.Window);
+        Assert.Equal(with, shown.Line.ActualHeight, 0.5);
+    });
+
+    [Fact]
+    public void EachLinkPressesWhatItShows() => Sta.Run(() =>
+    {
+        using Shown shown = new();
+        shown.Notice.Say(new("Something.", Go, Leave));
+        Press(shown.Line.First);
+        Press(shown.Line.Second);
+        Assert.Equal([Go, Leave], shown.Notice.Pressed);
+    });
+
+    [Fact]
+    public void AnotherNoticeTakesThePlaceOfTheFirstWhichIsLetGo() => Sta.Run(() =>
+    {
+        using Shown shown = new();
+        shown.Notice.Say(new("Something.", Go));
+        Telling other = new();
+        other.Say(new("Other.", Leave));
+        shown.Line.Follow(other);
+        Assert.Equal("Other.", shown.Line.Text.Text);
+        shown.Notice.Say(new("Something more.", Go));
+        Assert.Equal("Other.", shown.Line.Text.Text);
+        Press(shown.Line.First);
+        Assert.Empty(shown.Notice.Pressed);
+        Assert.Equal(Leave, Assert.Single(other.Pressed));
+        shown.Line.Follow(null);
+        Assert.Equal(Visibility.Collapsed, shown.Line.Visibility);
+    });
+
+    [Theory]
+    [InlineData(Key.Enter)]
+    [InlineData(Key.Space)]
+    public void AKeyHeldDownPressesNothingMore(Key key) => Sta.Run(() =>
+    {
+        using Shown shown = new();
+        shown.Notice.Say(new("Something.", Go));
+        using HwndSource source = new(new HwndSourceParameters("keys") { WindowStyle = 0 });   // a key press must name a window; this one is never seen
+        Assert.False(Down(repeat: false).Handled);
+        Assert.True(Down(repeat: true).Handled);
+
+        KeyEventArgs Down(bool repeat)
+        {
+            KeyEventArgs e = new(Keyboard.PrimaryDevice, source, 0, key) { RoutedEvent = Keyboard.PreviewKeyDownEvent };
+            if (repeat) { typeof(KeyEventArgs).GetMethod("SetRepeat", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(e, [true]); }
+            Assert.Equal(repeat, e.IsRepeat);
+            shown.Line.First.RaiseEvent(e);
+            return e;
+        }
+    });
+
+    [Fact]
+    public void TheKeyboardStaysInTheLineAndGoesToTheWindowWhenThereIsNoLink() => Sta.Run(() =>
+    {
+        using Shown shown = new();
+        shown.Notice.Say(new("Something.", Go, Leave));
+        Assert.NotSame(shown.Line.First, Looks.Focused(shown.Window));   // it takes the keyboard from nobody
+        FocusManager.SetFocusedElement(shown.Window, shown.Line.First);
+        shown.Notice.Say(new("Doing it.", null, Leave));
+        Assert.Same(shown.Line.Second, Looks.Focused(shown.Window));
+        shown.Notice.Say(new("Nearly.", Go, Leave));
+        Assert.Same(shown.Line.First, Looks.Focused(shown.Window));
+        FocusManager.SetFocusedElement(shown.Window, shown.Line.Second);
+        shown.Notice.Say(new("Nearly, 40%.", Go, Leave));   // the same links: it stays where the person put it
+        Assert.Same(shown.Line.Second, Looks.Focused(shown.Window));
+        Assert.Equal(0, shown.Left);
+        shown.Notice.Say(new("Done."));
+        Assert.Same(shown.Footer, Looks.Focused(shown.Window));
+        Assert.Equal(1, shown.Left);
+        shown.Notice.Say(new("Again.", Go));
+        Assert.Same(shown.Footer, Looks.Focused(shown.Window));   // and it is not taken back
+    });
+
+    [Fact]
+    public void AScreenReaderHearsNewsOnce() => Sta.Run(() =>
+    {
+        using Shown shown = new();
+        List<UIElement> heard = [];
+        using (LiveRegion.Watch(heard))
+        {
+            shown.Notice.Say(new("Coming… 1%", null, Leave) { News = "Coming…" });
+            shown.Notice.Say(new("Coming… 2%", null, Leave) { News = "Coming…" });
+            Assert.Equal("Coming…\u00A02%", shown.Line.Text.Text);
+            Assert.Single(heard);
+            shown.Notice.Say(null);
+            Assert.Single(heard);
+            shown.Notice.Say(new("Coming… 1%", null, Leave) { News = "Coming…" });   // it went and came back
+            Assert.Equal(2, heard.Count);
+        }
+        Assert.All(heard, e => Assert.Same(shown.Line.Text, e));
+        Assert.Equal(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting(shown.Line.Text));
+        Looks.Settle(shown.Window);
+        Looks.Settle(shown.Window);
+        Assert.Contains(Looks.ControlView(shown.Window), p => p.GetAutomationControlType() == AutomationControlType.Button && p.GetName() == "Leave, the thing");
+    });
+
+    [Theory]
+    [InlineData(100, 420)]
+    [InlineData(100, 320)]
+    [InlineData(225, 420)]
+    public void EveryStepOfAnUpdateFitsAndItsPictureIsWrittenForTheGallery(int text, int width) => Sta.Run(() =>
+    {
+        string? dir = Environment.GetEnvironmentVariable("SGC_LOOKS_DIR") is { Length: > 0 } d ? d : null;   // set it to look at the pictures: nothing is written otherwise
+        using IDisposable size = TextScale.Force(text);
+        foreach (BrandMode mode in Modes)
+        {
+            foreach (UpdateStep step in Enum.GetValues<UpdateStep>().Where(s => s != UpdateStep.None))
+            {
+                using UpdateStandIn stand = new(UpdateNoticeTests.Source, "0.9.3", "0.9.4");
+                using UpdateNotice notice = new(stand.Update, () => { });
+                using Shown shown = new(mode, width, notice);
+                stand.GoTo(step);
+                Looks.Settle(shown.Window);
+                foreach (double scale in Scales)
+                {
+                    Looks.LayOutAt(shown.Window, scale);
+                    foreach (FrameworkElement part in new FrameworkElement[] { shown.Line.Text, shown.Line.First, shown.Line.Second }.Where(p => p.IsVisible))
+                    {
+                        Rect at = part.TransformToAncestor(shown.Line).TransformBounds(new Rect(part.RenderSize));
+                        Assert.True(at.Left >= -0.5 && at.Right <= shown.Line.ActualWidth + 0.5 && at.Top >= -0.5 && at.Bottom <= shown.Line.ActualHeight + 0.5,
+                            $"{step} {mode} at {scale:0.#}, text {text}%: a part is at {at} in a line of {shown.Line.RenderSize}");
+                        Assert.True(part.DesiredSize.Width <= part.RenderSize.Width + 0.5, $"{step} text {text}%: a part is cut");
+                    }
+                    if (dir is null) { continue; }
+                    Color back = ((SolidColorBrush)shown.Window.FindResource("Brand.Window")).Color;
+                    PngBitmapEncoder png = new();
+                    png.Frames.Add(BitmapFrame.Create(Looks.Picture(shown.Window, scale, back)));
+                    using FileStream file = File.Create(Path.Combine(dir, $"notice-{step}-{mode}-w{width}-text{text}-{scale * 100:0}.png".ToLowerInvariant()));
+                    png.Save(file);
+                }
+            }
+        }
+    });
+}

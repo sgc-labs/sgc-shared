@@ -9,11 +9,12 @@ The family's design and architecture decisions, newest first: what was decided, 
 
 **A dropped window moves itself flush against the family's other windows** (#163), and that is all: no joined windows and no messages between the apps. Each window carries a mark, a window property, and the dropped one looks for it. Windows lets a program read it from a window that runs with higher rights, so nothing has to be shared or listened to. The key that turns it off is Alt, because FancyZones uses Shift. A window FancyZones had in a zone when it was closed keeps its mark, and so does not snap until it is opened again: guessing that the mark is old could pull a window out of its zone.
 
-**An app's update is downloaded and started by our own code, after a press** (#165). `Sgc.Core/Updates` finds, downloads and starts it; `UpdateCard` in `Sgc.Shell` shows it.
+**An app's update is downloaded and started by our own code, after a press** (#165). `Sgc.Core/Updates` finds, downloads and starts it and holds its words (`UpdateNotice`), tested without a window; `NoticeLine` in `Sgc.Shell` only draws them.
 - Nothing is downloaded before the person presses the button. A download in the background was not taken: it uses a person's data unasked, and leaves a setup on the disk that nobody chose.
 - Our own code, not an updater package. Each one looked at brings its own installer, feed or windows, and the family has a setup and a design of its own. What is left is small enough to read and test here.
-- A file is started only after something vouches for its exact size and hash (`IReleaseProofs`). Until an app has that, every version is refused (`NoReleaseProofs`) and nothing is offered.
-- A version nothing vouches for is not news: no card and no link. A person who asks is told that it could not be checked, never that they have the newest version.
+- A file is started only when its size and SHA-256 are those that GitHub gives for the release's file and its hash is the one in the release's `SHA256SUMS.txt`. Both must be there and agree. **This proves that the file is the one we published on GitHub, as safe as downloading it by hand. It does not protect against someone who has taken over the GitHub account.**
+- A list signed with a key of our own was not taken: it needs a key kept apart from the account and a step by hand at each release. `IReleaseProofs` is the one place it could be added.
+- When that proof is missing, the app offers the download page and downloads nothing. A person who asks when no answer came is told that it could not be checked, never that they have the newest version.
 - The checked file is held open, so that nobody can change, delete or rename it, until the setup closes the app or ends. A copy that runs with administrator rights never downloads or starts one.
 - The app starts the setup as the person. Windows asks for permission, as it does for a setup they downloaded themselves.
 

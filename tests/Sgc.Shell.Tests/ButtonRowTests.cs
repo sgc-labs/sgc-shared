@@ -46,6 +46,24 @@ public sealed class ButtonRowTests
     });
 
     [Fact]
+    public void CentredPutsEachLineInTheMiddle() => Sta.Run(() =>
+    {
+        Border a = Piece(150), b = Piece(150), c = Piece(150);
+        ButtonRow row = new() { Gap = 8, Centred = true };
+        foreach (UIElement e in new[] { a, b, c }) { _ = row.Children.Add(e); }
+        row.Measure(new Size(320, double.PositiveInfinity));
+        row.Arrange(new Rect(0, 0, 320, row.DesiredSize.Height));
+        Assert.Equal(new Rect(6, 0, 150, 20), Place(a));
+        Assert.Equal(new Rect(6 + 150 + 8, 0, 150, 20), Place(b));
+        Assert.Equal(new Rect(85, 28, 150, 20), Place(c));
+        row.ClosedUp = true;
+        row.Measure(new Size(320, double.PositiveInfinity));
+        row.Arrange(new Rect(0, 0, 320, row.DesiredSize.Height));
+        Assert.Equal(new Rect(85, 20, 150, 20), Place(c));
+        Assert.Equal(40, row.DesiredSize.Height);
+    });
+
+    [Fact]
     public void ACollapsedButtonTakesNoRoomAndNoGap() => Sta.Run(() =>
     {
         Border a = Piece(100), b = Piece(80), c = Piece(60);

@@ -98,7 +98,7 @@ public sealed class AppUpdateTests : IDisposable
         _newest = newest;
         using AppUpdate update = Make();
         Assert.Equal(answer, await update.CheckAsync(default));
-        Assert.Equal(answer == UpdateAnswer.Newer, update.CardWanted);
+        Assert.Equal(answer == UpdateAnswer.Newer, update.Wanted);
         Assert.Equal(answer == UpdateAnswer.Newer ? "0.9.4" : null, update.Version?.Text);
         Assert.Equal(0, _downloads);
     }
@@ -109,11 +109,11 @@ public sealed class AppUpdateTests : IDisposable
         _newest = "0.9.6";
         using AppUpdate update = Make();
         Assert.Equal(UpdateAnswer.Newer, await update.CheckAsync(default));
-        Assert.Equal((UpdateStep.PageOnly, true, "0.9.6", 0), (update.Step, update.CardWanted, update.Version?.Text, update.Size));
+        Assert.Equal((UpdateStep.PageOnly, true, "0.9.6", 0), (update.Step, update.Wanted, update.Version?.Text, update.Size));
         await update.UpdateAsync();
         await update.InstallAsync();
         update.Later();
-        Assert.Equal((UpdateStep.PageOnly, false), (update.Step, update.CardWanted));
+        Assert.Equal((UpdateStep.PageOnly, false), (update.Step, update.Wanted));
         Assert.Equal(0, _downloads);
         Assert.Empty(_started);
 
@@ -159,7 +159,7 @@ public sealed class AppUpdateTests : IDisposable
     {
         using AppUpdate update = Make(running: null);
         Assert.Equal(UpdateAnswer.Unknown, await update.CheckAsync(default));
-        Assert.False(update.CardWanted);
+        Assert.False(update.Wanted);
     }
 
     [Fact]
@@ -180,7 +180,7 @@ public sealed class AppUpdateTests : IDisposable
         Assert.Equal((UpdateStep.Found, "0.9.4"), (update.Step, update.Version?.Text));
         _newest = "0.9.3";
         Assert.Equal(UpdateAnswer.UpToDate, await update.CheckAsync(default));
-        Assert.Equal((UpdateStep.None, false, null), (update.Step, update.CardWanted, update.Version));
+        Assert.Equal((UpdateStep.None, false, null), (update.Step, update.Wanted, update.Version));
     }
 
     [Theory]
@@ -224,11 +224,11 @@ public sealed class AppUpdateTests : IDisposable
         await update.UpdateAsync();                               // a second click does nothing
         await update.InstallAsync();
         update.Later();
-        Assert.Equal((1, UpdateStep.SetupOpen, true), (_downloads, update.Step, update.CardWanted));
+        Assert.Equal((1, UpdateStep.SetupOpen, true), (_downloads, update.Step, update.Wanted));
 
         _setupEnds.SetResult();   // No at Windows' prompt
         await going;
-        Assert.Equal((UpdateStep.Found, true), (update.Step, update.CardWanted));
+        Assert.Equal((UpdateStep.Found, true), (update.Step, update.Wanted));
         Assert.Empty(Files);
         Assert.Equal([UpdateStep.Found, UpdateStep.Downloading, UpdateStep.SetupStarting, UpdateStep.SetupOpen, UpdateStep.Found], _steps);
     }
@@ -316,7 +316,7 @@ public sealed class AppUpdateTests : IDisposable
         using AppUpdate update = await Found();
         _download = (_, _, _) => Task.FromResult<(DownloadEnd, UpdateFile?)>(((DownloadEnd)end, null));
         await update.UpdateAsync();
-        Assert.Equal((step, true), (update.Step, update.CardWanted));
+        Assert.Equal((step, true), (update.Step, update.Wanted));
         Assert.Empty(_started);
         if (step == UpdateStep.NotStarted) { return; }
 
@@ -349,7 +349,7 @@ public sealed class AppUpdateTests : IDisposable
         await Until(() => _downloads == 1);
         update.Cancel();
         await going;
-        Assert.Equal((UpdateStep.Found, true), (update.Step, update.CardWanted));
+        Assert.Equal((UpdateStep.Found, true), (update.Step, update.Wanted));
     }
 
     [Fact]
@@ -363,7 +363,7 @@ public sealed class AppUpdateTests : IDisposable
             return done;
         };
         await update.UpdateAsync();
-        Assert.Equal((UpdateStep.Found, true), (update.Step, update.CardWanted));
+        Assert.Equal((UpdateStep.Found, true), (update.Step, update.Wanted));
         Assert.Empty(_started);
         Assert.Empty(Files);
     }
@@ -432,17 +432,17 @@ public sealed class AppUpdateTests : IDisposable
     }
 
     [Fact]
-    public async Task LaterPutsTheCardAwayUntilANewerVersionStill()
+    public async Task LaterPutsTheNoticeAwayUntilANewerVersionStill()
     {
         using AppUpdate update = await Found();
         update.Later();
-        Assert.False(update.CardWanted);
+        Assert.False(update.Wanted);
         Assert.Equal((UpdateStep.Found, "0.9.4"), (update.Step, update.Version?.Text));   // About still offers it
         await update.CheckAsync(default);
-        Assert.False(update.CardWanted);
+        Assert.False(update.Wanted);
         _newest = "0.9.5";
         await update.CheckAsync(default);
-        Assert.True(update.CardWanted);
+        Assert.True(update.Wanted);
     }
 
     [Fact]
@@ -454,7 +454,7 @@ public sealed class AppUpdateTests : IDisposable
         Assert.Single(Files);
         update.Later();
         Assert.Empty(Files);
-        Assert.Equal((UpdateStep.Found, false), (update.Step, update.CardWanted));
+        Assert.Equal((UpdateStep.Found, false), (update.Step, update.Wanted));
     }
 
     [Fact]
@@ -464,7 +464,7 @@ public sealed class AppUpdateTests : IDisposable
         using AppUpdate update = Make();
         Assert.Equal(UpdateAnswer.Newer, await update.CheckAsync(default));
         await update.UpdateAsync();
-        Assert.Equal((UpdateStep.PageOnly, true, 0), (update.Step, update.CardWanted, _downloads));
+        Assert.Equal((UpdateStep.PageOnly, true, 0), (update.Step, update.Wanted, _downloads));
     }
 
     [Fact]

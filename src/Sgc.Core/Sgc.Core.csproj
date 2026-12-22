@@ -12,6 +12,8 @@
     <InternalsVisibleTo Include="Sgc.Core.Tests" />
     <!-- UpdateStandIn walks an update through its steps for the tests of the windows that show one -->
     <InternalsVisibleTo Include="Sgc.TestSupport" />
+    <InternalsVisibleTo Include="Sgc.Shell.Tests" />
+    <InternalsVisibleTo Include="PuddleJumper.App.Tests" />
     <!-- PuddleJumper.Core.Tests drives the shared helper runner, host and support log with the proxy's real operations: tests only, no reference to any app -->
     <InternalsVisibleTo Include="PuddleJumper.Core.Tests" />
   </ItemGroup>
