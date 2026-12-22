@@ -257,6 +257,16 @@ try {
             $rec.upgrade | Should Be 'fail'
             (Get-Step $rec 'VM11' '13-previous-open').why | Should Be 'opening the previous release left no AppData\Local\TestApp, so the update''s removal of it is not tested'
         }
+        It 'fails when opening the previous release left its files in no person''s own profile' {
+            $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break @{ '13-previous-open' = 'openedindefault' })
+            (Get-Step $rec 'VM11' '13-previous-open').why | Should Be 'opening the previous release left no AppData\Local\TestApp, so the update''s removal of it is not tested'
+        }
+        It 'fails a step whose state does not say it looked in every account''s profile' {
+            foreach ($b in @('noprofiles', "the state does not say which accounts' profiles were looked in"), @('usersonly', 'the profiles outside C:\Users were not looked in')) {
+                $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break @{ '14-upgrade-window' = $b[0] })
+                "$($rec.verdict) $((Get-Step $rec 'VM11' '14-upgrade-window').why)" | Should Be "FAIL $($b[1])"
+            }
+        }
         It 'fails a quiet update that leaves what the opened release left, when the config does not say it keeps it' {
             $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break @{ '17-upgrade-quiet' = 'keptbyquiet' })
             "$($rec.verdict) $($rec.upgrade)" | Should Be 'FAIL fail'
@@ -291,6 +301,13 @@ try {
         It 'fails a quiet update that leaves one of previous.userPaths outside a profile' {
             $rec = & $run @{ '17-upgrade-quiet' = 'keptelsewhere' }
             (Get-Step $rec 'VM11' '17-upgrade-quiet').why | Should Be 'the previous release left in a person''s profile more than previous.userPaths: D:\Backup\AppData\Local\TestApp'
+        }
+        It 'fails a quiet update that leaves one of previous.userPaths in a profile of no person in C:\Users: <Name>' -TestCases @(
+            @{ Name = 'insystem'; At = 'C:\WINDOWS\system32\config\systemprofile' }, @{ Name = 'inservice'; At = 'C:\WINDOWS\ServiceProfiles\LocalService' }
+            @{ Name = 'indefault'; At = 'C:\Users' + '\Default' }, @{ Name = 'inpublic'; At = 'C:\Users\Public' }, @{ Name = 'outside'; At = 'D:\Profiles\<you>' }) {
+            param($Name, $At)
+            $rec = & $run @{ '17-upgrade-quiet' = $Name }
+            "$($rec.verdict) $((Get-Step $rec 'VM11' '17-upgrade-quiet').why)" | Should Be "FAIL the previous release left in a person's profile more than previous.userPaths: $At\AppData\Local\TestApp"
         }
         It 'still fails an update by the window that leaves them' {
             foreach ($id in @('14-upgrade-window', '28-upgrade-window')) {
@@ -378,9 +395,24 @@ try {
         }
         It 'fails a quiet removal whose state names the file outside a profile, or does not say where it and what is beside it are' {
             $id = @($removals | Where-Object { $_.Action -eq 'quiet-remove' })[0].Id
-            (Get-Step (& $run @{ $id = 'windowselsewhere' }) 'VM11' $id).why | Should Be "the state names D:\Users\<you>\$wf as $wf in a profile"
+            (Get-Step (& $run @{ $id = 'windowselsewhere' }) 'VM11' $id).why | Should Be "left behind: $wf outside a person's own profile: D:\Users\<you>\$wf"
             (Get-Step (& $run @{ $id = 'windowsnotlooked' }) 'VM11' $id).why | Should Be "$wf was not looked for in each profile after the removal"
             (Get-Step (& $run @{ $id = 'besidenotlooked' }) 'VM11' $id).why | Should Be "what is beside $wf was not looked at after the removal"
+        }
+        It 'fails every removal that leaves it in a profile of no person in C:\Users: <Name>' -TestCases @(
+            @{ Name = 'insystem'; At = 'C:\WINDOWS\system32\config\systemprofile' }, @{ Name = 'inservice'; At = 'C:\WINDOWS\ServiceProfiles\LocalService' }
+            @{ Name = 'indefault'; At = 'C:\Users' + '\Default' }, @{ Name = 'inpublic'; At = 'C:\Users\Public' }, @{ Name = 'outside'; At = 'D:\Profiles\<you>' }) {
+            param($Name, $At)
+            foreach ($s in @($removals | Where-Object { $_.Action -eq 'quiet-remove' })[0], @($removals | Where-Object { $_.Action -ne 'quiet-remove' })[0]) {
+                $rec = & $run @{ $s.Id = $Name }
+                "$($s.Action) $($rec.verdict) $((Get-Step $rec 'VM11' $s.Id).why)" | Should Be "$($s.Action) FAIL left behind: $wf outside a person's own profile: $At\$wf"
+            }
+        }
+        It 'fails a step whose state does not say it looked in every account''s profile' {
+            foreach ($id in $removals[0].Id, @($plan | Where-Object { $_.Expect -eq 'installed' })[0].Id) {
+                (Get-Step (& $run @{ $id = 'noprofiles' }) 'VM11' $id).why | Should Be "the state does not say which accounts' profiles were looked in"
+                (Get-Step (& $run @{ $id = 'usersonly' }) 'VM11' $id).why | Should Be 'the profiles outside C:\Users were not looked in'
+            }
         }
         It 'fails every removal by the setup window or the Apps list that leaves it, with the app open or not' {
             $own = @($removals | Where-Object { $_.Action -ne 'quiet-remove' })
@@ -1341,6 +1373,61 @@ try {
             & $look $text $with $every | Should Be '1,4 2,3 1,2,3,4'
             $without = (New-LifecycleTestConfigText -Sharing) | ConvertFrom-Json
             & $look $text $without $every | Should Be '1,2,3,4  1,2,3,4'
+        }
+        # the profile list as Windows keeps it, by stand-ins: $values the key's own values, $keys its sub-keys (name -> folder, or $null for none)
+        $profileLook = [scriptblock]::Create(@'
+param($values, $keys, $users, $windows, $refuse)
+function Get-ItemProperty { param($LiteralPath, $ErrorAction) if ($LiteralPath -eq 'LIST') { if ($refuse -eq 'list') { throw 'Access is denied' }; return [pscustomobject]$values }
+    if ($refuse -eq $LiteralPath) { throw 'Access is denied' }; if ($null -eq $keys[$LiteralPath]) { return [pscustomobject]@{} }; [pscustomobject]@{ ProfileImagePath = $keys[$LiteralPath] } }
+function Get-ChildItem { param($LiteralPath, $ErrorAction) foreach ($k in $keys.Keys) { [pscustomobject]@{ PSPath = $k; PSChildName = $k } } }
+'@ + "`n" + (& $guestFn 'Get-PathKind') + "`n" + (& $guestFn 'Get-ProfileFolders') + "`nGet-ProfileFolders 'LIST' `$users `$windows")
+        $pc = Join-Path $base 'profiles pc'
+        foreach ($d in 'Users\Me', 'Users\Public', 'Users\Default', 'Users\Default User', 'Users\All Users', 'Users\Unlisted', 'Elsewhere\Other', 'Moved\Beside', 'Win\System32\config\systemprofile', 'Win\SysWOW64\config\systemprofile', 'Win\ServiceProfiles\LocalService') { New-Item -ItemType Directory -Force -Path (Join-Path $pc $d) | Out-Null }
+        $values = @{ Default = "$pc\Users\Default"; Public = "$pc\Users\Public"; ProfilesDirectory = "$pc\Moved" }
+        $keys = [ordered]@{ 'S-1-5-18' = '%SGC_TEST_WINDOWS%\System32\config\systemprofile'; 'S-1-5-19' = "$pc\Win\ServiceProfiles\LocalService"; 'S-1-5-21-1' = "$pc\Users\Me"; 'S-1-5-21-2' = "$pc\Elsewhere\Other"; 'S-1-5-21-3' = "$pc\USERS\me\"; 'S-1-5-21-4' = "$pc\Users\Gone" }
+        $every = 'Elsewhere\Other|Moved\Beside|Users\Default|Users\Me|Users\Public|Users\Unlisted|Win\ServiceProfiles\LocalService|Win\System32\config\systemprofile|Win\SysWOW64\config\systemprofile'
+        $lookAt = { param($values, $keys, $refuse)
+            $env:SGC_TEST_WINDOWS = "$pc\Win"
+            try { $r = & $profileLook $values $keys "$pc\Users" "$pc\Win" $refuse } finally { Remove-Item Env:SGC_TEST_WINDOWS }
+            [pscustomobject]@{ folders = ((@($r.folders | ForEach-Object { $_.Substring($pc.Length + 1) }) | Sort-Object) -join '|'); errors = @($r.errors) } }
+        It 'looks in every account''s profile, wherever Windows says it is, and in every folder beside them' {
+            $r = & $lookAt $values $keys ''
+            $r.errors.Count | Should Be 0
+            $r.folders | Should Be $every
+        }
+        It 'reports a profile it cannot place or read, and never takes it for clean' {
+            foreach ($bad in $null, '', 'Users\Me', 'C:', '\\server') {
+                $k = [ordered]@{}; foreach ($n in $keys.Keys) { $k[$n] = $keys[$n] }; $k['S-1-5-21-9'] = $bad
+                $r = & $lookAt $values $k ''
+                "$bad $($r.errors.Count) $($r.errors[0])" | Should Be "$bad 1 the profile list's S-1-5-21-9 names no folder ('$bad'), so that profile was not checked"
+                $r.folders | Should Be $every
+            }
+            $r = & $lookAt $values $keys 'S-1-5-21-2'
+            ($r.errors -join ';') | Should Be "the profile list's S-1-5-21-2 could not be read, so that profile was not checked: Access is denied"
+            $r = & $lookAt $values $keys 'list'
+            ($r.errors -join ';') | Should Be 'the list of profiles could not be read: Access is denied'
+            foreach ($n in 'Default', 'Public', 'ProfilesDirectory') {
+                $v = $values.Clone(); $v.Remove($n)
+                ((& $lookAt $v $keys '').errors -join ';') | Should Be "the profile list's $n names no folder (''), so that profile was not checked"
+            }
+        }
+        It 'reports a profile folder Windows refuses to list' {
+            $shut = "$pc\Elsewhere\Shut"; New-Item -ItemType Directory -Force -Path $shut | Out-Null
+            $me = [Security.Principal.WindowsIdentity]::GetCurrent().User
+            $rule = New-Object Security.AccessControl.FileSystemAccessRule($me, 'ListDirectory', 'Deny')
+            $acl = [IO.Directory]::GetAccessControl($shut); $acl.AddAccessRule($rule); [IO.Directory]::SetAccessControl($shut, $acl)
+            try {
+                $r = & $lookAt $values @{ 'S-1-5-21-5' = $shut } ''
+                $r.errors.Count | Should Be 1
+                $r.errors[0].StartsWith("the profile $shut was not checked: ") | Should Be $true
+                $r.folders.Contains('Shut') | Should Be $false
+            } finally { $acl = [IO.Directory]::GetAccessControl($shut); [void]$acl.RemoveAccessRule($rule); [IO.Directory]::SetAccessControl($shut, $acl) }
+        }
+        It 'says in the state which profiles it looked in, and looks in the same ones when it clears a test machine' {
+            $guestText = $ast.Extent.Text
+            [regex]::Matches($guestText, '(?m)^\s+\$found = Get-ProfileFolders\r?$').Count | Should Be 2
+            $guestText | Should Match 'besideWindowsFile = \$besideWindowsFile; profiles = \$profiles'
+            $guestText | Should Not Match 'Get-ChildItem C:\\Users'
         }
         It 'takes sharing as started only once every service runs' {
             . ([scriptblock]::Create((& $guestFn 'Test-AllRunning')))

@@ -586,6 +586,23 @@ function Get-UpgradeLeftover($State, [string]$Code, $Expected) {
     return ''
 }
 
+# One path (relative to the profile) in a person's own folder, the only place where a file may be left or must have been made. Every
+# other profile the state looks in (Default, Public, a service account's, SYSTEM's, one kept outside C:\Users) is a place nothing is
+# expected in, so a file there is always one that was left.
+function Get-OwnProfilePattern([string]$Relative) { return '^C:\\Users\\(?!(?:Public|Default|Default User|All Users)\\)[^\\]+\\' + [regex]::Escape($Relative) + '$' }
+
+# The app keeps something in a profile, so each state says which profiles it looked in (state.profiles): SYSTEM's own is on every PC
+# and outside C:\Users, so a list without it is not a look through every account.
+function Get-ProfilesProblem($State, $Config) {
+    $per = @(Get-PreviousUserPaths $Config)
+    if ((Test-HasValue $Config 'owns') -and (Test-HasValue $Config.owns 'userPaths')) { $per += @(@($Config.owns.userPaths) | Where-Object { $_ }) }
+    if (-not $per.Count) { return '' }
+    $looked = Get-LifecycleStateList $State 'profiles'
+    if ($null -eq $looked) { return "the state does not say which accounts' profiles were looked in" }
+    if (-not @($looked | Where-Object { $_ -match '^[A-Za-z]:\\[^\\]+\\System32\\config\\systemprofile$' }).Count) { return "the profiles outside C:\Users were not looked in" }
+    return ''
+}
+
 # What the previous release leaves in a person's profile when it is opened (previous.userPaths, relative to the profile), and what of it
 # a state found in any profile (state.previousLeft, full paths).
 function Get-PreviousUserPaths($Config) {
@@ -627,6 +644,8 @@ function Get-LifecycleStepResult($Step, $Run, $Config, [string]$VmDir, [string]$
         # a look the VM could not make is not a clean look
         $errs = @(@($(if (Test-HasValue $state 'errors') { $state.errors })) | Where-Object { $null -ne $_ -and [string]$_ -ne '' })
         if ($errs.Count) { return (& $fail ('the state could not be read in full: ' + ((@($errs | Select-Object -First 3)) -join '; '))) }
+        $why = Get-ProfilesProblem $state $Config
+        if ($why) { return (& $fail $why) }
     }
     $hasProgram = (Test-HasValue $Config 'app') -and (Test-HasValue $Config.app 'program') -and [string]$Config.app.program
     if ((Test-HasValue $Step 'Damage') -and $Step.Damage -eq $true) {
@@ -688,9 +707,9 @@ function Get-LifecycleStepResult($Step, $Run, $Config, [string]$VmDir, [string]$
                 # Windows' Apps list) must delete it
                 $files = Get-LifecycleStateList $state 'windowsFiles'
                 if ($null -eq $files) { return (& $fail "$wf was not looked for in each profile after the removal") }
-                $own = '^C:\\Users\\[^\\]+\\' + [regex]::Escape($wf) + '$'
+                $own = Get-OwnProfilePattern $wf
                 $odd = @($files | Where-Object { $_ -notmatch $own })
-                if ($odd.Count) { return (& $fail "the state names $($odd[0]) as $wf in a profile") }
+                if ($odd.Count) { return (& $fail "left behind: $wf outside a person's own profile: $($odd[0])") }
                 if ($Step.Action -eq 'quiet-remove') {
                     # only the one file the app was seen to save just before (its phase's save-places step): the same file in any
                     # other profile was not written by this test, and the removal was not shown to leave only what Windows cannot reach
@@ -771,7 +790,7 @@ function Get-LifecycleStepResult($Step, $Run, $Config, [string]$VmDir, [string]$
             if ((Test-HasValue $act 'error') -and [string]$act.error) { return (& $fail ([string]$act.error)) }
             if ($act.closed -ne $true) { return (& $fail "the app's window was not closed as a person closes it, so $wf was not saved") }
             if ($act.saved -ne $true) { return (& $fail "closing the app's window did not save $wf") }
-            if (-not (Test-HasValue $act 'file') -or [string]$act.file -notmatch ('^C:\\Users\\[^\\]+\\' + [regex]::Escape($wf) + '$')) { return (& $fail "$wf was not saved in the person's profile") }
+            if (-not (Test-HasValue $act 'file') -or [string]$act.file -notmatch (Get-OwnProfilePattern $wf)) { return (& $fail "$wf was not saved in the person's profile") }
             $opened = if (Test-HasValue $act 'openedTicks') { [string]$act.openedTicks } else { '' }
             $saved = if (Test-HasValue $act 'savedTicks') { [string]$act.savedTicks } else { '' }
             if ($opened -notmatch '^[1-9]\d{0,18}$' -or $saved -notmatch '^[1-9]\d{0,18}$' -or [long]$saved -lt [long]$opened) { return (& $fail "$wf was not seen to be saved after the app was opened") }
@@ -807,7 +826,7 @@ function Get-LifecycleStepResult($Step, $Run, $Config, [string]$VmDir, [string]$
             if (-not (Test-UpgradeCodeRegistered $state ([string]$Config.previous.upgradeCode))) { return (& $fail 'the previous release is not installed after it was opened') }
             $found = @(Get-PreviousLeft $state)
             foreach ($rel in @(Get-PreviousUserPaths $Config)) {
-                if (-not @($found | Where-Object { ([string]$_).EndsWith('\' + $rel, [StringComparison]::OrdinalIgnoreCase) }).Count) { return (& $fail "opening the previous release left no $rel, so the update's removal of it is not tested") }
+                if (-not @($found | Where-Object { [string]$_ -match (Get-OwnProfilePattern $rel) }).Count) { return (& $fail "opening the previous release left no $rel, so the update's removal of it is not tested") }
             }
         }
         default {
@@ -830,8 +849,8 @@ function Get-LifecycleStepResult($Step, $Run, $Config, [string]$VmDir, [string]$
                     if ($Step.Action -eq 'quiet-install' -and (Test-PreviousKeptByQuiet $Config)) {
                         # previous.userPathsKeptByQuiet: a quiet update (as SYSTEM or an administrator) leaves the previous release's
                         # per-user copy by design (docs/decisions.md). The guest reports only what it was told to look for
-                        # (previous.userPaths), so this holds anything else out only if a guest ever reports more. The update by the window, run as the person, must still remove them.
-                        $extra = @($kept | Where-Object { $k = [string]$_; -not @($rels | Where-Object { $k -match ('^[A-Za-z]:\\Users\\[^\\]+\\' + [regex]::Escape($_) + '$') }).Count })
+                        # (previous.userPaths), so this holds out what is in no person's own folder, and anything else a guest ever reports. The update by the window, run as the person, must still remove them.
+                        $extra = @($kept | Where-Object { $k = [string]$_; -not @($rels | Where-Object { $k -match (Get-OwnProfilePattern $_) }).Count })
                         if ($extra.Count) { return (& $fail ('the previous release left in a person''s profile more than previous.userPaths: ' + ((@($extra | Select-Object -First 4)) -join '; '))) }
                     } elseif ($kept.Count) { return (& $fail ('the previous release left in a person''s profile: ' + ((@($kept | Select-Object -First 4)) -join '; '))) }
                 }

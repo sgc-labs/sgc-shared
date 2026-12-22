@@ -125,6 +125,10 @@ function New-LifecycleTestTries {
 # profile), 'nowindowsfile' (after a quiet removal its folder is left without it), 'besidefile' (another file is left beside it),
 # 'otherroot' (its folder is left in another profile too), 'windowsother' (it and its folder are left in another profile too),
 # 'windowselsewhere' (the state names it outside a profile),
+# 'insystem', 'inservice', 'indefault', 'inpublic' and 'outside' (it, and what the previous release leaves, are left in the profile of
+# SYSTEM, of a service, the one new accounts are copied from, Public, or an account's outside C:\Users; 'openedindefault': opening the
+# previous release left it in Default alone), 'noprofiles' (the state does not say which profiles were looked in), 'usersonly' (only
+# those in C:\Users were),
 # 'windowsnotlooked' and 'besidenotlooked' (the state does not say).
 # -Precheck, with sharing, the check of each VM before the run (sharing-precheck.json): 'ok', 'none' (no file), 'guardonly' (only
 # the installer test's own rules block the sharing program), 'noown' (no rule blocks it), 'leftover' (a LifecycleGuard rule is
@@ -154,6 +158,9 @@ function New-LifecycleTestEvidence {
             previous = $(if ($hasPrev) { [ordered]@{ name = 'TestApp-0.8.0.msi'; sha256 = [string]$config.previous.sha256 } } else { $null })
             vms = @($vms | ForEach-Object { [ordered]@{ name = $_ } }); started = '2026-01-01T00:00:00.0000000+00:00'; finished = $Finished; problems = @()
         })
+    # the profiles that are no person's in C:\Users (the paths in parts: the personal-data check reads a name after C:\Users)
+    $elsewhere = [ordered]@{ insystem = 'C:\WINDOWS\system32\config\systemprofile'; inservice = 'C:\WINDOWS\ServiceProfiles\LocalService'
+        indefault = 'C:\Users' + '\Default'; inpublic = 'C:\Users\Public'; outside = 'D:\Profiles\<you>' }
     $i = 0
     foreach ($vm in $vms) {
         $i++
@@ -185,11 +192,16 @@ function New-LifecycleTestEvidence {
                 'shared' { $state = [ordered]@{ computer = $vm; items = @([ordered]@{ kind = 'path'; name = 'C:\Program Files\Test App' }, [ordered]@{ kind = 'service'; name = 'TestShare' }, [ordered]@{ kind = 'firewall'; name = 'Test App sharing' }); appsEntries = @(); upgradeCodes = @(); program = $true; errors = @() } }
                 { $_ -in @('previous', 'opened', 'cancelled') } { $state = [ordered]@{ computer = $vm; items = @([ordered]@{ kind = 'upgradeCode'; name = [string]$config.previous.upgradeCode }); appsEntries = @(); upgradeCodes = @([ordered]@{ code = [string]$config.previous.upgradeCode; registered = $true; products = @('{77777777-0000-0000-0000-000000000000} 0.8.0') }); program = $false; errors = @() } }
             }
+            $state.profiles = @('C:\Users\<you>', $elsewhere.indefault, $elsewhere.inpublic, $elsewhere.inservice, $elsewhere.insystem)
+            if ($how -eq 'noprofiles') { $state.Remove('profiles') }
+            if ($how -eq 'usersonly') { $state.profiles = @($state.profiles | Where-Object { $_ -like 'C:\Users*' }) }
             $opened = @(@($(if ($hasPrev -and $config.previous.PSObject.Properties.Name -contains 'userPaths') { $config.previous.userPaths })) | ForEach-Object { "C:\Users\<you>\$_" })
             if ($st.Expect -eq 'opened' -and $how -ne 'nothingleft') { $state.previousLeft = $opened }
             if ($how -eq 'leftbehind') { $state.previousLeft = @($opened | Select-Object -First 1) }
             if ($how -eq 'keptbyquiet') { $state.previousLeft = @($opened) }
             if ($how -eq 'keptextra') { $state.previousLeft = @($opened) + @('C:\Users\<you>\AppData\Roaming\TestApp') }
+            if ($elsewhere.Contains($how) -and $opened.Count) { $state.previousLeft = @("$($elsewhere[$how])\$(@($config.previous.userPaths)[0])") }
+            if ($how -eq 'openedindefault') { $state.previousLeft = @($opened | ForEach-Object { $_.Replace('C:\Users\<you>', $elsewhere.indefault) }) }
             if ($how -eq 'keptelsewhere') { $state.previousLeft = @('D:\Backup\AppData\Local\TestApp') }
             if ($how -eq 'stateerror') { $state.errors = @('services: Access is denied') }
             if ($how -eq 'twoentries') { $state.appsEntries = @($state.appsEntries) + @([ordered]@{ name = 'Test App'; version = '0.8.0'; bundle = $false; systemComponent = $false }) }
@@ -222,6 +234,10 @@ function New-LifecycleTestEvidence {
                 if ($how -eq 'besidefile') { $state.besideWindowsFile = @("$root\cache.db") }
                 if ($how -eq 'otherroot') { $state.items = @($state.items) + @([ordered]@{ kind = 'userPath'; name = 'C:\Users\<you>2\AppData\Local\Test App' }) }
                 if ($how -eq 'windowselsewhere') { $state.windowsFiles = @("D:\Users\<you>\$wf") }
+                if ($elsewhere.Contains($how)) {
+                    $state.windowsFiles = @($state.windowsFiles) + @("$($elsewhere[$how])\$wf")
+                    $state.items = @($state.items) + @([ordered]@{ kind = 'userPath'; name = "$($elsewhere[$how])\AppData\Local\Test App" })
+                }
                 if ($how -eq 'windowsother') {
                     $state.windowsFiles = @($state.windowsFiles) + @("C:\Users\<you>2\$wf")
                     $state.items = @($state.items) + @([ordered]@{ kind = 'userPath'; name = 'C:\Users\<you>2\AppData\Local\Test App' })

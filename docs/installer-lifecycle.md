@@ -42,7 +42,7 @@ Committed in each app that ships an installer.
 | `app.windowsFile` | the file the app keeps its window places in, under the profile and inside one of `owns.userPaths`. Needs `app.program` |
 | `app.openBefore` | `true`: also test each job with the app open. `owns.processPathPattern` must then match the process name as well as the path |
 | `app.otherSession` | `true`: open a second copy as SYSTEM, in session 0 |
-| `owns` | everything the app may put on a PC, all of which must be gone after a removal: `paths`, `userPaths`, `registry`, `userRegistry`, `runValuePattern`, `namePattern` (services, tasks, firewall rules, event sources, QoS policies, Apps entries), `processPathPattern`, `packageCachePattern`, `upgradeCodes` |
+| `owns` | everything the app may put on a PC, all of which must be gone after a removal: `paths`, `userPaths` (in every account's profile, wherever Windows keeps it), `registry`, `userRegistry`, `runValuePattern`, `namePattern` (services, tasks, firewall rules, event sources, QoS policies, Apps entries), `processPathPattern`, `packageCachePattern`, `upgradeCodes` |
 | `previous` | the last public release: `version`, `kind` (`msi` or `exe`), `url`, `sha256`, `upgradeCode`, `session` (`sys` or `user`). When it leaves things in a person's profile: `open`, `openSeconds` (default 20) and `userPaths`. `userPathsKeptByQuiet`: a quiet update may leave them |
 | `sharing` | for an app with a sharing program: `block` (its path), `processPattern`, `rules` (the buttons that start sharing), `endTitle`, `doneTitle`, `close`, or `started` in place of those three when no window of its own opens (`status`: where the app's window says what sharing is doing; `before` and `said`: its words before the press and once sharing has started), `withInstall` (when the setup itself puts sharing on the PC: what every install, repair and update must leave there), `expect` (what must then be there, as `<kind>=<regex>`), `services`, `prove` (`status`, `ready`, `seconds`: where the window says it is sharing, the words, and how long it may take), `supportLog` |
 | `windowSeconds`, `quietSeconds` | how long a job may take (180 and 300) |
@@ -70,7 +70,7 @@ A phase runs only when the settings name what it needs. Before a repair in A or 
 
 ### When a step passes
 
-- **Every step:** exit code 0 or 3010, every named button pressed, and the machine's state read in full. A step without evidence fails.
+- **Every step:** exit code 0 or 3010, every named button pressed, and the machine's state read in full, a profile that could not be read included. A step without evidence fails.
 - **Installed, repaired or updated:** one entry in Windows' list, with the right name and version, and the program there. After an update, nothing of the previous release is left.
 - **Removed:** nothing in `owns` is left, nor the helper's log after phase F. One exception (#211): a quiet removal may leave `app.windowsFile` and its folders in the profile where it was just saved. The person's own removal deletes it.
 - **Window closed before a removal:** it took the close message, and `app.windowsFile` was written after the app was opened.

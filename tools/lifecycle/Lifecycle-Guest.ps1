@@ -120,6 +120,58 @@ function Get-WindowsRoots {
     @(@(Get-Owns 'userPaths') | Where-Object { $_ -is [string] -and $_.TrimEnd('\') } | ForEach-Object { $_.TrimEnd('\') } |
             Where-Object { $w.Equals($_, [StringComparison]::OrdinalIgnoreCase) -or $w.StartsWith($_ + '\', [StringComparison]::OrdinalIgnoreCase) })
 }
+# What is at a path: 'file', 'folder', or '' when nothing is. A look that is refused throws; Test-Path would say "not there".
+function Get-PathKind([string]$Path) {
+    try { $a = [IO.File]::GetAttributes($Path) }
+    catch {
+        $e = $_.Exception.GetBaseException()
+        if ($e -is [IO.FileNotFoundException] -or $e -is [IO.DirectoryNotFoundException]) { return '' }
+        throw $e
+    }
+    if ($a -band [IO.FileAttributes]::Directory) { return 'folder' }
+    return 'file'
+}
+
+# Every account's folder on this PC, wherever it is, as Windows lists them: people, service accounts, SYSTEM, the one a new account is
+# copied from (Default) and Public; and every folder beside them, listed or not. A 32-bit program that runs as SYSTEM has its own
+# (SysWOW64), which Windows does not list. errors: what could not be looked in, so it is never taken for clean.
+function Get-ProfileFolders([string]$Key = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList', [string]$Users = 'C:\Users', [string]$Windows = $env:SystemRoot) {
+    $named = New-Object System.Collections.Generic.List[string]
+    $errs = New-Object System.Collections.Generic.List[string]
+    $why = { param($e) $e.Exception.GetBaseException().Message }
+    $parents = @($Users)
+    # a value that is missing or is no full path is a folder this look does not know, not one that is not there
+    $take = {
+        param($From, $Name, $What)
+        $v = if ($From.PSObject.Properties.Name -contains $Name) { [Environment]::ExpandEnvironmentVariables([string]$From.$Name).TrimEnd('\') } else { '' }
+        if ($v -match '^(?:[A-Za-z]:|\\\\[^\\?.]+\\[^\\]+)\\[^\\]') { return $v }
+        $errs.Add("the profile list's $What names no folder ('$v'), so that profile was not checked")
+    }
+    try {
+        $list = Get-ItemProperty -LiteralPath $Key -ErrorAction Stop
+        foreach ($n in 'Default', 'Public') { $v = & $take $list $n $n; if ($v) { $named.Add($v) } }
+        $v = & $take $list 'ProfilesDirectory' 'ProfilesDirectory'; if ($v) { $parents += $v }
+        foreach ($k in @(Get-ChildItem -LiteralPath $Key -ErrorAction Stop)) {
+            try { $v = & $take (Get-ItemProperty -LiteralPath $k.PSPath -ErrorAction Stop) 'ProfileImagePath' $k.PSChildName; if ($v) { $named.Add($v) } }
+            catch { $errs.Add("the profile list's $($k.PSChildName) could not be read, so that profile was not checked: $(& $why $_)") }
+        }
+    } catch { $errs.Add("the list of profiles could not be read: $(& $why $_)") }
+    foreach ($p in $parents) {
+        # 'Default User' and 'All Users' are Windows' links to Default and to ProgramData
+        try { if (Get-PathKind $p) { foreach ($d in [IO.Directory]::GetDirectories($p)) { if ([IO.Path]::GetFileName($d) -notin 'Default User', 'All Users') { $named.Add($d) } } } }
+        catch { $errs.Add("the profiles in $p were not checked: $(& $why $_)") }
+    }
+    $system = "$Windows\System32\"
+    foreach ($p in $named.ToArray()) { if ($p.StartsWith($system, [StringComparison]::OrdinalIgnoreCase)) { $named.Add("$Windows\SysWOW64\" + $p.Substring($system.Length)) } }
+    $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+    $folders = @(foreach ($p in $named) {
+            if (-not $seen.Add($p)) { continue }
+            try { if (Get-PathKind $p) { $null = [IO.Directory]::GetFileSystemEntries($p); $p } }
+            catch { $errs.Add("the profile $p was not checked: $(& $why $_)") }
+        })
+    return [pscustomobject]@{ folders = $folders; errors = $errs.ToArray() }
+}
+
 function Stop-Setups { @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Name -match $setupPattern }) | ForEach-Object { Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue; "$($_.Name)($($_.Id))" } }
 
 function Get-State {
@@ -129,20 +181,23 @@ function Get-State {
     # a look that fails is noted, so a step is never judged clean on a look the VM could not make; a key or folder that is simply not there is no error
     $note = { param($what, $errs) foreach ($e in @($errs)) { if ($e -and -not ($e -is [Management.Automation.ErrorRecord] -and [string]$e.CategoryInfo.Category -eq 'ObjectNotFound')) { $errors.Add("$($what): $(if ($e -is [Management.Automation.ErrorRecord]) { $e.Exception.Message } else { [string]$e })") } } }
     foreach ($p in @(Get-Owns 'paths')) { if ($p -and (Test-Path -LiteralPath ([Environment]::ExpandEnvironmentVariables($p)))) { & $add 'path' $p } }
-    $profiles = @(Get-ChildItem C:\Users -Directory -Force -ErrorAction SilentlyContinue -ErrorVariable ev | Where-Object { $_.Name -notin 'Public', 'Default', 'Default User', 'All Users' }); & $note 'profiles' $ev
-    foreach ($u in $profiles) { foreach ($rel in @(Get-Owns 'userPaths')) { if ($rel -and (Test-Path -LiteralPath (Join-Path $u.FullName $rel))) { & $add 'userPath' (Join-Path $u.FullName $rel) } } }
+    $found = Get-ProfileFolders
+    $profiles = @($found.folders)
+    foreach ($e in @($found.errors)) { $errors.Add($e) }
+    $kind = { param($p) try { Get-PathKind $p } catch { $errors.Add("$p was not checked: $($_.Exception.GetBaseException().Message)") } }
+    foreach ($u in $profiles) { foreach ($rel in @(Get-Owns 'userPaths')) { if ($rel -and (& $kind "$u\$rel")) { & $add 'userPath' "$u\$rel" } } }
     # app.windowsFile: where it is in each profile, and everything else under the userPaths that hold it, so a quiet removal may be
     # judged to have left that file and nothing beside it
     $windowsFiles = $null; $besideWindowsFile = $null
     $wf = Get-WindowsFile
     if ($wf) {
-        $windowsFiles = @(foreach ($u in $profiles) { $f = Join-Path $u.FullName $wf; if (Test-Path -LiteralPath $f -PathType Leaf) { $f } })
+        $windowsFiles = @(foreach ($u in $profiles) { if ((& $kind "$u\$wf") -eq 'file') { "$u\$wf" } })
         $besideWindowsFile = @(foreach ($u in $profiles) {
                 foreach ($r in @(Get-WindowsRoots)) {
-                    $root = Join-Path $u.FullName $r
-                    if (-not (Test-Path -LiteralPath $root -PathType Container)) { continue }
+                    $root = "$u\$r"
+                    if ((& $kind $root) -ne 'folder') { continue }
                     # the file itself and the folders between it and this root
-                    $keep = @(); $k = Join-Path $u.FullName $wf
+                    $keep = @(); $k = "$u\$wf"
                     while ($k.Length -gt $root.Length) { $keep += $k; $k = Split-Path -Path $k -Parent }
                     foreach ($e in @(Get-ChildItem -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue -ErrorVariable ev)) { if ($keep -notcontains $e.FullName) { $e.FullName } }
                     & $note "beside $wf in $root" $ev
@@ -150,7 +205,7 @@ function Get-State {
             })
     }
     # what the previous release leaves in a profile when it is opened, judged on its own after an update
-    $previousLeft = @(foreach ($u in $profiles) { foreach ($rel in @(Get-PreviousUserPaths)) { if (Test-Path -LiteralPath (Join-Path $u.FullName $rel)) { Join-Path $u.FullName $rel } } })
+    $previousLeft = @(foreach ($u in $profiles) { foreach ($rel in @(Get-PreviousUserPaths)) { if (& $kind "$u\$rel") { "$u\$rel" } } })
     foreach ($k in @(Get-Owns 'registry')) { if ($k -and (Test-Path -LiteralPath "Registry::$k")) { & $add 'registry' $k } }
     $sids = Get-UserSids
     foreach ($sid in $sids) { foreach ($k in @(Get-Owns 'userRegistry')) { if ($k -and (Test-Path -LiteralPath "Registry::HKEY_USERS\$sid\$k")) { & $add 'userRegistry' "HKU\$sid\$k" } } }
@@ -203,7 +258,7 @@ function Get-State {
     [pscustomobject]@{
         computer = $env:COMPUTERNAME; time = (Get-Date).ToString('o'); items = $items.ToArray(); appsEntries = $apps; upgradeCodes = $codes
         program = $program; stopped = $stopped; errors = $errors.ToArray(); previousLeft = $previousLeft; supportLog = $supportLog
-        windowsFiles = $windowsFiles; besideWindowsFile = $besideWindowsFile
+        windowsFiles = $windowsFiles; besideWindowsFile = $besideWindowsFile; profiles = $profiles
     }
 }
 
@@ -731,19 +786,21 @@ switch ($Action) {
                 }
             }
         }
-        foreach ($u in @(Get-ChildItem C:\Users -Directory -Force -ErrorAction SilentlyContinue | Where-Object { $_.Name -notin 'Public', 'Default', 'Default User', 'All Users' })) {
+        $found = Get-ProfileFolders
+        $did += @($found.errors)
+        foreach ($u in @($found.folders)) {
             foreach ($rel in @(Get-PreviousUserPaths)) {
-                $p = Join-Path $u.FullName $rel
+                $p = "$u\$rel"
                 if (Test-Path -LiteralPath $p) { try { Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction Stop; $did += "removed $p" } catch { $did += "could not remove $p`: $($_.Exception.Message)" } }
             }
             # app.windowsFile, which a quiet removal may leave, and the folders it leaves empty up to the userPaths that hold it
             $wf = Get-WindowsFile
             if ($wf) {
-                $p = Join-Path $u.FullName $wf
+                $p = "$u\$wf"
                 if (Test-Path -LiteralPath $p -PathType Leaf) { try { Remove-Item -LiteralPath $p -Force -ErrorAction Stop; $did += "removed $p" } catch { $did += "could not remove $p`: $($_.Exception.Message)" } }
                 $top = @(Get-WindowsRoots | Sort-Object Length | Select-Object -First 1)
                 if ($top.Count) {
-                    $stop = Join-Path $u.FullName $top[0]; $d = Split-Path -Path $p -Parent
+                    $stop = "$u\$($top[0])"; $d = Split-Path -Path $p -Parent
                     while ($d.Length -ge $stop.Length -and (Test-Path -LiteralPath $d -PathType Container) -and -not @(Get-ChildItem -LiteralPath $d -Force -ErrorAction SilentlyContinue).Count) {
                         try { Remove-Item -LiteralPath $d -Force -ErrorAction Stop; $did += "removed $d" } catch { break }
                         $d = Split-Path -Path $d -Parent
