@@ -1940,6 +1940,9 @@ namespace T {
         'a comment after it on the line'      = (& $propsText '0.9.1').Replace('</VersionPrefix>', '</VersionPrefix><!-- x -->')
         'a property function as the version'  = (& $propsText '$([System.IO.File]::ReadAllText(a))')
         'a line hidden by a lone return'      = (& $propsText '0.9.1').Replace('</VersionPrefix>', "</VersionPrefix>`r<Company>Other</Company>")
+        'a return, then a backslash'          = (& $propsText '0.9.1').Replace('</VersionPrefix>', "</VersionPrefix>`r\ <Company>Other</Company>")
+        'a return, then a hunk mark'          = (& $propsText '0.9.1').Replace('</VersionPrefix>', "</VersionPrefix>`r@@ <Company>Other</Company>")
+        'a return, then a diff header'        = (& $propsText '0.9.1').Replace('</VersionPrefix>', "</VersionPrefix>`rdiff --git <Company>Other</Company>")
         'another line of the file'            = (& $propsText '0.9.1').Replace('>Test<', '>Other<')
     }
     foreach ($k in $extra.Keys) {
@@ -1952,6 +1955,22 @@ namespace T {
         [void](Invoke-G $v @('reset', '-q', '--hard', $v1))
         Assert ($r.Code -eq 1 -and $r.Out -match 'REFUSED') "and the commit hook still sees it as a bump: $k"
     }
+    # a version file git's output names in letters this PC reads otherwise: it cannot be opened by that name, so it is not covered
+    $odd = 'Versi' + [char]0xF3 + 'n.props'; $oddConfig = Join-Path $v 'docs\audit\release-gate.json'
+    $c = [IO.File]::ReadAllText($oddConfig) | ConvertFrom-Json; $c.versionFiles = @($c.versionFiles) + $odd
+    [IO.File]::WriteAllText($oddConfig, ($c | ConvertTo-Json -Depth 5), (New-Object Text.UTF8Encoding $false))
+    [IO.File]::WriteAllText((Join-Path $v $odd), (& $propsText '0.9.0'))
+    [void](Invoke-G $v @('add', '-A')); [void](Invoke-G $v @('commit', '-q', '-m', 'chore: another version file'))
+    $vOdd = [string](@(Invoke-G $v @('rev-parse', 'HEAD'))[0]).Trim()
+    Save-GateRecord $v 'odd' @{ kind = 'audit'; mode = 'baseline'; commit = $vOdd; release = $true; clean = $true; verdict = 'PASS'; reportSha256 = $vHash }
+    [IO.File]::WriteAllText((Join-Path $v $odd), (& $propsText '0.9.1').Replace('</VersionPrefix>', "</VersionPrefix>`r\ <Company>Other</Company>"))
+    [void](Invoke-G $v @('add', '-A')); [void](Invoke-G $v @('commit', '-q', '-m', 'chore: a hidden change'))
+    # the console's own code page, as on a PC nobody has set to UTF-8, and then the one it had
+    $page = [regex]::Match([string](& cmd /c chcp), '[0-9]+').Value
+    [void](& cmd /c 'chcp 850')
+    try { $r = Invoke-RulesGate @('-Stage', 'Bump') } finally { if ($page) { [void](& cmd /c "chcp $page") } }
+    Assert ($r.Code -eq 1 -and $r.Out -match 'No release audit covers') "a hidden line in a version file with an accent in its name is not covered: $($r.Out)"
+    [void](Invoke-G $v @('reset', '-q', '--hard', $v1)); Remove-GateRecord $v 'odd'
     $r = Test-CommitOnAudited { [IO.File]::WriteAllText($vProps, (& $propsText '0.9.1') + [char]0) }
     Assert ($r.Code -eq 1) 'a version file that git takes for binary is not covered'
     $r = Test-CommitOnAudited { [IO.File]::WriteAllText($vProps, (& $propsText '0.9.1').Replace('>Test<', '>Other<')); [IO.File]::WriteAllText((Join-Path $v '.git\info\attributes'), "*.props -diff`n") }
@@ -1986,6 +2005,37 @@ namespace T {
     $r = Invoke-RulesGate @('-StagedBump')
     [IO.File]::WriteAllBytes($vIndex, $indexBytes)
     Assert ($r.Code -eq 2 -and $r.Out -match 'could not show the change') "a staged change git cannot show is an error, not a pass: $($r.Out)"
+    # a loose versionLine lets nothing but a version through
+    $strictRules = [IO.File]::ReadAllText($vRules); $strictHead = $v1
+    [IO.File]::WriteAllText($vRules, '{ "versionFiles": ["Directory.Build.props", "VERSION"], "versionLine": "<Version(Prefix|Suffix)?>|[0-9]", "installer": false }')
+    [IO.File]::WriteAllText((Join-Path $v 'VERSION'), "0.9.0`n")
+    [void](Invoke-G $v @('add', '-A')); [void](Invoke-G $v @('commit', '-q', '-m', 'chore: loose rules'))
+    $v1 = @(Invoke-G $v @('rev-parse', 'HEAD'))[0].Trim(); $vHash = Save-GateReport $v 'audit' $v1
+    Save-GateRecord $v 'audit' @{ kind = 'audit'; mode = 'baseline'; commit = $v1; release = $true; clean = $true; verdict = 'PASS'; reportSha256 = $vHash }
+    $r = Test-CommitOnAudited { [IO.File]::WriteAllText($vProps, (& $propsText '0.9.1-beta.2+a1')); [IO.File]::WriteAllText((Join-Path $v 'VERSION'), "v0.9.1-beta.2`n") }
+    Assert ($r.Code -eq 0) "with a loose versionLine, a bump of the version alone is covered: $($r.Out)"
+    $more = [ordered]@{
+        'another element on the line'         = '0.9.1</VersionPrefix><Company>Other</Company><VersionPrefix>0.9.1'
+        'an element after it'                 = '0.9.1</VersionPrefix><Company>Other</Company><!--'
+        'a property function as the version'  = '$([System.IO.File]::ReadAllText(a))'
+        'another property as the version'     = '$(Other)'
+        'an attribute on the element'         = '0.9.1</VersionPrefix><VersionPrefix Condition="true">0.9.2'
+        'one element closed by another'       = '0.9.1</VersionSuffix>'
+        'a space inside the version'          = '0.9.1 -beta'
+    }
+    foreach ($k in $more.Keys) {
+        $r = Test-CommitOnAudited { [IO.File]::WriteAllText($vProps, (& $propsText $more[$k])) }
+        Assert ($r.Code -eq 1 -and $r.Out -match 'No release audit covers') "with a loose versionLine, more than the version is not covered: $k"
+    }
+    foreach ($bare in '0.9.1 & del x', 'x = 0.9.1', '9', '0.9.1; run()') {
+        $r = Test-CommitOnAudited { [IO.File]::WriteAllText((Join-Path $v 'VERSION'), "$bare`n") }
+        Assert ($r.Code -eq 1 -and $r.Out -match 'No release audit covers') "nor is a bare line that is not only a version: $bare"
+    }
+    $v1 = $strictHead; [void](Invoke-G $v @('reset', '-q', '--hard', $v1)); $vHash = Save-GateReport $v 'audit' $v1
+    Assert ([IO.File]::ReadAllText($vRules) -ceq $strictRules) 'and the strict rules are back for the tests below'
+    Save-GateRecord $v 'audit' @{ kind = 'audit'; mode = 'baseline'; commit = $v1; release = $true; clean = $true; verdict = 'PASS'; reportSha256 = $vHash }
+    $same = foreach ($f in 'Test-ReleaseGate.ps1', 'Test-AuditAttestation.ps1') { [regex]::Match([IO.File]::ReadAllText((Join-Path (Split-Path -Parent $gateSrc) $f)), '(?m)^\$(?:script:)?onlyVersion = (.+?)\r?$', 'IgnoreCase').Groups[1].Value }
+    Assert ($same[0] -and $same[0] -ceq $same[1]) 'the gate and the tag check hold one rule for a line that is only a version'
     # an edit of the rules in the work tree changes nothing; a committed one is not covered by the audit before it
     $wide = '{ "versionFiles": ["Directory.Build.props", "code.cs", "docs/audit/release-gate.json"], "versionLine": ".", "installer": false }'
     [IO.File]::WriteAllText((Join-Path $v 'code.cs'), "// other code`n"); [void](Invoke-G $v @('commit', '-q', '-a', '-m', 'feat: other code'))

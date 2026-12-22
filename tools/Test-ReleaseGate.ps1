@@ -54,7 +54,8 @@ was written or changed by hand, or whose evidence, commit, config or version doe
 docs/audit/release-gate.json, read as it is in the commit (with -StagedBump, in HEAD), never from the work tree:
   { "versionFiles": ["Directory.Build.props"], "versionLine": "<regex that matches a whole version line, ^ to $>",
     "installer": true, "installerWindows": ["10", "11"] }
-A line that only mentions a version element still counts as a bump (-StagedBump); it does not count as only a version line.
+A line that only mentions a version element still counts as a bump (-StagedBump); it does not count as only a version line. Whatever
+versionLine says, that takes a line that holds one version, bare or in its element, and nothing else.
 -StagedBump also compares the version lines and whole version elements of each version file as stored in HEAD and in the index,
 whatever its encoding or git's attributes. A commit that removes the rules, drops a version file from them or changes versionLine
 is gated like a bump, and one whose rules are broken (versionLine not a valid pattern included) is refused. When HEAD's rules are
@@ -173,12 +174,21 @@ function Read-Rules($Raw) {
     return $c
 }
 
+# a line that is a version and nothing else, whatever versionLine lets through (the same in tools/Test-AuditAttestation.ps1)
+$script:OnlyVersion = '^\s*(?:<(Version(?:Prefix|Suffix)?)>[0-9A-Za-z.+-]*</\1>|v?[0-9]+(?:\.[0-9]+)+(?:[-+][0-9A-Za-z.+-]*)?)\s*\z'
 function Test-VersionOnly($Lines) {
     foreach ($c in $Lines) {
         if ($script:VersionFiles -cnotcontains $c.File) { return $false }
-        if ($c.Text -notmatch $script:VersionLine) { return $false }
+        if ($c.Text -notmatch $script:VersionLine -or $c.Text -cnotmatch $script:OnlyVersion) { return $false }
     }
     return $true
+}
+
+# True when the changed file $Name holds, at one of the two commits, a carriage return that ends no line of git's: PowerShell and XML read a
+# new line there, and git shows none, so the lines of a diff cannot be told from it. True too when it can be read at neither
+function Test-LoneReturn([string]$Name, [string]$From, [string]$Target) {
+    $texts = @(foreach ($c in $From, $Target) { $x = Get-GitText "${c}:$Name"; if ($null -ne $x) { [string]$x } })
+    return ($texts.Count -eq 0 -or @($texts | Where-Object { $_ -match "`r(?!`n)" }).Count -gt 0)
 }
 
 # True when a record made at $From covers $Target: the same commit, or an ancestor from which only version lines changed.
@@ -191,6 +201,7 @@ function Test-Covers([string]$From, [string]$Target) {
     if ($script:GitCode -ne 0) { return $false }
     foreach ($n in $names) { if ($script:VersionFiles -cnotcontains $n -or $n -eq $script:ConfigFile) { return $false } }
     if (@(Get-BinaryChanges @($From, $Target)).Count) { return $false }
+    foreach ($n in @($names | Where-Object { $_ })) { if (Test-LoneReturn $n $From $Target) { return $false } }
     return (Test-VersionOnly (Get-ChangedLines @($From, $Target)))
 }
 

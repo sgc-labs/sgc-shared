@@ -75,6 +75,7 @@ The family's design and architecture decisions, newest first. Each says what was
 - A sign-off is of the code as it was: a finding the next audit calls `NOT FIXED` is signed off again beside that audit (`Signed off: earlier MAJOR 3`), in a later release too.
 - An audit of the whole repository answers for every other release audit of its commit: each passed or is signed off, and a verify is asked about what every one of them found. The auditor does not find the same things twice, so a second run is no proof that a finding was wrong.
 - A finding still open is cleared the same way whatever the verdict word says: signed off by name, or found FIXED by a later verify. A PASS with a note that reads as not fixed does not cost an audit of the whole repository.
+- Only the version changed when each changed line is a version and nothing else. The gate and the tag check hold that themselves, so a loose `versionLine` in an app cannot let more through.
 - A record of an audit since a release has its own kind, `audit-since`, so an older copy of the gate finds no audit there instead of taking it for one of the whole repository.
 - The module stops at any error. Its checks ran with errors set to continue, so a check that failed to run was skipped, and passed.
 - What this gives up: a fault in a file nobody changed, a change that breaks a file far from it, a test weakened to hide a fault, and a mistake in a fix that its first follow-up overlooks. The audit of the whole repository is for those.

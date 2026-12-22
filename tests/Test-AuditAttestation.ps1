@@ -91,11 +91,31 @@ try {
         $C = Save-Commit $w 'bump and company'
         $r = Invoke-Server $sh $w @('-Commit', $C, '-Audited', $A, '-Verdict', 'PASS')
         Assert ($r.Code -ne 0) "$($sh.Name): a version file changed beyond its version lines is refused"
+        # the rules of this repository are loose, and still only a version passes
+        $more = [ordered]@{
+        'another element on the line'         = '0.9.1</VersionPrefix><Company>Other</Company><VersionPrefix>0.9.1'
+        'an element after it'                 = '0.9.1</VersionPrefix><Company>Other</Company><!--'
+        'a property function as the version'  = '$([System.IO.File]::ReadAllText(a))'
+        'another property as the version'     = '$(Other)'
+        'an attribute on the element'         = '0.9.1</VersionPrefix><VersionPrefix Condition="true">0.9.2'
+        'one element closed by another'       = '0.9.1</VersionSuffix>'
+        'a space inside the version'          = '0.9.1 -beta'
+        }
+        foreach ($k in $more.Keys) {
+            [void](Invoke-G $w @('reset', '-q', '--hard', $A))
+            Save-File $w 'Directory.Build.props' $props.Replace('0.9.0', $more[$k])
+            $H = Save-Commit $w 'more than a version'
+            $r = Invoke-Server $sh $w @('-Commit', $H, '-Audited', $A, '-Verdict', 'PASS')
+            Assert ($r.Code -ne 0 -and $r.Out -match 'holds more than a version') "$($sh.Name): more than the version on its line is refused: $k ($($r.Out))"
+        }
         # what git shows no lines of, and a line of the version file hidden behind a lone carriage return
         foreach ($case in @(
                 @{ Name = 'a version file that git takes for binary'; Text = ($props -replace '0\.9\.0', '0.9.1' -replace 'SGC Labs', 'Someone') + [char]0 }
                 @{ Name = 'a version file an attribute hides from the diff'; Text = ($props -replace '0\.9\.0', '0.9.1' -replace 'SGC Labs', 'Someone'); Attributes = "*.props -diff`n" }
-                @{ Name = 'a line hidden behind a lone carriage return'; Text = ($props -replace '0\.9\.0</VersionPrefix>', "0.9.1</VersionPrefix>`r<Company>Someone</Company>") })) {
+                @{ Name = 'a line hidden behind a lone carriage return'; Text = ($props -replace '0\.9\.0</VersionPrefix>', "0.9.1</VersionPrefix>`r<Company>Someone</Company>") }
+                @{ Name = 'a line hidden behind a lone carriage return and a backslash'; Text = ($props -replace '0\.9\.0</VersionPrefix>', "0.9.1</VersionPrefix>`r\ <Company>Someone</Company>") }
+                @{ Name = 'a line hidden behind a lone carriage return and a hunk mark'; Text = ($props -replace '0\.9\.0</VersionPrefix>', "0.9.1</VersionPrefix>`r@@ <Company>Someone</Company>") }
+                @{ Name = 'a line hidden behind a lone carriage return and a diff header'; Text = ($props -replace '0\.9\.0</VersionPrefix>', "0.9.1</VersionPrefix>`rdiff --git <Company>Someone</Company>") })) {
             [void](Invoke-G $w @('reset', '-q', '--hard', $A))
             if ($case.Attributes) { Save-File $w '.git\info\attributes' $case.Attributes }
             Save-File $w 'Directory.Build.props' $case.Text
@@ -104,6 +124,21 @@ try {
             Assert ($r.Code -ne 0 -and $r.Out -match 'Directory\.Build\.props') "$($sh.Name): $($case.Name) is refused ($($r.Out))"
             Remove-Item -LiteralPath (Join-Path $w '.git\info\attributes') -Force -ErrorAction SilentlyContinue
         }
+        # a version file whose name git's output may give in other letters than its own
+        $wOdd = New-Repo ('srvodd-' + ($sh.Name -replace '\W', '')); $odd = 'Versi' + [char]0xF3 + 'n.props'
+        Save-File $wOdd 'docs\audit\release-gate.json' ('{ "versionFiles": ["Directory.Build.props", "' + $odd + '"], "versionLine": "<VersionPrefix>", "installer": false }')
+        Save-File $wOdd $odd $props
+        $AOdd = Save-Commit $wOdd 'audited'
+        Save-File $wOdd $odd ($props -replace '0\.9\.0</VersionPrefix>', "0.9.1</VersionPrefix>`r\ <Company>Someone</Company>")
+        $r = Invoke-Server $sh $wOdd @('-Commit', (Save-Commit $wOdd 'a hidden change'), '-Audited', $AOdd, '-Verdict', 'PASS')
+        Assert ($r.Code -ne 0 -and $r.Out -match 'Audit check: REFUSED') "$($sh.Name): a hidden line in a version file with an accent in its name is refused ($($r.Out))"
+        # a version file added after the audit, with a version and nothing else
+        $wNew = New-Repo ('srvnew-' + ($sh.Name -replace '\W', ''))
+        Save-File $wNew 'docs\audit\release-gate.json' '{ "versionFiles": ["Directory.Build.props", "VERSION"], "versionLine": "<VersionPrefix>|^[0-9.]+$", "installer": false }'
+        $ANew = Save-Commit $wNew 'audited'
+        Save-File $wNew 'VERSION' "0.9.1`n"
+        $r = Invoke-Server $sh $wNew @('-Commit', (Save-Commit $wNew 'a version file'), '-Audited', $ANew, '-Verdict', 'PASS')
+        Assert ($r.Code -eq 0) "$($sh.Name): a version file added since the audit, with only a version in it, is taken ($($r.Out))"
         # another file changed after the audit
         $w2 = New-Repo ('srv2-' + ($sh.Name -replace '\W', ''))
         $A2 = Save-Commit $w2 'audited'
