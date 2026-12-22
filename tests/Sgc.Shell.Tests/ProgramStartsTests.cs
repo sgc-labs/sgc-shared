@@ -24,6 +24,8 @@ public sealed class ProgramStartsTests
         // An app's elevated helper, by its full path with "runas": the one start that asks Windows for administrator rights (docs/elevated-helper.md).
         ["src/Sgc.Core/ElevatedLauncher.cs: Process.Start"] = 1,
         ["src/Sgc.Core/ElevatedLauncher.cs: new ProcessStartInfo"] = 1,
+        // A refusal's button: the app's download page or Windows' firewall settings, as the signed-in person.
+        ["src/Sgc.Core/ElevatedFix.cs: UnelevatedShell"] = 1,
         // sc.exe from System32, with no window and its privileges taken away.
         ["src/Sgc.Core/ScExe.cs: Process.Start"] = 1,
         ["src/Sgc.Core/ScExe.cs: new ProcessStartInfo"] = 1,
