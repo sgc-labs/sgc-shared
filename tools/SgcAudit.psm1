@@ -961,6 +961,31 @@ function Select-AuditPictures([string[]]$Pictures, $Layouts, [hashtable]$Wording
 }
 
 <#
+The commit of sgc-shared that the app in $Repo pins at $Commit (its lib/sgc-shared gitlink, 40 or 64 hex digits), or $null
+when it pins none. Throws when git does not have the commit, and when its .gitmodules puts sgc-shared in another folder, where
+nothing here would look for it. Reads the commit itself, whatever git replace says. Windows PowerShell 5.1 and PowerShell 7.
+#>
+function Get-SharedPin([string]$Repo, [string]$Commit) {
+    $ErrorActionPreference = 'Continue'
+    $row = @(& git --no-replace-objects -C $Repo ls-tree --full-tree $Commit -- lib/sgc-shared .gitmodules 2>$null)
+    if ($LASTEXITCODE -ne 0) { throw "git cannot read the commit $Commit in $Repo, so the shared library it pins cannot be told." }
+    if (@($row | Where-Object { [string]$_ -match '\t\.gitmodules$' }).Count) {
+        $names = @{}; $paths = @{}
+        foreach ($l in @(& git --no-replace-objects -C $Repo config --blob "${Commit}:.gitmodules" --get-regexp '^submodule\..*\.(url|path)$' 2>$null)) {
+            if ([string]$l -match '^(submodule\..*)\.url .*?([^/\\:]+?)(\.git)?/?$') { $names[$Matches[1]] = $Matches[2] }
+            elseif ([string]$l -match '^(submodule\..*)\.path (.+)$') { $paths[$Matches[1]] = $Matches[2].Trim('/') }
+        }
+        # git exits 1 when nothing matches, which is a file that names no submodule
+        if ($LASTEXITCODE -gt 1) { throw "The .gitmodules of the commit $Commit in $Repo cannot be read, so the shared library it pins cannot be told." }
+        foreach ($k in $names.Keys) {
+            if ($names[$k] -eq 'sgc-shared' -and $paths[$k] -and $paths[$k] -cne 'lib/sgc-shared') { throw "The commit $Commit in $Repo keeps sgc-shared in $($paths[$k]); an audit looks for it only in lib/sgc-shared." }
+        }
+    }
+    foreach ($l in $row) { if ([string]$l -match '^160000 commit ([0-9a-f]{40,64})\tlib/sgc-shared$') { return $Matches[1] } }
+    return $null
+}
+
+<#
 The path of a folder or file with every junction and symbolic link along it followed. git reads a worktree's submodule by a
 path relative to where it is, so git through a junction at another depth misses it (sgc-shared#210). A volume's mount point
 stays as it is: it is the only path of what is under it. Throws when the path, or what a link names, is not there.
@@ -1172,4 +1197,4 @@ function Read-AgyEnvelope([string[]]$Lines) {
     return $out
 }
 
-Export-ModuleMember -Function Get-PictureState, Get-WordingParts, Get-StandInPicture, Get-HunkSides, Select-AuditPictures, Get-AuditVerdict, Read-AuditReport, Read-SignOffFile, Test-AuditSignOff, Resolve-RealPath, Get-SensitivePaths, Get-VerifyScope, Get-VerifyChangeParts, Split-PatchFiles, Split-TextBytes, Get-AuditRecords, Get-ReleaseTagCommits, Find-VerifyBase, Test-VerifyChain, Test-PathMatch, Read-AgyEnvelope
+Export-ModuleMember -Function Get-PictureState, Get-WordingParts, Get-StandInPicture, Get-HunkSides, Select-AuditPictures, Get-AuditVerdict, Read-AuditReport, Read-SignOffFile, Test-AuditSignOff, Resolve-RealPath, Get-SharedPin, Get-SensitivePaths, Get-VerifyScope, Get-VerifyChangeParts, Split-PatchFiles, Split-TextBytes, Get-AuditRecords, Get-ReleaseTagCommits, Find-VerifyBase, Test-VerifyChain, Test-PathMatch, Read-AgyEnvelope

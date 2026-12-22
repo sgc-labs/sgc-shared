@@ -21,9 +21,13 @@ not fixed yet.
 No password, key or token may go to agy: keep them out of what is audited. Three kinds of content go, each copied into the
 run folder first:
 - every mounted repository, as an export of its committed files (each file at HEAD as git stores it, with a list of them in
-  files-<repository>.md), never as the live working folder, so ignored files in it (key backups, probe output, notes, local settings) stay on this PC;
+  files-<repository>.md), never as the live working folder, so ignored files in it (key backups, probe output, notes, local
+  settings) stay on this PC. sgc-shared beside an app is exported at the commit that app pins, which is what the app is built
+  with: one folder for each commit pinned, and nothing is sent when no checkout here has that commit. A release audit of an app
+  always has it, from the app's own lib/sgc-shared when no other is mounted. The record names it (sharedPin);
 - without -Baseline, the diff from -Base to the working tree, which holds uncommitted changes and the whole text of new
-  files that git does not ignore;
+  files that git does not ignore, and the changes in a submodule with it (uncommitted ones too; new files there must be
+  added first);
 - the pictures and .md files in docs/audit/screenshots, copied from the working tree, git-ignored ones included.
 Just before agy starts, every file in the run folder is tested, in every folder of it: its name against $SecretNames and
 its content against $SecretText (private keys, and the access tokens of GitHub, npm, Anthropic, Amazon and Google). On a match nothing is sent, and
@@ -276,11 +280,17 @@ function Add-Mount([string]$Given) {
     $mountNames[$real] = Split-Path -Leaf $Given; $mounts.Add($real)
 }
 Add-Mount $givenPath
+# sgc-shared itself, by its folder's name or, in a worktree of another name, by what it holds
+function Test-IsShared([string]$Real) {
+    if ($mountNames[$Real] -eq 'sgc-shared') { return $true }
+    foreach ($f in 'tools/Invoke-AgyAudit.ps1', 'src/Sgc.Shell') { git -C $Real cat-file -e "HEAD:$f" 2>$null; if ($LASTEXITCODE -ne 0) { return $false } }
+    return $true
+}
 # pwsh -File hands "a, b" over as one string, so a comma-separated list is split here
 foreach ($a in @($AddDir | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })) { Add-Mount (Resolve-Path -LiteralPath $a).ProviderPath }
 if ($Model -match '^claude') { throw 'Use a Gemini model: the audit is a second opinion from another company.' }
 $repoHead = (git -C $repoPath rev-parse HEAD).Trim()
-$isClean = @(git -C $repoPath status --porcelain --untracked-files=normal | Where-Object { $_ }).Count -eq 0
+$isClean = @(git -C $repoPath status --porcelain --untracked-files=normal --ignore-submodules=none | Where-Object { $_ }).Count -eq 0
 
 $refreshStart = $null; $refreshEnd = $null   # when the release audit's screenshot refresh began and ended
 if ($Release) {
@@ -293,6 +303,12 @@ if ($Release) {
         }
         $lib = Join-Path $repoPath 'lib/sgc-shared'
         if ($mounts.Count -eq 1 -and (Test-Path -LiteralPath (Join-Path $lib '.git'))) { Add-Mount $lib }
+    }
+    # an app's release is audited with the shared library it ships, so the library is always there
+    if ((Get-SharedPin $repoPath $repoHead) -and -not @($mounts | Where-Object { Test-IsShared $_ }).Count) {
+        $lib = Join-Path $repoPath 'lib/sgc-shared'
+        if (-not (Test-Path -LiteralPath (Join-Path $lib '.git'))) { throw "$repoName pins sgc-shared, and no checkout of it is mounted or in lib/sgc-shared: fetch it (git submodule update --init) and run again. Nothing was sent." }
+        Add-Mount $lib
     }
     # the cycle cap: release audits since the last release tag on this line of history
     $lastTag = @(git -C $repoPath describe --tags --abbrev=0 HEAD 2>$null)
@@ -380,10 +396,43 @@ try {
     # 1. each repository goes in as an export of its committed files only (as git stores them), never the live folder: a
     # working folder can hold ignored files (backups of keys, probe output, notes, settings) that must not leave this PC
     $exports = [Collections.Generic.List[string]]::new(); $commits = [Collections.Generic.List[string]]::new()
+    # what is exported: each repository at its last commit, but sgc-shared beside an app at the commit each app pins, which is
+    # what that app is built with, one folder for each pin (sgc-shared#162). When sgc-shared itself is under audit, at its last commit
+    $plan = [Collections.Generic.List[object]]::new(); $sharedPin = $null
+    $sharedMounts = @($mounts | Where-Object { Test-IsShared $_ })
+    $pins = [ordered]@{}   # each pinned commit, with the apps that pin it
     foreach ($m in $mounts) {
-        $name = $mountNames[$m]
+        if ($sharedMounts -contains $m) { continue }
+        git -C $m rev-parse --verify --quiet 'HEAD^{commit}' >$null 2>$null
+        if ($LASTEXITCODE -ne 0) { throw "$m is not a git repository with a commit: only committed files are ever sent." }
+        $pin = Get-SharedPin $m 'HEAD'
+        $plan.Add([pscustomobject]@{ From = $m; Commit = 'HEAD'; Name = $mountNames[$m]; Note = $(if ($pin) { "; it pins sgc-shared at commit $($pin.Substring(0, 9))" } else { '' }) })
+        if ($pin) { if (-not $pins.Contains($pin)) { $pins[$pin] = @() }; $pins[$pin] += $mountNames[$m] }
+    }
+    if ($sharedMounts.Count) {
+        if ($sharedMounts -contains $repoPath -or -not $pins.Count) {
+            foreach ($m in $sharedMounts) { $plan.Add([pscustomobject]@{ From = $m; Commit = 'HEAD'; Name = $mountNames[$m]; Note = '' }) }
+        } else {
+            $first = $true
+            foreach ($pin in $pins.Keys) {
+                # from any checkout that has the commit: a mounted one, or an app's own lib/sgc-shared; never another commit instead
+                $from = $null
+                foreach ($c in $sharedMounts + @($mounts | Where-Object { $sharedMounts -notcontains $_ } | ForEach-Object { Join-Path $_ 'lib/sgc-shared' })) {
+                    if (-not (Test-Path -LiteralPath (Join-Path $c '.git'))) { continue }
+                    git -C $c cat-file -e "$pin^{commit}" 2>$null
+                    if ($LASTEXITCODE -eq 0) { $from = $c; break }
+                }
+                if (-not $from) { throw "$($pins[$pin] -join ' and ') pins sgc-shared at commit $pin, which no checkout here has: fetch it (git -C $($sharedMounts[0]) fetch) and run again. Nothing was sent." }
+                $plan.Add([pscustomobject]@{ From = $from; Commit = $pin; Name = $(if ($first) { 'sgc-shared' } else { "sgc-shared-$($pin.Substring(0, 9))" }); Note = "; the commit $($pins[$pin] -join ' and ') pins" })
+                $first = $false
+                if ($pins[$pin] -contains $repoName) { $sharedPin = $pin }
+            }
+        }
+    }
+    foreach ($x in $plan) {
+        $m = $x.From; $name = $x.Name
         if (Test-Path -LiteralPath (Join-Path $run $name)) { throw "Two of the repositories are named $name`: the auditor could not tell them apart. Nothing was sent." }
-        $head = git -C $m rev-parse --verify --quiet 'HEAD^{commit}' 2>$null
+        $head = git -C $m rev-parse --verify --quiet "$($x.Commit)^{commit}" 2>$null
         if (-not $head) { throw "$m is not a git repository with a commit: only committed files are ever sent." }
         $short = git -C $m rev-parse --short $head
         $dest = Join-Path $run $name
@@ -404,7 +453,7 @@ try {
         if ($listText -match $SecretText) { throw "A committed file name in $name looks like a private key or an access token. Nothing was sent." }
         $lists = Split-TextBytes $listText 46080   # a list of its parts (never wrapped again: @() would make it one part)
         $listNames = for ($i = 0; $i -lt $lists.Count; $i++) { $ln = if ($lists.Count -eq 1) { "files-$name.md" } else { "files-$name-$($i + 1).md" }; [IO.File]::WriteAllText((Join-Path $run $ln), $lists[$i], [Text.UTF8Encoding]::new($false)); $ln }
-        $exports.Add($dest); $commits.Add("- $name at commit $short (committed files only), in the folder $name; its files are listed in $(@($listNames) -join ', ')")
+        $exports.Add($dest); $commits.Add("- $name at commit $short (committed files only), in the folder $name; its files are listed in $(@($listNames) -join ', ')$($x.Note)")
     }
 
     # 2. the change under audit
@@ -432,10 +481,21 @@ try {
     } elseif ($Baseline) {
         $what = "the whole repository $repoName at its last commit (baseline: no diff), in the folder $repoName"
     } else {
-        $names = @(git -C $repoPath diff --name-only $Base)
+        $names = @(git -C $repoPath diff --name-only --ignore-submodules=none $Base)
         $untracked = @(git -C $repoPath ls-files --others --exclude-standard)
         foreach ($n in $names + $untracked) { foreach ($p in $SecretNames) { if ((Split-Path -Leaf $n) -like $p) { throw "The change touches $n, which looks like a secret file. Nothing was sent." } } }
-        $diff = (git -C $repoPath diff --stat --patch $Base) -join "`n"
+        # a submodule's change as the files it changes, so a new pin of sgc-shared shows what it brings in; no setting may hide it
+        $diff = (git -C $repoPath diff --no-ext-diff --no-textconv --ignore-submodules=none --stat --patch --submodule=diff $Base) -join "`n"
+        if ($LASTEXITCODE -ne 0) { throw "git could not show the change against $Base in $repoPath. Nothing was sent." }
+        # git goes on, and says it worked, when it cannot show a submodule's files: a heading with none of them under it
+        if ($diff -cmatch '(?m)^(\(diff failed\)|Submodule .*\((commits not present|diff failed)\):?)\r?$' -or $diff -cmatch '(?m)^Submodule .*\(new submodule\):?\r?$(?!\r?\ndiff --git )') { throw "The change against $Base in $repoPath cannot be shown in full: a submodule's commits are not here. Fetch them (git submodule update --init) and run again. Nothing was sent." }
+        if ($diff -cmatch '(?m)^Submodule (.+) contains untracked content\r?$') { throw "$($Matches[1]) holds new files that git does not track yet, which the diff would leave out: add or remove them, and run again. Nothing was sent." }
+        # the names inside a submodule are not in the list above
+        foreach ($row in ($diff -split "`n")) {
+            if (-not $row.StartsWith('diff --git ', [StringComparison]::Ordinal)) { continue }
+            $leaf = $row.TrimEnd("`r", '"').Split('/')[-1]
+            foreach ($p in $SecretNames) { if ($leaf -like $p) { throw "The change touches $leaf, which looks like a secret file. Nothing was sent." } }
+        }
         foreach ($u in $untracked) { $diff += "`n" + ((git -C $repoPath diff --no-index --patch -- /dev/null $u 2>$null) -join "`n") }
         if ($diff -match $SecretText) { throw 'The diff contains text that looks like a private key or an access token. Nothing was sent.' }
         if (-not $diff.Trim()) { throw "No changes against $Base in $repoPath. Use -Baseline to audit the whole repository, or -Base <ref>." }
@@ -444,6 +504,11 @@ try {
     }
 
     # 3. the spec and the screenshots, copied into the trusted run folder
+    # beside an app, the design rules of the library it pins, not of the checkout this script is in, which can be another version
+    if ($sharedPin) {
+        $specPath = Join-Path (Join-Path $run @($plan | Where-Object { $_.Commit -eq $sharedPin })[0].Name) 'DESIGN_SYSTEM.md'
+        if (-not (Test-Path -LiteralPath $specPath)) { throw "sgc-shared at commit $sharedPin, which $repoName pins, has no DESIGN_SYSTEM.md to audit against. Nothing was sent." }
+    }
     Copy-Item -LiteralPath $specPath -Destination (Join-Path $run 'DESIGN_SYSTEM.md')
     $shotsDir = Join-Path $repoPath 'docs/audit/screenshots'
     $shots = @(); $hashes = [Collections.Specialized.OrderedDictionary]::new([StringComparer]::Ordinal)
@@ -689,6 +754,8 @@ try {
         model = $(if ($Model) { $Model } else { 'default model, effort high' }); modelReason = $modelReason
         usage = $envelope.Usage; conversationId = $envelope.ConversationId
     }
+    # the commit of sgc-shared exported for the app under audit: the one it pins (null when it pins none, or none was mounted)
+    $record.sharedPin = $sharedPin
     $record.screenshotsChoice = $shotsChoice
     $record.screenshotsSent = Get-OrdinalSorted (@($send | ForEach-Object { Get-ShotPath $shotsDir $_ }) + @($wordingNames))
     if ($wordingStale.Count) { $record.screenshotsWordingStale = Get-OrdinalSorted $wordingStale }

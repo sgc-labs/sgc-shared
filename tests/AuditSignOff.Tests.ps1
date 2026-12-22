@@ -1355,6 +1355,177 @@ $PuttyKey = 'PuTTY-User-' + 'Key-File-3: ssh-ed25519'
 $ServerToken = 'ghs' + '_' + ('a1B2' * 9)
 $NpmToken = 'npm' + '_' + ('a1B2' * 9)
 
+# sgc-shared as a sibling of the app under audit, its commits returned, and the app (or another beside it) pinning one of them
+function New-SharedRepo([int]$Commits = 2) {
+    $shared = Join-Path $RunDir 'sgc-shared'
+    & git init -q $shared
+    foreach ($kv in @(@('user.name', 'Test'), @('user.email', 'gate-test'), @('commit.gpgsign', 'false'), @('core.hooksPath', 'none'), @('core.autocrlf', 'false'))) { & git -C $shared config $kv[0] $kv[1] }
+    foreach ($n in 1..$Commits) {
+        [IO.File]::WriteAllText((Join-Path $shared 'Shared.cs'), "version $n`n")
+        [IO.File]::WriteAllText((Join-Path $shared 'DESIGN_SYSTEM.md'), "The design rules.`n")
+        & git -C $shared add -A; & git -C $shared commit -q -m "shared $n"
+        (& git -C $shared rev-parse HEAD).Trim()
+    }
+}
+function Set-Pin([string]$Repo, [string]$Commit) { & git -C $Repo update-index --add --cacheinfo "160000,$Commit,lib/sgc-shared"; & git -C $Repo commit -q -m "pin $Commit" }
+# Invoke-Runner adds everything first, and a pin with no folder would be taken out again: the pin is made after its commit
+function Invoke-Pinned([string]$Pin, [string[]]$More) {
+    $script:PinTo = $Pin; $script:After = { Set-Pin $RunRepo $script:PinTo }
+    Invoke-Runner $More
+}
+Describe 'Invoke-AgyAudit.ps1 and the shared library an app pins' {
+    It 'exports sgc-shared at the commit the app pins, when that is <What>' -TestCases @(
+        @{ What = "the sibling's last commit"; At = 1 }
+        @{ What = "behind the sibling's last commit"; At = 0 }
+        @{ What = "ahead of the sibling's last commit"; At = 1; Back = $true }
+    ) {
+        param($What, $At, $Back)
+        New-RunRepo
+        $c = @(New-SharedRepo)
+        $shared = Join-Path $RunDir 'sgc-shared'
+        if ($Back) { & git -C $shared branch keep; & git -C $shared reset -q --hard $c[0] }
+        New-Item -ItemType Directory -Force -Path (Join-Path $RunRepo 'lib/sgc-shared') | Out-Null
+        $kept = Join-Path $RunDir 'Shared.sent'
+        $env:SGC_TEST_AGY_KEEP = "sgc-shared/Shared.cs=$kept"
+        try { $r = Invoke-Pinned $c[$At] @('-Baseline', '-AddDir', $shared) } finally { $env:SGC_TEST_AGY_KEEP = $null }
+        $r.Out | Should Not Match 'Nothing was sent'
+        $r.Code | Should Be 0
+        [IO.File]::ReadAllText($kept) | Should BeExactly "version $($At + 1)`n"
+        $r.Prompt | Should Match "(?m)^- App at commit .*; it pins sgc-shared at commit $($c[$At].Substring(0, 9))$"
+        $r.Prompt | Should Match "(?m)^- sgc-shared at commit $($c[$At].Substring(0, 7)).*; the commit App pins$"
+        $r.Record.sharedPin | Should Be $c[$At]
+    }
+    It 'judges by the design rules of the library the app pins, not of the checkout the script is in' {
+        New-RunRepo
+        $null = New-SharedRepo
+        $shared = Join-Path $RunDir 'sgc-shared'
+        [IO.File]::WriteAllText((Join-Path $shared 'DESIGN_SYSTEM.md'), "the rules as pinned`n")
+        & git -C $shared add -A; & git -C $shared commit -q -m 'rules'
+        $pin = (& git -C $shared rev-parse HEAD).Trim()
+        [IO.File]::WriteAllText((Join-Path $shared 'DESIGN_SYSTEM.md'), "newer rules`n")
+        & git -C $shared commit -q -a -m 'newer rules'
+        New-Item -ItemType Directory -Force -Path (Join-Path $RunRepo 'lib/sgc-shared') | Out-Null
+        $kept = Join-Path $RunDir 'Spec.sent'
+        $env:SGC_TEST_AGY_KEEP = "DESIGN_SYSTEM.md=$kept"
+        try { $r = Invoke-Pinned $pin @('-Baseline', '-AddDir', $shared) } finally { $env:SGC_TEST_AGY_KEEP = $null }
+        $r.Code | Should Be 0
+        [IO.File]::ReadAllText($kept) | Should BeExactly "the rules as pinned`n"
+    }
+    It 'sends nothing when the app keeps the library in another folder' {
+        New-RunRepo
+        Add-RunFile '.gitmodules' "[submodule `"shared`"]`n`tpath = lib/shared`n`turl = https://github.com/sgc-labs/sgc-shared.git`n"
+        $r = Invoke-Runner
+        $r.Code | Should Not Be 0
+        $r.Sent | Should BeNullOrEmpty
+        $r.Out | Should Match 'keeps sgc-shared in lib/shared; an audit looks for it only in lib/sgc-shared'
+    }
+    It 'sends nothing when no checkout here has the pinned commit' {
+        New-RunRepo
+        $null = New-SharedRepo
+        $r = Invoke-Pinned ('1' * 40) @('-Baseline', '-AddDir', (Join-Path $RunDir 'sgc-shared'))
+        $r.Code | Should Not Be 0
+        $r.Sent | Should BeNullOrEmpty
+        $r.Out | Should Match "App pins sgc-shared at commit $('1' * 40), which no checkout here has"
+    }
+    It 'refuses a release audit of an app whose pinned library is nowhere here' {
+        New-RunRepo
+        New-Item -ItemType Directory -Force -Path (Join-Path $RunRepo 'lib/sgc-shared') | Out-Null
+        $r = Invoke-Pinned ('1' * 40) @('-Release')
+        $r.Code | Should Not Be 0
+        $r.Sent | Should BeNullOrEmpty
+        $r.Out | Should Match 'App pins sgc-shared, and no checkout of it is mounted'
+    }
+    It 'exports one folder for each commit pinned, and says which app pins it' {
+        New-RunRepo
+        $c = @(New-SharedRepo 3)
+        $other = Join-Path $RunDir 'MALP'
+        & git init -q $other
+        foreach ($kv in @(@('user.name', 'Test'), @('user.email', 'gate-test'), @('commit.gpgsign', 'false'), @('core.hooksPath', 'none'))) { & git -C $other config $kv[0] $kv[1] }
+        Set-Pin $other $c[1]
+        New-Item -ItemType Directory -Force -Path (Join-Path $RunRepo 'lib/sgc-shared') | Out-Null
+        $r = Invoke-Pinned $c[0] @('-Release')
+        $r.Code | Should Be 0
+        $r.Prompt | Should Match "(?m)^- sgc-shared at commit .*, in the folder sgc-shared; .*; the commit App pins$"
+        $r.Prompt | Should Match "(?m)^- sgc-shared-$($c[1].Substring(0, 9)) at commit .*; the commit MALP pins$"
+        $r.Sent | Should Match "sgc-shared-$($c[1].Substring(0, 9)).Shared\.cs"
+        $r.Record.sharedPin | Should Be $c[0]
+    }
+    It 'exports sgc-shared at its own last commit when it is what is audited' {
+        New-RunRepo
+        $c = @(New-SharedRepo)
+        $savedApp = $RunRepo
+        & git -C $savedApp add -A; & git -C $savedApp commit -q -m 'app'; Set-Pin $savedApp $c[0]
+        try {
+            $RunRepo = Join-Path $RunDir 'sgc-shared'
+            New-Item -ItemType Directory -Force -Path (Join-Path $RunRepo 'docs/audit') | Out-Null
+            Add-RunFile '.gitignore' "docs/audit/*`n"
+            $r = Invoke-Runner @('-Baseline', '-AddDir', $savedApp)
+            $head = (& git -C $RunRepo rev-parse --short HEAD).Trim()
+        } finally { $RunRepo = $savedApp }
+        $r.Code | Should Be 0
+        $r.Prompt | Should Match "(?m)^- sgc-shared at commit $head \(committed files only\)"
+        $r.Prompt | Should Match "it pins sgc-shared at commit $($c[0].Substring(0, 9))"
+        $r.Record.sharedPin | Should BeNullOrEmpty
+    }
+    It 'refuses a diff that git shows without a submodule''s <What>' -TestCases @(
+        @{ What = 'files, when the submodule is new and its commits are not here'; Says = 'cannot be shown in full'; Do = { param($Sub)
+            Remove-Item -LiteralPath $Sub -Recurse -Force; Remove-Item -LiteralPath (Join-Path $RunRepo '.git/modules') -Recurse -Force; New-Item -ItemType Directory -Path $Sub | Out-Null }; New = $true }
+        @{ What = 'untracked files'; Says = 'new files that git does not track yet'; Do = { param($Sub) [IO.File]::WriteAllText((Join-Path $Sub 'New.cs'), "x`n") } }
+    ) {
+        param($What, $Says, $Do, $New)
+        New-RunRepo
+        $null = New-SharedRepo 1
+        & git -C $RunRepo add -A; & git -C $RunRepo commit -q -m 'app'
+        $base = (& git -C $RunRepo rev-parse HEAD).Trim()
+        & git -C $RunRepo -c protocol.file.allow=always submodule add -q (Join-Path $RunDir 'sgc-shared') lib/sgc-shared 2>$null
+        & git -C $RunRepo commit -q -m 'pin'
+        if (-not $New) { $base = (& git -C $RunRepo rev-parse HEAD).Trim() }
+        & $Do (Join-Path $RunRepo 'lib/sgc-shared')
+        $r = Invoke-Runner @('-Base', $base)
+        $r.Code | Should Not Be 0
+        $r.Sent | Should BeNullOrEmpty
+        $r.Out | Should Match $Says
+    }
+    It 'shows in a diff the files of a new submodule, and of one that git is told to ignore' {
+        New-RunRepo
+        $null = New-SharedRepo 1
+        & git -C $RunRepo add -A; & git -C $RunRepo commit -q -m 'app'
+        $base = (& git -C $RunRepo rev-parse HEAD).Trim()
+        & git -C $RunRepo -c protocol.file.allow=always submodule add -q (Join-Path $RunDir 'sgc-shared') lib/sgc-shared 2>$null
+        & git -C $RunRepo config submodule.lib/sgc-shared.ignore all
+        $kept = Join-Path $RunDir 'change.sent'; Remove-Item -LiteralPath $kept -ErrorAction SilentlyContinue
+        $env:SGC_TEST_AGY_KEEP = "change.diff=$kept"
+        try { $r = Invoke-Runner @('-Base', $base) } finally { $env:SGC_TEST_AGY_KEEP = $null }
+        $r.Code | Should Be 0
+        [IO.File]::ReadAllText($kept) | Should Match '(?m)^\+version 1\r?$'
+    }
+    It 'shows in a diff the files a new pin brings in, and refuses one of them that is named like a secret' {
+        New-RunRepo
+        $c = @(New-SharedRepo 1)
+        $shared = Join-Path $RunDir 'sgc-shared'
+        & git -C $RunRepo add -A; & git -C $RunRepo commit -q -m 'app'
+        & git -C $RunRepo -c protocol.file.allow=always submodule add -q $shared lib/sgc-shared 2>$null
+        & git -C $RunRepo commit -q -m 'pin'
+        $base = (& git -C $RunRepo rev-parse HEAD).Trim()
+        $sub = Join-Path $RunRepo 'lib/sgc-shared'
+        foreach ($n in 'Shared.cs', 'app.pfx') {
+            [IO.File]::WriteAllText((Join-Path $sub $n), "a new shared line`n")
+            & git -C $sub add -A; & git -C $sub -c user.name=Test -c user.email=gate-test -c commit.gpgsign=false -c core.hooksPath=none commit -q -m 'new'
+            $kept = Join-Path $RunDir 'change.sent'; Remove-Item -LiteralPath $kept -ErrorAction SilentlyContinue
+            $env:SGC_TEST_AGY_KEEP = "change.diff=$kept"
+            try { $r = Invoke-Runner @('-Base', $base) } finally { $env:SGC_TEST_AGY_KEEP = $null }
+            if ($n -eq 'Shared.cs') {
+                $r.Code | Should Be 0
+                [IO.File]::ReadAllText($kept) | Should Match '(?m)^\+a new shared line\r?$'
+            } else {
+                $r.Code | Should Not Be 0
+                $r.Sent | Should BeNullOrEmpty
+                $r.Out | Should Match 'app\.pfx, which looks like a secret file'
+            }
+        }
+    }
+}
+
 Describe 'Invoke-AgyAudit.ps1 and secrets' {
     It 'sends a clean repository and its pictures' {
         New-RunRepo
