@@ -30,7 +30,7 @@ public sealed partial class SetupWindow : Window
     private UIElement? _focusOnLoad;
     private readonly List<CheckBox> _choices = [], _additions = [];
     private IReadOnlyList<string> _notSaved = [];
-    private bool _offered;
+    private bool _offered, _privacyOpening;
 
     /// <summary>Makes the window for an app, on the checking screen.</summary>
     /// <param name="facts">The app's name, mark and words.</param>
@@ -56,7 +56,7 @@ public sealed partial class SetupWindow : Window
                 APrivacy.Content = options.PrivacyLabel;
                 APrivacyAddress.Text = options.PrivacyPage;
                 APrivacy.Visibility = Visibility.Visible;
-                APrivacy.Click += (_, _) => PrivacyPressed?.Invoke();
+                APrivacy.Click += (_, _) => { if (!_privacyOpening) { PrivacyPressed?.Invoke(); } };
             }
         }
         // the band says the name; the title bar is coloured to match it, and again when Windows' colours change, and the mark is drawn again then, since an app's
@@ -113,12 +113,19 @@ public sealed partial class SetupWindow : Window
         ShowOptions();
     }
 
-    /// <summary>The privacy link waits while its page is being opened.</summary>
+    /// <summary>
+    /// The privacy link asks for nothing more while its page is being opened. It stays on, since a control that is turned off loses the keyboard
+    /// and leaves a screen reader nowhere.
+    /// </summary>
     /// <param name="waiting">True while it is being opened.</param>
-    public void PrivacyOpening(bool waiting) => APrivacy.IsEnabled = !waiting;
+    public void PrivacyOpening(bool waiting) => _privacyOpening = waiting;
 
-    /// <summary>Shows the privacy policy's address, when Windows would not open the page.</summary>
-    public void ShowPrivacyAddress() => APrivacyAddress.Visibility = Visibility.Visible;
+    /// <summary>Shows the privacy policy's address and announces it, each time Windows would not open the page.</summary>
+    public void ShowPrivacyAddress()
+    {
+        APrivacyAddress.Visibility = Visibility.Visible;   // first: a screen reader is told of what is there
+        LiveRegion.Say(APrivacyAddress, APrivacyAddress.Text, always: true);
+    }
 
     // a tick box under Options: its words, and one short line under them when there is more to say
     private CheckBox Tick(string label, string line)
@@ -177,7 +184,7 @@ public sealed partial class SetupWindow : Window
         if (screen.ShowsProgress && before?.Step != SetupStep.Working)
         {
             ABar.Value = 0;
-            AStep.Text = words.Preparing;
+            LiveRegion.Say(AStep, ProgressLine.Ongoing(words.Preparing), always: true);   // a new job, whatever the last one ended on
         }
         AParagraphs.Children.Clear();
         for (int i = 0; i < screen.Page.LearnMore.Count; i++)
@@ -220,9 +227,9 @@ public sealed partial class SetupWindow : Window
     /// <param name="percent">0 to 100.</param>
     public void Progress(int percent) => ABar.Value = Math.Clamp(percent, 0, 100);
 
-    /// <summary>Says which step of the job is running, under the progress bar, ending in an ellipsis as every progress line does.</summary>
+    /// <summary>Says which step of the job is running, under the progress bar, ending in an ellipsis as every progress line does, and announces a new one.</summary>
     /// <param name="step">The step's words.</param>
-    public void Step(string step) => AStep.Text = ProgressLine.Ongoing(step);
+    public void Step(string step) => LiveRegion.Say(AStep, ProgressLine.Ongoing(step));
 
     private static void Dress(Button button, SetupButton what, SetupScreen screen, SetupWords words)
     {

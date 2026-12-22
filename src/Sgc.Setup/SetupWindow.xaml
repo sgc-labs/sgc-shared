@@ -78,9 +78,12 @@
                             </StackPanel>
                             <!-- shown when Windows would not open the page: the address, to be typed into a browser. It stands under the block, centred and as wide
                                  as the page, so an address as long as a web address runs on one line before it wraps (at the tick boxes' width the file name
-                                 stood alone on the last line); the block above does not move, and the text keeps clear of the footer -->
-                            <TextBlock x:Name="APrivacyAddress" Style="{DynamicResource Brand.Style.Text.Secondary}" TextWrapping="Wrap" TextAlignment="Center"
-                                       Visibility="Collapsed" Margin="0,0,0,8" />
+                                 stood alone on the last line); the block above does not move, and the text keeps clear of the footer. It looks like text,
+                                 and the keyboard can reach it to copy it, as About's address of a page it could not open -->
+                            <shell:StatusText x:Name="APrivacyAddress" TextWrapping="Wrap" TextAlignment="Center" shell:TextScale.FontSize="{DynamicResource Brand.Size.Secondary}"
+                                              Foreground="{DynamicResource Brand.TextSecondary}" CaretBrush="{DynamicResource Brand.Text}"
+                                              BorderThickness="0" Background="Transparent" Padding="0" FocusVisualStyle="{DynamicResource Brand.Style.FocusVisual}"
+                                              AutomationProperties.LiveSetting="Polite" Visibility="Collapsed" Margin="0,0,0,8" />
                         </StackPanel>
                     </d:Disclosure>
                 </StackPanel>

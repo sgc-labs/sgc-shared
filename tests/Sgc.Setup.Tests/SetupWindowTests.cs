@@ -199,6 +199,29 @@ public sealed class SetupWindowTests
         finally { w.MayClose = true; w.Close(); }
     });
 
+    [Fact]
+    public void EachNewStepIsAnnouncedOnceAndTheSameOneIsNot() => Sta.Run(() =>
+    {
+        SetupWindow w = Shown(SetupStep.Ready, SetupJob.Install, SetupRefusal.None);
+        List<UIElement> said = [];
+        try
+        {
+            using (LiveRegion.Watch(said))
+            {
+                w.Present(SetupScreens.For(SetupStep.Working, SetupJob.Install, SetupRefusal.None, Words, 0));
+                Assert.Same(w.AStep, Assert.Single(said));      // Preparing, as the bar appears
+                Assert.True(w.AWorking.Visibility == Visibility.Visible && w.AStep.Text.Length > 0);
+                w.Step(Words.Preparing);
+                Assert.Single(said);                            // the run says it again: nothing new
+                w.Step("Installing files");
+                w.Step("Installing files...");
+                Assert.Equal([w.AStep, w.AStep], said);
+            }
+            Assert.Equal(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting(w.AStep));
+        }
+        finally { w.MayClose = true; w.Close(); }
+    });
+
     [Theory]
     [InlineData(SetupJob.Install)]
     [InlineData(SetupJob.Remove)]

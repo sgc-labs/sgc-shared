@@ -17,6 +17,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using Microsoft.Win32;
 using Sgc.Core;
@@ -481,16 +482,34 @@ public sealed class SetupChoiceTests : IDisposable
         {
             int pressed = 0;
             w.PrivacyPressed += () => pressed++;
-            w.APrivacy.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            void Press() => w.APrivacy.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            FocusManager.SetFocusedElement(w, w.APrivacy);
+            Press();
             Assert.Equal(1, pressed);
+            // while the page is opening the link keeps the keyboard, and a second press asks for nothing
             w.PrivacyOpening(true);
-            Assert.False(w.APrivacy.IsEnabled);
-            w.PrivacyOpening(false);
             Assert.True(w.APrivacy.IsEnabled);
-            w.ShowPrivacyAddress();
+            Assert.Same(w.APrivacy, FocusManager.GetFocusedElement(w));
+            Press();
+            Assert.Equal(1, pressed);
+            w.PrivacyOpening(false);
+            Press();
+            Assert.Equal(2, pressed);
+
+            // the address is announced once it is on show, and the keyboard can reach it to copy it
+            List<UIElement> said = [];
+            using (LiveRegion.Watch(said))
+            {
+                w.ShowPrivacyAddress();
+                Assert.Same(w.APrivacyAddress, Assert.Single(said));
+            }
             Looks.Settle(w);
-            Assert.True(w.APrivacyAddress.IsVisible);
-            Assert.Equal(SampleSetup.Options.PrivacyPage, w.APrivacyAddress.Text);
+            StatusText address = Assert.IsType<StatusText>(w.APrivacyAddress);
+            Assert.True(address is { IsVisible: true, IsReadOnly: true, Focusable: true, IsTabStop: true });
+            Assert.Equal(SampleSetup.Options.PrivacyPage, address.Text);
+            Assert.Equal(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting(address));
+            AutomationPeer peer = UIElementAutomationPeer.CreatePeerForElement(address);
+            Assert.Equal((address.Text, AutomationControlType.Text), (peer.GetName(), peer.GetAutomationControlType()));
         }
         finally { Close(w); }
     });
