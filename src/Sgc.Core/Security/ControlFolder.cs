@@ -39,7 +39,22 @@ public static partial class ControlFolder
     /// <exception cref="ArgumentException">Not a service SID, or the data folder is not a full path.</exception>
     /// <exception cref="UnsafePathException">A link is the data folder, "control" or something inside it, or a file is called "control".</exception>
     /// <exception cref="UnauthorizedAccessException">The process is not elevated.</exception>
-    public static string Create(string dataDir, string serviceSid)
+    public static string Create(string dataDir, string serviceSid) => Make(dataDir, serviceSid, mustBeNew: false);
+
+    /// <summary>
+    /// Makes dataDir\control as <see cref="Create"/> does, with the same permissions, but only when nothing has that name yet: a folder, a file or a link that is
+    /// there is left as it was. For a caller that must know that there was none before. Needs an elevated process.
+    /// </summary>
+    /// <param name="dataDir">tor's data folder.</param>
+    /// <param name="serviceSid">tor's service SID (S-1-5-80 and five numbers).</param>
+    /// <returns>Where the cookie goes: dataDir\control\control_auth_cookie.</returns>
+    /// <exception cref="ArgumentException">Not a service SID, or the data folder is not a full path.</exception>
+    /// <exception cref="UnsafePathException">A link is the data folder.</exception>
+    /// <exception cref="IOException">Something called "control" is there already, or the folder cannot be made.</exception>
+    /// <exception cref="UnauthorizedAccessException">The process is not elevated.</exception>
+    public static string CreateFresh(string dataDir, string serviceSid) => Make(dataDir, serviceSid, mustBeNew: true);
+
+    private static string Make(string dataDir, string serviceSid, bool mustBeNew)
     {
         ArgumentException.ThrowIfNullOrEmpty(dataDir);
         ArgumentNullException.ThrowIfNull(serviceSid);
@@ -62,6 +77,7 @@ public static partial class ControlFolder
             }
             else
             {
+                if (mustBeNew) { throw new IOException($"{controlPath} is there already; nothing was changed."); }
                 if (seen.Value.IsLink) { throw new UnsafePathException($"{controlPath} is a link; nothing was changed."); }
                 if (!seen.Value.IsDirectory) { throw new UnsafePathException($"{controlPath} is a file, not a folder; nothing was changed."); }
                 using SafeNode control = SafeFs.OpenChild(data, seen.Value.Name, directory: true, SafeAccess.SetSecurity);   // refuses a link that took its place

@@ -55,6 +55,7 @@ public sealed class ControlFolderTests
     {
         using TestFolder folder = new();
         Assert.Throws<ArgumentException>(() => ControlFolder.Create(folder.Path, sid));
+        Assert.Throws<ArgumentException>(() => ControlFolder.CreateFresh(folder.Path, sid));
         Assert.Empty(Directory.GetFileSystemEntries(folder.Path));
     }
 
@@ -64,6 +65,7 @@ public sealed class ControlFolderTests
     public void ADataFolderThatIsNotAFullPathIsRefusedNotResolvedAgainstTheCurrentFolder(string dataDir)
     {
         Assert.Throws<ArgumentException>(() => ControlFolder.Create(dataDir, ServiceSid));
+        Assert.Throws<ArgumentException>(() => ControlFolder.CreateFresh(dataDir, ServiceSid));
     }
 
     [NotElevatedFact]
@@ -71,6 +73,7 @@ public sealed class ControlFolderTests
     {
         using TestFolder folder = new();
         Assert.Throws<UnauthorizedAccessException>(() => ControlFolder.Create(folder.Path, ServiceSid));
+        Assert.Throws<UnauthorizedAccessException>(() => ControlFolder.CreateFresh(folder.Path, ServiceSid));
         Assert.Empty(Directory.GetFileSystemEntries(folder.Path));
     }
 
@@ -83,6 +86,51 @@ public sealed class ControlFolderTests
         Assert.True(Directory.Exists(folder.Combine("control")));
         Assert.False(File.Exists(cookie));
         Assert.Equal(Normal(ControlFolder.SddlFor(ServiceSid, directory: true)), Held(folder.Combine("control"), directory: true));
+    }
+
+    [ElevatedFact]
+    public void ANewControlFolderHasExactlyThePermissionsThatCreateGives()
+    {
+        using TestFolder folder = new();
+        folder.MakeDirectory("one");
+        folder.MakeDirectory("two");
+        string cookie = ControlFolder.CreateFresh(folder.Combine("one"), ServiceSid);
+        _ = ControlFolder.Create(folder.Combine("two"), ServiceSid);
+        Assert.Equal(folder.Combine("one", "control", "control_auth_cookie"), cookie);
+        Assert.False(File.Exists(cookie));
+        Assert.Equal(Held(folder.Combine("two", "control"), directory: true), Held(folder.Combine("one", "control"), directory: true));
+        Assert.Equal(Normal(ControlFolder.SddlFor(ServiceSid, directory: true)), Held(folder.Combine("one", "control"), directory: true));
+    }
+
+    [ElevatedFact]
+    public void ANewControlFolderIsRefusedWhereAFolderHasItsNameAndThatIsLeftAsItWas() => RefusedAndLeft("folder");
+
+    [ElevatedFact]
+    public void ANewControlFolderIsRefusedWhereAFileHasItsNameAndThatIsLeftAsItWas() => RefusedAndLeft("file");
+
+    [ElevatedFact]
+    public void ANewControlFolderIsRefusedWhereALinkHasItsNameAndThatIsLeftAsItWas() => RefusedAndLeft("link");
+
+    private static void RefusedAndLeft(string there)
+    {
+        using TestFolder folder = new();
+        string target = folder.MakeDirectory("target"), inner = folder.MakeFile(@"target\inner.txt"), control = folder.Combine("data", "control");
+        folder.MakeDirectory("data");
+        switch (there)
+        {
+            case "folder": folder.MakeFile(@"data\control\inner.txt"); break;
+            case "file": folder.MakeFile(@"data\control"); break;
+            default: Host.MakeJunction(control, target); break;
+        }
+        string Now() => there switch
+        {
+            "folder" => Held(control, directory: true) + Held(Path.Join(control, "inner.txt"), directory: false),
+            "file" => Held(control, directory: false),
+            _ => new DirectoryInfo(control).LinkTarget + Held(target, directory: true) + Held(inner, directory: false),
+        };
+        string before = Now();
+        Assert.Contains("is there already", Assert.Throws<IOException>(() => ControlFolder.CreateFresh(folder.Combine("data"), ServiceSid)).Message, StringComparison.Ordinal);
+        Assert.Equal(before, Now());
     }
 
     [ElevatedFact]
