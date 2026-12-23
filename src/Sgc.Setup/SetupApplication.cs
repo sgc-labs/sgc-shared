@@ -53,6 +53,8 @@ public sealed class SetupApplication : BootstrapperApplication
     private volatile bool _changeBegan;   // Burn began running a package: Windows began changing the PC, and an app's MSI may have closed the app
     private volatile bool _tooLate;   // Windows Installer began its closing step, or the package ended: from then on Cancel does nothing (under _gate)
     private volatile bool _cancelPassedOn;   // Burn or Windows Installer was told to cancel: pressed is not enough, a late press stops nothing
+    private volatile TaskCompletionSource<bool>? _quit;   // made as the run quits, done once Burn has answered (OnShutdown)
+    private volatile bool _shuttingDown;   // Burn shuts down
     private bool _cancelSaid;   // the log has its line on a cancel passed on while the package runs (Burn's thread only)
     private volatile bool _withoutWindow;   // .NET Framework 4.8 is missing and the run is a removal: the window is never begun
     private string _ourVersion = string.Empty;
@@ -226,8 +228,24 @@ public sealed class SetupApplication : BootstrapperApplication
             // a run nothing decided failed: never success
             int exit = _exit != Undecided ? _exit : _windowFailed ? SetupFlow.WindowFailed : SetupFlow.InstallFailure;
             TryLog($"ends with {exit}");
-            engine.Quit(exit);
+            TaskCompletionSource<bool> quit = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            _quit = quit;
+            try { engine.Quit(exit); }
+            catch (Exception e) when (_shuttingDown && e is not OutOfMemoryException) { }   // Burn shuts down: only its answer was lost, and its result no longer depends on this program
+            finally { _ = quit.TrySetResult(true); }
         }
+    }
+
+    /// <summary>
+    /// Holds Burn's shutdown until its answer to <c>Quit</c> is here, for at most 5 seconds. Burn (WiX 7.0.1, <c>baengine.cpp</c>, <c>bootstrapperapplication.cpp</c>)
+    /// answers on one thread and shuts down on another, which closes the pipe the answer goes through soon after this returns: closed too early, the setup
+    /// program or Burn itself can crash after a job that went well.
+    /// </summary>
+    protected override void OnShutdown(ShutdownEventArgs args)
+    {
+        _shuttingDown = true;
+        _ = _quit?.Task.Wait(TimeSpan.FromSeconds(5));
+        base.OnShutdown(args);
     }
 
     // an exception escaping the window's thread would end the program, which Burn takes as success. Nothing of WPF is named here,

@@ -102,6 +102,8 @@ internal static class Program
     /// a name to remember its windows under, and the line then ends <c>places none|&lt;name&gt;</c>, whose remembered places were deleted (only noted: nothing is),
     /// and Close is pressed on the last screen if one is shown;
     /// <c>--shown</c> ends the line <c>shown</c> or <c>never-shown</c>, whether the window was ever on show, then <c>told "&lt;title&gt;: &lt;text&gt;"</c> when the setup told the person something that is no fault (each line break written as |);
+    /// <c>--shutdown after|soon|never</c> has Burn shut down after its answer to <c>Quit</c>, or while it still owes it, which then comes soon or never; the line then ends
+    /// <c>shut-down after-answer|before-answer freed|held</c>, when the setup let the shutdown go on, and whether it did so at once;
     /// <c>--upgrade</c> has Burn run this setup as the earlier version a newer one takes off. The window is made off every screen
     /// and takes no keyboard: nothing shows on the PC the tests run on.
     /// Questions count among the notices. The program ends only once the setup's window thread has ended too, so a run that leaves it going never ends:
@@ -118,7 +120,7 @@ internal static class Program
         LaunchAction action = (LaunchAction)Enum.Parse(typeof(LaunchAction), args[1]);
         Display display = (Display)Enum.Parse(typeof(Display), args[2]);
         bool installed = args[3] == "installed";
-        string? fault = null, end = null, held = null, release = null, jobEnds = null, last = null, open = null, stayed = null, choice = null, whileSaving = null, during = null, privacy = null, works = null;
+        string? fault = null, end = null, held = null, release = null, jobEnds = null, last = null, open = null, stayed = null, choice = null, whileSaving = null, during = null, privacy = null, works = null, shutdown = null;
         bool choiceShown = false, saveFails = false, places = false, upgrade = false, shownAsked = false, everShown = false;
         string? toldText = null;
         int choiceReads = 0, told = 0;
@@ -153,6 +155,7 @@ internal static class Program
             else if (args[i] == "--closes") { closes = true; }
             else if (args[i] == "--cancel-before-package") { cancelBeforePackage = true; }
             else if (args[i] == "--package-works" && i + 1 < args.Length) { works = args[++i]; }
+            else if (args[i] == "--shutdown" && i + 1 < args.Length) { shutdown = args[++i]; }
             else if (args[i] == "--open" && i + 1 < args.Length) { open = args[++i]; }
             else if (args[i] == "--choice" && i + 1 < args.Length) { choice = args[++i]; }
             else if (args[i] == "--tick" && i + 1 < args.Length) { ticks.Add(int.Parse(args[++i], CultureInfo.InvariantCulture)); }
@@ -165,7 +168,7 @@ internal static class Program
             else { Console.Error.WriteLine("Unknown: " + args[i]); return 2; }
         }
         reads |= jobEnds is not null || works is not null || programThere || open is not null || tryAgain;   // the last screen is read: its step and its primary button
-        using StandInEngine engine = new(installed, args[3] == "older" ? "0.9.0" : null) { PlanFails = planFails, RefuseElevation = refuseElevation, JobEnds = jobEnds, DetectFails = detectFails, PackageWorks = works is not null, ClosingUnsaid = works == "unsaid" };
+        using StandInEngine engine = new(installed, args[3] == "older" ? "0.9.0" : null) { PlanFails = planFails, RefuseElevation = refuseElevation, JobEnds = jobEnds, DetectFails = detectFails, PackageWorks = works is not null, ClosingUnsaid = works == "unsaid", Answer = shutdown switch { null => null, "after" => TimeSpan.Zero, "soon" => TimeSpan.FromMilliseconds(500), "never" => TimeSpan.FromSeconds(30), _ => throw new ArgumentException("--shutdown " + shutdown) } };
         using ManualResetEventSlim hold = new(false);
         if (held == "plan") { engine.PlanHold = hold; } else if (held == "apply") { engine.ApplyHold = hold; }   // Burn goes on once the session has ended
         SetupFacts facts = choice is null ? SampleSetup.Facts : SampleSetup.OptionsFacts;
@@ -413,7 +416,7 @@ internal static class Program
         burn.Start();
         bool quit = engine.WaitForQuit(TimeSpan.FromMinutes(1));
         string apply = engine.Refused ? "refused" : engine.AppliedWith is null ? "none" : "handle";
-        Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "quit {0} plan {1} apply {2} notices {3}{4}{5}{6}{7}{8}{9}{10}{11}{12}{13}{14}{15}{16}",
+        Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "quit {0} plan {1} apply {2} notices {3}{4}{5}{6}{7}{8}{9}{10}{11}{12}{13}{14}{15}{16}{17}",
             engine.QuitWith?.ToString(CultureInfo.InvariantCulture) ?? "none", engine.Planned?.ToString() ?? "none", apply, notices, engine.QuitUnderJob ? " under-job" : string.Empty,
             release is null ? string.Empty : begun ? " window" : " no-window",
             opened is null ? string.Empty : " opened " + opened,
@@ -430,7 +433,8 @@ internal static class Program
                 + (privacy is null ? string.Empty : " privacy " + (privacyOpened ?? "none") + (addressShown ? " address-shown" : " address-hidden")),
             !places ? string.Empty : " places " + (placesOf ?? "none"),
             !tryAgain ? string.Empty : " first " + (firstPage ?? "none"),
-            !shownAsked ? string.Empty : (everShown ? " shown" : " never-shown") + (toldText is null ? string.Empty : " told \"" + toldText.Replace("\n", "|") + "\"")));
+            !shownAsked ? string.Empty : (everShown ? " shown" : " never-shown") + (toldText is null ? string.Empty : " told \"" + toldText.Replace("\n", "|") + "\""),
+            shutdown is null ? string.Empty : " shut-down " + (engine.ShutDown ?? "none")));
         lock (engine.Log) { foreach (string line in engine.Log) { Console.Error.WriteLine(line); } }
         return quit ? 0 : 3;
     }

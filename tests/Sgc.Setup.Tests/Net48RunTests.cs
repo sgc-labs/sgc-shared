@@ -280,6 +280,21 @@ public sealed class Net48RunTests
     }
 
     /// <summary>
+    /// Burn's shutdown goes on only once its answer to the setup's <c>Quit</c> has come, as it closes the pipe the answer goes through, and at once when it is there already.
+    /// An answer that never comes holds it for 5 seconds, not for good, and the setup still ends in order with its exit code given.
+    /// </summary>
+    [Theory]
+    [InlineData("Install None new --shutdown after", "quit 0 plan Install apply handle notices 0 shut-down after-answer freed")]
+    [InlineData("Install None new --shutdown soon", "quit 0 plan Install apply handle notices 0 shut-down after-answer freed")]
+    [InlineData("Install None new --shutdown never", "quit 0 plan Install apply handle notices 0 shut-down before-answer held")]
+    public async Task BurnShutsDownOnlyOnceItsAnswerToQuitHasCome(string how, string burnSaw)
+    {
+        (int code, string output, string errors) = await Run(TimeSpan.FromMinutes(2), ["--setup", .. how.Split(' ')]);
+        Assert.True(code == 0, $"the setup did not quit ({code}): {output}{errors}");
+        Assert.Equal(burnSaw, output.Trim());
+    }
+
+    /// <summary>
     /// The setup ends the app's open copies, at the app's program, once and just before the package runs: an update from a release
     /// whose installer has no closing step removes that release's program before any step of the new MSI. Never at a rollback, nor when nothing is to change:
     /// a no to Windows' permission prompt, or a cancel before the package runs, leaves the app open, as "Nothing was changed" says.

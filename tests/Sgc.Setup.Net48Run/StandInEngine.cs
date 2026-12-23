@@ -13,9 +13,11 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Security;
 using System.Threading;
+using System.Threading.Tasks;
 using WixToolset.BootstrapperApplicationApi;
 
 namespace Sgc.Setup.Net48Run;
@@ -268,8 +270,34 @@ internal sealed class StandInEngine(bool installed, string? olderVersion = null)
     {
         QuitWith = exitCode;
         QuitUnderJob = Volatile.Read(ref _applying) > 0;
+        if (Answer is { } answer)
+        {
+            // as Burn does: it shuts down on another thread while this one still owes the setup its answer, or just after
+            bool answered = false;
+            TaskCompletionSource<bool> down = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            Later(s =>
+            {
+                if (answer == TimeSpan.Zero) { Thread.Sleep(500); }
+                BOOTSTRAPPER_SHUTDOWN_ACTION action = default;
+                Stopwatch took = Stopwatch.StartNew();
+                _ = s.OnShutdown(ref action);
+                ShutDown = (Volatile.Read(ref answered) ? "after-answer" : "before-answer") + (took.Elapsed < TimeSpan.FromSeconds(4) ? " freed" : " held");
+                _ = down.TrySetResult(true);
+                if (!Volatile.Read(ref answered)) { Thread.Sleep(2000); }   // a setup that falls over the lost answer has the time to
+                _quit.Set();
+            });
+            if (down.Task.Wait(answer)) { Marshal.ThrowExceptionForHR(unchecked((int)0x8007006D)); }   // the pipe is closed (ERROR_BROKEN_PIPE)
+            Volatile.Write(ref answered, true);
+            return;
+        }
         _quit.Set();
     }
+
+    /// <summary>How long Burn takes to answer <c>Quit</c> while it already shuts down (nothing: it shuts down after the answer); a shutdown that ends first loses the answer. Null for no shutdown.</summary>
+    public TimeSpan? Answer { get; set; }
+
+    /// <summary>Whether the setup let the shutdown go on after it had its answer to <c>Quit</c> or before, and at once (freed) or only after 4 seconds or more (held), or null.</summary>
+    public string? ShutDown { get; private set; }
 
 
     void IEngine.Log(LogLevel level, string message)
