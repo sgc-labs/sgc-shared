@@ -16,7 +16,7 @@
   },
   "scripts": {
     "Test-PushGate.ps1": [
-      ["The pre-release gate (tools\\Test-ReleaseGate.ps1) and its Claude Code hook (tools\\Test-ReleaseHook.ps1)"],
+      ["The pre-release gate (tools\\Test-ReleaseGate.ps1)", "The Claude Code hook of the pre-release gate (tools\\Test-ReleaseHook.ps1)"],
       [
         "The pre-push hook, against a throwaway repository and a local bare remote",
         "The stamp (tests\\Sgc-CheckGate.ps1)",
@@ -31,9 +31,13 @@
     ],
     "AuditSignOff.Tests.ps1": [
       ["Invoke-AgyAudit.ps1 -Verify"],
-      ["Invoke-AgyAudit.ps1 -Verify: what it refuses, and what the release gate makes of it"],
-      ["Invoke-AgyAudit.ps1 and layouts.json", "Invoke-AgyAudit.ps1 and what it hands over"],
-      ["Invoke-AgyAudit.ps1 -SinceRelease", "Test-AuditChain: an audit of the change since the last release", "Invoke-AgyAudit.ps1 and the shared library an app pins"]
+      ["Invoke-AgyAudit.ps1 -Verify: what it refuses, and what the release gate makes of it", "Invoke-AgyAudit.ps1 and what agy prints"],
+      ["Invoke-AgyAudit.ps1 and layouts.json"],
+      ["Invoke-AgyAudit.ps1 -SinceRelease", "Invoke-AgyAudit.ps1 and secrets"],
+      ["Invoke-AgyAudit.ps1 and what it hands over", "Test-AuditChain: an audit of the change since the last release", "Invoke-AgyAudit.ps1 and the shared library an app pins"]
+    ],
+    "WeakenedTests.Tests.ps1": [
+      ["A loss that is meant", "The real totals", "The reader"]
     ]
   }
 }

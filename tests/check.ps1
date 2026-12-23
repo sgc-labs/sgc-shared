@@ -302,8 +302,8 @@ elseif (Test-Path -LiteralPath (Join-Path $repo 'lib\sgc-shared\tests\check.ps1'
 # the server-side release check and its starter, the installer lifecycle record and the weakened tests' guard. Each in a lane of its own
 foreach ($s in @(@('pushgate', 'Test-PushGate.ps1'), @('attest', 'Test-AuditAttestation.ps1'), @('lifecycle', 'Lifecycle.Tests.ps1'), @('signoff', 'AuditSignOff.Tests.ps1'), @('guard', 'WeakenedTests.Tests.ps1'))) {
     if ((Test-Path -LiteralPath (Join-Path $repo "tests\$($s[1])")) -and -not (Test-LeftOut $s[1])) {
-        # the two longest may be split into groups of their own (tests\check-parts.json, Read-ScriptParts), each a lane; then one line and one count for the whole file
-        $split = if ($s[0] -in 'pushgate', 'signoff') { Read-ScriptParts $repo $s[1] }
+        # the longest may be split into groups of their own (tests\check-parts.json, Read-ScriptParts), each a lane; then one line and one count for the whole file
+        $split = if ($s[0] -in 'pushgate', 'signoff', 'guard') { Read-ScriptParts $repo $s[1] }
         if ($split -and $split.Problem) { Add-Slot (Say $false $split.Problem) }
         elseif ($split) {
             $parts = @(for ($k = 1; $k -le $split.Groups.Count; $k++) { $u = New-Step "$($s[0]):$k"; Add-Slot $u; [void]$lanes.Add([System.Collections.ArrayList]@($u)); $u })

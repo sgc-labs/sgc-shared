@@ -55,6 +55,8 @@ $lifeSupport = @((Join-Path $root 'tests\LifecycleTestSupport.ps1'), (Join-Path 
 Import-Module $lifeModule -Force
 . $lifeSupport
 $ps51 = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'
+# a version file of the stand-in repositories, at a version
+$propsText = { param($v) "<Project>`n  <PropertyGroup>`n    <Company>Test</Company>`n    <VersionPrefix>$v</VersionPrefix>`n  </PropertyGroup>`n</Project>`n" }
 $script:RecordSeq = 0
 # a gate record as Invoke-AgyAudit.ps1 or an installer test writes it, each one newer than the last
 function Save-GateRecord([string]$work, [string]$name, [hashtable]$r) {
@@ -86,6 +88,7 @@ $onDrift = , 'check.ps1 fails as GitHub''s Build would: a shared file that drift
 $onRelease = , 'check.ps1 tests the Release build, as GitHub''s Build does'
 $onStand = , 'check.ps1 on a stand-in repository with neither Chappa''ai nor Puddle Jumper'
 $onRanges = , 'The personal-data check: address ranges no subscriber can hold'
+$onGate = , 'The pre-release gate (tools\Test-ReleaseGate.ps1)'
 $onFinished = , 'Clearing finished work after a push (tools\Remove-FinishedWork.ps1)'
 try {
     if (Enter-Section 'The pre-push hook, against a throwaway repository and a local bare remote') {
@@ -1085,6 +1088,10 @@ try {
             $n = Invoke-CheckUnit 'signoff:1' (Join-Path $d 'unit-bad') $d '' '' $false $false
             Assert ($r.Problem -match $c[1] -and $n -eq 1) "a wrong list is a FAIL ($($r.Problem))"
         }
+        # the weakened tests' file is split the same way, its Describes inside a block of its own
+        [IO.File]::WriteAllText((Join-Path $d 'tests\WeakenedTests.Tests.ps1'), "& {`n$text}`n"); [IO.File]::WriteAllText($config, '{ "scripts": { "WeakenedTests.Tests.ps1": [["one"]] } }')
+        $lines = @(foreach ($k in 1..2) { $unit = Join-Path $d "unit-guard$k"; $n = Invoke-CheckUnit "guard:$k" $unit $d '' '' $false $false; "$n " + (@(Get-Content -LiteralPath (Join-Path $unit 'result.txt') | Where-Object { $_ -match '^(PASS|FAIL)' }) -join ' | ') })
+        Assert ($lines[0] -match '^0 PASS  WeakenedTests\.Tests\.ps1 part 1 of 2: 2 passed, 0 failed$' -and $lines[1] -match '^0 PASS .* part 2 of 2: 3 passed, 0 failed$') "the weakened tests' file runs in groups too ($($lines -join '; '))"
         $good = '{ "scripts": { "AuditSignOff.Tests.ps1": [["one"]] } }'
         foreach ($c in @(@("Describe 'one' { It 'f' { } }`n", 'two Describes are named'), @("`$n = 'four'; Describe `$n { It 'g' { } }`n", 'has no plain name'), @("Pester\Describe 'five' { It 'h' { } }`n", 'line 5 names Describe in a way'), @("Set-Alias Group Describe`nGroup 'six' { It 'i' { } }`n", 'line 5 names Describe in a way'))) {
             [IO.File]::WriteAllText($file, $text + $c[0])
@@ -1936,13 +1943,12 @@ namespace T {
     }
     }
 
-    if (Enter-Section 'The pre-release gate (tools\Test-ReleaseGate.ps1) and its Claude Code hook (tools\Test-ReleaseHook.ps1)') {
+    if (Enter-Section 'The pre-release gate (tools\Test-ReleaseGate.ps1)') {
     $g = Join-Path $tmp 'gate'
     New-Item -ItemType Directory -Force -Path (Join-Path $g 'docs\audit') | Out-Null
     [void](Invoke-G $g @('init', '-q', '-b', 'main'))
     foreach ($kv in @(@('user.name', 'Test'), @('user.email', 'gate-test'), @('commit.gpgsign', 'false'), @('tag.gpgsign', 'false'), @('core.hooksPath', '.git/no-hooks'), @('core.autocrlf', 'false'))) { [void](Invoke-G $g @('config', $kv[0], $kv[1])) }
     $props = Join-Path $g 'Directory.Build.props'
-    $propsText = { param($v) "<Project>`n  <PropertyGroup>`n    <Company>Test</Company>`n    <VersionPrefix>$v</VersionPrefix>`n  </PropertyGroup>`n</Project>`n" }
     [IO.File]::WriteAllText($props, (& $propsText '0.9.0'))
     [IO.File]::WriteAllText((Join-Path $g 'docs\audit\release-gate.json'), '{ "versionFiles": ["Directory.Build.props"], "versionLine": "<Version(Prefix|Suffix)?>", "installer": true }')
     [IO.File]::WriteAllText((Join-Path $g '.gitignore'), "/docs/audit/reports/`n/*.msi`n")
@@ -2073,7 +2079,9 @@ namespace T {
     $r = Invoke-StagedGate
     Assert ($r.Code -eq 1 -and $r.Out -match 'REFUSED') 'a staged version bump on a commit that was not audited is refused'
     [void](Invoke-G $g @('reset', '-q')); [void](Invoke-G $g @('checkout', '-q', '--', 'Directory.Build.props'))
+    }
 
+    if (Enter-Section 'The pre-release gate: the rules are the commit''s own') {
     # the rules are the commit's own, the version line is the whole line, and what cannot be read is no version line
     $v = Join-Path $tmp 'rules'
     New-Item -ItemType Directory -Force -Path (Join-Path $v 'docs\audit') | Out-Null
@@ -2216,7 +2224,9 @@ namespace T {
     Remove-Item -LiteralPath (Join-Path $v 'docs\audit\reports\audit.json')
     $r = Invoke-RulesGate @('-StagedBump')
     Assert ($r.Code -eq 1 -and $r.Out -match 'REFUSED') "deleting the rules from the work tree does not switch the commit hook's check off: $($r.Out)"
+    }
 
+    if (Enter-Section 'The pre-release gate: the commit hook, run by git') {
     # the commit hook itself, run by git: it puts every commit of a repository with release rules to the gate, so nothing git
     # shows as binary, no encoding and no file missing from the work tree lets a bump past it
     $preCommit = Join-Path $root '.githooks\pre-commit'
@@ -2307,7 +2317,9 @@ namespace T {
     } else {
         Assert $false 'the commit hook .githooks\pre-commit is there to be tested'
     }
+    }
 
+    if (Enter-Section 'The Claude Code hook of the pre-release gate (tools\Test-ReleaseHook.ps1)' $onGate) {
     function Invoke-Hook([hashtable]$call) {
         $json = [regex]::Replace(($call | ConvertTo-Json -Depth 5 -Compress), '[^\x00-\x7F]', { param($m) '\u{0:x4}' -f [int][char]$m.Value })   # a pipe from 5.1 is ASCII
         $o = @($json | & $ps51 -NoProfile -ExecutionPolicy Bypass -File $hookSrc 2>&1 | ForEach-Object { [string]$_ })
