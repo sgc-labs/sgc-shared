@@ -159,6 +159,8 @@ $commitId = $full[0].Trim()
 $committed = Get-LifecycleCommittedConfig $root $commitId
 if ($committed -is [string]) { Stop-Run $committed }
 $config = $committed.Config
+$odd = Get-LifecycleRuleProblem $config
+if ($odd) { Stop-Run "docs/audit/lifecycle.json at ${commitId}: $odd" }
 if (-not (Test-Path -LiteralPath $Installer -PathType Leaf)) { Stop-Run "The installer $Installer does not exist." }
 $installerPath = (Resolve-Path -LiteralPath $Installer).ProviderPath
 $trial = Get-LifecycleTrialProblem $installerPath

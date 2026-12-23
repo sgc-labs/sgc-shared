@@ -1299,6 +1299,29 @@ try {
             $r.Code | Should Be 2
             $r.Out | Should Match 'could not be run\. VM11 is not a test VM'
         }
+        It 'refuses a rule in a form no one reads, before any machine starts' {
+            $config = { param([string]$rule) ConvertTo-Json -Depth 4 @{ window = @{ install = @('APrimary=^Install$', $rule) }; sharing = @{ rules = @('AAction=^Start$', $rule) } } | ConvertFrom-Json }
+            foreach ($rule in 'AClose=^Close$', 'APrimary|ASecondary=^Close$', 'working:ASecondary=^Cancel$', 'on:ALimit=^Limit data$', 'in[^Test App: Saved$]:AClose=^Close$', 'on:in[Settings$]:ALimit=^Limit: data$') {
+                Get-LifecycleRuleProblem (& $config $rule) | Should Be ''
+            }
+            foreach ($rule in 'off:ALimit=^Limit data$', 'On:ALimit=^Limit data$', 'on: ALimit=^Limit data$', 'in[]:AClose=^Close$', 'in[Saved]AClose=^Close$', 'in[Saved]:on:ALimit=^Limit$', 'in[^App [0-9]: Saved$]:AClose=^Close$', 'in[(Saved]:AClose=^Close$', 'AClose=^Close(', 'AClose', 'AClose=', '=^Close$', 'APrimary|=^Close$', '') {
+                $c = & $config $rule
+                Get-LifecycleRuleProblem $c | Should Be "window.install has a rule no one reads: '$rule'"
+                $c.window.install = @('APrimary=^Install$')
+                Get-LifecycleRuleProblem $c | Should Be "sharing.rules has a rule no one reads: '$rule'"
+            }
+            $odd = Join-Path $base 'runner-rule'
+            [void](New-LifecycleTestRepo $odd)
+            $file = Join-Path $odd 'docs\audit\lifecycle.json'
+            $c = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json
+            $c.window.install = @('off:APrimary=^Install$')
+            [IO.File]::WriteAllText($file, ($c | ConvertTo-Json -Depth 6))
+            & git -C $odd commit -q -a -m 'fix: a rule' 2>$null
+            $o = @(& $ps51 -NoProfile -ExecutionPolicy Bypass -File $runner -Repo $odd -Installer $setup -ReportsDir (Join-Path $base 'runner-reports') 2>&1 | ForEach-Object { [string]$_ }) -join ' '
+            $LASTEXITCODE | Should Be 2
+            $o | Should Match 'could not be run\. docs/audit/lifecycle\.json at [0-9a-f]{40}: window\.install has a rule no one reads: ''off:APrimary=\^Install\$'''
+            Test-Path -LiteralPath (Join-Path $base 'runner-reports') | Should Be $false
+        }
         $tokens = $null; $errs = $null
         $ast = [Management.Automation.Language.Parser]::ParseFile($guest, [ref]$tokens, [ref]$errs)
         It 'parses' {
@@ -1355,10 +1378,13 @@ try {
         if (-not ('SgcLifecycleTest.Item' -as [type])) {
             Add-Type -TypeDefinition @'
 namespace SgcLifecycleTest {
-    // a button or a switch as UI Automation shows it, everything on one object; it refuses the pattern the other kind has, as Windows does
+    // a button, a switch or a window as UI Automation shows it, everything on one object; it refuses the pattern the other kind has, as
+    // Windows does. Inside: all that a window holds, the windows it owns and what they hold included. Dead: a switch that does not turn; Slow: one that takes that many milliseconds
     public class Item {
         public string AutomationId = ""; public string Name = ""; public string Kind = "Button"; public string ToggleState = "Off";
         public bool IsEnabled = true; public bool IsOffscreen = false; public volatile int Toggled = 0; public volatile int Invoked = 0;
+        public bool Dead = false; public int Slow = 0; public object[] Inside = new object[0];
+        public object[] FindAll(object scope, object condition) { return Inside; }
         public Item Current { get { return this; } }
         public Item ControlType { get { return this; } }
         public string ProgrammaticName { get { return "ControlType." + Kind; } }
@@ -1367,7 +1393,7 @@ namespace SgcLifecycleTest {
             if (asked != (Kind == "CheckBox" ? "TogglePatternIdentifiers.Pattern" : "InvokePatternIdentifiers.Pattern")) { throw new System.InvalidOperationException("Unsupported Pattern."); }
             return this;
         }
-        public void Toggle() { if (Kind != "CheckBox") { throw new System.InvalidOperationException(); } ToggleState = ToggleState == "On" ? "Off" : "On"; Toggled++; }
+        public void Toggle() { if (Kind != "CheckBox") { throw new System.InvalidOperationException(); } if (Slow > 0) { System.Threading.Thread.Sleep(Slow); } if (!Dead) { ToggleState = ToggleState == "On" ? "Off" : "On"; } Toggled++; }
         public void Invoke() { if (Kind == "CheckBox") { throw new System.InvalidOperationException(); } Invoked++; }
     }
 }
@@ -1376,15 +1402,17 @@ namespace SgcLifecycleTest {
         $item = { param([hashtable]$with) $i = New-Object SgcLifecycleTest.Item; foreach ($k in $with.Keys) { $i.$k = $with[$k] }; $i }
         # one look at the window: how many rules are done then, what the step says it pressed, and what each item was asked to do
         $pressOnce = {
-            param([string]$Text, [string]$Rule, [object[]]$all)
+            param([string]$Text, [string]$Rule, [object[]]$all, $w = (& $item @{ Kind = 'Window'; Name = 'Test App'; Inside = $all }), [int]$Done = 0, [string]$StatusId = '')
             Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
-            function Start-Sleep { }
-            $RuleList = @($Rule); $next = 0; $pressed = New-Object System.Collections.Generic.List[string]; $StatusId = ''; $say = { }
+            # only the wait for a switch to turn is waited for, in full: the press runs beside the driver
+            function Start-Sleep([int]$Milliseconds) { if ($Milliseconds -eq 100) { [Threading.Thread]::Sleep(100) } }
+            $T = $null; $s = & $item @{ Kind = 'Text'; Name = 'Ready to start' }; $serviceStates = { 'A=Stopped' }; $before = 'not read'; $servicesBefore = @()
+            $RuleList = @($Rule, $Rule); $next = $Done; $pressed = New-Object System.Collections.Generic.List[string]; $say = { }
             $btns = @($all | Where-Object { $_.Kind -eq 'Button' -and -not $_.IsOffscreen })
             . ([scriptblock]::Create($Text))
             $until = (Get-Date).AddSeconds(10)   # the press runs beside the driver
             while ($next -and -not @($all | Where-Object { $_.Toggled + $_.Invoked }).Count -and (Get-Date) -lt $until) { [Threading.Thread]::Sleep(20) }
-            "$next [$($pressed -join ',')] $(@($all | ForEach-Object { "$($_.Kind):$($_.ToggleState):$($_.Toggled)/$($_.Invoked)" }) -join ' ')"
+            "$next [$($pressed -join ',')] $(@($all | ForEach-Object { "$($_.Kind):$($_.ToggleState):$($_.Toggled)/$($_.Invoked)" }) -join ' ')$(if ($StatusId) { " before '$before' $($servicesBefore -join ',')" })"
         }
         It 'has one place that presses by rule' {
             $pressBy.Count | Should Be 1
@@ -1400,6 +1428,48 @@ namespace SgcLifecycleTest {
             & $try @{ IsOffscreen = $true } | Should Be '0 [] CheckBox:Off:0/0'
             & $try @{ Name = 'Limit data today' } | Should Be '0 [] CheckBox:Off:0/0'
             & $try @{ AutomationId = 'AOther' } | Should Be '0 [] CheckBox:Off:0/0'
+        }
+        It 'counts a switch only once it reads as on' {
+            $slow = & $item @{ AutomationId = 'ALimit'; Name = 'Limit data'; Kind = 'CheckBox'; Slow = 200 }
+            & $pressOnce $pressBy[0].Extent.Text 'on:ALimit=^Limit data$' @($slow) | Should Be "1 [ALimit 'Limit data'] CheckBox:On:1/0"
+            $dead = & $item @{ AutomationId = 'ALimit'; Name = 'Limit data'; Kind = 'CheckBox'; Dead = $true }
+            & $pressOnce $pressBy[0].Extent.Text 'on:ALimit=^Limit data$' @($dead) | Should Be '0 [] CheckBox:Off:1/0'
+        }
+        It 'reads the words and the services again right before the first press, and only then' {
+            $button = { & $item @{ AutomationId = 'AAction'; Name = 'Start' } }
+            & $pressOnce $pressBy[0].Extent.Text 'AAction=^Start$' @(& $button) -StatusId 'AStatus' | Should Be "1 [AAction 'Start'] Button:Off:0/1 before 'Ready to start' A=Stopped"
+            & $pressOnce $pressBy[0].Extent.Text 'AAction=^Start$' @(& $button) -Done 1 -StatusId 'AStatus' | Should Be "2 [AAction 'Start'] Button:Off:0/1 before 'not read' "
+            $switch = & $item @{ AutomationId = 'ALimit'; Name = 'Limit data'; Kind = 'CheckBox' }
+            & $pressOnce $pressBy[0].Extent.Text 'on:ALimit=^Limit data$' @($switch) -StatusId 'AStatus' | Should Be "1 [ALimit 'Limit data'] CheckBox:On:1/0 before 'Ready to start' A=Stopped"
+        }
+        It 'looks only in the window an in[]: rule names, among windows whose buttons are the same' {
+            # the app's window owns its settings window, which owns the window that says how the save ended: each has a Close
+            $tree = {
+                param([string]$Ended)
+                $script:done = & $item @{ AutomationId = 'AClose'; Name = 'Close' }
+                $end = & $item @{ Kind = 'Window'; Name = $Ended; Inside = @($script:done) }
+                $script:own = & $item @{ AutomationId = 'AClose'; Name = 'Close' }
+                $script:limit = & $item @{ AutomationId = 'ALimit'; Name = 'Limit data'; Kind = 'CheckBox' }
+                $settings = & $item @{ Kind = 'Window'; Name = 'Test App: Settings'; Inside = @($script:own, $script:limit, $end, $script:done) }
+                @($settings, $script:own, $script:limit, $end, $script:done)
+            }
+            $try = { param([string]$ended, [string]$by) $all = & $tree $ended; $o = & $pressOnce $pressBy[0].Extent.Text $by $all; "$($o.Substring(0, $o.IndexOf(']') + 1)) own $($script:own.Invoked) end $($script:done.Invoked) switch $($script:limit.Toggled)" }
+            $saved = 'in[^Test App: Saved$]:AClose=^Close$'
+            & $try 'Test App: Saved' $saved | Should Be "1 [AClose 'Close'] own 0 end 1 switch 0"
+            # not there yet, or it says that the save failed: nothing is pressed, not even the Close beside it
+            & $try 'Working' $saved | Should Be '0 [] own 0 end 0 switch 0'
+            & $try 'Test App: Not saved' $saved | Should Be '0 [] own 0 end 0 switch 0'
+            # without the window's name the first Close there is would be pressed
+            & $try 'Test App: Saved' 'AClose=^Close$' | Should Be "1 [AClose 'Close'] own 1 end 0 switch 0"
+            # a switch in a named window, and the window at the top itself
+            & $try 'Working' 'on:in[Settings$]:ALimit=^Limit data$' | Should Be "1 [ALimit 'Limit data'] own 0 end 0 switch 1"
+            & $try 'Working' 'on:in[Saved$]:ALimit=^Limit data$' | Should Be '0 [] own 0 end 0 switch 0'
+            & $try 'Working' 'on:in[^Test App$]:ALimit=^Limit data$' | Should Be "1 [ALimit 'Limit data'] own 0 end 0 switch 1"
+            # the button in it must still be on show, in use and named so
+            foreach ($with in @(@{ IsOffscreen = $true }, @{ IsEnabled = $false }, @{ Name = 'Close all' })) {
+                $all = & $tree 'Test App: Saved'; foreach ($k in $with.Keys) { $script:done.$k = $with[$k] }
+                (& $pressOnce $pressBy[0].Extent.Text $saved $all).StartsWith('0 [] ') | Should Be $true
+            }
         }
         It 'takes no button for an on: rule, and no switch for a rule without it' {
             $button = & $item @{ AutomationId = 'ALimit'; Name = 'Limit data' }

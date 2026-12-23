@@ -466,6 +466,23 @@ function Get-LifecycleStepRules($Config, $Step) {
     return @(@($(if ((Test-HasValue $Config 'window') -and $Step.Rules -and (Test-HasValue $Config.window $Step.Rules)) { $Config.window.$($Step.Rules) })) | Where-Object { $_ })
 }
 
+# A rule whose form no one reads, or ''. Asked by the runner before any machine starts, not by the judge: a misspelt word before the
+# colon would be taken for part of the button's id, and a pattern that is none would press nothing: the step would wait until its time is up.
+function Get-LifecycleRuleProblem($Config) {
+    $lists = @(@($(if (Test-HasValue $Config 'window') { $Config.window.PSObject.Properties })) | Where-Object { $_ } | ForEach-Object { [pscustomobject]@{ Name = "window.$($_.Name)"; Rules = @($_.Value) } })
+    if ((Test-HasValue $Config 'sharing') -and (Test-HasValue $Config.sharing 'rules')) { $lists += [pscustomobject]@{ Name = 'sharing.rules'; Rules = @($Config.sharing.rules) } }
+    foreach ($l in $lists) {
+        foreach ($r in $l.Rules) {
+            # the title ends at the first ']:', as the window driver reads it (Lifecycle-Guest.ps1)
+            $m = [regex]::Match([string]$r, '^(?:working:)?(?:on:)?(?:in\[(?<title>(?:(?!\]:).)+)\]:)?\w+(?:\|\w+)*=(?<name>.+)$')
+            $read = $m.Success
+            foreach ($part in 'title', 'name') { if ($read) { try { [void](New-Object regex $m.Groups[$part].Value) } catch { $read = $false } } }
+            if (-not $read) { return "$($l.Name) has a rule no one reads: '$r'" }
+        }
+    }
+    return ''
+}
+
 # What the state after setting up sharing must hold (sharing.expect, each 'kind=regex', for example 'service=^MySharing$'), or after each
 # install, repair and update (sharing.withInstall, the same), and what of it is missing.
 function Get-SharingMissing($State, $Config, [string]$List = 'expect') {
@@ -1032,4 +1049,4 @@ function Test-LifecycleRecord([string]$RecordPath, [string]$Root) {
     return $problems.ToArray()
 }
 
-Export-ModuleMember -Function Get-LifecycleKillSwitchProblem, Get-LifecyclePlan,Test-LifecycleOpenBefore, Test-LifecycleOtherSession, Find-LifecycleInUseLine, Find-LifecycleProgramOp, Get-OpenTimingProblem, Get-LifecycleStepRules,Get-LifecycleStepResult, Get-LifecycleOutcome, Get-LifecycleSharingPrecheckProblem, Write-LifecycleManifest, New-LifecycleRecord, Test-LifecycleRecord, Get-LifecycleCommittedConfig, Get-LifecycleCommittedFile, ConvertTo-LifecycleVersion, Get-LifecycleSha256, Get-LifecycleTrialProblem
+Export-ModuleMember -Function Get-LifecycleKillSwitchProblem, Get-LifecyclePlan,Test-LifecycleOpenBefore, Test-LifecycleOtherSession, Find-LifecycleInUseLine, Find-LifecycleProgramOp, Get-OpenTimingProblem, Get-LifecycleStepRules, Get-LifecycleRuleProblem,Get-LifecycleStepResult, Get-LifecycleOutcome, Get-LifecycleSharingPrecheckProblem, Write-LifecycleManifest, New-LifecycleRecord, Test-LifecycleRecord, Get-LifecycleCommittedConfig, Get-LifecycleCommittedFile, ConvertTo-LifecycleVersion, Get-LifecycleSha256, Get-LifecycleTrialProblem
