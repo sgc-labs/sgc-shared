@@ -899,6 +899,10 @@ try {
                 "$($rec.verdict) $((Get-Step $rec 'VM11' '14-set-up-sharing').why)" | Should Be "FAIL $($c[1])"
             }
         }
+        It 'fails when a button that sets up sharing was never pressed' {
+            $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break @{ '14-set-up-sharing' = 'unpressed' })
+            "$($rec.verdict) $((Get-Step $rec 'VM11' '14-set-up-sharing').why)" | Should Be 'FAIL the app''s button ASetUp=^Set up$ was not pressed'
+        }
         It 'fails when the app''s window said setting up sharing did not finish' {
             $rec = Read-Record (New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break @{ '14-set-up-sharing' = 'failedsetup' })
             (Get-Step $rec 'VM11' '14-set-up-sharing').why | Should Be 'setting up sharing did not finish: the app''s window said ''Test App: It did not finish'''
@@ -1015,6 +1019,7 @@ try {
             }
             It 'fails when sharing ran before Start was pressed, or did not start, by the window or by Windows' {
                 foreach ($case in @(
+                        @('unpressed', 'the app''s button AAction=^Start$ was not pressed'),
                         @('alreadysharing', 'before sharing was started the app''s window said ''Helping 2 people'''),
                         @('notstarted', 'sharing did not start within 9.5 s: the app''s window said ''Ready to start. Press Start.'''),
                         @('ranbefore', 'the service TestShare was already running before sharing was started'),
@@ -1344,6 +1349,67 @@ try {
             . ([scriptblock]::Create((& $guestFn 'Test-AllRunning')))
             foreach ($c in @(@(@('A=Running'), $true), @(@('A=Paused'), $false), @(@('A='), $false), @(@('A=Running', 'B=Running'), $true),
                     @(@('A=Running', 'B=Paused'), $false), @(@(), $false))) { Test-AllRunning $c[0] | Should Be $c[1] }
+        }
+        # the window driver's own lines that press by rule, run against stand-ins for a window's buttons and switches
+        $pressBy = @($ast.FindAll({ param($n) $n -is [Management.Automation.Language.IfStatementAst] -and $n.Clauses[0].Item1.Extent.Text -eq '$next -lt $RuleList.Count' }, $true))
+        if (-not ('SgcLifecycleTest.Item' -as [type])) {
+            Add-Type -TypeDefinition @'
+namespace SgcLifecycleTest {
+    // a button or a switch as UI Automation shows it, everything on one object; it refuses the pattern the other kind has, as Windows does
+    public class Item {
+        public string AutomationId = ""; public string Name = ""; public string Kind = "Button"; public string ToggleState = "Off";
+        public bool IsEnabled = true; public bool IsOffscreen = false; public volatile int Toggled = 0; public volatile int Invoked = 0;
+        public Item Current { get { return this; } }
+        public Item ControlType { get { return this; } }
+        public string ProgrammaticName { get { return "ControlType." + Kind; } }
+        public Item GetCurrentPattern(object pattern) {
+            string asked = (string)pattern.GetType().GetProperty("ProgrammaticName").GetValue(pattern, null);
+            if (asked != (Kind == "CheckBox" ? "TogglePatternIdentifiers.Pattern" : "InvokePatternIdentifiers.Pattern")) { throw new System.InvalidOperationException("Unsupported Pattern."); }
+            return this;
+        }
+        public void Toggle() { if (Kind != "CheckBox") { throw new System.InvalidOperationException(); } ToggleState = ToggleState == "On" ? "Off" : "On"; Toggled++; }
+        public void Invoke() { if (Kind == "CheckBox") { throw new System.InvalidOperationException(); } Invoked++; }
+    }
+}
+'@
+        }
+        $item = { param([hashtable]$with) $i = New-Object SgcLifecycleTest.Item; foreach ($k in $with.Keys) { $i.$k = $with[$k] }; $i }
+        # one look at the window: how many rules are done then, what the step says it pressed, and what each item was asked to do
+        $pressOnce = {
+            param([string]$Text, [string]$Rule, [object[]]$all)
+            Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+            function Start-Sleep { }
+            $RuleList = @($Rule); $next = 0; $pressed = New-Object System.Collections.Generic.List[string]; $StatusId = ''; $say = { }
+            $btns = @($all | Where-Object { $_.Kind -eq 'Button' -and -not $_.IsOffscreen })
+            . ([scriptblock]::Create($Text))
+            $until = (Get-Date).AddSeconds(10)   # the press runs beside the driver
+            while ($next -and -not @($all | Where-Object { $_.Toggled + $_.Invoked }).Count -and (Get-Date) -lt $until) { [Threading.Thread]::Sleep(20) }
+            "$next [$($pressed -join ',')] $(@($all | ForEach-Object { "$($_.Kind):$($_.ToggleState):$($_.Toggled)/$($_.Invoked)" }) -join ' ')"
+        }
+        It 'has one place that presses by rule' {
+            $pressBy.Count | Should Be 1
+        }
+        It 'turns a switch on for an on: rule, and only one that is off, on show, in use and named so' {
+            $rule = 'on:ALimit=^Limit data$'
+            $try = { param([hashtable]$with, [string]$by = $rule) $w = @{ AutomationId = 'ALimit'; Name = 'Limit data'; Kind = 'CheckBox' }; foreach ($k in $with.Keys) { $w[$k] = $with[$k] }; & $pressOnce $pressBy[0].Extent.Text $by @(& $item $w) }
+            & $try @{ } | Should Be "1 [ALimit 'Limit data'] CheckBox:On:1/0"
+            # on already: left as it is and never counted as done, so the step ends as not done
+            & $try @{ ToggleState = 'On' } | Should Be '0 [] CheckBox:On:0/0'
+            & $try @{ ToggleState = 'Indeterminate' } | Should Be '0 [] CheckBox:Indeterminate:0/0'
+            & $try @{ IsEnabled = $false } | Should Be '0 [] CheckBox:Off:0/0'
+            & $try @{ IsOffscreen = $true } | Should Be '0 [] CheckBox:Off:0/0'
+            & $try @{ Name = 'Limit data today' } | Should Be '0 [] CheckBox:Off:0/0'
+            & $try @{ AutomationId = 'AOther' } | Should Be '0 [] CheckBox:Off:0/0'
+        }
+        It 'takes no button for an on: rule, and no switch for a rule without it' {
+            $button = & $item @{ AutomationId = 'ALimit'; Name = 'Limit data' }
+            & $pressOnce $pressBy[0].Extent.Text 'on:ALimit=^Limit data$' @($button) | Should Be '0 [] Button:Off:0/0'
+            $switch = & $item @{ AutomationId = 'ALimit'; Name = 'Limit data'; Kind = 'CheckBox' }
+            & $pressOnce $pressBy[0].Extent.Text 'ALimit=^Limit data$' @($switch) | Should Be '0 [] CheckBox:Off:0/0'
+            # both there: each rule takes its own kind
+            & $pressOnce $pressBy[0].Extent.Text 'on:ALimit=^Limit data$' @($button, $switch) | Should Be "1 [ALimit 'Limit data'] Button:Off:0/0 CheckBox:On:1/0"
+            $switch = & $item @{ AutomationId = 'ALimit'; Name = 'Limit data'; Kind = 'CheckBox' }
+            & $pressOnce $pressBy[0].Extent.Text 'ALimit=^Limit data$' @($switch, $button) | Should Be "1 [ALimit 'Limit data'] CheckBox:Off:0/0 Button:Off:0/1"
         }
         # stand-ins for the firewall cmdlets: each rule carries its filters, an application filter per rule. $script:policy is what Group
         # Policy does, seen only in the active store: turns a profile off (profileOff), keeps local rules from applying (noLocal), adds a

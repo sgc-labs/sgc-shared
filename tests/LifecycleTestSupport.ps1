@@ -88,7 +88,7 @@ function New-LifecycleTestTries {
 # Writes <ReportsDir>\<Stamp>-lifecycle\ as the runner would after a run of every step in every VM, then the record with
 # New-LifecycleRecord. -Break: step id (for example '06-remove-window') -> 'leftover' (something stays after it), 'exit'
 # (it ended with 1603), 'missing' (no file of it), 'version' (the Apps entry says another version), 'stuck' (its window stayed on
-# a page no rule presses until the time limit), 'unpressed' (its window ended by itself after one button), 'undamaged' (no damage
+# a page no rule presses until the time limit), 'unpressed' (its window ended by itself after one button; setting up sharing: its last button was never pressed), 'undamaged' (no damage
 # before a repair), 'stateerror' (the VM could not read part of its state), 'twoentries' (a second Apps entry of the app beside
 # the setup's), 'oldproduct' (the previous release's product is still registered at its own version), 'hash' (the installer in
 # the VM had another SHA-256), 'leftbehind' (after an update, the previous release's folder is still in a profile), 'unopened'
@@ -256,6 +256,7 @@ function New-LifecycleTestEvidence {
                             if ($how -eq 'otherwords') { $act.status = 'Sharing did not start.' }
                             if ($how -eq 'nowords') { $act.Remove('statusBefore'); $act.Remove('status') }
                         }
+                        if ($how -eq 'unpressed') { $act.pressed = @($act.pressed | Select-Object -SkipLast 1) }
                     } else { $act.error = 'sharing was not set up: the firewall was not seen to block the sharing program first'; $act.pressed = @() }
                     if ($how -eq 'noservice') { $state.items = @($state.items | Where-Object { $_.kind -ne 'service' }) }
                 }
