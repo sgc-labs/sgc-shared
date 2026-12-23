@@ -32,6 +32,7 @@ public sealed partial class GridAndScaleTests
         ["Border#APress.Margin=-4,2"] = "a link's fill while it is pressed, its outline's own place",
         ["Border#ARing.Margin=-4,2"] = "a link's outline: 4 px outside the words, and 2 px inside the height, so links under one another do not touch",
         ["ContentPresenter.Margin=0,2"] = "a link's words: 2 px to the ends of its height, where the outline stands",
+        ["TextBlock#AKeep.Margin=0,2"] = "the words that hold the bottom bar's figure's room: as high as the link they stand for",
         ["Rectangle.Margin=-8,-2"] = "a link's keyboard ring: 2 px wide and 2 px outside its outline",
         ["Setter#APlate.Margin=2"] = "the scroll thumb under the pointer or dragged: 8 px of its 12 px bar",
         ["TextBlock#ALine.Padding=0,6"] = "the state line's sentence: as high as the 32 px link beside it ((32 - 20) / 2)",
