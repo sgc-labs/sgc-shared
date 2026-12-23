@@ -216,6 +216,7 @@ public sealed partial class BrandTokenTests
     [InlineData("Brand.Style.Button.QuietDanger")]
     [InlineData("Brand.Style.Button.Header")]
     [InlineData("Brand.Style.Button.Header.Edged")]
+    [InlineData("Brand.Style.Button.Header.Primary")]
     [InlineData("Brand.Style.TextBox")]
     public void InHighContrastAControlThatIsOffHasItsEdgeInWindowsDisabledColour(string style) => Sta.Run(() =>
     {
@@ -239,29 +240,25 @@ public sealed partial class BrandTokenTests
     });
 
     [Fact]
-    public void TheProgressBarsFillIsOneGradientTheWidthOfTheBarUncoveredAsItFills() => Sta.Run(() =>
+    public void TheProgressBarsFillIsOneColourFromEndToEnd() => Sta.Run(() =>
     {
-        // half full: a quarter of the way along is a quarter of the way from blue to orange, not half (the gradient is not squeezed into the fill), and
-        // the far half is the track
-        ProgressBar bar = new() { Width = 200, Value = 0.5 };
-        Border host = new() { Padding = new Thickness(10), Child = bar, SnapsToDevicePixels = true };
-        BrandTheme.Use(host, BrandMode.Light);
-        host.SetResourceReference(Border.BackgroundProperty, "Brand.Window");
-        bar.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.ProgressBar");
-        host.Measure(new Size(220, 100));
-        host.Arrange(new Rect(host.DesiredSize));
-        host.UpdateLayout();
-        RenderTargetBitmap picture = new(220, (int)host.ActualHeight, 96, 96, PixelFormats.Pbgra32);
-        picture.Render(host);
-        Looks.Pixels px = new(picture);
-        Color blue = Color.FromRgb(0x33, 0x8C, 0xED), orange = Color.FromRgb(0xE7, 0x66, 0x24);
-        foreach (double along in (double[])[0.25, 0.45])
+        foreach (BrandMode mode in (BrandMode[])[BrandMode.Light, BrandMode.Dark])
         {
-            Color want = Color.FromRgb((byte)(blue.R + ((orange.R - blue.R) * along)), (byte)(blue.G + ((orange.G - blue.G) * along)), (byte)(blue.B + ((orange.B - blue.B) * along)));
-            Color got = px.At(10 + (int)(200 * along), 14);
-            Assert.True(Math.Abs(got.R - want.R) <= 8 && Math.Abs(got.G - want.G) <= 8 && Math.Abs(got.B - want.B) <= 8, $"{along:P0} along: {got}, not {want}");
+            ProgressBar bar = new() { Width = 200, Value = 0.5 };
+            Border host = new() { Padding = new Thickness(10), Child = bar, SnapsToDevicePixels = true };
+            BrandTheme.Use(host, mode);
+            host.SetResourceReference(Border.BackgroundProperty, "Brand.Window");
+            bar.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.ProgressBar");
+            host.Measure(new Size(220, 100));
+            host.Arrange(new Rect(host.DesiredSize));
+            host.UpdateLayout();
+            RenderTargetBitmap picture = new(220, (int)host.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+            picture.Render(host);
+            Looks.Pixels px = new(picture);
+            Color Of(string token) => ((SolidColorBrush)host.FindResource(token)).Color;
+            foreach (int along in (int[])[10, 50, 90]) { Assert.Equal(Of("Brand.Accent"), px.At(10 + along, 14)); }
+            Assert.Equal(Of("Brand.Card"), px.At(10 + 150, 14));   // the empty half is the track
         }
-        Assert.Equal(Color.FromRgb(0xFF, 0xFF, 0xFF), px.At(10 + 150, 14));   // the empty half is the track (Brand.Card)
     });
 
     [Theory]

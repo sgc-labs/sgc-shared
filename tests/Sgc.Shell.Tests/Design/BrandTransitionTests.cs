@@ -137,6 +137,7 @@ public sealed partial class BrandTransitionTests
     [InlineData("Brand.Style.Button.QuietDanger")]
     [InlineData("Brand.Style.Button.Header")]
     [InlineData("Brand.Style.Button.Header.Edged")]
+    [InlineData("Brand.Style.Button.Header.Primary")]
     public void EveryButtonHasAHoverFillAndItsRestingFillStaysPut(string style) => Sta.Run(() =>
     {
         Button button = new() { Content = "Go" };

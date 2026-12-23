@@ -34,7 +34,7 @@
 
     <!-- text -->
     <SolidColorBrush x:Key="Brand.Text" Color="#F2F4F6" />
-    <SolidColorBrush x:Key="Brand.TextSecondary" Color="#A9B1BB" />
+    <SolidColorBrush x:Key="Brand.TextSecondary" Color="#B8C0CA" />
     <SolidColorBrush x:Key="Brand.TextDisabled" Color="#79818B" />   <!-- 4:1 or more on every dark surface, so a greyed setting can still be read -->
     <SolidColorBrush x:Key="Brand.HeaderText" Color="#F2F4F6" />
     <SolidColorBrush x:Key="Brand.HeaderMuted" Color="#A3A9AF" />
@@ -91,6 +91,34 @@
     <LinearGradientBrush x:Key="Brand.Hairline" StartPoint="0,0" EndPoint="1,0">
         <GradientStop Offset="0" Color="#338CED" />
         <GradientStop Offset="1" Color="#E76624" />
+    </LinearGradientBrush>
+
+    <!-- the picture in a main window (RingPicture): its sky and ground, and the ring lit and dark. The near ground is Window. Clear: not drawn in this set -->
+    <SolidColorBrush x:Key="Brand.PictureSky" Color="#0A0D12" />
+    <SolidColorBrush x:Key="Brand.PictureFarGround" Color="#10151C" />
+    <SolidColorBrush x:Key="Brand.PictureStar" Color="#C9D6E6" />
+    <LinearGradientBrush x:Key="Brand.PictureRingLit" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Offset="0" Color="#C4E1FF" />
+        <GradientStop Offset="0.4" Color="#4C9AF2" />
+        <GradientStop Offset="1" Color="#1D5FB8" />
+    </LinearGradientBrush>
+    <SolidColorBrush x:Key="Brand.PictureRingDark" Color="#7C8591" />
+    <SolidColorBrush x:Key="Brand.PictureInsideLit" Color="#17365C" />
+    <SolidColorBrush x:Key="Brand.PictureInsideDark" Color="#0D1014" />
+    <SolidColorBrush x:Key="Brand.PictureEdgeLit" Color="#80D6EAFF" />
+    <SolidColorBrush x:Key="Brand.PictureEdgeDark" Color="#B3566273" />
+    <RadialGradientBrush x:Key="Brand.PictureGlow">
+        <GradientStop Offset="0" Color="#4C338CED" />
+        <GradientStop Offset="0.25" Color="#28338CED" />
+        <GradientStop Offset="0.5" Color="#11338CED" />
+        <GradientStop Offset="0.75" Color="#05338CED" />
+        <GradientStop Offset="1" Color="#00338CED" />
+    </RadialGradientBrush>
+    <SolidColorBrush x:Key="Brand.PictureBloom" Color="#0E338CED" />
+    <SolidColorBrush x:Key="Brand.PictureRunner" Color="#FFFFFF" />
+    <LinearGradientBrush x:Key="Brand.PicturePath" StartPoint="0,1" EndPoint="1,0">
+        <GradientStop Offset="0.02" Color="#00338CED" />
+        <GradientStop Offset="0.22" Color="#338CED" />
     </LinearGradientBrush>
 
     <sys:Double x:Key="Brand.ShadowOpacity">0.35</sys:Double>

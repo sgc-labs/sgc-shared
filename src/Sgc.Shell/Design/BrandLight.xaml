@@ -35,7 +35,7 @@
 
     <!-- text -->
     <SolidColorBrush x:Key="Brand.Text" Color="#14181D" />
-    <SolidColorBrush x:Key="Brand.TextSecondary" Color="#4A5461" />
+    <SolidColorBrush x:Key="Brand.TextSecondary" Color="#3D4753" />
     <SolidColorBrush x:Key="Brand.TextDisabled" Color="#7C8591" />
     <SolidColorBrush x:Key="Brand.HeaderText" Color="#F2F4F6" />
     <SolidColorBrush x:Key="Brand.HeaderMuted" Color="#A3A9AF" />
@@ -92,6 +92,24 @@
     <LinearGradientBrush x:Key="Brand.Hairline" StartPoint="0,0" EndPoint="1,0">
         <GradientStop Offset="0" Color="#338CED" />
         <GradientStop Offset="1" Color="#E76624" />
+    </LinearGradientBrush>
+
+    <!-- the picture in a main window (RingPicture): its sky and ground, and the ring lit and dark. The near ground is Window. Clear: not drawn in this set -->
+    <SolidColorBrush x:Key="Brand.PictureSky" Color="#E1E9F3" />
+    <SolidColorBrush x:Key="Brand.PictureFarGround" Color="#EBF0F7" />
+    <SolidColorBrush x:Key="Brand.PictureStar" Color="#8FA2B9" />
+    <SolidColorBrush x:Key="Brand.PictureRingLit" Color="#2F84E3" />
+    <SolidColorBrush x:Key="Brand.PictureRingDark" Color="#7A8594" />
+    <SolidColorBrush x:Key="Brand.PictureInsideLit" Color="#C3DAF6" />
+    <SolidColorBrush x:Key="Brand.PictureInsideDark" Color="#EDF1F7" />
+    <SolidColorBrush x:Key="Brand.PictureEdgeLit" Color="Transparent" />
+    <SolidColorBrush x:Key="Brand.PictureEdgeDark" Color="Transparent" />
+    <SolidColorBrush x:Key="Brand.PictureGlow" Color="Transparent" />
+    <SolidColorBrush x:Key="Brand.PictureBloom" Color="Transparent" />
+    <SolidColorBrush x:Key="Brand.PictureRunner" Color="#338CED" />
+    <LinearGradientBrush x:Key="Brand.PicturePath" StartPoint="0,1" EndPoint="1,0">
+        <GradientStop Offset="0.02" Color="#00338CED" />
+        <GradientStop Offset="0.22" Color="#338CED" />
     </LinearGradientBrush>
 
     <!-- elevation: how strong the card's shadow is (0 where Windows draws its own colours) -->

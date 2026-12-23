@@ -304,6 +304,20 @@
         </Style.Triggers>
     </Style>
 
+    <!-- the primary button on the dark band (About, when there is a newer version): the accent has under 3 to 1 on the band in the light set, so it gets an edge there, and the band's own focus ring -->
+    <Style x:Key="Brand.Style.Button.Header.Primary" TargetType="Button" BasedOn="{StaticResource Brand.Style.Button.Primary}">
+        <Setter Property="BorderBrush" Value="{DynamicResource Brand.HeaderMuted}" />
+        <Setter Property="d:BrandMotion.HoverEdge" Value="{DynamicResource Brand.HeaderMuted}" />
+        <Setter Property="d:BrandMotion.PressEdge" Value="{DynamicResource Brand.HeaderMuted}" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource Brand.Style.FocusVisual.OnHeader}" />
+        <Style.Triggers>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderBrush" Value="{DynamicResource Brand.TextDisabled}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
     <!-- a button in the title bar, beside Windows' own Minimise and Close: as wide and as high as they are, square, edge to edge, no gap between them. In high contrast it lights
          up in Windows' highlight, as they do. Its icon is greyed while another window is in use. The pressed look stays while the button's own menu is open -->
     <Style x:Key="Brand.Style.FocusVisual.TitleBar">
@@ -563,20 +577,8 @@
             <Setter.Value>
                 <ControlTemplate TargetType="d:BrandHeader">
                     <Grid Background="{DynamicResource Brand.Header}">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
-                        <!-- the logo's faint stars, scattered (none in high contrast) -->
-                        <Canvas IsHitTestVisible="False" ClipToBounds="True" Grid.Row="0">
-                            <Ellipse Canvas.Left="40" Canvas.Top="30" Width="3" Height="3" Fill="{DynamicResource Brand.Star}" Opacity="0.75" />
-                            <Ellipse Canvas.Left="118" Canvas.Top="64" Width="2" Height="2" Fill="{DynamicResource Brand.Star}" Opacity="0.45" />
-                            <Ellipse Canvas.Left="212" Canvas.Top="22" Width="2" Height="2" Fill="{DynamicResource Brand.Star}" Opacity="0.55" />
-                            <Ellipse Canvas.Left="372" Canvas.Top="44" Width="3" Height="3" Fill="{DynamicResource Brand.Star}" Opacity="0.6" />
-                            <Ellipse Canvas.Left="330" Canvas.Top="118" Width="2" Height="2" Fill="{DynamicResource Brand.Star}" Opacity="0.4" />
-                            <Ellipse Canvas.Left="54" Canvas.Top="132" Width="2" Height="2" Fill="{DynamicResource Brand.Star}" Opacity="0.35" />
-                            <Ellipse Canvas.Left="402" Canvas.Top="146" Width="2" Height="2" Fill="{DynamicResource Brand.Star}" Opacity="0.5" />
-                        </Canvas>
+                        <!-- the logo's faint stars (none in high contrast) -->
+                        <d:BannerStars Fill="{DynamicResource Brand.Star}" />
                         <StackPanel Margin="28,32,28,28" HorizontalAlignment="Center">
                             <ContentPresenter Content="{TemplateBinding Mark}" Width="{StaticResource Brand.Size.Mark.About}" Height="{StaticResource Brand.Size.Mark.About}" HorizontalAlignment="Center" shell:TextScale.ZoomLimit="1.5" shell:TextScale.Zoom="True" />
                             <TextBlock x:Name="AName" Text="{TemplateBinding Title}" Margin="0,16,0,0" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"
@@ -585,7 +587,6 @@
                             <ContentPresenter Content="{TemplateBinding Actions}" Margin="0,4,0,0" HorizontalAlignment="Center" TextElement.Foreground="{DynamicResource Brand.HeaderMuted}"
                                               shell:TextScale.FontSize="{StaticResource Brand.Size.Secondary}" />
                         </StackPanel>
-                        <Border Grid.Row="1" Height="3" Background="{DynamicResource Brand.Hairline}" />
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="ShowName" Value="False">
@@ -880,9 +881,8 @@
         </Setter>
     </Style>
 
-    <!-- ===== progress bar: the gate's blue-to-orange fills as the work goes =====
-         How far it has gone is information, so both of its edges have 3 to 1 (WCAG 2.2, 1.4.11): the fill on a card-coloured track (the brand blue and orange
-         have under 3 to 1 on the sunken Well in the light set), and the track's end on the window in a control's edge colour (Border, the cards' edge, is too faint). -->
+    <!-- ===== progress bar: one colour, filling as the work goes =====
+         How far it has gone is information, so both of its edges have 3 to 1 (WCAG 2.2, 1.4.11): the fill on a card-coloured track, and the track's end on the window in a control's edge colour (Border, the cards' edge, is too faint). -->
     <Style x:Key="Brand.Style.ProgressBar" TargetType="ProgressBar">
         <Setter Property="Height" Value="8" />
         <Setter Property="Minimum" Value="0" />
@@ -890,19 +890,11 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ProgressBar">
-                    <!-- The fill is one blue-to-orange gradient the width of the whole bar, uncovered as the work goes on, so a colour stays where it is. AReach follows the progress; AFill is the whole gradient, shown only where AReach is:
-                         its mask is a picture of AReach, at its own size, from the left. AReach under it, the same rounded shape,
-                         is covered by it. -->
                     <Grid>
                         <Border x:Name="PART_Track" Background="{DynamicResource Brand.Card}" BorderBrush="{DynamicResource Brand.BorderControl}" BorderThickness="1" CornerRadius="{StaticResource Brand.Radius.Small}" />
                         <!-- WPF sizes the indicator to the value at once, so it draws nothing; AReach is the same shape, eased to the value over 250 ms (DESIGN_SYSTEM section 9.2) -->
                         <Border x:Name="PART_Indicator" HorizontalAlignment="Left" Background="Transparent" CornerRadius="{StaticResource Brand.Radius.Small}" />
-                        <Border x:Name="AReach" HorizontalAlignment="Left" Width="0" Background="{DynamicResource Brand.Hairline}" CornerRadius="{StaticResource Brand.Radius.Small}" d:BrandMotion.Reach="{TemplateBinding Value}" />
-                        <Border x:Name="AFill" Background="{DynamicResource Brand.Hairline}" CornerRadius="{StaticResource Brand.Radius.Small}">
-                            <Border.OpacityMask>
-                                <VisualBrush Visual="{Binding ElementName=AReach}" Stretch="None" AlignmentX="Left" AlignmentY="Top" />
-                            </Border.OpacityMask>
-                        </Border>
+                        <Border x:Name="AReach" HorizontalAlignment="Left" Width="0" Background="{DynamicResource Brand.Accent}" CornerRadius="{StaticResource Brand.Radius.Small}" d:BrandMotion.Reach="{TemplateBinding Value}" />
                     </Grid>
                 </ControlTemplate>
             </Setter.Value>

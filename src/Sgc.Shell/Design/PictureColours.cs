@@ -15,20 +15,15 @@ using System.Windows.Media;
 
 namespace Sgc.Shell.Design;
 
-/// <summary>The colours <see cref="RingPicture"/> draws with, picked from the set its window uses.</summary>
+/// <summary>The colours <see cref="RingPicture"/> draws with: the <c>Brand.Picture</c> tokens its window uses.</summary>
 internal sealed class PictureColours
 {
-    // Read once for each set and frozen, so any thread may draw with them. A read that fails is not kept.
-    private static readonly Lazy<ResourceDictionary> s_file = new(Read, LazyThreadSafetyMode.PublicationOnly);
-
-    private PictureColours(BrandMode mode, Brush page, Brush ink)
+    private PictureColours(FrameworkElement element, BrandMode mode, Brush page, Brush ink)
     {
         Mode = mode;
         Page = page;
         Ink = ink;
-        bool high = mode == BrandMode.HighContrast;
-        ResourceDictionary? set = high ? null : SetOf(mode);
-        Brush Pick(string name, Brush own) => set is null ? own : (Brush)set[KeyOf(name)];
+        Brush Pick(string name, Brush own) => element.TryFindResource("Brand.Picture" + name) as Brush ?? own;   // no token set in the window: its two colours
         Sky = Pick("Sky", page);
         FarGround = Pick("FarGround", page);
         Star = Pick("Star", page);
@@ -80,9 +75,6 @@ internal sealed class PictureColours
 
     internal Brush Path { get; }
 
-    /// <summary>The light set or the dark one, as the file has it.</summary>
-    internal static ResourceDictionary SetOf(BrandMode mode) => (ResourceDictionary)s_file.Value[mode == BrandMode.Dark ? "Dark" : "Light"];
-
     /// <summary>
     /// The colours for <paramref name="element"/>, from the token set it stands in: a window's border has a width only in the high contrast set, and
     /// light text means the dark one.
@@ -93,21 +85,8 @@ internal sealed class PictureColours
         ink ??= SystemColors.WindowTextBrush;
         bool high = Contrast.IsHigh || (element.TryFindResource("Brand.WindowEdge") is Thickness edge && edge.Top > 0);
         bool dark = ink is SolidColorBrush text && page is SolidColorBrush paper && Bright(text.Color) > Bright(paper.Color);
-        return new PictureColours(high ? BrandMode.HighContrast : dark ? BrandMode.Dark : BrandMode.Light, page, ink);
+        return new PictureColours(element, high ? BrandMode.HighContrast : dark ? BrandMode.Dark : BrandMode.Light, page, ink);
     }
 
     private static int Bright(Color c) => c.R + c.G + c.B;
-
-    private static string KeyOf(string name) => "Brand.Picture." + name;
-
-    private static ResourceDictionary Read()
-    {
-        _ = Application.Current;   // makes the pack: address work in a program with no Application of its own (a test)
-        ResourceDictionary file = new() { Source = new Uri("pack://application:,,,/Sgc.Shell;component/Design/BrandPicture.xaml", UriKind.Absolute) };
-        foreach (ResourceDictionary set in file.Values)
-        {
-            foreach (object value in set.Values) { ((Freezable)value).Freeze(); }
-        }
-        return file;
-    }
 }

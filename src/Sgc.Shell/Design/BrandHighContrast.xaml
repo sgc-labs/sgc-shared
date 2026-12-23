@@ -92,6 +92,21 @@
     <SolidColorBrush x:Key="Brand.Hairline" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
     <SolidColorBrush x:Key="Brand.Star" Color="Transparent" />
 
+    <!-- the picture in a main window: the ring and the path in the text colour on the window colour, and nothing else -->
+    <SolidColorBrush x:Key="Brand.PictureSky" Color="{DynamicResource {x:Static SystemColors.WindowColorKey}}" />
+    <SolidColorBrush x:Key="Brand.PictureFarGround" Color="{DynamicResource {x:Static SystemColors.WindowColorKey}}" />
+    <SolidColorBrush x:Key="Brand.PictureStar" Color="Transparent" />
+    <SolidColorBrush x:Key="Brand.PictureRingLit" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
+    <SolidColorBrush x:Key="Brand.PictureRingDark" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
+    <SolidColorBrush x:Key="Brand.PictureInsideLit" Color="Transparent" />
+    <SolidColorBrush x:Key="Brand.PictureInsideDark" Color="Transparent" />
+    <SolidColorBrush x:Key="Brand.PictureEdgeLit" Color="Transparent" />
+    <SolidColorBrush x:Key="Brand.PictureEdgeDark" Color="Transparent" />
+    <SolidColorBrush x:Key="Brand.PictureGlow" Color="Transparent" />
+    <SolidColorBrush x:Key="Brand.PictureBloom" Color="Transparent" />
+    <SolidColorBrush x:Key="Brand.PictureRunner" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
+    <SolidColorBrush x:Key="Brand.PicturePath" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
+
     <sys:Double x:Key="Brand.ShadowOpacity">0</sys:Double>
 
     <!-- the UAC shield's keyline in the label's colour (one of Windows' colours) on every button: its outline is drawn in the contrast theme's own colours -->

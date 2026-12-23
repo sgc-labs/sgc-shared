@@ -95,8 +95,15 @@ public static class LiveRegion
     internal static IDisposable Watch(List<UIElement> into)
     {
         ArgumentNullException.ThrowIfNull(into);
+        return Watch(into.Add);
+    }
+
+    /// <summary>Tells of each announcement on this thread, as it is made, until the returned object is disposed.</summary>
+    internal static IDisposable Watch(Action<UIElement> told)
+    {
+        ArgumentNullException.ThrowIfNull(told);
         Action<UIElement>? before = s_observer;
-        s_observer = into.Add;
+        s_observer = told;
         return new Undo(() => s_observer = before);
     }
 

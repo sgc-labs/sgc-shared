@@ -382,13 +382,27 @@ public static partial class BrandMotion
     /// </summary>
     internal static void Crossfade(FrameworkElement face, Image ghost, FrameworkElement marks)
     {
-        if (!Moves(face) || face.ActualWidth <= 0 || face.ActualHeight <= 0 || PresentationSource.FromVisual(face) is not { CompositionTarget: { } target, RootVisual: { } root }) { return; }
+        if (!Moves(face) || face.ActualWidth <= 0 || face.ActualHeight <= 0 || PresentationSource.FromVisual(face) is null) { return; }
         // two changes at once (the level and the checking ring): nothing has been drawn since the picture was taken, so it is still what the person saw last, and a
         // second picture would catch the new marks at nothing; the next frame drawn ends that
         if (s_unshown.TryGetValue(ghost, out _) && ghost.Visibility == Visibility.Visible) { return; }
         s_unshown.Remove(ghost);
         s_unshown.Add(ghost, ghost);
         _ = ghost.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Render, new Action(() => s_unshown.Remove(ghost)));
+        ghost.Source = PictureOf(face);
+        ghost.Visibility = Visibility.Visible;
+        Go(face, ghost, UIElement.OpacityProperty, 0, Fast, EaseExit, from: 1, done: () =>
+        {
+            ghost.Visibility = Visibility.Collapsed;
+            ghost.Source = null;
+        });
+        Go(face, marks, UIElement.OpacityProperty, 1, Normal, EaseEnter, from: 0);
+    }
+
+    /// <summary>What an element looks like now, for a transition that needs it after it has gone; null when it is not on a screen.</summary>
+    internal static RenderTargetBitmap? PictureOf(FrameworkElement face)
+    {
+        if (face.ActualWidth <= 0 || face.ActualHeight <= 0 || PresentationSource.FromVisual(face) is not { CompositionTarget: { } target, RootVisual: { } root }) { return null; }
         // drawn at the screen's own pixels, through every zoom on the way, so the picture is as sharp as what it covers
         Rect onScreen = face.TransformToAncestor(root).TransformBounds(new Rect(0, 0, face.ActualWidth, face.ActualHeight));
         double scale = onScreen.Width / face.ActualWidth * target.TransformToDevice.M11;
@@ -401,14 +415,7 @@ public static partial class BrandMotion
         RenderTargetBitmap picture = new(width, height, 96, 96, PixelFormats.Pbgra32);
         picture.Render(drawing);
         picture.Freeze();
-        ghost.Source = picture;
-        ghost.Visibility = Visibility.Visible;
-        Go(face, ghost, UIElement.OpacityProperty, 0, Fast, EaseExit, from: 1, done: () =>
-        {
-            ghost.Visibility = Visibility.Collapsed;
-            ghost.Source = null;
-        });
-        Go(face, marks, UIElement.OpacityProperty, 1, Normal, EaseEnter, from: 0);
+        return picture;
     }
 
     // ---- the signature moment (section 9.3): the ring locking in ----

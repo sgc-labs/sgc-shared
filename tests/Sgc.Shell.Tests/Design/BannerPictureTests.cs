@@ -21,6 +21,22 @@ public sealed class BannerPictureTests
     private static readonly BrandMode[] Modes = [BrandMode.Light, BrandMode.Dark, BrandMode.HighContrast];
     private static readonly double[] Scales = [1.0, 1.5];
 
+    [Theory]
+    [InlineData(320, 120)]
+    [InlineData(420, 240)]
+    [InlineData(640, 400)]
+    public void ItsStarsReachAcrossTheBandAtEverySize(double width, double height) => Sta.Run(() =>
+    {
+        BannerStars stars = new() { Fill = Brushes.White };
+        stars.Measure(new Size(width, height));
+        stars.Arrange(new Rect(0, 0, width, height));
+        stars.UpdateLayout();
+        Rect drawn = VisualTreeHelper.GetDrawing(stars).Bounds;
+        Assert.True(drawn.Left < width * 0.15 && drawn.Right > width * 0.85, $"the stars reach from {drawn.Left:0} to {drawn.Right:0} of {width}");
+        Assert.True(drawn.Top < height * 0.15 && drawn.Bottom > height * 0.8, $"the stars reach from {drawn.Top:0} to {drawn.Bottom:0} of {height}");
+        Assert.True(new Rect(0, 0, width, height).Contains(drawn));
+    });
+
     [Fact]
     public void AtTheLargestTextTheBannersMarkStopsAtOneAndAHalfTimesInEverySetAndThePicturesAreWrittenForTheGallery() => Sta.Run(() =>
     {

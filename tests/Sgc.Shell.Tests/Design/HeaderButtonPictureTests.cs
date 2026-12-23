@@ -83,14 +83,16 @@ public sealed class HeaderButtonPictureTests
         return button;
     }
 
-    [Fact]
-    public void TheEdgeShowsOnTheBandInEverySetAndScaleAndThePicturesAreWrittenForTheGallery() => Sta.Run(() =>
+    [Theory]
+    [InlineData("Brand.Style.Button.Header.Edged", "edged")]
+    [InlineData("Brand.Style.Button.Header.Primary", "primary")]
+    public void TheEdgeShowsOnTheBandInEverySetAndScaleAndThePicturesAreWrittenForTheGallery(string style, string name) => Sta.Run(() =>
     {
         string? dir = Environment.GetEnvironmentVariable("SGC_LOOKS_DIR") is { Length: > 0 } d ? d : null;   // set it to look at the pictures: nothing is written otherwise
         foreach (BrandMode mode in Modes)
         {
             Button button = new() { Content = "Get version 1.2.3", HorizontalAlignment = HorizontalAlignment.Left };
-            button.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Button.Header.Edged");
+            button.SetResourceReference(FrameworkElement.StyleProperty, style);
             Border band = new() { Child = button, Padding = new Thickness(24), Width = 320 };
             band.SetResourceReference(Border.BackgroundProperty, "Brand.Header");
             Window window = new() { Content = band, SizeToContent = SizeToContent.WidthAndHeight, WindowStyle = WindowStyle.None, ShowInTaskbar = false };
@@ -118,7 +120,7 @@ public sealed class HeaderButtonPictureTests
                     if (dir is null) { continue; }
                     PngBitmapEncoder png = new();
                     png.Frames.Add(BitmapFrame.Create(picture));
-                    using FileStream file = File.Create(Path.Combine(dir, $"header-button-edged-{mode.ToString().ToLowerInvariant()}-{scale * 100:0}.png"));
+                    using FileStream file = File.Create(Path.Combine(dir, $"header-button-{name}-{mode.ToString().ToLowerInvariant()}-{scale * 100:0}.png"));
                     png.Save(file);
                 }
             }

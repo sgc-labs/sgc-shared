@@ -69,11 +69,11 @@ internal sealed class PartSheet : IDisposable
     internal static T Inside<T>(DependencyObject part, string? name = null)
         where T : FrameworkElement => Every(part).OfType<T>().First(e => name is null || e.Name == name);
 
-    /// <summary>The words that can be seen and stand out less than 4.5 to 1 from what is behind them.</summary>
-    internal List<string> WeakWords(string behind)
+    /// <summary>The words that can be seen and stand out less than 4.5 to 1 from what is behind them, in the window or in one part of it.</summary>
+    internal List<string> WeakWords(string behind, DependencyObject? within = null)
     {
         Color back = Colour(behind);
-        return [.. Every(Window).OfType<TextBlock>()
+        return [.. Every(within ?? Window).OfType<TextBlock>()
             .Where(t => t.IsVisible)
             .SelectMany(t => t.Inlines.OfType<Run>().Select(r => (r.Text, r.Foreground)))   // the words themselves: a run can have a colour of its own
             .Where(t => t.Text.Trim().Length > 0)

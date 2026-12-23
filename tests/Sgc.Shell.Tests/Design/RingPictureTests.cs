@@ -285,13 +285,6 @@ public sealed class RingPictureTests
         Assert.All(asked, a => Assert.False(a.Flying));
     });
 
-    [Fact]
-    public void BothSetsOfPictureColoursHoldTheSameNames() => Sta.Run(() =>
-    {
-        static string[] Names(BrandMode mode) => [.. PictureColours.SetOf(mode).Keys.Cast<string>().Order(StringComparer.Ordinal)];
-        Assert.Equal(Names(BrandMode.Light), Names(BrandMode.Dark));
-    });
-
     private static void WaitTill(Window window, Func<bool> done)
     {
         DateTime end = DateTime.UtcNow.AddSeconds(20);
