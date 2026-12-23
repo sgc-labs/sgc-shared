@@ -33,6 +33,7 @@ Audit strictly across these five areas:
 Output Format (Strict):
 Start with a one-line verdict: `PASS`, `PASS WITH MINOR FIXES`, or `FAIL`.
 Then list every finding grouped by severity (`BLOCKER`, `MAJOR`, `MINOR`).
+Give each severity its own heading (`## BLOCKER`, `## MAJOR`, `## MINOR`), and head every finding under it exactly `### 1. title`: numbered from 1 under each severity, with no severity in the finding's own heading. Write `No findings` under a severity that has none.
 For every finding include:
 - Category (Visual Craft, Unification, Research/Standards, Installer, or Engineering)
 - Exact location (file path, line number, screen, or installer step)
