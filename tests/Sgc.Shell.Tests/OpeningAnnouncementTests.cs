@@ -3,6 +3,7 @@
 using System.Collections.Concurrent;
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
@@ -50,7 +51,7 @@ public sealed class OpeningAnnouncementTests
         {
             Assert.True(Sta.Until(() => !heard.IsEmpty), "the state was not said as the window opened");
             _ = Sta.Until(() => false, Quiet);
-            LiveRegion.Announce(button);                          // a client in the program it listens to is handed one event more than once: this shows how often
+            UIElementAutomationPeer.CreatePeerForElement(button).RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);   // one event, by WPF alone: a client in the program it listens to is handed it more than once
             Assert.True(Sta.Until(() => heard.Contains("Start")));
             _ = Sta.Until(() => false, Quiet);
             Assert.Equal(["Start", "Stopped. Start when you are ready."], heard.Distinct().Order(StringComparer.Ordinal));

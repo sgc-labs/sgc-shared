@@ -11,7 +11,9 @@
 // such a combination shall include the source code for the parts of those libraries used
 // as well as that of the covered work.
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Threading;
 
@@ -58,14 +60,54 @@ public static class LiveRegion
     {
         ArgumentNullException.ThrowIfNull(element);
         s_observer?.Invoke(element);
-        if (!AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged)) { return; }
-        UIElementAutomationPeer.CreatePeerForElement(element)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+        if (AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged))
+        {
+            UIElementAutomationPeer.CreatePeerForElement(element)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+            return;
+        }
+        Send(element, new AutomationEventArgs(AutomationElementIdentifiers.LiveRegionChangedEvent));
+    }
+
+#if NET   // 4.8 has no such event to build with; the setup window has no use for one
+    /// <summary>Tells a screen reader of something done whose words stand nowhere in the window, so that there is no text for <see cref="Announce"/> to have read.</summary>
+    /// <param name="element">What it was done with.</param>
+    /// <param name="words">What to say.</param>
+    /// <param name="activity">The kind of news: a newer one of the same kind takes the place of one not yet said.</param>
+    internal static void Tell(UIElement element, string words, string activity)
+    {
+        const AutomationNotificationKind Done = AutomationNotificationKind.ActionCompleted;
+        const AutomationNotificationProcessing Newest = AutomationNotificationProcessing.MostRecent;
+        if (AutomationPeer.ListenerExists(AutomationEvents.Notification))
+        {
+            UIElementAutomationPeer.CreatePeerForElement(element)?.RaiseNotificationEvent(Done, Newest, words, activity);
+            return;
+        }
+        Send(element, new NotificationEventArgs(Done, Newest, words, activity));
+    }
+#endif
+
+    /// <summary>
+    /// Hands an event straight to Windows, which knows who listens. WPF sends only what its own list of listeners holds, and a window can open with a screen reader running and
+    /// not have it on that list: it then said nothing for as long as it was open (setup, with NVDA). An event this Windows does not have (a notification, before Windows 10
+    /// version 1709) has no id, and is not sent.
+    /// </summary>
+    internal static void Send(UIElement element, AutomationEventArgs what)
+    {
+        if (what.EventId is null || !AutomationInteropProvider.ClientsAreListening || UIElementAutomationPeer.CreatePeerForElement(element) is not { } peer) { return; }
+        if (new Reach(element).ProviderOf(peer) is { } provider) { AutomationInteropProvider.RaiseAutomationEvent(what.EventId, provider, what); }
+    }
+
+    /// <summary>Only a peer may ask WPF for what stands for another peer in Windows.</summary>
+    private sealed class Reach(UIElement owner) : UIElementAutomationPeer(owner)
+    {
+        internal IRawElementProviderSimple? ProviderOf(AutomationPeer peer) => ProviderFromPeer(peer.EventsSource ?? peer);
     }
 
     /// <summary>
     /// Waits for a screen reader to be listening to a window that has just opened, then runs <paramref name="then"/> once. A new program has no listener for its
     /// first moments, so what it announces as it opens is lost; and a screen reader drops what it is saying when a new window comes to the front, so the first look is
-    /// after <see cref="OpeningStep"/>. Gives up after <see cref="OpeningLimit"/>, and at once when the element is no longer on show.
+    /// after <see cref="OpeningStep"/>. After <see cref="OpeningTrust"/> it is enough that Windows has a listener, whether WPF knows of it or not. Gives up after
+    /// <see cref="OpeningLimit"/>, and at once when the element is no longer on show.
     /// </summary>
     /// <param name="element">What will be announced.</param>
     /// <param name="then">Told whether somebody listens. False: nobody does, or the element is gone, so there is nothing to announce.</param>
@@ -73,12 +115,14 @@ public static class LiveRegion
     {
         ArgumentNullException.ThrowIfNull(element);
         ArgumentNullException.ThrowIfNull(then);
-        int left = (int)(OpeningLimit.Ticks / OpeningStep.Ticks);
+        TimeSpan waited = TimeSpan.Zero;
         DispatcherTimer timer = new(DispatcherPriority.Background, element.Dispatcher) { Interval = OpeningStep };
         timer.Tick += (_, _) =>
         {
-            bool heard = s_observer is not null || AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged);
-            if (element.IsVisible && !heard && --left > 0) { return; }
+            waited += OpeningStep;
+            bool heard = s_observer is not null || AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged)
+                || (waited >= OpeningTrust && AutomationInteropProvider.ClientsAreListening);
+            if (element.IsVisible && !heard && waited < OpeningLimit) { return; }
             timer.Stop();
             then(heard && element.IsVisible);
         };
@@ -87,6 +131,12 @@ public static class LiveRegion
 
     /// <summary>How often <see cref="WhenOpened"/> looks for a listener, and how long it waits before the first look.</summary>
     internal static readonly TimeSpan OpeningStep = TimeSpan.FromMilliseconds(500);
+
+    /// <summary>
+    /// How long <see cref="WhenOpened"/> waits for WPF to know of a listener before it takes Windows' word for one. Windows counts any program that uses UI Automation, so a
+    /// screen reader that comes later than this misses the opening; waiting longer keeps the opening from one that WPF has lost. NVDA was known within half a second on a test PC.
+    /// </summary>
+    internal static readonly TimeSpan OpeningTrust = TimeSpan.FromSeconds(3);
 
     /// <summary>How long <see cref="WhenOpened"/> waits for a listener. Later than this, an opening is no longer news.</summary>
     internal static readonly TimeSpan OpeningLimit = TimeSpan.FromSeconds(10);

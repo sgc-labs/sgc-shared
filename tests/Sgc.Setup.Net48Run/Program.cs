@@ -48,6 +48,7 @@ internal static class Program
         try
         {
             if (args.Length > 0 && args[0] == "--setup") { return RunSetup(args); }
+            if (args.Length == 1 && args[0] == "--unlisted") { return SaysToAnUnlistedReader(); }
             for (int i = 0; i < args.Length; i++)
             {
                 if (args[i] == "--out" && i + 1 < args.Length) { folder = args[++i]; }
@@ -620,6 +621,25 @@ internal static class Program
         Console.WriteLine("drew " + drawn.ToString(CultureInfo.InvariantCulture) + " screens");
         Console.WriteLine("drew " + more.ToString(CultureInfo.InvariantCulture) + " more at 225% text or with Learn more open");
         Console.WriteLine("drew " + notOpened.ToString(CultureInfo.InvariantCulture) + " where what a button opens was not opened");
+        return 0;
+    }
+
+    /// <summary>
+    /// <c>--unlisted</c>: the last page of a removal, announced to a UI Automation client that WPF has lost from its list of listeners. Writes <c>listed</c> or <c>unlisted</c>,
+    /// whether WPF knew of the client at that moment, then what the client heard.
+    /// </summary>
+    private static int SaysToAnUnlistedReader()
+    {
+        SetupFacts facts = SampleSetup.Facts;
+        SetupWindow w = new(facts) { ShowInTaskbar = false, ShowActivated = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -32000, Top = -32000 };
+        w.Present(SetupScreens.For(SetupStep.Working, SetupJob.Remove, SetupRefusal.None, facts.Words));
+        w.Show();
+        using UnlistedReader reader = new(w);
+        w.Present(SetupScreens.For(SetupStep.Done, SetupJob.Remove, SetupRefusal.None, facts.Words));
+        string[] heard = reader.Hear(TimeSpan.FromSeconds(8));
+        Console.WriteLine((reader.Listed ? "listed" : "unlisted") + string.Concat(heard.Select(said => " \"" + said + "\"")));
+        w.MayClose = true;
+        w.Close();
         return 0;
     }
 

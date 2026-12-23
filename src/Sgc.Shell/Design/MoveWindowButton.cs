@@ -191,8 +191,7 @@ public sealed class MoveWindowButton : Button
     private void Say(string place)
     {
         s_heard?.Invoke(place);
-        if (!AutomationPeer.ListenerExists(AutomationEvents.Notification)) { return; }
-        UIElementAutomationPeer.CreatePeerForElement(this)?.RaiseNotificationEvent(AutomationNotificationKind.ActionCompleted, AutomationNotificationProcessing.MostRecent, place, nameof(MoveWindowButton));
+        LiveRegion.Tell(this, place, nameof(MoveWindowButton));
     }
 
     /// <summary>For the tests: records what a screen reader is told on this thread, until it is given null.</summary>

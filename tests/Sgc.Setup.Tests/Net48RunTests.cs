@@ -114,6 +114,15 @@ public sealed class Net48RunTests
         }
     }
 
+    /// <summary>The end of a removal reaches a screen reader that WPF on .NET Framework 4.8 has lost from its list of listeners, as it did NVDA while setup opened.</summary>
+    [Fact]
+    public async Task AScreenReaderThatWpfLostHearsThatTheAppIsRemoved()
+    {
+        (int code, string output, string errors) = await Run(TimeSpan.FromMinutes(2), "--unlisted");
+        Assert.True(code == 0, $"the 4.8 run ended with {code}: {output}{errors}");
+        Assert.StartsWith("unlisted \"" + SetupScreens.For(SetupStep.Done, SetupJob.Remove, SetupRefusal.None, SampleSetup.Facts.Words).Page.Headline, output, StringComparison.Ordinal);
+    }
+
     /// <summary>
     /// The setup fails closed: wherever the window or the setup fails, Burn is told a failure, never success, and the program ends. Burn takes a setup
     /// that ends without quitting as a success (exit code 0), so a crash must never get that far. Run with a stand-in for Burn on .NET Framework 4.8, as it ships,
