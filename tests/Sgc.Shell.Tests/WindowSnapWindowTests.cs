@@ -550,10 +550,10 @@ public sealed partial class WindowSnapWindowTests
         window.Close();
     });
 
-    [HiddenDesktopFact]
+    [HiddenDesktopFact(MovesPointer = true)]
     public void AWindowMovedWithTheKeyboardSnapsWhenEnterIsPressedAndNotWhenEscIs() => Sta.Run(() =>
     {
-        // Windows' own move loop (Alt+Space, Move) and its real messages. Hidden desktop only: it puts the pointer on the window, which would take the person's mouse
+        // Windows' own move loop (Alt+Space, Move) and its real messages. The loop puts the pointer on the window, and that is the PC's own pointer on the hidden desktop too: only on a test machine
         Assert.True(HiddenDesktop.IsHere, "a real move loop runs only on the hidden desktop");
         const int LeftArrow = 0x25, Return = 0x0D, Escape = 0x1B;
         using Desk desk = new(realScreen: true);
