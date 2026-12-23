@@ -1268,20 +1268,28 @@ namespace T {
 '@
     [IO.File]::WriteAllText((Join-Path $stand 'T\OneTest.cs'), ($partsTest -replace "`r", ''))
     [IO.File]::WriteAllText((Join-Path $stand 'tests\check-parts.json'), "{ `"projects`": { `"T`": { `"parts`": [ [ `"Two`" ] ], `"everyPart`": [] } }, `"scripts`": { `"AuditSignOff.Tests.ps1`": [ [ `"second`" ] ] } }`n")
-    [IO.File]::WriteAllText((Join-Path $stand 'tests\AuditSignOff.Tests.ps1'), $signoffText + "Describe 'second' { It 'passes' { 1 | Should Be 1 }; It 'passes too' { 1 | Should Be 1 } }`n")
+    [IO.File]::WriteAllText((Join-Path $stand 'tests\AuditSignOff.Tests.ps1'), $signoffText + "Describe 'second' { It 'passes' { 1 | Should Be 1 }; It 'hashes a file' { (Get-FileHash -LiteralPath (Join-Path `$PSHOME 'powershell.exe')).Hash.Length | Should Be 64 } }`n")
     [void](Invoke-G $stand @('add', '-A')); [void](Invoke-G $stand @('commit', '-q', '-m', 'a project in two parts'))
+    # and with PowerShell 7's module folders first in the list, as a check started through another program from PowerShell 7 gets them: a stand-in for its
+    # Utility module, which names Get-FileHash as the real one does and can be loaded only by PowerShell 7
+    $coreFirst = Join-Path $tmp 'core-first'
+    New-Item -ItemType Directory -Force -Path (Join-Path $coreFirst 'Microsoft.PowerShell.Utility') | Out-Null
+    [IO.File]::WriteAllText((Join-Path $coreFirst 'Microsoft.PowerShell.Utility\Microsoft.PowerShell.Utility.psd1'), "@{ GUID = '1da87e53-152b-403e-98dc-74d7b4d63d59'; ModuleVersion = '7.0'; CompatiblePSEditions = @('Core'); PowerShellVersion = '3.0'; CmdletsToExport = @('Get-FileHash') }")
+    $modulesAsTheyWere = $env:PSModulePath
     $said = @{}
     foreach ($how in 'side by side', 'one at a time') {
         if (Test-Path -LiteralPath $probe) { Remove-Item -LiteralPath $probe -Recurse -Force }
         New-Item -ItemType Directory -Force -Path $probe | Out-Null
         $env:SGC_STAND_PROBE = $probe
-        try { $r = & $runCheck (@('-Visible', '-Inner') + @(if ($how -eq 'one at a time') { '-Serial' })) } finally { Remove-Item Env:\SGC_STAND_PROBE -ErrorAction SilentlyContinue }
+        $env:PSModulePath = "$coreFirst;$modulesAsTheyWere"
+        try { $r = & $runCheck (@('-Visible', '-Inner') + @(if ($how -eq 'one at a time') { '-Serial' })) } finally { $env:PSModulePath = $modulesAsTheyWere; Remove-Item Env:\SGC_STAND_PROBE -ErrorAction SilentlyContinue }
         $failLines = @($r.Out | Where-Object { $_ -match '^FAIL' })
         Assert ($r.Code -eq 1 -and $failLines.Count -eq 1 -and $failLines[0] -match '^FAIL  T part 1 of 2: Failed! - Failed: 1, Passed: 1,') "$how`: the failing test in part 1 is the one FAIL line, and the exit code is 1 (it exited $($r.Code), $($failLines.Count) FAIL lines)"
         Assert (@($r.Out | Where-Object { $_ -match '^\s+Failed T\.Two\.B ' }).Count -eq 1) "$how`: and its name is printed under it"
         Assert (@($r.Out | Where-Object { $_ -match '^PASS  T in 2 parts: every one of its 5 test methods ran in exactly one part$' }).Count -eq 1) "$how`: the parts guard finds each of the 5 test methods in exactly one part"
         Assert (@($r.Out | Where-Object { $_ -match "^TIME  .*\d+ steps $how " }).Count -eq 1) "$how`: the steps ran $how"
         Assert (@($r.Out | Where-Object { $_ -match '^PASS  AuditSignOff\.Tests\.ps1 part [12] of 2: [12] passed, 0 failed$' }).Count -eq 2 -and @($r.Out | Where-Object { $_ -match '^PASS  AuditSignOff\.Tests\.ps1: 3 passed, 0 failed, in 2 parts' }).Count -eq 1) "$how`: the audit tests run in groups, and are counted as one file"
+        Assert (@($r.Out | Where-Object { $_ -match '^PASS  AuditSignOff\.Tests\.ps1 part \d of 2: 2 passed, 0 failed$' }).Count -eq 1) "$how`: with PowerShell 7's module folders first, a test of the check still loads Pester and hashes a file"
         $seen = (@(Get-ChildItem -LiteralPath $probe -File | ForEach-Object { ($_.Name -replace '-.*$', '') + ' ' + [IO.File]::ReadAllText($_.FullName).Trim() }) | Sort-Object) -join ', '
         Assert ($seen -eq 'plain none/none, sized 1/DPIUNAWARE, sized none/none') "$how`: the small-screen setting and 100% scaling reach the small-screen step and no other (the tests saw: $seen)"
         $said[$how] = @($r.Out | Where-Object { $_ -match '^(PASS|FAIL|SKIP)  |^\s+\S' -and $_ -notmatch '^\s+full output: ' } | ForEach-Object { $_ -replace 'Duration: [^-]*- ', '' -replace '\s*\[[^\]]*\]\s*$', '' })
@@ -1300,7 +1308,13 @@ namespace T {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'fast.ps1') -Destination (Join-Path $stand 'tests\fast.ps1')
     $tiersTest = @'
 namespace T {
-    public class OneTest { [Fact] public void Passes() => Assert.True(true); }
+    public class OneTest {
+        [Fact] public void Passes() {
+            var seen = System.Environment.GetEnvironmentVariable("SGC_STAND_MODULES");
+            if (seen != null) { System.IO.File.WriteAllText(seen, System.Environment.GetEnvironmentVariable("PSModulePath")); }
+            Assert.True(true);
+        }
+    }
     [Trait("Tier", "Window")]
     public class Shown { [Fact] public void Opens() => Assert.True(true); }
     public class Slowly { [Fact, Trait("Tier", "Slow")] public void Waits() => Assert.True(true); }
@@ -1319,13 +1333,24 @@ namespace T {
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $holderFile) | Out-Null
     try {
         [IO.File]::WriteAllText($holderFile, "$stand`npid 4`nsince $((Get-Date).ToString('s'))`n")   # 4 is Windows' own System process, never a PowerShell
-        $r = & $runFast
+        # with another program's module folders first in the list, as in the check's section above: the tests, and what they start, get Windows PowerShell's own first
+        $modulesSeen = Join-Path $tmp 'modules-seen.txt'; $modulesAsTheyWere = $env:PSModulePath; $env:SGC_STAND_MODULES = $modulesSeen
+        $env:PSModulePath = "$(Join-Path $tmp 'core-first');$modulesAsTheyWere"
+        try { $r = & $runFast } finally { $env:PSModulePath = $modulesAsTheyWere; Remove-Item Env:\SGC_STAND_MODULES -ErrorAction SilentlyContinue }
+        $list = @(if (Test-Path -LiteralPath $modulesSeen) { [IO.File]::ReadAllText($modulesSeen) -split ';' })
+        Assert ($list.Count -gt 2 -and $list[0] -eq (Join-Path $PSHOME 'Modules') -and $list -contains (Join-Path $tmp 'core-first')) "the quick run's tests get Windows PowerShell's own module folder first and keep the others (they saw: $($list -join ';'))"
         Assert ($r.Code -eq 0 -and -not @($r.Out | Where-Object { $_ -match '^FAIL' }).Count -and $r.Done -match '^DONE  pass \| 1 tests \| 0 failed \| 2 test methods left to the full check \|') "the plain run passes, runs the one test with no mark and counts the two it left (it exited $($r.Code): $($r.Done))"
         Assert (-not (Test-Path -LiteralPath (Join-Path $stand ('.git\sgc-check\passed\' + $standHead5)))) 'and writes no stamp for that commit'
         if ($r.Code -ne 0) { $r.Out | Select-Object -First 30 | ForEach-Object { Write-Host "      $_" } }
         [IO.File]::WriteAllText($holderFile, "$stand`npid $PID`nsince $((Get-Date).ToString('s'))`n")   # this test's own Windows PowerShell
         $r = & $runFast
         Assert ($r.Code -eq 1 -and @($r.Out | Where-Object { $_ -match '^FAIL  a full check is running in this worktree' }).Count -eq 1) "a full check of this worktree that holds the lock stops it (it exited $($r.Code))"
+        # its tests run under a check.ps1 that sets the folders again, so its own process is looked at too: a stopped run is enough, the folders are set before it
+        $ownProcess = Join-Path $tmp 'own-process.ps1'
+        [IO.File]::WriteAllText($ownProcess, "param([string]`$Fast)`r`n`$o = @(& `$Fast -Visible 6>&1)`r`n`"code `$LASTEXITCODE`"`r`n`"first `$((`$env:PSModulePath -split ';')[0])`"`r`n`"hash `$((Get-FileHash -LiteralPath `$Fast).Hash.Length)`"`r`n")
+        $env:PSModulePath = "$(Join-Path $tmp 'core-first');$modulesAsTheyWere"
+        try { $o = @(& (Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe') -NoProfile -ExecutionPolicy Bypass -File $ownProcess -Fast (Join-Path $stand 'tests\fast.ps1') 2>&1 | ForEach-Object { [string]$_ }) } finally { $env:PSModulePath = $modulesAsTheyWere }
+        Assert (($o -join '|') -eq "code 1|first $(Join-Path $PSHOME 'Modules')|hash 64") "the quick run's own process has that folder first and can hash a file (it said: $($o -join '|'))"
     }
     finally { Remove-Item -LiteralPath $holderFile -Force -ErrorAction SilentlyContinue }
     $r = & $runFast @('-Test', 'Shown')

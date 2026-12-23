@@ -21,6 +21,9 @@ param(
 [string]$Repo       # the repository to look at, given by an app's own tests\fast.ps1 (stubs\tests\fast.ps1); without it, the one this file is in
 )
 $ErrorActionPreference = 'Continue'
+# Started through another program from PowerShell 7 this inherits its module folders, whose modules Windows PowerShell cannot load: Get-FileHash is then "not
+# recognized". So Windows PowerShell's own come first; the others stay, for Pester
+if ($PSVersionTable.PSEdition -ne 'Core') { $own = Join-Path $PSHOME 'Modules'; if (([string]$env:PSModulePath -split ';')[0] -ne $own) { $env:PSModulePath = "$own;$env:PSModulePath" } }
 if (-not $Repo) { $Repo = Split-Path -Parent $PSScriptRoot }   # ($Repo and $repo are one name to PowerShell)
 $repo = [IO.Path]::GetFullPath($Repo).TrimEnd('\')
 # -Repo is for an app's stub, which runs the library that app carries. From any other checkout of the library nothing would vouch for these scripts
