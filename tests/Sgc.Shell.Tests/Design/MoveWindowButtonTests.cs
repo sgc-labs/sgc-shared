@@ -67,12 +67,14 @@ public sealed class MoveWindowButtonTests
     /// The rows the keyboard is sent to, last one last. Windows gives a menu no keyboard on a desktop nobody sees (a plain menu of WPF's neither), so what can be tested there is
     /// which row is asked for; that the row then has it is on the list to try by hand.
     /// </summary>
-    private static List<object> AskedFor(MoveWindowButton button)
+    private static List<string> AskedFor(MoveWindowButton button)
     {
-        List<object> asked = [];
-        MenuOf(button).AddHandler(Keyboard.PreviewGotKeyboardFocusEvent, new KeyboardFocusChangedEventHandler((_, e) => { if (e.NewFocus is MenuItem row) { asked.Add(row); } }), handledEventsToo: true);
+        List<string> asked = [];
+        MenuOf(button).AddHandler(Keyboard.PreviewGotKeyboardFocusEvent, new KeyboardFocusChangedEventHandler((_, e) => { if (e.NewFocus is MenuItem row) { asked.Add(NameOf(row)); } }), handledEventsToo: true);
         return asked;
     }
+
+    private static string NameOf(MenuItem row) => AutomationProperties.GetName(row);
 
     /// <summary>Presses and lets go of a key on what has the keyboard, or, held, only sends the press Windows sends again while a key stays down.</summary>
     private static void Key(IInputElement on, Key key, bool held = false)
@@ -120,7 +122,7 @@ public sealed class MoveWindowButtonTests
     {
         MoveWindowButton button = new();
         Window window = Open(button, at: new Point(200, 100));
-        List<object> asked = AskedFor(button);
+        List<string> asked = AskedFor(button);
         try
         {
             _ = window.Activate();
@@ -133,7 +135,7 @@ public sealed class MoveWindowButtonTests
                 Looks.Settle(window);
                 Assert.True(MenuOf(button).IsOpen, $"{opens} did not open it");
                 MenuItem first = Rows(button)[0];
-                Assert.Equal([first], asked);
+                Assert.Equal([NameOf(first)], asked);
                 Key(first, leaves);
                 Looks.Settle(window);
                 Assert.False(MenuOf(button).IsOpen, $"{leaves} left it open");
@@ -148,7 +150,7 @@ public sealed class MoveWindowButtonTests
     {
         MoveWindowButton button = new();
         Window window = Open(button, at: new Point(200, 100));
-        List<object> asked = AskedFor(button);
+        List<string> asked = AskedFor(button);
         try
         {
             _ = window.Activate();
@@ -160,7 +162,7 @@ public sealed class MoveWindowButtonTests
                 _ = rows[from].Focus();
                 asked.Clear();
                 by();
-                Assert.Equal([rows[to]], asked);
+                Assert.Equal([NameOf(rows[to])], asked);
             }
             Goes(1, 2, () => rows[1].MoveFocus(new TraversalRequest(FocusNavigationDirection.Down)));   // what WPF does for the arrow keys
             Goes(4, 0, () => rows[4].MoveFocus(new TraversalRequest(FocusNavigationDirection.Down)));
@@ -211,20 +213,21 @@ public sealed class MoveWindowButtonTests
     {
         MoveWindowButton button = new();
         Window window = Open(button, at: new Point(200, 100));
-        List<object> asked = AskedFor(button);
+        List<string> asked = AskedFor(button);
         try
         {
             _ = window.Activate();
             foreach (double pointer in (double[])[-1, 5])   // WPF gives -1 for the key
             {
                 asked.Clear();
+                _ = Keyboard.Focus(button);   // the menu key is pressed on it; and where nothing has the keyboard, WPF asks for a row twice
                 ContextMenuEventArgs args = (ContextMenuEventArgs)Activator.CreateInstance(typeof(ContextMenuEventArgs), BindingFlags.NonPublic | BindingFlags.Instance, null, [button, true, pointer, pointer], null)!;
                 args.RoutedEvent = FrameworkElement.ContextMenuOpeningEvent;
                 button.RaiseEvent(args);
                 Looks.Settle(window);
                 Assert.True(args.Handled);
                 Assert.True(MenuOf(button).IsOpen);
-                Assert.Equal(pointer < 0 ? [Rows(button)[0]] : [], asked);
+                Assert.Equal(pointer < 0 ? [NameOf(Rows(button)[0])] : [], asked);
                 MenuOf(button).IsOpen = false;
                 Looks.Settle(window);
             }
@@ -277,7 +280,7 @@ public sealed class MoveWindowButtonTests
     {
         MoveWindowButton button = new();
         Window window = Open(button, at: new Point(200, 100));
-        List<object> asked = AskedFor(button);
+        List<string> asked = AskedFor(button);
         try
         {
             _ = window.Activate();
