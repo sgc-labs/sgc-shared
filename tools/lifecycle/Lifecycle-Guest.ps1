@@ -451,28 +451,44 @@ function Invoke-Window([string]$Exe, [string]$Arguments, [string[]]$RuleList, [i
                 # A rule that starts with 'working:' waits for the job to be running: the setup window's progress bar (ABar) on show,
                 # so a Cancel lands in the middle of the job, not on the page before it, which has a Cancel too.
                 # Ids joined by '|' are alternatives: the first button among them whose words match is pressed.
-                # A rule that starts with 'on:' turns a switch on. One that is on already is left, so the rule never counts as done.
+                # A rule that starts with 'on:' turns a switch on. One that is on already is left, so the rule never counts as done, and
+                # it counts only once the switch reads as on, so that a Save after it has the change to save.
+                # A rule that starts with 'in[<regex>]:' looks only in the window whose title matches, one that another
+                # window owns too, and in the windows it owns itself.
+                # The prefixes stand in this order; the runner refuses a rule it cannot read (Get-LifecycleRuleProblem).
                 if ($next -lt $RuleList.Count) {
                     $r = $RuleList[$next]
                     $working = $r.StartsWith('working:')
                     if ($working) { $r = $r.Substring(8) }
                     $switch = $r.StartsWith('on:')
                     if ($switch) { $r = $r.Substring(3) }
+                    $look = $all
+                    if ($r -cmatch '^in\[(.+?)\]:') {
+                        $title = $Matches[1]; $r = $r.Substring($Matches[0].Length)
+                        $at = @(@($w) + @($all | Where-Object { $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Window' }) | Where-Object { [string]$_.Current.Name -match $title }) | Select-Object -First 1
+                        $look = @(if ($at) { $at.FindAll('Descendants', $T) })
+                        $btns = @($look | Where-Object { $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Button' -and -not $_.Current.IsOffscreen })
+                    }
                     $idList, $re = $r -split '=', 2
-                    $from = if ($switch) { @($all | Where-Object { $_.Current.ControlType.ProgrammaticName -eq 'ControlType.CheckBox' -and -not $_.Current.IsOffscreen -and [string]$_.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -eq 'Off' }) } else { $btns }
+                    $from = if ($switch) { @($look | Where-Object { $_.Current.ControlType.ProgrammaticName -eq 'ControlType.CheckBox' -and -not $_.Current.IsOffscreen -and [string]$_.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -eq 'Off' }) } else { $btns }
                     $b = $from | Where-Object { ($idList -split '\|') -contains $_.Current.AutomationId -and $_.Current.IsEnabled -and $_.Current.Name -match $re } | Select-Object -First 1
                     $ready = -not $working -or @($all | Where-Object { $_.Current.AutomationId -eq 'ABar' -and -not $_.Current.IsOffscreen }).Count
                     if ($b -and $ready) {
-                        $id = [string]$b.Current.AutomationId
-                        $next++; $pressed.Add("$id '$($b.Current.Name)'"); Start-Sleep -Milliseconds 500
+                        $id = [string]$b.Current.AutomationId; $what = "$id '$($b.Current.Name)'"; $first = -not $next
+                        if (-not $switch) { $next++; $pressed.Add($what) }
+                        Start-Sleep -Milliseconds 500
                         $ip = if ($switch) { $b.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern) } else { $b.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern) }
-                        if ($StatusId -and $next -eq 1) {
+                        if ($StatusId -and $first) {
                             # read again right before the first press: the picture above takes a while, and both may have changed since
                             $before = if ($s) { [string]$s.Current.Name } else { '' }
                             $servicesBefore = @(& $serviceStates)
                         }
                         $ps = [PowerShell]::Create(); [void]$ps.AddScript({ param($i, $toggle) if ($toggle) { $i.Toggle() } else { $i.Invoke() } }).AddArgument($ip).AddArgument($switch); [void]$ps.BeginInvoke()
-                        & $say "pressed $id '$($b.Current.Name)'"
+                        & $say "pressed $what"
+                        if ($switch) {
+                            for ($i = 0; $i -lt 50 -and [string]$ip.Current.ToggleState -ne 'On'; $i++) { Start-Sleep -Milliseconds 100 }
+                            if ([string]$ip.Current.ToggleState -eq 'On') { $next++; $pressed.Add($what) }
+                        }
                     }
                 }
             } catch { }
