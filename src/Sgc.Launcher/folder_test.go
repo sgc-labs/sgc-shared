@@ -46,8 +46,9 @@ func parts(t *testing.T, sddl string) (owner, dacl unsafe.Pointer) {
 
 const sidTI = "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464"
 
-// The rule is AdminOnly.CheckDescriptor's (tests/Sgc.Core.Tests/AdminOnlyTests.cs has the same cases), with one
-// difference on purpose: an entry of a kind files never carry, such as an object entry, is refused.
+// The rule is AdminOnly.CheckDescriptor's (tests/Sgc.Core.Tests/AdminOnlyTests.cs has the same cases), with two
+// differences on purpose: an entry of a kind files never carry, such as an object entry, is refused, and a drive's root is judged
+// as any folder above, its delete right included, as AdminOnly.CheckInstall does for a program that is run elevated.
 func TestThePermissionRuleIsAdminOnlys(t *testing.T) {
 	for _, c := range []struct{ sddl, strict, parent string }{
 		{"O:BAD:P(A;OICI;FA;;;BA)(A;OICI;FA;;;SY)", "", ""},
@@ -71,6 +72,9 @@ func TestThePermissionRuleIsAdminOnlys(t *testing.T) {
 		{"O:BAD:(D;;FA;;;BU)(A;;FA;;;BA)", "", ""},                                                                        // denying is skipped
 		{"O:BAD:(XA;;FA;;;BU;(Member_of {SID(BA)}))", "can be changed by S-1-5-32-545", "can be changed by S-1-5-32-545"}, // a condition is not trusted
 		{"O:BAD:(OA;;FR;bf967aba-0de6-11d0-a285-00aa003049e2;;BU)", "cannot be checked", "cannot be checked"},             // an object entry
+
+		// the root of a drive Windows formatted (AdminOnlyTests has the same list)
+		{"O:SYG:SYD:(A;OICIIO;SDGXGWGR;;;AU)(A;;0x1301bf;;;AU)(A;;FA;;;SY)(A;OICIIO;GA;;;SY)(A;OICIIO;GA;;;BA)(A;;FA;;;BA)(A;;0x1200a9;;;BU)(A;OICIIO;GXGR;;;BU)", "can be changed by S-1-5-11", "can be changed by S-1-5-11"},
 	} {
 		owner, dacl := parts(t, c.sddl)
 		for _, p := range []struct {

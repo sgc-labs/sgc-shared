@@ -208,6 +208,9 @@ public sealed class AdminOnlyTests
         Assert.NotNull(AdminOnly.CheckAboveProgram(@"D:\", SafeFs.FromSddl($"O:SYG:SYD:{AdminAndSystem}(A;;0x10000;;;AU)")));
         Assert.Null(AdminOnly.CheckAboveProgram(@"C:\", SafeFs.FromSddl($"O:SYG:SYD:{AdminAndSystem}(A;;0x4;;;AU)")));   // Windows' own drive: others may add a folder
         string launcher = File.ReadAllText(Path.Combine(RepoRoot.Library, "src", "Sgc.Launcher", "folder.go"));
+        // and a PC with Windows' own drive alone would not notice CheckInstall going back to the other rule
+        string rules = File.ReadAllText(Path.Combine(RepoRoot.Library, "src", "Sgc.Core", "Security", "AdminOnly.cs"));
+        Assert.Contains("CheckPath(programPath, parent: false, CheckAboveProgram)", rules, StringComparison.Ordinal);
         Assert.Contains("parentMask = 0x40 | 0x10000 | 0x40000 | 0x80000 | 0x10000000 | 0x02000000", launcher, StringComparison.Ordinal);
     }
 
