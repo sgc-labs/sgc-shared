@@ -436,6 +436,63 @@ public sealed class UpdateDownloadTests : IDisposable
         Assert.Throws<IOException>(() => File.Delete(_person.Combine(name)));
     }
 
+    /// <summary>Time that passes only while a file is tried; a pause is over at once and counts as its length.</summary>
+    private sealed class TryClock : TimeProvider
+    {
+        public TimeSpan Now { get; set; }
+
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+        public override long GetTimestamp() => Now.Ticks;
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            Now += dueTime;
+            return base.CreateTimer(callback, state, TimeSpan.Zero, period);
+        }
+    }
+
+    [Theory]
+    [InlineData(0, 26)]     // the pauses alone: 0.0 s, 0.2 s and so on to 5.0 s
+    [InlineData(1000, 5)]   // slow tries end at 1.0, 2.2, 3.4, 4.6 and 5.8 s
+    [InlineData(9000, 1)]
+    public async Task AFileThatStaysHeldIsGivenUpByTheClockHoweverLongATryTakes(int tryTakes, int tries)
+    {
+        TryClock clock = new();
+        int tried = 0;
+        await Assert.ThrowsAsync<IOException>(() => UpdateFolder.HoldAsync(
+            () =>
+            {
+                tried++;
+                clock.Now += TimeSpan.FromMilliseconds(tryTakes);
+                throw new IOException("held");
+            },
+            clock,
+            CancellationToken.None).WaitAsync(Patient));
+        Assert.Equal(tries, tried);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(9000)]   // the time is up as well: still a cancel, not a failed download
+    public async Task ACancelWhileAHeldFileIsTriedIsSeenRightAfterThatTry(int tryTakes)
+    {
+        TryClock clock = new();
+        using CancellationTokenSource stop = new();
+        int tried = 0;
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => UpdateFolder.HoldAsync(
+            () =>
+            {
+                tried++;
+                clock.Now += TimeSpan.FromMilliseconds(tryTakes);
+                stop.Cancel();
+                throw new IOException("held");
+            },
+            clock,
+            stop.Token).WaitAsync(Patient));
+        Assert.Equal(1, tried);
+    }
+
     [Fact]
     public async Task AFileSomethingCanStillWriteToThroughItsMemoryIsNeverHeld()
     {

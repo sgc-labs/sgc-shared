@@ -23,8 +23,10 @@ namespace Sgc.Core;
 public sealed class UpdateFolder
 {
     private const string Family = "SGC Labs", Updates = "Updates", BusyName = "busy";
-    private const int HoldTries = 25;
     private static readonly TimeSpan HoldPause = TimeSpan.FromMilliseconds(200);
+
+    /// <summary>How long a finished file that something else holds is waited for. No try begins later than this and one pause; a try that has begun is not cut off.</summary>
+    internal static readonly TimeSpan HoldLimit = TimeSpan.FromSeconds(5);
 
     private readonly ReleaseSource _source;
     private readonly string _local;
@@ -102,12 +104,20 @@ public sealed class UpdateFolder
     internal static bool IsRefused(Exception e) => e is IOException or UnauthorizedAccessException or UnsafePathException;
 
     /// <summary>Opens a finished file so that nobody can change it, once whatever looks at a new file (a virus scanner) lets go of it.</summary>
-    internal static async Task<SafeNode> HoldAsync(SafeNode room, string name, CancellationToken cancel)
+    internal static Task<SafeNode> HoldAsync(SafeNode room, string name, CancellationToken cancel) =>
+        HoldAsync(() => SafeFs.HoldChild(room, name, directory: false), TimeProvider.System, cancel);
+
+    /// <summary>The same with one try and the clock given (for the tests). Bounded by the clock, not by a number of tries, since a try can take a while itself.</summary>
+    internal static async Task<SafeNode> HoldAsync(Func<SafeNode> hold, TimeProvider clock, CancellationToken cancel)
     {
-        for (int i = 1; ; i++)
+        long start = clock.GetTimestamp();
+        while (true)
         {
-            try { return SafeFs.HoldChild(room, name, directory: false); }
-            catch (IOException e) when (i < HoldTries && !SafeFs.IsNotThere(e)) { await Task.Delay(HoldPause, cancel).ConfigureAwait(false); }
+            try { return hold(); }
+            catch (IOException e) when (cancel.IsCancellationRequested || (!SafeFs.IsNotThere(e) && clock.GetElapsedTime(start) < HoldLimit))
+            {
+                await Task.Delay(HoldPause, clock, cancel).ConfigureAwait(false);   // ends at once when cancelled
+            }
         }
     }
 
