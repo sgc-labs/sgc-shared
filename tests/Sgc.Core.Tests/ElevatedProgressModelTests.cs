@@ -129,9 +129,13 @@ public sealed class ElevatedProgressModelTests
     {
         [ElevatedWhy.RelayNotRecognised] = "Sample App did not recognise the relay on this PC.",
         [ElevatedWhy.RelaySettingsNotRead] = "The relay's settings file could not be read.",
-        [ElevatedWhy.RelaySwitchedOff] = "The relay is switched off in Windows.",
         [ElevatedWhy.RelayPaused] = "The relay is not taking connections now.",
         [ElevatedWhy.RelayFilesNotOpened] = "The relay's files may be in use.",
+        [ElevatedWhy.RelayFirewallManaged] = "Your organisation controls Windows Firewall.",
+        [ElevatedWhy.RelayFirewallBlocksAll] = "Windows Firewall blocks all incoming connections.",
+        [ElevatedWhy.RelayFirewallRuleInTheWay] = "Another Windows Firewall rule is in the way.",
+        [ElevatedWhy.RelayNoFiguresYet] = "The relay has no figures yet.",
+        [ElevatedWhy.RelayDownloadNotTaken] = "The new Tor could not be checked.",
     };
 
     [Fact]

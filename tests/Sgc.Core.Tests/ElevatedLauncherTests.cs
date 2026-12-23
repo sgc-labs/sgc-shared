@@ -178,7 +178,7 @@ public sealed class ElevatedLauncherTests
         {
             ElevatedOutcome refused = await ElevatedLauncher.RunAsync("helper.exe", "fake-op", NoArgs, new InProcessStarter(new Dictionary<string, IElevatedOperation> { ["fake-op"] = new Refuses(why) }), _ => { }, CancellationToken.None, checkFolder: _ => null, canApproveItself: () => true, administratorProtection: () => false, peers: HelperPeers, installAgain: download);
             Assert.Equal(why, refused.Result.Why);
-            Assert.Equal(ElevatedReasons.FixedByTurningOnFirewall(why) ? ElevatedFix.FirewallSettings : null, refused.Fix);   // never the download page; the firewall refusal has its own
+            Assert.Equal(ElevatedReasons.FixedInFirewallSettings(why) ? ElevatedFix.FirewallSettings : null, refused.Fix);   // never the download page; the firewall refusal has its own
         }
         ElevatedOutcome failed = await ElevatedLauncher.RunAsync("helper.exe", "fake-op", NoArgs, new InProcessStarter(Ops([], fail: true)), _ => { }, CancellationToken.None, checkFolder: _ => null, canApproveItself: () => true, administratorProtection: () => false, peers: HelperPeers, installAgain: download);
         Assert.Null(failed.Fix);
@@ -228,7 +228,7 @@ public sealed class ElevatedLauncherTests
     public async Task NoOtherRefusalFailureOrRunGetsTheFirewallButton()
     {
         ElevatedFix download = new(ElevatedFixKind.GetInstaller, "https://example.test/releases");
-        foreach (ElevatedWhy why in ElevatedReasons.All.Where(w => !ElevatedReasons.FixedByTurningOnFirewall(w)))
+        foreach (ElevatedWhy why in ElevatedReasons.All.Where(w => !ElevatedReasons.FixedInFirewallSettings(w)))
         {
             ElevatedOutcome refused = await RefusedFor(why, installAgain: download);
             Assert.Equal(why, refused.Result.Why);

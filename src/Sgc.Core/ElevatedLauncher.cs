@@ -289,7 +289,7 @@ public static class ElevatedLauncher
     /// <param name="installAgain">The button to offer with a refusal that only installing the app again fixes (<see cref="ElevatedReasons.FixedByInstallingAgain"/>): the page the installer is downloaded from,
     /// so only a <see cref="ElevatedFixKind.GetInstaller"/> button (any other kind throws); by default none.</param>
     /// <remarks>
-    /// The refusal for Windows Firewall turned off (<see cref="ElevatedReasons.FixedByTurningOnFirewall"/>) always comes with <see cref="ElevatedFix.FirewallSettings"/>, which its sentence
+    /// A refusal for how Windows Firewall is set (<see cref="ElevatedReasons.FixedInFirewallSettings"/>) always comes with <see cref="ElevatedFix.FirewallSettings"/>, which its sentence
     /// names. The library makes that button itself, and this launcher puts it on no other result; an app's button handler opens it with <see cref="ElevatedFix.OpenAsThePerson"/>.
     /// A button comes only with a refusal that put everything back (<see cref="ElevatedResult.Undone"/>), the only kind whose sentence says nothing was changed.
     /// </remarks>
@@ -326,7 +326,7 @@ public static class ElevatedLauncher
             // Only a refusal that put everything back says nothing was changed, so only that one gets a button.
             return outcome.Result is not { Done: false, Undone: true } r ? outcome
                 : ElevatedReasons.FixedByInstallingAgain(r.Why) && installAgain is not null ? outcome with { Fix = installAgain }
-                : ElevatedReasons.FixedByTurningOnFirewall(r.Why) ? outcome with { Fix = ElevatedFix.FirewallSettings }
+                : ElevatedReasons.FixedInFirewallSettings(r.Why) ? outcome with { Fix = ElevatedFix.FirewallSettings }
                 : outcome;
         }
         finally

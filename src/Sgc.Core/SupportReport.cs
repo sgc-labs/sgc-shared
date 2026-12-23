@@ -145,6 +145,12 @@ public static partial class SupportReport
         SupportOp.EnableControl => $"Opening the relay to {AppIdentity.Name}",
         SupportOp.ApplySettings => "Changing the relay's settings",
         SupportOp.RestoreProtection => "Restoring the protection of the relay's folders",
+        SupportOp.RestartRelay => "Restarting the relay",
+        SupportOp.RestartPermission => "Changing who may restart the relay",
+        SupportOp.RepairRelay => "Repairing how the relay is set up in Windows",
+        SupportOp.StatsAccess => "Changing who may read the relay's figures",
+        SupportOp.CopyBridgeLine => "Copying the relay's bridge line",
+        SupportOp.UpdateTor => "Updating Tor",
         _ => "Something else",
     };
 
@@ -219,6 +225,13 @@ public static partial class SupportReport
         ElevatedWhy.RelayPortTaken => "a port asked for could not be used.",
         ElevatedWhy.RelayFoldersNotProtected => "the relay's folders could not be protected.",
         ElevatedWhy.RelayFilesNotOpened => "the relay's files could not be opened, or kept changing.",
+        ElevatedWhy.RelayNeedsWindowsRestart => "the PC had not restarted since the relay's folders were protected.",
+        ElevatedWhy.RelayFirewallManaged => "an organisation controls Windows Firewall.",
+        ElevatedWhy.RelayFirewallBlocksAll => "Windows Firewall blocked all incoming connections.",
+        ElevatedWhy.RelayFirewallRuleInTheWay => "another rule in Windows Firewall was in the way.",
+        ElevatedWhy.RelayNoFiguresYet => "the relay had no figures yet.",
+        ElevatedWhy.RelayNoBridgeLineYet => "the relay had no bridge line yet.",
+        ElevatedWhy.RelayDownloadNotTaken => "the Tor that was downloaded was not whole, not signed by the Tor Project, or too old.",
         _ => "a reason this version does not know.",
     };
 

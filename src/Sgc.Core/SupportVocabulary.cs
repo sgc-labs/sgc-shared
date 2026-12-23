@@ -52,6 +52,24 @@ public enum SupportOp
 
     /// <summary>Making a Tor relay's folders ones only administrators and Tor can change again.</summary>
     RestoreProtection,
+
+    /// <summary>Restarting a Tor relay, or starting one that is stopped. New at the end, with the five after it.</summary>
+    RestartRelay,
+
+    /// <summary>Letting an account restart a Tor relay, or taking that back.</summary>
+    RestartPermission,
+
+    /// <summary>Putting right how a Tor relay starts, restarts after a crash, or is let through Windows Firewall.</summary>
+    RepairRelay,
+
+    /// <summary>Letting an account read the figures a Tor relay writes, or taking that back.</summary>
+    StatsAccess,
+
+    /// <summary>Copying the public parts of a Tor relay's bridge line for an account.</summary>
+    CopyBridgeLine,
+
+    /// <summary>Replacing a Tor relay's Tor with a newer one.</summary>
+    UpdateTor,
 }
 
 /// <summary>Which step of an operation (the steps' own fixed sentences, by name).</summary>
@@ -206,6 +224,39 @@ public enum SupportStep
 
     /// <summary>"Finishing the protection of its folders": the relay's folders.</summary>
     FinishRelayProtection,
+
+    /// <summary>"Starting the relay". New at the end, with the ten after it.</summary>
+    StartRelayAnyway,
+
+    /// <summary>"Letting your account restart the relay".</summary>
+    AllowRestart,
+
+    /// <summary>"Taking the restart permission back".</summary>
+    TakeRestartBack,
+
+    /// <summary>"Setting the relay to start with Windows".</summary>
+    StartWithWindows,
+
+    /// <summary>"Setting the relay to restart if it crashes".</summary>
+    RestartAfterCrash,
+
+    /// <summary>"Letting the relay through Windows Firewall".</summary>
+    LetRelayThroughFirewall,
+
+    /// <summary>"Letting your account read the relay's figures".</summary>
+    AllowFigures,
+
+    /// <summary>"Stopping your account reading the relay's figures".</summary>
+    TakeFiguresBack,
+
+    /// <summary>"Copying the bridge line for your account".</summary>
+    CopyBridgeLineParts,
+
+    /// <summary>"Checking the new Tor".</summary>
+    CheckNewTor,
+
+    /// <summary>"Putting the new Tor in place".</summary>
+    PlaceNewTor,
 }
 
 /// <summary>What kind of failure a step had: the kind of exception, never its message (which can hold a path, a name or an address).</summary>
@@ -340,6 +391,24 @@ public static class SupportVocabulary
     /// <summary>The name the helper knows restoring the protection of a Tor relay's folders by.</summary>
     public const string RestoreProtectionOperationName = "restore-protection";
 
+    /// <summary>The name the helper knows restarting a Tor relay by.</summary>
+    public const string RestartRelayOperationName = "restart-relay";
+
+    /// <summary>The name the helper knows changing who may restart a Tor relay by.</summary>
+    public const string RestartPermissionOperationName = "restart-permission";
+
+    /// <summary>The name the helper knows repairing how a Tor relay is set up in Windows by.</summary>
+    public const string RepairRelayOperationName = "repair-relay";
+
+    /// <summary>The name the helper knows changing who may read a Tor relay's figures by.</summary>
+    public const string StatsAccessOperationName = "stats-access";
+
+    /// <summary>The name the helper knows copying a Tor relay's bridge line by.</summary>
+    public const string CopyBridgeLineOperationName = "copy-bridge-line";
+
+    /// <summary>The name the helper knows updating a Tor relay's Tor by.</summary>
+    public const string UpdateTorOperationName = "update-tor";
+
     /// <summary>The sentence of the step that deletes the logs kept so far (<c>SnowflakeSettingsChange.DeleteLogsStep</c> is this).</summary>
     public const string DeleteLogsStepSentence = "Deleting the logs kept so far";
 
@@ -355,6 +424,12 @@ public static class SupportVocabulary
         [ControlOperationName] = SupportOp.EnableControl,
         [ApplySettingsOperationName] = SupportOp.ApplySettings,
         [RestoreProtectionOperationName] = SupportOp.RestoreProtection,
+        [RestartRelayOperationName] = SupportOp.RestartRelay,
+        [RestartPermissionOperationName] = SupportOp.RestartPermission,
+        [RepairRelayOperationName] = SupportOp.RepairRelay,
+        [StatsAccessOperationName] = SupportOp.StatsAccess,
+        [CopyBridgeLineOperationName] = SupportOp.CopyBridgeLine,
+        [UpdateTorOperationName] = SupportOp.UpdateTor,
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     private static readonly FrozenDictionary<string, SupportStep> Steps = new Dictionary<string, SupportStep>(StringComparer.Ordinal)
@@ -408,6 +483,17 @@ public static class SupportVocabulary
         ["Saving the permissions of its folders, if needed"] = SupportStep.SaveRelayPermissions,
         ["Restoring the protection of its folders, if needed"] = SupportStep.RestoreRelayProtection,
         ["Finishing the protection of its folders"] = SupportStep.FinishRelayProtection,
+        ["Starting the relay"] = SupportStep.StartRelayAnyway,
+        ["Letting your account restart the relay"] = SupportStep.AllowRestart,
+        ["Taking the restart permission back"] = SupportStep.TakeRestartBack,
+        ["Setting the relay to start with Windows"] = SupportStep.StartWithWindows,
+        ["Setting the relay to restart if it crashes"] = SupportStep.RestartAfterCrash,
+        ["Letting the relay through Windows Firewall"] = SupportStep.LetRelayThroughFirewall,
+        ["Letting your account read the relay's figures"] = SupportStep.AllowFigures,
+        ["Stopping your account reading the relay's figures"] = SupportStep.TakeFiguresBack,
+        ["Copying the bridge line for your account"] = SupportStep.CopyBridgeLineParts,
+        ["Checking the new Tor"] = SupportStep.CheckNewTor,
+        ["Putting the new Tor in place"] = SupportStep.PlaceNewTor,
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     /// <summary>Sentences an earlier version showed for a step, still recognised in older logs. Never shown, never listed as a current step: <see cref="SentenceOf"/> answers with the current one.</summary>

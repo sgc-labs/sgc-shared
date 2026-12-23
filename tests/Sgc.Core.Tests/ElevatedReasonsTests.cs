@@ -57,11 +57,13 @@ public sealed class ElevatedReasonsTests
     [
         ElevatedWhy.RelayNotFound, ElevatedWhy.RelayNotRecognised, ElevatedWhy.RelayNotProtected, ElevatedWhy.RelaySettingsNotRead, ElevatedWhy.RelayBusy, ElevatedWhy.RelayNotRunning,
         ElevatedWhy.RelaySwitchedOff, ElevatedWhy.RelayPaused, ElevatedWhy.RelayNeedsRestart, ElevatedWhy.RelaySettingsNotAccepted, ElevatedWhy.RelayPortTaken,
-        ElevatedWhy.RelayFoldersNotProtected, ElevatedWhy.RelayFilesNotOpened,
+        ElevatedWhy.RelayFoldersNotProtected, ElevatedWhy.RelayFilesNotOpened, ElevatedWhy.RelayNeedsWindowsRestart, ElevatedWhy.RelayFirewallManaged, ElevatedWhy.RelayFirewallBlocksAll,
+        ElevatedWhy.RelayFirewallRuleInTheWay, ElevatedWhy.RelayNoFiguresYet, ElevatedWhy.RelayNoBridgeLineYet, ElevatedWhy.RelayDownloadNotTaken,
     ];
 
-    /// <summary>The two of them that say what was refused without the word: Tor's own answer, and a port.</summary>
-    private static readonly ElevatedWhy[] ForARelayWithoutTheWord = [ElevatedWhy.RelaySettingsNotAccepted, ElevatedWhy.RelayPortTaken];
+    /// <summary>The five of them that say what was refused without the word: Tor's own answer, a port, two of the firewall's, and a download.</summary>
+    private static readonly ElevatedWhy[] ForARelayWithoutTheWord =
+        [ElevatedWhy.RelaySettingsNotAccepted, ElevatedWhy.RelayPortTaken, ElevatedWhy.RelayFirewallBlocksAll, ElevatedWhy.RelayFirewallRuleInTheWay, ElevatedWhy.RelayDownloadNotTaken];
 
     [Fact]
     public void NoSentenceUsesWordsABeginnerWouldNotKnowAndOnlyTheInstallAgainOnesSendThePersonToTheDownloadPage()
@@ -70,10 +72,12 @@ public sealed class ElevatedReasonsTests
         foreach (ElevatedWhy why in ElevatedReasons.All)
         {
             string sentence = ElevatedReasons.Say(why);
-            foreach (string word in new[] { "bridge", "sharing program", "reinstall", "the app " })
+            foreach (string word in new[] { "sharing program", "reinstall", "the app " })
             {
                 Assert.DoesNotContain(word, sentence, StringComparison.OrdinalIgnoreCase);
             }
+            // one refusal is about a bridge and nothing else: its line is what the person asked for, by the button's own words
+            Assert.Equal(why == ElevatedWhy.RelayNoBridgeLineYet, sentence.Contains("bridge", StringComparison.OrdinalIgnoreCase));
             // "relay" is only for the refusals of an app that looks after one, where it is the word its own window uses
             Assert.Equal(ForARelay.Except(ForARelayWithoutTheWord).Contains(why), sentence.Contains("relay", StringComparison.OrdinalIgnoreCase));
             // a sentence that sends the person to the download page is one the launcher gives that button with, and only those

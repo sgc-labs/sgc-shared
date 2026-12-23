@@ -98,7 +98,7 @@ public enum ElevatedWhy
     /// </summary>
     FirewallServiceStopped,
 
-    /// <summary>There is no Tor relay on this PC to change. New at the end, with the twelve after it: only an app that looks after a relay gives them.</summary>
+    /// <summary>There is no Tor relay on this PC to change. New at the end, with the nineteen after it: only an app that looks after a relay gives them.</summary>
     RelayNotFound,
 
     /// <summary>The Tor relay on this PC is not set up in a way the app knows, so it is not touched.</summary>
@@ -136,6 +136,27 @@ public enum ElevatedWhy
 
     /// <summary>A file or folder of the relay was held open by another program, or changed each time it was looked at.</summary>
     RelayFilesNotOpened,
+
+    /// <summary>The relay's folders were open to others until lately, so a program that has run since then may still be able to change what is in them.</summary>
+    RelayNeedsWindowsRestart,
+
+    /// <summary>An organisation's policy sets Windows Firewall, so a rule made here may do nothing.</summary>
+    RelayFirewallManaged,
+
+    /// <summary>Windows Firewall is set to block every connection in, whatever its rules allow. It gets the button that opens the firewall's page, where that is set.</summary>
+    RelayFirewallBlocksAll,
+
+    /// <summary>Another rule in Windows Firewall blocks what is to be let in, or has the name of one of the app's.</summary>
+    RelayFirewallRuleInTheWay,
+
+    /// <summary>Tor has not written its figures yet: it does so once it has run for a day.</summary>
+    RelayNoFiguresYet,
+
+    /// <summary>The relay's parts of its bridge line are not written yet: Tor and its transport write them when they start.</summary>
+    RelayNoBridgeLineYet,
+
+    /// <summary>The Tor that was downloaded is not whole, not signed by the Tor Project, or older than one this PC had.</summary>
+    RelayDownloadNotTaken,
 }
 
 /// <summary>
@@ -196,10 +217,10 @@ public static class ElevatedReasons
         // No button: a restart starts the service, and one that was disabled is for whoever looks after the PC
         (ElevatedWhy.FirewallServiceStopped, "firewall-service-stopped", "Windows Firewall is not running, so nothing was changed. Restart the PC, then try\u00A0again. If it happens again, ask whoever looks after this PC.",
             "Nothing was changed. Restart the PC, then try\u00A0again."),
-        // The thirteen for a Tor relay. "Restore folder protection" and "Start the relay" are the app's own buttons
+        // The twenty for a Tor relay. "Restore folder protection", "Start the relay", "Restart the relay" and "Switch the relay on" are the app's own buttons
         (ElevatedWhy.RelayNotFound, "relay-not-found", "No Tor relay was found on this PC, so nothing was changed.",
             "No Tor relay was found on this PC. Nothing was changed."),
-        // This one, relay-settings-not-read, relay-switched-off, relay-paused and relay-files-not-opened keep the reason on show; who to ask, or to wait, is behind Learn more
+        // This one, relay-settings-not-read, relay-paused, relay-files-not-opened, the three of the firewall, relay-no-figures-yet and relay-download-not-taken keep the reason on show; who to ask, or to wait, is behind Learn more
         (ElevatedWhy.RelayNotRecognised, "relay-not-recognised", "The Tor relay on this PC is set up in a way {app} does not recognise, so nothing was changed. Ask whoever set it up to check it.",
             "Nothing was changed. {app} did not recognise the relay on this PC."),
         (ElevatedWhy.RelayNotProtected, "relay-not-protected", "The relay's files can be changed without administrator approval, so nothing was changed. Press Restore folder protection, then try\u00A0again.",
@@ -210,8 +231,8 @@ public static class ElevatedReasons
             "Nothing was changed. Wait a minute, then try\u00A0again."),
         (ElevatedWhy.RelayNotRunning, "relay-not-running", "The relay is not running, so nothing was changed. Press Start the relay, then try\u00A0again.",
             "Nothing was changed. Press Start the relay, then try\u00A0again."),
-        (ElevatedWhy.RelaySwitchedOff, "relay-switched-off", "The relay is switched off in Windows, so nothing was changed. Ask whoever set it up to switch it on.",
-            "Nothing was changed. The relay is switched off in Windows."),
+        (ElevatedWhy.RelaySwitchedOff, "relay-switched-off", "The relay is switched off in Windows, so nothing was changed. Press Switch the relay on, then try\u00A0again.",
+            "Nothing was changed. Press Switch the relay on, then try\u00A0again."),
         (ElevatedWhy.RelayPaused, "relay-paused", "The relay is taking no connections. This can happen when it has used up its data limit. Nothing was changed. Try\u00A0again later.",
             "Nothing was changed. The relay is not taking connections now."),
         // These four have no next step of their own: the line is the whole sentence, so there is no Learn more
@@ -225,6 +246,20 @@ public static class ElevatedReasons
             "The relay's folders could not be protected. Nothing was changed."),
         (ElevatedWhy.RelayFilesNotOpened, "relay-files-not-opened", "Another program may be using the relay's files, so nothing was changed. Try\u00A0again later.",
             "Nothing was changed. The relay's files may be in use."),
+        (ElevatedWhy.RelayNeedsWindowsRestart, "relay-needs-windows-restart", "Windows has to restart before the relay can have this, so nothing was changed. Restart the PC, then try\u00A0again.",
+            "Nothing was changed. Restart the PC, then try\u00A0again."),
+        (ElevatedWhy.RelayFirewallManaged, "relay-firewall-managed", "Your organisation controls Windows Firewall on this PC, so nothing was changed. Ask whoever looks after this PC to let the relay through.",
+            "Nothing was changed. Your organisation controls Windows Firewall."),
+        (ElevatedWhy.RelayFirewallBlocksAll, "relay-firewall-blocks-all", "Windows Firewall blocks all incoming connections, so nothing was changed. Open firewall settings, turn that off, then try\u00A0again.",
+            "Nothing was changed. Windows Firewall blocks all incoming connections."),
+        (ElevatedWhy.RelayFirewallRuleInTheWay, "relay-firewall-rule-in-the-way", "Another rule in Windows Firewall is in the way, so nothing was changed. Ask whoever looks after this PC to check it.",
+            "Nothing was changed. Another Windows Firewall rule is in the way."),
+        (ElevatedWhy.RelayNoFiguresYet, "relay-no-figures-yet", "The relay has no figures yet, so nothing was changed. It has them once it has run for a day. Try\u00A0again later.",
+            "Nothing was changed. The relay has no figures yet."),
+        (ElevatedWhy.RelayNoBridgeLineYet, "relay-no-bridge-line-yet", "The relay has no bridge line yet, so nothing was changed. Press Restart the relay, then try\u00A0again.",
+            "Nothing was changed. Press Restart the relay, then try\u00A0again."),
+        (ElevatedWhy.RelayDownloadNotTaken, "relay-download-not-taken", "The new Tor could not be checked, so nothing was changed. Try\u00A0again later.",
+            "Nothing was changed. The new Tor could not be checked."),
     ];
 
     /// <summary>Every reason that has a sentence (all but <see cref="ElevatedWhy.None"/>).</summary>
@@ -239,10 +274,10 @@ public static class ElevatedReasons
     public static bool FixedByInstallingAgain(ElevatedWhy why) => why is ElevatedWhy.ProgramNotAsBuilt or ElevatedWhy.ListsMissing;
 
     /// <summary>
-    /// The refusal that turning Windows Firewall on fixes (<see cref="ElevatedWhy.FirewallNotRunning"/>). Its sentence names the "Open firewall settings" button,
-    /// which <see cref="ElevatedLauncher"/> always gives it (<see cref="ElevatedFix.FirewallSettings"/>).
+    /// The refusals the person can put right on Windows Firewall's own page: it is turned off (<see cref="ElevatedWhy.FirewallNotRunning"/>), or blocks every connection in
+    /// (<see cref="ElevatedWhy.RelayFirewallBlocksAll"/>). Their sentences name the "Open firewall settings" button, which <see cref="ElevatedLauncher"/> always gives them (<see cref="ElevatedFix.FirewallSettings"/>).
     /// </summary>
-    public static bool FixedByTurningOnFirewall(ElevatedWhy why) => why is ElevatedWhy.FirewallNotRunning;
+    public static bool FixedInFirewallSettings(ElevatedWhy why) => why is ElevatedWhy.FirewallNotRunning or ElevatedWhy.RelayFirewallBlocksAll;
 
     /// <summary>
     /// The refusals for Tor found on this PC that the person was not shown a warning about and did not say yes to: the old one, which does not say what was found (<see cref="ElevatedWhy.TorBridgeNotConfirmed"/>, from older helpers),
