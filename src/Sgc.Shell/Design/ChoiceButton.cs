@@ -43,7 +43,8 @@ public sealed class ChoiceButton : Button
     private readonly TextBlock _words = new() { TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
     private readonly ContextMenu _menu = new();
     private string _label = "";
-    private bool _byMouse;
+    private bool _byMouse, _closes;
+    private string? _whole;   // the words in the tooltip that the button gave itself
     private int? _closedBy;   // when the mouse button that closed the menu went down
 
     /// <summary>Makes the button, with no choices yet.</summary>
@@ -78,6 +79,12 @@ public sealed class ChoiceButton : Button
         _menu.AddHandler(Mouse.PreviewMouseDownOutsideCapturedElementEvent, new MouseButtonEventHandler((_, e) => _closedBy = e.Timestamp), handledEventsToo: true);
         _menu.PreviewKeyDown += (_, e) => e.Handled = InTheMenu(e.Key);
         ContextMenu = _menu;
+
+        _words.SizeChanged += (_, _) => ShowWholeWords();
+        ToolTipService.SetShowOnDisabled(this, true);   // the words can be cut then too
+#if NET
+        ToolTipService.SetShowsToolTipOnKeyboardFocus(this, true);   // .NET Framework 4.8 has no keyboard-focus tooltip (it came in 4.8.1)
+#endif
     }
 
     /// <summary>What the choice is about, as the words beside the button say it. A screen reader hears it before <see cref="Words"/>.</summary>
@@ -101,6 +108,7 @@ public sealed class ChoiceButton : Button
             if (value == _words.Text) { return; }
             _words.Text = value;
             Rename();
+            ShowWholeWords();
         }
     }
 
@@ -114,7 +122,7 @@ public sealed class ChoiceButton : Button
     protected override void OnClick()
     {
         base.OnClick();
-        Open(byKeyboard: !_byMouse);
+        OpenOrClose(byKeyboard: !_byMouse);
     }
 
     /// <inheritdoc />
@@ -126,13 +134,23 @@ public sealed class ChoiceButton : Button
     }
 
     /// <inheritdoc />
-    protected override void OnPreviewMouseLeftButtonDown(MouseButtonEventArgs e)
+    protected override void OnPreviewMouseDown(MouseButtonEventArgs e)
     {
         ArgumentNullException.ThrowIfNull(e);
         // An open menu closes when the mouse goes down outside it, and the same press then reaches what is under it: here it would open the menu again.
-        if (e.Timestamp == _closedBy) { e.Handled = true; }
+        _closes = e.Timestamp == _closedBy;
         _closedBy = null;
-        base.OnPreviewMouseLeftButtonDown(e);
+        if (_closes) { e.Handled = true; }
+        base.OnPreviewMouseDown(e);
+    }
+
+    /// <inheritdoc />
+    protected override void OnPreviewMouseUp(MouseButtonEventArgs e)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+        if (_closes && e.ChangedButton == MouseButton.Right) { e.Handled = true; }   // WPF opens a menu when the right button is let go, whatever became of the press
+        _closes = false;
+        base.OnPreviewMouseUp(e);
     }
 
     /// <inheritdoc />
@@ -161,7 +179,7 @@ public sealed class ChoiceButton : Button
     {
         ArgumentNullException.ThrowIfNull(e);
         e.Handled = true;
-        Open(byKeyboard: e.CursorLeft < 0);
+        OpenOrClose(byKeyboard: e.CursorLeft < 0);
     }
 
     /// <summary>A key that is held down presses again for each repeat, on the button and then on the menu's row: the menu would open, choose and open again by itself.</summary>
@@ -185,6 +203,12 @@ public sealed class ChoiceButton : Button
             case Key.End: return ((Row)_menu.Items[_menu.Items.Count - 1]!).Focus();
             default: return false;
         }
+    }
+
+    private void OpenOrClose(bool byKeyboard)
+    {
+        if (_menu.IsOpen) { _menu.IsOpen = false; }   // a menu that Windows did not give the mouse to does not close by a press outside it
+        else { Open(byKeyboard); }
     }
 
     private void Open(bool byKeyboard)
@@ -227,9 +251,35 @@ public sealed class ChoiceButton : Button
 
     private void Rename() => AutomationProperties.SetName(this, _label + ", " + _words.Text);
 
+    /// <summary>Whether the tooltip is the one the button gave itself, and not one the app has set since.</summary>
+    private bool OwnsToolTip => _whole is not null && ReferenceEquals(ToolTip, _whole);
+
+    /// <summary>While the words are cut with an ellipsis, they are whole in a tooltip. A tooltip that the app set itself is left alone, and so is a binding that has none to give yet.</summary>
+    private void ShowWholeWords()
+    {
+        bool own = OwnsToolTip;
+        if (_words.ActualWidth <= 0) { return; }   // not laid out yet: it is asked again then
+        if (!own && (ToolTip is not null || DependencyPropertyHelper.GetValueSource(this, ToolTipProperty).IsExpression)) { return; }
+        TextBlock whole = new()
+        {
+            Text = _words.Text,
+            FontFamily = _words.FontFamily,
+            FontSize = _words.FontSize,
+            FontStretch = _words.FontStretch,
+            FontStyle = _words.FontStyle,
+            FontWeight = _words.FontWeight,
+        };
+        whole.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        if (whole.DesiredSize.Width > _words.ActualWidth) { ToolTip = _whole = _words.Text; }
+        else if (own) { ClearValue(ToolTipProperty); }
+    }
+
     private sealed class Peer(ChoiceButton owner) : ButtonAutomationPeer(owner), IExpandCollapseProvider
     {
         protected override string GetClassNameCore() => nameof(ChoiceButton);
+
+        // WPF gives the tooltip as the help text: here that would be the name's own words a second time
+        protected override string GetHelpTextCore() => owner.OwnsToolTip ? AutomationProperties.GetHelpText(owner) : base.GetHelpTextCore();
 
         public override object? GetPattern(PatternInterface patternInterface) => patternInterface == PatternInterface.ExpandCollapse ? this : base.GetPattern(patternInterface);
 
@@ -250,12 +300,15 @@ public sealed class ChoiceButton : Button
 
     private sealed class Row : MenuItem
     {
+        private readonly Choice _choice;
+
         public Row(Choice choice)
         {
+            _choice = choice;
             Header = choice.Words.Replace("_", "__");   // one underscore would mark an access key
             AutomationProperties.SetName(this, choice.Words);
             SetResourceReference(StyleProperty, "Brand.Style.MenuItem");
-            if (choice.Chosen is { } chosen) { (IsCheckable, IsChecked) = (true, chosen); }
+            IsChecked = choice.Chosen == true;   // and never IsCheckable: WPF would switch the tick at the press, before the choice is made, and two rows could have one
         }
 
         protected override AutomationPeer OnCreateAutomationPeer() => new RowPeer(this);
@@ -271,9 +324,14 @@ public sealed class ChoiceButton : Button
             base.OnKeyDown(e);
         }
 
-        /// <summary>WPF's own switches the tick and nothing more when a screen reader presses a row that can have one: here that is choosing it.</summary>
+        /// <summary>A row of a choice has a tick, on or off, and pressing it is choosing it. WPF's own peer knows ticks only on rows that switch, and takes an underscore out of the name.</summary>
         private sealed class RowPeer(Row owner) : MenuItemAutomationPeer(owner), IToggleProvider
         {
+            protected override string GetNameCore() => owner._choice.Words;
+
+            public override object? GetPattern(PatternInterface patternInterface) =>
+                patternInterface == PatternInterface.Toggle && owner._choice.Chosen is not null ? this : base.GetPattern(patternInterface);
+
             ToggleState IToggleProvider.ToggleState => owner.IsChecked ? ToggleState.On : ToggleState.Off;
 
             void IToggleProvider.Toggle()
