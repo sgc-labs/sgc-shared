@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 SGC Labs contributors
+using System.IO;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -190,4 +191,212 @@ public sealed partial class WindowSnapWindowTests
 
         static void Settled(Window window) => window.Dispatcher.Invoke(() => { }, DispatcherPriority.ContextIdle);
     });
+
+    /// <summary>The usable area of the main screen while a taskbar hides at one of its edges: two pixels less there.</summary>
+    private static PixelRect LessAt(int edge, PixelRect area) => new(
+        area.Left + (edge == 0 ? HiddenTaskbar.Room : 0), area.Top + (edge == 1 ? HiddenTaskbar.Room : 0), area.Right - (edge == 2 ? HiddenTaskbar.Room : 0), area.Bottom - (edge == 3 ? HiddenTaskbar.Room : 0));
+
+    /// <summary>The usable area of the main screen, whatever this PC's own taskbar does.</summary>
+    private static PixelRect WithNothingHidden()
+    {
+        HiddenTaskbar.HidesAt = _ => false;
+        try { return Placement.UsableAreaOf(new PixelRect(0, 0, 100, 100))!.Value; }
+        finally { HiddenTaskbar.HidesAt = null; }
+    }
+
+    /// <summary>Does something at each edge a taskbar can hide at (left, top, right, bottom), with the area that is then left.</summary>
+    private static void WhereATaskbarHides(Action<int, PixelRect> test)
+    {
+        PixelRect all = WithNothingHidden();
+        try
+        {
+            for (int edge = 0; edge < 4; edge++)
+            {
+                int hides = edge;
+                HiddenTaskbar.HidesAt = asked => asked == hides;
+                test(edge, LessAt(edge, all));
+            }
+        }
+        finally { HiddenTaskbar.HidesAt = null; }
+    }
+
+    /// <summary>A window kept in front that covers the edge a taskbar hides at would keep it from coming out.</summary>
+    [HiddenDesktopFact]
+    public void SentToACornerItLeavesTwoPixelsWhereATaskbarHides() => Sta.Run(() =>
+    {
+        using Desk desk = new(realScreen: true);
+        Window window = desk.Open(300, 200, 425, 300);
+        WhereATaskbarHides((_, area) =>
+        {
+            foreach (ScreenSpot spot in FourCorners)
+            {
+                WindowCorner.Send(window, spot);
+                AssertIn(spot, area, window);
+                PutFrame(window, 300, 200);
+                WindowCorner.SendOnMainScreen(window, spot, 0);
+                AssertIn(spot, area, window);
+            }
+        });
+    });
+
+    [HiddenDesktopFact]
+    public void PulledBackInsideItLeavesTwoPixelsWhereATaskbarHides() => Sta.Run(() =>
+    {
+        using Desk desk = new(realScreen: true);
+        Window window = desk.Open(300, 200, 425, 300);
+        WhereATaskbarHides((_, area) =>
+        {
+            foreach (ScreenSpot spot in FourCorners)
+            {
+                PixelRect now = Frame(window);
+                bool left = spot is ScreenSpot.TopLeft or ScreenSpot.BottomLeft, top = spot is ScreenSpot.TopLeft or ScreenSpot.TopRight;
+                PutFrame(window, left ? area.Left - 40 : area.Right - (now.Right - now.Left) + 40, top ? area.Top - 40 : area.Bottom - (now.Bottom - now.Top) + 40);
+                WindowCorner.KeepInside(window);
+                AssertIn(spot, area, window);
+            }
+        });
+    });
+
+    [HiddenDesktopFact]
+    public void DroppedNearAnEdgeItLeavesTwoPixelsWhereATaskbarHides() => Sta.Run(() =>
+    {
+        using Desk desk = new(realScreen: true);
+        Window window = desk.Open(300, 200, 425, 300);
+        WhereATaskbarHides((_, area) =>
+        {
+            foreach (ScreenSpot spot in FourCorners)
+            {
+                PixelRect now = Frame(window);
+                bool left = spot is ScreenSpot.TopLeft or ScreenSpot.BottomLeft, top = spot is ScreenSpot.TopLeft or ScreenSpot.TopRight;
+                Drag(window, left ? area.Left + 5 : area.Right - (now.Right - now.Left) - 5, top ? area.Top + 5 : area.Bottom - (now.Bottom - now.Top) - 5);
+                window.Dispatcher.Invoke(() => { }, DispatcherPriority.ContextIdle);
+                AssertIn(spot, area, window);
+            }
+        });
+    });
+
+    /// <summary>One kept in front that grows past the edge is moved back to before it; its largest size stays the whole usable area, which a maximised window needs. It is only ever moved up or left.</summary>
+    [HiddenDesktopFact(RealScreen = true)]
+    public void KeptInFrontAndGrownPastTheRightOrTheBottomItLeavesTwoPixelsWhereATaskbarHides() => Sta.Run(() => GrowsInFront(byItsOwner: false));
+
+    /// <summary>Windows keeps a window in front when it keeps the owner there (Microsoft Learn, SetWindowPos), and WPF's Topmost of it says nothing of that.</summary>
+    [HiddenDesktopFact(RealScreen = true)]
+    public void OwnedByOneKeptInFrontAndGrownItLeavesTwoPixelsWhereATaskbarHides() => Sta.Run(() => GrowsInFront(byItsOwner: true));
+
+    private static void GrowsInFront(bool byItsOwner)
+    {
+        using Desk desk = new(realScreen: true);
+        Window front = desk.Open(300, 200, 425, 300);
+        Window window = byItsOwner ? desk.Open(320, 220, 425, 300, window: new Window { Owner = front }) : front;
+        front.Topmost = true;
+        Size most = new(window.MaxWidth, window.MaxHeight);
+        WhereATaskbarHides((edge, area) =>
+        {
+            if (edge < 2) { return; }
+            Grow(window, area);
+            PixelRect now = Frame(window);
+            Assert.True(Math.Abs(area.Right - now.Right) <= 1 && Math.Abs(area.Bottom - now.Bottom) <= 1, $"edge {edge}: {now} in {area}");
+            Assert.True(now.Right <= area.Right && now.Bottom <= area.Bottom, $"edge {edge}: {now} in {area}");
+            Assert.Equal(most, new Size(window.MaxWidth, window.MaxHeight));
+        });
+    }
+
+    /// <summary>The area asked about is what comes back, two pixels less where a taskbar hides, and never stretched to the screen the window is mostly on: one that grew across the edge must still come back.</summary>
+    [TwoScreensFact(RealScreen = true)]
+    public void KeptInFrontOnAnotherScreenItIsHeldToTheAreaAskedAbout() => Sta.RunOnNewThread(() =>
+    {
+        TwoScreensFactAttribute.ScaleAsTheAppsDo();
+        using Desk desk = new(realScreen: true);
+        Window window = desk.Open(300, 200, 425, 300);
+        window.Topmost = true;
+        PixelRect main = WithNothingHidden();
+        Rect second = TwoScreensFactAttribute.Second().Work;
+        PixelRect other = new((int)second.Left, (int)second.Top, (int)second.Right, (int)second.Bottom);
+        try
+        {
+            foreach ((PixelRect on, PixelRect asked) in new[] { (other, main), (main, other), (main, main) })
+            {
+                PutFrame(window, on.Left + 200, on.Top + 200);
+                Looks.Settle(window);
+                Matrix units = PresentationSource.FromVisual(window)!.CompositionTarget!.TransformFromDevice;
+                Rect area = ScrollAccess.WorkInUnits(asked.Left, asked.Top, asked.Right, asked.Bottom, units);
+                HiddenTaskbar.HidesAt = _ => false;
+                Assert.Equal(area, ScrollAccess.RoomIn(window, area));
+                HiddenTaskbar.HidesAt = edge => edge == 3;
+                Rect less = ScrollAccess.RoomIn(window, area);
+                Assert.Equal((area.Left, area.Top, area.Right), (less.Left, less.Top, less.Right));
+                Assert.Equal(HiddenTaskbar.Room * units.M22, area.Bottom - less.Bottom, 0.001);
+            }
+        }
+        finally { HiddenTaskbar.HidesAt = null; }
+    });
+
+    /// <summary>Windows Snap and FancyZones put windows flush with the edge: an ordinary one there does not keep the taskbar in, and is not moved off its place when it is let go of.</summary>
+    [HiddenDesktopFact]
+    public void AnOrdinaryWindowThatWindowsSnapPutFlushWithTheEdgeATaskbarHidesAtStaysThere() => Sta.Run(() =>
+    {
+        using Desk desk = new(realScreen: true);
+        using IDisposable placed = WindowSnap.UseScreen(_ => null, () => false, () => true);
+        Window window = desk.Open(300, 200, 425, 300);
+        PixelRect all = WithNothingHidden();
+        WhereATaskbarHides((_, _) =>
+        {
+            foreach (ScreenSpot spot in FourCorners)
+            {
+                PixelRect now = Frame(window);
+                int left = spot is ScreenSpot.TopLeft or ScreenSpot.BottomLeft ? all.Left : all.Right - (now.Right - now.Left);
+                int top = spot is ScreenSpot.TopLeft or ScreenSpot.TopRight ? all.Top : all.Bottom - (now.Bottom - now.Top);
+                Drag(window, left, top);
+                window.Dispatcher.Invoke(() => { }, DispatcherPriority.ContextIdle);
+                AssertAt(left, top, window);
+            }
+        });
+    });
+
+    [HiddenDesktopFact]
+    public void ReopenedWhereItWasLeftFlushItLeavesTwoPixelsWhereATaskbarHides() => Sta.Run(() =>
+    {
+        using Desk desk = new(realScreen: true);
+        DirectoryInfo folder = Directory.CreateTempSubdirectory("sgc-places-");
+        try
+        {
+            using IDisposable places = Placement.UseFile(Path.Combine(folder.FullName, "windows.json"));
+            PixelRect all = WithNothingHidden();
+            WhereATaskbarHides((_, area) =>
+            {
+                foreach (ScreenSpot spot in FourCorners)
+                {
+                    Window left = Remembered(), again;
+                    PixelRect now = Frame(left);
+                    PutFrame(left, spot is ScreenSpot.TopLeft or ScreenSpot.BottomLeft ? all.Left : all.Right - (now.Right - now.Left), spot is ScreenSpot.TopLeft or ScreenSpot.TopRight ? all.Top : all.Bottom - (now.Bottom - now.Top));
+                    left.Close();
+                    again = Remembered();
+                    AssertIn(spot, area, again);
+                    again.Close();
+                }
+            });
+        }
+        finally { folder.Delete(recursive: true); }
+
+        static Window Remembered()
+        {
+            Window window = new() { Width = 425, Height = 300, ResizeMode = ResizeMode.CanResize, WindowStartupLocation = WindowStartupLocation.Manual, Left = 300, Top = 200, ShowActivated = false, ShowInTaskbar = false };
+            Placement.SetRemembers(window, "corner");
+            ScrollAccess.FitToScreen(window);
+            window.Show();
+            Looks.Settle(window);
+            return window;
+        }
+    });
+
+    /// <summary>Puts a window near the bottom right of an area and makes it too large to stay there.</summary>
+    private static void Grow(Window window, PixelRect area)
+    {
+        (window.Width, window.Height) = (425, 300);
+        Looks.Settle(window);
+        PixelRect now = Frame(window);
+        PutFrame(window, area.Right - (now.Right - now.Left) - 10, area.Bottom - (now.Bottom - now.Top) - 10);
+        (window.Width, window.Height) = (525, 400);
+        Looks.Settle(window);
+    }
 }

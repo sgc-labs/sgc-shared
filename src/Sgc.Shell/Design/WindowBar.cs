@@ -173,44 +173,26 @@ public sealed class WindowBar : Grid
         Thickness frame = full ? FrameBeyond() : default;
         (int left, int right) = _window.FlowDirection == FlowDirection.RightToLeft ? (2, 0) : (0, 2);   // a margin is mirrored there, the screen is not
         _window.SetValue(BeyondProperty, full ? new Thickness(_hides[left] ? 0 : frame.Left, _hides[1] ? 0 : frame.Top, _hides[right] ? 0 : frame.Right, _hides[3] ? 0 : frame.Bottom) : frame);
-        double above = frame.Top + (full && _hides[1] ? HiddenTaskbar / VisualTreeHelper.GetDpi(_window).DpiScaleY : 0);
+        double above = frame.Top + (full && _hides[1] ? HiddenTaskbar.Room / VisualTreeHelper.GetDpi(_window).DpiScaleY : 0);
         _chrome.CaptionHeight = Math.Max(0, Tall + _window.BorderThickness.Top + above - _chrome.ResizeBorderThickness.Top);
     }
 
     /// <summary>
-    /// Leaves two pixels free at an edge where a taskbar hides itself. Windows takes a window whose inside covers the whole screen for a full screen one, and the taskbar would not come back
-    /// for the pointer. Chromium and Windows Terminal, which draw their own title bars too, leave the same two.
+    /// Leaves the room a taskbar needs at an edge where it hides itself (<see cref="HiddenTaskbar"/>). Windows takes a window whose inside covers the whole screen for a full screen one, and the
+    /// taskbar would not come back for the pointer.
     /// </summary>
     private bool LeaveRoom(IntPtr place)
     {
-        NativeMethods.Box inside = Marshal.PtrToStructure<NativeMethods.Box>(place);
+        HiddenTaskbar.Box inside = Marshal.PtrToStructure<HiddenTaskbar.Box>(place);
         NativeMethods.Screen screen = new() { Size = Marshal.SizeOf<NativeMethods.Screen>() };
         if (!NativeMethods.GetMonitorInfo(NativeMethods.MonitorFromRect(ref inside, 2), ref screen)) { return false; }   // 2: the nearest screen
-        NativeMethods.Box whole = HidesAt is null ? screen.Whole : screen.Usable;
-        _hides = [.. Enumerable.Range(0, 4).Select(edge => HidesAt?.Invoke(edge) ?? TaskbarHidesAt(edge, whole))];
+        HiddenTaskbar.Box whole = HiddenTaskbar.HidesAt is null ? screen.Whole : screen.Usable;
+        _hides = HiddenTaskbar.Edges(whole, inside);
         if (!Array.Exists(_hides, static hides => hides)) { return false; }
-        if (_hides[0]) { inside.Left = Math.Max(inside.Left, whole.Left + HiddenTaskbar); }
-        if (_hides[1]) { inside.Top = Math.Max(inside.Top, whole.Top + HiddenTaskbar); }
-        if (_hides[2]) { inside.Right = Math.Min(inside.Right, whole.Right - HiddenTaskbar); }
-        if (_hides[3]) { inside.Bottom = Math.Min(inside.Bottom, whole.Bottom - HiddenTaskbar); }
+        inside = HiddenTaskbar.Clear(whole, inside, _hides);
         Marshal.StructureToPtr(inside, place, false);
         return true;
     }
-
-    private static bool TaskbarHidesAt(int edge, NativeMethods.Box screen)
-    {
-        NativeMethods.AppBar asked = new() { Size = Marshal.SizeOf<NativeMethods.AppBar>(), Edge = edge, Place = screen };
-        return NativeMethods.SHAppBarMessage(0xB, ref asked) != IntPtr.Zero;   // ABM_GETAUTOHIDEBAREX
-    }
-
-    /// <summary>
-    /// For a test: whether a taskbar hides at an edge (left, top, right, bottom), in place of what Windows says. The usable part of the screen then stands for all of it: where a taskbar
-    /// does not hide, Windows makes no maximised window larger.
-    /// </summary>
-    [ThreadStatic]
-    internal static Func<int, bool>? HidesAt;
-
-    private const int HiddenTaskbar = 2;   // pixels
 
     /// <summary>
     /// Windows 11 shows its window layouts over a Maximise button only when the window says that the pointer is on one (Microsoft Learn, "Support snap layouts for desktop apps"). Windows then keeps
@@ -268,7 +250,7 @@ public sealed class WindowBar : Grid
     /// </summary>
     private int EdgeAt(IntPtr window, IntPtr place)
     {
-        if (NativeMethods.IsZoomed(window) || !NativeMethods.GetWindowRect(window, out NativeMethods.Box box)) { return 0; }
+        if (NativeMethods.IsZoomed(window) || !NativeMethods.GetWindowRect(window, out HiddenTaskbar.Box box)) { return 0; }
         DpiScale dpi = VisualTreeHelper.GetDpi(_window);
         Thickness edge = _chrome.ResizeBorderThickness;
         (int x, int y) = PlaceOf(place);
@@ -328,43 +310,23 @@ public sealed class WindowBar : Grid
         [DllImport("user32.dll", ExactSpelling = true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static extern bool GetWindowRect(IntPtr window, out Box place);
+        internal static extern bool GetWindowRect(IntPtr window, out HiddenTaskbar.Box place);
 
         [DllImport("user32.dll", ExactSpelling = true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-        internal static extern IntPtr MonitorFromRect(ref Box place, int flags);
+        internal static extern IntPtr MonitorFromRect(ref HiddenTaskbar.Box place, int flags);
 
         [DllImport("user32.dll", EntryPoint = "GetMonitorInfoW", ExactSpelling = true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [return: MarshalAs(UnmanagedType.Bool)]
         internal static extern bool GetMonitorInfo(IntPtr monitor, ref Screen info);
 
-        [DllImport("shell32.dll", ExactSpelling = true)]
-        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-        internal static extern IntPtr SHAppBarMessage(int message, ref AppBar about);
-
-        [StructLayout(LayoutKind.Sequential)]
-        internal struct Box
-        {
-            internal int Left, Top, Right, Bottom;
-        }
-
         [StructLayout(LayoutKind.Sequential)]
         internal struct Screen
         {
             internal int Size;
-            internal Box Whole, Usable;
+            internal HiddenTaskbar.Box Whole, Usable;
             internal int Flags;
-        }
-
-        [StructLayout(LayoutKind.Sequential)]
-        internal struct AppBar
-        {
-            internal int Size;
-            internal IntPtr Window;
-            internal int Message, Edge;
-            internal Box Place;
-            internal IntPtr More;
         }
 
         [StructLayout(LayoutKind.Sequential)]

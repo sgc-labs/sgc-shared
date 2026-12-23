@@ -17,6 +17,17 @@ internal sealed class TwoScreensFactAttribute : FactAttribute
         if (NativeMethods.GetSystemMetrics(MonitorCount) < 2) { Skip = "needs a second screen, and this PC has one"; }
     }
 
+    /// <summary>The test also needs Windows' real screens, as <see cref="RealScreenFactAttribute"/> does: with the small one emulated a window is on a made-up screen, which has no taskbar.</summary>
+    public bool RealScreen
+    {
+        get;
+        init
+        {
+            field = value;
+            if (value) { Skip ??= new RealScreenFactAttribute().Skip; }
+        }
+    }
+
     private const int MonitorCount = 80;   // SM_CMONITORS
 
     /// <summary>A screen: its usable area in device pixels.</summary>

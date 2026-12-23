@@ -346,7 +346,7 @@ public sealed class WindowBarTests(Xunit.Abstractions.ITestOutputHelper output)
         }
     });
 
-    [HiddenDesktopFact]
+    [HiddenDesktopFact(RealScreen = true)]
     public void ItsContentFillsTheWindowAndMaximisedTheWholeUsableScreen() => Sta.Run(() =>
     {
         foreach (ResizeMode sizes in (ResizeMode[])[ResizeMode.CanMinimize, ResizeMode.CanResize])
@@ -378,14 +378,14 @@ public sealed class WindowBarTests(Xunit.Abstractions.ITestOutputHelper output)
     });
 
     /// <summary>A window whose inside covers the whole screen counts as a full screen one, and a taskbar that hides itself would not come back.</summary>
-    [HiddenDesktopFact]
+    [HiddenDesktopFact(RealScreen = true)]
     public void MaximisedItLeavesTwoPixelsWhereATaskbarHides() => Sta.Run(() =>
     {
         try
         {
             foreach ((int edge, FlowDirection reads) in new[] { (0, FlowDirection.LeftToRight), (1, FlowDirection.LeftToRight), (2, FlowDirection.LeftToRight), (3, FlowDirection.LeftToRight), (0, FlowDirection.RightToLeft), (2, FlowDirection.RightToLeft) })
             {
-                WindowBar.HidesAt = asked => asked == edge;
+                HiddenTaskbar.HidesAt = asked => asked == edge;
                 Window window = Open(ResizeMode.CanResize, at: new Point(200, 100));
                 window.FlowDirection = reads;
                 try
@@ -393,7 +393,7 @@ public sealed class WindowBarTests(Xunit.Abstractions.ITestOutputHelper output)
                     IntPtr handle = Handle(window);
                     window.WindowState = WindowState.Maximized;
                     Looks.Settle(window);
-                    // the usable part of the screen stands for all of it (WindowBar.HidesAt)
+                    // the usable part of the screen stands for all of it (HiddenTaskbar.HidesAt)
                     double dpi = VisualTreeHelper.GetDpi(window).DpiScaleX;
                     int across = (int)Math.Round(SystemParameters.WorkArea.Width * dpi), down = (int)Math.Round(SystemParameters.WorkArea.Height * dpi);
                     _ = Native.GetWindowRect(handle, out Box outer);
@@ -412,7 +412,7 @@ public sealed class WindowBarTests(Xunit.Abstractions.ITestOutputHelper output)
                     Assert.Equal(Caption, Native.SendMessage(handle, 0x84, IntPtr.Zero, At(bar, 100, bar.ActualHeight - 2)));
                     Assert.Equal(Client, Native.SendMessage(handle, 0x84, IntPtr.Zero, At(bar, 100, bar.ActualHeight + 4)));
 
-                    WindowBar.HidesAt = static _ => false;   // the taskbar stops hiding while the window stays maximised
+                    HiddenTaskbar.HidesAt = static _ => false;   // the taskbar stops hiding while the window stays maximised
                     Assert.True(Native.SetWindowPos(handle, IntPtr.Zero, 0, 0, 0, 0, 0x37));   // SWP_FRAMECHANGED, and no move, size, order or activation
                     Looks.Settle(window);
                     filled = new(whole.PointToScreen(default), whole.PointToScreen(new Point(whole.ActualWidth, whole.ActualHeight)));
@@ -423,7 +423,7 @@ public sealed class WindowBarTests(Xunit.Abstractions.ITestOutputHelper output)
                 finally { window.Close(); }
             }
         }
-        finally { WindowBar.HidesAt = null; }
+        finally { HiddenTaskbar.HidesAt = null; }
     });
 
     [HiddenDesktopFact]

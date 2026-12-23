@@ -86,6 +86,28 @@ public static class ScrollAccess
     }
 
     /// <summary>
+    /// Where a window may be moved to in the usable area <paramref name="area"/>: one kept in front ends before a taskbar that hides at the right or the bottom (<see cref="HiddenTaskbar"/>). Any other
+    /// may stay flush: it does not keep the taskbar in, and Windows Snap or FancyZones may have put it there. The left and the top stay, as a window is only ever moved towards them. This is for a
+    /// place, never for a largest size: with a largest size below the usable area, Windows maximises a window short of the screen's edges (seen in WindowBarTests). So a window that is itself as
+    /// large as the usable area still covers that edge.
+    /// </summary>
+    /// <param name="window">The window.</param>
+    /// <param name="area">The usable area in the window's units. Its screen is the one that counts: a window that has just grown may be mostly on the next one.</param>
+    internal static Rect RoomIn(Window window, Rect area)
+    {
+        const int ExtendedStyle = -20, Topmost = 0x8;   // GWL_EXSTYLE, WS_EX_TOPMOST: Windows gives it to the windows that one kept in front owns too
+        if (s_workAreaOf is not null || TestScreenOf?.Invoke(window) is not null) { return area; }   // a made-up screen has no taskbar
+        if (PresentationSource.FromVisual(window)?.CompositionTarget is not { } target) { return area; }
+        if ((NativeMethods.GetWindowLong(new WindowInteropHelper(window).Handle, ExtendedStyle) & Topmost) == 0) { return area; }
+        Point start = target.TransformToDevice.Transform(area.TopLeft), end = target.TransformToDevice.Transform(area.BottomRight);
+        HiddenTaskbar.Box usable = new((int)Math.Round(start.X), (int)Math.Round(start.Y), (int)Math.Round(end.X), (int)Math.Round(end.Y));
+        MonitorInfo info = new() { Size = Marshal.SizeOf<MonitorInfo>() };
+        if (!NativeMethods.GetMonitorInfo(NativeMethods.MonitorFromRect(ref usable, 2), ref info)) { return area; }   // 2: the nearest screen
+        HiddenTaskbar.Box free = HiddenTaskbar.Clear(info.Monitor, info.Work);
+        return new Rect(area.TopLeft, area.BottomRight - target.TransformFromDevice.Transform(new Vector(info.Work.Right - free.Right, info.Work.Bottom - free.Bottom)));
+    }
+
+    /// <summary>
     /// Converts a screen's usable area from device pixels to the window's units (DIPs at its current DPI): at 125%, 1366 by 728 becomes 1093 by 582.
     /// The position is scaled too, so a screen to the right starts where the window's Left says it does.
     /// </summary>
@@ -159,20 +181,11 @@ public static class ScrollAccess
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct PixelRect
-    {
-        public int Left;
-        public int Top;
-        public int Right;
-        public int Bottom;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
     private struct MonitorInfo
     {
         public int Size;
-        public PixelRect Monitor;
-        public PixelRect Work;
+        public HiddenTaskbar.Box Monitor;
+        public HiddenTaskbar.Box Work;
         public int Flags;
     }
 
@@ -181,6 +194,14 @@ public static class ScrollAccess
         [DllImport("user32.dll", ExactSpelling = true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         internal static extern IntPtr MonitorFromWindow(IntPtr window, int flags);
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        internal static extern IntPtr MonitorFromRect(ref HiddenTaskbar.Box place, int flags);
+
+        [DllImport("user32.dll", EntryPoint = "GetWindowLongW", ExactSpelling = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        internal static extern int GetWindowLong(IntPtr window, int index);
 
         [DllImport("user32.dll", EntryPoint = "GetMonitorInfoW", ExactSpelling = true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]

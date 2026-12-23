@@ -34,7 +34,7 @@ namespace Sgc.Shell;
 /// never above a maximum the window was designed with. The window is never taller or wider than the screen it is on, whatever size was asked for. A maximised window has only the maximum it was designed with: Windows fits it to
 /// the screen itself, with its frame beyond the edges.</description></item>
 /// <item><description><b>Place.</b> A window that is visible and partly outside the area is moved up or left, just far enough that all a person sees of it is in: its invisible borders
-/// (<see cref="HiddenBorder"/>) may reach past the edge, so a window flush against it stays there. One that is not on the area at
+/// (<see cref="HiddenBorder"/>) may reach past the edge, so a window flush against it stays there, except that one kept in front ends before a taskbar that hides at the right or the bottom (<see cref="HiddenTaskbar"/>). One that is not on the area at
 /// its top left (deliberately out of sight) is left alone, and so is a maximised one: the place it goes back to is the person's, and it is held to the screen when it does.</description></item>
 /// </list>
 /// <para>
@@ -277,7 +277,7 @@ internal sealed class ScreenFollower
     {
         if (!_window.IsVisible) { return; }
         bool there = _put == (_window.Left, _window.Top);
-        ScrollAccess.KeepInView(_window, area);
+        ScrollAccess.KeepInView(_window, _window.WindowState == WindowState.Normal ? ScrollAccess.RoomIn(_window, area) : area);
         if (there) { _put = (_window.Left, _window.Top); }
     }
 

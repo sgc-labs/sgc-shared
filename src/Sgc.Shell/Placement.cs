@@ -175,14 +175,21 @@ public static class Placement
         if (monitor == IntPtr.Zero || !NativeMethods.GetMonitorInfo(monitor, ref info)) { return null; }
         int across = Math.Min(place.Right, info.Monitor.Right) - Math.Max(place.Left, info.Monitor.Left);
         int down = Math.Min(place.Bottom, info.Monitor.Bottom) - Math.Max(place.Top, info.Monitor.Top);
-        return across >= Seen && down >= Seen ? info.Work : null;
+        return across >= Seen && down >= Seen ? Free(info) : null;
     }
 
     /// <summary>The usable area of the screen nearest to a rectangle, however little of it is on one.</summary>
     internal static PixelRect? NearestArea(PixelRect place)
     {
         MonitorInfo info = new() { Size = Marshal.SizeOf<MonitorInfo>() };
-        return NativeMethods.GetMonitorInfo(NativeMethods.MonitorFromRect(ref place, 2), ref info) ? info.Work : null;   // 2: MONITOR_DEFAULTTONEAREST
+        return NativeMethods.GetMonitorInfo(NativeMethods.MonitorFromRect(ref place, 2), ref info) ? Free(info) : null;   // 2: MONITOR_DEFAULTTONEAREST
+    }
+
+    /// <summary>A screen's usable area without the room a hidden taskbar needs (<see cref="HiddenTaskbar"/>): a window put flush with an edge must not keep it from coming out.</summary>
+    private static PixelRect Free(MonitorInfo info)
+    {
+        HiddenTaskbar.Box free = HiddenTaskbar.Clear(info.Monitor, info.Work);
+        return new(free.Left, free.Top, free.Right, free.Bottom);
     }
 
     private sealed class Undo(Action undo) : IDisposable
@@ -385,8 +392,8 @@ public static class Placement
     private struct MonitorInfo
     {
         public int Size;
-        public PixelRect Monitor;
-        public PixelRect Work;
+        public HiddenTaskbar.Box Monitor;
+        public HiddenTaskbar.Box Work;
         public uint Flags;
     }
 
