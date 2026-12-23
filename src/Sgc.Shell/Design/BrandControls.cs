@@ -629,7 +629,7 @@ public sealed class DisclosureHeader : ToggleButton
             // Handled in the tunnelling half: the window's default button is offered the key in the bubbling half, and not if it was handled.
             // A held key toggles once.
             e.Handled = true;
-            if (!e.IsRepeat) { IsChecked = IsChecked != true; }
+            if (!BrandParts.StillHeld(e)) { IsChecked = IsChecked != true; }
             return;
         }
         base.OnPreviewKeyDown(e);

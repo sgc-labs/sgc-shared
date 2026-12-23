@@ -125,7 +125,7 @@ public sealed class MoveWindowButton : Button
     {
         ArgumentNullException.ThrowIfNull(e);
         // The key that chose a row, still held down, comes here once the menu is closed: it would open it again, and choose again.
-        if (e.IsRepeat && e.Key is Key.Enter or Key.Space or Key.Down)
+        if (e.Key is Key.Enter or Key.Space or Key.Down && BrandParts.StillHeld(e))
         {
             e.Handled = true;
             return;
@@ -166,7 +166,7 @@ public sealed class MoveWindowButton : Button
         {
             // A menu row of WPF's answers to Enter only. And the key that opened the menu, still held down, chooses nothing.
             if (e.Key is not (Key.Enter or Key.Space)) { return; }
-            if (e.IsRepeat) { e.Handled = true; }
+            if (BrandParts.StillHeld(e)) { e.Handled = true; }
             else if (e.Key == Key.Space)
             {
                 e.Handled = true;

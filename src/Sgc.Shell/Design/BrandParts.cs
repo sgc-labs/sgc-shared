@@ -12,6 +12,7 @@
 // as well as that of the covered work.
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Interop;
 
 namespace Sgc.Shell.Design;
 
@@ -89,7 +90,18 @@ internal static class BrandParts
     }
 
     /// <summary>A key held down presses once: the button it pressed may go, and the one that has the keyboard next must not be pressed by it too.</summary>
-    internal static void PressOnce(UIElement part) => part.PreviewKeyDown += (_, e) => e.Handled |= e.IsRepeat && e.Key is Key.Enter or Key.Space;
+    internal static void PressOnce(UIElement part) => part.PreviewKeyDown += (_, e) => e.Handled |= e.Key is Key.Enter or Key.Space && StillHeld(e);
+
+    /// <summary>
+    /// Whether a key was down already. WPF's <see cref="KeyEventArgs.IsRepeat"/> says so whenever it saw no release, also when the key was let go in another program's window (one that
+    /// the key opened), and the next press would be lost. Windows knows: it is bit 30 of the message (WM_KEYDOWN, WM_SYSKEYDOWN). A key with no message of its own has WPF's word only.
+    /// </summary>
+    internal static bool StillHeld(KeyEventArgs e)
+    {
+        MSG message = ComponentDispatcher.CurrentKeyboardMessage;
+        bool itsOwn = message.message is 0x0100 or 0x0104 && message.wParam.ToInt64() == KeyInterop.VirtualKeyFromKey(e.Key == Key.System ? e.SystemKey : e.Key);
+        return itsOwn ? (message.lParam.ToInt64() & (1L << 30)) != 0 : e.IsRepeat;
+    }
 
     /// <summary>
     /// Takes the keyboard off something about to go: on to what comes next, or, in a window behind another or with nothing else to stop at, to the window itself, so

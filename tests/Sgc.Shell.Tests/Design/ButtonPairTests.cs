@@ -128,6 +128,39 @@ public class ButtonPairTests
         Assert.Same(right, Keyboard.FocusedElement);   // nothing is gone by then
     });
 
+    [Fact]
+    public void WhileAnotherWindowOfTheProgramIsUsedItKeepsTheKeyboard() => Sta.Run(() =>
+    {
+        Button left = Labelled("Save a log file", "Secondary"), right = Labelled("Report a problem", "Secondary"), used = Labelled("Close", "Secondary");
+        using PartSheet sheet = Sheet(BrandMode.Light, false, left, right);
+        Assert.True(left.Focus());
+        using PartSheet other = Sheet(BrandMode.Light, false, used);
+        Assert.True(used.Focus());
+        left.Visibility = Visibility.Collapsed;
+        Looks.Settle(sheet.Window);
+        Assert.Same(used, Keyboard.FocusedElement);
+        Assert.Same(right, FocusManager.GetFocusedElement(sheet.Window));
+    });
+
+    /// <summary>The key that opens another program's window is let go there: WPF never hears of it.</summary>
+    [Fact]
+    public void AKeyLetGoInAnotherWindowPressesAgainNextTime() => Sta.Run(() =>
+    {
+        int presses = 0;
+        Button left = Labelled("Save a log file", "Secondary"), right = Labelled("Report a problem", "Secondary");
+        using PartSheet sheet = Sheet(BrandMode.Light, false, left, right);
+        right.Click += (_, _) => presses++;
+        Assert.True(right.Focus());
+        KeyMessages.Down(sheet.Window, Key.Enter, held: true);    // it closed the window that was there before
+        Assert.Equal(0, presses);
+        KeyMessages.Down(sheet.Window, Key.Enter, held: false);
+        Assert.Equal(1, presses);
+        KeyMessages.Down(sheet.Window, Key.Enter, held: true);
+        Assert.Equal(1, presses);
+        KeyMessages.Down(sheet.Window, Key.Enter, held: false);
+        Assert.Equal(2, presses);
+    });
+
     [Theory]
     [InlineData(Key.Enter)]
     [InlineData(Key.Space)]
