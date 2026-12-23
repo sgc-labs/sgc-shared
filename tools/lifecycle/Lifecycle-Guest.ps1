@@ -451,23 +451,27 @@ function Invoke-Window([string]$Exe, [string]$Arguments, [string[]]$RuleList, [i
                 # A rule that starts with 'working:' waits for the job to be running: the setup window's progress bar (ABar) on show,
                 # so a Cancel lands in the middle of the job, not on the page before it, which has a Cancel too.
                 # Ids joined by '|' are alternatives: the first button among them whose words match is pressed.
+                # A rule that starts with 'on:' turns a switch on. One that is on already is left, so the rule never counts as done.
                 if ($next -lt $RuleList.Count) {
                     $r = $RuleList[$next]
                     $working = $r.StartsWith('working:')
                     if ($working) { $r = $r.Substring(8) }
+                    $switch = $r.StartsWith('on:')
+                    if ($switch) { $r = $r.Substring(3) }
                     $idList, $re = $r -split '=', 2
-                    $b = $btns | Where-Object { ($idList -split '\|') -contains $_.Current.AutomationId -and $_.Current.IsEnabled -and $_.Current.Name -match $re } | Select-Object -First 1
+                    $from = if ($switch) { @($all | Where-Object { $_.Current.ControlType.ProgrammaticName -eq 'ControlType.CheckBox' -and -not $_.Current.IsOffscreen -and [string]$_.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -eq 'Off' }) } else { $btns }
+                    $b = $from | Where-Object { ($idList -split '\|') -contains $_.Current.AutomationId -and $_.Current.IsEnabled -and $_.Current.Name -match $re } | Select-Object -First 1
                     $ready = -not $working -or @($all | Where-Object { $_.Current.AutomationId -eq 'ABar' -and -not $_.Current.IsOffscreen }).Count
                     if ($b -and $ready) {
                         $id = [string]$b.Current.AutomationId
                         $next++; $pressed.Add("$id '$($b.Current.Name)'"); Start-Sleep -Milliseconds 500
-                        $ip = $b.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern)
+                        $ip = if ($switch) { $b.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern) } else { $b.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern) }
                         if ($StatusId -and $next -eq 1) {
                             # read again right before the first press: the picture above takes a while, and both may have changed since
                             $before = if ($s) { [string]$s.Current.Name } else { '' }
                             $servicesBefore = @(& $serviceStates)
                         }
-                        $ps = [PowerShell]::Create(); [void]$ps.AddScript({ param($i) $i.Invoke() }).AddArgument($ip); [void]$ps.BeginInvoke()
+                        $ps = [PowerShell]::Create(); [void]$ps.AddScript({ param($i, $toggle) if ($toggle) { $i.Toggle() } else { $i.Invoke() } }).AddArgument($ip).AddArgument($switch); [void]$ps.BeginInvoke()
                         & $say "pressed $id '$($b.Current.Name)'"
                     }
                 }
