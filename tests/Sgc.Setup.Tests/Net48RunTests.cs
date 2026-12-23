@@ -344,6 +344,7 @@ public sealed class Net48RunTests
     [InlineData("Install Full older --by-app --program-there --restart", "quit 3010 plan Install apply handle notices 0 last Done Close \"Restart this PC to finish the update\"")]
     [InlineData("Install Full older --by-app --program-there --job-ends failed --closes", "quit 1603 plan Install apply handle notices 0 opened C:\\Program Files\\{0} last Failed Open \"Sample App was not updated\" closes 1")]
     [InlineData("Install Full older --by-app --program-there --job-ends cancelled", "quit 1602 plan Install apply handle notices 0 opened C:\\Program Files\\{0} last Cancelled Open \"The update was stopped\"")]
+    [InlineData("Install Full older --by-app --program-there --package-works closing --open started", "quit 0 plan Install apply handle notices 0 opened C:\\Program Files\\{0} last Done Open \"Sample App is updated\" cancelled-at none button on off stayed none")]
     [InlineData("Install Full older --by-app --program-there --job-ends failed --open refused", "quit 1603 plan Install apply handle notices 0 opened C:\\Program Files\\{0} last Failed Open \"Sample App was not updated\" stayed none")]
     [InlineData("Install Full older --by-app --job-ends failed", "quit 1603 plan Install apply handle notices 0 last Failed TryAgain \"Sample App was not updated\"")]
     [InlineData("Install Full older --by-app --program-there --refuse-elevation", "quit 1602 plan Install apply handle notices 0 page last Cancelled TryAgain \"Nothing was changed\"")]
