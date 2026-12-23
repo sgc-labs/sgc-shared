@@ -222,20 +222,24 @@ public sealed class WalkFromTheDriveTests
     }
 
     [Fact]
-    public async Task ARenameOverAHeldFileMovesNothing()
+    public async Task ARenameThroughItsHandleOverAHeldFileMovesNothing()
     {
         using TestFolder folder = new();
         string held = folder.MakeFile("held", "old");
-        _ = folder.MakeFile("new", "new");
         using SafeNode parent = SafeFs.OpenRoot(folder.Path, directory: true);
+        using SafeNode made = SafeFs.CreateChild(parent, "new", directory: false, securityDescriptor: null, toRename: true);
+        SafeFs.ReplaceAll(made, "new"u8);
+        void Rename() => SafeFs.RenameChild(parent, made, "new", "held", replace: true);
         using (Host.HoldOplock(held, readHandle: true))
         {
-            AssertStillHeld(await Assert.ThrowsAnyAsync<IOException>(() => Task.Run(() => SafeFs.RenameChild(parent, "new", "held", replace: true)).WaitAsync(TimeSpan.FromSeconds(15))));
-            Assert.Equal("new", File.ReadAllText(folder.Combine("new")));
+            AssertStillHeld(await Assert.ThrowsAnyAsync<IOException>(() => Task.Run(Rename).WaitAsync(TimeSpan.FromSeconds(15))));
+            Assert.True(File.Exists(folder.Combine("new")));
             Assert.Equal("old", File.ReadAllText(held));
         }
-        SafeFs.RenameChild(parent, "new", "held", replace: true);
+        Rename();
+        made.Dispose();
         Assert.Equal("new", File.ReadAllText(held));
+        Assert.False(File.Exists(folder.Combine("new")));
     }
 
     [Theory]

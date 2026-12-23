@@ -54,7 +54,7 @@ public static partial class SafeFs
     }
 
     /// <summary>
-    /// For tests only: on the thread that makes one, and until it is disposed, one Windows call fails with a chosen error, and each handle opened is kept so that
+    /// For tests only: on the thread that makes one, and until it is disposed, one Windows call fails with a chosen error or something happens just before a call, and each handle opened is kept so that
     /// a test can see it closed. Nothing in src makes one (a test holds it to that); without one every method here does nothing.
     /// </summary>
     internal sealed class Faults : IDisposable
@@ -75,6 +75,9 @@ public static partial class SafeFs
             _here = this;
         }
 
+        /// <summary>Run just before each call, as somebody else who is quick enough would.</summary>
+        public Action<NativeCall>? Before { get; init; }
+
         /// <summary>Every call so far, the one that failed too.</summary>
         public IReadOnlyList<NativeCall> Calls => _calls;
 
@@ -85,6 +88,7 @@ public static partial class SafeFs
         public static bool Fails(NativeCall call)
         {
             if (_here is not { } here) { return false; }
+            here.Before?.Invoke(call);
             here._calls.Add(call);
             if (here._calls.Count - 1 != here._at) { return false; }
             Marshal.SetLastPInvokeError(here._error);

@@ -312,8 +312,9 @@ public static partial class SafeFs
     /// </summary>
     /// <param name="securityDescriptor">The permissions (from <see cref="FromSddl"/>), or null to inherit them.</param>
     /// <param name="exclusive">True to share it with no one while it is open.</param>
-    public static SafeNode CreateChild(SafeNode parent, string name, bool directory, byte[]? securityDescriptor, bool exclusive = false) =>
-        Child(parent, name, directory, Meta | (directory ? ListDirectory : (WriteData | ReadData)), FileCreate, securityDescriptor, exclusive ? 0u : ShareAll);
+    /// <param name="toRename">True for a file that <see cref="RenameChild(SafeNode, SafeNode, string, string, bool)"/> is to put in place through this handle.</param>
+    public static SafeNode CreateChild(SafeNode parent, string name, bool directory, byte[]? securityDescriptor, bool exclusive = false, bool toRename = false) =>
+        Child(parent, name, directory, Meta | (directory ? ListDirectory : (WriteData | ReadData)) | (toRename ? DeleteAccess : 0u), FileCreate, securityDescriptor, exclusive ? 0u : ShareAll);
 
     /// <summary>The names in a folder, each with its folder and link flags. Nothing is followed.</summary>
     public static IReadOnlyList<SafeEntry> ListChildren(SafeNode directory)
@@ -428,14 +429,54 @@ public static partial class SafeFs
     /// <summary>
     /// Renames a file to another name in the same folder in one step on disk, both names relative to the folder's handle.
     /// The file must not be a link or have other names. A file at the new name is replaced only with
-    /// <paramref name="replace"/>, and is never followed if it is a link.
+    /// <paramref name="replace"/>, and is never followed if it is a link. The file is the one at that name now: for one just written, use the other
+    /// <see cref="RenameChild(SafeNode, SafeNode, string, string, bool)"/>.
     /// </summary>
-    /// <exception cref="IOException">The file is missing, in use (a running program cannot be renamed), or the new name is taken and <paramref name="replace"/> is false.</exception>
+    /// <exception cref="IOException">Nothing was renamed: the file is missing, in use (a running program cannot be renamed), or the new name is taken and <paramref name="replace"/> is false.</exception>
+    /// <exception cref="RenameNotConfirmedException">It was renamed, but what is at the new name could not be confirmed.</exception>
     public static void RenameChild(SafeNode parent, string from, string to, bool replace)
     {
         RequirePlainName(to);
-        SafeFileHandle folder = Live(parent);
         using SafeNode file = Child(parent, from, false, DeleteAccess | Meta, FileOpen, null);
+        Rename(parent, file, from, to, replace);
+    }
+
+    /// <summary>
+    /// Renames a file that is held open, through its own handle, so what gets the new name is the file that was written and read back through that handle and never
+    /// another one put at its name since. Otherwise as the other <see cref="RenameChild(SafeNode, string, string, bool)"/>.
+    /// </summary>
+    /// <param name="parent">The folder.</param>
+    /// <param name="file">The file, made with <c>toRename</c> (<see cref="CreateChild"/>). It stays open, and until the caller closes it a program that opens
+    /// it at its new name to read, change or start it is refused, unless it shares it for reading, writing and deleting (with <c>exclusive</c>, even then): close it
+    /// before anything is told to read or start it.
+    /// Made with <c>exclusive</c>, nobody can have written its content meanwhile; what else an account may do to it is up to its permissions.</param>
+    /// <param name="from">Its name in the folder.</param>
+    /// <param name="to">Its new name there.</param>
+    /// <param name="replace">Whether a file at the new name is replaced.</param>
+    /// <exception cref="UnsafePathException">What is at <paramref name="from"/> is not this file. Nothing was renamed.</exception>
+    /// <exception cref="IOException">Nothing was renamed: the new name is taken, in use (32, or <see cref="StillHeld"/> after about a second), or a folder or a read-only
+    /// file (5, as for one in use that may be closed soon); or the file was not made for this (5).</exception>
+    /// <exception cref="RenameNotConfirmedException">It was renamed, but what is at the new name could not be confirmed.</exception>
+    public static void RenameChild(SafeNode parent, SafeNode file, string from, string to, bool replace)
+    {
+        RequirePlainName(to);
+        _ = LiveFile(file);
+        try
+        {
+            // Opened as whatever it is: a link or a folder is then refused as one.
+            using SafeNode there = Accept(NtOpenRelative(parent, from, Meta, FileOpen, OptionReparsePoint | OptionBackupIntent | OptionSynchronous, null, "open"), from, false);
+            if (there.FileId != file.FileId) { throw new UnsafePathException($"{from} is not the file that was written; refused."); }
+        }
+        catch (IOException e) when (IsNotThere(e))
+        {
+            throw new UnsafePathException($"{from} is no longer there; refused.", e);
+        }
+        Rename(parent, file, from, to, replace);
+    }
+
+    private static void Rename(SafeNode parent, SafeNode file, string from, string to, bool replace)
+    {
+        SafeFileHandle folder = Live(parent);
         // The new name is relative to the folder's handle (RootDirectory), so no path is looked up again:
         // a folder swapped for a link, or renamed, after opening changes nothing.
         // A file or link already at that name is replaced as it is, never followed.
@@ -456,8 +497,16 @@ public static partial class SafeFs
             if (added) { folder.DangerousRelease(); }
         }
         // What is at the new name now is the file that was moved, not something else a path could have led to.
-        using SafeNode moved = OpenChild(parent, to, directory: false);
-        if (moved.FileId != file.FileId) { throw new UnsafePathException($"{to} is not where {from} was moved to; refused."); }
+        try
+        {
+            using SafeNode moved = OpenChild(parent, to, directory: false);
+            if (moved.FileId == file.FileId) { return; }
+        }
+        catch (IOException e)
+        {
+            throw new RenameNotConfirmedException($"{from} was renamed to {to}, but that could not be confirmed: {e.Message}", e);
+        }
+        throw new RenameNotConfirmedException($"{from} was renamed to {to}, but another file is there now.");
     }
 
     /// <summary>What Windows is given for a rename: the declared structure, as this process lays it out, and the name written over its last field. The size is the one Windows asks for

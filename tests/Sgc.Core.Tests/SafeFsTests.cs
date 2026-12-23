@@ -387,6 +387,69 @@ public sealed class SafeFsTests
         Assert.True(Directory.Exists(target));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AHeldFileIsPutInPlaceThroughItsOwnHandle(bool exclusive)
+    {
+        using TestFolder folder = new();
+        folder.MakeFile("name", "old");
+        using SafeNode parent = SafeFs.OpenRoot(folder.Path, directory: true);
+        using (SafeNode file = SafeFs.CreateChild(parent, "name.new", directory: false, securityDescriptor: null, exclusive, toRename: true))
+        {
+            SafeFs.ReplaceAll(file, "written"u8);
+            Assert.Throws<IOException>(() => SafeFs.RenameChild(parent, file, "name.new", "name", replace: false));
+            Assert.Equal("old", File.ReadAllText(folder.Combine("name")));
+            Assert.Throws<ArgumentException>(() => SafeFs.RenameChild(parent, file, "name.new", @"sub\name", replace: true));
+            SafeFs.RenameChild(parent, file, "name.new", "name", replace: true);
+            Assert.Equal("written"u8.ToArray(), SafeFs.ReadAll(file, 100));
+        }
+        Assert.Equal("written", File.ReadAllText(folder.Combine("name")));
+        Assert.False(File.Exists(folder.Combine("name.new")));
+    }
+
+    /// <summary>Between the write and the rename: another file at the name, nothing there, a link, a folder, or a second name for the same file.</summary>
+    [Theory]
+    [InlineData("another")]
+    [InlineData("nothing")]
+    [InlineData("link")]
+    [InlineData("folder")]
+    [InlineData("second name")]
+    public void AFileThatIsNoLongerTheOneAtItsNameIsNotPutInPlace(string now)
+    {
+        using TestFolder folder = new();
+        folder.MakeFile("name", "old");
+        string beside = folder.Combine("name.new");
+        using SafeNode parent = SafeFs.OpenRoot(folder.Path, directory: true);
+        using (SafeNode file = SafeFs.CreateChild(parent, "name.new", directory: false, securityDescriptor: null, toRename: true))
+        {
+            SafeFs.ReplaceAll(file, "written"u8);
+            if (now == "second name") { Host.MakeHardLink(folder.Combine("other"), beside); }
+            else { File.Move(beside, folder.Combine("aside")); }
+            if (now == "another") { File.WriteAllText(beside, "swapped"); }
+            if (now == "folder") { _ = folder.MakeDirectory("name.new"); }
+            if (now == "link") { Host.MakeJunction(beside, folder.MakeDirectory("target")); }
+            UnsafePathException e = Assert.Throws<UnsafePathException>(() => SafeFs.RenameChild(parent, file, "name.new", "name", replace: true));
+            Assert.False(SafeFs.IsNotThere(e));   // a caller that takes "not there" for "it has been moved" is not misled
+        }
+        Assert.Equal("old", File.ReadAllText(folder.Combine("name")));
+        if (now == "another") { Assert.Equal("swapped", File.ReadAllText(beside)); }
+    }
+
+    [Fact]
+    public void AFileNotOpenedToBeRenamedOrAFolderIsNotPutInPlace()
+    {
+        using TestFolder folder = new();
+        using SafeNode parent = SafeFs.OpenRoot(folder.Path, directory: true);
+        using (SafeNode file = SafeFs.CreateChild(parent, "name.new", directory: false, securityDescriptor: null))
+        {
+            Assert.Throws<IOException>(() => SafeFs.RenameChild(parent, file, "name.new", "name", replace: true));
+        }
+        Assert.True(File.Exists(folder.Combine("name.new")));
+        using SafeNode directory = SafeFs.CreateChild(parent, "folder", directory: true, securityDescriptor: null, toRename: true);
+        Assert.Throws<ArgumentException>(() => SafeFs.RenameChild(parent, directory, "folder", "name", replace: true));
+    }
+
     [Fact]
     public void RenamingAHardLinkedFileIsRefusedAndNothingMoves()
     {

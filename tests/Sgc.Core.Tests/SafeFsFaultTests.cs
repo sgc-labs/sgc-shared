@@ -44,7 +44,12 @@ public sealed class SafeFsFaultTests
                 IOException e = Assert.ThrowsAny<IOException>(() => run()?.Dispose());
                 Assert.Equal(i + 1, faults.Calls.Count);   // nothing goes on after it
                 Assert.All(faults.Handles, h => Assert.True(h.IsClosed, $"a handle is open after call {i}, {calls[i]}"));
-                if (calls[i] == NativeCall.ReadPath) { Assert.Contains("somewhere else", Assert.IsType<UnsafePathException>(e).Message, StringComparison.Ordinal); }
+                if (Array.IndexOf(calls, NativeCall.Rename) is >= 0 and int rename && i > rename)
+                {
+                    Exception? look = Assert.IsType<RenameNotConfirmedException>(e).InnerException;   // renamed, and says so
+                    Assert.Equal(DeviceError, Assert.IsType<Win32Exception>(look?.InnerException).NativeErrorCode);
+                }
+                else if (calls[i] == NativeCall.ReadPath) { Assert.Contains("somewhere else", Assert.IsType<UnsafePathException>(e).Message, StringComparison.Ordinal); }
                 else { Assert.Equal(DeviceError, Assert.IsType<Win32Exception>(Assert.IsType<IOException>(e).InnerException).NativeErrorCode); }
                 Assert.False(IsNotThere(e));
             }
@@ -163,6 +168,92 @@ public sealed class SafeFsFaultTests
         using SafeNode node = OpenRoot(path, directory, SafeAccess.SetSecurity);
         byte[] was = GetSecurity(node);
         FailsAtEachCall([NativeCall.OpenThread, NativeCall.SetSecurity], () => { SetSecurity(node, was); return null; }, after: _ => Assert.Equal(was, GetSecurity(node)));
+    }
+
+    [Fact]
+    public void ARenameOfAFileThatIsHeld()
+    {
+        using TestFolder folder = new();
+        string from = folder.Combine("from"), to = folder.Combine("to");
+        using SafeNode parent = OpenRoot(folder.Path, directory: true);
+        NativeCall[] calls = [.. Name, NativeCall.OpenThread, NativeCall.Rename, .. Name];
+        SafeNode? file = null;
+        try
+        {
+            FailsAtEachCall(calls, () => { RenameChild(parent, file!, "from", "to", replace: true); return null; },
+                before: () =>
+                {
+                    file?.Dispose();
+                    File.Delete(from);
+                    File.WriteAllText(to, "old");
+                    file = CreateChild(parent, "from", directory: false, securityDescriptor: null, toRename: true);
+                    ReplaceAll(file, "new"u8);
+                },
+                after: at =>
+                {
+                    Assert.Equal("new"u8.ToArray(), ReadAll(file!, 10));   // the caller's handle stays the caller's
+                    file!.Dispose();
+                    bool moved = at > Array.IndexOf(calls, NativeCall.Rename);
+                    Assert.Equal(!moved, File.Exists(from));
+                    Assert.Equal(moved ? "new" : "old", File.ReadAllText(to));
+                });
+        }
+        finally
+        {
+            file?.Dispose();
+        }
+    }
+
+    // The look at the name and the rename are two calls. Who swaps the file between them gains nothing: the handle names the file, and the folder's handle the folder.
+    [Fact]
+    public void AFileSwappedInAfterTheLookIsNotTheOnePutInPlace()
+    {
+        using TestFolder folder = new();
+        _ = folder.MakeDirectory("elsewhere");
+        using SafeNode parent = OpenRoot(folder.Path, directory: true);
+        using SafeNode file = CreateChild(parent, "from", directory: false, securityDescriptor: null, toRename: true);
+        ReplaceAll(file, "written"u8);
+        using (Faults swap = new()
+        {
+            Before = call =>
+            {
+                if (call != NativeCall.Rename) { return; }
+                File.Move(folder.Combine("from"), folder.Combine("elsewhere", "aside"));
+                _ = folder.MakeFile("from", "somebody else's");
+            },
+        })
+        {
+            RenameChild(parent, file, "from", "to", replace: true);
+        }
+        file.Dispose();
+        Assert.Equal("written", File.ReadAllText(folder.Combine("to")));
+        Assert.Equal("somebody else's", File.ReadAllText(folder.Combine("from")));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(folder.Combine("elsewhere")));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AFileSwappedInAfterTheRenameIsNotTakenForTheOnePutInPlace(bool another)
+    {
+        using TestFolder folder = new();
+        using SafeNode parent = OpenRoot(folder.Path, directory: true);
+        using SafeNode file = CreateChild(parent, "from", directory: false, securityDescriptor: null, toRename: true);
+        bool renamed = false;
+        using Faults swap = new()
+        {
+            Before = call =>
+            {
+                if (renamed && call == NativeCall.OpenName)
+                {
+                    File.Move(folder.Combine("to"), folder.Combine("aside"));
+                    if (another) { _ = folder.MakeFile("to", "somebody else's"); }
+                }
+                renamed = call == NativeCall.Rename;
+            },
+        };
+        IOException e = Assert.Throws<RenameNotConfirmedException>(() => RenameChild(parent, file, "from", "to", replace: true));
+        Assert.False(IsNotThere(e));
     }
 
     /// <summary>The checks give a reason instead, and never the answer "only administrators can change this".</summary>
