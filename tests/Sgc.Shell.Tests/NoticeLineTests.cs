@@ -239,6 +239,22 @@ public sealed class NoticeLineTests
     });
 
     [Fact]
+    public void AWindowThatGivesTheKeyboardElsewhereAsItIsUsedAgainKeepsItThere() => Sta.Run(() =>
+    {
+        using Shown shown = new();
+        shown.Notice.Say(new("Something.", Go, Leave));
+        Assert.True(shown.Line.First.Focus());
+        shown.Window.Activated += (_, _) => shown.Footer.Focus();   // before the line hears of it
+        using PlainWindow other = new();
+        other.Use();
+        shown.Notice.Say(new("Doing it.", null, Leave));   // the line waits to move the keyboard
+        PlainWindow.Use(new WindowInteropHelper(shown.Window).Handle);
+        Assert.True(shown.Window.IsActive);
+        Assert.Same(shown.Footer, Keyboard.FocusedElement);
+        Assert.Equal(0, shown.Left);
+    });
+
+    [Fact]
     public void AScreenReaderHearsNewsOnce() => Sta.Run(() =>
     {
         using Shown shown = new();
