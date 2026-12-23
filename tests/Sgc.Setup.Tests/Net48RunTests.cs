@@ -226,6 +226,7 @@ public sealed class Net48RunTests
     [Theory]
     [InlineData("Repair Full installed --press --job-ends cancelled --program-there", "quit 1602 plan Repair apply handle notices 0 last Cancelled Open \"The repair was stopped\"")]
     [InlineData("Repair Full installed --press --job-ends failed --program-there", "quit 1603 plan Repair apply handle notices 0 last Failed Open \"Sample App was not repaired\"")]
+    [InlineData("Repair Full installed --press --job-ends failed --cancel-before-rollback --program-there", "quit 1603 plan Repair apply handle notices 0 last Failed Open \"Sample App was not repaired\" rollback-cancel False")]
     [InlineData("Repair Full installed --press --job-ends cancelled", "quit 1602 plan Repair apply handle notices 0 last Cancelled TryAgain \"The repair was stopped\"")]
     [InlineData("Repair Full installed --press --refuse-elevation --program-there", "quit 1602 plan Repair apply handle notices 0 page last Cancelled TryAgain \"Nothing was changed\"")]
     [InlineData("Install Full new --press --job-ends cancelled --program-there", "quit 1602 plan Install apply handle notices 0 last Cancelled TryAgain \"Nothing was changed\"")]
@@ -245,6 +246,33 @@ public sealed class Net48RunTests
     [InlineData("Uninstall Full installed --detect-fails", "quit -2147467259 plan none apply none notices 0 last Failed Close \"Sample App was not removed\"")]
     [InlineData("Repair Full installed --detect-fails", "quit -2147467259 plan none apply none notices 0 last Failed TryAgain \"Sample App was not repaired\"")]
     public async Task AnUpdateOrRepairStoppedOnceWindowsBeganChangingThePcOffersToOpenTheApp(string how, string burnSaw)
+    {
+        (int code, string output, string errors) = await Run(TimeSpan.FromMinutes(2), ["--setup", .. how.Split(' ')]);
+        Assert.True(code == 0, $"the setup did not quit ({code}): {output}{errors}");
+        Assert.Equal(burnSaw, output.Trim());
+    }
+
+    /// <summary>
+    /// A Cancel while the package works stops it, also after Try again. One not picked up before the package's closing step begins, or pressed after that, comes too late: the
+    /// job ends as done, with the app installed, and the button is off. Passed on then, Burn would uninstall what it had just installed, and an update has already taken the
+    /// earlier release off.
+    /// </summary>
+    [Theory]
+    [InlineData("Install Full older --press --package-works never", "quit 0 plan Install apply handle notices 0 last Done Open \"Sample App is updated\" cancelled-at none button on off")]
+    [InlineData("Install Full older --press --package-works committed", "quit 0 plan Install apply handle notices 0 last Done Open \"Sample App is updated\" cancelled-at none button on off")]
+    [InlineData("Install Full new --press --package-works committed", "quit 0 plan Install apply handle notices 0 last Done Open \"Sample App is installed\" cancelled-at none button on off")]
+    [InlineData("Repair Full installed --press --package-works committed", "quit 0 plan Repair apply handle notices 0 last Done Open \"Sample App is repaired\" cancelled-at none button on off")]
+    [InlineData("Uninstall Full installed --press --package-works committed", "quit 0 plan Uninstall apply handle notices 0 last Done Close \"Sample App is removed\" cancelled-at none button on off")]
+    [InlineData("Install Full older --press --package-works closing", "quit 0 plan Install apply handle notices 0 last Done Open \"Sample App is updated\" cancelled-at none button on off")]
+    [InlineData("Install Full older --press --package-works done", "quit 0 plan Install apply handle notices 0 last Done Open \"Sample App is updated\" cancelled-at none button on off")]
+    [InlineData("Install Full older --press --package-works unsaid", "quit 0 plan Install apply handle notices 0 last Done Open \"Sample App is updated\" cancelled-at none button on on")]
+    [InlineData("Install Full new --press --package-works done", "quit 0 plan Install apply handle notices 0 last Done Open \"Sample App is installed\" cancelled-at none button on off")]
+    [InlineData("Repair Full installed --press --package-works done", "quit 0 plan Repair apply handle notices 0 last Done Open \"Sample App is repaired\" cancelled-at none button on off")]
+    [InlineData("Uninstall Full installed --press --package-works done", "quit 0 plan Uninstall apply handle notices 0 last Done Close \"Sample App is removed\" cancelled-at none button on off")]
+    [InlineData("Install Full older --press --package-works working", "quit 1602 plan Install apply handle notices 0 last Cancelled TryAgain \"The update was stopped\" cancelled-at package-works button on none")]
+    [InlineData("Install Full older --press --package-works working --try-again", "quit 1602 plan Install apply handle notices 0 last Cancelled TryAgain \"The update was stopped\" cancelled-at package-works button on none first Cancelled TryAgain Close")]
+    [InlineData("Install Full older --press --package-works working --try-again --then-fails", "quit 1603 plan Install apply handle notices 0 last Failed TryAgain \"Sample App was not updated\" cancelled-at package-works button on none first Cancelled TryAgain Close")]
+    public async Task ACancelOnceThePackageClosesUndoesNothing(string how, string burnSaw)
     {
         (int code, string output, string errors) = await Run(TimeSpan.FromMinutes(2), ["--setup", .. how.Split(' ')]);
         Assert.True(code == 0, $"the setup did not quit ({code}): {output}{errors}");

@@ -216,6 +216,17 @@ public sealed partial class SetupWindow : Window
         if (!waiting && IsLoaded) { _ = APrimary.Focus(); }
     }
 
+    /// <summary>
+    /// Turns Cancel off while the job runs on: it can no longer be stopped, only finished. The keyboard, if it was on Cancel, goes to the statement. The next screen
+    /// has its buttons on again (<see cref="Waiting"/>).
+    /// </summary>
+    public void TooLateToCancel()
+    {
+        if (_screen?.Step != SetupStep.Working) { return; }
+        if (ASecondary.IsKeyboardFocused) { _ = AHero.Focus(); }
+        ASecondary.IsEnabled = false;
+    }
+
     /// <summary>Moves the progress bar.</summary>
     /// <param name="percent">0 to 100.</param>
     public void Progress(int percent) => ABar.Value = Math.Clamp(percent, 0, 100);

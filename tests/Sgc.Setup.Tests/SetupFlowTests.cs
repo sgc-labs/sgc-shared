@@ -142,13 +142,26 @@ public sealed class SetupFlowTests
     [Fact]
     public void ARunCountsAsCancelledWhenCancelWasPressedOrWindowsSaysItWas()
     {
-        Assert.True(SetupFlow.WasCancelled(unchecked((int)0x80004004), cancelPressed: true));   // E_ABORT after the Cancel button
-        Assert.True(SetupFlow.WasCancelled(unchecked((int)0x80070642), cancelPressed: false));
-        Assert.True(SetupFlow.WasCancelled(SetupFlow.CancelledStatus, cancelPressed: false));   // the status of a run cancelled before it applied
+        Assert.True(SetupFlow.WasCancelled(unchecked((int)0x80004004), cancelPassedOn: true));   // E_ABORT after the Cancel button
+        Assert.True(SetupFlow.WasCancelled(unchecked((int)0x80070642), cancelPassedOn: false));
+        Assert.True(SetupFlow.WasCancelled(SetupFlow.CancelledStatus, cancelPassedOn: false));   // the status of a run cancelled before it applied
         Assert.Equal(SetupFlow.Cancelled, SetupFlow.ExitCodeFor(SetupFlow.CancelledStatus, false));
-        Assert.True(SetupFlow.WasCancelled(unchecked((int)0x800704C7), cancelPressed: false));
-        Assert.False(SetupFlow.WasCancelled(unchecked((int)0x80070643), cancelPressed: false));
-        Assert.False(SetupFlow.WasCancelled(0, cancelPressed: true));   // it finished before the press took
+        Assert.True(SetupFlow.WasCancelled(unchecked((int)0x800704C7), cancelPassedOn: false));
+        Assert.False(SetupFlow.WasCancelled(unchecked((int)0x80070643), cancelPassedOn: false));
+        Assert.False(SetupFlow.WasCancelled(0, cancelPassedOn: true));   // it finished before the press took
+    }
+
+    /// <summary>A Cancel stops the job until its package has begun, then only the running package itself, and never once that package closes: Burn would uninstall what was just installed.</summary>
+    [Theory]
+    [InlineData(false, false, false, true)]   // before the package begins
+    [InlineData(true, false, true, true)]     // the package's own progress while it runs
+    [InlineData(true, false, false, false)]   // Burn's report after the package's work, before it is told the package ended
+    [InlineData(true, true, false, false)]    // after it, or as the earlier setup's entry is taken off
+    [InlineData(true, true, true, false)]     // the package's own progress once it closes, or that entry's
+    public void ACancelIsNeverPassedOnOnceThePackageHasDoneItsWork(bool began, bool tooLate, bool askedByPackage, bool passedOn)
+    {
+        Assert.Equal(passedOn, SetupFlow.CancelsNow(cancelPressed: true, began, tooLate, askedByPackage));
+        Assert.False(SetupFlow.CancelsNow(cancelPressed: false, began, tooLate, askedByPackage));
     }
 
     /// <summary>
@@ -225,8 +238,8 @@ public sealed class SetupFlowTests
     [InlineData(FilesInUseType.Netfx)]   // no package of the family sends it
     public void FilesInUseAreAnsweredGoOnOrCancelAfterCancel(FilesInUseType source)
     {
-        Assert.Equal(Result.Ignore, SetupFlow.FilesInUseAnswer(source, cancelPressed: false));
-        Assert.Equal(Result.Cancel, SetupFlow.FilesInUseAnswer(source, cancelPressed: true));
+        Assert.Equal(Result.Ignore, SetupFlow.FilesInUseAnswer(source, cancels: false));
+        Assert.Equal(Result.Cancel, SetupFlow.FilesInUseAnswer(source, cancels: true));
         Assert.Equal(5, (int)Result.Ignore);   // IDIGNORE, as Burn hands it to Windows Installer
         Assert.Equal(2, (int)Result.Cancel);   // IDCANCEL
     }
@@ -241,7 +254,7 @@ public sealed class SetupFlowTests
     [InlineData(SetupJob.Remove)]
     public void GoingOnPastRestartManagersMessageAndThenNeedingARestartEndsWith3010AndSaysSo(SetupJob job)
     {
-        Assert.Equal(Result.Ignore, SetupFlow.FilesInUseAnswer(FilesInUseType.MsiRm, cancelPressed: false));
+        Assert.Equal(Result.Ignore, SetupFlow.FilesInUseAnswer(FilesInUseType.MsiRm, cancels: false));
         Assert.Equal(SetupFlow.RestartRequired, SetupFlow.ExitCodeFor(0, restartRequired: true));
         Assert.False(SetupFlow.PassiveCloses(cancelled: false, 0, restartRequired: true));
         SetupScreen done = SetupScreens.For(SetupStep.Done, job, SetupRefusal.None, SetupScreensTests.Words, SetupFlow.RestartRequired, restartRequired: true);
@@ -262,7 +275,7 @@ public sealed class SetupFlowTests
     public void TheRunAnswersFilesInUseWithTheDecidedAnswer()
     {
         string run = File.ReadAllText(Repo.File("src/Sgc.Setup/SetupApplication.cs"));
-        Assert.Contains("Result answer = SetupFlow.FilesInUseAnswer(args.Source, _cancel);", run, StringComparison.Ordinal);
+        Assert.Contains("Result answer = SetupFlow.FilesInUseAnswer(args.Source, CancelsNow(askedByPackage: true));", run, StringComparison.Ordinal);
         Assert.Contains("args.Result = answer;", run, StringComparison.Ordinal);
         Assert.DoesNotContain("Result.Ok", run, StringComparison.Ordinal);
         Assert.DoesNotContain("closing them", run, StringComparison.Ordinal);

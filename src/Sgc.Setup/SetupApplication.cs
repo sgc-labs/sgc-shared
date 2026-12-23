@@ -51,6 +51,9 @@ public sealed class SetupApplication : BootstrapperApplication
     private volatile bool _cancel;
     private volatile bool _finishing;   // the job is over and what follows it is being done: nothing ends the run until it is (under _gate)
     private volatile bool _changeBegan;   // Burn began running a package: Windows began changing the PC, and an app's MSI may have closed the app
+    private volatile bool _tooLate;   // Windows Installer began its closing step, or the package ended: from then on Cancel does nothing (under _gate)
+    private volatile bool _cancelPassedOn;   // Burn or Windows Installer was told to cancel: pressed is not enough, a late press stops nothing
+    private bool _cancelSaid;   // the log has its line on a cancel passed on while the package runs (Burn's thread only)
     private volatile bool _withoutWindow;   // .NET Framework 4.8 is missing and the run is a removal: the window is never begun
     private string _ourVersion = string.Empty;
     private volatile SetupJob _job;
@@ -301,18 +304,20 @@ public sealed class SetupApplication : BootstrapperApplication
     }
 
     // Cancel, the close box or Windows closing the window. Before a job starts: the run ends cancelled (or with the refusal on show). While one runs:
-    // Burn is asked to cancel at its next progress report, rolls back, and the run ends through Finish. After it finished, its code stands; while Finish
+    // Burn is asked to cancel at its next progress report, rolls back, and the run ends through Finish; once Windows Installer has begun its closing
+    // step the press is let go and the job is finished (TooLateToCancel). After it finished, its code stands; while Finish
     // is still working there is nothing to cancel, so the press is let go. Under _gate with Begin, so no job starts after a cancel and a cancel
     // never quits under a started job
     private void CancelOrClose()
     {
-        bool close = true;
+        bool close = true, late = false;
         lock (_gate)
         {
             if (!_started) { if (_exit == Undecided) { _exit = SetupFlow.Cancelled; } }
-            else if (_exit == Undecided) { _cancel = true; close = false; }
+            else if (_exit == Undecided) { late = _tooLate; _cancel |= !late; close = false; }
             else { close = !_finishing; }
         }
+        if (late) { TryLog("Cancel, or the close box, came too late to stop the job: it goes on to its end"); }
         if (close) { CloseWindow(); }
     }
 
@@ -599,6 +604,9 @@ public sealed class SetupApplication : BootstrapperApplication
             _started = false;
             _cancel = false;
             _changeBegan = false;
+            _tooLate = false;
+            _cancelPassedOn = false;
+            _cancelSaid = false;
             _thisInstalled = _older = _newer = false;
             _decisionMade = false;
             _decidedWithoutWindow = false;
@@ -665,12 +673,34 @@ public sealed class SetupApplication : BootstrapperApplication
         return owner;
     }
 
+    // whether to cancel at the question being answered; a yes is always given to Burn
+    private bool CancelsNow(bool askedByPackage = false)
+    {
+        bool cancels = SetupFlow.CancelsNow(_cancel, _changeBegan, _tooLate, askedByPackage);
+        if (cancels) { _cancelPassedOn = true; }
+        return cancels;
+    }
+
+    // from here the job can only be finished, so Cancel does nothing and shows as unavailable (the close box and Alt+F4 ask for the same Cancel)
+    private void TooLateToCancel(string why)
+    {
+        bool dropped;
+        lock (_gate)
+        {
+            if (_tooLate) { return; }
+            _tooLate = true;
+            dropped = _cancel && !_cancelPassedOn;
+        }
+        TryLog("from here Cancel does nothing: " + why + (dropped ? "; a press just before it was not passed on" : string.Empty));
+        OnWindow(w => w.TooLateToCancel());
+    }
+
     /// <inheritdoc />
     protected override void OnApplyBegin(ApplyBeginEventArgs args)
     {
         ArgumentNullException.ThrowIfNull(args);
         base.OnApplyBegin(args);
-        args.Cancel |= _cancel;
+        args.Cancel |= CancelsNow();
     }
 
     /// <summary>Before Windows' administrator prompt: a cancel already asked for is passed on, so the prompt is not shown for a job the person stopped.</summary>
@@ -678,7 +708,7 @@ public sealed class SetupApplication : BootstrapperApplication
     {
         ArgumentNullException.ThrowIfNull(args);
         base.OnElevateBegin(args);
-        args.Cancel |= _cancel;
+        args.Cancel |= CancelsNow();
     }
 
     /// <inheritdoc />
@@ -705,10 +735,31 @@ public sealed class SetupApplication : BootstrapperApplication
         base.OnExecutePackageBegin(args);
         // a cancel already asked for stops the package before it runs, so nothing has begun. Never cancel a rollback: that would skip it
         // and leave the PC half-changed
-        if (args.ShouldExecute) { args.Cancel |= _cancel; }
+        if (args.ShouldExecute) { args.Cancel |= CancelsNow(); }
         if (!args.Cancel || !args.ShouldExecute) { _changeBegan = true; }
         TryLog($"package {args.PackageId}: {(args.Cancel && args.ShouldExecute ? "cancelled before it runs" : args.ShouldExecute ? "runs" : "rolls back")} ({args.Action})");
         if (args.ShouldExecute && !args.Cancel) { CloseTheApp(); }
+    }
+
+    /// <inheritdoc />
+    protected override void OnExecutePackageComplete(ExecutePackageCompleteEventArgs args)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+        base.OnExecutePackageComplete(args);
+        TryLog($"package {args.PackageId} ended: 0x{args.Status:X8}");
+        TooLateToCancel("the package ended");
+    }
+
+    /// <summary>
+    /// Watches for Windows Installer's closing step, <c>InstallFinalize</c>, which makes the changes and then commits them: a cancel passed on after the commit has Burn
+    /// uninstall what was just installed (<see cref="SetupFlow.CancelsNow"/>). Nothing tells of the commit itself, so Cancel ends as that step starts. The first field of
+    /// an action's start is its name (Microsoft Learn, "Sending Messages to Windows Installer Using MsiProcessMessage"). An update's earlier release, removed inside the new one's package, sends its own first.
+    /// </summary>
+    protected override void OnExecuteMsiMessage(ExecuteMsiMessageEventArgs args)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+        base.OnExecuteMsiMessage(args);
+        if (args.MessageType == InstallMessage.ActionStart && args.Data is { Count: > 0 } data && data[0] == "InstallFinalize") { TooLateToCancel("Windows Installer began its closing step"); }
     }
 
     /// <summary>
@@ -738,7 +789,7 @@ public sealed class SetupApplication : BootstrapperApplication
     {
         ArgumentNullException.ThrowIfNull(args);
         base.OnCacheAcquireProgress(args);
-        args.Cancel |= _cancel;
+        args.Cancel |= CancelsNow();
     }
 
     /// <inheritdoc />
@@ -748,10 +799,10 @@ public sealed class SetupApplication : BootstrapperApplication
         base.OnProgress(args);
         int percent = args.OverallPercentage;
         OnWindow(w => w.Progress(percent));
-        // during a rollback Burn itself ignores this cancel, and that of the execute progress and files-in-use answers below (WiX 7.0.1, src/burn/engine:
-        // bacallback.cpp FilterExecuteResult logs MSG_APPLY_CANCEL_IGNORED_DURING_ROLLBACK; apply.cpp passes the execute answers through
-        // BootstrapperApplicationCheckExecuteResult, which turns a cancel in rollback into no action), so a rollback always runs to its end
-        args.Cancel |= _cancel;
+        // during a rollback Burn itself ignores a cancel here and in the execute progress (WiX 7.0.1, src/burn/engine: bacallback.cpp FilterExecuteResult logs
+        // MSG_APPLY_CANCEL_IGNORED_DURING_ROLLBACK; apply.cpp passes the answers through BootstrapperApplicationCheckExecuteResult, which turns a cancel in rollback
+        // into no action). It passes the files-in-use answer on as it is
+        args.Cancel |= CancelsNow();
     }
 
     /// <inheritdoc />
@@ -761,12 +812,14 @@ public sealed class SetupApplication : BootstrapperApplication
         base.OnExecuteProgress(args);
         int percent = args.OverallPercentage;
         OnWindow(w => w.Progress(percent));
-        args.Cancel |= _cancel;
+        if (!CancelsNow(askedByPackage: true)) { return; }
+        args.Cancel = true;
+        if (!_cancelSaid) { _cancelSaid = true; TryLog($"cancel passed on while package {args.PackageId} runs, at {args.ProgressPercentage}%"); }
     }
 
     /// <summary>
     /// Files the MSI must replace or remove are in use, usually because the app is open. Answers Ignore to both Windows Installer messages, or Cancel once Cancel was
-    /// pressed (<see cref="SetupFlow.FilesInUseAnswer"/>); it closes and asks nothing. <see cref="CloseTheApp"/> already ended what it may, and an answer here could not end
+    /// pressed in time (<see cref="SetupFlow.FilesInUseAnswer"/>); it closes and asks nothing. <see cref="CloseTheApp"/> already ended what it may, and an answer here could not end
     /// a copy in another session, so the app's MSI closes the rest (util:CloseApplication) after this message; in a major upgrade, after the previous release's removal.
     /// One app's MSI does so today; every app's is to (docs/decisions.md). "Open" on the last page starts the app again: when the job is done, when a removal stopped
     /// or failed, and when an update or repair was cancelled or failed after it began and the app's program is there.
@@ -775,7 +828,7 @@ public sealed class SetupApplication : BootstrapperApplication
     {
         ArgumentNullException.ThrowIfNull(args);
         base.OnExecuteFilesInUse(args);
-        Result answer = SetupFlow.FilesInUseAnswer(args.Source, _cancel);
+        Result answer = SetupFlow.FilesInUseAnswer(args.Source, CancelsNow(askedByPackage: true));
         Log($"files in use ({args.Source}): {string.Join(", ", args.Files)}; answered {answer}, the MSI closes the app itself");
         args.Result = answer;
     }
@@ -792,7 +845,7 @@ public sealed class SetupApplication : BootstrapperApplication
 
     private void Finish(int status, bool restartRequired)
     {
-        bool cancelled = SetupFlow.WasCancelled(status, _cancel);
+        bool cancelled = SetupFlow.WasCancelled(status, _cancelPassedOn);
         bool close;
         lock (_gate)
         {

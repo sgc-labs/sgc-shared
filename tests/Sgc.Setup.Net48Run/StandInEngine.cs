@@ -143,6 +143,7 @@ internal sealed class StandInEngine(bool installed, string? olderVersion = null)
             bool cancel = false;
             _ = s.OnApplyBegin(1, ref cancel);
             if (!cancel && !RefuseElevation) { _ = s.OnProgress(50, 50, ref cancel); }
+            if (!cancel && !RefuseElevation && PackageWorks) { PlayPackage(s, ref cancel); }
             if (!cancel && !RefuseElevation && JobEnds is not null)
             {
                 // the package runs, then Windows Installer stops it (the person's Cancel: ERROR_INSTALL_USEREXIT; a failure: ERROR_INSTALL_FAILURE) and rolls it back;
@@ -164,6 +165,50 @@ internal sealed class StandInEngine(bool installed, string? olderVersion = null)
                 : cancel ? unchecked((int)0x800704C7) : 0;
             _ = s.OnApplyComplete(status, ApplyRestart.None, BOOTSTRAPPER_APPLYCOMPLETE_ACTION.None, ref action);
         });
+    }
+
+    // A package that does its work, then the earlier setup's entry taken off, in the order Burn 7.0.1 reports them (src/burn/engine/apply.cpp, ExecuteMsiPackage
+    // and ExecuteRelatedBundle), with the starts of two of Windows Installer's actions. As there, a cancel at any of the package's questions, or at the report after it, fails the job
+    private void PlayPackage(IBootstrapperApplication s, ref bool cancel)
+    {
+        string at = "package-begins";
+        _ = s.OnExecutePackageBegin("SamplePackage", true, ActionState.Install, INSTALLUILEVEL.None, false, ref cancel);
+        ActionStart(s, "InstallFiles");
+        WhilePackageWorks?.Invoke();
+        if (!cancel) { at = "package-works"; _ = s.OnExecuteProgress("SamplePackage", 60, 60, ref cancel); }
+        if (!cancel)
+        {
+            AsPackageCloses?.Invoke();
+            if (!ClosingUnsaid) { ActionStart(s, "InstallFinalize"); }
+            OncePackageCommitted?.Invoke();
+            at = "package-closes";
+            _ = s.OnExecuteProgress("SamplePackage", 95, 75, ref cancel);
+        }
+        if (!cancel)
+        {
+            AsPackageEnds?.Invoke();
+            at = "package-done";
+            _ = s.OnProgress(80, 80, ref cancel);
+        }
+        PackageEnd(s, "SamplePackage", cancel);
+        if (!cancel) { at = "entry-begins"; _ = s.OnExecutePackageBegin("EarlierSetup", true, ActionState.Uninstall, INSTALLUILEVEL.None, false, ref cancel); }
+        if (!cancel) { at = "entry-works"; _ = s.OnExecuteProgress("EarlierSetup", 50, 90, ref cancel); }
+        if (!cancel) { at = "entry-done"; _ = s.OnProgress(100, 100, ref cancel); }
+        if (at.StartsWith("entry", StringComparison.Ordinal)) { PackageEnd(s, "EarlierSetup", cancel); }
+        CancelledAt = cancel ? at : null;
+    }
+
+    private static void ActionStart(IBootstrapperApplication s, string action)
+    {
+        Result result = Result.None;
+        _ = s.OnExecuteMsiMessage("SamplePackage", InstallMessage.ActionStart, 0, "Action 0:00:00: " + action + ". ", 3, [action, string.Empty, string.Empty], Result.None, ref result);
+        if (result != Result.None) { throw new InvalidOperationException("the setup answered an action's start with " + result); }
+    }
+
+    private static void PackageEnd(IBootstrapperApplication s, string package, bool cancelled)
+    {
+        BOOTSTRAPPER_EXECUTEPACKAGECOMPLETE_ACTION action = BOOTSTRAPPER_EXECUTEPACKAGECOMPLETE_ACTION.None;
+        _ = s.OnExecutePackageComplete(package, cancelled ? unchecked((int)0x80070642) : 0, ApplyRestart.None, BOOTSTRAPPER_EXECUTEPACKAGECOMPLETE_ACTION.None, ref action);
     }
 
     private int _applying;
@@ -191,6 +236,27 @@ internal sealed class StandInEngine(bool installed, string? olderVersion = null)
 
     /// <summary>Run just before Burn rolls the package back, as the person's Cancel can land at any time during the job.</summary>
     public Action? BeforeRollback { get; set; }
+
+    /// <summary>Whether the job plays a package that does its work, then the removal of the earlier setup's entry.</summary>
+    public bool PackageWorks { get; set; }
+
+    /// <summary>Whether that package never says that its closing step starts, so only its end tells the setup.</summary>
+    public bool ClosingUnsaid { get; set; }
+
+    /// <summary>Run while that package works, as the person's Cancel can land then.</summary>
+    public Action? WhilePackageWorks { get; set; }
+
+    /// <summary>Run just before Windows Installer starts that package's closing step.</summary>
+    public Action? AsPackageCloses { get; set; }
+
+    /// <summary>Run once Windows Installer's closing step has begun, while the package still reports progress; the setup cannot tell when in it the commit falls.</summary>
+    public Action? OncePackageCommitted { get; set; }
+
+    /// <summary>Run once that package has done its work, before Burn's next question.</summary>
+    public Action? AsPackageEnds { get; set; }
+
+    /// <summary>The question of that job the setup answered with a cancel, or null: after the package has done its work there must be none.</summary>
+    public string? CancelledAt { get; private set; }
 
     /// <summary>What the setup answered when Burn asked, as it rolled the package back, whether to cancel: a rollback must never be cancelled, or the PC is left half-changed.</summary>
     public bool? RollbackCancelled { get; private set; }
