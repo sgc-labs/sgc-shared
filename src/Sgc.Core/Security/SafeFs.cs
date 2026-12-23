@@ -235,7 +235,8 @@ public static partial class SafeFs
     /// <summary>The root of a drive, by its letter. A letter that stands for a folder (made with subst) is refused.</summary>
     private static SafeNode OpenDrive(string drive, bool? directory, uint access, uint share)
     {
-        SafeFileHandle handle = NativeMethods.CreateFileW(drive, access, share, IntPtr.Zero, OpenExisting, BackupSemantics | OpenReparsePointFlag, IntPtr.Zero);
+        SafeFileHandle handle = Faults.Fails(NativeCall.OpenDrive) ? new SafeFileHandle()
+            : Faults.Seen(NativeMethods.CreateFileW(drive, access, share, IntPtr.Zero, OpenExisting, BackupSemantics | OpenReparsePointFlag, IntPtr.Zero));
         if (handle.IsInvalid)
         {
             int error = Marshal.GetLastWin32Error();
@@ -325,7 +326,7 @@ public static partial class SafeFs
         try
         {
             int infoClass = 11;   // FileIdBothDirectoryRestartInfo, then FileIdBothDirectoryInfo
-            while (NativeMethods.GetFileInformationByHandleEx(handle, infoClass, buffer, ListBufferBytes))
+            while (!Faults.Fails(NativeCall.List) && NativeMethods.GetFileInformationByHandleEx(handle, infoClass, buffer, ListBufferBytes))
             {
                 infoClass = 10;
                 int offset = 0;
@@ -451,7 +452,8 @@ public static partial class SafeFs
             Marshal.WriteIntPtr(buffer, 8, folder.DangerousGetHandle());
             Marshal.WriteInt32(buffer, 16, name.Length);
             Marshal.Copy(name, 0, buffer + 20, name.Length);
-            int status = WithoutWaiting(() => NativeMethods.NtSetInformationFile(file.Handle, out _, buffer, (uint)size, 10));   // FileRenameInformation
+            int status = WithoutWaiting(() => Faults.Fails(NativeCall.Rename) ? Faults.Status()
+                : NativeMethods.NtSetInformationFile(file.Handle, out _, buffer, (uint)size, 10));   // FileRenameInformation
             if (status != 0)
             {
                 int error = NativeMethods.RtlNtStatusToDosError(status);
@@ -473,7 +475,11 @@ public static partial class SafeFs
     public static byte[] GetSecurity(SafeNode node)
     {
         SafeFileHandle handle = Live(node);
-        return ReadSecurity((byte[]? buffer, uint length, out uint needed) => NativeMethods.GetKernelObjectSecurity(handle, SecurityInformation, buffer, length, out needed));
+        return ReadSecurity((byte[]? buffer, uint length, out uint needed) =>
+        {
+            needed = 0;
+            return !Faults.Fails(NativeCall.ReadSecurity) && NativeMethods.GetKernelObjectSecurity(handle, SecurityInformation, buffer, length, out needed);
+        });
     }
 
     /// <summary>One GetKernelObjectSecurity call on a handle (replaceable in tests).</summary>
@@ -516,7 +522,7 @@ public static partial class SafeFs
             copy[3] = (byte)(control >> 8);
         }
         SafeFileHandle handle = Live(node);
-        int error = WithoutWaiting(() => NativeMethods.SetKernelObjectSecurity(handle, SecurityInformation, copy) ? 0 : Marshal.GetLastWin32Error());
+        int error = WithoutWaiting(() => !Faults.Fails(NativeCall.SetSecurity) && NativeMethods.SetKernelObjectSecurity(handle, SecurityInformation, copy) ? 0 : Marshal.GetLastWin32Error());
         if (error != 0) { throw new IOException($"Cannot set permissions (error {error}).", new Win32Exception(error)); }
     }
 
@@ -668,7 +674,8 @@ public static partial class SafeFs
     /// <summary>Takes a freshly opened handle: refuses a link, the wrong kind, and a file with other names.</summary>
     private static SafeNode Accept(SafeFileHandle handle, string what, bool? wantDirectory)
     {
-        if (!NativeMethods.GetFileInformationByHandle(handle, out NativeMethods.ByHandleFileInformation info))
+        NativeMethods.ByHandleFileInformation info = default;
+        if (Faults.Fails(NativeCall.ReadKind) || !NativeMethods.GetFileInformationByHandle(handle, out info))
         {
             int error = Marshal.GetLastWin32Error();
             handle.Dispose();
@@ -691,6 +698,7 @@ public static partial class SafeFs
 
     private static string? FinalPath(SafeFileHandle handle)
     {
+        if (Faults.Fails(NativeCall.ReadPath)) { return null; }
         char[] buffer = new char[512];
         uint length = NativeMethods.GetFinalPathNameByHandleW(handle, buffer, (uint)buffer.Length, 0);
         if (length >= buffer.Length)
@@ -755,7 +763,9 @@ public static partial class SafeFs
             SafeFileHandle handle;
             for (int left = HeldTries; ; left--)
             {
-                status = NativeMethods.NtCreateFile(out handle, access, ref attributes, out _, IntPtr.Zero, 0, share, disposition, options | OptionCompleteIfOplocked, IntPtr.Zero, 0);
+                if (Faults.Fails(NativeCall.OpenName)) { (status, handle) = (Faults.Status(), new SafeFileHandle()); }
+                else { status = NativeMethods.NtCreateFile(out handle, access, ref attributes, out _, IntPtr.Zero, 0, share, disposition, options | OptionCompleteIfOplocked, IntPtr.Zero, 0); }
+                _ = Faults.Seen(handle);
                 if (status != OplockBreakInProgress || left == 0) { break; }   // a handle that comes with it is never used: a read through it would wait for the holder
                 handle.Dispose();
                 Thread.Sleep(HeldWait);
@@ -793,7 +803,7 @@ public static partial class SafeFs
         int error = WithoutWaiting(() =>
         {
             uint flags = DispositionFlags | (evenRunning ? 0 : ForceImageCheck);
-            return NativeMethods.SetDispositionEx(handle, DispositionInfoEx, ref flags, sizeof(uint)) ? 0 : Marshal.GetLastWin32Error();
+            return !Faults.Fails(NativeCall.Delete) && NativeMethods.SetDispositionEx(handle, DispositionInfoEx, ref flags, sizeof(uint)) ? 0 : Marshal.GetLastWin32Error();
         });
         if (error == 0) { return; }
         if (error is InvalidFunction or NotSupported or InvalidParameter)
@@ -803,7 +813,7 @@ public static partial class SafeFs
             error = WithoutWaiting(() =>
             {
                 byte delete = 1;
-                return NativeMethods.SetDisposition(handle, DispositionInfo, ref delete, 1) ? 0 : Marshal.GetLastWin32Error();
+                return !Faults.Fails(NativeCall.DeleteClassic) && NativeMethods.SetDisposition(handle, DispositionInfo, ref delete, 1) ? 0 : Marshal.GetLastWin32Error();
             });
             if (error == 0) { return; }
         }
@@ -818,7 +828,8 @@ public static partial class SafeFs
     private static int WithoutWaiting(Func<int> call)
     {
         const uint ThreadTerminate = 0x0001;   // the right CancelSynchronousIo asks for; the thread is not ended
-        using SafeWaitHandle thread = NativeMethods.OpenThread(ThreadTerminate, false, NativeMethods.GetCurrentThreadId());
+        using SafeWaitHandle thread = Faults.Fails(NativeCall.OpenThread) ? new SafeWaitHandle(IntPtr.Zero, ownsHandle: false)
+            : Faults.Seen(NativeMethods.OpenThread(ThreadTerminate, false, NativeMethods.GetCurrentThreadId()));
         if (thread.IsInvalid)
         {
             int error = Marshal.GetLastWin32Error();
