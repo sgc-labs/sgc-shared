@@ -29,8 +29,8 @@ public sealed class HelperLock : IDisposable
     // Administrators and SYSTEM full control, owned by Administrators, nothing inherited. Every other account may look at the file's permissions and
     // attributes only (0x120080: read permissions, read attributes, synchronise), which the app's check of the install folder needs, and never read,
     // change or open its data: a handle open for data keeps this one from being opened with no sharing. An account that holds it on purpose through
-    // the handle it may have (an oplock) can make a helper, or the check before it, refuse or wait, and a removal leave the file behind. It can never
-    // make a helper go on without the lock.
+    // the handle it may have (an oplock) can make a helper, or the check before it, refuse or wait, and a removal wait before it has changed anything,
+    // which goes on once the file is let go. It can never make a helper go on without the lock.
     internal const string FileSddl = "O:BAG:SYD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;0x120080;;;BU)";
 
     private const int SharingViolation = 32, FileExists = 80, AlreadyExists = 183;
