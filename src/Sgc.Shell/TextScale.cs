@@ -81,6 +81,19 @@ public static class TextScale
     public static readonly DependencyProperty GrowsProperty =
         DependencyProperty.RegisterAttached("Grows", typeof(bool), typeof(TextScale), new PropertyMetadata(false, OnGrowsChanged));
 
+    /// <summary>
+    /// Set to true on a window of the family's one column (DESIGN_SYSTEM.md section 5, "Widths"): it keeps its width until the text is <see cref="WideFrom"/> percent, and is half as wide
+    /// again from there. Its height still grows with the text (<see cref="GrowsProperty"/>).
+    /// </summary>
+    public static readonly DependencyProperty ColumnProperty =
+        DependencyProperty.RegisterAttached("Column", typeof(bool), typeof(TextScale), new PropertyMetadata(false));
+
+    /// <summary>The text size, in percent, from which a window of the one column is wider.</summary>
+    public const int WideFrom = 150;
+
+    /// <summary>How much wider it is then.</summary>
+    private const double Wider = 1.5;
+
     private static readonly List<WeakReference<Source>> s_sources = [];
     private static readonly Lock s_lock = new();
     private static int s_percent = -1;
@@ -278,6 +291,23 @@ public static class TextScale
         return (bool)element.GetValue(GrowsProperty);
     }
 
+    /// <summary>Makes the window one of the family's one column (or not). Set it before the window is shown.</summary>
+    /// <param name="element">The window.</param>
+    /// <param name="value">True for a window of the column.</param>
+    public static void SetColumn(DependencyObject element, bool value)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        element.SetValue(ColumnProperty, value);
+    }
+
+    /// <summary>Whether the window is one of the family's one column.</summary>
+    /// <param name="element">The window.</param>
+    public static bool GetColumn(DependencyObject element)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        return (bool)element.GetValue(ColumnProperty);
+    }
+
     /// <summary>For the tests: answers as if Windows' Text size were <paramref name="percent"/>, on this thread, until the result is disposed.</summary>
     /// <param name="percent">100 to 225.</param>
     internal static IDisposable Force(int percent)
@@ -437,6 +467,7 @@ public static class TextScale
         private readonly Designed _width = new();
         private readonly Designed _height = new();
         private double _applied = 1.0;
+        private double _appliedAcross = 1.0;   // the same for its width, which a window of the one column grows in one step
         private double _designedWidth;   // its size before anything changed it; NaN where it is as big as its content
         private double _designedHeight;
         private SizeToContent _designedFit;
@@ -524,14 +555,15 @@ public static class TextScale
         private void Apply(Rect area, Size? suggested)
         {
             double growth = GrowthFor(Factor);
+            double across = !GetColumn(_window) ? growth : Percent >= WideFrom ? Wider : 1;
             double most = Math.Max(0, ScreenShare * area.Height);
             double widest = Math.Max(0, ScreenShare * area.Width);
             // each size is worked out from the size the window was designed at, not from the last answer, which a clamp to a small screen may have cut;
             // all four are worked out before any is set (a minimum above the width or height makes the window raise it by itself); the minimums grow with the text
             // too, so a window made as small as it goes still holds its bigger words
-            double minWidth = _minWidth.At(_window.MinWidth, _applied, growth, v => Math.Min(v, widest), chosen: true);
+            double minWidth = _minWidth.At(_window.MinWidth, _appliedAcross, across, v => Math.Min(v, widest), chosen: true);
             double minHeight = _minHeight.At(_window.MinHeight, _applied, growth, v => Math.Min(v, most), chosen: true);
-            double width = _width.At(Side(_window.Width, SizeToContent.Width), _applied, growth, v => Math.Clamp(v, minWidth, Math.Max(minWidth, widest)), chosen: false);
+            double width = _width.At(Side(_window.Width, SizeToContent.Width), _appliedAcross, across, v => Math.Clamp(v, minWidth, Math.Max(minWidth, widest)), chosen: false);
             double height = _height.At(Side(_window.Height, SizeToContent.Height), _applied, growth, v => Math.Clamp(v, minHeight, Math.Max(minHeight, most)), chosen: false);
             // growing, each size is set before its minimum; shrinking, after it (so the old minimum never holds the new size up)
             if (growth > _applied)
@@ -548,7 +580,7 @@ public static class TextScale
                 if (!double.IsNaN(width)) { _window.Width = width; }
                 if (!double.IsNaN(height)) { _window.Height = height; }
             }
-            _applied = growth;
+            (_applied, _appliedAcross) = (growth, across);
         }
 
         /// <summary>Records a width or height the person chose since the last Size (letting go of a resize runs no Size). A size from the
@@ -557,7 +589,7 @@ public static class TextScale
         {
             if (_window.WindowState != WindowState.Normal) { _fitAgain = FitsContent(now); }   // it was just maximised or minimised
             now = new Size(Side(now.Width, SizeToContent.Width), Side(now.Height, SizeToContent.Height));
-            _width.Note(now.Width, _applied, chosen: !Designed.Is(now.Width, suggested?.Width) && !_width.CutTo(now.Width, _window.MaxWidth));
+            _width.Note(now.Width, _appliedAcross, chosen: !Designed.Is(now.Width, suggested?.Width) && !_width.CutTo(now.Width, _window.MaxWidth));
             _height.Note(now.Height, _applied, chosen: !Designed.Is(now.Height, suggested?.Height) && !_height.CutTo(now.Height, _window.MaxHeight));
         }
 
