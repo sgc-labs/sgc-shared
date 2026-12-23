@@ -38,9 +38,9 @@ public sealed class SetupScreensTests
         CancelButton = "cancel",
         CloseButton = "close",
         RemoveButton = "remove…",
+        RemoveButtonSpoken = "remove sample…",
         LearnMoreButton = "learn more",
         CheckingStatus = "checking status",
-        InstalledIn = "in {folder}",
         NotOpened = "{name} not opened",
         NotOpenedYet = "{name} not opened yet",
         SettingsName = "settings",
@@ -64,30 +64,29 @@ public sealed class SetupScreensTests
     }
 
     [Fact]
-    public void CheckingShowsTheShapelessRingItsStatusAndOnlyCancel()
+    public void CheckingShowsNoShapeItsStatusAndOnlyCancel()
     {
         SetupScreen s = SetupScreens.For(SetupStep.Checking, SetupJob.Install, SetupRefusal.None, Words);
         Assert.Equal(SummaryLevel.Paused, s.Level);
         Assert.Equal("checking status", s.Status);
         Assert.Equal((SetupButton.None, SetupButton.Cancel, SetupButton.None), (s.Primary, s.Secondary, s.Danger));
-        Assert.True(s.Checking);   // the hero draws the ring with no shape in it, whatever the level
+        Assert.True(s.WithoutShape);   // whatever the level
     }
 
     private static readonly bool[] NoYes = [false, true];
     private static readonly int[] SomeCodes = [0, 1603, SetupFlow.PermissionBlocked];
 
     /// <summary>
-    /// The shape-less ring is for the look at the PC and for a running job, where there is no state to show: the waiting shape means off or not started, which a job
-    /// under way is not.
+    /// A question, and a page on which work goes on, has no state to show: a shape before the headline is for a result or a refusal.
     /// </summary>
     [Fact]
-    public void TheShapelessRingIsShownWhileCheckingAndWhileAJobRunsAndAtNoOtherStep()
+    public void NoShapeStandsBeforeAQuestionOrWhileWorkGoesOnAndOneDoesAtEveryOtherStep()
     {
         foreach (SetupStep step in Enum.GetValues<SetupStep>())
         {
             foreach (SetupJob job in AllJobs)
             {
-                Assert.Equal(step is SetupStep.Checking or SetupStep.Working, SetupScreens.For(step, job, SetupRefusal.RemoveEarlier, Words, 1603).Checking);
+                Assert.Equal(step is SetupStep.Checking or SetupStep.Ready or SetupStep.Working, SetupScreens.For(step, job, SetupRefusal.RemoveEarlier, Words, 1603).WithoutShape);
             }
         }
     }
@@ -218,44 +217,37 @@ public sealed class SetupScreensTests
     }
 
     [Fact]
-    public void DoneSaysWhereTheAppIsFirstAmongItsFactsExceptAfterARemoval()
+    public void TheRemovalButtonAndTheLinksHaveWordsOrTheSetupDoesNotStart()
     {
-        const string folder = @"D:\Programs\Sample";
-        foreach (SetupJob job in AllJobs)
+        SetupScreens.CheckMidJobWords(Words);
+        foreach (SetupWords bad in new[] { Words with { RemoveButtonSpoken = " " }, Words with { LicenceLink = "" }, Words with { PrivacyLink = "" } })
         {
-            SetupScreen s = SetupScreens.For(SetupStep.Done, job, SetupRefusal.None, Words, installFolder: folder);
-            if (job == SetupJob.Remove)
-            {
-                Assert.Equal(Words.Done[job].Facts, s.Page.Facts);   // nothing is left there to point at
-            }
-            else
-            {
-                Assert.Equal([@"in D:\Programs\Sample", .. Words.Done[job].Facts], s.Page.Facts);
-                Assert.Equal(Words.Done[job].Headline, s.Page.Headline);
-                Assert.Equal(Words.Done[job].Line, s.Page.Line);
-            }
-            Assert.Equal(Words.Done[job].Facts, SetupScreens.For(SetupStep.Done, job, SetupRefusal.None, Words).Page.Facts);   // no folder given, none said
+            Assert.Contains(nameof(SetupWords.PrivacyLink), Assert.Throws<InvalidOperationException>(() => SetupScreens.CheckMidJobWords(bad)).Message, StringComparison.Ordinal);
         }
-        // and only when it is done: no other step says it, whatever is passed
-        foreach (SetupStep step in Enum.GetValues<SetupStep>().Where(st => st != SetupStep.Done))
+    }
+
+    [Fact]
+    public void TheLicenceAndThePrivacyPolicyAreOfferedBeforeAnInstallAnUpdateAndARepairOnly()
+    {
+        foreach (SetupStep step in Enum.GetValues<SetupStep>())
         {
-            Assert.DoesNotContain(SetupScreens.For(step, SetupJob.Install, SetupRefusal.None, Words, 1603, installFolder: folder).Page.Facts, f => f.Contains(folder, StringComparison.Ordinal));
+            foreach (SetupJob job in AllJobs)
+            {
+                Assert.Equal(step == SetupStep.Ready && job != SetupJob.Remove, SetupScreens.For(step, job, SetupRefusal.NewerInstalled, Words, 1603).HasLinks);
+            }
         }
     }
 
     [Theory]
-    [InlineData(@"Sample App\SampleApp.exe", @"C:\Program Files\", @"C:\Program Files\Sample App")]
-    [InlineData(@"App\current\App.exe", @"C:\Program Files\", @"C:\Program Files\App")]
-    [InlineData(@"App\current\App.exe", @"E:\Programme", @"E:\Programme\App")]   // as Windows gives it with no slash at the end, or another drive
-    public void TheInstallFolderIsTheFirstFolderOfTheProgramInProgramFiles(string programPath, string programFiles, string folder) =>
-        Assert.Equal(folder, (SampleSetup.Facts with { ProgramPath = programPath }).InstallFolderIn(programFiles));
-
-    [Fact]
-    public void WordsWithNoPlaceForTheFolderAreRefusedWhenTheSetupIsBuilt()
+    [InlineData("http://example.com/")]
+    [InlineData("example.com")]
+    [InlineData(null)]
+    public void APageThatIsNotHttpsIsRefusedAsTheSetupStarts(string? page)
     {
-        SetupScreens.CheckMidJobWords(Words);
-        InvalidOperationException e = Assert.Throws<InvalidOperationException>(() => SetupScreens.CheckMidJobWords(Words with { InstalledIn = "Installed" }));
-        Assert.Contains(nameof(SetupWords.InstalledIn), e.Message, StringComparison.Ordinal);
+        SampleSetup.Facts.CheckPages();
+        (SampleSetup.Facts with { LicencePage = "", PrivacyPage = "" }).CheckPages();
+        _ = Assert.Throws<InvalidOperationException>((SampleSetup.Facts with { LicencePage = page! }).CheckPages);
+        _ = Assert.Throws<InvalidOperationException>((SampleSetup.Facts with { PrivacyPage = page! }).CheckPages);
     }
 
     [Fact]
@@ -275,7 +267,7 @@ public sealed class SetupScreensTests
     [InlineData(SetupStep.Failed, SetupJob.Update, SetupRefusal.None, false, "Sample not opened")]
     public void WhatCouldNotBeOpenedKeepsThePageAndItsStateSaysSoAndOffersOnlyClose(SetupStep step, SetupJob job, SetupRefusal refusal, bool timedOut, string line)
     {
-        SetupScreen before = SetupScreens.For(step, job, refusal, Words, 1603, begun: step == SetupStep.Failed, programThere: true, installFolder: @"C:\Program Files\Sample");
+        SetupScreen before = SetupScreens.For(step, job, refusal, Words, 1603, begun: step == SetupStep.Failed, programThere: true);
         string name = refusal == SetupRefusal.None ? "Sample" : Words.SettingsName;
         SetupScreen after = SetupScreens.NotOpened(before, name, timedOut, Words);
         Assert.Equal(line, after.Page.Line);
@@ -431,6 +423,7 @@ public sealed class SetupScreensTests
             {
                 SetupScreen begun = SetupScreens.For(SetupStep.Cancelled, SetupJob.Remove, SetupRefusal.None, words, begun: true, programThere: there);
                 Assert.Equal("remove cancelled", begun.Page.Headline);
+                Assert.Equal(SummaryLevel.Warning, begun.Level);
                 SetupScreen never = SetupScreens.For(SetupStep.Cancelled, SetupJob.Remove, SetupRefusal.None, words, begun: false, programThere: there);
                 Assert.Equal(words.Cancelled with { Primary = never.Page.Primary }, never.Page);   // its words and no others, with the program there or not
                 Assert.Equal(SummaryLevel.Paused, never.Level);
@@ -520,9 +513,15 @@ public sealed class SetupScreensTests
         SetupScreen removal = SetupScreens.For(SetupStep.Failed, SetupJob.Remove, SetupRefusal.None, Words, SetupFlow.PolicyForbidden, begun: true, programThere: true);
         Assert.Equal(("failed Remove", SetupButton.Open), (removal.Page.Headline, removal.Primary));
         // policy would refuse a second try too, so none is offered or advised (DESIGN_SYSTEM.md section 10), with an Open button on the page or without; any other failure has it
-        SetupPage plain = Words.Failed[SetupJob.Remove] with { Primary = "" };
-        SetupWords noOpen = Words with { Failed = new Dictionary<SetupJob, SetupPage>(Words.Failed) { [SetupJob.Remove] = plain } };
-        foreach (SetupWords words in new[] { Words, noOpen })
+        SetupPage failedRemoval = Words.Failed[SetupJob.Remove] with { Facts = ["try again"] }, plain = failedRemoval with { Primary = "" };
+        SetupWords open = Words with
+        {
+            Failed = new Dictionary<SetupJob, SetupPage>(Words.Failed) { [SetupJob.Remove] = failedRemoval },
+            Blocked = new Dictionary<SetupJob, SetupPage>(Words.Blocked) { [SetupJob.Remove] = Words.Blocked[SetupJob.Remove] with { Facts = ["why Remove, code {code}"] } },
+            RemoveCancelled = Words.RemoveCancelled with { Facts = ["may be lost"] },
+        };
+        SetupWords noOpen = open with { Failed = new Dictionary<SetupJob, SetupPage>(Words.Failed) { [SetupJob.Remove] = plain } };
+        foreach (SetupWords words in new[] { open, noOpen })
         {
             foreach ((bool begun, bool there) in new[] { (true, true), (true, false), (false, true), (false, false) })
             {
@@ -531,6 +530,8 @@ public sealed class SetupScreensTests
                 Assert.Equal((SetupButton.None, SetupButton.TryAgain), (refused.Danger, failed.Danger));
                 Assert.Equal(["blocked Remove more, code 1625"], refused.Page.LearnMore);
                 Assert.Equal(["failed Remove more, code 1603"], failed.Page.LearnMore);
+                Assert.Equal(["why Remove, code 1625", "may be lost"], refused.Page.Facts);   // never the failed page's own, which may say to try again
+                Assert.Equal(["try again"], failed.Page.Facts);
             }
         }
     }
@@ -568,7 +569,7 @@ public sealed class SetupScreensTests
         {
             SetupScreen s = SetupScreens.For(SetupStep.Failed, job, SetupRefusal.None, Words, SetupFlow.InstallerBusy, begun);
             Assert.Equal($"busy {job}", s.Page.Headline);
-            Assert.Equal(SummaryLevel.Paused, s.Level);
+            Assert.Equal(SummaryLevel.Warning, s.Level);
             Assert.Equal([$"busy {job} more, code 1618"], s.Page.LearnMore);
             Assert.Equal((SetupButton.TryAgain, SetupButton.Close, SetupButton.None), (s.Primary, s.Secondary, s.Danger));
             Assert.Equal(SetupScreens.NotFinishedStatus, s.Status);
@@ -600,19 +601,18 @@ public sealed class SetupScreensTests
     }
 
     /// <summary>
-    /// A job Windows finishes only with a restart is not shown as done: its own page, waiting rather than good (no LockIn), nothing to open, only Close,
-    /// whatever folder or program is passed; and the run still ends with 3010.
+    /// A job Windows finishes only with a restart is not shown as done: its own page with the triangle, nothing to open, only Close,
+    /// whether or not the program is there; and the run still ends with 3010.
     /// </summary>
     [Fact]
-    public void AJobThatNeedsARestartToFinishHasItsOwnWaitingPageWithOnlyClose()
+    public void AJobThatNeedsARestartToFinishHasItsOwnPageWithOnlyClose()
     {
         foreach (SetupJob job in AllJobs)
         {
-            SetupScreen s = SetupScreens.For(SetupStep.Done, job, SetupRefusal.None, Words, SetupFlow.RestartRequired, programThere: true,
-                installFolder: @"C:\Program Files\Sample", restartRequired: true);
+            SetupScreen s = SetupScreens.For(SetupStep.Done, job, SetupRefusal.None, Words, SetupFlow.RestartRequired, programThere: true, restartRequired: true);
             Assert.Equal($"restart {job}", s.Page.Headline);
             Assert.Equal(Words.RestartNeeded[job], s.Page);
-            Assert.Equal(SummaryLevel.Paused, s.Level);
+            Assert.Equal(SummaryLevel.Warning, s.Level);
             Assert.Equal((SetupButton.Close, SetupButton.None, SetupButton.None), (s.Primary, s.Secondary, s.Danger));
             Assert.Equal(SummaryLevel.Good, SetupScreens.For(SetupStep.Done, job, SetupRefusal.None, Words).Level);   // without it, done as before
         }
@@ -652,7 +652,7 @@ public sealed class SetupScreensTests
         {
             SetupScreen cancelled = SetupScreens.For(SetupStep.Cancelled, job, SetupRefusal.None, Words, begun: true, programThere: true);
             Assert.Equal($"cancelled mid {job}", cancelled.Page.Headline);
-            Assert.Equal(SummaryLevel.Paused, cancelled.Level);
+            Assert.Equal(SummaryLevel.Warning, cancelled.Level);   // stopped part way: something to look at
             Assert.Equal((SetupButton.Open, SetupButton.Close, SetupButton.None), (cancelled.Primary, cancelled.Secondary, cancelled.Danger));
             Assert.Equal($"cancelled mid {job} go", cancelled.Label(SetupButton.Open, Words));
 

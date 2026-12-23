@@ -298,6 +298,37 @@ public sealed class SetupChoiceTests : IDisposable
         Assert.True(PersonChoice.Stands(user, choice));
     }
 
+    // the person turned the program off in Windows' own Startup apps: the tick would promise a start that Windows does not make
+    [Theory]
+    [InlineData(new byte[] { 3, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8 }, false)]
+    [InlineData(new byte[] { 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, true)]
+    [InlineData(new byte[0], true)]
+    public void AProgramTurnedOffInWindowsStartupAppsIsNotOfferedAsOnNorTakenAsOn(byte[] flags, bool on)
+    {
+        using RegistryKey user = Registry.CurrentUser.CreateSubKey(_root);
+        SetupChoice choice = SampleSetup.StartChoice with { RunValue = "SampleApp" };
+        using (RegistryKey saved = user.CreateSubKey(choice.Key)) { saved.SetValue(choice.Value, 1, RegistryValueKind.DWord); }
+        using (RegistryKey run = user.CreateSubKey(PersonChoice.RunKey)) { run.SetValue("SampleApp", "app.exe --tray"); }
+        using (RegistryKey approved = user.CreateSubKey(PersonChoice.ApprovedKey)) { approved.SetValue("SampleApp", flags, RegistryValueKind.Binary); }
+        Assert.Equal(on, PersonChoice.Read(user, choice));
+        Assert.Equal(on ? true : null, PersonChoice.Stands(user, choice));
+        // a choice that opens nothing at sign-in has no switch there
+        Assert.True(PersonChoice.Read(user, choice with { RunValue = null }));
+    }
+
+    [Fact]
+    public void WindowsSwitchLeftOverDoesNotKeepOffFromBeingSaved()
+    {
+        using RegistryKey user = Registry.CurrentUser.CreateSubKey(_root);
+        SetupChoice choice = SampleSetup.StartChoice with { RunValue = "SampleApp" };
+        using (RegistryKey saved = user.CreateSubKey(choice.Key)) { saved.SetValue(choice.Value, 0, RegistryValueKind.DWord); }
+        using (RegistryKey approved = user.CreateSubKey(PersonChoice.ApprovedKey)) { approved.SetValue("SampleApp", new byte[] { 3, 0, 0, 0 }, RegistryValueKind.Binary); }
+        Assert.False(PersonChoice.Stands(user, choice));
+    }
+
+    [Fact]
+    public void WindowsSwitchIsReadWhereTheAppReadsIt() => Assert.Equal(StartWithWindows.ApprovedKeyPath, PersonChoice.ApprovedKey);
+
     [Fact]
     public void OffStandsOnlyOnceTheRunValueIsGone()
     {
@@ -329,9 +360,6 @@ public sealed class SetupChoiceTests : IDisposable
             good with { Choices = [], Additions = [] },
             good with { Choices = [SampleSetup.Choice with { Label = "" }] },
             good with { Additions = [SampleSetup.Shortcut with { Variable = "" }] },
-            good with { PrivacyLabel = "" },
-            good with { PrivacyPage = "" },
-            good with { PrivacyPage = "http://example.com/privacy" },
         ];
         Assert.All(bad, options => Assert.Throws<InvalidOperationException>(options.Check));
     }
@@ -364,7 +392,7 @@ public sealed class SetupChoiceTests : IDisposable
         w.Offer(offer);
         w.Present(SetupScreens.For(step, job, refusal, facts.Words, 1603));
         Looks.ShowOutOfSight(w);
-        w.AOptions.IsExpanded = open;
+        w.AOptions.IsOpen = open;
         Looks.Settle(w);
         return w;
     }
@@ -397,30 +425,34 @@ public sealed class SetupChoiceTests : IDisposable
     });
 
     [Fact]
-    public void OptionsIsOneClosedLineAndOpeningItShowsTheTickBoxesAndThePrivacyPolicy() => Sta.Run(() =>
+    public void OptionsIsAClosedLinkAndOpeningItPutsTheTickBoxesInThePlaceOfTheFacts() => Sta.Run(() =>
     {
         using IDisposable motion = MotionPreference.Force(still: true);
         SetupWindow w = Shown(SampleSetup.OptionsFacts, SetupStep.Ready, SetupJob.Install, SetupRefusal.None, [true, true]);
         try
         {
-            Assert.False(w.AOptions.IsExpanded);
-            Assert.Equal(SampleSetup.Options.Button, w.AOptions.Header);
+            Assert.False(w.AOptions.IsOpen);
+            Assert.Equal(SampleSetup.Options.Button, w.AOptions.Content);
             Assert.All(Boxes(w), box => Assert.False(box.IsVisible));
-            Assert.False(w.APrivacy.IsVisible);
-            Assert.Equal(1, w.AFooter.BorderThickness.Top);
+            Assert.True(w.AFacts.IsVisible);
+            string heard = UIElementAutomationPeer.CreatePeerForElement(w.AHero).GetName();
 
-            w.AOptions.IsExpanded = true;
+            w.AOptions.IsOpen = true;
             Looks.Settle(w);
             Assert.All(Boxes(w), box => Assert.True(box.IsVisible && box.Focusable && box.IsTabStop));
-            Assert.True(w.APrivacy.IsVisible);
-            Assert.Equal(SampleSetup.Options.PrivacyLabel, w.APrivacy.Content);
-            Assert.False(w.APrivacyAddress.IsVisible);
+            Assert.False(w.AFacts.IsVisible);
+            Assert.Equal(heard, UIElementAutomationPeer.CreatePeerForElement(w.AHero).GetName());   // the same statement: nothing to say again
             // lined up on their left, one under another, under Options and above the buttons
-            Rect[] at = [.. Boxes(w).Select(box => On(w, box)), On(w, w.APrivacy)];
+            Rect[] at = [.. Boxes(w).Select(box => On(w, box))];
             Assert.All(at, r => Assert.Equal(at[0].Left, r.Left, 1.0));
             Assert.All(at.Zip(at.Skip(1)), pair => Assert.True(pair.First.Bottom <= pair.Second.Top + 0.5, $"{pair.First} is not above {pair.Second}"));
             Assert.True(at[^1].Bottom <= On(w, w.APrimary).Top);
-            Assert.True(at[0].Top >= On(w, w.AOptions).Top);
+            Assert.True(at[0].Top >= On(w, w.AOptions).Bottom);
+            Assert.True(w.AScroll.ScrollableHeight < 0.5, "at normal text the open page scrolls");
+
+            w.AOptions.IsOpen = false;
+            Looks.Settle(w);
+            Assert.True(w.AFacts.IsVisible && !w.ATicks.IsVisible);
         }
         finally { Close(w); }
     });
@@ -470,46 +502,6 @@ public sealed class SetupChoiceTests : IDisposable
         {
             Assert.False(w.AOptions.IsVisible);
             Assert.Null(w.Picks);
-        }
-        finally { Close(w); }
-    });
-
-    [Fact]
-    public void ThePrivacyLinkSaysItWasPressedAndCanShowTheAddress() => Sta.Run(() =>
-    {
-        SetupWindow w = Open(true, true);
-        try
-        {
-            int pressed = 0;
-            w.PrivacyPressed += () => pressed++;
-            void Press() => w.APrivacy.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            FocusManager.SetFocusedElement(w, w.APrivacy);
-            Press();
-            Assert.Equal(1, pressed);
-            // while the page is opening the link keeps the keyboard, and a second press asks for nothing
-            w.PrivacyOpening(true);
-            Assert.True(w.APrivacy.IsEnabled);
-            Assert.Same(w.APrivacy, FocusManager.GetFocusedElement(w));
-            Press();
-            Assert.Equal(1, pressed);
-            w.PrivacyOpening(false);
-            Press();
-            Assert.Equal(2, pressed);
-
-            // the address is announced once it is on show, and the keyboard can reach it to copy it
-            List<UIElement> said = [];
-            using (LiveRegion.Watch(said))
-            {
-                w.ShowPrivacyAddress();
-                Assert.Same(w.APrivacyAddress, Assert.Single(said));
-            }
-            Looks.Settle(w);
-            StatusText address = Assert.IsType<StatusText>(w.APrivacyAddress);
-            Assert.True(address is { IsVisible: true, IsReadOnly: true, Focusable: true, IsTabStop: true });
-            Assert.Equal(SampleSetup.Options.PrivacyPage, address.Text);
-            Assert.Equal(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting(address));
-            AutomationPeer peer = UIElementAutomationPeer.CreatePeerForElement(address);
-            Assert.Equal((address.Text, AutomationControlType.Text), (peer.GetName(), peer.GetAutomationControlType()));
         }
         finally { Close(w); }
     });
@@ -564,7 +556,7 @@ public sealed class SetupChoiceTests : IDisposable
             Size client = Looks.ClientSize(w);
             Rect go = On(w, w.APrimary);
             Assert.True(go.Bottom <= client.Height, $"the button is below the window: {go} in {client}");
-            foreach (FrameworkElement e in Boxes(w).Append<FrameworkElement>(w.APrivacy))
+            foreach (FrameworkElement e in Boxes(w).Append<FrameworkElement>(w.AOptions))
             {
                 _ = e.Focus();
                 e.BringIntoView();
@@ -575,7 +567,8 @@ public sealed class SetupChoiceTests : IDisposable
             }
             w.AScroll.ScrollToEnd();
             Looks.Settle(w);
-            Rect last = w.APrivacy.TransformToAncestor(w.AScroll).TransformBounds(new Rect(w.APrivacy.RenderSize));
+            CheckBox end = Boxes(w)[^1];
+            Rect last = end.TransformToAncestor(w.AScroll).TransformBounds(new Rect(end.RenderSize));
             Assert.True(last.Bottom + RingReach <= w.AScroll.ViewportHeight + 0.5, $"the last focus ring is cut off: {last} in {w.AScroll.ViewportHeight}");
         }
         finally { Close(w); }
@@ -583,20 +576,26 @@ public sealed class SetupChoiceTests : IDisposable
 
     private const double RingReach = 4;   // Brand.Style.FocusVisual's margin
 
-    // Learn more and Options stay two links at every text size: at 225% each fills its 32 px height, so the gap between them is all that parts them
+    // at the largest text the row wraps, and the links stay apart
     [Theory]
     [InlineData(100)]
     [InlineData(225)]
-    public void LearnMoreAndOptionsStandApartAtEveryTextSize(int size) => Sta.Run(() =>
+    public void TheLinksStandApartAtEveryTextSizeAndNoneIsCutOff(int size) => Sta.Run(() =>
     {
         using IDisposable motion = MotionPreference.Force(still: true);
         using IDisposable text = TextScale.Force(size);
         SetupWindow w = Shown(SampleSetup.OptionsFacts, SetupStep.Ready, SetupJob.Install, SetupRefusal.None, [true, true]);
         try
         {
-            Assert.True(w.AMore.IsVisible && w.AOptions.IsVisible);
-            double gap = On(w, w.AOptions).Top - On(w, w.AMore).Bottom;
-            Assert.True(gap >= 16 - 0.5, $"at {size}%: Learn more and Options are {gap} apart");   // Brand.Space.4, as Learn more is from what is above it
+            Button[] links = [w.AMore, w.AOptions, w.ALicence, w.APrivacy];
+            Rect[] at = [.. links.Select(link => On(w, link))];
+            Assert.All(links, link => Assert.True(link.IsVisible && link.ActualWidth + 0.5 >= link.DesiredSize.Width, $"at {size}%: {link.Content} is cut off"));
+            Assert.All(at, r => Assert.True(r.Left >= 28 - 0.5 && r.Right <= Looks.ClientSize(w).Width - 28 + 0.5, $"at {size}%: a link at {r} is outside the page"));
+            if (size == 100) { Assert.All(at, r => Assert.Equal(at[0].Top, r.Top, 0.5)); }   // one row
+            foreach ((Rect first, Rect second) in at.Zip(at.Skip(1)))
+            {
+                Assert.True(second.Left - first.Right >= 24 - 0.5 || second.Top >= first.Bottom - 0.5, $"at {size}%: {first} and {second} are not apart, or not in order");
+            }
         }
         finally { Close(w); }
     });
@@ -614,7 +613,7 @@ public sealed class SetupChoiceTests : IDisposable
             w.Offer([true, true]);
             w.Present(SetupScreens.For(SetupStep.Ready, SetupJob.Install, SetupRefusal.None, SampleSetup.OptionsFacts.Words, 0));
             Looks.Settle(w);
-            w.AOptions.IsExpanded = true;
+            w.AOptions.IsOpen = true;
             Looks.Settle(w);
             CheckBox box = Boxes(w)[0];
             FrameworkElement filled = (FrameworkElement)box.Template.FindName("ABoxOn", box);

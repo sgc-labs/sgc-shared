@@ -28,8 +28,8 @@ using Sgc.Shell.Design;
 namespace Sgc.Setup.Tests;
 
 /// <summary>
-/// The real setup window, drawn (DESIGN_SYSTEM.md sections 5, 10 and 12): every screen of every job with neutral sample words. The band says the app's name
-/// and carries its mark, the buttons sit in the footer inside the window, the one primary button is the rightmost, and at the largest text size the footer stays in view
+/// The real setup window, drawn (DESIGN_SYSTEM.md sections 5, 10 and 12): every screen of every job with neutral sample words. The title bar says the app's name
+/// and carries its mark, the picture stands above the words, the buttons sit in the footer inside the window, the one primary button is the rightmost, and at the largest text size the footer stays in view
 /// while the page scrolls. With <c>SGC_LOOKS_DIR</c> set to a folder each screen is written there as <c>setup-{step}-{job}-{set}.png</c> and <c>…-150.png</c>, in the light,
 /// dark and high contrast sets; otherwise nothing is written.
 /// </summary>
@@ -54,11 +54,20 @@ public sealed class SetupWindowTests
     private static SetupWindow Shown(SetupStep step, SetupJob job, SetupRefusal refusal)
     {
         SetupWindow w = new(Facts);
-        // the folder the real setup gives a finished install, update or repair (SetupApplication), so the pictures show the line that says where the app is
-        string folder = step == SetupStep.Done && job != SetupJob.Remove ? Facts.InstallFolderIn(@"C:\Program Files\") : "";
         // a newer version installed is drawn with its program there, so the page offers to open it as the real setup does
-        w.Present(SetupScreens.For(step, job, refusal, Words, 1603, programThere: refusal == SetupRefusal.NewerInstalled, installFolder: folder));
+        w.Present(SetupScreens.For(step, job, refusal, Words, 1603, programThere: refusal == SetupRefusal.NewerInstalled));
         if (step == SetupStep.Working) { w.Progress(40); w.Step(Words.Working[job].Line); }
+        Looks.ShowOutOfSight(w);
+        Looks.Settle(w);
+        return w;
+    }
+
+    // the same, with a fact on the last page, as an app's own words may have
+    private static SetupWindow ShownWithFacts(SetupStep step, SetupJob job)
+    {
+        SetupWindow w = new(Facts);
+        SetupWords words = Words with { Done = Words.Done.ToDictionary(page => page.Key, page => page.Value with { Facts = ["Its files are back in place."] }) };
+        w.Present(SetupScreens.For(step, job, SetupRefusal.None, words));
         Looks.ShowOutOfSight(w);
         Looks.Settle(w);
         return w;
@@ -116,29 +125,6 @@ public sealed class SetupWindowTests
         if (shieldAvailable) { Assert.True(shielded > 0, "no button wore the shield"); }
     });
 
-    /// <summary>The privacy link reads as a link before anyone points at it: its words are underlined at rest (DESIGN_SYSTEM.md section 4).</summary>
-    [Fact]
-    public void ThePrivacyLinkIsUnderlinedAtRest() => Sta.Run(() =>
-    {
-        SetupFacts facts = SampleSetup.OptionsFacts with
-        {
-            Options = SampleSetup.Options with { PrivacyPage = "https://github.com/sgc-labs/sample-app/blob/main/docs/PRIVACY.md" },
-        };
-        SetupWindow w = new(facts);
-        try
-        {
-            w.Present(SetupScreens.For(SetupStep.Ready, SetupJob.Install, SetupRefusal.None, Words, 0));
-            w.Offer([true, true]);
-            w.AOptions.IsExpanded = true;
-            Looks.ShowOutOfSight(w);
-            Looks.Settle(w);
-            Assert.Equal(Visibility.Visible, w.APrivacy.Visibility);
-            TextBlock words = Descendants<TextBlock>(w.APrivacy).First(t => t.Text.Length > 0);
-            Assert.Contains(words.TextDecorations, d => d.Location == TextDecorationLocation.Underline);
-        }
-        finally { w.MayClose = true; w.Close(); }
-    });
-
     private static IEnumerable<T> Descendants<T>(DependencyObject root) where T : DependencyObject
     {
         for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
@@ -149,44 +135,262 @@ public sealed class SetupWindowTests
         }
     }
 
-    // where an element is in the window's client area
-    private static Rect Box(SetupWindow w, FrameworkElement e) => e.TransformToAncestor(w).TransformBounds(new Rect(e.RenderSize));
-
+    /// <summary>The licence and the privacy policy stand before an install, an update and a repair, and read as links before anyone points at them (DESIGN_SYSTEM.md section 4).</summary>
     [Fact]
-    public void ThePrivacyAddressSitsPageWideBelowTheTickBoxesAndMovesNone() => Sta.Run(() =>
+    public void TheLicenceAndPrivacyLinksStandBeforeAJobThatPutsTheAppOnThisPc() => Sta.Run(() =>
     {
-        SetupFacts facts = SampleSetup.OptionsFacts with
+        foreach ((SetupStep step, SetupJob job, SetupRefusal refusal) in SampleSetup.Screens)
         {
-            Options = SampleSetup.Options with { PrivacyPage = "https://github.com/sgc-labs/sample-app/blob/main/docs/PRIVACY.md" },
-        };
-        SetupWindow w = new(facts);
+            SetupWindow w = Shown(step, job, refusal);
+            try
+            {
+                bool there = step == SetupStep.Ready && job != SetupJob.Remove;
+                Assert.Equal((there, there), (w.ALicence.IsVisible, w.APrivacy.IsVisible));
+                if (!there) { continue; }
+                Assert.Equal((Words.LicenceLink, Words.PrivacyLink), (w.ALicence.Content, w.APrivacy.Content));
+                foreach (Button link in new[] { w.ALicence, w.APrivacy })
+                {
+                    TextBlock words = Descendants<TextBlock>(link).First(t => t.Text.Length > 0);
+                    Assert.Contains(words.TextDecorations, d => d.Location == TextDecorationLocation.Underline);
+                }
+            }
+            finally { w.MayClose = true; w.Close(); }
+        }
+        SetupWindow none = new(Facts with { LicencePage = "", PrivacyPage = "" });   // an app that gives no page has no link
         try
         {
-            w.Present(SetupScreens.For(SetupStep.Ready, SetupJob.Install, SetupRefusal.None, Words, 0));
-            w.Offer([true, true]);
-            w.AOptions.IsExpanded = true;
+            none.Present(SetupScreens.For(SetupStep.Ready, SetupJob.Update, SetupRefusal.None, Words));
+            Looks.ShowOutOfSight(none);
+            Assert.False(none.ALicence.IsVisible || none.APrivacy.IsVisible);
+            Assert.True(none.AMore.IsVisible);
+        }
+        finally { none.MayClose = true; none.Close(); }
+    });
+
+    [Theory]
+    [InlineData(SetupLink.Licence)]
+    [InlineData(SetupLink.Privacy)]
+    public void ALinkSaysItWasPressedAndTheAddressIsShownUnderTheRowWhenThePageDidNotOpen(SetupLink link) => Sta.Run(() =>
+    {
+        const string address = "https://github.com/sgc-labs/sample-app/blob/main/docs/PRIVACY.md";
+        SetupWindow w = new(link == SetupLink.Licence ? Facts with { LicencePage = address } : Facts with { PrivacyPage = address });
+        try
+        {
+            w.Present(SetupScreens.For(SetupStep.Ready, SetupJob.Install, SetupRefusal.None, Words));
             Looks.ShowOutOfSight(w);
             Looks.Settle(w);
-            Rect before = Box(w, w.ATicks);
-            w.ShowPrivacyAddress();
-            Looks.Settle(w);
-            Assert.Equal(before, Box(w, w.ATicks));
-            Rect address = Box(w, w.APrivacyAddress);
-            // under the tick boxes and the link, the whole page wide, so a long address stays on one line at the normal text size
-            Rect page = Box(w, w.APrivacyAddress.Parent as FrameworkElement ?? w.APrivacyAddress);
-            Assert.True(address.Left >= page.Left - 0.5 && address.Right <= page.Right + 0.5, $"{address} runs outside the page {page}");
-            Assert.True(address.Top >= before.Bottom - 0.5, $"{address} is not below the tick boxes {before}");
-            Assert.True(address.Width > before.Width, $"{address} is no wider than the tick boxes {before}");
-            Assert.True(w.APrivacyAddress.ActualHeight < w.APrivacyAddress.FontSize * 2, $"the address takes more than one line ({w.APrivacyAddress.ActualHeight})");
-            Assert.True(w.APrivacyAddress.Margin.Bottom >= 8);
-            if (Environment.GetEnvironmentVariable("SGC_LOOKS_DIR") is { Length: > 0 } folder)
+            Button button = link == SetupLink.Licence ? w.ALicence : w.APrivacy;
+            List<SetupLink> pressed = [];
+            w.LinkPressed += pressed.Add;
+            void Press() => button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            FocusManager.SetFocusedElement(w, button);
+            Press();
+            Assert.Equal([link], pressed);
+            // while the page is opening the link keeps the keyboard, and a second press asks for nothing
+            w.PageOpening(true);
+            Assert.True(button.IsEnabled);
+            Assert.Same(button, FocusManager.GetFocusedElement(w));
+            Press();
+            _ = Assert.Single(pressed);
+            w.PageOpening(false);
+            Press();
+            Assert.Equal([link, link], pressed);
+
+            // the address is announced once it is on show, and the keyboard can reach it to copy it
+            Rect row = Box(w, w.ALinks);
+            List<UIElement> said = [];
+            using (LiveRegion.Watch(said))
             {
-                Save(Looks.Picture(w, 1, Colors.Magenta), System.IO.Path.Combine(folder, "setup-ready-install-light-choice-address.png"));
-                Save(Looks.Picture(w, 1.5, Colors.Magenta), System.IO.Path.Combine(folder, "setup-ready-install-light-choice-address-150.png"));
+                w.ShowAddress(link);
+                Assert.Same(w.AAddress, Assert.Single(said));
             }
+            Looks.Settle(w);
+            Assert.Same(button, FocusManager.GetFocusedElement(w));
+            StatusText shown = Assert.IsType<StatusText>(w.AAddress);
+            Assert.True(shown is { IsVisible: true, IsReadOnly: true, Focusable: true, IsTabStop: true });
+            Assert.Equal(address, shown.Text);
+            Assert.Equal(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting(shown));
+            AutomationPeer peer = UIElementAutomationPeer.CreatePeerForElement(shown);
+            Assert.Equal((shown.Text, AutomationControlType.Text), (peer.GetName(), peer.GetAutomationControlType()));
+            Rect at = Box(w, shown);
+            Assert.True(at.Top >= Box(w, w.ALinks).Bottom - 0.5 && at.Left >= 28 - 0.5 && at.Right <= Looks.ClientSize(w).Width - 28 + 0.5, $"the address is at {at}, the links were at {row}");
+            Assert.True(shown.ExtentHeight <= shown.ActualHeight + 0.5, "the address is cut off");
+            if (link == SetupLink.Privacy && Environment.GetEnvironmentVariable("SGC_LOOKS_DIR") is { Length: > 0 } folder)
+            {
+                Save(Looks.Picture(w, 1, Colors.Magenta), System.IO.Path.Combine(folder, "setup-ready-install-light-address.png"));
+            }
+
+            // another page: the address went with the one it was asked on, and one that comes late is not shown there
+            w.Present(SetupScreens.For(SetupStep.Working, SetupJob.Install, SetupRefusal.None, Words));
+            Assert.False(shown.IsVisible);
+            w.ShowAddress(link);
+            Assert.False(shown.IsVisible);
         }
         finally { w.MayClose = true; w.Close(); }
     });
+
+    /// <summary>What a link opens stands under the row while it is open, one at a time, and a screen reader hears which it is; the new page starts with both closed.</summary>
+    [Fact]
+    public void OneLinkIsOpenAtATimeAndSaysSo() => Sta.Run(() =>
+    {
+        SetupWindow w = new(SampleSetup.OptionsFacts);
+        try
+        {
+            w.Offer([true, true]);
+            w.Present(SetupScreens.For(SetupStep.Ready, SetupJob.Install, SetupRefusal.None, Words));
+            Looks.ShowOutOfSight(w);
+            Looks.Settle(w);
+            System.Windows.Automation.Provider.IExpandCollapseProvider more = Folds(w.AMore), options = Folds(w.AOptions);
+            Assert.Equal((ExpandCollapseState.Collapsed, ExpandCollapseState.Collapsed), (more.ExpandCollapseState, options.ExpandCollapseState));
+            Assert.Null(UIElementAutomationPeer.CreatePeerForElement(w.AMore).GetPattern(PatternInterface.Invoke));   // one way to press it
+            Rect row = Box(w, w.ALinks), buttons = Box(w, w.APrimary);
+            Size size = new(w.ActualWidth, w.ActualHeight);
+
+            more.Expand();
+            Looks.Settle(w);
+            Assert.True(w.AParagraphs.IsVisible && w.AFacts.IsVisible && !w.ATicks.IsVisible);
+            Assert.Equal(size, new Size(w.ActualWidth, w.ActualHeight));   // the window never moves under the pointer
+            Assert.Equal(buttons, Box(w, w.APrimary));
+            options.Expand();
+            Looks.Settle(w);
+            Assert.True(w.ATicks.IsVisible && !w.AParagraphs.IsVisible && !w.AFacts.IsVisible);
+            Assert.Equal((ExpandCollapseState.Collapsed, ExpandCollapseState.Expanded), (more.ExpandCollapseState, options.ExpandCollapseState));
+            options.Collapse();
+            Looks.Settle(w);
+            Assert.Equal(row, Box(w, w.ALinks));
+            Assert.True(w.AFacts.IsVisible);
+
+            // pressed, as the mouse and the keyboard press it
+            _ = typeof(System.Windows.Controls.Primitives.ButtonBase).GetMethod("OnClick", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(w.AMore, null);
+            Assert.True(w.AMore.IsOpen && w.AParagraphs.IsVisible);
+            w.Present(SetupScreens.For(SetupStep.Ready, SetupJob.Update, SetupRefusal.None, Words));
+            Assert.False(w.AMore.IsOpen || w.AParagraphs.IsVisible);
+        }
+        finally { w.MayClose = true; w.Close(); }
+
+        static System.Windows.Automation.Provider.IExpandCollapseProvider Folds(UIElement link) =>
+            Assert.IsAssignableFrom<System.Windows.Automation.Provider.IExpandCollapseProvider>(UIElementAutomationPeer.CreatePeerForElement(link).GetPattern(PatternInterface.ExpandCollapse));
+    });
+
+    /// <summary>One size for every page, wider from 150% text, and never taller than the screen: the window does not jump from page to page.</summary>
+    [Theory]
+    [InlineData(100, 420, 440)]
+    [InlineData(149, 420, 0)]
+    [InlineData(150, 630, 0)]
+    [InlineData(225, 630, 0)]
+    public void EveryPageIsTheSameSize(int text, double width, double height) => Sta.Run(() =>
+    {
+        using IDisposable size = TextScale.Force(text);
+        HashSet<Size> sizes = [];
+        foreach ((SetupStep step, SetupJob job, SetupRefusal refusal) in SampleSetup.Screens)
+        {
+            SetupWindow w = Shown(step, job, refusal);
+            try
+            {
+                _ = sizes.Add(new Size(w.ActualWidth, w.ActualHeight));
+                if (text == 100) { Assert.True(w.AScroll.ScrollableHeight < 0.5, $"{step} {job} {refusal} scrolls at normal text"); }
+                Assert.True(w.APicture.ActualHeight >= 45.5, $"{step} {job} {refusal}: the picture is only {w.APicture.ActualHeight} high");
+            }
+            finally { w.MayClose = true; w.Close(); }
+        }
+        Size one = Assert.Single(sizes);
+        Assert.Equal(width, one.Width);
+        if (height > 0) { Assert.Equal(height, one.Height); }
+    });
+
+    /// <summary>The keyboard starts on the blue button, which on the removal's question is Cancel; while a job runs, on Cancel; while the PC is looked at, on the statement.</summary>
+    [Fact]
+    public void TheKeyboardStartsOnTheBlueButtonOrOnCancelWhileAJobRuns() => Sta.Run(() =>
+    {
+        foreach ((SetupStep step, SetupJob job, SetupRefusal refusal) in SampleSetup.Screens)
+        {
+            SetupWindow w = Shown(step, job, refusal);
+            try
+            {
+                Control expected = step switch { SetupStep.Checking => w.AHero, SetupStep.Working => w.ASecondary, _ => w.APrimary };
+                Assert.Same(expected, FocusManager.GetFocusedElement(w));
+                if (step == SetupStep.Ready && job == SetupJob.Remove) { Assert.Equal(Words.CancelButton, w.APrimary.Content); }
+            }
+            finally { w.MayClose = true; w.Close(); }
+        }
+    });
+
+    /// <summary>On a page that follows a job and offers Try again the keyboard is on Close: an Enter meant for Cancel, as the page changes, must not start the job again.</summary>
+    [Theory]
+    [InlineData(SetupStep.Cancelled, true)]
+    [InlineData(SetupStep.Failed, true)]
+    [InlineData(SetupStep.Failed, false)]
+    public void AfterAJobTheKeyboardIsOnCloseNotOnTryAgain(SetupStep end, bool cancelPressed) => Sta.Run(() =>
+    {
+        SetupWindow w = Shown(SetupStep.Working, SetupJob.Install, SetupRefusal.None);
+        try
+        {
+            if (cancelPressed) { w.Cancelling(); }
+            w.Present(SetupScreens.For(end, SetupJob.Install, SetupRefusal.None, Words, 1602));
+            Assert.Equal(SetupButton.TryAgain, w.Screen.Primary);
+            Assert.Same(w.ASecondary, FocusManager.GetFocusedElement(w));
+            Assert.Equal(Words.CloseButton, w.ASecondary.Content);
+            w.Present(SetupScreens.For(SetupStep.Working, SetupJob.Install, SetupRefusal.None, Words));
+            w.Present(SetupScreens.For(SetupStep.Done, SetupJob.Install, SetupRefusal.None, Words));
+            Assert.Same(w.APrimary, FocusManager.GetFocusedElement(w));   // Open, which starts no job
+        }
+        finally { w.MayClose = true; w.Close(); }
+    });
+
+    /// <summary>New words from the app reach the links too, on the page on show as on the next.</summary>
+    [Fact]
+    public void NewWordsReachTheLinks() => Sta.Run(() =>
+    {
+        SetupWindow w = Shown(SetupStep.Ready, SetupJob.Repair, SetupRefusal.None);
+        try
+        {
+            w.Use(Words with { LearnMoreButton = "More now", LicenceLink = "Licence now", PrivacyLink = "Privacy now" });
+            Assert.Equal(["More now", "Licence now", "Privacy now"], new[] { w.AMore.Content, w.ALicence.Content, w.APrivacy.Content });
+        }
+        finally { w.MayClose = true; w.Close(); }
+    });
+
+    /// <summary>An app's drawing that fails leaves the ring alone in the picture: the window is there, and says what it says.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ACraftThatCannotBeDrawnCostsThePictureOnly(bool throws) => Sta.Run(() =>
+    {
+        SetupWindow w = new(Facts with { Craft = _ => throws ? throw new InvalidOperationException("the drawing was made to fail") : null! });
+        try
+        {
+            Looks.ShowOutOfSight(w);
+            w.UpdateLayout();
+            _ = Looks.Picture(w, 1, Colors.White);
+            Assert.True(w.AHero.IsVisible);
+        }
+        finally { w.MayClose = true; w.Close(); }
+    });
+
+    /// <summary>The look at the PC is a bar with nothing in it: how long it takes is not known. A new job starts it empty again.</summary>
+    [Fact]
+    public void TheBarIsEmptyWhileThePcIsLookedAtAndAtTheStartOfEachJob() => Sta.Run(() =>
+    {
+        SetupWindow w = Shown(SetupStep.Checking, SetupJob.Install, SetupRefusal.None);
+        try
+        {
+            Assert.True(w.ABar.IsVisible && !w.AStep.IsVisible);
+            Assert.Equal(0, w.ABar.Value);
+            w.Present(SetupScreens.For(SetupStep.Ready, SetupJob.Install, SetupRefusal.None, Words));
+            Assert.False(w.ABar.IsVisible);
+            w.Present(SetupScreens.For(SetupStep.Working, SetupJob.Install, SetupRefusal.None, Words));
+            w.Progress(70);
+            w.Present(SetupScreens.For(SetupStep.Failed, SetupJob.Install, SetupRefusal.None, Words, 1603));
+            Assert.False(w.ABar.IsVisible || w.AStep.IsVisible);
+            w.Present(SetupScreens.For(SetupStep.Working, SetupJob.Install, SetupRefusal.None, Words));
+            Assert.True(w.ABar.IsVisible && w.AStep.IsVisible);
+            Assert.Equal(0, w.ABar.Value);
+        }
+        finally { w.MayClose = true; w.Close(); }
+    });
+
+    // where an element is in the window's client area
+    private static Rect Box(SetupWindow w, FrameworkElement e) => e.TransformToAncestor(w).TransformBounds(new Rect(e.RenderSize));
 
     /// <summary>Once a job can only be finished its Cancel is off and closing the window leaves it open; the next page has its buttons on again.</summary>
     [Theory]
@@ -239,7 +443,7 @@ public sealed class SetupWindowTests
             {
                 w.Present(SetupScreens.For(SetupStep.Working, SetupJob.Install, SetupRefusal.None, Words, 0));
                 Assert.Same(w.AStep, Assert.Single(said));      // Preparing, as the bar appears
-                Assert.True(w.AWorking.Visibility == Visibility.Visible && w.AStep.Text.Length > 0);
+                Assert.True(w.ABar.Visibility == Visibility.Visible && w.AStep.Visibility == Visibility.Visible && w.AStep.Text.Length > 0);
                 w.Step(Words.Preparing);
                 Assert.Single(said);                            // the run says it again: nothing new
                 w.Step("Installing files");
@@ -339,7 +543,7 @@ public sealed class SetupWindowTests
             Assert.True(w.AHero.IsLoaded);
             Assert.Same(w.AHero, FocusManager.GetFocusedElement(w));
             w.Present(SetupScreens.For(SetupStep.Ready, SetupJob.Remove, SetupRefusal.None, Words));
-            Assert.IsType<Button>(FocusManager.GetFocusedElement(w));   // the keyboard went from the statement to Cancel
+            Assert.Same(w.APrimary, FocusManager.GetFocusedElement(w));      // Cancel, the blue one
             Assert.True(Sta.Until(() => said.Count > 0), "the question was not said");
             _ = Sta.Until(() => said.Count > 1, TimeSpan.FromSeconds(1));
             Assert.Same(w.AHero, Assert.Single(said));
@@ -366,30 +570,34 @@ public sealed class SetupWindowTests
     [Theory]
     [InlineData(SetupJob.Install)]
     [InlineData(SetupJob.Remove)]
-    public void TheWorkingBarStandsClearOfTheStatementAndTheEdges(SetupJob job) => Sta.Run(() =>
+    public void TheWorkingBarStandsUnderTheStepFromMarginToMargin(SetupJob job) => Sta.Run(() =>
     {
         SetupWindow w = Shown(SetupStep.Working, job, SetupRefusal.None);
         try
         {
             ProgressBar bar = Assert.IsType<ProgressBar>(w.FindName("ABar"));
-            Rect hero = Box(w, w.AHero), line = Box(w, bar);
-            Assert.True(line.Top - hero.Bottom >= 24, $"the bar is {line.Top - hero.Bottom} px under the statement");
-            Assert.True(line.Left >= 28 + 32 && w.ActualWidth - line.Right >= 28 + 32, $"the bar runs from {line.Left} to {line.Right}");
+            Rect hero = Box(w, w.AHero), step = Box(w, w.AStep), line = Box(w, bar);
+            Assert.True(step.Top >= hero.Bottom + 3.5, $"the step at {step} is on the statement at {hero}");
+            Assert.Equal(16, line.Top - step.Bottom, 1.0);
+            Assert.True(line.Left >= 28 && Looks.ClientSize(w).Width - line.Right >= 28, $"the bar runs from {line.Left} to {line.Right}");
         }
         finally { w.MayClose = true; w.Close(); }
     });
 
     [Theory]
     [MemberData(nameof(Screens))]
-    public void EveryScreenHasTheBandTheStatementAndItsButtonsInTheFooterInsideTheWindow(SetupStep step, SetupJob job, SetupRefusal refusal) => Sta.Run(() =>
+    public void EveryScreenHasTheTitleBarTheStatementAndItsButtonsInTheFooterInsideTheWindow(SetupStep step, SetupJob job, SetupRefusal refusal) => Sta.Run(() =>
     {
         SetupWindow w = Shown(step, job, refusal);
         try
         {
-            Assert.Equal(SampleSetup.App, w.AHeader.Title);
-            Assert.NotNull(w.AHeader.Mark);
+            Assert.Equal(SampleSetup.App + " setup", w.Title);
+            WindowBar bar = Assert.IsType<WindowBar>(WindowBar.GetBar(w));
+            Assert.Contains(Tree.Descendants<TextBlock>(bar), t => t.Text == w.Title);
+            Assert.Contains(Tree.Descendants<Image>(bar), i => i.Source is not null);   // the app's mark
+            Assert.True(w.APicture.IsVisible && w.APicture.State == RingState.Off && w.APicture.Craft is not null);   // it never looks as if the app were at work
             Assert.False(string.IsNullOrWhiteSpace(w.AHero.Headline));
-            Assert.Equal(step is SetupStep.Checking or SetupStep.Working, w.AHero.Checking);   // the shape-less ring while it checks or works (DESIGN_SYSTEM.md section 12), a state's shape otherwise
+            Assert.Equal(step is SetupStep.Checking or SetupStep.Ready or SetupStep.Working, w.AHero.Checking);   // no shape before a question or while work goes on, a state's shape otherwise
             // what a screen reader hears as the state is the setup's own words, never an app's "Working" or "Not helping right now"
             Assert.False(string.IsNullOrWhiteSpace(w.AHero.Status));
             Assert.Equal(w.AHero.Status, UIElementAutomationPeer.CreatePeerForElement(w.AHero).GetItemStatus());
@@ -403,15 +611,18 @@ public sealed class SetupWindowTests
                 Assert.True(b.ActualWidth + b.Margin.Left + b.Margin.Right + 0.5 >= b.DesiredSize.Width,   // DesiredSize holds the margin too
                      $"{step} {job}: \"{b.Content}\" is cut off");
             }
-            // everything on the page is centred under the centred statement: Learn more by its box, the facts and the step by their text
+            // everything on the page is centred under the centred statement: the links by their row, the line, the facts and the step by their text. What is agreed to before
+            // an install is whole sentences, read from the left
             double middle = (Box(w, w.AHero).Left + Box(w, w.AHero).Right) / 2;
-            if (w.AMore.Visibility == Visibility.Visible)
+            Button[] links = [.. new Button[] { w.AMore, w.AOptions, w.ALicence, w.APrivacy }.Where(b => b.IsVisible)];
+            if (links.Length > 0)
             {
-                Rect more = Box(w, w.AMore);
-                Assert.True(Math.Abs(((more.Left + more.Right) / 2) - middle) <= 1, $"{step} {job}: Learn more is not centred under the statement ({more}, middle {middle})");
+                double from = links.Min(b => Box(w, b).Left), to = links.Max(b => Box(w, b).Right);
+                Assert.True(Math.Abs(((from + to) / 2) - middle) <= 1, $"{step} {job}: the links are not centred under the statement ({from} to {to}, middle {middle})");
             }
+            Assert.Equal(TextAlignment.Center, w.ALine.TextAlignment);
             Assert.Equal(TextAlignment.Center, w.AStep.TextAlignment);
-            foreach (TextBlock fact in Tree.Descendants<TextBlock>(w.AFacts)) { Assert.Equal(TextAlignment.Center, fact.TextAlignment); }
+            foreach (TextBlock fact in Tree.Descendants<TextBlock>(w.AFacts)) { Assert.Equal(step == SetupStep.Ready && job == SetupJob.Install ? TextAlignment.Left : TextAlignment.Center, fact.TextAlignment); }
             // a screen with something to decide or open has its one primary button, rightmost; while it checks or works there is only Cancel
             bool decides = step is not (SetupStep.Checking or SetupStep.Working);
             Assert.Equal(decides ? Visibility.Visible : Visibility.Collapsed, w.APrimary.Visibility);
@@ -427,7 +638,7 @@ public sealed class SetupWindowTests
     [InlineData(SetupJob.Update)]
     [InlineData(SetupJob.Repair)]
     [InlineData(SetupJob.Remove)]
-    public void TheButtonThatStartsAJobSaysWhatComesNextAndAnEllipsisIsNotSpoken(SetupJob job) => Sta.Run(() =>
+    public void TheButtonThatStartsAJobSaysWhatComesNextAndTheShortRemoveIsHeardWithTheAppsName(SetupJob job) => Sta.Run(() =>
     {
         SetupWindow w = Shown(SetupStep.Ready, job, SetupRefusal.None);
         try
@@ -438,9 +649,8 @@ public sealed class SetupWindowTests
             foreach (Button other in new[] { w.APrimary, w.ASecondary, w.ADanger }.Where(b => b != go)) { Assert.Equal(string.Empty, AutomationProperties.GetHelpText(other)); }
             if (w.ADanger.Visibility == Visibility.Visible)
             {
-                // "Remove Sample App…" on the page, "Remove Sample App" to a screen reader
-                Assert.Equal(Words.RemoveButton, w.ADanger.Content);
-                Assert.Equal("Remove Sample App", AutomationProperties.GetName(w.ADanger));
+                Assert.Equal("Remove…", w.ADanger.Content);
+                Assert.Equal("Remove Sample App…", AutomationProperties.GetName(w.ADanger));
             }
         }
         finally { w.MayClose = true; w.Close(); }
@@ -452,7 +662,7 @@ public sealed class SetupWindowTests
     [InlineData(SetupStep.Done, SetupJob.Install)]
     public void TheStatementsNameSaysThePagesFactsAndTheyAreHeardOnce(SetupStep step, SetupJob job) => Sta.Run(() =>
     {
-        SetupWindow w = Shown(step, job, SetupRefusal.None);
+        SetupWindow w = ShownWithFacts(step, job);
         try
         {
             Assert.NotEmpty(w.Screen.Page.Facts);
@@ -498,14 +708,6 @@ public sealed class SetupWindowTests
     });
 
     [Theory]
-    [InlineData("Remove Sample App…", "Remove Sample App")]
-    [InlineData("Remove Sample App...", "Remove Sample App")]
-    [InlineData("Remove Sample App …", "Remove Sample App")]
-    [InlineData("Install", "Install")]
-    [InlineData("Wait… then go", "Wait… then go")]
-    public void ASpokenNameLeavesOutOnlyATrailingEllipsis(string label, string spoken) => Assert.Equal(spoken, SetupWindow.SpokenName(label));
-
-    [Theory]
     [InlineData(SetupJob.Install, false, 1603)]
     [InlineData(SetupJob.Remove, false, 1603)]
     [InlineData(SetupJob.Update, true, 1603)]   // stopped part way: its own page, with the error among its facts
@@ -538,12 +740,12 @@ public sealed class SetupWindowTests
     [InlineData(SetupJob.Repair)]
     public void AFinishedJobsFactsAreQuieterThanItsLineAndAnInstallsConsentFactsAreNot(SetupJob job) => Sta.Run(() =>
     {
-        SetupWindow done = Shown(SetupStep.Done, job, SetupRefusal.None);
+        SetupWindow done = ShownWithFacts(SetupStep.Done, job);
         Style secondary = (Style)done.FindResource("Brand.Style.Text.Secondary");
         try
         {
             TextBlock[] facts = [.. Tree.Descendants<TextBlock>(done.AFacts)];
-            Assert.NotEmpty(facts);   // where the app is
+            Assert.NotEmpty(facts);
             Assert.All(facts, f => Assert.Same(secondary, f.Style));
         }
         finally { done.MayClose = true; done.Close(); }
@@ -584,7 +786,7 @@ public sealed class SetupWindowTests
         try
         {
             Assert.Equal((step == SetupStep.Failed ? Words.FailedMidJob : Words.CancelledMidJob)[job].Headline, w.AHero.Headline);
-            Assert.Equal(step == SetupStep.Failed ? SummaryLevel.Problem : SummaryLevel.Paused, w.AHero.Level);
+            Assert.Equal(step == SetupStep.Failed ? SummaryLevel.Problem : SummaryLevel.Warning, w.AHero.Level);
             Assert.Equal(Visibility.Visible, w.APrimary.Visibility);
             Assert.Equal(Visibility.Collapsed, w.ADanger.Visibility);
             _ = Assert.Single(WindowRules.MainButtons(w));
@@ -647,7 +849,7 @@ public sealed class SetupWindowTests
             SetupWindow w = ShownBegun(SetupStep.Failed, job, programThere: true);
             try
             {
-                w.AMore.IsExpanded = true;
+                w.AMore.IsOpen = true;
                 Looks.Settle(w);
                 Size client = Looks.ClientSize(w);
                 Assert.Equal(job == SetupJob.Remove, w.ADanger.IsVisible);
@@ -674,7 +876,7 @@ public sealed class SetupWindowTests
             SetupWindow w = Shown(step, job, SetupRefusal.None);
             try
             {
-                w.AMore.IsExpanded = true;
+                w.AMore.IsOpen = true;
                 Looks.Settle(w);
                 Size client = Looks.ClientSize(w);
                 Rect primary = Box(w, w.APrimary);
@@ -695,7 +897,7 @@ public sealed class SetupWindowTests
         SetupWindow w = Shown(SetupStep.Ready, SetupJob.Install, SetupRefusal.None);
         try
         {
-            w.AMore.IsExpanded = true;
+            w.AMore.IsOpen = true;
             Looks.Settle(w);
             Assert.True(w.ActualHeight <= 330.5, $"{w.ActualHeight} tall on a screen 330 tall");
             Assert.True(w.AScroll.ScrollableHeight > 0);
@@ -712,7 +914,7 @@ public sealed class SetupWindowTests
         SetupWindow w = Shown(SetupStep.Ready, SetupJob.Install, SetupRefusal.None);
         try
         {
-            w.AMore.IsExpanded = true;
+            w.AMore.IsOpen = true;
             Looks.Settle(w);
             Assert.True(w.AScroll.ScrollableHeight > 0);
             // the statement, a fact, the margin beside it and the Learn more: what is under each point is what Windows gives the wheel to, and the page must move
@@ -819,7 +1021,7 @@ public sealed class SetupWindowTests
                     }
                     finally { blocked.MayClose = true; blocked.Close(); }
                 }
-                // a job that needs a restart to finish: its own waiting page, with only Close
+                // a job that needs a restart to finish: its own page, with only Close
                 foreach (SetupJob job in new[] { SetupJob.Install, SetupJob.Update, SetupJob.Repair, SetupJob.Remove })
                 {
                     SetupWindow restart = new(Facts);
@@ -830,7 +1032,7 @@ public sealed class SetupWindowTests
                         if (high) { ContrastStandIn.Set(restart.Resources, on: true); }
                         Looks.Settle(restart);
                         Assert.Equal(Words.RestartNeeded[job].Headline, restart.AHero.Headline);
-                        Assert.Equal(SummaryLevel.Paused, restart.AHero.Level);
+                        Assert.Equal(SummaryLevel.Warning, restart.AHero.Level);
                         Assert.Equal(Words.CloseButton, restart.APrimary.Content);
                         Assert.Equal(Visibility.Collapsed, restart.ASecondary.Visibility);
                         BitmapSource at100 = Looks.Picture(restart, 1, Colors.Magenta);
@@ -842,6 +1044,36 @@ public sealed class SetupWindowTests
                     }
                     finally { restart.MayClose = true; restart.Close(); }
                 }
+                // every page at the largest text, and Learn more open: only looked at, when there is a folder for them
+                if (folder is not null)
+                {
+                    using IDisposable largest = TextScale.Force(225);
+                    foreach (object[] row in Screens())
+                    {
+                        (SetupStep step, SetupJob job, SetupRefusal refusal) = ((SetupStep)row[0], (SetupJob)row[1], (SetupRefusal)row[2]);
+                        SetupWindow w = Shown(step, job, refusal);
+                        try
+                        {
+                            if (high) { ContrastStandIn.Set(w.Resources, on: true); }
+                            Looks.Settle(w);
+                            Save(Looks.Picture(w, 1, Colors.Magenta), System.IO.Path.Combine(folder,
+                                $"setup-{step}-{(refusal == SetupRefusal.None ? job.ToString() : refusal.ToString())}-{Slug(mode)}-text225.png".ToLowerInvariant()));
+                        }
+                        finally { w.MayClose = true; w.Close(); }
+                    }
+                }
+                if (folder is not null)
+                {
+                    SetupWindow w = Shown(SetupStep.Ready, SetupJob.Install, SetupRefusal.None);
+                    try
+                    {
+                        if (high) { ContrastStandIn.Set(w.Resources, on: true); }
+                        w.AMore.IsOpen = true;
+                        Looks.Settle(w);
+                        Save(Looks.Picture(w, 1, Colors.Magenta), System.IO.Path.Combine(folder, "setup-ready-install-" + Slug(mode) + "-learn-more.png"));
+                    }
+                    finally { w.MayClose = true; w.Close(); }
+                }
                 // SetupFacts.Options: the page before a first install with them open, at the largest text too, and the last page when a choice could not be saved
                 foreach ((SetupStep step, int size) in new[] { (SetupStep.Ready, 100), (SetupStep.Ready, 225), (SetupStep.Done, 100) })
                 {
@@ -850,10 +1082,10 @@ public sealed class SetupWindowTests
                     try
                     {
                         bool done = step == SetupStep.Done;
-                        choice.Present(SetupScreens.For(step, SetupJob.Install, SetupRefusal.None, Words, 0, installFolder: done ? Facts.InstallFolderIn(@"C:\Program Files\") : ""));
+                        choice.Present(SetupScreens.For(step, SetupJob.Install, SetupRefusal.None, Words));
                         choice.Offer([true, true]);
                         if (done) { choice.SayNotSaved([SampleSetup.Choice.NotSaved]); }
-                        else { choice.AOptions.IsExpanded = true; }
+                        else { choice.AOptions.IsOpen = true; }
                         Looks.ShowOutOfSight(choice);
                         if (high) { ContrastStandIn.Set(choice.Resources, on: true); }
                         Looks.Settle(choice);
@@ -893,10 +1125,9 @@ public sealed class SetupWindowTests
         SetupWindow w = Shown(SetupStep.Ready, SetupJob.Repair, SetupRefusal.None);   // three buttons: remove, cancel, repair
         try
         {
-            w.SizeToContent = SizeToContent.Manual;
             w.Width = 420;
             Looks.Settle(w);
-            Assert.IsType<ButtonRow>(w.APrimary.Parent);
+            Assert.IsType<EdgeRow>(w.APrimary.Parent);
             Rect[] boxes = [.. new[] { w.ADanger, w.ASecondary, w.APrimary }.Where(b => b.IsVisible).Select(b => Box(w, b))];
             Assert.Equal(3, boxes.Length);
             Assert.True(boxes.Select(b => b.Top).Distinct().Count() > 1, "the buttons did not wrap in a narrow window");

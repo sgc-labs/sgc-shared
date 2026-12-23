@@ -10,7 +10,8 @@
 // permission to convey the resulting work. Corresponding Source for a non-source form of
 // such a combination shall include the source code for the parts of those libraries used
 // as well as that of the covered work.
-using System.Windows;
+using System.Windows.Media;
+using Sgc.Shell.Design;
 
 namespace Sgc.Setup;
 
@@ -32,7 +33,7 @@ public sealed record SetupPage(string Headline, string Line, IReadOnlyList<strin
 /// </summary>
 public sealed record SetupWords
 {
-    /// <summary>While Burn looks at the PC (the shape-less ring and "Checking…").</summary>
+    /// <summary>While Burn looks at the PC: a statement alone, with an empty bar under it.</summary>
     public required SetupPage Checking { get; init; }
 
     /// <summary>Before an install: the consent facts are on show.</summary>
@@ -47,7 +48,7 @@ public sealed record SetupWords
     /// <summary>Before a removal.</summary>
     public required SetupPage Remove { get; init; }
 
-    /// <summary>While each job runs: the statement, and the step under the progress bar is <see cref="Preparing"/> then <see cref="SetupPage.Line"/>.</summary>
+    /// <summary>While each job runs: the statement, and the step under it is <see cref="Preparing"/> then <see cref="SetupPage.Line"/>.</summary>
     public required IReadOnlyDictionary<SetupJob, SetupPage> Working { get; init; }
 
     /// <summary>When each job is done.</summary>
@@ -85,6 +86,7 @@ public sealed record SetupWords
     /// but what the removal's own steps did before Burn rolled back the files may not come back, so this never says nothing was changed.
     /// <see cref="SetupPage.Primary"/> is the words of an Open button, offered when the app's program is there: here, in the removal's <see cref="Failed"/> page, and
     /// beside <see cref="Cancelled"/> after a removal, since an app that starts its own removal has closed itself.
+    /// Its facts say what may be lost. They stand too on the page of a removal Windows Installer refused by policy, after the reason from <see cref="Blocked"/>.
     /// </summary>
     public required SetupPage RemoveCancelled { get; init; }
 
@@ -142,7 +144,7 @@ public sealed record SetupWords
     /// The line is a yes-or-no question; yes opens Microsoft's page for it. Only runs with the window ask; quiet or passive runs do not.</summary>
     public required SetupPage FrameworkNeeded { get; init; }
 
-    /// <summary>The step shown under the progress bar while the files are made ready, before Windows starts changing the PC.</summary>
+    /// <summary>The step shown while the files are made ready, before Windows starts changing the PC.</summary>
     public required string Preparing { get; init; }
 
     /// <summary>The step shown there once Cancel was pressed, until the run has ended.</summary>
@@ -175,8 +177,17 @@ public sealed record SetupWords
         + "/layout folder: copies the setup's files into that folder\n\n"
         + "With none, the setup installs or updates the app, or repairs it if this version is installed.";
 
-    /// <summary>The removal button beside Repair, with its ellipsis: it asks first (the Remove page).</summary>
-    public required string RemoveButton { get; init; }
+    /// <summary>The removal button on the Repair page, short and with its ellipsis: it asks first (the Remove page).</summary>
+    public string RemoveButton { get; init; } = "Remove…";
+
+    /// <summary>What a screen reader hears for that button: the same words with the app's name, such as "Remove &lt;App&gt;…".</summary>
+    public required string RemoveButtonSpoken { get; init; }
+
+    /// <summary>The words of the link to the app's licence.</summary>
+    public string LicenceLink { get; init; } = "Licence";
+
+    /// <summary>The words of the link to the app's privacy policy.</summary>
+    public string PrivacyLink { get; init; } = "Privacy";
 
     /// <summary>The words of the "Learn more" button.</summary>
     public required string LearnMoreButton { get; init; }
@@ -186,10 +197,6 @@ public sealed record SetupWords
 
     /// <summary>What a screen reader hears as the window's state while it checks.</summary>
     public required string CheckingStatus { get; init; }
-
-    /// <summary>The first fact on the page after an install, update or repair, such as "Installed in {folder}"; <c>{folder}</c> becomes
-    /// <see cref="SetupFacts.InstallFolderIn"/>, never a folder typed into the words.</summary>
-    public required string InstalledIn { get; init; }
 
     /// <summary>
     /// The line in place of a page's own when the thing its button opens could not be opened (the app, or a Settings page): the window then stays, with only Close.
@@ -212,20 +219,38 @@ public sealed record SetupWords
 }
 
 /// <summary>What an app gives the family's setup window.</summary>
-/// <param name="AppName">Shown in the band and the window's title.</param>
-/// <param name="Mark">Makes a new mark for the band on each call, since a window is made again when drawing fails. It has no size of its own and fills
-/// the setup band's larger square (<c>Brand.Size.Mark.Setup</c>, DESIGN_SYSTEM.md section 1.1).</param>
-/// <param name="ProgramPath">The app's program relative to the 64-bit Program Files folder, such as <c>App\current\App.exe</c>; "Open" starts it.
-/// Its first folder is where the app's installer installs (<see cref="InstallFolderIn"/>).</param>
-public sealed record SetupFacts(string AppName, Func<FrameworkElement> Mark, SetupWords Words, string ProgramPath)
+/// <param name="AppName">Shown, with "setup" after it, in the window's title.</param>
+/// <param name="Mark">Makes the app's mark for the title bar, which is a dark surface. Called on the window's own thread.</param>
+/// <param name="ProgramPath">The app's program relative to the 64-bit Program Files folder, such as <c>App\current\App.exe</c>; "Open" starts it.</param>
+public sealed record SetupFacts(string AppName, Func<ImageSource> Mark, SetupWords Words, string ProgramPath)
 {
-    /// <summary>The install folder: the first folder of <see cref="ProgramPath"/> under <paramref name="programFiles"/> (<c>App\current\App.exe</c> gives <c>Program Files\App</c>).
-    /// The setup passes the 64-bit Program Files folder Windows gives it, such as <c>C:\Program Files\</c>, so the page shows where the files are on this PC.</summary>
-    public string InstallFolderIn(string programFiles)
+    /// <summary>The app's craft, which stands beside the ring in the picture (<see cref="RingPicture.Craft"/>); null draws the ring alone.</summary>
+    public Func<CraftLook, Drawing>? Craft { get; init; }
+
+    /// <summary>The address of the app's licence, an https page opened as the person signed in; empty for no link.</summary>
+    public string LicencePage { get; init; } = string.Empty;
+
+    /// <summary>The address of the app's privacy policy, an https page opened as the person signed in; empty for no link.</summary>
+    public string PrivacyPage { get; init; } = string.Empty;
+
+    /// <summary>
+    /// The words as they are true now, or null when they never change while setup is open. Some depend on what the app is doing on this PC, and that can change under an open
+    /// window, so setup asks again when the Remove page is opened from Repair, when Try again is pressed and as a run's last page opens. Called on the window's thread, so it answers at once; it only looks.
+    /// Words that break the rules, or a look that fails, leave the ones on show.
+    /// </summary>
+    public Func<SetupWords>? WordsNow { get; init; }
+
+    /// <summary>The address a link opens; empty when the app gives none.</summary>
+    /// <param name="link">The link.</param>
+    public string PageOf(SetupLink link) => link == SetupLink.Licence ? LicencePage : PrivacyPage;
+
+    // an app's mistake is found as its setup starts. No newer helpers: this runs before the check for .NET Framework 4.8
+    internal void CheckPages()
     {
-        ArgumentNullException.ThrowIfNull(programFiles);
-        string top = ProgramPath.Split(['\\', '/'], 2)[0];
-        return System.IO.Path.Combine(programFiles, top);
+        foreach (string? page in new[] { LicencePage, PrivacyPage })
+        {
+            if (page is null || page.Length > 0 && !page.StartsWith("https://", StringComparison.Ordinal)) { throw new InvalidOperationException("SetupFacts.LicencePage and PrivacyPage must be https addresses, or empty."); }
+        }
     }
 
     /// <summary>Upgrade codes of earlier installers of another kind, whose installs this one cannot replace. While one has a product on the PC, the setup asks for it

@@ -110,6 +110,8 @@ internal static class Program
     /// the page it opens it from; <c>--open</c> is then what becomes of that start, and a page that stays is read and closed. The line ends <c>last</c> as above.
     /// <c>--resume</c> has Burn say that something is left of an earlier run (a <c>ResumeType</c>).
     /// <c>--restart</c> has Windows need a restart to finish the job.
+    /// <c>--words new|bad|no-earlier|throws</c> gives the app words that change while setup is open: the last page's end in "now", or they break the rules, or the look fails; the line then
+    /// ends <c>words-asked &lt;n&gt;</c>, how often they were asked for.
     /// Questions count among the notices. The program ends only once the setup's window thread has ended too, so a run that leaves it going never ends:
     /// the test waits on that.
     /// </summary>
@@ -126,7 +128,8 @@ internal static class Program
         bool installed = args[3] == "installed";
         string? fault = null, end = null, held = null, release = null, jobEnds = null, last = null, open = null, stayed = null, choice = null, whileSaving = null, during = null, privacy = null, works = null, shutdown = null;
         bool choiceShown = false, saveFails = false, places = false, upgrade = false, shownAsked = false, everShown = false, byApp = false, restart = false, saysLines = false;
-        string? toldText = null;
+        string? toldText = null, wordsNow = null;
+        int wordsAsked = 0;
         ResumeType resume = ResumeType.None;
         int choiceReads = 0, told = 0;
         List<int> ticks = [];
@@ -171,6 +174,7 @@ internal static class Program
             else if (args[i] == "--upgrade") { upgrade = true; }
             else if (args[i] == "--shown") { shownAsked = true; }
             else if (args[i] == "--restart") { restart = true; }
+            else if (args[i] == "--words" && i + 1 < args.Length) { wordsNow = args[++i]; }
             else if (args[i] == "--by-app") { byApp = true; reads = true; }
             else if (args[i] == "--resume" && i + 1 < args.Length) { resume = (ResumeType)Enum.Parse(typeof(ResumeType), args[++i]); }
             else if (args[i] == "--while-saving" && i + 1 < args.Length) { whileSaving = args[++i]; }
@@ -182,6 +186,19 @@ internal static class Program
         if (held == "plan") { engine.PlanHold = hold; } else if (held == "apply") { engine.ApplyHold = hold; }   // Burn goes on once the session has ended
         SetupFacts facts = choice is null ? SampleSetup.Facts : SampleSetup.OptionsFacts;
         if (places) { facts = facts with { WindowPlacesApp = "Sample App" }; }
+        if (wordsNow is not null)
+        {
+            facts = facts with
+            {
+                EarlierUpgradeCodes = ["{7B0C1B7E-3C52-4E5B-9C55-0D6E2C7A9F31}"],   // no installer has this code, so Windows finds nothing
+                WordsNow = () =>
+                {
+                    wordsAsked++;
+                    SetupWords now = facts.Words with { Done = facts.Words.Done.ToDictionary(p => p.Key, p => p.Value with { Headline = p.Value.Headline + " now" }) };
+                    return wordsNow switch { "new" => now, "bad" => now with { SettingsName = " " }, "no-earlier" => now with { RemoveEarlier = null }, _ => throw new InvalidOperationException("the look was made to fail") };
+                },
+            };
+        }
         SetupApplication setup = new(facts, engine, new StandInCommand(action, display, upgrade ? RelationType.Upgrade : RelationType.None, byApp ? "/other /StartedByApp" : "/other", resume));
         string? placesOf = null;
         setup.RemovePlaces = (app, _) => placesOf += app;   // noted only: this PC's own profile is never touched
@@ -266,8 +283,17 @@ internal static class Program
                 }
                 if (privacy is not null)
                 {
-                    setup.PressPrivacy();
+                    setup.PressLink(SetupLink.Privacy);
                     _ = privacyAsked.Wait(TimeSpan.FromSeconds(30));
+                    // the answer comes to this thread. A page that was opened shows nothing, so for that one a short while is given in which it could
+                    FrameworkElement address = (FrameworkElement)ready.FindName("AAddress");
+                    DateTime until = DateTime.UtcNow + TimeSpan.FromSeconds(privacy == "refused" ? 30 : 1);
+                    while (address.Visibility != Visibility.Visible && DateTime.UtcNow < until)
+                    {
+                        ready.Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
+                        Thread.Sleep(20);
+                    }
+                    addressShown = address.Visibility == Visibility.Visible;
                 }
             }
             if (point == end)
@@ -305,7 +331,6 @@ internal static class Program
                 {
                     told = ((TextBlock)finished.FindName("ANotSavedLine")).Text.Split('\n').Length;
                 }
-                addressShown = ((FrameworkElement)finished.FindName("APrivacyAddress")).Visibility == Visibility.Visible;
             }
             if ((refuseElevation || reads || places || choice is not null) && point == "done")
             {
@@ -388,7 +413,7 @@ internal static class Program
         };
         setup.OpenAsThePerson = target =>
         {
-            if (target == SampleSetup.Options.PrivacyPage)
+            if (target == SampleSetup.Facts.PrivacyPage)
             {
                 privacyOpened = target;
                 privacyAsked.Set();
@@ -469,7 +494,7 @@ internal static class Program
             !tryAgain ? string.Empty : " first " + (firstPage ?? "none"),
             !shownAsked ? string.Empty : (everShown ? " shown" : " never-shown") + (toldText is null ? string.Empty : " told \"" + toldText.Replace("\n", "|") + "\""),
             !cancelBeforePackage ? string.Empty : saidCancelling ? " cancelling-said" : " cancelling-unsaid",
-            shutdown is null ? string.Empty : " shut-down " + (engine.ShutDown ?? "none")));
+            (shutdown is null ? string.Empty : " shut-down " + (engine.ShutDown ?? "none")) + (wordsNow is null ? string.Empty : " words-asked " + wordsAsked.ToString(CultureInfo.InvariantCulture))));
         lock (engine.Log) { foreach (string line in engine.Log) { Console.Error.WriteLine(line); } }
         return quit ? 0 : 3;
     }
@@ -578,11 +603,11 @@ internal static class Program
                 Shoot(facts, mode, SetupStep.Ready, job, SetupRefusal.None, folder, "-225", [1], null);
                 more++;
             }
-            Shoot(facts, mode, SetupStep.Ready, SetupJob.Install, SetupRefusal.None, folder, "-open", [1, 1.5], w => ((Disclosure)w.FindName("AMore")).IsExpanded = true);
+            Shoot(facts, mode, SetupStep.Ready, SetupJob.Install, SetupRefusal.None, folder, "-open", [1, 1.5], w => ((FoldLink)w.FindName("AMore")).IsOpen = true);
             more++;
             if (facts.Options is { } options)
             {
-                Shoot(facts, mode, SetupStep.Ready, SetupJob.Install, SetupRefusal.None, folder, "-options", [1, 1.5], w => ((Disclosure)w.FindName("AOptions")).IsExpanded = true);
+                Shoot(facts, mode, SetupStep.Ready, SetupJob.Install, SetupRefusal.None, folder, "-options", [1, 1.5], w => ((FoldLink)w.FindName("AOptions")).IsOpen = true);
                 Shoot(facts, mode, SetupStep.Done, SetupJob.Install, SetupRefusal.None, folder, "-not-saved", [1, 1.5], w => w.SayNotSaved([.. options.Choices.Select(c => c.NotSaved)]));
                 more += 2;
             }
@@ -605,10 +630,8 @@ internal static class Program
         SetupWindow w = new(facts) { ShowInTaskbar = false, ShowActivated = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -32000, Top = -32000 };
         try
         {
-            // the page after an install, an update or a repair says where the app is: the folder in the usual Program Files folder, as most PCs have it
-            string installFolder = step == SetupStep.Done && job != SetupJob.Remove ? facts.InstallFolderIn(@"C:\Program Files\") : "";
             if (facts.Options is { } offered) { w.Offer([.. offered.Choices.Select(_ => true)]); }
-            w.Present(SetupScreens.For(step, job, refusal, facts.Words, code, begun, programThere, installFolder, restartRequired));
+            w.Present(SetupScreens.For(step, job, refusal, facts.Words, code, begun, programThere, restartRequired));
             if (step == SetupStep.Working) { w.Progress(40); w.Step(facts.Words.Working[job].Line); }
             w.Show();
             change?.Invoke(w);
@@ -640,7 +663,7 @@ internal static class Program
         w.Waiting(false);
     }
 
-    // the screen is on show as it should be: the band, the statement, and its primary button with the page's words when it has one
+    // the screen is on show as it should be: the title bar, the picture, the statement, and its primary button with the page's words when it has one
     private static void Check(SetupWindow w, string name, BrandMode mode)
     {
         // high contrast drawn as high contrast: the page is the stand-in's black, not whatever this PC's own colours are
@@ -652,8 +675,11 @@ internal static class Program
         {
             throw new InvalidOperationException($"{name}: the window's edge is not the stand-in's white in the high contrast set.");
         }
-        FrameworkElement hero = (FrameworkElement)w.FindName("AHero"), header = (FrameworkElement)w.FindName("AHeader");
-        if (hero.ActualHeight <= 0 || header.ActualHeight <= 0) { throw new InvalidOperationException($"{name}: the band or the statement is not laid out."); }
+        FrameworkElement hero = (FrameworkElement)w.FindName("AHero"), picture = (FrameworkElement)w.FindName("APicture");
+        if (hero.ActualHeight <= 0 || picture.ActualHeight <= 0 || WindowBar.GetBar(w) is not { ActualHeight: > 0 })
+        {
+            throw new InvalidOperationException($"{name}: the title bar, the picture or the statement is not laid out.");
+        }
         if (w.Screen.Primary != SetupButton.None)
         {
             Button primary = (Button)w.FindName("APrimary");

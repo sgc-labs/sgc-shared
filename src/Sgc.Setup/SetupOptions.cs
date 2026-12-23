@@ -21,7 +21,7 @@ public sealed record SetupOptions
     /// <summary>The words of the link that opens them, such as "Options".</summary>
     public required string Button { get; init; }
 
-    /// <summary>The step shown under the full progress bar while a job that has ended well saves what the person chose.</summary>
+    /// <summary>The step shown above the full progress bar while a job that has ended well saves what the person chose.</summary>
     public required string Saving { get; init; }
 
     /// <summary>What the person may turn off: ticked unless they turned it off, saved as their own. Shown first, in this order.</summary>
@@ -30,12 +30,6 @@ public sealed record SetupOptions
     /// <summary>What the person may add to the install: not ticked, done by the app's installer. Shown after the choices, in this order.</summary>
     public IReadOnlyList<SetupAddition> Additions { get; init; } = [];
 
-    /// <summary>The words of the link to the app's privacy policy, under the tick boxes; empty for no link.</summary>
-    public string PrivacyLabel { get; init; } = string.Empty;
-
-    /// <summary>The privacy policy's address, an https page, opened as the person signed in; empty for no link.</summary>
-    public string PrivacyPage { get; init; } = string.Empty;
-
     // as SetupChoice.Check: an app's mistake is found as its setup starts
     internal void Check()
     {
@@ -43,8 +37,6 @@ public sealed record SetupOptions
         if (Choices is null || Additions is null || Choices.Count + Additions.Count == 0) { throw new InvalidOperationException("SetupOptions has nothing to choose."); }
         foreach (SetupChoice choice in Choices) { choice.Check(); }
         foreach (SetupAddition addition in Additions) { addition.Check(); }
-        if (string.IsNullOrWhiteSpace(PrivacyLabel) != string.IsNullOrWhiteSpace(PrivacyPage)) { throw new InvalidOperationException("SetupOptions needs both the privacy link's words and its page, or neither."); }
-        if (!string.IsNullOrWhiteSpace(PrivacyPage) && !PrivacyPage.StartsWith("https://", StringComparison.Ordinal)) { throw new InvalidOperationException("SetupOptions.PrivacyPage must be an https address."); }
     }
 }
 

@@ -259,7 +259,7 @@ public sealed class SetupFlowTests
         Assert.False(SetupFlow.PassiveCloses(cancelled: false, 0, restartRequired: true));
         SetupScreen done = SetupScreens.For(SetupStep.Done, job, SetupRefusal.None, SetupScreensTests.Words, SetupFlow.RestartRequired, restartRequired: true);
         Assert.Equal(SetupScreens.RestartStatus, done.Status);
-        Assert.Equal(SummaryLevel.Paused, done.Level);
+        Assert.Equal(SummaryLevel.Warning, done.Level);
         Assert.Equal(SetupButton.Close, done.Primary);
         Assert.Equal(SetupButton.None, done.Secondary);
 

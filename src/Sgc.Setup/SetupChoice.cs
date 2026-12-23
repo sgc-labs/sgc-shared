@@ -44,7 +44,8 @@ public sealed record SetupChoice
 
     /// <summary>
     /// For a <see cref="DoneByProgram"/> choice that opens the program when the person signs in: the name of its value in their Run key. The choice's own value
-    /// can be left from an earlier install while the Run value is not, so "on" is saved only once this one is there too. Null when there is none.
+    /// can be left from an earlier install while the Run value is not, so "on" is saved only once this one is there too. Windows' own Startup apps switch goes by the same name.
+    /// Null when there is none.
     /// </summary>
     public string? RunValue { get; init; }
 
@@ -117,6 +118,7 @@ internal static class PersonChoice
     /// <summary>The rule of <see cref="Read(SetupChoice)"/>, on the person's part of the registry.</summary>
     internal static bool Read(RegistryKey user, SetupChoice choice)
     {
+        if (SwitchedOff(user, choice)) { return false; }
         using RegistryKey? key = user.OpenSubKey(choice.Key);
         return key?.GetValue(choice.Value) is not int value || value != 0;
     }
@@ -124,9 +126,23 @@ internal static class PersonChoice
     /// <summary>The person's Run key: what Windows starts when they sign in.</summary>
     internal const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
 
+    /// <summary>Where Windows' own Startup apps switch (Settings, Task Manager) keeps what the person chose there.</summary>
+    internal const string ApprovedKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+
+    /// <summary>
+    /// Whether the person turned the program off in Windows' own Startup apps: an odd first byte in the value of the Run value's name, as the app itself reads it
+    /// (<c>Sgc.Core.StartWithWindows.IsOn</c>). A tick would then promise something Windows does not do.
+    /// </summary>
+    private static bool SwitchedOff(RegistryKey user, SetupChoice choice)
+    {
+        if (choice.RunValue is null) { return false; }
+        using RegistryKey? approved = user.OpenSubKey(ApprovedKey);
+        return approved?.GetValue(choice.RunValue) is byte[] { Length: > 0 } flags && (flags[0] & 1) == 1;
+    }
+
     /// <summary>
     /// The choice as a save confirms it: as <see cref="Read(RegistryKey, SetupChoice)"/>, but a <see cref="SetupChoice.DoneByProgram"/> choice counts only once written,
-    /// on or off, and one with a <see cref="SetupChoice.RunValue"/> is on only once that value is in the Run key and off only once it is gone.
+    /// on or off, and one with a <see cref="SetupChoice.RunValue"/> is on only once that value is in the Run key, with Windows' own Startup apps switch not off, and off only once it is gone.
     /// </summary>
     internal static bool? Stands(RegistryKey user, SetupChoice choice)
     {
@@ -135,7 +151,7 @@ internal static class PersonChoice
         bool on = value != 0;
         if (choice.RunValue is null) { return on; }
         using RegistryKey? run = user.OpenSubKey(RunKey);
-        return (run?.GetValue(choice.RunValue) is not null) == on ? on : null;
+        return (run?.GetValue(choice.RunValue) is not null) == on && !(on && SwitchedOff(user, choice)) ? on : null;
     }
 
     /// <summary>

@@ -5,6 +5,22 @@
 
 The family's design and architecture decisions, newest first: what was decided, why, and what was not taken. A decision is changed only by a newer one. The issue beside each has the research.
 
+## 24 Dec 2026
+
+**Setup is one of the family's small windows:** 420 wide and one height for every page, with the family's title bar and a picture in place of the band. The buttons stay in one place while the pages change. The ring in the picture is always dark: setup does not know whether the app is at work, and must not look as if it does.
+
+**Only a result has a shape in setup.** A question and a running job have none, since the ring means "off". Something left to do or to look at (a restart, a job stopped part way, Windows busy with another installation) has the triangle; a refusal or a failure has the diamond.
+
+**Setup no longer says where the app was installed.** The folder cannot be chosen, and nobody needs it to open or to remove the app.
+
+**What a link opens in setup stands under the row of links, Options in the place of the facts.** One is open at a time, so the page rarely scrolls. The links that open a page in the browser look the same, and a screen reader says which is which.
+
+**The keyboard starts on the blue button in setup, with two exceptions:** the statement while the PC is checked, and Close on a page that follows a job and offers Try again. Pages change by themselves there, and an Enter meant for Cancel must never start a job.
+
+**A question and the progress window get their title bar's mark from `BrandWindow.AppMark`,** set once as the app starts, because every caller passes the app's name alone. An app that sets none keeps Windows' own title bar there.
+
+**Setup asks an app for its words again when the removal is asked, and at Try again** (`SetupFacts.WordsNow`). What a removal stops can have changed since setup opened. They are only words: a look that fails changes nothing.
+
 ## 23 Dec 2026
 
 **A dropped window moves itself flush against the family's other windows** (#163), and that is all: no joined windows and no messages between the apps. Each window carries a mark, a window property, and the dropped one looks for it. Windows lets a program read it from a window that runs with higher rights, so nothing has to be shared or listened to. The key that turns it off is Alt, because FancyZones uses Shift. A window FancyZones had in a zone when it was closed keeps its mark, and so does not snap until it is opened again: guessing that the mark is old could pull a window out of its zone.
@@ -146,8 +162,6 @@ The family's design and architecture decisions, newest first: what was decided, 
 ## 11 Dec 2026
 
 **Checking is a way the emblem is drawn, not a fifth state** (#65). A fifth state would need a shape in the tray, the notifications and every app.
-
-**The setup window's band has a larger mark,** 48 px against 36 (#65). It grows with the text, as the name beside it does.
 
 **The setup window answers "go on" when files are in use, and each app's MSI closes its own app** (#70, sgc-labs/PuddleJumper#139). With one closer, a quiet run and a run with the window do the same. Not taken: letting Restart Manager close the programs, since it closes and restarts whatever holds the files, ours or not; and asking the person, which a quiet run cannot. PowerToys' setup gives the same answer. A run that needs a restart ends with 3010.
 

@@ -33,7 +33,7 @@ namespace Sgc.Setup;
 public sealed class SetupApplication : BootstrapperApplication
 {
     private const int Undecided = int.MinValue;   // no code a run ends with: Burn's are HRESULTs and Windows' error numbers, never this one
-    private readonly SetupFacts _facts;
+    private volatile SetupFacts _facts;   // its words are put in again by LookAgain
     private readonly TaskCompletionSource<bool> _uiReady = new(TaskCreationOptions.RunContinuationsAsynchronously);   // not an event: nothing to dispose; <bool>, the one form .NET Framework 4.8 has too
     private readonly TaskCompletionSource<bool> _over = new(TaskCreationOptions.RunContinuationsAsynchronously);   // the run is over: CloseWindow was called
     private readonly object _gate = new();   // orders the window's end (WindowGone) against what Burn's thread decides (Decide, Finish)
@@ -74,6 +74,7 @@ public sealed class SetupApplication : BootstrapperApplication
         SetupScreens.CheckEarlier(facts);
         SetupScreens.CheckMidJobWords(facts.Words);   // a missing page would otherwise fail later, on the window's thread, and leave the progress page on show
         facts.Options?.Check();
+        facts.CheckPages();
         _facts = facts;
         EndApp = path => EnderFor(facts, new Sgc.Core.WindowsProcessTable()).EndRunning(path, TimeSpan.FromSeconds(10));
     }
@@ -295,7 +296,7 @@ public sealed class SetupApplication : BootstrapperApplication
                 Fault?.Invoke("window");
                 SetupWindow window = new(_facts);
                 window.Pressed += OnPressed;
-                window.PrivacyPressed += OpenPrivacy;
+                window.LinkPressed += OpenPage;
                 window.Closed += (_, _) => OnClosed();
                 _handle = new WindowInteropHelper(window).EnsureHandle();   // Burn applies only with a window, shown or not
                 _window = window;
@@ -524,10 +525,9 @@ public sealed class SetupApplication : BootstrapperApplication
             _exit = 0;
         }
         TryLog("this version is installed already: nothing is changed");
-        string installFolder = InstallFolder;
         OnWindow(w =>
         {
-            w.Present(SetupScreens.For(SetupStep.Done, SetupJob.Update, SetupRefusal.None, _facts.Words, installFolder: installFolder));
+            w.Present(SetupScreens.For(SetupStep.Done, SetupJob.Update, SetupRefusal.None, _facts.Words));
             Fault?.Invoke("done");
             OpenThenClose(ProgramFile, _facts.AppName);
         });
@@ -594,19 +594,19 @@ public sealed class SetupApplication : BootstrapperApplication
         return notSaved;
     }
 
-    // the privacy policy, in the person's own browser; the window stays, and shows the address when Windows would not open it
-    private void OpenPrivacy()
+    // the licence or the privacy policy, in the person's own browser; the window stays, and shows the address when Windows would not open it
+    private void OpenPage(SetupLink link)
     {
-        if (_facts.Options?.PrivacyPage is not { Length: > 0 } page || _window is not { } window || _ui is not { } ui) { return; }
-        window.PrivacyOpening(true);
+        if (_facts.PageOf(link) is not { Length: > 0 } page || _window is not { } window || _ui is not { } ui) { return; }
+        window.PageOpening(true);
         _ = Task.Run(() =>
         {
             Sgc.Core.ShellStartResult result = Opened(page);
             _ = ui.BeginInvoke(() =>
             {
                 if (_window is not { } w) { return; }
-                w.PrivacyOpening(false);
-                if (!result.Started) { w.ShowPrivacyAddress(); }
+                w.PageOpening(false);
+                if (!result.Started) { w.ShowAddress(link); }
             });
         });
     }
@@ -663,6 +663,7 @@ public sealed class SetupApplication : BootstrapperApplication
             _decided = false;
             _exit = Undecided;
         }
+        LookAgain();
         OnWindow(w => w.Present(SetupScreens.For(SetupStep.Checking, _retryJob, SetupRefusal.None, _facts.Words)));
         // off the window's thread, as Burn's other calls are not made there while it waits on a button
         _ = Task.Run(() => Guarded(() => engine.Detect()));
@@ -924,7 +925,7 @@ public sealed class SetupApplication : BootstrapperApplication
             // saved before the last page is shown, so that closing it cannot end the setup with the choice unsaved, and so that the page can say when it was not
             if (_started && !_noScreens && !cancelled && status >= 0 && _job != SetupJob.Remove && ToSave() is { Count: > 0 } saves)
             {
-                OnWindow(w => w.Step(_facts.Options!.Saving));   // the bar is full and a save can take some seconds: the line under it says it is not stuck
+                OnWindow(w => w.Step(_facts.Options!.Saving));   // the bar is full and a save can take some seconds: the line over it says it is not stuck
                 notSaved = Save(saves, restartRequired);
             }
         }
@@ -946,20 +947,19 @@ public sealed class SetupApplication : BootstrapperApplication
         TryLog($"Windows began changing the PC: {begun}; the program is there to open: {programThere}");
         // an app that started its own update is opened again: updated, and the window closes; or as it was, and the page that says why stays
         bool bringBack = _byTheApp && SetupFlow.BringsTheAppBack(job, step == SetupStep.Done, begun, restartRequired) && ProgramThere(ProgramFile);
-        // where the app is, said on the page after an install, an update or a repair: the folder Windows gives the setup, not one typed into the words
-        string installFolder = step == SetupStep.Done && job != SetupJob.Remove ? InstallFolder : string.Empty;
         OnWindow(w =>
         {
             w.Waiting(false);
-            w.Present(SetupScreens.For(step, job, SetupRefusal.None, _facts.Words, exit, begun, programThere, installFolder, restartRequired));
+            LookAgain();   // the job may have changed what the words are about
+            w.Present(SetupScreens.For(step, job, SetupRefusal.None, _facts.Words, exit, begun, programThere, restartRequired));
             if (notSaved.Count > 0) { w.SayNotSaved(notSaved); }
             Fault?.Invoke("done");
             if (bringBack) { OpenThenClose(ProgramFile, _facts.AppName, stays: step != SetupStep.Done); }
         });
     }
 
-    /// <summary>For the tests: the privacy link pressed, on the window's thread.</summary>
-    internal void PressPrivacy() => OpenPrivacy();
+    /// <summary>For the tests: a link pressed, on the window's thread.</summary>
+    internal void PressLink(SetupLink link) => OpenPage(link);
 
     // the person's answer, on the window's thread
     private void OnPressed(SetupButton button)
@@ -972,6 +972,7 @@ public sealed class SetupApplication : BootstrapperApplication
                 break;
             case SetupButton.TryAgain: Guarded(TryAgain); break;
             case SetupButton.AskRemove:
+                LookAgain();
                 _job = SetupJob.Remove;
                 _window?.Present(SetupScreens.For(SetupStep.Ready, _job, SetupRefusal.None, _facts.Words));
                 break;
@@ -1026,11 +1027,25 @@ public sealed class SetupApplication : BootstrapperApplication
         return result;
     }
 
+    // the app's words, asked for again as a page of them is about to open (SetupFacts.WordsNow). They are only words: whatever becomes of the look, the page opens
+    private void LookAgain()
+    {
+        if (_facts.WordsNow is not { } look) { return; }
+#pragma warning disable CA1031   // a look that fails must never stop a removal
+        try
+        {
+            SetupFacts next = _facts with { Words = look() };
+            SetupScreens.CheckEarlier(next);   // what the constructor asks of them too
+            SetupScreens.CheckMidJobWords(next.Words);
+            _window?.Use(next.Words);
+            _facts = next;
+        }
+        catch (Exception e) when (e is not OutOfMemoryException) { TryLog("the words could not be asked for again, so the ones from the start stay: " + e); }
+#pragma warning restore CA1031
+    }
+
     // where the app's program is installed
     private string ProgramFile => System.IO.Path.Combine(engine.FormatString("[ProgramFiles64Folder]"), _facts.ProgramPath);
-
-    // the folder the app is installed in, in the same Program Files folder
-    private string InstallFolder => _facts.InstallFolderIn(engine.FormatString("[ProgramFiles64Folder]"));
 
     private void OnWindow(Action<SetupWindow> act)
     {

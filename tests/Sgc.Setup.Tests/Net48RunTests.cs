@@ -242,6 +242,13 @@ public sealed class Net48RunTests
     [InlineData("Install Full installed --ask-remove --press --job-ends failed --try-again", "quit 0 plan Uninstall apply handle notices 0 last Done Close \"Sample App is removed\" first Failed Close None TryAgain")]
     [InlineData("Install Full new --detect-fails --try-again", "quit 1602 plan none apply none notices 0 last Ready Go \"Install Sample App?\" first Failed TryAgain Close")]
     [InlineData("Install Full new --detect-fails --try-again --press", "quit 0 plan Install apply handle notices 0 last Done Open \"Sample App is installed\" first Failed TryAgain Close")]
+    // the app's words are asked for again as the removal is asked, as a job is tried again and as the last page opens; words that break the rules, or a look that fails, leave the ones on show
+    [InlineData("Install Full installed --ask-remove --press --program-there --words new", "quit 0 plan Uninstall apply handle notices 0 last Done Close \"Sample App is removed now\" words-asked 2")]
+    [InlineData("Install Full installed --ask-remove --press --program-there --words bad", "quit 0 plan Uninstall apply handle notices 0 last Done Close \"Sample App is removed\" words-asked 2")]
+    [InlineData("Install Full installed --ask-remove --press --program-there --words no-earlier", "quit 0 plan Uninstall apply handle notices 0 last Done Close \"Sample App is removed\" words-asked 2")]
+    [InlineData("Install Full installed --ask-remove --press --program-there --words throws", "quit 0 plan Uninstall apply handle notices 0 last Done Close \"Sample App is removed\" words-asked 2")]
+    [InlineData("Install Full new --press --job-ends failed --try-again --words new", "quit 0 plan Install apply handle notices 0 last Done Open \"Sample App is installed now\" first Failed TryAgain Close words-asked 3")]
+    [InlineData("Install Full new --press --program-there --words new", "quit 0 plan Install apply handle notices 0 last Done Open \"Sample App is installed now\" words-asked 1")]
     [InlineData("Install Full new --press --job-ends failed --try-again --then-detect-fails", "quit 0 plan Install apply handle notices 0 last Done Open \"Sample App is installed\" first Failed TryAgain Close")]
     [InlineData("Uninstall Full installed --detect-fails", "quit -2147467259 plan none apply none notices 0 last Failed Close \"Sample App was not removed\"")]
     [InlineData("Repair Full installed --detect-fails", "quit -2147467259 plan none apply none notices 0 last Failed TryAgain \"Sample App was not repaired\"")]
@@ -332,6 +339,7 @@ public sealed class Net48RunTests
     /// </summary>
     [Theory]
     [InlineData("Install Full older --by-app --program-there --open started", "quit 0 plan Install apply handle notices 0 opened C:\\Program Files\\{0} last Done Open \"Sample App is updated\" stayed none")]
+    [InlineData("Install Full older --by-app --program-there --package-works committed --open started", "quit 0 plan Install apply handle notices 0 opened C:\\Program Files\\{0} last Done Open \"Sample App is updated\" cancelled-at none button on off stayed none")]   // Cancel pressed once the update can only be finished: it ends as done
     [InlineData("Install Full older --by-app --program-there --open refused", "quit 0 plan Install apply handle notices 0 opened C:\\Program Files\\{0} last Done Open \"Sample App is updated\" stayed Done Close None \"Sample App could not be opened.\"")]
     [InlineData("Install Full older --by-app --program-there --restart", "quit 3010 plan Install apply handle notices 0 last Done Close \"Restart this PC to finish the update\"")]
     [InlineData("Install Full older --by-app --program-there --job-ends failed --closes", "quit 1603 plan Install apply handle notices 0 opened C:\\Program Files\\{0} last Failed Open \"Sample App was not updated\" closes 1")]

@@ -13,9 +13,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Windows.Controls;
+using System.Windows;
 using System.Windows.Media;
-using System.Windows.Shapes;
+using Sgc.Shell.Design;
 
 namespace Sgc.Setup.Tests;
 
@@ -42,19 +42,19 @@ internal static class SampleSetup
             ["Sample App does one useful thing on this PC.", "It reads nothing of yours.", "Nothing changes until you start it."],
             ["Sample App is free software under the GNU General Public License, version 3 or later.", "Removing it later removes everything it put on this PC."], "Install"),
         Update = Page("Update Sample App?", "Sample App closes while it updates.", more: ["Your settings are kept."], primary: "Update"),
-        Repair = Page("Sample App is installed", "Repair puts back any missing files.", primary: "Repair"),
+        Repair = Page("Repair Sample App?", "Already installed. Repair puts back missing files.", more: ["Your settings are kept."], primary: "Repair"),
         Remove = Page("Remove Sample App?", "Everything it put on this PC goes too.", primary: "Remove"),
         Working = Jobs(j => Page($"{Verb(j)} Sample App", $"{Verb(j)} files")),
         Done = Jobs(j => j == SetupJob.Remove ? Page("Sample App is removed", "Nothing it put on this PC is left.") : Page($"Sample App is {Past(j)}", "Open it to start.", primary: "Open Sample App")),
         // a job Windows finishes only with a restart: nothing to open yet, only Close
         RestartNeeded = Jobs(j => Page($"Restart this PC to finish the {Noun(j)}", j == SetupJob.Remove ? "" : "Then open Sample App.")),
         Failed = Jobs(j => j == SetupJob.Remove
-            ? Page("Sample App was not removed", "Open it to check what it still does.", more: ["Windows stopped with error {code}."], primary: "Open Sample App")
-            : Page($"Sample App was not {Past(j)}", "Nothing on this PC was changed.", more: ["Windows stopped with error {code}."])),
+            ? Page("Sample App was not removed", "Open it to check what it still does.", more: ["Windows stopped it (error {code})."], primary: "Open Sample App")
+            : Page($"Sample App was not {Past(j)}", j == SetupJob.Repair ? "It is still installed." : "Nothing on this PC was changed.", more: ["Windows stopped it (error {code})."])),
         Cancelled = Page("Nothing was changed"),
         // once Windows began changing the PC, Sample App's installer may have closed it: these never say nothing was changed, and offer to open it again
         CancelledMidJob = Jobs(j => Page($"The {Noun(j)} was stopped", "Sample App may have been closed.", more: ["The version you had is still installed."], primary: "Open Sample App")),
-        FailedMidJob = Jobs(j => Page($"Sample App was not {Past(j)}", "Sample App may have been closed.", more: ["Windows stopped with error {code}."], primary: "Open Sample App")),
+        FailedMidJob = Jobs(j => Page($"Sample App was not {Past(j)}", "Sample App may have been closed.", more: ["Windows stopped it (error {code})."], primary: "Open Sample App")),
         RemoveCancelled = Page("Sample App was not removed", "Open it to check what it still does.", primary: "Open Sample App"),
         RemoveStoppedWithoutApp = "It may have stopped working.",
         Blocked = Jobs(j => Page($"Sample App was not {Past(j)}", "Nothing on this PC was changed.", more: ["This PC's settings refused it (error {code}). Ask an administrator of this PC."])),
@@ -74,18 +74,29 @@ internal static class SampleSetup
         Preparing = "Getting ready",
         CancelButton = "Cancel",
         CloseButton = "Close",
-        RemoveButton = "Remove Sample App…",
+        RemoveButtonSpoken = "Remove Sample App…",
         LearnMoreButton = "Learn more",
         GoHelp = "Windows asks for your permission next.",
         CheckingStatus = "Checking…",
-        InstalledIn = "Installed in {folder}",
         NotOpened = "{name} could not be opened.",
         NotOpenedYet = "{name} has not opened yet.",
         SettingsName = "Settings",
     };
 
-    // a stand-in mark: the library holds no app's mark
-    public static readonly SetupFacts Facts = new(App, () => new Viewbox { Child = new Ellipse { Width = 28, Height = 28, Stroke = Brushes.SteelBlue, StrokeThickness = 3 } }, Words, @"Sample App\SampleApp.exe");
+    // a stand-in mark and a stand-in craft: the library holds no app's
+    public static readonly SetupFacts Facts = new(App, Mark, Words, @"Sample App\SampleApp.exe")
+    {
+        Craft = look => new GeometryDrawing(look.Mode == BrandMode.HighContrast ? look.Ink : Brushes.SteelBlue, null, Geometry.Parse("M 50,0 L -50,-36 L -30,0 L -50,36 Z")),   // a dart, about 100 long
+        LicencePage = "https://example.com/licence",
+        PrivacyPage = "https://example.com/privacy",
+    };
+
+    private static DrawingImage Mark()
+    {
+        DrawingImage mark = new(new GeometryDrawing(null, new Pen(Brushes.LightSkyBlue, 3), new EllipseGeometry(new Point(14, 14), 12, 12)));
+        mark.Freeze();
+        return mark;
+    }
 
     // what the person may turn off or add before a first install (SetupOptions); no test reads or writes it under this PC's own names
     public static readonly SetupChoice Choice = new()
@@ -119,8 +130,6 @@ internal static class SampleSetup
         Saving = "Saving your choices",
         Choices = [Choice, StartChoice],
         Additions = [Shortcut],
-        PrivacyLabel = "Privacy policy",
-        PrivacyPage = "https://example.com/privacy",
     };
 
     // the same app, offering those
