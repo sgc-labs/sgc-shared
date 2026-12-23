@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 SGC Labs contributors
+using System.Diagnostics;
 using System.Security.AccessControl;
 
 namespace Sgc.Core.Tests;
@@ -240,6 +241,55 @@ public sealed class WalkFromTheDriveTests
             holder.Dispose();
         }
         Assert.False(File.Exists(another));
+    }
+
+    [Fact]
+    public async Task ARenameOverAFileSomeoneHoldsIsGivenUpOnToo()
+    {
+        using TestFolder folder = new();
+        string held = folder.MakeFile("held", "old");
+        string fresh = folder.MakeFile("fresh", "new");
+        using SafeNode parent = SafeFs.OpenRoot(folder.Path, directory: true);
+        void Replace() => SafeFs.RenameChild(parent, "fresh", "held", replace: true);
+        using (Host.HoldOplock(held, readHandle: true))
+        {
+            _ = await Assert.ThrowsAnyAsync<IOException>(() => Task.Run(Replace).WaitAsync(TimeSpan.FromSeconds(15)));
+            Assert.True(File.Exists(fresh));
+            Assert.True(File.Exists(held));
+        }
+        Replace();   // let go of: as before
+        Assert.Equal("new", File.ReadAllText(held));
+    }
+
+    [Fact]
+    public async Task ACallThatIsOverEndsNoLaterOneOnTheSameThread()
+    {
+        using TestFolder folder = new();
+        string held = folder.MakeFile("held");
+        _ = folder.MakeFile("gone");
+        TimeSpan waited = default;
+        TaskCompletionSource waiting = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        IDisposable holder = Host.HoldOplock(held);
+        try
+        {
+            Task open = Task.Factory.StartNew(() =>
+            {
+                using (SafeNode parent = SafeFs.OpenRoot(folder.Path, directory: true)) { SafeFs.DeleteChild(parent, "gone"); }
+                Stopwatch clock = Stopwatch.StartNew();
+                waiting.SetResult();
+                File.OpenHandle(held).Dispose();   // an ordinary open, which waits for the holder
+                waited = clock.Elapsed;
+            }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            await waiting.Task;
+            await Task.Delay(SafeFs.HeldTries * SafeFs.HeldWait * 2);   // past the moment the delete would have been ended
+            holder.Dispose();
+            await open.WaitAsync(TimeSpan.FromSeconds(15));
+        }
+        finally
+        {
+            holder.Dispose();
+        }
+        Assert.True(waited.TotalMilliseconds > SafeFs.HeldTries * SafeFs.HeldWait, $"{waited}");
     }
 
     [Theory]

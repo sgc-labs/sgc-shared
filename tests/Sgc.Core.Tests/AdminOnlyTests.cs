@@ -173,6 +173,66 @@ public sealed class AdminOnlyTests
         Assert.Contains("S-1-5-32-545", reason, StringComparison.Ordinal);
     }
 
+    // What Windows gives a drive it formats, as read from a second drive: signed-in users may modify the root and everything they inherit from it.
+    private const string DataDrive = "(A;OICIIO;SDGXGWGR;;;AU)(A;;0x1301bf;;;AU)(A;;FA;;;SY)(A;OICIIO;GA;;;SY)(A;OICIIO;GA;;;BA)(A;;FA;;;BA)(A;;0x1200a9;;;BU)(A;OICIIO;GXGR;;;BU)";
+
+    [Fact]
+    public void ADriveRootCannotBeDeletedSoThatRightOnItDoesNotCount()
+    {
+        byte[] drive = SafeFs.FromSddl("O:SYG:SYD:" + DataDrive);
+        Assert.Null(AdminOnly.CheckDescriptor(@"D:\", drive, parent: true));
+        Assert.NotNull(AdminOnly.CheckDescriptor(@"D:\", drive));   // still not a place only administrators can change
+    }
+
+    [Theory]
+    [InlineData(@"D:\relay")]
+    [InlineData(@"D:")]
+    [InlineData(@"D:\\")]
+    [InlineData(@"\\?\D:\")]
+    [InlineData(@"\:\")]
+    [InlineData("")]
+    public void TheSameRightOnAnythingElseCounts(string what)
+    {
+        Assert.NotNull(AdminOnly.CheckDescriptor(what, SafeFs.FromSddl("O:SYG:SYD:" + DataDrive), parent: true));
+    }
+
+    [Fact]
+    public void AFolderThatInheritsFromSuchADriveIsRefused()
+    {
+        // What a folder made at the root of that drive gets, here owned by SYSTEM so only the inherited entry can be the reason.
+        byte[] inherited = SafeFs.FromSddl("O:SYG:SYD:(A;ID;FA;;;BA)(A;OICIIOID;GA;;;BA)(A;ID;FA;;;SY)(A;OICIIOID;GA;;;SY)(A;ID;0x1301bf;;;AU)(A;OICIIOID;SDGXGWGR;;;AU)(A;ID;0x1200a9;;;BU)(A;OICIIOID;GXGR;;;BU)");
+        foreach (bool parent in new[] { true, false })
+        {
+            string? reason = AdminOnly.CheckDescriptor(@"D:\relay", inherited, parent);
+            Assert.NotNull(reason);
+            Assert.Contains("S-1-5-11", reason, StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
+    [InlineData("0x40")]        // delete subfolders and files
+    [InlineData("0x40000")]     // change permissions
+    [InlineData("0x80000")]     // take ownership
+    [InlineData("GA")]
+    [InlineData("0x02000000")]  // the most Windows will give
+    public void EveryOtherRightOnADriveRootStillCounts(string rights)
+    {
+        Assert.NotNull(AdminOnly.CheckDescriptor(@"D:\", SafeFs.FromSddl($"O:SYG:SYD:{AdminAndSystem}(A;;{rights};;;AU)"), parent: true));
+    }
+
+    [Fact]
+    public void EveryFixedDriveOfThisPcIsJudgedAsItIs()
+    {
+        // Read-only. Which drives there are differs from PC to PC, so this says only that the root alone is never refused for the delete right.
+        foreach (DriveInfo drive in DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Fixed && d.IsReady))
+        {
+            string? reason = AdminOnly.CheckParentChain(drive.Name);
+            byte[] permissions;
+            using (SafeNode root = SafeFs.OpenRoot(drive.Name, directory: true)) { permissions = SafeFs.GetSecurity(root); }
+            Assert.Equal(AdminOnly.CheckDescriptor(drive.Name, permissions, parent: true), reason);
+        }
+    }
+
     [Fact]
     public void AParentsInheritOnlyEntriesDoNotApplyToIt()
     {

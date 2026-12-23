@@ -49,6 +49,11 @@ public static class AdminOnly
     // the parent itself, change its permissions or take it over.
     private const int ParentMask = DeleteChild | DeleteRight | WriteDac | WriteOwner | GenericAll | MaximumAllowed;
 
+    // The same for the root of a drive, without the delete right on the root itself: Windows never renames a volume's root folder (Microsoft
+    // Learn, FILE_RENAME_INFORMATION) and never deletes a folder that has something in it, so the right moves nothing. A drive formatted in
+    // Windows gives it to every signed-in user (Modify). What a folder below inherits counts there as before.
+    private const int DriveRootMask = ParentMask & ~DeleteRight;
+
     /// <summary>
     /// Null when only Administrators, SYSTEM and TrustedInstaller can change this folder or file (and, for a folder,
     /// what new items inherit); otherwise the reason. Read-only. A link, a missing or network path, a path that is not
@@ -189,14 +194,14 @@ public static class AdminOnly
     }
 
     /// <summary>The rule alone, on a binary security descriptor: null when only trusted accounts can change what it guards.</summary>
-    /// <param name="what">The path, used in the reason.</param>
+    /// <param name="what">The full path: used in the reason, and a drive's root (<c>D:\</c>) is known by it.</param>
     /// <param name="parent">True for the looser parent-folder rule (see <see cref="CheckChain"/>).</param>
     public static string? CheckDescriptor(string what, byte[] descriptor, bool parent = false)
     {
         RawSecurityDescriptor security = new(descriptor, 0);
         if (security.Owner is null || !IsTrusted(security.Owner.Value)) { return $"{what} is owned by {Describe(security.Owner)}"; }
         if (security.DiscretionaryAcl is null) { return $"{what} has no permissions list, so everyone can change it"; }
-        int mask = parent ? ParentMask : TargetMask;
+        int mask = !parent ? TargetMask : IsDriveRoot(what) ? DriveRootMask : ParentMask;
         foreach (GenericAce entry in security.DiscretionaryAcl)
         {
             if (entry is not QualifiedAce ace) { return $"{what} has a permission entry that cannot be checked"; }
@@ -257,6 +262,12 @@ public static class AdminOnly
     }
 
     private static string? CheckAbove(SafeNode folder, string path) => CheckDescriptor(path, SafeFs.GetSecurity(folder), parent: true);
+
+    /// <summary>
+    /// Exactly a letter, a colon and a backslash. Nothing else can pass for it: <see cref="SafeFs.OpenRoot"/> refuses a drive letter that stands
+    /// for a folder (subst), and a drive mounted in a folder is a link.
+    /// </summary>
+    private static bool IsDriveRoot(string path) => path is [var letter, ':', '\\'] && char.IsAsciiLetter(letter);
 
     private static bool IsTrusted(string sid) => sid is AdministratorsSid or SystemSid or TrustedInstallerSid;
 
