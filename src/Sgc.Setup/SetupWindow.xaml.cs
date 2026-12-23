@@ -185,6 +185,7 @@ public sealed partial class SetupWindow : Window
         if (screen.ShowsProgress && before?.Step != SetupStep.Working)
         {
             ABar.Value = 0;
+            _step = words.Preparing;
             LiveRegion.Say(AStep, ProgressLine.Ongoing(words.Preparing), always: true);   // a new job, whatever the last one ended on
         }
         AParagraphs.Children.Clear();
@@ -229,11 +230,17 @@ public sealed partial class SetupWindow : Window
     /// Turns Cancel off while the job runs on: it can no longer be stopped, only finished. The keyboard, if it was on Cancel, goes to the statement. The next screen
     /// has its buttons on again (<see cref="Waiting"/>).
     /// </summary>
-    public void TooLateToCancel()
+    /// <param name="dropped">Whether a cancel was asked for but not passed on: the job's step shows again in the place of <see cref="Cancelling"/>.</param>
+    public void TooLateToCancel(bool dropped)
     {
         if (_screen?.Step != SetupStep.Working) { return; }
         if (ASecondary.IsKeyboardFocused) { _ = AHero.Focus(); }
         ASecondary.IsEnabled = false;
+        if (dropped && _cancelling)   // said last, so that the keyboard's move comes before it
+        {
+            _cancelling = false;
+            Step(_step);
+        }
     }
 
     /// <summary>Moves the progress bar.</summary>
@@ -244,20 +251,22 @@ public sealed partial class SetupWindow : Window
     /// <param name="step">The step's words.</param>
     public void Step(string step)
     {
+        _step = step;
         if (!_cancelling) { LiveRegion.Say(AStep, ProgressLine.Ongoing(step)); }
     }
 
     /// <summary>
-    /// Says that Cancel was heard, in the step's place, until the run's end is shown: Windows stops a job only between its steps, and may take a while to put things back.
+    /// Says that Cancel was heard, in the step's place, until the run's end is shown or <see cref="TooLateToCancel"/> takes it back: Windows stops a job only between its steps, and may take a while to put things back.
     /// </summary>
     public void Cancelling()
     {
         if (_screen is not { ShowsProgress: true }) { return; }
-        Step(_facts.Words.Cancelling);
+        LiveRegion.Say(AStep, ProgressLine.Ongoing(_facts.Words.Cancelling));
         _cancelling = true;
     }
 
     private bool _cancelling;
+    private string _step = string.Empty;   // the job's last step, also while the line says that it is cancelling
 
     private static void Dress(Button button, SetupButton what, SetupScreen screen, SetupWords words)
     {

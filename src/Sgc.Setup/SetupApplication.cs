@@ -342,7 +342,7 @@ public sealed class SetupApplication : BootstrapperApplication
         }
         if (late) { TryLog("Cancel, or the close box, came too late to stop the job: it goes on to its end"); }
         if (close) { CloseWindow(); }
-        else { OnWindow(w => { if (_exit == Undecided) { w.Cancelling(); } }); }   // Burn may take some seconds to stop: say that the press was heard, unless the job is over by now
+        else { OnWindow(w => { if (_exit == Undecided && (!_tooLate || _cancelPassedOn)) { w.Cancelling(); } }); }   // Burn may take some seconds to stop: say that the press was heard, unless it stops nothing or the job is over by now
     }
 
     // the window's thread ended (failed, shut down by Windows, or after CloseWindow): settle whatever the run waited on the window for.
@@ -742,7 +742,7 @@ public sealed class SetupApplication : BootstrapperApplication
             dropped = _cancel && !_cancelPassedOn;
         }
         TryLog("from here Cancel does nothing: " + why + (dropped ? "; a press just before it was not passed on" : string.Empty));
-        OnWindow(w => w.TooLateToCancel());
+        OnWindow(w => w.TooLateToCancel(dropped));
     }
 
     /// <inheritdoc />

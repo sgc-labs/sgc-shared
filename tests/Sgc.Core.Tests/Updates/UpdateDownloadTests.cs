@@ -226,7 +226,10 @@ public sealed class UpdateDownloadTests : IDisposable
     [InlineData(112, DownloadEnd.NoSpace)]
     [InlineData(1295, DownloadEnd.NoSpace)]
     [InlineData(32, DownloadEnd.Stopped)]
+    [InlineData(742, DownloadEnd.Stopped)]
+    [InlineData(995, DownloadEnd.Stopped)]
     [InlineData(5, DownloadEnd.FailedCheck)]
+    [InlineData(1117, DownloadEnd.FailedCheck)]
     public void AFullDiskAndAFileInUseAreToldApart(int error, object end)
     {
         Assert.Equal(end, UpdateDownload.EndOf(new IOException("x", unchecked((int)0x80070000) | error), DownloadEnd.FailedCheck));

@@ -88,7 +88,7 @@ internal static class Program
     /// <c>--package-works never|working|closing|committed|done|unsaid</c> has the job play a package that does its work and the removal of the earlier setup's entry, with Cancel pressed
     /// never, while the package works, just before its closing step, once it is committed, once it has done its work, or (unsaid) then too but with no word of its closing step; Close is pressed on the last screen, and the line ends
     /// <c>cancelled-at &lt;question&gt;</c>, the one answered with a cancel, or <c>none</c>, then <c>button &lt;on|off&gt; &lt;on|off|none&gt;</c>: whether Cancel could be pressed
-    /// while the package worked, and once its closing step had begun. <c>--then-fails</c> has the job run again by <c>--try-again</c> fail by itself.
+    /// while the package worked, and once its closing step had begun; <c>--line</c> adds <c>cancelling-said</c> or <c>cancelling-unsaid</c> for each of the two the job came to, and between them, with <c>closing</c>, for the moment after the press: whether the window then said that it was cancelling. <c>--then-fails</c> has the job run again by <c>--try-again</c> fail by itself.
     /// <c>--open started|refused|no-desktop|no-answer|timed-out|throws</c> has a stand-in start (nothing is started) give that outcome, or fail, and presses Open, not Close, on the
     /// last screen; the line then ends <c>stayed &lt;step&gt; &lt;primary&gt; &lt;secondary&gt; "&lt;line&gt;"</c>, the screen the window stayed on before Close was
     /// pressed there, or <c>stayed none</c> when it closed.
@@ -118,14 +118,14 @@ internal static class Program
     {
         if (args.Length < 4)
         {
-            Console.Error.WriteLine("Use: Sgc.Setup.Net48Run --setup <action> <display> installed|new|older|newer [--fault <point>] [--end <point>] [--hold plan|apply] [--release <n|absent>] [--yes] [--plan-fails] [--notice-fails] [--press] [--cancel-then-go] [--cancel-on-checking] [--refuse-elevation] [--job-ends cancelled|failed] [--cancel-before-rollback] [--cancel-before-package] [--package-works never|working|closing|committed|done|unsaid] [--program-there] [--try-again] [--detect-fails] [--then-detect-fails] [--then-fails] [--closes] [--open started|refused|no-desktop|no-answer|timed-out|throws] [--choice on|off|unknown] [--tick <n>] [--save-fails] [--while-saving cancel|window-ends] [--privacy started|refused] [--places] [--upgrade] [--shown] [--by-app] [--resume <type>] [--restart]");
+            Console.Error.WriteLine("Use: Sgc.Setup.Net48Run --setup <action> <display> installed|new|older|newer [--fault <point>] [--end <point>] [--hold plan|apply] [--release <n|absent>] [--yes] [--plan-fails] [--notice-fails] [--press] [--cancel-then-go] [--cancel-on-checking] [--refuse-elevation] [--job-ends cancelled|failed] [--cancel-before-rollback] [--cancel-before-package] [--package-works never|working|closing|committed|done|unsaid] [--line] [--program-there] [--try-again] [--detect-fails] [--then-detect-fails] [--then-fails] [--closes] [--open started|refused|no-desktop|no-answer|timed-out|throws] [--choice on|off|unknown] [--tick <n>] [--save-fails] [--while-saving cancel|window-ends] [--privacy started|refused] [--places] [--upgrade] [--shown] [--by-app] [--resume <type>] [--restart]");
             return 2;
         }
         LaunchAction action = (LaunchAction)Enum.Parse(typeof(LaunchAction), args[1]);
         Display display = (Display)Enum.Parse(typeof(Display), args[2]);
         bool installed = args[3] == "installed";
         string? fault = null, end = null, held = null, release = null, jobEnds = null, last = null, open = null, stayed = null, choice = null, whileSaving = null, during = null, privacy = null, works = null, shutdown = null;
-        bool choiceShown = false, saveFails = false, places = false, upgrade = false, shownAsked = false, everShown = false, byApp = false, restart = false;
+        bool choiceShown = false, saveFails = false, places = false, upgrade = false, shownAsked = false, everShown = false, byApp = false, restart = false, saysLines = false;
         string? toldText = null;
         ResumeType resume = ResumeType.None;
         int choiceReads = 0, told = 0;
@@ -160,6 +160,7 @@ internal static class Program
             else if (args[i] == "--closes") { closes = true; }
             else if (args[i] == "--cancel-before-package") { cancelBeforePackage = true; }
             else if (args[i] == "--package-works" && i + 1 < args.Length) { works = args[++i]; }
+            else if (args[i] == "--line") { saysLines = true; }
             else if (args[i] == "--shutdown" && i + 1 < args.Length) { shutdown = args[++i]; }
             else if (args[i] == "--open" && i + 1 < args.Length) { open = args[++i]; }
             else if (args[i] == "--choice" && i + 1 < args.Length) { choice = args[++i]; }
@@ -408,18 +409,27 @@ internal static class Program
                 saidCancelling = window is { } ui && SaysCancelling(ui);
             };
         }
-        string working = "none", closing = "none";
+        string working = "none", closing = "none", lines = string.Empty;
         engine.WhilePackageWorks = () =>
         {
             working = CancelIs(window);
             if (works == "working") { setup.Press(SetupButton.Cancel); }
+            lines = window is { } ui && SaysCancelling(ui) ? " cancelling-said" : " cancelling-unsaid";
         };
         engine.OncePackageCommitted = () =>
         {
             closing = CancelIs(window);
             if (works == "committed") { setup.Press(SetupButton.Cancel); }
+            lines += window is { } ui && SaysCancelling(ui) ? " cancelling-said" : " cancelling-unsaid";
         };
-        if (works == "closing") { engine.AsPackageCloses = () => setup.Press(SetupButton.Cancel); }
+        if (works == "closing")
+        {
+            engine.AsPackageCloses = () =>
+            {
+                setup.Press(SetupButton.Cancel);
+                if (saysLines) { lines += window is { } ui && SaysCancelling(ui) ? " cancelling-said" : " cancelling-unsaid"; }   // without --line the closing step follows at once
+            };
+        }
         if (works is "done" or "unsaid") { engine.AsPackageEnds = () => setup.Press(SetupButton.Cancel); }   // in the last moments, while the window still shows progress
         // the app's open copies are ended before its package runs: never this PC's own processes, only which program, and how often
         int endCalls = 0;
@@ -447,7 +457,7 @@ internal static class Program
             !refuseElevation ? string.Empty : page ? " page" : " no-page",
             !reads ? string.Empty : " last " + (last ?? "none"),
             !cancelBeforeRollback ? string.Empty : " rollback-cancel " + (engine.RollbackCancelled?.ToString() ?? "none"),
-            works is null ? string.Empty : " cancelled-at " + (engine.CancelledAt ?? "none") + " button " + working + " " + closing,
+            works is null ? string.Empty : " cancelled-at " + (engine.CancelledAt ?? "none") + " button " + working + " " + closing + (saysLines ? lines : string.Empty),
             !closes ? string.Empty : " closes " + endCalls.ToString(CultureInfo.InvariantCulture) + (endCalls > 0 && !endedTheProgram ? " elsewhere" : string.Empty),
             open is null ? string.Empty : " stayed " + (stayed ?? "none"),
             choice is null ? string.Empty : " choice " + (choiceShown ? "shown" : "hidden") + " read " + choiceReads.ToString(CultureInfo.InvariantCulture)

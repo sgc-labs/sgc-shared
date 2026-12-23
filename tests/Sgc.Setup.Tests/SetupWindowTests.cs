@@ -200,7 +200,7 @@ public sealed class SetupWindowTests
         try
         {
             Assert.True(w.ASecondary.IsEnabled);
-            w.TooLateToCancel();
+            w.TooLateToCancel(dropped: false);
             Assert.False(w.ASecondary.IsEnabled);
             w.Close();
             Assert.True(w.IsVisible, "the close box closed the window while the job ran");
@@ -209,7 +209,7 @@ public sealed class SetupWindowTests
             w.Present(SetupScreens.For(SetupStep.Done, job, SetupRefusal.None, Words, 0));
             Assert.True(w.APrimary.IsEnabled);
             Assert.True(w.ASecondary.IsEnabled);
-            w.TooLateToCancel();   // said late, it must not touch the last page
+            w.TooLateToCancel(dropped: false);   // said late, it must not touch the last page
             Assert.True(w.ASecondary.IsEnabled);
         }
         finally { w.MayClose = true; w.Close(); }
@@ -270,6 +270,40 @@ public sealed class SetupWindowTests
                 w.Step("Saving");
                 Assert.Equal("Saving…", w.AStep.Text);
             }
+        }
+        finally { w.MayClose = true; w.Close(); }
+    });
+
+    /// <summary>A cancel that was not passed on stops nothing: the job's own step is on show again, the latest one, and later ones follow. One that was passed on stays said.</summary>
+    [Theory]
+    [InlineData(true, "Installing files…", "Saving…")]
+    [InlineData(false, "Cancelling…", "Cancelling…")]
+    public void ACancelThatWasNotPassedOnGivesTheStepItsPlaceBack(bool dropped, string then, string later) => Sta.Run(() =>
+    {
+        SetupWindow w = Shown(SetupStep.Working, SetupJob.Install, SetupRefusal.None);
+        try
+        {
+            w.Cancelling();
+            w.Step("Installing files");
+            Assert.Equal("Cancelling…", w.AStep.Text);
+            w.TooLateToCancel(dropped);
+            Assert.Equal(then, w.AStep.Text);
+            w.Step("Saving");
+            Assert.Equal(later, w.AStep.Text);
+        }
+        finally { w.MayClose = true; w.Close(); }
+    });
+
+    [Fact]
+    public void ACancelNotPassedOnBeforeTheFirstStepShowsThePreparingLineAgain() => Sta.Run(() =>
+    {
+        SetupWindow w = Shown(SetupStep.Ready, SetupJob.Install, SetupRefusal.None);
+        try
+        {
+            w.Present(SetupScreens.For(SetupStep.Working, SetupJob.Install, SetupRefusal.None, Words));
+            w.Cancelling();
+            w.TooLateToCancel(dropped: true);
+            Assert.Equal("Getting ready…", w.AStep.Text);
         }
         finally { w.MayClose = true; w.Close(); }
     });

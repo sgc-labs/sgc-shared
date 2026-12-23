@@ -279,6 +279,19 @@ public sealed class Net48RunTests
         Assert.Equal(burnSaw, output.Trim());
     }
 
+    /// <summary>The window says that it is cancelling only for a press that can stop the job: one just before the closing step that was not passed on is taken back, and a later one is never said.</summary>
+    [Theory]
+    [InlineData("Install Full older --press --package-works never --line", "quit 0 plan Install apply handle notices 0 last Done Open \"Sample App is updated\" cancelled-at none button on off cancelling-unsaid cancelling-unsaid")]
+    [InlineData("Install Full older --press --package-works closing --line", "quit 0 plan Install apply handle notices 0 last Done Open \"Sample App is updated\" cancelled-at none button on off cancelling-unsaid cancelling-said cancelling-unsaid")]
+    [InlineData("Install Full older --press --package-works committed --line", "quit 0 plan Install apply handle notices 0 last Done Open \"Sample App is updated\" cancelled-at none button on off cancelling-unsaid cancelling-unsaid")]
+    [InlineData("Install Full older --press --package-works working --line", "quit 1602 plan Install apply handle notices 0 last Cancelled TryAgain \"The update was stopped\" cancelled-at package-works button on none cancelling-said")]
+    public async Task OnlyACancelThatCanStopTheJobIsSaid(string how, string burnSaw)
+    {
+        (int code, string output, string errors) = await Run(TimeSpan.FromMinutes(2), ["--setup", .. how.Split(' ')]);
+        Assert.True(code == 0, $"the setup did not quit ({code}): {output}{errors}");
+        Assert.Equal(burnSaw, output.Trim());
+    }
+
     /// <summary>
     /// Burn's shutdown goes on only once its answer to the setup's <c>Quit</c> has come, as it closes the pipe the answer goes through, and at once when it is there already.
     /// An answer that never comes holds it for 5 seconds, not for good, and the setup still ends in order with its exit code given.

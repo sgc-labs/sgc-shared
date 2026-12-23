@@ -127,7 +127,7 @@ internal static class UpdateDownload
     internal static DownloadEnd EndOf(Exception e, DownloadEnd other) => e is not IOException ? other : Code(e) switch
     {
         39 or 112 or 1295 => DownloadEnd.NoSpace,   // ERROR_HANDLE_DISK_FULL, ERROR_DISK_FULL, ERROR_DISK_QUOTA_EXCEEDED
-        32 => DownloadEnd.Stopped,                  // ERROR_SHARING_VIOLATION
+        32 or 742 or 995 => DownloadEnd.Stopped,    // ERROR_SHARING_VIOLATION, ERROR_OPLOCK_BREAK_IN_PROGRESS, ERROR_OPERATION_ABORTED
         _ => other,
     };
 }
