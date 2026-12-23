@@ -76,7 +76,7 @@ public sealed class RingPicture : FrameworkElement
     private static readonly DependencyProperty InkProperty = DependencyProperty.Register("Ink", typeof(Brush), typeof(RingPicture),
         new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
 
-    /// <summary>Above this text size the ring stands half as far again into the window and may be half as big again, beside bigger words.</summary>
+    /// <summary>From this text size on, as the window is wider, the ring stands half as far again into the window and may be half as big again, beside bigger words.</summary>
     private const double BigText = 1.5;
 
     /// <summary>How far along its path the craft rests.</summary>
@@ -179,7 +179,7 @@ public sealed class RingPicture : FrameworkElement
     {
         if (ActualWidth < 1 || ActualHeight < 1) { return; }
         PictureColours colours = PictureColours.For(this, (Brush?)GetValue(PageProperty), (Brush?)GetValue(InkProperty));
-        double grown = TextScale.Factor > BigText ? BigText : 1;
+        double grown = TextScale.Factor >= BigText ? BigText : 1;
         Scene scene = new(ActualWidth, ActualHeight, RingX * grown, RingSize * grown, colours);
         Draw(drawingContext, scene, _move, (double)GetValue(ProgressProperty));
     }

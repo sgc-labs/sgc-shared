@@ -96,7 +96,7 @@ public sealed class TrayCard : Control
     /// <inheritdoc />
     protected override Size MeasureOverride(Size constraint)
     {
-        double wide = Math.Min(Wide * (TextScale.Factor > Bigger ? Bigger : 1), constraint.Width);
+        double wide = Math.Min(Wide * (TextScale.Factor >= Bigger ? Bigger : 1), constraint.Width);
         Size asked = base.MeasureOverride(new Size(wide, constraint.Height));
         return new Size(wide, asked.Height);
     }

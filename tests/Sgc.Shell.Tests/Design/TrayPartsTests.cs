@@ -99,7 +99,8 @@ public sealed class TrayPartsTests
 
     [Theory]
     [InlineData(100, 280)]
-    [InlineData(150, 280)]
+    [InlineData(140, 280)]
+    [InlineData(150, 420)]
     [InlineData(225, 420)]
     public void TheCardIsWholeInEverySetAndScale(int text, double wide) => Sta.Run(() =>
     {

@@ -220,6 +220,27 @@ public sealed class WindowBarTests(Xunit.Abstractions.ITestOutputHelper output)
     });
 
     [HiddenDesktopFact]
+    public void AMarkThatCanBeMadeAgainFollowsWindowsAndStopsWithTheWindow() => Sta.Run(() =>
+    {
+        Window window = new() { Title = "Sample", Width = 420, Height = 376, Left = 200, Top = 100, WindowStartupLocation = WindowStartupLocation.Manual, ShowActivated = false, ShowInTaskbar = false };
+        window.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Window");
+        BrandTheme.Use(window, BrandMode.Light);
+        List<ImageSource> made = [];
+        WindowBar.Give(window, () => { made.Add(Mark()); return made[^1]; });
+        Assert.Single(made);
+        window.Show();
+        Looks.Settle(window);
+        Image shown = Tree.Descendants<Image>(WindowBar.GetBar(window)!).First(i => made.Contains(i.Source));
+        BrandTheme.WindowsChanged();   // Windows' theme or high contrast was switched
+        Assert.True(Sta.Until(() => made.Count >= 2), "the mark was not made again");
+        Assert.Same(made[^1], shown.Source);
+        window.Close();
+        int then = made.Count;
+        BrandTheme.WindowsChanged();
+        Assert.False(Sta.Until(() => made.Count > then, TimeSpan.FromMilliseconds(500)), "a closed window's mark was made again");
+    });
+
+    [HiddenDesktopFact]
     public void ItCanBeGivenToAWindowThatHasAHandleButNotTwice() => Sta.Run(() =>
     {
         Window window = new() { Title = "Sample", Width = 420, Height = 376, Left = 200, Top = 100, WindowStartupLocation = WindowStartupLocation.Manual, ShowActivated = false, ShowInTaskbar = false };

@@ -61,9 +61,11 @@ public sealed class WindowBar : Grid
     private readonly List<CaptionButton> _buttons = [];
     private bool[] _hides = new bool[4];   // the edges of the screen (left, top, right, bottom) where a taskbar hides, for a maximised window
 
-    private WindowBar(Window window, ImageSource mark, bool moves)
+    private readonly Func<ImageSource> _draw;
+
+    private WindowBar(Window window, Func<ImageSource> mark, bool moves)
     {
-        _window = window;
+        (_window, _draw) = (window, mark);
         bool sizes = window.ResizeMode is ResizeMode.CanResize or ResizeMode.CanResizeWithGrip;
         _chrome = new WindowChrome
         {
@@ -78,7 +80,7 @@ public sealed class WindowBar : Grid
         SetResourceReference(BackgroundProperty, "Brand.Header");
         foreach (GridLength width in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto }) { ColumnDefinitions.Add(new ColumnDefinition { Width = width }); }
 
-        _mark = new Unread { Source = mark, Margin = new Thickness(12, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+        _mark = new Unread { Source = mark(), Margin = new Thickness(12, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
         _ = Children.Add(_mark);
 
         _name = new TextBlock { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap };
@@ -112,6 +114,16 @@ public sealed class WindowBar : Grid
     /// <param name="moves">Whether the bar has the button that sends the window to a corner: not in a question, the progress window or setup.</param>
     public static void Give(Window window, ImageSource mark, bool moves = true)
     {
+        ArgumentNullException.ThrowIfNull(mark);
+        Give(window, () => mark, moves);
+    }
+
+    /// <summary>The same with a mark that is made again when Windows' theme or high contrast changes while the window is open.</summary>
+    /// <param name="window">The window. Its <see cref="Window.Title"/> is the name in the bar.</param>
+    /// <param name="mark">Makes the app's mark for the colours now, on the window's thread.</param>
+    /// <param name="moves">Whether the bar has the button that sends the window to a corner: not in a question, the progress window or setup.</param>
+    public static void Give(Window window, Func<ImageSource> mark, bool moves = true)
+    {
         ArgumentNullException.ThrowIfNull(window);
         ArgumentNullException.ThrowIfNull(mark);
         if (GetBar(window) is not null) { throw new InvalidOperationException("The window has the family's title bar already."); }
@@ -128,7 +140,7 @@ public sealed class WindowBar : Grid
     {
         void Colour() => BrandTitleBar.Apply(_window, () => BrandWindow.Mode);
         Colour();
-        IDisposable following = BrandTheme.FollowWhile(null, _ => Colour());   // Windows' own colour in high contrast, also when it is switched while the window is open
+        IDisposable following = BrandTheme.FollowWhile(null, _ => { Colour(); _mark.Source = _draw(); });   // Windows' own colour in high contrast, also when it is switched while the window is open
         _window.Closed += (_, _) => following.Dispose();
         HwndSource.FromHwnd(new WindowInteropHelper(_window).Handle).AddHook(Watch);   // after the chrome's own, so it is asked first
     }

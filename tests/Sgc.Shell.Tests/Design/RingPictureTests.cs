@@ -41,11 +41,12 @@ public sealed class RingPictureTests
 
     [Theory]
     [InlineData(100)]
+    [InlineData(150)]
     [InlineData(225)]
     public void EachStateShowsItsRingAndItsCraftInEverySetAndScale(int text) => Sta.Run(() =>
     {
         using IDisposable size = TextScale.Force(text);
-        double grown = text > 150 ? 1.5 : 1;
+        double grown = text >= 150 ? 1.5 : 1;
         foreach (BrandMode mode in PartSheet.Modes)
         {
             foreach (RingState state in s_states)
