@@ -244,6 +244,20 @@ public sealed class WalkFromTheDriveTests
     }
 
     [Fact]
+    public void ADrivesRootOpensForItsPermissionsAndForWhatIsInIt()
+    {
+        using TestFolder folder = new();
+        string drive = Path.GetPathRoot(folder.Path)!;
+        using SafeNode root = SafeFs.OpenDriveRoot(drive);
+        Assert.True(root.IsDirectory);
+        Assert.NotEmpty(SafeFs.GetSecurity(root));
+        string first = folder.Path[drive.Length..].Split('\\')[0];
+        using (SafeNode inside = SafeFs.OpenChild(root, first, directory: true)) { Assert.True(inside.IsDirectory); }
+        Assert.ThrowsAny<IOException>(() => SafeFs.ListChildren(root));   // it was not opened for that, so no other program's sharing counts
+        foreach (string wrong in new[] { folder.Path, "C:", @"\\server\share\" }) { Assert.ThrowsAny<Exception>(() => SafeFs.OpenDriveRoot(wrong).Dispose()); }
+    }
+
+    [Fact]
     public async Task ARenameOverAFileSomeoneHoldsIsGivenUpOnToo()
     {
         using TestFolder folder = new();

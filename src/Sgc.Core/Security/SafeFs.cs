@@ -149,6 +149,23 @@ public static partial class SafeFs
     public static SafeNode OpenRoot(string path, bool directory, SafeAccess access = SafeAccess.None, bool denyDelete = false) =>
         OpenFromDrive(path, directory, access, denyDelete ? ShareRead | ShareWrite : ShareAll, null);
 
+    /// <summary>
+    /// Opens a drive's root for its attributes and permissions alone, to judge it and to open what is in it from there. Windows' sharing rules do not count such
+    /// an open (MS-FSA, "Algorithm to Check Sharing Access"), so a program that holds the root, as one may on a drive that lets everyone change its root, cannot
+    /// keep it from being opened. What is in it cannot be listed through this handle, and nothing is held by it.
+    /// </summary>
+    /// <param name="drive">A letter, a colon and a backslash.</param>
+    /// <exception cref="ArgumentException">Not a drive's root.</exception>
+    /// <exception cref="UnsafePathException">Not a local drive, or a letter that stands for a folder.</exception>
+    /// <exception cref="IOException">It cannot be opened.</exception>
+    public static SafeNode OpenDriveRoot(string drive)
+    {
+        string full = FullPath(drive);
+        if (full.Length != 3 || Path.GetPathRoot(full) != full) { throw new ArgumentException($"Not a drive's root: {drive}", nameof(drive)); }
+        if (NotLocalReason(full) is { } notLocal) { throw new UnsafePathException(notLocal); }
+        return OpenDrive(full, true, Meta, ShareAll);
+    }
+
     /// <summary>What <see cref="AdminOnly.OpenChecked"/> lets others do with the last name while it is open. A file opened to be read is shared with no
     /// writer: one who opened it before its permissions were put right could still write, and then the open is refused.</summary>
     internal static uint CheckedShare(bool directory, SafeAccess access, bool denyDelete) =>
