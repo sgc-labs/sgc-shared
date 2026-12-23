@@ -71,13 +71,28 @@ public static class Looks
     }
 
     /// <summary>
+    /// The window's own peer, after asking the window for it as a screen reader does (WM_GETOBJECT for UiaRootObjectId). Only from then on does WPF bring the tree
+    /// up to date at each layout; without it the tree stays as it was first read, on a PC where nothing else has asked.
+    /// </summary>
+    private static System.Windows.Automation.Peers.AutomationPeer Heard(Window window)
+    {
+        nint handle = new System.Windows.Interop.WindowInteropHelper(window).Handle;
+        if (handle != 0) { _ = SendMessageW(handle, 0x003D, 0, -25); }
+        return System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(window);
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
+    private static extern nint SendMessageW(nint window, uint message, nint wParam, nint lParam);
+
+    /// <summary>
     /// The UI Automation control view a screen reader walks, from the window's own peer: every control element, in order, whatever its parents say.
     /// Elements that are not controls are left out, but their children are still found.
     /// </summary>
     public static List<System.Windows.Automation.Peers.AutomationPeer> ControlView(Window window)
     {
         List<System.Windows.Automation.Peers.AutomationPeer> found = [];
-        Collect(System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(window), found);
+        Collect(Heard(window), found);
         return found;
 
         static void Collect(System.Windows.Automation.Peers.AutomationPeer peer, List<System.Windows.Automation.Peers.AutomationPeer> into)
@@ -94,7 +109,7 @@ public static class Looks
     public static List<System.Windows.Automation.Peers.AutomationPeer> RawView(Window window)
     {
         List<System.Windows.Automation.Peers.AutomationPeer> found = [];
-        Collect(System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(window), found);
+        Collect(Heard(window), found);
         return found;
 
         static void Collect(System.Windows.Automation.Peers.AutomationPeer peer, List<System.Windows.Automation.Peers.AutomationPeer> into)
