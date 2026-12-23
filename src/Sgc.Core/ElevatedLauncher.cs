@@ -217,7 +217,8 @@ public sealed class RunAsHelperStarter(bool keepSupportLog = true) : IHelperStar
 /// <param name="Result">The result to show: what happened in one plain sentence when it did not work.</param>
 /// <param name="Declined">True when the person said no to Windows' approval prompt (not an error: nothing was changed).</param>
 /// <param name="Fix">A button that fixes what was refused, when there is one (otherwise null).</param>
-public sealed record ElevatedOutcome(ElevatedResult Result, bool Declined, ElevatedFix? Fix = null);
+/// <param name="Note">What the app itself found still to be looked at after a run that did everything: one plain sentence of its own, shown beside what is done. Never from the helper; null when there is nothing to say.</param>
+public sealed record ElevatedOutcome(ElevatedResult Result, bool Declined, ElevatedFix? Fix = null, string? Note = null);
 
 /// <summary>
 /// The app's side of the elevated helper (docs/elevated-helper.md): check the helper's folder is protected, make the pipe, start

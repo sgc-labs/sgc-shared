@@ -105,10 +105,16 @@ public sealed class ElevatedProgressModel
         Fraction = Math.Max(Fraction, (progress.Step - 1) / (double)progress.Of);
     }
 
+    /// <summary>What is still to be looked at after a run that did everything (<see cref="ElevatedOutcome.Note"/>), or null.</summary>
+    public string? Note { get; private set; }
+
     /// <summary>The run ended.</summary>
-    public void End(ElevatedResult result)
+    /// <param name="result">How.</param>
+    /// <param name="note">What the app found still to be looked at; only taken of a run that did everything, as the reason says it of any other.</param>
+    public void End(ElevatedResult result, string? note = null)
     {
         ArgumentNullException.ThrowIfNull(result);
+        Note = result.Done && !string.IsNullOrWhiteSpace(note) ? note : null;
         Finished = true;
         Hint = null;
         Succeeded = result.Done;

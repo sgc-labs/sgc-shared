@@ -151,6 +151,26 @@ public sealed class ProgressWindowTests
     });
 
     [Fact]
+    public void WhatIsStillToBeLookedAtStandsBesideWhatIsDoneWithTheWarningsShape() => Sta.Run(() =>
+    {
+        const string note = "Port 9001 is not open over IPv6 on this PC.";
+        ProgressWindow w = new() { Headlines = new ProgressHeadlines("The settings are saved", "The settings were not saved") };
+        w.End(new ElevatedResult(true, null, false), note: note);
+        Assert.Equal((SummaryLevel.Warning, "The settings are saved", note), (w.AHero.Level, w.AHero.Headline, w.AHero.Line));
+        w.Close();
+
+        ProgressWindow plain = new();
+        plain.End(new ElevatedResult(true, null, false), note: " ");
+        Assert.Equal((SummaryLevel.Good, string.Empty), (plain.AHero.Level, plain.AHero.Line));
+        plain.Close();
+
+        ProgressWindow failed = new();
+        failed.End(new ElevatedResult(false, ElevatedRunner.PutBack, true), note: note);   // the reason says it of a run that did not finish
+        Assert.Equal((SummaryLevel.Problem, ElevatedRunner.PutBack), (failed.AHero.Level, failed.AHero.Line));
+        failed.Close();
+    });
+
+    [Fact]
     public void WhenFailedTheReasonShowsTheBarStaysAndCloseAppears() => Sta.Run(() =>
     {
         var w = new ProgressWindow();

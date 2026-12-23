@@ -140,11 +140,12 @@ public partial class ProgressWindow : Window
     /// <summary>
     /// Shows the end of the run; call on the window's thread. The bar fills on success, the reason shows on failure, and Close appears.
     /// On failure with both <paramref name="fix"/> and <paramref name="onFix"/>, a fix button appears and takes the keyboard;
-    /// pressing it closes this window and calls <paramref name="onFix"/>.
+    /// pressing it closes this window and calls <paramref name="onFix"/>. A <paramref name="note"/> is the statement's line on success, whose shape is then the warning's: done, with
+    /// something to look at.
     /// </summary>
-    public void End(ElevatedResult result, ElevatedFix? fix = null, Action<ElevatedFix>? onFix = null)
+    public void End(ElevatedResult result, ElevatedFix? fix = null, Action<ElevatedFix>? onFix = null, string? note = null)
     {
-        _model.End(result);
+        _model.End(result, note);
         StopHintClock();
         if (!result.Done && fix is not null && onFix is not null)
         {
@@ -196,12 +197,12 @@ public partial class ProgressWindow : Window
     private void ShowEnd(ElevatedProgressModel model, bool announce)
     {
         if (!model.Finished) { return; }
-        AHero.Level = model.Succeeded ? SummaryLevel.Good : SummaryLevel.Problem;
+        AHero.Level = !model.Succeeded ? SummaryLevel.Problem : model.Note is null ? SummaryLevel.Good : SummaryLevel.Warning;
         AHero.Status = model.Succeeded ? FinishedStatus : NotFinishedStatus;   // what ended, not whether something is working: "Working" would be said of a window that has stopped
         AHero.Headline = model.Succeeded ? _headlines.Done : _headlines.Failed;
         // a failure's reason is the statement's own line, drawn as the main window's line under its headline is; a reason too long to be on show is a short line,
         // and a screen reader hears all of it. Set before the statement is on show, so the end is one announcement.
-        AHero.Line = model.Succeeded ? string.Empty : model.OnShow;
+        AHero.Line = model.Succeeded ? model.Note ?? string.Empty : model.OnShow;
         AHero.SpokenLine = model.Succeeded ? string.Empty : model.Detail ?? string.Empty;
         AHero.Breathes = false;   // the gate's halo breathes while something goes on; nothing does now
         AHero.Visibility = Visibility.Visible;

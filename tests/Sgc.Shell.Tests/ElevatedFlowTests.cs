@@ -47,8 +47,9 @@ public sealed class ElevatedFlowTests
             clock.Advance(TimeSpan.FromMinutes(1));
             Assert.Equal(System.Windows.Visibility.Collapsed, made!.AHint.Visibility);
             Assert.Equal("Waiting for Windows' approval…", made.ASay.Text);
-            ends.SetResult(Done());
+            ends.SetResult(Done() with { Note = "Something to look at." });
             Assert.True(Sta.Until(() => flow.IsCompleted));
+            Assert.Equal("Something to look at.", made.AHero.Line);   // the app's own word on a run that is done
             made.Close();
         }
         finally
