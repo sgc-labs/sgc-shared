@@ -75,6 +75,16 @@ public sealed class NoticeLineTests
 
     private static void Press(Button button) => button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
 
+    /// <summary>How far down the first line's letters stand.</summary>
+    private static double Letters(FrameworkElement part, Visual from)
+    {
+        TextBlock text = part as TextBlock ?? Tree.Descendants<TextBlock>(part).First();
+        return text.TransformToAncestor(from).Transform(new Point(0, text.BaselineOffset)).Y;
+    }
+
+    private static bool IsBesideOneLine(Button link, NoticeLine line) =>
+        line.Text.ActualHeight < 1.5 * line.Text.LineHeight && link.TranslatePoint(default, line).X >= line.Text.TranslatePoint(new Point(line.Text.ActualWidth, 0), line).X;
+
     private static string? Label(Button button) => button.Visibility == Visibility.Visible ? (string)button.Content : null;
 
     [Fact]
@@ -303,6 +313,10 @@ public sealed class NoticeLineTests
                         Assert.True(at.Left >= -0.5 && at.Right <= shown.Line.ActualWidth + 0.5 && at.Top >= -0.5 && at.Bottom <= shown.Line.ActualHeight + 0.5,
                             $"{step} {mode} at {scale:0.#}, text {text}%: a part is at {at} in a line of {shown.Line.RenderSize}");
                         Assert.True(part.DesiredSize.Width <= part.RenderSize.Width + 0.5, $"{step} text {text}%: a part is cut");
+                    }
+                    foreach (Button link in new[] { shown.Line.First, shown.Line.Second }.Where(l => l.IsVisible && IsBesideOneLine(l, shown.Line)))
+                    {
+                        Assert.Equal(Letters(shown.Line.Text, shown.Line), Letters(link, shown.Line), 0.1);   // a link a pixel higher than the words is seen
                     }
                     if (dir is null) { continue; }
                     Color back = ((SolidColorBrush)shown.Window.FindResource("Brand.Window")).Color;

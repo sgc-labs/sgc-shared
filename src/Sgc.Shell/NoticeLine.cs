@@ -45,6 +45,8 @@ public sealed class NoticeLine : ContentControl
         foreach (Button link in new[] { _first, _second })
         {
             link.SetResourceReference(StyleProperty, "Brand.Style.Button.Link");
+            link.SetResourceReference(TextScale.LineHeightProperty, "Brand.Line.Secondary");   // the sentence's own, so its letters and the links' stand on one line
+            TextBlock.SetLineStackingStrategy(link, LineStackingStrategy.BlockLineHeight);
             link.Click += (_, _) => { if (link.Tag is NoticeLink pressed) { _notice?.Press(pressed); } };
             _ = _links.Children.Add(link);
         }
