@@ -257,6 +257,51 @@ public sealed class DayChartTests
     });
 
     [Fact]
+    public void TheKeyboardGoesOnWhenNoDayIsLeft() => InEnglish(() =>
+    {
+        DayChart chart = Chart(Month());
+        Button after = new() { Content = "Close" };
+        using PartSheet sheet = new(new StackPanel { Children = { chart, after } }, BrandMode.Light, 560);
+        _ = ((ListBoxItem)List(chart).Items[29]).Focus();
+        chart.Show([], s_today);
+        Assert.Same(after, Looks.Focused(sheet.Window));
+        chart.Show(Month(), s_today);
+        Assert.Same(after, Looks.Focused(sheet.Window));   // days that come take nothing
+    });
+
+    [Fact]
+    public void AVeryNarrowChartIsStillDrawn() => InEnglish(() =>
+    {
+        foreach (double scale in PartSheet.Scales)
+        {
+            for (double width = 40; width <= 130; width += 5)
+            {
+                DayChart chart = Chart(Month());
+                using PartSheet sheet = new(chart, BrandMode.Light, width);
+                _ = sheet.Draw("chart-narrow", scale);
+            }
+        }
+    });
+
+    [Fact]
+    public void TheListTellsTheChartWhereTheMouseIs() => InEnglish(() =>
+    {
+        DayChart chart = Chart(Month());
+        using PartSheet sheet = new(chart, BrandMode.Light, 560);
+        ListBox list = List(chart);
+        double slot = list.ActualWidth / DayChart.Slots;
+        chart.Pointer(new Point(slot * 20.5, 40), slot * 20.5);
+        Assert.Equal(chart.Says(20), Words(chart, "ADay"));
+        list.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = Mouse.MouseLeaveEvent });
+        Assert.Equal(chart.Says(29), Words(chart, "ADay"));
+        MouseEventArgs move = new(Mouse.PrimaryDevice, 0) { RoutedEvent = Mouse.MouseMoveEvent };
+        double x = move.GetPosition(list).X;   // wherever the real mouse is: the chart must hear of that place
+        int at = x < 0 ? -1 : (int)(x / list.ActualWidth * DayChart.Slots);
+        list.RaiseEvent(move);
+        Assert.Equal(chart.Says(at is >= 0 and < 30 ? at : 29), Words(chart, "ADay"));
+    });
+
+    [Fact]
     public void TwoCountsOfOneDayAreAddedTogether() => InEnglish(() =>
     {
         DayChart chart = Chart([new DayCount(s_today.Date.AddHours(2), 3, 1e9), new DayCount(s_today, 5, 2e9)]);

@@ -62,7 +62,7 @@ public sealed class DayChart : Control
 
     /// <summary>
     /// Shows what was counted, in any order; days missing between the first one and <paramref name="today"/> are days nobody counted, and days more than 29 back are left
-    /// out. Two counts of one day are added together. A chosen day stays chosen and the keyboard stays where it is.
+    /// out. Two counts of one day are added together. A chosen day stays chosen and the keyboard stays where it is; with no day left it goes on to what comes next.
     /// </summary>
     /// <param name="counted">What was counted on each day.</param>
     /// <param name="today">Today, which is still counting.</param>
@@ -135,6 +135,9 @@ public sealed class DayChart : Control
     {
         if (_list is null || _connections is null || _data is null) { return; }
         bool any = _days.Count > 0, full = _days.Count == Slots;
+        DependencyObject scope = FocusManager.GetFocusScope(_list);
+        ListBoxItem? holder = FocusManager.GetFocusedElement(scope) is ListBoxItem item && _list.Items.Contains(item) ? item : null;
+        if (holder is not null && !any) { BrandParts.PassOn(holder); }
         Shown("ABody", any);
         Shown("ANothing", !any);
         if (any)
@@ -157,8 +160,6 @@ public sealed class DayChart : Control
             int kept = _days.FindIndex(d => d.Day == chosen);
             if (kept >= 0) { at = kept; } else { _chosen = null; }
         }
-        DependencyObject scope = FocusManager.GetFocusScope(_list);
-        bool held = FocusManager.GetFocusedElement(scope) is ListBoxItem item && _list.Items.Contains(item);
         _filling = true;
         while (_list.Items.Count > _days.Count) { _list.Items.RemoveAt(_list.Items.Count - 1); }
         while (_list.Items.Count < _days.Count) { _ = _list.Items.Add(new ListBoxItem()); }
@@ -166,7 +167,7 @@ public sealed class DayChart : Control
         _list.SelectedIndex = at;
         _filling = false;
         if (_pointed >= _days.Count) { _pointed = -1; }
-        if (held && at >= 0)
+        if (holder is not null && at >= 0)
         {
             _list.UpdateLayout();   // a day just added takes the keyboard only once it stands in the list
             FocusManager.SetFocusedElement(scope, (ListBoxItem)_list.Items[at]);

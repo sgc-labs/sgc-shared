@@ -56,8 +56,19 @@ internal static class BrandParts
             if (on) { continue; }
             // by way of the scope, so a window behind another of the same program does not come forward
             if (link.IsFocused && kept is not null) { FocusManager.SetFocusedElement(FocusManager.GetFocusScope(link), kept); }
-            else if (link.IsKeyboardFocused) { _ = link.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next)); }
+            else if (link.IsFocused) { PassOn(link); }
             link.Visibility = Visibility.Collapsed;
         }
+    }
+
+    /// <summary>
+    /// Takes the keyboard off something about to go: on to what comes next, or, in a window behind another or with nothing else to stop at, to the window itself, so
+    /// it is not waiting on a thing that is gone.
+    /// </summary>
+    internal static void PassOn(UIElement gone)
+    {
+        DependencyObject scope = FocusManager.GetFocusScope(gone);
+        if (gone.IsKeyboardFocused) { _ = gone.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next)); }
+        if (FocusManager.GetFocusedElement(scope) == gone) { FocusManager.SetFocusedElement(scope, null); }
     }
 }

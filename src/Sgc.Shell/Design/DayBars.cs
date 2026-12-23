@@ -101,9 +101,10 @@ internal sealed class DayBars : FrameworkElement
             if (_values[i] is not { } value) { continue; }
             left += side;
             right -= side;
+            if (right <= left) { continue; }   // too narrow to draw a bar in
             if (value <= 0) { drawingContext.DrawRectangle(Bar, null, new Rect(left, foot - none, right - left, none)); continue; }
             double tall = Math.Max(least, Whole(room * Math.Min(1, value / _top)));
-            if (i < _values.Count - 1) { drawingContext.DrawGeometry(Bar, null, Shape(new Rect(left, foot - tall, right - left, tall), true)); continue; }
+            if (i < _values.Count - 1 || right - left <= 2 * edge) { drawingContext.DrawGeometry(Bar, null, Shape(new Rect(left, foot - tall, right - left, tall), true)); continue; }
             Rect inner = new(left + (edge / 2), foot - tall + (edge / 2), right - left - edge, tall - (edge / 2));
             drawingContext.DrawGeometry(null, new Pen(Bar, edge), Shape(inner, false));
         }

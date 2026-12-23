@@ -19,7 +19,7 @@ namespace Sgc.Shell.Design;
 
 /// <summary>
 /// The bar at the foot of a small window: a figure at the start ("8 connections today"), which is a link to what it counts, and Settings and About at the end, all on one
-/// base line. While there is no figure its words hold its room, so nothing moves when it comes.
+/// base line. While there is no figure its words hold the room of the last one, so nothing moves when it comes back.
 /// </summary>
 public sealed class BottomBar : Control
 {

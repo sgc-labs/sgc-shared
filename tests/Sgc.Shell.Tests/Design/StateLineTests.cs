@@ -183,6 +183,23 @@ public sealed class StateLineTests
         Assert.Same(fix, Looks.Focused(sheet.Window));
     });
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TheKeyboardIsNotLeftOnALinkThatIsGoneWhenNoOtherIsLeft(bool somethingElse) => Sta.Run(() =>
+    {
+        StateLine line = Line(SummaryLevel.Warning);
+        line.Fix = "Try again";
+        line.About = string.Empty;
+        Button after = new() { Content = "Close", IsEnabled = somethingElse };
+        using PartSheet sheet = new(new StackPanel { Children = { line, after } }, BrandMode.Light, 420);
+        Button fix = PartSheet.Inside<Button>(line, "AFix");
+        FocusManager.SetFocusedElement(sheet.Window, fix);
+        Assert.Same(fix, Looks.Focused(sheet.Window));
+        line.Fix = string.Empty;
+        Assert.NotSame(fix, Looks.Focused(sheet.Window));
+    });
+
     [Fact]
     public void NoWordsGivenIsTheSameAsEmpty() => Sta.Run(() =>
     {
