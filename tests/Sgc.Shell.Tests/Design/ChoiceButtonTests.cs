@@ -180,6 +180,22 @@ public sealed class ChoiceButtonTests
         }
     }
 
+    /// <summary>A pointer that answers where there is none would leave tests out in silence: on every desktop but Windows' own, by its name, all of them run.</summary>
+    [Fact]
+    public void NoTestHereIsLeftOutOnADesktopThatIsNotInUse()
+    {
+        string desktop = "";
+        Sta.Run(() =>
+        {
+            char[] name = new char[256];
+            Assert.True(NativeMethods.GetUserObjectInformationW(NativeMethods.GetThreadDesktop(NativeMethods.GetCurrentThreadId()), 2, name, name.Length * sizeof(char), out int bytes));   // UOI_NAME
+            desktop = new string(name, 0, (bytes / sizeof(char)) - 1);   // without the null at its end
+        });
+        Assert.NotEqual("", desktop);
+        if (desktop.Equals("Default", StringComparison.OrdinalIgnoreCase)) { return; }   // the one in use: NoPointerFact may leave its tests out there
+        Assert.Equal([], typeof(ChoiceButtonTests).GetMethods().Where(test => test.GetCustomAttribute<FactAttribute>()?.Skip is not null).Select(test => test.Name + " on " + desktop));
+    }
+
     private static class NativeMethods
     {
         [StructLayout(LayoutKind.Sequential)]
@@ -192,6 +208,16 @@ public sealed class ChoiceButtonTests
         [DllImport("user32.dll", ExactSpelling = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
         internal static extern bool GetCursorPos(out PixelPoint point);
+
+        [DllImport("kernel32.dll", ExactSpelling = true)]
+        internal static extern uint GetCurrentThreadId();
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        internal static extern IntPtr GetThreadDesktop(uint thread);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool GetUserObjectInformationW(IntPtr of, int what, [Out] char[] text, int bytes, out int needed);
 
         [DllImport("user32.dll", ExactSpelling = true)]
         internal static extern IntPtr GetCapture();
@@ -492,6 +518,37 @@ public sealed class ChoiceButtonTests
         finally { window.Close(); }
     });
 
+    [Fact]
+    public void OnlyThePressThatClosedItsMenuIsNotAPressOfTheButton() => Sta.Run(() =>
+    {
+        ChoiceButton button = Unit();
+        Window window = Open(button, at: new Point(200, 100));
+        try
+        {
+            // Windows' own order: the open menu hears of a press outside it and closes, then the same press reaches what is under it
+            void Outside(int time)
+            {
+                Opener(button).Expand();
+                Looks.Settle(window);
+                Assert.True(MenuOf(button).IsOpen);
+                MenuOf(button).RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, time, MouseButton.Left) { RoutedEvent = Mouse.PreviewMouseDownOutsideCapturedElementEvent });
+                Assert.False(MenuOf(button).IsOpen);
+            }
+            bool Swallows(int time)
+            {
+                MouseButtonEventArgs press = new(Mouse.PrimaryDevice, time, MouseButton.Left) { RoutedEvent = Mouse.PreviewMouseDownEvent };
+                button.RaiseEvent(press);
+                return press.Handled;
+            }
+            Outside(1000);
+            Assert.True(Swallows(1000), "the press that closed the menu would open it again");
+            Assert.False(Swallows(1400), "the press after it opens nothing");
+            Outside(2000);   // this one was elsewhere: the button does not hear of it
+            Assert.False(Swallows(2400), "the first press of the button after one elsewhere opens nothing");
+        }
+        finally { window.Close(); }
+    });
+
     [NoPointerFact]
     public void AClickOpensItTheNextOneClosesItForGoodAndTheOneAfterOpensItAgain() => Sta.Run(() =>
     {
@@ -696,11 +753,8 @@ public sealed class ChoiceButtonTests
             IntPtr handle = new WindowInteropHelper(window).Handle;
             (int, int) opens = ((int)ExpandCollapseState.Collapsed, (int)ExpandCollapseState.Expanded), closes = ((int)ExpandCollapseState.Expanded, (int)ExpandCollapseState.Collapsed);
             System.Collections.Concurrent.ConcurrentQueue<(int, int)> heard = new();
-            void Wait(Func<bool> until)
-            {
-                for (int i = 0; i < 1000 && !until(); i++) { Looks.Settle(window); Thread.Sleep(10); }   // the listener asks this thread for what it wants to know
-                Assert.True(until(), "waited ten seconds; heard: " + string.Join(", ", heard));
-            }
+            // the listener asks this thread for what it wants to know, so it goes on working while it waits
+            void Wait(Func<bool> until) => Assert.True(Sta.Until(until), "it never came; heard: " + string.Join(", ", heard));
             Task listening = Task.Run(() => Automation.AddAutomationPropertyChangedEventHandler(AutomationElement.FromHandle(handle), TreeScope.Subtree,
                 (_, e) => heard.Enqueue(((int)e.OldValue, (int)e.NewValue)), ExpandCollapsePattern.ExpandCollapseStateProperty));
             Wait(() => listening.IsCompleted);
@@ -709,14 +763,14 @@ public sealed class ChoiceButtonTests
             {
                 Opener(button).Expand();
                 Wait(() => heard.Contains(opens));
+                Assert.False(Sta.Until(() => heard.Contains(closes), TimeSpan.FromSeconds(0.3)), "told that it closed while it is open; heard: " + string.Join(", ", heard));
                 Opener(button).Collapse();
                 Wait(() => heard.Contains(closes));
-                Assert.True(heard.ToList().IndexOf(opens) < heard.ToList().IndexOf(closes), "heard: " + string.Join(", ", heard));   // Windows may tell a listener the same thing twice
             }
             finally
             {
                 Task over = Task.Run(Automation.RemoveAllEventHandlers);
-                Wait(() => over.IsCompleted);
+                _ = Sta.Until(() => over.IsCompleted);   // no assertion here: it would hide the one that failed before it
             }
         }
         finally { window.Close(); }
