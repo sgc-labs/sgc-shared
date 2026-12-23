@@ -56,7 +56,7 @@ public partial class ConfirmWindow : Window
         BrandWindow.Prepare(this);   // a window with no application look (a test) wears one of its own
         InitializeComponent();
         Title = appName;
-        DialogLook.Follow(this, hideTitle: false);   // no band, so the title bar shows the name
+        if (!BrandWindow.GiveSmallBar(this)) { DialogLook.Follow(this, hideTitle: false); }   // the name is in the title bar, the family's or Windows' own
         SetText(AQuestion, copy.Question);
         SetText(ALine, copy.Line);
         if (string.IsNullOrWhiteSpace(copy.Question)) { ALine.Margin = new Thickness(0); }

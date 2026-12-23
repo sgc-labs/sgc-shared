@@ -11,6 +11,7 @@
 // such a combination shall include the source code for the parts of those libraries used
 // as well as that of the covered work.
 using System.Windows;
+using System.Windows.Media;
 using Sgc.Shell.Design;
 
 namespace Sgc.Shell;
@@ -31,6 +32,24 @@ public static class BrandWindow
 
     /// <summary>The colour set Windows asks for now: high contrast, else the theme's light or dark.</summary>
     public static BrandMode Mode => Contrast.IsHigh ? BrandMode.HighContrast : BrandTheme.Current;
+
+    /// <summary>
+    /// The app's mark for a dark surface, for the title bar of the family's own small windows (a question, the progress window), which are given only the app's name. An app whose
+    /// windows have the family's title bar sets it once, as it starts. Without it those windows keep Windows' own title bar, as the rest of such an app has.
+    /// </summary>
+    public static Func<ImageSource>? AppMark { get; set; }
+
+    /// <summary>As <see cref="AppMark"/>, for one test's own thread.</summary>
+    [field: ThreadStatic]
+    internal static Func<ImageSource>? AppMarkForTest { get; set; }
+
+    /// <summary>Gives a question or the progress window the family's title bar, with Close only; false when the app gave no mark, and nothing was done.</summary>
+    internal static bool GiveSmallBar(Window window)
+    {
+        if ((AppMarkForTest ?? AppMark) is not { } mark) { return false; }
+        WindowBar.Give(window, mark(), moves: false);
+        return true;
+    }
 
     /// <summary>
     /// Call before <c>InitializeComponent</c>: a window with no application look gets the styles and the current colours as its own resources. In every window, a key that was

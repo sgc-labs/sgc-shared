@@ -249,7 +249,7 @@ public sealed class ProgressWindowTests
         Assert.Same(Resolved(w, "Brand.Style.Window"), w.Style);
         Assert.Same(Resolved(w, "Brand.Style.Text.Subtitle"), w.ASay.Style);
         Assert.Same(Resolved(w, "Brand.Style.ProgressBar"), w.ABar.Style);   // the hairline fills as the work goes
-        Assert.Equal(Visibility.Collapsed, w.AHero.Visibility);              // the emblem is for the end
+        Assert.Equal(Visibility.Collapsed, w.AHero.Visibility);              // the statement is for the end
         Assert.Equal(Visibility.Collapsed, w.AFooter.Visibility);            // and nothing to press until it ends
         Assert.False(w.AClose.IsVisible || w.AFix.IsVisible);
         Assert.True(w.ABar.IsVisible && w.ASay.IsVisible);
@@ -288,7 +288,7 @@ public sealed class ProgressWindowTests
         Assert.Equal(ElevatedRunner.PutBack, w.AHero.Line);                // the statement's own line, drawn as the main window's line under its headline is
         Assert.False(w.ASay.IsVisible);                                      // one way to draw a headline and its line, in every window
         w.UpdateLayout();
-        var line = (System.Windows.Controls.TextBlock)w.AHero.Template.FindName("ALine", w.AHero);
+        System.Windows.Controls.TextBlock line = w.ALine;
         Assert.True(line.IsVisible);
         Assert.Equal(ElevatedRunner.PutBack, line.Text);
         Assert.Equal(TextAlignment.Center, line.TextAlignment);
@@ -361,7 +361,7 @@ public sealed class ProgressWindowTests
         Assert.True(heard.IndexOf(onShow) >= 0 && heard.IndexOf(onShow) < heard.IndexOf(w.AHero), "announced before it was on show: an element that is not shown is not in what a screen reader sees");
         Assert.True(w.AHero.IsVisible);
         Assert.Equal("Done", System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(w.AHero).GetName());   // and what it says is "Done"
-        Assert.False(w.AHero.Breathes);                                             // nothing goes on any more: the gate's halo is still
+        Assert.False(w.ALineSaid.IsVisible);                                        // done, and nothing under it
         w.Close();
     });
 
@@ -626,6 +626,7 @@ public sealed class ProgressWindowTests
         using IDisposable screen = ScrollAccess.UseWorkArea(_ => new Rect(-10000, -10000, 1200, 330));   // a small screen at high scaling
         var w = new ProgressWindow();
         w.End(new ElevatedResult(false, string.Join(' ', Enumerable.Repeat("It could not finish, so nothing was changed.", 14)), true));
+        w.AMore.IsExpanded = true;   // closed, only a short line is on show, and that fits
         Looks.ShowOutOfSight(w);
         Assert.Equal(330, w.MaxHeight);                                        // the screen's, from the moment it is shown
         Assert.True(w.ActualHeight <= 330.5, $"{w.ActualHeight} tall on a screen 330 tall");

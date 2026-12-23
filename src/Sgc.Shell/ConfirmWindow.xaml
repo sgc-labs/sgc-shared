@@ -15,7 +15,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="clr-namespace:Sgc.Shell.Design"
         xmlns:shell="clr-namespace:Sgc.Shell"
-        Title="Confirm" Width="460" SizeToContent="Height" MinWidth="380" MinHeight="170"
+        Title="Confirm" Width="420" SizeToContent="Height" MinHeight="170" shell:TextScale.Column="True"
         Style="{DynamicResource Brand.Style.Window}"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False" ResizeMode="NoResize"
         FocusManager.FocusedElement="{Binding ElementName=ANo}">

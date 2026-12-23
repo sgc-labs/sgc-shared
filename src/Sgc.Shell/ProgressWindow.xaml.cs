@@ -21,7 +21,7 @@ namespace Sgc.Shell;
 
 /// <summary>
 /// Progress window shown while an app's elevated helper runs: the current step and a thin bar, with no buttons until the run ends.
-/// At the end it shows a done or not-finished emblem with one statement, the reason (shortened, full text behind "Learn more")
+/// At the end it shows one statement with a done or not-finished shape, the reason (shortened, full text behind "Learn more")
 /// and a Close button. The end is always announced to screen readers.
 /// It displays an <see cref="ElevatedProgressModel"/>, which the app feeds from <see cref="ElevatedLauncher"/>.
 /// It uses the app's look if the application has one, else its own in the current Windows colours.
@@ -35,7 +35,7 @@ public partial class ProgressWindow : Window
     public const string FailedTitle = "It did not finish";
 
     private readonly ElevatedProgressModel _model = new();
-    private readonly bool _ownLook;
+    private readonly bool _ownLook, _ownBar;
     private ITimer? _hintClock;
     private bool _closed;
     private IDisposable? _following;
@@ -57,6 +57,9 @@ public partial class ProgressWindow : Window
         if (_ownLook) { BrandTheme.Use(this, mode); }   // an app without the look (or a test) gets one of its own
         BrandParts.PressOnce(this);   // a key held down since before the end came must not press Close
         InitializeComponent();
+        AHero.Style = BrandParts.Style("StateLine.Statement");
+        ALineSaid.SaidBy = AHero;
+        _ownBar = BrandWindow.GiveSmallBar(this);
         ScrollAccess.FitToScreen(this);
         ScrollAccess.KeyboardReachable(AScroll, "What is happening, scrolling text");
         AClose.Click += (_, _) => Close();
@@ -189,7 +192,7 @@ public partial class ProgressWindow : Window
     }
 
     /// <summary>
-    /// What the window shows once the run ends: the emblem and its statement (a circle and what is done, or a diamond and what was not done, from <see cref="Headlines"/>: a shape as well as a colour), the reason
+    /// What the window shows once the run ends: the statement with its small shape (a circle and what is done, or a diamond and what was not done, from <see cref="Headlines"/>: a shape as well as a colour), the reason
     /// under a failure as the statement's line (a long one as a short line, with the whole reason behind "Learn more" and in what a screen reader hears), and no bar. While it runs, the step and the bar only.
     /// The end is told to a screen reader here, whatever else is on show: the statement is the one thing that changes (the sentence is hidden then, and
     /// what is not shown is not in what a screen reader sees), so it is announced itself, after it is on show.
@@ -204,7 +207,8 @@ public partial class ProgressWindow : Window
         // and a screen reader hears all of it. Set before the statement is on show, so the end is one announcement.
         AHero.Line = model.Succeeded ? model.Note ?? string.Empty : model.OnShow;
         AHero.SpokenLine = model.Succeeded ? string.Empty : model.Detail ?? string.Empty;
-        AHero.Breathes = false;   // the gate's halo breathes while something goes on; nothing does now
+        ALine.Text = AHero.Line;
+        ALineSaid.Visibility = AHero.Line.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         AHero.Visibility = Visibility.Visible;
         ABar.Visibility = Visibility.Collapsed;
         ASay.Visibility = Visibility.Collapsed;   // the statement says it; the sentence is still set, for what reads the window's text
@@ -226,11 +230,11 @@ public partial class ProgressWindow : Window
     protected override void OnSourceInitialized(EventArgs e)
     {
         base.OnSourceInitialized(e);
-        BrandTitleBar.Apply(this, BrandTheme.Current);   // the title bar in the band's colour (Windows 11), with its title (the window has no band of its own): in the set Windows asks for now, not when the window was made
+        if (!_ownBar) { BrandTitleBar.Apply(this, BrandTheme.Current); }   // the family's bar follows by itself; the title bar in the band's colour (Windows 11), with its title (the window has no band of its own): in the set Windows asks for now, not when the window was made
         // Windows' theme or high contrast switched while the window is open (it is open for the length of Windows' permission prompt and the helper's steps): the title bar is
         // Windows' own or the brand's at once, and a window that wears a look of its own (the app has none) gets the colours Windows asks for now. An app that holds the look
         // has its body followed by the app.
-        _following = BrandTheme.FollowWhile(_ownLook ? Resources : null, mode => BrandTitleBar.Apply(this, mode));
+        _following = BrandTheme.FollowWhile(_ownLook ? Resources : null, mode => { if (!_ownBar) { BrandTitleBar.Apply(this, mode); } });
         ShowCloseCommand();   // held open before it was made: the Close greys now
         StartHintClock();   // shown now: Windows' question is about to be asked
     }
@@ -253,10 +257,11 @@ public partial class ProgressWindow : Window
 
     /// <summary>
     /// Greys the title bar's Close (and the window menu's) while the window is held open, so it does not look like it would close it.
-    /// Windows draws the title bar's Close from the window menu's Close command. A window not made yet is set when it is made.
+    /// Windows draws its own title bar's Close from the window menu's Close command. A window not made yet is set when it is made. The family's title bar has a Close of its own.
     /// </summary>
     private void ShowCloseCommand()
     {
+        if (BarsClose is { } close) { close.IsEnabled = !_heldOpen || _model.Finished; }
         IntPtr handle = new WindowInteropHelper(this).Handle;
         if (handle == IntPtr.Zero) { return; }
         IntPtr menu = NativeMethods.GetSystemMenu(handle, false);
@@ -264,6 +269,10 @@ public partial class ProgressWindow : Window
         bool held = _heldOpen && !_model.Finished;
         _ = NativeMethods.EnableMenuItem(menu, NativeMethods.ScClose, NativeMethods.MfByCommand | (held ? NativeMethods.MfGrayed : NativeMethods.MfEnabled));
     }
+
+    /// <summary>The Close of the family's title bar; null when the window has Windows' own.</summary>
+    internal System.Windows.Controls.Button? BarsClose =>
+        WindowBar.GetBar(this)?.Children.OfType<System.Windows.Controls.Panel>().SelectMany(p => p.Children.OfType<CaptionButton>()).FirstOrDefault(b => b.Part == CaptionPart.Close);
 
     /// <summary>Whether the window menu's Close command is greyed now: what the title bar's Close shows. For tests.</summary>
     internal bool CloseCommandGreyed

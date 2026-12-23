@@ -15,10 +15,10 @@
         xmlns:d="clr-namespace:Sgc.Shell.Design"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Working" Width="440" SizeToContent="Height" MinHeight="150" ResizeMode="NoResize" WindowStartupLocation="CenterOwner"
+        Title="Working" Width="420" SizeToContent="Height" MinHeight="150" shell:TextScale.Column="True" ResizeMode="NoResize" WindowStartupLocation="CenterOwner"
         Style="{DynamicResource Brand.Style.Window}" ShowInTaskbar="False">
     <!-- The family's progress window (docs\design\puddle-jumper-design.md section 11.4). Working: the step in one sentence and a hairline bar, no
-         button (nothing the keyboard could do). Done or not finished: the state's emblem and one statement, the reason under it (a long one as one short line, with the whole reason behind a closed Learn more), and the footer with Close
+         button (nothing the keyboard could do). Done or not finished: one statement with the state's small shape before it, as setup's results have, the reason under it (a long one as one short line, with the whole reason behind a closed Learn more), and the footer with Close
          (and Fix it when the helper offers one). It grows with what it says (a long reason on a small screen scrolls rather than being cut off). Close is
          the only way out once the run ends: Enter and Esc both press it and it takes the keyboard. Every style is a dynamic resource: an app that holds the
          family's look has it already, and for one that does not the window is given it in code. -->
@@ -31,7 +31,11 @@
             <!-- the page fades in and rises as the window opens (DESIGN_SYSTEM section 9.2); the footer stays still -->
             <StackPanel Margin="28,32,28,24" d:BrandMotion.Enters="True">
                 <!-- the end of the run: a shape as well as a colour (circle: done, diamond: it did not finish), told to a screen reader as it appears -->
-                <d:StatusHero x:Name="AHero" Style="{DynamicResource Brand.Style.Hero}" Margin="0,0,0,24" Visibility="Collapsed" />
+                <d:StatusHero x:Name="AHero" Visibility="Collapsed" />
+                <!-- the statement's name says the line too, so a screen reader hears it once -->
+                <d:SaidByStatement x:Name="ALineSaid" Margin="0,4,0,0" Visibility="Collapsed">
+                    <TextBlock x:Name="ALine" Style="{DynamicResource Brand.Style.Text.Body}" TextWrapping="Wrap" TextAlignment="Center" />
+                </d:SaidByStatement>
                 <TextBlock x:Name="ASay" Style="{DynamicResource Brand.Style.Text.Subtitle}" AutomationProperties.LiveSetting="Polite" />
                 <!-- While Windows' question has gone unanswered for a while (ElevatedProgressModel.WaitingHint): where to find it. Told once; gone without a word once it is answered. -->
                 <TextBlock x:Name="AHint" Style="{DynamicResource Brand.Style.Text.Secondary}" Margin="0,8,0,0" AutomationProperties.LiveSetting="Polite" Visibility="Collapsed" />
