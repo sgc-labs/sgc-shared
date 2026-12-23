@@ -12,14 +12,29 @@ function Invoke-G([string]$Repo, [string[]]$GitArgs) {
     if ($LASTEXITCODE) { throw "git $($GitArgs -join ' '): $($o -join ' ')" }
     $o -join "`n"
 }
-$script:made = 0
+# copies a ready folder to a new one; a file outside .git keeps its times, which git compares
+function Copy-Ready([string]$From, [string]$To) {
+    [void][IO.Directory]::CreateDirectory($To)
+    foreach ($d in [IO.Directory]::GetDirectories($From, '*', 'AllDirectories')) { [void][IO.Directory]::CreateDirectory($To + $d.Substring($From.Length)) }
+    foreach ($f in [IO.Directory]::GetFiles($From, '*', 'AllDirectories')) {
+        $t = $To + $f.Substring($From.Length)
+        [IO.File]::Copy($f, $t)
+        if ($t -notlike '*\.git\*') { [IO.File]::SetCreationTimeUtc($t, [IO.File]::GetCreationTimeUtc($f)) }
+    }
+}
+# Making a repository starts git six times. The first is made in full and kept; each test gets a copy of its own, which nothing else has touched
+$script:made = 0; $script:ready = ''
 function New-Repo {
+    if (-not $script:ready) { $k = Join-Path $base 'ready'; Initialize-Repo $k; $script:ready = $k }
     $r = Join-Path $base "r$(($script:made++))"
+    Copy-Ready $script:ready $r
+    $r
+}
+function Initialize-Repo([string]$r) {
     New-Item -ItemType Directory -Force -Path $r | Out-Null
     [void](Invoke-G $r @('init', '-q', '-b', 'main'))
     foreach ($kv in @(@('user.name', 'Test'), @('user.email', 'guard-test'), @('commit.gpgsign', 'false'), @('core.autocrlf', 'false'), @('core.hooksPath', 'no-hooks'))) { [void](Invoke-G $r @('config', $kv[0], $kv[1])) }
     foreach ($p in 'P.Tests', 'Q.Tests') { Write-Text $r "tests/$p/$p.csproj" '<Project><ItemGroup><PackageReference Include="Microsoft.NET.Test.Sdk" /></ItemGroup></Project>' }
-    $r
 }
 function Write-Text([string]$Repo, [string]$Path, [string]$Text) {
     $f = Join-Path $Repo $Path; New-Item -ItemType Directory -Force -Path (Split-Path -Parent $f) | Out-Null

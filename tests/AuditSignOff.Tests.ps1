@@ -483,15 +483,46 @@ Describe 'Read-AuditReport and Earlier findings' {
     }
 }
 
+# copies a ready folder to a new one; a file outside .git keeps its times, which git compares
+function Copy-Ready([string]$From, [string]$To) {
+    [void][IO.Directory]::CreateDirectory($To)
+    foreach ($d in [IO.Directory]::GetDirectories($From, '*', 'AllDirectories')) { [void][IO.Directory]::CreateDirectory($To + $d.Substring($From.Length)) }
+    foreach ($f in [IO.Directory]::GetFiles($From, '*', 'AllDirectories')) {
+        $t = $To + $f.Substring($From.Length)
+        [IO.File]::Copy($f, $t)
+        if ($t -notlike '*\.git\*') { [IO.File]::SetCreationTimeUtc($t, [IO.File]::GetCreationTimeUtc($f)) }
+    }
+}
+# Making a repository starts git and PowerShell many times over. So the first of each kind is made in full, in its place, and kept as it then is; every later
+# one is that copy, put in the same place. Each test still starts from a repository that no other test has touched. Returns what making it returned.
+# What makes one throws when it fails: a repository made wrong would otherwise be kept for every later test
+$script:Ready = @{}
+function Get-Ready([string]$Kind, [string]$Place, [scriptblock]$Make) {
+    Remove-Item -LiteralPath $Place -Recurse -Force -ErrorAction SilentlyContinue
+    if (Test-Path -LiteralPath $Place) { throw "$Place could not be removed, so the next test would not start clean" }
+    if (-not $script:Ready.ContainsKey($Kind)) {
+        $made = & $Make
+        $kept = Join-Path $TestDir "ready\$($script:Ready.Count)"
+        Remove-Item -LiteralPath $kept -Recurse -Force -ErrorAction SilentlyContinue   # half a copy, when one failed before
+        Copy-Ready $Place $kept
+        $script:Ready[$Kind] = @{ Kept = $kept; Made = $made }
+        return $made
+    }
+    Copy-Ready $script:Ready[$Kind].Kept $Place
+    return $script:Ready[$Kind].Made
+}
 # A throwaway repository for the change between two commits; a stand-in for the app with the shared library in it.
 $ScopeRepo = Join-Path $TestDir 'scope'
-function New-ScopeRepo {
+function New-ScopeRepo { return (Get-Ready 'scope' $ScopeRepo { Initialize-ScopeRepo }) }
+function Initialize-ScopeRepo {
     Remove-Item -LiteralPath $ScopeRepo -Recurse -Force -ErrorAction SilentlyContinue
     New-Item -ItemType Directory -Force -Path $ScopeRepo | Out-Null
     & git init -q $ScopeRepo
-    foreach ($kv in @(@('user.name', 'Test'), @('user.email', 'gate-test'), @('commit.gpgsign', 'false'), @('core.hooksPath', 'none'), @('core.autocrlf', 'false'))) { & git -C $ScopeRepo config $kv[0] $kv[1] }
+    foreach ($kv in @(@('user.name', 'Test'), @('user.email', 'gate-test'), @('commit.gpgsign', 'false'), @('core.hooksPath', 'none'), @('core.autocrlf', 'false'))) { & git -C $ScopeRepo config $kv[0] $kv[1]; if ($LASTEXITCODE) { throw 'git could not make the repository' } }
     Set-ScopeFile 'readme.md' "An app.`n"
-    return (Save-Scope)
+    $first = Save-Scope
+    if ($first -notmatch '^[0-9a-f]{40}$') { throw 'git could not make the first commit' }
+    return $first
 }
 function Set-ScopeFile([string]$Path, $Text) {
     $p = Join-Path $ScopeRepo $Path
@@ -1814,7 +1845,8 @@ $runner = Join-Path (Split-Path -Parent $module) 'Invoke-AgyAudit.ps1'
 $RunDir = Join-Path $TestDir 'runner'
 $RunRepo = Join-Path $RunDir 'App'
 $AgyLog = Join-Path $RunDir 'agy.log'
-function New-RunRepo {
+function New-RunRepo { $null = Get-Ready 'run' $RunDir { Initialize-RunRepo } }
+function Initialize-RunRepo {
     Remove-Item -LiteralPath $RunDir -Recurse -Force -ErrorAction SilentlyContinue
     New-Item -ItemType Directory -Force -Path (Join-Path $RunDir 'bin'), $RunRepo | Out-Null
     [IO.File]::WriteAllText((Join-Path $RunDir 'bin\agy.ps1'), @'
@@ -1836,7 +1868,7 @@ $status = if ($env:SGC_TEST_AGY_STATUS) { $env:SGC_TEST_AGY_STATUS } else { 'SUC
 exit $(if ($status -eq 'SUCCESS') { 0 } else { 1 })
 '@)
     & git init -q $RunRepo
-    foreach ($kv in @(@('user.name', 'Test'), @('user.email', 'gate-test'), @('commit.gpgsign', 'false'), @('core.hooksPath', 'none'), @('core.autocrlf', 'false'))) { & git -C $RunRepo config $kv[0] $kv[1] }
+    foreach ($kv in @(@('user.name', 'Test'), @('user.email', 'gate-test'), @('commit.gpgsign', 'false'), @('core.hooksPath', 'none'), @('core.autocrlf', 'false'))) { & git -C $RunRepo config $kv[0] $kv[1]; if ($LASTEXITCODE) { throw 'git could not make the repository' } }
     Add-RunFile '.gitignore' "docs/audit/*`n!docs/audit/layouts.json`n"
     Add-RunFile 'readme.md' 'An app.'
     Add-RunFile 'docs/audit/screenshots/INDEX.md' 'one.png: the main window.'
@@ -2419,6 +2451,17 @@ $VerifyPass = "PASS`n`n## Earlier findings`n`n- BLOCKER 1: FIXED (MainWindow.xam
 # a full release audit of the first commit that finds $FailBody's findings, MAJOR 3 signed off; then a fix on top of it
 $GateRules = '{ "versionFiles": ["version.txt"], "versionLine": "^v[0-9.]+$", "installer": false }'
 function New-VerifyRepo([string]$GateConfig, [string[]]$More = @('-Release')) {
+    $full = Get-Ready "verify|$GateConfig|$($More -join ' ')" $RunDir { Initialize-VerifyRepo $GateConfig $More }
+    return (Read-RunAgain $full)
+}
+# what a run said, with its record as it stands on disk now. The run is the last thing its maker returned: each Should before it returned a true
+function Read-RunAgain($Made) {
+    $run = @($Made)[-1]
+    $r = $run.PSObject.Copy()
+    $r.Record = Get-Content -LiteralPath ($run.Record.report -replace '\.md$', '.json') -Raw | ConvertFrom-Json
+    return $r
+}
+function Initialize-VerifyRepo([string]$GateConfig, [string[]]$More) {
     New-RunRepo
     if ($GateConfig) { Add-RunFile 'docs/audit/release-gate.json' $GateConfig; & git -C $RunRepo add -f 'docs/audit/release-gate.json' }
     Add-RunFile 'src/Main.cs' "modeless`n"
@@ -2429,7 +2472,7 @@ function New-VerifyRepo([string]$GateConfig, [string[]]$More = @('-Release')) {
 }
 Describe 'Invoke-AgyAudit.ps1 -Verify' {
     It 'sends the change since the full audit and every BLOCKER and MAJOR of it, signed off or not, and the gate takes the answer' {
-        $full = New-VerifyRepo
+        $full = Initialize-VerifyRepo '' @('-Release')   # the full audit is run here, not copied: what it left behind is looked at
         Add-RunFile 'src/Main.cs' "modal`n"
         $r = Invoke-Runner @('-Release', '-Verify') $VerifyPass
         $r.Out | Should Match 'This audit stands on the audit of [0-9a-f]{9}: the release gate takes the line'
@@ -2640,7 +2683,7 @@ Describe 'Invoke-AgyAudit.ps1 -Verify' {
         $r.Args | Should Match '--model gemini-4-carbon-high'
     }
     It 'notes every picture a full audit was shown, and a verify sends only those changed since' {
-        $full = New-VerifyRepo
+        $full = Initialize-VerifyRepo '' @('-Release')   # the full audit is run here, not copied: what it left behind is looked at
         $manifest = $full.Record.report -replace '\.md$', '.screenshots.sha256'
         [IO.File]::ReadAllText($manifest) | Should Be "$(Get-Hash (Join-Path $RunRepo 'docs/audit/screenshots/INDEX.md'))  INDEX.md`n$(Get-Hash (Join-Path $RunRepo 'docs/audit/screenshots/one.png'))  one.png`n"
         $full.Record.screenshotsManifestSha256 | Should Be (Get-Hash $manifest)
@@ -2854,11 +2897,14 @@ Describe 'Invoke-AgyAudit.ps1 -Verify: what it refuses, and what the release gat
 
 Describe 'Invoke-AgyAudit.ps1 -SinceRelease' {
     # an app released on an audit of the whole repository, and then changed
-    function New-ReleasedRepo([string]$Body = $FailBody) {
+    function New-ReleasedRepo([string]$Body = $FailBody) { return (Read-RunAgain (Get-Ready "released|$Body" $RunDir { Initialize-ReleasedRepo $Body })) }
+    function Initialize-ReleasedRepo([string]$Body) {
         $f = New-VerifyRepo $GateRules
         Add-RunFile 'src/Main.cs' "modal`n"; Add-RunFile 'version.txt' "v0.9.1`n"
         $v = Invoke-Runner @('-Release', '-Verify') $VerifyPass
+        if ($v.Code) { throw "the audit before the release failed: $($v.Out)" }
         & git -C $RunRepo tag 'app-v0.9.1'
+        if ($LASTEXITCODE) { throw 'git could not mark the release' }
         Add-RunFile 'src/Sgc.Setup/Run.cs' "elevated`n"; Add-RunFile 'tests/RunTests.cs' "a test`n"
         return $v
     }
