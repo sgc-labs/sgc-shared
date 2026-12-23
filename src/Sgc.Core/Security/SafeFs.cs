@@ -177,6 +177,20 @@ public static partial class SafeFs
         return OpenDrive(full, true, Meta, ShareAll);
     }
 
+    /// <summary>
+    /// Opens a folder in a folder for its attributes and permissions alone, never following a link: to judge it, with <paramref name="toChange"/> to give it others, and to
+    /// open by name what is in it. As for a drive's root (<see cref="OpenDriveRoot"/>), a program that holds the folder for itself alone cannot keep it from being
+    /// opened so. What is in it cannot be listed through this handle, and nothing is held by it.
+    /// </summary>
+    /// <param name="parent">The folder it is in.</param>
+    /// <param name="name">Its name there.</param>
+    /// <param name="toChange">Whether <see cref="SetSecurity"/> is to be used on it.</param>
+    /// <exception cref="ArgumentException">The name is not a single plain name.</exception>
+    /// <exception cref="UnsafePathException">It is a link, or a file.</exception>
+    /// <exception cref="IOException">It cannot be opened.</exception>
+    public static SafeNode OpenFolderForPermissions(SafeNode parent, string name, bool toChange = false) =>
+        Child(parent, name, wantDirectory: true, Meta | (toChange ? (uint)SafeAccess.SetSecurity : 0u), FileOpen, null);
+
     /// <summary>What <see cref="AdminOnly.OpenChecked"/> lets others do with the last name while it is open. A file opened to be read is shared with no
     /// writer: one who opened it before its permissions were put right could still write, and then the open is refused.</summary>
     internal static uint CheckedShare(bool directory, SafeAccess access, bool denyDelete) =>

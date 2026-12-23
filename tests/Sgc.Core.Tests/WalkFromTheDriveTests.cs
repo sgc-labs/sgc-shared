@@ -312,6 +312,31 @@ public sealed class WalkFromTheDriveTests
         foreach (string wrong in new[] { folder.Path, "C:", @"\\server\share\" }) { Assert.ThrowsAny<Exception>(() => SafeFs.OpenDriveRoot(wrong).Dispose()); }
     }
 
+    // Whoever holds a folder, whatever they share of it, keeps nobody from judging it, from closing it to them and from opening by name what is in it.
+    [Fact]
+    public void AFolderSomeoneHoldsForThemselvesAloneOpensForItsPermissions()
+    {
+        using TestFolder folder = new();
+        string held = folder.MakeDirectory("held");
+        File.WriteAllText(Path.Join(held, "key"), "x");
+        Host.MakeJunction(folder.Combine("link"), held);
+        using SafeNode parent = SafeFs.OpenRoot(folder.Path, directory: true);
+        using (SafeNode holder = SafeFs.OpenChild(parent, "held", directory: true, SafeAccess.None, exclusive: true))
+        {
+            IOException refused = Assert.ThrowsAny<IOException>(() => SafeFs.OpenChild(parent, "held", directory: true).Dispose());
+            Assert.Equal(32, Assert.IsType<System.ComponentModel.Win32Exception>(refused.InnerException).NativeErrorCode);
+            using SafeNode node = SafeFs.OpenFolderForPermissions(parent, "held", toChange: true);
+            Assert.Equal(holder.FileId, node.FileId);
+            SafeFs.SetSecurity(node, SafeFs.GetSecurity(node));
+            using SafeNode key = SafeFs.OpenChild(node, "key", directory: false);
+            Assert.False(key.IsDirectory);
+            Assert.ThrowsAny<IOException>(() => SafeFs.ListChildren(node));
+        }
+        using (SafeNode look = SafeFs.OpenFolderForPermissions(parent, "held")) { Assert.ThrowsAny<Exception>(() => SafeFs.SetSecurity(look, SafeFs.GetSecurity(look))); }   // only when it was asked for
+        Assert.Throws<UnsafePathException>(() => SafeFs.OpenFolderForPermissions(parent, "link").Dispose());
+        Assert.ThrowsAny<Exception>(() => SafeFs.OpenFolderForPermissions(parent, @"held\key").Dispose());
+    }
+
     [Fact]
     public async Task ARenameOverAFileSomeoneHoldsIsGivenUpOnToo()
     {
