@@ -51,6 +51,15 @@ public class WindowRulesTests
     }
 
     [Fact]
+    public void LinksStandOnlyWhereTheFamilyAllowsThemAndOneElsewhereIsFound()
+    {
+        string[] places = ["BrandStyles.xaml", "BrandParts.xaml", "NoticeLine.cs", "SetupWindow.xaml"];   // the style; the state line and the bottom bar; the notice; setup's links
+        string source = Path.Combine(Repo.Library, "src");
+        Assert.Empty(WindowRules.LinksElsewhere(source, places));
+        Assert.Equal(places.Order(StringComparer.Ordinal), WindowRules.LinksElsewhere(source).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
     public void AQuestionANoticeAndTheProgressWindowHaveOneMainButtonAtMostInEveryState() => Sta.Run(() =>
     {
         ConfirmCopy asks = new("Update it?", "It takes a minute.", string.Empty, "Update", "Not now");

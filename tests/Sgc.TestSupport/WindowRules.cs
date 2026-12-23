@@ -35,6 +35,20 @@ public static class WindowRules
         return off;
     }
 
+    /// <summary>The key of the link button's style.</summary>
+    public const string LinkStyle = "Brand.Style.Button.Link";
+
+    /// <summary>
+    /// The files under <paramref name="source"/> that name the link button's style outside the places a link is allowed in (DESIGN_SYSTEM.md section 6), by file name.
+    /// The notice strip, the state line and the bottom bar bring their own links, so an app names the style in About only.
+    /// </summary>
+    /// <param name="source">A source folder; its bin and obj folders are left out.</param>
+    /// <param name="places">The files that may name it.</param>
+    public static IReadOnlyList<string> LinksElsewhere(string source, params string[] places) =>
+        [.. Repo.SourceFiles(source, ".xaml").Concat(Repo.SourceFiles(source, ".cs"))
+            .Where(file => !places.Contains(Path.GetFileName(file), StringComparer.OrdinalIgnoreCase) && File.ReadAllText(file).Contains(LinkStyle, StringComparison.Ordinal))
+            .Select(file => Path.GetFileName(file))];
+
     /// <summary>The buttons in view that wear the filled style, by what they say. A window has one at most; two compete, and neither leads.</summary>
     /// <param name="window">The window, shown and laid out in the state to look at.</param>
     public static IReadOnlyList<string> MainButtons(Window window)

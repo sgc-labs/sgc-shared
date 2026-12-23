@@ -803,7 +803,7 @@
                             <Border x:Name="ABox" CornerRadius="{StaticResource Brand.Radius.Small}" Background="Transparent" BorderBrush="{DynamicResource Brand.BorderControl}" BorderThickness="1.5" />
                             <Border x:Name="ABoxOn" CornerRadius="{StaticResource Brand.Radius.Small}" Background="{DynamicResource Brand.Accent}" BorderBrush="{DynamicResource Brand.Accent}" BorderThickness="1.5" Opacity="0" />
                             <Border x:Name="ARing" CornerRadius="{StaticResource Brand.Radius.Small}" BorderBrush="{DynamicResource Brand.Ring}" BorderThickness="0" />
-                            <Path x:Name="ATick" Data="M5,10.5 L8.5,14 L15,6.5" Stroke="{DynamicResource Brand.OnAccent}" StrokeThickness="2" StrokeStartLineCap="Round"
+                            <Path x:Name="ATick" Data="M5,10.5 L8.5,14 L15,6.5" Stroke="{DynamicResource Brand.OnAccent}" StrokeThickness="1.6" StrokeStartLineCap="Round"
                                   StrokeEndLineCap="Round" StrokeLineJoin="Round" Visibility="Collapsed" />
                         </Grid>
                         <ContentPresenter Grid.Column="1" VerticalAlignment="Top" RecognizesAccessKey="True">
@@ -901,9 +901,20 @@
         </Setter>
     </Style>
 
-    <!-- ===== link: words that open a page, such as a privacy policy. The look of a Learn more's header, with nothing to turn ===== -->
+    <!-- ===== link: words to press inside a line of words, or in a row of them (DESIGN_SYSTEM.md section 6 names the places) ===== -->
+    <!-- the keyboard's ring round a link: 2 px outside its outline, so the two are never one line -->
+    <Style x:Key="Brand.Style.FocusVisual.Link">
+        <Setter Property="Control.Template">
+            <Setter.Value>
+                <ControlTemplate>
+                    <Rectangle Margin="-8,-2" RadiusX="8" RadiusY="8" Stroke="{DynamicResource Brand.Focus}" StrokeThickness="2" SnapsToDevicePixels="True" IsHitTestVisible="False" />
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <Style x:Key="Brand.Style.Button.Link" TargetType="Button">
-        <Setter Property="FocusVisualStyle" Value="{StaticResource Brand.Style.FocusVisual}" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource Brand.Style.FocusVisual.Link}" />
         <Setter Property="Foreground" Value="{DynamicResource Brand.AccentText}" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="shell:TextScale.FontSize" Value="{StaticResource Brand.Size.Secondary}" />
@@ -912,10 +923,14 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Grid Background="Transparent">
-                        <Border x:Name="AHover" CornerRadius="{StaticResource Brand.Radius.Small}" Background="{DynamicResource Brand.Well}" Opacity="0" Margin="-8,0" />
-                        <Border x:Name="ARing" CornerRadius="{StaticResource Brand.Radius.Small}" BorderBrush="{DynamicResource Brand.Ring}" BorderThickness="0" Margin="-8,0" />
-                        <ContentPresenter VerticalAlignment="Center" RecognizesAccessKey="True">
+                    <!-- the outline stands 4 px outside the words: two links 16 px apart then keep 8 px between their outlines. 2 px inside the height, so links under one another do not touch -->
+                    <Grid Background="Transparent" SnapsToDevicePixels="True">
+                        <Border x:Name="AHover" CornerRadius="{StaticResource Brand.Radius.Small}" Background="{DynamicResource Brand.Well}" Opacity="0" Margin="-4,2" />
+                        <Border x:Name="APress" CornerRadius="{StaticResource Brand.Radius.Small}" Background="{DynamicResource Brand.Pressed}" Opacity="0" Margin="-4,2" />
+                        <!-- 1 px at rest, 2 pointed at, 3 pressed: clear in light and dark, Windows' text colour in high contrast -->
+                        <Border x:Name="ARing" CornerRadius="{StaticResource Brand.Radius.Small}" BorderBrush="{DynamicResource Brand.Ring}" BorderThickness="1" Margin="-4,2" />
+                        <!-- the height follows the words from here on, once they are higher than the 32 above -->
+                        <ContentPresenter VerticalAlignment="Center" Margin="0,2" RecognizesAccessKey="True">
                             <ContentPresenter.Resources>
                                 <!-- a link inside the text is underlined, a shape, so it is told from the words round it in high contrast too, where colour is not enough -->
                                 <Style TargetType="TextBlock">
@@ -929,8 +944,13 @@
                             <Setter TargetName="AHover" Property="d:BrandMotion.Lit" Value="True" />
                             <Setter TargetName="ARing" Property="BorderThickness" Value="2" />
                         </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="APress" Property="d:BrandMotion.Lit" Value="True" />
+                            <Setter TargetName="ARing" Property="BorderThickness" Value="3" />
+                        </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Foreground" Value="{DynamicResource Brand.TextDisabled}" />
+                            <Setter TargetName="ARing" Property="BorderBrush" Value="{DynamicResource Brand.RingDisabled}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -952,6 +972,7 @@
                 <ControlTemplate TargetType="ToggleButton">
                     <Grid Background="Transparent">
                         <Border x:Name="AHover" CornerRadius="{StaticResource Brand.Radius.Small}" Background="{DynamicResource Brand.Well}" Opacity="0" Margin="-8,0" />
+                        <Border x:Name="APress" CornerRadius="{StaticResource Brand.Radius.Small}" Background="{DynamicResource Brand.Pressed}" Opacity="0" Margin="-8,0" />
                         <!-- 1 px at rest, as a quiet button: clear in light and dark, Windows' text colour in high contrast, so Learn more has an edge there too -->
                         <Border x:Name="ARing" CornerRadius="{StaticResource Brand.Radius.Small}" BorderBrush="{DynamicResource Brand.Ring}" BorderThickness="1" Margin="-8,0" />
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -970,6 +991,10 @@
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="AHover" Property="d:BrandMotion.Lit" Value="True" />
                             <Setter TargetName="ARing" Property="BorderThickness" Value="2" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="APress" Property="d:BrandMotion.Lit" Value="True" />
+                            <Setter TargetName="ARing" Property="BorderThickness" Value="3" />
                         </Trigger>
                         <!-- off: Windows' disabled colour for the words, the chevron and the edge (nothing to light on the way over) -->
                         <Trigger Property="IsEnabled" Value="False">

@@ -18,17 +18,6 @@
                     xmlns:shell="clr-namespace:Sgc.Shell"
                     xmlns:d="clr-namespace:Sgc.Shell.Design">
 
-    <!-- the keyboard's ring round a link in a line of words: close to them, so it touches neither the line above nor the window's edge -->
-    <Style x:Key="Brand.Style.Link.Focus">
-        <Setter Property="Control.Template">
-            <Setter.Value>
-                <ControlTemplate>
-                    <Rectangle Margin="-4,4" RadiusX="6" RadiusY="6" Stroke="{DynamicResource Brand.Focus}" StrokeThickness="2" SnapsToDevicePixels="True" IsHitTestVisible="False" />
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
-
     <!-- the headline with its shape in the line of words, before the first one, so a headline of two lines stays centred -->
     <Style x:Key="Brand.Style.StateLine.Statement" TargetType="d:StatusHero">
         <Setter Property="IsTabStop" Value="False" />
@@ -83,8 +72,8 @@
                                 <TextBlock x:Name="ALine" Style="{DynamicResource Brand.Style.Text.Secondary}" shell:TextScale.FontSize="{DynamicResource Brand.Size.Body}"
                                            shell:TextScale.LineHeight="{DynamicResource Brand.Line.Body}" Padding="0,6" TextAlignment="Center" TextWrapping="Wrap" />
                             </d:SaidByStatement>
-                            <Button x:Name="AFix" Style="{DynamicResource Brand.Style.Button.Link}" FocusVisualStyle="{StaticResource Brand.Style.Link.Focus}" Content="{TemplateBinding Fix}" />
-                            <Button x:Name="AMore" Style="{DynamicResource Brand.Style.Button.Link}" FocusVisualStyle="{StaticResource Brand.Style.Link.Focus}" Content="Learn more" />
+                            <Button x:Name="AFix" Style="{DynamicResource Brand.Style.Button.Link}" Content="{TemplateBinding Fix}" />
+                            <Button x:Name="AMore" Style="{DynamicResource Brand.Style.Button.Link}" Content="Learn more" />
                         </d:CentredRow>
                     </StackPanel>
                 </ControlTemplate>
@@ -105,16 +94,16 @@
                                 <!-- holds the last figure's room while there is none -->
                                 <TextBlock x:Name="AKeep" Visibility="Hidden" TextWrapping="Wrap" Style="{DynamicResource Brand.Style.Text.Numeric}" shell:TextScale.FontSize="{DynamicResource Brand.Size.Title}"
                                            shell:TextScale.LineHeight="{DynamicResource Brand.Line.Title}"><Run x:Name="AKeepNumber" Text="0 " /><Run x:Name="AKeepWords" FontFamily="{DynamicResource Brand.Font.Text}" shell:TextScale.FontSize="{DynamicResource Brand.Size.Secondary}" /></TextBlock>
-                                <Button x:Name="AFigure" Style="{DynamicResource Brand.Style.Button.Link}" FocusVisualStyle="{StaticResource Brand.Style.Link.Focus}">
+                                <Button x:Name="AFigure" Style="{DynamicResource Brand.Style.Button.Link}">
                                     <TextBlock TextWrapping="Wrap" Style="{DynamicResource Brand.Style.Text.Numeric}" shell:TextScale.FontSize="{DynamicResource Brand.Size.Title}"
                                                shell:TextScale.LineHeight="{DynamicResource Brand.Line.Title}"><Run x:Name="ANumber" /><Run x:Name="AWords" FontFamily="{DynamicResource Brand.Font.Text}" shell:TextScale.FontSize="{DynamicResource Brand.Size.Secondary}" Foreground="{DynamicResource Brand.AccentText}" TextDecorations="Underline" /></TextBlock>
                                 </Button>
                             </Grid>
-                            <Button x:Name="ASettings" Style="{DynamicResource Brand.Style.Button.Link}" FocusVisualStyle="{StaticResource Brand.Style.Link.Focus}" AutomationProperties.Name="Settings">
+                            <Button x:Name="ASettings" Style="{DynamicResource Brand.Style.Button.Link}" AutomationProperties.Name="Settings">
                                 <TextBlock Style="{DynamicResource Brand.Style.Text.Numeric}" shell:TextScale.FontSize="{DynamicResource Brand.Size.Title}"
                                            shell:TextScale.LineHeight="{DynamicResource Brand.Line.Title}"><Run Text="&#x200B;" /><Run Text="Settings" FontFamily="{DynamicResource Brand.Font.Text}" shell:TextScale.FontSize="{DynamicResource Brand.Size.Secondary}" Foreground="{DynamicResource Brand.AccentText}" TextDecorations="Underline" /></TextBlock>
                             </Button>
-                            <Button x:Name="AAbout" Style="{DynamicResource Brand.Style.Button.Link}" FocusVisualStyle="{StaticResource Brand.Style.Link.Focus}" AutomationProperties.Name="About">
+                            <Button x:Name="AAbout" Style="{DynamicResource Brand.Style.Button.Link}" AutomationProperties.Name="About">
                                 <TextBlock Style="{DynamicResource Brand.Style.Text.Numeric}" shell:TextScale.FontSize="{DynamicResource Brand.Size.Title}"
                                            shell:TextScale.LineHeight="{DynamicResource Brand.Line.Title}"><Run Text="&#x200B;" /><Run Text="About" FontFamily="{DynamicResource Brand.Font.Text}" shell:TextScale.FontSize="{DynamicResource Brand.Size.Secondary}" Foreground="{DynamicResource Brand.AccentText}" TextDecorations="Underline" /></TextBlock>
                             </Button>

@@ -37,7 +37,6 @@ public sealed class NoticeStrip : Decorator
     {
         ClipToBounds = true;
         Visibility = Visibility.Collapsed;
-        foreach (Button link in new[] { _line.First, _line.Second }) { link.FocusVisualStyle = BrandParts.Style("Link.Focus"); }   // a ring that stays inside the strip
         Grid words = new();
         _ = words.Children.Add(_line);
         _ = words.Children.Add(_last);
