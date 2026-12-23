@@ -188,6 +188,33 @@ public sealed class SetupWindowTests
         finally { w.MayClose = true; w.Close(); }
     });
 
+    /// <summary>Once a job can only be finished its Cancel is off and closing the window leaves it open; the next page has its buttons on again.</summary>
+    [Theory]
+    [InlineData(SetupJob.Install)]
+    [InlineData(SetupJob.Update)]
+    [InlineData(SetupJob.Repair)]
+    [InlineData(SetupJob.Remove)]
+    public void CancelIsOffOnceTheJobCanOnlyBeFinished(SetupJob job) => Sta.Run(() =>
+    {
+        SetupWindow w = Shown(SetupStep.Working, job, SetupRefusal.None);
+        try
+        {
+            Assert.True(w.ASecondary.IsEnabled);
+            w.TooLateToCancel();
+            Assert.False(w.ASecondary.IsEnabled);
+            w.Close();
+            Assert.True(w.IsVisible, "the close box closed the window while the job ran");
+
+            w.Waiting(false);
+            w.Present(SetupScreens.For(SetupStep.Done, job, SetupRefusal.None, Words, 0));
+            Assert.True(w.APrimary.IsEnabled);
+            Assert.True(w.ASecondary.IsEnabled);
+            w.TooLateToCancel();   // said late, it must not touch the last page
+            Assert.True(w.ASecondary.IsEnabled);
+        }
+        finally { w.MayClose = true; w.Close(); }
+    });
+
     [Fact]
     public void TheWorkingStepEndsInAnEllipsis() => Sta.Run(() =>
     {

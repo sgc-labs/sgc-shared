@@ -65,7 +65,7 @@ public sealed record SetupWords
     /// "{code}" in a "Learn more" paragraph becomes the error's number.</summary>
     public required IReadOnlyDictionary<SetupJob, SetupPage> Failed { get; init; }
 
-    /// <summary>When the person stopped an install, or an update or a repair before Windows began changing the PC (no to Windows' permission prompt, or Cancel while it got ready); nothing was changed.</summary>
+    /// <summary>When the person stopped an install, or an update, a repair or a removal before Windows began changing the PC (no to Windows' permission prompt, or Cancel while it got ready); nothing was changed.</summary>
     public required SetupPage Cancelled { get; init; }
 
     /// <summary>
@@ -81,9 +81,10 @@ public sealed record SetupWords
     public required IReadOnlyDictionary<SetupJob, SetupPage> FailedMidJob { get; init; }
 
     /// <summary>
-    /// When the person stopped a removal, or refused Windows' permission prompt for it. The app is still on the PC, but what its own removal did before the
-    /// setup was started (or what the removal's own steps did before Burn rolled back the files) may not come back, so this never says nothing was changed.
-    /// <see cref="SetupPage.Primary"/>, here and in the removal's <see cref="Failed"/> page, is the words of an Open button, offered when the app's program is there.
+    /// When the person stopped a removal after Windows began changing the PC; stopped before that, it has <see cref="Cancelled"/>. The app is still on the PC,
+    /// but what the removal's own steps did before Burn rolled back the files may not come back, so this never says nothing was changed.
+    /// <see cref="SetupPage.Primary"/> is the words of an Open button, offered when the app's program is there: here, in the removal's <see cref="Failed"/> page, and
+    /// beside <see cref="Cancelled"/> after a removal, since an app that starts its own removal has closed itself.
     /// </summary>
     public required SetupPage RemoveCancelled { get; init; }
 
@@ -98,9 +99,9 @@ public sealed record SetupWords
     /// so a refusal as it starts comes before any change (a bundle that carried a second package would have to say which one ran first). In the second case the setup has already closed the
     /// app's open copies, so for an update or a repair the page offers Open, with the words of the <see cref="FailedMidJob"/> page's button, when the program
     /// is there, and these words must not say the app is still open. A removal refused by Windows Installer is not shown here, as the app's own removal steps
-    /// ran before the setup. For a removal refused permission, "nothing was changed" holds only where those steps could not have run either, as with the
+    /// may have run before the setup. For a removal refused permission, "nothing was changed" holds only where those steps could not have run either, as with the
     /// family's elevated helper: it asks the same person's permission from the same Windows (the "runas" verb), which a PC that refuses every request refuses
-    /// too, and the app starts the setup only once its own removal is done. A restart does not change the PC's settings, so these pages do not ask for one.
+    /// too, and an app with removal steps of its own starts the setup only once they are done. A restart does not change the PC's settings, so these pages do not ask for one.
     /// "{code}" in a "Learn more" paragraph is replaced with the error's number.
     /// </summary>
     public required IReadOnlyDictionary<SetupJob, SetupPage> Blocked { get; init; }
@@ -111,7 +112,7 @@ public sealed record SetupWords
     /// (the same rule as <see cref="Blocked"/>); the advice is to let the other installation finish,
     /// then try again, which the page offers. The setup has already closed the app's open copies, so for an update or a repair the page offers Open instead,
     /// with the words of the <see cref="FailedMidJob"/> page's button, when the program is there. A removal is not shown here, as the app's own removal
-    /// steps ran before the setup. "{code}" in a "Learn more" paragraph is replaced with the error's number.
+    /// steps may have run before the setup. "{code}" in a "Learn more" paragraph is replaced with the error's number.
     /// </summary>
     public required IReadOnlyDictionary<SetupJob, SetupPage> Busy { get; init; }
 

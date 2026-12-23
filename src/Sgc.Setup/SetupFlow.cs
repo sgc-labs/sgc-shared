@@ -264,16 +264,29 @@ public static class SetupFlow
     /// In a major upgrade that comes after the old release's removal: in a kept quiet update the running program was removed, then closed. One app's MSI does this today; all are to (<c>docs/decisions.md</c>).
     /// So both messages get Ignore. Microsoft Learn, "Using Restart Manager with an External UI": to <c>INSTALLMESSAGE_RMFILESINUSE</c>, IDIGNORE goes on without Restart Manager closing anything and needs a restart at the end, where IDOK would have it close and later restart the programs holding the files. "Returning Values from an External User Interface Handler": to <c>INSTALLMESSAGE_FILESINUSE</c>, IDIGNORE goes on.
     /// A needed restart ends the run with 3010 (<see cref="ExitCodeFor(int, bool)"/>).
-    /// If <paramref name="cancelPressed"/> (the person pressed Cancel during the run), the answer is Cancel, which ends the install as at any other step.</summary>
+    /// If <paramref name="cancels"/> (the person pressed Cancel in time, <see cref="CancelsNow"/>), the answer is Cancel, which ends the install as at any other step.</summary>
     /// <param name="source">Windows Installer's older message (<see cref="FilesInUseType.Msi"/>), its Restart Manager one (<see cref="FilesInUseType.MsiRm"/>), or the .NET Framework installer's (<see cref="FilesInUseType.Netfx"/>), which no package of the family sends; all get the same answer.</param>
-    public static Result FilesInUseAnswer(FilesInUseType source, bool cancelPressed)
+    public static Result FilesInUseAnswer(FilesInUseType source, bool cancels)
     {
         _ = source;   // one answer to each message: the MSI does the closing, whichever message came
-        return cancelPressed ? Result.Cancel : Result.Ignore;
+        return cancels ? Result.Cancel : Result.Ignore;
     }
 
-    /// <summary>Whether the person stopped the run (Cancel, or no at Windows' administrator prompt), so nothing was changed.</summary>
+    /// <summary>
+    /// Whether a pressed Cancel is passed on when Burn asks. Before the package begins, always: nothing has changed yet. While it runs, only through the package's own
+    /// questions (its progress, its files in use), so Windows Installer stops and puts back what was there. Once its closing step has begun, never: that step commits, and
+    /// Burn undoes a committed install by uninstalling it (WiX 7.0.1, <c>src/burn/engine</c>: <c>msiengine.cpp</c> plans that rollback, <c>apply.cpp</c> runs it when any
+    /// later question is cancelled). In an update the earlier release is gone by then, so the person would be left without the app and what it had kept.
+    /// </summary>
+    /// <param name="packageBegan">Burn began running the package.</param>
+    /// <param name="tooLate">Windows Installer began the package's closing step, or the package ended.</param>
+    /// <param name="askedByPackage">The question is the running package's own, not a step before, between or after packages.</param>
+    public static bool CancelsNow(bool cancelPressed, bool packageBegan, bool tooLate, bool askedByPackage) =>
+        cancelPressed && (askedByPackage ? !tooLate : !packageBegan);
+
+    /// <summary>Whether the person stopped the run (Cancel, or no at Windows' administrator prompt). Whether anything was changed by then is for the run to say: a package may have begun.</summary>
     /// <param name="status">The HRESULT Burn gave the end of the run.</param>
-    public static bool WasCancelled(int status, bool cancelPressed) =>
-        status < 0 && (cancelPressed || ExitCodeFor(status, false) is Cancelled or PromptRefused);
+    /// <param name="cancelPassedOn">Burn or Windows Installer was told to cancel. A Cancel pressed too late stops nothing, so a failure after it is a failure.</param>
+    public static bool WasCancelled(int status, bool cancelPassedOn) =>
+        status < 0 && (cancelPassedOn || ExitCodeFor(status, false) is Cancelled or PromptRefused);
 }

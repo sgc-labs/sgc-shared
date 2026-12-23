@@ -74,7 +74,7 @@ All colour comes from tokens (`Brand.<Name>`), referenced as `DynamicResource`. 
 | `Ring` | clear | clear | WindowText | the edge of Learn more, so it has one in high contrast |
 | `QuietEdge` | #165CB8 | #6AADF5 | WindowText | the 1 px outline of a quiet button, in its label's colour, so it reads as a button and not as plain text |
 | `RingDisabled` | clear | clear | GrayText | the edge of a quiet button or of Learn more that is off |
-| `BorderControl` | #7A8594 | #7C8591 | WindowText | edges of controls a person uses |
+| `BorderControl` | #7A8594 | #7C8591 | WindowText | edges of controls a person uses, and the ring of a menu's highlighted row |
 | `Pressed` | #D9DFE6 | #2D333B | Window | a secondary or quiet button while it is pressed (high contrast shows the press by its ring) |
 | `ChartUse` | #1F5FBF | #3D8BFF | Highlight | the history charts' bars, and the calendar's shades (blended from `Card` toward it) |
 | `ChartLimit` | #9A7000 | #F2C230 | WindowText | the history chart's allowance line (dashed in high contrast); blue and yellow stay apart for red-green colour blindness |

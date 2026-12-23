@@ -19,9 +19,9 @@ namespace Sgc.Core;
 /// <summary>
 /// ChappaaiSafeFs from tools\ChappaaiAdmin.ps1: file and folder work for code that runs elevated or as a
 /// service, on paths another account can change (security invariant 2). A link (junction, symbolic
-/// link or mount point) is never followed: a root is opened by path once, and refused if it is a
-/// link or if a link is anywhere above it; everything inside is opened by name relative to its
-/// folder's handle, so swapping a name for a link after a check changes nothing. A file with more
+/// link or mount point) is never followed: a path is opened one name at a time from the
+/// drive root down, each name relative to its folder's handle, and a link at any level is refused before
+/// anything beyond it is opened; everything inside is opened the same way, so swapping a name for a link after a check changes nothing. A file with more
 /// than one name is refused. Permissions are read and written through the handle (Windows does not
 /// spread them to anything else), and a folder can be locked before anything inside it is opened.
 /// </summary>
@@ -30,16 +30,21 @@ public static partial class SafeFs
     private const uint ReadControl = 0x00020000, FileReadAttributes = 0x0080, Synchronize = 0x00100000;
     private const uint Meta = ReadControl | FileReadAttributes | Synchronize;
     private const uint ListDirectory = 0x0001, ReadData = 0x0001, WriteData = 0x0002 | 0x0004 | 0x0100;   // WRITE_DATA, APPEND_DATA, WRITE_ATTRIBUTES
-    private const uint ShareRead = 1, ShareWrite = 2, ShareAll = 7;
+    private const uint ShareRead = 1, ShareWrite = 2, ShareDelete = 4, ShareAll = 7;
     private const uint OpenExisting = 3, BackupSemantics = 0x02000000, OpenReparsePointFlag = 0x00200000;
     private const uint FileOpen = 1, FileCreate = 2;
-    private const uint OptionDirectory = 0x1, OptionNonDirectory = 0x40, OptionSynchronous = 0x20, OptionBackupIntent = 0x4000, OptionReparsePoint = 0x00200000;
+    private const uint OptionDirectory = 0x1, OptionNonDirectory = 0x40, OptionSynchronous = 0x20, OptionBackupIntent = 0x4000, OptionReparsePoint = 0x00200000, OptionCompleteIfOplocked = 0x100;
+    private const int OplockBreakInProgress = 0x108;   // an NTSTATUS
     private const uint ObjCaseInsensitive = 0x40;
     private const uint SecurityInformation = 1 | 2 | 4;   // OWNER | GROUP | DACL
     private const uint DeleteAccess = (uint)SafeAccess.Delete;
     private const int ListBufferBytes = 65536;
     private const int MaxNameLength = 255;
     private const int MaxDepth = 64;
+    private const int PathNotFound = 3;
+
+    /// <summary>How often a file or folder another program holds a lock on (an oplock) is tried again, and the wait between, in milliseconds: one second in all.</summary>
+    internal const int HeldTries = 20, HeldWait = 50;
 
     /// <summary>
     /// Turns on the Backup, Restore and TakeOwnership privileges for this process, so permissions can be
@@ -132,41 +137,137 @@ public static partial class SafeFs
     }
 
     /// <summary>
-    /// A root by path: not a link itself, and its real path (resolved through the handle) must be the path
-    /// asked for, so a link anywhere above it is found. Local drives only; a path with 8.3 short names is
-    /// refused (spell it in full).
+    /// Opens a full path one name at a time, from the drive root down: each name is opened relative to the handle of the folder
+    /// above it, and a link at any level is refused before anything beyond it is opened. Local drives only.
     /// </summary>
     /// <param name="path">The full path.</param>
     /// <param name="directory">True for a folder, false for a file.</param>
     /// <param name="access">What to open it for.</param>
     /// <param name="denyDelete">Keep anyone else from deleting or renaming it while it is open; they may still read and write.</param>
-    /// <exception cref="UnsafePathException">A link, a hard-linked file, the wrong kind, or a path off the local drives.</exception>
+    /// <exception cref="UnsafePathException">A link, a hard-linked file, the wrong kind, a path off the local drives, or a name in it that is not a plain one.</exception>
     /// <exception cref="IOException">It cannot be opened (missing, or access denied).</exception>
-    public static SafeNode OpenRoot(string path, bool directory, SafeAccess access = SafeAccess.None, bool denyDelete = false)
+    public static SafeNode OpenRoot(string path, bool directory, SafeAccess access = SafeAccess.None, bool denyDelete = false) =>
+        OpenFromDrive(path, directory, access, denyDelete ? ShareRead | ShareWrite : ShareAll, null);
+
+    /// <summary>What <see cref="AdminOnly.OpenChecked"/> lets others do with the last name while it is open. A file opened to be read is shared with no
+    /// writer: one who opened it before its permissions were put right could still write, and then the open is refused.</summary>
+    internal static uint CheckedShare(bool directory, SafeAccess access, bool denyDelete) =>
+        ShareAll & ~(denyDelete ? ShareDelete : 0u) & ~(!directory && access == SafeAccess.Read ? ShareWrite : 0u);
+
+    /// <summary>Shared with everyone, for a look only.</summary>
+    internal const uint ShareWithAll = ShareAll;
+
+    /// <summary>
+    /// The one way a path is opened (<see cref="OpenRoot"/> and every check in <see cref="AdminOnly"/> come here).
+    /// </summary>
+    /// <param name="path">The full path.</param>
+    /// <param name="directory">True for a folder, false for a file, null for whichever it is.</param>
+    /// <param name="access">What to open the last name for.</param>
+    /// <param name="lastShare">What others may do with the last name while it is open.</param>
+    /// <param name="checkFolder">Given each folder above the last name (its handle and its path), the drive root first, before the next name
+    /// in it is opened. A reason ends the walk there. Null to check nothing but links.</param>
+    /// <exception cref="UnsafePathException">As for <see cref="OpenRoot"/>, or with the reason <paramref name="checkFolder"/> gave.</exception>
+    internal static SafeNode OpenFromDrive(string path, bool? directory, SafeAccess access, uint lastShare, Func<SafeNode, string, string?>? checkFolder)
     {
-        ArgumentException.ThrowIfNullOrEmpty(path);
-        // Never resolved against the current folder: an elevated process inherits it from whoever started it.
-        if (!Path.IsPathFullyQualified(path)) { throw new ArgumentException($"Not a full path: {path}", nameof(path)); }
-        string full = Path.GetFullPath(path);
+        string full = FullPath(path);
         string? notLocal = NotLocalReason(full);
         if (notLocal is not null) { throw new UnsafePathException(notLocal); }
-        string open = Path.GetPathRoot(full) == full ? full : full.TrimEnd('\\');   // "C:" alone would mean the current folder of C:
-        uint share = denyDelete ? ShareRead | ShareWrite : ShareAll;
-        SafeFileHandle handle = NativeMethods.CreateFileW(open, (uint)access | Meta | (directory ? ListDirectory : 0u), share, IntPtr.Zero, OpenExisting, BackupSemantics | OpenReparsePointFlag, IntPtr.Zero);
+        string drive = Path.GetPathRoot(full)!;   // "C:\": a full path that is not a network or device name always starts with one
+        string[] names = full[drive.Length..].Split('\\', StringSplitOptions.RemoveEmptyEntries);
+        foreach (string name in names)
+        {
+            // Windows drops a space or a dot at the end of a name in a path but not in a name opened on its own, so the two could be different files.
+            if (!IsPlainName(name) || name[^1] is ' ' or '.') { throw new UnsafePathException($"{full} holds a name that is not a plain one; refused."); }
+        }
+        uint lastAccess = (uint)access | Meta | (directory == true ? ListDirectory : 0u);
+        // A folder on the way is asked for its attributes only, and its permissions when they are checked. Windows lets anyone who may list the
+        // folder above read its attributes (Microsoft Learn, MS-FSA, "Algorithm to Check Access to an Existing File"), so a folder this account may read
+        // still opens below one it may not. Below two such folders, one in the other, it does not.
+        uint folderAccess = FileReadAttributes | (checkFolder is null ? 0u : ReadControl);
+        SafeNode node = names.Length == 0 ? OpenDrive(drive, directory, lastAccess, lastShare) : OpenDrive(drive, true, folderAccess, ShareAll);
+        try
+        {
+            string at = drive;
+            for (int i = 0; i < names.Length; i++)
+            {
+                if (checkFolder?.Invoke(node, at) is { } reason) { throw new UnsafePathException(reason); }
+                bool last = i == names.Length - 1;
+                at = Path.Join(at, names[i]);
+                SafeNode next = last ? Accept(OpenStep(node, names[i], at, lastAccess, lastShare, OptionSynchronous), at, directory) : StepInto(node, names[i], at, folderAccess, full);
+                node.Dispose();
+                node = next;
+            }
+            RequireSamePlace(node, full, names);
+            return node;
+        }
+        catch
+        {
+            node.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>The full form of a path, from its text alone (<see cref="PathText.Full"/>).</summary>
+    /// <exception cref="ArgumentException">Not a full path.</exception>
+    internal static string FullPath(string path)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        return PathText.Full(path);
+    }
+
+    /// <summary>The root of a drive, by its letter. A letter that stands for a folder (made with subst) is refused.</summary>
+    private static SafeNode OpenDrive(string drive, bool? directory, uint access, uint share)
+    {
+        SafeFileHandle handle = NativeMethods.CreateFileW(drive, access, share, IntPtr.Zero, OpenExisting, BackupSemantics | OpenReparsePointFlag, IntPtr.Zero);
         if (handle.IsInvalid)
         {
             int error = Marshal.GetLastWin32Error();
             handle.Dispose();
-            throw new IOException($"Cannot open {open} (error {error}).", new Win32Exception(error));
+            throw new IOException($"Cannot open {drive} (error {error}).", new Win32Exception(error));
         }
-        SafeNode node = Accept(handle, open, directory);
+        SafeNode node = Accept(handle, drive, directory);
         string? real = FinalPath(node.Handle);
-        if (real is null || !string.Equals(real.TrimEnd('\\'), open.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(real, drive, StringComparison.OrdinalIgnoreCase))
         {
             node.Dispose();
-            throw new UnsafePathException($"{open} leads to {real ?? "somewhere else"} (a link above it, a short 8.3 name or a substituted drive); refused.");
+            throw new UnsafePathException($"{drive} leads to {real ?? "somewhere else"} (a substituted drive); refused.");
         }
         return node;
+    }
+
+    /// <summary>A folder on the way to the last name. Its handle is only looked at and opened from, so it is not opened for waiting (OptionSynchronous needs a right the folder may not give).</summary>
+    private static SafeNode StepInto(SafeNode parent, string name, string at, uint access, string full)
+    {
+        SafeNode node;
+        try
+        {
+            node = Accept(OpenStep(parent, name, at, access, ShareAll, 0), at, null);
+        }
+        catch (UnsafePathException e)
+        {
+            throw new UnsafePathException($"{full} has a link above it: {e.Message}");
+        }
+        if (node.IsDirectory) { return node; }
+        node.Dispose();
+        throw new IOException($"Cannot open {full} (error {PathNotFound}).", new Win32Exception(PathNotFound));   // what Windows says of a path through a file
+    }
+
+    private static SafeFileHandle OpenStep(SafeNode parent, string name, string at, uint access, uint share, uint options) =>
+        NtOpenRelative(parent, name, access, FileOpen, OptionReparsePoint | OptionBackupIntent | options, null, "open", share, at);
+
+    /// <summary>A second look once the last name is open: Windows' own name for it must be the path that was asked for. A name with "~" in it may be the short form of the real one.</summary>
+    private static void RequireSamePlace(SafeNode node, string full, string[] names)
+    {
+        string? real = FinalPath(node.Handle);
+        string drive = Path.GetPathRoot(full)!;
+        bool same = false;
+        if (real is not null && real.StartsWith(drive, StringComparison.OrdinalIgnoreCase))
+        {
+            string[] realNames = real[drive.Length..].Split('\\', StringSplitOptions.RemoveEmptyEntries);
+            same = realNames.Length == names.Length
+                && names.Zip(realNames).All(pair => pair.First.Contains('~') || string.Equals(pair.First, pair.Second, StringComparison.OrdinalIgnoreCase));
+        }
+        if (!same) { throw new UnsafePathException($"{full} leads to {real ?? "somewhere else"}; refused."); }
     }
 
     /// <summary>Opens a child by name relative to its parent's handle, never following a link.</summary>
@@ -333,7 +434,7 @@ public static partial class SafeFs
             Marshal.WriteIntPtr(buffer, 8, folder.DangerousGetHandle());
             Marshal.WriteInt32(buffer, 16, name.Length);
             Marshal.Copy(name, 0, buffer + 20, name.Length);
-            int status = NativeMethods.NtSetInformationFile(file.Handle, out _, buffer, (uint)size, 10);   // FileRenameInformation
+            int status = WithoutWaiting(() => NativeMethods.NtSetInformationFile(file.Handle, out _, buffer, (uint)size, 10));   // FileRenameInformation
             if (status != 0)
             {
                 int error = NativeMethods.RtlNtStatusToDosError(status);
@@ -397,10 +498,9 @@ public static partial class SafeFs
             copy[2] = (byte)(control & 0xff);
             copy[3] = (byte)(control >> 8);
         }
-        if (!NativeMethods.SetKernelObjectSecurity(Live(node), SecurityInformation, copy))
-        {
-            throw new IOException($"Cannot set permissions (error {Marshal.GetLastWin32Error()}).");
-        }
+        SafeFileHandle handle = Live(node);
+        int error = WithoutWaiting(() => NativeMethods.SetKernelObjectSecurity(handle, SecurityInformation, copy) ? 0 : Marshal.GetLastWin32Error());
+        if (error != 0) { throw new IOException($"Cannot set permissions (error {error}).", new Win32Exception(error)); }
     }
 
     /// <summary>
@@ -549,7 +649,7 @@ public static partial class SafeFs
     }
 
     /// <summary>Takes a freshly opened handle: refuses a link, the wrong kind, and a file with other names.</summary>
-    private static SafeNode Accept(SafeFileHandle handle, string what, bool wantDirectory)
+    private static SafeNode Accept(SafeFileHandle handle, string what, bool? wantDirectory)
     {
         if (!NativeMethods.GetFileInformationByHandle(handle, out NativeMethods.ByHandleFileInformation info))
         {
@@ -560,7 +660,7 @@ public static partial class SafeFs
         bool isDirectory = (info.Attributes & 0x10) != 0;
         string? refusal = null;
         if ((info.Attributes & 0x400) != 0) { refusal = $"{what} is a link (junction or symbolic link); refused."; }
-        else if (isDirectory != wantDirectory) { refusal = wantDirectory ? $"{what} is not a folder." : $"{what} is a folder, not a file."; }
+        else if (wantDirectory is { } want && isDirectory != want) { refusal = want ? $"{what} is not a folder." : $"{what} is a folder, not a file."; }
         else if (!isDirectory && info.Links > 1) { refusal = $"{what} is hard-linked elsewhere ({info.Links} names); refused."; }
         if (refusal is not null)
         {
@@ -589,11 +689,11 @@ public static partial class SafeFs
     private static void RequirePlainName(string name)
     {
         ArgumentNullException.ThrowIfNull(name);
-        if (name.Length == 0 || name.Length > MaxNameLength || name == "." || name == ".." || name.AsSpan().IndexOfAny('\\', '/', ':') >= 0)
-        {
-            throw new ArgumentException($"Bad name: {name}", nameof(name));
-        }
+        if (!IsPlainName(name)) { throw new ArgumentException($"Bad name: {name}", nameof(name)); }
     }
+
+    private static bool IsPlainName(string name) =>
+        name.Length is > 0 and <= MaxNameLength && name is not ("." or "..") && name.AsSpan().IndexOfAny('\\', '/', ':') < 0;
 
     private static SafeNode Child(SafeNode parent, string name, bool wantDirectory, uint access, uint disposition, byte[]? descriptor, uint share = ShareAll)
     {
@@ -606,7 +706,7 @@ public static partial class SafeFs
     private static SafeFileHandle OpenRaw(SafeNode parent, string name) =>
         NtOpenRelative(parent, name, DeleteAccess | Meta, FileOpen, OptionReparsePoint | OptionBackupIntent | OptionSynchronous, null, "open to delete");
 
-    private static SafeFileHandle NtOpenRelative(SafeNode parent, string name, uint access, uint disposition, uint options, byte[]? descriptor, string verb, uint share = ShareAll)
+    private static SafeFileHandle NtOpenRelative(SafeNode parent, string name, uint access, uint disposition, uint options, byte[]? descriptor, string verb, uint share = ShareAll, string? at = null)
     {
         RequirePlainName(name);
         SafeFileHandle parentHandle = Live(parent);
@@ -632,12 +732,22 @@ public static partial class SafeFs
                 pin = GCHandle.Alloc(descriptor, GCHandleType.Pinned);
                 attributes.SecurityDescriptor = pin.AddrOfPinnedObject();
             }
-            int status = NativeMethods.NtCreateFile(out SafeFileHandle handle, access, ref attributes, out _, IntPtr.Zero, 0, share, disposition, options, IntPtr.Zero, 0);
+            // A program that holds an oplock on a file is told of the open and can make it wait for as long as it likes. This option gives an answer at
+            // once instead (Microsoft Learn, NtCreateFile), so no one can keep an elevated process waiting here; the holder gets a moment to let go.
+            int status;
+            SafeFileHandle handle;
+            for (int left = HeldTries; ; left--)
+            {
+                status = NativeMethods.NtCreateFile(out handle, access, ref attributes, out _, IntPtr.Zero, 0, share, disposition, options | OptionCompleteIfOplocked, IntPtr.Zero, 0);
+                if (status != OplockBreakInProgress || left == 0) { break; }   // a handle that comes with it is never used: a read through it would wait for the holder
+                handle.Dispose();
+                Thread.Sleep(HeldWait);
+            }
             if (status != 0)
             {
                 int error = NativeMethods.RtlNtStatusToDosError(status);
                 handle.Dispose();
-                throw new IOException($"Cannot {verb} {name} (error {error}).", new Win32Exception(error));
+                throw new IOException($"Cannot {verb} {at ?? name} (error {error}).", new Win32Exception(error));
             }
             return handle;
         }
@@ -663,17 +773,57 @@ public static partial class SafeFs
     /// </summary>
     private static void MarkDeleted(SafeFileHandle handle, string what, bool evenRunning = true)
     {
-        uint flags = DispositionFlags | (evenRunning ? 0 : ForceImageCheck);
-        if (NativeMethods.SetDispositionEx(handle, DispositionInfoEx, ref flags, sizeof(uint))) { return; }
-        int error = Marshal.GetLastWin32Error();
+        int error = WithoutWaiting(() =>
+        {
+            uint flags = DispositionFlags | (evenRunning ? 0 : ForceImageCheck);
+            return NativeMethods.SetDispositionEx(handle, DispositionInfoEx, ref flags, sizeof(uint)) ? 0 : Marshal.GetLastWin32Error();
+        });
+        if (error == 0) { return; }
         if (error is InvalidFunction or NotSupported or InvalidParameter)
         {
             NativeMethods.FileBasicInfo basic = new() { Attributes = 0x80 };   // NORMAL: clears read-only; zero times are left as they are
             _ = NativeMethods.SetBasicInfo(handle, 0, ref basic, (uint)Marshal.SizeOf<NativeMethods.FileBasicInfo>());
-            byte delete = 1;
-            if (NativeMethods.SetDisposition(handle, DispositionInfo, ref delete, 1)) { return; }
-            error = Marshal.GetLastWin32Error();
+            error = WithoutWaiting(() =>
+            {
+                byte delete = 1;
+                return NativeMethods.SetDisposition(handle, DispositionInfo, ref delete, 1) ? 0 : Marshal.GetLastWin32Error();
+            });
+            if (error == 0) { return; }
         }
         throw new IOException($"Cannot delete {what} (error {error}).", new Win32Exception(error));
+    }
+
+    /// <summary>
+    /// Makes one call that deletes, renames or sets permissions. Such a call waits for a program that holds an oplock on the file, for as long as that program likes, though the
+    /// open before it did not. After about a second the call is ended (Microsoft Learn, CancelSynchronousIo) and fails with error 995.
+    /// </summary>
+    /// <param name="call">One Windows call and nothing else: ending it ends whatever this thread is waiting for.</param>
+    private static int WithoutWaiting(Func<int> call)
+    {
+        const uint ThreadTerminate = 0x0001;   // the right CancelSynchronousIo asks for; the thread is not ended
+        using SafeWaitHandle thread = NativeMethods.OpenThread(ThreadTerminate, false, NativeMethods.GetCurrentThreadId());
+        if (thread.IsInvalid)
+        {
+            int error = Marshal.GetLastWin32Error();
+            throw new IOException($"Cannot open the thread (error {error}).", new Win32Exception(error));
+        }
+        Lock gate = new();
+        bool over = false;
+        // Again and again until it is over: the first may come just before the call starts to wait. Never after: the next call on this thread is not this one's.
+        using Timer timer = new(_ =>
+        {
+            lock (gate)
+            {
+                if (!over) { _ = NativeMethods.CancelSynchronousIo(thread); }
+            }
+        }, null, HeldTries * HeldWait, HeldWait);
+        try
+        {
+            return call();
+        }
+        finally
+        {
+            lock (gate) { over = true; }
+        }
     }
 }

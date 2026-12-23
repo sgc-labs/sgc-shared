@@ -174,6 +174,80 @@ internal static class Host
         return new string(buffer, 0, (int)length);
     }
 
+    /// <summary>Holds a batch oplock on a file until disposed, answering no one who opens it meanwhile, as any account may with a file of its own.</summary>
+    /// <param name="readHandle">A read and handle oplock through a handle that may only look at the file: opens get by it, a delete or a rename does not.</param>
+    /// <param name="lookOnly">The batch oplock through a handle that may only look at the file, the most every account has on the helper's lock.</param>
+    public static IDisposable HoldOplock(string path, bool readHandle = false, bool lookOnly = false) => new OplockHolder(path, readHandle, lookOnly);
+
+    /// <summary>Asks from a thread of its own that stays until the end: Windows takes a pending request away with the thread that made it.</summary>
+    private sealed class OplockHolder : IDisposable
+    {
+        private readonly ManualResetEventSlim _held = new(), _letGo = new();
+        private readonly Thread _thread;
+        private int _error;
+
+        public OplockHolder(string path, bool readHandle, bool lookOnly)
+        {
+            _thread = new Thread(() => Hold(path, readHandle, lookOnly)) { IsBackground = true };
+            _thread.Start();
+            _held.Wait();
+            if (_error != 0) { throw new Win32Exception(_error); }
+        }
+
+        private void Hold(string path, bool readHandle, bool lookOnly)
+        {
+            const uint ReadWrite = 0xC0000000, LookOnly = 0x00120080, Overlapped = 0x40000000, RequestBatchOplock = 0x00090008, RequestOplock = 0x00090240;
+            const int AnswerBytes = 32;
+            const int IoPending = 997;
+            IntPtr overlapped = Marshal.AllocHGlobal(Marshal.SizeOf<NativeOverlapped>());   // never freed: Windows writes to it when the oplock ends
+            Marshal.StructureToPtr(new NativeOverlapped(), overlapped, false);
+            IntPtr answer = Marshal.AllocHGlobal(AnswerBytes);   // never freed, for the same reason
+            byte[] ask = [1, 0, 12, 0, 3, 0, 0, 0, 1, 0, 0, 0];   // REQUEST_OPLOCK_INPUT_BUFFER: version 1, 12 bytes, cache read and handle, a request
+            using SafeFileHandle handle = NativeMethods.CreateFileW(path, readHandle || lookOnly ? LookOnly : ReadWrite, 7, IntPtr.Zero, 3, Overlapped | 0x02000000, IntPtr.Zero);
+            int error = Marshal.GetLastWin32Error();
+            if (!handle.IsInvalid)
+            {
+                bool done = readHandle
+                    ? NativeMethods.DeviceIoControl(handle, RequestOplock, ask, (uint)ask.Length, answer, AnswerBytes, out _, overlapped)
+                    : NativeMethods.DeviceIoControl(handle, RequestBatchOplock, [], 0, IntPtr.Zero, 0, out _, overlapped);
+                error = Marshal.GetLastWin32Error();
+                if (!done && error == IoPending) { error = 0; }   // granted: the request stays open until the oplock ends
+            }
+            _error = error;
+            _held.Set();
+            if (error == 0) { _letGo.Wait(); }
+        }
+
+        public void Dispose()
+        {
+            _letGo.Set();
+            _thread.Join();
+        }
+    }
+
+    /// <summary>Runs something as this account without its administrator rights, as any ordinary account.</summary>
+    public static T WithoutAdministratorRights<T>(Func<T> run)
+    {
+        const uint DisableMaxPrivilege = 0x1;
+        byte[] administrators = new byte[SecurityIdentifier.MaxBinaryLength];
+        new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null).GetBinaryForm(administrators, 0);
+        GCHandle pin = GCHandle.Alloc(administrators, GCHandleType.Pinned);
+        try
+        {
+            using WindowsIdentity me = WindowsIdentity.GetCurrent(TokenAccessLevels.MaximumAllowed);
+            NativeMethods.SidAndAttributes[] off = [new() { Sid = pin.AddrOfPinnedObject() }];
+            if (!NativeMethods.CreateRestrictedToken(me.AccessToken, DisableMaxPrivilege, 1, off, 0, IntPtr.Zero, 0, IntPtr.Zero, out SafeAccessTokenHandle token))
+            {
+                throw new Win32Exception(Marshal.GetLastWin32Error());
+            }
+            using (token) { return WindowsIdentity.RunImpersonated(token, run); }
+        }
+        finally
+        {
+            pin.Free();
+        }
+    }
+
     /// <summary>A second name for an existing file.</summary>
     public static void MakeHardLink(string newName, string existing)
     {
@@ -182,6 +256,19 @@ internal static class Host
 
     private static class NativeMethods
     {
+        [StructLayout(LayoutKind.Sequential)]
+        internal struct SidAndAttributes
+        {
+            public IntPtr Sid;
+            public uint Attributes;
+        }
+
+        [DllImport("advapi32.dll", ExactSpelling = true, SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool CreateRestrictedToken(SafeAccessTokenHandle token, uint flags, uint offCount, SidAndAttributes[] off, uint privilegeCount, IntPtr privileges,
+            uint restrictCount, IntPtr restrict, out SafeAccessTokenHandle made);
+
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         internal static extern SafeFileHandle CreateFileW(string name, uint access, uint share, IntPtr security, uint disposition, uint flags, IntPtr template);

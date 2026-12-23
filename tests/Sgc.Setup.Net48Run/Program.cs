@@ -85,6 +85,10 @@ internal static class Program
     /// <c>last &lt;step&gt; &lt;primary button&gt; "&lt;statement&gt;"</c>. <c>--closes</c> ends the line <c>closes &lt;n&gt;</c>, how often the setup
     /// ended the app's open copies before a package ran (the family's ender over a stand-in list: no process is touched), with <c>elsewhere</c> after it if
     /// once not at the app's program, or not exactly its one copy there; <c>--cancel-before-package</c> presses Cancel while the files are made ready, just before the package would run; the line then ends <c>cancelling-said</c> or <c>cancelling-unsaid</c>.
+    /// <c>--package-works never|working|closing|committed|done|unsaid</c> has the job play a package that does its work and the removal of the earlier setup's entry, with Cancel pressed
+    /// never, while the package works, just before its closing step, once it is committed, once it has done its work, or (unsaid) then too but with no word of its closing step; Close is pressed on the last screen, and the line ends
+    /// <c>cancelled-at &lt;question&gt;</c>, the one answered with a cancel, or <c>none</c>, then <c>button &lt;on|off&gt; &lt;on|off|none&gt;</c>: whether Cancel could be pressed
+    /// while the package worked, and once its closing step had begun. <c>--then-fails</c> has the job run again by <c>--try-again</c> fail by itself.
     /// <c>--open started|refused|no-desktop|no-answer|timed-out|throws</c> has a stand-in start (nothing is started) give that outcome, or fail, and presses Open, not Close, on the
     /// last screen; the line then ends <c>stayed &lt;step&gt; &lt;primary&gt; &lt;secondary&gt; "&lt;line&gt;"</c>, the screen the window stayed on before Close was
     /// pressed there, or <c>stayed none</c> when it closed.
@@ -98,6 +102,8 @@ internal static class Program
     /// a name to remember its windows under, and the line then ends <c>places none|&lt;name&gt;</c>, whose remembered places were deleted (only noted: nothing is),
     /// and Close is pressed on the last screen if one is shown;
     /// <c>--shown</c> ends the line <c>shown</c> or <c>never-shown</c>, whether the window was ever on show, then <c>told "&lt;title&gt;: &lt;text&gt;"</c> when the setup told the person something that is no fault (each line break written as |);
+    /// <c>--shutdown after|soon|never</c> has Burn shut down after its answer to <c>Quit</c>, or while it still owes it, which then comes soon or never; the line then ends
+    /// <c>shut-down after-answer|before-answer freed|held</c>, when the setup let the shutdown go on, and whether it did so at once;
     /// <c>--upgrade</c> has Burn run this setup as the earlier version a newer one takes off. The window is made off every screen
     /// and takes no keyboard: nothing shows on the PC the tests run on.
     /// <c>--by-app</c> has the app start the setup (<c>/startedbyapp</c> among what Burn passes on): the setup opens the app itself, so nobody presses a button on
@@ -112,13 +118,13 @@ internal static class Program
     {
         if (args.Length < 4)
         {
-            Console.Error.WriteLine("Use: Sgc.Setup.Net48Run --setup <action> <display> installed|new|older|newer [--fault <point>] [--end <point>] [--hold plan|apply] [--release <n|absent>] [--yes] [--plan-fails] [--notice-fails] [--press] [--cancel-then-go] [--cancel-on-checking] [--refuse-elevation] [--job-ends cancelled|failed] [--cancel-before-rollback] [--cancel-before-package] [--program-there] [--try-again] [--detect-fails] [--then-detect-fails] [--closes] [--open started|refused|no-desktop|no-answer|timed-out|throws] [--choice on|off|unknown] [--tick <n>] [--save-fails] [--while-saving cancel|window-ends] [--privacy started|refused] [--places] [--upgrade] [--shown] [--by-app] [--resume <type>] [--restart]");
+            Console.Error.WriteLine("Use: Sgc.Setup.Net48Run --setup <action> <display> installed|new|older|newer [--fault <point>] [--end <point>] [--hold plan|apply] [--release <n|absent>] [--yes] [--plan-fails] [--notice-fails] [--press] [--cancel-then-go] [--cancel-on-checking] [--refuse-elevation] [--job-ends cancelled|failed] [--cancel-before-rollback] [--cancel-before-package] [--package-works never|working|closing|committed|done|unsaid] [--program-there] [--try-again] [--detect-fails] [--then-detect-fails] [--then-fails] [--closes] [--open started|refused|no-desktop|no-answer|timed-out|throws] [--choice on|off|unknown] [--tick <n>] [--save-fails] [--while-saving cancel|window-ends] [--privacy started|refused] [--places] [--upgrade] [--shown] [--by-app] [--resume <type>] [--restart]");
             return 2;
         }
         LaunchAction action = (LaunchAction)Enum.Parse(typeof(LaunchAction), args[1]);
         Display display = (Display)Enum.Parse(typeof(Display), args[2]);
         bool installed = args[3] == "installed";
-        string? fault = null, end = null, held = null, release = null, jobEnds = null, last = null, open = null, stayed = null, choice = null, whileSaving = null, during = null, privacy = null;
+        string? fault = null, end = null, held = null, release = null, jobEnds = null, last = null, open = null, stayed = null, choice = null, whileSaving = null, during = null, privacy = null, works = null, shutdown = null;
         bool choiceShown = false, saveFails = false, places = false, upgrade = false, shownAsked = false, everShown = false, byApp = false, restart = false;
         string? toldText = null;
         ResumeType resume = ResumeType.None;
@@ -126,7 +132,7 @@ internal static class Program
         List<int> ticks = [];
         List<string> saved = [];
         string? privacyOpened = null;
-        bool addressShown = false, tryAgain = false, askRemove = false, retried = false, detectFails = false, thenDetectFails = false, checkFailed = false, reads = false;
+        bool addressShown = false, tryAgain = false, askRemove = false, retried = false, detectFails = false, thenDetectFails = false, thenFails = false, checkFailed = false, reads = false;
         string? firstPage = null;
         using ManualResetEventSlim privacyAsked = new(false);
         bool yes = false, noticeFails = false, press = false, cancelThenGo = false, cancelOnChecking = false, planFails = false, refuseElevation = false, page = false, programThere = false, cancelBeforeRollback = false, closes = false, cancelBeforePackage = false;
@@ -150,8 +156,11 @@ internal static class Program
             else if (args[i] == "--ask-remove") { askRemove = true; }
             else if (args[i] == "--detect-fails") { detectFails = true; reads = true; }
             else if (args[i] == "--then-detect-fails") { thenDetectFails = true; }
+            else if (args[i] == "--then-fails") { thenFails = true; }
             else if (args[i] == "--closes") { closes = true; }
             else if (args[i] == "--cancel-before-package") { cancelBeforePackage = true; }
+            else if (args[i] == "--package-works" && i + 1 < args.Length) { works = args[++i]; }
+            else if (args[i] == "--shutdown" && i + 1 < args.Length) { shutdown = args[++i]; }
             else if (args[i] == "--open" && i + 1 < args.Length) { open = args[++i]; }
             else if (args[i] == "--choice" && i + 1 < args.Length) { choice = args[++i]; }
             else if (args[i] == "--tick" && i + 1 < args.Length) { ticks.Add(int.Parse(args[++i], CultureInfo.InvariantCulture)); }
@@ -166,8 +175,8 @@ internal static class Program
             else if (args[i] == "--while-saving" && i + 1 < args.Length) { whileSaving = args[++i]; }
             else { Console.Error.WriteLine("Unknown: " + args[i]); return 2; }
         }
-        reads |= jobEnds is not null || programThere || open is not null || tryAgain;   // the last screen is read: its step and its primary button
-        using StandInEngine engine = new(installed, args[3] switch { "older" => "0.9.0", "newer" => "2.0.0", _ => null }) { NeedsRestart = restart, PlanFails = planFails, RefuseElevation = refuseElevation, JobEnds = jobEnds, DetectFails = detectFails };
+        reads |= jobEnds is not null || works is not null || programThere || open is not null || tryAgain;   // the last screen is read: its step and its primary button
+        using StandInEngine engine = new(installed, args[3] switch { "older" => "0.9.0", "newer" => "2.0.0", _ => null }) { NeedsRestart = restart, PlanFails = planFails, RefuseElevation = refuseElevation, JobEnds = jobEnds, DetectFails = detectFails, PackageWorks = works is not null, ClosingUnsaid = works == "unsaid", Answer = shutdown switch { null => null, "after" => TimeSpan.Zero, "soon" => TimeSpan.FromMilliseconds(500), "never" => TimeSpan.FromSeconds(30), _ => throw new ArgumentException("--shutdown " + shutdown) } };
         using ManualResetEventSlim hold = new(false);
         if (held == "plan") { engine.PlanHold = hold; } else if (held == "apply") { engine.ApplyHold = hold; }   // Burn goes on once the session has ended
         SetupFacts facts = choice is null ? SampleSetup.Facts : SampleSetup.OptionsFacts;
@@ -304,7 +313,8 @@ internal static class Program
                     // the job ended badly and its page offers Try again: the person presses it, and the job (which now goes well) is run again from the start
                     retried = true;
                     firstPage = stopped.Screen.Step + " " + stopped.Screen.Primary + " " + stopped.Screen.Secondary + (stopped.Screen.Danger == SetupButton.None ? string.Empty : " " + stopped.Screen.Danger);
-                    engine.JobEnds = null;
+                    engine.JobEnds = thenFails ? "failed" : null;   // or fails by itself, with nobody pressing Cancel
+                    engine.PackageWorks &= !thenFails;
                     engine.DetectFails = thenDetectFails;   // the look at the PC that follows fails, and Try again is pressed once more
                     setup.Press(SetupButton.TryAgain);
                     return;
@@ -398,6 +408,19 @@ internal static class Program
                 saidCancelling = window is { } ui && SaysCancelling(ui);
             };
         }
+        string working = "none", closing = "none";
+        engine.WhilePackageWorks = () =>
+        {
+            working = CancelIs(window);
+            if (works == "working") { setup.Press(SetupButton.Cancel); }
+        };
+        engine.OncePackageCommitted = () =>
+        {
+            closing = CancelIs(window);
+            if (works == "committed") { setup.Press(SetupButton.Cancel); }
+        };
+        if (works == "closing") { engine.AsPackageCloses = () => setup.Press(SetupButton.Cancel); }
+        if (works is "done" or "unsaid") { engine.AsPackageEnds = () => setup.Press(SetupButton.Cancel); }   // in the last moments, while the window still shows progress
         // the app's open copies are ended before its package runs: never this PC's own processes, only which program, and how often
         int endCalls = 0;
         bool endedTheProgram = true;
@@ -417,13 +440,14 @@ internal static class Program
         burn.Start();
         bool quit = engine.WaitForQuit(TimeSpan.FromMinutes(1));
         string apply = engine.Refused ? "refused" : engine.AppliedWith is null ? "none" : "handle";
-        Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "quit {0} plan {1} apply {2} notices {3}{4}{5}{6}{7}{8}{9}{10}{11}{12}{13}{14}{15}{16}",
+        Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "quit {0} plan {1} apply {2} notices {3}{4}{5}{6}{7}{8}{9}{10}{11}{12}{13}{14}{15}{16}{17}{18}",
             engine.QuitWith?.ToString(CultureInfo.InvariantCulture) ?? "none", engine.Planned?.ToString() ?? "none", apply, notices, engine.QuitUnderJob ? " under-job" : string.Empty,
             release is null ? string.Empty : begun ? " window" : " no-window",
             opened is null ? string.Empty : " opened " + opened,
             !refuseElevation ? string.Empty : page ? " page" : " no-page",
             !reads ? string.Empty : " last " + (last ?? "none"),
             !cancelBeforeRollback ? string.Empty : " rollback-cancel " + (engine.RollbackCancelled?.ToString() ?? "none"),
+            works is null ? string.Empty : " cancelled-at " + (engine.CancelledAt ?? "none") + " button " + working + " " + closing,
             !closes ? string.Empty : " closes " + endCalls.ToString(CultureInfo.InvariantCulture) + (endCalls > 0 && !endedTheProgram ? " elsewhere" : string.Empty),
             open is null ? string.Empty : " stayed " + (stayed ?? "none"),
             choice is null ? string.Empty : " choice " + (choiceShown ? "shown" : "hidden") + " read " + choiceReads.ToString(CultureInfo.InvariantCulture)
@@ -434,7 +458,8 @@ internal static class Program
             !places ? string.Empty : " places " + (placesOf ?? "none"),
             !tryAgain ? string.Empty : " first " + (firstPage ?? "none"),
             !shownAsked ? string.Empty : (everShown ? " shown" : " never-shown") + (toldText is null ? string.Empty : " told \"" + toldText.Replace("\n", "|") + "\""),
-            !cancelBeforePackage ? string.Empty : saidCancelling ? " cancelling-said" : " cancelling-unsaid"));
+            !cancelBeforePackage ? string.Empty : saidCancelling ? " cancelling-said" : " cancelling-unsaid",
+            shutdown is null ? string.Empty : " shut-down " + (engine.ShutDown ?? "none")));
         lock (engine.Log) { foreach (string line in engine.Log) { Console.Error.WriteLine(line); } }
         return quit ? 0 : 3;
     }
@@ -444,6 +469,17 @@ internal static class Program
     private static bool SaysCancelling(Dispatcher ui) => ui.Invoke(
         () => (Application.Current.Windows.OfType<SetupWindow>().FirstOrDefault()?.FindName("AStep") as TextBlock)?.Text == Sgc.Core.ProgressLine.Ongoing(SampleSetup.Facts.Words.Cancelling),
         DispatcherPriority.Background);
+
+    // whether the window's Cancel can be pressed, looked at behind what the setup has already asked of the window's thread
+    private static string CancelIs(Dispatcher? ui)
+    {
+        string answer = "none";
+        ui?.Invoke(() =>
+        {
+            if (Application.Current.Windows.OfType<SetupWindow>().FirstOrDefault() is { Screen.Secondary: SetupButton.Cancel } shown) { answer = ((Button)shown.FindName("ASecondary")).IsEnabled ? "on" : "off"; }
+        }, DispatcherPriority.Background);
+        return answer;
+    }
 
     /// <summary>Two processes named as the app's program: one running it (its path in capitals), one running a program of that name in another folder.</summary>
     private sealed class StandInProcesses(string program) : Sgc.Core.IProcessTable

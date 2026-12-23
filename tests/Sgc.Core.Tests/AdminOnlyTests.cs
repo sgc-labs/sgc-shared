@@ -261,9 +261,9 @@ public sealed class AdminOnlyTests
     {
         using TestFolder folder = new();
         Host.MakeJunction(folder.Combine("link"), Environment.SystemDirectory);
-        string? reason = AdminOnly.CheckChain(Path.Combine(folder.Combine("link"), "drivers"));
-        Assert.NotNull(reason);
-        Assert.Contains("a link above it", reason, StringComparison.Ordinal);
+        string path = Path.Combine(folder.Combine("link"), "drivers");
+        Assert.Contains("a link above it", AdminOnly.Check(path), StringComparison.Ordinal);
+        AssertRefusedForItsPermissions(AdminOnly.CheckChain(path));   // the folder that holds the link comes first, and it is this account's
     }
 
     [SymlinkFact]
@@ -274,7 +274,7 @@ public sealed class AdminOnlyTests
         Directory.CreateSymbolicLink(folder.Combine("dirlink"), Environment.SystemDirectory);
         Assert.Contains("is a link", AdminOnly.Check(folder.Combine("link")), StringComparison.Ordinal);
         Assert.Contains("is a link", AdminOnly.Check(folder.Combine("dirlink")), StringComparison.Ordinal);
-        Assert.Contains("a link above it", AdminOnly.CheckChain(Path.Combine(folder.Combine("dirlink"), "drivers")), StringComparison.Ordinal);
+        Assert.Contains("a link above it", AdminOnly.Check(Path.Combine(folder.Combine("dirlink"), "drivers")), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -350,6 +350,12 @@ public sealed class AdminOnlyTests
         Assert.Throws<UnsafePathException>(() => AdminOnly.CreateFolder(Path.Combine(folder.Combine("link"), "made")));
         Assert.Empty(Directory.GetFileSystemEntries(outside));
     }
+
+    [Theory]
+    [InlineData(@"\\server\share\folder")]
+    [InlineData(@"\\?\C:\Windows\folder")]
+    public void AFolderOffThisPcsDrivesIsRefusedBeforeAnythingElse(string path) =>
+        Assert.Contains("not on a local drive", Assert.Throws<UnsafePathException>(() => AdminOnly.CreateFolder(path)).Message, StringComparison.Ordinal);
 
     [Fact]
     public void ARootOrAnEmptyNameIsNotAFolderThatCanBeMade()

@@ -104,7 +104,8 @@ public sealed class AppCloseSignal(string oneCopyName) : IAppCloseSignal
 /// <summary>
 /// Ends the installed app's open copies. Setup calls it just before the app's package runs, and a quiet Windows Installer
 /// removal calls it for what is left. An app left running keeps running without its files.
-/// Only processes whose full image path equals <c>appPath</c> (case-insensitive, both made full paths) are ended.
+/// Only processes whose full image path equals <c>appPath</c> (case-insensitive, from the text Windows reports, where a name may be
+/// the short 8.3 name of the same part of <c>appPath</c>) are ended.
 /// The path is read from the process's own handle and that handle ends it, so a reused process id is never ended.
 /// Given the app's close signal, it first asks the copy in this session to close as Close in its tray menu does, so its tray icon goes with it,
 /// and waits up to <c>closeWait</c> (3 seconds unless given) for it. Restart Manager does the same: it asks first and ends only what does not close
@@ -143,7 +144,7 @@ public sealed class InstalledAppEnder(IProcessTable processes, Func<TimeSpan>? e
                     process = processes.Open(id);
                     if (process is null) { continue; }
                     string? path = process.ImagePath;
-                    if (path is not null && Path.IsPathFullyQualified(path) && string.Equals(Path.GetFullPath(path), wanted, StringComparison.OrdinalIgnoreCase))
+                    if (path is not null && PathText.IsSame(path, wanted))   // a program started by a short 8.3 name is reported by it
                     {
                         found.Add(process);
                         process = null;   // held until the end, so the process waited on and ended is the one looked at

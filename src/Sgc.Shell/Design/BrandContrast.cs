@@ -74,7 +74,7 @@ public static class BrandContrast
         new("AccentPressed", "Window", Shape, "primary button on the window, pressed"),
         new("AccentPressed", "Card", Shape, "primary button on a card, pressed"),
         new("BorderControl", "Window", Shape, "edge of a control on the window"),
-        new("BorderControl", "Card", Shape, "edge of a control on a card"),
+        new("BorderControl", "Card", Shape, "edge of a control on a card, and the ring on a menu's marked row"),
         new("BorderControl", "Well", Shape, "edge of a control in a sunken area, and the ring on a menu's marked row"),
         new("Focus", "Window", Shape, "keyboard focus ring on the window"),
         new("Focus", "Card", Shape, "keyboard focus ring on a card"),

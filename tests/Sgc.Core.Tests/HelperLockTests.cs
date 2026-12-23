@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 SGC Labs contributors
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 
@@ -16,6 +17,62 @@ public sealed class HelperLockTests
     private static string LockFile(TestFolder folder) => folder.Combine(SupportLogStore.FolderName, HelperLock.FileName);
 
     private static HelperLock? Take(TestFolder folder) => HelperLock.TryTake(folder.Path, _ => null, elevated: false);
+
+    [Fact]
+    public async Task ALockSomeoneLooksAtForAMomentIsStillTaken()
+    {
+        using TestFolder folder = new();
+        Take(folder)!.Dispose();
+        FileStream looker = new(folder.Combine(SupportLogStore.FolderName, HelperLock.FileName), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        Task<HelperLock?> take = Task.Run(() => Take(folder));
+        await Task.Delay(200);
+        await looker.DisposeAsync();
+        using HelperLock? taken = await take;
+        Assert.NotNull(taken);
+    }
+
+    [Fact]
+    public async Task ALockAnotherAccountHoldsOnPurposeIsBusyAfterOneWaitAndFreeOnceLetGo()
+    {
+        using TestFolder folder = new();
+        Take(folder)!.Dispose();
+        using (Host.HoldOplock(LockFile(folder), lookOnly: true))
+        {
+            IOException look = Assert.ThrowsAny<IOException>(() => SafeFs.OpenRoot(LockFile(folder), directory: false).Dispose());   // the folder check's look comes first, and meets it too
+            Assert.Equal(HelperLock.StillHeld, Assert.IsType<System.ComponentModel.Win32Exception>(look.InnerException).NativeErrorCode);
+            Stopwatch took = Stopwatch.StartNew();
+            Assert.Null(await Task.Run(() => Take(folder)).WaitAsync(TimeSpan.FromSeconds(30)));
+            Assert.True(took.Elapsed < TimeSpan.FromSeconds(10), $"it took {took.Elapsed}");   // one second and room for a busy PC, never one second for each of its tries
+        }
+        using HelperLock? taken = Take(folder);
+        Assert.NotNull(taken);
+    }
+
+    [ElevatedFact]
+    public async Task WhileAnOrdinaryAccountHoldsTheRealLockTheFolderCheckRefusesAndNoHelperGetsTheLock()
+    {
+        using TestFolder temp = new();
+        string helper = temp.Combine("helper");
+        AdminOnly.CreateFolder(helper);
+        HelperLock? TakeReal() => HelperLock.TryTake(helper, AdminOnly.Check, elevated: true);
+        TakeReal()!.Dispose();
+        string file = Path.Combine(helper, SupportLogStore.FolderName, HelperLock.FileName);
+        Assert.Null(AdminOnly.CheckTree(helper));
+        IDisposable holder = Host.WithoutAdministratorRights(() =>
+        {
+            _ = Assert.Throws<UnauthorizedAccessException>(() => File.OpenRead(file).Dispose());   // never its data
+            Assert.Equal(5, Assert.Throws<System.ComponentModel.Win32Exception>(() => Host.HoldOplock(file).Dispose()).NativeErrorCode);   // the holder's own thread is refused too
+            return Host.HoldOplock(file, lookOnly: true);
+        });
+        using (holder)
+        {
+            Assert.NotNull(await Task.Run(() => AdminOnly.CheckTree(helper)).WaitAsync(TimeSpan.FromSeconds(30)));   // the check comes before the lock
+            Assert.Null(await Task.Run(TakeReal).WaitAsync(TimeSpan.FromSeconds(30)));
+        }
+        Assert.Null(AdminOnly.CheckTree(helper));
+        using HelperLock? taken = TakeReal();
+        Assert.NotNull(taken);
+    }
 
     private static void Remove(TestFolder folder) => HelperLock.RemoveFiles(folder.Path, _ => null);
 

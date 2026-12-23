@@ -167,6 +167,25 @@ public sealed class StartWithWindowsTests : IDisposable
         Assert.Null(Read("S-1-5-21-1-2-3-1001", StartWithWindows.ApprovedKeyPath, "PjTest"));
     }
 
+    [Fact]
+    public void AValueIsComparedFromItsTextAndNothingItNamesIsLookedAt()
+    {
+        // The value names the app by a short name. A look on disk would spell it in full, and find it is the app's; the text alone does not,
+        // except by the short names of the app's own path.
+        using TestFolder folder = new();
+        _ = folder.MakeDirectory("a long folder name");
+        string app = folder.MakeFile(Path.Combine("a long folder name", "App.exe"));
+        Host.MakeJunction(folder.Combine("link"), folder.Combine("a long folder name"));
+        string viaLink = folder.Combine("link", "App.exe");
+        Account("S-1-5-21-1-2-3-1001", "PjTest", $"\"{viaLink}\" --tray");
+        Assert.Equal(0, Sweep(app));
+        Account("S-1-5-21-1-2-3-1002", "PjTest", $"\"{Host.ShortPath(app)}\" --tray");
+        Assert.Equal(1, Sweep(app));
+        // This app's file is gone, so its own path has no short names to go by. The value's folder is still there: only looking it up would match it.
+        Account("S-1-5-21-1-2-3-1003", "PjTest", $"\"{Path.Combine(Path.GetDirectoryName(Host.ShortPath(app))!, "Gone.exe")}\" --tray");
+        Assert.Equal(0, Sweep(Path.Combine(Path.GetDirectoryName(app)!, "Gone.exe")));
+    }
+
     [Theory]
     [InlineData("\"C:\\Program Files\\PuddleJumper\\other\\PuddleJumper.App.exe\" --tray")]   // another copy's program
     [InlineData("\"C:\\Program Files\\PuddleJumper\\current\\PuddleJumper.App.exe.bak\" --tray")]

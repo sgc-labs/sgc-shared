@@ -149,6 +149,22 @@ public sealed class SupportLogStoreTests
     }
 
     [Fact]
+    public async Task AGuardAnotherAccountHoldsOnPurposeCostsOneLineAndNotTheLog()
+    {
+        using TestFolder temp = new();
+        string guard = temp.MakeFile(SupportLogStore.GuardName);
+        using SafeNode folder = SafeFs.OpenRoot(temp.Path, directory: true);
+        using (Host.HoldOplock(guard, lookOnly: true))
+        {
+            System.Diagnostics.Stopwatch took = System.Diagnostics.Stopwatch.StartNew();
+            Assert.Null(await Task.Run(() => SupportLogStore.TakeGuard(folder)).WaitAsync(TimeSpan.FromSeconds(30)));   // null, not an error, which would stop the log for the run
+            Assert.True(took.Elapsed < TimeSpan.FromSeconds(10), $"it took {took.Elapsed}");   // one second and room for a busy PC, never one second for each of its tries
+        }
+        using IDisposable? taken = SupportLogStore.TakeGuard(folder);
+        Assert.NotNull(taken);
+    }
+
+    [Fact]
     public void ALinkMadeAtTheSameMomentIsStillNeverFollowed()
     {
         using TestFolder temp = new();

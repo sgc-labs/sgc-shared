@@ -27,11 +27,16 @@ public sealed class HelperLock : IDisposable
     public const string FileName = "helper.lock";
 
     // Administrators and SYSTEM full control, owned by Administrators, nothing inherited. Every other account may look at the file's permissions and
-    // attributes only (0x120080: read permissions, read attributes, synchronise), which the app's check of the install folder needs, and never its
-    // data: a handle open for data keeps this one from being opened with no sharing, and an account that could hold one would keep every helper out.
+    // attributes only (0x120080: read permissions, read attributes, synchronise), which the app's check of the install folder needs, and never read,
+    // change or open its data: a handle open for data keeps this one from being opened with no sharing. An account that holds it on purpose through
+    // the handle it may have (an oplock) can make a helper, or the check before it, refuse or wait, and a removal wait before it has changed anything,
+    // which goes on once the file is let go. It can never make a helper go on without the lock.
     internal const string FileSddl = "O:BAG:SYD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;0x120080;;;BU)";
 
     private const int SharingViolation = 32, FileExists = 80, AlreadyExists = 183;
+
+    /// <summary>ERROR_OPLOCK_BREAK_IN_PROGRESS: a program that holds an oplock on the file has not let go, though <see cref="SafeFs"/> gave it about a second.</summary>
+    internal const int StillHeld = 742;
 
     private readonly SafeNode _folder;
     private readonly SafeNode _file;
@@ -44,7 +49,7 @@ public sealed class HelperLock : IDisposable
 
     /// <summary>Takes the lock for a helper folder.</summary>
     /// <param name="helperFolder">The helper's own folder (a full path, already checked to be administrator-only).</param>
-    /// <returns>The lock, or null when another helper holds it.</returns>
+    /// <returns>The lock, or null when another helper, or another program, holds it and has not let go within about a second.</returns>
     /// <exception cref="IOException">The lock could not be made or opened for any other reason (then nothing may be changed).</exception>
     /// <exception cref="UnauthorizedAccessException">The process is not elevated.</exception>
     public static HelperLock? TryTake(string helperFolder) => TryTake(helperFolder, AdminOnly.CheckChain, elevated: true);
@@ -62,17 +67,28 @@ public sealed class HelperLock : IDisposable
         try
         {
             if (check(Path.Combine(helperFolder, SupportLogStore.FolderName)) is not null) { throw new UnsafePathException("The helper's support folder is not one only administrators can change."); }
-            for (int attempt = 0; attempt < 3 && file is null; attempt++)
+            int made = 0, held = 0;
+            while (made < 3 && file is null)
             {
                 try { file = SupportLogStore.OpenOrCreate(folder, FileName, directory: false, elevated ? FileSddl : null, SafeAccess.ReadWrite, exclusive: true); }
                 catch (IOException e) when (e is not UnsafePathException && e.InnerException is Win32Exception { NativeErrorCode: SharingViolation })
                 {
+                    // Another helper holds it, or a program such as an antivirus one looks at it for a moment: only the first still has it a second later.
+                    if (++held > SafeFs.HeldTries)
+                    {
+                        folder.Dispose();
+                        return null;
+                    }
+                    Thread.Sleep(SafeFs.HeldWait);
+                }
+                catch (IOException e) when (e is not UnsafePathException && e.InnerException is Win32Exception { NativeErrorCode: StillHeld })
+                {
                     folder.Dispose();
-                    return null;   // another helper holds it
+                    return null;   // the open has waited its second already
                 }
                 catch (IOException e) when (e is not UnsafePathException && e.InnerException is Win32Exception { NativeErrorCode: FileExists or AlreadyExists })
                 {
-                    // two helpers made it at the same moment: the other one has it open, so the next try finds it held
+                    made++;   // two helpers made it at the same moment: the other one has it open, so the next try finds it held
                 }
             }
             if (file is null) { throw new IOException("The helper's lock could not be taken."); }
