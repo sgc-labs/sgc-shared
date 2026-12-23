@@ -162,10 +162,12 @@ public sealed class BrandWindowTests
         _ = w.Activate();
         Assert.True(line.Focus());
         KeyMessages.Down(w, Key.D7, held: false);
+        string typed = line.Text;   // what the key types is the keyboard layout's affair
+        Assert.NotEmpty(typed);
         KeyMessages.Down(w, Key.D7, held: true);
         KeyMessages.Down(w, Key.Space, held: true);
         KeyMessages.Down(w, Key.Space, held: true);
-        Assert.Equal("77  ", line.Text);
+        Assert.Equal(typed + typed + "  ", line.Text);
         KeyMessages.Down(w, Key.Enter, held: true);
         Assert.Equal(0, pressed);
         KeyMessages.Down(w, Key.Enter, held: false);

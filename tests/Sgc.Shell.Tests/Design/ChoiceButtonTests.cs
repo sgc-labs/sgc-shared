@@ -437,6 +437,27 @@ public sealed class ChoiceButtonTests
     }
 
     [Fact]
+    public void AKeyLetGoInAnotherWindowOpensItAgainNextTime() => Sta.Run(() =>
+    {
+        ChoiceButton button = Unit();
+        Window window = Open(button, at: new Point(200, 100));
+        BrandWindow.Prepare(window);   // the window's own guard is on too, as in every app
+        try
+        {
+            _ = window.Activate();
+            foreach (bool held in (bool[])[true, false, true, false])   // no key-up between them: it went to the other window, so WPF calls each after the first a repeat
+            {
+                _ = Keyboard.Focus(button);
+                KeyMessages.Down(window, Key.Enter, held);
+                Assert.Equal(!held, MenuOf(button).IsOpen);
+                MenuOf(button).IsOpen = false;
+                Looks.Settle(window);
+            }
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
     public void TheRightButtonAndTheMenuKeyOpenTheSameMenu() => Sta.Run(() =>
     {
         ChoiceButton button = Unit();

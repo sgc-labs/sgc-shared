@@ -185,7 +185,7 @@ public sealed class ChoiceButton : Button
     /// <summary>A key that is held down presses again for each repeat, on the button and then on the menu's row: the menu would open, choose and open again by itself.</summary>
     private static bool Held(KeyEventArgs e)
     {
-        if (e is not { Key: Key.Enter or Key.Space, IsRepeat: true }) { return false; }
+        if (e.Key is not (Key.Enter or Key.Space) || !BrandParts.StillHeld(e)) { return false; }
         e.Handled = true;
         return true;
     }
