@@ -142,6 +142,9 @@ public static partial class SupportReport
         SupportOp.SnowflakeUpdate => "Updating the sharing program",
         SupportOp.SnowflakeInstall => "Getting sharing ready",
         SupportOp.EnableMetrics => "Turning on the relay's figures",
+        SupportOp.EnableControl => $"Opening the relay to {AppIdentity.Name}",
+        SupportOp.ApplySettings => "Changing the relay's settings",
+        SupportOp.RestoreProtection => "Restoring the protection of the relay's folders",
         _ => "Something else",
     };
 
@@ -211,6 +214,11 @@ public static partial class SupportReport
         ElevatedWhy.RelayNotRunning => "the relay was not running.",
         ElevatedWhy.RelaySwitchedOff => "the relay was switched off in Windows.",
         ElevatedWhy.RelayPaused => "the relay was taking no connections.",
+        ElevatedWhy.RelayNeedsRestart => "the change needed a restart of the relay.",
+        ElevatedWhy.RelaySettingsNotAccepted => "Tor did not accept the new settings.",
+        ElevatedWhy.RelayPortTaken => "a port asked for could not be used.",
+        ElevatedWhy.RelayFoldersNotProtected => "the relay's folders could not be protected.",
+        ElevatedWhy.RelayFilesNotOpened => "the relay's files could not be opened, or kept changing.",
         _ => "a reason this version does not know.",
     };
 

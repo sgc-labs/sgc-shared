@@ -98,7 +98,7 @@ public enum ElevatedWhy
     /// </summary>
     FirewallServiceStopped,
 
-    /// <summary>There is no Tor relay on this PC to change. New at the end, with the seven after it: only an app that looks after a relay gives them.</summary>
+    /// <summary>There is no Tor relay on this PC to change. New at the end, with the twelve after it: only an app that looks after a relay gives them.</summary>
     RelayNotFound,
 
     /// <summary>The Tor relay on this PC is not set up in a way the app knows, so it is not touched.</summary>
@@ -121,6 +121,21 @@ public enum ElevatedWhy
 
     /// <summary>The relay runs and takes no connections for now, as it does once it has used up its data limit.</summary>
     RelayPaused,
+
+    /// <summary>The change can only be made by restarting the relay, and the request did not allow that.</summary>
+    RelayNeedsRestart,
+
+    /// <summary>Tor was given the new settings and did not take them. The relay keeps the ones it had.</summary>
+    RelaySettingsNotAccepted,
+
+    /// <summary>A port asked for is used by another program or by the relay for something else, is kept by Windows, or was asked for twice.</summary>
+    RelayPortTaken,
+
+    /// <summary>The relay's folders are not only its own, or hold something the app cannot protect.</summary>
+    RelayFoldersNotProtected,
+
+    /// <summary>A file or folder of the relay was held open by another program, or changed each time it was looked at.</summary>
+    RelayFilesNotOpened,
 }
 
 /// <summary>
@@ -181,10 +196,10 @@ public static class ElevatedReasons
         // No button: a restart starts the service, and one that was disabled is for whoever looks after the PC
         (ElevatedWhy.FirewallServiceStopped, "firewall-service-stopped", "Windows Firewall is not running, so nothing was changed. Restart the PC, then try\u00A0again. If it happens again, ask whoever looks after this PC.",
             "Nothing was changed. Restart the PC, then try\u00A0again."),
-        // The eight for a Tor relay. "Restore folder protection" and "Start the relay" are the app's own buttons
+        // The thirteen for a Tor relay. "Restore folder protection" and "Start the relay" are the app's own buttons
         (ElevatedWhy.RelayNotFound, "relay-not-found", "No Tor relay was found on this PC, so nothing was changed.",
             "No Tor relay was found on this PC. Nothing was changed."),
-        // This one, the settings one and the last two keep the reason on show; who to ask, or to wait, is behind Learn more
+        // This one, relay-settings-not-read, relay-switched-off, relay-paused and relay-files-not-opened keep the reason on show; who to ask, or to wait, is behind Learn more
         (ElevatedWhy.RelayNotRecognised, "relay-not-recognised", "The Tor relay on this PC is set up in a way {app} does not recognise, so nothing was changed. Ask whoever set it up to check it.",
             "Nothing was changed. {app} did not recognise the relay on this PC."),
         (ElevatedWhy.RelayNotProtected, "relay-not-protected", "The relay's files can be changed without administrator approval, so nothing was changed. Press Restore folder protection, then try\u00A0again.",
@@ -199,6 +214,17 @@ public static class ElevatedReasons
             "Nothing was changed. The relay is switched off in Windows."),
         (ElevatedWhy.RelayPaused, "relay-paused", "The relay is taking no connections. This can happen when it has used up its data limit. Nothing was changed. Try\u00A0again later.",
             "Nothing was changed. The relay is not taking connections now."),
+        // These four have no next step of their own: the line is the whole sentence, so there is no Learn more
+        (ElevatedWhy.RelayNeedsRestart, "relay-needs-restart", "This change needs a restart of the relay, so nothing was changed.",
+            "This change needs a restart of the relay. Nothing was changed."),
+        (ElevatedWhy.RelaySettingsNotAccepted, "relay-settings-not-accepted", "Tor did not accept the new settings, so nothing was changed.",
+            "Tor did not accept the new settings. Nothing was changed."),
+        (ElevatedWhy.RelayPortTaken, "relay-port-taken", "That port cannot be used, so nothing was changed.",
+            "That port cannot be used. Nothing was changed."),
+        (ElevatedWhy.RelayFoldersNotProtected, "relay-folders-not-protected", "The relay's folders could not be protected, so nothing was changed.",
+            "The relay's folders could not be protected. Nothing was changed."),
+        (ElevatedWhy.RelayFilesNotOpened, "relay-files-not-opened", "Another program may be using the relay's files, so nothing was changed. Try\u00A0again later.",
+            "Nothing was changed. The relay's files may be in use."),
     ];
 
     /// <summary>Every reason that has a sentence (all but <see cref="ElevatedWhy.None"/>).</summary>

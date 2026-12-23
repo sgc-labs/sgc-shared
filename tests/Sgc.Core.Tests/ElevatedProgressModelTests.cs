@@ -118,6 +118,10 @@ public sealed class ElevatedProgressModelTests
         [ElevatedWhy.TorBridgeFound] = "Tor is on this PC.",
         [ElevatedWhy.TorFoundNotChecked] = "Tor is on this PC.",
         [ElevatedWhy.RelayNotFound] = "No Tor relay was found on this PC.",
+        [ElevatedWhy.RelayNeedsRestart] = "This change needs a restart of the relay.",
+        [ElevatedWhy.RelaySettingsNotAccepted] = "Tor did not accept the new settings.",
+        [ElevatedWhy.RelayPortTaken] = "That port cannot be used.",
+        [ElevatedWhy.RelayFoldersNotProtected] = "The relay's folders could not be protected.",
     };
 
     /// <summary>The refusals for a relay whose reason is on show after "Nothing was changed.": they have only someone to ask, or to wait, which is behind Learn more.</summary>
@@ -127,6 +131,7 @@ public sealed class ElevatedProgressModelTests
         [ElevatedWhy.RelaySettingsNotRead] = "The relay's settings file could not be read.",
         [ElevatedWhy.RelaySwitchedOff] = "The relay is switched off in Windows.",
         [ElevatedWhy.RelayPaused] = "The relay is not taking connections now.",
+        [ElevatedWhy.RelayFilesNotOpened] = "The relay's files may be in use.",
     };
 
     [Fact]
@@ -161,8 +166,9 @@ public sealed class ElevatedProgressModelTests
     [Fact]
     public void LearnMoreIsThereOnlyWhenTheWholeReasonSaysMoreThanTheLine()
     {
-        // these five differ from their lines only in "so": Learn more would open on what was just read
-        Assert.Equal([ElevatedWhy.ProxyExists, ElevatedWhy.SpeedLimitInTheWay, ElevatedWhy.NotThisProxy, ElevatedWhy.NoProxy, ElevatedWhy.RelayNotFound], ElevatedReasons.All.Where(w => !ElevatedReasons.SaysMoreThanItsLine(w)));
+        // these nine differ from their lines only in "so": Learn more would open on what was just read
+        Assert.Equal([ElevatedWhy.ProxyExists, ElevatedWhy.SpeedLimitInTheWay, ElevatedWhy.NotThisProxy, ElevatedWhy.NoProxy, ElevatedWhy.RelayNotFound,
+            ElevatedWhy.RelayNeedsRestart, ElevatedWhy.RelaySettingsNotAccepted, ElevatedWhy.RelayPortTaken, ElevatedWhy.RelayFoldersNotProtected], ElevatedReasons.All.Where(w => !ElevatedReasons.SaysMoreThanItsLine(w)));
     }
 
     [Fact]

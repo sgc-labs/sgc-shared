@@ -43,6 +43,15 @@ public enum SupportOp
 
     /// <summary>Turning on the figures a Tor relay keeps about itself. New at the end.</summary>
     EnableMetrics,
+
+    /// <summary>Letting the app reach a Tor relay on this PC, so it can change the relay's settings while it runs. New at the end, with the two after it.</summary>
+    EnableControl,
+
+    /// <summary>Changing a Tor relay's settings.</summary>
+    ApplySettings,
+
+    /// <summary>Making a Tor relay's folders ones only administrators and Tor can change again.</summary>
+    RestoreProtection,
 }
 
 /// <summary>Which step of an operation (the steps' own fixed sentences, by name).</summary>
@@ -168,7 +177,7 @@ public enum SupportStep
     /// <summary>"Switching sharing on".</summary>
     SwitchOn,
 
-    /// <summary>"Finding the relay": the Tor relay on this PC. New at the end, with the four after it.</summary>
+    /// <summary>"Finding the relay": the Tor relay on this PC. New at the end, with the nine after it.</summary>
     FindRelay,
 
     /// <summary>"Saving a copy of the relay's settings, if needed".</summary>
@@ -182,6 +191,21 @@ public enum SupportStep
 
     /// <summary>"Starting the relay, if needed".</summary>
     StartRelay,
+
+    /// <summary>"Opening the relay to {app} on this PC, if needed".</summary>
+    OpenRelayToApp,
+
+    /// <summary>"Changing the relay's settings".</summary>
+    ChangeRelaySettings,
+
+    /// <summary>"Saving the permissions of its folders, if needed": the relay's folders.</summary>
+    SaveRelayPermissions,
+
+    /// <summary>"Restoring the protection of its folders, if needed": the relay's folders.</summary>
+    RestoreRelayProtection,
+
+    /// <summary>"Finishing the protection of its folders": the relay's folders.</summary>
+    FinishRelayProtection,
 }
 
 /// <summary>What kind of failure a step had: the kind of exception, never its message (which can hold a path, a name or an address).</summary>
@@ -307,6 +331,15 @@ public static class SupportVocabulary
     /// <summary>The name the helper knows turning on a Tor relay's figures by.</summary>
     public const string MetricsOperationName = "enable-metrics";
 
+    /// <summary>The name the helper knows letting the app reach a Tor relay by.</summary>
+    public const string ControlOperationName = "enable-control";
+
+    /// <summary>The name the helper knows a change of a Tor relay's settings by.</summary>
+    public const string ApplySettingsOperationName = "apply-settings";
+
+    /// <summary>The name the helper knows restoring the protection of a Tor relay's folders by.</summary>
+    public const string RestoreProtectionOperationName = "restore-protection";
+
     /// <summary>The sentence of the step that deletes the logs kept so far (<c>SnowflakeSettingsChange.DeleteLogsStep</c> is this).</summary>
     public const string DeleteLogsStepSentence = "Deleting the logs kept so far";
 
@@ -319,6 +352,9 @@ public static class SupportVocabulary
         [UpdateOperationName] = SupportOp.SnowflakeUpdate,
         [InstallOperationName] = SupportOp.SnowflakeInstall,
         [MetricsOperationName] = SupportOp.EnableMetrics,
+        [ControlOperationName] = SupportOp.EnableControl,
+        [ApplySettingsOperationName] = SupportOp.ApplySettings,
+        [RestoreProtectionOperationName] = SupportOp.RestoreProtection,
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     private static readonly FrozenDictionary<string, SupportStep> Steps = new Dictionary<string, SupportStep>(StringComparer.Ordinal)
@@ -367,6 +403,11 @@ public static class SupportVocabulary
         ["Stopping the relay, if needed"] = SupportStep.StopRelay,
         ["Turning on the relay's figures, if needed"] = SupportStep.TurnOnRelayFigures,
         ["Starting the relay, if needed"] = SupportStep.StartRelay,
+        ["Opening the relay to {app} on this PC, if needed"] = SupportStep.OpenRelayToApp,
+        ["Changing the relay's settings"] = SupportStep.ChangeRelaySettings,
+        ["Saving the permissions of its folders, if needed"] = SupportStep.SaveRelayPermissions,
+        ["Restoring the protection of its folders, if needed"] = SupportStep.RestoreRelayProtection,
+        ["Finishing the protection of its folders"] = SupportStep.FinishRelayProtection,
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     /// <summary>Sentences an earlier version showed for a step, still recognised in older logs. Never shown, never listed as a current step: <see cref="SentenceOf"/> answers with the current one.</summary>

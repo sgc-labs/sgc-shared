@@ -56,8 +56,12 @@ public sealed class ElevatedReasonsTests
     private static readonly ElevatedWhy[] ForARelay =
     [
         ElevatedWhy.RelayNotFound, ElevatedWhy.RelayNotRecognised, ElevatedWhy.RelayNotProtected, ElevatedWhy.RelaySettingsNotRead, ElevatedWhy.RelayBusy, ElevatedWhy.RelayNotRunning,
-        ElevatedWhy.RelaySwitchedOff, ElevatedWhy.RelayPaused,
+        ElevatedWhy.RelaySwitchedOff, ElevatedWhy.RelayPaused, ElevatedWhy.RelayNeedsRestart, ElevatedWhy.RelaySettingsNotAccepted, ElevatedWhy.RelayPortTaken,
+        ElevatedWhy.RelayFoldersNotProtected, ElevatedWhy.RelayFilesNotOpened,
     ];
+
+    /// <summary>The two of them that say what was refused without the word: Tor's own answer, and a port.</summary>
+    private static readonly ElevatedWhy[] ForARelayWithoutTheWord = [ElevatedWhy.RelaySettingsNotAccepted, ElevatedWhy.RelayPortTaken];
 
     [Fact]
     public void NoSentenceUsesWordsABeginnerWouldNotKnowAndOnlyTheInstallAgainOnesSendThePersonToTheDownloadPage()
@@ -71,7 +75,7 @@ public sealed class ElevatedReasonsTests
                 Assert.DoesNotContain(word, sentence, StringComparison.OrdinalIgnoreCase);
             }
             // "relay" is only for the refusals of an app that looks after one, where it is the word its own window uses
-            Assert.Equal(ForARelay.Contains(why), sentence.Contains("relay", StringComparison.OrdinalIgnoreCase));
+            Assert.Equal(ForARelay.Except(ForARelayWithoutTheWord).Contains(why), sentence.Contains("relay", StringComparison.OrdinalIgnoreCase));
             // a sentence that sends the person to the download page is one the launcher gives that button with, and only those
             Assert.Equal(ElevatedReasons.FixedByInstallingAgain(why), sentence.Contains("Open the download page", StringComparison.Ordinal));
         }
