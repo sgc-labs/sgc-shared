@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 SGC Labs contributors
+using System.Security.AccessControl;
+
 namespace Sgc.Core.Tests;
 
 /// <summary>Test-AdminOnly and New-AdminDirectory: the rule on descriptors, then on real folders.</summary>
@@ -185,6 +187,45 @@ public sealed class AdminOnlyTests
     }
 
     [Theory]
+    [InlineData("AU")]
+    [InlineData("BU")]
+    [InlineData("WD")]
+    public void TheDeleteRightAloneIsWhatDoesNotCountOnADriveRootWhoeverHasIt(string who)
+    {
+        byte[] root = SafeFs.FromSddl($"O:SYG:SYD:{AdminAndSystem}(A;;0x10000;;;{who})");
+        Assert.Null(AdminOnly.CheckDescriptor(@"D:\", root, parent: true));
+        Assert.Null(AdminOnly.CheckDescriptor(@"d:\", root, parent: true));
+        Assert.NotNull(AdminOnly.CheckDescriptor("D:/", root, parent: true));   // not as Windows writes a root: judged as any folder
+        Assert.NotNull(AdminOnly.CheckDescriptor(@"D:\relay", root, parent: true));
+    }
+
+    [Fact]
+    public void AboveAProgramThatIsRunElevatedADriveRootIsJudgedAsAnyFolder()
+    {
+        // as the elevated launcher judges it (src\Sgc.Launcher\folder.go, parentMask): what the app lets pass before Windows asks, the launcher must start after
+        byte[] drive = SafeFs.FromSddl("O:SYG:SYD:" + DataDrive);
+        Assert.NotNull(AdminOnly.CheckAboveProgram(@"D:\", drive));
+        Assert.NotNull(AdminOnly.CheckAboveProgram(@"D:\", SafeFs.FromSddl($"O:SYG:SYD:{AdminAndSystem}(A;;0x10000;;;AU)")));
+        Assert.Null(AdminOnly.CheckAboveProgram(@"C:\", SafeFs.FromSddl($"O:SYG:SYD:{AdminAndSystem}(A;;0x4;;;AU)")));   // Windows' own drive: others may add a folder
+        string launcher = File.ReadAllText(Path.Combine(RepoRoot.Library, "src", "Sgc.Launcher", "folder.go"));
+        Assert.Contains("parentMask = 0x40 | 0x10000 | 0x40000 | 0x80000 | 0x10000000 | 0x02000000", launcher, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AProgramOnADriveOthersMayDeleteTheRootOfIsRefusedWhereItsFolderAloneIsNot()
+    {
+        // Read-only, on each drive of this PC whose root gives that right: the same path is judged by the two rules from the drive down.
+        foreach (DriveInfo drive in DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Fixed && d.IsReady && AdminOnly.CheckParentChain(d.Name) is null))
+        {
+            byte[] permissions;
+            using (SafeNode root = SafeFs.OpenDriveRoot(drive.Name)) { permissions = SafeFs.GetSecurity(root); }
+            string missing = Path.Join(drive.Name, "sgc-no-such-folder", "helper.exe"), rootsOwn = $"{drive.Name} can be changed by";
+            Assert.DoesNotContain(rootsOwn, AdminOnly.CheckChain(missing), StringComparison.Ordinal);
+            Assert.Equal(AdminOnly.CheckAboveProgram(drive.Name, permissions) is not null, AdminOnly.CheckInstall(missing)!.Contains(rootsOwn, StringComparison.Ordinal));
+        }
+    }
+
+    [Theory]
     [InlineData(@"D:\relay")]
     [InlineData(@"D:")]
     [InlineData(@"D:\\")]
@@ -226,11 +267,20 @@ public sealed class AdminOnlyTests
         // Read-only. Which drives there are differs from PC to PC, so this says only that the root alone is never refused for the delete right.
         foreach (DriveInfo drive in DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Fixed && d.IsReady))
         {
-            string? reason = AdminOnly.CheckParentChain(drive.Name);
             byte[] permissions;
-            using (SafeNode root = SafeFs.OpenRoot(drive.Name, directory: true)) { permissions = SafeFs.GetSecurity(root); }
-            Assert.Equal(AdminOnly.CheckDescriptor(drive.Name, permissions, parent: true), reason);
+            using (SafeNode root = SafeFs.OpenDriveRoot(drive.Name)) { permissions = SafeFs.GetSecurity(root); }
+            // the rule for any other folder, given the same permissions without that right, must say the same
+            Assert.Equal(AdminOnly.CheckDescriptor("a folder", WithoutDelete(permissions), parent: true) is null, AdminOnly.CheckParentChain(drive.Name) is null);
         }
+    }
+
+    private static byte[] WithoutDelete(byte[] descriptor)
+    {
+        RawSecurityDescriptor security = new(descriptor, 0);
+        foreach (GenericAce ace in security.DiscretionaryAcl ?? new RawAcl(2, 0)) { if (ace is KnownAce known) { known.AccessMask &= ~0x10000; } }
+        byte[] without = new byte[security.BinaryLength];
+        security.GetBinaryForm(without, 0);
+        return without;
     }
 
     [Fact]

@@ -51,7 +51,8 @@ public static class AdminOnly
 
     // The same for the root of a drive, without the delete right on the root itself: Windows never renames a volume's root folder (Microsoft
     // Learn, FILE_RENAME_INFORMATION) and never deletes a folder that has something in it, so the right moves nothing. A drive formatted in
-    // Windows gives it to every signed-in user (Modify). What a folder below inherits counts there as before.
+    // Windows gives it to every signed-in user (Modify). What a folder below inherits counts there as before. Not for a program that is run elevated
+    // (CheckInstall): there the root is judged as any folder, as the elevated launcher does.
     private const int DriveRootMask = ParentMask & ~DeleteRight;
 
     /// <summary>
@@ -60,7 +61,7 @@ public static class AdminOnly
     /// full, or one that cannot be opened or read gives a reason; an empty path throws. Looks only at this one folder
     /// or file and its own permissions: a folder's contents are not checked, and a file moved in keeps its own.
     /// </summary>
-    public static string? Check(string path) => CheckPath(path, parent: false, above: false);
+    public static string? Check(string path) => CheckPath(path, parent: false, above: null);
 
     /// <summary>
     /// Every folder above the path, from the drive root down, then <see cref="Check"/> for the path itself: each folder is checked
@@ -68,7 +69,7 @@ public static class AdminOnly
     /// inside it, change its permissions or take ownership; its owner must be Administrators, SYSTEM or TrustedInstaller.
     /// Returns the first reason, or null.
     /// </summary>
-    public static string? CheckChain(string path) => CheckPath(path, parent: false, above: true);
+    public static string? CheckChain(string path) => CheckPath(path, parent: false, CheckAbove);
 
     /// <summary>
     /// For a folder something will be made in: every folder above it, from the drive root down, and then it must pass the looser parent rule. Others
@@ -76,7 +77,7 @@ public static class AdminOnly
     /// ownership, and the owner must be Administrators, SYSTEM or TrustedInstaller. Unlike <see cref="CheckChain"/>,
     /// the folder itself skips the strict rule, which a stock ProgramData fails. Returns the first reason, or null.
     /// </summary>
-    public static string? CheckParentChain(string folder) => CheckPath(folder, parent: true, above: true);
+    public static string? CheckParentChain(string folder) => CheckPath(folder, parent: true, CheckAbove);
 
     /// <summary>
     /// <see cref="CheckChain"/> and then the file or folder it checked, open: what is used is what was checked, with no second look-up of the path.
@@ -106,12 +107,13 @@ public static class AdminOnly
     /// <summary>
     /// Run before starting a program elevated from its folder: <see cref="CheckChain"/> on the program, then
     /// <see cref="CheckTree"/> on its folder, since libraries and settings files beside it load elevated too.
-    /// Returns the first reason, or null.
+    /// The drive's root is judged as any folder above, its delete right included: the elevated launcher does the same (src\Sgc.Launcher\folder.go), and what this
+    /// lets pass the launcher must start, or the person says yes to Windows for nothing. Returns the first reason, or null.
     /// </summary>
     public static string? CheckInstall(string programPath)
     {
         ArgumentException.ThrowIfNullOrEmpty(programPath);
-        string? reason = CheckChain(programPath);
+        string? reason = CheckPath(programPath, parent: false, CheckAboveProgram);
         if (reason is not null) { return reason; }
         string? folder = Path.GetDirectoryName(SafeFs.FullPath(programPath));
         return folder is null ? $"{programPath} is not in a folder" : CheckTree(folder);
@@ -196,12 +198,14 @@ public static class AdminOnly
     /// <summary>The rule alone, on a binary security descriptor: null when only trusted accounts can change what it guards.</summary>
     /// <param name="what">The full path: used in the reason, and a drive's root (<c>D:\</c>) is known by it.</param>
     /// <param name="parent">True for the looser parent-folder rule (see <see cref="CheckChain"/>).</param>
-    public static string? CheckDescriptor(string what, byte[] descriptor, bool parent = false)
+    public static string? CheckDescriptor(string what, byte[] descriptor, bool parent = false) =>
+        Judge(what, descriptor, !parent ? TargetMask : IsDriveRoot(what) ? DriveRootMask : ParentMask, parent);
+
+    private static string? Judge(string what, byte[] descriptor, int mask, bool parent)
     {
         RawSecurityDescriptor security = new(descriptor, 0);
         if (security.Owner is null || !IsTrusted(security.Owner.Value)) { return $"{what} is owned by {Describe(security.Owner)}"; }
         if (security.DiscretionaryAcl is null) { return $"{what} has no permissions list, so everyone can change it"; }
-        int mask = !parent ? TargetMask : IsDriveRoot(what) ? DriveRootMask : ParentMask;
         foreach (GenericAce entry in security.DiscretionaryAcl)
         {
             if (entry is not QualifiedAce ace) { return $"{what} has a permission entry that cannot be checked"; }
@@ -241,14 +245,14 @@ public static class AdminOnly
     /// </summary>
     private static string? PlaceProblem(string full) => SafeFs.NotLocalReason(full) ?? NotFixedReason(full, DriveTypeOf);
 
-    private static string? CheckPath(string path, bool parent, bool above)
+    private static string? CheckPath(string path, bool parent, Func<SafeNode, string, string?>? above)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
         if (!Path.IsPathFullyQualified(path)) { return $"{path} is not a full path"; }
         try
         {
             if (PlaceProblem(SafeFs.FullPath(path)) is { } place) { return place; }
-            using SafeNode node = SafeFs.OpenFromDrive(path, directory: null, SafeAccess.None, SafeFs.ShareWithAll, above ? CheckAbove : null);
+            using SafeNode node = SafeFs.OpenFromDrive(path, directory: null, SafeAccess.None, SafeFs.ShareWithAll, above);
             return CheckDescriptor(path, SafeFs.GetSecurity(node), parent);
         }
         catch (UnsafePathException e)
@@ -263,11 +267,16 @@ public static class AdminOnly
 
     private static string? CheckAbove(SafeNode folder, string path) => CheckDescriptor(path, SafeFs.GetSecurity(folder), parent: true);
 
+    private static string? CheckAboveProgram(SafeNode folder, string path) => CheckAboveProgram(path, SafeFs.GetSecurity(folder));
+
+    /// <summary>The rule for a folder above a program that is run elevated, on its descriptor: no exception for a drive's root.</summary>
+    internal static string? CheckAboveProgram(string what, byte[] descriptor) => Judge(what, descriptor, ParentMask, parent: true);
+
     /// <summary>
     /// Exactly a letter, a colon and a backslash. Nothing else can pass for it: <see cref="SafeFs.OpenRoot"/> refuses a drive letter that stands
     /// for a folder (subst), and a drive mounted in a folder is a link.
     /// </summary>
-    private static bool IsDriveRoot(string path) => path is [var letter, ':', '\\'] && char.IsAsciiLetter(letter);
+    public static bool IsDriveRoot(string path) => path is [var letter, ':', '\\'] && char.IsAsciiLetter(letter);
 
     private static bool IsTrusted(string sid) => sid is AdministratorsSid or SystemSid or TrustedInstallerSid;
 
