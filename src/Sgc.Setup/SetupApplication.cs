@@ -166,8 +166,10 @@ public sealed class SetupApplication : BootstrapperApplication
             _quiet = display is not (Display.Full or Display.Passive);
             _passive = display == Display.Passive;
             _ourVersion = engine.GetVariableVersion("WixBundleVersion");
-            // Burn passes on what it does not know itself. A quiet or passive run shows no page to skip and opens no app, so it goes on as if the switch were not there
-            _byTheApp = display == Display.Full && Sgc.Core.SetupStart.IsByTheApp(_command?.CommandLine);
+            // Burn passes on what it does not know itself. A quiet or passive run shows no page to skip and opens no app, so it goes on as if the switch were not there.
+            // Nor does it count while an earlier run is unfinished: Burn takes that up by itself at the next sign-in, with the same command line, and nobody has just pressed
+            // Update. A person who has pressed it then sees the page, one press more
+            _byTheApp = display == Display.Full && _command?.Resume is ResumeType.None or ResumeType.Arp && Sgc.Core.SetupStart.IsByTheApp(_command?.CommandLine);
             Log($"display {display}, action {_command?.Action}, version {_ourVersion}{(_byTheApp ? ", started by the app" : "")}");
             if (_command?.Action == LaunchAction.Help)
             {

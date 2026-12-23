@@ -36,10 +36,10 @@ public sealed class UpdateStandIn : IDisposable
         Newest = newest;
         Update = new AppUpdate(source, V(running), new UpdateParts
         {
-            Newest = async cancel =>
+            Releases = async cancel =>
             {
                 await Answering.WaitAsync(cancel);
-                return Newest is { } text ? V(text) : null;
+                return Newest is { } text ? new([V(text)], Withdrawn ? [V(running)] : []) : null;
             },
             Proofs = new Vouching(this),
             Download = DownloadAsync,
@@ -63,7 +63,7 @@ public sealed class UpdateStandIn : IDisposable
     /// <param name="source">The app's releases.</param>
     public static AppUpdate Nothing(ReleaseSource source) => new(source, null, new UpdateParts
     {
-        Newest = _ => Task.FromResult<ReleaseVersion?>(null),
+        Releases = _ => Task.FromResult<ReleaseList?>(null),
         Proofs = new NoProofs(),
         Download = (_, _, _) => throw new InvalidOperationException("Nothing is there to download."),
         Start = _ => throw new InvalidOperationException("Nothing is there to start."),
@@ -80,6 +80,9 @@ public sealed class UpdateStandIn : IDisposable
 
     /// <summary>The newest version published; null when it cannot be found out.</summary>
     public string? Newest { get; set; }
+
+    /// <summary>Whether the version that runs was withdrawn.</summary>
+    public bool Withdrawn { get; set; }
 
     /// <summary>What the answer to a check waits for: done unless a test holds it back, or lets it fail.</summary>
     public Task Answering { get; set; } = Task.CompletedTask;
@@ -180,17 +183,17 @@ public sealed class UpdateStandIn : IDisposable
 
     private sealed class NoProofs : IReleaseProofs
     {
-        public Task<ProvenSetup?> ForAsync(ReleaseVersion version, CancellationToken cancel) => Task.FromResult<ProvenSetup?>(null);
+        public Task<ReleaseProof> ForAsync(ReleaseVersion version, CancellationToken cancel) => Task.FromResult(ReleaseProof.Unproven);
     }
 
     private sealed class Vouching(UpdateStandIn test) : IReleaseProofs
     {
         private static readonly ConcurrentDictionary<long, byte[]> s_zeros = new();   // by size: every window test asks for the same
 
-        public Task<ProvenSetup?> ForAsync(ReleaseVersion version, CancellationToken cancel)
+        public Task<ReleaseProof> ForAsync(ReleaseVersion version, CancellationToken cancel)
         {
             byte[] zeros = s_zeros.GetOrAdd(test._size, size => SHA256.HashData(new byte[size]));
-            return Task.FromResult(test.Vouched ? new ProvenSetup(version, test._size, zeros) : null);
+            return Task.FromResult(new ReleaseProof(true, test.Vouched ? new ProvenSetup(version, test._size, zeros) : null));
         }
     }
 }

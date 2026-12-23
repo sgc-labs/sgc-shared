@@ -19,7 +19,8 @@ namespace Sgc.Core;
 /// <summary>
 /// What GitHub says of a release's setup file, asked in two places: the size and SHA-256 its API gives, and the release's own <see cref="ReleaseSource.SumsName"/>.
 /// Both must be there and agree. That shows a file to be the one published in the release, the same one a person would get by hand; it does not help against
-/// somebody who can publish releases there.
+/// somebody who can publish releases there. A release counts as not published only when both places say that it is not there; when just one does, and the other gave
+/// no answer, that is not certain.
 /// </summary>
 internal sealed class GitHubProofs(ReleaseSource source) : IReleaseProofs
 {
@@ -35,16 +36,22 @@ internal sealed class GitHubProofs(ReleaseSource source) : IReleaseProofs
     private static readonly JsonDocumentOptions Strict = new() { MaxDepth = 16, AllowDuplicateProperties = false };
 
     /// <inheritdoc />
-    /// <remarks>Runs on its own thread, as <see cref="ReleaseFeed.NewestAsync(CancellationToken)"/> does.</remarks>
-    public Task<ProvenSetup?> ForAsync(ReleaseVersion version, CancellationToken cancel) => Task.Run(() => ForAsync(version, ReleaseWeb.Http, Limit, cancel), cancel);
+    /// <remarks>Runs on its own thread, as <see cref="ReleaseFeed.ReadAsync(CancellationToken)"/> does.</remarks>
+    public Task<ReleaseProof> ForAsync(ReleaseVersion version, CancellationToken cancel) => Task.Run(() => ForAsync(version, ReleaseWeb.Http, Limit, cancel), cancel);
 
     /// <summary>The same, with what sends the requests and the time limit given (for the tests).</summary>
-    internal async Task<ProvenSetup?> ForAsync(ReleaseVersion version, HttpMessageInvoker http, TimeSpan limit, CancellationToken cancel)
+    internal async Task<ReleaseProof> ForAsync(ReleaseVersion version, HttpMessageInvoker http, TimeSpan limit, CancellationToken cancel)
     {
-        byte[]? answer = await ReleaseWeb.GetSmallAsync(http, source.ReleaseAddress(version), source.UserAgent, files: false, MaxAnswer, limit, cancel).ConfigureAwait(false);
-        if (answer is null || FromAnswer(version, answer) is not { } setup) { return null; }
-        byte[]? sums = await ReleaseWeb.GetSmallAsync(http, source.SumsAddress(version), source.UserAgent, files: true, MaxSums, limit, cancel).ConfigureAwait(false);
-        return sums is not null && FromSums(source.SetupName(version), sums) is { } listed && setup.Sha256.SequenceEqual(listed) ? setup : null;
+        (byte[]? answer, bool noRelease) = await ReleaseWeb.GetSmallAsync(http, source.ReleaseAddress(version), source.UserAgent, files: false, MaxAnswer, limit, cancel).ConfigureAwait(false);
+        ProvenSetup? setup = answer is null ? null : FromAnswer(version, answer);
+        if (setup is null && answer is not null) { return ReleaseProof.Unproven; }
+        (byte[]? sums, bool noSums) = await ReleaseWeb.GetSmallAsync(http, source.SumsAddress(version), source.UserAgent, files: true, MaxSums, limit, cancel).ConfigureAwait(false);
+        if (setup is null)
+        {
+            if (noRelease && noSums) { return ReleaseProof.NotPublished; }
+            return noSums || (noRelease && sums is null) ? ReleaseProof.Unsure : ReleaseProof.Unproven;
+        }
+        return sums is not null && FromSums(source.SetupName(version), sums) is { } listed && setup.Sha256.SequenceEqual(listed) ? new(true, setup) : ReleaseProof.Unproven;
     }
 
     /// <summary>The setup file as the API's answer for the release describes it; null when anything about it is not as expected.</summary>

@@ -40,12 +40,15 @@ internal static class ReleaseWeb
         PooledConnectionLifetime = TimeSpan.FromMinutes(1),
     };
 
+    /// <summary>A header GitHub puts on each of its answers (seen December 2026), and a proxy or a sign-in page that answers in its place does not.</summary>
+    internal const string GitHubsOwn = "X-GitHub-Request-Id";
+
     /// <summary>
     /// The answer at <paramref name="address"/> after its redirects, with only its headers read; null when it is not 200, or a redirect leads anywhere it may not.
-    /// The caller disposes it.
+    /// The caller disposes it. <c>Missing</c> is true only when GitHub itself said that there is nothing at that very address.
     /// </summary>
     /// <param name="files">True where a redirect may also lead to GitHub's hosts for files.</param>
-    internal static async Task<HttpResponseMessage?> GetAsync(HttpMessageInvoker http, Uri address, string userAgent, bool files, CancellationToken cancel)
+    internal static async Task<(HttpResponseMessage? Response, bool Missing)> GetAsync(HttpMessageInvoker http, Uri address, string userAgent, bool files, CancellationToken cancel)
     {
         Uri at = address;
         for (int hop = 0; hop <= MaxRedirects; hop++)
@@ -56,42 +59,46 @@ internal static class ReleaseWeb
             HttpResponseMessage response = await (http is HttpClient client
                 ? client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancel)
                 : http.SendAsync(request, cancel)).ConfigureAwait(false);
-            if (response.StatusCode == HttpStatusCode.OK) { return response; }
+            if (response.StatusCode == HttpStatusCode.OK) { return (response, false); }
             using (response)
             {
-                if (!IsRedirect(response.StatusCode) || Allowed(at, response.Headers.Location, files) is not { } next) { return null; }
+                if (!IsRedirect(response.StatusCode) || Allowed(at, response.Headers.Location, files) is not { } next)
+                {
+                    return (null, hop == 0 && response.StatusCode == HttpStatusCode.NotFound && response.Headers.Contains(GitHubsOwn));
+                }
                 at = next;
             }
         }
-        return null;   // too many redirects
+        return (null, false);   // too many redirects
     }
 
-    /// <summary>A small answer's bytes, or null when it cannot be had or is over <paramref name="most"/> bytes.</summary>
+    /// <summary>A small answer's bytes, or null when it cannot be had or is over <paramref name="most"/> bytes; <c>Missing</c> as <see cref="GetAsync"/> says it.</summary>
     /// <param name="limit">The longest the whole request, redirects and body, may take.</param>
-    internal static async Task<byte[]?> GetSmallAsync(HttpMessageInvoker http, Uri address, string userAgent, bool files, int most, TimeSpan limit, CancellationToken cancel)
+    internal static async Task<(byte[]? Bytes, bool Missing)> GetSmallAsync(HttpMessageInvoker http, Uri address, string userAgent, bool files, int most, TimeSpan limit, CancellationToken cancel)
     {
         ArgumentNullException.ThrowIfNull(http);
         using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(cancel);
         timeout.CancelAfter(limit);
         try
         {
-            using HttpResponseMessage? response = await GetAsync(http, address, userAgent, files, timeout.Token).ConfigureAwait(false);
-            if (response is null || response.Content.Headers.ContentLength > most) { return null; }
+            (HttpResponseMessage? response, bool missing) = await GetAsync(http, address, userAgent, files, timeout.Token).ConfigureAwait(false);
+            using HttpResponseMessage? whole = response;
+            if (response is null || response.Content.Headers.ContentLength > most) { return (null, missing); }
             using Stream body = await response.Content.ReadAsStreamAsync(timeout.Token).ConfigureAwait(false);
             using MemoryStream page = new();
             byte[] buffer = new byte[16384];
             int read;
             while ((read = await body.ReadAsync(buffer, timeout.Token).ConfigureAwait(false)) > 0)
             {
-                if (page.Length + read > most) { return null; }
+                if (page.Length + read > most) { return (null, false); }
                 page.Write(buffer, 0, read);
             }
-            return page.ToArray();
+            return (page.ToArray(), false);
         }
         catch (Exception e) when (IsNoAnswer(e))
         {
             cancel.ThrowIfCancellationRequested();   // a cancel the caller asked for is theirs to see
-            return null;
+            return (null, false);
         }
     }
 

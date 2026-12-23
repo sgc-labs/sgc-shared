@@ -38,12 +38,27 @@ internal sealed class ProvenSetup
     internal ReadOnlySpan<byte> Sha256 => _sha256;
 }
 
+/// <summary>What is known about a version that the list of releases names.</summary>
+/// <param name="Published">False when no release of it is out: the list names a tag as soon as it is made, before its release is published. Null when that is not certain.</param>
+/// <param name="Setup">Its setup file, when that is vouched for.</param>
+internal sealed record ReleaseProof(bool? Published, ProvenSetup? Setup)
+{
+    /// <summary>There is no such release, or not yet.</summary>
+    internal static readonly ReleaseProof NotPublished = new(false, null);
+
+    /// <summary>One place says that there is no such release, and the other gave no answer.</summary>
+    internal static readonly ReleaseProof Unsure = new(null, null);
+
+    /// <summary>Nothing vouches for its setup. Also when neither place answered: then the list's word stands.</summary>
+    internal static readonly ReleaseProof Unproven = new(true, null);
+}
+
 /// <summary>
 /// The one place that says which file is a version's setup. Nothing is downloaded or started without its word; for a version it cannot vouch for, the app only
 /// offers the download page. Internal on purpose: an app cannot bring its own.
 /// </summary>
 internal interface IReleaseProofs
 {
-    /// <summary>What is known about a version's setup file, or null when it cannot be vouched for.</summary>
-    Task<ProvenSetup?> ForAsync(ReleaseVersion version, CancellationToken cancel);
+    /// <summary>What is known about a version.</summary>
+    Task<ReleaseProof> ForAsync(ReleaseVersion version, CancellationToken cancel);
 }

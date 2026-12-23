@@ -77,7 +77,7 @@ internal static class UpdateDownload
         {
             whole.CancelAfter(limits.Whole);
             quiet.CancelAfter(limits.Silence);
-            using HttpResponseMessage? response = await ReleaseWeb.GetAsync(http, source.SetupAddress(file.Setup.Version), source.UserAgent, files: true, quiet.Token).ConfigureAwait(false);
+            using HttpResponseMessage? response = (await ReleaseWeb.GetAsync(http, source.SetupAddress(file.Setup.Version), source.UserAgent, files: true, quiet.Token).ConfigureAwait(false)).Response;
             if (response is null) { return DownloadEnd.Stopped; }
             if (response.Content.Headers.ContentLength is { } said && said != size) { return DownloadEnd.FailedCheck; }
             using Stream body = await response.Content.ReadAsStreamAsync(quiet.Token).ConfigureAwait(false);

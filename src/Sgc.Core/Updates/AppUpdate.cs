@@ -67,6 +67,9 @@ public enum UpdateAnswer
 
     /// <summary>The newest version is installed, but this is an older copy that still runs, as after another account updated the app: opening the app again is enough.</summary>
     OpenAgain,
+
+    /// <summary>No newer version is out, and the one that runs was withdrawn.</summary>
+    Withdrawn,
 }
 
 /// <summary>
@@ -76,6 +79,9 @@ public enum UpdateAnswer
 /// </summary>
 public sealed class AppUpdate : IDisposable
 {
+    /// <summary>The most versions of a list that GitHub is asked about in one look. Past that nothing is certain.</summary>
+    internal const int MostAsked = 3;
+
     private readonly ReleaseSource _source;
     private readonly ReleaseVersion? _running;
     private readonly UpdateParts _parts;
@@ -263,10 +269,24 @@ public sealed class AppUpdate : IDisposable
 
     private async Task<Looked> LookAsync(CancellationToken cancel)
     {
-        if (_running is null || await _parts.Newest(cancel) is not { } newest) { return new(UpdateAnswer.Unknown, Heard: false); }
-        if (!IsNewer(newest)) { return new(_running >= newest ? UpdateAnswer.UpToDate : UpdateAnswer.OpenAgain, Heard: true); }
-        ProvenSetup? setup = _parts.CanInstall() ? await _parts.Proofs.ForAsync(newest, cancel) : null;
-        return new(UpdateAnswer.Newer, Heard: true, newest, newest.Equals(setup?.Version) ? setup : null);
+        if (_running is not { } running || await _parts.Releases(cancel) is not { } list) { return new(UpdateAnswer.Unknown, Heard: false); }
+        int asked = 0;
+        bool sure = true;
+        foreach (ReleaseVersion version in list.Versions)
+        {
+            if (!IsNewer(version))
+            {
+                if (version > running) { return new(UpdateAnswer.OpenAgain, Heard: true); }
+                break;
+            }
+            if (asked++ == MostAsked) { return new(UpdateAnswer.Unknown, Heard: false); }
+            ReleaseProof said = await _parts.Proofs.ForAsync(version, cancel);
+            if (said.Published != true) { sure &= said.Published == false; continue; }   // a tag with no release: the one below it may be what is out
+            return new(UpdateAnswer.Newer, Heard: true, version, _parts.CanInstall() && version.Equals(said.Setup?.Version) ? said.Setup : null);
+        }
+        if (!sure) { return new(UpdateAnswer.Unknown, Heard: false); }
+        if (list.Withdrawn.Contains(running)) { return new(UpdateAnswer.Withdrawn, Heard: true); }
+        return list.Versions.Count == 0 ? new(UpdateAnswer.Unknown, Heard: false) : new(UpdateAnswer.UpToDate, Heard: true);   // with nothing out, nothing shows this one to be the newest
     }
 
     /// <summary>The same with a limit, for a look that nobody can call off. No answer in time is no answer.</summary>
@@ -365,10 +385,10 @@ public sealed class AppUpdate : IDisposable
 /// <summary>What an <see cref="AppUpdate"/> does its work with.</summary>
 internal sealed record UpdateParts
 {
-    /// <summary>The newest version published; null when it could not be found out.</summary>
-    internal required Func<CancellationToken, Task<ReleaseVersion?>> Newest { get; init; }
+    /// <summary>The versions the list of releases names; null when it could not be read.</summary>
+    internal required Func<CancellationToken, Task<ReleaseList?>> Releases { get; init; }
 
-    /// <summary>What vouches for a setup file.</summary>
+    /// <summary>What says whether a version is out, and vouches for its setup file.</summary>
     internal required IReleaseProofs Proofs { get; init; }
 
     /// <summary>Downloads and proves a setup file, never on the window's thread.</summary>
@@ -401,7 +421,7 @@ internal sealed record UpdateParts
         UpdateFolder folder = new(source);
         return new()
         {
-            Newest = feed.NewestAsync,
+            Releases = feed.ReadAsync,
             Proofs = new GitHubProofs(source),
             Download = (setup, progress, cancel) => Task.Run(() => UpdateDownload.RunAsync(ReleaseWeb.Http, source, setup, folder, progress, DownloadLimits.Usual, cancel), cancel),
             Start = path => Task.Run<Task?>(() => StartSetup(path)),

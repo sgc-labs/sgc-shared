@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 SGC Labs contributors
+using System.Globalization;
 using System.Net;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -75,6 +76,13 @@ public sealed class GitHubProofsTests
 
     private static async Task<ProvenSetup?> Ask(Stand stand, TimeSpan? limit = null, CancellationToken cancel = default)
     {
+        ReleaseProof said = await Said(stand, limit, cancel);
+        Assert.NotEqual(false, said.Published);   // nothing but GitHub's own word, from both places, says that a release is not there
+        return said.Setup;
+    }
+
+    private static async Task<ReleaseProof> Said(Stand stand, TimeSpan? limit = null, CancellationToken cancel = default)
+    {
         using HttpMessageInvoker http = new(stand, disposeHandler: false);
         return await new GitHubProofs(Source).ForAsync(V("0.9.4"), http, limit ?? TimeSpan.FromSeconds(20), cancel);
     }
@@ -102,7 +110,7 @@ public sealed class GitHubProofsTests
     public async Task ARealHttpClientReadsThemToo()
     {
         using HttpClient http = new(Answers(Release().ToJsonString(), Sums)) { Timeout = Timeout.InfiniteTimeSpan };
-        Assert.NotNull(await new GitHubProofs(Source).ForAsync(V("0.9.4"), http, TimeSpan.FromSeconds(20), default));
+        Assert.NotNull((await new GitHubProofs(Source).ForAsync(V("0.9.4"), http, TimeSpan.FromSeconds(20), default)).Setup);
     }
 
     // --- the API's answer ---
@@ -258,9 +266,9 @@ public sealed class GitHubProofsTests
     [InlineData("https://example.com/x")]
     public async Task ARedirectFromTheApiIsNotFollowed(string to)
     {
-        Stand stand = new((_, _) => Task.FromResult(Redirect(to)));
+        Stand stand = new((at, _) => Task.FromResult(at == Api ? Redirect(to) : Ok(Sums)));
         Assert.Null(await Ask(stand));
-        Assert.Single(stand.Asked);
+        Assert.Equal([Api, List], stand.Asked.Select(r => r.RequestUri!.OriginalString));   // the hashes are asked for next, and nothing where the redirect points
     }
 
     [Theory]
@@ -308,6 +316,46 @@ public sealed class GitHubProofsTests
         await asked.Task;
         await stop.CancelAsync();
         _ = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => asking);
+    }
+
+    /// <summary>No such page, or another refusal, as GitHub says it, or as something in its place does.</summary>
+    private static HttpResponseMessage Missing(bool github, HttpStatusCode status = HttpStatusCode.NotFound)
+    {
+        HttpResponseMessage r = new(status);
+        if (github) { r.Headers.Add("X-GitHub-Request-Id", "9D42:1A2B:3C4D5E:6F7A8B:69490000"); }   // as api.github.com and github.com answer, 23 December 2026
+        return r;
+    }
+
+    [Theory]
+    [InlineData("missing", "missing", false)]   // a tag with no release, or whose release is still a draft
+    [InlineData("missing", "there", true)]
+    [InlineData("there", "missing", true)]
+    [InlineData("missing", "a proxy's", null)]
+    [InlineData("a proxy's", "missing", null)]
+    [InlineData("a proxy's", "a proxy's", true)]   // no answer from either: the list's word stands
+    [InlineData("a proxy's", "there", true)]
+    [InlineData("missing", "files missing", null)]
+    [InlineData("403", "missing", null)]           // the limit on requests, which a shared address can reach
+    [InlineData("429", "missing", null)]
+    [InlineData("500", "missing", null)]
+    [InlineData("403", "there", true)]
+    [InlineData("429", "there", true)]
+    [InlineData("missing", "500", null)]
+    [InlineData("403", "403", true)]
+    [InlineData("429", "429", true)]
+    [InlineData("500", "500", true)]
+    public async Task OnlyGitHubsOwnWordFromBothPlacesSaysThatAReleaseIsNotOut(string api, string sums, bool? published)
+    {
+        Stand stand = new((at, _) => Task.FromResult((at == Api ? api : sums) switch
+        {
+            "missing" => Missing(github: true),
+            "a proxy's" => Missing(github: false),
+            "403" or "429" or "500" => Missing(github: true, (HttpStatusCode)int.Parse(at == Api ? api : sums, CultureInfo.InvariantCulture)),
+            "files missing" => at == List ? Redirect(Files) : Missing(github: true),
+            _ => at switch { Api => Ok(Release().ToJsonString()), List => Redirect(Files), _ => Ok(Sums) },
+        }));
+        ReleaseProof said = await Said(stand);
+        Assert.Equal((published, null), (said.Published, said.Setup));
     }
 
     [Fact]

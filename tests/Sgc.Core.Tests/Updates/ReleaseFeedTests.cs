@@ -16,6 +16,9 @@ public sealed class ReleaseFeedTests
     private static readonly ReleaseSource Source = new("sgc-labs", "PuddleJumper", "puddle-jumper-v", "PuddleJumperSetup-", "PuddleJumper", "Puddle Jumper");
     private static readonly ReleaseFeed TheFeed = new(Source);
 
+    /// <summary>The newest version a feed offers.</summary>
+    private static ReleaseVersion? Newest(string? feed) => TheFeed.Read(feed) is { Versions: [var newest, ..] } ? newest : null;
+
     // --- versions ---
 
     [Theory]
@@ -172,34 +175,47 @@ public sealed class ReleaseFeedTests
     [InlineData("Puddle Jumper 0.9.4 (WITHDRAWN)")]
     public void AWithdrawnVersionIsPassedOverForTheOneBeforeIt(string title)
     {
-        Assert.Equal("0.9.3", TheFeed.Newest(Feed(Titled("0.9.4", title), Titled("0.9.3", "Puddle Jumper 0.9.3")))?.Text);
-        Assert.Null(TheFeed.Newest(Feed(Titled("0.9.4", title))));
+        Assert.Equal("0.9.3", Newest(Feed(Titled("0.9.4", title), Titled("0.9.3", "Puddle Jumper 0.9.3")))?.Text);
+        Assert.Null(Newest(Feed(Titled("0.9.4", title))));
+    }
+
+    [Fact]
+    public void AllVersionsAreListedNewestFirstAndAWithdrawnOneApart()
+    {
+        string feed = Feed(Titled("0.9.1", "Puddle Jumper 0.9.1"), Titled("0.9.3", "Puddle Jumper 0.9.3"), Titled("0.9.2", "Puddle Jumper 0.9.2 (withdrawn)"),
+            Titled("0.9.3", "Puddle Jumper 0.9.3"), Titled("0.9.0", "Puddle Jumper 0.9.0 (withdrawn)"), Titled("0.9.0", "Puddle Jumper 0.9.0"));   // two entries that disagree: withdrawn
+        ReleaseList? list = TheFeed.Read(feed);
+        Assert.NotNull(list);
+        Assert.Equal(["0.9.3", "0.9.1"], list.Versions.Select(v => v.Text));
+        Assert.Equal(["0.9.0", "0.9.2"], list.Withdrawn.Select(v => v.Text).Order(StringComparer.Ordinal));
+        Assert.NotNull(TheFeed.Read(Feed(Titled("0.9.0", "(withdrawn)"))));   // a list that was read, with nothing on offer
+        Assert.Null(TheFeed.Read(Feed()));
     }
 
     [Fact]
     public void AnEntryWithTwoTitlesIsLeftOut() =>
-        Assert.Equal("0.9.3", TheFeed.Newest(Feed(Titled("0.9.4", "Puddle Jumper 0.9.4", "x"), Titled("0.9.3", "Not (withdrawn")))?.Text);
+        Assert.Equal("0.9.3", Newest(Feed(Titled("0.9.4", "Puddle Jumper 0.9.4", "x"), Titled("0.9.3", "Not (withdrawn")))?.Text);
 
     [Fact]
     public void TheNewestIsFoundInAnyOrder()
     {
         string feed = Feed(Entry("puddle-jumper-v0.9.0"), Entry("puddle-jumper-v0.9.2"), Entry("puddle-jumper-v0.8.0-beta"), Entry("puddle-jumper-v0.9.1"));
-        Assert.Equal("0.9.2", TheFeed.Newest(feed)?.Text);
+        Assert.Equal("0.9.2", Newest(feed)?.Text);
     }
 
     [Fact]
     public void APreReleaseIsFound()
     {
         // every 0.9.x is a GitHub pre-release: the feed lists them, and so must this
-        Assert.Equal("0.9.1-rc.1", TheFeed.Newest(Feed(Entry("puddle-jumper-v0.9.0"), Entry("puddle-jumper-v0.9.1-rc.1")))?.Text);
+        Assert.Equal("0.9.1-rc.1", Newest(Feed(Entry("puddle-jumper-v0.9.0"), Entry("puddle-jumper-v0.9.1-rc.1")))?.Text);
     }
 
     [Fact]
     public void AnEntryNeedsOnlyItsLinkOrItsId()
     {
-        Assert.Equal("0.9.3", TheFeed.Newest(Feed(Entry("puddle-jumper-v0.9.3", withId: false)))?.Text);
-        Assert.Equal("0.9.3", TheFeed.Newest(Feed(Entry("puddle-jumper-v0.9.3", withLink: false)))?.Text);
-        Assert.Null(TheFeed.Newest(Feed(Entry("puddle-jumper-v0.9.3", withLink: false, withId: false))));
+        Assert.Equal("0.9.3", Newest(Feed(Entry("puddle-jumper-v0.9.3", withId: false)))?.Text);
+        Assert.Equal("0.9.3", Newest(Feed(Entry("puddle-jumper-v0.9.3", withLink: false)))?.Text);
+        Assert.Null(Newest(Feed(Entry("puddle-jumper-v0.9.3", withLink: false, withId: false))));
     }
 
     [Theory]
@@ -215,7 +231,7 @@ public sealed class ReleaseFeedTests
     [InlineData("puddle-jumper-v9.0.0&#10;")]       // a line break at the end
     public void AnEntryWhoseTagIsNotOneOfThisAppsVersionsIsLeftOut(string tag)
     {
-        Assert.Equal("0.9.0", TheFeed.Newest(Feed(Entry("puddle-jumper-v0.9.0"), Entry(tag)))?.Text);
+        Assert.Equal("0.9.0", Newest(Feed(Entry("puddle-jumper-v0.9.0"), Entry(tag)))?.Text);
     }
 
     [Theory]
@@ -224,13 +240,13 @@ public sealed class ReleaseFeedTests
     [InlineData("sgc-labs/PuddleJumper/x")]
     public void AnotherRepositorysEntryIsLeftOut(string repo)
     {
-        Assert.Equal("0.9.0", TheFeed.Newest(Feed(Entry("puddle-jumper-v0.9.0"), Entry("puddle-jumper-v9.0.0", repo)))?.Text);
+        Assert.Equal("0.9.0", Newest(Feed(Entry("puddle-jumper-v0.9.0"), Entry("puddle-jumper-v9.0.0", repo)))?.Text);
     }
 
     [Fact]
     public void LinkAndIdOnDifferentVersionsIsLeftOut()
     {
-        Assert.Equal("0.9.0", TheFeed.Newest(Feed(Entry("puddle-jumper-v0.9.0"), Entry("puddle-jumper-v9.0.0", idTag: "puddle-jumper-v0.9.5")))?.Text);
+        Assert.Equal("0.9.0", Newest(Feed(Entry("puddle-jumper-v0.9.0"), Entry("puddle-jumper-v9.0.0", idTag: "puddle-jumper-v0.9.5")))?.Text);
     }
 
     [Fact]
@@ -239,14 +255,14 @@ public sealed class ReleaseFeedTests
         string twoIds = "  <entry>\n    <id>tag:github.com,2008:Repository/1/puddle-jumper-v9.0.0</id>\n    <id>tag:github.com,2008:Repository/1/puddle-jumper-v9.0.0</id>\n  </entry>\n";
         string twoLinks = "  <entry>\n    <link href=\"https://github.com/sgc-labs/PuddleJumper/releases/tag/puddle-jumper-v9.0.0\"/>\n"
             + "    <link rel=\"alternate\" href=\"https://github.com/sgc-labs/PuddleJumper/releases/tag/puddle-jumper-v9.0.1\"/>\n  </entry>\n";
-        Assert.Equal("0.9.0", TheFeed.Newest(Feed(Entry("puddle-jumper-v0.9.0"), twoIds, twoLinks))?.Text);
+        Assert.Equal("0.9.0", Newest(Feed(Entry("puddle-jumper-v0.9.0"), twoIds, twoLinks))?.Text);
     }
 
     [Fact]
     public void AnEntryInsideAnotherElementIsNotOne()
     {
         string hidden = "  <title><entry><id>tag:github.com,2008:Repository/1/puddle-jumper-v9.0.0</id></entry></title>\n";
-        Assert.Equal("0.9.0", TheFeed.Newest(Head + hidden + Entry("puddle-jumper-v0.9.0") + Tail)?.Text);
+        Assert.Equal("0.9.0", Newest(Head + hidden + Entry("puddle-jumper-v0.9.0") + Tail)?.Text);
     }
 
     [Theory]
@@ -258,13 +274,13 @@ public sealed class ReleaseFeedTests
     [InlineData("<?xml version=\"1.0\"?><feed xmlns=\"http://www.w3.org/2005/Atom\"><entry>")]                     // cut short
     public void AnythingButAnAtomFeedFindsNothing(string? page)
     {
-        Assert.Null(TheFeed.Newest(page));
+        Assert.Null(Newest(page));
     }
 
     [Fact]
     public void AFeedWithNoEntriesFindsNothing()
     {
-        Assert.Null(TheFeed.Newest(Feed()));
+        Assert.Null(Newest(Feed()));
     }
 
     [Fact]
@@ -272,24 +288,24 @@ public sealed class ReleaseFeedTests
     {
         string bomb = "<?xml version=\"1.0\"?>\n<!DOCTYPE feed [<!ENTITY a \"aaaaaaaaaa\"><!ENTITY b \"&a;&a;&a;&a;&a;&a;&a;&a;&a;&a;\">"
             + "<!ENTITY v \"puddle-jumper-v9.0.0\">]>\n<feed xmlns=\"http://www.w3.org/2005/Atom\"><entry><id>tag:github.com,2008:Repository/1/&v;</id></entry><title>&b;</title></feed>";
-        Assert.Null(TheFeed.Newest(bomb));
+        Assert.Null(Newest(bomb));
         string outside = "<?xml version=\"1.0\"?>\n<!DOCTYPE feed SYSTEM \"https://example.invalid/x.dtd\">\n" + Feed(Entry("puddle-jumper-v9.0.0"));
-        Assert.Null(TheFeed.Newest(outside));
-        Assert.Equal("9.0.0", TheFeed.Newest(Feed(Entry("puddle-jumper-v9.0.0")))?.Text);   // the same list without it is read
+        Assert.Null(Newest(outside));
+        Assert.Equal("9.0.0", Newest(Feed(Entry("puddle-jumper-v9.0.0")))?.Text);   // the same list without it is read
     }
 
     [Fact]
     public void OnlyTheFirst200EntriesAreRead()
     {
         string[] entries = [.. Enumerable.Range(0, 200).Select(i => Entry("puddle-jumper-v0.0." + i)), Entry("puddle-jumper-v9.0.0")];
-        Assert.Equal("0.0.199", TheFeed.Newest(Feed(entries))?.Text);
+        Assert.Equal("0.0.199", Newest(Feed(entries))?.Text);
     }
 
     [Fact]
     public void AFeedLargerThan1MbIsNotRead()
     {
         string padding = "  <subtitle>" + new string('x', ReleaseFeed.MaxBytes) + "</subtitle>\n";
-        Assert.Null(TheFeed.Newest(Head + padding + Entry("puddle-jumper-v0.9.0") + Tail));
+        Assert.Null(Newest(Head + padding + Entry("puddle-jumper-v0.9.0") + Tail));
     }
 
     // --- the request ---
@@ -387,7 +403,7 @@ public sealed class ReleaseFeedTests
     private static async Task<ReleaseVersion?> Ask(Stand stand, TimeSpan? limit = null, CancellationToken cancel = default)
     {
         using HttpMessageInvoker http = new(stand, disposeHandler: false);
-        return await TheFeed.NewestAsync(http, limit ?? TimeSpan.FromSeconds(10), cancel);
+        return (await TheFeed.ReadAsync(http, limit ?? TimeSpan.FromSeconds(10), cancel))?.Versions[0];
     }
 
     [Fact]
@@ -488,13 +504,13 @@ public sealed class ReleaseFeedTests
         Stand stand = new(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = long32 });
         using (HttpClient client = new(stand, disposeHandler: false))
         {
-            Assert.Null(await TheFeed.NewestAsync(client, TimeSpan.FromSeconds(10), CancellationToken.None));
+            Assert.Null(await TheFeed.ReadAsync(client, TimeSpan.FromSeconds(10), CancellationToken.None));
         }
         Assert.InRange(long32.Taken, ReleaseFeed.MaxBytes, ReleaseFeed.MaxBytes + (64 << 10));
 
         Stand feed = new(_ => Ok(Feed(Entry("puddle-jumper-v0.9.2"))));
         using HttpClient real = new(feed, disposeHandler: false);
-        Assert.Equal("0.9.2", (await TheFeed.NewestAsync(real, TimeSpan.FromSeconds(10), CancellationToken.None))?.Text);
+        Assert.Equal("0.9.2", (await TheFeed.ReadAsync(real, TimeSpan.FromSeconds(10), CancellationToken.None))?.Versions[0].Text);
     }
 
     [Fact]

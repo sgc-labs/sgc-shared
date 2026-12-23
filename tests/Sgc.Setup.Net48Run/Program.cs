@@ -102,6 +102,7 @@ internal static class Program
     /// and takes no keyboard: nothing shows on the PC the tests run on.
     /// <c>--by-app</c> has the app start the setup (<c>/startedbyapp</c> among what Burn passes on): the setup opens the app itself, so nobody presses a button on
     /// the page it opens it from; <c>--open</c> is then what becomes of that start, and a page that stays is read and closed. The line ends <c>last</c> as above.
+    /// <c>--resume</c> has Burn say that something is left of an earlier run (a <c>ResumeType</c>).
     /// <c>--restart</c> has Windows need a restart to finish the job.
     /// Questions count among the notices. The program ends only once the setup's window thread has ended too, so a run that leaves it going never ends:
     /// the test waits on that.
@@ -111,7 +112,7 @@ internal static class Program
     {
         if (args.Length < 4)
         {
-            Console.Error.WriteLine("Use: Sgc.Setup.Net48Run --setup <action> <display> installed|new|older|newer [--fault <point>] [--end <point>] [--hold plan|apply] [--release <n|absent>] [--yes] [--plan-fails] [--notice-fails] [--press] [--cancel-then-go] [--cancel-on-checking] [--refuse-elevation] [--job-ends cancelled|failed] [--cancel-before-rollback] [--cancel-before-package] [--program-there] [--try-again] [--detect-fails] [--then-detect-fails] [--closes] [--open started|refused|no-desktop|no-answer|timed-out|throws] [--choice on|off|unknown] [--tick <n>] [--save-fails] [--while-saving cancel|window-ends] [--privacy started|refused] [--places] [--upgrade] [--shown] [--by-app] [--restart]");
+            Console.Error.WriteLine("Use: Sgc.Setup.Net48Run --setup <action> <display> installed|new|older|newer [--fault <point>] [--end <point>] [--hold plan|apply] [--release <n|absent>] [--yes] [--plan-fails] [--notice-fails] [--press] [--cancel-then-go] [--cancel-on-checking] [--refuse-elevation] [--job-ends cancelled|failed] [--cancel-before-rollback] [--cancel-before-package] [--program-there] [--try-again] [--detect-fails] [--then-detect-fails] [--closes] [--open started|refused|no-desktop|no-answer|timed-out|throws] [--choice on|off|unknown] [--tick <n>] [--save-fails] [--while-saving cancel|window-ends] [--privacy started|refused] [--places] [--upgrade] [--shown] [--by-app] [--resume <type>] [--restart]");
             return 2;
         }
         LaunchAction action = (LaunchAction)Enum.Parse(typeof(LaunchAction), args[1]);
@@ -120,6 +121,7 @@ internal static class Program
         string? fault = null, end = null, held = null, release = null, jobEnds = null, last = null, open = null, stayed = null, choice = null, whileSaving = null, during = null, privacy = null;
         bool choiceShown = false, saveFails = false, places = false, upgrade = false, shownAsked = false, everShown = false, byApp = false, restart = false;
         string? toldText = null;
+        ResumeType resume = ResumeType.None;
         int choiceReads = 0, told = 0;
         List<int> ticks = [];
         List<string> saved = [];
@@ -160,6 +162,7 @@ internal static class Program
             else if (args[i] == "--shown") { shownAsked = true; }
             else if (args[i] == "--restart") { restart = true; }
             else if (args[i] == "--by-app") { byApp = true; reads = true; }
+            else if (args[i] == "--resume" && i + 1 < args.Length) { resume = (ResumeType)Enum.Parse(typeof(ResumeType), args[++i]); }
             else if (args[i] == "--while-saving" && i + 1 < args.Length) { whileSaving = args[++i]; }
             else { Console.Error.WriteLine("Unknown: " + args[i]); return 2; }
         }
@@ -169,7 +172,7 @@ internal static class Program
         if (held == "plan") { engine.PlanHold = hold; } else if (held == "apply") { engine.ApplyHold = hold; }   // Burn goes on once the session has ended
         SetupFacts facts = choice is null ? SampleSetup.Facts : SampleSetup.OptionsFacts;
         if (places) { facts = facts with { WindowPlacesApp = "Sample App" }; }
-        SetupApplication setup = new(facts, engine, new StandInCommand(action, display, upgrade ? RelationType.Upgrade : RelationType.None, byApp ? "/other /StartedByApp" : "/other"));
+        SetupApplication setup = new(facts, engine, new StandInCommand(action, display, upgrade ? RelationType.Upgrade : RelationType.None, byApp ? "/other /StartedByApp" : "/other", resume));
         string? placesOf = null;
         setup.RemovePlaces = (app, _) => placesOf += app;   // noted only: this PC's own profile is never touched
         // the person's choice is played, and what would be saved only noted: nothing of this PC's is read or written

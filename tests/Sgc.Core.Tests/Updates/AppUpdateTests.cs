@@ -15,7 +15,10 @@ public sealed class AppUpdateTests : IDisposable
     private readonly TestFolder _person = new();
     private readonly byte[] _bytes = RandomNumberGenerator.GetBytes(1000);
     private readonly HashSet<string> _vouched = ["0.9.3", "0.9.4", "0.9.5"];
-    private readonly List<string> _started = [];
+    private readonly HashSet<string> _unpublished = [];   // tags the list names whose release is not out
+    private readonly HashSet<string> _unsure = [];        // and those of which that is not certain
+    private readonly List<string> _asked = [], _started = [];
+    private string[] _below = [], _withdrawn = [];        // what else the list names, under the newest
     private readonly List<UpdateStep> _steps = [];
     private readonly TaskCompletionSource _setupEnds = new();
     private string? _newest = "0.9.4", _installed = "0.9.3";
@@ -34,7 +37,11 @@ public sealed class AppUpdateTests : IDisposable
 
     private sealed class Proofs(AppUpdateTests test) : IReleaseProofs
     {
-        public Task<ProvenSetup?> ForAsync(ReleaseVersion version, CancellationToken cancel) => Task.FromResult(test._vouched.Contains(version.Text) ? test.Proven(version) : null);
+        public Task<ReleaseProof> ForAsync(ReleaseVersion version, CancellationToken cancel)
+        {
+            test._asked.Add(version.Text);
+            return Task.FromResult(new ReleaseProof(test._unsure.Contains(version.Text) ? null : !test._unpublished.Contains(version.Text), test._vouched.Contains(version.Text) ? test.Proven(version) : null));
+        }
     }
 
     private ProvenSetup Proven(ReleaseVersion version) => new(version, _replaced ? 999 : _bytes.Length, SHA256.HashData(_bytes));
@@ -43,10 +50,10 @@ public sealed class AppUpdateTests : IDisposable
     {
         AppUpdate update = new(Source, running is null ? null : V(running), new UpdateParts
         {
-            Newest = async cancel =>
+            Releases = async cancel =>
             {
                 await _looking.WaitAsync(cancel);
-                return _newest is null ? null : V(_newest);
+                return _newest is null ? null : new([.. _below.Prepend(_newest).Where(v => v.Length > 0).Select(V)], [.. _withdrawn.Select(V)]);
             },
             Proofs = proofs ?? new Proofs(this),
             Download = (setup, progress, cancel) =>
@@ -141,23 +148,106 @@ public sealed class AppUpdateTests : IDisposable
 
     private sealed class Wrong(ProvenSetup setup) : IReleaseProofs
     {
-        public Task<ProvenSetup?> ForAsync(ReleaseVersion version, CancellationToken cancel) => Task.FromResult<ProvenSetup?>(setup);
+        public Task<ReleaseProof> ForAsync(ReleaseVersion version, CancellationToken cancel) => Task.FromResult(new ReleaseProof(true, setup));
     }
 
     [Theory]
-    [InlineData("0.9.3", true)]    // nothing newer
-    [InlineData("0.9.4", false)]   // a copy that could not install it
-    public async Task GithubIsAskedForHashesOnlyWhenTheyAreWanted(string newest, bool canInstall)
+    [InlineData("0.9.3", true, 0)]    // nothing newer
+    [InlineData("0.9.4", true, 1)]
+    [InlineData("0.9.4", false, 1)]   // a copy that cannot install it: only whether it is out
+    public async Task GithubIsAskedOnlyAboutANewerVersion(string newest, bool canInstall, int asked)
     {
-        (_newest, _canInstall) = (newest, canInstall);
-        using AppUpdate update = Make(proofs: new NeverAsked());
+        (_newest, _canInstall, _below) = (newest, canInstall, ["0.9.2"]);
+        using AppUpdate update = Make();
         await update.CheckAsync(default);
-        Assert.NotEqual(UpdateStep.Found, update.Step);
+        Assert.Equal(asked, _asked.Count);
+        Assert.Equal(asked == 0 ? UpdateStep.None : canInstall ? UpdateStep.Found : UpdateStep.PageOnly, update.Step);
     }
 
-    private sealed class NeverAsked : IReleaseProofs
+    /// <summary>GitHub's list names a tag as soon as it is made, with or without a release.</summary>
+    [Theory]
+    [InlineData("9.9.9", "0.9.4 0.9.3", "9.9.9", UpdateAnswer.Newer, "0.9.4")]
+    [InlineData("0.9.5", "0.9.4 0.9.3", "0.9.5 0.9.4", UpdateAnswer.UpToDate, null)]
+    [InlineData("0.9.5", "0.9.4 0.9.3", "0.9.4", UpdateAnswer.Newer, "0.9.5")]
+    [InlineData("9.9.9", "9.9.8 9.9.7 0.9.3", "9.9.9 9.9.8 9.9.7", UpdateAnswer.UpToDate, null)]
+    [InlineData("9.9.9", "9.9.8 9.9.7 0.9.4", "9.9.9 9.9.8 9.9.7", UpdateAnswer.Unknown, null)]   // it stops asking, and never says newest
+    public async Task ATagWithNoReleaseIsPassedOver(string newest, string below, string unpublished, UpdateAnswer answer, string? version)
     {
-        public Task<ProvenSetup?> ForAsync(ReleaseVersion version, CancellationToken cancel) => throw new InvalidOperationException("Asked for nothing.");
+        (_newest, _below) = (newest, below.Split(' '));
+        _unpublished.UnionWith(unpublished.Split(' '));
+        foreach (bool canInstall in new[] { true, false })
+        {
+            _canInstall = canInstall;
+            _asked.Clear();
+            using AppUpdate update = Make();
+            Assert.Equal(answer, await update.CheckAsync(default));
+            Assert.Equal((version, version is not null), (update.Version?.Text, update.Wanted));
+            Assert.InRange(_asked.Count, 1, AppUpdate.MostAsked);
+        }
+    }
+
+    [Fact]
+    public async Task ATagThatMayHaveNoReleaseIsNotOfferedAndHidesNothing()
+    {
+        (_newest, _below) = ("9.9.9", ["0.9.4", "0.9.3"]);
+        _unsure.Add("9.9.9");
+        using AppUpdate update = Make();
+        Assert.Equal(UpdateAnswer.Newer, await update.CheckAsync(default));
+        Assert.Equal((UpdateStep.Found, "0.9.4"), (update.Step, update.Version?.Text));
+        (_below, _withdrawn) = ([], ["0.9.3"]);
+        using AppUpdate other = Make();
+        Assert.Equal(UpdateAnswer.Unknown, await other.CheckAsync(default));   // never "the newest"
+        Assert.Null(other.Version);
+    }
+
+    [Fact]
+    public async Task AListWithNothingButWithdrawnVersionsDoesNotMakeThisOneTheNewest()
+    {
+        (_newest, _withdrawn) = ("", ["0.9.2"]);
+        using AppUpdate update = Make();
+        Assert.Equal(UpdateAnswer.Unknown, await update.CheckAsync(default));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ATagWithNoReleaseChangesNothingAtTheClickOrAtInstall(bool sure)
+    {
+        _inFront = false;
+        using AppUpdate update = await Found();
+        (_newest, _below) = ("9.9.9", ["0.9.4", "0.9.3"]);
+        _ = (sure ? _unpublished : _unsure).Add("9.9.9");
+        await update.UpdateAsync();
+        Assert.Equal((UpdateStep.Ready, 1), (update.Step, _downloads));
+        _setupEnds.SetResult();
+        await Install(update);
+        Assert.Single(_started);
+    }
+
+    [Fact]
+    public async Task AReleaseThatIsGoneByInstallIsDroppedAndNotStarted()
+    {
+        _inFront = false;
+        using AppUpdate update = await Found();
+        await update.UpdateAsync();
+        Assert.Single(Files);
+        _unpublished.Add("0.9.4");
+        await Install(update);
+        Assert.Empty(_started);
+        Assert.Empty(Files);
+        Assert.Equal((UpdateStep.None, null), (update.Step, update.Version));
+    }
+
+    [Theory]
+    [InlineData("0.9.2", null, UpdateAnswer.Withdrawn)]   // never called the newest
+    [InlineData("0.9.4", null, UpdateAnswer.Newer)]
+    [InlineData("0.9.4", "0.9.4", UpdateAnswer.OpenAgain)]
+    public async Task AWithdrawnVersionThatRunsIsSaidToBeSo(string newest, string? installed, UpdateAnswer answer)
+    {
+        (_newest, _withdrawn, _installed) = (newest, ["0.9.3", "0.9.1"], installed);
+        using AppUpdate update = Make();
+        Assert.Equal(answer, await update.CheckAsync(default));
+        Assert.Equal(answer == UpdateAnswer.Newer, update.Wanted);
     }
 
     [Fact]

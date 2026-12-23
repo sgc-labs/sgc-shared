@@ -256,14 +256,14 @@ internal sealed class StandInEngine(bool installed, string? otherVersion = null)
 }
 
 /// <summary>The command line Burn gives the setup: the action and how much is shown.</summary>
-internal sealed class StandInCommand(LaunchAction action, Display display, RelationType relation = RelationType.None, string commandLine = "") : IBootstrapperCommand
+internal sealed class StandInCommand(LaunchAction action, Display display, RelationType relation = RelationType.None, string commandLine = "", ResumeType resume = ResumeType.None) : IBootstrapperCommand
 {
     public LaunchAction Action => action;
     public Display Display => display;
     public BundleScope Scope => BundleScope.Default;
     public string CommandLine => commandLine;
     public int CmdShow => 1;   // SW_SHOWNORMAL
-    public ResumeType Resume => ResumeType.None;
+    public ResumeType Resume => resume;
     public IntPtr SplashScreen => IntPtr.Zero;
     public RelationType Relation => relation;
     public bool Passthrough => false;

@@ -16,17 +16,22 @@ using System.Xml;
 
 namespace Sgc.Core;
 
+/// <summary>An app's versions as the feed of its releases lists them.</summary>
+/// <param name="Versions">Those that may be offered, newest first. The feed names a tag before its release is published, so one of them may not be out yet.</param>
+/// <param name="Withdrawn">Those whose release says that it was withdrawn.</param>
+internal sealed record ReleaseList(IReadOnlyList<ReleaseVersion> Versions, IReadOnlyList<ReleaseVersion> Withdrawn);
+
 /// <summary>
-/// Reads a repository's GitHub Atom feed to find an app's newest version. The feed lists pre-releases (every 0.9.x is one), which GitHub's "latest release"
+/// Reads a repository's GitHub Atom feed to find an app's versions. The feed lists pre-releases (every 0.9.x is one), which GitHub's "latest release"
 /// leaves out, and is not under the API's request limit. The request goes only to github.com and takes at most 1 MB and 20 seconds.
-/// Only versions of the expected shape are read. A release whose title carries <see cref="Withdrawn"/> is passed over: a published release stays
+/// Only versions of the expected shape are read. A release whose title carries <see cref="Withdrawn"/> is not among those to offer: a published release stays
 /// published, so that mark is how a bad one stops being offered. It can only hide a version, never bring one up. The feed holds the
 /// ten newest releases of the repository (seen December 2026).
 /// </summary>
-public sealed class ReleaseFeed(ReleaseSource source)
+internal sealed class ReleaseFeed(ReleaseSource source)
 {
     /// <summary>What the title of a release carries when it is no longer to be offered.</summary>
-    public const string Withdrawn = "(withdrawn)";
+    internal const string Withdrawn = "(withdrawn)";
 
     /// <summary>The most the feed may be.</summary>
     internal const int MaxBytes = 1 << 20;
@@ -47,24 +52,24 @@ public sealed class ReleaseFeed(ReleaseSource source)
 
     private static Regex Shape(string pattern) => new(pattern, RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture, TimeSpan.FromMilliseconds(100));
 
-    /// <summary>The newest version the feed lists, or null if it cannot be read or lists none (offline, an error, an odd answer).</summary>
+    /// <summary>The versions the feed lists, or null if it cannot be read or lists none (offline, an error, an odd answer).</summary>
     /// <remarks>Runs on its own thread: the first request looks up this PC's proxy settings, which can take seconds and would freeze the calling window.</remarks>
     /// <param name="cancel">Ends the request. A requested cancel is thrown, not returned as null.</param>
-    public Task<ReleaseVersion?> NewestAsync(CancellationToken cancel = default) => Task.Run(() => NewestAsync(ReleaseWeb.Http, Limit, cancel), cancel);
+    internal Task<ReleaseList?> ReadAsync(CancellationToken cancel = default) => Task.Run(() => ReadAsync(ReleaseWeb.Http, Limit, cancel), cancel);
 
-    /// <summary>The rule of <see cref="NewestAsync(CancellationToken)"/>, with what sends the requests and the time limit given (for the tests).</summary>
-    internal async Task<ReleaseVersion?> NewestAsync(HttpMessageInvoker http, TimeSpan limit, CancellationToken cancel)
+    /// <summary>The rule of <see cref="ReadAsync(CancellationToken)"/>, with what sends the requests and the time limit given (for the tests).</summary>
+    internal async Task<ReleaseList?> ReadAsync(HttpMessageInvoker http, TimeSpan limit, CancellationToken cancel)
     {
-        byte[]? page = await ReleaseWeb.GetSmallAsync(http, _source.Feed, _source.UserAgent, files: false, MaxBytes, limit, cancel).ConfigureAwait(false);
-        return page is null ? null : await Task.Run(() => Newest(Encoding.UTF8.GetString(page)), CancellationToken.None).ConfigureAwait(false);
+        (byte[]? page, _) = await ReleaseWeb.GetSmallAsync(http, _source.Feed, _source.UserAgent, files: false, MaxBytes, limit, cancel).ConfigureAwait(false);
+        return page is null ? null : await Task.Run(() => Read(Encoding.UTF8.GetString(page)), CancellationToken.None).ConfigureAwait(false);
     }
 
     /// <summary>
-    /// The newest version an Atom feed of releases lists, or null. An entry counts only if its link or id names this repository,
+    /// The versions an Atom feed of releases lists, or null when there is none. An entry counts only if its link or id names this repository,
     /// one of this app's tags and a version; if both are present they must agree. DTDs, entities and outside files are refused.
     /// Reads at most <see cref="MaxEntries"/> entries.
     /// </summary>
-    public ReleaseVersion? Newest(string? feed)
+    internal ReleaseList? Read(string? feed)
     {
         if (string.IsNullOrEmpty(feed) || feed.Length > MaxBytes) { return null; }
         XmlReaderSettings settings = new()
@@ -82,15 +87,16 @@ public sealed class ReleaseFeed(ReleaseSource source)
             using StringReader text = new(feed);
             using XmlReader xml = XmlReader.Create(text, settings);
             if (xml.MoveToContent() != XmlNodeType.Element || xml.LocalName != "feed" || xml.NamespaceURI != Atom) { return null; }
-            ReleaseVersion? newest = null;
+            SortedSet<ReleaseVersion> versions = [], withdrawn = [];
             int entries = 0;
             while (xml.Read())
             {
                 if (xml.NodeType != XmlNodeType.Element || xml.Depth != 1 || xml.LocalName != "entry" || xml.NamespaceURI != Atom) { continue; }
                 if (++entries > MaxEntries) { break; }
-                if (ReadEntry(xml) is { } found && (newest is null || found > newest)) { newest = found; }
+                if (ReadEntry(xml, out bool gone) is { } found) { _ = (gone ? withdrawn : versions).Add(found); }
             }
-            return newest;
+            versions.ExceptWith(withdrawn);
+            return versions.Count + withdrawn.Count == 0 ? null : new([.. versions.Reverse()], [.. withdrawn]);
         }
         catch (XmlException)
         {
@@ -99,8 +105,10 @@ public sealed class ReleaseFeed(ReleaseSource source)
     }
 
     /// <summary>The version one entry names, or null; leaves the reader at the entry's end.</summary>
-    private ReleaseVersion? ReadEntry(XmlReader xml)
+    /// <param name="gone">Whether its title says that it was withdrawn.</param>
+    private ReleaseVersion? ReadEntry(XmlReader xml, out bool gone)
     {
+        gone = false;
         string? id = null, link = null, title = null;
         bool odd = false;
         if (xml.IsEmptyElement) { return null; }
@@ -124,7 +132,8 @@ public sealed class ReleaseFeed(ReleaseSource source)
             }
             xml.Skip();
         }
-        if (odd || title?.Contains(Withdrawn, StringComparison.OrdinalIgnoreCase) == true) { return null; }
+        if (odd) { return null; }
+        gone = title?.Contains(Withdrawn, StringComparison.OrdinalIgnoreCase) == true;
         ReleaseVersion? fromLink = Version(_linkShape, link), fromId = Version(_idShape, id);
         if (link is not null && fromLink is null) { return null; }   // a page that is not one of this repository's releases
         if (id is not null && fromId is null && fromLink is null) { return null; }
