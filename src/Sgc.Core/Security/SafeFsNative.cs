@@ -66,6 +66,16 @@ public static partial class SafeFs
         }
 #pragma warning restore CS0649
 
+        /// <summary>FILE_RENAME_INFORMATION (ntifs.h), to the first letter of the name; the other letters follow it. Where each part is depends on how long a handle is, so it is never written down as a number.</summary>
+        [StructLayout(LayoutKind.Sequential)]
+        internal struct FileRenameInformation
+        {
+            public uint ReplaceIfExists;   // a BOOLEAN, in a union with a ULONG of flags
+            public IntPtr RootDirectory;
+            public uint FileNameLength;
+            public ushort FileName;
+        }
+
         [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [return: MarshalAs(UnmanagedType.Bool)]
@@ -111,7 +121,7 @@ public static partial class SafeFs
         // The Win32 call refuses a rename that names its folder by handle (error 87); the native one takes it.
         [DllImport("ntdll.dll", ExactSpelling = true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-        internal static extern int NtSetInformationFile(SafeFileHandle handle, out IoStatusBlock status, IntPtr info, uint length, int infoClass);
+        internal static extern int NtSetInformationFile(SafeFileHandle handle, out IoStatusBlock status, byte[] info, uint length, int infoClass);
 
         [DllImport("ntdll.dll", ExactSpelling = true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]

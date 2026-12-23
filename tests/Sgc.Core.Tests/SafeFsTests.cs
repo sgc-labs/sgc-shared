@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 SGC Labs contributors
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace Sgc.Core.Tests;
@@ -352,6 +353,23 @@ public sealed class SafeFsTests
         SafeFs.RenameChild(parent, "b.txt", "c.txt", replace: false);
         Assert.Equal("first", File.ReadAllText(folder.Combine("c.txt")));
         Assert.False(File.Exists(folder.Combine("b.txt")));
+    }
+
+    // FILE_RENAME_INFORMATION is a flag, a handle, a length and the name (Microsoft Learn): the handle starts at its own size, 8 in a 64-bit process and 4 in a 32-bit one.
+    [Theory]
+    [InlineData("b", true)]
+    [InlineData("a longer name.txt", false)]
+    public void WhatWindowsIsGivenForARenameIsLaidOutAsThisProcessLaysItOut(string to, bool replace)
+    {
+        int handle = IntPtr.Size;
+        byte[] given = SafeFs.RenameInformation(0x1234, to, replace);
+        Assert.Equal(handle, (int)Marshal.OffsetOf<SafeFs.NativeMethods.FileRenameInformation>("RootDirectory"));
+        Assert.Equal(replace ? 1u : 0u, BitConverter.ToUInt32(given, 0));
+        Assert.Equal(0x1234, handle == 8 ? BitConverter.ToInt64(given, 8) : BitConverter.ToInt32(given, 4));
+        Assert.Equal(to.Length * 2, BitConverter.ToInt32(given, 2 * handle));
+        Assert.Equal(to, System.Text.Encoding.Unicode.GetString(given, (2 * handle) + 4, to.Length * 2));
+        Assert.Equal((handle == 8 ? 24 : 16) + (to.Length * 2), given.Length);
+        Assert.All(given[((2 * handle) + 4 + (to.Length * 2))..], b => Assert.Equal(0, b));
     }
 
     [Fact]

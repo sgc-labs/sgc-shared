@@ -439,20 +439,13 @@ public static partial class SafeFs
         // The new name is relative to the folder's handle (RootDirectory), so no path is looked up again:
         // a folder swapped for a link, or renamed, after opening changes nothing.
         // A file or link already at that name is replaced as it is, never followed.
-        byte[] name = System.Text.Encoding.Unicode.GetBytes(to);
-        int size = 20 + name.Length + 2;   // the flag, the folder, the length of the name, then the name and its end
-        IntPtr buffer = Marshal.AllocHGlobal(size);
         bool added = false;
         try
         {
             folder.DangerousAddRef(ref added);
-            for (int i = 0; i < size; i++) { Marshal.WriteByte(buffer, i, 0); }
-            Marshal.WriteByte(buffer, 0, replace ? (byte)1 : (byte)0);
-            Marshal.WriteIntPtr(buffer, 8, folder.DangerousGetHandle());
-            Marshal.WriteInt32(buffer, 16, name.Length);
-            Marshal.Copy(name, 0, buffer + 20, name.Length);
+            byte[] information = RenameInformation(folder.DangerousGetHandle(), to, replace);
             int error = WithoutWaiting(() => Faults.Fails(NativeCall.Rename) ? Faults.Status()
-                : NativeMethods.NtSetInformationFile(file.Handle, out _, buffer, (uint)size, 10), givesStatus: true);   // FileRenameInformation
+                : NativeMethods.NtSetInformationFile(file.Handle, out _, information, (uint)information.Length, 10), givesStatus: true);   // FileRenameInformation
             if (error != 0)
             {
                 throw new IOException($"Cannot rename {from} (error {error}).", new Win32Exception(error));
@@ -460,12 +453,23 @@ public static partial class SafeFs
         }
         finally
         {
-            Marshal.FreeHGlobal(buffer);
             if (added) { folder.DangerousRelease(); }
         }
         // What is at the new name now is the file that was moved, not something else a path could have led to.
         using SafeNode moved = OpenChild(parent, to, directory: false);
         if (moved.FileId != file.FileId) { throw new UnsafePathException($"{to} is not where {from} was moved to; refused."); }
+    }
+
+    /// <summary>What Windows is given for a rename: the declared structure, as this process lays it out, and the name written over its last field. The size is the one Windows asks for
+    /// (Microsoft Learn, FILE_RENAME_INFORMATION): the whole structure and the name.</summary>
+    internal static byte[] RenameInformation(IntPtr folder, string to, bool replace)
+    {
+        byte[] name = System.Text.Encoding.Unicode.GetBytes(to);
+        NativeMethods.FileRenameInformation head = new() { ReplaceIfExists = replace ? 1u : 0u, RootDirectory = folder, FileNameLength = (uint)name.Length };
+        byte[] information = new byte[Marshal.SizeOf<NativeMethods.FileRenameInformation>() + name.Length];
+        MemoryMarshal.Write(information, in head);
+        name.CopyTo(information, (int)Marshal.OffsetOf<NativeMethods.FileRenameInformation>(nameof(head.FileName)));
+        return information;
     }
 
     /// <summary>The owner, group and permissions as a self-relative security descriptor.</summary>
