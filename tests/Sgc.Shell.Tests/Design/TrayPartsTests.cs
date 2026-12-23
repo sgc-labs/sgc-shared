@@ -47,6 +47,9 @@ public sealed class TrayPartsTests
         finally { menu.IsOpen = false; }
     }
 
+    /// <summary>What a screen reader finds in the menu: its rows. The scroll area round them is part of the menu's look, so it is passed over.</summary>
+    private static IEnumerable<AutomationPeer> Rows(AutomationPeer menu) => (menu.GetChildren() ?? []).SelectMany(p => p.IsControlElement() ? [p] : Rows(p));
+
     [Fact]
     public void TheStateRowIsTextInTheMenuAndCannotBeChosen() => Sta.Run(() =>
     {
@@ -55,7 +58,7 @@ public sealed class TrayPartsTests
             TrayState state = new() { Level = SummaryLevel.Warning, Words = "This PC is offline" };
             InAMenu(mode, state, (menu, open, close) =>
             {
-                AutomationPeer heard = Assert.Single(UIElementAutomationPeer.CreatePeerForElement(menu).GetChildren(), p => p.GetName() == "This PC is offline");
+                AutomationPeer heard = Assert.Single(Rows(UIElementAutomationPeer.CreatePeerForElement(menu)), p => p.GetName() == "This PC is offline");
                 Assert.Equal(AutomationControlType.Text, heard.GetAutomationControlType());
                 Assert.True(heard.IsControlElement() && heard.IsContentElement() && heard.IsEnabled());
                 Assert.False(heard.IsKeyboardFocusable());

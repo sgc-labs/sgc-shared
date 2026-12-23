@@ -1304,7 +1304,10 @@
                         </Border>
                         <Border Background="{DynamicResource Brand.Card}" BorderBrush="{DynamicResource Brand.BorderControl}" BorderThickness="1"
                                 CornerRadius="{StaticResource Brand.Radius.Card}" Padding="0,4" SnapsToDevicePixels="True">
-                            <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle" />
+                            <!-- a list longer than the screen scrolls, and the row the keyboard is on is brought into view; the arrow keys are the menu's, never the area's -->
+                            <ScrollViewer Style="{StaticResource Brand.Style.ScrollViewer}" Focusable="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle" />
+                            </ScrollViewer>
                         </Border>
                     </Grid>
                 </ControlTemplate>

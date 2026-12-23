@@ -33,6 +33,48 @@ public sealed class ScrollStyleTests
 
     private static ScrollBar Bar(ScrollViewer viewer) => (ScrollBar)viewer.Template.FindName("PART_VerticalScrollBar", viewer);
 
+    [Theory]
+    [InlineData(4, false)]
+    [InlineData(60, true)]
+    public void AMenuLongerThanTheScreenScrollsAndAShortOneHasNoBar(int rows, bool scrolls) => Sta.Run(() =>
+    {
+        foreach (BrandMode mode in Modes)
+        {
+            Border page = new() { Width = 40, Height = 40 };
+            using PartSheet sheet = new(page, mode, 200);
+            ContextMenu menu = new() { PlacementTarget = page, Placement = PlacementMode.Bottom };
+            menu.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.ContextMenu");
+            foreach (int n in Enumerable.Range(1, rows))
+            {
+                MenuItem row = new() { Header = $"Row {n}" };
+                row.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.MenuItem");
+                _ = menu.Items.Add(row);
+            }
+            page.ContextMenu = menu;
+            menu.IsOpen = true;
+            try
+            {
+                Looks.Settle(sheet.Window);
+                menu.UpdateLayout();
+                ScrollViewer area = PartSheet.Inside<ScrollViewer>(menu);
+                Assert.False(area.Focusable);
+                Assert.Equal(scrolls ? Visibility.Visible : Visibility.Collapsed, area.ComputedVerticalScrollBarVisibility);
+                Assert.Equal(0, area.VerticalOffset);
+                Assert.True(menu.ActualHeight <= SystemParameters.VirtualScreenHeight, $"{mode}: {menu.ActualHeight:0} high");
+                PartSheet.Keep(menu, $"menu-of-{rows}-{mode.ToString().ToLowerInvariant()}");
+
+                // the last row can be reached: what WPF asks of the area when the keyboard comes to a row
+                MenuItem last = (MenuItem)menu.Items[^1]!;
+                last.BringIntoView();
+                Looks.Settle(sheet.Window);
+                Rect place = last.TransformToAncestor(area).TransformBounds(new Rect(last.RenderSize));
+                Assert.True(place.Top >= -0.5 && place.Bottom <= area.ActualHeight + 0.5, $"{mode}: the last row is at {place} in {area.RenderSize}");
+                Assert.Equal(scrolls, area.VerticalOffset > 0);
+            }
+            finally { menu.IsOpen = false; }
+        }
+    });
+
     [Fact]
     public void TheThumbIsOnTheFamilysTokenInEverySetAndScrollsAndThePicturesAreWritten() => Sta.Run(() =>
     {
