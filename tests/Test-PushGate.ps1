@@ -452,6 +452,7 @@ try {
                 $all = @(@('a commit', $c), @('a push', $p), @('the check', $f))
                 foreach ($x in $all) { Assert ($x[1].Code -ne 0 -and $x[1].Out -match $wrong[$k].Says) "$k`: $($x[0]) is refused, and says what to do ($((($x[1].Out -split "`n") | Select-Object -First 1)))" }
                 Assert ((Get-LibraryProblem $app) -match $wrong[$k].Says) "$k`: a check started without the stub refuses it too"
+                if ($k -in 'the library at another commit', 'a file of the library edited') { $f = & $run 'fast.ps1' @('-Test', 'NoSuchClass'); Assert ($f.Out -match ('(?m)^NOTE  the full check would refuse the shared library: .*' + $wrong[$k].Says)) "$k`: the quick run says so, and goes on ($((($f.Out -split "`n") | Select-Object -Last 1)))" }
                 if ($k -eq 'a clone without its submodule') { $f = & $run 'fast.ps1' @(); Assert ($f.Code -eq 1 -and $f.Out -match $wrong[$k].Says) "$k`: the quick run is refused too" }
             }
             finally { & $wrong[$k].Undo }
@@ -461,7 +462,7 @@ try {
         $good = $next; [void](Invoke-G $app @('reset', '-q', $good))
         Assert ((Get-LibraryProblem $app) -eq '') "and a check started without the stub finds nothing wrong ($(Get-LibraryProblem $app))"
         $r = & $run 'fast.ps1' @()
-        Assert ($r.Code -eq 0 -and $r.Out -match '(?m)^PASS  the files kept from the library' -and $r.Out -match '(?m)^DONE  pass \| 1 tests') "the quick run runs in place ($(($r.Out -split "`n")[-1]))"
+        Assert ($r.Code -eq 0 -and $r.Out -match '(?m)^PASS  the files kept from the library' -and $r.Out -match '(?m)^DONE  pass \| 1 tests' -and $r.Out -notmatch '(?m)^NOTE  the full check would refuse') "the quick run runs in place ($(($r.Out -split "`n")[-1]))"
         # the folder typed in another letter case, and reached through a junction: the same library
         $other = Join-Path $in 'other way'; [void](& cmd.exe /c mklink /J "$other" "$app" 2>&1)
         foreach ($way in (Join-Path $in 'APP'), $other) {

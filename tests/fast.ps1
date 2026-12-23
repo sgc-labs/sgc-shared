@@ -12,6 +12,7 @@
 # (<git common dir>\sgc-check\logs\fast-*, the newest five kept). It does not start while the full check that holds this PC's check lock is running in this
 # worktree (it would build under it): the holder file names this worktree and a PowerShell with its process number still runs. A full check in another
 # worktree, or one started by hand without the lock, it cannot see.
+# In an app that uses the library in place it says when that library has edits or is not the one the commit pins: the full check refuses both, this run does not.
 # Exits with the number of FAIL lines.
 param(
 [string]$Test,
@@ -40,6 +41,7 @@ if (Test-CheckRunsHere $holder $repo) {
     Write-Host 'FAIL  a full check is running in this worktree (tests\check.ps1): run this when it has ended'
     exit 1
 }
+if (Test-InPlace $repo $PSScriptRoot) { $why = Get-LibraryProblem $repo; if ($why) { Write-Host "NOTE  the full check would refuse the shared library: $why" } }
 $dotnet = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Microsoft\dotnet\dotnet.exe'
 if (-not (Test-Path -LiteralPath $dotnet)) { throw "No user-level .NET SDK at $dotnet." }
 $env:DOTNET_CLI_UI_LANGUAGE = 'en-US'   # the steps read what dotnet prints, in English

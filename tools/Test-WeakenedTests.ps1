@@ -53,14 +53,16 @@ function Get-GitFields([string[]]$GitArgs) {
 }
 
 $checkFiles = '(^|/)(\.githooks/|\.github/workflows/|\.claude/|check-parts\.json$|global\.json$|\.editorconfig$|\.gitignore$)|\.(csproj|props|targets|user|rsp|runsettings|globalconfig|sln)$|(^|/)xunit\.runner\.json$|(^|/)tests?/[^/]+\.(ps1|json)$|^(lib/sgc-shared/)?tools/(Test-|SgcAudit|SgcTestSource|Invoke-[^/]*Audit)'
+# the library's scripts that an app's check runs in place, as the library names them; not the library's tests of them, which no app runs
+$libraryChecks = '^(tests/[^/]+\.ps1|tools/(Test-|Sync-AppFiles|SgcAudit|SgcTestSource|Invoke-[^/]*Audit)[^/]*)$'; $libraryOwn = '^tests/([^/]+\.Tests|Test-[^/]+)\.ps1$'
 function New-Names { , (New-Object 'System.Collections.Generic.Dictionary[string,object]' ([StringComparer]::Ordinal)) }   # not @{}: its keys ignore capitals
 
-# the files of a commit, path -> git's id of the text (no links, no submodules), and its projects, folder -> @{ Name; Test }
+# the files of a commit, path -> git's id of the text (no links, no submodules), its projects, folder -> @{ Name; Test }, and the library's commit it pins
 $trees = New-Names; $texts = New-Names
 function Get-Tree([string]$Commit) {
     if (-not $script:trees.ContainsKey($Commit)) {
-        $files = New-Names; $projects = New-Names
-        foreach ($l in @(Get-GitFields @('ls-tree', '-r', '-z', $Commit))) { if ($l -match '^100\d+ blob ([0-9a-f]+)\t([\s\S]+)$') { $files[$Matches[2]] = $Matches[1] } }
+        $files = New-Names; $projects = New-Names; $library = ''
+        foreach ($l in @(Get-GitFields @('ls-tree', '-r', '-z', $Commit))) { if ($l -match '^100\d+ blob ([0-9a-f]+)\t([\s\S]+)$') { $files[$Matches[2]] = $Matches[1] } elseif ($l -cmatch '^160000 commit ([0-9a-f]+)\tlib/sgc-shared$') { $library = $Matches[1] } }
         foreach ($f in $files.Keys) {
             if ($f -notmatch '^((?:.*/)?)([^/]+)\.csproj$') { continue }
             $dir = $Matches[1]; $name = $Matches[2]; $id = $files[$f]
@@ -74,7 +76,7 @@ function Get-Tree([string]$Commit) {
             $x = $script:texts[$id]
             if (-not $projects.ContainsKey($dir) -or ($x.Test -and -not $projects[$dir].Test)) { $projects[$dir] = @{ Name = $(if ($x.Dll) { $x.Dll } else { $name }); Test = $x.Test } }
         }
-        $script:trees[$Commit] = @{ Files = $files; Projects = $projects }
+        $script:trees[$Commit] = @{ Files = $files; Projects = $projects; Library = $library }
     }
     $script:trees[$Commit]
 }
@@ -334,10 +336,18 @@ function Add-CheckFile([string]$Path, [string]$Short) {
     [void]$script:checks[$Path].Add($Short)
 }
 
+# an app runs the check's scripts from the library it pins (sgc-shared#251), so a commit that moves the pin changes those scripts with no file of the app changed
+function Add-LibraryChecks([string]$Id, [string[]]$Parents, [string]$Short) {
+    $now = (Get-Tree $Id).Library; $was = @($Parents | ForEach-Object { (Get-Tree $_).Library } | Where-Object { $_ })
+    if (-not $now -or -not $was.Count -or $was -ccontains $now) { return }
+    try { $names = @(Get-GitFields @('-C', 'lib/sgc-shared', 'diff', '--name-only', '--no-renames', '-z', $was[0], $now)) }
+    catch { $script:look.Add("$Short moves the shared library from $(Get-Short $was[0]) to $(Get-Short $now), and what that changes in the check could not be read here"); return }
+    foreach ($f in $names) { if ($f -match $script:libraryChecks -and $f -notmatch $script:libraryOwn) { Add-CheckFile "lib/sgc-shared/$f" $Short } }
+}
 function Compare-Commit([string]$Id, [string[]]$Parents, [string]$Message, [string]$Tip) {
     $short = Get-Short $Id; $look = $script:look
     $lines = @(Read-SaidLines $Message $Id); foreach ($l in $lines) { $script:allSaid.Add($l) }
-    if ($Parents.Count -gt 1) { Compare-Merge $Id $Parents $lines $Tip; return }
+    if ($Parents.Count -gt 1) { Add-LibraryChecks $Id $Parents $short; Compare-Merge $Id $Parents $lines $Tip; return }
     $first = if ($Parents.Count) { $Parents[0] } else { '' }
     $changes = New-Object 'System.Collections.Generic.List[object]'
     $pairs = @(Get-Changes $first $Id)
@@ -349,6 +359,7 @@ function Compare-Commit([string]$Id, [string[]]$Parents, [string]$Message, [stri
     }
     foreach ($p in $pairs) {
         $name = if ($p[1]) { $p[1] } else { $p[0] }
+        if ($name -ceq 'lib/sgc-shared') { Add-LibraryChecks $Id $Parents $short }
         if ($name -match $script:checkFiles) { Add-CheckFile $name $short }
         if (-not (Test-IsSource $name) -and -not ($p[0] -and (Test-IsSource $p[0]))) { continue }
         $changes.Add(@{ Name = $name; From = $p[0]; Old = (Get-Table $first $p[0]); New = (Get-Table $Id $p[1]); Kind = [IO.Path]::GetExtension($name) })

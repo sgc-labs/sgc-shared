@@ -391,6 +391,17 @@ try {
             Write-Text $r 'go/x_test.go' "func TestA(t *testing.T) {`n`tt.Skip(1)`n}`n"; [void](Save-Commit $r); (Invoke-Guard $r $a).Out | Should Match 'a test may now skip itself: go/x_test\.go'
             foreach ($m in 'may now skip itself: tests/P\.Tests/T\.cs A \[ElevatedFact\]', 'fewer asserts: tests/P\.Tests/T\.cs B, 1 to 0', 'changes what is checked: tests/check-parts\.json') { $o.Out | Should Match $m }
         }
+        It 'lists the scripts of the check that change with the library an app pins' {
+            $r = New-Repo; Write-Text $r '.gitignore' 'nothing'; $lib = Join-Path $r 'lib/sgc-shared'; New-Item -ItemType Directory -Force -Path $lib | Out-Null
+            [void](Invoke-G $lib @('init', '-q', '-b', 'main')); foreach ($kv in @(@('user.name', 'Test'), @('user.email', 'guard-test'), @('commit.gpgsign', 'false'), @('core.autocrlf', 'false'), @('core.hooksPath', 'no-hooks'))) { [void](Invoke-G $lib @('config', $kv[0], $kv[1])) }
+            Write-Text $lib 'tests/check.ps1' 'a'; Write-Text $lib 'src/A.cs' 'class A { }'; [void](Save-Commit $lib); $a = Save-Commit $r
+            Write-Text $lib 'src/A.cs' 'class B { }'; [void](Save-Commit $lib); $b = Save-Commit $r; (Invoke-Guard $r $a).Out | Should Not Match 'changes what is checked'
+            foreach ($f in 'tests/check.ps1', 'tools/Sync-AppFiles.ps1', 'tools/Sync-Shared.ps1', 'tools/Test-ReleaseGate.ps1', 'tests/Some.Tests.ps1', 'tests/Test-PushGate.ps1') { Write-Text $lib $f 'b' }; [void](Save-Commit $lib); $c = Save-Commit $r
+            $o = Invoke-Guard $r $b; $o.Code | Should Be 0
+            $o.Out | Should Match "changes what is checked: lib/sgc-shared/tests/check\.ps1 \($($c.Substring(0, 7))\); lib/sgc-shared/tools/Sync-AppFiles\.ps1 \($($c.Substring(0, 7))\); lib/sgc-shared/tools/Test-ReleaseGate\.ps1 \($($c.Substring(0, 7))\)(`n|$)"
+            Rename-Item -LiteralPath (Join-Path $lib '.git') 'gone'   # a clone without the library
+            $o = Invoke-Guard $r $b; $o.Code | Should Be 0; $o.Out | Should Match 'moves the shared library from [0-9a-f]{7} to [0-9a-f]{7}, and what that changes in the check could not be read here'
+        }
     }
 
     Describe 'The real totals' {
