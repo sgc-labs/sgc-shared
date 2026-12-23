@@ -16,7 +16,6 @@ using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
-using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shell;
@@ -33,7 +32,7 @@ public sealed class MoveWindowButton : Button
     internal const string Words = "Move window";
 
     /// <summary>The most it grows with the text: it stands in a title bar.</summary>
-    internal const double MostGrowth = 1.5;
+    internal const double MostGrowth = WindowBar.MostGrowth;
 
     // The room round the menu's card that its shadow is drawn in (Brand.Style.ContextMenu): the popup is that much larger than the card.
     private const double ShadowSide = 12, ShadowTop = 8, ShadowBottom = 16;
@@ -249,60 +248,20 @@ public sealed class MoveWindowButton : Button
     }
 }
 
-/// <summary>
-/// A screen with a window at one of the five places, in the colour of the words beside it. Its line is whole pixels wide at every scale, so it is as sharp and as thin as the icons
-/// Windows draws beside it. It says nothing to a screen reader: the button or the menu row it is in has the words.
-/// </summary>
-internal sealed class SpotGlyph : FrameworkElement
+/// <summary>A screen with a window at one of the five places.</summary>
+internal sealed class SpotGlyph : PixelSign
 {
-    private static readonly DependencyProperty InkProperty =
-        TextElement.ForegroundProperty.AddOwner(typeof(SpotGlyph), new FrameworkPropertyMetadata(Brushes.Black, FrameworkPropertyMetadataOptions.Inherits | FrameworkPropertyMetadataOptions.AffectsRender));
-
-    private static readonly DependencyProperty GrowthProperty =
-        DependencyProperty.Register("Growth", typeof(double), typeof(SpotGlyph), new FrameworkPropertyMetadata(1.0, FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsRender));
-
     private readonly ScreenSpot _spot;
     private readonly bool _inMenu;
 
-    internal SpotGlyph(ScreenSpot spot, bool inMenu)
+    internal SpotGlyph(ScreenSpot spot, bool inMenu) : base(inMenu ? 16 : 12, inMenu ? 12 : 10) => (_spot, _inMenu) = (spot, inMenu);
+
+    /// <inheritdoc />
+    protected override void Draw(DrawingContext on, Brush ink, double width, double height, double line)
     {
-        _spot = spot;
-        _inMenu = inMenu;
-        TextScale.Follow(this, GrowthProperty);
-    }
-
-    private double Dpi => VisualTreeHelper.GetDpi(this).DpiScaleX;
-
-    /// <summary>A length of the drawing in whole pixels, one at least.</summary>
-    private double Pixels(double length) =>
-        Math.Max(1, Math.Round(length * Dpi * Math.Min((double)GetValue(GrowthProperty), MoveWindowButton.MostGrowth), MidpointRounding.AwayFromZero));
-
-    /// <inheritdoc />
-    protected override AutomationPeer? OnCreateAutomationPeer() => null;
-
-    /// <inheritdoc />
-    protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
-    {
-        base.OnDpiChanged(oldDpi, newDpi);
-        InvalidateMeasure();
-        InvalidateVisual();
-    }
-
-    /// <inheritdoc />
-    protected override Size MeasureOverride(Size availableSize) => new(Pixels(_inMenu ? 16 : 12) / Dpi, Pixels(_inMenu ? 12 : 10) / Dpi);
-
-    /// <inheritdoc />
-    protected override void OnRender(DrawingContext drawingContext)
-    {
-        ArgumentNullException.ThrowIfNull(drawingContext);
-        double dpi = Dpi, line = Math.Max(1, Math.Floor(dpi)), gap = Pixels(1);
-        double width = Pixels(_inMenu ? 16 : 12), height = Pixels(_inMenu ? 12 : 10), block = Pixels(_inMenu ? 6 : 5), tall = Pixels(4);
-        double left = Math.Round(((ActualWidth * dpi) - width) / 2), top = Math.Round(((ActualHeight * dpi) - height) / 2);
-        Brush ink = (Brush)GetValue(InkProperty);
-        Rect At(double x, double y, double w, double h) => new((left + x) / dpi, (top + y) / dpi, w / dpi, h / dpi);
-
-        drawingContext.DrawRoundedRectangle(null, new Pen(ink, line / dpi), At(line / 2, line / 2, width - line, height - line), 1.5, 1.5);
-        double inside = line + gap;
+        double block = Pixels(_inMenu ? 6 : 5), tall = Pixels(4), inside = line + Pixels(1);
+        double round = 1.5 * VisualTreeHelper.GetDpi(this).DpiScaleX;
+        on.DrawRoundedRectangle(null, new Pen(ink, line), new Rect(line / 2, line / 2, width - line, height - line), round, round);
         double x = _spot switch
         {
             ScreenSpot.TopLeft or ScreenSpot.BottomLeft => inside,
@@ -315,6 +274,6 @@ internal sealed class SpotGlyph : FrameworkElement
             ScreenSpot.BottomLeft or ScreenSpot.BottomRight => height - inside - tall,
             _ => Math.Round((height - tall) / 2),
         };
-        drawingContext.DrawRectangle(ink, null, At(x, y, block, tall));
+        on.DrawRectangle(ink, null, new Rect(x, y, block, tall));
     }
 }

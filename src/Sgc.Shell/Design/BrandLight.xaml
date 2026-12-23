@@ -28,6 +28,10 @@
     <SolidColorBrush x:Key="Brand.HeaderButtonPressed" Color="#383E47" />
     <SolidColorBrush x:Key="Brand.OnHeaderButton" Color="#F2F4F6" />
     <SolidColorBrush x:Key="Brand.HeaderInactive" Color="#8B9299" />
+    <SolidColorBrush x:Key="Brand.HeaderCloseHover" Color="#C42B1C" />   <!-- Close with the pointer on it: Windows' own red -->
+    <SolidColorBrush x:Key="Brand.HeaderClosePressed" Color="#B42A1D" />
+    <Thickness x:Key="Brand.HeaderLine">0</Thickness>   <!-- the line under the title bar: only high contrast needs one -->
+    <sys:Double x:Key="Brand.HeaderMarkInactive">0.6</sys:Double>   <!-- the mark in the title bar while another window is in use -->
 
     <!-- text -->
     <SolidColorBrush x:Key="Brand.Text" Color="#14181D" />

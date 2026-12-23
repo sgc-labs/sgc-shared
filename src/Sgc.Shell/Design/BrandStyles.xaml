@@ -351,6 +351,9 @@
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="AHover" Property="d:BrandMotion.Lit" Value="True" />
                         </Trigger>
+                        <Trigger Property="d:WindowBar.PointedAt" Value="True">
+                            <Setter TargetName="AHover" Property="d:BrandMotion.Lit" Value="True" />
+                        </Trigger>
                         <Trigger Property="IsPressed" Value="True">
                             <Setter TargetName="APress" Property="d:BrandMotion.Lit" Value="True" />
                         </Trigger>
@@ -368,6 +371,9 @@
             <Trigger Property="IsMouseOver" Value="True">
                 <Setter Property="Foreground" Value="{DynamicResource Brand.OnHeaderButton}" />
             </Trigger>
+            <Trigger Property="d:WindowBar.PointedAt" Value="True">
+                <Setter Property="Foreground" Value="{DynamicResource Brand.OnHeaderButton}" />
+            </Trigger>
             <Trigger Property="IsPressed" Value="True">
                 <Setter Property="Foreground" Value="{DynamicResource Brand.OnHeaderButton}" />
             </Trigger>
@@ -379,6 +385,27 @@
             </Trigger>
         </Style.Triggers>
     </Style>
+
+    <!-- a window with the family's own title bar (WindowBar). The content comes first, so the Tab key reaches the bar last -->
+    <ControlTemplate x:Key="Brand.Template.Window.OwnBar" TargetType="Window">
+        <Border Background="{TemplateBinding Background}">
+            <Border x:Name="AFrame" Margin="{TemplateBinding d:WindowBar.Beyond}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
+                <!-- round the bar too: the keyboard's ring on a button in it is drawn in this layer -->
+                <AdornerDecorator>
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+                        <ContentPresenter Grid.Row="1" />
+                        <Border Grid.Row="0" BorderBrush="{DynamicResource Brand.Border}" BorderThickness="{DynamicResource Brand.HeaderLine}">
+                            <ContentPresenter Content="{TemplateBinding d:WindowBar.Bar}" />
+                        </Border>
+                    </Grid>
+                </AdornerDecorator>
+            </Border>
+        </Border>
+    </ControlTemplate>
 
     <!-- ===== card: the surface things sit on, with a one pixel edge and a soft shadow (none in high contrast) ===== -->
     <Style x:Key="Brand.Style.Card" TargetType="ContentControl">

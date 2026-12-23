@@ -59,6 +59,8 @@ public static class BrandContrast
         new("HeaderMuted", "HeaderPressed", Shape, "the edged header button, pressed"),
         new("OnHeaderButton", "HeaderButtonHover", Text, "a title bar button of the family's and its keyboard ring, hovered"),
         new("OnHeaderButton", "HeaderButtonPressed", Text, "a title bar button of the family's and its keyboard ring, pressed or with its menu open"),
+        new("OnHeaderButton", "HeaderCloseHover", Text, "Close in the family's title bar, hovered"),
+        new("OnHeaderButton", "HeaderClosePressed", Text, "Close in the family's title bar, pressed"),
         new("HeaderInactive", "Header", Text, "a title bar button of the family's while another window is in use"),
         new("AccentText", "Well", Text, "quiet buttons, Learn more and the info glyph, hovered"),
         new("DangerText", "Well", Text, "removal buttons, hovered"),

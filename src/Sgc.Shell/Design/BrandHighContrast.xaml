@@ -28,6 +28,10 @@
     <SolidColorBrush x:Key="Brand.HeaderButtonPressed" Color="{DynamicResource {x:Static SystemColors.HighlightColorKey}}" />
     <SolidColorBrush x:Key="Brand.OnHeaderButton" Color="{DynamicResource {x:Static SystemColors.HighlightTextColorKey}}" />
     <SolidColorBrush x:Key="Brand.HeaderInactive" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
+    <SolidColorBrush x:Key="Brand.HeaderCloseHover" Color="{DynamicResource {x:Static SystemColors.HighlightColorKey}}" />   <!-- Close with the pointer on it: as every other title bar button here -->
+    <SolidColorBrush x:Key="Brand.HeaderClosePressed" Color="{DynamicResource {x:Static SystemColors.HighlightColorKey}}" />
+    <Thickness x:Key="Brand.HeaderLine">0,0,0,1</Thickness>   <!-- the line under the title bar: only high contrast needs one -->
+    <sys:Double x:Key="Brand.HeaderMarkInactive">1</sys:Double>   <!-- the mark in the title bar while another window is in use -->
 
     <!-- text -->
     <SolidColorBrush x:Key="Brand.Text" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
