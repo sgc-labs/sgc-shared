@@ -91,13 +91,28 @@ public sealed class SafeFsTests
     [Fact]
     public void AShortNameIsTheSameFolderNotADifferentOne()
     {
-        // A short name is another name for the same entry, not a link, so both paths reach the same folder.
+        // A short name is another name for the same entry, not a link, so both paths reach the same folder. Where the drive makes no short names the two paths are one.
         using TestFolder folder = new();
         string shortPath = Host.ShortPath(folder.Path);
         using SafeNode viaLong = SafeFs.OpenRoot(folder.Path, directory: true);
         using SafeNode viaShort = SafeFs.OpenRoot(shortPath, directory: true);
         Assert.Equal(viaLong.FileId, viaShort.FileId);
+        Assert.Equal(folder.Path, SafeFs.RealPath(viaShort), ignoreCase: true);   // what tells a caller which one it is
     }
+
+    [Theory]
+    [InlineData(@"C:\Program Files\App", @"C:\", "program files|APP", true)]
+    [InlineData(@"C:\Program Files\App", @"C:\", "PROGRA~1|App", true)]   // the short form Windows makes
+    [InlineData(@"C:\Program Files\App", @"C:\", "PROGRAM|App", false)]   // a short form somebody gave it
+    [InlineData(@"C:\Program Files\App", @"C:\", "PROGRA~1", false)]
+    [InlineData(@"C:\Program Files\App", @"C:\", "PROGRA~1|App|inside", false)]
+    [InlineData(@"C:\Elsewhere\App", @"C:\", "Program Files|App", false)]
+    [InlineData(@"D:\Program Files\App", @"C:\", "PROGRA~1|App", false)]
+    [InlineData(@"\\?\Volume{0}\App", @"C:\", "App", false)]   // a volume with no letter
+    [InlineData(@"C:\", @"C:\", "", true)]
+    [InlineData(null, @"C:\", "App", false)]
+    public void WhatWasOpenedMustBeWhatWasAskedForNameByName(string? real, string drive, string names, bool same) =>
+        Assert.Equal(same, SafeFs.IsSamePlace(real, drive, names.Split('|', StringSplitOptions.RemoveEmptyEntries)));
 
     [Fact]
     public void OnlyNetworkNamesAreNotLocal()

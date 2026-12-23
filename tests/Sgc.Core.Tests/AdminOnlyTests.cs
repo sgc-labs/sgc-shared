@@ -168,6 +168,7 @@ public sealed class AdminOnlyTests
     [InlineData("0x80000")]     // take ownership
     [InlineData("GA")]
     [InlineData("0x1301bf")]    // modify
+    [InlineData("0x02000000")]  // the most Windows will give
     public void AParentUsersCanDeleteFromOrReclaimIsRefused(string rights)
     {
         string? reason = Check($"{Owner}P{AdminAndSystem}(A;;{rights};;;BU)", parent: true);
@@ -284,6 +285,20 @@ public sealed class AdminOnlyTests
         byte[] without = new byte[security.BinaryLength];
         security.GetBinaryForm(without, 0);
         return without;
+    }
+
+    /// <summary>Adding to a folder above, and its attributes, move nothing that is in it. The same rights on the thing itself count.</summary>
+    [Theory]
+    [InlineData("0x2")]          // add files
+    [InlineData("0x4")]          // add folders
+    [InlineData("0x10")]         // extended attributes
+    [InlineData("0x100")]        // attributes
+    [InlineData("GW")]           // Windows' name for all four
+    public void AParentUsersCanAddToIsFineAndTheThingItselfIsNot(string rights)
+    {
+        string sddl = $"O:SYG:SYD:P{AdminAndSystem}(A;;{rights};;;BU)";
+        Assert.Null(Check(sddl, parent: true));
+        Assert.NotNull(Check(sddl));
     }
 
     [Fact]

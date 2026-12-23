@@ -44,9 +44,20 @@ public static class AdminOnly
     // What may change the thing itself or what is inside it.
     private const int TargetMask = WriteData | AppendData | WriteExtendedAttributes | WriteAttributes | DeleteRight | DeleteChild | WriteDac | WriteOwner | GenericAll | GenericWrite | MaximumAllowed;
 
-    // A parent folder only has to stay in place and keep its permissions: others may add items to it (as the
-    // root of a drive lets every user add folders), but not delete or rename what is inside, rename or delete
-    // the parent itself, change its permissions or take it over.
+    // A folder above only has to keep what is in it in place, and its own permissions. So no other account may have on it:
+    // - DeleteChild: to delete or rename anything in it, whatever the permissions of that thing are;
+    // - DeleteRight: to delete or rename the folder itself, and put another in its place (on a drive's root it counts only above a program that is run elevated: DriveRootMask);
+    // - WriteDac: to change its permissions, and so give themselves any of the others;
+    // - WriteOwner: to take it over, because an owner may change the permissions;
+    // - GenericAll, which holds all four, and MaximumAllowed, which is no right of its own and is never expected in a permission.
+    // Others may have, unlike on the thing itself (TargetMask):
+    // - WriteData and AppendData: to add files and folders. Every account may in ProgramData, and may add folders at the root of a drive, and
+    //   nobody can put a new thing at a name that is taken. A name still free is another matter: whoever makes something there must
+    //   refuse one that exists (CreateFolder) or check it like anything else;
+    // - WriteAttributes and WriteExtendedAttributes: they move nothing;
+    // - GenericWrite, which holds those four.
+    // One thing WriteData or WriteAttributes does allow: an empty folder can be made a link, also after CheckParentChain has passed it. So make things in it
+    // only through a handle that refuses links (SafeFs, CreateFolder), never by its path.
     private const int ParentMask = DeleteChild | DeleteRight | WriteDac | WriteOwner | GenericAll | MaximumAllowed;
 
     // The same for the root of a drive, without the delete right on the root itself: Windows never renames a volume's root folder (Microsoft
@@ -65,15 +76,18 @@ public static class AdminOnly
 
     /// <summary>
     /// Every folder above the path, from the drive root down, then <see cref="Check"/> for the path itself: each folder is checked
-    /// before anything in it is opened. A folder above may let other accounts create items in it, but not delete or rename what is
-    /// inside it, change its permissions or take ownership; its owner must be Administrators, SYSTEM or TrustedInstaller.
+    /// before anything in it is opened. A folder above may let other accounts create items in it and change its attributes, but not delete or rename it or what is
+    /// inside it, change its permissions or take ownership; its owner must be Administrators, SYSTEM or TrustedInstaller. The right to
+    /// delete a drive's root itself is let by, since Windows never does; <see cref="CheckInstall"/> counts it all the same. So while it is there, no other account can newly get a way to replace it; what a handle
+    /// opened before may do is not seen, and once it is removed its name may be free to all.
+    /// To use what was checked, open it with <see cref="OpenChecked"/>.
     /// Returns the first reason, or null.
     /// </summary>
     public static string? CheckChain(string path) => CheckPath(path, parent: false, CheckAbove);
 
     /// <summary>
     /// For a folder something will be made in: every folder above it, from the drive root down, and then it must pass the looser parent rule. Others
-    /// may add items (as every user may in ProgramData) but not delete or rename contents, change permissions or take
+    /// may add items (as every user may in ProgramData) but not delete or rename it (a drive's root nobody can) or its contents, change permissions or take
     /// ownership, and the owner must be Administrators, SYSTEM or TrustedInstaller. Unlike <see cref="CheckChain"/>,
     /// the folder itself skips the strict rule, which a stock ProgramData fails. Returns the first reason, or null.
     /// </summary>
@@ -195,7 +209,7 @@ public static class AdminOnly
         if (reason is not null) { throw new UnsafePathException($"Refusing {full}: {reason}"); }
     }
 
-    /// <summary>The rule alone, on a binary security descriptor: null when only trusted accounts can change what it guards.</summary>
+    /// <summary>The rule alone, on a binary security descriptor: null when only trusted accounts can change what it guards or, for a parent, when no one else can move it or what is in it, or take it over.</summary>
     /// <param name="what">The full path: used in the reason, and a drive's root (<c>D:\</c>) is known by it.</param>
     /// <param name="parent">True for the looser parent-folder rule (see <see cref="CheckChain"/>).</param>
     public static string? CheckDescriptor(string what, byte[] descriptor, bool parent = false) =>

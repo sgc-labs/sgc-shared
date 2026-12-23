@@ -143,6 +143,14 @@ public static partial class SafeFs
     /// Opens a full path one name at a time, from the drive root down: each name is opened relative to the handle of the folder
     /// above it, and a link at any level is refused before anything beyond it is opened. Local drives only.
     /// </summary>
+    /// <remarks>
+    /// Then Windows is asked for the path of what was opened, and each name in it must be the one asked for, in any case. That catches a name that only stands
+    /// for another. A name with a "~" in it is let by, because it may be the 8.3 short form of the real one: a short name is another name for the same file or folder,
+    /// not a link, and some programs give a path that way. Which file it stands for is not checked here: a caller that needs one certain file compares
+    /// <see cref="SafeNode.FileId"/> or <see cref="RealPath"/>. Nor is a short name always one Windows chose: Microsoft's pages differ on whether an account that may
+    /// delete a file may also set its short name. A short form without a "~" is refused. On a drive with short names switched off, a path with a "~" is only found
+    /// if that is the real name, or the short name of a file made before that nobody has taken off since.
+    /// </remarks>
     /// <param name="path">The full path.</param>
     /// <param name="directory">True for a folder, false for a file.</param>
     /// <param name="access">What to open it for.</param>
@@ -272,19 +280,20 @@ public static partial class SafeFs
     private static SafeFileHandle OpenStep(SafeNode parent, string name, string at, uint access, uint share, uint options) =>
         NtOpenRelative(parent, name, access, FileOpen, OptionReparsePoint | OptionBackupIntent | options, null, "open", share, at);
 
-    /// <summary>A second look once the last name is open: Windows' own name for it must be the path that was asked for. A name with "~" in it may be the short form of the real one.</summary>
+    /// <summary>A second look once the last name is open (<see cref="IsSamePlace"/>).</summary>
     private static void RequireSamePlace(SafeNode node, string full, string[] names)
     {
         string? real = FinalPath(node.Handle);
-        string drive = Path.GetPathRoot(full)!;
-        bool same = false;
-        if (real is not null && real.StartsWith(drive, StringComparison.OrdinalIgnoreCase))
-        {
-            string[] realNames = real[drive.Length..].Split('\\', StringSplitOptions.RemoveEmptyEntries);
-            same = realNames.Length == names.Length
-                && names.Zip(realNames).All(pair => pair.First.Contains('~') || string.Equals(pair.First, pair.Second, StringComparison.OrdinalIgnoreCase));
-        }
-        if (!same) { throw new UnsafePathException($"{full} leads to {real ?? "somewhere else"}; refused."); }
+        if (!IsSamePlace(real, Path.GetPathRoot(full)!, names)) { throw new UnsafePathException($"{full} leads to {real ?? "somewhere else"}; refused."); }
+    }
+
+    /// <summary>Whether Windows' own path for what was opened is the one asked for, name by name. A name asked for with "~" in it may be the short form of the real one.</summary>
+    internal static bool IsSamePlace(string? real, string drive, string[] names)
+    {
+        if (real is null || !real.StartsWith(drive, StringComparison.OrdinalIgnoreCase)) { return false; }
+        string[] realNames = real[drive.Length..].Split('\\', StringSplitOptions.RemoveEmptyEntries);
+        return realNames.Length == names.Length
+            && names.Zip(realNames).All(pair => pair.First.Contains('~') || string.Equals(pair.First, pair.Second, StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>Opens a child by name relative to its parent's handle, never following a link.</summary>
