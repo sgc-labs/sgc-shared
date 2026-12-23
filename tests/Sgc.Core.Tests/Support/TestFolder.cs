@@ -1,43 +1,74 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 SGC Labs contributors
 using System.ComponentModel;
+using System.Globalization;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
 using System.Text;
+using System.Text.RegularExpressions;
 using Microsoft.Win32;
 using Microsoft.Win32.SafeHandles;
+using Xunit;
 
 namespace Sgc.Core.Tests;
 
 /// <summary>
-/// A folder of the test's own, directly under the user's profile folder (a known folder, never an
+/// A folder of the test's own, in the one folder all tests share, ".sgc-tests" in the user's profile (a known folder, never an
 /// environment variable), removed when disposed. Not under AppData: a packaged (MSIX) host
 /// redirects AppData\Local to a package folder, which the code under test rightly calls a link. Links inside it are removed as links, so what
 /// they point to is never touched.
 /// </summary>
+/// <remarks>
+/// Its name is the run's own and a number. While the run goes on it holds a file with its name and ".running", which Windows deletes when the run ends, however it
+/// ends. So a folder without that file was left by a run that was stopped, or by a test that failed with a file in it still open, and the next run removes it.
+/// </remarks>
 internal sealed class TestFolder : IDisposable
 {
-    static TestFolder()
-    {
-        // A run that was killed leaves its folder behind; a day is far longer than any run, so nothing live is touched.
-        string profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        foreach (string stale in Directory.EnumerateDirectories(profile, "Sgc-Core-Tests-*"))
-        {
-            try
-            {
-                if (DateTime.UtcNow - Directory.GetLastWriteTimeUtc(stale) > TimeSpan.FromDays(1)) { Remove(new DirectoryInfo(stale)); }
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-            {
-                // Not ours to remove (left by an elevated run): the next run, or an administrator, can.
-            }
-        }
-    }
+    private const string RunningEnd = ".running";
+    private static readonly string Shared = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".sgc-tests");
+    private static readonly string Run = Guid.NewGuid().ToString("N")[..12];
+    private static readonly FileStream Running = Begin();   // never closed by us
+    private static int _made;
 
     public TestFolder()
     {
-        Path = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Sgc-Core-Tests-" + Guid.NewGuid().ToString("N"));
+        Assert.False(Running.SafeFileHandle.IsClosed);
+        Path = System.IO.Path.Combine(Shared, Run + "-" + Interlocked.Increment(ref _made).ToString(CultureInfo.InvariantCulture));
         Directory.CreateDirectory(Path);
+    }
+
+    private static FileStream Begin()
+    {
+        Directory.CreateDirectory(Shared);
+        RemoveLeftovers(Shared);
+        return MarkRunning(Shared, Run);
+    }
+
+    /// <summary>Says that a run goes on, for as long as the file is open. Comes before the run's first folder.</summary>
+    internal static FileStream MarkRunning(string shared, string run) =>
+        new(System.IO.Path.Combine(shared, run + RunningEnd), FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose);
+
+    /// <summary>Removes the folders of runs that go on no longer.</summary>
+    internal static void RemoveLeftovers(string shared)
+    {
+        foreach (string file in Directory.GetFiles(shared, "*" + RunningEnd))
+        {
+            Try(() => File.Delete(file));   // left when the PC itself stopped; one that is held stays
+        }
+        foreach (DirectoryInfo folder in new DirectoryInfo(shared).GetDirectories())
+        {
+            if (Regex.Match(folder.Name, "^([0-9a-f]{12})-[0-9]+$") is { Success: true } name && !File.Exists(System.IO.Path.Combine(shared, name.Groups[1].Value + RunningEnd)))
+            {
+                Try(() => Remove(folder));
+            }
+        }
+
+        static void Try(Action remove)
+        {
+            try { remove(); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }   // in use, removed by another run just now, or left by an elevated run: another time
+        }
     }
 
     /// <summary>The folder's full path.</summary>
@@ -68,20 +99,20 @@ internal sealed class TestFolder : IDisposable
         if (Directory.Exists(Path)) { Remove(new DirectoryInfo(Path)); }
     }
 
-    private static void Remove(DirectoryInfo directory)
+    private static void Remove(FileSystemInfo entry)
     {
-        foreach (FileSystemInfo entry in directory.EnumerateFileSystemInfos())
+        if (entry is not DirectoryInfo folder)
         {
-            if ((entry.Attributes & FileAttributes.ReparsePoint) != 0)
-            {
-                if (entry is DirectoryInfo) { Directory.Delete(entry.FullName, recursive: false); }
-                else { entry.Attributes = FileAttributes.Normal; entry.Delete(); }
-            }
-            else if (entry is DirectoryInfo child) { Remove(child); }
-            else { entry.Attributes = FileAttributes.Normal; entry.Delete(); }
+            entry.Attributes = FileAttributes.Normal;
+            entry.Delete();
+            return;
         }
-        directory.Attributes = FileAttributes.Directory;
-        directory.Delete();
+        if ((folder.Attributes & FileAttributes.ReparsePoint) == 0)
+        {
+            foreach (FileSystemInfo inside in folder.GetFileSystemInfos()) { Remove(inside); }
+            folder.Attributes = FileAttributes.Directory;
+        }
+        Directory.Delete(folder.FullName, recursive: false);   // a link goes as a link
     }
 }
 

@@ -4,6 +4,7 @@ using System.IO;
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using Sgc.Core;
+using Sgc.Core.Tests;
 
 namespace Sgc.TestSupport;
 
@@ -16,7 +17,7 @@ public sealed class UpdateStandIn : IDisposable
 {
     private readonly ReleaseSource _source;
     private readonly long _size;
-    private readonly string _folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Sgc-Update-Tests-" + Guid.NewGuid().ToString("N"));
+    private TestFolder? _folder;   // made with the first finished download
     private TaskCompletionSource<DownloadEnd>? _download;
     private TaskCompletionSource? _setup;
     private Action<long> _progress = _ => { };
@@ -47,7 +48,7 @@ public sealed class UpdateStandIn : IDisposable
             {
                 Started.Add(path);
                 _setup = new TaskCompletionSource();
-                _opens = new TaskCompletionSource<Task?>();
+                _opens = new TaskCompletionSource<Task?>(TaskCreationOptions.RunContinuationsAsynchronously);
                 if (!_opening) { _opens.SetResult(_starts ? _setup.Task : null); }
                 return _opens.Task;
             },
@@ -157,8 +158,9 @@ public sealed class UpdateStandIn : IDisposable
     /// <inheritdoc />
     public void Dispose()
     {
+        _ = _opens?.TrySetResult(null);   // a setup still opening is waited for as the app ends
         Update.Dispose();
-        if (Directory.Exists(_folder)) { Directory.Delete(_folder, recursive: true); }
+        _folder?.Dispose();
     }
 
     private static void Until(Func<bool> done, string what)
@@ -175,8 +177,8 @@ public sealed class UpdateStandIn : IDisposable
         _download = new TaskCompletionSource<DownloadEnd>(TaskCreationOptions.RunContinuationsAsynchronously);
         DownloadEnd end = await _download.Task.WaitAsync(cancel).ConfigureAwait(false);
         if (end != DownloadEnd.Ready) { return (end, null); }
-        _ = Directory.CreateDirectory(_folder);
-        UpdateFile file = new UpdateFolder(_source, _folder, () => false).NewFile(setup);
+        _folder ??= new TestFolder();
+        UpdateFile file = new UpdateFolder(_source, _folder.Path, () => false).NewFile(setup);
         file.Reserve();
         return await file.ProveAsync(cancel).ConfigureAwait(false) ? (end, file) : throw new InvalidOperationException("The stand-in's file is not what it vouched for.");
     }

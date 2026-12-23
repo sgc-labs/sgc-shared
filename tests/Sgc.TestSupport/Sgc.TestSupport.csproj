@@ -24,6 +24,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- where UpdateStandIn's file goes: the test folder the library's own tests use -->
+    <Compile Include="..\Sgc.Core.Tests\Support\TestFolder.cs" Link="TestFolder.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- whether Directory.Build.props mapped this build to /_/ (MappedBuild); every project of a build is mapped alike -->
     <AssemblyMetadata Include="ContinuousIntegrationBuild" Value="$(ContinuousIntegrationBuild)" />
   </ItemGroup>
