@@ -145,14 +145,15 @@ public sealed class SingleInstance : IDisposable
     /// <summary>
     /// Stops listening and releases the lock before closing its handle: closing alone does not release an owned mutex, so while a
     /// second copy still has it open the next copy would find it held and exit. Call on the thread that took the lock; elsewhere only
-    /// the handle is closed and Windows releases the lock when that thread ends.
+    /// the handle is closed and Windows releases the lock when that thread ends. It waits for a callback that is running, so never call it from
+    /// one, and let a callback post to the calling thread (<c>BeginInvoke</c>), not wait for it.
     /// </summary>
     public void Dispose()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) { return; }   // once: the lock cannot be released after its handle is closed
-        _ = _wait?.Unregister(null);
+        End(_wait);
         _show?.Dispose();
-        _ = _closeWait?.Unregister(null);
+        End(_closeWait);
         _close?.Dispose();
         if (_lock is not null)
         {
@@ -161,5 +162,16 @@ public sealed class SingleInstance : IDisposable
             _lock.Dispose();
             lock (s_heldHere) { _ = s_heldHere.Remove(_name!); }
         }
+    }
+
+    /// <summary>
+    /// Ends a wait, and waits until it has ended and a callback in progress is done, so its event can be closed: closing a handle that is still waited on is undefined
+    /// (Microsoft Learn, WaitForMultipleObjects; RegisteredWaitHandle.Unregister).
+    /// </summary>
+    private static void End(RegisteredWaitHandle? wait)
+    {
+        if (wait is null) { return; }
+        using ManualResetEvent ended = new(false);
+        if (wait.Unregister(ended)) { _ = ended.WaitOne(); }
     }
 }

@@ -93,6 +93,35 @@ public sealed class SingleInstanceTests
         Assert.NotNull(again);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void LettingGoWaitsForAnAnswerThatIsStillRunning(bool close)
+    {
+        string name = Name();
+        using ManualResetEventSlim running = new(), goOn = new();
+        bool answered = false;
+        void Answer() { running.Set(); _ = goOn.Wait(Late); Thread.Sleep(50); answered = true; }
+        SingleInstance? first = null;
+        using ManualResetEventSlim letGo = new();
+        Thread owner = new(() =>
+        {
+            first = SingleInstance.TryAcquire(name, close ? () => { } : Answer, close ? Answer : () => { });
+            _ = running.Wait(Late);
+            first!.Dispose();
+            letGo.Set();
+        });
+        owner.Start();
+        Assert.True(SpinWait.SpinUntil(() => first is not null, Late));
+        using IDisposable? sent = close ? new AppCloseSignal(name).Send() : null;
+        if (!close) { Assert.Null(SingleInstance.TryAcquire(name, () => { })); }
+        Assert.True(running.Wait(Late));
+        Assert.False(letGo.Wait(TimeSpan.FromMilliseconds(300)), "it let go while an answer was running");
+        goOn.Set();
+        Assert.True(owner.Join(Late));
+        Assert.True(answered);
+    }
+
     [Fact]
     public void ACopyThatLetsGoWhileAnotherStillHasTheLockOpenLeavesItFreeForTheNext()
     {
