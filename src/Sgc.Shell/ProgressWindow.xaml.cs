@@ -55,6 +55,7 @@ public partial class ProgressWindow : Window
         BrandMode mode = BrandTheme.Current;   // high contrast included: the same answer the title bar and the follow take
         _ownLook = Application.Current?.TryFindResource("Brand.Style.Window") is null;
         if (_ownLook) { BrandTheme.Use(this, mode); }   // an app without the look (or a test) gets one of its own
+        BrandParts.PressOnce(this);   // a key held down since before the end came must not press Close
         InitializeComponent();
         ScrollAccess.FitToScreen(this);
         ScrollAccess.KeyboardReachable(AScroll, "What is happening, scrolling text");

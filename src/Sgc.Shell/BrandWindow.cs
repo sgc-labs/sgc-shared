@@ -32,12 +32,16 @@ public static class BrandWindow
     /// <summary>The colour set Windows asks for now: high contrast, else the theme's light or dark.</summary>
     public static BrandMode Mode => Contrast.IsHigh ? BrandMode.HighContrast : BrandTheme.Current;
 
-    /// <summary>Call before <c>InitializeComponent</c>: a window with no application look gets the styles and the current colours as its own resources.</summary>
+    /// <summary>
+    /// Call before <c>InitializeComponent</c>: a window with no application look gets the styles and the current colours as its own resources. In every window, a key that was
+    /// down already when it opened presses nothing until it has been let go, so no question is answered before it is read.
+    /// </summary>
     /// <param name="window">The window being built.</param>
     public static void Prepare(FrameworkElement window)
     {
         ArgumentNullException.ThrowIfNull(window);
         if (!AppHasLook) { BrandTheme.Use(window, Mode); }
+        BrandParts.PressOnce(window);
     }
 
     /// <summary>

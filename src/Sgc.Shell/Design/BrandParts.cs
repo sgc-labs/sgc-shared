@@ -11,6 +11,8 @@
 // such a combination shall include the source code for the parts of those libraries used
 // as well as that of the covered work.
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 
@@ -89,8 +91,21 @@ internal static class BrandParts
         }
     }
 
-    /// <summary>A key held down presses once: the button it pressed may go, and the one that has the keyboard next must not be pressed by it too.</summary>
-    internal static void PressOnce(UIElement part) => part.PreviewKeyDown += (_, e) => e.Handled |= e.Key is Key.Enter or Key.Space && StillHeld(e);
+    /// <summary>
+    /// A key held down presses once: what it pressed may go, or open or close a window, and what has the keyboard next must not be pressed by it too. That is every key that
+    /// presses a button (Enter, Space, Esc, and Alt with a letter) and, in a menu, a letter alone. Typing in a text box goes on.
+    /// </summary>
+    internal static void PressOnce(UIElement part) => part.PreviewKeyDown += static (_, e) => e.Handled |= Presses(e) && StillHeld(e);
+
+    private static bool Presses(KeyEventArgs e) => e.Key switch
+    {
+        Key.Enter => e.OriginalSource is not TextBoxBase { AcceptsReturn: true, IsReadOnly: false },
+        Key.Space => e.OriginalSource is not (TextBoxBase or PasswordBox),
+        Key.Escape => true,
+        Key.System => e.SystemKey is Key.Enter or (>= Key.A and <= Key.Z),
+        >= Key.A and <= Key.Z => e.OriginalSource is MenuBase or MenuItem,
+        _ => false,
+    };
 
     /// <summary>
     /// Whether a key was down already. WPF's <see cref="KeyEventArgs.IsRepeat"/> says so whenever it saw no release, also when the key was let go in another program's window (one that
