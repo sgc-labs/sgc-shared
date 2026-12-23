@@ -140,7 +140,11 @@ public sealed class StateLine : Control
     private Button? _more;
 
     /// <summary>Creates the part with its own look.</summary>
-    public StateLine() => Style = BrandParts.Style("StateLine");
+    public StateLine()
+    {
+        Style = BrandParts.Style("StateLine");
+        BrandParts.PressOnce(this);
+    }
 
     /// <summary>The link <see cref="Fix"/> was pressed.</summary>
     public event EventHandler? FixPressed;

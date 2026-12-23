@@ -24,6 +24,9 @@ internal static class BrandParts
     [ThreadStatic]
     private static Dictionary<string, ResourceDictionary>? t_files;
 
+    /// <summary>Set on an element whose window is waited for (<see cref="Give"/>), so it is waited for once.</summary>
+    private static readonly DependencyProperty WaitsProperty = DependencyProperty.RegisterAttached("Waits", typeof(bool), typeof(BrandParts), new PropertyMetadata(false));
+
     /// <summary>The style named <c>Brand.Style.</c><paramref name="name"/> in <paramref name="file"/>.</summary>
     internal static Style Style(string name, string file = "BrandParts.xaml")
     {
@@ -54,12 +57,39 @@ internal static class BrandParts
         foreach ((UIElement link, bool on) in links)
         {
             if (on) { continue; }
-            // by way of the scope, so a window behind another of the same program does not come forward
-            if (link.IsFocused && kept is not null) { FocusManager.SetFocusedElement(FocusManager.GetFocusScope(link), kept); }
+            if (link.IsFocused && kept is not null) { Give(link, () => Array.Find(links, l => l.Link != link && l.Link.Visibility == Visibility.Visible).Link); }
             else if (link.IsFocused) { PassOn(link); }
             link.Visibility = Visibility.Collapsed;
         }
     }
+
+    /// <summary>
+    /// Gives the keyboard of something that goes to what stays, in a window that is not brought forward by it. By way of the scope, WPF leaves the keyboard where it is while another
+    /// window of the program has it; while none has it, WPF would make this window the active one, so that waits until the person comes back to it.
+    /// </summary>
+    /// <param name="gone">What has the window's keyboard.</param>
+    /// <param name="stays">What is to have it, asked for when it is given; null when there is none.</param>
+    internal static void Give(UIElement gone, Func<UIElement?> stays)
+    {
+        if ((bool)gone.GetValue(WaitsProperty)) { return; }
+        if (Keyboard.FocusedElement is null && Window.GetWindow(gone) is { IsActive: false } window)
+        {
+            gone.SetValue(WaitsProperty, true);
+            window.Activated += Back;
+            return;
+        }
+        if (stays() is { } to) { FocusManager.SetFocusedElement(FocusManager.GetFocusScope(gone), to); }
+
+        void Back(object? sender, EventArgs e)
+        {
+            ((Window)sender!).Activated -= Back;
+            gone.ClearValue(WaitsProperty);
+            if (gone.IsFocused && gone.Visibility != Visibility.Visible) { Give(gone, stays); }
+        }
+    }
+
+    /// <summary>A key held down presses once: the button it pressed may go, and the one that has the keyboard next must not be pressed by it too.</summary>
+    internal static void PressOnce(UIElement part) => part.PreviewKeyDown += (_, e) => e.Handled |= e.IsRepeat && e.Key is Key.Enter or Key.Space;
 
     /// <summary>
     /// Takes the keyboard off something about to go: on to what comes next, or, in a window behind another or with nothing else to stop at, to the window itself, so

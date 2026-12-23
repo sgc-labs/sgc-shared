@@ -185,6 +185,30 @@ public sealed class StateLineTests
         Assert.Same(fix, Looks.Focused(sheet.Window));
     });
 
+    [Fact]
+    public void WhileAnotherProgramIsUsedTheLinkThatIsLeftWaitsForTheKeyboard() => Sta.Run(() =>
+    {
+        StateLine line = Line(SummaryLevel.Warning);
+        line.Fix = "Try again";
+        using PartSheet sheet = new(line, BrandMode.Light, 420);
+        Assert.True(PartSheet.Inside<Button>(line, "AFix").Focus());
+        sheet.WhileAnotherIsUsed(() => line.Fix = string.Empty);
+        Assert.Same(PartSheet.Inside<Button>(line, "AMore"), Keyboard.FocusedElement);
+    });
+
+    [Theory]
+    [InlineData(Key.Enter)]
+    [InlineData(Key.Space)]
+    public void AKeyHeldDownDoesNotPressTheLinkThatIsLeft(Key key) => Sta.Run(() =>
+    {
+        StateLine line = Line(SummaryLevel.Warning);
+        line.Fix = "Try again";
+        BottomBar bar = new() { Figure = "3", FigureWords = "people today" };
+        using PartSheet sheet = new(new StackPanel { Children = { line, bar } }, BrandMode.Light, 420);
+        Assert.True(sheet.PressesOnce(PartSheet.Inside<Button>(line, "AMore"), key));
+        Assert.True(sheet.PressesOnce(PartSheet.Inside<Button>(bar, "ASettings"), key));
+    });
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

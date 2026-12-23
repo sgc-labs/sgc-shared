@@ -76,7 +76,11 @@ public sealed class BottomBar : Control
     private Button? _about;
 
     /// <summary>Creates the part with its own look.</summary>
-    public BottomBar() => Style = BrandParts.Style("BottomBar");
+    public BottomBar()
+    {
+        Style = BrandParts.Style("BottomBar");
+        BrandParts.PressOnce(this);
+    }
 
     /// <summary>The figure was pressed.</summary>
     public event EventHandler? FigurePressed;

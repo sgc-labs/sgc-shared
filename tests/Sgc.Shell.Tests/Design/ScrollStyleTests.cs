@@ -4,6 +4,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Sgc.Shell.Design;
@@ -40,7 +41,7 @@ public sealed class ScrollStyleTests
     {
         foreach (BrandMode mode in Modes)
         {
-            Border page = new() { Width = 40, Height = 40 };
+            Border page = new() { Width = 40, Height = 40, Focusable = true };
             using PartSheet sheet = new(page, mode, 200);
             ContextMenu menu = new() { PlacementTarget = page, Placement = PlacementMode.Bottom };
             menu.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.ContextMenu");
@@ -51,6 +52,9 @@ public sealed class ScrollStyleTests
                 _ = menu.Items.Add(row);
             }
             page.ContextMenu = menu;
+            PartSheet.LetHoldTheMouse(menu);
+            _ = sheet.Window.Activate();
+            Assert.Same(page, Keyboard.Focus(page));   // a menu takes the keyboard from the window it is opened in
             menu.IsOpen = true;
             try
             {
@@ -63,13 +67,27 @@ public sealed class ScrollStyleTests
                 Assert.True(menu.ActualHeight <= SystemParameters.VirtualScreenHeight, $"{mode}: {menu.ActualHeight:0} high");
                 PartSheet.Keep(menu, $"menu-of-{rows}-{mode.ToString().ToLowerInvariant()}");
 
-                // the last row can be reached: what WPF asks of the area when the keyboard comes to a row
-                MenuItem last = (MenuItem)menu.Items[^1]!;
-                last.BringIntoView();
-                Looks.Settle(sheet.Window);
-                Rect place = last.TransformToAncestor(area).TransformBounds(new Rect(last.RenderSize));
-                Assert.True(place.Top >= -0.5 && place.Bottom <= area.ActualHeight + 0.5, $"{mode}: the last row is at {place} in {area.RenderSize}");
+                // every row can be reached with the keys, and the wheel turns the rows
+                MenuItem first = (MenuItem)menu.Items[0]!, last = (MenuItem)menu.Items[^1]!;
+                Assert.Same(first, Keyboard.Focus(first));
+                Seen(Key.Up, last);
                 Assert.Equal(scrolls, area.VerticalOffset > 0);
+                Seen(Key.Down, first);
+                Assert.Equal(0, area.VerticalOffset);
+                foreach (int n in Enumerable.Range(1, rows - 1)) { Seen(Key.Down, (MenuItem)menu.Items[n]!); }
+                double end = area.VerticalOffset;
+                last.RaiseEvent(new MouseWheelEventArgs(Mouse.PrimaryDevice, 0, Mouse.MouseWheelDeltaForOneLine) { RoutedEvent = Mouse.MouseWheelEvent });
+                Looks.Settle(sheet.Window);
+                Assert.Equal(scrolls, area.VerticalOffset < end);
+
+                void Seen(Key key, MenuItem row)
+                {
+                    _ = InputManager.Current.ProcessInput(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(row)!, 0, key) { RoutedEvent = Keyboard.KeyDownEvent });
+                    Looks.Settle(sheet.Window);
+                    Assert.Same(row, Keyboard.FocusedElement);
+                    Rect place = row.TransformToAncestor(area).TransformBounds(new Rect(row.RenderSize));
+                    Assert.True(place.Top >= -0.5 && place.Bottom <= area.ActualHeight + 0.5, $"{mode}: after {key} {row.Header} is at {place} in {area.RenderSize}");
+                }
             }
             finally { menu.IsOpen = false; }
         }

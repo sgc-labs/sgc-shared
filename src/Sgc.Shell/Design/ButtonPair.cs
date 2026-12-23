@@ -31,6 +31,9 @@ public sealed class ButtonPair : Panel
 
     private bool _stacked;
 
+    /// <summary>No buttons yet.</summary>
+    public ButtonPair() => BrandParts.PressOnce(this);
+
     /// <summary>Whether the last button is the one the window is about: it has all the width the other leaves and, under each other, stands first, for the Tab key too.</summary>
     public bool LastLeads
     {
@@ -51,11 +54,11 @@ public sealed class ButtonPair : Panel
         if (visualAdded is UIElement come) { come.IsVisibleChanged += PassOn; }
     }
 
-    /// <summary>A button that goes while it has the keyboard gives it to the one that stays.</summary>
+    /// <summary>A button that goes while it has the keyboard gives it to the one that stays, or to the one that comes in its place.</summary>
     private void PassOn(object sender, DependencyPropertyChangedEventArgs e)
     {
-        if (sender is not UIElement { IsFocused: true } gone || gone.Visibility == Visibility.Visible) { return; }
-        if (Seen().Find(c => c is { Visibility: Visibility.Visible, Focusable: true, IsEnabled: true }) is { } stays) { FocusManager.SetFocusedElement(FocusManager.GetFocusScope(gone), stays); }
+        if (InternalChildren.Cast<UIElement>().FirstOrDefault(c => c.IsFocused && c.Visibility != Visibility.Visible) is not { } gone) { return; }
+        BrandParts.Give(gone, () => Seen().Find(c => c is { Visibility: Visibility.Visible, Focusable: true, IsEnabled: true }));
     }
 
     private List<UIElement> Seen()

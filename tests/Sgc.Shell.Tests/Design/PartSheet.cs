@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 SGC Labs contributors
 using System.IO;
+using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
+using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Sgc.Shell.Design;
 using Sgc.TestSupport;
+using Xunit;
 
 namespace Sgc.Shell.Tests.Design;
 
@@ -80,6 +84,49 @@ internal sealed class PartSheet : IDisposable
             .Select(t => (t.Text, Ratio: Looks.Ratio(((SolidColorBrush)t.Foreground).Color, back)))
             .Where(t => t.Ratio < 4.5)
             .Select(t => $"{Mode}: {t.Text} ({t.Ratio:0.0} to 1)")];
+    }
+
+    /// <summary>Whether a key held down on an element is taken before the element sees it, though the first press is not.</summary>
+    internal bool PressesOnce(UIElement on, Key key)
+    {
+        return !Down(repeat: false) && Down(repeat: true);
+
+        bool Down(bool repeat)
+        {
+            KeyEventArgs e = new(Keyboard.PrimaryDevice, PresentationSource.FromVisual(Window)!, 0, key) { RoutedEvent = Keyboard.PreviewKeyDownEvent };
+            if (repeat) { _ = typeof(KeyEventArgs).GetMethod("SetRepeat", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(e, [true]); }
+            on.RaiseEvent(e);
+            return e.Handled;
+        }
+    }
+
+    /// <summary>
+    /// An open menu gets the keyboard only when it could take the mouse, which on the hidden desktop WPF finds out only for a window the mouse was over: so the menu's window is told that
+    /// it was (the reason in full: <c>ChoiceButtonTests</c>).
+    /// </summary>
+    internal static void LetHoldTheMouse(ContextMenu menu) => PresentationSource.AddSourceChangedHandler(menu, (_, e) =>
+    {
+        if (e.NewSource is not { } source) { return; }
+        const BindingFlags Hidden = BindingFlags.NonPublic | BindingFlags.Instance;
+        object? mouse = typeof(PresentationSource).GetMethod("GetInputProvider", Hidden)?.Invoke(source, [typeof(MouseDevice)]);
+        FieldInfo active = mouse?.GetType().GetField("_active", Hidden) ?? throw new InvalidOperationException("The mouse's part of a window is not as it was in this version of WPF");
+        active.SetValue(mouse, true);
+    });
+
+    /// <summary>
+    /// Does something while another program's window is used, and sees that this one is not made the active one and that nothing in it takes the keyboard; then goes back to this window.
+    /// </summary>
+    internal void WhileAnotherIsUsed(Action what)
+    {
+        using PlainWindow other = new();
+        other.Use();
+        Assert.False(Window.IsActive);
+        what();
+        Looks.Settle(Window);
+        Assert.False(Window.IsActive);
+        Assert.Null(Keyboard.FocusedElement);
+        PlainWindow.Use(new WindowInteropHelper(Window).Handle);
+        Assert.True(Window.IsActive);
     }
 
     /// <summary>Everything drawn inside an element, its own templates included.</summary>

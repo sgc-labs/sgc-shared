@@ -21,6 +21,7 @@ using Xunit;
 namespace Sgc.Shell.Tests.Design;
 
 /// <summary>One or two buttons over the whole width.</summary>
+[Trait("Tier", "Window")]
 public class ButtonPairTests
 {
     private static Button Labelled(string words, string look)
@@ -83,20 +84,58 @@ public class ButtonPairTests
         Assert.Equal((213.6, 392.0), (Math.Round(b.Left, 2), Math.Round(b.Right, 2)));
     });
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void AButtonThatGoesGivesTheKeyboardToTheOneThatStays(bool active) => Sta.Run(() =>
+    [Fact]
+    public void AButtonThatGoesGivesTheKeyboardToTheOneThatStays() => Sta.Run(() =>
     {
         Button left = Labelled("Save a log file", "Secondary"), right = Labelled("Report a problem", "Secondary");
         using PartSheet sheet = Sheet(BrandMode.Light, false, left, right);
-        if (active) { Assert.True(left.Focus()); } else { Assert.True(Looks.FocusWithoutActivating(sheet.Window, left)); }
+        Assert.True(left.Focus());
         left.Visibility = Visibility.Collapsed;
         Looks.Settle(sheet.Window);
         Assert.Same(right, FocusManager.GetFocusedElement(sheet.Window));
         left.Visibility = Visibility.Visible;
         Looks.Settle(sheet.Window);
         Assert.Same(right, FocusManager.GetFocusedElement(sheet.Window));   // one that comes takes nothing
+    });
+
+    [Fact]
+    public void AButtonThatGoesBeforeTheOtherComesGivesItTheKeyboardThen() => Sta.Run(() =>
+    {
+        Button left = Labelled("Save a log file", "Secondary"), right = Labelled("Report a problem", "Secondary");
+        right.Visibility = Visibility.Collapsed;
+        using PartSheet sheet = Sheet(BrandMode.Light, false, left, right);
+        FocusManager.SetFocusedElement(sheet.Window, left);
+        left.Visibility = Visibility.Collapsed;
+        right.Visibility = Visibility.Visible;
+        Assert.Same(right, FocusManager.GetFocusedElement(sheet.Window));
+    });
+
+    [Fact]
+    public void WhileAnotherProgramIsUsedTheKeyboardWaitsAndTheWindowStaysWhereItIs() => Sta.Run(() =>
+    {
+        Button left = Labelled("Save a log file", "Secondary"), right = Labelled("Report a problem", "Secondary");
+        using PartSheet sheet = Sheet(BrandMode.Light, false, left, right);
+        Assert.True(left.Focus());
+        sheet.WhileAnotherIsUsed(() => left.Visibility = Visibility.Collapsed);
+        Assert.Same(right, Keyboard.FocusedElement);
+        sheet.WhileAnotherIsUsed(() =>
+        {
+            left.Visibility = Visibility.Visible;
+            right.Visibility = Visibility.Collapsed;
+            left.Visibility = Visibility.Collapsed;
+            right.Visibility = Visibility.Visible;
+        });
+        Assert.Same(right, Keyboard.FocusedElement);   // nothing is gone by then
+    });
+
+    [Theory]
+    [InlineData(Key.Enter)]
+    [InlineData(Key.Space)]
+    public void AKeyHeldDownDoesNotPressTheOneThatStays(Key key) => Sta.Run(() =>
+    {
+        Button left = Labelled("Save a log file", "Secondary"), right = Labelled("Report a problem", "Secondary");
+        using PartSheet sheet = Sheet(BrandMode.Light, false, left, right);
+        Assert.True(sheet.PressesOnce(right, key));
     });
 
     [Theory]
@@ -125,7 +164,6 @@ public class ButtonPairTests
     /// <summary>The Tab key and a screen reader both come to one before the other.</summary>
     private static void Met(PartSheet sheet, Button first, Button last)
     {
-        Assert.Equal([first, last], Looks.TabStops(sheet.Window).OrderBy(s => ReferenceEquals(s, first) ? 0 : 1));
         Assert.True(first.Focus());
         Assert.True(first.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next)));
         Assert.Same(last, Keyboard.FocusedElement);

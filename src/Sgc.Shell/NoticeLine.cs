@@ -39,7 +39,7 @@ public sealed class NoticeLine : ContentControl
         Focusable = false;
         _text.SetResourceReference(StyleProperty, "Brand.Style.Text.Secondary");
         AutomationProperties.SetLiveSetting(_text, AutomationLiveSetting.Polite);
-        PreviewKeyDown += (_, e) => e.Handled = e.IsRepeat && (e.Key is Key.Enter or Key.Space);   // a key held down presses once
+        Design.BrandParts.PressOnce(this);
         ButtonRow all = new() { Gap = 16, Centred = true, ClosedUp = true, VerticalAlignment = VerticalAlignment.Center };
         MinHeight = LinkHeight;   // so a sentence without links is as high as one with them beside it, and the window does not move under the pointer
         foreach (Button link in new[] { _first, _second })
@@ -102,7 +102,7 @@ public sealed class NoticeLine : ContentControl
 
     /// <summary>
     /// Gives the keyboard to what the notice asks for, or to the way out. While another window is used it waits for this one to be used again:
-    /// giving an element the keyboard, <see cref="FocusManager.SetFocusedElement"/> included, makes its window the active one.
+    /// giving an element the keyboard makes its window the active one, and so does <see cref="FocusManager.SetFocusedElement"/> while no window of the program has it.
     /// </summary>
     private void MoveKeyboard()
     {
