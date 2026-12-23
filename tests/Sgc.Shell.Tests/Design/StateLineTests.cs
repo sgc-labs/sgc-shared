@@ -132,10 +132,12 @@ public sealed class StateLineTests
     public void AChangeOfStateIsAnnouncedOnce() => Sta.Run(() =>
     {
         StateLine line = Line(SummaryLevel.Good);
-        using PartSheet sheet = new(line, BrandMode.Light, 420);
-        Looks.Settle(sheet.Window);
         List<UIElement> said = [];
         using IDisposable watch = LiveRegion.Watch(said);
+        using PartSheet sheet = new(line, BrandMode.Light, 420);
+        Assert.True(Sta.Until(() => said.Count > 0));   // the opening says the state it opens on
+        Assert.Same(line.Statement, Assert.Single(said));
+        said.Clear();
         line.Level = SummaryLevel.Paused;
         line.Headline = "Stopped";
         line.Line = string.Empty;

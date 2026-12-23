@@ -195,7 +195,7 @@ public sealed class DayChart : Control
     private void Say()
     {
         if (_list is null || _connections is null || _data is null) { return; }
-        int said = Said;
+        int said = Math.Min(Said, _days.Count - 1);   // the keyboard can leave a day while the days are being changed
         for (int i = 0; i < _list.Items.Count; i++) { ((ListBoxItem)_list.Items[i]).IsTabStop = i == _list.SelectedIndex; }
         if (said >= 0) { Put("ADay", Says(said)); }
         _connections.Marked = _data.Marked = _pointed >= 0 || _chosen is not null || _list.IsKeyboardFocusWithin ? said : -1;
