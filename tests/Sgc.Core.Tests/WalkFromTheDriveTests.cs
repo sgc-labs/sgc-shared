@@ -200,8 +200,59 @@ public sealed class WalkFromTheDriveTests
             e = await Assert.ThrowsAnyAsync<IOException>(() => Task.Run(() => SafeFs.OpenFromDrive(path, null, SafeAccess.Read, SafeFs.ShareWithAll, (_, _) => null).Dispose())
                 .WaitAsync(TimeSpan.FromSeconds(15)));
         }
-        Assert.False(SafeFs.IsNotThere(e));
+        AssertStillHeld(e);
         if (!onTheWay) { SafeFs.OpenRoot(held, directory: false, SafeAccess.Read).Dispose(); }   // let go of: opens as before
+    }
+
+    /// <summary>The one error for "a program that holds it has not let go", whichever call met it.</summary>
+    private static void AssertStillHeld(IOException e) => Assert.Equal(742, Assert.IsType<System.ComponentModel.Win32Exception>(Assert.IsType<IOException>(e).InnerException).NativeErrorCode);
+
+    // The root of a drive is opened by its path. A lock on the real root would hold up every program on the PC, so a file stands in for it.
+    [Fact]
+    public async Task TheOpenByPathIsGivenUpOnToo()
+    {
+        const uint Read = 0x80000000;
+        using TestFolder folder = new();
+        string held = folder.MakeFile("held");
+        using (Host.HoldOplock(held))
+        {
+            AssertStillHeld(await Assert.ThrowsAnyAsync<IOException>(() => Task.Run(() => SafeFs.OpenByPath(held, Read, SafeFs.ShareWithAll).Dispose()).WaitAsync(TimeSpan.FromSeconds(15))));
+        }
+        SafeFs.OpenByPath(held, Read, SafeFs.ShareWithAll).Dispose();
+    }
+
+    [Fact]
+    public async Task ARenameOverAHeldFileMovesNothing()
+    {
+        using TestFolder folder = new();
+        string held = folder.MakeFile("held", "old");
+        _ = folder.MakeFile("new", "new");
+        using SafeNode parent = SafeFs.OpenRoot(folder.Path, directory: true);
+        using (Host.HoldOplock(held, readHandle: true))
+        {
+            AssertStillHeld(await Assert.ThrowsAnyAsync<IOException>(() => Task.Run(() => SafeFs.RenameChild(parent, "new", "held", replace: true)).WaitAsync(TimeSpan.FromSeconds(15))));
+            Assert.Equal("new", File.ReadAllText(folder.Combine("new")));
+            Assert.Equal("old", File.ReadAllText(held));
+        }
+        SafeFs.RenameChild(parent, "new", "held", replace: true);
+        Assert.Equal("new", File.ReadAllText(held));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AHolderThatSharesNothingIsNotWaitedForEither(bool directory)
+    {
+        using TestFolder folder = new();
+        string held = directory ? folder.MakeDirectory("held") : folder.MakeFile("held");
+        SafeAccess access = directory ? SafeAccess.None : SafeAccess.Read;   // a folder is opened to be listed too
+        using SafeNode parent = SafeFs.OpenRoot(folder.Path, directory: true);
+        using (Host.HoldOplock(held, readHandle: true, alone: true))
+        {
+            IOException e = await Assert.ThrowsAnyAsync<IOException>(() => Task.Run(() => SafeFs.OpenChild(parent, "held", directory, access).Dispose()).WaitAsync(TimeSpan.FromSeconds(15)));
+            Assert.True(Assert.IsType<System.ComponentModel.Win32Exception>(e.InnerException).NativeErrorCode is 32 or 742, e.Message);   // in use, by its sharing or by its lock
+        }
+        SafeFs.OpenChild(parent, "held", directory, access).Dispose();
     }
 
     [Theory]
@@ -220,7 +271,7 @@ public sealed class WalkFromTheDriveTests
 
         using (Host.HoldOplock(held, readHandle: true))
         {
-            _ = await Assert.ThrowsAnyAsync<IOException>(() => Task.Run(Change).WaitAsync(TimeSpan.FromSeconds(15)));
+            AssertStillHeld(await Assert.ThrowsAnyAsync<IOException>(() => Task.Run(Change).WaitAsync(TimeSpan.FromSeconds(15))));
             Assert.True(File.Exists(held));
         }
         Change();   // let go of: as before
@@ -318,7 +369,7 @@ public sealed class WalkFromTheDriveTests
         byte[] before = SafeFs.GetSecurity(node);
         using (Host.HoldOplock(held, readHandle: true))
         {
-            _ = await Assert.ThrowsAnyAsync<IOException>(() => Task.Run(() => SafeFs.SetSecurity(node, security)).WaitAsync(TimeSpan.FromSeconds(15)));
+            AssertStillHeld(await Assert.ThrowsAnyAsync<IOException>(() => Task.Run(() => SafeFs.SetSecurity(node, security)).WaitAsync(TimeSpan.FromSeconds(15))));
             Assert.Equal(before, SafeFs.GetSecurity(node));
         }
         SafeFs.SetSecurity(node, security);   // let go of: as before

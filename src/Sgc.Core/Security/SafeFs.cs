@@ -31,20 +31,23 @@ public static partial class SafeFs
     private const uint Meta = ReadControl | FileReadAttributes | Synchronize;
     private const uint ListDirectory = 0x0001, ReadData = 0x0001, WriteData = 0x0002 | 0x0004 | 0x0100;   // WRITE_DATA, APPEND_DATA, WRITE_ATTRIBUTES
     private const uint ShareRead = 1, ShareWrite = 2, ShareDelete = 4, ShareAll = 7;
-    private const uint OpenExisting = 3, BackupSemantics = 0x02000000, OpenReparsePointFlag = 0x00200000;
     private const uint FileOpen = 1, FileCreate = 2;
     private const uint OptionDirectory = 0x1, OptionNonDirectory = 0x40, OptionSynchronous = 0x20, OptionBackupIntent = 0x4000, OptionReparsePoint = 0x00200000, OptionCompleteIfOplocked = 0x100;
     private const int OplockBreakInProgress = 0x108;   // an NTSTATUS
+    private const string NtPathPrefix = @"\??\";   // how the native call names a path of this PC
     private const uint ObjCaseInsensitive = 0x40;
     private const uint SecurityInformation = 1 | 2 | 4;   // OWNER | GROUP | DACL
     private const uint DeleteAccess = (uint)SafeAccess.Delete;
     private const int ListBufferBytes = 65536;
     private const int MaxNameLength = 255;
     private const int MaxDepth = 64;
-    private const int PathNotFound = 3;
+    private const int PathNotFound = 3, OperationAborted = 995;
 
     /// <summary>How often a file or folder another program holds a lock on (an oplock) is tried again, and the wait between, in milliseconds: one second in all.</summary>
     internal const int HeldTries = 20, HeldWait = 50;
+
+    /// <summary>ERROR_OPLOCK_BREAK_IN_PROGRESS: the error of every call here that was given up after that second. What a call waits for that long is a program that holds an oplock.</summary>
+    internal const int StillHeld = 742;
 
     /// <summary>
     /// Turns on the Backup, Restore and TakeOwnership privileges for this process, so permissions can be
@@ -235,15 +238,7 @@ public static partial class SafeFs
     /// <summary>The root of a drive, by its letter. A letter that stands for a folder (made with subst) is refused.</summary>
     private static SafeNode OpenDrive(string drive, bool? directory, uint access, uint share)
     {
-        SafeFileHandle handle = Faults.Fails(NativeCall.OpenDrive) ? new SafeFileHandle()
-            : Faults.Seen(NativeMethods.CreateFileW(drive, access, share, IntPtr.Zero, OpenExisting, BackupSemantics | OpenReparsePointFlag, IntPtr.Zero));
-        if (handle.IsInvalid)
-        {
-            int error = Marshal.GetLastWin32Error();
-            handle.Dispose();
-            throw new IOException($"Cannot open {drive} (error {error}).", new Win32Exception(error));
-        }
-        SafeNode node = Accept(handle, drive, directory);
+        SafeNode node = Accept(OpenByPath(drive, access, share), drive, directory);
         string? real = FinalPath(node.Handle);
         if (!string.Equals(real, drive, StringComparison.OrdinalIgnoreCase))
         {
@@ -252,6 +247,10 @@ public static partial class SafeFs
         }
         return node;
     }
+
+    /// <summary>The one open that starts from a path and not from a folder's handle, for the root of a drive. The native call, because CreateFileW has no way to ask for an answer at once.</summary>
+    internal static SafeFileHandle OpenByPath(string path, uint access, uint share) =>
+        NtOpen(NativeCall.OpenDrive, null, NtPathPrefix + path, access | Synchronize, FileOpen, OptionReparsePoint | OptionBackupIntent | OptionSynchronous, null, "open", share, path);
 
     /// <summary>A folder on the way to the last name. Its handle is only looked at and opened from, so it is not opened for waiting (OptionSynchronous needs a right the folder may not give).</summary>
     private static SafeNode StepInto(SafeNode parent, string name, string at, uint access, string full)
@@ -452,11 +451,10 @@ public static partial class SafeFs
             Marshal.WriteIntPtr(buffer, 8, folder.DangerousGetHandle());
             Marshal.WriteInt32(buffer, 16, name.Length);
             Marshal.Copy(name, 0, buffer + 20, name.Length);
-            int status = WithoutWaiting(() => Faults.Fails(NativeCall.Rename) ? Faults.Status()
-                : NativeMethods.NtSetInformationFile(file.Handle, out _, buffer, (uint)size, 10));   // FileRenameInformation
-            if (status != 0)
+            int error = WithoutWaiting(() => Faults.Fails(NativeCall.Rename) ? Faults.Status()
+                : NativeMethods.NtSetInformationFile(file.Handle, out _, buffer, (uint)size, 10), givesStatus: true);   // FileRenameInformation
+            if (error != 0)
             {
-                int error = NativeMethods.RtlNtStatusToDosError(status);
                 throw new IOException($"Cannot rename {from} (error {error}).", new Win32Exception(error));
             }
         }
@@ -734,21 +732,25 @@ public static partial class SafeFs
     private static SafeFileHandle NtOpenRelative(SafeNode parent, string name, uint access, uint disposition, uint options, byte[]? descriptor, string verb, uint share = ShareAll, string? at = null)
     {
         RequirePlainName(name);
-        SafeFileHandle parentHandle = Live(parent);
+        return NtOpen(NativeCall.OpenName, Live(parent), name, access, disposition, options, descriptor, verb, share, at ?? name);
+    }
+
+    private static SafeFileHandle NtOpen(NativeCall call, SafeFileHandle? parent, string name, uint access, uint disposition, uint options, byte[]? descriptor, string verb, uint share, string what)
+    {
         bool added = false;
         IntPtr nameBuffer = Marshal.StringToHGlobalUni(name);
         IntPtr unicodeString = IntPtr.Zero;
         GCHandle pin = default;
         try
         {
-            parentHandle.DangerousAddRef(ref added);
+            parent?.DangerousAddRef(ref added);
             NativeMethods.UnicodeString text = new() { Length = (ushort)(name.Length * 2), MaximumLength = (ushort)((name.Length * 2) + 2), Buffer = nameBuffer };
             unicodeString = Marshal.AllocHGlobal(Marshal.SizeOf<NativeMethods.UnicodeString>());
             Marshal.StructureToPtr(text, unicodeString, false);
             NativeMethods.ObjectAttributes attributes = new()
             {
                 Length = Marshal.SizeOf<NativeMethods.ObjectAttributes>(),
-                Root = parentHandle.DangerousGetHandle(),
+                Root = parent?.DangerousGetHandle() ?? IntPtr.Zero,
                 Name = unicodeString,
                 Attributes = ObjCaseInsensitive,
             };
@@ -763,7 +765,7 @@ public static partial class SafeFs
             SafeFileHandle handle;
             for (int left = HeldTries; ; left--)
             {
-                if (Faults.Fails(NativeCall.OpenName)) { (status, handle) = (Faults.Status(), new SafeFileHandle()); }
+                if (Faults.Fails(call)) { (status, handle) = (Faults.Status(), new SafeFileHandle()); }
                 else { status = NativeMethods.NtCreateFile(out handle, access, ref attributes, out _, IntPtr.Zero, 0, share, disposition, options | OptionCompleteIfOplocked, IntPtr.Zero, 0); }
                 _ = Faults.Seen(handle);
                 if (status != OplockBreakInProgress || left == 0) { break; }   // a handle that comes with it is never used: a read through it would wait for the holder
@@ -774,7 +776,7 @@ public static partial class SafeFs
             {
                 int error = NativeMethods.RtlNtStatusToDosError(status);
                 handle.Dispose();
-                throw new IOException($"Cannot {verb} {at ?? name} (error {error}).", new Win32Exception(error));
+                throw new IOException($"Cannot {verb} {what} (error {error}).", new Win32Exception(error));
             }
             return handle;
         }
@@ -783,7 +785,7 @@ public static partial class SafeFs
             Marshal.FreeHGlobal(nameBuffer);
             if (unicodeString != IntPtr.Zero) { Marshal.FreeHGlobal(unicodeString); }
             if (pin.IsAllocated) { pin.Free(); }
-            if (added) { parentHandle.DangerousRelease(); }
+            if (added) { parent!.DangerousRelease(); }
         }
     }
 
@@ -820,12 +822,16 @@ public static partial class SafeFs
         throw new IOException($"Cannot delete {what} (error {error}).", new Win32Exception(error));
     }
 
+    /// <summary>The Win32 error for the NTSTATUS of a call that changes something, 0 when it did (NT_SUCCESS in ntdef.h: any status that is not negative).</summary>
+    internal static int ErrorOf(int status) => status >= 0 ? 0 : NativeMethods.RtlNtStatusToDosError(status);
+
     /// <summary>
     /// Makes one call that deletes, renames or sets permissions. Such a call waits for a program that holds an oplock on the file, for as long as that program likes, though the
-    /// open before it did not. After about a second the call is ended (Microsoft Learn, CancelSynchronousIo) and fails with error 995.
+    /// open before it did not. After about a second the call is ended (Microsoft Learn, CancelSynchronousIo) and the error is <see cref="StillHeld"/>, as for an open.
     /// </summary>
-    /// <param name="call">One Windows call and nothing else: ending it ends whatever this thread is waiting for.</param>
-    private static int WithoutWaiting(Func<int> call)
+    /// <param name="call">One Windows call and nothing else: ending it ends whatever this thread is waiting for. It gives 0 or the Win32 error.</param>
+    /// <param name="givesStatus">It gives an NTSTATUS instead, which is made a Win32 error once the call can no longer be ended.</param>
+    private static int WithoutWaiting(Func<int> call, bool givesStatus = false)
     {
         const uint ThreadTerminate = 0x0001;   // the right CancelSynchronousIo asks for; the thread is not ended
         using SafeWaitHandle thread = Faults.Fails(NativeCall.OpenThread) ? new SafeWaitHandle(IntPtr.Zero, ownsHandle: false)
@@ -836,22 +842,27 @@ public static partial class SafeFs
             throw new IOException($"Cannot open the thread (error {error}).", new Win32Exception(error));
         }
         Lock gate = new();
-        bool over = false;
+        bool over = false, ended = false;
         // Again and again until it is over: the first may come just before the call starts to wait. Never after: the next call on this thread is not this one's.
         using Timer timer = new(_ =>
         {
             lock (gate)
             {
-                if (!over) { _ = NativeMethods.CancelSynchronousIo(thread); }
+                if (over) { return; }
+                ended = true;
+                _ = NativeMethods.CancelSynchronousIo(thread);
             }
         }, null, HeldTries * HeldWait, HeldWait);
+        int result;
         try
         {
-            return call();
+            result = call();
         }
         finally
         {
             lock (gate) { over = true; }
         }
+        if (givesStatus) { result = ErrorOf(result); }
+        return ended && result == OperationAborted ? StillHeld : result;
     }
 }

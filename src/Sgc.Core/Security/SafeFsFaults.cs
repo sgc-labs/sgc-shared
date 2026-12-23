@@ -19,7 +19,7 @@ public static partial class SafeFs
     /// <summary>A Windows call that <see cref="Faults"/> can make fail.</summary>
     internal enum NativeCall
     {
-        /// <summary>CreateFileW, on the root of a drive.</summary>
+        /// <summary>NtCreateFile, on the root of a drive.</summary>
         OpenDrive,
 
         /// <summary>NtCreateFile, on one name in a folder: to open it or to make it.</summary>

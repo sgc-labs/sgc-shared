@@ -36,7 +36,7 @@ public sealed class HelperLock : IDisposable
     private const int SharingViolation = 32, FileExists = 80, AlreadyExists = 183;
 
     /// <summary>ERROR_OPLOCK_BREAK_IN_PROGRESS: a program that holds an oplock on the file has not let go, though <see cref="SafeFs"/> gave it about a second.</summary>
-    internal const int StillHeld = 742;
+    internal const int StillHeld = SafeFs.StillHeld;
 
     private readonly SafeNode _folder;
     private readonly SafeNode _file;

@@ -60,6 +60,25 @@ public sealed class SafeFsTests
     }
 
     [Theory]
+    [InlineData(0, 0)]
+    [InlineData(0x103, 0)]                        // STATUS_PENDING and the like say that it went well
+    [InlineData(0x108, 0)]
+    [InlineData(unchecked((int)0xC0000043), 32)]  // STATUS_SHARING_VIOLATION
+    [InlineData(unchecked((int)0xC0000120), 995)] // STATUS_CANCELLED
+    [InlineData(unchecked((int)0x80000005), 234)] // a warning is no success
+    public void AChangeThatWentWellIsNotTakenForAFailure(int status, int error) => Assert.Equal(error, SafeFs.ErrorOf(status));
+
+    [Fact]
+    public void ADriveThatIsNotThereIsNotThere()
+    {
+        char[] free = [.. Enumerable.Range('D', 'Z' - 'D' + 1).Select(c => (char)c).Except(DriveInfo.GetDrives().Select(d => char.ToUpperInvariant(d.Name[0])))];
+        Assert.NotEmpty(free);
+        IOException e = Assert.Throws<IOException>(() => SafeFs.OpenRoot($@"{free[^1]}:\folder", directory: true));
+        Assert.Equal(3, Assert.IsType<System.ComponentModel.Win32Exception>(e.InnerException).NativeErrorCode);   // ERROR_PATH_NOT_FOUND, as CreateFileW says it
+        Assert.True(SafeFs.IsNotThere(e));
+    }
+
+    [Theory]
     [InlineData("folder")]
     [InlineData(@"C:folder")]
     [InlineData(@"\folder")]
