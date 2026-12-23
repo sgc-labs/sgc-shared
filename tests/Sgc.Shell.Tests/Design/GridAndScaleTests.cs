@@ -30,6 +30,7 @@ public sealed partial class GridAndScaleTests
         ["Border#ATrack.Margin=0,3"] = "the horizontal scroll bar's track: the same 6 px in the middle of its 12 px bar",
         ["Setter#APlate.Margin=2"] = "the scroll thumb under the pointer or dragged: 8 px of its 12 px bar",
         ["TextBlock#ALine.Padding=0,6"] = "the state line's sentence: as high as the 32 px link beside it ((32 - 20) / 2)",
+        ["new Thickness(8, 2, 0, 0)"] = "the choice button's chevron, the disclosure's own drawn in code: 8 px from its words, 2 px down so it sits on their middle",
         ["new Thickness(0, 0, 0, 1)"] = "the one pixel of Windows' frame a window with the family's title bar keeps, for its shadow and round corners; nobody sees it",
         ["new Thickness(1)"] ="the 2 px seam between two days of the calendar, part of the calendar's picture",
     };
