@@ -17,6 +17,8 @@ namespace Sgc.Shell.Tests.Design;
 [Collection("TextScale")]
 public sealed class LinkButtonTests
 {
+    private static readonly int[] s_texts = [100, 225];
+
     private static Button Link(string words)
     {
         Button link = new() { Content = words };
@@ -151,7 +153,7 @@ public sealed class LinkButtonTests
         try
         {
             using IDisposable motion = MotionPreference.Force(still: true);
-            foreach (int text in new[] { 100, 225 })
+            foreach (int text in s_texts)
             {
                 using IDisposable size = TextScale.Force(text);
                 foreach (BrandMode mode in PartSheet.Modes)
@@ -170,7 +172,7 @@ public sealed class LinkButtonTests
                     Rect at = sheet.Place(ring), edge = sheet.Place(Named<Border>(keyboard, "ARing"));
                     Assert.Equal((4, 4, 4, 4), (Math.Round(edge.Left - at.Left), Math.Round(edge.Top - at.Top), Math.Round(at.Right - edge.Right), Math.Round(at.Bottom - edge.Bottom)));   // 2 of the ring, 2 free
                     foreach (double scale in PartSheet.Scales) { _ = sheet.Draw($"link-states-text{text}", scale); }
-                    if (mode != BrandMode.HighContrast) { Assert.Empty(sheet.WeakWords("Brand.Window").Where(w => !w.Contains("Off", StringComparison.Ordinal))); }
+                    if (mode != BrandMode.HighContrast) { Assert.DoesNotContain(sheet.WeakWords("Brand.Window"), w => !w.Contains("Off", StringComparison.Ordinal)); }
                 }
             }
         }
