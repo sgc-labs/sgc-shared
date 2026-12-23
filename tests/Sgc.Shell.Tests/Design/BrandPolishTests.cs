@@ -714,6 +714,41 @@ public sealed class BrandPolishTests
         Assert.Equal(3, Tree.Descendants<ScrollViewer>(host).Count());
     });
 
+    // ---- the row of a menu that the pointer or the arrows are on ----
+
+    [Theory]
+    [InlineData(BrandMode.Light)]
+    [InlineData(BrandMode.Dark)]
+    [InlineData(BrandMode.HighContrast)]
+    public void AMenusMarkedRowHasARingAPersonCanSeeAndItsWordsStayStill(BrandMode mode) => Sta.Run(() =>
+    {
+        using IDisposable high = Contrast.Force(mode == BrandMode.HighContrast);
+        MenuItem row = new() { Header = "Open" };
+        MenuItem next = new() { Header = "Second entry" };
+        foreach (MenuItem item in new[] { row, next }) { item.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.MenuItem"); }
+        Menu menu = new() { Items = { row, next }, ItemsPanel = new ItemsPanelTemplate(new FrameworkElementFactory(typeof(StackPanel))) };
+        Border host = Host(mode, 400, menu);
+        Border ring = (Border)row.Template.FindName("ARing", row), plate = (Border)row.Template.FindName("APlate", row);
+        Rect Words(MenuItem item)
+        {
+            ContentPresenter words = Tree.Descendants<ContentPresenter>(item).First(static p => p.ContentSource == "Header");
+            return words.TransformToAncestor(menu).TransformBounds(new Rect(words.RenderSize));
+        }
+        Rect before = Words(row), after = Words(next);
+        double tall = menu.ActualHeight;
+        Assert.Equal(Visibility.Collapsed, ring.Visibility);
+
+        Tree.Mark(row);
+        host.UpdateLayout();
+        Assert.Equal(Visibility.Visible, ring.Visibility);
+        Assert.Equal(new Thickness(2), ring.BorderThickness);
+        Assert.Equal(((SolidColorBrush)host.FindResource("Brand.BorderControl")).Color, ((SolidColorBrush)ring.BorderBrush).Color);
+        Assert.Equal(((SolidColorBrush)host.FindResource("Brand.Well")).Color, ((SolidColorBrush)plate.Background).Color);
+        Assert.Equal(before, Words(row));
+        Assert.Equal(after, Words(next));
+        Assert.Equal(tall, menu.ActualHeight);
+    });
+
     // ---- a menu with nothing to tick has no tick column, and its divider lines up with the words ----
 
     [Fact]

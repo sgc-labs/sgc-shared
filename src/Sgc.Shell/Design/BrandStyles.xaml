@@ -1208,41 +1208,45 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="MenuItem">
-                    <Border x:Name="APlate" Background="Transparent" BorderBrush="{DynamicResource Brand.Ring}" BorderThickness="0" CornerRadius="{StaticResource Brand.Radius.Small}"
-                            Margin="4,0" Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" MinWidth="160" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <!-- the tick and the column it sits in grow with the text, so the tick is in proportion to the item at 225 percent; a menu with nothing to tick
-                                 (nothing tickable and nothing ticked) has no column, so its words start at the plate's padding (MenuTicks) -->
-                            <Border x:Name="ATickColumn" shell:TextScale.Width="24">
-                                <Border.Visibility>
-                                    <MultiBinding Converter="{x:Static d:MenuTicks.Instance}">
-                                        <Binding RelativeSource="{RelativeSource TemplatedParent}" />
-                                        <Binding Path="IsCheckable" RelativeSource="{RelativeSource TemplatedParent}" />
-                                        <Binding Path="IsChecked" RelativeSource="{RelativeSource TemplatedParent}" />
-                                    </MultiBinding>
-                                </Border.Visibility>
-                                <!-- the tick box's tick, drawn in the chevron's 1.6 px stroke with round ends -->
-                                <Grid HorizontalAlignment="Left" VerticalAlignment="Center" shell:TextScale.Zoom="True">
-                                    <Path x:Name="ATick" Data="M0.8,4 L3.6,6.8 L8.8,0.8" Stroke="{DynamicResource Brand.AccentText}" StrokeThickness="1.6" StrokeStartLineCap="Round"
-                                          StrokeEndLineCap="Round" StrokeLineJoin="Round" Visibility="Collapsed" />
-                                </Grid>
-                            </Border>
-                            <ContentPresenter Grid.Column="1" ContentSource="Header" RecognizesAccessKey="True" VerticalAlignment="Center" />
-                            <TextBlock Grid.Column="2" Text="{TemplateBinding InputGestureText}" Margin="24,0,0,0" Foreground="{DynamicResource Brand.TextSecondary}" VerticalAlignment="Center" />
-                        </Grid>
-                    </Border>
+                    <Grid Margin="4,0" SnapsToDevicePixels="True">
+                        <Border x:Name="APlate" Background="Transparent" CornerRadius="{StaticResource Brand.Radius.Small}" Padding="{TemplateBinding Padding}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" MinWidth="160" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <!-- the tick and the column it sits in grow with the text, so the tick is in proportion to the item at 225 percent; a menu with nothing to tick
+                                     (nothing tickable and nothing ticked) has no column, so its words start at the plate's padding (MenuTicks) -->
+                                <Border x:Name="ATickColumn" shell:TextScale.Width="24">
+                                    <Border.Visibility>
+                                        <MultiBinding Converter="{x:Static d:MenuTicks.Instance}">
+                                            <Binding RelativeSource="{RelativeSource TemplatedParent}" />
+                                            <Binding Path="IsCheckable" RelativeSource="{RelativeSource TemplatedParent}" />
+                                            <Binding Path="IsChecked" RelativeSource="{RelativeSource TemplatedParent}" />
+                                        </MultiBinding>
+                                    </Border.Visibility>
+                                    <!-- the tick box's tick, drawn in the chevron's 1.6 px stroke with round ends -->
+                                    <Grid HorizontalAlignment="Left" VerticalAlignment="Center" shell:TextScale.Zoom="True">
+                                        <Path x:Name="ATick" Data="M0.8,4 L3.6,6.8 L8.8,0.8" Stroke="{DynamicResource Brand.AccentText}" StrokeThickness="1.6" StrokeStartLineCap="Round"
+                                              StrokeEndLineCap="Round" StrokeLineJoin="Round" Visibility="Collapsed" />
+                                    </Grid>
+                                </Border>
+                                <ContentPresenter Grid.Column="1" ContentSource="Header" RecognizesAccessKey="True" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="2" Text="{TemplateBinding InputGestureText}" Margin="24,0,0,0" Foreground="{DynamicResource Brand.TextSecondary}" VerticalAlignment="Center" />
+                            </Grid>
+                        </Border>
+                        <!-- over the row, not round it, so the words stay where they are when it shows -->
+                        <Border x:Name="ARing" BorderBrush="{DynamicResource Brand.BorderControl}" BorderThickness="2" CornerRadius="{StaticResource Brand.Radius.Small}" IsHitTestVisible="False"
+                                Visibility="Collapsed" />
+                    </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsChecked" Value="True">
                             <Setter TargetName="ATick" Property="Visibility" Value="Visible" />
                         </Trigger>
                         <Trigger Property="IsHighlighted" Value="True">
                             <Setter TargetName="APlate" Property="Background" Value="{DynamicResource Brand.Well}" />
-                            <Setter TargetName="APlate" Property="BorderThickness" Value="2" />
+                            <Setter TargetName="ARing" Property="Visibility" Value="Visible" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Foreground" Value="{DynamicResource Brand.TextDisabled}" />

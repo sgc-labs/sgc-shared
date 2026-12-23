@@ -51,6 +51,9 @@ public sealed class GlyphAndBarPictureTests
         Menu menu = new() { Margin = new Thickness(0, 0, 0, 12), HorizontalAlignment = HorizontalAlignment.Left };
         _ = menu.Items.Add(Styled(new MenuItem { Header = "Ticked entry", IsCheckable = true, IsChecked = true }, "Brand.Style.MenuItem"));
         _ = menu.Items.Add(Styled(new MenuItem { Header = "Plain entry" }, "Brand.Style.MenuItem"));
+        MenuItem marked = Styled(new MenuItem { Header = "Marked entry" }, "Brand.Style.MenuItem");
+        Tree.Mark(marked);
+        _ = menu.Items.Add(marked);
         menu.ItemsPanel = new ItemsPanelTemplate(new FrameworkElementFactory(typeof(StackPanel)));
         menu.SetResourceReference(Control.BackgroundProperty, "Brand.Card");   // a context menu's surface; the menu itself opens in a popup, which a picture cannot hold
 

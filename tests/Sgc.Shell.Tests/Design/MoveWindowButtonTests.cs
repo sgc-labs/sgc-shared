@@ -524,7 +524,7 @@ public sealed class MoveWindowButtonTests
                     button.IsEnabled = true;
                     MenuOf(button).IsOpen = true;
                     Looks.Settle(window);
-                    SetReadOnly(Rows(button)[1], typeof(MenuItem), "IsHighlightedPropertyKey", true);   // the row the keyboard or the pointer is on
+                    Tree.Mark(Rows(button)[1]);   // the row the keyboard or the pointer is on
                     Looks.Settle(window);
                     if (dir is not null) { foreach (double scale in Scales) { Save(MenuPicture(window, MenuOf(button), scale, Of("Window")), dir, $"move-window-menu-{mode.ToString().ToLowerInvariant()}-{scale * 100:0}{(percent > 100 ? "-text" + percent : "")}.png"); } }
                 }

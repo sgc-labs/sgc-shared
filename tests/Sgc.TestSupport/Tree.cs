@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 SGC Labs contributors
+using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -74,6 +75,16 @@ public static class Tree
             if (missed > 0) { found.Add($"{NameOf(area)} ({missed} of {across * across} points)"); }
         }
         return found;
+    }
+
+    /// <summary>Marks a menu's row as the pointer or the arrows do, which a window nobody sees gets neither of.</summary>
+    /// <param name="row">The row.</param>
+    public static void Mark(MenuItem row)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        FieldInfo key = typeof(MenuItem).GetField("IsHighlightedPropertyKey", BindingFlags.NonPublic | BindingFlags.Static)
+            ?? throw new InvalidOperationException("IsHighlightedPropertyKey is not on MenuItem in this version of WPF");
+        row.SetValue((DependencyPropertyKey)key.GetValue(null)!, true);
     }
 
     private static bool IsInside(DependencyObject? element, DependencyObject area)
