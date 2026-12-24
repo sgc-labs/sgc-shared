@@ -93,12 +93,8 @@ obj/
 
 !/.claude/
 /.claude/*
-!/.claude/agents/
-/.claude/agents/*
-!/.claude/agents/strict-reviewer.md
 !/.claude/commands/
 /.claude/commands/*
-!/.claude/commands/quality-loop.md
 !/.claude/commands/release-gate.md
 !/tests/Run-InContainer.ps1
 # the elevated launcher is built from its source, never tracked

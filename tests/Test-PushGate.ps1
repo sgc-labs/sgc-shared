@@ -388,7 +388,7 @@ try {
         $put = { param([string]$dir, [string]$file, [string]$text) $f = Join-Path $dir $file; New-Item -ItemType Directory -Force -Path (Split-Path -Parent $f) | Out-Null; [IO.File]::WriteAllText($f, $text) }
         # the library: its real scripts, hooks and stubs
         foreach ($f in 'stubs', '.githooks', '.gitignore', 'tools\Sync-AppFiles.ps1', 'tools\Test-PersonalData.ps1', 'tools\Test-ReleaseGate.ps1', 'tests\check.ps1', 'tests\fast.ps1', 'tests\Sgc-CheckGate.ps1', 'tests\Sgc-CheckSteps.ps1', 'tests\Run-Hidden.ps1',
-                '.editorconfig', 'LICENSE', '.github\workflows\audit.yml', '.claude\agents\strict-reviewer.md', '.claude\commands\quality-loop.md', '.claude\commands\release-gate.md') {
+                '.editorconfig', 'LICENSE', '.github\workflows\audit.yml', '.claude\commands\release-gate.md') {
             $to = Join-Path $sgc $f; New-Item -ItemType Directory -Force -Path (Split-Path -Parent $to) | Out-Null
             Copy-Item -LiteralPath (Join-Path $libRoot $f) -Destination $to -Recurse
         }

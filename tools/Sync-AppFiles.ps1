@@ -12,7 +12,7 @@ $Repo = (Resolve-Path -LiteralPath $Repo).ProviderPath
 # where the app has it = where its master is here
 $files = [ordered]@{}
 # read by editors, the .NET SDK, GitHub and Claude Code, each only in the app's own folder; and each repository carries its own licence
-foreach ($f in '.editorconfig', 'global.json', 'LICENSE', '.github/workflows/audit.yml', '.claude/agents/strict-reviewer.md', '.claude/commands/quality-loop.md', '.claude/commands/release-gate.md') { $files[$f] = $f }
+foreach ($f in '.editorconfig', 'global.json', 'LICENSE', '.github/workflows/audit.yml', '.claude/commands/release-gate.md') { $files[$f] = $f }
 # small ones that refuse without the library, then run the library's
 foreach ($f in '.githooks/pre-commit', '.githooks/pre-push', 'tests/check.ps1', 'tests/fast.ps1') { $files[$f] = "stubs/$f" }
 # asks for administrator rights, so it is started from the app's own folder, where the app has it
