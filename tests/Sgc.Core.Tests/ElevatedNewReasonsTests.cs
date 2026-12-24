@@ -80,16 +80,20 @@ public sealed class ElevatedNewReasonsTests
     }
 
     [Fact]
-    public void ThePageNamesEveryReasonAndTheNumbersOfTheRelays()
+    public void ThePagesTableHasEveryReasonInOrderWithItsNumbers()
     {
-        string line = File.ReadAllLines(Path.Combine(RepoRoot.Library, "docs", "elevated-helper.md")).Single(l => l.StartsWith("When a check that only looks refuses, ", StringComparison.Ordinal));
-        string names = line[line.IndexOf("Names: ", StringComparison.Ordinal)..];
-        Assert.DoesNotContain(ElevatedReasons.All.Select(ElevatedReasons.NameOf), n => !names.Contains($"`{n}`", StringComparison.Ordinal));
-        ElevatedWhy[] relay = [.. ElevatedReasons.All.Where(w => ElevatedReasons.NameOf(w).StartsWith("relay-", StringComparison.Ordinal))];
-        Assert.Equal([.. Enumerable.Range(21, 20), .. Enumerable.Range(43, 4)], relay.Select(w => (int)w));   // the page says both in words
-        Assert.Contains("Twenty more, for Chappa'ai's Tor relay:", names, StringComparison.Ordinal);
-        Assert.Contains("the relay's twenty 21 to 40, the next two 41 and 42, and the bridge's four 43 to 46 (", names, StringComparison.Ordinal);
-        Assert.Equal(46, (int)ElevatedReasons.All.Max());
+        string[][] rows = [.. File.ReadAllLines(Path.Combine(RepoRoot.Library, "docs", "elevated-helper.md"))
+            .SkipWhile(l => l != "| Group | Numbers | Names, in order |").Skip(2).TakeWhile(l => l.StartsWith('|')).Select(l => l.Split('|', StringSplitOptions.TrimEntries))];
+        Assert.Equal(5, rows.Length);
+        int next = 1;
+        foreach (string[] row in rows)
+        {
+            string[] names = [.. row[3].Split(", ").Select(n => n.Trim('`'))];
+            Assert.Equal($"{next} to {next + names.Length - 1}", row[2]);
+            Assert.Equal([.. Enumerable.Range(next, names.Length).Select(n => ElevatedReasons.NameOf((ElevatedWhy)n))], names);
+            next += names.Length;
+        }
+        Assert.Equal((int)ElevatedReasons.All.Max() + 1, next);
     }
 
     /// <summary>The twenty-four for a Tor relay or bridge: the whole sentence, the line on show, and what the troubleshooting record says.</summary>
