@@ -29,8 +29,16 @@ namespace Sgc.Shell;
 /// </remarks>
 public sealed class TrayKeys
 {
-    /// <summary>Two messages this close together, one of them a key's, are one press.</summary>
+    /// <summary>Two messages this close together, one of them a key's and the other the mouse's, are one press.</summary>
     internal static readonly TimeSpan OnePress = TimeSpan.FromMilliseconds(300);
+
+    /// <summary>
+    /// How long after a key's message another one can still be the same key, held down: the person's own delay before Windows repeats a key, or the time between two repeats where that is
+    /// longer, and a fifth more, as both vary with the keyboard (Microsoft Learn, SystemParametersInfo, SPI_GETKEYBOARDDELAY and SPI_GETKEYBOARDSPEED).
+    /// </summary>
+    /// <param name="delay">0 for about 250 ms, to 3 for about a second.</param>
+    /// <param name="speed">0 for about 2.5 repeats a second, to 31 for about 30.</param>
+    internal static TimeSpan Held(int delay, int speed) => TimeSpan.FromMilliseconds(1.2 * Math.Max(250.0 * (delay + 1), 1000 / (2.5 + (speed * 27.5 / 31))));
 
     private readonly Action _act;
     private readonly Func<Guid> _icon;
@@ -46,15 +54,15 @@ public sealed class TrayKeys
     /// <param name="showMenu">Opens the menu at a point (<c>TaskbarIcon.ShowContextMenu</c>).</param>
     /// <param name="menu">The menu, once it is open.</param>
     public TrayKeys(Action act, Func<Guid> icon, Action<System.Drawing.Point> showMenu, Func<ContextMenu?> menu)
-        : this(act, icon, showMenu, menu, TimeProvider.System, PointerAway) { }
+        : this(act, icon, showMenu, menu, TimeProvider.System, PointerAway, () => Held(SystemParameters.KeyboardDelay, SystemParameters.KeyboardSpeed)) { }
 
-    internal TrayKeys(Action act, Func<Guid> icon, Action<System.Drawing.Point> showMenu, Func<ContextMenu?> menu, TimeProvider clock, Func<Guid, bool> pointerAway)
+    internal TrayKeys(Action act, Func<Guid> icon, Action<System.Drawing.Point> showMenu, Func<ContextMenu?> menu, TimeProvider clock, Func<Guid, bool> pointerAway, Func<TimeSpan> held)
     {
         ArgumentNullException.ThrowIfNull(act);
         ArgumentNullException.ThrowIfNull(icon);
         ArgumentNullException.ThrowIfNull(showMenu);
         ArgumentNullException.ThrowIfNull(menu);
-        (_act, _icon, _showMenu, _menu, _pointerAway, _select, _open) = (act, icon, showMenu, menu, pointerAway, new Press(clock), new Press(clock));
+        (_act, _icon, _showMenu, _menu, _pointerAway, _select, _open) = (act, icon, showMenu, menu, pointerAway, new Press(clock, held), new Press(clock, held));
     }
 
     /// <summary>The left mouse button was let go on the icon, or Windows 11 says so for a key.</summary>
@@ -128,7 +136,7 @@ public sealed class TrayKeys
     }
 
     /// <summary>Tells a new press from another message of the last one. Two of the mouse's are always two: a person can click that fast.</summary>
-    private sealed class Press(TimeProvider clock)
+    private sealed class Press(TimeProvider clock, Func<TimeSpan> held)
     {
         private long? _last;
         private bool _lastWasKey;
@@ -136,7 +144,7 @@ public sealed class TrayKeys
 
         internal bool IsNew(bool key)
         {
-            bool same = _last is { } last && (key || _lastWasKey) && (_running || clock.GetElapsedTime(last) < OnePress);
+            bool same = _last is { } last && (key || _lastWasKey) && (_running || clock.GetElapsedTime(last) < (key && _lastWasKey ? held() : OnePress));
             if (same && !key) { return false; }
             if (same && !_lastWasKey) { return false; }   // the last press stays the mouse's
             _last = clock.GetTimestamp();                  // moved on by a repeated key as well: one held down acts once

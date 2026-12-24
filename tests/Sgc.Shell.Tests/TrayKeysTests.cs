@@ -11,7 +11,8 @@ namespace Sgc.Shell.Tests;
 /// <summary>Each key pressed on the tray icon does its work once, by the messages Windows 10 sends for it or by the mouse's.</summary>
 public sealed class TrayKeysTests
 {
-    private static readonly TimeSpan Later = TrayKeys.OnePress + TimeSpan.FromMilliseconds(1);
+    private static readonly TimeSpan Usual = TrayKeys.Held(1, 31);   // as Windows sets it
+    private static readonly TimeSpan Later = Usual + TimeSpan.FromMilliseconds(1);
 
     private readonly ManualClock _clock = new();
     private readonly List<System.Drawing.Point> _shown = [];
@@ -22,7 +23,7 @@ public sealed class TrayKeysTests
     private TrayKeys Keys()
     {
         TrayKeys? keys = null;
-        keys = new TrayKeys(() => { _acts++; _clock.Advance(_takes); }, () => Guid.NewGuid(), Show, () => _menu, _clock, _ => false);
+        keys = new TrayKeys(() => { _acts++; _clock.Advance(_takes); }, () => Guid.NewGuid(), Show, () => _menu, _clock, _ => false, () => Usual);
         return keys;
 
         void Show(System.Drawing.Point at)
@@ -69,7 +70,7 @@ public sealed class TrayKeysTests
             _acts++;
             _clock.Advance(Later);
             if (_acts < 5) { keys!.Select(); }
-        }, () => Guid.NewGuid(), _ => { }, () => null, _clock, _ => false);
+        }, () => Guid.NewGuid(), _ => { }, () => null, _clock, _ => false, () => Usual);
         keys.Select();
         Assert.Equal(1, _acts);
     }
@@ -102,16 +103,38 @@ public sealed class TrayKeysTests
         Assert.Equal(2, _shown.Count);
     }
 
-    [Fact]
-    public void AKeyHeldDownActsOnce()
+    /// <summary>Windows waits for the person's own delay before it repeats a held key, then sends it again at their own speed. The first repeat comes a second after the press at the slowest.</summary>
+    [Theory]
+    [InlineData(0, 31, 250, 33)]
+    [InlineData(1, 31, 500, 33)]
+    [InlineData(3, 31, 1000, 33)]
+    [InlineData(0, 0, 250, 400)]
+    [InlineData(3, 0, 1000, 400)]
+    public void AKeyHeldDownActsOnceAtWindowsOwnDelayAndSpeed(int delay, int speed, int first, int each)
     {
-        TrayKeys keys = Keys();
+        int menus = 0;
+        TrayKeys keys = new(() => _acts++, () => Guid.NewGuid(), _ => menus++, () => null, _clock, _ => false, () => TrayKeys.Held(delay, speed));
         for (int i = 0; i < 20; i++)
         {
             keys.Select();
-            _clock.Advance(TimeSpan.FromMilliseconds(100));
+            keys.Menu();
+            _clock.Advance(TimeSpan.FromMilliseconds((i == 0 ? first : each) * 1.1));   // as much as a keyboard may be off
         }
-        Assert.Equal(1, _acts);
+        Assert.Equal((1, 1), (_acts, menus));
+        _clock.Advance(TrayKeys.Held(delay, speed));
+        keys.Select();   // let go, and pressed again
+        Assert.Equal(2, _acts);
+    }
+
+    /// <summary>A click soon after a key is a click: only a message of the same press is left out.</summary>
+    [Fact]
+    public void AClickIsNotHeldBackByAKeyForLongerThanOnePress()
+    {
+        TrayKeys keys = Keys();
+        keys.Select();
+        _clock.Advance(TrayKeys.OnePress + TimeSpan.FromMilliseconds(1));
+        keys.Click();
+        Assert.Equal(2, _acts);
     }
 
     [Fact]
@@ -151,7 +174,7 @@ public sealed class TrayKeysTests
         _menu = new ContextMenu { Items = { new Label { Content = "Not sharing yet", Focusable = false }, first, new MenuItem { Header = "Close" } } };
         int opened = 0;
         PartSheet.LetHoldTheMouse(_menu);
-        TrayKeys keys = new(() => { }, () => Guid.NewGuid(), _ => { opened++; _menu.IsOpen = true; }, () => _menu, _clock, _ => false);
+        TrayKeys keys = new(() => { }, () => Guid.NewGuid(), _ => { opened++; _menu.IsOpen = true; }, () => _menu, _clock, _ => false, () => Usual);
         keys.Menu();
         Assert.True(Sta.Until(() => ReferenceEquals(Keyboard.FocusedElement, first)), $"the keyboard is on {Keyboard.FocusedElement}");
         _clock.Advance(Later);
@@ -177,7 +200,7 @@ public sealed class TrayKeysTests
         MenuItem first = new() { Header = "Open" };
         _menu = new ContextMenu { Items = { first, new MenuItem { Header = "Close" } } };
         PartSheet.LetHoldTheMouse(_menu);
-        TrayKeys keys = new(() => { }, () => Guid.NewGuid(), _ => Assert.Fail("a second menu"), () => _menu, _clock, _ => away);
+        TrayKeys keys = new(() => { }, () => Guid.NewGuid(), _ => Assert.Fail("a second menu"), () => _menu, _clock, _ => away, () => Usual);
         Assert.True(keys.MenuOpens());
         _menu.IsOpen = true;
         _clock.Advance(Later);
