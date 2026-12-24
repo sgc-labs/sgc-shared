@@ -144,6 +144,24 @@ public sealed class LinkButtonTests
         Assert.Equal(4, c.Top - a.Bottom, 0.5);   // one under another with no room given between them
     });
 
+    [Theory]
+    [InlineData(100)]
+    [InlineData(225)]
+    public void LinksThatWrapInANoticeOrAStateLineKeepEightToo(int text) => Sta.Run(() =>
+    {
+        using IDisposable size = TextScale.Force(text);
+        foreach (Panel row in new Panel[] { new ButtonRow { Gap = 16, Centred = true, ClosedUp = true }, new CentredRow() })
+        {
+            Button first = Link("Open firewall settings"), second = Link("Learn more");
+            _ = row.Children.Add(first);
+            _ = row.Children.Add(second);
+            row.Width = 150 * text / 100.0;   // room for one of them
+            using PartSheet sheet = Sheet(BrandMode.HighContrast, row);
+            Rect a = sheet.Place(Named<Border>(first, "ARing")), b = sheet.Place(Named<Border>(second, "ARing"));
+            Assert.Equal(8, b.Top - a.Bottom, 0.5);
+        }
+    });
+
     [HiddenDesktopFact]
     public void TheGalleryShowsEveryStateAndTheKeyboardsRingStandsOutsideTheOutline() => Sta.Run(() =>
     {

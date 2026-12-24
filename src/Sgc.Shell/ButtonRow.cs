@@ -12,6 +12,7 @@
 // as well as that of the covered work.
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 
 namespace Sgc.Shell;
 
@@ -45,18 +46,21 @@ public sealed class ButtonRow : Panel
         set => SetValue(CentredProperty, value);
     }
 
-    /// <summary>Lines right under each other, for children whose own height keeps them apart, as links' does.</summary>
+    /// <summary>Lines right under each other, for words and links; under a line of links there are 4, so their outlines keep 8 between them.</summary>
     public static readonly DependencyProperty ClosedUpProperty =
         DependencyProperty.Register(nameof(ClosedUp), typeof(bool), typeof(ButtonRow), new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsArrange));
 
-    /// <summary>Lines right under each other, for children whose own height keeps them apart, as links' does.</summary>
+    /// <summary>Lines right under each other, for words and links; under a line of links there are 4, so their outlines keep 8 between them.</summary>
     public bool ClosedUp
     {
         get => (bool)GetValue(ClosedUpProperty);
         set => SetValue(ClosedUpProperty, value);
     }
 
-    private double Down => ClosedUp ? 0 : Gap;
+    /// <summary>The space under a line of links: an outline stands 2 inside a link's height, so with 4 more two of them keep 8 (<c>DESIGN_SYSTEM.md</c> section 5).</summary>
+    internal const double UnderLinks = 4;
+
+    private double Under(List<UIElement> line) => !ClosedUp ? Gap : line.Any(c => c is ButtonBase) ? UnderLinks : 0;
 
     private List<List<UIElement>> _lines = [];
 
@@ -75,7 +79,7 @@ public sealed class ButtonRow : Panel
             {
                 _lines.Add(line);
                 width = Math.Max(width, used);
-                height += (_lines.Count > 1 ? Down : 0) + line.Max(c => c.DesiredSize.Height);
+                height += (_lines.Count > 1 ? Under(_lines[_lines.Count - 2]) : 0) + line.Max(c => c.DesiredSize.Height);
                 line = [];
                 used = 0;
                 need = child.DesiredSize.Width;
@@ -87,7 +91,7 @@ public sealed class ButtonRow : Panel
         {
             _lines.Add(line);
             width = Math.Max(width, used);
-            height += (_lines.Count > 1 ? Down : 0) + line.Max(c => c.DesiredSize.Height);
+            height += (_lines.Count > 1 ? Under(_lines[_lines.Count - 2]) : 0) + line.Max(c => c.DesiredSize.Height);
         }
         return new Size(double.IsInfinity(availableSize.Width) ? width : Math.Min(width, availableSize.Width), height);
     }
@@ -111,7 +115,7 @@ public sealed class ButtonRow : Panel
                 child.Arrange(new Rect(left, top + ((lineHeight - h) / 2), w, h));
                 left += w + gap;
             }
-            top += lineHeight + Down;
+            top += lineHeight + Under(line);
         }
         return finalSize;
     }

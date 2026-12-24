@@ -12,12 +12,13 @@
 // as well as that of the covered work.
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 
 namespace Sgc.Shell.Design;
 
 /// <summary>
 /// A sentence and its links, centred together: side by side while they fit, else on more rows, each centred. Beside a sentence of several lines a link stands on the
-/// last of them. Collapsed children take no room.
+/// last of them. Under a row with a link there are 4, so the outlines of two links keep 8 between them. Collapsed children take no room.
 /// </summary>
 public sealed class CentredRow : Panel
 {
@@ -36,7 +37,11 @@ public sealed class CentredRow : Panel
     /// <summary>A child this many times lower than its row stands at the row's foot, on the last line; otherwise it fills the row.</summary>
     private const double SeveralLines = 1.5;
 
-    private readonly record struct Row(List<UIElement> Children, double Width, double Height);
+    private readonly record struct Row(List<UIElement> Children, double Width, double Height)
+    {
+        /// <summary>The space under the row where another follows.</summary>
+        public double Under => Children.Any(c => c is ButtonBase) ? ButtonRow.UnderLinks : 0;
+    }
 
     private List<Row> Rows(double room)
     {
@@ -66,7 +71,7 @@ public sealed class CentredRow : Panel
     {
         foreach (UIElement child in InternalChildren) { child.Measure(new Size(availableSize.Width, double.PositiveInfinity)); }
         List<Row> rows = Rows(availableSize.Width);
-        return rows.Count == 0 ? new Size(0, 0) : new Size(Math.Min(rows.Max(r => r.Width), availableSize.Width), rows.Sum(r => r.Height));
+        return rows.Count == 0 ? new Size(0, 0) : new Size(Math.Min(rows.Max(r => r.Width), availableSize.Width), rows.Sum(r => r.Height + r.Under) - rows[rows.Count - 1].Under);
     }
 
     /// <inheritdoc />
@@ -83,7 +88,7 @@ public sealed class CentredRow : Panel
                 child.Arrange(new Rect(x, y + row.Height - height, Math.Min(size.Width, finalSize.Width), height));
                 x += size.Width + Gap;
             }
-            y += row.Height;
+            y += row.Height + row.Under;
         }
         return finalSize;
     }
