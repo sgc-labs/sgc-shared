@@ -6,9 +6,8 @@ using System.IO.Enumeration;
 namespace Sgc.TestSupport;
 
 /// <summary>
-/// Files in the repository the tests were built from, so a test can check the code against them. The same tests run in the one repository
-/// that holds everything and, after the split (docs/repo-split-plan.md), in each app's repository, where the shared library is the git
-/// submodule <c>lib\sgc-shared</c>, and in the library's own.
+/// Files in the repository the tests were built from, so a test can check the code against them. The same tests run in the
+/// library's own repository and in each app's, where the library is the git submodule <c>lib\sgc-shared</c>.
 /// </summary>
 public static class Repo
 {

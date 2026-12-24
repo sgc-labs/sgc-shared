@@ -377,7 +377,7 @@ public sealed class SettingsStore
         return sb.Append('}').ToString();
     }
 
-    /// <summary>Ports Read-CfgFile: null when there is no file (or nothing in it); throws when it will not parse.</summary>
+    /// <summary>Null when there is no file (or nothing in it); throws when it will not parse.</summary>
     private JsonDocument? ReadFile(out bool there)
     {
         there = false;

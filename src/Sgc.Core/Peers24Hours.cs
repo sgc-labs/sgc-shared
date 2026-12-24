@@ -14,7 +14,7 @@
 namespace Sgc.Core;
 
 /// <summary>
-/// What Get-Peers24h returns: 288 five-minute buckets, oldest first; -1 where nothing was read.
+/// The last 24 hours: 288 five-minute buckets, oldest first; -1 where nothing was read.
 /// </summary>
 public sealed class Peers24Hours
 {

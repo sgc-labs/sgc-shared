@@ -17,8 +17,7 @@ using System.Text.Json;
 namespace Sgc.Core;
 
 /// <summary>
-/// Stands in for ConvertFrom-Json and PowerShell's [string] and [double] conversions,
-/// as used by Read-CfgFile, ConvertTo-CfgValue and Import-HistoryJson.
+/// Reads the settings and history files as Windows PowerShell's ConvertFrom-Json does, with its [string] and [double] conversions.
 /// </summary>
 internal static class PsJson
 {

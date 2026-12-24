@@ -104,14 +104,14 @@ public sealed class ErrorLog
                 string log = FilePath;
                 var info = new FileInfo(log);
                 if (info.Exists && info.Length > SizeLimit) { File.Move(log, log + ".old", overwrite: true); }
-                // a mark only when the file starts empty, as Add-Content -Encoding UTF8 writes it
+                // a mark only when the file starts empty
                 File.AppendAllText(log, now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) + " " + msg + "\r\n",
                                    new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
             }
         }
         catch (Exception)
         {
-            // never fatal, as in the widget: a log that cannot be written is let go
+            // never fatal: a log that cannot be written is let go
         }
     }
 }

@@ -7,9 +7,8 @@ using Sgc.Core;
 namespace Sgc.Core.Tests;
 
 /// <summary>
-/// errors.log must match Write-ErrorLog in Chappaai.ps1 (as in the "Error log" assertions of
-/// tests\Test-Chappaai.ps1): line format, once a minute per place, the 256 KB limit, the BOM from
-/// Add-Content -Encoding UTF8, and never throwing. Each test uses its own temp folder, not %APPDATA%.
+/// errors.log: its line format, once a minute per place, the 256 KB limit, the byte order mark, and that writing it never throws.
+/// Each test uses its own temp folder, not %APPDATA%.
 /// </summary>
 public sealed class ErrorLogTests : IDisposable
 {
@@ -100,7 +99,7 @@ public sealed class ErrorLogTests : IDisposable
     [Fact]
     public void ByteOrderMarkOnlyStartsANewOrEmptyFile()
     {
-        // as Windows PowerShell 5.1's Add-Content -Encoding UTF8 writes it
+        // the file starts with a byte order mark, once
         ErrorLog log = NewLog();
         log.Write("new", "caf\u00e9");
         log.Write("next", "two");

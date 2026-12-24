@@ -4,7 +4,7 @@ using System.Security.AccessControl;
 
 namespace Sgc.Core.Tests;
 
-/// <summary>Test-AdminOnly and New-AdminDirectory: the rule on descriptors, then on real folders.</summary>
+/// <summary>What only administrators may change: the rule on descriptors, then on real folders.</summary>
 public sealed class AdminOnlyTests
 {
     private const string Owner = "O:BAG:SYD:";

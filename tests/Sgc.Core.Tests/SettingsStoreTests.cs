@@ -7,9 +7,8 @@ using Sgc.Core;
 namespace Sgc.Core.Tests;
 
 /// <summary>
-/// The settings assertions of tests\Test-Chappaai.ps1 (file-only keys, an unparseable file, typed
-/// load, the temp-file save, a failed save), against a sample table of defaults: each app
-/// declares its own.
+/// The settings file: keys only the file has, a file that cannot be read, values of the right type, the save through a temporary file and
+/// a save that fails. The defaults here are a sample: each app declares its own.
 /// </summary>
 public sealed class SettingsStoreTests : IDisposable
 {
@@ -569,7 +568,7 @@ public sealed class SettingsStoreTests : IDisposable
         ]);
         Assert.True(s.Save());
         byte[] bytes = File.ReadAllBytes(path);
-        Assert.Equal([0xEF, 0xBB, 0xBF], bytes[..3]);        // Set-Content -Encoding UTF8 writes the mark
+        Assert.Equal([0xEF, 0xBB, 0xBF], bytes[..3]);        // the byte order mark
         const string expected =
             "{\r\n" +
             "    \"Left\":  -1,\r\n" +

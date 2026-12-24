@@ -133,7 +133,7 @@ public static class Allowance
     }
 
     /// <summary>
-    /// Ports Get-DayUse: a day's bytes both ways, counted as the allowance counts them;
+    /// A day's bytes both ways, counted as the allowance counts them;
     /// the daily alert compares it with the amount set.
     /// </summary>
     public static double DayUse(IReadOnlyDictionary<string, double[]> days, bool countService, DateTime day)

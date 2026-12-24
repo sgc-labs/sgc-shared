@@ -30,7 +30,7 @@ public static class Formats
         return bytesPerSec * 8 / 1e6;
     }
 
-    /// <summary>Ports Format-Rate: no decimals from 100 up, one below.</summary>
+    /// <summary>A rate: no decimals from 100 up, one below.</summary>
     public static string FormatRate(double bytesPerSec, string? unit)
     {
         double v = ConvertRate(bytesPerSec, unit);
@@ -38,7 +38,7 @@ public static class Formats
     }
 
     /// <summary>
-    /// Ports Format-RateFine: a small rate that Format-Rate would show as 0.0 gets three decimals,
+    /// A small rate that would show as 0.0 gets three decimals,
     /// and '&lt;0.001' below that.
     /// </summary>
     public static string FormatRateFine(double bytesPerSec, string? unit)
@@ -64,7 +64,7 @@ public static class Formats
         return (decimal.Truncate(d * p) / p).ToString("#,0.##", CultureInfo.CurrentCulture) + unit;
     }
 
-    /// <summary>Ports Format-Minutes: whole hours as 'n h', anything else as minutes, rounded up.</summary>
+    /// <summary>A time: whole hours as 'n h', anything else as minutes, rounded up.</summary>
     public static string FormatMinutes(long seconds)
     {
         CultureInfo culture = CultureInfo.CurrentCulture;
@@ -81,7 +81,7 @@ public static class Formats
         return string.Format(CultureInfo.CurrentCulture, "{0:N0} {1}", n, many);
     }
 
-    /// <summary>Ports Format-Scale: a graph's ceiling, with fewer decimals the larger it is; tiny ones keep up to five.</summary>
+    /// <summary>A graph's ceiling, with fewer decimals the larger it is; tiny ones keep up to five.</summary>
     public static string FormatScale(double v)
     {
         if (v >= 10) { return N(v, "N0"); }
@@ -105,7 +105,7 @@ public static class Formats
         return t.ToString("#,0.####", CultureInfo.CurrentCulture);
     }
 
-    /// <summary>Ports Get-NiceMax: a round ceiling (1, 2 or 5 times a power of ten) a little above the peak; 1 for none.</summary>
+    /// <summary>A round ceiling (1, 2 or 5 times a power of ten) a little above the peak; 1 for none.</summary>
     public static double NiceMax(double peak)
     {
         if (peak <= 0) { return 1.0; }

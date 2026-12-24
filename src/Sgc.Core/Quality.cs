@@ -26,7 +26,7 @@ public sealed record Outage(long StartTicks, long EndTicks, string Kind);
 /// <summary>Connection quality arithmetic. Samples are @(UTC ticks, ms): -1 unanswered, -2 not measured.</summary>
 public static class Quality
 {
-    /// <summary>Ports Get-LegStats: the samples since <paramref name="sinceTicks"/>, read from the newest back; null with none.</summary>
+    /// <summary>The samples since <paramref name="sinceTicks"/>, read from the newest back; null with none.</summary>
     public static LegStats? Leg(IReadOnlyList<double[]> samples, long sinceTicks)
     {
         ArgumentNullException.ThrowIfNull(samples);
@@ -48,7 +48,7 @@ public static class Quality
         return new LegStats(s.Count, med, ok.Count > 1 ? j / (ok.Count - 1) : 0.0, loss);
     }
 
-    /// <summary>Ports Get-RespSummary: 'good', 'fair', 'poor' or '' from the internet leg when measured, else the router.</summary>
+    /// <summary>'good', 'fair', 'poor' or '' from the internet leg when measured, else the router.</summary>
     public static string Summary(LegStats? net, LegStats? router)
     {
         LegStats? l = net is { Median: >= 0 } ? net : router is { Median: >= 0 } ? router : null;
@@ -59,7 +59,7 @@ public static class Quality
         return "poor";
     }
 
-    /// <summary>Ports Format-Ms: '?' for none, '&lt;1 ms', else whole milliseconds.</summary>
+    /// <summary>A reply's time: '?' for none, '&lt;1 ms', else whole milliseconds.</summary>
     public static string FormatMs(double ms)
     {
         if (ms < 0) { return "?"; }
@@ -84,7 +84,7 @@ public static class Quality
         return busy[busy.Count / 2] - idle[idle.Count / 2];
     }
 
-    /// <summary>Ports Get-OutageSummary: the outages of the last 24 hours and 30 days in a line, or '' with none.</summary>
+    /// <summary>The outages of the last 24 hours and 30 days in a line, or '' with none.</summary>
     public static string OutageSummary(IReadOnlyList<Outage> outages, DateTime nowUtc)
     {
         ArgumentNullException.ThrowIfNull(outages);
@@ -204,7 +204,7 @@ public static class NetworkAddress
 /// <summary>An adapter the meter may read: its id, and whether it has a default gateway.</summary>
 public sealed record MeterAdapter(string Id, bool Gateway);
 
-/// <summary>Ports Select-MeterNics: which adapters the meter reads.</summary>
+/// <summary>Which adapters the meter reads.</summary>
 public static class MeterAdapters
 {
     /// <summary>Those that have a default gateway, plus the one chosen in Settings; with none that has a gateway, all of them.</summary>

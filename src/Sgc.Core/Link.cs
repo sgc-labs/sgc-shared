@@ -60,7 +60,7 @@ public enum WifiBand
 public sealed record WlanReading(bool Connected, int SignalQuality, long ReceiveKbps, long TransmitKbps, long CenterFrequencyKHz);
 
 /// <summary>
-/// Connection detail for the quality tooltip, never the widget: adapter kind, link speed, and for Wi-Fi the signal and band. No SSID (it
+/// Connection detail for the quality tooltip: adapter kind, link speed, and for Wi-Fi the signal and band. No SSID (it
 /// needs location consent) and no public IP.
 /// </summary>
 /// <param name="ReceiveMbps">Link speed down in Mbps; null when not known.</param>

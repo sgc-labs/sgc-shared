@@ -7,8 +7,7 @@ namespace Sgc.Core.Tests;
 
 /// <summary>
 /// The one privacy switch: "Keep history and logs". With it off a run writes no history, outage or log file; the delete
-/// offer lists and removes only Chappa'ai's own files; the widget (Chappaai.ps1) and the library name the same files (that is checked by
-/// Chappa'ai's tests, ChappaaiPrivacyTests). Every test works in a folder of its own under the temp folder, never in %APPDATA%.
+/// offer lists and removes only Chappa'ai's own files. Every test works in a folder of its own under the temp folder, never in %APPDATA%.
 /// </summary>
 public sealed class PrivacySwitchTests : IDisposable
 {
@@ -72,7 +71,7 @@ public sealed class PrivacySwitchTests : IDisposable
         WriteSettings("{ \"KeepHistoryAndLogs\": false }");
         Assert.False(PrivacySwitch.IsKeeping(Settings));
         WriteSettings("{ \"keephistoryandlogs\": \"false\" }");
-        // a key is matched without regard to case; "false" reads as false, as the widget reads it
+        // a key is matched without regard to case; "false" as text reads as false too
         Assert.False(PrivacySwitch.IsKeeping(Settings));
         WriteSettings("{ \"KeepHistoryAndLogs\": \"maybe\" }");
         Assert.True(PrivacySwitch.IsKeeping(Settings));                       // not a yes or no: the default

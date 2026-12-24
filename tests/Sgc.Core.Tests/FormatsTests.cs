@@ -6,9 +6,8 @@ using Sgc.Core;
 namespace Sgc.Core.Tests;
 
 /// <summary>
-/// The 'Formatting' assertions of tests\Test-Chappaai.ps1, and the rest of each function's branches.
-/// The expected text is what Windows PowerShell 5.1 prints under en-AU, except where a test says otherwise:
-/// FormatCount groups thousands, and FormatTotal shows three significant figures with no trailing zero.
+/// Rates, amounts, counts and times in words and figures, as an Australian PC writes them. FormatCount groups thousands, and
+/// FormatTotal shows three significant figures with no trailing zero.
 /// </summary>
 public sealed class FormatsTests : IDisposable
 {
@@ -49,12 +48,12 @@ public sealed class FormatsTests : IDisposable
     public void ConvertRateUnits(string? unit, double expected) => Assert.Equal(expected, Formats.ConvertRate(1e6, unit));
 
     [Theory]
-    [InlineData(3926, "0.004")]      // Format-Rate gave 0.0
+    [InlineData(3926, "0.004")]      // not 0.0
     [InlineData(1536, "0.002")]
     [InlineData(100, "<0.001")]
     [InlineData(0, "0.0")]
     [InlineData(2.5e6, "2.5")]
-    [InlineData(-5000, "0.0")]       // not above zero: Format-Rate's answer, and no minus sign on a zero
+    [InlineData(-5000, "0.0")]       // not above zero: no minus sign on a zero
     [InlineData(1e5, "0.1")]
     public void FormatRateFineInMBS(double bytesPerSec, string expected) =>
         Assert.Equal(expected, Formats.FormatRateFine(bytesPerSec, "MB/s"));

@@ -5,10 +5,7 @@ using Sgc.Core;
 
 namespace Sgc.Core.Tests;
 
-/// <summary>
-/// The assertions of tests\Test-Chappaai.ps1 'Monthly data allowance', and Format-Scale and
-/// Get-NiceMax from 'Formatting'.
-/// </summary>
+/// <summary>The monthly data allowance, and the scale of the graph that shows it.</summary>
 public sealed class AllowanceTests : IDisposable
 {
     private readonly CultureInfo _before = CultureInfo.CurrentCulture;

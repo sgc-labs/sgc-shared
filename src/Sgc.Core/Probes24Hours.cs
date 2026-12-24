@@ -14,7 +14,7 @@
 namespace Sgc.Core;
 
 /// <summary>
-/// What Get-Resp24h returns: 288 five-minute buckets of latency probes, oldest first.
+/// The last 24 hours: 288 five-minute buckets of latency probes, oldest first.
 /// </summary>
 public sealed class Probes24Hours
 {

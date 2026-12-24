@@ -5,12 +5,11 @@ using System.Xml.Linq;
 namespace Sgc.Core.Tests;
 
 /// <summary>
-/// Checks the rule that lets each app and the shared library move to its own repository (docs/repo-split-plan.md):
+/// Checks the rule that lets each app and the shared library have a repository of its own:
 /// every app depends on the shared library, the library depends on no app, and no app depends on another app.
-/// It reads the project files, so a hasty reference fails here before anything is moved.
+/// It reads the project files, so a reference that breaks the rule fails here.
 /// Test projects follow the same rule: their own app, the shared library and the test support, never more than one app.
-/// Runs in the combined repository and in the library's own repository, where only the library's side is checked.
-/// The apps' repositories have no copy; these are the library's tests.
+/// In the library's own repository only the library's side is there to check; the apps have no copy of these tests.
 /// </summary>
 public sealed class DependencyRuleTests
 {

@@ -7,10 +7,7 @@ using Sgc.Core;
 
 namespace Sgc.Core.Tests;
 
-/// <summary>
-/// The history assertions of tests\Test-Chappaai.ps1: 'History', 'History: clients and relays
-///', the uptime slot and the latency probes.
-/// </summary>
+/// <summary>The history file: traffic by day and minute, clients and relays, the uptime slot and the latency probes.</summary>
 public sealed class HistoryStoreTests : IDisposable
 {
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;

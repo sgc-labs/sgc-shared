@@ -99,7 +99,7 @@ public sealed partial class HistoryStore
     /// <summary>True while a background save has been started and not yet collected by <see cref="CompleteSave"/>.</summary>
     public bool SaveRunning => _saveJob is not null;
 
-    /// <summary>Ports Get-UnixMinute: whole minutes since 1970 for a UTC time.</summary>
+    /// <summary>Whole minutes since 1970 for a UTC time.</summary>
     public static long UnixMinute(DateTime utc) => (long)Math.Floor((utc - Epoch).TotalMinutes);
 
     /// <summary>Whole hours since 1970 for a UTC time.</summary>
@@ -232,7 +232,7 @@ public sealed partial class HistoryStore
     }
 
     /// <summary>
-    /// Ports Limit-History: drops minutes older than 24 hours, days older than 400 and hours of probes older than 90 days.
+    /// Drops minutes older than 24 hours, days older than 400 and hours of probes older than 90 days.
     /// </summary>
     public void Limit(DateTime? now = null)
     {
@@ -322,7 +322,7 @@ public sealed partial class HistoryStore
         }
     }
 
-    /// <summary>The file's text, as Save-History builds it: version 2, days in order, then minutes in order.</summary>
+    /// <summary>The file's text: version 2, days in order, then minutes in order.</summary>
     public string ToJson()
     {
         var sb = new StringBuilder(65536);
@@ -520,7 +520,7 @@ public sealed partial class HistoryStore
             DateTime cut = _now().AddDays(-1);
             foreach (string f in Directory.GetFiles(dir, System.IO.Path.GetFileName(Path) + ".*.tmp"))
             {
-                // one file that will not go does not stop the rest; read-only goes too, as Remove-Item -Force does
+                // one file that will not go does not stop the rest; read-only goes too
                 try
                 {
                     if (File.GetLastWriteTime(f) >= cut) { continue; }
@@ -634,7 +634,7 @@ public sealed partial class HistoryStore
         return o;
     }
 
-    /// <summary>Ports Get-RespDayText: a day's latency and loss in words; '' when none was measured.</summary>
+    /// <summary>A day's latency and loss in words; '' when none was measured.</summary>
     public static string ProbeDayText(double[]? day)
     {
         if (day is null || day.Length < 10 || day[9] <= 0) { return ""; }
@@ -693,7 +693,7 @@ public sealed partial class HistoryStore
         }
     }
 
-    /// <summary>Ports Read-TextRetry: another program (a scanner, a sync client) may hold the file for a moment.</summary>
+    /// <summary>Another program (a scanner, a sync client) may hold the file for a moment.</summary>
     private static string ReadTextRetry(string path)
     {
         for (int i = 0; ; i++)

@@ -7,9 +7,7 @@ using Sgc.Core;
 
 namespace Sgc.Core.Tests;
 
-/// <summary>
-/// The connection quality, address and adapter assertions of tests\Test-Chappaai.ps1.
-/// </summary>
+/// <summary>The connection's quality in words, and which address and adapter it is measured on.</summary>
 public sealed class QualityTests : IDisposable
 {
     private readonly CultureInfo _before = CultureInfo.CurrentCulture;

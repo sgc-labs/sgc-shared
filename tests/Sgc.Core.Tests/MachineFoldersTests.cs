@@ -2,7 +2,7 @@
 // Copyright (C) 2026 SGC Labs contributors
 namespace Sgc.Core.Tests;
 
-/// <summary>Get-MachineFolder: the all-users folders from Windows' own records, never from environment variables.</summary>
+/// <summary>The all-users folders from Windows' own records, never from environment variables.</summary>
 public sealed class MachineFoldersTests
 {
     private const string Windows = @"D:\Windows";
