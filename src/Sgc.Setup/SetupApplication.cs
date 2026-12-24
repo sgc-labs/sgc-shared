@@ -52,7 +52,7 @@ public sealed class SetupApplication : BootstrapperApplication
     private volatile bool _finishing;   // the job is over and what follows it is being done: nothing ends the run until it is (under _gate)
     private volatile bool _changeBegan;   // Burn began running a package: Windows began changing the PC, and an app's MSI may have closed the app
     private volatile bool _byTheApp;   // the app started this run and its window is on show: the person has already chosen to install (SetupFlow.ByTheApp)
-    private volatile bool _tooLate;   // Windows Installer began its closing step, or the package ended: from then on Cancel does nothing (under _gate)
+    private volatile bool _tooLate;   // Windows Installer began its closing step, the package ended, or a removal's package began: from then on Cancel does nothing (under _gate)
     private volatile bool _cancelPassedOn;   // Burn or Windows Installer was told to cancel: pressed is not enough, a late press stops nothing
     private volatile TaskCompletionSource<bool>? _quit;   // made as the run quits, done once Burn has answered (OnShutdown)
     private volatile bool _shuttingDown;   // Burn shuts down
@@ -331,7 +331,7 @@ public sealed class SetupApplication : BootstrapperApplication
 
     // Cancel, the close box or Windows closing the window. Before a job starts: the run ends cancelled (or with the refusal on show). While one runs:
     // Burn is asked to cancel at its next progress report, rolls back, and the run ends through Finish; once Windows Installer has begun its closing
-    // step the press is let go and the job is finished (TooLateToCancel). After it finished, its code stands; while Finish
+    // step, or a removal's package has begun, the press is let go and the job is finished (TooLateToCancel). After it finished, its code stands; while Finish
     // is still working there is nothing to cancel, so the press is let go. Under _gate with Begin, so no job starts after a cancel and a cancel
     // never quits under a started job
     private void CancelOrClose()
@@ -813,7 +813,12 @@ public sealed class SetupApplication : BootstrapperApplication
         if (args.ShouldExecute) { args.Cancel |= CancelsNow(); }
         if (!args.Cancel || !args.ShouldExecute) { _changeBegan = true; }
         TryLog($"package {args.PackageId}: {(args.Cancel && args.ShouldExecute ? "cancelled before it runs" : args.ShouldExecute ? "runs" : "rolls back")} ({args.Action})");
-        if (args.ShouldExecute && !args.Cancel) { CloseTheApp(); }
+        if (args.ShouldExecute && !args.Cancel)
+        {
+            // an app's own removal steps delete what Windows Installer does not put back, so stopping one half-way would bring the app back without it
+            if (_job == SetupJob.Remove) { TooLateToCancel("what a removal deletes is not put back"); }
+            CloseTheApp();
+        }
     }
 
     /// <inheritdoc />
@@ -921,7 +926,7 @@ public sealed class SetupApplication : BootstrapperApplication
     private void Finish(int status, bool restartRequired)
     {
         bool cancelled = SetupFlow.WasCancelled(status, _cancelPassedOn);
-        bool close;
+        bool close, passive = _passive && SetupFlow.PassiveCloses(cancelled, status, restartRequired);
         lock (_gate)
         {
             // with the window's end: WindowGone after this sees the code and ends the run; before this, the window is known to be gone here
@@ -930,7 +935,7 @@ public sealed class SetupApplication : BootstrapperApplication
             // a passive run shows progress and closes itself when done (SetupFlow.PassiveCloses). It stays open on a cancel (Cancel pressed, or a no to the permission
             // prompt, Burn's ERROR_INSTALL_USEREXIT, so someone is there); on a failure, which a closing window would leave looking done (an app that starts its own
             // removal passive would end with no word it is still installed); and on a job that needs a restart
-            close = kept || _quiet || _passive && SetupFlow.PassiveCloses(cancelled, status, restartRequired) || _noScreens || _windowFailed || _window is null || !_started && status >= 0;
+            close = kept || _quiet || _noScreens || _windowFailed || _window is null || !_started && status >= 0;
             _finishing = true;
         }
         TryLog($"finished: status 0x{status:X8}, restart {restartRequired}, cancelled {cancelled}");
@@ -966,7 +971,6 @@ public sealed class SetupApplication : BootstrapperApplication
                 close |= _windowFailed || _window is null;   // a window that went while the run finished has no page to show
             }
         }
-        if (close) { CloseWindow(); return; }
         SetupStep step = cancelled ? SetupStep.Cancelled : status >= 0 ? SetupStep.Done : SetupStep.Failed;
         int exit = _exit;
         // once Windows began changing the PC, an update or a repair may have closed the app: its page offers to open it again when its program is there, and so does a stopped or failed removal's; looked for after Windows put back what was there
@@ -974,13 +978,35 @@ public sealed class SetupApplication : BootstrapperApplication
         SetupJob job = _job;
         bool programThere = step != SetupStep.Done && (job == SetupJob.Remove || begun && job is (SetupJob.Update or SetupJob.Repair)) && ProgramThere(ProgramFile);
         TryLog($"Windows began changing the PC: {begun}; the program is there to open: {programThere}");
+        SetupFacts? seen = null;   // the look that decided that a passive run's page stays, so that page says what was seen then
+        if (close || passive)
+        {
+            seen = Looked(_ => { });
+            SetupWords words = (seen ?? _facts).Words;
+            SetupScreen Unseen() => SetupScreens.For(step, job, SetupRefusal.None, words, exit, begun, programThere, restartRequired);
+            // a passive run closes by itself, but not on a page that a person has to have seen
+            if (close || _command?.Relation is RelationType.Upgrade || !(_started && step == SetupStep.Done && words.Done.TryGetValue(job, out SetupPage? page) && page.Stays))
+            {
+                // nobody sees a last page, so the log has its words; not those of an earlier version's setup that a newer one runs to take it off, as the app stays
+                if (_started && !_noScreens && _command?.Relation is not RelationType.Upgrade) { LogPage(Unseen); }
+                CloseWindow();
+                return;
+            }
+        }
         // an app that started its own update is opened again: updated, and the window closes; or as it was, and the page that says why stays
         bool bringBack = _byTheApp && SetupFlow.BringsTheAppBack(job, step == SetupStep.Done, begun, restartRequired) && ProgramThere(ProgramFile);
         OnWindow(w =>
         {
             w.Waiting(false);
-            LookAgain();   // the job may have changed what the words are about
-            w.Present(SetupScreens.For(step, job, SetupRefusal.None, _facts.Words, exit, begun, programThere, restartRequired));
+            if (seen is null) { LookAgain(); }   // the job may have changed what the words are about
+            else
+            {
+                w.Use(seen.Words);
+                _facts = seen;
+            }
+            SetupScreen last = SetupScreens.For(step, job, SetupRefusal.None, _facts.Words, exit, begun, programThere, restartRequired);
+            w.Present(last);
+            LogPage(() => last);
             if (notSaved.Count > 0) { w.SayNotSaved(notSaved); }
             Fault?.Invoke("done");
             if (bringBack) { OpenThenClose(ProgramFile, _facts.AppName, stays: step != SetupStep.Done); }
@@ -1069,17 +1095,40 @@ public sealed class SetupApplication : BootstrapperApplication
     // the app's words, asked for again as a page of them is about to open (SetupFacts.WordsNow). They are only words: whatever becomes of the look, the page opens
     private void LookAgain()
     {
-        if (_facts.WordsNow is not { } look) { return; }
+        if (Looked(words => _window?.Use(words)) is { } next) { _facts = next; }
+    }
+
+    // the facts with the app's words as they are now; null when it gives none, when they break the rules or when the look failed
+    private SetupFacts? Looked(Action<SetupWords> use)
+    {
+        if (_facts.WordsNow is not { } look) { return null; }
 #pragma warning disable CA1031   // a look that fails must never stop a removal
         try
         {
             SetupFacts next = _facts with { Words = look() };
             SetupScreens.CheckEarlier(next);   // what the constructor asks of them too
             SetupScreens.CheckMidJobWords(next.Words);
-            _window?.Use(next.Words);
-            _facts = next;
+            use(next.Words);
+            return next;
         }
-        catch (Exception e) when (e is not OutOfMemoryException) { TryLog("the words could not be asked for again, so the ones from the start stay: " + e); }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            TryLog("the words could not be asked for again, so the ones from the start stay: " + e);
+            return null;
+        }
+#pragma warning restore CA1031
+    }
+
+    // the words of a run's last page, on one line of the log; never throws
+    private void LogPage(Func<SetupScreen> screen)
+    {
+#pragma warning disable CA1031   // the job is over: a log line that cannot be made changes nothing
+        try
+        {
+            SetupPage page = screen().Page;
+            TryLog("last page: " + string.Join(" | ", new[] { page.Headline, page.Line }.Concat(page.Facts).Where(words => words.Length > 0)));
+        }
+        catch (Exception e) when (e is not OutOfMemoryException) { TryLog("the last page's words could not be written here: " + e.GetType().Name); }
 #pragma warning restore CA1031
     }
 

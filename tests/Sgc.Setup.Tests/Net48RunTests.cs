@@ -258,6 +258,10 @@ public sealed class Net48RunTests
     [InlineData("Install Full installed --ask-remove --press --program-there --words throws", "quit 0 plan Uninstall apply handle notices 0 last Done Close \"Sample App is removed\" words-asked 2")]
     [InlineData("Install Full new --press --job-ends failed --try-again --words new", "quit 0 plan Install apply handle notices 0 last Done Open \"Sample App is installed now\" first Failed TryAgain Close words-asked 3")]
     [InlineData("Install Full new --press --program-there --words new", "quit 0 plan Install apply handle notices 0 last Done Open \"Sample App is installed now\" words-asked 1")]
+    // a passive run closes by itself, but not on a last page that a person has to have seen; one that shows no page closes all the same
+    [InlineData("Uninstall Passive installed --program-there --words new", "quit 0 plan Uninstall apply handle notices 0 last none words-asked 1")]
+    [InlineData("Uninstall Passive installed --program-there --words stays", "quit 0 plan Uninstall apply handle notices 0 last Done Close \"Sample App is removed now\" words-asked 1")]
+    [InlineData("Uninstall None installed --program-there --words stays", "quit 0 plan Uninstall apply handle notices 0 last none words-asked 1")]
     [InlineData("Install Full new --press --job-ends failed --try-again --then-detect-fails", "quit 0 plan Install apply handle notices 0 last Done Open \"Sample App is installed\" first Failed TryAgain Close")]
     [InlineData("Uninstall Full installed --detect-fails", "quit -2147467259 plan none apply none notices 0 last Failed Close \"Sample App was not removed\"")]
     [InlineData("Repair Full installed --detect-fails", "quit -2147467259 plan none apply none notices 0 last Failed TryAgain \"Sample App was not repaired\"")]
@@ -278,13 +282,17 @@ public sealed class Net48RunTests
     [InlineData("Install Full older --press --package-works committed", "quit 0 plan Install apply handle notices 0 last Done Open \"Sample App is updated\" cancelled-at none button on off")]
     [InlineData("Install Full new --press --package-works committed", "quit 0 plan Install apply handle notices 0 last Done Open \"Sample App is installed\" cancelled-at none button on off")]
     [InlineData("Repair Full installed --press --package-works committed", "quit 0 plan Repair apply handle notices 0 last Done Open \"Sample App is repaired\" cancelled-at none button on off")]
-    [InlineData("Uninstall Full installed --press --package-works committed", "quit 0 plan Uninstall apply handle notices 0 last Done Close \"Sample App is removed\" cancelled-at none button on off")]
+    [InlineData("Uninstall Full installed --press --package-works committed", "quit 0 plan Uninstall apply handle notices 0 last Done Close \"Sample App is removed\" cancelled-at none button off off")]
     [InlineData("Install Full older --press --package-works closing", "quit 0 plan Install apply handle notices 0 last Done Open \"Sample App is updated\" cancelled-at none button on off")]
     [InlineData("Install Full older --press --package-works done", "quit 0 plan Install apply handle notices 0 last Done Open \"Sample App is updated\" cancelled-at none button on off")]
     [InlineData("Install Full older --press --package-works unsaid", "quit 0 plan Install apply handle notices 0 last Done Open \"Sample App is updated\" cancelled-at none button on on")]
     [InlineData("Install Full new --press --package-works done", "quit 0 plan Install apply handle notices 0 last Done Open \"Sample App is installed\" cancelled-at none button on off")]
     [InlineData("Repair Full installed --press --package-works done", "quit 0 plan Repair apply handle notices 0 last Done Open \"Sample App is repaired\" cancelled-at none button on off")]
-    [InlineData("Uninstall Full installed --press --package-works done", "quit 0 plan Uninstall apply handle notices 0 last Done Close \"Sample App is removed\" cancelled-at none button on off")]
+    [InlineData("Uninstall Full installed --press --package-works done", "quit 0 plan Uninstall apply handle notices 0 last Done Close \"Sample App is removed\" cancelled-at none button off off")]
+    // what a removal deletes is not put back, so it can be stopped only before its package begins
+    [InlineData("Uninstall Full installed --press --package-works working", "quit 0 plan Uninstall apply handle notices 0 last Done Close \"Sample App is removed\" cancelled-at none button off off")]
+    [InlineData("Uninstall Passive installed --package-works working", "quit 0 plan Uninstall apply handle notices 0 last none cancelled-at none button off off")]
+    [InlineData("Uninstall Full installed --press --package-works working --line", "quit 0 plan Uninstall apply handle notices 0 last Done Close \"Sample App is removed\" cancelled-at none button off off cancelling-unsaid cancelling-unsaid")]
     [InlineData("Install Full older --press --package-works working", "quit 1602 plan Install apply handle notices 0 last Cancelled TryAgain \"The update was stopped\" cancelled-at package-works button on none")]
     [InlineData("Install Full older --press --package-works working --try-again", "quit 1602 plan Install apply handle notices 0 last Cancelled TryAgain \"The update was stopped\" cancelled-at package-works button on none first Cancelled TryAgain Close")]
     [InlineData("Install Full older --press --package-works working --try-again --then-fails", "quit 1603 plan Install apply handle notices 0 last Failed TryAgain \"Sample App was not updated\" cancelled-at package-works button on none first Cancelled TryAgain Close")]
@@ -333,6 +341,7 @@ public sealed class Net48RunTests
     [InlineData("Uninstall None installed --job-ends failed --closes", "quit 1603 plan Uninstall apply handle notices 0 last none closes 1")]
     [InlineData("Repair Full installed --press --refuse-elevation --closes", "quit 1602 plan Repair apply handle notices 0 page closes 0")]
     [InlineData("Repair Full installed --press --job-ends cancelled --cancel-before-package --closes", "quit 1602 plan Repair apply handle notices 0 last Cancelled TryAgain \"Nothing was changed\" closes 0 cancelling-said")]
+    [InlineData("Uninstall Full installed --press --program-there --job-ends cancelled --cancel-before-package --closes", "quit 1602 plan Uninstall apply handle notices 0 last Cancelled Open \"Nothing was changed\" closes 0 cancelling-said")]
     public async Task TheAppIsClosedJustBeforeItsPackageRuns(string how, string burnSaw)
     {
         (int code, string output, string errors) = await Run(TimeSpan.FromMinutes(2), ["--setup", .. how.Split(' ')]);
@@ -380,6 +389,32 @@ public sealed class Net48RunTests
         (int code, string output, string errors) = await Run(TimeSpan.FromMinutes(2), ["--setup", .. how.Split(' ')]);
         Assert.True(code == 0, $"the setup did not quit ({code}): {output}{errors}");
         Assert.Equal(burnSaw.Replace("{0}", SampleSetup.Facts.ProgramPath, StringComparison.Ordinal), output.Trim());
+    }
+
+    /// <summary>
+    /// The setup's log has the words of the last page, asked for as the run ends, also of a run that shows none: whoever removes the app quietly reads there what a person reads on the page.
+    /// Not when a newer version's setup runs this one to take the old version off: the app stays, and the removal's words would say it is gone.
+    /// </summary>
+    [Theory]
+    [InlineData("Uninstall None installed --words new", "Sample App is removed now")]
+    [InlineData("Uninstall Passive installed --words new", "Sample App is removed now")]
+    [InlineData("Uninstall Passive installed --program-there --words stays", "Sample App is removed now")]
+    [InlineData("Uninstall Full installed --press --program-there --words new", "Sample App is removed now")]
+    [InlineData("Uninstall None installed --words throws", "Sample App is removed")]
+    [InlineData("Uninstall None installed --job-ends failed", "Sample App was not removed")]
+    [InlineData("Install None new --words new", "Sample App is installed now")]
+    [InlineData("Uninstall None installed --words new --upgrade", null)]
+    [InlineData("Layout None new --words new", null)]
+    public async Task TheLogHasTheLastPagesWordsAlsoWhereNoneIsShown(string how, string? headline)
+    {
+        (int code, string output, string errors) = await Run(TimeSpan.FromMinutes(2), ["--setup", .. how.Split(' ')]);
+        Assert.True(code == 0, $"the setup did not quit ({code}): {output}{errors}");
+        const string log = "last page: ";
+        string[] said = [.. errors.Split('\n', StringSplitOptions.TrimEntries).Where(l => l.Contains(log, StringComparison.Ordinal))];
+        if (headline is null) { Assert.Empty(said); return; }
+        string words = Assert.Single(said);
+        string page = words[(words.IndexOf(log, StringComparison.Ordinal) + log.Length)..];
+        Assert.Equal(headline, page.Split(" | ")[0]);
     }
 
     /// <summary>

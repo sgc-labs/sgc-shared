@@ -25,6 +25,9 @@ public sealed record SetupPage(string Headline, string Line, IReadOnlyList<strin
     /// <param name="headline">The page's headline.</param>
     /// <param name="line">The sentence under it, or empty.</param>
     public static SetupPage Plain(string headline, string line = "") => new(headline, line, [], [], string.Empty);
+
+    /// <summary>A last page that a person has to have seen: a passive run, whose window closes by itself after a job done as asked, stays open on it.</summary>
+    public bool Stays { get; init; }
 }
 
 /// <summary>
@@ -235,7 +238,8 @@ public sealed record SetupFacts(string AppName, Func<ImageSource> Mark, SetupWor
 
     /// <summary>
     /// The words as they are true now, or null when they never change while setup is open. Some depend on what the app is doing on this PC, and that can change under an open
-    /// window, so setup asks again when the Remove page is opened from Repair, when Try again is pressed and as a run's last page opens. Called on the window's thread, so it answers at once; it only looks.
+    /// window, so setup asks again when the Remove page is opened from Repair, when Try again is pressed and as a run ends, also one with no page to show: the log has the last page's words. Called on the window's
+    /// thread, or on Burn's when there is no page, so it answers at once; it only looks.
     /// Words that break the rules, or a look that fails, leave the ones on show.
     /// </summary>
     public Func<SetupWords>? WordsNow { get; init; }

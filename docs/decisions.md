@@ -21,6 +21,10 @@ The family's design and architecture decisions, newest first: what was decided, 
 
 **Setup asks an app for its words again when the removal is asked, and at Try again** (`SetupFacts.WordsNow`). What a removal stops can have changed since setup opened. They are only words: a look that fails changes nothing.
 
+**Cancel ends as a removal's package begins.** An app's removal steps delete settings and records, and Windows Installer puts back none of it, so a stopped removal would bring the app back with the person's choices gone. Before the package begins, Cancel still stops everything. An install, an update and a repair can be cancelled as before.
+
+**Setup's log has the last page's words of every job it ran,** also in a quiet run, which shows no page. What a removal could not take away is said there, as the helper that takes it cannot tell setup anything. A passive run closes by itself, but stays open on a page that says so (`SetupPage.Stays`).
+
 ## 23 Dec 2026
 
 **A dropped window moves itself flush against the family's other windows** (#163), and that is all: no joined windows and no messages between the apps. Each window carries a mark, a window property, and the dropped one looks for it. Windows lets a program read it from a window that runs with higher rights, so nothing has to be shared or listened to. The key that turns it off is Alt, because FancyZones uses Shift. A window FancyZones had in a zone when it was closed keeps its mark, and so does not snap until it is opened again: guessing that the mark is old could pull a window out of its zone.

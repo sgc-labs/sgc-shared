@@ -111,7 +111,7 @@ internal static class Program
     /// the page it opens it from; <c>--open</c> is then what becomes of that start, and a page that stays is read and closed. The line ends <c>last</c> as above.
     /// <c>--resume</c> has Burn say that something is left of an earlier run (a <c>ResumeType</c>).
     /// <c>--restart</c> has Windows need a restart to finish the job.
-    /// <c>--words new|bad|no-earlier|throws</c> gives the app words that change while setup is open: the last page's end in "now", or they break the rules, or the look fails; the line then
+    /// <c>--words new|stays|bad|no-earlier|throws</c> gives the app words that change while setup is open: the last page's end in "now" (with stays it is one a person has to have seen), or they break the rules, or the look fails; the line then
     /// ends <c>words-asked &lt;n&gt;</c>, how often they were asked for.
     /// <c>--removal there|gone|fails</c> gives the app something its removal may take too (<see cref="SetupFacts.Removal"/>): it is on the PC, it is not, or the look fails.
     /// <c>--keep</c> turns the box over on the Ready screen, and <c>--left</c> has something still run after a removal; the line then ends
@@ -217,7 +217,8 @@ internal static class Program
                 {
                     wordsAsked++;
                     SetupWords now = facts.Words with { Done = facts.Words.Done.ToDictionary(p => p.Key, p => p.Value with { Headline = p.Value.Headline + " now" }) };
-                    return wordsNow switch { "new" => now, "bad" => now with { SettingsName = " " }, "no-earlier" => now with { RemoveEarlier = null }, _ => throw new InvalidOperationException("the look was made to fail") };
+                    SetupWords stays = now with { Done = now.Done.ToDictionary(p => p.Key, p => p.Value with { Stays = true }) };
+                    return wordsNow switch { "new" => now, "stays" => stays, "bad" => now with { SettingsName = " " }, "no-earlier" => now with { RemoveEarlier = null }, _ => throw new InvalidOperationException("the look was made to fail") };
                 },
             };
         }

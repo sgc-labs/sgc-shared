@@ -279,7 +279,7 @@ public static class SetupFlow
     /// later question is cancelled). In an update the earlier release is gone by then, so the person would be left without the app and what it had kept.
     /// </summary>
     /// <param name="packageBegan">Burn began running the package.</param>
-    /// <param name="tooLate">Windows Installer began the package's closing step, or the package ended.</param>
+    /// <param name="tooLate">Windows Installer began the package's closing step, the package ended, or a removal's package began: what a removal deletes is not put back.</param>
     /// <param name="askedByPackage">The question is the running package's own, not a step before, between or after packages.</param>
     public static bool CancelsNow(bool cancelPressed, bool packageBegan, bool tooLate, bool askedByPackage) =>
         cancelPressed && (askedByPackage ? !tooLate : !packageBegan);
