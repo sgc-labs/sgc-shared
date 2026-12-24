@@ -17,15 +17,19 @@ using System.Text.RegularExpressions;
 namespace Sgc.Core;
 
 /// <summary>
-/// Where an update is downloaded to: "SGC Labs\(app)\Updates" in the person's own AppData\Local. Each download gets a new folder with a random name that holds
-/// only its file. Every step goes by handle and refuses links. One update at a time for each person: a file held open there says one is going on.
+/// Where an update is downloaded to: "SGC Labs\(app)\Updates" in the person's own AppData\Local. Each download gets a new folder with a
+/// random name that holds only its file. Every step goes by handle and refuses links. One update at a time for each person: a file held
+/// open there says one is going on.
 /// </summary>
 public sealed class UpdateFolder
 {
     private const string Family = "SGC Labs", Updates = "Updates", BusyName = "busy";
     private static readonly TimeSpan HoldPause = TimeSpan.FromMilliseconds(200);
 
-    /// <summary>How long a finished file that something else holds is waited for. No try begins later than this and one pause; a try that has begun is not cut off.</summary>
+    /// <summary>
+    /// How long a finished file that something else holds is waited for. No try begins later than this and one pause; one that has begun is
+    /// not cut off.
+    /// </summary>
     internal static readonly TimeSpan HoldLimit = TimeSpan.FromSeconds(5);
 
     private readonly ReleaseSource _source;
@@ -51,8 +55,9 @@ public sealed class UpdateFolder
     internal string Path => System.IO.Path.Combine(_local, Family, _source.Folder, Updates);
 
     /// <summary>
-    /// Removes what earlier downloads left, and the folder itself when nothing else is in it. Only files and folders an update names itself, one level down,
-    /// never through a link; what is in use stays for another time. Does nothing in a copy with administrator rights, or while an update is going on.
+    /// Removes what earlier downloads left, and the folder itself when nothing else is in it: only files and folders an update names
+    /// itself, one level down, never through a link. What is in use stays. Does nothing in a copy with administrator rights, or while an
+    /// update is going on.
     /// </summary>
     /// <returns>True when nothing of an update is left.</returns>
     public bool RemoveLeftovers()
@@ -107,7 +112,10 @@ public sealed class UpdateFolder
     internal static Task<SafeNode> HoldAsync(SafeNode room, string name, CancellationToken cancel) =>
         HoldAsync(() => SafeFs.HoldChild(room, name, directory: false), TimeProvider.System, cancel);
 
-    /// <summary>The same with one try and the clock given (for the tests). Bounded by the clock, not by a number of tries, since a try can take a while itself.</summary>
+    /// <summary>
+    /// The same with one try and the clock given, for the tests. Bounded by the clock, not by a number of tries, since a try can take a
+    /// while itself.
+    /// </summary>
     internal static async Task<SafeNode> HoldAsync(Func<SafeNode> hold, TimeProvider clock, CancellationToken cancel)
     {
         long start = clock.GetTimestamp();
@@ -138,7 +146,9 @@ public sealed class UpdateFolder
         }
     }
 
-    /// <summary>The file that says an update is going on, held so that no other copy can open it. Windows lets go of it when this copy ends, however it ends.</summary>
+    /// <summary>
+    /// The file that says an update is going on, held so that no other copy can open it. Windows lets go of it however this copy ends.
+    /// </summary>
     private static SafeNode Busy(SafeNode updates)
     {
         try { return SafeFs.OpenChild(updates, BusyName, directory: false, SafeAccess.Read, exclusive: true); }
@@ -171,8 +181,8 @@ public sealed class UpdateFolder
 }
 
 /// <summary>
-/// One download's file. First it is written, shared with no one. <see cref="ProveAsync"/> then opens it again so that nobody can change, delete or rename it,
-/// and checks its size and hash through that same handle; it stays held until this is disposed, which also deletes it.
+/// One download's file, written first, shared with no one. <see cref="ProveAsync"/> then opens it again so that nobody can change, delete
+/// or rename it, and checks its size and hash through that same handle. It stays held until this is disposed, which also deletes it.
 /// </summary>
 internal sealed class UpdateFile : IDisposable
 {
@@ -212,9 +222,9 @@ internal sealed class UpdateFile : IDisposable
     }
 
     /// <summary>
-    /// The file's path, when it is proven, held, still what that path opens, and alone in its folder: Windows looks there first for files a program loads.
-    /// Null otherwise. Asked for just before the start, since holding the file keeps nobody from putting another beside it. The moment between this and Windows' own
-    /// look at the path stays open to a program that runs as the person, which could as well start a setup of its own.
+    /// The file's path, when it is proven, held, still what that path opens, and alone in its folder, where Windows looks first for files a
+    /// program loads. Null otherwise. Asked for just before the start: holding the file keeps nobody from putting another beside it. A
+    /// program that runs as the person could still act between this and Windows' own look, but it could as well start a setup of its own.
     /// </summary>
     internal string? PathToStart()
     {

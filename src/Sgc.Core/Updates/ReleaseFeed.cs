@@ -17,16 +17,16 @@ using System.Xml;
 namespace Sgc.Core;
 
 /// <summary>An app's versions as the feed of its releases lists them.</summary>
-/// <param name="Versions">Those that may be offered, newest first. The feed names a tag before its release is published, so one of them may not be out yet.</param>
+/// <param name="Versions">Those that may be offered, newest first. The feed names a tag before its release is published, so one may not be
+/// out yet.</param>
 /// <param name="Withdrawn">Those whose release says that it was withdrawn.</param>
 internal sealed record ReleaseList(IReadOnlyList<ReleaseVersion> Versions, IReadOnlyList<ReleaseVersion> Withdrawn);
 
 /// <summary>
-/// Reads a repository's GitHub Atom feed to find an app's versions. The feed lists pre-releases (every 0.9.x is one), which GitHub's "latest release"
-/// leaves out, and is not under the API's request limit. The request goes only to github.com and takes at most 1 MB and 20 seconds.
-/// Only versions of the expected shape are read. A release whose title carries <see cref="Withdrawn"/> is not among those to offer: a published release stays
-/// published, so that mark is how a bad one stops being offered. It can only hide a version, never bring one up. The feed holds the
-/// ten newest releases of the repository (seen December 2026).
+/// Reads a repository's GitHub Atom feed to find an app's versions. The feed lists pre-releases, which GitHub's "latest release" leaves
+/// out, and is not under the API's request limit. The request goes only to github.com and takes at most 1 MB and 20 seconds. The feed holds
+/// the ten newest releases (seen December 2026). A bad release is no longer offered once its title carries <see cref="Withdrawn"/>; that
+/// mark can only hide a version.
 /// </summary>
 internal sealed class ReleaseFeed(ReleaseSource source)
 {
@@ -52,8 +52,10 @@ internal sealed class ReleaseFeed(ReleaseSource source)
 
     private static Regex Shape(string pattern) => new(pattern, RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture | RegexOptions.NonBacktracking);
 
-    /// <summary>The versions the feed lists, or null if it cannot be read or lists none (offline, an error, an odd answer).</summary>
-    /// <remarks>Runs on its own thread: the first request looks up this PC's proxy settings, which can take seconds and would freeze the calling window.</remarks>
+    /// <summary>The versions the feed lists, or null if it cannot be read or lists none.</summary>
+    /// <remarks>
+    /// Runs on its own thread: the first request looks up this PC's proxy settings, which can take seconds and would freeze the window.
+    /// </remarks>
     /// <param name="cancel">Ends the request. A requested cancel is thrown, not returned as null.</param>
     internal Task<ReleaseList?> ReadAsync(CancellationToken cancel = default) => Task.Run(() => ReadAsync(ReleaseWeb.Http, Limit, cancel), cancel);
 
@@ -65,9 +67,8 @@ internal sealed class ReleaseFeed(ReleaseSource source)
     }
 
     /// <summary>
-    /// The versions an Atom feed of releases lists, or null when there is none. An entry counts only if its link or id names this repository,
-    /// one of this app's tags and a version; if both are present they must agree. DTDs, entities and outside files are refused.
-    /// Reads at most <see cref="MaxEntries"/> entries.
+    /// The versions an Atom feed of releases lists, or null when there is none. An entry counts only if its link or id names this
+    /// repository, one of this app's tags and a version; if both are present they must agree. DTDs, entities and outside files are refused.
     /// </summary>
     internal ReleaseList? Read(string? feed)
     {

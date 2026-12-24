@@ -18,8 +18,8 @@ namespace Sgc.Core;
 internal static class SetupStart
 {
     /// <summary>
-    /// Says that the app started the setup and the person has already chosen to install. Every published app gives it to every later setup, so its spelling and
-    /// its meaning never change.
+    /// Says that the app started the setup and the person has already chosen to install. Every published app gives it to every later setup,
+    /// so its spelling and its meaning never change.
     /// </summary>
     internal const string ByTheApp = "/startedbyapp";
 

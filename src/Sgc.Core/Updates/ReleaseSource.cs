@@ -15,8 +15,8 @@ using System.Text.RegularExpressions;
 namespace Sgc.Core;
 
 /// <summary>
-/// Where one app's releases are, all from constants the app is built with: its repository, what its release tags start with and what its setup file is called.
-/// Every address and file name an update uses is made here from those and a <see cref="ReleaseVersion"/>; none is ever taken from an answer.
+/// Where one app's releases are, all from constants the app is built with. Every address and file name an update uses is made here from
+/// those and a <see cref="ReleaseVersion"/>; none is ever taken from an answer.
 /// </summary>
 public sealed class ReleaseSource
 {

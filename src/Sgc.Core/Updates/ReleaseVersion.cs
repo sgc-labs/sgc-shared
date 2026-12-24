@@ -16,9 +16,9 @@ using System.Text.RegularExpressions;
 namespace Sgc.Core;
 
 /// <summary>
-/// An app's version as its release tags write it: three numbers and an optional pre-release label (0.9.2, 0.8.0-beta).
-/// Only this exact shape is accepted, with numbers of at most four digits and a short label, so text from the internet can only parse as a version.
-/// Ordering follows Semantic Versioning 2.0.0, section 11: a pre-release sorts before the release with the same numbers.
+/// An app's version as its release tags write it: three numbers and an optional pre-release label (0.9.2, 0.8.0-beta). Only this shape is
+/// accepted, with numbers of at most four digits and a short label, because the text comes from the internet. A pre-release sorts before
+/// the release with the same numbers (Semantic Versioning 2.0.0, section 11).
 /// </summary>
 public sealed class ReleaseVersion : IComparable<ReleaseVersion>, IEquatable<ReleaseVersion>
 {

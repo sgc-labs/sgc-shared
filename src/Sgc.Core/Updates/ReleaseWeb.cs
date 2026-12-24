@@ -15,8 +15,9 @@ using System.Net;
 namespace Sgc.Core;
 
 /// <summary>
-/// The requests an update makes. Each sends only a plain User-Agent: no cookies, no sign-in, nothing that tells one PC from another. Redirects are followed by
-/// hand, at most <see cref="MaxRedirects"/>, by https on the usual port and only to GitHub; GitHub's API may not redirect at all. Where a redirect led is never logged: GitHub's addresses for files carry a pass.
+/// The requests an update makes. Each sends only a plain User-Agent: no cookies, no sign-in, nothing that tells one PC from another.
+/// Redirects are followed by hand, at most <see cref="MaxRedirects"/>, by https on the usual port and only to GitHub; GitHub's API may not
+/// redirect at all. Where a redirect led is never logged: GitHub's addresses for files carry a pass.
 /// </summary>
 internal static class ReleaseWeb
 {
@@ -40,12 +41,15 @@ internal static class ReleaseWeb
         PooledConnectionLifetime = TimeSpan.FromMinutes(1),
     };
 
-    /// <summary>A header GitHub puts on each of its answers (seen December 2026), and a proxy or a sign-in page that answers in its place does not.</summary>
+    /// <summary>
+    /// A header GitHub puts on each answer (seen December 2026); a proxy or a sign-in page that answers in its place does not.
+    /// </summary>
     internal const string GitHubsOwn = "X-GitHub-Request-Id";
 
     /// <summary>
-    /// The answer at <paramref name="address"/> after its redirects, with only its headers read; null when it is not 200, or a redirect leads anywhere it may not.
-    /// The caller disposes it. <c>Missing</c> is true only when GitHub itself said that there is nothing at that very address.
+    /// The answer at <paramref name="address"/> after its redirects, with only its headers read; null when it is not 200, or a redirect
+    /// leads anywhere it may not. The caller disposes it. <c>Missing</c> is true only when GitHub itself said that there is nothing at that
+    /// very address.
     /// </summary>
     /// <param name="files">True where a redirect may also lead to GitHub's hosts for files.</param>
     internal static async Task<(HttpResponseMessage? Response, bool Missing)> GetAsync(HttpMessageInvoker http, Uri address, string userAgent, bool files, CancellationToken cancel)
@@ -72,7 +76,10 @@ internal static class ReleaseWeb
         return (null, false);   // too many redirects
     }
 
-    /// <summary>A small answer's bytes, or null when it cannot be had or is over <paramref name="most"/> bytes; <c>Missing</c> as <see cref="GetAsync"/> says it.</summary>
+    /// <summary>
+    /// A small answer's bytes, or null when it cannot be had or is over <paramref name="most"/> bytes; <c>Missing</c> as for
+    /// <see cref="GetAsync"/>.
+    /// </summary>
     /// <param name="limit">The longest the whole request, redirects and body, may take.</param>
     internal static async Task<(byte[]? Bytes, bool Missing)> GetSmallAsync(HttpMessageInvoker http, Uri address, string userAgent, bool files, int most, TimeSpan limit, CancellationToken cancel)
     {
@@ -109,7 +116,10 @@ internal static class ReleaseWeb
     private static bool IsRedirect(HttpStatusCode code) => code is HttpStatusCode.MovedPermanently or HttpStatusCode.Found or HttpStatusCode.SeeOther
         or HttpStatusCode.TemporaryRedirect or HttpStatusCode.PermanentRedirect;
 
-    /// <summary>Where a redirect leads, when it is https on the usual port of github.com or, with <paramref name="files"/>, of GitHub's hosts for files; null for anywhere else, and from GitHub's API, whose addresses here are never redirected.</summary>
+    /// <summary>
+    /// Where a redirect leads, when it is https on the usual port of github.com or, with <paramref name="files"/>, of GitHub's hosts for
+    /// files. Null for anywhere else, and from GitHub's API, whose addresses here are never redirected.
+    /// </summary>
     internal static Uri? Allowed(Uri from, Uri? location, bool files)
     {
         if (location is null || string.Equals(from.Host, ReleaseSource.ApiHost, StringComparison.OrdinalIgnoreCase)) { return null; }

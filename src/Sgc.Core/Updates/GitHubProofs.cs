@@ -17,10 +17,10 @@ using System.Text.Json;
 namespace Sgc.Core;
 
 /// <summary>
-/// What GitHub says of a release's setup file, asked in two places: the size and SHA-256 its API gives, and the release's own <see cref="ReleaseSource.SumsName"/>.
-/// Both must be there and agree. That shows a file to be the one published in the release, the same one a person would get by hand; it does not help against
-/// somebody who can publish releases there. A release counts as not published only when both places say that it is not there; when just one does, and the other gave
-/// no answer, that is not certain.
+/// What GitHub says of a release's setup file in two places: the size and SHA-256 its API gives, and the release's own
+/// <see cref="ReleaseSource.SumsName"/>. Both must be there and agree. That shows a file to be the one published in the release; it does
+/// not help against somebody who can publish releases there. A release counts as not published only when both places say that it is not
+/// there.
 /// </summary>
 internal sealed class GitHubProofs(ReleaseSource source) : IReleaseProofs
 {

@@ -34,7 +34,9 @@ public enum UpdateStep
     /// <summary>It is downloaded and checked, and waits for the person because the app's window was not in front.</summary>
     Ready,
 
-    /// <summary>The setup is about to be started: a last look that it is still the version to install, then Windows. Nothing can be called off any more.</summary>
+    /// <summary>
+    /// The setup is about to be started: a last look that it is still the version to install. Nothing can be called off any more.
+    /// </summary>
     SetupStarting,
 
     /// <summary>The setup was started and has not ended.</summary>
@@ -65,7 +67,9 @@ public enum UpdateAnswer
     /// <summary>A newer version is out: <see cref="AppUpdate.Version"/>.</summary>
     Newer,
 
-    /// <summary>The newest version is installed, but this is an older copy that still runs, as after another account updated the app: opening the app again is enough.</summary>
+    /// <summary>
+    /// The newest version is installed, but this is an older copy still running, as after another account updated the app.
+    /// </summary>
     OpenAgain,
 
     /// <summary>No newer version is out, and the one that runs was withdrawn.</summary>
@@ -73,9 +77,9 @@ public enum UpdateAnswer
 }
 
 /// <summary>
-/// An app's update of itself, from finding a newer version to its setup having started. It downloads when the person asks (<see cref="UpdateAsync"/>), and only a
-/// setup file that is vouched for (<see cref="IReleaseProofs"/>). It starts nothing but that file, and starts it as the person: it never
-/// asks for administrator rights itself. Use on the window's thread only; <see cref="Changed"/> comes on that thread.
+/// An app's update of itself, from finding a newer version to its setup having started. It downloads when the person asks
+/// (<see cref="UpdateAsync"/>), and only a setup file that is vouched for (<see cref="IReleaseProofs"/>). It starts that file as the
+/// person, and never asks for administrator rights itself. Use on the window's thread only; <see cref="Changed"/> comes on that thread.
 /// </summary>
 public sealed class AppUpdate : IDisposable
 {
@@ -134,8 +138,8 @@ public sealed class AppUpdate : IDisposable
     public bool Wanted => Step != UpdateStep.None && !(Step is UpdateStep.Found or UpdateStep.PageOnly && _putAway is { } away && Version is { } version && version <= away);
 
     /// <summary>
-    /// Asks for the newest version. While an update is going on it only answers, except that a downloaded file that waits is dropped when its version is no
-    /// longer the newest. The answer is what GitHub said: when an update began while it was asked, <see cref="Version"/> is still the update's.
+    /// Asks for the newest version. While an update is going on it only answers, but a downloaded file that waits is dropped when its
+    /// version is no longer the newest. When an update began while GitHub was asked, <see cref="Version"/> is still the update's.
     /// </summary>
     /// <exception cref="OperationCanceledException"><paramref name="cancel"/> was cancelled.</exception>
     public async Task<UpdateAnswer> CheckAsync(CancellationToken cancel)
@@ -237,8 +241,8 @@ public sealed class AppUpdate : IDisposable
     }
 
     /// <summary>
-    /// As the app ends: a download is ended and deleted. A file whose setup is open or being started is let go of, not deleted, since the setup runs from it;
-    /// <see cref="UpdateFolder.RemoveLeftovers"/> takes it away later.
+    /// As the app ends: a download is ended and deleted. A file whose setup is open or being started is let go of, not deleted, since the
+    /// setup runs from it; <see cref="UpdateFolder.RemoveLeftovers"/> takes it away later.
     /// </summary>
     public void Dispose()
     {
@@ -341,8 +345,8 @@ public sealed class AppUpdate : IDisposable
     }
 
     /// <summary>
-    /// Whether the file that waits is still the one to install: of the newest version, and not vouched for differently now, since a release's file may be replaced.
-    /// It was proven when it came, so that nothing vouches for it at this moment does not count against it.
+    /// Whether the file that waits is still the one to install: of the newest version, and not vouched for differently now, since a
+    /// release's file may be replaced. That nothing vouches for it at this moment does not count against it: it was proven when it came.
     /// </summary>
     private bool IsStillWaiting(Looked now) =>
         _file?.Setup is { } waiting && waiting.Version.Equals(now.Newer) && (now.Setup is not { } setup || (setup.Size == waiting.Size && setup.Sha256.SequenceEqual(waiting.Sha256)));
@@ -433,17 +437,17 @@ internal sealed record UpdateParts
     }
 
     /// <summary>
-    /// Whether a window belongs to this program and is on show. Asked of the window Windows calls the foreground one: a window of ours can be "active" (WPF's
-    /// Window.IsActive) for its own thread alone, while the person works in another app; and the hidden window behind a tray menu is made the foreground one
-    /// for the menu (Microsoft, TrackPopupMenu), with nothing of the app to look at.
+    /// Whether a window belongs to this program and is on show. Asked of Windows' foreground window: WPF's Window.IsActive can be true for
+    /// its own thread while the person works in another app, and the hidden window behind a tray menu is made the foreground one
+    /// (Microsoft, TrackPopupMenu).
     /// </summary>
     internal static bool IsOurs(IntPtr window) =>
         NativeMethods.GetWindowThreadProcessId(window, out uint process) != 0 && process == Environment.ProcessId
         && NativeMethods.IsWindowVisible(window);
 
     /// <summary>
-    /// The start itself: through the shell, as double-clicking the file would be, and so as the person. Never with "runas": the setup asks for
-    /// administrator rights itself when it comes to need them. Its folder is System32, so it does not keep the download's folder in use.
+    /// Starts it through the shell, and so as the person. Never with "runas": the setup asks for administrator rights itself when it needs
+    /// them. Its folder is System32, so it does not keep the download's folder in use.
     /// </summary>
     internal static Task? StartSetup(string path)
     {

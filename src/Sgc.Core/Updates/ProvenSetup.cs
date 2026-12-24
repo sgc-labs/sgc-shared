@@ -39,7 +39,8 @@ internal sealed class ProvenSetup
 }
 
 /// <summary>What is known about a version that the list of releases names.</summary>
-/// <param name="Published">False when no release of it is out: the list names a tag as soon as it is made, before its release is published. Null when that is not certain.</param>
+/// <param name="Published">False when no release of it is out: the list names a tag before its release is published. Null when that is not
+/// certain.</param>
 /// <param name="Setup">Its setup file, when that is vouched for.</param>
 internal sealed record ReleaseProof(bool? Published, ProvenSetup? Setup)
 {
@@ -54,7 +55,7 @@ internal sealed record ReleaseProof(bool? Published, ProvenSetup? Setup)
 }
 
 /// <summary>
-/// The one place that says which file is a version's setup. Nothing is downloaded or started without its word; for a version it cannot vouch for, the app only
+/// Says which file is a version's setup. Nothing is downloaded or started without its word; for a version it cannot vouch for, the app only
 /// offers the download page. Internal on purpose: an app cannot bring its own.
 /// </summary>
 internal interface IReleaseProofs

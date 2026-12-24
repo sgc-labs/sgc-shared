@@ -15,14 +15,14 @@ using System.Globalization;
 namespace Sgc.Core;
 
 /// <summary>
-/// An app's update of itself in words: what each step says, its links, and what a press does. It follows an <see cref="AppUpdate"/> and does nothing of its own
-/// accord: a download and a setup start only from <see cref="Press"/>. Used on one thread, the window's.
+/// An app's update of itself in words: what each step says, its links, and what a press does. A download and a setup start only from
+/// <see cref="Press"/>. Used on one thread, the window's.
 /// </summary>
 public sealed class UpdateNotice : INotice, IDisposable
 {
     /// <summary>
-    /// For this long after the links change, a press is not taken: the second half of a double-click on Update would otherwise land on Cancel, which takes its place.
-    /// Windows' own double-click time is 500 ms (Microsoft Learn, SetDoubleClickTime).
+    /// For this long after the links change a press is not taken: the second half of a double-click on Update would land on Cancel, which
+    /// takes its place. Windows' own double-click time is 500 ms (Microsoft Learn, SetDoubleClickTime).
     /// </summary>
     public static readonly TimeSpan SettleTime = TimeSpan.FromMilliseconds(500);
 

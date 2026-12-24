@@ -35,7 +35,7 @@ internal enum DownloadEnd
 
 /// <summary>How long a download may take.</summary>
 /// <param name="Silence">Without any data.</param>
-/// <param name="Whole">From its start to its end, so that a server which sends a little now and then cannot keep it going for ever.</param>
+/// <param name="Whole">In all, so a server that sends a little now and then cannot keep it going for ever.</param>
 internal readonly record struct DownloadLimits(TimeSpan Silence, TimeSpan Whole)
 {
     /// <summary>What the apps use. Two hours is about 70 kbit/s for a setup of 60 MB.</summary>
