@@ -43,7 +43,8 @@ internal static class UnlinkedKeys
         using RegistryKey key = RegistryKey.FromHandle(handle);
         if (key.ValueCount > 0 || key.SubKeyCount > 0) { return false; }
         int status = NativeMethods.NtDeleteKey(handle);   // by its handle: never a key put in its place since
-        return status == 0 ? true : throw new IOException($"Cannot delete a key (status 0x{status:X8}).");
+        if (status != 0) { throw new IOException($"Cannot delete a key (status 0x{status:X8})."); }
+        return true;
     }
 
     private static SafeRegistryHandle? OpenHandle(RegistryKey under, string path, uint access)
