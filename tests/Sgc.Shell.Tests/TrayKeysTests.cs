@@ -137,7 +137,9 @@ public sealed class TrayKeysTests
         Assert.Equal(2, _acts);
     }
 
+    // where the menu opens is the corner of the real screen
     [Fact]
+    [Trait("Screen", "Size")]
     public void TheMenuKeyOpensTheMenuOnceAndByTheClockForAnIconWindowsDoesNotKnow()
     {
         TrayKeys keys = Keys();

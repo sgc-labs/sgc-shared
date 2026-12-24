@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 SGC Labs contributors
 using System.IO;
+using System.Text.RegularExpressions;
 using System.Windows;
 using Sgc.TestSupport;
 
@@ -134,18 +135,15 @@ public sealed class ScreenLimitsTests
         "PuddleJumper.App.Tests/SettingsWindowWave2Tests.cs",
         "PuddleJumper.App.Tests/WindowLookTests.cs",
         "PuddleJumper.App.Tests/XamlWarmUp.cs",
-        "Sgc.Setup.Tests/SetupWindows.cs",
+        "Sgc.Shell.Tests/AppLookTests.cs",   // colours, and which window is in front
         "Sgc.Shell.Tests/BrandWindowTests.cs",
         "Sgc.Shell.Tests/ConfirmWindowTests.cs",
         "Sgc.Shell.Tests/ModalOwnerTests.cs",
         "Sgc.Shell.Tests/OpeningAnnouncementTests.cs",
-        "Sgc.Shell.Tests/PlacementTestBase.cs",
         "Sgc.Shell.Tests/Design/BannerPictureTests.cs",
-        "Sgc.Shell.Tests/Design/BarWindows.cs",
         "Sgc.Shell.Tests/Design/BrandControlTests.cs",
         "Sgc.Shell.Tests/Design/BrandLiveTests.cs",
         "Sgc.Shell.Tests/Design/BrandPolishTests.cs",
-        "Sgc.Shell.Tests/Design/ChoiceButtons.cs",
         "Sgc.Shell.Tests/Design/DisclosureRevealTests.cs",
         "Sgc.Shell.Tests/Design/DisclosureTests.cs",
         "Sgc.Shell.Tests/Design/ElevationTests.cs",
@@ -155,10 +153,22 @@ public sealed class ScreenLimitsTests
         "Sgc.Shell.Tests/Design/PartSheet.cs",
         "Sgc.Shell.Tests/Design/StatTileTests.cs",
         "Sgc.Shell.Tests/Design/TextBoxPaddingTests.cs",
+        "Sgc.Shell.Tests/Design/TextBoxSelectionTests.cs",   // a picture of its own size and scale
         "Sgc.Shell.Tests/HistoryViewsTests.cs",
         "Sgc.Shell.Tests/LooksPictureTests.cs",
+        "Sgc.Shell.Tests/UnlistedReaderTests.cs",   // what a screen reader hears
         "Sgc.Shell.Tests/XamlWarmUp.cs",
     ];
+
+    /// <summary>
+    /// Shared by several test classes to open their windows. A file that names one is looked at as if it showed the window itself.
+    /// </summary>
+    private static readonly string[] WindowOpeners = ["SetupWindows", "PlacementTestBase", "BarWindows", "ChoiceButtons"];
+
+    private static bool ShowsAWindow(string text) =>
+        text.Contains("UseWorkArea(", StringComparison.Ordinal)
+        || text.Contains("ShowOutOfSight(", StringComparison.Ordinal)
+        || WindowOpeners.Any(name => Regex.IsMatch(text, $@"\b{name}\b"));
 
     [Fact]
     public void EveryTestFileThatMakesUpAScreenOrShowsAWindowIsRunAgainOnTheRunnersEmulatedSmallOneOrSaysItNeedNotBe()
@@ -172,12 +182,13 @@ public sealed class ScreenLimitsTests
         HashSet<string> seen = [];
         foreach (string file in Repo.SourceFiles(tests, ".cs"))
         {
-            if (Path.GetFileName(file) is "ScreenLimits.cs" or "ScreenLimitsTests.cs" or "Looks.cs") { continue; }
-            string text = System.IO.File.ReadAllText(file);
-            if (!text.Contains("UseWorkArea(", StringComparison.Ordinal) && !text.Contains("ShowOutOfSight(", StringComparison.Ordinal))
+            if (Path.GetFileName(file) is "ScreenLimits.cs" or "ScreenLimitsTests.cs" or "Looks.cs"
+                || WindowOpeners.Contains(Path.GetFileNameWithoutExtension(file)))
             {
                 continue;
             }
+            string text = System.IO.File.ReadAllText(file);
+            if (!ShowsAWindow(text)) { continue; }
             string name = Path.GetRelativePath(tests, file).Replace('\\', '/');
             bool marked = text.Contains(Mark, StringComparison.Ordinal);
             if (NotSizeDependent.Contains(name))
