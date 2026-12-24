@@ -28,7 +28,7 @@ public sealed record SetupPage(string Headline, string Line, IReadOnlyList<strin
     public bool Stays { get; init; }
 }
 
-/// <summary>Every word the setup window shows. The library holds none of an app's words; each app's tests hold its pages to its word budget.</summary>
+/// <summary>Every word the setup window shows. The library holds none of an app's words.</summary>
 public sealed record SetupWords
 {
     /// <summary>While Burn looks at the PC: a statement alone, with an empty bar under it.</summary>
@@ -50,102 +50,103 @@ public sealed record SetupWords
     public required IReadOnlyDictionary<SetupJob, SetupPage> Done { get; init; }
 
     /// <summary>
-    /// When a job ended well but Windows must restart the PC to finish it (exit code 3010), keyed by every <see cref="SetupJob"/>. Some of the app's files are replaced or removed
-    /// only by the restart, so the page never says the job is done and has only Close. The setup never restarts the PC itself (exit code 1641 is never given), so the words ask the
-    /// person to.
+    /// When a job ended well but Windows must restart the PC to finish it (exit code 3010), keyed by every <see cref="SetupJob"/>. Setup
+    /// never restarts the PC itself, so the words ask the person to, and never say that the job is done.
     /// </summary>
     public required IReadOnlyDictionary<SetupJob, SetupPage> RestartNeeded { get; init; }
 
-    /// <summary>A job failed before Windows began changing the PC (or any failed install or removal), unless this PC's settings refused it (<see cref="Blocked"/>)
-    /// or Windows Installer was busy (<see cref="Busy"/>).
-    /// "{code}" in a "Learn more" paragraph becomes the error's number.</summary>
+    /// <summary>
+    /// A job failed, other than for the reasons of <see cref="FailedMidJob"/>, <see cref="Blocked"/> and <see cref="Busy"/>. "{code}" in a
+    /// "Learn more" paragraph becomes the error's number.
+    /// </summary>
     public required IReadOnlyDictionary<SetupJob, SetupPage> Failed { get; init; }
 
-    /// <summary>The person stopped a job before Windows began changing the PC (no to Windows' permission prompt, or Cancel while it got ready), or an install at any time; nothing was changed.</summary>
+    /// <summary>The person stopped a job before Windows began changing the PC, or an install at any time: nothing was changed.</summary>
     public required SetupPage Cancelled { get; init; }
 
     /// <summary>
-    /// The person stopped an update or repair after Windows began changing the PC; keyed by <see cref="SetupJob.Update"/> and <see cref="SetupJob.Repair"/>.
-    /// Windows restored the old version, but the app's installer may have closed the app and the setup cannot tell, so never say nothing changed or that the app was closed.
-    /// <see cref="SetupPage.Primary"/> is the Open button's words ("Open &lt;App&gt;"), offered when the app's program is there; otherwise Try again and Close show,
-    /// so the words must not send the person to open the app.
+    /// The person stopped an update or a repair, its two keys, after Windows began changing the PC. The earlier version is back, but the
+    /// app may have been closed and setup cannot tell: never say that nothing changed, or that the app was closed.
+    /// <see cref="SetupPage.Primary"/> is the Open button's words, shown only when the app's program is there, so the words must not send
+    /// the person to open the app.
     /// </summary>
     public required IReadOnlyDictionary<SetupJob, SetupPage> CancelledMidJob { get; init; }
 
-    /// <summary>An update or repair failed after Windows began changing the PC; keyed and ruled as <see cref="CancelledMidJob"/>.
-    /// "{code}" in a "Learn more" paragraph becomes the error's number.</summary>
+    /// <summary>
+    /// An update or a repair failed after Windows began changing the PC; the same keys and rules as <see cref="CancelledMidJob"/>. "{code}"
+    /// in a "Learn more" paragraph becomes the error's number.
+    /// </summary>
     public required IReadOnlyDictionary<SetupJob, SetupPage> FailedMidJob { get; init; }
 
     /// <summary>
-    /// When the person stopped a removal after Windows began changing the PC; stopped before that, it has <see cref="Cancelled"/>. The app is still on the PC,
-    /// but what the removal's own steps did before Burn rolled back the files may not come back, so this never says nothing was changed.
-    /// <see cref="SetupPage.Primary"/> is the words of an Open button, offered when the app's program is there: here, in the removal's <see cref="Failed"/> page, and
-    /// beside <see cref="Cancelled"/> after a removal, since an app that starts its own removal has closed itself.
-    /// Its facts say what may be lost. They stand too on the page of a removal Windows Installer refused by policy, after the reason from <see cref="Blocked"/>.
+    /// The person stopped a removal after Windows began changing the PC. The app is still there, but what the removal's own steps took away
+    /// may not come back, so never say that nothing was changed. The facts say what may be lost, and stand too on the page of a removal
+    /// that Windows Installer refused by policy. <see cref="SetupPage.Primary"/> is the Open button's words, also for a removal stopped
+    /// earlier.
     /// </summary>
     public required SetupPage RemoveCancelled { get; init; }
 
-    /// <summary>Replaces the line of a stopped or failed removal's page when the app's program is not there: the page has only Close,
-    /// so this must not send the person to open the app. Empty for no line.</summary>
+    /// <summary>
+    /// The line of a stopped or failed removal when the app's program is not there, so it must not send the person to open the app. Empty
+    /// for no line.
+    /// </summary>
     public required string RemoveStoppedWithoutApp { get; init; }
 
     /// <summary>
-    /// When this PC's settings refused a job (<see cref="SetupScreens.RefusedByPolicy"/>), keyed by every <see cref="SetupJob"/>: Windows refused the administrator's
-    /// permission it needs before any package ran (<see cref="SetupFlow.PermissionBlocked"/>), or Windows Installer refused an install, an update or a repair
-    /// by policy as its package started (<see cref="SetupFlow.PolicyForbidden"/>). Windows changed nothing: the family's bundles carry one package, the app's,
-    /// so a refusal as it starts comes before any change (a bundle that carried a second package would have to say which one ran first). In the second case the setup has already closed the
-    /// app's open copies, so for an update or a repair the page offers Open, with the words of the <see cref="FailedMidJob"/> page's button, when the program
-    /// is there, and these words must not say the app is still open. A removal refused by Windows Installer is not shown here, as the app's own removal steps
-    /// may have run before the setup. For a removal refused permission, "nothing was changed" holds only where those steps could not have run either, as with the
-    /// family's elevated helper: it asks the same person's permission from the same Windows (the "runas" verb), which a PC that refuses every request refuses
-    /// too, and an app with removal steps of its own starts the setup only once they are done. A restart does not change the PC's settings, so these pages do not ask for one.
-    /// "{code}" in a "Learn more" paragraph is replaced with the error's number.
+    /// This PC's settings refused a job (<see cref="SetupScreens.RefusedByPolicy"/>), keyed by every <see cref="SetupJob"/>: Windows gave
+    /// no administrator's permission, or Windows Installer refused by policy as the package started. Nothing was changed, as a bundle of
+    /// the family holds one package. A restart does not change such settings, so the words ask for none.
+    /// <para>In the second case setup has already closed the app, so the words must not say that it is open; the page then offers Open,
+    /// with the words of <see cref="FailedMidJob"/>. A removal is shown here only for the first case, as its own steps may have run before
+    /// the second. "{code}" in a "Learn more" paragraph becomes the error's number.</para>
     /// </summary>
     public required IReadOnlyDictionary<SetupJob, SetupPage> Blocked { get; init; }
 
     /// <summary>
-    /// When Windows Installer was busy with another installation and refused an install, an update or a repair as its package started
-    /// (<see cref="SetupFlow.InstallerBusy"/>), keyed by those three jobs. Windows changed nothing, as the bundle's one package was refused as it started
-    /// (the same rule as <see cref="Blocked"/>); the advice is to let the other installation finish,
-    /// then try again, which the page offers. The setup has already closed the app's open copies, so for an update or a repair the page offers Open instead,
-    /// with the words of the <see cref="FailedMidJob"/> page's button, when the program is there. A removal is not shown here, as the app's own removal
-    /// steps may have run before the setup. "{code}" in a "Learn more" paragraph is replaced with the error's number.
+    /// Windows Installer was busy with another installation and refused an install, an update or a repair, its three keys, as the package
+    /// started (<see cref="SetupFlow.InstallerBusy"/>). Nothing was changed, but the app may have been closed, as for
+    /// <see cref="Blocked"/>. A removal is not shown here, as its own steps may have run. "{code}" in a "Learn more" paragraph becomes the
+    /// error's number.
     /// </summary>
     public required IReadOnlyDictionary<SetupJob, SetupPage> Busy { get; init; }
 
-    /// <summary>When a newer version is installed. A calm page, not a problem; with <see cref="SetupPage.Primary"/> set it opens that version when its program is there.</summary>
+    /// <summary>
+    /// A newer version is installed. With <see cref="SetupPage.Primary"/> set, the page opens it when its program is there.
+    /// </summary>
     public required SetupPage NewerInstalled { get; init; }
 
-    /// <summary>
-    /// When Windows 10 is missing the updates the app needs, with as <see cref="SetupPage.Primary"/> the words of the button that opens Windows Update
-    /// (the fix is a button: DESIGN_SYSTEM.md section 11).
-    /// </summary>
+    /// <summary>Windows 10 lacks updates the app needs; <see cref="SetupPage.Primary"/> opens Windows Update.</summary>
     public required SetupPage WindowsUpdates { get; init; }
 
-    /// <summary>When Windows is older than any the app starts on (<see cref="Sgc.Setup.WindowsUpdates.FirstSupportedBuild"/>). No update helps, so it has no button of its own.</summary>
+    /// <summary>
+    /// Windows is older than <see cref="Sgc.Setup.WindowsUpdates.FirstSupportedBuild"/>: no update helps, so there is no button.
+    /// </summary>
     public required SetupPage WindowsTooOld { get; init; }
 
     /// <summary>When Windows still has files of the app to delete or replace at its next restart, so nothing was started.</summary>
     public required SetupPage RestartFirst { get; init; }
 
     /// <summary>
-    /// When the restart would take away files that an install, an update or a repair put in place, keyed by those three jobs.
-    /// The app has to be installed again after it.
+    /// The restart would take away files that an install, an update or a repair, its three keys, put in place, so the app has to be
+    /// installed again after it.
     /// </summary>
     public required IReadOnlyDictionary<SetupJob, SetupPage> FilesLost { get; init; }
 
-    /// <summary>An earlier install by another installer is on the PC (<see cref="SetupFacts.EarlierUpgradeCodes"/>); <see cref="SetupPage.Primary"/> opens Windows'
-    /// list of installed apps. Needed only by an app that names earlier upgrade codes.</summary>
+    /// <summary>
+    /// Another installer's earlier install is on the PC (<see cref="SetupFacts.EarlierUpgradeCodes"/>); <see cref="SetupPage.Primary"/>
+    /// opens Windows' list of installed apps.
+    /// </summary>
     public SetupPage? RemoveEarlier { get; init; }
 
     /// <summary>
-    /// Windows' own plain message when the setup window could not be made and the run stops without changing anything (<see cref="SetupFlow.WindowFailed"/>): the headline and the line,
-    /// nothing else.
+    /// Shown in Windows' own message box, headline and line alone, when the setup window could not be made and the run stops.
     /// </summary>
     public required SetupPage WindowFailed { get; init; }
 
-    /// <summary>Windows' plain message when the PC lacks .NET Framework 4.8 and an install, update or repair stops unchanged (<see cref="SetupFlow.FrameworkMissing"/>).
-    /// The line is a yes-or-no question; yes opens Microsoft's page for it. Only runs with the window ask; quiet or passive runs do not.</summary>
+    /// <summary>
+    /// Windows' own message when the PC lacks .NET Framework 4.8 and an install, an update or a repair stops. The line is a yes-or-no
+    /// question: yes opens Microsoft's page for it.
+    /// </summary>
     public required SetupPage FrameworkNeeded { get; init; }
 
     /// <summary>The step while the files are made ready, before Windows starts changing the PC.</summary>
@@ -162,9 +163,8 @@ public sealed record SetupWords
     public string TryAgainButton { get; init; } = "Try again";
 
     /// <summary>
-    /// What <c>/?</c>, <c>/h</c> or <c>/help</c> shows, in Windows' own message box titled with the app's name: the options the setup takes from a command line.
-    /// Each is one Burn reads itself (WiX v7, src/burn/engine/core.cpp, <c>ParseCommandLine</c>); with none, Burn asks for an install, which finds a repair when the
-    /// same version is installed (<see cref="SetupFlow.JobFor"/>), and the Repair page offers Remove beside it.
+    /// What <c>/?</c>, <c>/h</c> or <c>/help</c> shows: the options setup takes from a command line, all of them Burn's own (WiX 7.0.1,
+    /// src/burn/engine/core.cpp, <c>ParseCommandLine</c>).
     /// </summary>
     public string Switches { get; init; } = SharedSwitches;
 
@@ -191,33 +191,37 @@ public sealed record SetupWords
 
     public required string LearnMoreButton { get; init; }
 
-    /// <summary>What a screen reader hears after the name of the button that starts a job, such as that Windows asks for permission next; empty for nothing more.</summary>
+    /// <summary>
+    /// What a screen reader hears after the name of the button that starts a job, such as that Windows asks for permission.
+    /// </summary>
     public string GoHelp { get; init; } = string.Empty;
 
     /// <summary>What a screen reader hears as the window's state while it checks.</summary>
     public required string CheckingStatus { get; init; }
 
     /// <summary>
-    /// The line in place of a page's own when the thing its button opens could not be opened (the app, or a Settings page): the window then stays, with only Close.
-    /// A short line (aim for eight words) saying what to do, such as "Open {name} from the Start menu.": <c>{name}</c> is replaced with the app's name or <see cref="SettingsName"/>.
+    /// The line when what a page's button opens could not be opened, such as "Open {name} from the Start menu.". <c>{name}</c> becomes the
+    /// app's name or <see cref="SettingsName"/>.
     /// </summary>
     public required string NotOpened { get; init; }
 
-    /// <summary>As <see cref="NotOpened"/>, when Windows had not answered before the setup stopped waiting and may still open it, so the line must stay true
-    /// either way, such as "{name} has not opened yet.".</summary>
+    /// <summary>
+    /// As <see cref="NotOpened"/>, when Windows had not answered in time and may still open it, so the line must be true either way.
+    /// </summary>
     public required string NotOpenedYet { get; init; }
 
-    /// <summary>Above the lines of <see cref="SetupChoice.NotSaved"/>, so the last page does not read as a complete success. Aim for eight words.</summary>
+    /// <summary>Above the lines of <see cref="SetupChoice.NotSaved"/>, so the last page does not read as a complete success.</summary>
     public string NotSavedHeading { get; init; } = "Some choices were not saved.";
 
-    /// <summary>The name of Windows' Settings, in <see cref="NotOpened"/> and <see cref="NotOpenedYet"/> for the buttons that open a page of it.</summary>
+    /// <summary>The name of Windows' Settings, in <see cref="NotOpened"/> and <see cref="NotOpenedYet"/>.</summary>
     public required string SettingsName { get; init; }
 }
 
 /// <summary>What an app gives the family's setup window.</summary>
 /// <param name="AppName">Shown, with "setup" after it, in the window's title.</param>
 /// <param name="Mark">Makes the app's mark for the title bar, which is a dark surface. Called on the window's own thread.</param>
-/// <param name="ProgramPath">The app's program relative to the 64-bit Program Files folder, such as <c>App\current\App.exe</c>; "Open" starts it.</param>
+/// <param name="ProgramPath">The app's program relative to the 64-bit Program Files folder, such as <c>App\current\App.exe</c>; "Open"
+/// starts it.</param>
 public sealed record SetupFacts(string AppName, Func<ImageSource> Mark, SetupWords Words, string ProgramPath)
 {
     /// <summary>Stands beside the ring in the picture (<see cref="RingPicture.Craft"/>); null draws the ring alone.</summary>
@@ -230,9 +234,9 @@ public sealed record SetupFacts(string AppName, Func<ImageSource> Mark, SetupWor
     public string PrivacyPage { get; init; } = string.Empty;
 
     /// <summary>
-    /// The words as they are true now, or null when they never change while setup is open. What the app is doing on this PC can change under an open window, so setup asks again when
-    /// the Remove page is opened from Repair, when Try again is pressed and as a run ends, also one with no page to show: the log has the last page's words. Called on the window's
-    /// thread, or on Burn's when there is no page, so it must answer at once. Words that break the rules, or a look that fails, leave the ones on show.
+    /// The words as they are true now, or null when they never change while setup is open. Asked again as the Remove page opens, at Try
+    /// again and as a run ends. Called on the window's thread or on Burn's, so it must answer at once. When it fails, the words on show
+    /// stay.
     /// </summary>
     public Func<SetupWords>? WordsNow { get; init; }
 
@@ -248,23 +252,28 @@ public sealed record SetupFacts(string AppName, Func<ImageSource> Mark, SetupWor
         }
     }
 
-    /// <summary>Upgrade codes of earlier installers of another kind, whose installs this one cannot replace. While one has a product on the PC, the setup asks for it
-    /// to be removed first (<see cref="SetupRefusal.RemoveEarlier"/>, <see cref="SetupWords.RemoveEarlier"/>). Empty for none. Earlier installers the MSI replaces
-    /// through its Upgrade table are not listed: that run is an update (<see cref="SetupFlow.ReplacesEarlier"/>).</summary>
+    /// <summary>
+    /// Upgrade codes of earlier installers of another kind. While one has a product on the PC, setup asks for it to be removed first
+    /// (<see cref="SetupRefusal.RemoveEarlier"/>). Leave out those that the MSI replaces itself, through its Upgrade table.
+    /// </summary>
     public IReadOnlyList<string> EarlierUpgradeCodes { get; init; } = [];
 
-    /// <summary>The Velopack app id of an earlier per-machine Velopack release, or null. Opening it left Velopack's <c>Update.exe</c> and its log in the person's profile;
-    /// after a successful install, update, repair or removal, the setup removes exactly those for the person who ran it
-    /// (<see cref="Sgc.Core.VelopackLeftovers"/>; an app can do the same at its own start for whoever opens it).</summary>
+    /// <summary>
+    /// The Velopack app id of an earlier per-machine Velopack release, or null. What it left in a person's profile is removed after a job
+    /// that went well, for the person who ran it (<see cref="Sgc.Core.VelopackLeftovers"/>).
+    /// </summary>
     public string? EarlierVelopackAppId { get; init; }
 
-    /// <summary>The name the app keeps window places under (<c>Sgc.Shell.Placement.Use</c>), or null. After a successful removal the setup deletes that file for the person
-    /// who ran it (<see cref="Sgc.Core.WindowPlacesFile"/>), but not when a newer version's setup removes the old one, so places survive an update.</summary>
+    /// <summary>
+    /// The name the app keeps window places under (<c>Sgc.Shell.Placement.Use</c>), or null. A removal deletes that file for the person who
+    /// ran it, an update does not.
+    /// </summary>
     public string? WindowPlacesApp { get; init; }
 
-    /// <summary>The name of the app's one-copy lock (<c>Sgc.Shell.SingleInstance</c>), or null. Before the app's package runs, the setup asks the app's copy in this session to
-    /// close, as Close in its tray menu does, so its tray icon goes with it, and ends it only if it is still open after a short wait (<see cref="Sgc.Core.AppCloseSignal"/>).
-    /// With null, open copies are ended at once.</summary>
+    /// <summary>
+    /// The name of the app's one-copy lock (<c>Sgc.Shell.SingleInstance</c>), or null. Setup then asks the app's copy in this session to
+    /// close first (<see cref="Sgc.Core.AppCloseSignal"/>), so its tray icon goes too, and ends it only if it stays open.
+    /// </summary>
     public string? OneCopyName { get; init; }
 
     /// <summary>What the person may turn off or add before a first install, under one "Options" link.</summary>

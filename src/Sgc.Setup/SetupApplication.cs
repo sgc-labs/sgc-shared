@@ -23,18 +23,19 @@ using WixToolset.BootstrapperApplicationApi;
 
 namespace Sgc.Setup;
 
-/// <summary>The setup program inside the WiX setup .exe: it answers Burn, WiX's engine, and drives <see cref="SetupWindow"/>.
-/// Only the app's MSI changes the PC, except <see cref="CloseTheApp"/>, which runs in every run, so a quiet run (<c>/quiet</c>, as winget uses) does the same as one with the window.
-/// <para>The window runs on its own thread: <c>Main</c> must not be <c>[STAThread]</c> (WPF on Burn's thread fails with RPC_E_CHANGED_MODE). Burn (WiX 7.0.1, <c>ExternalEngineApply</c>)
-/// refuses to apply without a valid window handle, so the window is made even in a quiet run, never shown; failing that, <see cref="HiddenOwner"/> stands in.</para>
-/// <para>It fails closed, since Burn takes a program that ends without quitting as success (0): window-thread failures are caught before WPF is touched, the run
-/// ends as a failure unless decided, it always quits, and the window's end ends the run (<see cref="WindowGone"/>). A failed window stops every job but a removal
-/// (<see cref="SetupFlow.GoesOnWithoutTheWindow"/>). A started job ends only through <see cref="Finish"/>; closing the window asks Burn to cancel.</para></summary>
+/// <summary>
+/// The setup program inside the WiX setup .exe: it answers Burn, WiX's engine, and drives <see cref="SetupWindow"/>.
+/// <para>The window has its own thread, as WPF on Burn's fails with RPC_E_CHANGED_MODE; so <c>Main</c> must not be <c>[STAThread]</c>. Burn
+/// applies only with a window handle, so a quiet run makes the window too and never shows it.</para>
+/// <para>Burn takes a program that ends without quitting as success. So every failure is caught, the run ends as failed unless something
+/// else was decided, and it always quits.</para>
+/// </summary>
 public sealed class SetupApplication : BootstrapperApplication
 {
-    private const int Undecided = int.MinValue;   // no code a run ends with: Burn's are HRESULTs and Windows' error numbers, never this one
+    private const int Undecided = int.MinValue;   // Burn's codes are HRESULTs and Windows' error numbers, never this one
     private volatile SetupFacts _facts;   // its words are put in again by LookAgain
-    private readonly TaskCompletionSource<bool> _uiReady = new(TaskCreationOptions.RunContinuationsAsynchronously);   // not an event: nothing to dispose; <bool>, the one form .NET Framework 4.8 has too
+    // .NET Framework 4.8 has only the form with a type
+    private readonly TaskCompletionSource<bool> _uiReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource<bool> _over = new(TaskCreationOptions.RunContinuationsAsynchronously);   // CloseWindow was called
     private readonly object _gate = new();   // orders the window's end (WindowGone) against what Burn's thread decides (Decide, Finish)
     private IBootstrapperCommand? _command;
@@ -50,11 +51,11 @@ public sealed class SetupApplication : BootstrapperApplication
     private volatile bool _windowFailed;   // the window could not be made, or its thread has ended (under _gate)
     private volatile bool _cancel;
     private volatile bool _finishing;   // the job is over and what follows it is being done: nothing ends the run until it is (under _gate)
-    private volatile bool _changeBegan;   // Burn began running a package: Windows began changing the PC, and an app's MSI may have closed the app
+    private volatile bool _changeBegan;   // Windows began changing the PC, and an app's MSI may have closed the app
     private volatile bool _seenPassive;   // a passive run the app started: somebody is there to see its last page
-    private volatile bool _byTheApp;   // the app started this run and its window is on show: the person has already chosen to install (SetupFlow.ByTheApp)
-    private volatile bool _tooLate;   // Windows Installer began its closing step, the package ended, or a removal's package began: from then on Cancel does nothing (under _gate)
-    private volatile bool _cancelPassedOn;   // Burn or Windows Installer was told to cancel: pressed is not enough, a late press stops nothing
+    private volatile bool _byTheApp;   // the person has already chosen to install (SetupFlow.ByTheApp)
+    private volatile bool _tooLate;   // from then on Cancel does nothing (under _gate)
+    private volatile bool _cancelPassedOn;   // a late press is not passed on, and stops nothing
     private volatile TaskCompletionSource<bool>? _quit;   // made as the run quits, done once Burn has answered (OnShutdown)
     private volatile bool _shuttingDown;   // Burn shuts down
     private bool _cancelSaid;   // the log has its line on a cancel passed on while the package runs (Burn's thread only)
@@ -66,7 +67,7 @@ public sealed class SetupApplication : BootstrapperApplication
     private SetupPicks? _wanted;   // SetupFacts.Choice: as the page showed it, and as it stood when the person said go
     private SetupJob _decidedJob;   // the job detection decided on, before any button changed it
     private volatile int _exit = Undecided;
-    private volatile bool _retrying;   // Try again was pressed: when the check that follows finds the same job and nothing against it, Decide starts it, as the person has said go already
+    private volatile bool _retrying;   // the person has said go already, so Decide starts the same job by itself
     private bool _jobKnown;   // a check of the PC has said which job this is (under _gate)
     private SetupJob _retryJob;   // the job the page that offered Try again was about
 
@@ -74,7 +75,8 @@ public sealed class SetupApplication : BootstrapperApplication
     {
         ArgumentNullException.ThrowIfNull(facts);
         SetupScreens.CheckEarlier(facts);
-        SetupScreens.CheckMidJobWords(facts.Words);   // a missing page would otherwise fail later, on the window's thread, and leave the progress page on show
+        // a missing page would otherwise fail later, on the window's thread, and leave the progress page on show
+        SetupScreens.CheckMidJobWords(facts.Words);
         facts.Options?.Check();
         facts.Removal?.Check();
         facts.CheckPages();
@@ -83,7 +85,7 @@ public sealed class SetupApplication : BootstrapperApplication
     }
 
     /// <summary>With a stand-in for Burn's engine and command line, run in this process (tests/Sgc.Setup.Net48Run).</summary>
-    internal SetupApplication(SetupFacts facts, IEngine engine, IBootstrapperCommand command) : this(facts) => OnCreate(new CreateEventArgs(engine, command));   // as Burn starts it
+    internal SetupApplication(SetupFacts facts, IEngine engine, IBootstrapperCommand command) : this(facts) => OnCreate(new CreateEventArgs(engine, command));
 
     /// <summary>Called at named points, where a test makes something happen; null in a real run.</summary>
     internal Action<string>? Fault { get; set; }
@@ -94,14 +96,14 @@ public sealed class SetupApplication : BootstrapperApplication
     /// <summary>The same for something that is no fault: the options <c>/?</c> asks for. A test's stand-in.</summary>
     internal Action<string, string> Tell { get; set; } = (text, title) => _ = NativeMethods.MessageBoxW(IntPtr.Zero, text, title, NativeMethods.MessageBoxOkInformation);
 
-    /// <summary>The PC's .NET Framework <c>Release</c> value, or null when there is none. A test's stand-in, so a PC without 4.8 can be played on one that has it.</summary>
+    /// <summary>The PC's .NET Framework <c>Release</c> value, or null when there is none. A test's stand-in.</summary>
     internal Func<int?> FrameworkRelease { get; set; } = FrameworkCheck.ReadRelease;
 
     /// <summary>A yes-or-no question before the window exists, in Windows' own message box. True for Yes. A test's stand-in.</summary>
     internal Func<string, string, bool> Ask { get; set; } = (text, title) => NativeMethods.MessageBoxW(IntPtr.Zero, text, title, NativeMethods.MessageBoxYesNoWarningNoFirst) == NativeMethods.IdYes;
 
     /// <summary>
-    /// Starts a program, or opens a web page or a Settings page, as the person signed in, never with the setup's own rights. It waits at most
+    /// Starts a program or opens a page as the person signed in, never with the setup's own rights. It waits at most
     /// <see cref="Sgc.Core.UnelevatedShell.Wait"/>. A test's stand-in.
     /// </summary>
     internal Func<string, Sgc.Core.ShellStartResult> OpenAsThePerson { get; set; } = target => Sgc.Core.UnelevatedShell.Open(target);
@@ -115,16 +117,18 @@ public sealed class SetupApplication : BootstrapperApplication
     /// <summary>Whether the restart takes files out of the app's folder. A test's stand-in.</summary>
     internal Func<string, bool> RestartTakesFiles { get; set; } = PendingRestart.LosesFilesIn;
 
-    /// <summary>Deletes the person's file of window places, by the app's name. The tests give their own, so that none touches the profile of whoever runs them.</summary>
+    /// <summary>
+    /// Deletes the person's file of window places, by the app's name. A test's stand-in, so that no real profile is touched.
+    /// </summary>
     internal Action<string, Action<string>> RemovePlaces { get; set; } = Sgc.Core.WindowPlacesFile.RemoveForThisPerson;
 
     /// <summary>
-    /// Ends every running copy of the program at the given path that this process may end, in at most 10 seconds, and says how many it ended
-    /// (<see cref="Sgc.Core.InstalledAppEnder"/>). A test's stand-in.
+    /// Ends every running copy of the program at the path that this process may end, in at most 10 seconds, and says how many. A test's
+    /// stand-in.
     /// </summary>
     internal Func<string, int> EndApp { get; set; }
 
-    /// <summary>It asks the app's copy in this session to close first when the app names its one-copy lock (<see cref="SetupFacts.OneCopyName"/>).</summary>
+    /// <summary>With <see cref="SetupFacts.OneCopyName"/>, the app's copy in this session is asked to close first.</summary>
     internal static Sgc.Core.InstalledAppEnder EnderFor(SetupFacts facts, Sgc.Core.IProcessTable processes) =>
         new(processes, closeSignal: facts.OneCopyName is { Length: > 0 } name ? new Sgc.Core.AppCloseSignal(name) : null);
 
@@ -171,8 +175,8 @@ public sealed class SetupApplication : BootstrapperApplication
             _quiet = display is not (Display.Full or Display.Passive);
             _passive = display == Display.Passive;
             _ourVersion = engine.GetVariableVersion("WixBundleVersion");
-            // Burn passes on what it does not know itself. A quiet or passive run shows no page to skip and opens no app. An unfinished run does not count as the app's:
-            // Burn takes it up by itself at the next sign-in, with the same command line, and nobody has just pressed Update.
+            // Burn takes up an unfinished run by itself at the next sign-in, with the same command line, and nobody has just pressed Update
+            // then
             bool appStarted = _command?.Resume is ResumeType.None or ResumeType.Arp && Sgc.Core.SetupStart.IsByTheApp(_command?.CommandLine);
             _byTheApp = display == Display.Full && appStarted;
             _seenPassive = _passive && appStarted;
@@ -184,11 +188,10 @@ public sealed class SetupApplication : BootstrapperApplication
                 if (!_quiet) { Tell(_facts.Words.Switches, _facts.AppName); }
                 return;   // the run quits with 0 (finally)
             }
-            // copying the setup's files (layout; cache, which only another program asks for): the window's screens are about installing, so it is never shown.
-            // It is still made, since Burn applies only with a window (WindowThread)
+            // copying the setup's files: the screens are about installing, so none is shown
             _noScreens = _command?.Action is LaunchAction.Layout or LaunchAction.Cache;
-            // the window is built for .NET Framework 4.8, so without it the window is not begun. A removal goes on, as it does when its window fails, so the app can always be taken off.
-            // Anything else stops, changing nothing: only a run with the window says what is missing, so nothing can hold a quiet or passive run open
+            // Without 4.8 there can be no window. A removal goes on, so the app can always be taken off; anything else stops. Only a run
+            // with the window says what is missing, so nothing can hold a quiet or passive run open
             int? release = FrameworkRelease();
             if (FrameworkCheck.IsMissing(release))
             {
@@ -216,8 +219,8 @@ public sealed class SetupApplication : BootstrapperApplication
                 CloseWindow();   // the window's thread ends, so this program can end after it quits
                 throw;
             }
-            // every way a run can end calls CloseWindow, the window's own end included (WindowGone). As a last guard, a run whose window is gone
-            // and whose result is known, or that has nothing started, is over too: nobody is left to end it
+            // a last guard, as every way a run can end calls CloseWindow: with the window gone and nothing left to do, nobody else would
+            // end it
             while (!_over.Task.Wait(250))
             {
                 if (!ui.IsAlive && _decided && !_finishing && (!_started || _exit != Undecided)) { TryLog("the window is gone and nothing is left to wait for"); break; }
@@ -236,15 +239,15 @@ public sealed class SetupApplication : BootstrapperApplication
             TaskCompletionSource<bool> quit = new(TaskCreationOptions.RunContinuationsAsynchronously);
             _quit = quit;
             try { engine.Quit(exit); }
-            catch (Exception e) when (_shuttingDown && e is not OutOfMemoryException) { }   // Burn shuts down: only its answer was lost, and its result no longer depends on this program
+            catch (Exception e) when (_shuttingDown && e is not OutOfMemoryException) { }   // Burn shuts down: only its answer was lost
             finally { _ = quit.TrySetResult(true); }
         }
     }
 
     /// <summary>
-    /// Holds Burn's shutdown until its answer to <c>Quit</c> is here, for at most 5 seconds. Burn (WiX 7.0.1, <c>baengine.cpp</c>, <c>bootstrapperapplication.cpp</c>)
-    /// answers on one thread and shuts down on another, which closes the pipe the answer goes through soon after this returns: closed too early, the setup
-    /// program or Burn itself can crash after a job that went well.
+    /// Holds Burn's shutdown until its answer to <c>Quit</c> is here. Burn (WiX 7.0.1, <c>baengine.cpp</c>,
+    /// <c>bootstrapperapplication.cpp</c>) shuts down on another thread and then closes the pipe the answer goes through: closed too early,
+    /// the setup program or Burn can crash after a job that went well.
     /// </summary>
     protected override void OnShutdown(ShutdownEventArgs args)
     {
@@ -253,14 +256,15 @@ public sealed class SetupApplication : BootstrapperApplication
         base.OnShutdown(args);
     }
 
-    // an exception escaping the window's thread would end the program, which Burn takes as success. Nothing of WPF is named here,
-    // so WPF failing to load (when WindowThread is compiled) is caught too
+    // An exception that escapes would end the program, which Burn takes as success. Nothing of WPF is named here, so WPF failing to load is
+    // caught too
     private void GuardedWindowThread()
     {
 #pragma warning disable CA1031   // every exception, out of memory too: the point is to fail closed, not to keep going
         try
         {
-            if (_withoutWindow) { TryLog("no window: .NET Framework 4.8 is missing"); }   // ends as a window that failed: a removal goes on under a hidden window of Windows' own
+            // ends as a window that failed: a removal goes on under a hidden window of Windows' own
+            if (_withoutWindow) { TryLog("no window: .NET Framework 4.8 is missing"); }
             else { WindowThread(); }
         }
         catch (Exception e) { TryLog("the window's thread failed: " + e); }
@@ -277,7 +281,7 @@ public sealed class SetupApplication : BootstrapperApplication
 #pragma warning restore CA1031
     }
 
-    [MethodImpl(MethodImplOptions.NoInlining)]   // compiled on its own, inside GuardedWindowThread's try
+    [MethodImpl(MethodImplOptions.NoInlining)]   // or WPF would load outside GuardedWindowThread's try
     private void WindowThread()
     {
         Fault?.Invoke("application");
@@ -304,8 +308,6 @@ public sealed class SetupApplication : BootstrapperApplication
             }
             catch (Exception e) when (e is not OutOfMemoryException)
             {
-                // the window could not be made: a removal goes on without it, so Windows' Apps list can still take the app off (the crash case); any other
-                // job a person asked for stops before it changes anything, since the window is where they see what it does and say yes (Decide)
                 TryLog("the window could not be made: " + e);
                 _window = null;
                 lock (_gate) { _windowFailed = true; }
@@ -317,8 +319,7 @@ public sealed class SetupApplication : BootstrapperApplication
         finally { look?.Dispose(); }
     }
 
-    // closed by CloseWindow, which lets go of the window first: nothing to do. Closed by the person or by Windows (a session end closes it
-    // despite OnClosing's no): cancel or end the run (CancelOrClose)
+    // CloseWindow lets go of the window first, so there this does nothing. Windows closes it at a session end despite OnClosing's no
     private void OnClosed()
     {
         if (_window is null) { return; }
@@ -326,11 +327,8 @@ public sealed class SetupApplication : BootstrapperApplication
         CancelOrClose();
     }
 
-    // Cancel, the close box or Windows closing the window. Before a job starts: the run ends cancelled (or with the refusal on show). While one runs:
-    // Burn is asked to cancel at its next progress report, rolls back, and the run ends through Finish; once Windows Installer has begun its closing
-    // step, or a removal's package has begun, the press is let go and the job is finished (TooLateToCancel). After it finished, its code stands; while Finish
-    // is still working there is nothing to cancel, so the press is let go. Under _gate with Begin, so no job starts after a cancel and a cancel
-    // never quits under a started job
+    // Cancel, the close box or Windows closing the window. Before a job starts the run ends; while one runs Burn is asked to cancel and
+    // rolls back. Under _gate with Begin, so no job starts after a cancel
     private void CancelOrClose()
     {
         bool close = true, late = false;
@@ -342,11 +340,12 @@ public sealed class SetupApplication : BootstrapperApplication
         }
         if (late) { TryLog("Cancel, or the close box, came too late to stop the job: it goes on to its end"); }
         if (close) { CloseWindow(); }
-        else { OnWindow(w => { if (_exit == Undecided && (!_tooLate || _cancelPassedOn)) { w.Cancelling(); } }); }   // Burn may take some seconds to stop: say that the press was heard, unless it stops nothing or the job is over by now
+        // Burn may take some seconds to stop: say that the press was heard
+        else { OnWindow(w => { if (_exit == Undecided && (!_tooLate || _cancelPassedOn)) { w.Cancelling(); } }); }
     }
 
-    // the window's thread ended (failed, shut down by Windows, or after CloseWindow): settle whatever the run waited on the window for.
-    // Under _gate, so Decide and Finish on Burn's thread see either the window or its end, never neither
+    // The window's thread ended: settle whatever the run waited on it for. Under _gate, so Decide and Finish see either the window or its
+    // end
     private void WindowGone()
     {
         _window = null;
@@ -355,10 +354,12 @@ public sealed class SetupApplication : BootstrapperApplication
         {
             if (_over.Task.IsCompleted) { return; }   // the run is over: that is no failure
             _windowFailed = true;
-            if (!_decisionMade || _decidedWithoutWindow || _quiet || _passive || _noScreens) { return; }   // Decide still to come, or it knew and acts itself; or the window was never asked for
-            if (_started) { close = _exit != Undecided && !_finishing; }   // a job that finished ends now with its code; one still running, or finishing, ends through Finish
+            // Decide acts itself, or the window was never asked for
+            if (!_decisionMade || _decidedWithoutWindow || _quiet || _passive || _noScreens) { return; }
+            if (_started) { close = _exit != Undecided && !_finishing; }   // a job still at work ends through Finish
             else if (_exit != Undecided) { close = true; }   // a refusal on show: its code stands
-            else if (_job == _decidedJob && SetupFlow.GoesOnWithoutTheWindow(_job)) { goOn = true; }   // a removal, as Decide would have done without the window
+            // a removal, as Decide would have done without the window
+            else if (_job == _decidedJob && SetupFlow.GoesOnWithoutTheWindow(_job)) { goOn = true; }
             else { stop = true; }
         }
         if (close) { CloseWindow(); }
@@ -366,8 +367,8 @@ public sealed class SetupApplication : BootstrapperApplication
         else if (stop) { Guarded(StopWithoutTheWindow); }
     }
 
-    // log what the window throws and go on: a broken window must never stop a removal. A graphics driver failure
-    // (UCEERR_RENDERTHREADFAILURE, 0x88980406) switches WPF to software drawing, which every PC can do
+    // A broken window must never stop a removal, so it goes on. After a graphics driver failure (UCEERR_RENDERTHREADFAILURE, 0x88980406)
+    // WPF draws in software, which every PC can do
     private void OnWindowFailure(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
         TryLog("the window failed: " + e.Exception);
@@ -416,7 +417,7 @@ public sealed class SetupApplication : BootstrapperApplication
         });
     }
 
-    // nobody waits on a window, shown or not, that will never be told to close. Out of memory ends the run too, and is then passed on
+    // nobody waits on a window that will never be told to close
     private void Guarded(Action act)
     {
 #pragma warning disable CA1031   // every exception ends the run; out of memory is thrown on after
@@ -424,7 +425,7 @@ public sealed class SetupApplication : BootstrapperApplication
         catch (Exception e)
         {
             TryLog("failed: " + e);
-            if (_exit == Undecided) { _exit = _cancel ? SetupFlow.Cancelled : SetupFlow.InstallFailure; }   // what was decided stands: an install that finished stays finished; a cancel stays one
+            if (_exit == Undecided) { _exit = _cancel ? SetupFlow.Cancelled : SetupFlow.InstallFailure; }   // what was decided stands
             CloseWindow();
             if (e is OutOfMemoryException) { throw; }
         }
@@ -438,21 +439,20 @@ public sealed class SetupApplication : BootstrapperApplication
         LaunchAction requested = _command?.Action ?? LaunchAction.Install;
         if (status < 0)
         {
-            // the PC could not be looked at: the page that says so is about what was asked for, or, after Try again, the job it was
+            // the page that says so is about what was asked for, or, after Try again, the job it was
             lock (_gate) { if (!_jobKnown) { _job = SetupFlow.JobFor(new SetupDetection(requested, false, false, false, false)); } }
             Finish(status, false);   // keeps a cancel that came first
             return;
         }
         if (requested is LaunchAction.Help or LaunchAction.Unknown)
         {
-            // Help ended in Run; Burn gives no Unknown (with no action asked, it asks for an install), but should one come, nothing is done
+            // Help ended in Run, and Burn gives no Unknown
             lock (_gate) { if (_exit == Undecided) { _exit = 0; } }
             CloseWindow();
             return;
         }
         if (requested is LaunchAction.Layout or LaunchAction.Cache)
         {
-            // copying the setup's files for later: the window was never shown (Run); Burn's own code ends the run
             lock (_gate)
             {
                 if (_over.Task.IsCompleted || _exit != Undecided) { return; }
@@ -466,7 +466,8 @@ public sealed class SetupApplication : BootstrapperApplication
         SetupDetection found = new(requested, _thisInstalled, _older, _newer, WindowsUpdates.MissingOnThisPc(), EarlierInstalls.AnyOnThisPc(_facts.EarlierUpgradeCodes),
             WindowsUpdates.TooOldOnThisPc(), RestartWaits(AppFolder));
         _job = SetupFlow.JobFor(found);
-        if (_retrying && _retryJob == SetupJob.Remove && _thisInstalled) { _job = SetupJob.Remove; }   // a removal asked for on the repair page is tried again as one
+        // a removal asked for on the repair page is tried again as one
+        if (_retrying && _retryJob == SetupJob.Remove && _thisInstalled) { _job = SetupJob.Remove; }
         SetupRefusal refusal = SetupFlow.RefusalFor(_job, found);
         Log($"job {_job}, refusal {refusal}");
         bool unseen = _quiet || _passive, failed;
@@ -500,22 +501,22 @@ public sealed class SetupApplication : BootstrapperApplication
         StartedByApp byTheApp = _byTheApp && !unseen ? SetupFlow.ByTheApp(found, ProgramThere(ProgramFile)) : StartedByApp.Ask;
         if (byTheApp == StartedByApp.OpenTheApp) { AlreadyInstalled(); return; }
         if (unseen || byTheApp == StartedByApp.Update) { Begin(); }
-        else if (again && (_job != SetupJob.Remove || _facts.Removal is null)) { Begin(_wanted, _removeToo); }   // the person said go before: the same job is started again with what they chose
+        else if (again && (_job != SetupJob.Remove || _facts.Removal is null)) { Begin(_wanted, _removeToo); }   // with what they chose
         else
         {
             _shown = StandingChoices();
             OnWindow(w =>
             {
                 w.Offer(_shown);
-                w.OfferRemoval(WhatMayStay(), again ? _removeToo != false : true);   // asked again after a failure: what they chose may be what failed
+                // asked again after a failure: what they chose may be what failed
+                w.OfferRemoval(WhatMayStay(), again ? _removeToo != false : true);
                 w.Present(SetupScreens.For(SetupStep.Ready, _job, SetupRefusal.None, _facts.Words));
                 Fault?.Invoke("ready");
             });
         }
     }
 
-    // started by the app to update to this version, which is installed already (the person started the update twice, say): nothing is changed. The page
-    // of a finished update is true of it, and stays only if the app does not open
+    // The app started setup for a version that is installed already: the person started the update twice, say
     private void AlreadyInstalled()
     {
         lock (_gate)
@@ -532,11 +533,11 @@ public sealed class SetupApplication : BootstrapperApplication
         });
     }
 
-    // the person's choices as they stand, to show under Options before the job; null when there is nothing to offer. A choice that cannot be read never stops a
-    // setup: then nothing is offered at all
+    // The choices as they stand; null when there is nothing to offer. One that cannot be read never stops a setup: then none is offered
     private List<bool>? StandingChoices()
     {
-        if (_facts.Options is not { } options || _job != SetupJob.Install) { return null; }   // an update or a repair leaves the choices alone
+        // an update or a repair leaves the choices alone
+        if (_facts.Options is not { } options || _job != SetupJob.Install) { return null; }
         List<bool> standing = [];
         try
         {
@@ -556,7 +557,7 @@ public sealed class SetupApplication : BootstrapperApplication
 
     private sealed record ChoiceToSave(SetupChoice Choice, bool On);
 
-    // what the person changed, and what the program has to do itself and stands ticked. A quiet or passive run offers nothing, so saves nothing
+    // what the person changed, and what stands ticked and the program has to do itself
     private List<ChoiceToSave> ToSave()
     {
         List<ChoiceToSave> saves = [];
@@ -639,16 +640,16 @@ public sealed class SetupApplication : BootstrapperApplication
         finally { CloseWindow(); }
     }
 
-    // Try again: what the failed or stopped run left is forgotten and the PC is looked at afresh, as Burn requires before another plan (src/burn/engine/core.cpp, CoreDetect
-    // resets the detected and planned state; CorePlan refuses to plan after an apply without a new detect), then the same job is started. The PC may have changed meanwhile
-    // (an install that rolled back is now nothing, one that did not is now a repair): when the check finds another job, or a refusal, its own page is shown instead
+    // Burn plans again only after a new detect (WiX 7.0.1, src/burn/engine/core.cpp). The PC may have changed: when the check finds another
+    // job, or a refusal, that page is shown instead
     private void TryAgain()
     {
         lock (_gate)
         {
-            if (_finishing || _over.Task.IsCompleted || _exit == Undecided) { return; }   // only a run that has ended, with its page on show
+            // only a run that has ended, with its page on show
+            if (_finishing || _over.Task.IsCompleted || _exit == Undecided) { return; }
             _retryJob = _job;
-            _retrying = _retrying || _started;   // only a job the person said go to starts again by itself, also after a check that failed in between; one never offered is offered now
+            _retrying = _retrying || _started;   // a job never offered is offered now
             _started = false;
             _cancel = false;
             _changeBegan = false;
@@ -681,8 +682,7 @@ public sealed class SetupApplication : BootstrapperApplication
 #pragma warning restore CA1031
     }
 
-    // wanted: the tick boxes of SetupFacts.Options as they stood when the person said go; kept only by the go that starts the job. removeToo: what they decided on
-    // the Remove page, no when it had nothing to ask; null when nobody was there to say go
+    // removeToo: what they decided on the Remove page; no when it had nothing to ask, null when nobody was there
     private void Begin(SetupPicks? wanted = null, bool? removeToo = null)
     {
         lock (_gate)
@@ -733,8 +733,7 @@ public sealed class SetupApplication : BootstrapperApplication
         });
     }
 
-    // the setup window while it is there, else a hidden one of Windows' own (a quiet removal after WPF failed, or after the window's thread ended):
-    // Burn refuses no window and a window that is gone
+    // Burn refuses no window and a window that is gone, so a removal whose window failed gets a hidden one
     private IntPtr Owner()
     {
         if (!_windowFailed && _window is not null && NativeMethods.IsWindow(_handle)) { return _handle; }
@@ -751,7 +750,7 @@ public sealed class SetupApplication : BootstrapperApplication
         return cancels;
     }
 
-    // from here the job can only be finished (the close box and Alt+F4 ask for the same Cancel)
+    // from here the job can only be finished
     private void TooLateToCancel(string why)
     {
         bool dropped;
@@ -773,7 +772,7 @@ public sealed class SetupApplication : BootstrapperApplication
         args.Cancel |= CancelsNow();
     }
 
-    /// <summary>A cancel already asked for is passed on, so Windows' administrator prompt is not shown for a job the person stopped.</summary>
+    /// <summary>Passes on a cancel, so Windows' administrator prompt is not shown for a job the person stopped.</summary>
     protected override void OnElevateBegin(ElevateBeginEventArgs args)
     {
         ArgumentNullException.ThrowIfNull(args);
@@ -782,8 +781,8 @@ public sealed class SetupApplication : BootstrapperApplication
     }
 
     /// <summary>
-    /// Burn reports it after either answer, once Windows' prompt is gone (src/burn/engine/elevation.cpp, ElevationElevate). The prompt can leave the window without the keyboard,
-    /// and a screen reader hears only the window in front.
+    /// Comes after either answer, once Windows' prompt is gone (<c>src/burn/engine/elevation.cpp</c>). The prompt can leave the window
+    /// without the keyboard, and a screen reader hears only the window in front.
     /// </summary>
     protected override void OnElevateComplete(ElevateCompleteEventArgs args)
     {
@@ -810,21 +809,20 @@ public sealed class SetupApplication : BootstrapperApplication
     }
 
     /// <summary>
-    /// Burn begins running or rolling back a package; from here Windows changes the PC. Before a package runs, the app's open copies are ended (<see cref="CloseTheApp"/>),
-    /// and the MSI's util:CloseApplication may close the rest. A no to the permission prompt, or a cancel while files are made ready, comes earlier, so then nothing was closed.
+    /// From here Windows changes the PC. A no to the permission prompt, or a cancel while files are made ready, comes earlier, so then
+    /// nothing was closed.
     /// </summary>
     protected override void OnExecutePackageBegin(ExecutePackageBeginEventArgs args)
     {
         ArgumentNullException.ThrowIfNull(args);
         base.OnExecutePackageBegin(args);
-        // a cancel already asked for stops the package before it runs, so nothing has begun. Never cancel a rollback: that would skip it
-        // and leave the PC half-changed
+        // never cancel a rollback: that would skip it and leave the PC half-changed
         if (args.ShouldExecute) { args.Cancel |= CancelsNow(); }
         if (!args.Cancel || !args.ShouldExecute) { _changeBegan = true; }
         TryLog($"package {args.PackageId}: {(args.Cancel && args.ShouldExecute ? "cancelled before it runs" : args.ShouldExecute ? "runs" : "rolls back")} ({args.Action})");
         if (args.ShouldExecute && !args.Cancel)
         {
-            // an app's own removal steps delete what Windows Installer does not put back, so stopping one half-way would bring the app back without it
+            // what an app's removal deletes Windows Installer does not put back, so stopping half-way would bring the app back without it
             if (_job == SetupJob.Remove) { TooLateToCancel("what a removal deletes is not put back"); }
             CloseTheApp();
             WaitForHeldFiles();
@@ -841,9 +839,9 @@ public sealed class SetupApplication : BootstrapperApplication
     }
 
     /// <summary>
-    /// Watches for Windows Installer's closing step, <c>InstallFinalize</c>, which makes the changes and then commits them: a cancel passed on after the commit has Burn
-    /// uninstall what was just installed (<see cref="SetupFlow.CancelsNow"/>). Nothing tells of the commit itself, so Cancel ends as that step starts. The first field of
-    /// an action's start is its name (Microsoft Learn, "Sending Messages to Windows Installer Using MsiProcessMessage"). An update's earlier release, removed inside the new one's package, sends its own first.
+    /// Cancel ends when <c>InstallFinalize</c> starts: that step commits, nothing tells when, and a cancel passed on after the commit has
+    /// Burn uninstall what was just installed (<see cref="SetupFlow.CancelsNow"/>). The first field of an action's start is its name
+    /// (Microsoft Learn, "Sending Messages to Windows Installer Using MsiProcessMessage").
     /// </summary>
     protected override void OnExecuteMsiMessage(ExecuteMsiMessageEventArgs args)
     {
@@ -853,12 +851,11 @@ public sealed class SetupApplication : BootstrapperApplication
     }
 
     /// <summary>
-    /// Ends the app's open copies before its package runs, for every job, by exact path (<see cref="Sgc.Core.InstalledAppEnder"/>). In a major upgrade, RemoveExistingProducts
-    /// after InstallInitialize removes the earlier release before any deferred step of the new MSI (such as util:CloseApplication's ending step), so only something
-    /// that runs before the package can close the app in time. It ends every copy this process may end: all of them in a quiet run as the system, else the person's own;
-    /// another account's copy is left to the app's MSI. The copy in this session is first asked to close through the app's own close signal (<see cref="SetupFacts.OneCopyName"/>),
-    /// as Close in its tray menu does, so its tray icon goes too, and is ended only if still open after a short wait; Windows' WM_CLOSE would only hide a family app's window
-    /// to the tray. No error in this step fails the job.
+    /// Ends the app's open copies before its package runs. In an update RemoveExistingProducts takes the earlier release away before any
+    /// deferred step of the new MSI, so only something before the package can close the app in time.
+    /// <para>The copy in this session is asked first through <see cref="SetupFacts.OneCopyName"/>, so its tray icon goes too; Windows'
+    /// WM_CLOSE would only hide its window to the tray. Another account's copy is left to the app's MSI. No error here fails the
+    /// job.</para>
     /// </summary>
     private void CloseTheApp()
     {
@@ -876,7 +873,6 @@ public sealed class SetupApplication : BootstrapperApplication
 
     /// <summary>
     /// Gives other programs a short time to let the app's files go: one that Windows Installer cannot take away needs a restart.
-    /// A file that stays held stops nothing.
     /// </summary>
     private void WaitForHeldFiles()
     {
@@ -910,9 +906,8 @@ public sealed class SetupApplication : BootstrapperApplication
         base.OnProgress(args);
         int percent = args.OverallPercentage;
         OnWindow(w => w.Progress(percent));
-        // during a rollback Burn itself ignores a cancel here and in the execute progress (WiX 7.0.1, src/burn/engine: bacallback.cpp FilterExecuteResult logs
-        // MSG_APPLY_CANCEL_IGNORED_DURING_ROLLBACK; apply.cpp passes the answers through BootstrapperApplicationCheckExecuteResult, which turns a cancel in rollback
-        // into no action). It passes the files-in-use answer on as it is
+        // During a rollback Burn itself ignores a cancel here and in the execute progress, but passes the files-in-use answer on as it is
+        // (WiX 7.0.1, src/burn/engine: bacallback.cpp, apply.cpp)
         args.Cancel |= CancelsNow();
     }
 
@@ -929,11 +924,9 @@ public sealed class SetupApplication : BootstrapperApplication
     }
 
     /// <summary>
-    /// Files the MSI must replace or remove are in use, usually because the app is open. Answers Ignore to both Windows Installer messages, or Cancel once Cancel was
-    /// pressed in time (<see cref="SetupFlow.FilesInUseAnswer"/>); it closes and asks nothing. <see cref="CloseTheApp"/> already ended what it may, and an answer here could not end
-    /// a copy in another session, so the app's MSI closes the rest (util:CloseApplication) after this message; in a major upgrade, after the previous release's removal.
-    /// One app's MSI does so today; every app's is to (docs/decisions.md). "Open" on the last page starts the app again: when the job is done, when a removal stopped
-    /// or failed, and when an update or repair was cancelled or failed after it began and the app's program is there.
+    /// Files the MSI must replace or remove are in use, usually because the app is open. The answer is Ignore, or Cancel after a press in
+    /// time (<see cref="SetupFlow.FilesInUseAnswer"/>): <see cref="CloseTheApp"/> ended what it may, and no answer here could end a copy in
+    /// another session. The app's MSI closes the rest after this message (util:CloseApplication).
     /// </summary>
     protected override void OnExecuteFilesInUse(ExecuteFilesInUseEventArgs args)
     {
@@ -961,25 +954,24 @@ public sealed class SetupApplication : BootstrapperApplication
         bool close, passive = _passive && !filesLost && SetupFlow.PassiveCloses(cancelled, status, restartRequired);
         lock (_gate)
         {
-            // with the window's end: WindowGone after this sees the code and ends the run; before this, the window is known to be gone here
+            // with the window's end: WindowGone after this sees the code and ends the run
             bool kept = !_started && _exit != Undecided;   // a cancel on Checking before detection failed: it stands
             if (!kept) { _exit = cancelled ? SetupFlow.Cancelled : SetupFlow.ExitCodeFor(status, restartRequired); }
             if (!kept && filesLost) { _exit = SetupFlow.FailedRestartRequired; }
-            // a passive run shows progress and closes itself when done (SetupFlow.PassiveCloses). It stays open on a cancel (Cancel pressed, or a no to the permission
-            // prompt, Burn's ERROR_INSTALL_USEREXIT, so someone is there); on a failure, which a closing window would leave looking done (an app that starts its own
-            // removal passive would end with no word it is still installed); and on a job that needs a restart
+            // A passive run closes itself when done. It stays open on a cancel, as someone is there; on a failure, which a closing window
+            // would leave looking done; and on a job that needs a restart
             close = kept || _quiet || _noScreens || _windowFailed || _window is null || !_started && status >= 0;
             _finishing = true;
         }
         TryLog($"finished: status 0x{status:X8}, restart {restartRequired}, cancelled {cancelled}, files lost at the restart {filesLost}");
-        // the job is done, so its page's buttons wait too: a save can take some seconds, and there is nothing left to cancel
+        // a save can take some seconds, and there is nothing left to cancel
         OnWindow(w => w.Waiting(true));
         List<string> notSaved = [];
         try
         {
-            // what an earlier Velopack release left in the person's own profile, once a job has changed the PC as asked (never as SYSTEM or elevated: VelopackLeftovers)
+            // what an earlier Velopack release left in the person's own profile
             if (_started && !_noScreens && !cancelled && status >= 0 && _facts.EarlierVelopackAppId is { } velopackId) { _ = Sgc.Core.VelopackLeftovers.RemoveForThisPerson(velopackId, TryLog); }
-            // where the person's windows were left goes with the app; not when a newer version's setup runs this one to take the old version away
+            // not when a newer version's setup runs this one to take the old version away
             if (_started && !_noScreens && !cancelled && status >= 0 && _job == SetupJob.Remove && _command?.Relation is not RelationType.Upgrade && _facts.WindowPlacesApp is { } places)
             {
                 RemovePlaces(places, TryLog);
@@ -989,10 +981,10 @@ public sealed class SetupApplication : BootstrapperApplication
                 TryLog("left by the removal: " + left.Said);
                 lock (_gate) { if (_exit == 0) { _exit = left.ExitCode; } }
             }
-            // saved before the last page is shown, so that closing it cannot end the setup with the choice unsaved, and so that the page can say when it was not
+            // before the last page, so that closing it cannot leave the choice unsaved, and the page can say when it was not saved
             if (_started && !_noScreens && !cancelled && status >= 0 && _job != SetupJob.Remove && ToSave() is { Count: > 0 } saves)
             {
-                OnWindow(w => w.Step(_facts.Options!.Saving));   // the bar is full and a save can take some seconds: the line over it says it is not stuck
+                OnWindow(w => w.Step(_facts.Options!.Saving));   // the bar is full: the line over it says it is not stuck
                 notSaved = Save(saves, restartRequired);
             }
         }
@@ -1006,12 +998,13 @@ public sealed class SetupApplication : BootstrapperApplication
         }
         SetupStep step = filesLost ? SetupStep.Failed : cancelled ? SetupStep.Cancelled : status >= 0 ? SetupStep.Done : SetupStep.Failed;
         int exit = _exit;
-        // once Windows began changing the PC, an update or a repair may have closed the app: its page offers to open it again when its program is there, and so does a stopped or failed removal's; looked for after Windows put back what was there
+        // The app may have been closed, so the page offers to open it again when its program is there. Looked for after Windows put back
+        // what was there
         bool begun = _changeBegan;
         SetupJob job = _job;
         bool programThere = step != SetupStep.Done && (job == SetupJob.Remove || begun && job is (SetupJob.Update or SetupJob.Repair)) && ProgramThere(ProgramFile);
         TryLog($"Windows began changing the PC: {begun}; the program is there to open: {programThere}");
-        SetupFacts? seen = null;   // the look that decided that a passive run's page stays, so that page says what was seen then
+        SetupFacts? seen = null;   // what decided that a passive run's page stays, so the page says what was seen then
         if (close || passive)
         {
             seen = Looked(_ => { });
@@ -1020,13 +1013,14 @@ public sealed class SetupApplication : BootstrapperApplication
             // a passive run closes by itself: only one the app started has somebody there to see the page
             if (close || _command?.Relation is RelationType.Upgrade || !(_seenPassive && _started && step == SetupStep.Done && words.Done.TryGetValue(job, out SetupPage? page) && page.Stays))
             {
-                // nobody sees a last page, so the log has its words; not those of an earlier version's setup that a newer one runs to take it off, as the app stays
+                // not the words of an earlier version's setup that a newer one runs to take it off, as the app stays
                 if (_started && !_noScreens && _command?.Relation is not RelationType.Upgrade) { LogPage(Unseen); }
                 CloseWindow();
                 return;
             }
         }
-        // an app that started its own update is opened again: updated, and the window closes; or as it was, and the page that says why stays
+        // an app that started its own update is opened again: updated, and the window closes; or as it was, and the page that says why
+        // stays
         bool bringBack = _byTheApp && !filesLost && SetupFlow.BringsTheAppBack(job, step == SetupStep.Done, begun, restartRequired) && ProgramThere(ProgramFile);
         OnWindow(w =>
         {
@@ -1074,7 +1068,7 @@ public sealed class SetupApplication : BootstrapperApplication
                 _window?.Present(SetupScreens.For(SetupStep.Ready, _job, SetupRefusal.None, _facts.Words));
                 break;
             case SetupButton.Cancel: CancelOrClose(); break;
-            // as the signed-in person: the window's process is elevated when the setup .exe ran as administrator
+            // the window's process is elevated when the setup .exe ran as administrator
             case SetupButton.Open: OpenThenClose(ProgramFile, _facts.AppName); break;
             case SetupButton.OpenAppsList: OpenThenClose(AppsListPage, _facts.Words.SettingsName); break;
             case SetupButton.OpenWindowsUpdate: OpenThenClose(WindowsUpdates.SettingsPage, _facts.Words.SettingsName); break;
@@ -1085,8 +1079,8 @@ public sealed class SetupApplication : BootstrapperApplication
     // Microsoft Learn, "Launch the Windows Settings app": the earlier install is removed there
     private const string AppsListPage = "ms-settings:appsfeatures";
 
-    // The window closes only once the page or program has started: one that closed when nothing opened would leave the person waiting for nothing.
-    // stays: the page is one to read (why the update failed), and offers to open the app itself
+    // A window that closed when nothing opened would leave the person waiting for nothing. stays: the page is one to read, such as why the
+    // update failed
     private void OpenThenClose(string target, string name, bool stays = false)
     {
         if (_window is not { } window || _ui is not { } ui) { CloseWindow(); return; }
@@ -1111,7 +1105,7 @@ public sealed class SetupApplication : BootstrapperApplication
         });
     }
 
-    // what became of it goes in the log; never throws
+    // never throws
     private Sgc.Core.ShellStartResult Opened(string target)
     {
         Sgc.Core.ShellStartResult result;
@@ -1123,7 +1117,7 @@ public sealed class SetupApplication : BootstrapperApplication
         return result;
     }
 
-    // asked for again as a page of them is about to open (SetupFacts.WordsNow). Whatever becomes of the look, the page opens
+    // Whatever becomes of the look, the page opens
     private void LookAgain()
     {
         if (Looked(words => _window?.Use(words)) is { } next) { _facts = next; }
@@ -1193,7 +1187,7 @@ public sealed class SetupApplication : BootstrapperApplication
 
     private void Log(string message) => engine.Log(LogLevel.Standard, "Setup window: " + message);
 
-    // for what is written while something is failing: a log that fails too must not turn a failure into an exception nobody catches
+    // for what is written while something is failing: a log that fails too must not turn that into an exception nobody catches
     private void TryLog(string message)
     {
 #pragma warning disable CA1031   // nothing a failed log line could do is worth more than the failure being handled
@@ -1203,8 +1197,8 @@ public sealed class SetupApplication : BootstrapperApplication
     }
 
     /// <summary>
-    /// A hidden window of Windows' own (its built-in STATIC class: nothing of WPF, nothing to register), for Burn to apply under when the setup window is not
-    /// there. A background thread answers its messages for as long as the program runs (Microsoft Learn, "CreateWindowExW function", "Using Messages and Message Queues").
+    /// A hidden window of Windows' own STATIC class, for Burn to apply under when the setup window is not there. A background thread
+    /// answers its messages for as long as the program runs (Microsoft Learn, "Using Messages and Message Queues").
     /// </summary>
     private static class HiddenOwner
     {
@@ -1240,7 +1234,7 @@ public sealed class SetupApplication : BootstrapperApplication
     {
         internal const uint MessageBoxOkError = 0x00000010;   // MB_OK | MB_ICONERROR (Microsoft Learn, "MessageBoxW function")
         internal const uint MessageBoxOkInformation = 0x00000040;   // MB_OK | MB_ICONINFORMATION (the same page)
-        internal const uint MessageBoxYesNoWarningNoFirst = 0x00000134;   // MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2: No is the default, the safe choice (the same page)
+        internal const uint MessageBoxYesNoWarningNoFirst = 0x00000134;   // MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2: No is the default
         internal const int IdYes = 6;   // IDYES, what MessageBoxW returns for Yes (the same page)
         internal const uint WsPopup = 0x80000000;   // WS_POPUP, without WS_VISIBLE: never shown (Microsoft Learn, "Window Styles")
 
