@@ -42,6 +42,7 @@ internal static class StaSpares
             {
                 // the first text box ever made in this process is read from one thread alone; the others start when it is done
                 _primed = true;
+                AppContext.SetSwitch("Switch.System.Windows.Controls.Text.UseAdornerForTextboxSelectionRendering", false);   // as BrandTheme does: WPF reads it once, at the first text box
                 var first = new Spare();
                 first.WaitUntilReady();
                 Waiting.Enqueue(first);
