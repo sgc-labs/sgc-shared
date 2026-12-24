@@ -113,6 +113,41 @@ public sealed class WindowBarTests(Xunit.Abstractions.ITestOutputHelper output)
         finally { window.Close(); owner.Close(); }
     });
 
+    /// <summary>One left at the bottom of the screen comes back there.</summary>
+    [HiddenDesktopFact]
+    public void AWindowLeftAtTheBottomComesBackThere() => Sta.Run(() =>
+    {
+        string folder = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "sgc-shell-" + Guid.NewGuid().ToString("N"));
+        using IDisposable places = Placement.UseFile(System.IO.Path.Combine(folder, "windows.json"));
+        Window Again()
+        {
+            Window window = new() { Title = "Sample", Width = 420, SizeToContent = SizeToContent.Height, Content = new Border { Height = 180 }, ResizeMode = ResizeMode.CanMinimize, ShowInTaskbar = false, ShowActivated = false };
+            window.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Window");
+            BrandTheme.Use(window, BrandMode.Light);
+            Placement.SetRemembers(window, "sample");   // before the bar, as in a window's XAML
+            WindowBar.Give(window, Mark());
+            window.Show();
+            Looks.Settle(window);
+            return window;
+        }
+        try
+        {
+            Window first = Again();
+            Rect area = SystemParameters.WorkArea;
+            (first.Left, first.Top) = (area.Right - first.ActualWidth, area.Bottom - first.ActualHeight);
+            Looks.Settle(first);
+            (double left, double top) = (first.Left, first.Top);
+            first.Close();
+            Assert.True(Placement.FinishSaving());
+            Window second = Again();
+            output.WriteLine($"left at {left}, {top}; back at {second.Left}, {second.Top}");
+            (double leftNow, double topNow) = (second.Left, second.Top);
+            second.Close();
+            Assert.Equal((left, top), (leftNow, topNow));
+        }
+        finally { System.IO.Directory.Delete(folder, recursive: true); }
+    });
+
     /// <summary>One with more in it than the screen has room for ends at the screen's edge, not a border's width below it.</summary>
     [Fact]
     public void AWindowWithTooMuchInItEndsAtTheScreensEdge() => Sta.Run(() =>

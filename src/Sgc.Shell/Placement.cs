@@ -118,8 +118,20 @@ public static class Placement
         // on that other screen); then the size; then its own place, in view at the size it came to
         MoveTo(handle, made.CentredIn(area));
         if (place.Size is { } size) { TextScale.Reopen(window, size); }
-        if (NativeMethods.GetWindowRect(handle, out PixelRect now)) { MoveTo(handle, now.At(place.Bounds.Left, place.Bounds.Top).PulledInto(WithBorders(area, HiddenBorder.Of(handle)))); }
+        ToItsPlace(handle, place, area);
         if (place.Maximized && window.ResizeMode is ResizeMode.CanResize or ResizeMode.CanResizeWithGrip) { window.WindowState = WindowState.Maximized; }
+    }
+
+    private static void ToItsPlace(IntPtr handle, Place place, PixelRect area)
+    {
+        if (NativeMethods.GetWindowRect(handle, out PixelRect now)) { MoveTo(handle, now.At(place.Bounds.Left, place.Bounds.Top).PulledInto(WithBorders(area, HiddenBorder.Of(handle)))); }
+    }
+
+    /// <summary>Puts a window back again after its title bar made it lower: the higher one may have been pulled up from the screen's edge.</summary>
+    internal static void PutBack(Window window)
+    {
+        if (window.WindowState != WindowState.Normal || GetRemembers(window) is not { } key || Store?.Find(key) is not { } place) { return; }
+        if ((s_testScreens ?? UsableAreaOf)(place.Bounds) is { } area) { ToItsPlace(new WindowInteropHelper(window).Handle, place, area); }
     }
 
     /// <summary>The area made larger by a window's invisible borders: where its own rectangle may be while all a person sees of it is in the area.</summary>

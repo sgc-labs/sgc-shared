@@ -210,6 +210,9 @@ public sealed class WindowBar : Grid
             if (narrower > 0) { _window.Left += narrower / 2; }
             if (lower > 0) { _window.Top += lower / 2; }
         }
+#if NET
+        else { Placement.PutBack(_window); }   // setup remembers no place
+#endif
         ScreenFollower.Of(_window).Refit(force: true);
     }
 
