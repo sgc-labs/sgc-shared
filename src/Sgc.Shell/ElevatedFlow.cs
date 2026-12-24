@@ -108,7 +108,11 @@ public static class ElevatedFlow
     }
 
     /// <summary>Shows how a run ended on the progress window; a test swaps it for one that fails.</summary>
-    internal static Action<ProgressWindow, ElevatedOutcome, Action<ElevatedFix>?> ShowEnd { get; set; } = (window, outcome, onFix) => window.End(outcome.Result, outcome.Fix, onFix, outcome.Note);
+    internal static Action<ProgressWindow, ElevatedOutcome, Action<ElevatedFix>?> ShowEnd { get; set; } = (window, outcome, onFix) =>
+    {
+        if (outcome.Headline is { } own) { window.Headlines = new(own, own); }
+        window.End(outcome.Result, outcome.Fix, onFix, outcome.Note);
+    };
 
     /// <summary>Makes the progress window; a test swaps it for one that fails.</summary>
     internal static Func<string?, ProgressWindow> MakeWindow { get; set; } = name => string.IsNullOrWhiteSpace(name) ? new() : new(name);

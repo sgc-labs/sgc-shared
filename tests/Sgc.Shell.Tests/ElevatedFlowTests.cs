@@ -106,9 +106,12 @@ public sealed class ElevatedFlowTests
             Assert.True(Sta.Until(() => named.IsCompleted));
             Assert.Equal("Settings are saved", made[0].AHero.Headline);
             Assert.Equal("App: Settings are saved", made[0].Title);
+            Task<ElevatedOutcome> own = ElevatedFlow.RunAsync(null, (_, _) => Task.FromResult(Done() with { Note = "It may still start.", Headline = "Sharing has not started yet" }), CancellationToken.None, "App", headlines: job);
+            Assert.True(Sta.Until(() => own.IsCompleted));
+            Assert.Equal(("App: Sharing has not started yet", "Sharing has not started yet", SummaryLevel.Warning), (made[1].Title, made[1].AHero.Headline, made[1].AHero.Level));   // neither of the job's two is true
             Task<ElevatedOutcome> plain = ElevatedFlow.RunAsync(null, (_, _) => Task.FromResult(Done()), CancellationToken.None, "App");
             Assert.True(Sta.Until(() => plain.IsCompleted));
-            Assert.Equal("App: " + ProgressWindow.DoneTitle, made[1].Title);   // no headlines: the plain pair, as before
+            Assert.Equal("App: " + ProgressWindow.DoneTitle, made[2].Title);   // no headlines: the plain pair, as before
         }
         finally
         {
