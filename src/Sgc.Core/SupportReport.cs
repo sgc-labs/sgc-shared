@@ -184,6 +184,7 @@ public static partial class SupportReport
         SupportOutcome.Refused => "a check refused to go ahead, so nothing was changed",
         SupportOutcome.StoppedInChecks => "it was stopped before anything was changed",
         SupportOutcome.PutBackButRepairs => "it did not finish, and everything but repairs was undone",
+        SupportOutcome.StoppedButRepairs => "it was stopped, and everything but repairs was undone",
         _ => "it did not work, for another reason",
     };
 

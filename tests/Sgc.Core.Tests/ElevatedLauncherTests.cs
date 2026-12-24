@@ -594,7 +594,7 @@ public sealed class ElevatedLauncherTests
     public void EveryLauncherSentenceIsPlainHasANextStepAndFitsTheMessageRules()
     {
         string[] sentences = [ElevatedLauncher.NotProtected, ElevatedLauncher.NotProtectedButInstalled, ElevatedLauncher.NeedsAdministrator, ElevatedLauncher.AdministratorProtection, ElevatedLauncher.UnsupportedAccount, ElevatedLauncher.RefusedAfterApproval, ElevatedLauncher.ApprovedByAnother, ElevatedLauncher.DidNotStart, ElevatedLauncher.CouldNotStart, ElevatedLauncher.NotTheHelper, ElevatedLauncher.LostTouch,
-            ElevatedRunner.PutBack, ElevatedRunner.PutBackButRepairs, ElevatedRunner.NotAllPutBack, ElevatedRunner.Stopped, ElevatedRunner.StoppedInChecks, ElevatedRunner.StoppedNotAllPutBack, ElevatedRunner.CouldNotGoAhead, ElevatedRunner.CouldNotFinish, ElevatedRunner.NotUnderstood];
+            ElevatedRunner.PutBack, ElevatedRunner.PutBackButRepairs, ElevatedRunner.NotAllPutBack, ElevatedRunner.Stopped, ElevatedRunner.StoppedButRepairs, ElevatedRunner.StoppedInChecks, ElevatedRunner.StoppedNotAllPutBack, ElevatedRunner.CouldNotGoAhead, ElevatedRunner.CouldNotFinish, ElevatedRunner.NotUnderstood];
         foreach (string s in sentences)
         {
             Assert.True(ElevatedMessage.IsSentence(s), s);   // one plain sentence the app would accept: short, no control characters, no path
@@ -615,7 +615,7 @@ public sealed class ElevatedLauncherTests
         }
         foreach (string s in new[] { ElevatedLauncher.CouldNotStart, ElevatedLauncher.NotTheHelper, ElevatedLauncher.DidNotStart, ElevatedRunner.PutBack, ElevatedRunner.PutBackButRepairs, ElevatedRunner.CouldNotGoAhead, ElevatedRunner.NotAllPutBack, ElevatedRunner.StoppedNotAllPutBack }) { Assert.True(s.EndsWith(" " + ElevatedProgressModel.TryAgainLine, StringComparison.Ordinal) || s.Contains(ElevatedProgressModel.TryAgain + "; ", StringComparison.Ordinal), s); }   // the window offers only Close: the line names the button
         // a line shown in the window never ends on "again." alone: "try again." at the end of a sentence is held together by a no-break space (#202)
-        string[] shown = [ElevatedRunner.NotUnderstood, ElevatedRunner.CouldNotGoAhead, ElevatedRunner.PutBack, ElevatedRunner.PutBackButRepairs, ElevatedRunner.NotAllPutBack, ElevatedRunner.Stopped, ElevatedRunner.StoppedInChecks, ElevatedRunner.StoppedNotAllPutBack, ElevatedRunner.CouldNotFinish,
+        string[] shown = [ElevatedRunner.NotUnderstood, ElevatedRunner.CouldNotGoAhead, ElevatedRunner.PutBack, ElevatedRunner.PutBackButRepairs, ElevatedRunner.NotAllPutBack, ElevatedRunner.Stopped, ElevatedRunner.StoppedButRepairs, ElevatedRunner.StoppedInChecks, ElevatedRunner.StoppedNotAllPutBack, ElevatedRunner.CouldNotFinish,
             ElevatedLauncher.NeedsAdministrator, ElevatedLauncher.AdministratorProtection, ElevatedLauncher.NotProtected, ElevatedLauncher.NotProtectedButInstalled, ElevatedLauncher.UnsupportedAccount,
             ElevatedLauncher.RefusedAfterApproval, ElevatedLauncher.ApprovedByAnother, ElevatedLauncher.DidNotStart, ElevatedLauncher.CouldNotStart, ElevatedLauncher.NotTheHelper, ElevatedLauncher.LostTouch, ElevatedProgressModel.NotTheHelperLine,
             .. Enum.GetValues<ElevatedWhy>().Where(w => w != ElevatedWhy.None).SelectMany(w => new[] { ElevatedReasons.Say(w), ElevatedReasons.OnShow(w) })];

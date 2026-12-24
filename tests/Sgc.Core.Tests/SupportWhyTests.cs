@@ -173,14 +173,15 @@ public sealed class SupportWhyTests
         Assert.Equal("end Refused exit=1 9 why=Busy", ends[0]);   // what is written, so the test depends on it
         Assert.False(OldReaderKeeps(ends[0]));
         Assert.True(OldReaderKeeps(ends[1]));
-        Assert.Equal(oldOutcomes, Enum.GetNames<SupportOutcome>()[..^3]);   // the old list is today's without Refused and the two after it, in the same order
+        Assert.Equal(oldOutcomes, Enum.GetNames<SupportOutcome>()[..^4]);   // the old list is today's without Refused and the three after it, in the same order
     }
 
     [Fact]
     public void TheOutcomesAddedSinceAreLastSoNoExistingNumberMoved()
     {
         Assert.Equal((int)SupportOutcome.Other + 1, (int)SupportOutcome.Refused);
-        Assert.Equal((SupportOutcome.StoppedInChecks, SupportOutcome.PutBackButRepairs), (SupportOutcome.Refused + 1, Enum.GetValues<SupportOutcome>().Max()));
+        SupportOutcome[] since = [SupportOutcome.StoppedInChecks, SupportOutcome.PutBackButRepairs, SupportOutcome.StoppedButRepairs];
+        Assert.Equal(since, Enum.GetValues<SupportOutcome>().Where(o => o > SupportOutcome.Refused));
         Assert.Equal(8, (int)SupportOutcome.Other);
     }
 }

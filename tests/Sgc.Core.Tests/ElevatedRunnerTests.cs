@@ -139,15 +139,41 @@ public sealed class ElevatedRunnerTests
     {
         List<string> log = [];
         using CancellationTokenSource cancel = new();
-        ElevatedStep repairs = Step("One", log) with { Keeps = true };
+        ElevatedStep repairs = Step("One", log) with { Kept = () => true };
         ElevatedStep second = stopped
             ? new("Two", _ => { log.Add("do Two"); cancel.Cancel(); return Task.CompletedTask; }, _ => { log.Add("undo Two"); return Task.CompletedTask; })
             : Step("Two", log, failDo: true);
         (ElevatedResult r, _) = await Run(new Fake(_ => [repairs, second, Step("Three", log)]), cancel: cancel.Token);
         Assert.Equal(["do One", "do Two", "undo Two", "undo One"], log);   // its undo still runs: it keeps only what it repaired
-        Assert.Equal((ElevatedRunner.PutBackButRepairs, false), (r.Reason, r.Undone));   // not undone whole, so no place says "Nothing was changed."
-        Assert.Equal(SupportOutcome.PutBackButRepairs, SupportVocabulary.OutcomeOf(r));
-        Assert.Equal("it did not finish, and everything but repairs was undone", SupportReport.Say(SupportOutcome.PutBackButRepairs));
+        (string told, SupportOutcome kept, string recorded) = stopped
+            ? (ElevatedRunner.StoppedButRepairs, SupportOutcome.StoppedButRepairs, "it was stopped, and everything but repairs was undone")
+            : (ElevatedRunner.PutBackButRepairs, SupportOutcome.PutBackButRepairs, "it did not finish, and everything but repairs was undone");
+        Assert.Equal((told, false), (r.Reason, r.Undone));   // not undone whole, so no place says "Nothing was changed."
+        Assert.Equal((kept, recorded), (SupportVocabulary.OutcomeOf(r), SupportReport.Say(kept)));
+    }
+
+    /// <summary>What a step did decides, not what it may do: it is asked once its own undo is over.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ARunThatFoundNothingToRepairIsUndoneWhole(bool stopped)
+    {
+        List<string> log = [];
+        using CancellationTokenSource cancel = new();
+        ElevatedStep mayRepair = Step("One", log) with { Kept = () => { log.Add("asked"); return false; } };
+        ElevatedStep second = new("Two", _ => stopped ? cancel.CancelAsync() : throw new IOException("x"));
+        (ElevatedResult r, _) = await Run(new Fake(_ => [mayRepair, second, Step("Three", log)]), cancel: cancel.Token);
+        Assert.Equal((stopped ? ElevatedRunner.Stopped : ElevatedRunner.PutBack, true), (r.Reason, r.Undone));
+        Assert.Equal(["do One", "undo One", "asked"], log);
+    }
+
+    [Fact]
+    public async Task AStepThatCannotSayWhetherItKeptARepairCountsAsOneThatDid()
+    {
+        List<string> log = [];
+        ElevatedStep unsure = Step("One", log) with { Kept = () => throw new IOException("x") };
+        (ElevatedResult r, _) = await Run(new Fake(_ => [unsure, Step("Two", log, failDo: true)]));
+        Assert.Equal((ElevatedRunner.PutBackButRepairs, false), (r.Reason, r.Undone));
     }
 
     [Fact]
@@ -155,17 +181,17 @@ public sealed class ElevatedRunnerTests
     {
         List<string> log = [];
         ElevatedStep check = new("Checking", _ => throw new ElevatedRefusal(ElevatedWhy.Busy), Checks: true);
-        (ElevatedResult refused, _) = await Run(new Fake(_ => [check, Step("One", log) with { Keeps = true }]));
+        (ElevatedResult refused, _) = await Run(new Fake(_ => [check, Step("One", log) with { Kept = () => true }]));
         Assert.Equal((ElevatedWhy.Busy, true), (refused.Why, refused.Undone));
-        (ElevatedResult failed, _) = await Run(new Fake(_ => [Step("One", log, failDo: true), Step("Two", log) with { Keeps = true }]));
+        (ElevatedResult failed, _) = await Run(new Fake(_ => [Step("One", log, failDo: true), Step("Two", log) with { Kept = () => true }]));
         Assert.Equal((ElevatedRunner.PutBack, true), (failed.Reason, failed.Undone));
         // a check that repairs as well: its refusal must not say that nothing was changed
-        (ElevatedResult mixed, _) = await Run(new Fake(_ => [check with { Keeps = true }]));
+        (ElevatedResult mixed, _) = await Run(new Fake(_ => [check with { Kept = () => true }]));
         Assert.Equal((ElevatedRunner.PutBackButRepairs, ElevatedWhy.None, false), (mixed.Reason, mixed.Why, mixed.Undone));
         // an undo that failed, or a step that cannot be undone, is still the graver news
-        (ElevatedResult left, _) = await Run(new Fake(_ => [Step("One", log, failUndo: true) with { Keeps = true }, Step("Two", log, failDo: true)]));
+        (ElevatedResult left, _) = await Run(new Fake(_ => [Step("One", log, failUndo: true) with { Kept = () => true }, Step("Two", log, failDo: true)]));
         Assert.Equal(ElevatedRunner.NotAllPutBack, left.Reason);
-        (ElevatedResult gone, _) = await Run(new Fake(_ => [Step("One", log) with { Keeps = true }, new("Removing", _ => throw new IOException("x"), Irreversible: true)]));
+        (ElevatedResult gone, _) = await Run(new Fake(_ => [Step("One", log) with { Kept = () => true }, new("Removing", _ => throw new IOException("x"), Irreversible: true)]));
         Assert.Equal(ElevatedRunner.CouldNotFinish, gone.Reason);
     }
 

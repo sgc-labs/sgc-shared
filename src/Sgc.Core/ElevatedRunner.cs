@@ -21,9 +21,9 @@ namespace Sgc.Core;
 /// <param name="Undo">Puts the step back; null when it changes nothing that needs undoing. Also run for a step that failed part-way.</param>
 /// <param name="Irreversible">True when the step removes something that cannot be put back: if the run fails after it started, the result says it could not be finished and to run it again.</param>
 /// <param name="Checks">True for a step that only looks (changes nothing): if it fails, the result says so and that nothing was changed.</param>
-/// <param name="Keeps">True for a step that also repairs something its undo leaves as it is on purpose, such as permissions that were too open. A run that fails after it was begun never says that all of it was undone, whether or not there was something to repair.</param>
+/// <param name="Kept">Asked once a run has failed and been undone: whether this step changed something that stays, such as permissions that were too open.</param>
 /// <param name="GoesOn">True to do the steps after it even if it fails. It and all after it must be irreversible, and no step of the plan may have an undo.</param>
-public sealed record ElevatedStep(string Say, Func<CancellationToken, Task> Do, Func<CancellationToken, Task>? Undo = null, bool Irreversible = false, bool Checks = false, bool Keeps = false, bool GoesOn = false);
+public sealed record ElevatedStep(string Say, Func<CancellationToken, Task> Do, Func<CancellationToken, Task>? Undo = null, bool Irreversible = false, bool Checks = false, Func<bool>? Kept = null, bool GoesOn = false);
 
 /// <summary>An operation the elevated helper does (an entry on its allowlist): its name and, for a request, its steps.</summary>
 public interface IElevatedOperation
@@ -61,9 +61,10 @@ public static class ElevatedRunner
     /// </summary>
     public const string NotUnderstood = "That request was not understood, so nothing was changed.",
         PutBack = "The changes were undone. Press the same button to try\u00A0again.",   // under the heading "It did not finish", which says what went wrong; the window offers only Close, so the line names the button to press
-        PutBackButRepairs = "Everything but repairs was undone. Press the same button to try\u00A0again.",   // a step that keeps what it repaired (ElevatedStep.Keeps)
+        PutBackButRepairs = "Everything but repairs was undone. Press the same button to try\u00A0again.",   // a step kept what it repaired (ElevatedStep.Kept)
         NotAllPutBack = "Something went wrong, and not every change could be put back. Press the same button to try again; " + TroubleshootingAdvice,
         Stopped = "It was stopped, so the changes were undone.",
+        StoppedButRepairs = "It was stopped. Everything but repairs was undone.",
         StoppedInChecks = "It was stopped, so nothing was changed.",
         StoppedNotAllPutBack = "It was stopped, and not every change could be put back. Press the same button to try again; " + TroubleshootingAdvice,
         CouldNotGoAhead = "It could not go ahead, so nothing was changed. Press the same button to try again; " + TroubleshootingAdvice,
@@ -129,7 +130,7 @@ public static class ElevatedRunner
             stopped = !committed && e is OperationCanceledException;   // told to stop, or the pipe closed under a report
             if (e is ElevatedRefusal refusal) { refusedFor = refusal.Why; }
         }
-        bool onlyChecked = steps.Take(doneCount).All(s => s.Checks && !s.Keeps);   // true as well when it ended before the first step
+        bool onlyChecked = steps.Take(doneCount).All(s => s.Checks);   // true as well when it ended before the first step
         bool irreversible = steps.Take(doneCount).Any(s => s.Irreversible);
         bool allBack = !irreversible;
         for (int i = doneCount - 1; i >= 0; i--)
@@ -148,19 +149,27 @@ public static class ElevatedRunner
                 log.UndoEnded(i + 1, steps.Count, name, SupportVocabulary.ErrorOf(e), Stopwatch.GetElapsedTime(began));
             }
         }
+        if (allBack && steps.Take(doneCount).Any(HasKept))
+        {
+            // not all of it: no place with less room may say "nothing was changed"
+            return new ElevatedResult(false, stopped ? StoppedButRepairs : PutBackButRepairs, Undone: false);
+        }
         if (onlyChecked && !stopped && allBack && ElevatedReasons.Say(refusedFor).Length != 0)
         {
             // A check refused, for a reason on the list, and everything is as it was: nothing was changed, and the person is told why.
             // A check whose undo failed, or one marked as not undoable, says what was left instead (below), never "nothing was changed".
             return new ElevatedResult(false, ElevatedReasons.Say(refusedFor), allBack, refusedFor);
         }
-        if (allBack && steps.Take(doneCount).Any(s => s.Keeps))
-        {
-            return new ElevatedResult(false, PutBackButRepairs, Undone: false);   // not all of it: no place with less room may say "nothing was changed"
-        }
         string reason = stopped ? (!allBack ? StoppedNotAllPutBack : onlyChecked ? StoppedInChecks : Stopped)
             : onlyChecked && allBack ? CouldNotGoAhead   // "nothing was changed" only when a check's undo did not fail
             : allBack ? PutBack : irreversible ? CouldNotFinish : NotAllPutBack;
         return new ElevatedResult(false, reason, allBack);
+    }
+
+    /// <summary>A step that cannot say counts as one that kept something: "undone" is never said on a guess.</summary>
+    private static bool HasKept(ElevatedStep step)
+    {
+        try { return step.Kept?.Invoke() == true; }
+        catch (Exception e) when (e is not OutOfMemoryException) { return true; }
     }
 }
