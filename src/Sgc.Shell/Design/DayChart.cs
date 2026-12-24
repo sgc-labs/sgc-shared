@@ -119,7 +119,7 @@ public sealed class DayChart : Control
         double ten = Math.Pow(10, Math.Floor(Math.Log10(Math.Max(most, 1))));
         foreach (double step in s_steps)
         {
-            if (step * ten >= most && step * ten % 1 == 0) { return step * ten; }
+            if (step * ten >= most && step * ten % 1 is 0) { return step * ten; }
         }
         return 10 * ten;
     }
