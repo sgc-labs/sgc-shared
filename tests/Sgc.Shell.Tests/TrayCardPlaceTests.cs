@@ -11,6 +11,7 @@ using PixelRect = Sgc.Shell.Placement.PixelRect;
 namespace Sgc.Shell.Tests;
 
 /// <summary>The card on pointing covers no icon: not its own, and not the ones beside it.</summary>
+[Trait("Tier", "Window")]
 public sealed class TrayCardPlaceTests
 {
     [Theory]
