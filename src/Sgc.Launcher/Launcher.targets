@@ -49,7 +49,7 @@
            Text="$(SgcLauncherExe) is not the launcher that was approved: its SHA-256 is $(_SgcLauncherHave), $(SgcLauncherSums) says $(_SgcLauncherWant). Rebuild it with src\Sgc.Launcher\build.ps1." />
   </Target>
 
-  <!-- Turns the published helper $(SgcHelperStage)<SgcHelperName>.exe into the pair: the helper renamed, the launcher under its name with its resources -->
+  <!-- The published helper becomes the pair: the helper renamed, the launcher under its name with its resources -->
   <Target Name="SgcPlaceLauncher" DependsOnTargets="SgcCheckLauncher">
     <Copy SourceFiles="$(SgcHelperStage)$(SgcHelperName).exe" DestinationFiles="$(SgcHelperStage)$(SgcHelperName).Helper.exe" />
     <Delete Files="$(SgcHelperStage)$(SgcHelperName).exe" />

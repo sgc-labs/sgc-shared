@@ -109,7 +109,7 @@ public sealed class WindowsElevatedEnvironment : IElevatedEnvironment
     public string? SelfPath => Environment.ProcessPath;
 
     /// <inheritdoc />
-    public string? CheckFolder(string path) => AdminOnly.CheckInstall(path);   // the program, every folder above it, and everything inside its own folder
+    public string? CheckFolder(string path) => AdminOnly.CheckInstall(path);
 
     /// <inheritdoc />
     public bool AnyInUse(string path) => AdminOnly.AnyInUse(path);

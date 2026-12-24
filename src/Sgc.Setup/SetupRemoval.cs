@@ -13,8 +13,8 @@
 namespace Sgc.Setup;
 
 /// <summary>
-/// Something the app made on this PC that its removal may take too: a ticked box on the Remove page (DESIGN_SYSTEM.md section 10). The answer goes to the
-/// bundle's variable, "1" or "0". It stays empty when nobody was asked, and in an update or a repair.
+/// Something the app made on this PC that its removal may take too: a ticked box on the Remove page (DESIGN_SYSTEM.md section 10). The
+/// bundle's variable gets "1" or "0", and stays empty when nobody was asked.
 /// </summary>
 public sealed record SetupRemoval
 {

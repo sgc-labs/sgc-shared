@@ -22,7 +22,8 @@ namespace Sgc.Core;
 /// <param name="Irreversible">Removes something that cannot be put back: if the run fails after it started, the result says to run it
 /// again.</param>
 /// <param name="Checks">Only looks: if it fails, the result says so and that nothing was changed.</param>
-/// <param name="Kept">Asked once a run has failed and been undone: whether this step changed something that stays, such as permissions that were too open.</param>
+/// <param name="Kept">Asked once a run has failed and been undone: whether this step changed something that stays, such as permissions that
+/// were too open.</param>
 /// <param name="GoesOn">The steps after it are done even if it fails. It and all after it must be irreversible, and no step of the plan may
 /// have an undo.</param>
 public sealed record ElevatedStep(string Say, Func<CancellationToken, Task> Do, Func<CancellationToken, Task>? Undo = null, bool Irreversible = false, bool Checks = false, Func<bool>? Kept = null, bool GoesOn = false);
@@ -70,8 +71,10 @@ public static class ElevatedRunner
     /// </summary>
     public const string NotUnderstood = "That request was not understood, so nothing was changed.",
         // under the heading "It did not finish"; the window offers only Close, so the line names the button to press
-        PutBack = "The changes were undone. Press the same button to try\u00A0again.",   // under the heading "It did not finish", which says what went wrong; the window offers only Close, so the line names the button to press
-        PutBackButRepairs = "Everything but repairs was undone. Press the same button to try\u00A0again.",   // a step kept what it repaired (ElevatedStep.Kept)
+        // the window offers only Close, so the line names the button to press
+        PutBack = "The changes were undone. Press the same button to try\u00A0again.",
+        // a step kept what it repaired (ElevatedStep.Kept)
+        PutBackButRepairs = "Everything but repairs was undone. Press the same button to try\u00A0again.",
         NotAllPutBack = "Something went wrong, and not every change could be put back. Press the same button to try again; " + TroubleshootingAdvice,
         Stopped = "It was stopped, so the changes were undone.",
         StoppedButRepairs = "It was stopped. Everything but repairs was undone.",

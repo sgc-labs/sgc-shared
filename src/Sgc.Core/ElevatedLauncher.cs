@@ -308,10 +308,12 @@ public static class ElevatedLauncher
     /// <param name="progress">Called on a pool thread; first with <see cref="ElevatedProgress.Approved"/> once Windows' question is
     /// answered yes.</param>
     /// <param name="cancel">Cancelled when the app is closing.</param>
-    /// <param name="findFix">Given the refused helper's path, the button to offer when its folder is not protected; by default none. Runs off the caller's thread. Any kind but
-    /// <see cref="ElevatedFixKind.OpenInstalledCopy"/> and <see cref="ElevatedFixKind.GetInstaller"/> gives no button.</param>
-    /// <param name="installAgain">The button for a refusal that only installing the app again fixes (<see cref="ElevatedReasons.FixedByInstallingAgain"/>); by default none. Any kind but
-    /// <see cref="ElevatedFixKind.GetInstaller"/> throws.</param>
+    /// <param name="findFix">Given the refused helper's path, the button to offer when its folder is not protected; by default none. Runs
+    /// off the caller's thread. Any kind but <see cref="ElevatedFixKind.OpenInstalledCopy"/> and <see cref="ElevatedFixKind.GetInstaller"/>
+    /// gives no button.</param>
+    /// <param name="installAgain">The button for a refusal that only installing the app again fixes
+    /// (<see cref="ElevatedReasons.FixedByInstallingAgain"/>); by default none. Any kind but <see cref="ElevatedFixKind.GetInstaller"/>
+    /// throws.</param>
     /// <remarks>
     /// A refusal for how Windows Firewall is set (<see cref="ElevatedReasons.FixedInFirewallSettings"/>) always comes with
     /// <see cref="ElevatedFix.FirewallSettings"/>, which its sentence names. An app's button handler opens it with
@@ -325,8 +327,10 @@ public static class ElevatedLauncher
             findFix: findFix, installAgain: installAgain, inUse: AdminOnly.AnyInUse);
 
     /// <summary>For tests: a run with its checks replaced.</summary>
-    /// <param name="checkFolder">Returns a reason when the helper's folder is not protected, or null; defaults to <see cref="AdminOnly.CheckInstall"/>.</param>
-    /// <param name="peers">Who connected to the pipe; defaults to Windows' own answer. Only the program the app started is sent a request.</param>
+    /// <param name="checkFolder">Returns a reason when the helper's folder is not protected, or null; defaults to
+    /// <see cref="AdminOnly.CheckInstall"/>.</param>
+    /// <param name="peers">Who connected to the pipe; defaults to Windows' own answer. Only the program the app started is sent a
+    /// request.</param>
     /// <param name="silentWithin">Defaults to <see cref="SilentWithin"/>.</param>
     /// <param name="canApproveItself">False for a standard account; defaults to <see cref="WindowsElevation.CanApproveItself()"/>.</param>
     /// <param name="administratorProtection">Defaults to <see cref="WindowsElevation.AdministratorProtectionOn()"/>.</param>

@@ -64,7 +64,8 @@ public sealed class TrayIconKeeper : IDisposable
     internal Func<nint> Taskbar { get; set; } = () => NativeMethods.FindWindowW("Shell_TrayWnd", null);
 
     /// <summary>Whether a taskbar answers. Adding an icon to one that hangs would hold up the window.</summary>
-    internal Func<nint, bool> Answers { get; set; } = bar => NativeMethods.SendMessageTimeoutW(bar, 0, 0, 0, 2, 1000, out _) != 0;   // WM_NULL, SMTO_ABORTIFHUNG, one second
+    // WM_NULL, SMTO_ABORTIFHUNG, 1 s
+    internal Func<nint, bool> Answers { get; set; } = bar => NativeMethods.SendMessageTimeoutW(bar, 0, 0, 0, 2, 1000, out _) != 0;
 
     /// <summary>Raised once when the icon has been missing for <see cref="Patience"/>. The tries go on.</summary>
     public event Action? Missing;

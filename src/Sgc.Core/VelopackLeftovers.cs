@@ -148,7 +148,9 @@ public static class VelopackLeftovers
         }
     }
 
-    /// <summary>Whether this process has more than the person's own day-to-day rights: it is SYSTEM, or an administrator's elevated process.</summary>
+    /// <summary>
+    /// Whether this process has more than the person's own day-to-day rights: it is SYSTEM, or an administrator's elevated process.
+    /// </summary>
     internal static bool IsMoreThanThePerson()
     {
         using WindowsIdentity me = WindowsIdentity.GetCurrent();

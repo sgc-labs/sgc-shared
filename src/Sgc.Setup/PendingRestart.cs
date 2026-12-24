@@ -45,8 +45,6 @@ public static class PendingRestart
     }
 
     /// <summary>The files of the entries that have either end inside <paramref name="folder"/>.</summary>
-    /// <param name="list">Windows' list.</param>
-    /// <param name="folder">The full path of the app's own folder.</param>
     internal static IEnumerable<string> WaitingIn(IEnumerable<PendingMove> list, string folder)
     {
         string inside = Inside(folder);
@@ -56,8 +54,6 @@ public static class PendingRestart
     }
 
     /// <summary>The paths inside <paramref name="folder"/> that hold no file once Windows has gone through its list.</summary>
-    /// <param name="list">Windows' list.</param>
-    /// <param name="folder">The full path of the app's own folder.</param>
     internal static IReadOnlyCollection<string> GoneAfter(IEnumerable<PendingMove> list, string folder)
     {
         string inside = Inside(folder);
@@ -78,8 +74,6 @@ public static class PendingRestart
     }
 
     /// <summary>Whether an entry names <paramref name="folder"/> in a way that cannot be read with certainty.</summary>
-    /// <param name="list">Windows' list.</param>
-    /// <param name="folder">The full path of the app's own folder.</param>
     internal static bool AnyUnclear(IEnumerable<PendingMove> list, string folder)
     {
         string inside = Inside(folder);
@@ -87,7 +81,6 @@ public static class PendingRestart
     }
 
     /// <summary>One value of the list as the registry holds it: a file, then its new name, which is empty for a deletion.</summary>
-    /// <param name="names">The value's lines.</param>
     internal static IEnumerable<PendingMove> InPairs(IReadOnlyList<string> names)
     {
         for (int i = 0; i < names.Count; i += 2)
@@ -144,6 +137,5 @@ public static class PendingRestart
 }
 
 /// <summary>One entry of Windows' list for the next restart.</summary>
-/// <param name="From">The file, as the registry names it.</param>
 /// <param name="To">Its new name, or empty when the file is to be deleted.</param>
 internal readonly record struct PendingMove(string From, string To);

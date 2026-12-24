@@ -123,13 +123,16 @@ public sealed class StartWithWindows
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException)
             {
-                // GetValueKind throws IOException for a value that is not there; a hive being unloaded or a key the system may not write: passed over
+                // GetValueKind throws IOException for a value that is not there; a hive being unloaded or a key the system may not write:
+                // passed over
             }
         }
         return removed;
     }
 
-    /// <summary>The length of the value Windows' Startup apps switch writes: a flag byte, three bytes, then the time it was switched (eight bytes).</summary>
+    /// <summary>
+    /// The length of the value Windows' Startup apps switch writes: a flag byte, three bytes, then the time it was switched (eight bytes).
+    /// </summary>
     private const int SwitchLength = 12;
 
     /// <summary>

@@ -53,7 +53,8 @@ public static class BrandTheme
     internal static Func<BrandMode> Reader { get; set; } = ReadWindows;
 
     /// <summary>The set Windows is asking for now.</summary>
-    public static BrandMode Current => s_forced ?? (Contrast.IsHigh ? BrandMode.HighContrast : Reader());   // high contrast is Windows' switch, or the one a test has forced on this thread
+    // or the one a test has forced on this thread
+    public static BrandMode Current => s_forced ?? (Contrast.IsHigh ? BrandMode.HighContrast : Reader());
 
     /// <summary>The file name of the tokens of a set.</summary>
     /// <param name="mode">The set.</param>
