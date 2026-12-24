@@ -50,7 +50,10 @@ public static partial class SafeFs
                     SafeEntry entry = entries[next];
                     if (entry.IsDirectory && !entry.IsLink)
                     {
-                        if (stack.Count > MostDeleteDepth) { throw new IOException($"A folder is more than {MostDeleteDepth} levels deep; refused."); }
+                        if (stack.Count > MostDeleteDepth)
+                        {
+                            throw new IOException($"A folder is more than {MostDeleteDepth} levels deep; refused.");
+                        }
                         SafeNode child = Child(node, entry.Name, true, Meta | ListDirectory | DeleteAccess, FileOpen, null);
                         try { stack.Push((child, ListChildren(child), 0, true)); }   // owned: closed when it has been dealt with
                         catch
@@ -108,7 +111,9 @@ public static partial class SafeFs
         int error = WithoutWaiting(() =>
         {
             uint flags = DispositionFlags | (evenRunning ? 0 : ForceImageCheck);
-            return !Faults.Fails(NativeCall.Delete) && NativeMethods.SetDispositionEx(handle, DispositionInfoEx, ref flags, sizeof(uint)) ? 0 : Marshal.GetLastWin32Error();
+            return !Faults.Fails(NativeCall.Delete) && NativeMethods.SetDispositionEx(handle, DispositionInfoEx, ref flags, sizeof(uint))
+                ? 0
+                : Marshal.GetLastWin32Error();
         });
         if (error == 0) { return; }
         if (error is InvalidFunction or NotSupported or InvalidParameter)
@@ -118,7 +123,9 @@ public static partial class SafeFs
             error = WithoutWaiting(() =>
             {
                 byte delete = 1;
-                return !Faults.Fails(NativeCall.DeleteClassic) && NativeMethods.SetDisposition(handle, DispositionInfo, ref delete, 1) ? 0 : Marshal.GetLastWin32Error();
+                return !Faults.Fails(NativeCall.DeleteClassic) && NativeMethods.SetDisposition(handle, DispositionInfo, ref delete, 1)
+                    ? 0
+                    : Marshal.GetLastWin32Error();
             });
             if (error == 0) { return; }
         }
@@ -163,7 +170,8 @@ public static partial class SafeFs
         try
         {
             // Opened as whatever it is: a link or a folder is then refused as one.
-            using SafeNode there = Accept(NtOpenRelative(parent, from, Meta, FileOpen, OptionReparsePoint | OptionBackupIntent | OptionSynchronous, null, "open"), from, false);
+            using SafeNode there = Accept(NtOpenRelative(parent, from, Meta, FileOpen,
+                OptionReparsePoint | OptionBackupIntent | OptionSynchronous, null, "open"), from, false);
             if (there.FileId != file.FileId) { throw new UnsafePathException($"{from} is not the file that was written; refused."); }
         }
         catch (IOException e) when (IsNotThere(e))
@@ -215,7 +223,12 @@ public static partial class SafeFs
     internal static byte[] RenameInformation(IntPtr folder, string to, bool replace)
     {
         byte[] name = System.Text.Encoding.Unicode.GetBytes(to);
-        NativeMethods.FileRenameInformation head = new() { ReplaceIfExists = replace ? 1u : 0u, RootDirectory = folder, FileNameLength = (uint)name.Length };
+        NativeMethods.FileRenameInformation head = new()
+        {
+            ReplaceIfExists = replace ? 1u : 0u,
+            RootDirectory = folder,
+            FileNameLength = (uint)name.Length
+        };
         byte[] information = new byte[Marshal.SizeOf<NativeMethods.FileRenameInformation>() + name.Length];
         MemoryMarshal.Write(information, in head);
         name.CopyTo(information, (int)Marshal.OffsetOf<NativeMethods.FileRenameInformation>(nameof(head.FileName)));

@@ -24,13 +24,15 @@ public static partial class SafeFs
     /// <summary>ERROR_OPLOCK_BREAK_IN_PROGRESS, the error of every call here given up after that second.</summary>
     internal const int StillHeld = 742;
 
-    private static SafeFileHandle NtOpenRelative(SafeNode parent, string name, uint access, uint disposition, uint options, byte[]? descriptor, string verb, uint share = ShareAll, string? at = null)
+    private static SafeFileHandle NtOpenRelative(SafeNode parent, string name, uint access, uint disposition, uint options,
+        byte[]? descriptor, string verb, uint share = ShareAll, string? at = null)
     {
         RequirePlainName(name);
         return NtOpen(NativeCall.OpenName, Live(parent), name, access, disposition, options, descriptor, verb, share, at ?? name);
     }
 
-    private static SafeFileHandle NtOpen(NativeCall call, SafeFileHandle? parent, string name, uint access, uint disposition, uint options, byte[]? descriptor, string verb, uint share, string what, int tries = HeldTries)
+    private static SafeFileHandle NtOpen(NativeCall call, SafeFileHandle? parent, string name, uint access, uint disposition, uint options,
+        byte[]? descriptor, string verb, uint share, string what, int tries = HeldTries)
     {
         bool added = false;
         IntPtr nameBuffer = Marshal.StringToHGlobalUni(name);
@@ -39,7 +41,12 @@ public static partial class SafeFs
         try
         {
             parent?.DangerousAddRef(ref added);
-            NativeMethods.UnicodeString text = new() { Length = (ushort)(name.Length * 2), MaximumLength = (ushort)((name.Length * 2) + 2), Buffer = nameBuffer };
+            NativeMethods.UnicodeString text = new()
+            {
+                Length = (ushort)(name.Length * 2),
+                MaximumLength = (ushort)((name.Length * 2) + 2),
+                Buffer = nameBuffer
+            };
             unicodeString = Marshal.AllocHGlobal(Marshal.SizeOf<NativeMethods.UnicodeString>());
             Marshal.StructureToPtr(text, unicodeString, false);
             NativeMethods.ObjectAttributes attributes = new()
@@ -61,7 +68,11 @@ public static partial class SafeFs
             for (int left = tries; ; left--)
             {
                 if (Faults.Fails(call)) { (status, handle) = (Faults.Status(), new SafeFileHandle()); }
-                else { status = NativeMethods.NtCreateFile(out handle, access, ref attributes, out _, IntPtr.Zero, 0, share, disposition, options | OptionCompleteIfOplocked, IntPtr.Zero, 0); }
+                else
+                {
+                    status = NativeMethods.NtCreateFile(out handle, access, ref attributes, out _, IntPtr.Zero, 0, share, disposition,
+                        options | OptionCompleteIfOplocked, IntPtr.Zero, 0);
+                }
                 _ = Faults.Seen(handle);
                 // a success code: only reads and writes through such a handle wait for the holder (Microsoft Learn, "Breaking Oplocks")
                 if (status == OplockBreakInProgress && (access & ~Meta) == 0) { status = 0; }

@@ -31,7 +31,8 @@ public static partial class SafeFs
     private const uint ListDirectory = 0x0001, ReadData = 0x0001, WriteData = 0x0002 | 0x0004 | 0x0100;
     private const uint ShareRead = 1, ShareWrite = 2, ShareDelete = 4, ShareAll = 7;
     private const uint FileOpen = 1, FileCreate = 2;
-    private const uint OptionDirectory = 0x1, OptionNonDirectory = 0x40, OptionSynchronous = 0x20, OptionBackupIntent = 0x4000, OptionReparsePoint = 0x00200000, OptionCompleteIfOplocked = 0x100;
+    private const uint OptionDirectory = 0x1, OptionNonDirectory = 0x40, OptionSynchronous = 0x20, OptionBackupIntent = 0x4000,
+        OptionReparsePoint = 0x00200000, OptionCompleteIfOplocked = 0x100;
     private const int OplockBreakInProgress = 0x108;   // an NTSTATUS
     private const string NtPathPrefix = @"\??\";   // how the native call names a path of this PC
     private const uint ObjCaseInsensitive = 0x40;
@@ -73,7 +74,10 @@ public static partial class SafeFs
     public static SafeNode OpenDriveRoot(string drive)
     {
         string full = FullPath(drive);
-        if (full.Length != 3 || Path.GetPathRoot(full) != full) { throw new ArgumentException($"Not a drive's root: {drive}", nameof(drive)); }
+        if (full.Length != 3 || Path.GetPathRoot(full) != full)
+        {
+            throw new ArgumentException($"Not a drive's root: {drive}", nameof(drive));
+        }
         if (NotLocalReason(full) is { } notLocal) { throw new UnsafePathException(notLocal); }
         return OpenDrive(full, true, Meta, ShareAll);
     }
@@ -110,7 +114,8 @@ public static partial class SafeFs
     /// reason ends the walk there. Null to check nothing but links.</param>
     /// <exception cref="UnsafePathException">As for <see cref="OpenRoot"/>, or with the reason <paramref name="checkFolder"/>
     /// gave.</exception>
-    internal static SafeNode OpenFromDrive(string path, bool? directory, SafeAccess access, uint lastShare, Func<SafeNode, string, string?>? checkFolder)
+    internal static SafeNode OpenFromDrive(string path, bool? directory, SafeAccess access, uint lastShare,
+        Func<SafeNode, string, string?>? checkFolder)
     {
         string full = FullPath(path);
         string? notLocal = NotLocalReason(full);
@@ -121,13 +126,18 @@ public static partial class SafeFs
         {
             // Windows drops a space or a dot at the end of a name in a path, but not of a name opened on its own: the two could be
             // different files.
-            if (!IsPlainName(name) || name[^1] is ' ' or '.') { throw new UnsafePathException($"{full} holds a name that is not a plain one; refused."); }
+            if (!IsPlainName(name) || name[^1] is ' ' or '.')
+            {
+                throw new UnsafePathException($"{full} holds a name that is not a plain one; refused.");
+            }
         }
         uint lastAccess = (uint)access | Meta | (directory == true ? ListDirectory : 0u);
         // Attributes only: anyone who may list the folder above can read them (MS-FSA, "Algorithm to Check Access to an Existing File"), so
         // a folder this account may read still opens below one it may not. Below two such folders it does not.
         uint folderAccess = FileReadAttributes | (checkFolder is null ? 0u : ReadControl);
-        SafeNode node = names.Length == 0 ? OpenDrive(drive, directory, lastAccess, lastShare) : OpenDrive(drive, true, folderAccess, ShareAll);
+        SafeNode node = names.Length == 0
+            ? OpenDrive(drive, directory, lastAccess, lastShare)
+            : OpenDrive(drive, true, folderAccess, ShareAll);
         try
         {
             string at = drive;
@@ -136,7 +146,9 @@ public static partial class SafeFs
                 if (checkFolder?.Invoke(node, at) is { } reason) { throw new UnsafePathException(reason); }
                 bool last = i == names.Length - 1;
                 at = Path.Join(at, names[i]);
-                SafeNode next = last ? Accept(OpenStep(node, names[i], at, lastAccess, lastShare, OptionSynchronous), at, directory) : StepInto(node, names[i], at, folderAccess, full);
+                SafeNode next = last
+                    ? Accept(OpenStep(node, names[i], at, lastAccess, lastShare, OptionSynchronous), at, directory)
+                    : StepInto(node, names[i], at, folderAccess, full);
                 node.Dispose();
                 node = next;
             }
@@ -175,7 +187,8 @@ public static partial class SafeFs
     /// Opens a drive's root, the one open that starts from a path. The native call, because CreateFileW cannot ask for an answer at once.
     /// </summary>
     internal static SafeFileHandle OpenByPath(string path, uint access, uint share) =>
-        NtOpen(NativeCall.OpenDrive, null, NtPathPrefix + path, access | Synchronize, FileOpen, OptionReparsePoint | OptionBackupIntent | OptionSynchronous, null, "open", share, path);
+        NtOpen(NativeCall.OpenDrive, null, NtPathPrefix + path, access | Synchronize, FileOpen,
+            OptionReparsePoint | OptionBackupIntent | OptionSynchronous, null, "open", share, path);
 
     /// <summary>
     /// A folder on the way to the last name. Not opened for waiting: OptionSynchronous needs a right the folder may not give.
@@ -204,7 +217,10 @@ public static partial class SafeFs
     private static void RequireSamePlace(SafeNode node, string full, string[] names)
     {
         string? real = FinalPath(node.Handle);
-        if (!IsSamePlace(real, Path.GetPathRoot(full)!, names)) { throw new UnsafePathException($"{full} leads to {real ?? "somewhere else"}; refused."); }
+        if (!IsSamePlace(real, Path.GetPathRoot(full)!, names))
+        {
+            throw new UnsafePathException($"{full} leads to {real ?? "somewhere else"}; refused.");
+        }
     }
 
     /// <summary>
@@ -215,14 +231,16 @@ public static partial class SafeFs
         if (real is null || !real.StartsWith(drive, StringComparison.OrdinalIgnoreCase)) { return false; }
         string[] realNames = real[drive.Length..].Split('\\', StringSplitOptions.RemoveEmptyEntries);
         return realNames.Length == names.Length
-            && names.Zip(realNames).All(pair => pair.First.Contains('~') || string.Equals(pair.First, pair.Second, StringComparison.OrdinalIgnoreCase));
+            && names.Zip(realNames)
+                .All(pair => pair.First.Contains('~') || string.Equals(pair.First, pair.Second, StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>Opens a child by name relative to its parent's handle, never following a link.</summary>
     /// <param name="exclusive">Share it with no one. Fails while anyone else has it open.</param>
     /// <exception cref="ArgumentException">The name is not a single plain name.</exception>
     /// <exception cref="UnsafePathException">It is a link, a hard-linked file, or the wrong kind.</exception>
-    public static SafeNode OpenChild(SafeNode parent, string name, bool directory, SafeAccess access = SafeAccess.None, bool exclusive = false) =>
+    public static SafeNode OpenChild(SafeNode parent, string name, bool directory,
+        SafeAccess access = SafeAccess.None, bool exclusive = false) =>
         Child(parent, name, directory, (uint)access | Meta | (directory ? ListDirectory : 0u), FileOpen, null, exclusive ? 0u : ShareAll);
 
     /// <summary>
@@ -232,7 +250,8 @@ public static partial class SafeFs
     /// <exception cref="ArgumentException">The name is not a single plain name.</exception>
     /// <exception cref="UnsafePathException">It is a link, a hard-linked file, or the wrong kind.</exception>
     public static SafeNode HoldChild(SafeNode parent, string name, bool directory) =>
-        Child(parent, name, directory, Meta | (directory ? ListDirectory : (uint)SafeAccess.Read), FileOpen, null, directory ? ShareRead | ShareWrite : ShareRead);
+        Child(parent, name, directory, Meta | (directory ? ListDirectory : (uint)SafeAccess.Read), FileOpen, null,
+            directory ? ShareRead | ShareWrite : ShareRead);
 
     /// <summary>False while a file cannot be opened for reading because it is in use; true for any other error.</summary>
     internal static bool IsFree(SafeNode folder, string name)
@@ -241,7 +260,9 @@ public static partial class SafeFs
         RequirePlainName(name);
         try
         {
-            NtOpen(NativeCall.OpenName, Live(folder), name, Meta | ReadData, FileOpen, OptionReparsePoint | OptionBackupIntent | OptionSynchronous | OptionNonDirectory, null, "open", ShareAll, name, tries: 0).Dispose();
+            NtOpen(NativeCall.OpenName, Live(folder), name, Meta | ReadData, FileOpen,
+                OptionReparsePoint | OptionBackupIntent | OptionSynchronous | OptionNonDirectory, null, "open", ShareAll, name, tries: 0)
+                .Dispose();
             return true;
         }
         catch (IOException e) { return e.InnerException is not Win32Exception { NativeErrorCode: SharingViolation or StillHeld }; }
@@ -258,8 +279,10 @@ public static partial class SafeFs
     /// <param name="exclusive">True to share it with no one while it is open.</param>
     /// <param name="toRename">True for a file that <see cref="RenameChild(SafeNode, SafeNode, string, string, bool)"/> is to put in place
     /// through this handle.</param>
-    public static SafeNode CreateChild(SafeNode parent, string name, bool directory, byte[]? securityDescriptor, bool exclusive = false, bool toRename = false) =>
-        Child(parent, name, directory, Meta | (directory ? ListDirectory : (WriteData | ReadData)) | (toRename ? DeleteAccess : 0u), FileCreate, securityDescriptor, exclusive ? 0u : ShareAll);
+    public static SafeNode CreateChild(SafeNode parent, string name, bool directory, byte[]? securityDescriptor,
+        bool exclusive = false, bool toRename = false) =>
+        Child(parent, name, directory, Meta | (directory ? ListDirectory : (WriteData | ReadData)) | (toRename ? DeleteAccess : 0u),
+            FileCreate, securityDescriptor, exclusive ? 0u : ShareAll);
 
     /// <summary>The names in a folder, each with its folder and link flags. Nothing is followed.</summary>
     public static IReadOnlyList<SafeEntry> ListChildren(SafeNode directory)
@@ -282,7 +305,10 @@ public static partial class SafeFs
                     uint attributes = (uint)Marshal.ReadInt32(entry, 56);
                     int nameBytes = Marshal.ReadInt32(entry, 60);
                     string name = Marshal.PtrToStringUni(entry + 104, nameBytes / 2) ?? string.Empty;
-                    if (name != "." && name != "..") { result.Add(new SafeEntry(name, (attributes & 0x10) != 0, (attributes & 0x400) != 0)); }
+                    if (name != "." && name != "..")
+                    {
+                        result.Add(new SafeEntry(name, (attributes & 0x10) != 0, (attributes & 0x400) != 0));
+                    }
                     if (next == 0) { break; }
                     offset += next;
                 }
@@ -300,7 +326,8 @@ public static partial class SafeFs
 
     /// <summary>True when the exception says what was asked for is not there (SafeFs reports "not there" as Win32 error 2 or 3).</summary>
     public static bool IsNotThere(Exception e) =>
-        e is FileNotFoundException or DirectoryNotFoundException or IOException { InnerException: System.ComponentModel.Win32Exception { NativeErrorCode: 2 or 3 } };
+        e is FileNotFoundException or DirectoryNotFoundException
+            or IOException { InnerException: System.ComponentModel.Win32Exception { NativeErrorCode: 2 or 3 } };
 
     /// <summary>
     /// A reason when the full path is a network name (\\server\share or \\?\...) or on a mapped network drive, otherwise null. Asked before
@@ -344,7 +371,10 @@ public static partial class SafeFs
         bool isDirectory = (info.Attributes & 0x10) != 0;
         string? refusal = null;
         if ((info.Attributes & 0x400) != 0) { refusal = $"{what} is a link (junction or symbolic link); refused."; }
-        else if (wantDirectory is { } want && isDirectory != want) { refusal = want ? $"{what} is not a folder." : $"{what} is a folder, not a file."; }
+        else if (wantDirectory is { } want && isDirectory != want)
+        {
+            refusal = want ? $"{what} is not a folder." : $"{what} is a folder, not a file.";
+        }
         else if (!isDirectory && info.Links > 1) { refusal = $"{what} is hard-linked elsewhere ({info.Links} names); refused."; }
         if (refusal is not null)
         {
@@ -352,7 +382,8 @@ public static partial class SafeFs
             throw new UnsafePathException(refusal);
         }
         string id = info.Volume.ToString("x8", System.Globalization.CultureInfo.InvariantCulture) + ":"
-            + info.IndexHigh.ToString("x8", System.Globalization.CultureInfo.InvariantCulture) + info.IndexLow.ToString("x8", System.Globalization.CultureInfo.InvariantCulture);
+            + info.IndexHigh.ToString("x8", System.Globalization.CultureInfo.InvariantCulture)
+            + info.IndexLow.ToString("x8", System.Globalization.CultureInfo.InvariantCulture);
         return new SafeNode(handle, isDirectory, info.Links, id);
     }
 
@@ -380,14 +411,17 @@ public static partial class SafeFs
     private static bool IsPlainName(string name) =>
         name.Length is > 0 and <= MaxNameLength && name is not ("." or "..") && name.AsSpan().IndexOfAny('\\', '/', ':') < 0;
 
-    private static SafeNode Child(SafeNode parent, string name, bool wantDirectory, uint access, uint disposition, byte[]? descriptor, uint share = ShareAll)
+    private static SafeNode Child(SafeNode parent, string name, bool wantDirectory, uint access, uint disposition,
+        byte[]? descriptor, uint share = ShareAll)
     {
         uint options = OptionReparsePoint | OptionBackupIntent | OptionSynchronous | (wantDirectory ? OptionDirectory : OptionNonDirectory);
-        SafeFileHandle handle = NtOpenRelative(parent, name, access, disposition, options, descriptor, disposition == FileCreate ? "create" : "open", share);
+        SafeFileHandle handle = NtOpenRelative(parent, name, access, disposition, options, descriptor,
+            disposition == FileCreate ? "create" : "open", share);
         return Accept(handle, name, wantDirectory);
     }
 
     /// <summary>A child opened as it is (a link itself, never its target), for deleting it.</summary>
     private static SafeFileHandle OpenRaw(SafeNode parent, string name) =>
-        NtOpenRelative(parent, name, DeleteAccess | Meta, FileOpen, OptionReparsePoint | OptionBackupIntent | OptionSynchronous, null, "open to delete");
+        NtOpenRelative(parent, name, DeleteAccess | Meta, FileOpen,
+            OptionReparsePoint | OptionBackupIntent | OptionSynchronous, null, "open to delete");
 }

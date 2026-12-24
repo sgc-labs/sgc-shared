@@ -26,7 +26,8 @@ public static partial class SafeFs
         return ReadSecurity((byte[]? buffer, uint length, out uint needed) =>
         {
             needed = 0;
-            return !Faults.Fails(NativeCall.ReadSecurity) && NativeMethods.GetKernelObjectSecurity(handle, SecurityInformation, buffer, length, out needed);
+            return !Faults.Fails(NativeCall.ReadSecurity)
+                && NativeMethods.GetKernelObjectSecurity(handle, SecurityInformation, buffer, length, out needed);
         });
     }
 
@@ -73,7 +74,10 @@ public static partial class SafeFs
             copy[3] = (byte)(control >> 8);
         }
         SafeFileHandle handle = Live(node);
-        int error = WithoutWaiting(() => !Faults.Fails(NativeCall.SetSecurity) && NativeMethods.SetKernelObjectSecurity(handle, SecurityInformation, copy) ? 0 : Marshal.GetLastWin32Error());
+        int error = WithoutWaiting(() => !Faults.Fails(NativeCall.SetSecurity)
+            && NativeMethods.SetKernelObjectSecurity(handle, SecurityInformation, copy)
+            ? 0
+            : Marshal.GetLastWin32Error());
         if (error != 0) { throw new IOException($"Cannot set permissions (error {error}).", new Win32Exception(error)); }
     }
 
@@ -99,7 +103,8 @@ public static partial class SafeFs
             {
                 string childRelative = relative.Length == 0 ? entry.Name : relative + "\\" + entry.Name;
                 if (entry.IsLink) { throw new UnsafePathException($"{Path.Join(rootName, childRelative)} is a link; refused."); }
-                using SafeNode child = Child(node, entry.Name, entry.IsDirectory, (uint)SafeAccess.SetSecurity | Meta | (entry.IsDirectory ? ListDirectory : 0u), FileOpen, null);
+                using SafeNode child = Child(node, entry.Name, entry.IsDirectory,
+                    (uint)SafeAccess.SetSecurity | Meta | (entry.IsDirectory ? ListDirectory : 0u), FileOpen, null);
                 Walk(child, childRelative, depth + 1);
             }
         }
@@ -131,7 +136,8 @@ public static partial class SafeFs
         ArgumentNullException.ThrowIfNull(descriptor);
         if (!NativeMethods.ConvertSecurityDescriptorToStringSecurityDescriptorW(descriptor, 1, SecurityInformation, out IntPtr text, out _))
         {
-            throw new ArgumentException("Cannot convert the permissions.", nameof(descriptor), new Win32Exception(Marshal.GetLastWin32Error()));
+            throw new ArgumentException("Cannot convert the permissions.", nameof(descriptor),
+                new Win32Exception(Marshal.GetLastWin32Error()));
         }
         try
         {

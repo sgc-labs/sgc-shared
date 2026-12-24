@@ -48,8 +48,10 @@ public sealed class SafeFsTests
     {
         using TestFolder folder = new();
         string file = folder.MakeFile("a.txt");
-        Assert.Contains("not a folder", Assert.Throws<UnsafePathException>(() => SafeFs.OpenRoot(file, directory: true)).Message, StringComparison.Ordinal);
-        Assert.Contains("a folder, not a file", Assert.Throws<UnsafePathException>(() => SafeFs.OpenRoot(folder.Path, directory: false)).Message, StringComparison.Ordinal);
+        Assert.Contains("not a folder",
+            Assert.Throws<UnsafePathException>(() => SafeFs.OpenRoot(file, directory: true)).Message, StringComparison.Ordinal);
+        Assert.Contains("a folder, not a file",
+            Assert.Throws<UnsafePathException>(() => SafeFs.OpenRoot(folder.Path, directory: false)).Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -72,10 +74,13 @@ public sealed class SafeFsTests
     [Fact]
     public void ADriveThatIsNotThereIsNotThere()
     {
-        char[] free = [.. Enumerable.Range('D', 'Z' - 'D' + 1).Select(c => (char)c).Except(DriveInfo.GetDrives().Select(d => char.ToUpperInvariant(d.Name[0])))];
+        char[] free = [.. Enumerable.Range('D', 'Z' - 'D' + 1)
+            .Select(c => (char)c)
+            .Except(DriveInfo.GetDrives().Select(d => char.ToUpperInvariant(d.Name[0])))];
         Assert.NotEmpty(free);
         IOException e = Assert.Throws<IOException>(() => SafeFs.OpenRoot($@"{free[^1]}:\folder", directory: true));
-        Assert.Equal(3, Assert.IsType<System.ComponentModel.Win32Exception>(e.InnerException).NativeErrorCode);   // ERROR_PATH_NOT_FOUND, as CreateFileW says it
+        // ERROR_PATH_NOT_FOUND, as CreateFileW says it
+        Assert.Equal(3, Assert.IsType<System.ComponentModel.Win32Exception>(e.InnerException).NativeErrorCode);
         Assert.True(SafeFs.IsNotThere(e));
     }
 
@@ -91,7 +96,8 @@ public sealed class SafeFsTests
     [Fact]
     public void AShortNameIsTheSameFolderNotADifferentOne()
     {
-        // A short name is another name for the same entry, not a link, so both paths reach the same folder. Where the drive makes no short names the two paths are one.
+        // A short name is another name for the same entry, not a link, so both paths reach the same folder.
+        // Where the drive makes no short names the two paths are one.
         using TestFolder folder = new();
         string shortPath = Host.ShortPath(folder.Path);
         using SafeNode viaLong = SafeFs.OpenRoot(folder.Path, directory: true);
@@ -134,7 +140,9 @@ public sealed class SafeFsTests
     {
         using TestFolder folder = new();
         Host.MakeJunction(folder.Combine("link"), folder.MakeDirectory("target"));
-        Assert.Contains("is a link", Assert.Throws<UnsafePathException>(() => SafeFs.OpenRoot(folder.Combine("link"), directory: true)).Message, StringComparison.Ordinal);
+        Assert.Contains("is a link",
+            Assert.Throws<UnsafePathException>(() => SafeFs.OpenRoot(folder.Combine("link"), directory: true)).Message,
+            StringComparison.Ordinal);
     }
 
     [Fact]
@@ -145,7 +153,8 @@ public sealed class SafeFsTests
         Host.MakeJunction(folder.Combine("link"), folder.Combine("target"));
         string viaLink = Path.Combine(folder.Combine("link"), "inner");
         Assert.True(Directory.Exists(viaLink));
-        Assert.Contains("a link above it", Assert.Throws<UnsafePathException>(() => SafeFs.OpenRoot(viaLink, directory: true)).Message, StringComparison.Ordinal);
+        Assert.Contains("a link above it",
+            Assert.Throws<UnsafePathException>(() => SafeFs.OpenRoot(viaLink, directory: true)).Message, StringComparison.Ordinal);
         using SafeNode direct = SafeFs.OpenRoot(target, directory: true);   // the real path is fine
     }
 
@@ -165,7 +174,8 @@ public sealed class SafeFsTests
         using TestFolder folder = new();
         string original = folder.MakeFile("a.txt");
         Host.MakeHardLink(folder.Combine("b.txt"), original);
-        Assert.Contains("hard-linked", Assert.Throws<UnsafePathException>(() => SafeFs.OpenRoot(original, directory: false)).Message, StringComparison.Ordinal);
+        Assert.Contains("hard-linked",
+            Assert.Throws<UnsafePathException>(() => SafeFs.OpenRoot(original, directory: false)).Message, StringComparison.Ordinal);
         Assert.Throws<UnsafePathException>(() => SafeFs.OpenRoot(folder.Combine("b.txt"), directory: false));
     }
 
@@ -254,7 +264,8 @@ public sealed class SafeFsTests
         using SafeNode root = SafeFs.OpenRoot(folder.Path, directory: true);
         using (SafeFs.HoldChild(root, "room", directory: true))
         {
-            Assert.True(Record.Exception(() => Directory.Move(room, folder.Combine("moved"))) is IOException or UnauthorizedAccessException);
+            Assert.True(Record.Exception(() => Directory.Move(room,
+                folder.Combine("moved"))) is IOException or UnauthorizedAccessException);
             File.WriteAllText(Path.Combine(room, "new.txt"), "text");
         }
         Assert.Throws<UnsafePathException>(() => SafeFs.HoldChild(root, "link", directory: true));
@@ -314,7 +325,10 @@ public sealed class SafeFsTests
     public void ALargeFolderListsEveryName()
     {
         using TestFolder folder = new();
-        for (int i = 0; i < 700; i++) { File.WriteAllText(folder.Combine("a-long-enough-file-name-to-fill-the-buffer-" + i + ".txt"), "x"); }
+        for (int i = 0; i < 700; i++)
+        {
+            File.WriteAllText(folder.Combine("a-long-enough-file-name-to-fill-the-buffer-" + i + ".txt"), "x");
+        }
         using SafeNode node = SafeFs.OpenRoot(folder.Path, directory: true);
         Assert.Equal(700, SafeFs.ListChildren(node).Count);
     }
@@ -370,7 +384,8 @@ public sealed class SafeFsTests
         Assert.False(File.Exists(folder.Combine("b.txt")));
     }
 
-    // FILE_RENAME_INFORMATION is a flag, a handle, a length and the name (Microsoft Learn): the handle starts at its own size, 8 in a 64-bit process and 4 in a 32-bit one.
+    // FILE_RENAME_INFORMATION is a flag, a handle, a length and the name (Microsoft Learn):
+    // the handle starts at its own size, 8 in a 64-bit process and 4 in a 32-bit one.
     [Theory]
     [InlineData("b", true)]
     [InlineData("a longer name.txt", false)]
@@ -410,7 +425,8 @@ public sealed class SafeFsTests
         using TestFolder folder = new();
         folder.MakeFile("name", "old");
         using SafeNode parent = SafeFs.OpenRoot(folder.Path, directory: true);
-        using (SafeNode file = SafeFs.CreateChild(parent, "name.new", directory: false, securityDescriptor: null, exclusive, toRename: true))
+        using (SafeNode file = SafeFs.CreateChild(parent, "name.new", directory: false,
+            securityDescriptor: null, exclusive, toRename: true))
         {
             SafeFs.ReplaceAll(file, "written"u8);
             Assert.Throws<IOException>(() => SafeFs.RenameChild(parent, file, "name.new", "name", replace: false));
@@ -423,7 +439,8 @@ public sealed class SafeFsTests
         Assert.False(File.Exists(folder.Combine("name.new")));
     }
 
-    /// <summary>Between the write and the rename: another file at the name, nothing there, a link, a folder, or a second name for the same file.</summary>
+    /// <summary>Between the write and the rename: another file at the name, nothing there, a link,
+    /// a folder, or a second name for the same file.</summary>
     [Theory]
     [InlineData("another")]
     [InlineData("nothing")]
@@ -444,7 +461,8 @@ public sealed class SafeFsTests
             if (now == "another") { File.WriteAllText(beside, "swapped"); }
             if (now == "folder") { _ = folder.MakeDirectory("name.new"); }
             if (now == "link") { Host.MakeJunction(beside, folder.MakeDirectory("target")); }
-            UnsafePathException e = Assert.Throws<UnsafePathException>(() => SafeFs.RenameChild(parent, file, "name.new", "name", replace: true));
+            UnsafePathException e = Assert.Throws<UnsafePathException>(() => SafeFs.RenameChild(parent, file,
+                "name.new", "name", replace: true));
             Assert.False(SafeFs.IsNotThere(e));   // a caller that takes "not there" for "it has been moved" is not misled
         }
         Assert.Equal("old", File.ReadAllText(folder.Combine("name")));
@@ -494,7 +512,8 @@ public sealed class SafeFsTests
 
         string original = folder.MakeFile("b.txt", "old content");
         Host.MakeHardLink(folder.Combine("b-other.txt"), original);
-        SafeFs.RenameChild(parent, "a.txt", "b.txt", replace: true);   // the name is replaced; the file that had two names keeps its other one as it was
+        // the name is replaced; the file that had two names keeps its other one as it was
+        SafeFs.RenameChild(parent, "a.txt", "b.txt", replace: true);
         Assert.Equal("moving", File.ReadAllText(folder.Combine("b.txt")));
         Assert.Equal("old content", File.ReadAllText(folder.Combine("b-other.txt")));
     }
@@ -571,7 +590,10 @@ public sealed class SafeFsTests
         using (SafeNode o = SafeFs.OpenRoot(outside, directory: true)) { before = SafeFs.ToSddl(SafeFs.GetSecurity(o)); }
         using (SafeNode node = SafeFs.OpenRoot(root, directory: true, SafeAccess.SetSecurity))
         {
-            Assert.Contains("is a link", Assert.Throws<UnsafePathException>(() => SafeFs.SetSecurityTree(node, root, (_, d) => OwnerSddl(d ? "OICI" : string.Empty))).Message, StringComparison.Ordinal);
+            Assert.Contains("is a link",
+                Assert.Throws<UnsafePathException>(() => SafeFs.SetSecurityTree(node, root,
+                    (_, d) => OwnerSddl(d ? "OICI" : string.Empty))).Message,
+                StringComparison.Ordinal);
         }
         using SafeNode after = SafeFs.OpenRoot(outside, directory: true);
         Assert.Equal(before, SafeFs.ToSddl(SafeFs.GetSecurity(after)));
@@ -649,7 +671,10 @@ public sealed class SafeFsTests
         Directory.CreateDirectory(@"\\?\" + deep);
         File.WriteAllText(@"\\?\" + Path.Combine(deep, "leaf.txt"), "x");
         using SafeNode root = SafeFs.OpenRoot(folder.Path, directory: true, SafeAccess.Delete | SafeAccess.SetSecurity);
-        Assert.Contains("levels deep", Assert.Throws<IOException>(() => SafeFs.SetSecurityTree(root, folder.Path, (_, d) => OwnerSddl(d ? "OICI" : string.Empty))).Message, StringComparison.Ordinal);
+        Assert.Contains("levels deep",
+            Assert.Throws<IOException>(() => SafeFs.SetSecurityTree(root, folder.Path,
+                (_, d) => OwnerSddl(d ? "OICI" : string.Empty))).Message,
+            StringComparison.Ordinal);
         SafeFs.DeleteTree(root, includeSelf: false);
         Assert.Empty(Directory.EnumerateFileSystemEntries(folder.Path));   // all 300 folders and the file in the last one are gone
     }
@@ -657,7 +682,8 @@ public sealed class SafeFsTests
     [Fact]
     public async Task ReplacingAFilesContentNeverEmptiesItFirst()
     {
-        // A kill, a power loss or a full disk part-way through a rewrite must not leave the file empty or short: its length never drops below the shorter of the two.
+        // A kill, a power loss or a full disk part-way through a rewrite must not leave the file empty or short:
+        // its length never drops below the shorter of the two.
         using TestFolder folder = new();
         byte[] old = new byte[48 * 1024 * 1024], fresh = new byte[48 * 1024 * 1024];
         Array.Fill(old, (byte)'o');

@@ -44,14 +44,24 @@ public static partial class SafeFs
         {
             foreach (string name in PrivilegeNames)
             {
-                if (!NativeMethods.LookupPrivilegeValueW(null, name, out long luid)) { throw new Win32Exception(Marshal.GetLastWin32Error()); }
+                if (!NativeMethods.LookupPrivilegeValueW(null, name, out long luid))
+                {
+                    throw new Win32Exception(Marshal.GetLastWin32Error());
+                }
                 // SE_PRIVILEGE_ENABLED, or off
-                NativeMethods.TokenPrivileges privileges = new() { Count = 1, LuidLow = (uint)(luid & 0xffffffff), LuidHigh = (int)(luid >> 32), Attributes = enable ? 2u : 0u };
+                NativeMethods.TokenPrivileges privileges = new()
+                {
+                    Count = 1,
+                    LuidLow = (uint)(luid & 0xffffffff),
+                    LuidHigh = (int)(luid >> 32),
+                    Attributes = enable ? 2u : 0u
+                };
                 bool adjusted = NativeMethods.AdjustTokenPrivileges(token, false, ref privileges, 0, IntPtr.Zero, IntPtr.Zero);
                 int error = Marshal.GetLastWin32Error();
                 if (!adjusted || error != 0)   // 1300: the token does not hold it
                 {
-                    throw new UnauthorizedAccessException($"Cannot {(enable ? "enable" : "disable")} {name}: this needs administrator rights (is the process elevated?).");
+                    throw new UnauthorizedAccessException($"Cannot {(enable ? "enable" : "disable")} {name}: this needs administrator "
+                        + "rights (is the process elevated?).");
                 }
             }
         }
