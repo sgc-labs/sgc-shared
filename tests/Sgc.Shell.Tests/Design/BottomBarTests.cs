@@ -66,7 +66,8 @@ public sealed class BottomBarTests
                     .OfType<FrameworkElement>()
                     .Prepend(Link(bar, n))))
                 {
-                    Assert.True(LayoutInformation.GetLayoutClip(e) is null, $"{mode}, {scale}: {e} is cut");
+                    Assert.True(LayoutInformation.GetLayoutClip(e) is null,
+                        $"{mode}, {scale}: {e.GetType().Name} {(e as ContentControl)?.Content} is cut");
                 }
                 foreach (Rect at in places)
                 {
